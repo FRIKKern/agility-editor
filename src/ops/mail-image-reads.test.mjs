@@ -122,3 +122,28 @@ test('a caption inside itself or nested past any real one ends, and replaced bui
     `<img src="media/b.png" alt="Noted"${STYLE}>`]);
   deepEqual(notes, [{ kind: 'relative-image', href: 'media/b.png', label: 'Noted' }]);
 });
+
+test('a revoked function proxy as the row’s note loses the note and throws nothing', () => {
+  const { proxy, revoke } = Proxy.revocable(() => {}, {});
+  revoke();
+  equal(mailImage({ src: '' }, /** @type {any} */ ({ note: proxy })), '<p></p>');
+  equal(mailImage({ src: '/media/a.png' }, /** @type {any} */ ({ note: proxy })), '<p></p>');
+});
+
+test('Array.prototype fills no hole in a caption list', () => {
+  /** @type {string[]} */ const html = [];
+  planted(Array.prototype, { 0: 'Planted', 1: { text: 'Planted' } }, () => {
+    html.push(mailImage({ caption: Array(1) }, /** @type {any} */ ({})));
+    html.push(mailImage({ caption: { blocks: [, { text: 'B' }] } }, /** @type {any} */ ({})));
+  });
+  deepEqual(html, ['<p dir="auto"></p>', '<p dir="auto">\nB</p>']);
+});
+
+test('a chain built from shared links stops at the depth limit however the links are met', () => {
+  /** @type {any[]} */ const chain = [{ text: 'Bottom' }];
+  for (let i = 0; i < 200000; i += 1) chain.push({ content: chain[i] });
+  /** @type {any[]} */ const blocks = [];
+  for (let i = 0; i < chain.length; i += 60) blocks.push(chain[i]);
+  throws(() => mailImage({ src: '/media/a.png', alt: 'Harbour', caption: { blocks } }, /** @type {any} */ ({})),
+    (/** @type {unknown} */ error) => error instanceof MailRenderRefusal);
+});

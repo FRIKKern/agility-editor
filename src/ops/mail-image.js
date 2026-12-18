@@ -22,6 +22,8 @@ const trim = String.prototype.trim, toWellFormed = String.prototype.toWellFormed
 const DATA_URL = /^data:/i;
 // Deeper caption content is left out, so a caption nested past any real one cannot exhaust the stack.
 const MAX_DEPTH = 64;
+// A caption list's places past this are left out, so a list's own length cannot make the copy huge.
+const MAX_LENGTH = 65536;
 // A function in a caption is no text: the text helpers refuse this stand-in without touching the stored one.
 const NOT_TEXT = Object.freeze(() => {});
 /** @type {Own} */
@@ -91,8 +93,9 @@ function reader() {
 const recordOf = (read, value) => read(value).data;
 
 /** A copy of the value's own data for the text helpers, from one description of each object: records have no
- * prototype, lists keep their holes and length, and a shared object stays shared. An object met again inside itself,
- * or deeper than MAX_DEPTH, is left out. @param {Reader} read @param {unknown} value */
+ * prototype and lists have no holes, so no prototype member fills a gap. Each copy is made for one depth and points
+ * only one level deeper, so no chain of copies, shared or not, runs past MAX_DEPTH; an object met again inside itself
+ * or deeper is left out, as are a list's places past MAX_LENGTH. @param {Reader} read @param {unknown} value */
 function snapshot(read, value) {
   const copies = new SavedMap(), path = new SavedMap();
   /** @param {unknown} from @param {number} depth @returns {unknown} */
@@ -100,17 +103,17 @@ function snapshot(read, value) {
     if (typeof from === 'function') return NOT_TEXT;
     if (from === null || typeof from !== 'object') return from;
     if (depth > MAX_DEPTH || apply(mapHas, path, [from])) return undefined;
-    let to = apply(mapGet, copies, [from]);
-    if (to !== undefined) return to;
-    const found = read(from);
-    to = found.list ? [] : { __proto__: null };
-    apply(mapSet, copies, [from, to]);
+    /** @type {Record<string, unknown>} */ let made = apply(mapGet, copies, [from]);
+    if (made === undefined) apply(mapSet, copies, [from, made = { __proto__: null }]);
+    if (hasOwn(made, depth)) return made[depth];
+    const found = read(from), to = found.list ? [] : { __proto__: null };
+    put(made, depth, to);
     apply(mapSet, path, [from, true]);
-    for (let i = 0; i < found.items.length; i += 1) {
-      const kept = take(found.items[i][1], depth + 1);
-      if (kept !== undefined) put(to, found.items[i][0], kept);
+    // A hole is written as undefined: the text helpers read it as no words, as they read a hole, without a prototype.
+    for (let i = 0, at = 0, end = found.length < MAX_LENGTH ? found.length : MAX_LENGTH; i < end; i += 1) {
+      const here = at < found.items.length && found.items[at][0] === i;
+      put(to, i, here ? take(found.items[at++][1], depth + 1) : undefined);
     }
-    if (found.list) define(to, 'length', /** @type {PropertyDescriptor} */ ({ __proto__: null, value: found.length }));
     const keys = found.list ? [] : ownKeys(found.data);
     for (let i = 0; i < keys.length; i += 1) {
       const key = /** @type {string} */ (keys[i]), kept = take(found.data[key], depth + 1);
@@ -128,7 +131,13 @@ export function mailImage(media, row) {
   const { src, alt, decorative } = picture, { note: noteOf, pageUrl } = line;
   const caption = snapshot(read, picture.caption);
   /** @param {Parameters<Row['note']>[0]} reason */
-  const note = (reason) => { if (typeof noteOf === 'function') apply(noteOf, row, [reason]); };
+  const note = (reason) => {
+    try {
+      if (typeof noteOf === 'function') apply(noteOf, row, [reason]);
+    } catch {
+      // A revoked function proxy or a note that throws loses its note; the picture is still drawn.
+    }
+  };
   // Keep the ledger row and any bound field markers with no visible image.
   if (src == null || (typeof src === 'string' && !apply(trim, src, []))) {
     note('image-omitted');
