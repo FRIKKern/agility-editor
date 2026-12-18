@@ -118,3 +118,12 @@ test('replaced Reflect, Object and global built-ins decide nothing', () => {
         () => plainText({ blocks: [words('Kept'), { type: 'quote', text: 'Q', attribution: 'Me' }] }, {}))));
   equal(got, 'Kept\n\nQ\n— Me');
 });
+
+test('a revoked proxy, null or a list among the field titles is left out; the valid one still names the field', () => {
+  const r = Proxy.revocable({ name: 'note', title: 'Gone' }, {});
+  r.revoke();
+  const titles = [r.proxy, null, ['note'], { name: 'note', title: 'Note' }];
+  const doc = { blocks: [{ type: 'action', label: 'Go', binding: { field: 'note' } }] };
+  deepEqual([plainText(doc, {}, titles), renderMailPlainText(doc, titles)],
+    ['[Note: no value yet]', '[Note: no value yet]']);
+});

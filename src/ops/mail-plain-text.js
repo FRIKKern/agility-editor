@@ -14,10 +14,9 @@ import { FORM_NOTE, mailFormWords } from './mail-form.js';
 import { relativeMailUrl } from './mail-markup.js';
 import { OpRefused } from './place.js';
 import { append, blank, construct, cut, enter, holds, isList, keys, leave, lines, matches, put, repeat, setOf,
-  snapshot, startsWith, trimmed, trimmedEnd } from './mail-plain-read.js';
+  snapshot, startsWith, titlesOf, trimmed, trimmedEnd } from './mail-plain-read.js';
 
 /** @typedef {Record<string, unknown>} Data */
-/** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 
 export const CONTROL = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/u;
 const LINK = setOf(['action', 'button', 'link']);
@@ -95,11 +94,10 @@ function typed(value, type) {
   return out;
 }
 
-/** @param {unknown} source @param {unknown} givenFields @param {FieldTitles} [givenTitles] */
+/** @param {unknown} source @param {unknown} givenFields @param {unknown} [givenTitles] */
 export function plainText(source, givenFields, givenTitles) {
   const own = snapshot(), doc = record(own(source)), fields = record(own(givenFields));
-  const copied = own(givenTitles);
-  const titles = /** @type {FieldTitles | undefined} */ (isList(copied) ? copied : undefined);
+  const titles = titlesOf(own(givenTitles));
   const active = construct(SavedSet, []);
   /** @type {string | undefined} */ let top;
 

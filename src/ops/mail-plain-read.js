@@ -135,3 +135,14 @@ export function snapshot() {
   }
   return own;
 }
+
+/** The records in a copied title list, in order; anything else, and a value that is no list, is left out.
+ * @param {unknown} list @returns {{ name: string, title?: string }[]} */
+export function titlesOf(list) {
+  /** @type {unknown[]} */ const out = construct(SavedArray, []);
+  for (let i = 0; isList(list) && i < list.length; i++) {
+    const item = list[i];
+    if (item !== null && typeof item === 'object' && !isList(item)) append(out, item);
+  }
+  return /** @type {{ name: string, title?: string }[]} */ (/** @type {unknown} */ (out));
+}
