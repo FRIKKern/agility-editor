@@ -4,11 +4,11 @@
 // awaited or asserted, and Array.prototype's length with it. Synthetic settings and ids only.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchSite, siteQueryUrl } from './site-fetch.js';
+import { fetchSite, ownList, siteQueryUrl } from './site-fetch.js';
 
 // Taken before any test plants anything, so putting things back never goes through what a test planted.
 const define = Reflect.defineProperty, describe = Reflect.getOwnPropertyDescriptor, remove = Reflect.deleteProperty;
-const ARRAY_LENGTH = Array.prototype.length;
+const ARRAY_LENGTH = Array.prototype.length, GLOBAL = globalThis;
 const CONFIG = { apiUrl: 'https://barkpark.example/api', dataset: 'production', apiVersion: '2025-02-19',
   perspective: 'published' };
 const URL_START = 'https://barkpark.example/api/v2025-02-19/data/query/production?query=';
@@ -139,4 +139,26 @@ test('siteQueryUrl runs no getter and throws only its own TypeError for settings
   assert.equal(inherited.message, URL_ERROR.message);
   assert.equal(ran, 0, 'no getter in the settings ever runs');
   assert.equal(siteQueryUrl(CONFIG, 'main').startsWith(URL_START), true);
+});
+
+test('ownList copies only `length` and canonical indexes below it, whatever count ownKeys gives', () => {
+  const item = { code: 'x', path: '', message: 'synthetic' };
+  const keyed = (keys) => new Proxy([item], { ownKeys: () => keys });
+  for (const keys of [['length', '0.5'], ['length', '01'], ['length', '-0'], ['length', '1'], ['length', 'x']])
+    assert.equal(ownList(keyed(keys)), null, keys[1]);
+  const revocable = Proxy.revocable([item], {});
+  revocable.revoke();
+  assert.equal(ownList(revocable.proxy), null);
+  assert.deepEqual(ownList(keyed(['0', 'length'])), [item]);
+});
+
+test('a `globalThis` binding made a throwing getter never makes fetchSite reject', async () => {
+  const { seen, fetch } = recorder();
+  const plants = [[GLOBAL, 'fetch', { writable: true, value: fetch }],
+    [GLOBAL, 'globalThis', { get() { throw new Error('planted globalThis'); } }]];
+  const got = await fetchPlanted(plants, 'main', { config: CONFIG });
+  assert.equal(GLOBAL.globalThis, GLOBAL, 'the binding is put back');
+  assert.deepEqual([got.status, got.findings.map((f) => f.message)], [502, ['Barkpark could not be reached']]);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0][0].startsWith(URL_START), true);
 });

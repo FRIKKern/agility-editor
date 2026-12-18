@@ -38,6 +38,8 @@ const apply = Reflect.apply, construct = Reflect.construct, defineProperty = Ref
 const describe = Reflect.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys, hasOwn = Object.hasOwn;
 const isArray = Array.isArray, isSafeInteger = Number.isSafeInteger, SavedTypeError = TypeError;
 const exec = RegExp.prototype.exec, trim = String.prototype.trim;
+// The global object, taken once: a page may later make the `globalThis` binding a getter that throws.
+const GLOBAL = globalThis;
 
 /** A Barkpark document id: letters, digits, `.`, `_` and `-`, at most 128, as `drafts.<id>` is under `raw`. */
 const SITE_ID = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
@@ -67,13 +69,19 @@ function put(list, index, value) {
 
 /** A copy of a dense list of own data items, or null for anything else: a length that is no safe integer from 0
  * to 2^32 - 1, a hole, an accessor, a key past the length, or a trap that throws. @param {unknown} value */
-function ownList(value) {
+export function ownList(value) {
   try {
     if (!apply(isArray, undefined, [value])) return null;
     const length = own(value, 'length');
     if (!apply(isSafeInteger, undefined, [length]) || length < 0 || length > 0xffffffff) return null;
-    // Every index below the length is checked below, so one key more (`length`) leaves room for no other key.
-    if (apply(ownKeys, undefined, [value]).length !== length + 1) return null;
+    // Each key is `length` or a canonical index below it, and ownKeys repeats none: the count leaves no hole.
+    const keys = apply(ownKeys, undefined, [value]);
+    if (keys.length !== length + 1) return null;
+    for (let k = 0; k < keys.length; k++) {
+      const key = keys[k], index = typeof key === 'string' ? +key : NaN;
+      if (key === 'length') continue;
+      if (!apply(isSafeInteger, undefined, [index]) || index < 0 || index >= length || `${index}` !== key) return null;
+    }
     /** @type {unknown[]} */ const out = [];
     for (let i = 0; i < length; i++) {
       const entry = apply(describe, undefined, [value, `${i}`]);
@@ -149,7 +157,7 @@ export async function fetchSite(siteId, options = {}) {
       finding('config', 'id', 'a site id is a Barkpark document id: letters, digits, ., _ and -, at most 128'));
   }
   if (wrong.length) return { status: 500, findings: /** @type {Finding[]} */ (wrong) };
-  const fetch = /** @type {Fetch} */ (own(options, 'fetch') ?? own(globalThis, 'fetch'));
+  const fetch = /** @type {Fetch} */ (own(options, 'fetch') ?? own(GLOBAL, 'fetch'));
   let got;
   try { got = await askBarkpark(config, urlFor(config, id), fetch); } catch { got = undefined; }
   if (own(got, 'status') !== 200) {
