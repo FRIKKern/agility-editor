@@ -7,7 +7,7 @@ import { fluidType as grade, LEVELS, PROBES, WIDTHS } from '../feel/checks/type.
 import laws from '../feel/laws.json' with { type: 'json' };
 import plant from '../feel/plants/TYPE-1.json' with { type: 'json' };
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
-import { publishedHeadings, publishedMeasure } from '../test-support/published-type.mjs';
+import { measureGuide, publishedType, standaloneZoom } from '../test-support/published-type.mjs';
 import { stressReadings } from '../test-support/reader-stress.mjs';
 import { readerDocuments } from '../test-support/reader-documents.mjs';
 import { longestLine, measureReader } from '../test-support/reader-type-measure.mjs';
@@ -122,8 +122,7 @@ test('TYPE-1 on /live: M1, newsletter, Sunday walk and BarkPhone', { timeout: 24
   deepEqual(pages.map((p) => p.id), ['s1', 'letter', 'walk', 'barkphone']);
   const tab = await journeyTab(t);
   await tab.send('Page.enable');
-  await t.test('published headings follow their level tokens', (child) => publishedHeadings(child, tab));
-  await t.test('standalone full-width paragraph at 1440px', (child) => publishedMeasure(child, tab));
+  await t.test('standalone 200% text plus 2× zoom keeps all eight tracks', (child) => standaloneZoom(child, tab));
   for (const scheme of ['light', 'dark']) {
     const corpus = [];
     for (const page of pages) corpus.push(await capture(t, tab, page, scheme));
@@ -142,5 +141,14 @@ test('TYPE-1 on /live: M1, newsletter, Sunday walk and BarkPhone', { timeout: 24
       deepEqual(grade({ rows: broken, readings }), [plant.expect]);
     }
     t.diagnostic(scheme + ' plant caught: ' + plant.expect);
+    if (scheme === 'light') {
+      for (const name of ['standalone', 'site']) {
+        await t.test(name + ' scale, tokens and line lengths', (child) => publishedType(child, tab, name, rows, sweep));
+      }
+      await t.test('/live narrow letters', async (child) => {
+        const narrow = await capture(child, tab, measureGuide(), scheme);
+        equal(narrow.length, WIDTHS.length);
+      });
+    }
   }
 });

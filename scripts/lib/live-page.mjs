@@ -73,7 +73,7 @@ function renderBlock(block) {
     const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
     return `<a${marker} dir="auto"${href}>${escapeHtml(label)}</a>`;
   }
-  return `<p${marker} dir="auto">${escapeHtml(text)}</p>`;
+  return `<div><p${marker} dir="auto">${escapeHtml(text)}</p></div>`;
 }
 
 const BASE_CSS = `:root[data-skin="neutral"] { ${TYPE_TOKENS} }
@@ -104,7 +104,8 @@ body {
   display: grid;
   grid-template-columns: repeat(var(--agility-cols), minmax(0, 1fr));
   grid-auto-rows: minmax(var(--agility-row, var(--agility-row-m)), auto);
-  gap: var(--agility-gap, var(--agility-gap-m));
+  row-gap: var(--agility-gap, var(--agility-gap-m));
+  column-gap: min(var(--agility-gap, var(--agility-gap-m)), 100% / var(--agility-cols));
   padding: var(--agility-gap-s);
   ${FIT_WORDS}
 }
@@ -115,6 +116,7 @@ body {
   color: var(--ui-foreground);
   overflow-wrap: anywhere;
 }
+[data-section] > div > p { margin: 0; }
 ${readerMeasure('[data-section]')}
 ${headingFitCss('[data-section]')}
 [data-section] > a { text-wrap: pretty; }

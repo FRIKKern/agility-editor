@@ -11,9 +11,10 @@ export const NEUTRAL_TYPE = Object.freeze({
 export const TYPE_TOKENS = Object.entries(NEUTRAL_TYPE)
   .map(([name, size]) => `--agility-type-${name}: ${size};`).join('\n  ');
 
+// The neutral sans has narrow letters (i and l) near 0.2em. Leave room for rounding below 80 of them.
 // Keep the measure on the words. Narrowing a grid cell instead would also narrow its images and actions.
 /** @param {string} scope */
-export const readerMeasure = (scope) => `${scope} :is(p, li, figcaption) { max-inline-size: 52ch; }`;
+export const readerMeasure = (scope) => `${scope} :is(p, li, figcaption) { max-inline-size: 15em; }`;
 
 /** @param {string} scope */
 export const readerType = (scope) => `${scope} { font-size: var(--agility-type-body); }
