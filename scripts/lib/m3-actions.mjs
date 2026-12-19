@@ -55,6 +55,12 @@ async function choices(tab, row, trigger, pending) {
     for (let j = 0; j < i; j++) await press('ArrowDown');
     const node = await visit(tab, row);
     equal(node.role.value, 'option');
+    // Measure the option under keyboard focus, including the highlighted fill after moving off the selection.
+    if (i < 2) {
+      const { option } = await painted(tab, row);
+      ok(option, 'no focused option text');
+      row.option = Math.min(row.option ?? Infinity, option);
+    }
     ok(pending.delete(indexOf(row, node)), trigger.name.value + ' repeated or unreachable option');
     const already = await tab.evaluate(`(() => {
       const option = document.activeElement;
@@ -110,7 +116,7 @@ export async function popup(tab, row, trigger) {
 }
 
 // Delete the real selection. Cancelling beforeinput here would leave the required-field error hidden.
-async function validateHeading(tab, row) {
+async function validateHeading(tab, row, level) {
   const { press, type } = editingKeys(tab.send);
   const input = 'document.activeElement';
   const error = input + ".closest('ui-field').querySelector('[data-slot=field-error]')";
@@ -118,12 +124,20 @@ async function validateHeading(tab, row) {
   await press('Delete');
   equal(await tab.evaluate(input + '.value'), '');
   equal(await tab.evaluate(input + ".hasAttribute('data-invalid')"), true);
-  equal(await tab.evaluate(error + '.innerText.trim()'), 'Heading cannot be empty.');
+  const message = level ? 'Level must be 1 to 6.' : 'Heading cannot be empty.';
+  equal(await tab.evaluate(error + '.innerText.trim()'), message);
   const state = await painted(tab, row);
-  deepEqual(await tab.evaluate(HINT), [true, true], 'Heading error visible above Apply');
-  ok(state.validation, 'missing Heading error paint');
+  deepEqual(await tab.evaluate(HINT), [true, true], message + ' visible above Apply');
+  ok(state.validation, 'missing ' + message);
+  row.focus = Math.min(row.focus, await ring(tab, message));
+  if (level) {
+    row.levelError = state.validation;
+    await type('1');
+    equal(await tab.evaluate(input + '.value'), '1');
+    equal(await tab.evaluate(error + '.hidden'), true);
+    return;
+  }
   row.validation = state.validation;
-  row.focus = Math.min(row.focus, await ring(tab, 'invalid Heading'));
 
   // Plant the original BarkUI danger ink on that same error. Reject only its contrast failure.
   await tab.evaluate(error + ".style.color = 'var(--bark-danger-text)'");
@@ -174,7 +188,10 @@ export async function exercise(tab, row, node) {
     }
   } else if (role === 'textbox' && name === 'Heading'
     && await tab.evaluate("document.activeElement.value === 'Welcome'")) {
-    await validateHeading(tab, row);
+    await validateHeading(tab, row, false);
+  } else if (role === 'spinbutton' && name === 'Level' && row.validation && !row.levelError) {
+    equal(await tab.evaluate('document.activeElement.value'), '1');
+    await validateHeading(tab, row, true);
   } else if (axProperty(node, 'readonly')) {
     await press('End');
     await press('Home', SHIFT);

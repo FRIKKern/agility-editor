@@ -11,9 +11,10 @@ import { EDITOR, keyboard, SHIFT, until } from '../test-support/dev-editor-tab.m
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
 import { readerStop, enterCanvas, finishChrome, inspectBlock, inventory, named,
-  inlineHeading, widthSlider } from './lib/m3-controls.mjs';
+  conflict, inlineHeading, widthSlider } from './lib/m3-controls.mjs';
 import { readPaint, ring } from './lib/m3-paint.mjs';
-import { compact, corpus, grade, headingEdits, keyOf, law, readerOrder, summary } from './lib/m3-accessibility.mjs';
+import { compact, corpus, grade, headingEdits, keyOf, law, readerOrder, summary, saveReadings }
+  from './lib/m3-accessibility.mjs';
 
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
 
@@ -189,6 +190,11 @@ test('A11Y-1 on the published reader and editor', { timeout: 480000 }, async (t)
         try {
           const row = surface === 'reader' ? await reader(tab, live, section.blocks, width, scheme)
             : await editor(tab, server.url, rev, section.blocks, width, scheme);
+          if (key === 'h1' && surface === 'editor') {
+            const news = await conflict(tab, row, origin, width, scheme, reader);
+            Object.assign(view, { news });
+            t.diagnostic(at + ' ' + saveReadings(row, news));
+          }
           view[surface] = row;
           ok(row.samples >= section.blocks.length, 'missing text samples');
           readings++;

@@ -106,3 +106,29 @@ export function headingEdits({ validation = NaN, inlineFocus = NaN }) {
   ok(Number.isFinite(validation) && validation >= law.threshold.text, 'missing or low Heading error contrast');
   ok(Number.isFinite(inlineFocus) && inlineFocus >= law.threshold.nonText, 'missing or low inline focus contrast');
 }
+
+// The other writer adds a row before Welcome, retaining the starter's link, image and both frame layouts.
+export function newsPage() {
+  const section = startPage();
+  section.blocks.unshift({ type: 'eyebrow', id: 'news', text: 'News' });
+  for (const frame of Object.values(section.layout.frames)) {
+    const { places } = frame;
+    for (const { area } of Object.values(places)) {
+      area[0]++;
+      area[2]++;
+    }
+    const [, left, , right] = places.h1.area;
+    places.news = { area: [1, left, 2, right] };
+  }
+  return section;
+}
+
+export function saveReadings(editor, news) {
+  const names = ['saving', 'locked', 'retry', 'refused', 'warning', 'levelError', 'option'];
+  const entries = names.map(key => [key, editor[key]]);
+  entries.push(['eyebrow', news?.eyebrow]);
+  return entries.map(([key, value]) => {
+    ok(Number.isFinite(value) && value >= law.threshold.text && value <= 21, key + ' contrast missing or low');
+    return key + ' ' + value.toFixed(2);
+  }).join(', ');
+}

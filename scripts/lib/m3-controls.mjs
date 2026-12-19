@@ -8,6 +8,7 @@ import { children, current, exercise, painted, popup, visit } from './m3-actions
 import { preview } from './m3-previews.mjs';
 import { ring } from './m3-focus.mjs';
 import { indexOf, named, operated, register } from './m3-inventory.mjs';
+export { conflict } from './m3-conflict.mjs';
 export { inlineHeading } from './m3-actions.mjs';
 export { widthSlider } from './m3-slider.mjs';
 export { inventory, named } from './m3-inventory.mjs';

@@ -1,10 +1,13 @@
 import { deepEqual, equal, match, throws } from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { readDraftBody } from './lib/draft.mjs';
+import { LIVE_CSS, renderLive } from './lib/dev-live-page.mjs';
 import { test } from 'node:test';
 import { richLetterSection } from '../test-support/rich-letter-page.mjs';
 import { auditUniversalA11y } from '../src/core/a11y-audit.js';
 import { pixelContrast, stripes } from './lib/m3-focus.mjs';
 import { cornerPaint } from './lib/m3-paint.mjs';
-import { corpus, grade, headingEdits, keyOf, law, read } from './lib/m3-accessibility.mjs';
+import { corpus, grade, headingEdits, keyOf, law, newsPage, read, saveReadings } from './lib/m3-accessibility.mjs';
 
 test('A11Y-1 holds on all four recordings and catches the planted newsletter heading', () => {
   equal(law.check, 'accessibility');
@@ -142,5 +145,46 @@ test('a fresh Welcome walk needs separate readings for the validation error and 
   }
   for (const inlineFocus of [undefined, 0, 2.999]) {
     throws(() => headingEdits({ validation: 7, inlineFocus }), /inline focus contrast/);
+  }
+});
+
+const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const neutral = page.slice(page.indexOf('[data-skin=neutral] {'), page.indexOf('.top { border-bottom'));
+test('the neutral foreground covers conflict warnings and inactive values', () => {
+  const ink = neutral.split('color: var(--ui-foreground)')[0];
+  for (const slot of ['dialog-description', 'field-error', 'field-description']) {
+    equal(ink.includes('[data-slot=' + slot + ']'), true, slot);
+  }
+  match(neutral, /& \[data-disabled\] \{ opacity: 1;/);
+  match(neutral, /& ::placeholder \{ color: var\(--ui-foreground\); opacity: 1;/);
+  equal(ink.includes('[data-disabled]'), true);
+  equal(ink.includes('[data-slot=select-value][data-placeholder]'), true);
+});
+
+test('the live reader and editor use page ink for the News eyebrow', () => {
+  const ink = '[data-slot=agility-eyebrow] { color: inherit !important; }';
+  equal(LIVE_CSS.includes('main[data-live] ' + ink), true);
+  equal(page.includes(ink), true);
+});
+
+test('the newer draft renders News before Welcome in both frames', () => {
+  const section = newsPage();
+  equal(readDraftBody({ section }, []).error, undefined);
+  for (const [frame, { places }] of Object.entries(section.layout.frames)) {
+    equal(places.news.area[2], places.h1.area[0]);
+    const html = renderLive({ section }, frame, []);
+    match(html, /data-slot="agility-eyebrow".*>News<.*<h1 data-block="h1".*>Welcome<\/h1>/s);
+  }
+});
+
+test('a missing or muted save, validation, menu or eyebrow reading cannot pass the fresh walk', () => {
+  const keys = ['saving', 'locked', 'retry', 'refused', 'warning', 'levelError', 'option'];
+  const editor = Object.fromEntries(keys.map(k => [k, 7]));
+  match(saveReadings(editor, { eyebrow: 7 }), /warning 7.00.*eyebrow 7.00/);
+  for (const value of [undefined, 5.49]) {
+    for (const key of keys) {
+      throws(() => saveReadings({ ...editor, [key]: value }, { eyebrow: 7 }), new RegExp(key + ' contrast'));
+    }
+    throws(() => saveReadings(editor, { eyebrow: value }), /eyebrow contrast/);
   }
 });

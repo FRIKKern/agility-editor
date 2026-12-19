@@ -51,7 +51,12 @@ function paint(view, selector, cornerPaint) {
       if (el.matches('pre[data-slot=agility-tui-frame] > span[aria-hidden=true]') && /^▀+$/.test(words)
         && css(el).color === clear && css(el).backgroundImage.startsWith('linear-gradient(')) continue;
       const kind = el.closest('[data-slot=agility-form] dd') ? 'value'
-        : el.closest('[data-block-type=heading] [data-slot=field-error]') ? 'validation'
+        : el.closest('[data-slot=agility-eyebrow]') ? 'eyebrow'
+        : el.closest('[data-slot=dialog-description]') ? 'description'
+        : el.closest('#draft-error') ? 'notice'
+        : el.closest('[data-slot=field-error]') ? 'validation'
+        : el.closest('[role=option]:focus') ? 'option'
+        : el.closest('[data-disabled]') ? 'disabledText'
         : el.matches('[data-slot=agility-mail-preheader]') ? 'preheader'
         : el.matches('[data-slot=agility-mail-inbox-note]') ? 'inbox'
         : el.closest('pre[data-slot=agility-tui-frame]') ? 'terminal'
@@ -62,8 +67,11 @@ function paint(view, selector, cornerPaint) {
   for (const el of root.querySelectorAll('input, textarea')) {
     if (!visible(el)) continue;
     const words = el.value || el.placeholder;
-    if (words) text.push([words, el.value ? css(el).color : view.getComputedStyle(el, '::placeholder').color,
-      background(el), false, el.matches('.inspector [readonly][name=text]') ? 'bound' : '']);
+    if (!words) continue;
+    const ink = el.value ? css(el) : view.getComputedStyle(el, '::placeholder');
+    if (ink.opacity !== '1') throw Error('faded field or placeholder: ' + words);
+    const kind = el.matches('.inspector [readonly][name=text]') ? 'bound' : el.disabled ? 'disabledText' : '';
+    text.push([words, ink.color, background(el), false, kind]);
   }
   // Each resize handle is a filled square separated from its block by a contrasting border.
   for (const el of root.querySelectorAll('[data-resize]')) {
@@ -141,9 +149,11 @@ export async function readPaint(tab, selector) {
     return value;
   }));
   /** @type {{bound?: number, value?: number, note?: number, validation?: number,
+   * description?: number, notice?: number, eyebrow?: number, disabledText?: number, option?: number,
    * preheader?: number, inbox?: number, terminal?: number}} */
   const specific = {};
-  for (const key of ['bound', 'value', 'note', 'validation', 'preheader', 'inbox', 'terminal']) {
+  for (const key of ['bound', 'value', 'note', 'validation', 'preheader', 'inbox', 'terminal',
+    'description', 'notice', 'eyebrow', 'disabledText', 'option']) {
     const runs = text.filter((r) => r[4] === key);
     if (runs.length) specific[key] = minimum(runs, law.threshold.text);
   }

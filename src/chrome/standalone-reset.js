@@ -111,9 +111,6 @@ export function mountReset(doc, hooks) {
     const count = page.section.blocks.length;
     const start = hooks.startBlocks?.();
     const yours = start === undefined || start === count ? 'edits' : blocks(count);
-    const confirm = /** @type {HTMLElement} */ (dialog.querySelector?.('[data-variant=destructive]'));
-    if (confirm) confirm.style.borderColor = 'var(--ui-input)';
-    byId('reset-detail').style.color = 'var(--ui-foreground)';
     byId('reset-detail').textContent = count ? `Your ${yours} will be removed. Undo reset brings them back.`
       : 'The page has no blocks, so none are removed. Undo reset empties it again.';
     dialog.open = true;
