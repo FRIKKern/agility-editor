@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OpRefused } from '../ops/place.js';
 import { MAX_DEPTH, MAX_VISITS, searchReader } from './doc-search-read.js';
-import { planReplaceAll, searchBlocks } from './doc-search.js';
+import { applyReplaceOp, planReplaceAll, searchBlocks } from './doc-search.js';
 
 /** @typedef {Record<PropertyKey, unknown>} Rec */
 
-const refuse = (/** @type {unknown} */ error) =>
-  error instanceof OpRefused && /** @type {OpRefused} */ (error).code === 'search-data';
+/** @param {unknown} error @param {string} [code] */
+const refusal = (error, code = 'search-data') =>
+  error instanceof OpRefused && /** @type {OpRefused} */ (error).code === code;
+const refuse = (/** @type {unknown} */ error) => refusal(error);
+const refuseAs = (/** @type {string} */ code) => (/** @type {unknown} */ error) => refusal(error, code);
 
 /** `levels` records, one inside the next, around `leaf`. @param {number} levels @param {unknown} leaf */
 function nest(levels, leaf) {
@@ -49,16 +52,40 @@ test('a fresh reader meets a revoked proxy as unreadable, never as a throw', () 
 });
 
 test('every argument shares one budget: an omitted or primitive argument costs a step too', () => {
-  // A list of n primitives costs 1 visit, n + 1 keys and n item visits.
-  const n = MAX_VISITS / 2 - 1;
+  // A list of n primitives costs 1 visit, n + 1 keys, n item visits and 1 visit of its length: 2n + 3.
+  const n = MAX_VISITS / 2 - 2;
   for (const extra of [undefined, 0, 'x', null]) {
     const reader = searchReader();
     assert.notEqual(reader.read(new Array(n).fill(0)), reader.unread);
+    assert.equal(reader.read(extra), extra, 'the last step the budget holds');
     assert.equal(reader.read(extra), reader.unread, String(extra));
   }
-  const full = searchReader();
-  assert.notEqual(full.read(new Array(n - 1).fill(0)), full.unread);
-  assert.equal(full.read(undefined), undefined);
+});
+
+test('a list\'s length is a visit: it costs a step and sits one level below the list', () => {
+  const over = searchReader();
+  // 2n + 3 steps with n = MAX_VISITS / 2 - 1 is one past the budget only because the length is charged.
+  assert.equal(over.read(new Array(MAX_VISITS / 2 - 1).fill(0)), over.unread);
+  // The document's extra sits at depth 3, so an empty list nested MAX_DEPTH - 3 deep has its length past the cap.
+  assert.equal(searchBlocks(doc(nest(MAX_DEPTH - 4, [])), 'trail').length, 1);
+  assert.throws(() => searchBlocks(doc(nest(MAX_DEPTH - 3, [])), 'trail'), refuse);
+  assert.throws(() => planReplaceAll(doc(nest(MAX_DEPTH - 3, [])), 'trail', 'Path'), refuse);
+  // The op is its own argument: op 0, patch 1, title 2.
+  const op = (/** @type {number} */ levels) => ({ op: 'patch-block', id: 'p', patch: { title: nest(levels, []) } });
+  assert.throws(() => applyReplaceOp(doc(0), /** @type {never} */ (op(MAX_DEPTH - 3))), refuseAs('patch'));
+  assert.throws(() => applyReplaceOp(doc(0), /** @type {never} */ (op(MAX_DEPTH - 2))), refuse);
+});
+
+test('a list shared on many paths is paid for on each path the search walks', () => {
+  const shared = new Array(513).fill('x');
+  const wide = { blocks: [{ id: 'p', type: 'paragraph', text: new Array(513).fill(shared) }] };
+  assert.throws(() => searchBlocks(wide, 'x'), refuse);
+  assert.throws(() => planReplaceAll(wide, 'x', 'y'), refuse);
+  let pairs = /** @type {unknown} */ ('x');
+  for (let i = 0; i < 20; i++) pairs = [pairs, pairs];
+  assert.throws(() => searchBlocks({ blocks: [{ id: 'p', type: 'paragraph', text: pairs }] }, 'x'), refuse);
+  const narrow = { blocks: [{ id: 'p', type: 'paragraph', text: new Array(64).fill(new Array(64).fill('x')) }] };
+  assert.equal(searchBlocks(narrow, 'x').length, 64 * 64);
 });
 
 test('explicit undefined slots and symbol keys are each charged', () => {

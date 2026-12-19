@@ -136,13 +136,13 @@ export function searchReader() {
     }
     const raw = rawOf(value);
     const copy = raw.list ? construct(ArrayCtor, []) : apply(create, undefined, [raw.proto]);
-    // A leaf, an empty record and an empty list have height 0, so a fresh read and a reused copy meet one cap.
+    // A leaf and an empty record have height 0, a list at least 1 (its length is a visit too), so a fresh read and a
+    // reused copy meet one cap.
     let height = 0;
     apply(weakSet, active, [value, true]);
     for (let i = 0; i < raw.keys.length; i++) {
-      const key = raw.keys[i], slot = raw.slots[i], length = raw.list && key === 'length';
-      const item = length ? { __proto__: null, value: slot.value, height: 0 } : visit(slot.value, depth + 1);
-      if (!length && item.height + 1 > height) height = item.height + 1;
+      const key = raw.keys[i], slot = raw.slots[i], item = visit(slot.value, depth + 1);
+      if (item.height + 1 > height) height = item.height + 1;
       const entry = { __proto__: null, value: item.value, writable: slot.writable,
         enumerable: slot.enumerable, configurable: slot.configurable };
       if (!apply(define, undefined, [copy, key, entry])) throw budget.stop;
@@ -193,6 +193,8 @@ export function searchReader() {
         throw error;
       }
     },
+    /** Charges the walk over the copy; past the budget the call is refused. @param {number} steps */
+    spend: (steps) => { budget.visits += steps; if (budget.visits > MAX_VISITS) throw unreadable(); },
     /** @template T @param {T} value @returns {T} */
     restore: (value) => /** @type {T} */ (back(value, construct(SavedWeakMap, []))),
   };
@@ -200,8 +202,11 @@ export function searchReader() {
 
 const unreadable = () => refused('search-data', 'The search reads only plain own data, and this input is not');
 
-/** Every argument read by one reader, or a refusal when any is not plain own data.
- * @param {unknown[]} args @returns {{ values: unknown[], restore: <T>(value: T) => T }} */
+/** @typedef {(steps: number) => void} Spend */
+
+/** Every argument read by one reader, or a refusal when any is not plain own data. `spend` charges the walk over
+ * the copy to the same budget, so a list shared on many paths is paid for on each one.
+ * @param {unknown[]} args @returns {{ values: unknown[], restore: <T>(value: T) => T, spend: Spend }} */
 export function readAll(args) {
   const reader = searchReader(), values = construct(ArrayCtor, []);
   for (let i = 0; i < args.length; i++) {
@@ -209,5 +214,5 @@ export function readAll(args) {
     if (value === reader.unread) throw unreadable();
     put(values, values.length, value);
   }
-  return { values, restore: reader.restore };
+  return { values, restore: reader.restore, spend: reader.spend };
 }

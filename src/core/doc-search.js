@@ -5,7 +5,7 @@
 import { resolveBlockValue } from '../model/binding.js';
 import { applyBindingOp } from '../ops/binding.js';
 import { put, readAll, refused } from './doc-search-read.js';
-import { changes, replaceInTree, spliceHits, write } from './doc-search-edit.js';
+import { changes, replaceInTree, spansOf, spliceHits, write } from './doc-search-edit.js';
 import { add, bound, boundLeaves, fieldOf, has, holds, isReadonly, joined, leaves, localKeys,
   matcher, own, PRIMARY, TEXT_TYPES, treeOf, typeError, walk } from './doc-search-walk.js';
 
@@ -37,22 +37,12 @@ const mapHas = SavedMap.prototype.has;
 /** @typedef {Leaf & { spans: Match[], offset: number }} Hit */
 /** @typedef {{ __proto__?: null, block: Rec, hits: Hit[], boundKey: unknown, value: unknown }} Group */
 
-/** Every span of `groups`, in order. @param {Group[]} groups */
-function spansOf(groups) {
-  /** @type {Match[]} */ const out = [];
-  for (let g = 0; g < groups.length; g++) {
-    const hits = groups[g].hits;
-    for (let h = 0; h < hits.length; h++) for (let s = 0; s < hits[h].spans.length; s++) add(out, hits[h].spans[s]);
-  }
-  return out;
-}
-
-/** @param {unknown} doc @param {unknown} query @returns {Group[]} */
-function groups(doc, query) {
+/** @param {unknown} doc @param {unknown} query @param {(steps: number) => void} spend @returns {Group[]} */
+function groups(doc, query, spend) {
   /** @type {Group[]} */ const out = [];
   const find = matcher(query);
   if (!find) return out;
-  const blocks = walk(treeOf(doc)), values = bound(doc) ? own(doc, 'doc') : {};
+  const blocks = walk(treeOf(doc), spend), values = bound(doc) ? own(doc, 'doc') : {};
   for (let b = 0; b < blocks.length; b++) {
     const block = blocks[b].block, id = own(block, 'id');
     if (find.role !== undefined && find.role !== (own(block, 'role') ?? own(block, 'type'))) continue;
@@ -61,7 +51,7 @@ function groups(doc, query) {
     const value = boundKey === undefined ? undefined
       : resolveBlockValue(/** @type {SearchBlock} */ (/** @type {unknown} */ (block)), /** @type {Rec} */ (values));
     if (boundKey !== undefined && (find.fieldKey === undefined || find.fieldKey === boundKey)) {
-      const found = boundLeaves(value, field), hits = [];
+      const found = boundLeaves(value, field, spend), hits = [];
       let offset = 0;
       for (let i = 0; i < found.length; i++) {
         const { path, text } = found[i], spans = find.spans(id, /** @type {string} */ (boundKey), text, offset);
@@ -77,7 +67,7 @@ function groups(doc, query) {
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k];
       if (key === 'blocks' || has(hidden, key) || (liveAlt && key === 'alt')) continue;
-      const found = leaves(own(block, key), [key], []);
+      const found = leaves(own(block, key), [key], [], spend);
       for (let i = 0; i < found.length; i++) {
         const { path, text } = found[i], spans = find.spans(id, joined(path), text, 0);
         if (spans.length) add(hits, { __proto__: null, path, text, spans, offset: 0 });
@@ -95,8 +85,8 @@ function groups(doc, query) {
  * @param {SearchDoc} doc @param {Query | string} query @returns {Match[]}
  */
 export function searchBlocks(doc, query) {
-  const { values, restore } = readAll([doc, query]);
-  return restore(spansOf(groups(values[0], values[1])));
+  const { values, restore, spend } = readAll([doc, query]);
+  return restore(/** @type {Match[]} */ (spansOf(groups(values[0], values[1], spend))));
 }
 
 /**
@@ -107,15 +97,15 @@ export function searchBlocks(doc, query) {
  */
 export function planReplaceAll(doc, query, replacement, opts) {
   if (typeof replacement !== 'string') throw typeError('Replacement must be a string');
-  const { values, restore } = readAll([doc, query, replacement, opts]);
+  const { values, restore, spend } = readAll([doc, query, replacement, opts]);
   const source = values[0], options = values[3], flag = own(options, 'failClosed');
   if (options === null) throw typeError('The options must be a record');
   const failClosed = flag === undefined ? false : flag;
-  const matches = groups(source, values[1]);
+  const matches = groups(source, values[1], spend);
   const readonly = (/** @type {Group} */ group) => isReadonly(fieldOf(source, group.boundKey));
   /** @type {Group[]} */ const locked = [];
   for (let i = 0; i < matches.length; i++) if (readonly(matches[i])) add(locked, matches[i]);
-  const skippedReadonly = spansOf(locked);
+  const skippedReadonly = /** @type {Match[]} */ (spansOf(locked));
   if (failClosed && skippedReadonly.length) {
     return restore({ ok: /** @type {const} */ (false), reason: /** @type {const} */ ('readonly'), batch: null,
       skippedReadonly });
@@ -133,7 +123,7 @@ export function planReplaceAll(doc, query, replacement, opts) {
     let next = value;
     for (let i = 0; i < changed.length; i++) {
       const { path, text, spans, offset } = changed[i];
-      next = write(next, path, 0, spliceHits(text, spans, offset, replacement));
+      next = write(next, path, 0, spliceHits(text, spans, offset, replacement), spend);
     }
     const id = /** @type {string} */ (own(block, 'id'));
     if (boundKey !== undefined) {
@@ -153,7 +143,7 @@ export function planReplaceAll(doc, query, replacement, opts) {
   }
   // Seeding a missing field must preserve a common fallback across aliases.
   if (seeded && bound(source)) {
-    const blocks = walk(own(source, 'section')), values = /** @type {Rec} */ (own(source, 'doc'));
+    const blocks = walk(own(source, 'section'), spend), values = /** @type {Rec} */ (own(source, 'doc'));
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i].block, key = own(own(block, 'binding'), 'field');
       if (apply(mapHas, seen, [key]) && apply(mapGet, seen, [key])
@@ -187,10 +177,10 @@ function applyBound(doc, block, op) {
  * @returns {{ section: D, inverse: Patch | BindingInverse }}
  */
 export function applyReplaceOp(doc, op) {
-  const { values, restore } = readAll([doc, op]);
+  const { values, restore, spend } = readAll([doc, op]);
   const source = values[0], change = values[1];
   if (change === null || change === undefined) throw typeError('A replacement needs an op');
-  const blocks = walk(treeOf(source)), id = own(change, 'id');
+  const blocks = walk(treeOf(source), spend), id = own(change, 'id');
   /** @type {{ block: Rec, path: number[] }[]} */ const targets = [];
   for (let i = 0; i < blocks.length; i++) if (own(blocks[i].block, 'id') === id) add(targets, blocks[i]);
   if (targets.length !== 1) throw refused('block', 'A replacement must name one existing block');
@@ -206,7 +196,7 @@ export function applyReplaceOp(doc, op) {
     if (!holds(block, keys[i]) || !has(slots, keys[i]) || keys[i] === 'blocks')
       throw refused('patch', 'A replacement patch must update existing content slots');
   }
-  const next = replaceInTree(treeOf(source), path, 0, { ...block, .../** @type {object} */ (clone(patch)) });
+  const next = replaceInTree(treeOf(source), path, 0, { ...block, .../** @type {object} */ (clone(patch)) }, spend);
   /** @type {Rec} */ const undo = {};
   for (let i = 0; i < keys.length; i++) put(undo, keys[i], clone(own(block, keys[i])));
   return restore({

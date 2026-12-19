@@ -21,6 +21,7 @@ const SPECIAL = [46, 42, 43, 63, 94, 36, 123, 125, 40, 41, 124, 91, 93, 92];
 /** @typedef {{ __proto__?: null, path: Path, text: string }} Leaf */
 /** @typedef {{ blockId: string, fieldKey: string, start: number, end: number, match: string }} Match */
 /** @typedef {Record<string, unknown>} Rec */
+/** @typedef {(steps: number) => void} Spend */
 /** @typedef {{ __proto__?: null, block: Rec, path: number[] }} Spot */
 
 /** @param {string} message */
@@ -32,6 +33,14 @@ export function own(value, key) {
   if (value === null || typeof value !== 'object') return undefined;
   const slot = apply(describe, undefined, [value, key]);
   return slot !== undefined && apply(hasOwn, undefined, [slot, 'value']) ? slot.value : undefined;
+}
+
+/** `value`'s own enumerable data at `key`: what an object spread would carry.
+ * @param {unknown} value @param {PropertyKey} key @returns {unknown} */
+export function shown(value, key) {
+  if (value === null || typeof value !== 'object') return undefined;
+  const slot = apply(describe, undefined, [value, key]);
+  return slot !== undefined && slot.enumerable && apply(hasOwn, undefined, [slot, 'value']) ? slot.value : undefined;
 }
 
 /** Whether `value` is an own key of `record`. @param {unknown} record @param {PropertyKey} key */
@@ -90,15 +99,16 @@ export function fieldOf(doc, key) {
 /** @param {unknown} field */
 export const isReadonly = (field) => own(field, 'readonly') === true || own(field, 'readOnly') === true;
 
-/** Every block of `tree` in document order, with its index path. @param {unknown} tree
- * @returns {Spot[]} */
-export function walk(tree) {
+/** Every block of `tree` in document order, with its index path; each block costs a step.
+ * @param {unknown} tree @param {Spend} spend @returns {Spot[]} */
+export function walk(tree, spend) {
   /** @type {Spot[]} */ const out = [];
   /** @param {unknown} node @param {number[]} parent */
   const step = (node, parent) => {
     const blocks = /** @type {unknown[]} */ (own(node, 'blocks'));
     if (!listed(blocks)) throw typeError('A block tree needs a list of blocks');
     for (let i = 0; i < blocks.length; i++) {
+      spend(1);
       const block = /** @type {Rec} */ (own(blocks, i)), path = /** @type {number[]} */ (extend(parent, i));
       if (block === null || typeof block !== 'object') throw typeError('A block must be a record');
       add(out, { __proto__: null, block, path });
@@ -120,26 +130,30 @@ export function localKeys(value) {
   return keys;
 }
 
-/** Every text leaf under `value`, in order. @param {unknown} value @param {Path} path @param {Leaf[]} out */
-export function leaves(value, path, out) {
+/** Every text leaf under `value`, in order; each value met costs a step, so a value shared on many paths is paid
+ * for on each. @param {unknown} value @param {Path} path @param {Leaf[]} out @param {Spend} spend */
+export function leaves(value, path, out, spend) {
+  spend(1);
   if (typeof value === 'string') {
     add(out, { __proto__: null, path, text: value });
   } else if (listed(value)) {
     const list = /** @type {unknown[]} */ (value);
-    for (let i = 0; i < list.length; i++) leaves(own(list, i), extend(path, i), out);
+    for (let i = 0; i < list.length; i++) leaves(own(list, i), extend(path, i), out, spend);
   } else if (value !== null && typeof value === 'object') {
     const keys = localKeys(value);
-    for (let i = 0; i < keys.length; i++) leaves(own(value, keys[i]), extend(path, keys[i]), out);
+    for (let i = 0; i < keys.length; i++) leaves(own(value, keys[i]), extend(path, keys[i]), out, spend);
   }
   return out;
 }
 
-/** The text leaves of a bound value, by its field's type. @param {unknown} value @param {unknown} field */
-export function boundLeaves(value, field) {
+/** The text leaves of a bound value, by its field's type.
+ * @param {unknown} value @param {unknown} field @param {Spend} spend */
+export function boundLeaves(value, field, spend) {
   /** @type {Leaf[]} */ const out = [];
   const type = own(field, 'type');
-  if (type === 'image') return leaves(own(value, 'alt'), ['alt'], out);
-  if (field === undefined || field === null || type === 'url' || has(TEXT_TYPES, type)) return leaves(value, [], out);
+  if (type === 'image') return leaves(own(value, 'alt'), ['alt'], out, spend);
+  const textual = field === undefined || field === null || type === 'url' || has(TEXT_TYPES, type);
+  if (textual) return leaves(value, [], out, spend);
   return out;
 }
 
@@ -167,7 +181,8 @@ export function matcher(query) {
   const pattern = own(q, 'wholeWord') ? `(?<!${word})${literal}(?!${word})` : literal;
   const re = construct(RegExpCtor, [pattern, own(q, 'caseSensitive') ? 'gu' : 'giu']);
   return {
-    __proto__: null, role: own(q, 'role'), fieldKey: own(q, 'fieldKey'),
+    // The role and field filters were read from a spread of the query, so only its enumerable keys count.
+    __proto__: null, role: shown(q, 'role'), fieldKey: shown(q, 'fieldKey'),
     spans(blockId, fieldKey, text, offset) {
       /** @type {Match[]} */ const out = [];
       re.lastIndex = 0;
