@@ -3,11 +3,11 @@
 // call, every variant is a fresh copy of what it read, and a getter, setter, proxy trap, callable or prototype member
 // never runs. Built-ins are taken at load (copy-stress-own.js). Data the reader refuses is a TypeError.
 import { detectTextClipping } from '../geometry/text-fit.js';
-import { fieldPath, projectBlock, resolveBlockValue } from '../model/binding.js';
-import { append, bare, construct, isList, isRecord, list, MAX_SAFE, named, num, own, owns, put, setLength }
+import { bindingProjection } from './copy-stress-bind.js';
+import { append, bare, construct, indices, isList, isRecord, list, MAX_SAFE, named, num, own, owns, put, setLength }
   from './copy-stress-own.js';
 import { budgets, inputFindings, surfacesFor, WIDTHS } from './copy-stress-plan.js';
-import { reader } from './copy-stress-read.js';
+import { DEPTH, reader } from './copy-stress-read.js';
 import { COPY, LINKS, media, mediaCopy, missing, NESTED, readable, stressText, visibleCopy }
   from './copy-stress-text.js';
 
@@ -20,35 +20,15 @@ import { COPY, LINKS, media, mediaCopy, missing, NESTED, readable, stressText, v
  * @typedef {Surface | 'email'} Name
  * @typedef {{ doc?: Values, surfaces?: Name | readonly Name[] }} Options
  * @typedef {import('./copy-stress-plan.js').Finding} Finding
- * @typedef {{ name: Case | undefined, doc: Values, findings: Finding[] }} Context
+ * @typedef {{ name: Case | undefined, doc: Values, findings: Finding[], read: Reader }} Context
  * @typedef {import('./copy-stress-read.js').Reader} Reader
  */
 
 const SavedTypeError = TypeError;
+// How deep stressed data may sit, bound values projected into it included: each projection can nest a doc value read
+// at most DEPTH deep below a block read at most DEPTH deep, so a binding that keeps binding itself is refused here.
+const STRESS_DEPTH = 2 * DEPTH;
 const CASES = /** @type {const} */ (['text+40%', 'heading-3x', 'rtl', 'unbroken-tokens', 'missing', 'empty']);
-
-/** @param {Block} block @param {Case | undefined} name @param {Values} doc
- * @returns {{ block: Block, value?: unknown }} */
-function bindingProjection(block, name, doc) {
-  const result = /** @type {{ block: Block, value?: unknown }} */ (bare());
-  const parts = fieldPath(own(own(block, 'binding'), 'field')), type = /** @type {string} */ (own(block, 'type'));
-  result.block = block;
-  if (!parts) return result;
-  /** @type {unknown} */ let values = doc;
-  if (name === 'missing') values = {};
-  else if (name === 'empty') {
-    values = '';
-    for (let i = num(parts, 'length') - 1; i >= 0; i--) {
-      /** @type {Record<string, unknown>} */ const next = {};
-      put(next, /** @type {string} */ (own(parts, i)), values);
-      values = next;
-    }
-  }
-  const source = type === 'action' ? { ...block, type: 'button' } : block;
-  result.block = { ...projectBlock(source, /** @type {Values} */ (values)), type };
-  result.value = resolveBlockValue(source, /** @type {Values} */ (values));
-  return result;
-}
 
 /** @typedef {{ heading: boolean | undefined, copy: boolean, mediaSlot: boolean }} Flags */
 /** @param {boolean | undefined} heading @param {boolean} copy @param {boolean} mediaSlot @returns {Flags} */
@@ -61,23 +41,27 @@ function flagsOf(heading, copy, mediaSlot) {
 }
 const NO_FLAGS = flagsOf(undefined, false, false);
 
-/** @param {unknown} value @param {Context} context @param {string} path @param {ReturnType<typeof flagsOf>} flags
+/** @param {unknown} value @param {Context} context @param {string} path @param {Flags} flags @param {number} depth
  * @returns {unknown} */
-function stressContent(value, context, path, flags) {
-  const { name, doc, findings } = context;
-  if (typeof value === 'string') return flags.copy ? stressText(value, name, flags.heading) : value;
+function stressContent(value, context, path, flags, depth) {
+  const { name, doc, findings, read } = context;
+  if (depth > STRESS_DEPTH) read.refuse(path, `expected stressed data at most ${STRESS_DEPTH} deep`);
+  if (typeof value === 'string') {
+    return flags.copy ? stressText(value, name, flags.heading, read.charge, path) : value;
+  }
   if (isList(value)) {
-    const out = list();
-    for (let i = 0; i < value.length; i++) {
-      if (owns(value, i)) put(out, i, stressContent(value[i], context, `${path}[${i}]`, flags));
+    const out = list(), at = indices(value);
+    read.charge(at.length + 1, path);
+    for (let i = 0; i < at.length; i++) {
+      put(out, at[i], stressContent(value[at[i]], context, `${path}[${at[i]}]`, flags, depth + 1));
     }
     setLength(out, value.length);
     return out;
   }
   if (!isRecord(value)) return value;
 
-  const projected = isRecord(own(value, 'binding')) ? bindingProjection(/** @type {Block} */ (value), name, doc)
-    : undefined;
+  const projected = isRecord(own(value, 'binding'))
+    ? bindingProjection(/** @type {Block} */ (value), name, doc, read.charge, path) : undefined;
   const source = projected ? projected.block : value;
   /** @type {Record<string, unknown>} */ const result = { ...source };
   const type = own(source, 'type');
@@ -93,15 +77,15 @@ function stressContent(value, context, path, flags) {
     } else {
       const asset = key === 'content' && (image || link);
       put(result, key, stressContent(own(source, key), context, `${path}.${key}`,
-        flagsOf(heading, named(COPY, key) && !asset, image && (asset || key === 'child'))));
+        flagsOf(heading, named(COPY, key) && !asset, image && (asset || key === 'child')), depth + 1));
     }
   }
   if (missing(name)) {
     if (name === 'empty' && image) put(result, 'alt', '');
     if (image && !flags.mediaSlot) {
-      append(findings, { code: mediaCopy(result) ? 'fallback-used' : 'missing-media-fallback', path });
+      append(findings, { code: mediaCopy(result, read.charge) ? 'fallback-used' : 'missing-media-fallback', path });
     } else if (projected && !image) {
-      const usable = readable(link ? projected.value : visibleCopy(projected.value));
+      const usable = readable(link ? projected.value : visibleCopy(projected.value, read.charge));
       append(findings, { code: usable ? 'fallback-used' : 'missing-field-fallback', path: `${path}.binding` });
     }
   }
@@ -121,7 +105,8 @@ function variantsOf(read, section, doc) {
     context.name = name;
     context.doc = doc;
     context.findings = findings;
-    const blocks = /** @type {Block[]} */ (stressContent(own(snapshot, 'blocks'), context, 'blocks', NO_FLAGS));
+    context.read = read;
+    const blocks = /** @type {Block[]} */ (stressContent(own(snapshot, 'blocks'), context, 'blocks', NO_FLAGS, 0));
     append(out, { name, direction: name === 'rtl' ? 'rtl' : 'ltr', section: { ...snapshot, blocks }, findings });
   }
   return out;
@@ -174,7 +159,7 @@ function evaluate(read, input, options) {
   const names = surfacesFor(surfaces), plans = list();
   const blocks = list(), sectionBlocks = /** @type {Block[]} */ (own(section, 'blocks'));
   for (let i = 0; i < sectionBlocks.length; i++) {
-    append(blocks, bindingProjection(sectionBlocks[i], undefined, doc).block);
+    append(blocks, bindingProjection(sectionBlocks[i], undefined, doc, read.charge, `blocks[${i}]`).block);
   }
   const original = { ...section, blocks };
   for (let s = 0; s < names.length; s++) {
@@ -197,7 +182,7 @@ function evaluate(read, input, options) {
         const block = stressed[index], budget = sizes[index];
         const type = typeof own(block, 'heading') === 'string' ? 'heading' : /** @type {string} */ (own(block, 'type'));
         const rect = { width: budget.width, height: budget.height ?? MAX_SAFE };
-        const fit = detectTextClipping({ type, text: visibleCopy(block) }, rect, options);
+        const fit = detectTextClipping({ type, text: visibleCopy(block, read.charge) }, rect, options);
         const unbrokenTokenSpill = num(fit, 'maxTokenWidth') > budget.width;
         const path = `blocks[${index}]`;
         /** @param {string} code @param {string} delta */

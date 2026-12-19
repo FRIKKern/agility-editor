@@ -70,6 +70,13 @@ export function names(names) {
 /** Whether `value` is a name in `set`; a value that is not a string names nothing.
  * @param {Record<string, unknown>} set @param {unknown} value */
 export const named = (set, value) => typeof value === 'string' && owns(set, value);
+/** The indices one of our own lists holds, ascending; a hole holds none, so a sparse list costs only what it holds.
+ * @param {unknown[]} value */
+export function indices(value) {
+  const keys = keysOf(value), out = list();
+  for (let i = 0; i < keys.length; i++) if (keys[i] !== 'length') append(out, +keys[i]);
+  return out;
+}
 /** @param {unknown[]} parts @param {string} separator */
 export function join(parts, separator) {
   let out = '';

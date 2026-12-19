@@ -165,3 +165,54 @@ test('refusals and other errors keep their kinds, and each call refuses with its
   refused(() => synthesizeCopyStressVariants(plain(), { doc: { at: Symbol('x') } }));
   assert.throws(() => synthesizeCopyStressVariants(undefined), TypeError);
 });
+
+const bound = () => section([{ id: 'h', type: 'heading', binding: { field: 'a.title' } },
+  { id: 'p', type: 'paragraph', binding: { field: 'a.body' } }, { id: 'l', type: 'link', binding: { field: 'a.href' } },
+  { id: 'i', type: 'image', binding: { field: 'a.image' } }]);
+const doc = () => ({ a: { title: 'Live title', body: 'Live body', href: '/live', image: { src: '/i', alt: 'Alt' } } });
+
+test('bound blocks are projected with no prototype setter, Object.hasOwn or Array.prototype.reduce of the page', () => {
+  const options = { doc: doc(), surfaces: ['web', 'mail'] };
+  const expected = evaluateCopyStress(bound(), options);
+  assert.match(String(expected.variants[0].section.blocks[0].text), /^Live title/u);
+  const keys = ['text', 'heading', 'src', 'alt', 'href', 'content'], hasOwn = Object.hasOwn;
+  const reduce = Array.prototype.reduce;
+  let ran = 0;
+  let result;
+  try {
+    for (const key of keys) {
+      Object.defineProperty(Object.prototype, key, { configurable: true, set: () => { ran++; }, get: () => undefined });
+    }
+    Object.hasOwn = Array.prototype.reduce = () => { throw new Error('planted'); };
+    result = evaluateCopyStress(bound(), options);
+  } finally {
+    Object.hasOwn = hasOwn;
+    Array.prototype.reduce = reduce;
+    for (const key of keys) delete (/** @type {Data} */ (Object.prototype))[key];
+  }
+  assert.equal(ran, 0);
+  assert.deepEqual(result, expected);
+});
+
+test('a binding whose live value binds itself again is refused, never run past the stack', () => {
+  const loop = { x: { type: 'heading', binding: { field: 'x' } } };
+  const input = () => section([{ id: 'h', type: 'callout', binding: { field: 'x' } }]);
+  refused(() => evaluateCopyStress(input(), { doc: loop, surfaces: 'mail' }));
+  refused(() => synthesizeCopyStressVariants(input(), { doc: loop }));
+});
+
+test('lengthened text is charged to the call, and so is a sparse list where a hole costs a line', () => {
+  const long = 'a'.repeat(STEPS + 1);
+  refused(() => synthesizeCopyStressVariants(section([{ id: 'h', type: 'heading', text: long }])));
+  refused(() => evaluateCopyStress(section([{ id: 'h', type: 'heading', text: long }]), { surfaces: 'mail' }));
+  const items = [];
+  items[2 ** 32 - 2] = { id: 'c', slots: { title: 'Last' } };
+  const started = Date.now();
+  const result = evaluateCopyStress(section([{ id: 'k', type: 'cards', items }]), { surfaces: 'mail' });
+  assert.equal(result.variants[0].section.blocks[0].items.length, 2 ** 32 - 1);
+  assert.ok(Date.now() - started < 5000);
+  const content = [];
+  content[STEPS] = { type: 'text', text: 'Run' };
+  refused(() => evaluateCopyStress(section([{ id: 'r', type: 'rich-text', text: { type: 'doc', content } }]),
+    { surfaces: 'mail' }));
+});

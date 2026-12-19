@@ -176,6 +176,8 @@ export function reader() {
     /** A copy of one argument, its refusals at `path`. @param {unknown} value @param {string} path */
     read: (value, path) => copyOf(value, 0, path),
     charge,
+    /** Refuses this call at `path`. @param {string} path @param {string} why @returns {never} */
+    refuse: halt,
     /** @param {unknown} error */
     failure: (error) => error === stop ? construct(SavedTypeError, [`copy stress reads plain data: ${state.why}`])
       : error,
