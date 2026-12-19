@@ -2,7 +2,7 @@ import { figureBoxStyle, figureCropStyle, figureSizeAttributes } from '../../src
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
-import { TYPE_TOKENS } from '../../src/canvas/reader-type.js';
+import { readerMeasure, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
@@ -115,6 +115,7 @@ body {
   color: var(--ui-foreground);
   overflow-wrap: anywhere;
 }
+${readerMeasure('[data-section]')}
 ${headingFitCss('[data-section]')}
 [data-section] > a { text-wrap: pretty; }
 [data-section] > figure { display: flex; flex-direction: column; }

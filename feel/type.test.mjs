@@ -13,7 +13,7 @@ test('TYPE-1 catches its plant for growth alone', () => {
 });
 
 test('TYPE-1 rejects missing widths, levels, probes, lines and large-text evidence', () => {
-  for (const rows of [[], sample.rows.slice(1), sample.rows.toReversed()]) throws(() => grade({ rows }));
+  for (const rows of [[], sample.rows.slice(1), sample.rows.toReversed()]) throws(() => grade({ ...sample, rows }));
   const large = { root: 32, scroll: 320, boxes: [] };
   for (const change of [{ sizes: [] }, { probes: [] }, { longest: 0 }, { large }]) {
     const data = structuredClone(sample);
@@ -36,4 +36,22 @@ test('TYPE-1 catches each broken guarantee', () => {
   catches((r) => r.large.boxes[0][5]++, /clipped/);
   catches((r) => r.large.boxes[1][2] = 80, /overlaps/);
   catches((r) => r.large.scroll++, /sideways/);
+});
+
+test('TYPE-1 cannot pass with only unchanged pages at 200% text', () => {
+  throws(() => grade({ rows: sample.rows }), /STRESS-1/);
+});
+
+test('TYPE-1 requires both STRESS-1 pages and rejects missing, undoubled or clipped cases', () => {
+  const edit = (change) => {
+    const data = structuredClone(sample);
+    change(data.readings);
+    return grade(data);
+  };
+  throws(() => edit((pages) => pages.pop()), /STRESS-1/);
+  throws(() => edit((pages) => pages[0].cases.pop()), /STRESS-1/);
+  throws(() => edit((pages) => pages[1].cases[0].root = 16), /STRESS-1/);
+  throws(() => edit((pages) => pages[0].cases[3].scale = 1), /STRESS-1/);
+  match(edit((pages) => pages[1].cases[4].name = 'rtl').join(), /stress cases missing: missing-image/);
+  match(edit((pages) => pages[0].cases[1].boxes[0].content_h++).join(), /heading-3x: h1 is clipped/);
 });

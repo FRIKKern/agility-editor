@@ -13,6 +13,16 @@ export const TYPE_TOKENS = Object.entries(NEUTRAL_TYPE)
 
 // Keep the measure on the words. Narrowing a grid cell instead would also narrow its images and actions.
 /** @param {string} scope */
+export const readerMeasure = (scope) => `${scope} :is(p, li, figcaption) { max-inline-size: 52ch; }`;
+
+/** @param {string} scope */
 export const readerType = (scope) => `${scope} { font-size: var(--agility-type-body); }
-${scope} :is(p, li, figcaption) { max-inline-size: 52ch; }
-${scope} [data-live-empty] h1 { font-size: var(--agility-type-h1); }`;
+${readerMeasure(scope)}
+${scope} [data-live-empty] h1 { font-size: var(--agility-type-h1); }
+${scope} [data-live-empty] h2 { font-size: var(--agility-type-h2); }
+/* With browser zoom on top of enlarged text, leave space for words inside the page, grid and card.
+   Only the reader's spacing and list indents contract. The text stays enlarged. */
+@media (10em > width) {
+  ${scope} { --ui-spacing: 1.25vw; }
+  ${scope} :is(ul, ol) { padding-inline-start: 1em; }
+}`;

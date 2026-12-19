@@ -1,4 +1,30 @@
 {
+  "readings": [
+    {"id": "s1", "cases": [
+      {"name": "text+40%", "root": 32, "body": 32, "scale": 1, "viewport_w": 320, "scroll_w": 320,
+       "boxes": [{"id": "h1", "x": 16, "y": 0, "w": 288, "h": 96, "content_w": 288, "content_h": 96}]},
+      {"name": "heading-3x", "root": 32, "body": 32, "scale": 1, "viewport_w": 320, "scroll_w": 320,
+       "boxes": [{"id": "h1", "x": 16, "y": 0, "w": 288, "h": 96, "content_w": 288, "content_h": 96}]},
+      {"name": "rtl", "root": 32, "body": 32, "scale": 1, "viewport_w": 320, "scroll_w": 320,
+       "boxes": [{"id": "h1", "x": 16, "y": 0, "w": 288, "h": 96, "content_w": 288, "content_h": 96}]},
+      {"name": "zoom-200", "root": 32, "body": 32, "scale": 2, "viewport_w": 320, "scroll_w": 320,
+       "boxes": [{"id": "h1", "x": 16, "y": 0, "w": 288, "h": 96, "content_w": 288, "content_h": 96}]},
+      {"name": "missing-image", "root": 32, "body": 32, "scale": 1, "viewport_w": 320, "scroll_w": 320,
+       "boxes": [{"id": "h1", "x": 16, "y": 0, "w": 288, "h": 96, "content_w": 288, "content_h": 96}]}
+    ]},
+    {"id": "letter", "cases": [
+      {"name": "text+40%", "root": 32, "body": 32, "scale": 1, "viewport_w": 320, "scroll_w": 320,
+       "boxes": [{"id": "head", "x": 16, "y": 0, "w": 288, "h": 96, "content_w": 288, "content_h": 96}]},
+      {"name": "heading-3x", "root": 32, "body": 32, "scale": 1, "viewport_w": 320, "scroll_w": 320,
+       "boxes": [{"id": "head", "x": 16, "y": 0, "w": 288, "h": 96, "content_w": 288, "content_h": 96}]},
+      {"name": "rtl", "root": 32, "body": 32, "scale": 1, "viewport_w": 320, "scroll_w": 320,
+       "boxes": [{"id": "head", "x": 16, "y": 0, "w": 288, "h": 96, "content_w": 288, "content_h": 96}]},
+      {"name": "zoom-200", "root": 32, "body": 32, "scale": 2, "viewport_w": 320, "scroll_w": 320,
+       "boxes": [{"id": "head", "x": 16, "y": 0, "w": 288, "h": 96, "content_w": 288, "content_h": 96}]},
+      {"name": "missing-image", "root": 32, "body": 32, "scale": 1, "viewport_w": 320, "scroll_w": 320,
+       "boxes": [{"id": "head", "x": 16, "y": 0, "w": 288, "h": 96, "content_w": 288, "content_h": 96}]}
+    ]}
+  ],
   "rows": [
     {
       "width": 320, "sizes": [16, 18, 20, 24, 32], "probes": [19, 23, 29, 37, 43], "longest": 56,

@@ -3,19 +3,19 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { CHECKS } from '../feel/check.mjs';
-import { LEVELS, PROBES, WIDTHS } from '../feel/checks/type.mjs';
+import { fluidType as grade, LEVELS, PROBES, WIDTHS } from '../feel/checks/type.mjs';
 import laws from '../feel/laws.json' with { type: 'json' };
 import plant from '../feel/plants/TYPE-1.json' with { type: 'json' };
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
+import { publishedHeadings, publishedMeasure } from '../test-support/published-type.mjs';
+import { stressReadings } from '../test-support/reader-stress.mjs';
 import { readerDocuments } from '../test-support/reader-documents.mjs';
-import { measureReader } from '../test-support/reader-type-measure.mjs';
+import { longestLine, measureReader } from '../test-support/reader-type-measure.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const law = laws.find(({ id }) => id === 'TYPE-1');
-const grade = CHECKS[law.check];
 const measure = `(${measureReader})(window,
-  ${JSON.stringify(LEVELS)}, ${JSON.stringify(PROBES)}, ${plant.fixed_h1_px})`;
+  ${JSON.stringify(LEVELS)}, ${JSON.stringify(PROBES)}, ${plant.fixed_h1_px}, ${longestLine})`;
 
 async function open(tab, url, root) {
   await tab.send('Page.setFontSizes', { fontSizes: { standard: root, fixed: root * 13 / 16 } });
@@ -122,6 +122,8 @@ test('TYPE-1 on /live: M1, newsletter, Sunday walk and BarkPhone', { timeout: 24
   deepEqual(pages.map((p) => p.id), ['s1', 'letter', 'walk', 'barkphone']);
   const tab = await journeyTab(t);
   await tab.send('Page.enable');
+  await t.test('published headings follow their level tokens', (child) => publishedHeadings(child, tab));
+  await t.test('standalone full-width paragraph at 1440px', (child) => publishedMeasure(child, tab));
   for (const scheme of ['light', 'dark']) {
     const corpus = [];
     for (const page of pages) corpus.push(await capture(t, tab, page, scheme));
@@ -132,11 +134,12 @@ test('TYPE-1 on /live: M1, newsletter, Sunday walk and BarkPhone', { timeout: 24
       t.diagnostic(`${scheme} ${width}: ${LEVELS} = ${sizes}`);
       return { width, sizes, probes, planted };
     });
-    for (const readings of corpus) {
-      const measured = rows.map((row, i) => ({ ...row, longest: readings[i].longest, large: readings[i].large }));
-      deepEqual(grade({ rows: measured }), []);
+    const readings = await stressReadings(t, tab, 32);
+    for (const page of corpus) {
+      const measured = rows.map((row, i) => ({ ...row, longest: page[i].longest, large: page[i].large }));
+      deepEqual(grade({ rows: measured, readings }), []);
       const broken = measured.map((row) => ({ ...row, sizes: row.planted }));
-      deepEqual(grade({ rows: broken }), [plant.expect]);
+      deepEqual(grade({ rows: broken, readings }), [plant.expect]);
     }
     t.diagnostic(scheme + ' plant caught: ' + plant.expect);
   }

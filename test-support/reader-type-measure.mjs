@@ -1,6 +1,6 @@
 // Serialized into the served document by DevTools. No extra elements or alternate skins.
 /** @param {Window & typeof globalThis} view */
-export async function measureReader(view, levels, probes, fixed) {
+export async function measureReader(view, levels, probes, fixed, longestLine) {
   const { document, innerWidth: width } = view;
   await document.fonts.ready;
   const root = document.documentElement, body = document.body;
@@ -34,25 +34,7 @@ export async function measureReader(view, levels, probes, fixed) {
     return [id, x, y, w, h, w + extra('Width'), h + extra('Height')];
   });
 
-  // Count rendered characters on each line, including spaces and inline runs. Group by containing
-  // paragraph, list item or caption and actual line top, so adjacent columns never count as a single line.
-  const lines = new Map(), range = document.createRange();
-  const walker = document.createTreeWalker(main, view.NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const text = walker.currentNode, parent = text.parentElement.closest('p,li,figcaption');
-    if (!parent) continue;
-    const counts = lines.get(parent) ?? new Map();
-    lines.set(parent, counts);
-    let offset = 0;
-    for (const char of text.textContent) {
-      range.setStart(text, offset);
-      offset += char.length;
-      range.setEnd(text, offset);
-      const rect = range.getBoundingClientRect();
-      if (rect.width > 0) counts.set(rect.top, (counts.get(rect.top) ?? 0) + 1);
-    }
-  }
-  const longest = Math.max(0, ...Array.from(lines.values()).flatMap((map) => Array.from(map.values())));
+  const longest = longestLine(view, main);
 
   // A metric's number is display type. Its label, list items, captions and quotes are body text.
   const prose = Array.from(main.querySelectorAll('p,li,figcaption'))
@@ -77,4 +59,28 @@ export async function measureReader(view, levels, probes, fixed) {
   } finally {
     tokens.forEach((name) => root.style.removeProperty(name));
   }
+}
+
+/** @param {Window & typeof globalThis} view @param {Element} main */
+export function longestLine(view, main) {
+  const { document } = view;
+  // Count rendered characters on each line, including spaces and inline runs. Group by containing
+  // paragraph, list item or caption and actual line top, so adjacent columns never count as a single line.
+  const lines = new Map(), range = document.createRange();
+  const walker = document.createTreeWalker(main, view.NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = walker.currentNode, parent = text.parentElement.closest('p,li,figcaption');
+    if (!parent) continue;
+    const counts = lines.get(parent) ?? new Map();
+    lines.set(parent, counts);
+    let offset = 0;
+    for (const char of text.textContent) {
+      range.setStart(text, offset);
+      offset += char.length;
+      range.setEnd(text, offset);
+      const rect = range.getBoundingClientRect();
+      if (rect.width > 0) counts.set(rect.top, (counts.get(rect.top) ?? 0) + 1);
+    }
+  }
+  return Math.max(0, ...Array.from(lines.values()).flatMap((map) => Array.from(map.values())));
 }

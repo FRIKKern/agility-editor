@@ -1,6 +1,8 @@
 // TYPE-1. Each row is one window width. The browser supplies the computed CSS pixels before and after
 // substituting distinct sizes for the five skin tokens, the longest body line and boxes at 200% text.
 // The little recordings in corpus and plants exercise the same check without a browser.
+import { PAGE } from './page.mjs';
+
 export const WIDTHS = [320, 390, 768, 1280, 1440];
 export const LEVELS = ['body', 'h4', 'h3', 'h2', 'h1'];
 export const PROBES = [19, 23, 29, 37, 43];
@@ -31,10 +33,25 @@ function stress({ root, scroll, boxes }, width) {
   return out;
 }
 
-export function fluidType({ rows }) {
+// Keep the unchanged pages at five widths as well as STRESS-1 at its 320 window pixels.
+// Browser zoom is an independent stressor on top of the doubled standard text size.
+function stressSuite(readings) {
+  const sources = ['s1', 'letter'];
+  if (!Array.isArray(readings) || readings.length !== sources.length ||
+    sources.some((id, i) => readings[i]?.id !== id)) throw new Error('missing STRESS-1 corpus at 200%');
+  return readings.flatMap(({ id, cases }) => {
+    if (!Array.isArray(cases) || cases.length !== 5 ||
+      cases.some((c) => c.root !== 32 || c.body !== 32 || c.scale !== (c.name === 'zoom-200' ? 2 : 1))) {
+      throw new Error(id + ': incomplete STRESS-1 at 200%');
+    }
+    return PAGE['stress-holds']({ cases }).map((defect) => id + ': ' + defect);
+  });
+}
+
+export function fluidType({ rows, readings }) {
   if (!Array.isArray(rows) || rows.length !== WIDTHS.length ||
     WIDTHS.some((w, i) => rows[i]?.width !== w)) throw new Error('TYPE-1 needs all five widths in order');
-  const out = [];
+  const out = stressSuite(readings);
   for (const [i, { width, sizes, probes, longest, large }] of rows.entries()) {
     if (!vector(sizes) || !vector(probes) || !Number.isInteger(longest) || longest < 1 || !large) {
       throw new Error(width + ': incomplete type measurement');
