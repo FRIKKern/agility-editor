@@ -95,7 +95,7 @@ export function newReader() {
     return copyValue(entry.value, `${path}.${key}`, depth + 1);
   }
 
-  /** @param {PropertyKey[]} keys @param {number} count @param {string} path */
+  /** @param {PropertyKey[]} keys @param {number} count @param {string} path @returns {asserts keys is string[]} */
   function stringKeys(keys, count, path) {
     for (let i = 0; i < count; i++) if (typeof keys[i] !== 'string') refuse(path, 'expected string keys');
   }
@@ -120,6 +120,16 @@ export function newReader() {
     }
     const length = entry !== undefined && hasOwn(entry, 'value') ? entry.value : undefined;
     if (!isSafeInteger(length) || count !== length + 1) refuse(path, 'expected a dense list');
+    // ownKeys guarantees unique keys and includes the non-configurable length. With this count, checking
+    // each remaining name proves full coverage in any order, before even the first index is described.
+    for (let i = 0; i < count; i++) {
+      const key = keys[i];
+      if (key === 'length') continue;
+      const index = key.length <= 10 ? +key : -1;
+      if (!isSafeInteger(index) || index < 0 || index >= length || `${index}` !== key) {
+        refuse(path, 'expected a dense list');
+      }
+    }
     /** @type {unknown[]} */ const copy = [];
     for (let i = 0; i < length; i++) put(copy, i, slot(value, `${i}`, path, depth));
     return copy;

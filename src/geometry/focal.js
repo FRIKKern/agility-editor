@@ -4,11 +4,22 @@
 /** @typedef {[number, number]} Focal */
 /** @typedef {[number, number, number, number]} Crop */
 
+// A descriptor trap can replace built-ins even on the way to the fallback.
+const { from, isArray } = Array, { hasOwn } = Object, { apply, getOwnPropertyDescriptor: describe } = Reflect;
+const { isSafeInteger, isFinite: finite, isNaN: isNaNNumber } = Number, { min, max, log2 } = Math;
+const toPrecision = Number.prototype.toPrecision;
+
+/** @param {number} n @returns {unknown[]} */
+function emptyItems(n) {
+  const source = { __proto__: null, length: n };
+  return from(source, () => undefined);
+}
+
 /** An own data property's value, read once, or undefined: no accessor runs, and a key that must be enumerable and is
  * not has none. @param {object} value @param {string} key @param {boolean} enumerable */
 function ownValue(value, key, enumerable) {
-  const entry = Reflect.getOwnPropertyDescriptor(value, key);
-  return entry && Object.hasOwn(entry, 'value') && (entry.enumerable || !enumerable) ? entry.value : undefined;
+  const entry = describe(value, key);
+  return entry && hasOwn(entry, 'value') && (entry.enumerable || !enumerable) ? entry.value : undefined;
 }
 
 /**
@@ -20,34 +31,36 @@ function ownValue(value, key, enumerable) {
  * @returns {{ length: number, items: unknown[] }}
  */
 function ownTuple(value, n) {
-  /** @type {unknown[]} */ const items = Array.from({ length: n }, () => undefined);
+  const items = emptyItems(n);
   if (value === null || typeof value !== 'object') return { length: -1, items };
   try {
-    const list = Array.isArray(value), length = list ? ownValue(value, 'length', false) : -1;
+    const list = isArray(value), length = list ? ownValue(value, 'length', false) : -1;
     if (!list) {
       for (let i = 0; i < n; i++) items[i] = ownValue(value, `${i}`, true);
       return { length: -1, items };
     }
-    if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > 0xffffffff) {
+    if (typeof length !== 'number' || !isSafeInteger(length) || length < 0 || length > 0xffffffff) {
       return { length: -1, items };
     }
-    for (let i = 0; i < Math.min(n, length); i++) items[i] = ownValue(value, `${i}`, true);
+    for (let i = 0; i < min(n, length); i++) items[i] = ownValue(value, `${i}`, true);
     return { length, items };
   } catch {
-    return { length: -1, items: Array.from({ length: n }, () => undefined) };
+    return { length: -1, items: emptyItems(n) };
   }
 }
 
 /** A list of n own numbers, else null. @param {unknown} value @param {number} n @returns {number[] | null} */
 function ownNumbers(value, n) {
   const { length, items } = ownTuple(value, n);
-  return length >= 0 && items.every((item) => typeof item === 'number') ? /** @type {number[]} */ (items) : null;
+  if (length < 0) return null;
+  for (let i = 0; i < n; i++) if (typeof items[i] !== 'number') return null;
+  return /** @type {number[]} */ (items);
 }
 
 /** @param {unknown} value */
 function clampCoordinate(value) {
-  if (typeof value !== 'number' || Number.isNaN(value)) return 0.5;
-  return Math.max(0, Math.min(1, value));
+  if (typeof value !== 'number' || isNaNNumber(value)) return 0.5;
+  return max(0, min(1, value));
 }
 
 /**
@@ -59,7 +72,7 @@ function clampCoordinate(value) {
  */
 export function isFocal(focal) {
   const { length, items } = ownTuple(focal, 2);
-  return length === 2 && Number.isFinite(items[0]) && Number.isFinite(items[1]);
+  return length === 2 && finite(items[0]) && finite(items[1]);
 }
 
 /**
@@ -79,7 +92,8 @@ export function clampFocal(focal) {
  * @returns {string}
  */
 export function focalObjectPosition(focal) {
-  return clampFocal(focal).map((value) => `${percent(value)}%`).join(' ');
+  const point = clampFocal(focal);
+  return `${percent(point[0])}% ${percent(point[1])}%`;
 }
 
 /**
@@ -87,10 +101,10 @@ export function focalObjectPosition(focal) {
  * place inspector shows it. The digits dropped are a millionth of a millionth, far below a layout pixel.
  * @param {number} value
  */
-const percent = (value) => Number((value * 100).toPrecision(15));
+const percent = (value) => +apply(toPrecision, value * 100, [15]);
 
 /** @param {number} size */
-const positiveSize = (size) => Number.isFinite(size) && size > 0;
+const positiveSize = (size) => finite(size) && size > 0;
 
 /**
  * Visible image bounds [x0, y0, x1, y1], normalized to the natural image, for cover with focalObjectPosition.
@@ -103,23 +117,24 @@ const positiveSize = (size) => Number.isFinite(size) && size > 0;
  * @returns {Crop | null}
  */
 export function computeCoverCrop(naturalWidth, naturalHeight, boxWidth, boxHeight, focal) {
-  if (![naturalWidth, naturalHeight, boxWidth, boxHeight].every(positiveSize)) return null;
+  if (!positiveSize(naturalWidth) || !positiveSize(naturalHeight) ||
+    !positiveSize(boxWidth) || !positiveSize(boxHeight)) return null;
 
   const numerator = boxWidth * naturalHeight;
   const denominator = boxHeight * naturalWidth;
   const minNormal = 2 ** -1022;
   let visibleWidth, visibleHeight;
-  if (Math.min(numerator, denominator) >= minNormal && Number.isFinite(Math.max(numerator, denominator))) {
-    visibleWidth = Math.min(1, numerator / denominator);
-    visibleHeight = Math.min(1, denominator / numerator);
+  if (min(numerator, denominator) >= minNormal && finite(max(numerator, denominator))) {
+    visibleWidth = min(1, numerator / denominator);
+    visibleHeight = min(1, denominator / numerator);
   } else {
     // Take the ratio in log space when the products overflow or lose precision near zero.
-    const logRatio = (Math.log2(boxWidth) - Math.log2(naturalWidth))
-      - (Math.log2(boxHeight) - Math.log2(naturalHeight));
-    visibleWidth = 2 ** Math.min(0, logRatio);
-    visibleHeight = 2 ** Math.min(0, -logRatio);
+    const logRatio = (log2(boxWidth) - log2(naturalWidth))
+      - (log2(boxHeight) - log2(naturalHeight));
+    visibleWidth = 2 ** min(0, logRatio);
+    visibleHeight = 2 ** min(0, -logRatio);
   }
-  const [x, y] = clampFocal(focal);
+  const { 0: x, 1: y } = clampFocal(focal);
 
   // Split the visible span around the focal point to keep it inside both bounds, even at subpixel spans.
   return [x * (1 - visibleWidth), y * (1 - visibleHeight), x + (1 - x) * visibleWidth, y + (1 - y) * visibleHeight];
@@ -149,8 +164,8 @@ export function focalInsideCrop(focal, crop) {
  * @returns {Focal}
  */
 export function nudgeFocalByDelta(focal, dx, dy, boxWidth, boxHeight) {
-  const [x, y] = clampFocal(focal);
-  const moveX = positiveSize(boxWidth) && Number.isFinite(dx) ? dx / boxWidth : 0;
-  const moveY = positiveSize(boxHeight) && Number.isFinite(dy) ? dy / boxHeight : 0;
+  const { 0: x, 1: y } = clampFocal(focal);
+  const moveX = positiveSize(boxWidth) && finite(dx) ? dx / boxWidth : 0;
+  const moveY = positiveSize(boxHeight) && finite(dy) ? dy / boxHeight : 0;
   return clampFocal([x + moveX, y + moveY]);
 }

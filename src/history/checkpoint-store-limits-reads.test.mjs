@@ -118,6 +118,29 @@ test('a list whose keys disagree with its length is refused before a slot is des
   assert.throws(() => save(stageOne([1, , 2])), /expected a dense list/);
 });
 
+test('a list with the right key count but wrong index names is refused before any index read', () => {
+  const list = [10, 20];
+  /** @param {string} name */
+  function refused(name) {
+    const reads = [];
+    const proxy = new Proxy(list, {
+      ownKeys() { reads.push('keys'); return ['0', name, 'length']; },
+      getOwnPropertyDescriptor(target, key) {
+        reads.push(key);
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+      get(target, key) { reads.push(key); return Reflect.get(target, key); },
+    });
+    assert.throws(() => newReader().copy(proxy, 'list'), /^TypeError: list: expected a dense list$/, name);
+    assert.deepEqual(reads, ['keys', 'length']);
+  }
+  refused('2');
+  refused('01');
+  refused('-1');
+  refused('1.5');
+  assert.deepEqual(newReader().copy(list, 'list'), [10, 20]);
+});
+
 test('keys are charged before a descriptor is read, and depth is bounded', () => {
   let described = 0;
   const wide = new Proxy({}, {
