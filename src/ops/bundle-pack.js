@@ -13,6 +13,7 @@ import { planSurfaceBuild } from './surface-plan.js';
 /** @typedef {{ revision?: string, schema?: DocSchema, values?: Record<string, unknown>,
  *   surfaces?: Partial<Record<SurfaceId, { checkpoint?: Artifact, candidate?: Artifact }>> }} Options */
 /** @typedef {Record<string, unknown>} Data */
+/** @typedef {import('./bundle-pack-read.js').Reader} Reader */
 /** @typedef {{ stage: 1 | 2, provenance: { stage: 1, checkpointHash: string, revision: unknown },
  *   checkpoint: Stamped, candidate?: Stamped }} Packed */
 /** @typedef {{ payload: string, parity: import('./surface-plan.js').ParityReport, fields: unknown[] }} Stamped */
@@ -21,7 +22,8 @@ import { planSurfaceBuild } from './surface-plan.js';
 // and only by own keys, so no prototype supplies a member. Every built-in is taken at load.
 const apply = Reflect.apply, sort = Array.prototype.sort, parse = JSON.parse, trim = String.prototype.trim;
 
-const emptySchema = { type: 'page', fields: [] };
+/** A fresh empty schema each call, so a caller who changes one handed back never reaches the next call. */
+const emptySchema = () => ({ type: 'page', fields: [] });
 
 /** Pack payloads with parity and field refs. Candidates select Stage 2.
  * Revision and values default to `_rev` and `fields`.
@@ -33,11 +35,11 @@ export function packTier1Bundle(section, options = {}) {
     if (opts === null) fail("Cannot destructure 'options' as it is null.");
     const given = own(opts, 'revision'), suppliedSchema = own(opts, 'schema'), givenValues = own(opts, 'values');
     const revision = given === undefined ? own(authored, '_rev') ?? null : given;
-    const schema = suppliedSchema === undefined ? emptySchema : suppliedSchema;
+    const schema = suppliedSchema === undefined ? emptySchema() : suppliedSchema;
     const values = givenValues === undefined ? own(authored, 'fields') ?? {} : givenValues;
     const supplied = own(opts, 'surfaces') === undefined ? {} : own(opts, 'surfaces');
     const source = { section: authored, schema, values, revision };
-    const sourceHash = hash(source);
+    const sourceHash = hash(source, reader);
     const map = surfaceMap(supplied, reader), ids = keysOf(map);
     /** @type {Record<string, Packed>} */ const surfaces = {};
     for (let i = 0; i < ids.length; i++) {
@@ -46,32 +48,32 @@ export function packTier1Bundle(section, options = {}) {
         : own(entry, 'checkpoint'));
       const candidate = /** @type {Stamped | undefined} */ (own(entry, 'candidate'));
       put(surfaces, surface, { stage: candidate === undefined ? 1 : 2,
-        provenance: { stage: 1, checkpointHash: hash([sourceHash, surface, checkpoint]), revision },
+        provenance: { stage: 1, checkpointHash: hash([sourceHash, surface, checkpoint], reader), revision },
         checkpoint, ...(candidate === undefined ? {} : { candidate }) });
     }
-    const bindings = inventory(authored, isArray(own(schema, 'fields')) ? /** @type {Data} */ (schema) : emptySchema,
+    const bindings = inventory(authored, isArray(own(schema, 'fields')) ? /** @type {Data} */ (schema) : emptySchema(),
       values, reader);
     const body = { version: 1, source, surfaces, bindings };
-    return { ...body, digest: hash(body) };
+    return { ...body, digest: hash(body, reader) };
   });
 }
 
-/** @param {unknown} artifact @param {string} surface @param {unknown[]} refs */
-function verifyArtifact(artifact, surface, refs) {
+/** @param {unknown} artifact @param {string} surface @param {unknown[]} refs @param {Reader} reader */
+function verifyArtifact(artifact, surface, refs, reader) {
   const payload = own(artifact, 'payload'), parity = own(artifact, 'parity'), fields = own(artifact, 'fields');
   const hasPayload = (typeof payload === 'string' && apply(trim, payload, []).length > 0)
     || ((isArray(payload) || isDataRecord(payload)) && keysOf(payload).length > 0);
   const issues = own(parity, 'issues');
   return hasPayload && isDataRecord(parity) && own(parity, 'surface') === surface && own(parity, 'ok') === true
     && (!hasOwn(parity, 'issues') || (isArray(issues) && issues.length === 0))
-    && isArray(fields) && canonical(fields) === canonical(refs);
+    && isArray(fields) && canonical(fields, reader) === canonical(refs, reader);
 }
 
 /** @param {unknown} bundle */
 export function verifyTier1Bundle(bundle) {
   return withReader((reader) => {
     /** @type {string[]} */ const reasons = [];
-    let digestMatch = false, revisionOk = false;
+    let digestMatch = false, revisionOk = false, refused = false;
     /** @type {Data} */ let surfaces = {};
     /** @type {unknown[]} */ let refs = [];
     /** @type {unknown} */ let source;
@@ -82,7 +84,7 @@ export function verifyTier1Bundle(bundle) {
       const keys = keysOf(data);
       for (let i = 0; i < keys.length; i++) if (keys[i] !== 'digest') put(body, keys[i], data[keys[i]]);
       surfaces = surfaceMap(own(body, 'surfaces'), reader);
-      digestMatch = own(data, 'digest') === hash({ ...body, surfaces });
+      digestMatch = own(data, 'digest') === hash({ ...body, surfaces }, reader);
       source = own(body, 'source');
       const bindings = own(body, 'bindings');
       if (own(body, 'version') !== 1 || !isArray(bindings)) append(reasons, 'bundle-schema');
@@ -95,7 +97,7 @@ export function verifyTier1Bundle(bundle) {
           { schema: /** @type {DocSchema} */ (/** @type {unknown} */ (schema)), values, surfaces: ['web'] });
         if (own(plan, 'ready') !== true) append(reasons, 'source-invalid');
         const expected = inventory(section, schema, values, reader);
-        if (canonical(bindings) !== canonical(expected)) append(reasons, 'binding-inventory');
+        if (canonical(bindings, reader) !== canonical(expected, reader)) append(reasons, 'binding-inventory');
         let unresolved = false;
         for (let i = 0; i < expected.length; i++) if (own(expected[i], 'status') !== 'resolved') unresolved = true;
         if (unresolved) append(reasons, 'binding-unresolved');
@@ -109,37 +111,58 @@ export function verifyTier1Bundle(bundle) {
       revisionOk = named(revision) && (authoredRev === undefined || authoredRev === revision);
       if (!revisionOk) append(reasons, 'source-revision');
     } catch {
+      refused = true;
       append(reasons, 'bundle-data');
     }
     if (!digestMatch) append(reasons, 'digest-mismatch');
-    const sourceHash = hash(source ?? null);
     /** @type {{ surface: string, stage: number | null, pinned: boolean, parity: boolean }[]} */
-    const surfaceSummary = [];
-    for (let i = 0; i < TIER1_SURFACE_IDS.length; i++) {
-      const surface = TIER1_SURFACE_IDS[i], entry = own(surfaces, surface);
-      if (!isDataRecord(entry)) append(reasons, `${surface}:missing`);
-      const stage = own(entry, 'stage'), provenance = own(entry, 'provenance');
-      const checkpoint = own(entry, 'checkpoint'), candidate = own(entry, 'candidate');
-      const validStage = (stage === 1 && candidate === undefined) || stage === 2;
-      const pinned = validStage && revisionOk && own(provenance, 'stage') === 1
-        && own(provenance, 'revision') === own(source, 'revision') && checkpoint != null
-        && own(provenance, 'checkpointHash') === hash([sourceHash, surface, checkpoint]);
-      const parity = verifyArtifact(checkpoint, surface, refs)
-        && (stage === 1 || verifyArtifact(candidate, surface, refs));
-      if (entry && !pinned) append(reasons, `${surface}:provenance`);
-      if (entry && !parity) append(reasons, `${surface}:parity`);
-      append(surfaceSummary, { surface, stage: stage === 1 || stage === 2 ? stage : null, pinned, parity });
+    let surfaceSummary = [];
+    try {
+      surfaceSummary = summarize(reasons, surfaces, source, refs, revisionOk, reader);
+    } catch (error) {
+      if (error !== reader.stop) throw error;
+      // Past the budget no surface is checked, and the bundle is refused as data, never with a throw.
+      if (!refused) append(reasons, 'bundle-data');
+      surfaceSummary = [];
+      for (let i = 0; i < TIER1_SURFACE_IDS.length; i++) {
+        append(surfaceSummary, { surface: TIER1_SURFACE_IDS[i], stage: null, pinned: false, parity: false });
+      }
     }
     return { ok: reasons.length === 0, reasons, surfaceSummary, digestMatch };
   });
 }
 
-/** @param {unknown} bundle @returns {Data} */
-function bindingsOf(bundle) {
+/** Each Tier-1 surface's stage, pin and parity, its reasons appended. @param {string[]} reasons
+ * @param {Data} surfaces @param {unknown} source @param {unknown[]} refs @param {boolean} revisionOk
+ * @param {Reader} reader */
+function summarize(reasons, surfaces, source, refs, revisionOk, reader) {
+  const sourceHash = hash(source ?? null, reader);
+  /** @type {{ surface: string, stage: number | null, pinned: boolean, parity: boolean }[]} */
+  const surfaceSummary = [];
+  for (let i = 0; i < TIER1_SURFACE_IDS.length; i++) {
+    const surface = TIER1_SURFACE_IDS[i], entry = own(surfaces, surface);
+    if (!isDataRecord(entry)) append(reasons, `${surface}:missing`);
+    const stage = own(entry, 'stage'), provenance = own(entry, 'provenance');
+    const checkpoint = own(entry, 'checkpoint'), candidate = own(entry, 'candidate');
+    const validStage = (stage === 1 && candidate === undefined) || stage === 2;
+    const pinned = validStage && revisionOk && own(provenance, 'stage') === 1
+      && own(provenance, 'revision') === own(source, 'revision') && checkpoint != null
+      && own(provenance, 'checkpointHash') === hash([sourceHash, surface, checkpoint], reader);
+    const parity = verifyArtifact(checkpoint, surface, refs, reader)
+      && (stage === 1 || verifyArtifact(candidate, surface, refs, reader));
+    if (entry && !pinned) append(reasons, `${surface}:provenance`);
+    if (entry && !parity) append(reasons, `${surface}:parity`);
+    append(surfaceSummary, { surface, stage: stage === 1 || stage === 2 ? stage : null, pinned, parity });
+  }
+  return surfaceSummary;
+}
+
+/** @param {unknown} bundle @param {Reader} reader @returns {Data} */
+function bindingsOf(bundle, reader) {
   const rows = own(bundle, 'bindings');
   if (!isArray(rows)) fail('expected a binding list');
   /** @type {Data} */ const map = { __proto__: null };
-  for (let i = 0; i < rows.length; i++) put(map, bindingKey(rows[i]), rows[i]);
+  for (let i = 0; i < rows.length; i++) put(map, bindingKey(rows[i], reader), rows[i]);
   return map;
 }
 
@@ -148,14 +171,15 @@ export function diffTier1Bundles(baseBundle, nextBundle) {
   return withReader((reader) => {
     const base = readData(reader, baseBundle, 'baseBundle'), next = readData(reader, nextBundle, 'nextBundle');
     const before = surfaceMap(own(base, 'surfaces'), reader), after = surfaceMap(own(next, 'surfaces'), reader);
-    const surfaceChanges = changes(before, after);
+    const surfaceChanges = changes(before, after, reader);
     /** @type {{ surface: unknown, from: number, to: number }[]} */ const stageTransitions = [];
     for (let i = 0; i < surfaceChanges.changed.length; i++) {
       const surface = /** @type {string} */ (surfaceChanges.changed[i]);
       const from = own(before[surface], 'stage'), to = own(after[surface], 'stage');
       if ((from === 1 && to === 2) || (from === 2 && to === 1)) append(stageTransitions, { surface, from, to });
     }
-    const bindingChanges = changes(bindingsOf(base), bindingsOf(next), (key) => apply(parse, undefined, [key]));
+    const bindingChanges = changes(bindingsOf(base, reader), bindingsOf(next, reader), reader,
+      (key) => apply(parse, undefined, [key]));
     return { surfaces: surfaceChanges, bindings: bindingChanges, stageTransitions,
       digestChanged: own(base, 'digest') !== own(next, 'digest') };
   });

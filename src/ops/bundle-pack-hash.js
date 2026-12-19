@@ -2,12 +2,15 @@
 // the bundle reader already copied, or on records built here, and every built-in it calls is taken at load, so
 // page code that later replaces a typed-array, string, number, JSON or Array member cannot change a digest.
 import { isDataRecord } from '../model/intent.js';
+import { sortKeys } from './bundle-pack-read.js';
+
+/** @typedef {import('./bundle-pack-read.js').Reader} Reader */
 
 const SavedReflect = Reflect, SavedObject = Object, SavedArray = Array, SavedJSON = JSON;
 const SavedUint8Array = Uint8Array, SavedUint32Array = Uint32Array, SavedDataView = DataView;
 const apply = SavedReflect.apply, construct = SavedReflect.construct, describe = SavedReflect.getOwnPropertyDescriptor;
 const protoOf = SavedReflect.getPrototypeOf, keysOf = SavedObject.keys, isArray = SavedArray.isArray;
-const sort = SavedArray.prototype.sort, stringify = SavedJSON.stringify;
+const stringify = SavedJSON.stringify;
 const TYPED = protoOf(SavedUint8Array.prototype);
 const typedLength = describe(TYPED, 'length').get, typedBuffer = describe(TYPED, 'buffer').get;
 const getUint32 = SavedDataView.prototype.getUint32, setUint32 = SavedDataView.prototype.setUint32;
@@ -66,27 +69,27 @@ function sha256(value) {
   return hex;
 }
 
-/** Canonical JSON of copied data: lists in order, records with their keys in string order.
- * @param {unknown} value @returns {string} */
-export function canonical(value) {
+/** Canonical JSON of copied data: lists in order, records with their keys in string order, each comparison of
+ * that sort spent from the call's budget. @param {unknown} value @param {Reader} reader @returns {string} */
+export function canonical(value, reader) {
   if (apply(isArray, undefined, [value])) {
     const list = /** @type {unknown[]} */ (value);
     let out = '';
     for (let i = 0; i < list.length; i++) {
-      const part = canonical(list[i]);
+      const part = canonical(list[i], reader);
       out += `${i ? ',' : ''}${part === undefined ? '' : part}`;
     }
     return `[${out}]`;
   }
   if (!isDataRecord(value)) return apply(stringify, undefined, [value]);
   const keys = apply(keysOf, undefined, [value]);
-  apply(sort, keys, []);
+  sortKeys(reader, keys);
   let out = '';
   for (let i = 0; i < keys.length; i++) {
-    out += `${i ? ',' : ''}${apply(stringify, undefined, [keys[i]])}:${canonical(value[keys[i]])}`;
+    out += `${i ? ',' : ''}${apply(stringify, undefined, [keys[i]])}:${canonical(value[keys[i]], reader)}`;
   }
   return `{${out}}`;
 }
 
-/** @param {unknown} value */
-export const hash = (value) => sha256(canonical(value));
+/** @param {unknown} value @param {Reader} reader */
+export const hash = (value, reader) => sha256(canonical(value, reader));

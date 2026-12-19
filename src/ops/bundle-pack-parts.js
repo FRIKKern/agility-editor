@@ -1,11 +1,11 @@
 // The parts bundle-pack.js builds a bundle from: the surface map, the binding inventory and the key diff. They read
 // only data bundle-pack-read.js already copied, or records built here, and only by own keys, so no prototype supplies
 // a member, and every built-in they call is taken at load.
-import { acceptsFieldValue, bindingFinding, fieldPath } from '../model/binding.js';
+import { bindingFinding, fieldPath } from '../model/binding.js';
 import { isDataRecord } from '../model/intent.js';
 import { normalizeSurfaceId, TIER1_SURFACE_IDS } from '../model/surface-id.js';
 import { canonical, hash } from './bundle-pack-hash.js';
-import { put, spend } from './bundle-pack-read.js';
+import { put, sortKeys, spend } from './bundle-pack-read.js';
 
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
 /** @typedef {import('./bundle-pack-read.js').Reader} Reader */
@@ -15,7 +15,9 @@ import { put, spend } from './bundle-pack-read.js';
 const SavedObject = Object, SavedArray = Array, SavedTypeError = TypeError;
 const apply = Reflect.apply, construct = Reflect.construct, hasOwnSaved = SavedObject.hasOwn;
 const keysSaved = SavedObject.keys, isArraySaved = SavedArray.isArray, sort = SavedArray.prototype.sort;
-const trim = String.prototype.trim;
+const trim = String.prototype.trim, exec = RegExp.prototype.exec, SavedURL = URL, canParse = URL.canParse;
+const isFinite = Number.isFinite;
+const SPACE = /[\s\\]/, LOCAL = /^(?:\/|#|\?|\.\.?\/)/, ABSOLUTE = /^(?:https?:\/\/|mailto:|tel:)/i;
 
 /** @param {unknown} value @param {PropertyKey} key */
 export const hasOwn = (value, key) => apply(hasOwnSaved, undefined, [value, key]);
@@ -35,7 +37,7 @@ const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 /** A comparison by canonical JSON, each one spent from the call's budget. @param {Reader} reader */
 export const byData = (reader) => (/** @type {unknown} */ a, /** @type {unknown} */ b) => {
   spend(reader, 1);
-  return order(canonical(a), canonical(b));
+  return order(canonical(a, reader), canonical(b, reader));
 };
 /** @param {string} message @returns {never} */
 export function fail(message) {
@@ -67,10 +69,33 @@ export function surfaceMap(surfaces, reader) {
   return map;
 }
 
-/** @param {unknown} row */
-export function bindingKey(row) {
+/** @param {RegExp} pattern @param {string} text */
+const matches = (pattern, text) => apply(exec, pattern, [text]) !== null;
+
+/** Whether `value` fits a field of `type`, as binding.js's acceptsFieldValue reads it, on built-ins taken at load.
+ * @param {FieldType} type @param {unknown} value */
+function accepts(type, value) {
+  switch (type) {
+    case 'string':
+    case 'text': return typeof value === 'string';
+    case 'url': return typeof value === 'string' && apply(trim, value, []) === value && !matches(SPACE, value)
+      && (matches(LOCAL, value) || (matches(ABSOLUTE, value) && apply(canParse, SavedURL, [value])));
+    case 'image': {
+      const src = typeof value === 'string' ? value : own(value, 'src'), alt = own(value, 'alt');
+      return typeof src === 'string' && apply(trim, src, []).length > 0
+        && (alt === undefined || typeof alt === 'string');
+    }
+    case 'portableDoc': return isArray(own(value, 'blocks'));
+    case 'boolean': return typeof value === 'boolean';
+    case 'number': return typeof value === 'number' && apply(isFinite, undefined, [value]);
+    default: return false;
+  }
+}
+
+/** @param {unknown} row @param {Reader} reader */
+export function bindingKey(row, reader) {
   if (row === null || row === undefined) fail('expected a binding row');
-  return canonical([own(row, 'blockId'), own(row, 'field')]);
+  return canonical([own(row, 'blockId'), own(row, 'field')], reader);
 }
 
 /** @param {unknown} section @param {Data} schema @param {unknown} values @param {Reader} reader */
@@ -111,27 +136,27 @@ export function inventory(section, schema, values, reader) {
         checked, 'binding');
       let status = 'resolved';
       const type = /** @type {FieldType} */ (own(entry, 'type'));
-      if (!entry || invalid || (value != null && !acceptsFieldValue(type, value))) status = 'stale';
+      if (!entry || invalid || (value != null && !accepts(type, value))) status = 'stale';
       else if (value == null) status = 'missing';
-      const fingerprint = hash([field === bound ? binding ?? null : null, entry ?? null, value ?? null]);
+      const fingerprint = hash([field === bound ? binding ?? null : null, entry ?? null, value ?? null], reader);
       const row = { blockId: own(block, 'id') ?? null, field: typeof field === 'string' ? field : null, status,
         fingerprint };
-      put(bindings, bindingKey(row), row);
+      put(bindings, bindingKey(row, reader), row);
     }
     const children = own(block, 'blocks');
     if (isArray(children)) for (let i = 0; i < children.length; i++) visit(children[i]);
   }
   visit(section);
   const keys = keysOf(bindings);
-  apply(sort, keys, []);
+  sortKeys(reader, keys);
   /** @type {Data[]} */ const rows = [];
   for (let i = 0; i < keys.length; i++) append(rows, bindings[keys[i]]);
   return rows;
 }
 
 /** Added, removed and changed keys, each in string order. @param {Data} before @param {Data} after
- * @param {(key: string) => unknown} [id] */
-export function changes(before, after, id = (key) => key) {
+ * @param {Reader} reader @param {(key: string) => unknown} [id] */
+export function changes(before, after, reader, id = (key) => key) {
   /** @type {Record<string, true>} */ const seen = { __proto__: null };
   /** @type {string[]} */ const keys = [];
   const both = [keysOf(before), keysOf(after)];
@@ -141,13 +166,13 @@ export function changes(before, after, id = (key) => key) {
       put(seen, both[s][i], true);
     }
   }
-  apply(sort, keys, []);
+  sortKeys(reader, keys);
   /** @type {unknown[]} */ const added = [], removed = [], changed = [];
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i], was = hasOwn(before, key), is = hasOwn(after, key);
     if (!was) append(added, id(key));
     if (!is) append(removed, id(key));
-    if (was && is && canonical(before[key]) !== canonical(after[key])) append(changed, id(key));
+    if (was && is && canonical(before[key], reader) !== canonical(after[key], reader)) append(changed, id(key));
   }
   return { added, removed, changed };
 }

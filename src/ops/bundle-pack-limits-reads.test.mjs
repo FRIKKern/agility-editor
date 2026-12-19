@@ -56,14 +56,15 @@ test('charges every visit: a primitive, an omitted argument, an undefined value 
   assert.equal(reader.steps, 5);
   const shared = { b: 1 };
   readData(reader, [shared, shared], 'list');
-  // The list and its three keys; the shared record, its key and member; then the memo hit and its member again.
-  assert.equal(reader.steps, 5 + 1 + 3 + 3 + 2);
+  // The list, its three keys and its length; the shared record, its key and member; then the memo hit and its
+  // member again.
+  assert.equal(reader.steps, 5 + 1 + 3 + 1 + 3 + 2);
   const symbol = { [Symbol('s')]: 1, c: 2 };
   Object.defineProperty(symbol, 'hidden', { value: 3, enumerable: false });
   const before = reader.steps;
   assert.throws(() => readData(reader, symbol, 's'), /s expected string keys/);
-  // The record and its three keys, then the two values JSON cannot keep, visited before the refusal.
-  assert.equal(reader.steps - before, 1 + 3 + 2);
+  // The record and its three keys, then all three values, the two JSON cannot keep too, before the refusal.
+  assert.equal(reader.steps - before, 1 + 3 + 3);
 });
 
 test('charges every sort comparison to the call', () => {
