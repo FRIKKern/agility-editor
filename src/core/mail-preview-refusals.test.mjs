@@ -71,3 +71,27 @@ test('a record\'s keys are visited in sorted order, each value copied before the
   const seen = finding(() => planMailPreview(section([block])));
   assert.deepEqual([seen.path, seen.message], ['section.blocks.0.a', 'expected a dense list']);
 });
+
+test('a key is described only once the keys before it are copied, so a refusal stops before the next key', () => {
+  /** @type {string[]} */ const described = [];
+  const target = Object.assign({ z: 1 }, body('Hi.'), { a: [, 1] });
+  const block = new Proxy(target, {
+    getOwnPropertyDescriptor(t, key) {
+      described.push(String(key));
+      if (key === 'z') throw new Error('trap');
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+  });
+  const seen = finding(() => planMailPreview(section([block])));
+  assert.deepEqual([seen.path, seen.message], ['section.blocks.0.a', 'expected a dense list']);
+  assert.deepEqual(described, ['a']);
+});
+
+test('a value that is not JSON is refused at its own key, before a later key is described', () => {
+  for (const value of [undefined, NaN, Infinity, () => 1, Symbol('s'), 1n]) {
+    const block = Object.defineProperty({}, 'z', { value: 1, enumerable: false });
+    Object.assign(block, body('Hi.'), { a: value });
+    const seen = finding(() => planMailPreview(section([block])));
+    assert.deepEqual([seen.path, seen.message], ['section.blocks.0.a', 'expected acyclic JSON data'], String(value));
+  }
+});

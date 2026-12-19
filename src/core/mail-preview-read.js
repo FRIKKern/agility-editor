@@ -22,10 +22,11 @@ export const MAX_DEPTH = 64;
 const MAX_LENGTH = 0xffffffff;
 const UNREADABLE = 'expected JSON data that can be read', HIDDEN = 'expected enumerable data properties';
 
-/** One object's own data as read once. `bad` is the refusal a copy gets before a key is read; else `names` are the keys
- * in the order the copy visits them and `values` theirs, up to `end`, the key a copy refuses at (as `why`), or -1.
- * @typedef {{ __proto__?: null, bad: string | null, list: boolean, names: string[], values: unknown[],
- *   end: number, why: string }} Own */
+/** One object's own data, read once and key by key. `bad` is the refusal a copy gets before a key is read; else
+ * `count` keys are visited in order (a record's sorted `names`, a list's indexes), and `values` holds those described
+ * so far. `end` is the key a copy refuses at (as `why`), or -1 while none has been.
+ * @typedef {{ __proto__?: null, bad: string | null, list: boolean, target: object | null, names: string[],
+ *   count: number, values: unknown[], end: number, why: string }} Own */
 /** @typedef {{ __proto__?: null, raw: WeakMap<object, Own>, active: WeakSet<object>, steps: number,
  *   stop: string | null, token: object, root: string }} Reads */
 
@@ -66,31 +67,36 @@ function sorted(keys) {
   return from;
 }
 
-/** @param {string | null} bad @param {boolean} [list] @returns {Own} */
-const fresh = (bad, list = false) => ({ __proto__: null, bad, list, names: [], values: [], end: -1, why: '' });
+/** @param {string | null} bad @param {object | null} [target] @param {boolean} [list] @param {string[]} [names]
+ * @param {number} [count] @returns {Own} */
+const fresh = (bad, target = null, list = false, names = [], count = 0) =>
+  ({ __proto__: null, bad, list, target, names, count, values: [], end: -1, why: '' });
 
-/** Describes the names in order, keeping each enumerable data value, and stops at the first that is not one (or
- * whose trap throws): the copy refuses there, once the values before it are copied. @param {object} value
- * @param {Own} own @param {string[]} names */
-function describeAll(value, own, names) {
-  for (let i = 0; i < names.length; i += 1) {
+/** The name of the copy's `i`th key. @param {Own} own @param {number} i */
+const nameAt = (own, i) => own.list ? '' + i : own.names[i];
+
+/** Whether the `i`th key is enumerable data, describing it the first time a copy reaches it, so a key is described
+ * only once every key before it has been copied, as the transform reads it; a key past a refusal is never described.
+ * @param {Own} own @param {number} i */
+function reach(own, i) {
+  while (own.values.length <= i && own.end < 0) {
+    const at = own.values.length;
     let entry;
     try {
-      entry = apply(describe, undefined, [value, names[i]]);
+      entry = apply(describe, undefined, [own.target, nameAt(own, at)]);
     } catch {
-      own.end = i;
+      own.end = at;
       own.why = UNREADABLE;
-      return own;
+      break;
     }
     if (entry === undefined || entry.enumerable !== true || !apply(hasOwn, undefined, [entry, 'value'])) {
-      own.end = i;
+      own.end = at;
       own.why = HIDDEN;
-      return own;
+      break;
     }
-    put(own.names, i, names[i]);
-    put(own.values, i, entry.value);
+    put(own.values, at, entry.value);
   }
-  return own;
+  return i < own.values.length;
 }
 
 /** One read of an object in the copy's order, each key counted before one is described. @param {Reads} reads
@@ -108,7 +114,7 @@ function ownOf(reads, value) {
   step(reads, keys.length);
   for (let i = 0; i < keys.length; i += 1) if (typeof keys[i] !== 'string') return fresh('expected string keys');
   const names = /** @type {string[]} */ (keys);
-  if (!list) return describeAll(value, fresh(null), sorted(names));
+  if (!list) return fresh(null, value, false, sorted(names), names.length);
   let entry;
   try {
     entry = apply(describe, undefined, [value, 'length']);
@@ -118,9 +124,7 @@ function ownOf(reads, value) {
   const length = entry !== undefined && apply(hasOwn, undefined, [entry, 'value']) ? entry.value : undefined;
   if (typeof length !== 'number' || !apply(isInteger, undefined, [length]) || length < 0 || length > MAX_LENGTH
     || names.length !== length + 1) return fresh('expected a dense list');
-  /** @type {string[]} */ const indexes = [];
-  for (let i = 0; i < length; i += 1) put(indexes, i, '' + i);
-  return describeAll(value, fresh(null, true), indexes);
+  return fresh(null, value, true, [], length);
 }
 
 /** The object's own data, read at most once per call. @param {Reads} reads @param {object} value @returns {Own} */
@@ -136,22 +140,34 @@ function rawOf(reads, value) {
 const refuseAt = (reads, path, why) => refuse('mail-data', why === UNREADABLE ? reads.root : path, why);
 
 /** A fresh copy of a value's JSON data. Every visit counts, and the depth is checked before anything else, so a
- * primitive deep down stops the call too. Every other value (a function, a number that is not finite, undefined) is
- * kept for the mail transform to refuse. @param {Reads} reads @param {unknown} value @param {string} path
- * @param {number} depth @returns {unknown} */
+ * primitive deep down stops the call too. A value that is not JSON (undefined, a number that is not finite, a
+ * function, a Symbol, a BigInt) is refused at its path, as the transform refuses it, and -0 is copied as 0.
+ * @param {Reads} reads @param {unknown} value @param {string} path @param {number} depth @returns {unknown} */
 function copyOf(reads, value, path, depth) {
   step(reads);
   if (depth > MAX_DEPTH) stop(reads, 'read-depth');
-  if (value === null || typeof value !== 'object') return value;
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number' && value - value === 0) return value === 0 ? 0 : value;
+  if (typeof value !== 'object') {
+    // A function is asked whether it is a list first, as the transform asks it, so a revoked one is unreadable.
+    if (typeof value === 'function') {
+      try {
+        apply(isArray, undefined, [value]);
+      } catch {
+        return refuseAt(reads, path, UNREADABLE);
+      }
+    }
+    return refuseAt(reads, path, 'expected acyclic JSON data');
+  }
   if (apply(setHas, reads.active, [value])) return refuseAt(reads, path, 'expected acyclic JSON data');
   const own = rawOf(reads, value);
   if (own.bad !== null) return refuseAt(reads, path, own.bad);
   apply(setAdd, reads.active, [value]);
   const copy = own.list ? [] : {};
-  for (let i = 0; i < own.values.length; i += 1) {
-    put(copy, own.names[i], copyOf(reads, own.values[i], `${path}.${own.names[i]}`, depth + 1));
+  for (let i = 0; i < own.count; i += 1) {
+    if (!reach(own, i)) refuseAt(reads, path, own.why);
+    put(copy, nameAt(own, i), copyOf(reads, own.values[i], `${path}.${nameAt(own, i)}`, depth + 1));
   }
-  if (own.end >= 0) refuseAt(reads, path, own.why);
   apply(setDelete, reads.active, [value]);
   return copy;
 }
@@ -180,12 +196,13 @@ function contextOf(reads, context) {
   if (context === null || (typeof context !== 'object' && typeof context !== 'function')) return context;
   const doc = slot(reads, context, 'doc'), schema = slot(reads, context, 'schema');
   /** @type {{ __proto__?: null, doc?: unknown, schema?: unknown }} */ const copy = { __proto__: null };
+  // No `doc` or `schema` is the transform's default, not a value to refuse, though it still counts as a visit.
   reads.root = 'doc';
-  const ownDoc = copyOf(reads, doc, 'doc', 1);
+  if (doc === undefined) step(reads);
+  else put(copy, 'doc', copyOf(reads, doc, 'doc', 1));
   reads.root = 'schema';
-  const ownSchema = copyOf(reads, schema, 'schema', 1);
-  if (ownDoc !== undefined) put(copy, 'doc', ownDoc);
-  if (ownSchema !== undefined) put(copy, 'schema', ownSchema);
+  if (schema === undefined) step(reads);
+  else put(copy, 'schema', copyOf(reads, schema, 'schema', 1));
   return copy;
 }
 
