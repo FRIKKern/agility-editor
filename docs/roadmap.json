@@ -30,7 +30,7 @@
     ] },
     { "id": "M4", "name": "The site", "criteria": [
       { "text": "The site type, global sections, redirects and sitemap ship", "met": true, "proof": "judge/m4-site-ships.test.mjs" },
-      { "text": "PERF-1 is green on the live URL", "met": false },
+      { "text": "PERF-1 is green on the live URL", "met": true, "proof": "scripts/dev-m4-perf.test.mjs" },
       { "text": "website-starter builds from pages in Next and Astro", "met": true, "proof": "scripts/m4-starters-build.mjs" },
       { "text": "GROQ returns a documented page shape", "met": false }
     ] },
