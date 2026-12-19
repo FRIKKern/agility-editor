@@ -11,6 +11,7 @@ const digits = '1i'.repeat(160);
 const samples = [
   { label: 'prose', text: ordinary }, { label: 'slim', text: narrow },
   { label: 'digits', text: digits }, { label: 'digits-large', text: digits, root: 32 },
+  { label: 'modifiers', text: 'ˡⁱ'.repeat(41) },
   { label: 'inset', text: ordinary, inset: true },
   { label: 'inset-large', text: ordinary, inset: true, root: 32 },
 ];
@@ -159,7 +160,7 @@ test('TYPE-1 measures unloaded figure and gallery descriptions', async (t) => {
           const css = getComputedStyle(image, '::after'), rect = image.getBoundingClientRect();
           const probe = document.createElement('div');
           for (const name of ['font', 'line-height', 'white-space', 'overflow-wrap', 'display', 'grid-template-columns',
-            'padding', 'border', 'box-sizing', 'max-inline-size']) {
+            'padding', 'border', 'box-sizing', 'max-inline-size', 'letter-spacing']) {
             probe.style.setProperty(name, css.getPropertyValue(name));
           }
           Object.assign(probe.style, { position: 'absolute', width: rect.width + 'px', visibility: 'hidden' });
@@ -167,9 +168,10 @@ test('TYPE-1 measures unloaded figure and gallery descriptions', async (t) => {
           const text = probe.appendChild(document.createTextNode(message));
           document.body.append(probe);
           const counts = new Map(), range = document.createRange();
-          for (let i = 0; i < text.length; i++) {
-            range.setStart(text, i);
-            range.setEnd(text, i + 1);
+          const clusters = new Intl.Segmenter('und', { granularity: 'grapheme' });
+          for (const { index, segment } of clusters.segment(message)) {
+            range.setStart(text, index);
+            range.setEnd(text, index + segment.length);
             const top = range.getBoundingClientRect().top;
             counts.set(top, (counts.get(top) ?? 0) + 1);
           }

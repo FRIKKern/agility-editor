@@ -12,7 +12,7 @@
 // same shape; a picture size goes out as width and height, so the browser reserves the picture's own shape. Every
 // stylesheet that draws a figure sets `height: auto` on its image, so the height follows the width.
 // Every block, place and option is read once per call as own data (figure-read.js), with every built-in taken at load.
-import { measureNode, measureStyle, measureWidth, needsMeasure } from './reader-type.js';
+import { measureNode, measureStyle, measureRun, needsMeasure } from './reader-type.js';
 import { figureCaption } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { focalPosition, readFigure, readFocal, record, safeEscape } from './figure-read.js';
@@ -31,8 +31,11 @@ const FRAME_STYLE = 'box-sizing: border-box; padding: var(--agility-unit); text-
 // description its own column. The sizing copy reserves its height only when loading fails.
 /** @param {unknown} alt @param {string} style */
 export function imageStyle(alt, style) {
-  const size = measureWidth(alt);
-  if (size) return ` data-measured-alt style="--agility-alt: ${size}; ${style}"`;
+  const measure = measureRun(alt);
+  if (measure) {
+    const track = measure.spacing ? `--agility-alt-spacing: ${measure.spacing}; ` : '';
+    return ` data-measured-alt style="--agility-alt: ${measure.size}; ${track}${style}"`;
+  }
   return style ? ` style="${style}"` : '';
 }
 
@@ -45,6 +48,7 @@ ${scope} img[data-measured-alt]::after {
   display: grid; grid-template-columns: min(100%, var(--agility-alt)); place-content: center;
   padding: var(--agility-unit); border: 1px dashed; box-sizing: border-box; text-align: center;
   font-size: var(--agility-type-body, 1rem);
+  letter-spacing: var(--agility-alt-spacing, normal);
   white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5;
 }
 ${scope} img[data-measured-alt]::before { visibility: hidden; }

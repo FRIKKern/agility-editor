@@ -3,6 +3,7 @@
 import { equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { escapeHtml, renderLiveHtml } from '../scripts/lib/live-page.mjs';
+import { measuredStyle, measureWidth, needsMeasure } from '../src/canvas/reader-type.js';
 import { figureHtml } from '../src/canvas/figure.js';
 import { JSDOM } from 'jsdom';
 import { blockHtml } from '../src/canvas/page-render.js';
@@ -73,4 +74,22 @@ test('eyebrows retain their type, spacing and colour when the measure starts at 
   match(style, /--ui-muted-foreground/);
   ok(draw(81).includes(style));
   match(draw(81), /max-inline-size/);
+});
+
+test('measure counts graphemes and preserves the advance of a listed base with combining marks', () => {
+  for (const cluster of ['i\u0301', 'a\u0308\u0301', '👩‍💻', '🇳🇴', '𝑖']) {
+    equal(needsMeasure(cluster.repeat(80)), false, cluster);
+    equal(measureWidth(cluster.repeat(80)), '', cluster);
+    ok(measureWidth(cluster.repeat(81)), cluster);
+  }
+  equal(measureWidth('i\u0301'.repeat(160)), measureWidth('i'.repeat(160)));
+});
+
+test('a window with no known advance uses real spacing in prose and generated image descriptions', () => {
+  const text = '𐐀'.repeat(82);
+  const style = measuredStyle(text);
+  match(style, /letter-spacing: 0.125em/);
+  match(style, /max-inline-size: 5em/);
+  const figure = figureHtml({ id: 'f', type: 'figure', src: '/picture.png', alt: text }, opts);
+  match(figure, /--agility-alt: 5em; --agility-alt-spacing: 0.125em/);
 });

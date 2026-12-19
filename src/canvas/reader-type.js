@@ -1,3 +1,5 @@
+import { extraAdvance } from './reader-advances.js';
+
 // The neutral skin's editorial scale. These sizes belong to page content, independently of the
 // controls around the canvas. The preview supplies 1% of its drawn width, including when it is
 // capped by the editor. Published pages use the width of the browser.
@@ -17,11 +19,15 @@ export const TYPE_TOKENS = Object.entries(NEUTRAL_TYPE)
 // Advances are conservative estimates in thousandths of a zero for the reader fonts. Chrome checks the
 // actual rendered lines. No script, inserted line breaks or duplicate text in the published document.
 const COLUMN = 51, LIMIT = 80, WINDOW = LIMIT + 1;
-/** @param {unknown} words @returns {words is string} */
-export const needsMeasure = (words) => typeof words === 'string' && words.length > LIMIT;
 const apply = Reflect.apply, contains = String.prototype.includes, floor = Math.floor, Widths = Uint16Array;
 const codeAt = String.prototype.charCodeAt, upper = String.prototype.toUpperCase, min = Math.min;
 const among = (group, char) => apply(contains, group, [char]);
+const clusters = new Intl.Segmenter('und', { granularity: 'grapheme' });
+const segment = Intl.Segmenter.prototype.segment;
+const probe = apply(segment, clusters, ['']);
+const iterate = probe[Symbol.iterator];
+const nextSegment = Object.getPrototypeOf(apply(iterate, probe, [])).next;
+
 // Minimum advance in 1/1000 ch including negative kerning with the following glyph.
 // For each glyph a, round down the minimum of width(a) and width(ab) - width(b) over the
 // following characters b in each class. Measured against CSS ch in system UI, Verdana,
@@ -55,13 +61,14 @@ const BEFORE_ANY = new Widths([
   725, 821, 392, 570, 453, 712, 623, 1039, 583, 629, 590, 552, 376, 528, 957, 170,
   15, 140,
 ]);
-const advance = (char, next) => {
+const advance = (grapheme, next) => {
+  const char = grapheme[0];
   const table = next && among(' fijlrt\u2009\u200a\u202f', next) ? BEFORE_SLIM
     : next >= 'a' && next <= 'z' ? BEFORE_LOWER : BEFORE_ANY;
   if (char === '\u2009') return table[95];
   if (char === '\u200a') return table[96];
   if (char === '\u202f') return table[97];
-  return char >= ' ' && char <= '~' ? table[apply(codeAt, char, [0]) - 32] : 320;
+  return char >= ' ' && char <= '~' ? table[apply(codeAt, char, [0]) - 32] : extraAdvance(grapheme);
 };
 
 // A strong child uses heavier letters than its parent's ch. A padded border box spends about
@@ -74,6 +81,7 @@ function column(width, run) {
     const measure = column(width, run === 'cell-bold' ? 'bold' : 'plain');
     return `calc(${measure} + 2 * var(--live-cell-padding) + 2px)`;
   }
+  if (width === 0) return '5em';
   if (run === 'eyebrow') return `calc(${min(width, 61)}ch + 5em)`;
   const size = min(width, COLUMN);
   // Leave up to 10% extra room for optical sizing and italics in narrow runs.
@@ -87,32 +95,46 @@ function column(width, run) {
 
 // The same size also constrains generated alt text without narrowing a successfully loaded image.
 /** @param {unknown} words @param {Run} [run] */
-export function measureWidth(words, run = 'plain') {
-  if (!needsMeasure(words)) return '';
+export function measureRun(words, run = 'plain') {
+  if (typeof words !== 'string' || words.length <= LIMIT) return null;
   const text = run === 'eyebrow' ? apply(upper, words, []) : words;
   const widths = new Widths(WINDOW);
   let total = 0, narrowest = Infinity, count = 0, space = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (char >= '\udc00' && char <= '\udfff') continue;
-    const blank = among(' \t\n\r\f', char);
+  const iterator = apply(iterate, apply(segment, clusters, [text]), []);
+  for (let step = apply(nextSegment, iterator, []); !step.done; step = apply(nextSegment, iterator, [])) {
+    const { segment: char, index } = step.value;
+    const blank = among(' \t\n\r\f', char[0]);
     if (blank && space) continue;
     space = blank;
     const at = count++ % WINDOW;
     total -= widths[at];
-    widths[at] = advance(blank ? ' ' : char, text[i + 1]);
+    widths[at] = advance(blank ? ' ' : char, text[index + char.length]);
     total += widths[at];
     if (count >= WINDOW && total < narrowest) narrowest = total;
   }
-  // Round down to a half ch, staying strictly below the width needed to fit 81.
-  return count > LIMIT ? column(floor((narrowest - 1) / 500) / 2, run) : '';
+  if (count <= LIMIT) return null;
+  // Stay strictly below the width needed to fit 81. For a window below 5ch,
+  // give the glyphs space using tracking instead of collapsing the column. Eyebrows
+  // already have 0.08em tracking. Preserve their authored spacing.
+  const tracked = narrowest < 5000;
+  const size = column(tracked ? 0 : floor((narrowest - 1) / 500) / 2, run);
+  return { size, spacing: tracked && run !== 'eyebrow' ? '0.125em' : '' };
 }
+
+// Preserve the width-only API for callers that do not need the full run style.
+/** @param {unknown} words @param {Run} [run] */
+export const measureWidth = (words, run = 'plain') => measureRun(words, run)?.size ?? '';
+
+/** @param {unknown} words */
+export const needsMeasure = (words) => measureWidth(words) !== '';
 
 /** @param {unknown} words @param {string} [style] @param {Run} [run] */
 export function measuredStyle(words, style = '', run = 'plain') {
-  const size = measureWidth(words, run);
-  if (size) style += (style ? ' ' : '') + `max-inline-size: ${size}; overflow-wrap: anywhere;`;
-  return style;
+  const measure = measureRun(words, run);
+  if (!measure) return style;
+  const { size, spacing } = measure;
+  const track = spacing ? `letter-spacing: ${spacing}; ` : '';
+  return (style ? style + ' ' : '') + track + `max-inline-size: ${size}; overflow-wrap: anywhere;`;
 }
 
 /** @param {unknown} words @param {string} [style] @param {Run} [run] */

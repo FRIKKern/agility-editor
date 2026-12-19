@@ -5,6 +5,7 @@ export async function measureType(view, levels, probes, fixed) {
   const { document, innerWidth: width } = view;
   await document.fonts.ready;
   const root = document.documentElement;
+  const clusters = new Intl.Segmenter('und', { granularity: 'grapheme' });
   const grid = document.querySelector('main [data-section]');
   const editor = grid.closest('bp-agility');
   const skin = /** @type {HTMLElement} */ (grid.closest('[data-agility-page]') ?? editor ?? root);
@@ -31,9 +32,9 @@ export async function measureType(view, levels, probes, fixed) {
   let longest = 0;
   for (const node of targets[0]) {
     const lines = new Map(), text = node.firstChild;
-    for (let i = 0; i < text.textContent.length; i++) {
-      range.setStart(text, i);
-      range.setEnd(text, i + 1);
+    for (const { index, segment } of clusters.segment(text.textContent)) {
+      range.setStart(text, index);
+      range.setEnd(text, index + segment.length);
       const r = range.getBoundingClientRect();
       if (r.width) lines.set(r.top, (lines.get(r.top) ?? 0) + 1);
     }

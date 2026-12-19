@@ -67,6 +67,7 @@ export function matrix(text) {
 /** @param {Window & typeof globalThis} view */
 export function measureKinds(view, text, kinds) {
   const { document } = view;
+  const clusters = new Intl.Segmenter('und', { granularity: 'grapheme' });
   const grid = document.querySelector('[data-section="matrix"]');
   const left = (grid.closest('main[data-live]') ?? grid).getBoundingClientRect().left;
   const out = {};
@@ -89,9 +90,9 @@ export function measureKinds(view, text, kinds) {
       const box = view.getComputedStyle(parent).display === 'inline' ? parent.parentElement : parent;
       const rect = box.getBoundingClientRect();
       const range = document.createRange(), counts = new Map();
-      for (let i = 0; i < node.textContent.length; i++) {
-        range.setStart(node, i);
-        range.setEnd(node, i + 1);
+      for (const { index, segment } of clusters.segment(node.textContent)) {
+        range.setStart(node, index);
+        range.setEnd(node, index + segment.length);
         const r = range.getBoundingClientRect();
         if (r.width) counts.set(r.top, (counts.get(r.top) ?? 0) + 1);
       }
