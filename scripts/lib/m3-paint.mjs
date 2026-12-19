@@ -27,7 +27,11 @@ function paint(view, selector, cornerPaint) {
       const style = css(p);
       // BarkUI paints the stepped corners with sixteen tiny patches outside the text.
       const corners = style.backgroundImage !== 'none' && cornerPaint(style);
-      if (style.opacity !== '1' || (!bg && style.backgroundImage !== 'none' && !corners)) {
+      // Terminal has two 8px scroll shadows with local covers at the edges. Its text sits on the solid ground.
+      const edges = p.matches('pre[data-slot=agility-tui-frame]')
+        && style.backgroundSize.split(', ').slice(0, 4).join(' ') === '24px 100% 24px 100% 8px 100% 8px 100%'
+        && style.backgroundImage.match(/gradient\(/g)?.length === 4;
+      if (style.opacity !== '1' || (!bg && style.backgroundImage !== 'none' && !corners && !edges)) {
         throw new Error('Unknown paint: ' + p.localName + ' ' + p.dataset.slot + ' opacity ' + style.opacity
           + ' sizes ' + style.backgroundSize + ' repeat ' + style.backgroundRepeat);
       }
@@ -42,7 +46,13 @@ function paint(view, selector, cornerPaint) {
     const words = node.textContent.trim(), el = node.parentElement;
     range.selectNodeContents(node);
     if (words && range.getClientRects().length && visible(el)) {
+      // Transparent half-block glyphs are the pixels of a figure, not spoken terminal text.
+      if (el.matches('pre[data-slot=agility-tui-frame] > span[aria-hidden=true]') && /^▀+$/.test(words)
+        && css(el).color === clear && css(el).backgroundImage.startsWith('linear-gradient(')) continue;
       const kind = el.closest('[data-slot=agility-form] dd') ? 'value'
+        : el.matches('[data-slot=agility-mail-preheader]') ? 'preheader'
+        : el.matches('[data-slot=agility-mail-inbox-note]') ? 'inbox'
+        : el.closest('pre[data-slot=agility-tui-frame]') ? 'terminal'
         : el.matches('[data-slot=agility-form] > p:last-child') ? 'note' : '';
       text.push([words.slice(0, 60), css(el).color, background(el), !!el.closest('bp-agility [data-block-id]'), kind]);
     }
@@ -67,6 +77,7 @@ function paint(view, selector, cornerPaint) {
     boundary.push([el.textContent, edge, background(el)]);
   }
   const controls = '[data-slot=agility-form] dd, button, [role=button], input, textarea, select, '
+    + '[data-slot=dialog-content], [data-slot=agility-mail-full-size], '
     + '[role=radiogroup], [role=toolbar], [data-slot=select-content], [data-slot=popover-content], '
     + '[data-slot=agility-action], [data-slot=agility-block][data-block-id], [data-slot=segmented-control-indicator]';
   for (const el of root.querySelectorAll(controls)) {
@@ -84,10 +95,23 @@ function paint(view, selector, cornerPaint) {
       }
     }
   }
+  // A destructive dialog action mixes its fill in OKLab. Ask Chrome for the painted sRGB value.
+  const ctx = doc.createElement('canvas').getContext('2d');
+  for (const pair of [...text, ...boundary]) {
+    for (const i of [1, 2]) {
+      if (!pair[i]?.startsWith('oklab(')) continue;
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = pair[i];
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      if (a !== 255) throw Error('translucent paint');
+      pair[i] = 'rgb(' + [r, g, b].join(', ') + ')';
+    }
+  }
   return { text, boundary };
 }
 
-function ratio(ink, bg, label) {
+export function ratio(ink, bg, label) {
   const a = rgbHex(ink), b = rgbHex(bg);
   ok(hexColour(a) && hexColour(b), 'ungraded pair ' + ink + ' on ' + bg + ': ' + label);
   return contrastRatio(a, b);
@@ -108,9 +132,10 @@ export async function readPaint(tab, selector) {
     ok(value >= floor, `${name}: ${value} below ${floor}:1 (${fg} on ${bg})`);
     return value;
   }));
-  /** @type {{bound?: number, value?: number, note?: number}} */
+  /** @type {{bound?: number, value?: number, note?: number,
+   * preheader?: number, inbox?: number, terminal?: number}} */
   const specific = {};
-  for (const key of ['bound', 'value', 'note']) {
+  for (const key of ['bound', 'value', 'note', 'preheader', 'inbox', 'terminal']) {
     const runs = text.filter((r) => r[4] === key);
     if (runs.length) specific[key] = minimum(runs, law.threshold.text);
   }

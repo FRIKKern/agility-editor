@@ -16,8 +16,8 @@ export const FIGURE = ' style="font-size: 28px; line-height: 1.2;"';
 export const TITLE = `<p(?:${apply(replaceAll, FIGURE, ['.', '\\.'])})?${AUTO_DIR}><strong>`;
 // A metric's cell. Web draws the metric as a tinted tile with no accent rule; mail draws the tile with a card's soft
 // system colour pair (mail-cells.js), and the callout's 4px accent rule is left out.
-// A card's soft fill and the text colour paired with it, a metric's and a callout's alike.
-export const CARD_FILL = 'background-color: ButtonFace; color: ButtonText;';
+// ButtonFace falls below AAA in dark mail. Use the system field and its paired ink.
+export const CARD_FILL = 'background-color: Field; color: FieldText;';
 export const METRIC_CELL = ` data-block-type="callout" style="padding: 12px 16px; ${CARD_FILL}"`;
 
 // Read in place of a slot that is an accessor, or of a list whose trap throws: it fits no callout.

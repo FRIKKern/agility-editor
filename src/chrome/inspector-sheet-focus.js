@@ -174,6 +174,16 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
     // From the sheet to a control after it on the page, which is still below the sheet's top. Only by keyboard: a
     // control a pointer pressed is already where the author is looking.
     const after = aside.compareDocumentPosition(target) & aside.DOCUMENT_POSITION_FOLLOWING;
+    // A Tab after the first lift can land on a partly visible binding button. Chrome leaves it
+    // there if its centre is in view. Make space for its bottom edge and ring as well.
+    if (!pressed && after && target.closest('[data-slot=agility-binding-actions]')) {
+      win.requestAnimationFrame(() => {
+        const { top, bottom } = target.getBoundingClientRect();
+        if (target === doc.activeElement && bottom + RING > win.innerHeight && top > GAP) {
+          win.scrollBy({ top: bottom + GAP - win.innerHeight, behavior: 'instant' });
+        }
+      });
+    }
     if (!pressed && from instanceof win.Element && aside.contains(from) && after
       && target.getBoundingClientRect().top >= aside.getBoundingClientRect().top) {
       // A second Tab before paint can already have reached the button below this field.

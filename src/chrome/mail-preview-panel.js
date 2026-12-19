@@ -122,7 +122,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     title.textContent = current ? `${mode === 'mobile' ? 'Mobile' : 'Desktop'} preview (${current.width} px)` : '';
     sheet.style.maxWidth = current ? `${current.width}px` : '';
     inbox.show(current && preview);
-    // The frame uses the checked HTML. Findings explain a refusal.
+    // Show checked HTML only.
     const html = (current && preview?.html) || '';
     images.hidden = !html.includes('<img ');
     imagesButton.setDisabled(images.hidden);
@@ -156,8 +156,10 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     }
     if (details) {
       const more = item.appendChild(doc.createElement('details'));
-      more.append(doc.createElement('summary'), details);
-      more.firstChild.textContent = 'Details';
+      const row = more.appendChild(doc.createElement('summary'));
+      row.dataset.slot = 'agility-details';
+      row.textContent = 'Details';
+      more.append(details);
     }
     return item;
   }

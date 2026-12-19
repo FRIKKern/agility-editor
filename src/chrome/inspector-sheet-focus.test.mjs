@@ -1,7 +1,7 @@
-// Keyboard focus in the pinned sheet and on the way to the fields below it.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { createChromeButton } from './button.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -132,24 +132,30 @@ test('Shift+Tab to a field under the top fade brings it down whole', async (t) =
   assert.deepEqual(scrolls, [['sheet', { top: -30, behavior: 'instant' }]]);
 });
 
-test('Tab from Delete block in the pinned sheet brings the next control up from the bottom, not centred', async (t) => {
+test('Tab from Delete block scrolls only while the next field has focus', async (t) => {
   const { window, document, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());
   const remove = /** @type {HTMLElement} */ (document.querySelector('[tabindex]'));
   const next = /** @type {HTMLElement} */ (document.querySelector('[aria-label="Field name"]'));
   rect(next, 1200, 1236);
-  // Another Tab before the next paint must cancel the first field’s pending scroll.
   remove.focus();
   next.focus();
   rect(/** @type {Element} */ (next.closest('ui-field')), 380, 440);
-  document.body.appendChild(document.createElement('button')).focus();
+  const stop = createChromeButton(document, 'Stop filling this block', () => {});
+  stop.host.dataset.slot = 'agility-binding-actions';
+  document.body.append(stop.host);
+  stop.setDisabled(false);
+  stop.slot.tabIndex = 0;
+  stop.slot.focus();
   await frame();
   assert.deepEqual(scrolls, []);
-  // Focus arrives below the sheet; the browser then centres it, higher on screen than Delete block was.
   remove.focus();
   next.focus();
   await frame();
-  assert.deepEqual(scrolls, [['page', { top: 440 - (768 - 16), behavior: 'instant' }]]);
+  rect(stop.slot, 740, 776);
+  stop.slot.focus();
+  await frame();
+  assert.deepEqual(scrolls, [-312, 24].map(top => ['page', { top, behavior: 'instant' }]));
 });
 
 test('Tab onto a control above the sheet that the sheet covers lifts the page just clear of it', async (t) => {

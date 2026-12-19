@@ -106,3 +106,31 @@ test('each view includes the open menus, selector options, Layout fields and Che
     }
   }
 });
+
+test('a selected block without its separate keyboard outline fails even with both selection shadows', () => {
+  const shadow = 'rgb(10, 10, 10) 0px 0px 0px 2px inset, rgb(255, 255, 255) 0px 0px 0px 4px inset';
+  const style = { selected: true, shadow, border: 1, width: 2, offset: -6, outline: 'rgb(10, 10, 10)' };
+  deepEqual(stripes(style)[0], [5, [10, 10, 10]]);
+  throws(() => stripes({ ...style, width: 0 }), /separate block focus/);
+  throws(() => stripes({ ...style, outline: 'rgba(0, 0, 0, 0)' }), /separate block focus/);
+});
+
+test('each preview, proof focus, Reset dialog and width change must leave evidence', () => {
+  for (const key of ['preheader', 'inbox', 'mail', 'terminal', 'proof']) {
+    const record = read('corpus/A11Y-1/head.json');
+    record.views[0].editor[key] = key === 'proof' ? 2.999 : 6.999;
+    match(grade(record).join(), new RegExp(key + ' contrast below'));
+  }
+  for (const name of ['Details', 'Cancel', 'Full-size email content', 'Next block', 'View HTML source']) {
+    const record = read('corpus/A11Y-1/head.json');
+    const editor = record.views[0].editor;
+    editor.controls[editor.controls.indexOf(name)] = 'unrelated';
+    match(grade(record).join(), new RegExp('missing keyboard operation ' + name));
+  }
+  const record = read('corpus/A11Y-1/rsvp.json');
+  const row = record.views[0].editor;
+  row.controls[row.controls.indexOf('Undo')] = 'unrelated';
+  match(grade(record).join(), /no history operations/);
+  row.sliders--;
+  match(grade(record).join(), /missing slider operations/);
+});

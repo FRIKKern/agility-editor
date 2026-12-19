@@ -2,7 +2,7 @@
 // text run or image back to the block by backend DOM id. A caption belongs to its picture's block.
 import { ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { accessibility } from '../../feel/checks/accessibility.mjs';
+import { accessibility, controlNames } from '../../feel/checks/accessibility.mjs';
 import { axProperty } from '../../judge/browser/ax-said.mjs';
 import { instantiateTemplate } from '../../src/core/block-templates.js';
 import { productBlocks } from '../../test-support/heading-anchor-page.mjs';
@@ -84,6 +84,18 @@ export async function readerOrder(tab, nodes) {
   return { ids, images, links, words, semantic };
 }
 
-export const read = (file) => JSON.parse(readFileSync(new URL('../../feel/' + file, import.meta.url), 'utf8'));
+export function read(file) {
+  const data = JSON.parse(readFileSync(new URL('../../feel/' + file, import.meta.url), 'utf8'));
+  if (data.labels) for (const { editor } of data.views) editor.controls = controlNames(data, editor);
+  return data;
+}
+
+export function compact(record) {
+  const data = structuredClone(record);
+  data.labels = [...new Set(data.views.flatMap((v) => v.editor.controls))];
+  for (const { editor } of data.views) editor.controls = editor.controls.map((label) => data.labels.indexOf(label));
+  return data;
+}
+
 export const law = read('laws.json').find((entry) => entry.id === 'A11Y-1');
 export const grade = (recording) => accessibility(recording, law);

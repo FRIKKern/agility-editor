@@ -4,10 +4,11 @@ import { match, ok } from 'node:assert/strict';
 import { axProperty } from '../../judge/browser/ax-said.mjs';
 
 const CONTROL = new Set(['button', 'link', 'checkbox', 'radio', 'switch', 'slider', 'textbox', 'searchbox',
-  'combobox', 'spinbutton', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option']);
+  'combobox', 'spinbutton', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'DisclosureTriangle']);
 
 export function named(nodes) {
-  const controls = nodes.filter((n) => !n.ignored && CONTROL.has(n.role.value));
+  const controls = nodes.filter((n) => !n.ignored && (CONTROL.has(n.role.value)
+    || (n.role.value === 'region' && axProperty(n, 'focusable'))));
   ok(controls.length > 0, 'no controls');
   for (const node of controls) match(node.name?.value ?? '', /\S/, 'unnamed ' + node.role.value);
   return controls;

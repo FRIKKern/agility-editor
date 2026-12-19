@@ -10,7 +10,16 @@ const hex = (pixel) => '#' + pixel.map((n) => n.toString(16).padStart(2, '0')).j
 
 // Coordinates are relative to the border box, positive towards the centre. The two BarkUI shadows
 // are ordered edge then gap when inset, gap then edge otherwise. A native outline uses the outer ground.
-export function stripes({ shadow, border, width, offset, outline }) {
+export function stripes({ shadow, border, width, offset, outline, selected = false }) {
+  if (selected) {
+    // The persistent 2 + 2 px inset selection shadows end just inside the border. Focus has its own outline.
+    ok(width > 0 && rgb(outline) && -offset >= border + 4 + width / 2, 'no separate block focus outline');
+    return [[-offset - width / 2, rgb(outline)], [-offset + 1.5, null]];
+  }
+  // The mail region draws a page-coloured outline over its light sandbox shadow.
+  if (width > 0 && rgb(outline) && offset === 2) {
+    return [[-offset - width / 2, rgb(outline)], [-offset - width - 1.5, null]];
+  }
   const layers = shadow.split(/, (?=rgba?\()/).slice(0, 2).map((layer) => {
     const lengths = layer.match(/-?[.\d]+px/g)?.map(parseFloat);
     return { ink: rgb(layer.match(/^rgb\([^)]+\)/)?.[0]), spread: lengths?.[3], inset: layer.includes('inset') };
@@ -22,7 +31,7 @@ export function stripes({ shadow, border, width, offset, outline }) {
     return [[pos(a.spread / 2), a.ink], [pos((a.spread + b.spread) / 2), b.ink]];
   }
   ok(width > 0 && rgb(outline), 'no visible outline');
-  return [[-offset - width / 2, rgb(outline)], [-offset - width - 1.5, null]];
+  return [[-offset - width / 2, rgb(outline)], [offset >= 2 ? -offset / 2 : -offset - width - 1.5, null]];
 }
 
 // A DOM edge can land between device pixels. Test neighbouring rows, but require the same pair of
@@ -53,13 +62,16 @@ export async function ring(tab, id) {
     const x = Math.round((Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2);
     const bottom = r.top < 8;
     const y = Math.round(bottom ? r.bottom : r.top);
-    return { x, y, bottom, left: scrollX, top: scrollY, height: innerHeight, shadow: s.boxShadow,
+    return { x, y, bottom, selected: el.hasAttribute('data-block-id'), left: scrollX, top: scrollY,
+      height: innerHeight, shadow: s.boxShadow,
       border: parseFloat(bottom ? s.borderBottomWidth : s.borderTopWidth), outline: s.outlineColor,
       width: parseFloat(s.outlineWidth), offset: parseFloat(s.outlineOffset) };
   })()`);
   const { x, y, bottom, left, top, height } = style;
   ok(y >= 8 && y <= height - 8, id + ' ring off screen at ' + y);
-  const bands = stripes(style);
+  let bands;
+  try { bands = stripes(style); }
+  catch (error) { throw Error(id + ': ' + error.message + ' ' + JSON.stringify(style)); }
   // Beyond-viewport capture can move the pinned sheet. Stay on screen and pass document coordinates.
   const clip = { x: left + x - 2, y: top + y - 8, width: 5, height: 16, scale: 1 };
   const { data } = await tab.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: false });
