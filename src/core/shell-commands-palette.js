@@ -2,12 +2,12 @@
 // the field and turn-into choices. It reads only what the caller's reader already copied, through own data slots
 // and built-ins taken at load, so a key planted on a prototype never reaches a reason or a choice.
 
-import { bindingFinding } from '../model/binding.js';
+import { fieldPath } from '../model/binding.js';
 import { BLOCK_CONTRACTS, paletteContract as contract } from '../model/contracts.js';
 import { planFieldCreation } from '../ops/field-create.js';
 import { OpRefused } from '../ops/place.js';
 import { chord, conflicts } from './shell-commands-keys.js';
-import { append, holds, isRecordData, own, owns, sizeOf } from './shell-commands-read.js';
+import { append, holds, isRecordData, own, owns, shown, sizeOf } from './shell-commands-read.js';
 import { SHELL_PROFILES } from './shell-profile.js';
 
 /** @typedef {import('./shell-commands.js').Command} Command */
@@ -24,6 +24,13 @@ const hasInstance = GLOBAL.Function.prototype[GLOBAL.Symbol.hasInstance];
 export const SURFACES = /** @type {const} */ (['web', 'email', 'tui']);
 const LABELS = { __proto__: null, web: 'Web', email: 'Email', tui: 'TUI' };
 const MODES = /** @type {Mode[]} */ (['text', 'rich', 'media', 'link', 'value']);
+// binding.js's field and block modes, so the first mode a binding fits is found with built-ins taken at load.
+/** @type {Record<string, string>} */
+const FIELD_MODES = { __proto__: null, string: 'text', text: 'text', portableDoc: 'rich', image: 'media',
+  url: 'link', boolean: 'value', number: 'value' };
+/** @type {Record<string, string[]>} */
+const BLOCK_MODES = { __proto__: null, heading: ['text'], text: ['text', 'rich'], paragraph: ['text', 'rich'],
+  'rich-text': ['rich'], image: ['media'], figure: ['media'], link: ['link'], button: ['link'] };
 
 /** `value instanceof Ctor`, through the built-in taken at load. @param {unknown} value @param {Function} Ctor */
 export const isA = (value, Ctor) => apply(hasInstance, Ctor, [value]);
@@ -37,6 +44,8 @@ export function resolve(profile, surface, context) {
     throw construct(RangeErrorCtor, ['Unknown shell profile']);
   const shell = typeof profile === 'string' ? own(SHELL_PROFILES, profile) : profile;
   if (!holds(SURFACES, surface)) throw construct(RangeErrorCtor, ['Unknown Tier-1 surface']);
+  // As on main, where the context was destructured, a null or undefined context throws.
+  if (context == null) unreadable('Expected a shell context');
   if (!isRecordData(shell)) unreadable('Expected a shell profile');
   const section = own(context, 'section'), selection = own(context, 'selection'), sectionId = own(section, 'id');
   const ids = own(selection, 'ids'), count = sizeOf(ids) < 0 ? 0 : sizeOf(ids);
@@ -67,13 +76,18 @@ export function resolve(profile, surface, context) {
 /** @typedef {ReturnType<typeof resolve>} Resolved */
 /** @param {unknown} block @param {unknown} schema @param {unknown} field @returns {unknown} */
 export function modeFor(block, schema, field) {
-  const modes = own(contract(own(block, 'type')), 'bindingModes') ?? MODES, size = sizeOf(modes);
-  for (let i = 0; i < size; i++) {
-    const mode = own(modes, i);
-    const probe = /** @type {Block} */ ({ .../** @type {object} */ (block), binding: { field, mode } });
-    if (!bindingFinding(probe, /** @type {BindingState['schema']} */ (schema), 'binding')) return mode;
+  if (!fieldPath(field)) return undefined;
+  const list = own(schema, 'fields'), size = sizeOf(list);
+  let found = false, type;
+  for (let i = 0; i < size && !found; i++) {
+    const entry = own(list, i);
+    if (shown(entry, 'name') === field) { found = true; type = shown(entry, 'type'); }
   }
-  return undefined;
+  const mode = found && typeof type === 'string' ? FIELD_MODES[type] : undefined;
+  if (mode === undefined) return undefined;
+  const kind = shown(block, 'type'), allowed = typeof kind === 'string' ? BLOCK_MODES[kind] : undefined;
+  if (allowed !== undefined && !holds(allowed, mode)) return undefined;
+  return holds(own(contract(own(block, 'type')), 'bindingModes') ?? MODES, mode) ? mode : undefined;
 }
 
 /** @param {Resolved} ctx @param {unknown} [options] */

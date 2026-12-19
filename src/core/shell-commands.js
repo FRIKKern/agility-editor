@@ -63,6 +63,8 @@ function readAll(args) {
 export function checkShortcutConflicts(commands) {
   const args = readAll([commands]);
   if (args === undefined || sizeOf(args[0]) < 0) unreadable('Expected a list of commands');
+  // As on main, a row that cannot be destructured (null or undefined) throws.
+  for (let i = 0; i < sizeOf(args[0]); i++) if (own(args[0], i) == null) unreadable('Expected a command row');
   return conflicts(args[0]);
 }
 
@@ -136,6 +138,8 @@ export function planShellCommand(profile, surface, context, trigger, input = {})
   if (args === undefined) return refused('shell-data');
   const ctx = resolve(args[0], args[1], args[2]), copied = args[3];
   const { commands } = palette(ctx);
+  // As on main, where `'id' in trigger` threw, a trigger that is not an object throws.
+  if (copied === null || typeof copied !== 'object') unreadable('Expected a command trigger');
   if (owns(copied, 'id')) {
     const id = own(copied, 'id');
     for (let i = 0; i < commands.length; i++) if (commands[i].id === id) return plan(ctx, commands[i], args[4]);

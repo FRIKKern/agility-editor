@@ -118,3 +118,35 @@ test('a list arriving in any argument meets the same checks', () => {
     'invalid-shortcut');
   assert.deepEqual(planShellCommand('page-builder', 'web', {}, { id: 'switch-surface:tui' }, [, 1]), refusal);
 });
+
+test('a list length is charged like any slot: shared rows cannot slip past the budget', () => {
+  // A list of n references to one 3-key row costs 1 + (n + 1) keys + 1 length + 7 for the row + (n - 1) reuses.
+  const row = { id: 'a', enabled: false, shortcut: 'cmd+k' };
+  const over = (MAX_VISITS - 8) / 2, fits = over - 1;
+  assert.deepEqual(checkShortcutConflicts(Array.from({ length: fits }, () => row)), []);
+  assert.throws(() => checkShortcutConflicts(Array.from({ length: over }, () => row)), LIST);
+  const reader = shellReader();
+  assert.notEqual(reader.read(Array.from({ length: fits }, () => row)), reader.unread);
+  assert.equal(reader.read(1), 1);
+  assert.equal(reader.read(1), reader.unread);
+});
+
+test('a list length is one level deeper: an empty list fits one level above where an empty record does', () => {
+  /** @param {unknown} leaf @param {number} levels */
+  const wrap = (leaf, levels) => {
+    let value = leaf;
+    for (let i = 0; i < levels; i++) value = { inner: value };
+    return value;
+  };
+  const read = (/** @type {unknown} */ value) => {
+    const reader = shellReader();
+    return reader.read(value) !== reader.unread;
+  };
+  assert.equal(read(wrap({}, MAX_DEPTH)), true);
+  assert.equal(read(wrap([], MAX_DEPTH - 1)), true);
+  assert.equal(read(wrap([], MAX_DEPTH)), false);
+  const list = /** @type {unknown[]} */ ([]);
+  // A reused list keeps the height its length gave it, so it meets the same cap where it stands again.
+  assert.equal(read({ a: wrap(list, MAX_DEPTH - 2), b: { c: wrap(list, MAX_DEPTH - 3) } }), true);
+  assert.equal(read({ a: wrap(list, MAX_DEPTH - 2), b: wrap(list, MAX_DEPTH - 1) }), false);
+});

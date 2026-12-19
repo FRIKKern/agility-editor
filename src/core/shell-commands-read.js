@@ -3,8 +3,9 @@
 // failure alike: its prototype, whether it is a list, one key list and one descriptor per key, string and symbol,
 // enumerable or not. Every visit, primitive and `undefined` included, and every listed key costs one step of the
 // call's own budget, the keys before any descriptor is read; a read past MAX_VISITS steps or MAX_DEPTH levels is
-// unreadable, never a hang or a stack overflow. A copy keeps each slot's descriptor and its source's prototype (an
-// ordinary or null-prototype record, or a list), so the field and turn-into verbs see the data they always saw. A
+// unreadable, never a hang or a stack overflow. A list's own `length` is a slot like any other: visited, charged
+// and one level deeper. A copy keeps each slot's descriptor and its source's prototype (an ordinary or
+// null-prototype record, or a list), so the field and turn-into verbs see the data they always saw. A
 // function, an accessor, a cycle, another prototype, a lying or holed list, or a trap that throws makes the whole
 // read unreadable, and a source that failed once fails again without a second trap. Every built-in is taken at load.
 
@@ -38,6 +39,15 @@ export function own(record, key) {
   if (record === null || typeof record !== 'object') return undefined;
   const slot = apply(describe, undefined, [record, key]);
   return slot !== undefined && apply(hasOwn, undefined, [slot, 'value']) ? slot.value : undefined;
+}
+
+/** `record`'s own enumerable data value at `key`, as the binding check reads its own data.
+ * @param {unknown} record @param {PropertyKey} key @returns {unknown} */
+export function shown(record, key) {
+  if (record === null || typeof record !== 'object') return undefined;
+  const slot = apply(describe, undefined, [record, key]);
+  return slot !== undefined && slot.enumerable === true && apply(hasOwn, undefined, [slot, 'value'])
+    ? slot.value : undefined;
 }
 
 /** Whether `record` has `key` as its own slot. @param {unknown} record @param {PropertyKey} key */
@@ -158,9 +168,9 @@ export function shellReader() {
     let height = 0;
     apply(weakSet, active, [value, true]);
     for (let i = 0; i < raw.keys.length; i++) {
-      const key = raw.keys[i], slot = raw.slots[i], length = raw.list && key === 'length';
-      const item = length ? { value: slot.value, height: 0 } : visit(slot.value, depth + 1);
-      if (!length && item.height + 1 > height) height = item.height + 1;
+      // A list's length is visited like every other slot: charged, and one level deeper.
+      const key = raw.keys[i], slot = raw.slots[i], item = visit(slot.value, depth + 1);
+      if (item.height + 1 > height) height = item.height + 1;
       const entry = { __proto__: null, value: item.value, writable: slot.writable, enumerable: slot.enumerable,
         configurable: slot.configurable };
       if (!apply(define, undefined, [copy, key, entry])) throw budget.stop;
