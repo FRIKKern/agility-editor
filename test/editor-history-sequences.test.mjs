@@ -1,3 +1,5 @@
+// Exhaustive within this model: 2–3 marked paragraphs, 1–3 commands, 908 paths from a two-paragraph section.
+// Longer histories, other block types, rejected commands, browser gestures and persistence are outside this test.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { editorHistory } from '../src/element/editor-history.js';
@@ -30,6 +32,22 @@ function* commands({ blocks }, depth) {
   }
 }
 
+// Model the requested change before the editor sees the plan. A round trip alone can preserve a wrong result.
+function requestedSection(previous, command) {
+  const [expected, op] = structuredClone([previous, command]);
+  const blocks = expected.blocks;
+  const at = blocks.findIndex(block => block.id === (op.afterId ?? op.id));
+  assert.notEqual(at, -1);
+  switch (op.op) {
+    case 'insert-after': blocks.splice(at + 1, 0, op.block); break;
+    case 'remove-block': blocks.splice(at, 1); break;
+    case 'move-block': blocks.splice(op.to, 0, ...blocks.splice(at, 1)); break;
+    case 'patch-block': blocks[at].content = op.patch.content; break;
+    default: assert.fail(`unmodelled command ${op.op}`);
+  }
+  return expected;
+}
+
 function replay(path) {
   const history = editorHistory({ core: () => true, local: () => false });
   const snapshots = [structuredClone(start)];
@@ -44,9 +62,11 @@ function replay(path) {
   }
 
   for (const [label, command] of path) {
+    const expected = requestedSection(snapshots.at(-1), command);
     const plan = [{ section: doc.id, ...command }];
     history.prepare(doc, plan);
     doc = history.gesture(doc, label, plan).section;
+    assert.deepEqual(doc, expected, `${trace}: forward`);
     const next = structuredClone(doc);
     assert.notDeepEqual(next, snapshots.at(-1), trace);
     step('undo', snapshots.at(-1));
