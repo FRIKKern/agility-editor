@@ -159,3 +159,23 @@ test('explicit undefined fields refuse, and a negative zero reads as zero', () =
   Object.assign(input.blocks[0].wide, { z: -0 });
   assert.ok(Object.is(importFluidSection(input).layout.frames.wide.places.a.z, 0));
 });
+
+test('a block with no focal and no compact box reads no planted Object.prototype focal', () => {
+  const input = { id: 's', blocks: [{ id: 'a', type: 'paragraph', wide: grid(1, 1, 3, 5) }] };
+  const plain = JSON.stringify(importFluidSection(input));
+  let reads = 0;
+  Object.defineProperty(Object.prototype, 'focal', { configurable: true, get() { reads++; return [0.25, 0.75]; } });
+  try {
+    assert.equal(JSON.stringify(importFluidSection(input)), plain);
+  } finally {
+    Reflect.deleteProperty(Object.prototype, 'focal');
+  }
+  Object.defineProperty(Object.prototype, 'focal', { configurable: true, writable: true, value: [0.25, 0.75] });
+  try {
+    assert.equal(JSON.stringify(importFluidSection(input)), plain);
+  } finally {
+    Reflect.deleteProperty(Object.prototype, 'focal');
+  }
+  assert.equal(reads, 0);
+  assert.ok(!plain.includes('focal'));
+});

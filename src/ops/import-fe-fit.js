@@ -2,7 +2,7 @@
 // indexed loops over lists of our own, and every entry is defined, never assigned or pushed, so no Array, Object or
 // Math member a page could replace, and no prototype setter, decides a row. Each scan step is charged to the call.
 import { COLS, gridLine, overlaps } from './import-fe-audit.js';
-import { append, put, refuse } from './import-fe-own.js';
+import { append, own, put, refuse } from './import-fe-own.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -64,7 +64,8 @@ export function compactPlaces(items, charge) {
     if (compact) continue;
     const end = endRow(row, wide.area[2] - wide.area[0], block.id);
     /** @type {Place} */ const place = { area: [row, 1, end, COLS.compact + 1] };
-    if (wide.focal) put(place, 'focal', [wide.focal[0], wide.focal[1]]);
+    const focal = /** @type {Place['focal'] | undefined} */ (own(wide, 'focal'));
+    if (focal) put(place, 'focal', [focal[0], focal[1]]);
     put(places, block.id, place);
     row = end;
   }
