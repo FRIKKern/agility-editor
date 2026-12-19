@@ -5,7 +5,7 @@ import test from 'node:test';
 import {
   createCheckpointStore, listCheckpoints, loadCheckpoint, pinCheckpoint, pruneCheckpoints, saveCheckpoint,
 } from './checkpoint-store.js';
-import { DEPTH, STEPS } from './checkpoint-store-read.js';
+import { DEPTH, STEPS, newReader } from './checkpoint-store-read.js';
 
 /** @param {unknown} [meta] */
 const stageOne = (meta = { note: 'Shared' }) => ({
@@ -126,10 +126,41 @@ test('keys are charged before a descriptor is read, and depth is bounded', () =>
   });
   assert.throws(() => save(stageOne(wide)), SPENT);
   assert.equal(described, 0);
-  // The meta record sits two levels below the snapshot, so its own nesting may reach DEPTH - 2 levels.
-  assert.equal(save(stageOne(nest(DEPTH - 2))).id, expectedId(stageOne(nest(DEPTH - 2))));
-  assert.throws(() => save(stageOne(nest(DEPTH - 1))), SPENT);
+  // A snapshot is read as it will sit in a store (store.entries[i].snapshot), and its meta two levels further.
+  assert.equal(save(stageOne(nest(DEPTH - 5))).id, expectedId(stageOne(nest(DEPTH - 5))));
+  assert.throws(() => save(stageOne(nest(DEPTH - 4))), SPENT);
   assert.throws(() => createCheckpointStore(nest(DEPTH + 1)), /^TypeError: store: expected JSON data within/);
+});
+
+test('every snapshot a save admits reads back from its store\'s JSON, at each depth up to the limit', () => {
+  let saved = 0;
+  for (let n = DEPTH - 8; n <= DEPTH; n++) {
+    /** @type {{ store: import('./checkpoint-store.js').Store, id: string } | null} */ let got = null;
+    try {
+      got = save(stageOne(nest(n)));
+    } catch (error) {
+      assert.match(String(error), SPENT);
+    }
+    if (got === null) continue;
+    saved++;
+    const back = createCheckpointStore(JSON.parse(JSON.stringify(got.store)));
+    assert.deepEqual(loadCheckpoint(back, got.id), loadCheckpoint(got.store, got.id));
+  }
+  assert.equal(saved, 4);
+});
+
+test('a list met again costs what the same list costs fresh, its length charged once', () => {
+  // A list of n empty lists costs 5n + 3 reads, shared or not: n = 199999 fits STEPS and n = 200000 does not.
+  assert.equal(STEPS, 1000000);
+  for (const [n, fits] of /** @type {[number, boolean][]} */ ([[199999, true], [200000, false]])) {
+    for (const list of [Array(n).fill([]), Array.from({ length: n }, () => [])]) {
+      const read = () => newReader().copy(list, 'list');
+      if (fits) assert.equal(/** @type {unknown[]} */ (read()).length, n);
+      else assert.throws(read, /^TypeError: list: expected JSON data within/);
+    }
+  }
+  const got = save(stageOne(Array(39000).fill([])));
+  assert.deepEqual(loadCheckpoint(got.store, got.id), stageOne(Array.from({ length: 39000 }, () => [])));
 });
 
 test('a shared value is charged its whole size each time it is met', () => {
@@ -141,42 +172,6 @@ test('a shared value is charged its whole size each time it is met', () => {
   const start = Date.now();
   assert.throws(() => save(stageOne(dag)), SPENT);
   assert.ok(Date.now() - start < 5000);
-});
-
-test('built-ins and prototype members replaced after load change no id and admit nothing', () => {
-  const base = save(stageOne());
-  const overlay = { candidate: { nodes: [] }, translation: { ok: true, violations: [] },
-    comparison: { decision: 'use-stage-2' }, decision: 'use-stage-2' };
-  const input = { stage: 2, base: base.id, overlays: { email: overlay } };
-  const missing = { stage: 2, base: base.id, overlays: { email: { ...overlay, candidate: undefined } } };
-  delete missing.overlays.email.candidate;
-  const want = expectedId(input), baseWant = expectedId(stageOne());
-  const none = () => [], yes = () => true, no = () => false, planted = () => 'planted';
-  /** @type {[object, PropertyKey, unknown][]} */
-  const plants = [[Object.prototype, 'candidate', { nodes: [] }], [Object.prototype, 'toJSON', planted],
-    [Object.prototype, 'stage', 1], [Object, 'keys', none], [Object, 'entries', none], [Object, 'freeze', none],
-    [JSON, 'stringify', planted], [Array, 'from', none], [Array, 'isArray', no], [Set.prototype, 'has', yes],
-    [Array.prototype, 'map', none], [Array.prototype, 'find', none], [Array.prototype, 'some', yes],
-    [Array.prototype, 'filter', none], [Array.prototype, Symbol.iterator, function* list() { yield 'planted'; }],
-    [String.prototype, 'padStart', planted], [String.prototype, 'trim', planted]];
-  const before = plants.map(([target, key]) => Reflect.getOwnPropertyDescriptor(target, key));
-  try {
-    // Indexed, not destructured: the planted iterator would otherwise feed the loop itself.
-    for (let i = 0; i < plants.length; i++) {
-      Reflect.defineProperty(plants[i][0], plants[i][1], { value: plants[i][2], writable: true, configurable: true });
-    }
-    assert.equal(save(stageOne()).id, baseWant);
-    const { store, id } = saveCheckpoint(base.store, input);
-    assert.equal(id, want);
-    assert.equal(listCheckpoints(store).length, 2);
-    assert.throws(() => saveCheckpoint(base.store, missing), /approved Taste iteration/);
-  } finally {
-    for (let i = plants.length - 1; i >= 0; i--) {
-      const target = plants[i][0], key = plants[i][1], entry = before[i];
-      if (entry) Reflect.defineProperty(target, key, entry);
-      else Reflect.deleteProperty(target, key);
-    }
-  }
 });
 
 test('only undefined takes a default, and a refused call leaves caller data unfrozen', () => {

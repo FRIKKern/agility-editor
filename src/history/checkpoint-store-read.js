@@ -22,7 +22,7 @@ const FAILED = Symbol('failed'), FAILED_LIST = Symbol('failed list');
 
 /** @typedef {{ copy: object, list: boolean, size: number, height: number }} Done */
 /** @typedef {Done | symbol} State */
-/** @typedef {{ copy: (value: unknown, path: string) => unknown }} Reader */
+/** @typedef {{ copy: (value: unknown, path: string, depth?: number) => unknown }} Reader */
 
 /** @param {string} path @param {string} message @returns {never} */
 function refuse(path, message) {
@@ -142,12 +142,14 @@ export function newReader() {
     return copy;
   }
 
-  /** A value met again: its length and size are charged as a fresh read would be, and no trap runs.
+  /** A value met again costs what it cost when first read, and no trap runs. A copy's size already holds its
+   * length; a list still being read, or refused, is charged its length here, once.
    * @param {State} known @param {string} path @param {number} depth */
   function revisit(known, path, depth) {
-    const list = typeof known === 'symbol' ? known === VISITING_LIST || known === FAILED_LIST : known.list;
-    if (list) spend(1, depth + 1);
-    if (typeof known === 'symbol') return refuse(path, ACYCLIC);
+    if (typeof known === 'symbol') {
+      if (known === VISITING_LIST || known === FAILED_LIST) spend(1, depth + 1);
+      return refuse(path, ACYCLIC);
+    }
     spend(known.size, depth + known.height);
     return known.copy;
   }
@@ -193,10 +195,12 @@ export function newReader() {
     }
   }
 
-  /** A detached copy of `value`, or a TypeError naming `path`. @param {unknown} value @param {string} path */
-  function copy(value, path) {
+  /** A detached copy of `value`, or a TypeError naming `path`. `depth` is how deep `value` will sit in what holds
+   * it, so a value saved fits when read back inside that holder. @param {unknown} value @param {string} path
+   * @param {number} [depth] */
+  function copy(value, path, depth = 0) {
     try {
-      return copyValue(value, path, 0);
+      return copyValue(value, path, depth);
     } catch (error) {
       if (error === stop) refuse(path, `expected JSON data within ${STEPS} values and ${DEPTH} levels`);
       throw error;

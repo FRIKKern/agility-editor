@@ -23,7 +23,7 @@ const SavedSet = Set, setHas = Set.prototype.has, setAdd = Set.prototype.add;
 const SavedWeakSet = WeakSet, weakHas = WeakSet.prototype.has, weakAdd = WeakSet.prototype.add;
 
 const VERSION = 1;
-const STORE = ['version', 'entries'], ENTRY = ['id', 'pinned', 'snapshot'];
+const STORE = ['version', 'entries'], ENTRY = ['id', 'pinned', 'snapshot'], SNAPSHOT_DEPTH = 3;
 const trusted = new SavedWeakSet();
 
 /** @param {object} target @param {PropertyKey} key @param {unknown} value */
@@ -102,7 +102,8 @@ export function createCheckpointStore(initial = { version: VERSION, entries: [] 
  */
 export function saveCheckpoint(store, input) {
   const reader = newReader(), got = restore(store, reader), { entries } = got;
-  const snapshot = checkSnapshot(reader.copy(input, 'snapshot'), 'snapshot');
+  // A snapshot sits at store.entries[i].snapshot when a store is read back, so it is read three levels down.
+  const snapshot = checkSnapshot(reader.copy(input, 'snapshot', SNAPSHOT_DEPTH), 'snapshot');
   checkBase(snapshot, (key) => {
     const at = indexOf(entries, key);
     return at >= 0 && entries[at].snapshot.stage === 1;
