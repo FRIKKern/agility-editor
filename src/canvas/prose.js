@@ -4,6 +4,7 @@
 // slanted text above its attribution (small, in the muted foreground token) set in from a muted rule, a list block as
 // list.js draws it, and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
 // inline styles, so they add no layout.css and follow light and dark alike.
+import { measureStyle } from './reader-type.js';
 import { canvasLabel } from '../model/block-name.js';
 import {
   attributionLine, blockWords, cardWords, hasWordSource, headingWords, isMetric, paragraphWords,
@@ -127,10 +128,13 @@ export function proseHtml(block, { mark, escape, fields }) {
   if (list) return listHtml(list, { mark, escape });
   const label = canvasLabel(block, ''), parts = proseParts(block, label, fields);
   const style = parts.style ? ` style="${parts.style}"` : '';
-  if ('words' in parts) return `<${parts.tag} ${mark} dir="auto"${style}>${escape(parts.words)}</${parts.tag}>`;
+  if ('words' in parts) {
+    const size = measureStyle(parts.words, parts.style);
+    return `<${parts.tag} ${mark} dir="auto"${size}>${escape(parts.words)}</${parts.tag}>`;
+  }
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
-    return `<${tag} dir="auto"${style ? ` style="${style}"` : ''}>${text}</${tag}>`;
+    return `<${tag} dir="auto"${measureStyle(words, style)}>${text}</${tag}>`;
   }).join('');
   return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }

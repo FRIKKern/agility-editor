@@ -1,0 +1,38 @@
+// Prose remains one text run. A long narrow passage within a paragraph controls its measure,
+// even when surrounded by much wider letters. The browser tests count the rendered characters.
+import { equal, match, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { escapeHtml, renderLiveHtml } from '../scripts/lib/live-page.mjs';
+import { figureHtml } from '../src/canvas/figure.js';
+import { proseHtml } from '../src/canvas/prose.js';
+import { readerDocuments } from '../test-support/reader-documents.mjs';
+
+const opts = { mark: 'data-block="sample"', escape: escapeHtml };
+const narrow = 'il'.repeat(100), mixed = 'W'.repeat(200) + narrow + 'W'.repeat(200);
+const limit = (html) => {
+  const width = Number(/max-inline-size: (\d+)ch/.exec(html)?.[1]);
+  ok(width > 0 && width < 35, 'missing narrow measure');
+  return width;
+};
+
+test('a narrow passage limits its whole paragraph, including when the average glyph is wide', () => {
+  const draw = (text) => proseHtml({ type: 'paragraph', id: 'sample', text }, opts);
+  equal(limit(draw(narrow)), limit(draw(mixed)));
+  ok(draw(mixed).includes('>' + mixed + '</p>'));
+  ok(!draw('W'.repeat(200)).includes('max-inline-size'));
+  ok(!draw('i'.repeat(80)).includes('max-inline-size'));
+  match(draw('<script>' + narrow), /&lt;script&gt;/);
+});
+
+test('lists, callouts, captions and standalone prose share the narrow measure', () => {
+  const expected = limit(proseHtml({ type: 'paragraph', id: 'sample', text: narrow }, opts));
+  for (const block of [{ type: 'list', items: [mixed] }, { type: 'callout', title: 'Note', text: mixed }]) {
+    equal(limit(proseHtml({ id: 'sample', ...block }, opts)), expected);
+  }
+  const figure = { type: 'figure', id: 'picture', src: '/picture.png', caption: mixed };
+  equal(limit(figureHtml(figure, opts)), expected);
+  const page = readerDocuments()[0];
+  page.blocks = [{ type: 'paragraph', id: 'sample', text: mixed }, figure];
+  const standalone = renderLiveHtml(page);
+  equal(standalone.split('max-inline-size: ' + expected + 'ch').length, 3);
+});

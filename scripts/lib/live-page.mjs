@@ -2,7 +2,7 @@ import { figureBoxStyle, figureCropStyle, figureSizeAttributes } from '../../src
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
-import { readerMeasure, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
+import { measureStyle, readerMeasure, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
@@ -61,7 +61,7 @@ function renderBlock(block) {
     const sizer = src ? `<img class="live-image-size"${src} alt="${alt}" aria-hidden="true"${shape}>` : '';
     const caption = block.caption ?? block.text;
     const words = canvasLabel(block, '');
-    const foot = caption != null ? `<figcaption>${escapeHtml(caption)}</figcaption>`
+    const foot = caption != null ? `<figcaption${measureStyle(caption)}>${escapeHtml(caption)}</figcaption>`
       : words ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(words)}</span>` : '';
     return `<figure>${image}${sizer}${foot}</figure>`;
   }
@@ -73,7 +73,7 @@ function renderBlock(block) {
     const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
     return `<a${marker} dir="auto"${href}>${escapeHtml(label)}</a>`;
   }
-  return `<div><p${marker} dir="auto">${escapeHtml(text)}</p></div>`;
+  return `<div><p${marker} dir="auto"${measureStyle(text)}>${escapeHtml(text)}</p></div>`;
 }
 
 const BASE_CSS = `:root[data-skin="neutral"] { ${TYPE_TOKENS} }
@@ -124,10 +124,9 @@ ${headingFitCss('[data-section]')}
 [data-section] > figure > img[data-block] {
   box-sizing: content-box;
   position: absolute;
-  inset: -1px auto auto -1px;
+  inset: 0 auto auto 0;
   width: calc(100% - 2 * var(--live-cell-padding));
   height: auto;
-  border: 1px solid transparent;
   padding: var(--live-cell-padding);
 }
 [data-section] > figure > .live-image-size { visibility: hidden; flex: none; }

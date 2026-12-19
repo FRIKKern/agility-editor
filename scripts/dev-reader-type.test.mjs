@@ -7,7 +7,7 @@ import { fluidType as grade, LEVELS, PROBES, WIDTHS } from '../feel/checks/type.
 import laws from '../feel/laws.json' with { type: 'json' };
 import plant from '../feel/plants/TYPE-1.json' with { type: 'json' };
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
-import { measureGuide, publishedType, standaloneZoom } from '../test-support/published-type.mjs';
+import { checkLines, measureGuide, publishedType, standaloneZoom } from '../test-support/published-type.mjs';
 import { stressReadings } from '../test-support/reader-stress.mjs';
 import { readerDocuments } from '../test-support/reader-documents.mjs';
 import { longestLine, measureReader } from '../test-support/reader-type-measure.mjs';
@@ -33,7 +33,7 @@ const resize = (tab, width) => tab.send('Emulation.setDeviceMetricsOverride',
 
 // The product guide has a complete outline. Sample every integer window width as well as the five law widths.
 async function sweep(tab) {
-  const read = `[innerWidth, ...Array.from(document.querySelectorAll('body,main p,main h1,main h2,main h3,main h4'),
+  const read = `[innerWidth, ...Array.from(document.querySelectorAll('body,p,h1,h2,h3,h4'),
     el => parseFloat(getComputedStyle(el).fontSize))]`;
   let previous;
   for (let width = 320; width <= 1440; width++) {
@@ -68,6 +68,7 @@ async function capture(t, tab, section, scheme) {
       const where = [section.id, scheme, root, width].join('-');
       await resize(tab, width);
       const row = await tab.evaluate(measure);
+      if (root === 16 && section.id === 'measure') await checkLines(t, tab, '/live', section, width);
       deepEqual([row.width, row.root, row.body, row.dark, row.skin], [width, root, root, scheme === 'dark', 'neutral'],
         where);
       deepEqual(row.ids, ids, where);
@@ -141,6 +142,12 @@ test('TYPE-1 on /live: M1, newsletter, Sunday walk and BarkPhone', { timeout: 24
       deepEqual(grade({ rows: broken, readings }), [plant.expect]);
     }
     t.diagnostic(scheme + ' plant caught: ' + plant.expect);
+    for (const name of ['standalone', 'site']) {
+      await t.test(name + ' STRESS-1 at 200% ' + scheme, async (child) => {
+        const published = await stressReadings(child, tab, 32, name);
+        deepEqual(published.map((r) => r.id), ['s1', 'letter']);
+      });
+    }
     if (scheme === 'light') {
       for (const name of ['standalone', 'site']) {
         await t.test(name + ' scale, tokens and line lengths', (child) => publishedType(child, tab, name, rows, sweep));

@@ -11,10 +11,49 @@ export const NEUTRAL_TYPE = Object.freeze({
 export const TYPE_TOKENS = Object.entries(NEUTRAL_TYPE)
   .map(([name, size]) => `--agility-type-${name}: ${size};`).join('\n  ');
 
-// The neutral sans has narrow letters (i and l) near 0.2em. Leave room for rounding below 80 of them.
-// Keep the measure on the words. Narrowing a grid cell instead would also narrow its images and actions.
+// A zero is wider than most letters. Use a normal reading column, then reduce it for dense runs of
+// slim glyphs. Measure the narrowest 80-character window, since the average can hide a long narrow run.
+// Advances are conservative estimates in hundredths of a zero for the reader fonts. Chrome checks the
+// actual rendered lines. No script, inserted line breaks or duplicate text in the published document.
+const COLUMN = 51;
+const apply = Reflect.apply, contains = String.prototype.includes, floor = Math.floor, Widths = Uint8Array;
+const among = (group, char) => apply(contains, group, [char]);
+const advance = (char) => {
+  if (char === ' ') return 40;
+  if (among('ftr()[]"-', char)) return 50;
+  if (among('cszJ', char)) return 72;
+  if (among('mwMW0123456789', char)) return 100;
+  if (among('abdeghknopquvxyABCDEFGHKLNOPQRSTUVXYZæøåÆØÅ', char)) return 92;
+  // Use the slim-letter allowance for unfamiliar glyphs too. Accented i can be as narrow as plain i.
+  return 32;
+};
+
+/** Only constant styles and a numeric width reach the attribute. @param {unknown} words @param {string} [style] */
+export function measureStyle(words, style = '') {
+  if (typeof words === 'string' && words.length > 80) {
+    const widths = new Widths(80);
+    let total = 0, narrowest = COLUMN * 100, count = 0, space = false;
+    for (let i = 0; i < words.length; i++) {
+      const char = words[i];
+      if (char >= '\udc00' && char <= '\udfff') continue;
+      const blank = among(' \t\n\r\f', char);
+      if (blank && space) continue;
+      space = blank;
+      const at = count++ % 80;
+      total -= widths[at];
+      widths[at] = advance(blank ? ' ' : char);
+      total += widths[at];
+      if (count >= 80 && total < narrowest) narrowest = total;
+    }
+    if (count > 80 && narrowest < COLUMN * 100) {
+      style += (style ? ' ' : '') + `max-inline-size: ${floor(narrowest / 100)}ch;`;
+    }
+  }
+  return style ? ` style="${style}"` : '';
+}
+
 /** @param {string} scope */
-export const readerMeasure = (scope) => `${scope} :is(p, li, figcaption) { max-inline-size: 15em; }`;
+export const readerMeasure = (scope) => `${scope} :is(p, li, figcaption) { max-inline-size: ${COLUMN}ch; }`;
 
 /** @param {string} scope */
 export const readerType = (scope) => `${scope} { font-size: var(--agility-type-body); }

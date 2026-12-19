@@ -62,7 +62,7 @@ export async function measureReader(view, levels, probes, fixed, longestLine) {
 }
 
 /** @param {Window & typeof globalThis} view @param {Element} main */
-export function longestLine(view, main) {
+export function longestLine(view, main, lengths = []) {
   const { document } = view;
   // Count rendered characters on each line, including spaces and inline runs. Group by containing
   // paragraph, list item or caption and actual line top, so adjacent columns never count as a single line.
@@ -82,5 +82,6 @@ export function longestLine(view, main) {
       if (rect.width > 0) counts.set(rect.top, (counts.get(rect.top) ?? 0) + 1);
     }
   }
-  return Math.max(0, ...Array.from(lines.values()).flatMap((map) => Array.from(map.values())));
+  for (const counts of lines.values()) for (const count of counts.values()) lengths.push(count);
+  return Math.max(0, ...lengths);
 }

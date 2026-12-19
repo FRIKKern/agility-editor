@@ -12,6 +12,7 @@
 // same shape; a picture size goes out as width and height, so the browser reserves the picture's own shape. Every
 // stylesheet that draws a figure sets `height: auto` on its image, so the height follows the width.
 // Every block, place and option is read once per call as own data (figure-read.js), with every built-in taken at load.
+import { measureStyle } from './reader-type.js';
 import { figureCaption } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { focalPosition, readFigure, readFocal, record, safeEscape } from './figure-read.js';
@@ -176,6 +177,6 @@ export function figureHtml(block, opts) {
   const frame = refused ? unshown(fig, say) : words
     ? `<div role="img" aria-label="${say(words)}" style="${frameStyle(fig)}">${say(words)}</div>` : '';
   const caption = figureCaption(fig.data);
-  const foot = caption === undefined ? '' : `<figcaption>${say(caption)}</figcaption>`;
+  const foot = caption === undefined ? '' : `<figcaption${measureStyle(caption)}>${say(caption)}</figcaption>`;
   return `<figure${img ? '' : marker}>${img}${frame}${foot}</figure>`;
 }

@@ -15,12 +15,15 @@ export const PAGE = '[data-agility-page]';
 export const SITE_CSS = `${readerType(PAGE)}
 ${PAGE} {
   ${TYPE_TOKENS}
+  font-family: var(--ui-font-sans, system-ui, sans-serif);
+  line-height: 1.5;
   --agility-unit: var(--ui-spacing, 0.25rem);
   --agility-gap-s: calc(var(--agility-unit) * 2);
   --agility-gap-m: calc(var(--agility-unit) * 4);
   --agility-gap-l: calc(var(--agility-unit) * 6);
-  padding: calc(var(--agility-unit) * 3);
+  padding: calc(var(--agility-unit) * 3) min(2.5vw, var(--agility-unit) * 3);
 }
+${PAGE} :is(figure, blockquote) { margin-inline: 0; }
 ${PAGE} [data-live-empty] { padding: var(--agility-gap-s); overflow-wrap: anywhere; }
 ${PAGE} [data-live-empty] > div { ${EMPTY_BOX_STYLE} }
 ${PAGE} [data-live-empty] :is(h1, p) { margin: 0; }
