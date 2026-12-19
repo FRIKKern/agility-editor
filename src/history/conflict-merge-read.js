@@ -90,6 +90,11 @@ export function jsonReader(invalid) {
     charge(1);
     if (depth > MAX_DEPTH) throw stop;
   };
+  /** Whether the next step at `depth` still fits, checked before a child's slot is described; nothing is charged.
+   * @param {number} depth */
+  const ahead = (depth) => {
+    if (budget.steps + 1 > MAX_STEPS || depth > MAX_DEPTH) throw stop;
+  };
   /** @param {object} value @param {boolean} list @param {unknown} error @returns {never} */
   const fail = (value, list, error) => {
     apply(weakSet, memo, [value, list ? FAILED_LIST : FAILED]);
@@ -104,10 +109,18 @@ export function jsonReader(invalid) {
     try {
       list = apply(isArray, undefined, [value]);
     } catch {
+      // Remembered as failed first, so a stop on its length step never leaves it to be read again.
+      apply(weakSet, memo, [value, FAILED_LIST]);
       step(depth + 1);
-      return fail(value, true, unreadable());
+      throw unreadable();
     }
-    if (list) step(depth + 1);
+    if (list) {
+      try {
+        step(depth + 1);
+      } catch (error) {
+        return fail(value, true, error);
+      }
+    }
     let proto = null;
     try {
       proto = apply(protoOf, undefined, [value]);
@@ -123,7 +136,11 @@ export function jsonReader(invalid) {
     } catch {
       return fail(value, list, unreadable());
     }
-    charge(keys.length);
+    try {
+      charge(keys.length);
+    } catch (error) {
+      return fail(value, list, error);
+    }
     for (let i = 0; i < keys.length; i++) {
       if (typeof keys[i] !== 'string') return fail(value, list, invalidOf(path, 'expected string keys'));
     }
@@ -159,6 +176,7 @@ export function jsonReader(invalid) {
     for (let i = 0; i < entry.names.length; i++) {
       const key = entry.names[i];
       let field;
+      ahead(depth + 1);
       try {
         field = apply(describe, undefined, [value, key]);
       } catch {
