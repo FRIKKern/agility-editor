@@ -6,27 +6,40 @@ import { put } from './doc-search-read.js';
 import { add, cut, listed, own } from './doc-search-walk.js';
 
 const REFLECT = globalThis.Reflect, apply = REFLECT.apply, construct = REFLECT.construct, ownKeys = REFLECT.ownKeys;
-const ArrayCtor = globalThis.Array;
+const ArrayCtor = globalThis.Array, SavedWeakSet = globalThis.WeakSet;
+const setAdd = SavedWeakSet.prototype.add, setHas = SavedWeakSet.prototype.has;
 
 /** @typedef {(string | number)[]} Path */
 /** @typedef {{ start: number, end: number, match: string }} Span */
 /** @typedef {Record<string, unknown>} Rec */
 /** @typedef {(steps: number) => void} Spend */
 
-/** `value` with `next` at `path` from `at`, as fresh records and lists; each slot copied costs a step.
+/** The fresh records and lists one group's writes made; a write meets each source node once. */
+export const freshSet = () => construct(SavedWeakSet, []);
+
+/** `value` with `next` at `path` from `at`, as fresh records and lists. A node this group's writes already copied
+ * (in `fresh`) takes the new slot in place, so each node is copied once however many hits it holds: each step down
+ * costs a step, and each slot copied costs one more.
  * @param {unknown} value @param {Path} path @param {number} at @param {string} next @param {Spend} spend
- * @returns {unknown} */
-export function write(value, path, at, next, spend) {
+ * @param {WeakSet<object>} fresh @returns {unknown} */
+export function write(value, path, at, next, spend, fresh) {
   if (at >= path.length) return next;
-  const key = path[at], child = write(own(value, key), path, at + 1, next, spend);
+  spend(1);
+  const key = path[at], child = write(own(value, key), path, at + 1, next, spend, fresh);
+  if (apply(setHas, fresh, [value])) {
+    put(/** @type {object} */ (value), key, child);
+    return value;
+  }
   spend(apply(ownKeys, undefined, [value]).length);
+  let copy;
   if (listed(value)) {
     const source = /** @type {unknown[]} */ (value), list = construct(ArrayCtor, []);
     for (let i = 0; i < source.length; i++) add(list, own(source, i));
     put(list, key, child);
-    return list;
-  }
-  return { .../** @type {object} */ (value), [key]: child };
+    copy = list;
+  } else copy = { .../** @type {object} */ (value), [key]: child };
+  apply(setAdd, fresh, [copy]);
+  return copy;
 }
 
 /** @param {string} text @param {Span[]} spans @param {number} offset @param {string} replacement */

@@ -5,7 +5,7 @@
 import { resolveBlockValue } from '../model/binding.js';
 import { applyBindingOp } from '../ops/binding.js';
 import { put, readAll, refused } from './doc-search-read.js';
-import { changes, replaceInTree, spansOf, spliceHits, write } from './doc-search-edit.js';
+import { changes, freshSet, replaceInTree, spansOf, spliceHits, write } from './doc-search-edit.js';
 import { add, bound, boundLeaves, fieldOf, has, holds, isReadonly, joined, leaves, localKeys,
   matcher, own, PRIMARY, TEXT_TYPES, treeOf, typeError, walk } from './doc-search-walk.js';
 
@@ -121,9 +121,10 @@ export function planReplaceAll(doc, query, replacement, opts) {
     for (let i = 0; i < hits.length; i++) if (changes(hits[i], replacement)) add(changed, hits[i]);
     if (!changed.length) continue;
     let next = value;
+    const fresh = freshSet();
     for (let i = 0; i < changed.length; i++) {
       const { path, text, spans, offset } = changed[i];
-      next = write(next, path, 0, spliceHits(text, spans, offset, replacement), spend);
+      next = write(next, path, 0, spliceHits(text, spans, offset, replacement), spend, fresh);
     }
     const id = /** @type {string} */ (own(block, 'id'));
     if (boundKey !== undefined) {

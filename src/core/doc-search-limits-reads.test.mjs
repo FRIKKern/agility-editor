@@ -86,6 +86,28 @@ test('a list shared on many paths is paid for on each path the search walks', ()
   assert.throws(() => searchBlocks({ blocks: [{ id: 'p', type: 'paragraph', text: pairs }] }, 'x'), refuse);
   const narrow = { blocks: [{ id: 'p', type: 'paragraph', text: new Array(64).fill(new Array(64).fill('x')) }] };
   assert.equal(searchBlocks(narrow, 'x').length, 64 * 64);
+  assert.throws(() => planReplaceAll({ blocks: [{ id: 'p', type: 'paragraph', text: pairs }] }, 'x', 'y'), refuse);
+  const narrowPlan = planReplaceAll(narrow, 'x', 'y');
+  assert.ok(narrowPlan.ok);
+  assert.deepEqual(narrowPlan.batch.ops, [{ op: 'patch-block', id: 'p',
+    patch: { text: Array.from({ length: 64 }, () => new Array(64).fill('y')) } }]);
+});
+
+test('a replace copies each list once however many of its items match, so a long list plans', () => {
+  const items = Array.from({ length: 1000 }, (_, i) => `x${i}`);
+  const long = { blocks: [{ id: 'p', type: 'paragraph', text: items }] };
+  assert.equal(searchBlocks(long, 'x').length, 1000);
+  const plan = planReplaceAll(long, 'x', 'y');
+  assert.ok(plan.ok);
+  assert.deepEqual(plan.batch.ops, [{ op: 'patch-block', id: 'p',
+    patch: { text: Array.from({ length: 1000 }, (_, i) => `y${i}`) } }]);
+  assert.deepEqual(long.blocks[0].text, items, 'the caller\'s list is never written');
+  const nested = { blocks: [{ id: 'p', type: 'paragraph', text: { items: items.map((text) => ({ text })) } }] };
+  const deep = planReplaceAll(nested, 'x', 'y');
+  assert.ok(deep.ok);
+  assert.deepEqual(deep.batch.ops[0], { op: 'patch-block', id: 'p',
+    patch: { text: { items: Array.from({ length: 1000 }, (_, i) => ({ text: `y${i}` })) } } });
+  assert.equal(nested.blocks[0].text.items[0].text, 'x0');
 });
 
 test('explicit undefined slots and symbol keys are each charged', () => {
