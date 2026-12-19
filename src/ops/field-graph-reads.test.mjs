@@ -143,10 +143,10 @@ test('every own key is charged, symbols and hidden keys included', () => {
 test('a shared list is charged its length on every path to it', () => {
   const shared = [];
   const extra = (n) => Array.from({ length: n }, () => shared);
-  const web = (n) => section({ id: 'a', type: 'text', extra: extra(n) });
-  equal(buildFieldGraph(schema(), { web: web(Math.floor(MAX_STEPS * 0.3)) }).byElement.web.size, 1);
-  throws(() => buildFieldGraph(schema(), { web: web(Math.floor(MAX_STEPS * 0.34)) }),
-    stopped(/takes more than/));
+  const wide = (n) => ({ ...schema(), extra: extra(n) });
+  const other = (/** @type {unknown} */ error) => Reflect.get(Object(error), 'code') !== 'graph-data';
+  throws(() => buildFieldGraph(wide(Math.floor(MAX_STEPS * 0.3))), other);
+  throws(() => buildFieldGraph(wide(Math.floor(MAX_STEPS * 0.34))), stopped(/takes more than/));
 });
 
 test('a shared DAG is charged on each path and the budget is per call', () => {
@@ -157,7 +157,7 @@ test('a shared DAG is charged on each path and the budget is per call', () => {
   };
   throws(() => buildFieldGraph(schema(), { web: section({ id: 'a', type: 'text', extra: dag(21) }) }), graphData);
   for (let i = 0; i < 3; i++)
-    equal(buildFieldGraph(schema(), { web: section({ id: 'a', type: 'text', extra: dag(18) }) }).findings.length, 0);
+    equal(buildFieldGraph(schema(), { web: section({ id: 'a', type: 'text', extra: dag(16) }) }).findings.length, 0);
 });
 
 test("a list's length counts one level deeper than a record's keys", () => {

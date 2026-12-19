@@ -2,7 +2,7 @@ import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType } from '../mo
 import { createFieldFromBlock, diffFieldSchemas, validateFieldSchema } from './field-schema.js';
 import { OpRefused } from './place.js';
 import { buildFieldGraph, fanOut, idsOf } from './field-graph-build.js';
-import { copyIn, readCall, slotOf } from './field-graph-read.js';
+import { copyIn, listed, readCall, slotOf } from './field-graph-read.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -28,7 +28,13 @@ import { copyIn, readCall, slotOf } from './field-graph-read.js';
 const SURFACES = /** @type {const} */ (['web', 'email', 'tui']);
 const issue = (code, path, message) => ({ code, path, message });
 export { buildFieldGraph };
-const apply = Reflect.apply, isArray = Array.isArray, startsWith = String.prototype.startsWith;
+const apply = Reflect.apply, hasOwn = Object.hasOwn, startsWith = String.prototype.startsWith, clone = structuredClone;
+/** A copy's own value; nullish throws as a property read did. @param {unknown} value @param {string} key */
+function own(value, key) {
+  const record = /** @type {Record<string, unknown>} */ (value);
+  if (value === null || value === undefined) return record[key];
+  return typeof value === 'object' && apply(hasOwn, undefined, [value, key]) ? record[key] : undefined;
+}
 /** @typedef {import('./field-graph-read.js').Reads} Reads */
 
 /** @typedef {ReturnType<typeof buildFieldGraph>} Graph */
@@ -58,7 +64,7 @@ function promote(reads, graph, { id, surface, field }, doc) {
     if (typeof error.code !== 'string') throw error;
     findings.push(issue(error.code, origin.path, error.message));
   }
-  const name = field.name;
+  const name = /** @type {string} */ (own(field, 'name'));
   const { edges } = fieldBlastRadius(graph, name);
   /** @type {Impact[]} */ const impacts = [];
   for (const peer of SURFACES) {
@@ -98,28 +104,24 @@ function typeDecisions(graph, edges, from, to) {
   return invalid;
 }
 
-/** @param {unknown} value */
-function isRecord(value) {
-  try {
-    return value !== null && typeof value === 'object' && !apply(isArray, undefined, [value]);
-  } catch {
-    return false;
-  }
-}
+/** A slot answer with no prototype, so an inherited `entry` or `blocked` never answers.
+ * @param {boolean} blocked @param {{ value: unknown }} [entry] */
+const answer = (blocked, entry) => ({ __proto__: null, blocked, entry });
 
 /** The doc's own slot at the field path, each object read once through the call's reader; an accessor never runs.
  * @param {Reads} reads @param {unknown} doc @param {string} name */
 function storedSlot(reads, doc, name) {
   const parts = fieldPath(name), last = parts.length - 1;
   for (let i = 0; i < last; i += 1) {
-    const slot = slotOf(reads, doc, parts[i], 'doc');
-    if (slot.found && !slot.data) return { blocked: true };
-    if (!slot.found || slot.value == null) return {};
-    if (!isRecord(slot.value)) return { blocked: true };
-    doc = slot.value;
+    const slot = slotOf(reads, doc, parts[i], 'doc', i);
+    if (slot.found && !slot.data) return answer(true);
+    if (!slot.found || slot.value == null) return answer(false);
+    const value = slot.value;
+    if (value === null || typeof value !== 'object' || listed(reads, value, 'doc')) return answer(true);
+    doc = value;
   }
-  const slot = slotOf(reads, doc, parts[last], 'doc');
-  return { entry: slot.found ? slot : undefined };
+  const slot = slotOf(reads, doc, parts[last], 'doc', last);
+  return answer(false, slot.found ? slot : undefined);
 }
 
 /** @param {Graph} graph */
@@ -137,7 +139,12 @@ function checkDestination(reads, graph, name, doc, findings, moving = '') {
  * @param {Graph} graph @param {Change} change @param {Record<string, unknown>} [doc]
  */
 export function planFieldCascade(graph, change, doc = {}) {
-  return readCall((reads) => plan(reads, graph, /** @type {Change} */ (copyIn(reads, change, 'change')), doc));
+  return readCall((reads) => {
+    const copy = copyIn(reads, change, 'change');
+    // A list's own data never names a change; main's read of `kind` on one reached Array.prototype.
+    const record = listed(reads, copy, 'change') ? { __proto__: null } : copy;
+    return plan(reads, graph, /** @type {Change} */ (record), doc);
+  });
 }
 
 /** @param {Reads} reads @param {Graph} graph @param {Change} change @param {unknown} doc */
@@ -165,7 +172,7 @@ function plan(reads, graph, change, doc) {
   const errors = validateFieldSchema(next);
   findings.push(...errors);
   const plan = { kind, from: from.name, to: to?.name ?? null,
-    schema: errors.length ? null : structuredClone(next), radius: fieldBlastRadius(graph, from.name), findings };
+    schema: errors.length ? null : clone(next), radius: fieldBlastRadius(graph, from.name), findings };
   if (to?.name === from.name && to.type === from.type) return { ...plan, impacts: [] };
   let incompatible;
   if (kind === 'type-change') {

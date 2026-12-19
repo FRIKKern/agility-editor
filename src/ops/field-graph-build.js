@@ -2,12 +2,13 @@
 // own `blocks`, `chunks` or `nodes` is copied once, and the graph is built from those copies with built-ins taken at
 // load. Indexed loops only: no spread of a list, no iterator, no live Array, Set or Map method.
 import { bindingFinding, fieldPath } from '../model/binding.js';
-import { copyData } from '../model/intent.js';
 import { validateFieldSchema } from './field-schema.js';
 import { OpRefused } from './place.js';
-import { copyIn, put, readCall, slotOf } from './field-graph-read.js';
+import { charge, copyIn, listed, put, readCall, slotOf } from './field-graph-read.js';
+import { jsonOf } from './field-graph-json.js';
 
 const apply = Reflect.apply, construct = Reflect.construct, hasOwn = Object.hasOwn, isArray = Array.isArray;
+const describe = Reflect.getOwnPropertyDescriptor;
 const clone = structuredClone, SavedMap = Map, SavedSet = Set, SavedTypeError = TypeError;
 const mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.prototype.has;
 const setHas = Set.prototype.has, setAdd = Set.prototype.add;
@@ -37,8 +38,14 @@ function list(value) {
 /** @param {unknown} value */
 const isRecord = (value) => value !== null && typeof value === 'object' && !list(value);
 
-function snapshot(value, path) {
-  return copyData(value, path, (at, message) => { throw new OpRefused('graph-data', `${at}: ${message}`); });
+/** A root entry with no prototype, so an inherited `refs` never answers. */
+const entry = (block, path, refs) => ({ __proto__: null, block, path, refs });
+
+/** Destructuring as main did it: nullish throws the same TypeError, anything else gives its own value only.
+ * @param {unknown} value @param {string} key */
+function part(value, key) {
+  if (value === null || value === undefined) throw new SavedTypeError(`Cannot destructure '${key}' of ${value}`);
+  return own(value, key);
 }
 
 /** @param {unknown[]} items @param {string} name */
@@ -51,37 +58,40 @@ function needList(items, name) {
 function ownList(reads, data, key, path) {
   const slot = slotOf(reads, data, key, path);
   if (slot.found && !slot.data) throw new OpRefused('graph-data', `${path}: expected data properties`);
-  return list(slot.value) ? /** @type {unknown[]} */ (copyIn(reads, slot.value, path)) : undefined;
+  return listed(reads, slot.value, path) ? /** @type {unknown[]} */ (copyIn(reads, slot.value, path)) : undefined;
 }
 
 /** @param {Reads} reads @param {unknown} input @param {'web' | 'email' | 'tui'} surface */
 function roots(reads, input, surface) {
-  if (!isRecord(input) || typeof input === 'function') throw new OpRefused('surface', `invalid ${surface} input`);
+  if (input === null || typeof input !== 'object' || listed(reads, input, surface))
+    throw new OpRefused('surface', `invalid ${surface} input`);
+  const snapshot = (value, path) => jsonOf(reads, value, path);
   const data = /** @type {object} */ (input), out = [];
   const blocks = ownList(reads, data, 'blocks', `${surface}.blocks`);
   if (blocks) {
-    const path = `${surface}.blocks`, copy = snapshot(blocks, path);
-    for (let i = 0; i < copy.length; i += 1) put(out, i, { block: copy[i], path: `${path}[${i}]` });
+    const path = `${surface}.blocks`, copy = /** @type {unknown[]} */ (snapshot(blocks, path));
+    for (let i = 0; i < copy.length; i += 1) put(out, i, entry(copy[i], `${path}[${i}]`, []));
     return out;
   }
   const chunks = surface === 'email' ? ownList(reads, data, 'chunks', 'email.chunks') : undefined;
   if (chunks) {
     for (let chunk = 0; chunk < chunks.length; chunk += 1) {
-      const { nodes } = /** @type {{ nodes: unknown[] }} */ (chunks[chunk]);
+      const nodes = /** @type {unknown[]} */ (part(chunks[chunk], 'nodes'));
       needList(nodes, 'nodes');
       for (let index = 0; index < nodes.length; index += 1) {
         const path = `email.chunks[${chunk}].nodes[${index}]`;
-        /** @typedef {{ boundFields: { field: { name: string } }[] } & Record<string, unknown>} Node */
-        const node = /** @type {Node} */ (nodes[index]);
-        const { id, sourceType: type, intent, content, boundFields } = node;
-        const block = { ...snapshot(content, path), id, type, intent: snapshot(intent ?? {}, path) };
+        const node = nodes[index], id = part(node, 'id'), type = own(node, 'sourceType'), intent = own(node, 'intent');
+        const content = own(node, 'content'), boundFields = /** @type {unknown[]} */ (own(node, 'boundFields'));
+        const copied = /** @type {object} */ (snapshot(content, path));
+        const block = { ...copied, id, type, intent: snapshot(intent ?? {}, path) };
         needList(boundFields, 'boundFields');
         const refs = [];
         for (let i = 0; i < boundFields.length; i += 1) {
-          const { field } = boundFields[i];
-          put(refs, i, field.name);
+          const field = part(boundFields[i], 'field');
+          if (field === null || field === undefined) throw new SavedTypeError(`Cannot read 'name' of ${field}`);
+          put(refs, i, own(field, 'name'));
         }
-        put(out, out.length, { block, path, refs });
+        put(out, out.length, entry(block, path, refs));
       }
     }
     return out;
@@ -89,13 +99,30 @@ function roots(reads, input, surface) {
   const nodes = surface === 'tui' ? ownList(reads, data, 'nodes', 'tui.nodes') : undefined;
   if (nodes) {
     for (let index = 0; index < nodes.length; index += 1) {
-      const { block } = /** @type {{ block: unknown }} */ (nodes[index]);
       const path = `tui.nodes[${index}].block`;
-      put(out, index, { block: snapshot(block, path), path });
+      put(out, index, entry(snapshot(part(nodes[index], 'block'), path), path, []));
     }
     return out;
   }
   throw new OpRefused('surface', `invalid ${surface} input`);
+}
+
+/** The schema as bindingFinding reads it: each listed, enumerable field's own enumerable `name` and `type`, in
+ * records with no prototype, so a wide field record is never re-read per block. @param {object} schema */
+function slimOf(schema) {
+  const fields = [], all = /** @type {unknown[]} */ (own(schema, 'fields'));
+  for (let i = 0; list(all) && i < all.length; i += 1) {
+    if (apply(describe, undefined, [all, i]).enumerable !== true) continue;
+    const item = all[i], slim = { __proto__: null };
+    for (let k = 0; k < 2; k += 1) {
+      const key = k === 0 ? 'name' : 'type';
+      const at = item !== null && typeof item === 'object' ? apply(describe, undefined, [item, key]) : undefined;
+      if (at !== undefined && at.enumerable === true && apply(hasOwn, undefined, [at, 'value']))
+        put(slim, key, at.value);
+    }
+    put(fields, fields.length, slim);
+  }
+  return { __proto__: null, fields };
 }
 
 /** Unique ids in edge order. @param {Edge[]} edges */
@@ -127,11 +154,12 @@ function build(reads, schema, surfaces) {
   const byField = /** @type {Map<string, Edge[]>} */ (construct(SavedMap, []));
   const declared = construct(SavedSet, []), order = [];
   for (let i = 0; i < schema.fields.length; i += 1) {
-    const { name } = schema.fields[i];
+    const name = own(schema.fields[i], 'name');
     if (!apply(mapHas, byField, [name])) put(order, order.length, name);
     apply(mapSet, byField, [name, []]);
     apply(setAdd, declared, [name]);
   }
+  const slim = /** @type {import('./field-graph.js').Schema} */ (/** @type {unknown} */ (slimOf(schema)));
   const map = () => /** @type {Map<string, Element>} */ (construct(SavedMap, []));
   const byElement = { web: map(), email: map(), tui: map() };
   const findings = [];
@@ -150,7 +178,8 @@ function build(reads, schema, surfaces) {
       /** @type {Edge[]} */ const edges = [];
       apply(mapSet, elements, [id, { block, path, edges }]);
       const bindable = /** @type {import('../model/binding.js').BindingBlock} */ (block);
-      const problem = bindingFinding(bindable, schema, `${path}.binding`);
+      for (let i = 0; i <= slim.fields.length; i += 1) charge(reads, path);
+      const problem = bindingFinding(bindable, slim, `${path}.binding`);
       if (problem) put(findings, findings.length, problem);
       const intent = own(block, 'intent'), named = isRecord(intent) ? own(intent, 'boundFieldRefs') : undefined;
       if (named !== undefined && !list(named))
@@ -184,8 +213,7 @@ function build(reads, schema, surfaces) {
 
     const list_ = roots(reads, slot.value, surface);
     for (let i = 0; i < list_.length; i += 1) {
-      const { block, path, refs } = list_[i];
-      visit(block, path, refs ?? []);
+      visit(list_[i].block, list_[i].path, list_[i].refs);
     }
   }
   const orphanFields = [], danglingFields = [], conflicts = [];

@@ -61,6 +61,9 @@ function step(reads, path) {
   if (reads.steps > MAX_STEPS) halt(reads, `${path}: takes more than ${MAX_STEPS} reads`);
 }
 
+/** Charges one step. @param {Reads} reads @param {string} path */
+export const charge = (reads, path) => step(reads, path);
+
 /** @param {Reads} reads @param {number} depth @param {string} path */
 function deep(reads, depth, path) {
   if (depth > MAX_DEPTH) halt(reads, `${path}: nests deeper than ${MAX_DEPTH} levels`);
@@ -98,6 +101,7 @@ function ownOf(reads, value, path) {
         const index = indexOf(key);
         if (index < 0) return null;
         put(own.values, index, entry.value);
+        put(own.enums, index, enumerable);
         indexes += 1;
         continue;
       }
@@ -151,7 +155,7 @@ export function copyIn(reads, value, path, depth = 0) {
   /** @type {object} */ const copy = own.list ? [] : { __proto__: null };
   for (let i = 0; i < (own.list ? own.values.length : own.keys.length); i += 1) {
     if (own.list) {
-      put(copy, i, copyIn(reads, own.values[i], `${path}[${i}]`, depth + 1));
+      put(copy, i, copyIn(reads, own.values[i], `${path}[${i}]`, depth + 1), own.enums[i]);
       continue;
     }
     const key = own.keys[i];
@@ -165,10 +169,11 @@ export function copyIn(reads, value, path, depth = 0) {
 
 /** The own slot `key` of `value` as main's descriptor read saw it: absent, data (with its value) or an accessor
  * (never run). A primitive is read through the saved descriptor reader, which has no traps; null throws as before.
- * @param {Reads} reads @param {unknown} value @param {string} key @param {string} path
+ * @param {Reads} reads @param {unknown} value @param {string} key @param {string} path @param {number} [depth]
  * @returns {{ __proto__?: null, found: boolean, data: boolean, value: unknown }} */
-export function slotOf(reads, value, key, path) {
+export function slotOf(reads, value, key, path, depth = 0) {
   step(reads, path);
+  deep(reads, depth, path);
   if (value === null || value === undefined || (typeof value !== 'object' && typeof value !== 'function')) {
     const entry = apply(describe, undefined, [value, key]);
     if (entry === undefined) return { __proto__: null, found: false, data: false, value: undefined };
@@ -185,4 +190,17 @@ export function slotOf(reads, value, key, path) {
   for (let i = 0; i < own.keys.length; i += 1)
     if (own.keys[i] === key) return { __proto__: null, found: true, data: own.data[i], value: own.values[i] };
   return { __proto__: null, found: false, data: false, value: undefined };
+}
+
+/** Whether `value` is a list (or unreadable, so no record), asking the memo first: an object this call already read
+ * answers from its snapshot, one that failed is refused, and only an unread object is asked live.
+ * @param {Reads} reads @param {unknown} value @param {string} path */
+export function listed(reads, value, path) {
+  if (value === null || typeof value !== 'object') return false;
+  if (apply(mapHas, reads.memo, [value])) return rawOf(reads, value, path).list;
+  try {
+    return apply(isArray, undefined, [value]);
+  } catch {
+    return true;
+  }
 }
