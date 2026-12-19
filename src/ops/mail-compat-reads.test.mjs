@@ -138,3 +138,51 @@ test('a long but readable mail stays under the budget and is checked in full', (
   const rows = '<tr><td><p>x</p></td></tr>'.repeat(5000);
   deepEqual(codes(good.replace('<tbody>', `<tbody>${rows}`)), ['gmail-clip']);
 });
+
+test('no index getter on Object.prototype or Array.prototype runs on an empty or short mail', () => {
+  const inputs = ['', '<p>ok</p>', good, broken];
+  const expected = inputs.map((html) => analyzeMailCompatibility(html));
+  /** @type {unknown[]} */ const got = [];
+  /** @param {unknown} value */
+  const keep = (value) => define(got, got.length, { value, writable: true, enumerable: true, configurable: true });
+  let touched = 0;
+  const thrower = () => { touched++; throw new Error('index getter'); };
+  for (const owner of [Object.prototype, Array.prototype]) {
+    const before = [describe(owner, '0'), describe(owner, '1'), describe(owner, '2')];
+    try {
+      for (const key of ['0', '1', '2']) define(owner, key, { get: thrower, set: thrower, configurable: true });
+      for (let i = 0; i < 4; i++) keep(analyzeMailCompatibility(inputs[i]));
+    } catch (error) {
+      keep(error);
+    } finally {
+      for (let i = 0; i < 3; i++) {
+        Reflect.deleteProperty(owner, String(i));
+        if (before[i]) define(owner, String(i), /** @type {PropertyDescriptor} */ (before[i]));
+      }
+    }
+  }
+  equal(touched, 0);
+  deepEqual(got, [...expected, ...expected]);
+});
+
+test('whitespace, unclosed comments and escaped quotes in CSS are read in linear time', () => {
+  const n = 200_000, body = '<table><tr><td>x</td></tr></table>';
+  const shapes = [
+    `<table style="width:100%;max-width:600px;color:${' '.repeat(n)}x"><tr><td>x</td></tr></table>`,
+    `<style>a{color:${' '.repeat(n)}x}</style>${body}`, `<style>${'/* '.repeat(n / 3)}</style>${body}`,
+    `<style>"${'\\"'.repeat(n / 2)}</style>${body}`,
+    `<table style="${'/* '.repeat(n / 3)}"><tr><td>x</td></tr></table>`,
+  ];
+  for (const html of shapes) {
+    const started = performance.now();
+    analyzeMailCompatibility(html);
+    // The quadratic scans took about 0.5 s at 24,000 characters, so minutes here; linear work takes milliseconds.
+    equal(performance.now() - started < 2000, true, html.slice(0, 40));
+  }
+});
+
+test('CSS characters count against the step budget, so a huge sheet is unreadable', () => {
+  const html = `<style>${' '.repeat(MAX_STEPS)}a{width:auto}</style>${open}${table}${close}`;
+  deepEqual(codes(html), ['mail-html', 'gmail-clip']);
+  deepEqual(codes(good), []);
+});

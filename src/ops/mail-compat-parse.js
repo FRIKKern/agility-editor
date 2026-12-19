@@ -3,8 +3,8 @@
 // lists are built by index (mail-compat-text.js), and each token, attribute, rule and declaration is charged to the
 // call's budget.
 import {
-  append, charge, cut, find, lowered, mapAt as attrMap, mapHolds, mapPut, matches, nameSet, newMap, pattern,
-  replaceEach, run, stripOnce, tail, trimmed, trimmedEnd,
+  append, charge, codeAt, cut, find, lowered, mapAt as attrMap, mapHolds, mapPut, matches, nameSet, newMap, pattern,
+  run, tail, trimmed, trimmedEnd,
 } from './mail-compat-text.js';
 
 /** @typedef {import('./mail-compat.js').Part} Part */
@@ -20,7 +20,7 @@ const TOKEN = String.raw`<!--([\s\S]*?)-->|<!doctype\s+html\s*>|<\/([a-z][\w:-]*
 const ATTRIBUTE = String.raw`\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>` + '`' + String.raw`]+)))?`;
 const SELF_CLOSE = /^\s*\/$/, CONDITIONAL = /^\s*\[\s*(?:if|endif)\b/i, MEDIA = /^@media\s/i, BRACE = /[{}]/;
 const DARK_QUERY = /^@media\s+(?:screen\s+and\s+)?\(\s*prefers-color-scheme\s*:\s*dark\s*\)$/i;
-const IMPORTANT = /\s*!important\s*$/i, STYLESHEET = /\bstylesheet\b/i, CSS_TYPE = /^text\/css$/i;
+const STYLESHEET = /\bstylesheet\b/i, CSS_TYPE = /^text\/css$/i;
 
 /** @param {string} tag @param {string} [text] @returns {Part} */
 export const part = (tag, text) =>
@@ -86,10 +86,11 @@ export function readHtml(html) {
 
 /** The head and body of a read mail, or undefined. @param {Part} root @returns {Mail | undefined} */
 export function splitMail(root) {
-  const nodes = root.children, first = nodes[0];
+  const nodes = root.children, first = nodes.length ? nodes[0] : undefined;
   if (first !== undefined && first.tag === 'html') {
+    if (nodes.length !== 1 || first.children.length !== 2) return;
     const head = first.children[0], body = first.children[1];
-    if (nodes.length !== 1 || first.children.length !== 2 || head?.tag !== 'head' || body?.tag !== 'body') return;
+    if (head.tag !== 'head' || body.tag !== 'body') return;
     return /** @type {Mail} */ ({ __proto__: null, head: tail(head.children, 0), body: tail(body.children, 0),
       bodyElement: body });
   }
@@ -105,7 +106,7 @@ export function splitMail(root) {
 /** A style's declarations as [name, value] pairs, a custom property's name kept as written.
  * @param {string} [source] @returns {string[][]} */
 export function declarations(source = '') {
-  source = replaceEach(/\/\*[\s\S]*?\*\//g, source, () => '');
+  source = scrub(source, false);
   /** @type {string[][]} */ const out = [];
   for (let from = 0; from <= source.length;) {
     charge();
@@ -114,7 +115,7 @@ export function declarations(source = '') {
     from = end + 1;
     if (colon < 0) continue;
     const name = trimmed(cut(entry, 0, colon));
-    const value = trimmed(stripOnce(IMPORTANT, cut(entry, colon + 1)));
+    const value = unimportant(cut(entry, colon + 1));
     append(out, [cut(name, 0, 2) === '--' ? name : lowered(name), value]);
   }
   return out;
@@ -150,8 +151,7 @@ export function stylesheets(head) {
     if (node.tag === 'link' && matches(STYLESHEET, attrMap(attrs, 'rel'))) return;
     if (node.tag !== 'style') continue;
     if (mapHolds(attrs, 'media') || !matches(CSS_TYPE, attrMap(attrs, 'type') ?? 'text/css')) return;
-    const css = replaceEach(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, node.text ?? '',
-      (found) => cut(found, 0, 1) === '/' ? '' : '""');
+    const css = scrub(node.text ?? '', true);
     const sheet = readRules(css);
     if (!sheet) return;
     for (let i = 0; i < sheet.length; i++) append(rules, sheet[i]);
@@ -159,3 +159,63 @@ export function stylesheets(head) {
   return rules;
 }
 
+
+/** A declaration's value without a trailing `!important` (any ASCII case), trimmed. @param {string} value */
+export function unimportant(value) {
+  charge(value.length);
+  let kept = trimmedEnd(value);
+  if (kept.length >= 10 && lowered(cut(kept, kept.length - 10)) === '!important') kept = cut(kept, 0, kept.length - 10);
+  return trimmed(kept);
+}
+
+// Code units the CSS scan stops at: / * " ' \ and the line breaks a regexp `.` never matches.
+const SLASH = 47, STAR = 42, DOUBLE = 34, SINGLE = 39, BACKSLASH = 92;
+/** @param {number} unit */
+const lineBreak = (unit) => unit === 10 || unit === 13 || unit === 0x2028 || unit === 0x2029;
+
+/** Where a quoted string opening at `at` ends (past its closing quote), or -1 - the place it fails: a backslash
+ * before a line break or the end, or the end itself. @param {string} text @param {number} at */
+function quoteEnd(text, at) {
+  const quote = codeAt(text, at);
+  for (let p = at + 1; p < text.length; p++) {
+    const unit = codeAt(text, p);
+    if (unit === quote) return p + 1;
+    if (unit !== BACKSLASH) continue;
+    if (p + 1 >= text.length || lineBreak(codeAt(text, p + 1))) return -1 - p;
+    p++;
+  }
+  return -1 - text.length;
+}
+
+/** CSS with its comments taken out and, with `strings`, each quoted string made '""', in one pass that charges
+ * every code unit, so a long run of whitespace, an unclosed comment or a run of escaped quotes is linear work. A
+ * string that cannot close fails at one place, and every quote of its kind before that place fails there too, so
+ * none is scanned again. @param {string} text @param {boolean} strings */
+export function scrub(text, strings) {
+  charge(text.length);
+  let out = '', last = 0, comments = true, failDouble = -1, failSingle = -1;
+  for (let at = 0; at < text.length;) {
+    const unit = codeAt(text, at);
+    if (comments && unit === SLASH && at + 1 < text.length && codeAt(text, at + 1) === STAR) {
+      const close = find(text, '*/', at + 2);
+      if (close < 0) comments = false;
+      else {
+        out += cut(text, last, at);
+        last = at = close + 2;
+        continue;
+      }
+    } else if (strings && (unit === DOUBLE || unit === SINGLE) && at > (unit === DOUBLE ? failDouble : failSingle)) {
+      const end = quoteEnd(text, at);
+      if (end < 0) {
+        if (unit === DOUBLE) failDouble = -1 - end;
+        else failSingle = -1 - end;
+      } else {
+        out += cut(text, last, at) + '""';
+        last = at = end;
+        continue;
+      }
+    }
+    at++;
+  }
+  return out + cut(text, last);
+}

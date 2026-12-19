@@ -55,8 +55,9 @@ const fluid = (width) => matches(FLUID, width);
 
 /** @param {Part[]} body */
 function safeOutlookWrap(body) {
+  if (body.length !== 3) return false;
   const open = body[0], content = body[1], close = body[2];
-  if (body.length !== 3 || open.tag !== '#conditional' || content.tag !== 'table' || close.tag !== '#conditional')
+  if (open.tag !== '#conditional' || content.tag !== 'table' || close.tag !== '#conditional')
     return false;
   const start = typeof open.text === 'string' ? run(WRAPPER, open.text) : null;
   const end = typeof close.text === 'string' ? run(WRAPPER, close.text) : null;

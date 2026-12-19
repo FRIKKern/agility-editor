@@ -71,21 +71,6 @@ export function stripOnce(re, text) {
   return match === null ? text : cut(text, 0, match.index) + cut(text, match.index + match[0].length);
 }
 
-/** `text` with every match of the global `re` replaced by what `replace` answers for it.
- * @param {RegExp} re @param {string} text @param {(found: string) => string} replace */
-export function replaceEach(re, text, replace) {
-  let out = '', last = 0;
-  re.lastIndex = 0;
-  for (let match = run(re, text); match !== null; match = run(re, text)) {
-    charge();
-    const found = match[0];
-    out += cut(text, last, match.index) + replace(found);
-    last = match.index + found.length;
-    if (found === '') re.lastIndex = last + 1;
-  }
-  return out + cut(text, last);
-}
-
 /** Puts `item` at the end of a list built here, as plain data. @template T @param {T[]} list @param {T} item */
 export function append(list, item) {
   apply(define, undefined, [list, list.length, /** @type {PropertyDescriptor} */ (
@@ -119,6 +104,9 @@ export function nameSet(names) {
   }
   return set;
 }
+
+/** The code unit at `at`, which the caller keeps inside `text`. @param {string} text @param {number} at */
+export const codeAt = (text, at) => apply(charCodeAt, text, [at]);
 
 /** The UTF-8 length of `text`, as TextEncoder counts it: a lone surrogate is three bytes (U+FFFD).
  * @param {string} text */
