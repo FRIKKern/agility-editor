@@ -1,172 +1,50 @@
-import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType, isRecord } from '../model/binding.js';
-import { BLOCK_CONTRACTS } from '../model/contracts.js';
+// Binding health and Stage 2 drift. The input is read once per call as own data (binding-audit-read.js) and every
+// walk, sort and compare runs on that copy with built-ins taken at load (binding-audit-walk.js), so page code that
+// plants a getter, a proxy trap or a prototype member, or replaces a built-in, cannot change what is reported.
+import { fieldPath } from '../model/binding.js';
+import { SLOTS, allTypes, auditRef, data, fitsRef, listOf, modeOf, picker, sameType } from './binding-audit-fit.js';
+import { SavedTypeError, append, auditReader, cut, get, has, json, mapAt, mapHolds, mapPut, newMap, unreadable }
+  from './binding-audit-read.js';
+import { fieldAt, indexSchema, isCopy, readPath, references, same, visible, walk } from './binding-audit-walk.js';
 
 /** @typedef {import('../model/binding.js').DocSchema} Schema */
-/** @typedef {Map<string, (Schema['fields'][number] & {key?: string}) | null>} Fields */
 /** @typedef {Record<string, unknown>} Values */
-/** @typedef {keyof typeof MODES} FieldType */
+/** @typedef {import('./binding-audit-fit.js').FieldType} FieldType */
 /** @typedef {'web' | 'email' | 'tui'} Surface */
-/** @typedef {import('../model/binding.js').FieldBinding['mode']} Mode */
-/** @typedef {{kind: 'bind', candidates: {field: string, mode: Mode}[], field?: string} |
- * {kind: 'create-field', fieldTypes: FieldType[], field?: string} |
- * {kind: 'fix-type', target: 'field' | 'binding' | 'value', fieldTypes: FieldType[]} |
- * {kind: 'add-fallback'} | {kind: 'detach'}} Action */
+/** @typedef {import('./binding-audit-fit.js').Action} Action */
 /** @typedef {{code: string, surface: Surface, stage: 1 | 2, blockId: string | null, field: string | null,
  * path: string, actions: Action[]}} Issue */
-/** @typedef {{path: string, block: Values, id: string | null, parent: string, hidden: boolean}} Entry */
-/** @typedef {{path: string, field: string | null, mode?: unknown, type?: unknown, fallback?: unknown,
- * primary?: boolean, role?: string, snapshot?: Values}} Ref */
+/** @typedef {import('./binding-audit-read.js').Reader} Reader */
+/** @typedef {import('./binding-audit-walk.js').Entry} Entry */
+/** @typedef {import('./binding-audit-walk.js').Ref} Ref */
+/** @typedef {import('./binding-audit-walk.js').Fields} Fields */
 
 /** @type {Surface[]} */
 const SURFACES = ['web', 'email', 'tui'];
-const MODES = /** @type {const} */ ({ text: 'text', string: 'text', portableDoc: 'rich', image: 'media',
-  url: 'link', number: 'value', boolean: 'value' });
-const TYPES = /** @type {FieldType[]} */ (Object.keys(MODES));
-const SLOTS = { text: ['heading', 'text', 'content'], rich: ['text', 'content'],
-  media: ['src', 'content'], link: ['href', 'content'], value: ['value', 'content'] };
 
-const own = (value, key) => Object.getOwnPropertyDescriptor(value ?? {}, key)?.value;
-const list = (value) => Array.isArray(value) ? value : [];
-const visible = (value) => typeof value === 'string' && /[^\s\p{Cf}\p{Cc}]/u.test(value);
-const read = (doc, field) => fieldPath(field)?.reduce((value, key) =>
-  isRecord(value) ? own(value, key) : undefined, doc);
-const sameType = (a, b) => a === b || (MODES[a] === 'text' && MODES[b] === 'text');
-
-function same(a, b) {
-  if (Object.is(a, b)) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length
-    && keys.every((key) => Object.hasOwn(b, key) && same(own(a, key), own(b, key)));
-}
-
-/** @returns {Generator<Entry>} */
-function* walk(root, path, parent = '', hidden = false) {
-  if (!isRecord(root)) return;
-  const block = isRecord(root.block) ? { ...root.block, binding: root.binding ?? undefined }
-    : root.sourceType ? { ...root, .../** @type {Values} */ (root.content), type: root.sourceType } : root;
-  const id = typeof block.id === 'string' ? block.id : null;
-  hidden ||= root.hidden === true || root.visible === false;
-  yield { block, path, id, parent, hidden };
-  const scope = id ?? own(root.source, 'id') ?? parent;
-  for (const key of ['blocks', 'nodes', 'chunks']) {
-    for (const [i, child] of list(block[key]).entries()) yield* walk(child, `${path}.${key}[${i}]`, scope, hidden);
-  }
-  yield* walk(block.child, `${path}.child`, scope, hidden);
-}
-
-/** @returns {Ref[]} */
-function references({ block, path }) {
-  const refs = [];
-  const { binding, intent, fallback } = block;
-  const role = intent?.role ?? block.role;
-  const add = (entry, path, primary = false, snapshot = undefined) => {
-    if (!primary && typeof entry === 'string' && refs.some((ref) => ref.field === entry)) return;
-    const ref = typeof entry === 'string' && !primary ? { field: entry } : entry ?? {};
-    refs.push({ path, primary, snapshot, field: typeof ref.field === 'string' ? ref.field : null,
-      mode: ref.mode, type: ref.type, role: ref.role ?? (primary ? role : undefined),
-      fallback: ref.fallback ?? (primary && typeof fallback === 'string' ? fallback : undefined) });
-  };
-  if (binding !== undefined) add(binding, `${path}${block.sourceType ? '.content' : ''}.binding`, true);
-  for (const [key, node] of /** @type {const} */ ([['', block], ['intent.', intent]])) {
-    for (const [i, ref] of list(node?.boundFieldRefs).entries()) add(ref, `${path}.${key}boundFieldRefs[${i}]`);
-  }
-  for (const [i, snapshot] of list(block.boundFields).entries()) {
-    const { name, type } = snapshot?.field ?? {};
-    const prior = refs.find((ref) => ref.field === name);
-    if (prior) Object.assign(prior, { type: prior.type === undefined ? type : prior.type, snapshot });
-    else add({ field: name, type }, `${path}.boundFields[${i}]`, false, snapshot);
-  }
-  if (refs.length === 1) refs[0].role ??= role;
-  return refs;
-}
-
-/** @returns {Fields} */
-function indexSchema(fields) {
-  const map = new Map();
-  for (const field of list(fields)) {
-    const name = field?.name;
-    if (!fieldPath(name)) continue;
-    map.set(name, map.has(name) ? null : field);
-  }
-  return map;
-}
-
-const defined = (field) => isFieldType(field?.type) && typeof field.title === 'string';
-
-function fits(block, type, mode = undefined) {
-  const slot = block.type ?? block.kind;
-  if (mode === undefined) mode = MODES[type];
-  const contract = Object.hasOwn(BLOCK_CONTRACTS, slot) && BLOCK_CONTRACTS[slot];
-  return (!contract || contract.bindingModes.includes(mode))
-    && !bindingFinding({ id: '', type: slot, binding: { field: 'f', mode } },
-      { type: '', fields: [{ name: 'f', type, title: '' }] }, 'binding');
-}
-
-function fitsRef(block, ref, type) {
-  return (!ref.primary && ref.mode === undefined) || fits(block, type, ref.mode);
-}
-
-function empty(value, type) {
-  const copy = type === 'image' && isRecord(value) ? own(value, 'src') : value;
-  const blocks = type === 'portableDoc' && own(value, 'blocks');
-  return value == null || (Array.isArray(blocks) && !blocks.length)
-    || (['text', 'string', 'url', 'image'].includes(type) && typeof copy === 'string' && !visible(copy));
-}
-
-/** @returns {Action} */
-function picker(block, schema, preferred = undefined) {
-  const candidates = [...schema.keys()].sort().flatMap((field) => {
-    const def = schema.get(field);
-    return defined(def) && fits(block, def.type) ? [{ field, mode: MODES[def.type] }] : [];
-  });
-  const field = candidates.find((item) => item.field === preferred)?.field;
-  return { kind: 'bind', candidates, ...(field && { field }) };
-}
-
-/** @param {Ref} ref @param {Fields} schema @param {(code: string, actions: Action[]) => void} report */
-function auditRef(block, ref, doc, schema, report) {
-  const { field } = ref;
-  /** @type {Action} */ const detach = { kind: 'detach' };
-  const alternate = () => [picker(block, schema), detach];
-  if (!fieldPath(field)) return report('binding-path', alternate());
-
-  const def = schema.get(field), value = read(doc, field);
-  const types = () => TYPES.filter((type) => fits(block, type));
-  /** @param {'field' | 'binding' | 'value'} target */
-  const fix = (code, target, fieldTypes) => report(code, [{ kind: 'fix-type', target, fieldTypes }, ...alternate()]);
-  if (!schema.has(field)) {
-    const names = [...schema.keys()].sort();
-    const renamed = names.find((name) => schema.get(name)?.key === field);
-    const overlap = names.some((name) => name.startsWith(`${field}.`) || field.startsWith(`${name}.`));
-    const fieldTypes = TYPES.filter((type) => fits(block, type, ref.mode)
-      && (value == null || acceptsFieldValue(type, value)));
-    const actions = [picker(block, schema, renamed)];
-    if (!renamed && !overlap && fieldTypes.length) actions.push({ kind: 'create-field', field, fieldTypes });
-    report(renamed || overlap || value !== undefined ? 'stale-schema' : 'missing-schema', [...actions, detach]);
-    return;
-  }
-  if (!defined(def)) fix('stale-schema', 'field', types());
-  if (!isFieldType(def?.type)) return;
-  if (ref.type !== undefined && !sameType(def.type, ref.type)) fix('stale-schema', 'binding', [def.type]);
-  if (!fitsRef(block, ref, def.type)) fix('binding-type', 'binding', types());
-  if (!empty(value, def.type)) {
-    if (!acceptsFieldValue(def.type, value)) fix('binding-value', 'value', [def.type]);
-  } else if (!visible(ref.fallback)) report('binding-empty', [{ kind: 'add-fallback' }]);
-}
-
-function shadows(before, ref, after, next, value, type) {
-  const mode = ref.mode ?? MODES[type];
-  if ((next.mode ?? MODES[type]) !== mode || !sameType(ref.type ?? type, next.type ?? type)
+/** @param {Ref} ref @param {Ref} next @param {Reader} reader */
+function shadows(before, ref, after, next, value, type, reader) {
+  const mode = ref.mode ?? modeOf(type);
+  if ((next.mode ?? modeOf(type)) !== mode || !sameType(ref.type ?? type, next.type ?? type)
     || next.fallback !== ref.fallback || (ref.role && next.role !== ref.role)) return true;
-  if (ref.snapshot && ref.snapshot.placeholder !== next.snapshot?.placeholder) return true;
-  if (next.snapshot && !same(next.snapshot.value, ref.snapshot ? ref.snapshot.value : value)) return true;
-  if (!ref.primary || !Object.hasOwn(SLOTS, mode)) return false;
-  const live = value ?? ref.fallback;
-  return SLOTS[mode].some((slot) => {
-    const expected = slot === 'src' && isRecord(live) ? own(live, slot) : live;
-    return !same(before[slot], after[slot]) && !same(after[slot], expected);
-  });
+  if (ref.snapshot && get(ref.snapshot, 'placeholder') !== get(next.snapshot, 'placeholder')) return true;
+  if (next.snapshot && !same(get(next.snapshot, 'value'), ref.snapshot ? get(ref.snapshot, 'value') : value, reader)) {
+    return true;
+  }
+  if (!ref.primary || typeof mode !== 'string' || !has(SLOTS, mode)) return false;
+  const live = value ?? ref.fallback, slots = SLOTS[mode];
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i], expected = slot === 'src' && isCopy(live) ? get(live, slot) : live;
+    if (!same(get(before, slot), get(after, slot), reader) && !same(get(after, slot), expected, reader)) return true;
+  }
+  return false;
+}
+
+/** The walked blocks under `root`. @param {Reader} reader */
+function blocksOf(root, path, reader) {
+  /** @type {Entry[]} */ const out = [];
+  walk(root, path, '', false, out, reader);
+  return out;
 }
 
 /**
@@ -175,57 +53,86 @@ function shadows(before, ref, after, next, value, type) {
  * overlays?: Partial<Record<Surface, object>>}} input
  * @returns {{ok: boolean, issues: Issue[]}}
  */
-export function auditBindings({ doc, schema, surfaces, overlays = {} }) {
-  if (!SURFACES.some((key) => surfaces[key])) throw new TypeError('Missing checkpoint');
-  const fields = indexSchema(schema?.fields);
+export function auditBindings(input) {
+  if (input === null || input === undefined) throw new SavedTypeError('auditBindings needs an input object');
+  const reader = auditReader();
+  try {
+    return audit(reader.copy(input), reader);
+  } catch (error) {
+    if (error === reader.stop) throw unreadable();
+    throw error;
+  }
+}
+
+/** @param {unknown} input @param {Reader} reader */
+function audit(input, reader) {
+  const doc = get(input, 'doc'), surfaces = get(input, 'surfaces'), given = get(input, 'overlays');
+  if (surfaces === null || surfaces === undefined) throw new SavedTypeError('auditBindings needs surfaces');
+  let found = false;
+  for (let i = 0; i < SURFACES.length; i++) found = found || !!get(surfaces, SURFACES[i]);
+  if (!found) throw new SavedTypeError('Missing checkpoint');
+  if (given === null) throw new SavedTypeError('auditBindings overlays must be an object');
+  const overlays = given === undefined ? {} : given;
+  const fields = indexSchema(get(get(input, 'schema'), 'fields'), reader);
   /** @type {Issue[]} */ const issues = [];
-  const roles = new Map();
-  for (const surface of SURFACES) {
-    const checkpoint = surfaces[surface], overlay = overlays[surface];
-    if (overlay && !checkpoint) throw new TypeError(`${surface} overlay needs a checkpoint`);
+  const roles = newMap();
+  for (let s = 0; s < SURFACES.length; s++) {
+    const surface = SURFACES[s], checkpoint = get(surfaces, surface), overlay = get(overlays, surface);
+    if (overlay && !checkpoint) throw new SavedTypeError(`${surface} overlay needs a checkpoint`);
     const prefix = `${surface}.stage2`;
-    const key = (node, root) => node.path === root || node.id === null ? node.path.slice(root.length) : `id:${node.id}`;
-    const target = new Map();
-    for (const node of walk(overlay, prefix)) {
-      const at = key(node, prefix);
-      target.set(at, target.has(at) ? null : node);
+    /** @param {Entry} node @param {string} root */
+    const key = (node, root) => node.path === root || node.id === null ? cut(node.path, root.length) : `id:${node.id}`;
+    const target = newMap(), staged = blocksOf(overlay, prefix, reader);
+    for (let i = 0; i < staged.length; i++) {
+      const at = key(staged[i], prefix);
+      mapPut(target, at, mapHolds(target, at) ? null : staged[i]);
     }
-    const nextFields = overlay?.schema === undefined ? fields : indexSchema(overlay.schema?.fields);
-    const nextDoc = overlay && Object.hasOwn(overlay, 'doc') ? overlay.doc : doc;
-    for (const entry of walk(checkpoint, surface)) {
-      const { block, id: blockId, path } = entry;
-      const refs = references(entry);
-      if (block.type === 'field-bound' && !refs.length) {
-        issues.push({ code: 'binding-missing', surface, stage: 1, blockId, field: null,
-          path: `${path}.binding`,
-          actions: [picker(block, fields), { kind: 'create-field', fieldTypes: [...TYPES] }] });
+    const overlaySchema = get(overlay, 'schema');
+    const nextFields = overlaySchema === undefined ? fields : indexSchema(get(overlaySchema, 'fields'), reader);
+    const nextDoc = overlay !== null && typeof overlay === 'object' && has(overlay, 'doc') ? get(overlay, 'doc') : doc;
+    const entries = blocksOf(checkpoint, surface, reader);
+    for (let e = 0; e < entries.length; e++) {
+      const entry = entries[e], { block, id: blockId, path } = entry;
+      const refs = references(entry, reader);
+      if (get(block, 'type') === 'field-bound' && !refs.length) {
+        append(issues, data('code', 'binding-missing', 'surface', surface, 'stage', 1, 'blockId', blockId,
+          'field', null, 'path', `${path}.binding`, 'actions', listOf(picker(block, fields, reader),
+            data('kind', 'create-field', 'fieldTypes', allTypes()))));
       }
-      const next = target.get(key(entry, surface));
-      const candidates = next ? references(next) : [];
-      for (const ref of refs) {
-        const { field, path } = ref;
-        const at = { surface, blockId, field, path };
-        const report = (code, actions) => issues.push({ ...at, code, stage: 1, actions });
-        auditRef(block, ref, doc, fields, report);
+      /** @type {Entry | null | undefined} */ const next = mapAt(target, key(entry, surface));
+      const candidates = next ? references(next, reader) : [];
+      for (let r = 0; r < refs.length; r++) {
+        const ref = refs[r], { field } = ref;
+        /** @param {string} code @param {number} stage @param {string} at @param {unknown} actions */
+        const issue = (code, stage, at, actions) => data('surface', surface, 'blockId', blockId, 'field', field,
+          'path', at, 'code', code, 'stage', stage, 'actions', actions);
+        const report = (code, actions) => append(issues, issue(code, 1, ref.path, actions));
+        auditRef(block, ref, doc, fields, reader, report);
         if (!fieldPath(field)) continue;
         if (visible(ref.role)) {
-          const scope = JSON.stringify([entry.parent, ref.role]);
-          const first = roles.get(scope);
-          if (!first) roles.set(scope, field);
-          else if (first !== field) report('binding-role-conflict', [picker(block, fields, first), { kind: 'detach' }]);
+          const scope = `[${json(entry.parent, reader) ?? 'null'},${json(ref.role, reader)}]`;
+          const first = mapAt(roles, scope);
+          if (!first) mapPut(roles, scope, field);
+          else if (first !== field) report('binding-role-conflict', listOf(picker(block, fields, reader, first),
+            data('kind', 'detach')));
         }
         if (!overlay) continue;
-        const candidate = candidates.find((other) => other.field === field && (!ref.primary || other.primary));
-        const type = fields.get(field)?.type, value = read(doc, field);
+        let candidate;
+        for (let i = 0; candidate === undefined && i < candidates.length; i++) {
+          const other = candidates[i];
+          if (other.field === field && (!ref.primary || other.primary)) candidate = other;
+        }
+        const type = get(fieldAt(fields, field), 'type'), value = readPath(doc, field, reader);
         let code;
         if (!candidate || (next.hidden && !entry.hidden)) code = 'overlay-binding-drop';
-        else if (!sameType(type, nextFields.get(field)?.type) || !same(value, read(nextDoc, field))
+        else if (!sameType(type, get(fieldAt(nextFields, field), 'type'))
+          || !same(value, readPath(nextDoc, field, reader), reader)
           || (fitsRef(block, ref, type) && !fitsRef(next.block, candidate, type))
-          || shadows(block, ref, next.block, candidate, value, type)) code = 'overlay-binding-shadow';
-        if (code) issues.push({ ...at, code, stage: 2, path: candidate?.path ?? path,
-          actions: [picker(block, fields, field)] });
+          || shadows(block, ref, next.block, candidate, value, type, reader)) code = 'overlay-binding-shadow';
+        if (code) append(issues, issue(code, 2, candidate?.path ?? ref.path, listOf(picker(block, fields, reader,
+          field))));
       }
     }
   }
-  return { ok: issues.length === 0, issues };
+  return /** @type {{ok: boolean, issues: Issue[]}} */ (data('ok', issues.length === 0, 'issues', issues));
 }
