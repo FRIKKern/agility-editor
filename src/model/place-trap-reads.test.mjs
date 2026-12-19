@@ -123,6 +123,7 @@ test('page code that replaces a built-in after load changes nothing validateSect
     [Object, 'keys', () => []], [Object, 'entries', () => []], [Object, 'hasOwn', () => false],
     [Reflect, 'ownKeys', () => []], [Reflect, 'getOwnPropertyDescriptor', bad], [Reflect, 'apply', bad],
     [Number, 'isInteger', () => true], [Set.prototype, 'has', () => true], [RegExp.prototype, 'test', () => true],
+    [RegExp.prototype, 'exec', () => null],
     [WeakMap.prototype, 'get', bad], [WeakMap.prototype, 'set', bad], [JSON, 'stringify', bad],
   ], () => [codes(broken), codes(valid())]);
   // Checked once every built-in is back: assert itself calls them.

@@ -28,7 +28,7 @@ const PROTOTYPE_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** Whether `id` may key a place in `section`: a prototype name only as one of its blocks' ids, the one position where
  * such a key is data (src/model/migrate-section.js); any other string, so seam 1 names a stranger an orphan.
- * @param {any} section @param {unknown} id @returns {id is string} */
+ * @param {unknown} section @param {unknown} id @returns {id is string} */
 export const isPlaceId = (section, id) => typeof id === 'string'
   && (!PROTOTYPE_NAMES.has(id) || ownItems(ownRecord(section).blocks).some(([, b]) => ownRecord(b).id === id));
 
@@ -49,7 +49,7 @@ const framesOf = (section) => ownRecord(ownRecord(ownRecord(section).layout).fra
  * Whether `name` is the compact frame a section has without storing it. A section whose wide frame is the reference
  * and that stores no compact frame still has one: derived, `{ cols: 8 }`, so a phone draws the M0 suggestion, never
  * the wide boxes. The first edit that pins it stores it (src/ops/place.js), and its Undo takes it out again.
- * @param {any} section @param {string} name
+ * @param {unknown} section @param {string} name
  */
 export function isImpliedFrame(section, name) {
   const frames = framesOf(section);
@@ -60,7 +60,7 @@ export function isImpliedFrame(section, name) {
 /**
  * The frame `name` as the editor draws and edits it: the stored frame, or the implied compact frame (a new object,
  * never stored), or undefined.
- * @param {any} section @param {string} name @returns {import('./types.js').Frame | undefined}
+ * @param {unknown} section @param {string} name @returns {import('./types.js').Frame | undefined}
  */
 export function frameAt(section, name) {
   const frames = framesOf(section);
@@ -70,7 +70,7 @@ export function frameAt(section, name) {
 
 /**
  * The frame names a section draws: the stored ones, then the implied compact frame.
- * @param {any} section @returns {string[]}
+ * @param {unknown} section @returns {string[]}
  */
 export function frameNames(section) {
   const names = Object.keys(framesOf(section));
@@ -91,7 +91,7 @@ export function readingOrder(section) {
  * Every way the section's place layout breaks seam 1, in a stable order. An empty list means it holds. It takes any
  * value, since it is what tells a stored section from a `Section`. It reads the section once, as own data, into a
  * copy (src/model/place-read.js), and checks only that copy (src/model/place-check.js).
- * @param {any} section
+ * @param {unknown} section
  * @returns {Finding[]}
  */
 export function validateSection(section) {

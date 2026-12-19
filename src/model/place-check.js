@@ -8,7 +8,8 @@ import { CALLABLE, put } from './place-read.js';
 
 const apply = Reflect.apply, keysOf = Object.keys, create = Object.create, isArray = Array.isArray;
 const isInteger = Number.isInteger, stringify = JSON.stringify, SavedString = String;
-const regexTest = RegExp.prototype.test;
+// exec, not test: test looks up `this.exec` live, so a page that replaced RegExp.prototype.exec would steer it.
+const regexExec = RegExp.prototype.exec;
 
 /** @param {string[]} names */
 function words(names) {
@@ -71,7 +72,7 @@ function grid(g, add) {
   const names = ['row', 'gap'];
   for (let i = 0; i < names.length; i++) {
     const key = names[i], v = field(g, key);
-    if (typeof v !== 'string' || !apply(regexTest, TOKEN, [v]))
+    if (typeof v !== 'string' || apply(regexExec, TOKEN, [v]) === null)
       add('grid-token', `layout.grid.${key}`, `${key} is a token name such as "token:${key}.m", never a value`);
   }
 }
