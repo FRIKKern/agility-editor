@@ -1,19 +1,25 @@
-import { isRecord, projectBlock, projectSectionWithDoc, validateBindings } from '../model/binding.js';
-import { copyData, IntentError, isDataRecord } from '../model/intent.js';
-import { analyzeMailCompatibility, mailMessage } from '../ops/mail-compat.js';
-import { headingWords } from '../model/block-words.js';
+// The three Tier-1 exports, built from one placed Web section, beside page code that may replace an Array, String,
+// Map, Set or Object member: the section and options are copied once per call as own data (surface-export-read.js),
+// and every built-in this file uses is taken at load (surface-export-parts.js). Lists are walked by index with their
+// length checked first, and what the other modules return is read only as own fields.
+import { projectBlock, projectSectionWithDoc, validateBindings } from '../model/binding.js';
+import { isDataRecord } from '../model/intent.js';
+import { analyzeMailCompatibility } from '../ops/mail-compat.js';
 import { renderMailHtml } from '../ops/mail-render.js';
-import { MailTransformError, verifyMailIntegrity } from '../ops/mail-transform.js';
-import { renderTuiArt } from '../ops/tui-art.js';
+import { verifyMailIntegrity } from '../ops/mail-transform.js';
 import { mediaStandIn, paneDetail, paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transform.js';
 import { auditSurfaceParity } from './surface-parity.js';
 import { buildWebSnapshot } from './web-snapshot.js';
 import { planMailPreview } from './mail-preview.js';
+import { exportReader } from './surface-export-read.js';
+import { add, each, emailMessage, failure, has, holds, keep, keyed, listed, lookup, newMap, newSet, own, paneLabel,
+  parityBlock, push, refuse, renderArt, textReader } from './surface-export-parts.js';
 
 /** @import { Section, Finding } from '../model/types.js' */
-/** @import { BindingBlock as Block } from '../model/binding.js' */
 /** @import { BindingContext } from '../ops/mail-transform.js' */
+/** @import { renderTuiArt } from '../ops/tui-art.js' */
+/** @import { BindingBlock as Block } from '../model/binding.js' */
 /** @typedef {ReturnType<typeof buildWebSnapshot>} Snapshot */
 /** @typedef {import('./mail-preview.js').Mail} Mail */
 /** @typedef {ReturnType<typeof transformWebToTui>} Terminal */
@@ -33,99 +39,6 @@ import { planMailPreview } from './mail-preview.js';
 /** @typedef {{ ir: Terminal | null, frame: string | null,
  *   art: { id: string, result: ReturnType<typeof renderTuiArt> }[], findings: Finding[] }} TuiExport */
 
-/** @param {string} code @param {string} path @param {string} message @returns {never} */
-function refuse(code, path, message) {
-  throw Object.assign(new TypeError(message), { code, path });
-}
-
-/** @param {unknown} error @param {string} code @param {string} path @returns {Finding[]} */
-function failure(error, code, path) {
-  if (error instanceof MailTransformError) return [error.finding];
-  if (error instanceof IntentError) return error.findings;
-  const detail = isRecord(error) ? error : {};
-  return [{ code: typeof detail.code === 'string' ? detail.code : code,
-    path: typeof detail.path === 'string' ? detail.path : path,
-    message: error instanceof Error ? error.message : 'Export failed' }];
-}
-
-/** @param {Channels} channels @param {string} path */
-function swatch(channels, path) {
-  if (!Array.isArray(channels) || channels.length !== 3 ||
-    !channels.every((value) => Number.isInteger(value) && value >= 0 && value <= 255)) {
-    refuse('email-theme', path, 'Supply three integer channels from 0 to 255');
-  }
-  return '#' + channels.map((value) => value.toString(16).padStart(2, '0')).join('');
-}
-
-/** Package the validated stack as a self-contained message. Theme values come from the caller's tokens.
- * @param {string} stack @param {EmailTheme | undefined} theme
- */
-function emailMessage(stack, theme) {
-  let head = '';
-  if (theme !== undefined) {
-    const ink = swatch(theme?.ink, 'emailTheme.ink');
-    const paper = swatch(theme?.paper, 'emailTheme.paper');
-    const tag = 'style';
-    head = '<meta name="color-scheme" content="light dark">' +
-      `<${tag}>:root { --bark-mail-ink: ${ink}; --bark-mail-paper: ${paper}; }` +
-      '@media (prefers-color-scheme: dark) {' +
-      ' body { color: var(--bark-mail-ink); background-color: var(--bark-mail-paper); } }' + `</${tag}>`;
-  }
-  return mailMessage(stack, head);
-}
-
-/** @param {Block} block */
-function headingCopy(block) {
-  return headingWords(block) ?? block.label;
-}
-
-/** @param {Block} block */
-function parityBlock(block) {
-  return block.type === 'heading' ? { ...block, heading: headingCopy(block) } : block;
-}
-
-/** @param {unknown} value @returns {string} */
-function textOf(value) {
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (Array.isArray(value)) return value.map(textOf).join('');
-  if (!isRecord(value)) return '';
-  if (Array.isArray(value.blocks)) return value.blocks.map(textOf).join(' ');
-  return textOf(value.text ?? value.content);
-}
-
-/** @param {string | null} text */
-const visible = (text) => /[^\s\p{Cc}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Mark}]/u.test(text ?? '');
-
-/** @param {Terminal['nodes'][number]} node */
-function paneLabel({ block, title, fallback }) {
-  if (title === '' || block.type === 'action') return title;
-  const label = block.type === 'heading' ? headingCopy(block)
-    : fallback ? fallback.caption ?? block.label
-    : block.type === 'link' || block.type === 'button' ? block.label ?? block.text
-    : block.text ?? block.content ?? block.heading ?? block.title;
-  const text = textOf(label);
-  return visible(text) ? text : title;
-}
-
-/** @param {Terminal} ir @param {TerminalOptions} options */
-function renderArt(ir, { media = {}, artMode }) {
-  if (!isDataRecord(media)) refuse('tui-media', 'tui.media', 'Media must be keyed by block ID');
-  const panes = ir.nodes.filter(({ fallback }) => fallback);
-  const ids = new Set(panes.map(({ id }) => id));
-  for (const id of Object.keys(media)) {
-    if (!ids.has(id)) refuse('tui-media', `tui.media.${id}`, 'Media input needs a projected media pane');
-  }
-  return panes.map(({ id, fallback, area: [top, left, bottom, right] }) => {
-    const input = Object.hasOwn(media, id) ? media[id] : {};
-    if (!isDataRecord(input)) refuse('tui-media', `tui.media.${id}`, 'Media input must be a record');
-    const { pixels, focalBand } = input;
-    const result = renderTuiArt({ pixels, focalBand, fallback }, {
-      cols: right - left, rows: bottom - top, mode: artMode,
-    });
-    return { id, result };
-  });
-}
-
 // Build and check each Tier-1 export from the same placed Web section.
 /** @param {unknown} input @param {ExportOptions} [options] */
 export function buildSurfaceExport(input, options = {}) {
@@ -136,14 +49,20 @@ export function buildSurfaceExport(input, options = {}) {
   const bundle = { web, email, tui, parity, ok: false };
   /** @type {Section} */ let section;
   /** @type {ExportOptions} */ let settings;
+  /** @type {import('./surface-export-read.js').Invalid} */
   const invalid = (path, message) => refuse('export-data', path, message);
+  // One reader for the call: a value shared by the section and the options is read once.
+  const reader = exportReader(invalid);
   try {
-    section = copyData(input, 'section', invalid);
-    settings = copyData(options, 'options', invalid);
+    section = /** @type {Section} */ (reader.copy(input, 'section'));
+    settings = /** @type {ExportOptions} */ (reader.copy(options, 'options'));
     if (!isDataRecord(settings)) refuse('export-options', 'options', 'Expected export options as a record');
-    if (!section?.blocks?.length) refuse('empty-web', 'section.blocks', 'Export requires at least one Web block');
+    const blocks = own(section, 'blocks');
+    if (!listed(blocks) || !blocks.length) {
+      refuse('empty-web', 'section.blocks', 'Export requires at least one Web block');
+    }
     web.snapshot = buildWebSnapshot(section, settings.webMetrics);
-    if (section.blocks.some(({ type }) => type === 'section')) {
+    if (keep(blocks, (block) => own(block, 'type') === 'section').length) {
       web.snapshot = null;
       refuse('nested-section', 'section.blocks', 'Export takes one placed section of surface blocks');
     }
@@ -152,25 +71,34 @@ export function buildSurfaceExport(input, options = {}) {
     return bundle;
   }
 
-  const { doc = {}, schema = { type: 'page', fields: [] }, emailTheme, tui: terminal = {} } = settings;
-  const context = { doc, schema };
-  const refs = new Map(web.snapshot.frames.wide.blocks.map(({ id, boundFieldRefs }) => [id, boundFieldRefs]));
-  const mailRefs = new Map();
-  const source = { blocks: section.blocks.map(parityBlock) };
+  const doc = settings.doc ?? {}, schema = settings.schema ?? { type: 'page', fields: [] };
+  const emailTheme = settings.emailTheme, terminal = settings.tui ?? {};
+  const context = { doc, schema }, textOf = textReader();
+  /** @type {Map<unknown, unknown>} */ const refs = newMap(), mailRefs = newMap();
+  const wide = web.snapshot.frames.wide.blocks;
+  for (let i = 0; i < wide.length; i++) keyed(refs, wide[i].id, own(wide[i], 'boundFieldRefs'));
+  const source = { blocks: each(section.blocks, parityBlock) };
 
   try {
     const { mail: ir, envelope } = planMailPreview(section, context).checkpoint;
-    const nodes = ir.chunks.flatMap(({ nodes }) => nodes);
-    const projected = { blocks: nodes.map(({ id, sourceType, content }) =>
+    /** @type {Mail['chunks'][number]['nodes']} */ const nodes = [];
+    for (let i = 0; i < ir.chunks.length; i++) {
+      const part = ir.chunks[i].nodes;
+      for (let j = 0; j < part.length; j++) push(nodes, part[j]);
+    }
+    const projected = { blocks: each(nodes, ({ id, sourceType, content }) =>
       parityBlock(projectBlock({ ...content, id, type: sourceType }, doc))) };
-    const omitted = new Set(ir.ledger.losses.flatMap(({ path, blockId }) => path === 'blocks' ? [blockId] : []));
-    const shown = { blocks: source.blocks.filter(({ id }) => !omitted.has(id)) };
+    const omitted = newSet(), losses = ir.ledger.losses;
+    for (let i = 0; i < losses.length; i++) if (losses[i].path === 'blocks') add(omitted, losses[i].blockId);
+    const shown = { blocks: keep(source.blocks, (block) => !has(omitted, block.id)) };
     if (nodes.length) parity.email = auditSurfaceParity(shown, 'mail', projected, { schema });
     email.findings = verifyMailIntegrity(section, ir, context).findings;
-    for (const [index, { id, boundFieldRefs }] of ir.ledger.entries.entries()) {
-      mailRefs.set(id, boundFieldRefs);
-      if (refs.get(id)?.some((ref) => !boundFieldRefs.includes(ref))) {
-        email.findings.push({ code: 'mail-field-coverage', path: `entries[${index}]`,
+    const entries = ir.ledger.entries;
+    for (let index = 0; index < entries.length; index++) {
+      const id = entries[index].id, boundFieldRefs = own(entries[index], 'boundFieldRefs'), seen = lookup(refs, id);
+      keyed(mailRefs, id, boundFieldRefs);
+      if (listed(seen) && keep(seen, (ref) => !holds(boundFieldRefs, ref)).length) {
+        push(email.findings, { code: 'mail-field-coverage', path: `entries[${index}]`,
           message: 'The email ledger must carry every Web field reference for this block' });
       }
     }
@@ -179,46 +107,68 @@ export function buildSurfaceExport(input, options = {}) {
         degradeAnchors: true, pageUrl: section.pageUrl });
       const html = emailMessage(envelope.preheader.html + stack, emailTheme);
       email.compatibility = analyzeMailCompatibility(html);
-      if (email.compatibility.ok) Object.assign(email, { ir, html });
+      if (email.compatibility.ok) {
+        email.ir = ir;
+        email.html = html;
+      }
     }
   } catch (error) {
-    email.findings.push(...failure(error, 'email-export', 'email'));
+    const found = failure(error, 'email-export', 'email');
+    for (let i = 0; i < found.length; i++) push(email.findings, found[i]);
   }
 
   try {
     if (!isDataRecord(terminal)) refuse('tui-options', 'tui', 'Expected terminal options as a record');
-    if (!isDataRecord(doc) || !isDataRecord(schema) || !Array.isArray(schema.fields)) {
+    if (!isDataRecord(doc) || !isDataRecord(schema) || !listed(schema.fields)) {
       refuse('tui-schema', 'schema', 'Expected document values and a field schema');
     }
     tui.findings = validateBindings(section, doc, schema);
     if (!tui.findings.length) {
       // A video is left out, as in the Terminal preview: a terminal can't play it.
-      const [kept, shown] = [section, source].map(({ blocks }) => blocks.filter(({ type }) => type !== 'video'));
+      /** @param {Block} block */
+      const playable = (block) => own(block, 'type') !== 'video';
+      const kept = keep(section.blocks, playable), shown = keep(source.blocks, playable);
       const ir = transformWebToTui(projectSectionWithDoc({ ...section, blocks: kept }, doc), terminal);
       tui.findings = verifyTuiSurfaceIntegrity(ir);
-      const panes = ir.nodes.map((node, index) => {
-        const { id, fallback } = node;
-        const keys = [...new Set([...(refs.get(id) ?? []), ...(mailRefs.get(id) ?? [])])];
-        if (keys.length > 1) tui.findings.push({ code: 'tui-field-coverage', path: `nodes[${index}]`,
+      const panes = each(ir.nodes, (node, index) => {
+        const fallback = /** @type {typeof node.fallback} */ (own(node, 'fallback')), seen = newSet();
+        /** @type {string[]} */ const keys = [];
+        const lists = [lookup(refs, node.id), lookup(mailRefs, node.id)];
+        for (let k = 0; k < 2; k++) {
+          const list = lists[k];
+          for (let i = 0; listed(list) && i < list.length; i++) {
+            if (!has(seen, list[i])) { add(seen, list[i]); push(keys, list[i]); }
+          }
+        }
+        if (keys.length > 1) push(tui.findings, { code: 'tui-field-coverage', path: `nodes[${index}]`,
           message: 'The terminal pane can display one field reference' });
-        return { ...node, title: paneLabel(node), fieldKey: node.fieldKey ?? keys[0],
-          fallback: fallback && { ...fallback, caption: textOf(fallback.caption) } };
+        const fieldKey = /** @type {string | undefined} */ (own(node, 'fieldKey')) ?? keys[0];
+        return { ...node, title: /** @type {string} */ (paneLabel(node, textOf)), fieldKey,
+          fallback: fallback && { ...fallback, caption: textOf(own(fallback, 'caption')) } };
       });
       // A media pane's fallback is the stand-in the frame draws ("no description" for no alt).
-      const alts = panes.map((pane) => pane.fallback ? mediaStandIn(pane) : undefined);
-      const projected = panes.map(({ block }, i) => parityBlock({ ...block, ...(alts[i] && { fallback: alts[i] }) }));
+      const alts = each(panes, (pane) => pane.fallback ? mediaStandIn(pane) : undefined);
+      const projected = each(panes, (pane, i) => parityBlock({ ...pane.block, ...(alts[i] && { fallback: alts[i] }) }));
       parity.tui = auditSurfaceParity({ blocks: shown }, 'tui', { blocks: projected }, { schema });
       if (parity.tui.ok && !tui.findings.length) {
-        const opts = { cols: ir.cols, focusId: terminal.focusId, sectionId: section.id, fields: schema.fields };
+        const focusId = /** @type {string | undefined} */ (own(terminal, 'focusId'));
+        const opts = { cols: ir.cols, focusId, sectionId: section.id, fields: schema.fields };
         const frame = renderTuiFrame(panes, opts);
-        const blocks = panes.map((pane, i) => ({ ...paneExpectation(pane, section.id), label: pane.title,
+        const blocks = each(panes, (pane, i) => ({ ...paneExpectation(pane, section.id), label: pane.title,
           figure: Boolean(pane.fallback), detail: paneDetail(pane), alt: alts[i] }));
         tui.findings = validateTuiFrame(frame, ir.cols, { ...opts, blocks });
-        if (!tui.findings.length) Object.assign(tui, { ir, frame, art: renderArt(ir, terminal) });
+        if (!tui.findings.length) {
+          // The art is made first: a media refusal leaves the frame unset.
+          const art = renderArt(ir.nodes, terminal);
+          tui.ir = ir;
+          tui.frame = frame;
+          tui.art = art;
+        }
       }
     }
   } catch (error) {
-    tui.findings.push(...failure(error, 'tui-export', 'tui'));
+    const found = failure(error, 'tui-export', 'tui');
+    for (let i = 0; i < found.length; i++) push(tui.findings, found[i]);
   }
 
   bundle.ok = email.html !== null && tui.frame !== null;
