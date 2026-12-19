@@ -10,6 +10,7 @@ const SavedWeakMap = WeakMap, SavedSymbol = Symbol;
 const apply = SavedReflect.apply, construct = SavedReflect.construct, define = SavedReflect.defineProperty;
 const describe = SavedReflect.getOwnPropertyDescriptor, ownKeys = SavedReflect.ownKeys;
 const create = SavedObject.create, hasOwn = SavedObject.hasOwn, isArray = SavedArray.isArray;
+const setProto = SavedReflect.setPrototypeOf;
 const isInteger = SavedNumber.isInteger, weakGet = SavedWeakMap.prototype.get, weakSet = SavedWeakMap.prototype.set;
 
 /** How many values and own keys one call may read from its caller. */
@@ -32,6 +33,13 @@ export function put(target, key, value) {
     configurable: true }]);
 }
 
+/** A list of our own with no prototype, so no Array.prototype member is ever reached through it.
+ * @template T @param {T[]} list @returns {T[]} */
+export function bare(list) {
+  apply(setProto, undefined, [list, null]);
+  return list;
+}
+
 /** @template T @param {T[]} list @param {T} value */
 export const push = (list, value) => put(list, list.length, value);
 
@@ -39,7 +47,7 @@ export const push = (list, value) => put(list, list.length, value);
 /** @typedef {{ kind: number, data: Data | null, weight: number }} Entry */
 
 /** A record with no keys: what a primitive, a callable or a list reads as. */
-const EMPTY = /** @type {Data} */ ({ __proto__: null, keys: [], values: create(null) });
+const EMPTY = /** @type {Data} */ ({ __proto__: null, keys: bare([]), values: create(null) });
 
 /** The own value at `key` of data this module read, or MISSING. @param {Data | null} data @param {string} key */
 export function at(data, key) {
@@ -94,7 +102,7 @@ export function reader() {
     if (typeof size !== 'number' || !apply(isInteger, undefined, [size]) || size < 0 || size > MAX_LENGTH) return null;
     for (let i = 0; i < keys.length; i++) if (keys[i] !== 'length' && indexOf(keys[i]) >= size) return null;
     if (keys.length !== size + 1) return null;
-    const data = /** @type {Data} */ ({ __proto__: null, keys: [], values: create(null) });
+    const data = /** @type {Data} */ ({ __proto__: null, keys: bare([]), values: create(null) });
     for (let index = 0; index < size; index++) {
       const item = own(value, `${index}`);
       if (item === MISSING) return null;
@@ -105,7 +113,7 @@ export function reader() {
   }
   /** @param {object} value @param {PropertyKey[]} keys @returns {Data} */
   function recordOf(value, keys) {
-    const data = /** @type {Data} */ ({ __proto__: null, keys: [], values: create(null) });
+    const data = /** @type {Data} */ ({ __proto__: null, keys: bare([]), values: create(null) });
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       if (typeof key !== 'string') continue;

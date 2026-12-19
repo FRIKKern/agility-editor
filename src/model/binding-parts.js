@@ -8,11 +8,11 @@
 /** @typedef {ReturnType<typeof import('./binding-read.js').reader>} Reader */
 /** @typedef {{ field: unknown, mode: unknown, fallback: unknown }} ReadBinding */
 
-import { at, MISSING, push } from './binding-read.js';
+import { at, bare, MISSING, push } from './binding-read.js';
 
 const apply = Reflect.apply, isArray = Array.isArray, isFinite = Number.isFinite;
 const exec = RegExp.prototype.exec, indexOf = String.prototype.indexOf, slice = String.prototype.slice;
-const trim = String.prototype.trim, canParse = URL.canParse;
+const trim = String.prototype.trim, SavedURL = URL, canParse = SavedURL.canParse;
 const setHas = Set.prototype.has, mapHas = Map.prototype.has, mapGet = Map.prototype.get;
 const SEGMENT = /^[a-zA-Z_][a-zA-Z0-9_-]*$/, SPACE = /[\s\\]/, RELATIVE = /^(?:\/|#|\?|\.\.?\/)/;
 const ABSOLUTE = /^(?:https?:\/\/|mailto:|tel:)/i;
@@ -22,10 +22,11 @@ const FIELD_MODES = new Map([
   ['url', 'link'], ['boolean', 'value'], ['number', 'value'],
 ]);
 const BLOCK_MODES = new Map([
-  ['heading', ['text']], ['text', ['text', 'rich']], ['paragraph', ['text', 'rich']],
-  ['rich-text', ['rich']], ['image', ['media']], ['figure', ['media']], ['link', ['link']], ['button', ['link']],
+  ['heading', bare(['text'])], ['text', bare(['text', 'rich'])], ['paragraph', bare(['text', 'rich'])],
+  ['rich-text', bare(['rich'])], ['image', bare(['media'])], ['figure', bare(['media'])], ['link', bare(['link'])],
+  ['button', bare(['link'])],
 ]);
-const NO_MODES = /** @type {string[]} */ ([]);
+const NO_MODES = bare([]);
 
 /** @param {unknown} field @returns {string[] | undefined} */
 export function fieldPath(field) {
@@ -64,8 +65,8 @@ export function readField(read, doc, path) {
   if (!path) return;
   let found = doc;
   for (let i = 0; i < path.length; i++) {
-    const data = isRecord(found) ? read.record(found, i) : (read.visit(i), null);
-    const next = at(data, path[i]);
+    // The memo is asked first: a proxy revoked after its first read keeps the data read then.
+    const next = at(read.record(found, i), path[i]);
     if (next === MISSING) return;
     found = next;
   }
@@ -78,7 +79,9 @@ export function readField(read, doc, path) {
  * @param {Reader} read @param {Data | null} block @param {number} depth @returns {ReadBinding | undefined} */
 export function readBinding(read, block, depth) {
   const own = block === null ? undefined : at(block, 'binding');
-  if (own === MISSING || (block !== null && own === undefined)) return;
+  if (own === MISSING) return;
+  // An own `undefined` is a value read, so it is charged like any other.
+  if (block !== null && own === undefined) return void read.visit(depth + 1);
   const binding = block === null ? null : read.record(own, depth + 1);
   const part = (/** @type {string} */ key) => (read.visit(depth + 2), value(binding, key));
   return /** @type {ReadBinding} */ ({ __proto__: null, field: part('field'), mode: part('mode'),
@@ -120,19 +123,22 @@ export function isFieldType(type) {
 function isUrl(url) {
   return typeof url === 'string' && apply(trim, url, []) === url && apply(exec, SPACE, [url]) === null
     && (apply(exec, RELATIVE, [url]) !== null || (apply(exec, ABSOLUTE, [url]) !== null
-      && apply(canParse, URL, [url])));
+      && apply(canParse, SavedURL, [url])));
 }
 
 /** Whether a live value, already visited at `depth`, fits a field type.
  * @param {Reader} read @param {FieldSchema['type']} type @param {unknown} live @param {number} depth */
 export function accepts(read, type, live, depth) {
-  const data = () => isRecord(live) ? read.record(live, depth) : null;
+  const data = () => read.record(live, depth);
   switch (type) {
     case 'string':
     case 'text': return typeof live === 'string';
     case 'url': return isUrl(live);
     case 'image': {
-      const own = data(), src = typeof live === 'string' ? live : value(own, 'src'), alt = value(own, 'alt');
+      const own = typeof live === 'string' ? null : data();
+      // `src` and `alt` sit one level under the image: each is visited there, so the depth cap holds for them too.
+      const part = (/** @type {string} */ key) => own === null ? undefined : (read.visit(depth + 1), value(own, key));
+      const src = typeof live === 'string' ? live : part('src'), alt = part('alt');
       const text = typeof src === 'string' && apply(trim, src, []).length > 0;
       return text && (alt === undefined || typeof alt === 'string');
     }

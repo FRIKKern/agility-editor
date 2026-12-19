@@ -1,6 +1,7 @@
 // A copy of a doc's live value, read through the call's own reader: each object once per call, as own data, every
 // visit charged and its depth checked first. What cannot be read, a callable, a symbol or a cycle is left out; a
 // list that is not dense cannot be read. The copy is plain data, defined, never assigned, so no prototype setter runs.
+// It is handed back to the caller as a block's content, so it keeps Object.prototype and Array.prototype, as before.
 import { put } from './binding-read.js';
 
 const apply = Reflect.apply, construct = Reflect.construct, SavedWeakMap = WeakMap;

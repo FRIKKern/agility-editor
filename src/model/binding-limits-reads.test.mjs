@@ -121,19 +121,30 @@ function shared(count) {
   return { section: { blocks: Array(count).fill(block) }, schema: typed };
 }
 
+/** A list of two of the same list, `levels` deep, around an empty record: 3 own keys a level, 2^levels paths. */
+function doubled(levels) {
+  let value = /** @type {unknown} */ ({});
+  for (let i = 0; i < levels; i++) value = [value, value];
+  return value;
+}
+
 test('memo hits alone push a call over its own budget, and the next call starts afresh', () => {
   const small = shared(10), big = shared(4000);
   // Fresh keys, descriptors and primitives stay far under the budget: the list, one block and one schema.
   assert.ok(4000 + 1 + 40 * 4 + 20 < STEPS / 50);
+  // Visits alone, with no key charged again, are over it: each block, its binding and parts, the schema, its list,
+  // and each of 40 entries with its name, then the type.
+  assert.ok(4000 * (1 + 1 + 3 + 1 + 1 + 40 * 2 + 1) > STEPS);
   assert.deepEqual(codes(small.section, {}, small.schema), []);
   assert.deepEqual(codes(big.section, {}, big.schema), ['binding-input']);
   assert.deepEqual(codes(small.section, {}, small.schema), []);
-  const item = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`k${i}`, i]));
   const block = heading({ field: 'body' });
-  assert.equal(projectBlock(block, { body: Array(20000).fill(item) }), block);
-  assert.equal(/** @type {unknown[]} */ (projectBlock(block, { body: Array(20).fill(item) }).content).length, 20);
+  // 19 levels hold 3 * 19 own keys, fresh, but the copy walks 2^20 - 1 values: visits alone are over the budget.
+  assert.ok(3 * 19 < STEPS / 1000 && 2 ** 20 - 1 > 4 * STEPS);
+  assert.equal(projectBlock(block, { body: doubled(19) }), block);
+  assert.notEqual(projectBlock(block, { body: doubled(10) }), block);
   const section = { blocks: [block] };
-  assert.equal(projectSectionWithDoc(section, { body: Array(20000).fill(item) }), section);
+  assert.equal(projectSectionWithDoc(section, { body: doubled(19) }), section);
   assert.equal(resolveBlockValue(block, { body: 'Live' }), 'Live');
 });
 

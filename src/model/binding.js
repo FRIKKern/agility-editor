@@ -19,6 +19,7 @@ export { fieldPath, isFieldType, isRecord } from './binding-parts.js';
 // Each export reads all its arguments through one reader of its own: every object once per call, as own data, with
 // built-ins taken at load. A call whose input is over the reader's budget or depth stops on its own stop: the checks
 // report it as a binding-input finding, and the readers give back no value or the input as it is.
+// What is handed back (findings, projected blocks and sections) keeps Object.prototype, as before; nothing else does.
 const apply = Reflect.apply, hasOwn = Object.hasOwn;
 
 /** @param {FieldSchema['type']} type @param {unknown} live */
