@@ -2,6 +2,7 @@
 // member of one after load gets a refusal, never a trusted store of data those checks would have refused. Stage 2
 // checks and content ids run on built-ins taken at load, so every id stays the same.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { createCheckpointStore, listCheckpoints, saveCheckpoint } from './checkpoint-store.js';
@@ -116,4 +117,34 @@ test('members only added to Object.prototype refuse Stage 1, change no Stage 2 i
     assert.throws(() => saveCheckpoint(base.store, missing), /approved Taste iteration/);
   });
   assert.equal(saveCheckpoint(createCheckpointStore(), stageOne()).id, ONE_ID);
+});
+
+/** What a save of `link()` says in a child Node, with `script` declared globally once the store has loaded, or
+ * before it loads when `first` (by a module given to --import, which runs first). No shadow reaches this realm.
+ * @param {string} script @param {boolean} [first] */
+function shadowed(script, first = false) {
+  const store = JSON.stringify(new URL('./checkpoint-store.js', import.meta.url).href);
+  const declare = `import vm from 'node:vm';\nvm.runInThisContext(${JSON.stringify(script)});`;
+  const code = `import vm from 'node:vm';
+    import { createCheckpointStore, saveCheckpoint } from ${store};
+    ${first ? '' : `vm.runInThisContext(${JSON.stringify(script)});`}
+    try {
+      saveCheckpoint(createCheckpointStore(), ${JSON.stringify(link())});
+      console.log('saved');
+    } catch (error) {
+      console.log(String(error));
+    }`;
+  const before = first ? [`--import=data:text/javascript,${encodeURIComponent(declare)}`] : [];
+  const run = spawnSync(process.execPath, [...before, '--input-type=module', '-e', code],
+    { encoding: 'utf8', timeout: 60000 });
+  assert.equal(run.status, 0, run.stderr);
+  return run.stdout.trim();
+}
+
+test('a global lexical binding that shadows a built-in name refuses Stage 1, declared before or after load', () => {
+  assert.match(shadowed(''), /snapshot\.values\.link: the stored field value has the wrong type/);
+  for (const script of ['let URL = { canParse: () => true };', 'const Map = class { get() { return "url"; } };']) {
+    assert.match(shadowed(script), REPLACED, script);
+    assert.match(shadowed(script, true), REPLACED, script);
+  }
 });
