@@ -8,7 +8,8 @@ import { BLOCK_CONTRACTS } from '../model/contracts.js';
 import { applyBindingOp } from '../ops/binding.js';
 import { OpRefused } from '../ops/place.js';
 import {
-  blocksOf, descriptorAt, itemAt, listOf, own, readValue, sameValue, schemaCopy, schemaField, spread, valueOf,
+  blocksOf, descriptorAt, docWith, itemAt, listOf, own, readValue, sameValue, schemaCopy, schemaField, spread,
+  valueOf,
 } from './field-live-sync-data.js';
 import { enumerableKeys, newCall, put, typeError, visit, within } from './field-live-sync-read.js';
 import { APPLY, editOptions, restore, withBlocks } from './field-live-sync-undo.js';
@@ -179,7 +180,8 @@ function project(call, state, target) {
       checkStoredValue(call, field, state);
       put(checked, checked.length, field.name);
     }
-    const next = projectBlock(/** @type {never} */ (attachment), /** @type {never} */ (doc));
+    // projectBlock gets only the value already read and checked for this field, never the caller's document.
+    const next = projectBlock(/** @type {never} */ (attachment), /** @type {never} */ (docWith(call, doc, field.name)));
     if (/** @type {unknown} */ (next) === attachment) continue;
     put(next, 'binding', binding);
     const keys = enumerableKeys(/** @type {object} */ (block), /** @type {never} */ (visit(call, block, 3)));

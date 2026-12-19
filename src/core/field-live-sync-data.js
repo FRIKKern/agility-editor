@@ -104,6 +104,22 @@ export function readValue(call, doc, name) {
   return value;
 }
 
+/** A document holding only the value already read for `name`, in records with no prototype, so projectBlock never
+ * reads the caller's document a second time. @param {Call} call @param {unknown} doc @param {unknown} name */
+export function docWith(call, doc, name) {
+  /** @type {Record<string, unknown>} */ const root = { __proto__: null };
+  const parts = fieldPath(name), value = readValue(call, doc, name);
+  if (!parts || value === undefined) return root;
+  let at = root;
+  for (let i = 0; i < parts.length - 1; i++) {
+    /** @type {Record<string, unknown>} */ const next = { __proto__: null };
+    put(at, parts[i], next);
+    at = next;
+  }
+  put(at, parts[parts.length - 1], value);
+  return root;
+}
+
 /** Whether `a` and `b` hold the same own data, without relying on key order or running a getter: a list is held
  * to its own length, a record has no prototype or Object's, and a pair already met in this one comparison compares
  * as it did; each comparison starts with no pairs. @param {Call} call @param {unknown} a @param {unknown} b

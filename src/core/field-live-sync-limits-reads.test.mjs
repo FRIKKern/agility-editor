@@ -95,3 +95,15 @@ test('the schema is held to its shape before bindingFinding reads any field', ()
   assert.throws(() => resolveBoundValues(state), refused('field-data', /dense list/));
   assert.deepEqual(log.filter((key) => key !== 'length'), [], 'no field was described');
 });
+
+test('the document is read once: a value it gives on a second read never reaches a block', () => {
+  let reads = 0;
+  const state = fixture();
+  state.doc = new Proxy(state.doc, { getOwnPropertyDescriptor: (t, key) => {
+    if (key !== 'hero') return Reflect.getOwnPropertyDescriptor(t, key);
+    reads++;
+    return { value: { title: reads === 1 ? 'Good' : 42 }, writable: true, enumerable: true, configurable: true };
+  } });
+  assert.equal(resolveBoundValues(state).section.blocks[0].content, 'Good');
+  assert.equal(reads, 1);
+});
