@@ -38,9 +38,11 @@ export function headingLevel(block) {
   return Math.min(6, Math.max(1, Math.round(raw)));
 }
 
-/** One block's markup, the only copy: a site page, /live and /site (scripts/lib/) all draw blocks with it. '' for a
- * block readers miss, so its cell stays empty. A heading's link target is its id when `anchors` holds it. `at` is a
- * page block's section id, or a nested block's place (page-render-catalog.js), which is marked as a child.
+/** Standalone already refused the address. @param {Block} block @param {string} mark */
+export const imageFallback = (block, mark) => figureHtml(block, { mark, src: '', escape: escapeHtml });
+
+/** Shared by /live and site pages. Hidden blocks leave an empty cell. `at` is the section id
+ * or the nested block's path. Only headings in `anchors` get link targets.
  * @param {Block | undefined} block @param {FieldTitles | undefined} fields @param {ReadonlySet<string>} anchors
  * @param {unknown} [pageUrl] @param {string | string[]} [at] */
 export function blockHtml(block, fields, anchors, pageUrl, at = '') {

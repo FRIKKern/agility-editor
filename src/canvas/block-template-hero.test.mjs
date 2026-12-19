@@ -67,7 +67,8 @@ test('below another heading a Hero title keeps its level size on Web and Email: 
   assert.equal(heading.localName, 'h2');
   // Its level's size; only at large text does it step down toward the body's on a narrow canvas (lead.js).
   assert.match(heading.getAttribute('style'), /clamp\(1em, 15cqi, var\(--agility-type-h2,/);
-  assert.match(heading.getAttribute('style'), /clamp\(1\.5rem, 1\.375rem \+ 0\.625vw, 1\.875rem\)/);
+  const size = 'clamp(1.5rem, 1.375rem + 0.625 * var(--agility-vw, 1vw), 1.875rem)';
+  assert.ok(heading.getAttribute('style').includes(size));
   assert.match(heading.getAttribute('style'), /padding-block-start/);
   assert.match(leadStyle(intro), /font-size: 1\.25em/);
   assert.match(leadStyle(action), /font-size: 1\.125rem/);

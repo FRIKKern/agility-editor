@@ -34,6 +34,8 @@ export function canvasFit(editor, nodes, onChange) {
   const measure = () => {
     const shown = nodes.find((node) => !node.hidden);
     const drawn = shown?.getBoundingClientRect?.().width ?? 0;
+    // Use the rendered border box even when resizing between two capped widths.
+    if (shown && drawn > 0) shown.style.setProperty('--agility-vw', drawn / 100 + 'px');
     return (last = drawn > 0 && drawn < Number(shown?.dataset.viewport) - 0.5);
   };
   const Observer = editor.ownerDocument?.defaultView?.ResizeObserver;

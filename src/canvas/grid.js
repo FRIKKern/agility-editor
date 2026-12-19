@@ -114,7 +114,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   const frame = frameAt(section, active), cols = colsOf(frame);
   if (!section || !cols) {
     if (!clearOld(canvas, gen)) return false;
-    canvas.style.paddingInline = '';
+    canvas.style.setProperty('--agility-inset', '');
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
     if (section) canvas.dataset.section = textOf(field(section, 'id'));
@@ -161,7 +161,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   if (!nodes.length) put(nodes, 0, emptyPage(doc));
   if (!clearOld(canvas, gen)) return false;
   canvas.dataset.section = textOf(field(section, 'id'));
-  canvas.style.paddingInline = sectionPadding(section);
+  canvas.style.setProperty('--agility-inset', sectionPadding(section));
   canvas.dataset.frame = active;
   canvas.dataset.cols = toText(cols);
   canvas.style.setProperty('--agility-cols', toText(cols));

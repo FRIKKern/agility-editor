@@ -16,7 +16,7 @@ function room(size = '16px') {
     },
   };
   const node = () => ({ ownerDocument: { defaultView: view }, hidden: false, dataset: { viewport: '1440' },
-    getBoundingClientRect: () => ({ width: 1440 }) });
+    style: { setProperty() {} }, getBoundingClientRect: () => ({ width: 1440 }) });
   const [editor, canvas, preview] = [node(), node(), node()];
   preview.hidden = true;
   const resize = () => { for (const cb of observers) cb(); };

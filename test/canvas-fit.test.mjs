@@ -38,12 +38,20 @@ test('at a Compact width the canvas takes no more than the room there is, and a 
 
 test('the width line says when the canvas is narrowed to fit, and stops when a resize gives it room', () => {
   const drawn = { width: 320 };
-  const { status, resize } = setup(drawn);
+  const { status, resize, canvas, view } = setup(drawn);
+  const unit = () => canvas.style.getPropertyValue('--agility-vw');
+  assert.equal(unit(), '3.2px');
+  drawn.width = 350;
+  resize();
+  assert.equal(unit(), '3.5px');
   assert.equal(status.textContent, '375 px · Compact, fit to the window');
   drawn.width = 1000;
   resize();
   assert.equal(status.textContent, '375 px · Compact');
+  assert.equal(unit(), '3.75px');
   drawn.width = 300;
   resize();
   assert.equal(status.textContent, '375 px · Compact, fit to the window');
+  view.destroy();
+  assert.equal(unit(), '');
 });

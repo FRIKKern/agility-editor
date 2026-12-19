@@ -1,4 +1,4 @@
-import { figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
+import { failedAltCss, figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
   DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
@@ -90,6 +90,7 @@ main[data-live] [data-slot=agility-block] img::after {
   background: var(--ui-background);
   color: var(--ui-foreground);
 }
+${failedAltCss('main[data-live] [data-slot=agility-block]')}
 /* Empty alt has no line to hold the failure message. Let the message size the row above the caption. */
 main[data-live] [data-slot=agility-block] img[alt=""]::after { position: static; }
 /* On paper the page is light and a button's fill is left out, so its words take the text colour and an outline.

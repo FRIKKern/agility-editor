@@ -1,10 +1,11 @@
 // The neutral skin's editorial scale. These sizes belong to page content, independently of the
-// controls around the canvas. The same values are the defaults for a canvas embedded without a page skin.
+// controls around the canvas. The preview supplies 1% of its drawn width, including when it is
+// capped by the editor. Published pages use the width of the browser.
 export const NEUTRAL_TYPE = Object.freeze({
   body: '1rem',
-  h1: 'clamp(2rem, 1.75rem + 1vw, 2.5rem)',
-  h2: 'clamp(1.5rem, 1.375rem + 0.625vw, 1.875rem)',
-  h3: 'clamp(1.25rem, 1.125rem + 0.5vw, 1.5rem)',
+  h1: 'clamp(2rem, 1.75rem + var(--agility-vw, 1vw), 2.5rem)',
+  h2: 'clamp(1.5rem, 1.375rem + 0.625 * var(--agility-vw, 1vw), 1.875rem)',
+  h3: 'clamp(1.25rem, 1.125rem + 0.5 * var(--agility-vw, 1vw), 1.5rem)',
   h4: '1.125rem',
 });
 
@@ -25,7 +26,10 @@ const advance = (char) => {
   if (char === 'f') return 44;
   if (among('tr()[]"-', char)) return 50;
   if (among('cszJ', char)) return 72;
-  if (among('mwMW0123456789', char)) return 100;
+  // Proportional numerals can be narrower than zero, particularly the digit one.
+  if (char === '1') return 62;
+  if (among('23456789', char)) return 85;
+  if (among('mwMW0', char)) return 100;
   if (among('abdeghknopquvxyABCDEFGHKLNOPQRSTUVXYZæøåÆØÅ', char)) return 92;
   // Use the slim-letter allowance for unfamiliar glyphs too. Accented i can be as narrow as plain i.
   return 32;
@@ -49,28 +53,31 @@ function column(width, run) {
   return COLUMN + 'ch';
 }
 
+// The same size also constrains generated alt text without narrowing a successfully loaded image.
+/** @param {unknown} words @param {Run} [run] */
+export function measureWidth(words, run = 'plain') {
+  if (!needsMeasure(words)) return '';
+  const widths = new Widths(LIMIT);
+  let total = 0, narrowest = COLUMN * 100, count = 0, space = false;
+  for (let i = 0; i < words.length; i++) {
+    const char = words[i];
+    if (char >= '\udc00' && char <= '\udfff') continue;
+    const blank = among(' \t\n\r\f', char);
+    if (blank && space) continue;
+    space = blank;
+    const at = count++ % LIMIT;
+    total -= widths[at];
+    widths[at] = advance(blank ? ' ' : char);
+    total += widths[at];
+    if (count >= LIMIT && total < narrowest) narrowest = total;
+  }
+  return count > LIMIT ? column(floor(narrowest / 100), run) : '';
+}
+
 /** @param {unknown} words @param {string} [style] @param {Run} [run] */
 export function measuredStyle(words, style = '', run = 'plain') {
-  if (needsMeasure(words)) {
-    const widths = new Widths(LIMIT);
-    let total = 0, narrowest = COLUMN * 100, count = 0, space = false;
-    for (let i = 0; i < words.length; i++) {
-      const char = words[i];
-      if (char >= '\udc00' && char <= '\udfff') continue;
-      const blank = among(' \t\n\r\f', char);
-      if (blank && space) continue;
-      space = blank;
-      const at = count++ % LIMIT;
-      total -= widths[at];
-      widths[at] = advance(blank ? ' ' : char);
-      total += widths[at];
-      if (count >= LIMIT && total < narrowest) narrowest = total;
-    }
-    if (count > LIMIT) {
-      const size = column(floor(narrowest / 100), run);
-      style += (style ? ' ' : '') + `max-inline-size: ${size}; overflow-wrap: anywhere;`;
-    }
-  }
+  const size = measureWidth(words, run);
+  if (size) style += (style ? ' ' : '') + `max-inline-size: ${size}; overflow-wrap: anywhere;`;
   return style;
 }
 

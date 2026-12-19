@@ -1,7 +1,7 @@
 // A drawn page's stylesheet (page-render.js): the /live look scoped to one page element, BarkUI colours, and the
 // switch between a section's compact and wide frames by page text width. No stored value is ever part of it.
 import { EMPTY_BOX_STYLE } from './empty-page.js';
-import { UNSHOWN } from './figure.js';
+import { failedAltCss, UNSHOWN } from './figure.js';
 import { DIVIDER_STYLE } from './grid.js';
 import { FIT_WORDS } from './prose.js';
 import { readerType, TYPE_TOKENS } from './reader-type.js';
@@ -69,6 +69,7 @@ ${PAGE} [data-slot=agility-block] img::after {
   box-sizing: border-box; padding: var(--agility-unit); border: 1px dashed; text-align: center;
   background: var(--ui-background); color: var(--ui-foreground);
 }
+${failedAltCss(PAGE + ' [data-slot=agility-block]')}
 /* Empty alt has no line to hold the failure message. Let the message size the row above the caption. */
 ${PAGE} [data-slot=agility-block] img[alt=""]::after { position: static; }
 @media print {

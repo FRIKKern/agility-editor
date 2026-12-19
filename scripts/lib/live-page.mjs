@@ -1,9 +1,11 @@
-import { figureBoxStyle, figureCropStyle, figureSizeAttributes } from '../../src/canvas/figure.js';
+import {
+  failedAltCss, figureBoxStyle, figureCropStyle, figureSizeAttributes, imageStyle,
+} from '../../src/canvas/figure.js';
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
-import { blockHtml } from '../../src/canvas/page-render.js';
-import { measureStyle, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
+import { blockHtml, imageFallback } from '../../src/canvas/page-render.js';
+import { measureStyle, needsMeasure, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
@@ -56,9 +58,12 @@ function renderBlock(block) {
     const alt = escapeHtml(typeof block.alt === 'string' ? block.alt : '');
     // Both images keep the figure's box before the picture loads: its size, and its lock (figure.js). An image with
     // no address has no box to keep.
+    if (!src && needsMeasure(block.alt)) {
+      return `<div>${imageFallback(block, marker.trim())}</div>`;
+    }
     const box = src ? figureBoxStyle(block) : '';
     const shape = (src ? figureSizeAttributes(block) : []).map(([name, value]) => ` ${name}="${value}"`).join('')
-      + (box ? ` style="${box}"` : '');
+      + imageStyle(block.alt, box);
     const image = `<img${marker}${src} alt="${alt}"${shape}>`;
     const sizer = src ? `<img class="live-image-size"${src} alt="${alt}" aria-hidden="true"${shape}>` : '';
     const caption = block.caption ?? block.text;
@@ -125,6 +130,9 @@ body {
 [data-section] img[data-agility-child] { display: block; height: auto; max-width: 100%; }
 ${headingFitCss('[data-section]')}
 [data-section] > a { text-wrap: pretty; }
+${failedAltCss('[data-section]')}
+[data-section] img[data-measured-alt] { position: relative; }
+[data-section] > figure > img[data-measured-alt]::after { inset: var(--live-cell-padding); }
 [data-section] > figure { display: flex; flex-direction: column; }
 [data-section] > figure > img[data-block] {
   box-sizing: content-box;

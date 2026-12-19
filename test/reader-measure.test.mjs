@@ -52,3 +52,14 @@ test('narrow text uses the same correction in canvas prose, step titles and bodi
   equal(steps.split('max-inline-size: ' + expected + 'ch').length, 3);
   equal(limit(draw({ type: 'gallery', caption: narrow })), expected);
 });
+
+test('empty and refused image frames keep their shape and measure the visible description', () => {
+  const expected = limit(proseHtml({ id: 'p', type: 'paragraph', text: narrow }, opts));
+  for (const src of [undefined, 'data:text/plain,refused']) {
+    const block = { type: 'figure', id: 'picture', src, alt: narrow, aspect: '16:9' };
+    const frame = figureHtml(block, opts);
+    match(frame, /aspect-ratio: 16 \/ 9/);
+    equal(limit(frame), expected);
+    ok(frame.includes('>' + narrow + '<'));
+  }
+});

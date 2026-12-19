@@ -79,7 +79,7 @@ export async function show(tab, name, section, root, width, scale = 1) {
 // The editor remembers a selected width across window resizes. Choose its matching preset, or the
 // next compact size up so the real fit cap brings it down to the actual phone window.
 export async function previewWidth(tab, width) {
-  const target = width < 375 ? 375 : width < 430 ? 430 : width;
+  const target = width <= 375 ? 375 : width < 430 ? 430 : width;
   const drawn = await tab.evaluate(`(async () => {
     document.querySelector('[aria-label="Preview width"] [value="${target}"]').click();
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
