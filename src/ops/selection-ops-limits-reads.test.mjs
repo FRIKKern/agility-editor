@@ -9,8 +9,13 @@ import {
 } from './selection-ops.js';
 import { MAX_DEPTH, MAX_VISITS, selectionReader } from './selection-read.js';
 
-/** @returns {any} */
-const doc = () => ({
+/** Any value, for a planner that takes caller data. @param {unknown} value @returns {never} */
+const as = (value) => /** @type {never} */ (value);
+/** One own value at the end of `path`, by Reflect.get. @param {unknown} value @param {PropertyKey[]} path
+ * @returns {unknown} */
+const at = (value, ...path) => path.reduce((v, k) => (v === null || typeof v !== 'object' ? undefined
+  : Reflect.get(v, k)), value);
+const raw = () => ({
   type: 'section', id: 's1',
   blocks: [{ id: 'lead', type: 'heading', role: 'headline' }, { id: 'media', type: 'figure' }, { id: 'note' }],
   layout: { mode: 'place', frames: {
@@ -18,14 +23,19 @@ const doc = () => ({
     compact: { cols: 8 },
   } },
 });
+/** A fresh section for a planner. @returns {never} */
+const doc = () => as(raw());
 const both = ['lead', 'media'];
-/** @returns {any} */
-const derivedDoc = () => { const d = doc(); delete d.layout.frames.wide.places; return d; };
-/** @returns {any} */
+const derivedDoc = () => { const d = raw(); Reflect.deleteProperty(d.layout.frames.wide, 'places'); return d; };
+/** @returns {Record<string, unknown>} */
 const derived = () => ({ lead: { area: [2, 3, 4, 10] }, media: { area: [5, 11, 7, 16] } });
 
-/** A bulk move on a derived wide frame with `boxes` as its derived places. @param {any} boxes @returns {any[]} */
-const move = (boxes) => planBulkMove(derivedDoc(), 'wide', both, [1, 0], { derived: boxes });
+/** A bulk move on a derived wide frame with `boxes` as its derived places. @param {unknown} boxes */
+const move = (boxes) => planBulkMove(as(derivedDoc()), 'wide', both, [1, 0], { derived: as(boxes) });
+/** `leaf` inside `levels` records. @param {number} levels @param {unknown} leaf */
+const wrapped = (levels, leaf) => { let v = leaf; for (let i = 0; i < levels; i++) v = { v }; return v; };
+/** A list whose proxy lists its keys backwards. @param {unknown[]} list */
+const backwards = (list) => new Proxy(list, { ownKeys: (t) => Reflect.ownKeys(t).reverse() });
 
 /** A proxy over `target` that counts each trap by key. @param {object} target @param {Map<string, number>} seen */
 function counted(target, seen) {
@@ -40,10 +50,10 @@ function counted(target, seen) {
 }
 
 test('each own key of a section read twice in one call is described once, and no get trap runs', () => {
-  const places = new Map(), blocks = new Map(), section = doc();
-  section.layout.frames.wide.places = counted(section.layout.frames.wide.places, places);
-  section.blocks = counted(section.blocks, blocks);
-  assert.equal(planLayerStep(section, 'wide', 'lead', 'forward').length, 2);
+  const places = new Map(), blocks = new Map(), section = raw();
+  section.layout.frames.wide.places = as(counted(section.layout.frames.wide.places, places));
+  section.blocks = as(counted(section.blocks, blocks));
+  assert.equal(planLayerStep(as(section), 'wide', 'lead', 'forward').length, 2);
   for (const seen of [places, blocks]) {
     assert.equal(seen.get('ownKeys'), 1);
     for (const [name, count] of seen) assert.equal(count, 1, `${name} ran ${count} times`);
@@ -56,15 +66,15 @@ test('a function, a callable proxy included, is never read, and a failed object 
   let traps = 0;
   const fn = new Proxy(() => {}, { ownKeys: () => (traps++, []), get: () => (traps++, undefined),
     getOwnPropertyDescriptor: () => (traps++, undefined) });
-  assert.deepEqual(filterSelection(/** @type {any} */ (fn), both), []);
-  assert.deepEqual(filterSelection(doc(), /** @type {any} */ (fn)), []);
-  assert.deepEqual(filterSelection(doc(), both, /** @type {any} */ (fn)), both);
+  assert.deepEqual(filterSelection(as(fn), both), []);
+  assert.deepEqual(filterSelection(doc(), as(fn)), []);
+  assert.deepEqual(filterSelection(doc(), both, as(fn)), both);
   assert.equal(traps, 0);
   let asked = 0;
   const failing = new Proxy({}, { ownKeys: () => { asked++; throw new Error('trap'); } });
-  const section = doc();
-  section.layout = failing;
-  assert.deepEqual(planLayerStep(section, 'wide', 'lead', 'forward'), []);
+  const section = raw();
+  section.layout = as(failing);
+  assert.deepEqual(planLayerStep(as(section), 'wide', 'lead', 'forward'), []);
   assert.equal(asked, 1);
 });
 
@@ -117,28 +127,28 @@ test('a huge list runs out of the call\'s budget and gives the empty answer, and
 test('memo hits are charged: one list met many times still runs out of budget', () => {
   const shared = Array.from({ length: 64 }, () => 0);
   const places = derived();
-  for (let i = 0; i < 20_000; i++) /** @type {any} */ (places)[`k${i}`] = { area: shared };
+  for (let i = 0; i < 20_000; i++) places[`k${i}`] = { area: shared };
   assert.deepEqual(move(places), []);
-  /** @type {any} */ const few = derived();
+  const few = derived();
   for (let i = 0; i < 10; i++) few[`k${i}`] = { area: shared };
   const ops = move(few);
   assert.equal(ops.length, 2);
-  assert.notEqual(ops[0].derived.k0.area, shared);
-  assert.deepEqual(ops[0].derived.k9.area, shared);
+  assert.notEqual(at(ops, 0, 'derived', 'k0', 'area'), shared);
+  assert.deepEqual(at(ops, 0, 'derived', 'k9', 'area'), shared);
 });
 
 test('a derived copy keeps a list\'s trailing holes as a writable length, and drops cycles and functions', () => {
-  /** @type {any} */ const boxes = derived();
-  boxes.note = { area: [1, 1, 2, 2], tags: [1, , ,], fn() {} };
-  boxes.note.self = boxes.note;
-  const ops = move(boxes);
-  const tags = ops[0].derived.note.tags;
+  const boxes = derived(), note = { area: [1, 1, 2, 2], tags: [1, , ,], fn() {}, self: {} };
+  note.self = note;
+  boxes.note = note;
+  const ops = move(boxes), copy = /** @type {object} */ (at(ops, 0, 'derived', 'note'));
+  const tags = /** @type {unknown[]} */ (at(copy, 'tags'));
   assert.equal(tags.length, 3);
   assert.equal(Object.hasOwn(tags, 2), false);
   assert.deepEqual(Object.getOwnPropertyDescriptor(tags, 'length'),
     { value: 3, writable: true, enumerable: false, configurable: false });
-  assert.equal(Object.hasOwn(ops[0].derived.note, 'self'), false);
-  assert.equal(Object.hasOwn(ops[0].derived.note, 'fn'), false);
+  assert.equal(Object.hasOwn(copy, 'self'), false);
+  assert.equal(Object.hasOwn(copy, 'fn'), false);
 });
 
 test('a derived copy past MAX_DEPTH levels, or a shared DAG past the budget, is the empty answer, not a throw', () => {
@@ -148,7 +158,7 @@ test('a derived copy past MAX_DEPTH levels, or a shared DAG past the budget, is 
   assert.deepEqual(move(deep), []);
   const ok = move({ ...derived(), extra: nested(64) });
   assert.equal(ok.length, 2);
-  /** @type {any} */ let dag = { leaf: 1 };
+  /** @type {object} */ let dag = { leaf: 1 };
   for (let i = 0; i < 40; i++) dag = { a: dag, b: dag };
   const started = performance.now();
   assert.deepEqual(move({ ...derived(), dag }), []);
@@ -169,7 +179,27 @@ test('a sort charges each comparison, so a sort past the budget stops the call',
   assert.equal(r.guarded(() => r.sorted(many, (a, b) => a - b).length, -1), -1);
   const few = selectionReader(), sorted = few.guarded(() => few.sorted([3, 1, 2, 1], (a, b) => a - b), []);
   assert.deepEqual(sorted, [1, 1, 2, 3]);
-  const small = doc();
-  small.layout.frames.compact = { cols: 8, places: { lead: { area: [1, 1, 2, 9] }, media: { area: [2, 1, 4, 9] } } };
-  assert.equal(planCompactStep(small, 'media', 'up').length, 2);
+  const small = raw();
+  const places = { lead: { area: [1, 1, 2, 9] }, media: { area: [2, 1, 4, 9] } };
+  small.layout.frames.compact = as({ cols: 8, places });
+  assert.equal(planCompactStep(as(small), 'media', 'up').length, 2);
+});
+
+test('a list is read in index order, whatever order a proxy lists its keys in', () => {
+  const section = raw();
+  section.blocks = as(backwards([{ id: 'a' }, { id: 'b' }, { id: 'c' }]));
+  assert.deepEqual(selectRange(as(section), 'a', 'c'), ['a', 'b', 'c']);
+  assert.deepEqual(filterSelection(as(section), as(backwards(['c', 'a']))), ['a', 'c']);
+  const down = planBulkMove(doc(), 'wide', both, as(backwards([1, 0])));
+  assert.deepEqual(down, planBulkMove(doc(), 'wide', both, [1, 0]));
+  assert.deepEqual(at(down, 0, 'area'), [3, 3, 5, 10]);
+});
+
+test('a scalar past MAX_DEPTH, or a failed list met again at MAX_DEPTH, stops the copy', () => {
+  assert.deepEqual(move({ ...derived(), extra: wrapped(MAX_DEPTH - 1, 1) }), []);
+  assert.equal(move({ ...derived(), extra: wrapped(MAX_DEPTH - 2, 1) }).length, 2);
+  const bad = new Proxy([], { ownKeys: () => { throw new Error('trap'); } });
+  assert.deepEqual(move({ ...derived(), a: bad, extra: wrapped(MAX_DEPTH - 2, bad) }), []);
+  assert.equal(move({ ...derived(), a: bad, extra: wrapped(MAX_DEPTH - 3, bad) }).length, 2);
+  assert.deepEqual(move({ ...derived(), extra: wrapped(MAX_DEPTH - 2, bad) }), []);
 });

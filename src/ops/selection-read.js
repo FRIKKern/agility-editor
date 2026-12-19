@@ -64,15 +64,23 @@ function indexOf(key) {
 }
 
 /** What a call knows of one object. `data` holds its own enumerable string-keyed data (for a list, its indexes below
- * its own data `length` only, which is -1 when that is no valid length); `items` are a list's values in key order,
- * holes left out. @typedef {{ failed: boolean, list: boolean, count: number, keys: string[],
+ * its own data `length` only, which is -1 when that is no valid length); `items` are a list's values in index order,
+ * whatever order a proxy lists its keys in, holes left out.
+ * @typedef {{ failed: boolean, list: boolean, count: number, keys: string[],
  *   data: Record<string, unknown>, length: number, items: unknown[] }} Entry */
 /** @returns {Entry} */
 const blank = () => /** @type {Entry} */ ({ __proto__: null, failed: false, list: false, count: 0, keys: [],
   data: { __proto__: null }, length: -1, items: [] });
-const FAILED = blank();
-FAILED.failed = true;
-freeze(FAILED.keys); freeze(FAILED.data); freeze(FAILED.items); freeze(FAILED);
+/** What could not be read: a list stays a list, so every later visit still charges its length.
+ * @param {boolean} list */
+const failed = (list) => {
+  const entry = blank();
+  entry.failed = true;
+  entry.list = list;
+  freeze(entry.keys); freeze(entry.data); freeze(entry.items);
+  return freeze(entry);
+};
+const FAILED = failed(false), FAILED_LIST = failed(true);
 /** No data: a primitive, a function, or what could not be read. */
 export const NONE = freeze({ __proto__: null });
 
@@ -100,36 +108,56 @@ export function selectionReader() {
     charge(1);
     if (depth > MAX_DEPTH) throw stop;
   };
+  /** @param {object} value @param {Entry} entry */
+  const remember = (value, entry) => { apply(weakSet, memo, [value, entry]); return entry; };
   /** @param {object} value @param {number} depth @returns {Entry} */
   const fresh = (value, depth) => {
-    /** @type {Entry} */ let entry;
+    let list = false;
+    /** @type {PropertyKey[]} */ let keys;
     try {
-      const list = apply(isArray, undefined, [value]), keys = apply(ownKeys, undefined, [value]);
-      charge(keys.length);
-      entry = blank();
-      entry.list = list;
-      entry.count = keys.length;
+      list = apply(isArray, undefined, [value]);
+    } catch {
+      return remember(value, FAILED);
+    }
+    try {
+      keys = apply(ownKeys, undefined, [value]);
+    } catch {
+      if (list) visit(depth + 1);
+      return remember(value, FAILED_LIST);
+    }
+    charge(keys.length);
+    const entry = blank();
+    entry.list = list;
+    entry.count = keys.length;
+    if (list) visit(depth + 1);
+    try {
       if (list) {
-        visit(depth + 1);
         const size = described(value, 'length', true);
         entry.length = typeof size === 'number' && size >>> 0 === size ? size : -1;
       }
+      /** @type {{ at: number, key: string, held: unknown }[]} */ let found = [];
+      let ordered = true;
       for (let i = 0; i < keys.length; i++) {
         const key = keys[i];
-        if (typeof key !== 'string' || (list && (key === 'length' || indexOf(key) < 0))) continue;
-        if (list && indexOf(key) >= entry.length) continue;
+        if (typeof key !== 'string') continue;
+        const at = list ? indexOf(key) : -1;
+        if (list && (at < 0 || at >= entry.length)) continue;
         const held = described(value, key);
         if (held === NONE) continue;
-        append(entry.keys, key);
-        put(entry.data, key, held);
-        if (list) append(entry.items, held);
+        if (list && found.length > 0 && found[found.length - 1].at > at) ordered = false;
+        append(found, /** @type {{ at: number, key: string, held: unknown }} */ ({ __proto__: null, at, key, held }));
+      }
+      if (!ordered) found = sorted(found, (a, b) => a.at - b.at);
+      for (let i = 0; i < found.length; i++) {
+        append(entry.keys, found[i].key);
+        put(entry.data, found[i].key, found[i].held);
+        if (list) append(entry.items, found[i].held);
       }
     } catch (error) {
       if (error === stop) throw stop;
-      entry = FAILED;
+      return remember(value, list ? FAILED_LIST : FAILED);
     }
-    apply(weakSet, memo, [value, entry]);
-    return entry;
+    return remember(value, entry);
   };
   /** The call's entry for `value`, or FAILED for a primitive, a function or what could not be read.
    * @param {unknown} value @param {number} depth @returns {Entry} */
@@ -184,8 +212,10 @@ export function selectionReader() {
    * A list keeps its own length, trailing holes included.
    * @param {unknown} value @param {number} depth @returns {unknown} */
   const clone = (value, depth) => {
-    if (typeof value === 'function' || typeof value === 'symbol') return;
-    if (value === null || typeof value !== 'object') return value;
+    if (value === null || typeof value !== 'object') {
+      visit(depth);
+      return typeof value === 'function' || typeof value === 'symbol' ? undefined : value;
+    }
     const of = entry(value, depth);
     if (of.failed || inSet(active, value)) return;
     addTo(active, value);
