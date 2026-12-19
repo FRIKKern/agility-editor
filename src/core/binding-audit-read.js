@@ -152,6 +152,8 @@ export function auditReader() {
     const entry = read(value, depth);
     if (entry.copy === ACTIVE || entry.copy === FAILED) throw budget.stop;
     if (entry.copy !== NONE) {
+      // A list's length is a step each time the list is met, shared or not.
+      if (entry.list) charge(1);
       if (depth + entry.height > MAX_DEPTH) throw budget.stop;
       return kid(entry.copy, entry.height);
     }
@@ -164,7 +166,9 @@ export function auditReader() {
         if (next.height + 1 > height) height = next.height + 1;
         put(out, entry.keys[i], next.value, entry.shown[i]);
       }
-      if (entry.list) put(out, 'length', entry.length, false);
+      // A list's length is never configurable, so it is defined as writable only: trailing holes are kept.
+      if (entry.list && !apply(define, undefined, [out, 'length', { __proto__: null, value: entry.length,
+        writable: true }])) throw budget.stop;
     } catch {
       entry.copy = FAILED;
       throw budget.stop;

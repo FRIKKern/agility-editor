@@ -87,10 +87,11 @@ function empty(value, type) {
     || (includes(BLANK_TYPES, type) && typeof copy === 'string' && !visible(copy));
 }
 
-/** The field types `block` can bind. */
-function typesFor(block, mode = undefined, value = undefined, loose = true) {
+/** The field types `block` can bind, each type weighed charged. @param {Reader} reader */
+function typesFor(block, reader, mode = undefined, value = undefined, loose = true) {
   const out = [];
   for (let i = 0; i < TYPES.length; i++) {
+    reader.charge(1);
     const type = TYPES[i];
     if (fits(block, type, mode) && (loose || value == null || acceptsFieldValue(type, value))) append(out, type);
   }
@@ -145,7 +146,7 @@ export function auditRef(block, ref, doc, fields, reader, report) {
       if (renamed === undefined && get(fieldAt(fields, all[i]), 'key') === field) renamed = all[i];
       overlap = overlap || opens(all[i], `${field}.`) || opens(field, `${all[i]}.`);
     }
-    const fieldTypes = typesFor(block, ref.mode, value, false);
+    const fieldTypes = typesFor(block, reader, ref.mode, value, false);
     const actions = listOf(picker(block, fields, reader, renamed));
     if (!renamed && !overlap && fieldTypes.length) {
       append(actions, data('kind', 'create-field', 'field', field, 'fieldTypes', fieldTypes));
@@ -155,10 +156,10 @@ export function auditRef(block, ref, doc, fields, reader, report) {
     return;
   }
   const type = get(def, 'type');
-  if (!defined(def)) fix('stale-schema', 'field', typesFor(block));
+  if (!defined(def)) fix('stale-schema', 'field', typesFor(block, reader));
   if (!isFieldType(type)) return;
   if (ref.type !== undefined && !sameType(type, ref.type)) fix('stale-schema', 'binding', listOf(type));
-  if (!fitsRef(block, ref, type)) fix('binding-type', 'binding', typesFor(block));
+  if (!fitsRef(block, ref, type)) fix('binding-type', 'binding', typesFor(block, reader));
   if (!empty(value, type)) {
     if (!acceptsFieldValue(type, value)) fix('binding-value', 'value', listOf(type));
   } else if (!visible(ref.fallback)) report('binding-empty', listOf(data('kind', 'add-fallback')));

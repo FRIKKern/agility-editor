@@ -75,7 +75,10 @@ export function references({ block, path }, reader) {
   const role = get(intent, 'role') ?? get(block, 'role');
   /** @param {unknown} name */
   const known = (name) => {
-    for (let i = 0; i < refs.length; i++) if (refs[i].field === name) return refs[i];
+    for (let i = 0; i < refs.length; i++) {
+      reader.charge(1);
+      if (refs[i].field === name) return refs[i];
+    }
     return undefined;
   };
   /** @param {unknown} entry @param {string} at @param {boolean} [primary] @param {unknown} [snapshot] */
@@ -99,6 +102,7 @@ export function references({ block, path }, reader) {
   }
   const snapshots = get(block, 'boundFields');
   for (let i = 0; listed(snapshots) && i < snapshots.length; i++) {
+    reader.charge(1);
     const snapshot = get(snapshots, `${i}`), described = get(snapshot, 'field');
     const name = get(described, 'name'), type = get(described, 'type');
     const prior = known(name);

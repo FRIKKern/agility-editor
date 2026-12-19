@@ -119,6 +119,7 @@ function audit(input, reader) {
         if (!overlay) continue;
         let candidate;
         for (let i = 0; candidate === undefined && i < candidates.length; i++) {
+          reader.charge(1);
           const other = candidates[i];
           if (other.field === field && (!ref.primary || other.primary)) candidate = other;
         }
