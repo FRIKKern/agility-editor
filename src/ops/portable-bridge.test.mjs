@@ -4,6 +4,12 @@ import { resolveBlockValue } from '../model/binding.js';
 import { createM1Page } from '../model/m1-page.js';
 import { fromPortableDoc, toPortableDoc } from './portable-bridge.js';
 
+/** @typedef {Record<string, unknown>} Rec */
+/** A record's slot, read as a record. @param {unknown} value @param {string} key @returns {Rec} */
+const at = (value, key) => /** @type {Rec} */ (/** @type {Rec} */ (value)[key]);
+/** A record's slot, read as a list of records. @param {unknown} value @param {string} key */
+const items = (value, key) => /** @type {Rec[]} */ (/** @type {Rec} */ (value)[key]);
+
 function fixture() {
   return {
     title: 'Trail guide',
@@ -51,7 +57,8 @@ function fixture() {
 test('exports PortableDoc reader slots in authored order across section and rich content boundaries', () => {
   const source = fixture();
   const portable = toPortableDoc(source);
-  assert.deepEqual(portable.blocks.map(({ type, id }) => [type, id]), [['section', 'start'], ['section', 'details']]);
+  assert.deepEqual(items(portable, 'blocks').map(({ type, id }) => [type, id]),
+    [['section', 'start'], ['section', 'details']]);
   assert.deepEqual(portable.blocks[0].blocks.map(({ id }) => id), ['title', 'map', 'guide']);
   const [title, map, action] = portable.blocks[0].blocks;
   assert.equal(title.text, 'Trail guide');
@@ -77,7 +84,7 @@ test('round-trips nested field values, schema constraints, bindings, and Tier-1 
   assert.deepEqual(canonical.schema, source.schema);
   assert.deepEqual(canonical.surfaces, source.surfaces);
   const restored = fromPortableDoc(JSON.parse(JSON.stringify(canonical)));
-  assert.equal(resolveBlockValue(restored.sections[0].blocks[0], restored.doc), 'Creek trail');
+  assert.equal(resolveBlockValue(restored.sections[0].blocks[0], at(restored, 'doc')), 'Creek trail');
   assert.deepEqual(restored, source);
   delete restored.doc.story.title;
   const title = /** @type {import('../model/binding.js').BindingBlock} */ (restored.sections[0].blocks[0]);
@@ -115,7 +122,7 @@ test('projects media from content and preserves authored blank alt text', () => 
     { type: 'figure', id: 'creek', src: '/creek.png', caption: 'Creek', child: { alt: 'Water on stone' } },
   ] };
   const payload = toPortableDoc(source);
-  assert.deepEqual(payload.blocks.map(({ src, alt, caption }) => ({ src, alt, caption })), [
+  assert.deepEqual(items(payload, 'blocks').map(({ src, alt, caption }) => ({ src, alt, caption })), [
     { src: '/route.png', alt: '', caption: 'Route' }, { src: '/creek.png', alt: undefined, caption: 'Creek' },
   ]);
   const { agilityBridge: _restore, ...child } = payload.blocks[1].child;
@@ -148,7 +155,7 @@ test('refuses unsafe links during export and import, even inside marks', () => {
 
 test('applies the link rules to field values, defaults, and binding fallbacks', () => {
   const canonical = toPortableDoc(fixture());
-  canonical.fields.story.link = '//elsewhere.invalid/details';
+  at(at(canonical, 'fields'), 'story').link = '//elsewhere.invalid/details';
   assert.throws(() => fromPortableDoc(canonical), { path: 'fields.story.link' });
   const source = fixture();
   source.schema.fields[2].default = '//elsewhere.invalid/details';
@@ -169,7 +176,7 @@ test('refuses bad field paths, incompatible bindings, and mismatched values', ()
   assert.throws(() => toPortableDoc(source), { path: 'blocks[0].blocks[0].binding' });
   block.binding.field = 'story.title';
   const payload = toPortableDoc(source);
-  payload.fields.distance = '0';
+  at(payload, 'fields').distance = '0';
   assert.throws(() => fromPortableDoc(payload), { path: 'fields.distance' });
 });
 
@@ -189,10 +196,10 @@ test('copies both ways and refuses non-JSON data without invoking getters', () =
   const canonical = toPortableDoc(source);
   const decoded = fromPortableDoc(canonical);
   decoded.sections[0].blocks[0].heading = 'New heading';
-  decoded.surfaces.email.preheader = 'New preheader';
-  canonical.fields.story.title = 'New title';
+  at(at(decoded, 'surfaces'), 'email').preheader = 'New preheader';
+  at(at(canonical, 'fields'), 'story').title = 'New title';
   assert.deepEqual(source, pristine);
-  assert.equal(canonical.surfaces.email.preheader, pristine.surfaces.email.preheader);
+  assert.equal(at(at(canonical, 'surfaces'), 'email').preheader, pristine.surfaces.email.preheader);
   let reads = 0;
   Object.defineProperty(source, 'danger', { enumerable: true, get() { reads++; return 'value'; } });
   assert.throws(() => toPortableDoc(source), { path: 'agility' });
