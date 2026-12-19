@@ -86,6 +86,8 @@ main[data-live] [data-slot=agility-block] img::after {
   background: var(--ui-background);
   color: var(--ui-foreground);
 }
+/* Empty alt has no line to hold the failure message. Let the message size the row above the caption. */
+main[data-live] [data-slot=agility-block] img[alt=""]::after { position: static; }
 /* On paper the page is light and a button's fill is left out, so its words take the text colour and an outline.
    A link prints where it goes after its words. */
 @media print {

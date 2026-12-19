@@ -67,7 +67,10 @@ async function measure(view, dir) {
     boxes, viewport_w: innerWidth * scale, scroll_w: root.scrollWidth * scale, scale,
     grid: view.getComputedStyle(canvas).display, direction: view.getComputedStyle(canvas).direction,
     heading: heading.textContent, paragraph: canvas.querySelector('p').textContent,
-    images: Array.from(document.images, (img) => img.complete && img.naturalWidth > 0),
+    images: Array.from(document.images, (img) => {
+      if (!img.complete) throw new Error('image still loading');
+      return img.naturalWidth > 0;
+    }),
   };
 }
 
@@ -103,6 +106,7 @@ test('STRESS-1 on /live at 320px with pinned and derived compact rows', { timeou
   const server = await startDevServer(0);
   t.after(() => server.close());
   ok(await startTestChrome(t, port), 'Chrome started');
+  const { origin } = new URL(server.url);
   const sources = corpus();
   deepEqual(sources.map(({ id }) => id), ['s1', 'letter']);
   deepEqual(STRESS_CASES, ['text+40%', 'heading-3x', 'rtl', 'zoom-200', 'missing-image']);
@@ -117,7 +121,7 @@ test('STRESS-1 on /live at 320px with pinned and derived compact rows', { timeou
     for (const section of buildStressSuite(source)) {
       const name = section.stress.mode;
       const label = source.id + ' ' + name;
-      const row = await capture(port, new URL(server.url).origin, section);
+      const row = await capture(port, origin, section);
       deepEqual(row.boxes.map(({ id }) => id), ids, label);
       equal(row.grid, 'grid', label);
       equal(row.scale, name === 'zoom-200' ? 2 : 1, label);
@@ -128,6 +132,11 @@ test('STRESS-1 on /live at 320px with pinned and derived compact rows', { timeou
       if (name === 'heading-3x') equal(row.heading, Array(3).fill(heading.heading).join(' '), label);
       if (name === 'text+40%') ok(row.paragraph.length >= String(paragraph.text).length * 1.4, label);
       if (name === 'rtl') ok(/\p{Script=Arabic}/u.test(row.paragraph), label);
+      for (const { id, w, h, content_w, content_h } of row.boxes) {
+        if (content_w > w || content_h > h) {
+          t.diagnostic(`${label} ${id}: ${content_w}×${content_h} in ${w}×${h} window px`);
+        }
+      }
       cases.push({ name, ...row });
     }
     deepEqual(cases.map(({ name }) => name), STRESS_CASES);
