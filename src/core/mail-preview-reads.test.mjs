@@ -165,3 +165,59 @@ test('a subject or preheader planted on Object.prototype supplies neither', () =
     }
   }
 });
+
+test('a listed key with no descriptor is refused as hidden, like the mail transform\'s copy', () => {
+  const ghost = new Proxy({ id: 'body', type: 'body', text: 'Hi.' }, {
+    ownKeys: (t) => [...Reflect.ownKeys(t), 'ghost'],
+  });
+  const seen = finding(() => planMailPreview(section([ghost])));
+  assert.deepEqual({ code: seen.code, path: seen.path, message: seen.message },
+    { code: 'mail-data', path: 'section.blocks.0', message: 'expected enumerable data properties' });
+});
+
+test('a context that is a list keeps its own doc and schema', () => {
+  const doc = { story: { copy: 'Words from the doc.' } };
+  const web = section([{ ...body('Fallback words.'), binding: { field: 'story.copy' } }]);
+  const listed = Object.assign([], { doc, schema });
+  assert.deepEqual(planMailPreview(web, listed), planMailPreview(web, { doc, schema }));
+  assert.equal(planMailPreview(web, listed).checkpoint.preheader.text, 'Words from the doc.');
+});
+
+test('a primitive at depth 65 stops the copy, and one at depth 64 does not', () => {
+  /** @param {number} levels */
+  const nested = (levels) => {
+    /** @type {unknown} */ let deep = 'leaf';
+    for (let i = 0; i < levels; i += 1) deep = [deep];
+    return section([{ ...body('Deep.'), deep }]);
+  };
+  // The section is depth 0, its blocks 1, the block 2 and `deep` 3: `levels` lists put the leaf at 3 + levels.
+  const over = finding(() => planMailPreview(nested(MAX_DEPTH - 2)));
+  assert.deepEqual({ code: over.code, path: over.path }, { code: 'read-depth', path: 'section' });
+  let code = 'none';
+  try {
+    planMailPreview(nested(MAX_DEPTH - 3));
+  } catch (error) {
+    code = error instanceof MailTransformError ? error.finding.code : 'other';
+  }
+  assert.notEqual(code, 'read-depth');
+});
+
+test('a String, RegExp, Array or Segmenter member replaced after load changes no plan', () => {
+  const web = () => section([{ id: 'h', type: 'heading', heading: 'News', level: 1, intent: { priority: 2 } },
+    { id: 'c', type: 'cards', items: [{ title: 'T', text: 'Card words.' }] },
+    { ...body('Seed swaps are on Saturday at the shed.'), id: 'b' }]);
+  const want = planMailPreview(web());
+  const steps = Object.getPrototypeOf(new Intl.Segmenter().segment('')[Symbol.iterator]());
+  const broken = () => { throw new Error('tampered'); };
+  /** @type {[object, string][]} */ const members = [[Array.prototype, 'find'], [String.prototype, 'slice'],
+    [RegExp.prototype, 'test'], [Intl.Segmenter.prototype, 'segment'], [steps, 'next']];
+  for (const [proto, key] of members) {
+    const saved = Reflect.getOwnPropertyDescriptor(proto, key);
+    Reflect.defineProperty(proto, key, { value: broken, writable: true, configurable: true });
+    try {
+      assert.deepEqual(planMailPreview(web()), want, key);
+    } finally {
+      if (saved) Reflect.defineProperty(proto, key, saved);
+    }
+  }
+});

@@ -57,20 +57,51 @@ function indexOf(key) {
 /** @param {string} bad @returns {Own} */
 const refused = (bad) => ({ __proto__: null, bad, list: false, names: [], values: [], data: [], plain: [] });
 
-/** A list's items by index. Every key is counted and checked to be `length` or an index below it, and `length` is
- * described and checked, before an item is described. @param {object} value @param {(string | symbol)[]} keys
+/** An object's own string keys as a record, each described once; `bad` is the refusal a copy of it gets. A listed
+ * key with no descriptor is refused as hidden, like one that is not enumerable data. With `lists`, a list's `length`
+ * and indexes are left undescribed: only its other keys are kept, so a context that is a list keeps its own `doc`.
+ * @param {object} value @param {(string | symbol)[]} keys @param {boolean} lists @param {string | null} bad
  * @returns {Own} */
-function listOf(value, keys) {
-  for (let i = 0; i < keys.length; i += 1) if (typeof keys[i] !== 'string') return refused('expected string keys');
+function recordOf(value, keys, lists, bad) {
+  /** @type {Own} */ const own = { __proto__: null, bad, list: false, names: [], values: [], data: [], plain: [] };
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i];
+    if (typeof key !== 'string') {
+      if (own.bad === null) own.bad = 'expected string keys';
+      continue;
+    }
+    if (lists && (key === 'length' || indexOf(key) >= 0)) continue;
+    const entry = apply(describe, undefined, [value, key]);
+    if (entry === undefined) {
+      if (own.bad === null) own.bad = HIDDEN;
+      continue;
+    }
+    const plain = apply(hasOwn, undefined, [entry, 'value']);
+    put(own.names, own.names.length, key);
+    put(own.values, own.values.length, plain ? entry.value : undefined);
+    put(own.data, own.data.length, plain && entry.enumerable === true);
+    put(own.plain, own.plain.length, plain);
+  }
+  return own;
+}
+
+/** A list's items by index. Every key is checked to be `length` or an index, and `length` is described and checked
+ * against the keys, before an item is described; a list with another key is a record its copy refuses.
+ * @param {object} value @param {(string | symbol)[]} keys @param {boolean} odd @returns {Own} */
+function listOf(value, keys, odd) {
+  let other = odd;
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i];
+    if (typeof key !== 'string' || (key !== 'length' && indexOf(key) < 0)) other = true;
+  }
+  if (other) return recordOf(value, keys, true, odd ? 'expected acyclic JSON data' : 'expected a dense list');
+  const names = /** @type {string[]} */ (keys);
   const entry = apply(describe, undefined, [value, 'length']);
   const length = entry !== undefined && apply(hasOwn, undefined, [entry, 'value']) ? entry.value : undefined;
   if (typeof length !== 'number' || !apply(isInteger, undefined, [length]) || length < 0 || length > MAX_LENGTH
-    || keys.length !== length + 1) return refused('expected a dense list');
-  const names = /** @type {string[]} */ (keys);
+    || names.length !== length + 1) return refused('expected a dense list');
   for (let i = 0; i < names.length; i += 1) {
-    if (names[i] !== 'length' && (indexOf(names[i]) < 0 || indexOf(names[i]) >= length)) {
-      return refused('expected a dense list');
-    }
+    if (names[i] !== 'length' && indexOf(names[i]) >= length) return refused('expected a dense list');
   }
   /** @type {unknown[]} */ const values = [];
   for (let i = 0; i < names.length; i += 1) {
@@ -92,26 +123,9 @@ function ownOf(reads, value) {
     const list = apply(isArray, undefined, [value]), proto = apply(protoOf, undefined, [value]);
     const keys = apply(ownKeys, undefined, [value]);
     step(reads, keys.length);
-    const odd = list ? proto !== ARRAY : proto !== OBJECT && proto !== null;
-    if (list) return odd ? refused('expected acyclic JSON data') : listOf(value, keys);
+    if (list) return listOf(value, keys, proto !== ARRAY);
     // A record's keys are kept even when a copy refuses it: the context reads its own `doc` from every object.
-    /** @type {Own} */ const own = { __proto__: null, bad: odd ? 'expected acyclic JSON data' : null, list: false,
-      names: [], values: [], data: [], plain: [] };
-    for (let i = 0; i < keys.length; i += 1) {
-      const key = keys[i];
-      if (typeof key !== 'string') {
-        if (own.bad === null) own.bad = 'expected string keys';
-        continue;
-      }
-      const entry = apply(describe, undefined, [value, key]);
-      if (entry === undefined) continue;
-      const plain = apply(hasOwn, undefined, [entry, 'value']);
-      put(own.names, own.names.length, key);
-      put(own.values, own.values.length, plain ? entry.value : undefined);
-      put(own.data, own.data.length, plain && entry.enumerable === true);
-      put(own.plain, own.plain.length, plain);
-    }
-    return own;
+    return recordOf(value, keys, false, proto !== OBJECT && proto !== null ? 'expected acyclic JSON data' : null);
   } catch (error) {
     // Our own stop passes through; anything a caller's trap throws is refused as unreadable.
     if (error === reads.token) throw error;
@@ -161,7 +175,9 @@ function contextOf(reads, context) {
     const key = own.names[i];
     if (key !== 'doc' && key !== 'schema') continue;
     if (!own.plain[i]) refuse('mail-data', 'context', 'expected doc and schema as data properties');
-    if (own.values[i] !== undefined) put(copy, key, copyOf(reads, own.values[i], key, 1));
+    // An own `undefined` still counts as a visit; it is left out, as no `doc` or `schema` at all.
+    const value = copyOf(reads, own.values[i], key, 1);
+    if (value !== undefined) put(copy, key, value);
   }
   return copy;
 }

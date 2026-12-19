@@ -1,10 +1,16 @@
+// The two Tier 1 mail sheets and the inbox copy, planned from a Web section. It runs beside page code that may
+// replace a built-in, so it leans on none it looks up live: what it calls is taken at load (here and in
+// mail-preview-text.js), loops are indexed, nothing is spread from a list or iterated, and every key of the mail is
+// read as own data, so a key planted on Object.prototype supplies nothing. The caller's section and context are read
+// once (mail-preview-read.js). The helpers it calls (the mail transform, block words, list items, the inbox plan) read
+// that copy, each with its own reads.
 import { blockWords, headingWords, isMetric } from '../model/block-words.js';
 import { isDataRecord } from '../model/intent.js';
 import { listLines, listOf } from '../model/list-items.js';
-import { field } from '../ops/mail-context.js';
 import { transformWebToMail } from '../ops/mail-transform.js';
 import { cutPreview, planInbox, startsAsTemplate } from './mail-inbox.js';
 import { readPreview } from './mail-preview-read.js';
+import { fail, firstText, isList, own, padded, push, readableText, snippet } from './mail-preview-text.js';
 
 /** @typedef {ReturnType<typeof transformWebToMail>} Mail */
 /** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
@@ -14,143 +20,121 @@ import { readPreview } from './mail-preview-read.js';
 
 const DESKTOP_WIDTH = 600;
 const MOBILE_WIDTH = 375;
-const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
-const PAD_CHAR = /[\s\u034f\u00ad\u200b\u200c\u2060]/u;
-const PAD_MARK = /[\u034f\u00ad\u200b\u200c\u2060\ufeff]|[\u00a0\u2007]{2}/u;
 
-const record = (/** @type {unknown} */ value) => isDataRecord(value) ? value : {};
+/** The value when it is a plain record, else an empty one. @param {unknown} value @returns {object} */
+const record = (value) => isDataRecord(value) ? value : {};
 
-/** @param {string} text */
-function paddingStart(text) {
-  let end = text.length;
-  while (end > 0 && PAD_CHAR.test(text[end - 1])) end--;
-  return end;
-}
+/** The list's items, or none when it is not a list. @param {unknown} value @returns {unknown[]} */
+const items = (value) => isList(value) ? value : [];
 
-/** Read display text from scalar values, PortableDoc blocks, and inline runs.
- * @param {unknown} value @returns {string}
- */
-function plainText(value) {
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (Array.isArray(value)) return value.map(plainText).join('');
-  if (!isDataRecord(value)) return '';
-  if (Array.isArray(value.blocks)) return value.blocks.map(plainText).join(' ');
-  if (value.type === 'doc' && Array.isArray(value.content)) return value.content.map(plainText).join(' ');
-  return plainText(value.text ?? value.content);
-}
-
-/** Trim mail padding at the tail while preserving joiners and spacing inside graphemes.
- * @param {unknown} value
- */
-function readableText(value) {
-  const raw = plainText(value);
-  const text = raw.slice(0, paddingStart(raw)).replace(/[\s\p{Cc}]+/gu, ' ').trim();
-  return /[^\s\p{Default_Ignorable_Code_Point}]/u.test(text) ? text : '';
-}
-
-/** @param {...unknown} values */
-function firstText(...values) {
-  for (const value of values) {
-    const text = readableText(value);
-    if (text) return text;
+/** The node's bound value for its text, if a bound field supplies one. @param {MailNode} node */
+function boundTextValue(node) {
+  const binding = record(own(record(own(node, 'content')), 'binding')), name = own(binding, 'field');
+  const fields = items(own(node, 'boundFields'));
+  /** @type {unknown} */ let bound;
+  if (name === undefined && own(node, 'sourceType') === 'field-bound') bound = fields.length ? fields[0] : undefined;
+  else {
+    for (let i = 0; i < fields.length && bound === undefined; i += 1) {
+      if (own(own(fields[i], 'field'), 'name') === name) bound = fields[i];
+    }
   }
-  return '';
+  const type = own(own(bound, 'field'), 'type');
+  if (type === 'url' || type === 'image') return;
+  return (own(bound, 'placeholder') ? undefined : own(bound, 'value')) ?? own(binding, 'fallback');
 }
 
-/** @param {MailNode} node */
-function boundTextValue({ sourceType, content, boundFields }) {
-  const binding = record(content.binding);
-  const field = binding.field === undefined && sourceType === 'field-bound'
-    ? boundFields[0] : boundFields.find(({ field }) => field.name === binding.field);
-  if (field?.field.type === 'url' || field?.field.type === 'image') return;
-  return (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
-}
-
-/** A hero's or card's body words, never its title, caption or action. @param {Record<string, unknown>} content */
+/** A hero's or card's body words, never its title, caption or action. @param {object} content */
 function cardBody(content) {
-  return readableText(content.text ?? content.body ?? content.content ?? record(content.slots).body);
+  return readableText(own(content, 'text') ?? own(content, 'body') ?? own(content, 'content')
+    ?? own(record(own(content, 'slots')), 'body'));
 }
 
 /** A block's prose as a reader sees it, or '' for a heading, a link, an image, a metric or no words.
  * @param {MailNode} node */
 function proseText(node) {
-  const { content, sourceType } = node;
-  const value = boundTextValue(node);
+  const content = record(own(node, 'content')), sourceType = own(node, 'sourceType');
+  const value = boundTextValue(node), text = own(content, 'text'), words = text ?? own(content, 'content');
   switch (sourceType) {
     case 'heading': case 'figure': case 'image': case 'action': case 'link': case 'button': return '';
     case 'hero': return cardBody(content);
-    case 'cards':
-      return Array.isArray(content.items) ? content.items.map((item) => cardBody(record(item))).find(Boolean) ?? ''
-        : cardBody(content);
+    case 'cards': {
+      const cards = own(content, 'items');
+      if (!isList(cards)) return cardBody(content);
+      for (let i = 0; i < cards.length; i += 1) {
+        const body = cardBody(record(cards[i]));
+        if (body) return body;
+      }
+      return '';
+    }
     case 'list': {
       const list = listOf({ ...content, type: 'list' });
-      return list ? firstText(...listLines(list).map(({ text }) => text)) : readableText(value ?? content.text);
+      if (!list) return readableText(value ?? text);
+      const lines = listLines(list), texts = [];
+      for (let i = 0; i < lines.length; i += 1) push(texts, own(lines[i], 'text'));
+      return firstText(texts);
     }
     case 'callout':
       return isMetric({ ...content, type: sourceType }) ? ''
-        : readableText(value ?? blockWords({ ...content, type: sourceType })?.text);
-    case 'quote': return readableText(value ?? content.text ?? content.content);
-    case 'field-bound': return readableText(value ?? content.text ?? content.content);
-    default: return readableText(value ?? content.text ?? content.content ?? record(content.slots).body);
+        : readableText(value ?? own(blockWords({ ...content, type: sourceType }), 'text'));
+    case 'quote': case 'field-bound': return readableText(value ?? words);
+    default: return readableText(value ?? words ?? own(record(own(content, 'slots')), 'body'));
   }
 }
 
 /** @param {unknown} value @param {string} name */
 function authored(value, name) {
   const text = value ?? '';
-  if (typeof text !== 'string') throw new TypeError(`mail ${name} must be a string`);
+  if (typeof text !== 'string') return fail(`mail ${name} must be a string`);
   return text;
 }
 
 /** The author's subject, else the page's main heading: its first level-1 heading, else its first heading.
  * @param {Mail} mail @param {MailNode[]} nodes @returns {Subject} */
-function pickSubject({ sectionData }, nodes) {
-  const explicit = readableText(authored(field(sectionData, 'subject'), 'subject'));
+function pickSubject(mail, nodes) {
+  const explicit = readableText(authored(own(own(mail, 'sectionData'), 'subject'), 'subject'));
   if (explicit) return { text: explicit, source: 'explicit' };
-  const headings = nodes.flatMap((node) => {
-    const text = node.sourceType === 'heading' ? readableText(boundTextValue(node) ?? headingWords(node.content)) : '';
-    return text ? [{ text, source: /** @type {const} */ ('heading'), blockId: node.id, level: node.content.level }]
-      : [];
-  });
-  const main = headings.find(({ level }) => level === 1) ?? headings[0];
-  return main ? { text: main.text, source: main.source, blockId: main.blockId } : { text: '', source: 'none' };
+  /** @type {{ text: string, blockId: unknown } | undefined} */ let first, main;
+  for (let i = 0; i < nodes.length && main === undefined; i += 1) {
+    const node = nodes[i], content = own(node, 'content');
+    if (own(node, 'sourceType') !== 'heading') continue;
+    const text = readableText(boundTextValue(node) ?? headingWords(/** @type {MailNode['content']} */ (content)));
+    if (!text) continue;
+    const heading = { text, blockId: own(node, 'id') };
+    first ??= heading;
+    if (own(content, 'level') === 1) main = heading;
+  }
+  const found = main ?? first;
+  return found ? { text: found.text, source: 'heading', blockId: /** @type {string} */ (found.blockId) }
+    : { text: '', source: 'none' };
 }
 
 /** The author's preheader, else the first prose a reader gets that is not a template's starter words, cut short.
  * @param {Mail} mail @param {MailNode[]} nodes @param {BindingContext} [context] @returns {Lead} */
-function extractPreheader({ sectionData }, nodes, context) {
-  const raw = authored(field(sectionData, 'preheader'), 'preheader');
-  const hiddenPadding = PAD_MARK.test(raw.slice(paddingStart(raw)));
+function extractPreheader(mail, nodes, context) {
+  const raw = authored(own(own(mail, 'sectionData'), 'preheader'), 'preheader');
+  const hiddenPadding = padded(raw);
   const explicit = readableText(raw);
   if (explicit) return { text: explicit, source: 'explicit', hiddenPadding };
-  for (const node of nodes) {
-    const text = proseText(node);
-    if (text && !startsAsTemplate(node, context)) return { text: cutPreview(text), source: 'body', blockId: node.id,
-      hiddenPadding };
+  for (let i = 0; i < nodes.length; i += 1) {
+    const text = proseText(nodes[i]);
+    if (text && !startsAsTemplate(nodes[i], context)) {
+      return { text: cutPreview(text), source: 'body', blockId: own(nodes[i], 'id'), hiddenPadding };
+    }
   }
   return { text: '', source: 'none', hiddenPadding };
 }
 
-/** The ellipsis uses one display character. A short snippet may leave room for inbox continuation.
- * @param {string} text @param {number} limit
- */
-function snippet(text, limit) {
-  const characters = [];
-  for (const { segment } of GRAPHEMES.segment(text)) {
-    if (characters.length === limit) {
-      return { text: characters.slice(0, -1).join('').trimEnd() + '…', limit, truncated: true, unusedCharacters: 0 };
-    }
-    characters.push(segment);
-  }
-  return { text, limit, truncated: false, unusedCharacters: limit - characters.length };
-}
-
 /** @param {Mail} mail @param {Lead} lead @param {number} width @param {number} limit */
 function sheet(mail, lead, width, limit) {
+  const chunks = items(own(mail, 'chunks')), groups = [];
+  for (let i = 0; i < chunks.length; i += 1) {
+    const { nodes, ...group } = /** @type {{ nodes: unknown }} */ (chunks[i]), list = items(nodes), blockIds = [];
+    for (let j = 0; j < list.length; j += 1) push(blockIds, own(list[j], 'id'));
+    push(groups, { ...group, blockIds });
+  }
   return {
-    kind: /** @type {const} */ ('sheet'), width, columns: mail.columns, collapsed: width === MOBILE_WIDTH,
-    chunks: mail.chunks.map(({ nodes, ...group }) => ({ ...group, blockIds: nodes.map(({ id }) => id) })),
-    snippet: snippet(lead.text, limit),
+    kind: /** @type {const} */ ('sheet'), width, columns: own(mail, 'columns'), collapsed: width === MOBILE_WIDTH,
+    chunks: groups, snippet: snippet(lead.text, limit),
   };
 }
 
@@ -173,7 +157,12 @@ export function planMailPreview(section, given) {
 /** @param {unknown} section @param {BindingContext} [context] */
 function plan(section, context) {
   const mail = transformWebToMail(section, context);
-  const nodes = mail.chunks.flatMap((chunk) => chunk.nodes);
+  const chunks = items(own(mail, 'chunks'));
+  /** @type {MailNode[]} */ const nodes = [];
+  for (let i = 0; i < chunks.length; i += 1) {
+    const list = items(own(chunks[i], 'nodes'));
+    for (let j = 0; j < list.length; j += 1) push(nodes, /** @type {MailNode} */ (list[j]));
+  }
   const subject = pickSubject(mail, nodes);
   const preheader = extractPreheader(mail, nodes, context);
   const envelope = planInbox({ mail, subject, preheader }, context);
@@ -181,15 +170,18 @@ function plan(section, context) {
     desktop: sheet(mail, preheader, DESKTOP_WIDTH, 120),
     mobile: sheet(mail, preheader, MOBILE_WIDTH, 75),
   };
-  const hints = mail.ledger.entries.flatMap(({ id, intent: { emphasis, priority, role } }) =>
-    emphasis === undefined && priority === undefined && role === undefined ? [] : [{
-      id, ...(emphasis !== undefined && { emphasis }), ...(priority !== undefined && { priority }),
-      ...(role !== undefined && { role }),
-    }]);
+  const entries = items(own(own(mail, 'ledger'), 'entries')), hints = [];
+  for (let i = 0; i < entries.length; i += 1) {
+    const intent = own(entries[i], 'intent'), emphasis = own(intent, 'emphasis'), priority = own(intent, 'priority');
+    const role = own(intent, 'role');
+    if (emphasis === undefined && priority === undefined && role === undefined) continue;
+    push(hints, { id: own(entries[i], 'id'), ...(emphasis !== undefined && { emphasis }),
+      ...(priority !== undefined && { priority }), ...(role !== undefined && { role }) });
+  }
   return {
     surface: 'mail',
     checkpoint: { stage: 1, mail, subject, preheader, envelope, sheets },
-    taste: { stage: 2, comparison: 'side-by-side', sectionId: mail.id,
+    taste: { stage: 2, comparison: 'side-by-side', sectionId: own(mail, 'id'),
       webFrames: { desktop: 'wide', mobile: 'compact' }, hints },
   };
 }
