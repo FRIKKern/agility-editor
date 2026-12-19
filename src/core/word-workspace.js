@@ -5,6 +5,7 @@ import {
   applyFlowOp, clampFlowCursor, insertFlowBlock, mergeFlowBlocks, projectCanvasToDocFlow, splitFlowBlockAt,
 } from './doc-flow.js';
 import { getShellProfile, planShellSwitch } from './shell-profile.js';
+import { copyOf, withCall } from './word-workspace-read.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Area} Area */
@@ -116,16 +117,27 @@ function workspaceOf(flow, opts) {
  * @param {Section} section @param {Options} [options]
  */
 export function planWordWorkspace(section, options = {}) {
-  return workspaceOf(projectCanvasToDocFlow(section, options), options);
+  return withCall((call) => {
+    const opts = /** @type {Options} */ (copyOf(call, options, 'options'));
+    return workspaceFor(/** @type {Section} */ (copyOf(call, section, 'section')), opts);
+  });
 }
+
+/** The workspace for a section and options already read as own data. @param {Section} section @param {Options} opts */
+const workspaceFor = (section, opts) => workspaceOf(projectCanvasToDocFlow(section, opts), opts);
 
 /**
  * Switch the view over the caller's current canonical section. Apply any planned edits before passing it here.
  * @param {Section} section @param {'page-builder' | 'word-doc'} to @param {Options} [options]
  */
 export function planWordWorkspaceSwitch(section, to, options = {}) {
-  const change = planShellSwitch(section, to === 'word-doc' ? 'page-builder' : 'word-doc', to);
-  return { ...change, workspace: to === 'word-doc' ? planWordWorkspace(section, options) : null };
+  return withCall((call) => {
+    const doc = /** @type {Section} */ (copyOf(call, section, 'section'));
+    const change = planShellSwitch(doc, to === 'word-doc' ? 'page-builder' : 'word-doc', to);
+    const workspace = to === 'word-doc' ? workspaceFor(doc, /** @type {Options} */ (copyOf(call, options, 'options')))
+      : null;
+    return { ...change, doc: section, workspace };
+  });
 }
 
 /**
@@ -160,7 +172,19 @@ function caretAt(flow, index, cursor) {
  * @param {Options & { newId?: string }} [options]
  */
 export function planWordWorkspaceKey(section, key, cursor, options = {}) {
-  const flow = projectCanvasToDocFlow(section, options);
+  return withCall((call) => {
+    const opts = /** @type {Options & { newId?: string }} */ (copyOf(call, options, 'options'));
+    const doc = /** @type {Section} */ (copyOf(call, section, 'section'));
+    return keyPlan(doc, key, opts, (blocks) => /** @type {Cursor | null} */ (blocks ? copyOf(call, cursor, 'cursor')
+      : cursor !== null && typeof cursor === 'object' ? { __proto__: null } : cursor));
+  });
+}
+
+/** @param {Section} section @param {string} key @param {Options & { newId?: string }} options
+ * @param {(blocks: number) => Cursor | null} readCursor read once the flow stands, and only with blocks to look up, as
+ * the caret always was; with none only its truth counts */
+function keyPlan(section, key, options, readCursor) {
+  const flow = projectCanvasToDocFlow(section, options), cursor = readCursor(flow.blocks.length);
   const index = flow.blocks.findIndex(({ id }) => id === cursor?.blockId);
   const at = caretAt(flow, index, cursor);
   const paragraph = { id: options.newId, type: 'paragraph', text: '' };
@@ -179,5 +203,5 @@ export function planWordWorkspaceKey(section, key, cursor, options = {}) {
   if (!edit?.ops.length) return { workspace: workspaceOf(flow, options), cursor: at, ops: [] };
   const op = keepWebPins(edit.ops[0]);
   const next = applyFlowOp(flow.source, op).section;
-  return { workspace: planWordWorkspace(next, options), cursor: edit.cursor, ops: [op] };
+  return { workspace: workspaceFor(next, options), cursor: edit.cursor, ops: [op] };
 }
