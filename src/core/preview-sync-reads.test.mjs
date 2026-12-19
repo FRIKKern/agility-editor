@@ -109,3 +109,32 @@ test('built-ins replaced after load and planted prototype indexes change nothing
   assert.deepEqual(view, expected);
   assert.ok(holey instanceof TypeError && /data at index 0/.test(holey.message));
 });
+
+test('a list reporting a length past 2 ** 32 - 1 is refused before any item is described', () => {
+  const described = [];
+  const blocks = new Proxy([{ id: 'a' }], {
+    getOwnPropertyDescriptor(t, k) {
+      described.push(k);
+      if (k === 'length') return { value: 2 ** 32, writable: true, enumerable: false, configurable: false };
+      return Reflect.getOwnPropertyDescriptor(t, k);
+    },
+  });
+  assert.throws(() => syncSurfaceCursor({ web: { blocks } }), { name: 'TypeError', message: /plain data/ });
+  assert.deepEqual(described, ['length']);
+  const holey = new Proxy(new Array(2 ** 32 - 1), { getOwnPropertyDescriptor(t, k) {
+    described.push(k);
+    return Reflect.getOwnPropertyDescriptor(t, k);
+  } });
+  assert.throws(() => syncSurfaceCursor({ web: { blocks: holey } }), /data at index 0/);
+  assert.deepEqual(described, ['length', 'length']);
+});
+
+test('the budget holds at its exact edge, and absent ref lists are charged as visits', () => {
+  // 18 steps for the call, 12 for each block (its index key, its item visit, its read and own key, and eight reads,
+  // two of them absent ref lists), and one for each extra key of the input.
+  const blocks = Array.from({ length: 8331 }, (_, i) => ({ id: `b${i}` }));
+  const pad = (count) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`pad${i}`, i]));
+  assert.equal(18 + 12 * blocks.length + 10, MAX_STEPS);
+  assert.equal(syncSurfaceCursor({ web: { blocks } }, pad(10)).surface, 'web');
+  assert.throws(() => syncSurfaceCursor({ web: { blocks } }, pad(11)), { name: 'RangeError', message: /too large/ });
+});

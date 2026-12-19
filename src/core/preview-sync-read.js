@@ -4,7 +4,7 @@
 // key is asked for; a revoked or throwing proxy is no data. Every visit and every own key is charged to one budget
 // per call, so a huge or repeating input stops with a RangeError. Every built-in is taken at load, so a page that
 // later replaces one changes nothing read here. The shape read is fixed (projections, projection, blocks, block,
-// binding or intent, refs), so no read goes deeper than six objects and a cycle is never followed.
+// binding or intent, refs), so no read goes deeper than six objects (no recursion) and a cycle is never followed.
 
 const apply = Reflect.apply, ownKeys = Reflect.ownKeys, describe = Reflect.getOwnPropertyDescriptor;
 const define = Reflect.defineProperty, hasOwn = Object.hasOwn, isArray = Array.isArray;
@@ -19,7 +19,8 @@ export const MAX_STEPS = 100000;
 /** A slot that holds a getter or setter: never run, refused when its key is asked for. */
 const ACCESSOR = Object.freeze({ __proto__: null });
 
-/** @typedef {{ list: boolean, data: Record<string, unknown> }} Read */
+/** A list's `gap` is its first missing index, found from its keys alone; -1 when it has none.
+ * @typedef {{ list: boolean, data: Record<string, unknown>, gap: number }} Read */
 /** The call's steps, its memo, and its own refusal once past the budget, so a trap's catch never swallows it and no
  * error from another call passes for it. @typedef {{ steps: number, memo: WeakMap<object, Read | null>,
  *   over: RangeError | null }} Reader */
@@ -58,22 +59,42 @@ function slot(value, key) {
   return apply(hasOwn, undefined, [field, 'value']) ? field.value : ACCESSOR;
 }
 
+/** The first index in 0..count that no key names. Only `count` index keys exist, so one is missing there.
+ * @param {(string | symbol)[]} keys @param {number} count */
+function firstGap(keys, count) {
+  /** @type {boolean[]} */ const named = [];
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i], at = typeof key === 'string' ? indexOf(key) : -1;
+    if (at >= 0 && at <= count) put(named, at, true);
+  }
+  let gap = 0;
+  while (gap < count && named[gap] === true) gap += 1;
+  return gap;
+}
+
 /** An object's own string keys, all charged before any is described. A list's own `length` is described first and
- * must be a whole number above every index key it has, before any item is described.
+ * must be a whole number up to 2 ** 32 - 1 above every index key it has. A list without every index is read no
+ * further: its first gap is found from its keys, and no item is described.
  * @param {Reader} r @param {object} value @returns {Read | null} */
 function readOnce(r, value) {
   const list = apply(isArray, undefined, [value]);
   const keys = apply(ownKeys, undefined, [value]);
   charge(r, keys.length);
   /** @type {Record<string, unknown>} */ const data = { __proto__: null };
+  let gap = -1;
   if (list) {
     const length = slot(value, 'length');
-    if (typeof length !== 'number' || !apply(isSafeInteger, undefined, [length]) || length < 0) return null;
+    if (typeof length !== 'number' || !apply(isSafeInteger, undefined, [length]) || length < 0 ||
+      length > 0xffffffff) return null;
+    let indexes = 0;
     for (let i = 0; i < keys.length; i += 1) {
-      const key = keys[i];
-      if (typeof key === 'string' && indexOf(key) >= length) return null;
+      const key = keys[i], at = typeof key === 'string' ? indexOf(key) : -1;
+      if (at >= length) return null;
+      if (at >= 0) indexes += 1;
     }
     put(data, 'length', length);
+    if (indexes !== length) gap = firstGap(keys, indexes);
+    if (gap >= 0) return /** @type {Read} */ (/** @type {unknown} */ ({ __proto__: null, list, data, gap }));
   }
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i];
@@ -81,7 +102,7 @@ function readOnce(r, value) {
     const at = slot(value, key);
     if (at !== undefined) put(data, key, at);
   }
-  return /** @type {Read} */ (/** @type {unknown} */ ({ __proto__: null, list, data }));
+  return /** @type {Read} */ (/** @type {unknown} */ ({ __proto__: null, list, data, gap }));
 }
 
 /** An object read once in this call, charged as a visit. A revoked or throwing proxy, or a list whose length lies,
@@ -118,9 +139,13 @@ export function own(r, value, key) {
  * but a list, or one with a hole, is refused with a TypeError naming `key`.
  * @param {Reader} r @param {unknown} value @param {string} key @returns {unknown[]} */
 export function items(r, value, key) {
-  if (value == null) return [];
+  if (value == null) {
+    charge(r, 1);
+    return [];
+  }
   const read = typeof value === 'object' ? readOf(r, value) : charge(r, 1);
   if (!read || !read.list) throw new SavedTypeError(`${key} must be an array`);
+  if (read.gap >= 0) throw new SavedTypeError(`${key} must contain data at index ${read.gap}`);
   const length = /** @type {number} */ (read.data.length);
   /** @type {unknown[]} */ const out = [];
   for (let index = 0; index < length; index += 1) {
