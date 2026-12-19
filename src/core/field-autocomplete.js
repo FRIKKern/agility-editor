@@ -158,10 +158,11 @@ function rank(r, doc, context) {
     push(rows, freeze({ kind: /** @type {const} */ ('field'), field, surface, reference: `doc.${field.name}`,
       mode: /** @type {Mode} */ (slot.modeFor(field)), match }));
   }
+  if (!capabilities.inlineNewField || !editable(r, doc) || !editable(r, context)) return freeze(rows);
+  // The values are listed only for a surface and context that may propose a new field.
   const label = r.field(context, 'label', 0), values = r.field(context, 'values', 0);
-  const names = values === undefined ? [] : r.names(values, 1);
-  if (capabilities.inlineNewField && editable(r, doc) && editable(r, context)
-    && (label === undefined || isText(label)) && names !== null) {
+  const names = label !== undefined && !isText(label) ? null : values === undefined ? [] : r.names(values, 1);
+  if (names !== null) {
     for (let i = 0; i < names.length; i++) add(source.occupied, lowered(names[i]));
     const title = (slug && input) || (isText(label) && trimmed(label)) || slot.title;
     const name = availableFieldName(title, slot.title, source.occupied);

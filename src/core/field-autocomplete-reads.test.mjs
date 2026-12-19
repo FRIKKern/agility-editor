@@ -98,7 +98,8 @@ test('the step budget is the call\'s own: past it the call refuses, and the next
   assert.throws(() => filterCompatibleFields(/** @type {never} */ (huge), 'heading'),
     (/** @type {unknown} */ error) => error instanceof SavedRangeError && /over \d+ reads/.test(String(error)));
   const shared = field('title');
-  const many = { fields: new Array(STEPS / 2).fill(shared) };
+  // 20,000 entries list and describe about 40,000 steps; only their memo-hit visits carry the call past STEPS.
+  const many = { fields: new Array(20000).fill(shared) };
   assert.throws(() => filterCompatibleFields(/** @type {never} */ (many), 'heading'), SavedRangeError,
     'a memo hit still costs a step');
   assert.deepEqual(filterCompatibleFields({ fields: [shared] }, 'heading'), [shared]);
@@ -141,4 +142,18 @@ test('replaced Array, String, RegExp, Set, Map and Object members change no answ
   }
   assert.deepEqual(after, [ranked, plan, filterCompatibleFields(doc, 'heading')]);
   assert.deepEqual(ranked.map((row) => row.field.name), ['story.title', 'title', 'story_2']);
+});
+
+test('an email or read-only context never lists its values', () => {
+  const doc = { fields: [field('title')] };
+  let listed = 0;
+  const values = new Proxy(Object.fromEntries(Array.from({ length: STEPS }, (_, i) => [`v${i}`, i])),
+    { ownKeys: (t) => (listed++, Reflect.ownKeys(t)) });
+  for (const context of [{ slot: 'heading', surface: 'email', values }, { slot: 'heading', readOnly: true, values },
+    { slot: 'heading', surface: 'mail', values }]) {
+    assert.deepEqual(rankFieldSuggestions(doc, /** @type {never} */ (context)).map(({ kind }) => kind), ['field']);
+  }
+  assert.deepEqual(rankFieldSuggestions({ ...doc, readOnly: true }, /** @type {never} */ ({ slot: 'heading', values }))
+    .map(({ kind }) => kind), ['field']);
+  assert.equal(listed, 0);
 });
