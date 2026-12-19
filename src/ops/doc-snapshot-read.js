@@ -57,7 +57,7 @@ function indexOf(key) {
 /** The scope one member further on the path to a section's places, or null off it.
  * @param {Scope | null} scope @param {string | number} member @param {Record<string, true>} [ids] */
 function step(scope, member, ids) {
-  const want = scope ? PLACES[scope.at] : undefined;
+  const want = scope !== null && scope.at < PLACES.length ? PLACES[scope.at] : undefined;
   const on = want === '#' ? typeof member === 'number' : want === '*' ? typeof member === 'string' : want === member;
   if (!scope || want === undefined || !on) return null;
   return { __proto__: null, at: scope.at + 1, ids: scope.at === SECTION ? ids : scope.ids };
