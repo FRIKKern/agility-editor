@@ -1,6 +1,7 @@
 import { projectBlock } from '../model/binding.js';
 import { isDataRecord } from '../model/intent.js';
-import { NONE, digest, manifestReader, record } from './surface-manifest-read.js';
+import { ManifestDataError, bare, digest, invalid, record } from './surface-manifest-data.js';
+import { manifestReader } from './surface-manifest-read.js';
 import { planSurfaceBuild } from './surface-plan.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -28,19 +29,6 @@ const visible = (value) => typeof value === 'string' && /[^\s\p{Default_Ignorabl
 const artifactId = (value) => typeof value === 'string' && DIGEST.test(value) ? value : null;
 const passes = (ok, issues) => ok === true && (issues === undefined || Array.isArray(issues) && issues.length === 0);
 
-class ManifestDataError extends TypeError {
-  /** @param {Finding} finding */
-  constructor(finding) {
-    super(`${finding.path}: ${finding.message}`);
-    this.finding = finding;
-  }
-}
-
-/** @param {string} path @param {string} message @returns {never} */
-function invalid(path, message) {
-  throw new ManifestDataError({ code: 'manifest-data', path, message });
-}
-
 /** @param {unknown} input @param {unknown} schema @param {ReturnType<typeof manifestReader>} reader */
 function takeSnapshot(input, schema, reader) {
   const doc = reader.copy(input, 'doc');
@@ -64,8 +52,9 @@ export function fingerprintSurfaceSnapshot(doc, schema = EMPTY_SCHEMA) {
 /** @param {unknown} blocks @param {DocValues} values @param {DocSchema} schema @param {Finding[]} findings */
 function mediaInventory(blocks, values, schema, findings) {
   const rows = [];
-  const imageFields = new Set(Array.isArray(schema?.fields) ? schema.fields
-    .filter((field) => field?.type === 'image').map(({ name }) => name) : []);
+  const list = record(schema).fields;
+  const imageFields = new Set(Array.isArray(list) ? list
+    .filter((field) => record(field).type === 'image').map(({ name }) => name) : []);
 
   function add(blockId, path, mediaType, source, alternative) {
     const alt = visible(alternative) ? alternative : null;
@@ -89,10 +78,10 @@ function mediaInventory(blocks, values, schema, findings) {
       if (!isDataRecord(block) || typeof block.id !== 'string') continue;
       const at = `${path}[${index}]`;
       const owner = /** @type {Block} */ (block);
-      const binding = owner.binding;
-      if (MEDIA.has(owner.type) || binding?.mode === 'media' || imageFields.has(binding?.field)) {
-        const media = binding && imageFields.has(binding.field) && binding.mode === undefined
-          ? { ...owner, binding: { ...binding, mode: /** @type {const} */ ('media') } } : owner;
+      const raw = owner.binding, binding = record(raw);
+      if (MEDIA.has(owner.type) || binding.mode === 'media' || imageFields.has(binding.field)) {
+        const media = raw && imageFields.has(binding.field) && binding.mode === undefined
+          ? { ...owner, binding: { ...raw, mode: /** @type {const} */ ('media') } } : owner;
         const projected = projectBlock(media, values);
         const child = record(projected.child), content = record(projected.content);
         const inlineSrc = typeof projected.content === 'string' ? projected.content : null;
@@ -112,15 +101,15 @@ function mediaInventory(blocks, values, schema, findings) {
   return rows;
 }
 
-/** @param {Surface} surface @param {ArtifactEvidence | undefined} artifact @param {string} fingerprint */
+/** @param {Surface} surface @param {unknown} artifact @param {string} fingerprint */
 function artifactBlockers(surface, artifact, fingerprint) {
   if (artifact === undefined) return ['artifact-missing'];
   if (!isDataRecord(artifact) || !artifactId(artifact.artifactFingerprint)) return ['artifact-invalid'];
   if (artifact.sourceFingerprint !== fingerprint) return ['source-stale'];
-  const { parity, fields } = artifact;
+  const { fields } = artifact, parity = record(artifact.parity);
   const blockers = [];
-  if (parity?.surface !== surface && parity?.surface !== BUILD_SURFACE[surface]) blockers.push('parity-surface');
-  if (!passes(parity?.ok, parity?.issues)) blockers.push('parity-failed');
+  if (parity.surface !== surface && parity.surface !== BUILD_SURFACE[surface]) blockers.push('parity-surface');
+  if (!passes(parity.ok, parity.issues)) blockers.push('parity-failed');
   if (surface !== 'web' && !Array.isArray(fields)) blockers.push('field-coverage');
   return blockers;
 }
@@ -128,15 +117,15 @@ function artifactBlockers(surface, artifact, fingerprint) {
 /** @param {Surface} surface @param {Evidence} evidence @param {string} source @param {boolean} checkpointReady */
 function review(surface, { checkpoint, candidate, taste }, source, checkpointReady) {
   let status = 'pending';
-  const { stamp, artifactFingerprint, checkpointFingerprint } = taste ?? NONE;
-  const target = artifactId(candidate?.artifactFingerprint);
+  const t = record(taste), { stamp, artifactFingerprint, checkpointFingerprint } = t;
+  const target = artifactId(record(candidate).artifactFingerprint);
   if (surface === 'web') status = 'not-applicable';
-  else if (taste?.ok === false) status = 'rejected';
+  else if (t.ok === false) status = 'rejected';
   else if (taste !== undefined) {
-    const stamped = passes(taste?.ok, taste?.violations) && visible(stamp) &&
-      taste.surface === surface && taste.sourceFingerprint === source;
+    const stamped = passes(t.ok, t.violations) && visible(stamp) &&
+      t.surface === surface && t.sourceFingerprint === source;
     status = stamped && checkpointReady && target && target === artifactFingerprint &&
-      checkpoint?.artifactFingerprint === checkpointFingerprint ? 'approved' : 'invalid';
+      record(checkpoint).artifactFingerprint === checkpointFingerprint ? 'approved' : 'invalid';
   }
   return {
     status,
@@ -145,11 +134,12 @@ function review(surface, { checkpoint, candidate, taste }, source, checkpointRea
   };
 }
 
-/** @param {ArtifactEvidence | undefined} artifact @param {'mail' | 'tui'} surface */
+/** @param {unknown} artifact @param {'mail' | 'tui'} surface @returns {ArtifactReport} */
 function reportForBuild(artifact, surface) {
-  const parity = artifact?.parity;
-  return { fields: artifact?.fields, parity: parity?.surface === 'email' && surface === 'mail'
-    ? { ...parity, surface } : parity };
+  // A parity that is no record reads as an empty one, as a list or string read it before.
+  const { fields, parity } = record(artifact), p = parity === undefined ? undefined : record(parity);
+  return /** @type {ArtifactReport} */ ({ fields, parity: p?.surface === 'email' && surface === 'mail'
+    ? { ...p, surface } : p });
 }
 
 /** @param {ReturnType<typeof planSurfaceBuild>} plan @param {Surface} surface */
@@ -169,7 +159,7 @@ export function buildSurfaceManifest(input, options = {}) {
     const reader = manifestReader(invalid), settings = reader.copy(options, 'options');
     if (!isDataRecord(settings)) invalid('options', 'expected an options record');
     const state = takeSnapshot(input, Object.hasOwn(settings, 'schema') ? settings.schema : EMPTY_SCHEMA, reader);
-    const evidence = settings.evidence ?? NONE;
+    const evidence = settings.evidence ?? record(null);
     if (!isDataRecord(evidence)) invalid('options.evidence', 'expected a surface evidence record');
     return manifestFor(state, evidence);
   } catch (error) {
@@ -178,7 +168,7 @@ export function buildSurfaceManifest(input, options = {}) {
       version: 1, fieldFingerprint: null, sourceFingerprint: null, media: [], findings: [error.finding],
       surfaces: Object.fromEntries(SURFACES.map((surface) => [surface, {
         ready: false, stage1: { status: 'blocked', artifactFingerprint: null },
-        stage2: review(surface, NONE, null, false),
+        stage2: review(surface, record(null), null, false),
         artifact: null, blockers: ['manifest-data'],
       }])),
       ready: false,
@@ -189,10 +179,10 @@ export function buildSurfaceManifest(input, options = {}) {
 /** @param {ReturnType<typeof takeSnapshot>} state @param {Partial<Record<Surface, Evidence>>} evidence */
 function manifestFor({ doc, fields, schema, fingerprints }, evidence) {
   const buildEvidence = {
-    mail: { checkpoint: reportForBuild(evidence.email?.checkpoint, 'mail') },
-    tui: { checkpoint: reportForBuild(evidence.tui?.checkpoint, 'tui') },
+    mail: { checkpoint: reportForBuild(record(evidence.email).checkpoint, 'mail') },
+    tui: { checkpoint: reportForBuild(record(evidence.tui).checkpoint, 'tui') },
   };
-  const plan = planSurfaceBuild(doc, { schema, values: fields, evidence: buildEvidence });
+  const plan = planSurfaceBuild(doc, bare({ schema, values: fields, evidence: buildEvidence }));
   const findings = plan.diagnostics.filter(({ surface }) => surface === 'web')
     .map(({ code, path, message }) => ({ code, path, message }));
   const media = mediaInventory(doc.blocks, fields, schema, findings);
@@ -200,7 +190,7 @@ function manifestFor({ doc, fields, schema, fingerprints }, evidence) {
   const { sourceFingerprint } = fingerprints;
   /** @param {Surface} surface @param {boolean} [webReady] */
   function surfaceState(surface, webReady = true) {
-    const info = evidence[surface] ?? NONE;
+    const info = record(evidence[surface]);
     const { checkpoint, candidate } = info;
     const checkpointBlockers = [
       ...artifactBlockers(surface, checkpoint, sourceFingerprint), ...coverageBlockers(plan, surface),
@@ -209,7 +199,7 @@ function manifestFor({ doc, fields, schema, fingerprints }, evidence) {
     const checkpointReady = checkpointBlockers.length === 0;
     const stage1 = {
       status: checkpointReady ? 'ready' : checkpoint === undefined ? 'missing' : 'blocked',
-      artifactFingerprint: artifactId(checkpoint?.artifactFingerprint),
+      artifactFingerprint: artifactId(record(checkpoint).artifactFingerprint),
     };
     const stage2 = review(surface, info, sourceFingerprint, checkpointReady);
     const useCandidate = stage2.status === 'approved';
@@ -217,8 +207,8 @@ function manifestFor({ doc, fields, schema, fingerprints }, evidence) {
     if (!webReady) blockers.push('web-checkpoint');
     if (useCandidate && surface !== 'web') {
       const target = BUILD_SURFACE[surface];
-      const candidatePlan = planSurfaceBuild(doc, { schema, values: fields, surfaces: [target],
-        evidence: { [target]: { checkpoint: reportForBuild(candidate, target) } } });
+      const candidatePlan = planSurfaceBuild(doc, bare({ schema, values: fields, surfaces: [target],
+        evidence: { [target]: { checkpoint: reportForBuild(candidate, target) } } }));
       blockers.push(...artifactBlockers(surface, candidate, sourceFingerprint));
       blockers.push(...coverageBlockers(candidatePlan, surface));
     }

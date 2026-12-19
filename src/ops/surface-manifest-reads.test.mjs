@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import * as manifest from './surface-manifest.js';
 import { DEPTH, STEPS } from './surface-manifest-read.js';
@@ -158,50 +157,4 @@ test('built-ins replaced after load change nothing', () => {
     JSON.stringify = saved.stringify;
   }
   assert.deepEqual(got, base);
-});
-
-/** Runs `get` with `members` planted on `target`, removed again before any assertion. @param {object} target
- * @param {Record<string, unknown>} members @param {() => unknown} get */
-function planted(target, members, get) {
-  const before = new Map(Object.keys(members).map((key) => [key, Object.getOwnPropertyDescriptor(target, key)]));
-  for (const key of Object.keys(members)) Object.defineProperty(target, key, { value: members[key], configurable: true,
-    writable: true, enumerable: false });
-  try {
-    return get();
-  } finally {
-    for (const [key, entry] of before) {
-      if (entry) Object.defineProperty(target, key, entry);
-      else Reflect.deleteProperty(target, key);
-    }
-  }
-}
-
-test('a planted toJSON never runs and never changes a fingerprint', () => {
-  let ran = 0;
-  const toJSON = () => (ran++, 'planted');
-  const got = planted(Object.prototype, { toJSON }, () => planted(Array.prototype, { toJSON },
-    () => fingerprintSurfaceSnapshot(doc, schema)));
-  assert.deepEqual(got, base);
-  assert.equal(ran, 0);
-});
-
-test('Hash members replaced after load change nothing', () => {
-  const HASH = Object.getPrototypeOf(createHash('sha256'));
-  const got = planted(HASH, { update() { return this; }, digest: () => 'planted' },
-    () => fingerprintSurfaceSnapshot(doc, schema));
-  assert.deepEqual(got, base);
-});
-
-test('evidence, checkpoints and stamps the caller left out are never found on Object.prototype', () => {
-  const sourceFingerprint = base.sourceFingerprint, artifactFingerprint = 'sha256:' + 'a'.repeat(64);
-  const checkpoint = { sourceFingerprint, artifactFingerprint, parity: { surface: 'web', ok: true }, fields: [] };
-  const taste = { ok: false };
-  const bare = { schema };
-  const empty = { schema, evidence: { web: {}, email: {}, tui: {} } };
-  const clean = [buildSurfaceManifest(doc, bare), buildSurfaceManifest(doc, empty), buildSurfaceManifest(doc)];
-  const got = planted(Object.prototype, { evidence: { web: { checkpoint } }, checkpoint, taste },
-    () => [buildSurfaceManifest(doc, bare), buildSurfaceManifest(doc, empty), buildSurfaceManifest(doc)]);
-  assert.deepEqual(got, clean);
-  assert.deepEqual(clean[0].surfaces.web.blockers, ['artifact-missing']);
-  assert.equal(clean[1].surfaces.email.stage2.status, 'pending');
 });

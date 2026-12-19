@@ -6,62 +6,22 @@
 // costs a step; and a shared subtree costs its whole size and height again each time it is met, as its copy is
 // rebuilt each time. A step past STEPS or a value past DEPTH is a refusal at its path; a trap that throws is a fresh
 // TypeError, never what it threw. Only this call's private stop ends a copy. Records copy onto a null prototype, so
-// an optional key the caller left out is never found on Object.prototype; the digest writes its own JSON text and
-// hashes it by the Hash members taken at load, so no toJSON or replaced Hash member runs.
-import { createHash } from 'node:crypto';
+// an optional key the caller left out is never found on Object.prototype.
 
 const SavedReflect = Reflect, SavedObject = Object, SavedArray = Array, SavedNumber = Number;
 const SavedWeakMap = WeakMap, SavedTypeError = TypeError;
 const apply = SavedReflect.apply, construct = SavedReflect.construct, define = SavedReflect.defineProperty;
 const describe = SavedReflect.getOwnPropertyDescriptor, ownKeys = SavedReflect.ownKeys;
 const protoOf = SavedReflect.getPrototypeOf, hasOwn = SavedObject.hasOwn, isArray = SavedArray.isArray;
-const create = SavedObject.create, freeze = SavedObject.freeze, sort = SavedArray.prototype.sort;
+const create = SavedObject.create, sort = SavedArray.prototype.sort;
 const isFinite = SavedNumber.isFinite, isSafeInteger = SavedNumber.isSafeInteger;
 const weakGet = SavedWeakMap.prototype.get, weakSet = SavedWeakMap.prototype.set, weakHas = SavedWeakMap.prototype.has;
-const OBJECT = SavedObject.prototype, ARRAY = SavedArray.prototype, JSON_ = JSON, stringify = JSON_.stringify;
-const hash = createHash;
-const HASH = /** @type {import('node:crypto').Hash} */ (apply(protoOf, undefined, [hash('sha256')]));
-const update = HASH.update, hexOf = HASH.digest;
+const OBJECT = SavedObject.prototype, ARRAY = SavedArray.prototype;
 
 /** How many values, own keys, lengths and comparisons one call may read or make. */
 export const STEPS = 250000;
 /** How deep a value, or a list's length, may sit. */
 export const DEPTH = 512;
-
-/** An empty record with no prototype, for a key the caller left out: reading any member of it gives undefined. */
-export const NONE = freeze(create(null));
-
-/** `value` when it is a record (Object.prototype or no prototype), else NONE. @param {unknown} value
- * @returns {Record<string, unknown>} */
-export const record = (value) => value !== null && typeof value === 'object' && !apply(isArray, undefined, [value]) &&
-  (apply(protoOf, undefined, [value]) === OBJECT || apply(protoOf, undefined, [value]) === null) ? value : NONE;
-
-/** The JSON text JSON.stringify writes for data this module built: lists and records of own data, strings, finite
- * numbers, booleans and null. The saved JSON.stringify sees primitives only, so no toJSON is ever looked up.
- * @param {unknown} value @returns {string} */
-function textOf(value) {
-  if (value === null || typeof value !== 'object') return apply(stringify, JSON_, [value]);
-  let out = '';
-  if (apply(isArray, undefined, [value])) {
-    const list = /** @type {unknown[]} */ (value);
-    for (let i = 0; i < list.length; i++) out += `${i ? ',' : ''}${textOf(list[i])}`;
-    return `[${out}]`;
-  }
-  const keys = apply(ownKeys, undefined, [value]);
-  for (let i = 0, n = 0; i < keys.length; i++) {
-    const key = keys[i], entry = apply(describe, undefined, [value, key]);
-    if (typeof key !== 'string' || !entry || !apply(hasOwn, undefined, [entry, 'value'])) continue;
-    out += `${n++ ? ',' : ''}${apply(stringify, JSON_, [key])}:${textOf(entry.value)}`;
-  }
-  return `{${out}}`;
-}
-
-/** The SHA-256 of a copy's JSON text, by the createHash and Hash members taken at load. @param {unknown} value */
-export function digest(value) {
-  const state = hash('sha256');
-  apply(update, state, [textOf(value)]);
-  return 'sha256:' + apply(hexOf, state, ['hex']);
-}
 
 const NOT_DATA = 'expected acyclic JSON data';
 const UNREADABLE = 'cannot be read as JSON data';
