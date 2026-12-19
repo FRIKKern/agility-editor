@@ -33,9 +33,9 @@ function inCopy(fn) {
   }
 }
 
-test("the corpus holds all 12 laws and check.mjs exits 0", () => {
+test("the corpus holds all 13 laws and check.mjs exits 0", () => {
   assert.deepEqual(laws.map((l) => l.id), ["LAT-1", "LAT-2", "UNDO-1", "KEY-1", "SNAP-1", "SEAM-1",
-    "SNAP-2", "ROW-1", "ROW-2", "GRAB-1", "STRESS-1", "MOTION-1"]);
+    "SNAP-2", "ROW-1", "ROW-2", "GRAB-1", "STRESS-1", "MOTION-1", "TYPE-1"]);
   assert.ok(laws.every((l) => l.signer === "unsigned"));
   assert.deepEqual(failing(here), []);
   const r = cli(here);
