@@ -1,10 +1,10 @@
 // What publish-checklist.js reads from its caller, as own data, with every built-in taken at load. One reader per
 // call keeps one WeakMap: an object's prototype, list-ness and own keys are each read once, when the checklist first
-// needs them and never sooner, and each own key is described once, into a null-prototype record. So the input,
-// its reports, their evidence and their findings show one face per call, however many checks read them and however
-// they alias. Only reads are memoised, never copies: a shared subtree is copied, and its depth and cycles checked,
-// each time it is met, as copyData in model/intent.js does, and every visit and own key, a memo hit included, is
-// charged to the call's own budget. A function, a callable proxy included, is never read: no trap of it runs.
+// needs them, and each own key described once into a null-prototype record; a trap that throws is remembered too.
+// So the input, its reports, their evidence and findings show one face per call. Reads are memoised, copies are
+// not: a shared subtree is copied, and its depth and cycles checked, each time it is met, as copyData in
+// model/intent.js does, and every visit and own key, a memo hit included, is charged to the call's own budget.
+// A function, a callable proxy included, is never read: no trap of it runs.
 const SavedReflect = Reflect, SavedTypeError = TypeError, SavedWeakMap = WeakMap;
 const apply = SavedReflect.apply, construct = SavedReflect.construct, define = SavedReflect.defineProperty;
 const describe = SavedReflect.getOwnPropertyDescriptor, ownKeys = SavedReflect.ownKeys;
@@ -17,7 +17,7 @@ const OBJECT = Object.prototype, ARRAY = Array.prototype, trim = String.prototyp
 export const STEPS = 1000000;
 /** How many objects may enclose a copied value. */
 export const DEPTH = 256;
-const MAX_LENGTH = 0xffffffff, UNREAD = { __proto__: null };
+const MAX_LENGTH = 0xffffffff, UNREAD = { __proto__: null }, FAILED = { __proto__: null };
 const UNREADABLE = 'cannot be read as JSON data';
 
 /** Defines `value` at `key` as plain data: no prototype setter runs. @param {object} target @param {PropertyKey} key
@@ -32,7 +32,9 @@ export const append = (list, value) => put(list, list.length, value);
 /** @typedef {{ __proto__: null, value: unknown, data: boolean, enumerable: boolean }} Slot */
 // No own descriptor at all: told apart from an own `{ value: undefined }`.
 /** @type {Slot} */ const MISSING = { __proto__: null, value: undefined, data: false, enumerable: false };
-/** @typedef {{ __proto__?: null, list: unknown, proto: unknown, keys: PropertyKey[] | null,
+// A descriptor whose trap threw, remembered.
+/** @type {Slot} */ const BROKEN = { __proto__: null, value: undefined, data: false, enumerable: false };
+/** @typedef {{ __proto__?: null, list: unknown, proto: unknown, keys: unknown,
  *   slots: Record<string, Slot> }} Shape */
 /** @typedef {(path: string, message: string) => never} Invalid */
 /** @typedef {ReturnType<typeof reader>} Reader */
@@ -61,55 +63,75 @@ export function reader() {
   function shapeOf(value) {
     let shape = apply(weakGet, shapes, [value]);
     if (shape === undefined) {
-      shape = { __proto__: null, list: UNREAD, proto: UNREAD, keys: null, slots: create(null) };
+      shape = { __proto__: null, list: UNREAD, proto: UNREAD, keys: UNREAD, slots: create(null) };
       apply(weakSet, shapes, [value, shape]);
     }
     return shape;
   }
-  /** @template T @param {() => T} get @returns {T} */
-  function trapped(get) {
-    try {
-      return get();
-    } catch {
-      throw construct(SavedTypeError, [UNREADABLE]);
+  /** One read of `name`; a trap that throws is remembered as FAILED, so it is never asked again this call.
+   * @param {object} value @param {'list' | 'proto' | 'keys'} name @param {Function} read */
+  function once(value, name, read) {
+    const shape = shapeOf(value);
+    if (shape[name] === UNREAD) {
+      shape[name] = FAILED;
+      try {
+        shape[name] = apply(read, undefined, [value]);
+      } catch {
+        shape[name] = FAILED;
+      }
     }
+    if (shape[name] === FAILED) throw construct(SavedTypeError, [UNREADABLE]);
+    return shape[name];
   }
   /** @param {object} value */
-  function listed(value) {
-    const shape = shapeOf(value);
-    if (shape.list === UNREAD) shape.list = trapped(() => apply(isArray, undefined, [value]));
-    return shape.list === true;
-  }
+  const listed = (value) => once(value, 'list', isArray) === true;
   /** @param {object} value */
-  function proto(value) {
-    const shape = shapeOf(value);
-    if (shape.proto === UNREAD) shape.proto = trapped(() => apply(protoOf, undefined, [value]));
-    return shape.proto;
-  }
+  const proto = (value) => once(value, 'proto', protoOf);
   /** @param {object} value @returns {PropertyKey[]} */
   function keysOf(value) {
-    const shape = shapeOf(value);
-    if (shape.keys === null) shape.keys = trapped(() => apply(ownKeys, undefined, [value]));
-    charge(shape.keys.length);
-    return shape.keys;
+    const keys = /** @type {PropertyKey[]} */ (once(value, 'keys', ownKeys));
+    charge(keys.length);
+    return keys;
   }
   /** @param {object} value @param {string} key @returns {Slot} */
   function slot(value, key) {
     const slots = shapeOf(value).slots;
-    if (apply(hasOwn, undefined, [slots, key])) return slots[key];
-    const entry = trapped(() => apply(describe, undefined, [value, key]));
-    const data = entry !== undefined && apply(hasOwn, undefined, [entry, 'value']);
-    /** @type {Slot} */ const read = entry === undefined ? MISSING
-      : { __proto__: null, value: data ? entry.value : undefined, data, enumerable: entry.enumerable === true };
-    put(slots, key, read);
-    return read;
+    if (!apply(hasOwn, undefined, [slots, key])) {
+      /** @type {Slot} */ let read = BROKEN;
+      try {
+        const entry = apply(describe, undefined, [value, key]);
+        const data = entry !== undefined && apply(hasOwn, undefined, [entry, 'value']);
+        read = entry === undefined ? MISSING
+          : { __proto__: null, value: data ? entry.value : undefined, data, enumerable: entry.enumerable === true };
+      } catch {
+        read = BROKEN;
+      }
+      put(slots, key, read);
+    }
+    if (slots[key] === BROKEN) throw construct(SavedTypeError, [UNREADABLE]);
+    return slots[key];
   }
   /** @param {unknown} value @returns {value is object} */
   const object = (value) => value !== null && typeof value === 'object';
+  /** A list's length when `length` is an integer data property in range and every other own key is an exact
+   * index below it, one each, else -1: read before an item is described.
+   * @param {object} value @param {PropertyKey[]} keys */
+  function lengthOf(value, keys) {
+    let named = false;
+    for (let i = 0; i < keys.length; i++) if (keys[i] === 'length') named = true;
+    const read = named ? slot(value, 'length') : MISSING;
+    const length = read.data && typeof read.value === 'number' ? read.value : -1;
+    if (!apply(isInteger, undefined, [length]) || length < 0 || length > MAX_LENGTH || keys.length !== length + 1) {
+      return -1;
+    }
+    for (let i = 0; i < keys.length; i++) if (keys[i] !== 'length' && indexIn(keys[i], length) < 0) return -1;
+    return length;
+  }
 
   /** @param {unknown} value @param {string} path @param {Invalid} invalid @param {number} depth @returns {unknown} */
   function copy(value, path, invalid, depth) {
     charge(1);
+    // Past DEPTH is refused on the value's own visit: an empty record or list may sit at DEPTH, as a string may.
     if (depth > DEPTH) invalid(path, `expected JSON data at most ${DEPTH} deep`);
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
     if (typeof value === 'number' && apply(isFinite, undefined, [value])) return value === 0 ? 0 : value;
@@ -118,7 +140,6 @@ export function reader() {
     if (!(list ? from === ARRAY : from === OBJECT || from === null) || apply(weakGet, open, [value]) === true) {
       invalid(path, 'expected acyclic JSON data');
     }
-    if (depth >= DEPTH) invalid(path, `expected JSON data at most ${DEPTH} deep`);
     const keys = keysOf(value);
     /** @type {string[]} */ const names = [];
     for (let i = 0; i < keys.length; i++) {
@@ -128,16 +149,8 @@ export function reader() {
     }
     let length = 0;
     if (list) {
-      let named = false;
-      for (let i = 0; i < names.length; i++) if (names[i] === 'length') named = true;
-      const read = named ? slot(value, 'length') : MISSING;
-      length = read.data && typeof read.value === 'number' ? read.value : -1;
-      if (!apply(isInteger, undefined, [length]) || length < 0 || length > MAX_LENGTH || keys.length !== length + 1) {
-        invalid(path, 'expected a dense list');
-      }
-      for (let i = 0; i < names.length; i++) {
-        if (names[i] !== 'length' && indexIn(names[i], length) < 0) invalid(path, 'expected a dense list');
-      }
+      length = lengthOf(value, keys);
+      if (length < 0) invalid(path, 'expected a dense list');
     } else {
       apply(sort, names, [(/** @type {string} */ a, /** @type {string} */ b) => a < b ? -1 : a > b ? 1 : 0]);
     }
@@ -179,6 +192,24 @@ export function reader() {
       const from = proto(value);
       return from === OBJECT || from === null;
     },
+    /** A list's own data items, its keys and length checked before an item is described; null for no list.
+     * @param {unknown} value @returns {unknown[] | null} */
+    items(value) {
+      charge(1);
+      if (!object(value) || !listed(value)) return null;
+      const length = lengthOf(value, keysOf(value));
+      if (length < 0) throw construct(SavedTypeError, ['expected a dense list']);
+      /** @type {unknown[]} */ const out = [];
+      for (let i = 0; i < length; i++) {
+        charge(1);
+        const read = slot(value, `${i}`);
+        if (read === MISSING || !read.data || !read.enumerable) {
+          throw construct(SavedTypeError, ['expected data items']);
+        }
+        append(out, read.value);
+      }
+      return out;
+    },
     /** Array.isArray, read once. @param {unknown} value */
     list(value) {
       charge(1);
@@ -205,15 +236,6 @@ export function finding(code, path, message) {
 /** @param {string} path @param {string} message @returns {never} */
 export function invalid(path, message) {
   throw construct(SavedTypeError, [`${path}: ${message}`]);
-}
-
-/** The items of a list, each its own data, or null for no list. @param {Reader} read @param {unknown} list */
-export function items(read, list) {
-  if (!read.list(list)) return null;
-  const length = /** @type {number} */ (read.own(list, 'length'));
-  /** @type {unknown[]} */ const out = [];
-  for (let i = 0; i < length; i++) append(out, read.own(list, `${i}`));
-  return out;
 }
 
 /** Text as a template writes our copy: a list joins its items, a record is [object Object], and no member runs.

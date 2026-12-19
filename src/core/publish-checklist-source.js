@@ -3,7 +3,7 @@
 // findings they return, read back as own data. Lists are walked by index and no live Array or String member runs.
 import { planSurfaceBuild } from '../ops/surface-plan.js';
 import { auditUniversalA11y } from './a11y-audit.js';
-import { append, finding, invalid, items, text } from './publish-checklist-read.js';
+import { append, finding, invalid, text } from './publish-checklist-read.js';
 
 /** @typedef {import('./publish-checklist-read.js').Reader} Reader */
 /** @typedef {import('./publish-checklist-read.js').Finding} Finding */
@@ -94,8 +94,8 @@ function flattenBlocks(blocks, out = []) {
 export function bindingIssues(read, view, schema, values) {
   const plan = planSurfaceBuild(/** @type {never} */ ({ blocks: flattenBlocks(view.blocks) }),
     /** @type {never} */ ({ surfaces: ['web'], schema, values }));
-  const diagnostics = items(read, read.own(plan, 'diagnostics')) ?? [], required = items(read,
-    read.own(plan, 'requiredFields')) ?? [];
+  const diagnostics = read.items(read.own(plan, 'diagnostics')) ?? [];
+  const required = read.items(read.own(plan, 'requiredFields')) ?? [];
   /** @type {Finding[]} */ const issues = [];
   for (let i = 0; i < diagnostics.length; i++) {
     const at = diagnostics[i];
@@ -147,7 +147,7 @@ export function webAccessibility(read, view, schema, values) {
     append(named, { .../** @type {object} */ (field), name: `values.${text(read.own(field, 'name'))}` });
   }
   const audit = auditUniversalA11y(/** @type {never} */ (doc), /** @type {never} */ ({ schema: { fields: named } }));
-  const found = items(read, read.own(audit, 'issues')) ?? [];
+  const found = read.items(read.own(audit, 'issues')) ?? [];
   /** @type {Finding[]} */ const issues = [];
   for (let i = 0; i < found.length; i++) {
     const blockId = read.own(found[i], 'blockId');
