@@ -63,3 +63,14 @@ test('empty and refused image frames keep their shape and measure the visible de
     ok(frame.includes('>' + narrow + '<'));
   }
 });
+
+test('eyebrows retain their type, spacing and colour when the measure starts at character 81', () => {
+  const draw = (length) => blockHtml({ id: 'brow', type: 'eyebrow', text: 'a'.repeat(length) }, undefined, new Set());
+  const style = /style="([^"]+)"/.exec(draw(80))[1];
+  match(style, /text-transform: uppercase/);
+  match(style, /letter-spacing: 0.08em/);
+  match(style, /font-size: 0.875em/);
+  match(style, /--ui-muted-foreground/);
+  ok(draw(81).includes(style));
+  match(draw(81), /max-inline-size/);
+});

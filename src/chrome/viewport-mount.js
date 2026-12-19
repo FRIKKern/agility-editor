@@ -99,7 +99,7 @@ export function mountViewport(editor, { width, parent } = {}) {
   preview.setAttribute('aria-description', 'Read-only');
   const restoreCanvasStyles = saveStyles(canvas,
     ['display', 'inline-size', 'max-inline-size', 'box-sizing', 'align-self', 'margin-inline',
-      '--agility-vw', '--agility-gutter']);
+      '--agility-vw', '--agility-gutter', 'column-gap']);
   const restoreHostStyles = saveStyles(editor, ['overflow-x']);
   const editorBar = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-bar"]'));
   const restoreBarStyles = editorBar ? saveStyles(editorBar,

@@ -6,11 +6,12 @@ import { renderCanvas } from '../src/canvas/grid.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { mountViewport } from '../src/chrome/viewport-mount.js';
 
+/** @typedef {{target: HTMLElement, contentRect: {width: number}}} Box */
 function setup(drawn) {
   const { window } = new JSDOM('<body><bp-agility><div data-slot="agility-canvas"></div></bp-agility></body>');
-  /** @type {(() => void)[]} */ const resizes = [];
+  /** @type {((entries: Box[]) => void)[]} */ const resizes = [];
   Object.assign(window, { ResizeObserver: class {
-    constructor(/** @type {() => void} */ callback) { resizes.push(callback); }
+    constructor(/** @type {(entries: Box[]) => void} */ callback) { resizes.push(callback); }
     observe() {} disconnect() { resizes.length = 0; }
   } });
   const editor = /** @type {any} */ (window.document.querySelector('bp-agility'));
@@ -21,7 +22,11 @@ function setup(drawn) {
   canvas.getBoundingClientRect = () => ({ width: Math.min(drawn.width, Number(canvas.dataset.viewport)) });
   const view = mountViewport(editor, { width: 375 });
   const status = view.bar.querySelector('[data-slot=agility-viewport-status]');
-  return { canvas, view, status, resize: () => { for (const callback of resizes) callback(); } };
+  function resize(contentWidth = drawn.width) {
+    const entry = { target: canvas, contentRect: { width: contentWidth } };
+    for (const callback of resizes) callback([entry]);
+  }
+  return { canvas, view, status, resize };
 }
 
 test('at a Compact width the canvas takes no more than the room there is, and a Wide width keeps 1:1', () => {
@@ -54,4 +59,14 @@ test('the width line says when the canvas is narrowed to fit, and stops when a r
   assert.equal(status.textContent, '375 px · Compact, fit to the window');
   view.destroy();
   assert.equal(unit(), '');
+});
+
+test('the gap cap follows the content box after insets and is released with the viewport', () => {
+  const { canvas, resize, view } = setup({ width: 320 });
+  resize(176);
+  assert.match(canvas.style.columnGap, /176px \/ var\(--agility-cols\)/);
+  resize(224);
+  assert.match(canvas.style.columnGap, /224px \/ var\(--agility-cols\)/);
+  view.destroy();
+  assert.equal(canvas.style.columnGap, '');
 });

@@ -12,6 +12,7 @@ const samples = [
   { label: 'prose', text: ordinary }, { label: 'slim', text: narrow },
   { label: 'digits', text: digits }, { label: 'digits-large', text: digits, root: 32 },
   { label: 'inset', text: ordinary, inset: true },
+  { label: 'inset-large', text: ordinary, inset: true, root: 32 },
 ];
 
 for (const { label, text, root = 16, inset } of samples) {
@@ -32,6 +33,17 @@ async function checkMatrix(t, label, text, root, inset) {
     for (const width of WIDTHS.toReversed()) {
       await resize(tab, width);
       if (renderer === 'canvas') await previewWidth(tab, width);
+      if (inset && width === 320 && root === 32 && (renderer === 'canvas' || renderer === '/live')) {
+        const room = await tab.evaluate(`(() => {
+          const grid = document.querySelector('[data-section="matrix"]');
+          const style = getComputedStyle(grid);
+          return [style.gridTemplateColumns.split(' ').length, grid.firstElementChild.getBoundingClientRect().width,
+            style.columnGap];
+        })()`);
+        t.diagnostic(renderer + ' inset at 320, 200%: ' + room);
+        if (renderer === 'canvas') equal(room[2], '22px', 'resolved gap for pointer geometry');
+        if (room[0] !== 8 || Math.abs(room[1] - 176) > 1) issues.push(renderer + ' inset: ' + room);
+      }
       const read = `(${measureKinds})(window,${JSON.stringify(text)},${JSON.stringify(kinds)})`;
       const data = await tab.evaluate(read);
       deepEqual(Object.keys(data), kinds);
@@ -58,7 +70,7 @@ async function checkMatrix(t, label, text, root, inset) {
           if (width === 1440) t.diagnostic(`${at}: ${median}/${longest} Δ${delta}`);
           ok(box.every(Number.isFinite) && box[2] > 0 && box[3] > 0, at);
           if (!(longest > 0 && longest <= 80)) issues.push(at + ': longest ' + longest);
-          if (width >= 1280 && text === ordinary && !(median >= 60 && median <= 75)) {
+          if (width >= 1280 && root === 16 && text === ordinary && !(median >= 60 && median <= 75)) {
             issues.push(at + ': median ' + median);
           }
           if (!(delta <= 1)) issues.push(at + ': Δ' + delta + ' ' + box + ' vs ' + live.get(width)[type][i].box);

@@ -13,31 +13,60 @@ export const TYPE_TOKENS = Object.entries(NEUTRAL_TYPE)
   .map(([name, size]) => `--agility-type-${name}: ${size};`).join('\n  ');
 
 // A zero is wider than most letters. Use a normal reading column, then reduce it for dense runs of
-// slim glyphs. Measure the narrowest 80-character window, since the average can hide a long narrow run.
-// Advances are conservative estimates in hundredths of a zero for the reader fonts. Chrome checks the
+// slim glyphs. Measure the narrowest 81-character window, since the average can hide a long narrow run.
+// Advances are conservative estimates in thousandths of a zero for the reader fonts. Chrome checks the
 // actual rendered lines. No script, inserted line breaks or duplicate text in the published document.
-const COLUMN = 51, LIMIT = 80;
+const COLUMN = 51, LIMIT = 80, WINDOW = LIMIT + 1;
 /** @param {unknown} words @returns {words is string} */
 export const needsMeasure = (words) => typeof words === 'string' && words.length > LIMIT;
-const apply = Reflect.apply, contains = String.prototype.includes, floor = Math.floor, Widths = Uint8Array;
+const apply = Reflect.apply, contains = String.prototype.includes, floor = Math.floor, Widths = Uint16Array;
+const codeAt = String.prototype.charCodeAt, upper = String.prototype.toUpperCase, min = Math.min;
 const among = (group, char) => apply(contains, group, [char]);
-const advance = (char) => {
-  if (char === ' ') return 40;
-  if (char === 'f') return 44;
-  if (among('tr()[]"-', char)) return 50;
-  if (among('cszJ', char)) return 72;
-  // Proportional numerals can be narrower than zero, particularly the digit one.
-  if (char === '1') return 62;
-  if (among('23456789', char)) return 85;
-  if (among('mwMW0', char)) return 100;
-  if (among('abdeghknopquvxyABCDEFGHKLNOPQRSTUVXYZæøåÆØÅ', char)) return 92;
-  // Use the slim-letter allowance for unfamiliar glyphs too. Accented i can be as narrow as plain i.
-  return 32;
+// Minimum advance in 1/1000 ch including negative kerning with the following glyph.
+// For each glyph a, round down the minimum of width(a) and width(ab) - width(b) over the
+// following characters b in each class. Measured against CSS ch in system UI, Verdana,
+// Arial and DejaVu Sans, 16 and 32 px, regular and semibold. Keeping common word interiors
+// separate avoids charging every letter for the tightest punctuation or capital pair.
+// Rows run from U+0020 through U+007E, followed by U+2009, U+200A and U+202F.
+const BEFORE_SLIM = new Widths([
+  332, 460, 638, 957, 957, 1353, 1061, 343, 552, 552, 681, 937, 302, 598, 302, 452,
+  968, 705, 915, 953, 979, 943, 973, 860, 982, 973, 375, 375, 957, 957, 957, 782,
+  1355, 992, 992, 1017, 1081, 891, 854, 1105, 1125, 391, 715, 970, 808, 1314, 1110, 1143,
+  948, 1143, 992, 965, 793, 1099, 980, 1415, 995, 890, 973, 499, 452, 499, 843, 877,
+  598, 836, 929, 819, 929, 857, 467, 921, 897, 360, 359, 821, 357, 1338, 889, 885,
+  923, 923, 528, 778, 499, 889, 817, 1198, 793, 822, 784, 552, 376, 552, 957, 170,
+  70, 170,
+]);
+const BEFORE_LOWER = new Widths([
+  332, 460, 638, 957, 957, 1353, 1022, 343, 552, 552, 681, 928, 254, 598, 254, 452,
+  953, 705, 911, 948, 965, 943, 973, 795, 979, 963, 375, 375, 957, 906, 916, 782,
+  1335, 930, 988, 1017, 1066, 891, 812, 1100, 1125, 367, 715, 913, 747, 1314, 1110, 1128,
+  900, 1128, 967, 957, 756, 1087, 940, 1379, 976, 860, 957, 499, 375, 499, 843, 763,
+  598, 806, 875, 819, 929, 825, 441, 921, 864, 360, 359, 780, 357, 1309, 856, 837,
+  868, 923, 488, 776, 493, 889, 785, 1167, 762, 790, 760, 552, 376, 528, 957, 170,
+  70, 170,
+]);
+const BEFORE_ANY = new Widths([
+  332, 460, 524, 938, 957, 1353, 939, 246, 552, 552, 480, 844, 222, 588, 222, 390,
+  891, 666, 901, 897, 936, 887, 899, 617, 905, 899, 254, 254, 957, 821, 829, 689,
+  1318, 899, 963, 1001, 1010, 881, 673, 1077, 1125, 367, 699, 844, 661, 1314, 1110, 1072,
+  718, 1072, 951, 935, 746, 1035, 852, 1308, 945, 745, 918, 499, 360, 499, 747, 717,
+  598, 639, 732, 735, 924, 648, 441, 821, 700, 320, 318, 684, 357, 1136, 680, 694,
+  725, 821, 392, 570, 453, 712, 623, 1039, 583, 629, 590, 552, 376, 528, 957, 170,
+  15, 140,
+]);
+const advance = (char, next) => {
+  const table = next && among(' fijlrt\u2009\u200a\u202f', next) ? BEFORE_SLIM
+    : next >= 'a' && next <= 'z' ? BEFORE_LOWER : BEFORE_ANY;
+  if (char === '\u2009') return table[95];
+  if (char === '\u200a') return table[96];
+  if (char === '\u202f') return table[97];
+  return char >= ' ' && char <= '~' ? table[apply(codeAt, char, [0]) - 32] : 320;
 };
 
 // A strong child uses heavier letters than its parent's ch. A padded border box spends about
 // two characters on its inset. Keep the narrow correction intact even for those boxes.
-/** @typedef {'plain' | 'strong' | 'padded' | 'bold' | 'cell' | 'cell-bold'} Run */
+/** @typedef {'plain' | 'eyebrow' | 'strong' | 'padded' | 'bold' | 'cell' | 'cell-bold'} Run */
 /** @param {number} width @param {Run} run @returns {string} */
 function column(width, run) {
   // A standalone heading or action is itself the grid cell. Its border and padding surround the text.
@@ -45,33 +74,38 @@ function column(width, run) {
     const measure = column(width, run === 'cell-bold' ? 'bold' : 'plain');
     return `calc(${measure} + 2 * var(--live-cell-padding) + 2px)`;
   }
-  if (width < COLUMN) return width + 'ch';
+  if (run === 'eyebrow') return `calc(${min(width, 61)}ch + 5em)`;
+  const size = min(width, COLUMN);
+  // Leave up to 10% extra room for optical sizing and italics in narrow runs.
+  // Taper the allowance as we approach a full reading column.
+  if (width < COLUMN - 0.5) return floor(width - min(width, COLUMN - width) / 10) + 'ch';
+  if (run === 'padded') return size + 2 + 'ch';
   if (run === 'strong') return COLUMN + 5 + 'ch';
-  if (run === 'padded') return COLUMN + 2 + 'ch';
-  // A bold zero can be as little as .55em in sans-serif faces.
-  if (run === 'bold') return `clamp(${COLUMN}ch, 30em, ${COLUMN + 3}ch)`;
-  return COLUMN + 'ch';
+  if (run === 'bold') return `clamp(${size}ch, 30em, ${COLUMN + 3}ch)`;
+  return size + 'ch';
 }
 
 // The same size also constrains generated alt text without narrowing a successfully loaded image.
 /** @param {unknown} words @param {Run} [run] */
 export function measureWidth(words, run = 'plain') {
   if (!needsMeasure(words)) return '';
-  const widths = new Widths(LIMIT);
-  let total = 0, narrowest = COLUMN * 100, count = 0, space = false;
-  for (let i = 0; i < words.length; i++) {
-    const char = words[i];
+  const text = run === 'eyebrow' ? apply(upper, words, []) : words;
+  const widths = new Widths(WINDOW);
+  let total = 0, narrowest = Infinity, count = 0, space = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
     if (char >= '\udc00' && char <= '\udfff') continue;
     const blank = among(' \t\n\r\f', char);
     if (blank && space) continue;
     space = blank;
-    const at = count++ % LIMIT;
+    const at = count++ % WINDOW;
     total -= widths[at];
-    widths[at] = advance(blank ? ' ' : char);
+    widths[at] = advance(blank ? ' ' : char, text[i + 1]);
     total += widths[at];
-    if (count >= LIMIT && total < narrowest) narrowest = total;
+    if (count >= WINDOW && total < narrowest) narrowest = total;
   }
-  return count > LIMIT ? column(floor(narrowest / 100), run) : '';
+  // Round down to a half ch, staying strictly below the width needed to fit 81.
+  return count > LIMIT ? column(floor((narrowest - 1) / 500) / 2, run) : '';
 }
 
 /** @param {unknown} words @param {string} [style] @param {Run} [run] */

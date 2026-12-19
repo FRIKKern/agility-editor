@@ -5,7 +5,7 @@ import {
   anchorHref, apply, construct, copy, figureOf, isLayout, level, placeName, put, SavedArray, trimmed, words,
 } from './page-render-catalog-read.js';
 import { QUOTE } from './prose.js';
-import { measuredStyle, needsMeasure } from './reader-type.js';
+import { measuredStyle } from './reader-type.js';
 
 /** @typedef {Record<string, unknown>} Data */
 /** @typedef {{ read: import('./page-render-catalog-read.js').Reader, at: string[],
@@ -34,7 +34,7 @@ function add(parent, node) {
 
 /** @param {string} tag @param {string} text @param {string} [style] @param {string} [inner] */
 function line(tag, text, style = '', inner = '') {
-  const run = inner === 'strong' ? 'strong' : tag === 'summary' || style !== '' ? 'bold' : 'plain';
+  const run = style === EYEBROW ? 'eyebrow' : inner === 'strong' ? 'strong' : tag === 'summary' ? 'bold' : 'plain';
   const css = measuredStyle(text, style, run);
   const node = part(tag, [['dir', 'auto']], inner ? '' : text);
   if (css) put(node.attrs, 1, ['style', css]);
@@ -156,7 +156,7 @@ export function catalogParts(data, c) {
   switch (data.type) {
     case 'eyebrow': {
       const text = ownWords(data);
-      return text ? line('p', text, needsMeasure(text) ? 'font-weight: 600;' : EYEBROW) : undefined;
+      return text ? line('p', text, EYEBROW) : undefined;
     }
     case 'pullquote': {
       const text = ownWords(data), root = part('blockquote', [['style', PULL]]);
