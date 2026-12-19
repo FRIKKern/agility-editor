@@ -44,6 +44,7 @@ function indexOf(key) {
 }
 
 /** @typedef {{ ok: boolean, copy: unknown, height: number }} Memo */
+/** @typedef {{ copy: unknown, height: number }} Read */
 
 /** A reader for one call. `read(value)` is a copy of `value` from its own enumerable data, or `unread` (this call's
  * own token) when an accessor, a cycle, a callable, another prototype, a lying list, a trap or the budget makes it
@@ -95,7 +96,7 @@ export function sessionReader() {
         if (item.height + 1 > height) height = item.height + 1;
         put(copy, i, item.copy);
       }
-      return { copy, height };
+      return /** @type {Read} */ ({ __proto__: null, copy, height });
     }
     /** @type {Record<string, unknown>} */ const copy = /** @type {Record<string, unknown>} */ ({ __proto__: null });
     for (let i = 0; i < count; i++) {
@@ -107,7 +108,7 @@ export function sessionReader() {
       if (item.height + 1 > height) height = item.height + 1;
       put(copy, key, item.copy);
     }
-    return { copy, height };
+    return /** @type {Read} */ ({ __proto__: null, copy, height });
   };
 
   /** @param {unknown} value @param {number} depth @returns {{ copy: unknown, height: number }} */
@@ -116,11 +117,14 @@ export function sessionReader() {
     if (depth > MAX_DEPTH) throw stop;
     // A callable is refused before any trap fires; a symbol is no data, as structuredClone holds.
     if (typeof value === 'function' || typeof value === 'symbol') throw stop;
-    if (value === null || typeof value !== 'object') return { copy: value, height: 0 };
+    if (value === null || typeof value !== 'object') {
+      return /** @type {Read} */ ({ __proto__: null, copy: value, height: 0 });
+    }
     if (apply(weakHas, memo, [value])) {
       const seen = /** @type {Memo} */ (apply(weakGet, memo, [value]));
       if (!seen.ok || depth + seen.height > MAX_DEPTH) throw stop;
-      return { copy: seen.copy, height: seen.height };
+      return /** @type {Read} */ ({ __proto__: null, copy: seen.copy,
+        height: seen.height });
     }
     if (apply(weakHas, active, [value])) throw stop;
     apply(weakSet, active, [value, true]);

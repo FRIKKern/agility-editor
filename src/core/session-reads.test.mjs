@@ -174,3 +174,27 @@ test('built-ins the session uses on its own lists, sets and strings are taken at
   planted(globalThis, { structuredClone: broken }, () => equal(s.getSnapshot().rev, 'r3'));
   equal(s.getSnapshot().undo.length, 1);
 });
+
+test('a missing field schema is refused as one, never a raw TypeError', () => {
+  for (const bad of [null, undefined, 0, 'page', []]) {
+    equal(thrown(() => open(draft(), bad)), 'field-schema', String(bad));
+  }
+});
+
+test('a planted Array.prototype[0] neither answers nor swallows an undo or redo step', () => {
+  let calls = 0;
+  const ghost = { before: draft(), after: draft(), attribution: { actor: 'ghost', label: 'Ghost' } };
+  const s = session();
+  planted(Array.prototype, { 0: { get() { calls++; return ghost; }, set() { calls++; } } }, () => {
+    deepEqual(s.applyAgentEdit(edit()), { ok: true });
+    deepEqual(s.undo({ ifRev: 'r1', rev: 'r2' }), { ok: true });
+    deepEqual(s.redo({ ifRev: 'r2', rev: 'r3' }), { ok: true });
+    deepEqual(s.undo({ ifRev: 'r3', rev: 'r4' }), { ok: true });
+    deepEqual(s.undo({ ifRev: 'r4', rev: 'r5' }), { ok: false, reason: 'nothing-to-undo' });
+  });
+  const snap = /** @type {{ doc: Data, undo: unknown[], redo: { actor: string }[] }} */ (
+    /** @type {unknown} */ (s.getSnapshot()));
+  equal(snap.doc.title, 'First draft');
+  deepEqual([snap.undo.length, snap.redo.length, snap.redo[0].actor], [0, 1, 'copy-agent']);
+  equal(calls, 0);
+});

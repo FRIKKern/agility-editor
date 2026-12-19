@@ -9,7 +9,7 @@ import { isRecord } from '../model/binding.js';
 import { checkIncomingOp, checkIncomingOps } from '../ops/incoming-op.js';
 import { OpRefused } from '../ops/place.js';
 import { add, applyToDraft, checkDraft, has, named, newSet, refusal, rows } from './session-draft.js';
-import { sessionReader } from './session-read.js';
+import { put, sessionReader } from './session-read.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
@@ -26,8 +26,25 @@ import { sessionReader } from './session-read.js';
 /** @typedef {{ actor: string, label: string, editLabel?: string, fields?: string[] }} Attribution */
 /** @typedef {{ before: Draft, after: Draft, attribution: Attribution }} Step */
 
-const GLOBAL = globalThis, apply = GLOBAL.Reflect.apply, isArray = GLOBAL.Array.isArray, clone = GLOBAL.structuredClone;
-const ARRAY = GLOBAL.Array.prototype, push = ARRAY.push, pop = ARRAY.pop, shift = ARRAY.shift;
+const GLOBAL = globalThis, isArray = GLOBAL.Array.isArray, clone = GLOBAL.structuredClone;
+
+/** Puts `step` last in `list` as an own item, past any planted Array.prototype index.
+ * @param {Step[]} list @param {Step} step */
+const append = (list, step) => put(list, list.length, step);
+/** Takes the last own item off `list`, never one a prototype supplies. @param {Step[]} list */
+function takeLast(list) {
+  const n = list.length;
+  if (n === 0) return undefined;
+  const step = list[n - 1];
+  list.length = n - 1;
+  return step;
+}
+/** Drops the first item of `list`, moving each own item down one. @param {Step[]} list */
+function dropFirst(list) {
+  const n = list.length;
+  for (let i = 1; i < n; i++) put(list, i - 1, list[i]);
+  list.length = n - 1;
+}
 
 const stale = () => ({ ok: false, reason: 'stale-revision' });
 const accepted = () => ({ ok: true });
@@ -54,7 +71,8 @@ export function createSession(initial, docSchema) {
   }
   const schema = /** @type {DocSchema} */ (reader.read(docSchema));
   const fields = isRecord(schema) ? schema.fields : undefined;
-  let fit = /** @type {unknown} */ (schema) !== reader.unread && named(schema.type) && isArray(fields);
+  let fit = /** @type {unknown} */ (schema) !== reader.unread && isRecord(schema) && named(schema.type)
+    && isArray(fields);
   for (let i = 0; fit && i < /** @type {unknown[]} */ (fields).length; i++) {
     const field = /** @type {unknown[]} */ (fields)[i];
     fit = isRecord(field) && named(field.name);
@@ -72,8 +90,8 @@ export function createSession(initial, docSchema) {
 
   /** @param {Draft} after @param {Attribution} attribution */
   function commit(after, attribution) {
-    apply(push, undos, [{ before: doc, after, attribution }]);
-    if (undos.length > UNDO_LIMIT) apply(shift, undos, []);
+    append(undos, /** @type {Step} */ ({ __proto__: null, before: doc, after, attribution }));
+    if (undos.length > UNDO_LIMIT) dropFirst(undos);
     redos.length = 0;
     doc = after;
     add(seen, doc._rev);
@@ -101,10 +119,10 @@ export function createSession(initial, docSchema) {
     const { ifRev, rev } = /** @type {Record<string, unknown>} */ (isRecord(copy) ? copy : { __proto__: null });
     if (!canWrite(ifRev, rev)) return stale();
     const from = side === 'undo' ? undos : redos, to = side === 'undo' ? redos : undos;
-    const step = /** @type {Step | undefined} */ (apply(pop, from, []));
+    const step = takeLast(from);
     if (!step) return { ok: false, reason: side === 'undo' ? 'nothing-to-undo' : 'nothing-to-redo' };
-    doc = { ...(side === 'undo' ? step.before : step.after), _rev: rev };
-    apply(push, to, [step]);
+    doc = { __proto__: null, ...(side === 'undo' ? step.before : step.after), _rev: rev };
+    append(to, step);
     add(seen, rev);
     return accepted();
   }
@@ -129,7 +147,8 @@ export function createSession(initial, docSchema) {
         if (!ops.length || typeof label !== 'string') return { ok: false, reason: 'invalid-op' };
         let next = doc;
         for (let i = 0; i < ops.length; i++) next = applyToDraft(next, schema, ops[i]);
-        return commit({ ...next, _rev: rev }, { actor: PERSON, label });
+        const by = /** @type {Attribution} */ ({ __proto__: null, actor: PERSON, label });
+        return commit({ __proto__: null, ...next, _rev: rev }, by);
       } catch (error) {
         return refusal(error, 'invalid-op');
       }
@@ -151,7 +170,7 @@ export function createSession(initial, docSchema) {
         const after = /** @type {Draft} */ (sync.snapshot);
         checkDraft(after, schema);
         const { actor, label, editLabel, fields } = sync.steps()[0];
-        return commit(after, { actor, label, editLabel, fields });
+        return commit(after, /** @type {Attribution} */ ({ __proto__: null, actor, label, editLabel, fields }));
       } catch (error) {
         return refusal(error, 'invalid-edit');
       }
@@ -179,10 +198,10 @@ export function createSession(initial, docSchema) {
           return applyToDraft(draft, schema, /** @type {UserOp} */ (op));
         };
         const merged = mergeDraftTraces(base, /** @type {StampedOp[][]} */ (read), step);
-        const after = { ...merged.doc, _rev: rev };
+        const after = { __proto__: null, ...merged.doc, _rev: rev };
         checkDraft(after, schema);
         const { applied, rejected, restores } = clone(merged);
-        commit(after, { actor: PERSON, label });
+        commit(after, /** @type {Attribution} */ ({ __proto__: null, actor: PERSON, label }));
         return { ok: true, applied, rejected, restores };
       } catch (error) {
         return refusal(error, 'invalid-trace');

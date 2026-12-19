@@ -109,7 +109,7 @@ export function applyToDraft(doc, schema, op) {
   }
   /** @type {Section[]} */ const list = [];
   for (let i = 0; i < sections.length; i++) put(list, i, sections[i] === before ? section : sections[i]);
-  const next = { ...doc, sections: list };
+  const next = { __proto__: null, ...doc, sections: list };
   checkSection(section, next, schema);
   return next;
 }
@@ -128,7 +128,7 @@ export function rows(steps) {
   /** @type {object[]} */ const out = [];
   for (let i = steps.length - 1; i >= 0; i--) {
     const { before, after, attribution } = steps[i];
-    put(out, out.length, { prevRev: before._rev, rev: after._rev, ...attribution });
+    put(out, out.length, { __proto__: null, prevRev: before._rev, rev: after._rev, ...attribution });
   }
   return out;
 }
