@@ -1,4 +1,6 @@
-import { fieldPath, isRecord } from '../model/binding.js';
+// Mail rows from flattened mail transform nodes. The nodes and options are read once per call as own data
+// (mail-render-read.js) and rendered from those copies on built-ins taken at load.
+import { fieldPath } from '../model/binding.js';
 import { actionWords, attributionLine, blockWords, headingWords, isLead, isMetric } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { columnStacks, joinColumnRows } from './mail-columns.js';
@@ -9,11 +11,13 @@ import { anchorFallback, anchorTargets, isPageTopLink, mailPageTopSectionId, row
   from './mail-links.js';
 import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, cellOf, chip, RULED } from './mail-cells.js';
 import { FIGURE } from './mail-metric.js';
-import { MailRenderRefusal, optionalParagraph, paragraph, plain, refuse } from './mail-text.js';
 import {
   ABSOLUTE, CALLOUT_GAP, CLOSE, DESCRIPTION_STYLE, END_ROW, escape, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE,
   OPEN, relativeMailUrl, safeUrl, validateMailHtml, visible,
 } from './mail-markup.js';
+import { append, fieldsOf, isA, isInteger, isList, isRecord, keyCount, MailRenderRefusal, matches, once, opens,
+  optionalParagraph, paragraph, plain, readCall, refusal, refuse, report, spreadOf, wellFormed }
+  from './mail-render-read.js';
 
 export { validateMailHtml };
 export { isPageTopLink, mailPageTopSectionId };
@@ -28,12 +32,11 @@ export { isPageTopLink, mailPageTopSectionId };
 /** @import {Row} from './mail-links.js' */
 /** @typedef {import('./mail-links.js').MailFallback} MailFallback */
 
-const record = (value) => isRecord(value) ? value : {};
+const record = (value) => isRecord(value) ? value : { __proto__: null };
 const typeOf = (/** @type {MailNode} */ node) => node?.sourceType ?? node?.type;
-
 /** @param {unknown} value @param {unknown} [level] @param {string} [style] */
 function heading(value, level = 2, style = '') {
-  if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > 6)
+  if (typeof level !== 'number' || !isInteger(level) || level < 1 || level > 6)
     refuse('mail-heading', 'heading level must be from 1 to 6');
   return `<h${level}${style} dir="auto">${escape(plain(value))}</h${level}>`;
 }
@@ -48,14 +51,14 @@ function action(href, label, row, lead) {
   if (anchorFallback(href, words, row)) return paragraph(words);
   const relative = relativeMailUrl(href);
   if (relative) {
-    row.note({ kind: 'relative-action', href: relative.toWellFormed(), label: words });
+    row.note({ kind: 'relative-action', href: wellFormed(relative), label: words });
     return paragraph(words, lead ? LEAD_ACTION : '');
   }
-  const outside = typeof href === 'string' && ABSOLUTE.test(href);
+  const outside = typeof href === 'string' && matches(ABSOLUTE, href);
   // A Hero's action is the filled button; any other is Web's smaller chip, also for a fragment inside the message.
   if (lead && outside && visible(words))
     return `${BUTTON_OPEN}<a href="${escape(href)}"${BUTTON_LINK} dir="auto">${escape(words)}${BUTTON_CLOSE}`;
-  if ((outside || (typeof href === 'string' && href.startsWith('#') && safeUrl(href, true))) && visible(words))
+  if ((outside || (typeof href === 'string' && opens(href, '#') && safeUrl(href, true))) && visible(words))
     return chip(escape(href), escape(words));
   return `<a href="${urlAttribute(href)}" dir="auto">${escape(words)}</a>`;
 }
@@ -69,8 +72,8 @@ function card(content, row, value, lead) {
   // A card's title is a paragraph, as on /live; a Hero's is its heading.
   return (name == null ? '' : lead ? heading(name, content.level ?? 2) : paragraph(name))
     + optionalParagraph(content.text ?? content.body ?? content.content ?? body)
-    + (Object.keys(picture).length ? mailImage(picture, row) : '')
-    + (Object.keys(call).length ? action(call.href, call.label, row, lead) : '');
+    + (keyCount(picture) ? mailImage(picture, row) : '')
+    + (keyCount(call) ? action(call.href, call.label, row, lead) : '');
 }
 
 /** @param {MailNode} node @param {unknown} value @param {Row} row @param {unknown} pageUrl */
@@ -95,7 +98,7 @@ function renderContent(node, value, row, pageUrl) {
     case 'link':
     case 'button': {
       const field = boundField(content);
-      const missing = field && value == null ? noValueText(field, node.boundFields?.map(({ field }) => field)) : '';
+      const missing = field && value == null ? noValueText(field, fieldsOf(node.boundFields)) : '';
       if (field && record(content.binding).mode === 'text') {
         const label = missing || value;
         return content.href === undefined ? paragraph(label) : action(content.href, label, row, lead);
@@ -106,8 +109,12 @@ function renderContent(node, value, row, pageUrl) {
     }
     case 'hero': return card(content, row, value, true);
     case 'card': return card(content, row, value);
-    case 'cards': return Array.isArray(content.items) ? content.items.map((item) => card(record(item), row)).join('')
-      : card(content, row);
+    case 'cards': {
+      if (!isList(content.items)) return card(content, row);
+      let out = '';
+      for (let i = 0; i < content.items.length; i++) out += card(record(content.items[i]), row);
+      return out;
+    }
     case 'form': return mailForm(content, pageUrl);
     case 'field-bound':
       return paragraph(value ?? content.text ?? content.content);
@@ -139,18 +146,25 @@ function renderRow(node, index, refusals, row, pageUrl) {
   const { id, content, intent, boundFields = [] } = node;
   const child = record(content.child);
   const binding = record(content.binding ?? child.binding);
-  const fields = boundFields.map(({ field }) => field.name);
-  const refs = new Set([...fields, ...(intent?.boundFieldRefs ?? [])]);
+  const fields = fieldsOf(boundFields), refs = /** @type {unknown[]} */ ([]);
+  for (let i = 0; i < fields.length; i++) once(refs, fields[i].name);
+  const extra = spreadOf(intent?.boundFieldRefs ?? []);
+  for (let i = 0; i < extra.length; i++) once(refs, extra[i]);
   if (content.binding !== undefined || child.binding !== undefined) {
     if (!fieldPath(binding.field)) refuse('mail-field-ref', 'expected a valid Document Field path');
-    refs.add(/** @type {string} */ (binding.field));
+    once(refs, binding.field);
   }
-  const markers = [...refs].map((ref) => {
-    if (!fieldPath(ref)) refuse('mail-field-ref', 'expected a valid Document Field path');
-    return `<span data-field-ref="${escape(ref)}"></span>`;
-  }).join('');
-  const field = binding.field === undefined && typeOf(node) === 'field-bound'
-    ? boundFields[0] : boundFields.find(({ field }) => field.name === binding.field);
+  let markers = '';
+  for (let i = 0; i < refs.length; i++) {
+    if (!fieldPath(refs[i])) refuse('mail-field-ref', 'expected a valid Document Field path');
+    markers += `<span data-field-ref="${escape(/** @type {string} */ (refs[i]))}"></span>`;
+  }
+  let field = binding.field === undefined && typeOf(node) === 'field-bound' && boundFields.length
+    ? boundFields[0] : undefined;
+  for (let i = 0; !field && binding.field !== undefined && i < fields.length; i++)
+    if (fields[i].name === binding.field) field = boundFields[i];
+  if (!field && binding.field === undefined && typeOf(node) !== 'field-bound')
+    for (let i = 0; !field && i < fields.length; i++) if (fields[i].name === undefined) field = boundFields[i];
   const value = (field?.placeholder ? undefined : field?.value) ?? binding.fallback;
   const target = rowAnchor(content, row);
   const cell = cellOf(typeOf(node), isMetric({ ...content, type: 'callout' }));
@@ -158,8 +172,8 @@ function renderRow(node, index, refusals, row, pageUrl) {
   try {
     body = renderContent(node, value, row, pageUrl);
   } catch (error) {
-    if (!(error instanceof MailRenderRefusal)) throw error;
-    refusals.push({ code: error.code, path: `rows[${index}]`, message: error.message });
+    if (!isA(MailRenderRefusal, error)) throw error;
+    append(refusals, { code: error.code, path: `rows[${index}]`, message: error.message });
     // Keep the row's anchor and field markers while validating the other rows. This table is never returned.
     body = '<p></p>';
   }
@@ -174,27 +188,33 @@ function renderRow(node, index, refusals, row, pageUrl) {
  * @returns {string}
  */
 export function renderMailHtml(mailNodes, opts = {}) {
-  if (!Array.isArray(mailNodes) || !mailNodes.length) refuse('mail-empty', 'expected at least one mail node');
-  const { fallbacks } = opts;
+  const { nodes, fallbacks, sectionIdOption, degrade, pageUrl, expectedSpec, bands } = readCall(mailNodes, opts);
   /** @type {Finding[]} */ const refusals = [];
-  const sectionId = mailPageTopSectionId(mailNodes, opts.sectionId);
-  const targets = opts.degradeAnchors ? anchorTargets(mailNodes) : undefined;
-  const ids = mailNodes.map((node) => node?.id), stacks = columnStacks(ids, opts.bands);
-  const rows = Array.from(mailNodes, (node, index) => {
-    const gap = RULED.has(typeOf(node)) && RULED.has(typeOf(mailNodes[index - 1]))
+  const sectionId = mailPageTopSectionId(nodes, sectionIdOption);
+  const targets = degrade ? anchorTargets(nodes) : undefined;
+  /** @type {unknown[]} */ const ids = [];
+  for (let i = 0; i < nodes.length; i++) append(ids, nodes[i]?.id);
+  const stacks = columnStacks(ids, bands);
+  /** @type {string[]} */ const rows = [];
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index];
+    const gap = RULED.has(typeOf(node)) && RULED.has(typeOf(nodes[index - 1]))
       && stacks[index] === stacks[index - 1];
-    return (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
-      sectionId, targets, pageUrl: opts.pageUrl, note: (reason) =>
-        fallbacks?.push({ blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
-    }, opts.pageUrl);
-  });
-  const html = OPEN + joinColumnRows(ids, rows, opts.bands) + CLOSE;
-  const { findings } = validateMailHtml(html, opts.expectedSpec);
-  if (refusals.length) {
-    const [finding] = refusals;
-    throw Object.assign(new TypeError(finding.message),
-      { code: finding.code, finding, findings: [...refusals, ...findings] });
+    append(rows, (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
+      sectionId, targets, pageUrl, note: (reason) =>
+        report(fallbacks,
+          { blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
+    }, pageUrl));
   }
-  if (findings.length) throw Object.assign(new TypeError(findings[0].message), { code: findings[0].code, findings });
+  const html = OPEN + joinColumnRows(ids, rows, bands) + CLOSE;
+  const { findings } = validateMailHtml(html, /** @type {MailSpec | undefined} */ (expectedSpec));
+  if (refusals.length) {
+    const finding = refusals[0], all = /** @type {Finding[]} */ ([]);
+    for (let i = 0; i < refusals.length; i++) append(all, refusals[i]);
+    for (let i = 0; i < findings.length; i++) append(all, findings[i]);
+    throw refusal(finding.message, { code: finding.code, finding, findings: all });
+  }
+  if (findings.length) throw refusal(findings[0].message, { code: findings[0].code, findings });
   return html;
 }
+
