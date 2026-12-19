@@ -203,3 +203,15 @@ test('a scalar past MAX_DEPTH, or a failed list met again at MAX_DEPTH, stops th
   assert.equal(move({ ...derived(), a: bad, extra: wrapped(MAX_DEPTH - 3, bad) }).length, 2);
   assert.deepEqual(move({ ...derived(), extra: wrapped(MAX_DEPTH - 2, bad) }), []);
 });
+
+test('a record whose keys throw stays a record: pinned places, and a failed record at MAX_DEPTH, met twice', () => {
+  const failing = () => new Proxy({}, { ownKeys: () => { throw new Error('trap'); } });
+  const section = raw();
+  section.layout.frames.wide.places = as(failing());
+  const boxes = derived();
+  assert.deepEqual(planBulkMove(as(section), 'wide', both, [1, 0], { derived: as(boxes) }), []);
+  assert.deepEqual(selectInRect(as(section), 'wide', [1, 1, 10, 25], { derived: as(boxes) }), []);
+  const bad = failing();
+  assert.equal(move({ ...derived(), extra: wrapped(MAX_DEPTH - 2, bad) }).length, 2);
+  assert.equal(move({ ...derived(), a: bad, extra: wrapped(MAX_DEPTH - 2, bad) }).length, 2);
+});

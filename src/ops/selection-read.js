@@ -123,7 +123,7 @@ export function selectionReader() {
       keys = apply(ownKeys, undefined, [value]);
     } catch {
       if (list) visit(depth + 1);
-      return remember(value, FAILED_LIST);
+      return remember(value, list ? FAILED_LIST : FAILED);
     }
     charge(keys.length);
     const entry = blank();
