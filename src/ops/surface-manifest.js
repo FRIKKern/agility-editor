@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { projectBlock } from '../model/binding.js';
-import { copyData, isDataRecord } from '../model/intent.js';
+import { isDataRecord } from '../model/intent.js';
+import { digest, manifestReader } from './surface-manifest-read.js';
 import { planSurfaceBuild } from './surface-plan.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -25,7 +25,6 @@ const DIGEST = /^sha256:[a-f0-9]{64}(?![\s\S])/;
 
 /** @type {(value: unknown) => value is string} */
 const visible = (value) => typeof value === 'string' && /[^\s\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value);
-const digest = (value) => 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const artifactId = (value) => typeof value === 'string' && DIGEST.test(value) ? value : null;
 const record = (value) => isDataRecord(value) ? value : {};
 const passes = (ok, issues) => ok === true && (issues === undefined || Array.isArray(issues) && issues.length === 0);
@@ -43,13 +42,13 @@ function invalid(path, message) {
   throw new ManifestDataError({ code: 'manifest-data', path, message });
 }
 
-/** @param {unknown} input @param {unknown} schema */
-function takeSnapshot(input, schema) {
-  const doc = copyData(input, 'doc', invalid);
+/** @param {unknown} input @param {unknown} schema @param {ReturnType<typeof manifestReader>} reader */
+function takeSnapshot(input, schema, reader) {
+  const doc = reader.copy(input, 'doc');
   if (!isDataRecord(doc)) invalid('doc', 'expected a source record');
   const fields = Object.hasOwn(doc, 'fields') ? doc.fields : {};
   if (!isDataRecord(fields)) invalid('doc.fields', 'expected a field value record');
-  const fieldSchema = copyData(schema, 'schema', invalid);
+  const fieldSchema = /** @type {DocSchema} */ (reader.copy(schema, 'schema'));
   const docFields = { schema: fieldSchema, fields };
   const { fields: _fields, ...source } = doc;
   const fingerprints = { fieldFingerprint: digest(docFields), sourceFingerprint: digest({ source, docFields }) };
@@ -60,7 +59,7 @@ function takeSnapshot(input, schema) {
  * @param {unknown} doc @param {DocSchema} [schema]
  */
 export function fingerprintSurfaceSnapshot(doc, schema = EMPTY_SCHEMA) {
-  return takeSnapshot(doc, schema).fingerprints;
+  return takeSnapshot(doc, schema, manifestReader(invalid)).fingerprints;
 }
 
 /** @param {unknown} blocks @param {DocValues} values @param {DocSchema} schema @param {Finding[]} findings */
@@ -168,9 +167,9 @@ function coverageBlockers(plan, surface) {
  */
 export function buildSurfaceManifest(input, options = {}) {
   try {
-    const settings = copyData(options, 'options', invalid);
+    const reader = manifestReader(invalid), settings = reader.copy(options, 'options');
     if (!isDataRecord(settings)) invalid('options', 'expected an options record');
-    const state = takeSnapshot(input, Object.hasOwn(settings, 'schema') ? settings.schema : EMPTY_SCHEMA);
+    const state = takeSnapshot(input, Object.hasOwn(settings, 'schema') ? settings.schema : EMPTY_SCHEMA, reader);
     const evidence = settings.evidence ?? {};
     if (!isDataRecord(evidence)) invalid('options.evidence', 'expected a surface evidence record');
     return manifestFor(state, evidence);
