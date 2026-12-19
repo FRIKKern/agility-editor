@@ -69,13 +69,14 @@ async function measure(view, skin) {
   return {
     width: innerWidth, dark: view.matchMedia('(prefers-color-scheme: dark)').matches,
     root: parseFloat(view.getComputedStyle(root).fontSize), body: parseFloat(body.fontSize), family,
+    primary: body.getPropertyValue('--bark-base-primary').trim(),
     token: body.getPropertyValue('--ui-font-sans').trim(), ground: body.backgroundColor, runs,
   };
 }
 
 // The existing scale: lead.js (Hero and fluid headings), prose.js (metrics) and BarkUI base (body and small).
 // The heading container is the canvas content box, not the viewport or the heading's own grid cell.
-function expected({ id, tag, room }, root) {
+function expected({ id, tag, room }, root, continuation) {
   if (['h1', 'head', 'plots', 'p-title', 'p-specs', 'soon-title'].includes(id)) {
     const sub = id === 'plots' || id === 'p-specs';
     equal(tag, sub ? 'h2' : 'h1', id);
@@ -85,17 +86,17 @@ function expected({ id, tag, room }, root) {
   }
   if (id === 'intro') return root * 1.25;
   if (id === 'read') return root * 1.125;
-  if (tag === 'strong' && ['m1', 'm2', 'm3'].includes(id)) return root * 2;
-  if (tag === 'small' && id === 'quote') return root * 0.8125;
+  if (!continuation && ['m1', 'm2', 'm3'].includes(id)) return root * 2;
+  if (continuation && id === 'quote') return root * 0.8125;
   return root;
 }
 
 function checkRuns(runs, ids, root, label) {
   ok(runs.length, label + ': no text measured');
   deepEqual(runs.map(({ id }) => id), ids.split(' '), label);
-  for (const run of runs) {
+  for (const [index, run] of runs.entries()) {
     const { id, size, line, sameFamily } = run;
-    const want = expected(run, root);
+    const want = expected(run, root, runs[index - 1]?.id === id);
     const at = label + ' ' + id;
     ok(sameFamily, at + ': not the skin font');
     ok(Math.abs(size - want) < 0.01, at + ': ' + size + 'px, expected ' + want + 'px');
@@ -120,11 +121,11 @@ async function navigate(tab, url, root) {
 
 test('TYPE-1 on the M1 page, Allotment Letter, Lumen Desk Lamp and Coming soon', { timeout: 240000 }, async (t) => {
   ok(findChrome(), 'TYPE-1 requires Chrome');
-  const tab = await journeyTab(t);
-  const { origin } = new URL(tab.server.url);
   const pages = corpus();
   deepEqual(pages.map(({ name }) => name), ['starter', 'letter', 'product', 'site']);
   deepEqual(skins, ['neutral', 'evergreen', 'charple', 'ember', 'fjord', 'iris']);
+  const tab = await journeyTab(t);
+  const { origin } = new URL(tab.server.url);
   await tab.send('Page.enable');
   for (const { name, section, path, ids } of pages) {
     let route = path;
@@ -145,10 +146,13 @@ test('TYPE-1 on the M1 page, Allotment Letter, Lumen Desk Lamp and Coming soon',
         const grounds = new Map();
         for (const scheme of SCHEMES) {
           await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+          const primaries = new Set();
           for (const skin of skins) {
             const label = [name, root, width, scheme, skin].join(' ');
             const row = await tab.evaluate(`(${measure})(window, ${JSON.stringify(skin)})`);
             deepEqual([row.width, row.root, row.body, row.dark], [width, root, root, scheme === 'dark'], label);
+            ok(row.primary, label + ': skin tokens loaded');
+            primaries.add(row.primary);
             ok(row.token, label + ': BarkUI sans token');
             equal(row.family, row.token, label + ': BarkUI sans');
             if (scheme === 'light') grounds.set(skin, row.ground);
@@ -159,6 +163,7 @@ test('TYPE-1 on the M1 page, Allotment Letter, Lumen Desk Lamp and Coming soon',
             if (root === 32 && scheme === 'light') sizes.push(row.runs.find((r) => r.tag === 'h1').size);
             if (width === 390) await saveEvidence(tab, 'type-' + label.replaceAll(' ', '-'));
           }
+          equal(primaries.size, skins.length, name + ': distinct BarkUI skins applied');
         }
       }
     }
