@@ -1,0 +1,222 @@
+{
+  "page": "The Allotment Letter",
+  "blocks": [
+    "head", "intro", "read", "also", "pic", "plots", "items", "tasks", "m1", "m2", "m3", "note",
+    "quote", "specs", "past", "top", "soon", "logo"
+  ],
+  "views": [
+    {
+      "look": "390 light",
+      "reader": {
+        "controls": [
+          "Read the full issue", "Add to calendar", "See the plots", "Past letters", "Back to the top",
+          "Directions"
+        ],
+        "disabled": [],
+        "operated": [
+          "Read the full issue", "Add to calendar", "See the plots", "Past letters", "Back to the top",
+          "Directions"
+        ],
+        "focus": 19.79814571052481,
+        "samples": 27,
+        "text": 18.000496223596873,
+        "boundary": 19.79814571052481,
+        "levels": [1, 3],
+        "alt": ["", "Our logo, redrawn"]
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #the-allotment-letter", "Text", "Link text", "Link URL",
+          "Link to a heading", "Image URL", "Alt text", "Caption", "Choose image…", "Ordered", "Start number",
+          "Add item", "Item 1", "Item 2", "Item 3", "Move up item 1", "Move down item 1", "Remove item 1",
+          "Move up item 2", "Move down item 2", "Remove item 2", "Move up item 3", "Move down item 3",
+          "Remove item 3", "Item 1 completed", "Item 2 completed", "Figure", "Label", "Title", "Body",
+          "Attribution"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Move up item 1",
+          "Move down item 3"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Wide", "Compact", "Width", "430 px",
+          "768 px", "1280 px", "1440 px", "375 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #the-allotment-letter", "Delete block", "Layout", "Field name",
+          "Field title", "Field type", "Text", "Link text", "Link URL", "Link to a heading", "Image URL",
+          "Choose image…", "Alt text", "Caption", "Ordered", "Start number", "Item 1", "Move down item 1",
+          "Remove item 1", "Item 2", "Move up item 2", "Move down item 2", "Remove item 2", "Item 3",
+          "Move up item 3", "Remove item 3", "Add item", "Item 1 completed", "Item 2 completed", "Figure",
+          "Label", "Title", "Body", "Attribution", "Go to Check page", "Check page"
+        ],
+        "focus": 5.984934612252126,
+        "samples": 1352,
+        "text": 17.86607728963625,
+        "boundary": 4.8807199797883385,
+        "alt": ["", "Our logo, redrawn"]
+      }
+    },
+    {
+      "look": "390 dark",
+      "reader": {
+        "controls": [
+          "Read the full issue", "Add to calendar", "See the plots", "Past letters", "Back to the top",
+          "Directions"
+        ],
+        "disabled": [],
+        "operated": [
+          "Read the full issue", "Add to calendar", "See the plots", "Past letters", "Back to the top",
+          "Directions"
+        ],
+        "focus": 17.68489386009229,
+        "samples": 27,
+        "text": 15.385854191467274,
+        "boundary": 17.68489386009229,
+        "levels": [1, 2],
+        "alt": ["", "Our logo, redrawn"]
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #the-allotment-letter", "Text", "Link text", "Link URL",
+          "Link to a heading", "Image URL", "Alt text", "Caption", "Choose image…", "Ordered", "Start number",
+          "Add item", "Item 1", "Item 2", "Item 3", "Move up item 1", "Move down item 1", "Remove item 1",
+          "Move up item 2", "Move down item 2", "Remove item 2", "Move up item 3", "Move down item 3",
+          "Remove item 3", "Item 1 completed", "Item 2 completed", "Figure", "Label", "Title", "Body",
+          "Attribution"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Move up item 1",
+          "Move down item 3"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Wide", "Compact", "Width", "430 px",
+          "768 px", "1280 px", "1440 px", "375 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #the-allotment-letter", "Delete block", "Layout", "Field name",
+          "Field title", "Field type", "Text", "Link text", "Link URL", "Link to a heading", "Image URL",
+          "Choose image…", "Alt text", "Caption", "Ordered", "Start number", "Item 1", "Move down item 1",
+          "Remove item 1", "Item 2", "Move up item 2", "Move down item 2", "Remove item 2", "Item 3",
+          "Move up item 3", "Remove item 3", "Add item", "Item 1 completed", "Item 2 completed", "Figure",
+          "Label", "Title", "Body", "Attribution", "Go to Check page", "Check page"
+        ],
+        "focus": 11.369953955078767,
+        "samples": 1352,
+        "text": 15.385854191467274,
+        "boundary": 5.151816105854504,
+        "alt": ["", "Our logo, redrawn"]
+      }
+    },
+    {
+      "look": "1280 light",
+      "reader": {
+        "controls": [
+          "Read the full issue", "Add to calendar", "See the plots", "Past letters", "Back to the top",
+          "Directions"
+        ],
+        "disabled": [],
+        "operated": [
+          "Read the full issue", "Add to calendar", "See the plots", "Past letters", "Back to the top",
+          "Directions"
+        ],
+        "focus": 19.79814571052481,
+        "samples": 27,
+        "text": 18.000496223596873,
+        "boundary": 19.79814571052481,
+        "levels": [1, 2],
+        "alt": ["", "Our logo, redrawn"]
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #the-allotment-letter", "Text", "Link text", "Link URL",
+          "Link to a heading", "Image URL", "Alt text", "Caption", "Choose image…", "Ordered", "Start number",
+          "Add item", "Item 1", "Item 2", "Item 3", "Move up item 1", "Move down item 1", "Remove item 1",
+          "Move up item 2", "Move down item 2", "Remove item 2", "Move up item 3", "Move down item 3",
+          "Remove item 3", "Item 1 completed", "Item 2 completed", "Figure", "Label", "Title", "Body",
+          "Attribution"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Move up item 1",
+          "Move down item 3"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Compact", "Wide", "Width", "1440 px",
+          "375 px", "430 px", "768 px", "1280 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #the-allotment-letter", "Delete block", "Layout", "Field name",
+          "Field title", "Field type", "Text", "Link text", "Link URL", "Link to a heading", "Image URL",
+          "Choose image…", "Alt text", "Caption", "Ordered", "Start number", "Item 1", "Move down item 1",
+          "Remove item 1", "Item 2", "Move up item 2", "Move down item 2", "Remove item 2", "Item 3",
+          "Move up item 3", "Remove item 3", "Add item", "Item 1 completed", "Item 2 completed", "Figure",
+          "Label", "Title", "Body", "Attribution", "Go to Check page", "Check page"
+        ],
+        "focus": 5.984934612252126,
+        "samples": 1503,
+        "text": 17.86607728963625,
+        "boundary": 4.8807199797883385,
+        "alt": ["", "Our logo, redrawn"]
+      }
+    },
+    {
+      "look": "1280 dark",
+      "reader": {
+        "controls": [
+          "Read the full issue", "Add to calendar", "See the plots", "Past letters", "Back to the top",
+          "Directions"
+        ],
+        "disabled": [],
+        "operated": [
+          "Read the full issue", "Add to calendar", "See the plots", "Past letters", "Back to the top",
+          "Directions"
+        ],
+        "focus": 17.68489386009229,
+        "samples": 27,
+        "text": 15.385854191467274,
+        "boundary": 17.68489386009229,
+        "levels": [1, 2],
+        "alt": ["", "Our logo, redrawn"]
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #the-allotment-letter", "Text", "Link text", "Link URL",
+          "Link to a heading", "Image URL", "Alt text", "Caption", "Choose image…", "Ordered", "Start number",
+          "Add item", "Item 1", "Item 2", "Item 3", "Move up item 1", "Move down item 1", "Remove item 1",
+          "Move up item 2", "Move down item 2", "Remove item 2", "Move up item 3", "Move down item 3",
+          "Remove item 3", "Item 1 completed", "Item 2 completed", "Figure", "Label", "Title", "Body",
+          "Attribution"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Move up item 1",
+          "Move down item 3"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Compact", "Wide", "Width", "1440 px",
+          "375 px", "430 px", "768 px", "1280 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #the-allotment-letter", "Delete block", "Layout", "Field name",
+          "Field title", "Field type", "Text", "Link text", "Link URL", "Link to a heading", "Image URL",
+          "Choose image…", "Alt text", "Caption", "Ordered", "Start number", "Item 1", "Move down item 1",
+          "Remove item 1", "Item 2", "Move up item 2", "Move down item 2", "Remove item 2", "Item 3",
+          "Move up item 3", "Remove item 3", "Add item", "Item 1 completed", "Item 2 completed", "Figure",
+          "Label", "Title", "Body", "Attribution", "Go to Check page", "Check page"
+        ],
+        "focus": 11.369953955078767,
+        "samples": 1503,
+        "text": 15.385854191467274,
+        "boundary": 5.151816105854504,
+        "alt": ["", "Our logo, redrawn"]
+      }
+    }
+  ],
+  "expect": "skipped heading level"
+}

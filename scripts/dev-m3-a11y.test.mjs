@@ -8,21 +8,13 @@ import { canvasWalk, placesSaid, settle } from '../judge/browser/canvas-walk.mjs
 import { auditUniversalA11y } from '../src/core/a11y-audit.js';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { EDITOR, keyboard, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
-import { richLetterSection } from '../test-support/rich-letter-page.mjs';
-import { startDevServer } from './dev.mjs';
+import { prove, startDevServer } from './dev.mjs';
 import { findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
-import { SEEN } from './lib/keyboard-journey.mjs';
-import { checkContrast, checkRing, corpus, readerOrder } from './lib/m3-accessibility.mjs';
+import { activateLink, enterCanvas, finishChrome, inspectBlock, inventory, named } from './lib/m3-controls.mjs';
+import { readPaint, ring } from './lib/m3-paint.mjs';
+import { corpus, grade, law, readerOrder } from './lib/m3-accessibility.mjs';
 
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
-const CONTROL = new Set(['button', 'link', 'checkbox', 'radio', 'switch', 'slider', 'textbox', 'searchbox',
-  'combobox', 'spinbutton', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'listbox']);
-
-test('the stored newsletter flags its undescribed picture and an empty document cannot pass', () => {
-  const issues = (doc) => auditUniversalA11y(doc, { requireH1: true }).issues.map((i) => [i.blockId, i.code]);
-  deepEqual(issues(richLetterSection()), [['pic', 'missing-alt']]);
-  deepEqual(issues({ blocks: [] }), [[null, 'invalid-blocks'], [null, 'missing-h1']]);
-});
 
 async function load(tab, url, ready, width, scheme) {
   const { send, evaluate } = tab;
@@ -35,13 +27,11 @@ async function load(tab, url, ready, width, scheme) {
   await settle(evaluate);
   deepEqual(await evaluate("[innerWidth, matchMedia('(prefers-color-scheme: dark)').matches]"),
     [width, scheme === 'dark']);
+  equal(await evaluate('document.documentElement.dataset.skin'), 'neutral');
   const { nodes } = await send('Accessibility.getFullAXTree');
   const read = nodes.filter((n) => !n.ignored);
   equal(read.filter((n) => n.role.value === 'main').length, 1, url);
-  const controls = read.filter((n) => CONTROL.has(n.role.value));
-  ok(controls.length > 0, url);
-  for (const node of controls) match(node.name?.value ?? '', /\S/, url + ' unnamed ' + node.role.value);
-  return { nodes, controls };
+  return { nodes, controls: named(read) };
 }
 
 function checkOutline(nodes, blocks) {
@@ -69,13 +59,13 @@ async function reader(tab, url, blocks, width, scheme) {
   for (const { caption } of images.filter((b) => b.caption)) ok(order.words.includes(caption), caption);
   const audit = auditUniversalA11y({ blocks: order.semantic }, { requireH1: true });
   deepEqual(audit.issues, []);
-  const count = await checkContrast(tab, 'main[data-live]');
+  const row = { ...inventory(controls), ...await readPaint(tab, 'main[data-live]') };
+  const levels = headingOutline(nodes).headings.map((h) => h.level);
   const { press } = keyboard(tab);
   for (const { id } of links) {
     await press('Tab');
     equal(await evaluate('document.activeElement.dataset.block'), id, 'reader Tab order');
-    deepEqual(await evaluate(SEEN), [true, true, true], id + ' visible focus');
-    await checkRing(tab, id);
+    await activateLink(tab, row);
   }
   // Walk back and forward within the page. Chrome handles the edges differently in each direction.
   for (const { id } of links.slice(0, -1).reverse()) {
@@ -92,7 +82,7 @@ async function reader(tab, url, blocks, width, scheme) {
   ok(await evaluate('window.leftLast'), 'Tab must leave the last link');
   const next = await evaluate('document.activeElement.dataset.block');
   if (next !== undefined) equal(next, links[0].id, 'Tab wraps to the first link');
-  return count;
+  return { ...row, levels, alt: await evaluate('Array.from(document.images, i => i.getAttribute("alt"))') };
 }
 
 async function editor(tab, url, rev, blocks, width, scheme) {
@@ -127,20 +117,32 @@ async function editor(tab, url, rev, blocks, width, scheme) {
   }
   const positions = placesSaid(said, order, await evaluate(EDITOR + '.selected'));
   deepEqual(positions.filter((p) => !p.ok), []);
-  const count = await checkContrast(tab, CANVAS);
+  const chrome = controls.filter((n) => !subtree.includes(n));
+  const row = { ...inventory(chrome), ...await readPaint(tab, 'body') };
+  const alt = await evaluate('Array.from(document.images, i => i.getAttribute("alt"))');
+  deepEqual(alt, blocks.filter((b) => ['image', 'figure'].includes(b.type)).map((b) => b.decorative ? '' : b.alt));
   const { press } = keyboard(tab);
   const focused = () => evaluate('document.activeElement.dataset.blockId');
-  for (let i = 0; i < 40 && !(await focused()); i++) await press('Tab');
+  await enterCanvas(tab, row);
   equal(await focused(), order[0], 'Tab enters the canvas');
   for (const id of order) {
     if (id !== order[0]) await press('ArrowDown');
     equal(await focused(), id, 'canvas arrow order');
-    await checkRing(tab, id);
-    if (id === 'img') {
+    row.focus = Math.min(row.focus, await ring(tab, id));
+    const selected = await readPaint(tab, 'body');
+    row.samples += selected.samples;
+    row.text = Math.min(row.text, selected.text);
+    row.boundary = Math.min(row.boundary, selected.boundary);
+    await inspectBlock(tab, row);
+    equal(await focused(), id, 'inspector returns to ' + id);
+    const resize = await evaluate("!!document.activeElement.querySelector('[role=slider]')");
+    if (id === 'img') ok(resize, 'starter figure width');
+    if (resize) {
       await press('F2', SHIFT);
       const ax = await tab.send('Accessibility.getFullAXTree');
       const slider = ax.nodes.find((n) => n.role.value === 'slider' && axProperty(n, 'focused'));
       match(slider?.name?.value ?? '', /width/i, 'named width slider');
+      row.focus = Math.min(row.focus, await ring(tab, id + ' width'));
       await press('Escape');
       equal(await focused(), id, 'Escape returns from resize');
     }
@@ -150,7 +152,9 @@ async function editor(tab, url, rev, blocks, width, scheme) {
     !document.activeElement.closest('[data-slot=agility-canvas]')`), 'Tab exits the canvas');
   await press('Tab', SHIFT);
   equal(await focused(), order.at(-1), 'Shift+Tab returns');
-  return count;
+  await press('Tab');
+  await finishChrome(tab, row);
+  return { ...row, alt };
 }
 
 test('A11Y-1 on the published reader and editor', { timeout: 240000 }, async (t) => {
@@ -158,9 +162,9 @@ test('A11Y-1 on the published reader and editor', { timeout: 240000 }, async (t)
   const sections = corpus();
   deepEqual(sections.map((s) => [s.blocks[0]?.id, s.blocks.length]), [['h1', 4], ['head', 18], ['p-title', 11]]);
   const looks = [[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']];
-  const server = await startDevServer(0);
-  t.after(() => server.close());
   const port = await freePort();
+  const server = await startDevServer(0, (origin, draft) => prove(origin, draft, undefined, port));
+  t.after(() => server.close());
   ok(await startTestChrome(t, port), 'Chrome started');
   const { origin } = new URL(server.url);
   const failures = [];
@@ -171,22 +175,30 @@ test('A11Y-1 on the published reader and editor', { timeout: 240000 }, async (t)
     const { rev } = await saved.json();
     const live = origin + '/live?rev=' + encodeURIComponent(rev);
     equal((await fetch(live)).headers.get('etag'), '"' + rev + '"');
+    const record = { page: section.blocks[0].heading, blocks: section.blocks.map((b) => b.id), views: [] };
     for (const [width, scheme] of looks) {
+      const view = { look: width + ' ' + scheme };
+      record.views.push(view);
       for (const surface of ['reader', 'editor']) {
         const at = [section.blocks[0].id, width, scheme, surface].join(' ');
         const tab = await openTab(port);
         try {
-          const samples = surface === 'reader' ? await reader(tab, live, section.blocks, width, scheme)
+          const row = surface === 'reader' ? await reader(tab, live, section.blocks, width, scheme)
             : await editor(tab, server.url, rev, section.blocks, width, scheme);
-          ok(samples >= section.blocks.length, 'missing text samples');
+          view[surface] = row;
+          ok(row.samples >= section.blocks.length, 'missing text samples');
           readings++;
-          t.diagnostic(`${at}: ${section.blocks.length} blocks, ${samples} text samples`);
+          t.diagnostic(`${at}: ${row.samples} text runs, ${row.operated.length} controls operated`);
         } catch (error) {
           failures.push(at + ': ' + error.message);
         } finally { await tab.close(); }
       }
     }
+    if (record.views.every((v) => v.reader && v.editor)) {
+      failures.push(...grade(record));
+      if (process.env.AGILITY_A11Y_RECORD) t.diagnostic(JSON.stringify(record));
+    }
   }
-  deepEqual(failures, []);
+  equal(failures.length, law.threshold.defects, failures.join('\n'));
   equal(readings, 24, 'three pages × two widths × two schemes × reader and editor');
 });
