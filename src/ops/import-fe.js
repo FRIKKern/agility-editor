@@ -164,8 +164,12 @@ export function importFluidSection(source, options = {}) {
   } }));
   if (variant !== undefined) put(section, 'variant', variant);
   const findings = audit(section, allowEmpty);
-  if (findings.length) throw refusal('fluid-import', findings[0].message, findings);
-  return section;
+  if (!findings.length) return section;
+  // The audit's findings may come from validateSection: only an own first finding with an own message is trusted.
+  const first = own(findings, '0'), message = isRecord(first) ? own(first, 'message') : undefined;
+  if (typeof message === 'string') throw refusal('fluid-import', message, findings);
+  const why = 'expected a valid placement section';
+  throw refusal('fluid-import', why, [{ code: 'section', path: '', message: why }]);
 }
 
 /** Check both pinned grids, including seam validity, focal bounds and overlap. @param {unknown} section

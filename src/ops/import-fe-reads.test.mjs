@@ -179,3 +179,26 @@ test('a block with no focal and no compact box reads no planted Object.prototype
   assert.equal(reads, 0);
   assert.ok(!plain.includes('focal'));
 });
+
+test('a planted Array.prototype index never supplies or drops the refusal an audit finding gives', () => {
+  const input = { id: 's', rowToken: 'bad', blocks: [{ id: 'a', type: 'paragraph', wide: grid(1, 1, 3, 5) }] };
+  let genuine = '';
+  assert.throws(() => importFluidSection(input), (/** @type {OpRefused} */ error) => {
+    genuine = error.message;
+    return error.code === 'fluid-import' && genuine.length > 0;
+  });
+  for (const get of [undefined, () => ({ message: 'inherited' })]) {
+    Object.defineProperty(Array.prototype, '0', { configurable: true, get, set() {} });
+    /** @type {unknown} */ let thrown;
+    try {
+      importFluidSection(input);
+    } catch (error) {
+      thrown = error;
+    } finally {
+      Reflect.deleteProperty(Array.prototype, '0');
+    }
+    assert.ok(thrown instanceof OpRefused);
+    assert.equal(thrown.code, 'fluid-import');
+    assert.ok(thrown.message === genuine || thrown.message === 'expected a valid placement section', thrown.message);
+  }
+});
