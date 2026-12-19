@@ -8,10 +8,18 @@
 // many others.
 // The state is in words because a group has no selected state that assistive tech reads (aria-selected is not
 // allowed on it), and the block has to stay a group: it holds its own controls and editable text.
+// Every node is read through roving-read.js, with built-ins taken at load: one read of each member a call needs, no
+// planted prototype member, setter or replaced built-in decides a block, its place or a note, and a node a trap makes
+// unreadable gives no block, no target and no change, never a thrown TypeError.
+import { planNotes } from './roving-notes.js';
+import { areaOf, invoke, isObject, items, later, member, numberOf, plan, put, runPlan, sized } from './roving-read.js';
+
+const apply = Reflect.apply;
+
 
 const BLOCK = '[data-slot="agility-block"]';
-const SLOT = 'agility-block-positions';
-const KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
+const KEYS = Object.freeze({ __proto__: null, ArrowUp: true, ArrowDown: true, ArrowLeft: true, ArrowRight: true,
+  Home: true, End: true });
 const MOVE = 'Space Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown';
 const RESIZE = 'Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown';
 /** What the canvas says about its keys, for its description. */
@@ -31,98 +39,148 @@ function blockShortcuts(placed, cols) {
   return `Enter F2 ${MOVE} ${RESIZE}${cols > 1 ? ' Shift+F2' : ''}`;
 }
 
-/** The canvas's blocks in the page's order. @param {HTMLElement} canvas @returns {HTMLElement[]} */
-export function canvasBlocks(canvas) {
-  return /** @type {HTMLElement[]} */ ([...canvas.childNodes].filter((node) =>
-    /** @type {Element} */ (node).matches?.(BLOCK)));
+/** @typedef {{ node: HTMLElement, area: number[], attr: (name: string) => unknown }} Drawn */
+
+/** One block as read once: the node, its area, and its getAttribute, taken once. @param {object} node
+ * @returns {Drawn} */
+function drawnOf(node) {
+  const get = member(node, 'getAttribute');
+  const attr = (/** @type {string} */ name) => typeof get === 'function' ? apply(get, node, [name]) : null;
+  const drawn = { __proto__: null, node, area: areaOf(attr('data-area')), attr };
+  return /** @type {Drawn} */ (/** @type {unknown} */ (drawn));
 }
 
-/** @param {Element} node @returns {number[]} [rowStart, colStart, rowEnd, colEnd] */
-const areaOf = (node) => (node.getAttribute('data-area') ?? '').split(',').map(Number);
+/** The canvas's blocks in the page's order, each read once. @param {unknown} canvas @returns {Drawn[]} */
+function readBlocks(canvas) {
+  const kids = items(member(canvas, 'childNodes'));
+  if (!kids) return /** @type {Drawn[]} */ (sized(0));
+  const found = sized(kids.length);
+  let n = 0;
+  for (let i = 0; i < kids.length; i++) {
+    const kid = kids[i];
+    if (isObject(kid) && invoke(kid, 'matches', [BLOCK]) === true) put(found, n++, drawnOf(kid));
+  }
+  const out = sized(n);
+  for (let i = 0; i < n; i++) put(out, i, found[i]);
+  return /** @type {Drawn[]} */ (out);
+}
+
+/** Blocks by the row they start on, then the column, then the page's order on a tie (a stable insertion sort).
+ * @param {Drawn[]} blocks */
+function byDrawnOrder(blocks) {
+  for (let i = 1; i < blocks.length; i++) {
+    const item = blocks[i], r = item.area[0], c = item.area[1];
+    let j = i - 1;
+    for (; j >= 0 && (blocks[j].area[0] - r || blocks[j].area[1] - c) > 0; j--) put(blocks, j + 1, blocks[j]);
+    put(blocks, j + 1, item);
+  }
+  return blocks;
+}
+
+/** The canvas's blocks in drawn order, read once; none when the canvas cannot be read. @param {unknown} canvas */
+function drawn(canvas) {
+  try {
+    return byDrawnOrder(readBlocks(canvas));
+  } catch {
+    return /** @type {Drawn[]} */ (sized(0));
+  }
+}
+
+/** Only the nodes of `blocks`, as a fresh array. @param {Drawn[]} blocks @returns {HTMLElement[]} */
+function nodesOf(blocks) {
+  const out = sized(blocks.length);
+  for (let i = 0; i < blocks.length; i++) put(out, i, blocks[i].node);
+  return /** @type {HTMLElement[]} */ (out);
+}
+
+/** The canvas's blocks in the page's order. @param {HTMLElement} canvas @returns {HTMLElement[]} */
+export function canvasBlocks(canvas) {
+  try {
+    return nodesOf(readBlocks(canvas));
+  } catch {
+    return /** @type {HTMLElement[]} */ (sized(0));
+  }
+}
 
 /** The canvas's blocks in drawn order: by the row they start on, then the column, then the page's order on a tie.
  * @param {HTMLElement} canvas */
-export function drawnBlocks(canvas) {
-  const drawn = canvasBlocks(canvas).map((node) => ({ node, area: areaOf(node) }));
-  drawn.sort(({ area: a }, { area: b }) => a[0] - b[0] || a[1] - b[1]);
-  return drawn.map(({ node }) => node);
-}
+export const drawnBlocks = (canvas) => nodesOf(drawn(canvas));
 
 /** The nearest block beside `from` on side `dir` (1 right, -1 left) whose rows overlap it; the earlier in drawn
- * order on a tie. @param {HTMLElement[]} blocks @param {HTMLElement} from @param {1 | -1} dir */
+ * order on a tie. @param {Drawn[]} blocks @param {Drawn} from @param {1 | -1} dir */
 function beside(blocks, from, dir) {
-  const [r0, c0, r1, c1] = areaOf(from);
-  /** @type {HTMLElement | null} */ let best = null, gap = Infinity;
-  for (const node of blocks) {
-    const [s0, d0, s1, d1] = areaOf(node);
-    if (node === from || !(s0 < r1 && r0 < s1)) continue;
-    const g = dir > 0 ? d0 - c1 : c0 - d1;
-    if (g >= 0 && g < gap) { best = node; gap = g; }
+  const r0 = from.area[0], c0 = from.area[1], r1 = from.area[2], c1 = from.area[3];
+  /** @type {Drawn | null} */ let best = null, gap = Infinity;
+  for (let i = 0; i < blocks.length; i++) {
+    const at = blocks[i], s0 = at.area[0], s1 = at.area[2];
+    if (at === from || !(s0 < r1 && r0 < s1)) continue;
+    const g = dir > 0 ? at.area[1] - c1 : c0 - at.area[3];
+    if (g >= 0 && g < gap) { best = at; gap = g; }
   }
   return best;
 }
+
+/** Whether `key` is one the canvas uses to move focus. @param {unknown} key */
+export const isRovingKey = (key) => typeof key === 'string' && KEYS[key] === true;
 
 /**
  * The block a navigation key takes focus to from `block`, or null when the key is not one or has nowhere to go.
  * @param {HTMLElement} canvas @param {HTMLElement} block @param {string} key
  */
 export function rovingTarget(canvas, block, key) {
-  if (!KEYS.has(key)) return null;
-  const blocks = drawnBlocks(canvas), at = blocks.indexOf(block);
+  if (!isRovingKey(key)) return null;
+  const blocks = drawn(canvas), n = blocks.length;
+  let at = -1;
+  for (let i = 0; i < n && at < 0; i++) if (blocks[i].node === block) at = i;
   if (at < 0) return null;
-  const next = key === 'Home' ? blocks[0] : key === 'End' ? blocks.at(-1)
-    : key === 'ArrowUp' ? blocks[at - 1] : key === 'ArrowDown' ? blocks[at + 1]
-      : beside(blocks, block, key === 'ArrowRight' ? 1 : -1);
-  return next && next !== block ? next : null;
-}
-
-/** Whether `key` is one the canvas uses to move focus. @param {string} key */
-export const isRovingKey = (key) => KEYS.has(key);
-
-const notes = new WeakMap();
-let lastId = 0;
-
-/** The hidden notes beside the canvas that describe its blocks, one per block; outside the blocks so a block's own
- * words stay its own. @param {HTMLElement} canvas @param {number} count @returns {HTMLElement[]} */
-function positionNotes(canvas, count) {
-  let box = notes.get(canvas);
-  if (!box) {
-    box = canvas.ownerDocument.createElement('div');
-    box.dataset.slot = SLOT;
-    box.hidden = true;
-    notes.set(canvas, box);
-  }
-  if (box.parentNode !== canvas.parentNode) canvas.parentElement?.append(box);
-  const kids = box.childNodes;
-  while (kids.length > count) kids[kids.length - 1].remove();
-  while (kids.length < count) {
-    const note = canvas.ownerDocument.createElement('span');
-    note.id = `${SLOT}-${++lastId}`;
-    box.append(note);
-  }
-  return /** @type {HTMLElement[]} */ ([...kids]);
+  const next = key === 'Home' ? blocks[0] : key === 'End' ? blocks[n - 1]
+    : key === 'ArrowUp' ? (at > 0 ? blocks[at - 1] : null) : key === 'ArrowDown' ? (at + 1 < n ? blocks[at + 1] : null)
+      : beside(blocks, blocks[at], key === 'ArrowRight' ? 1 : -1);
+  return next && next.node !== block ? next.node : null;
 }
 
 /**
  * Gives one block tabindex 0 and the rest -1, lists each block's keys, and describes each block by its place, its
- * selection and its own note.
+ * selection and its own note. Everything is read first and each member looked up once per node; only then is the
+ * page changed, so a canvas or node that cannot be read changes nothing.
  * @param {HTMLElement} canvas
  */
 export function syncRoving(canvas) {
-  const blocks = drawnBlocks(canvas);
-  const active = canvas.ownerDocument.activeElement;
-  const stop = blocks.find((node) => node === active || node.contains?.(active))
-    ?? blocks.find((node) => node.getAttribute('aria-selected') === 'true') ?? blocks[0];
-  const list = positionNotes(canvas, blocks.length);
-  const picked = blocks.filter((node) => node.getAttribute('aria-selected') === 'true').length;
-  blocks.forEach((node, i) => {
-    node.tabIndex = node === stop ? 0 : -1;
-    const keys = blockShortcuts(node.hasAttribute('data-arrangeable'), Number(canvas.dataset.cols));
-    if (node.getAttribute('aria-keyshortcuts') !== keys) node.setAttribute('aria-keyshortcuts', keys);
-    const note = list[i], own = node.getAttribute('aria-description');
-    const selected = node.getAttribute('aria-selected') !== 'true' ? '' : `, ${selectedWith(picked - 1)}`;
-    const text = `${i + 1} of ${blocks.length}${selected}${own ? `. ${own}` : ''}`;
-    if (note.textContent !== text) note.textContent = text;
-    if (node.getAttribute('aria-describedby') !== note.id) node.setAttribute('aria-describedby', note.id);
-  });
+  try {
+    const blocks = byDrawnOrder(readBlocks(canvas)), n = blocks.length;
+    const doc = member(canvas, 'ownerDocument'), active = member(doc, 'activeElement');
+    const picked = sized(n);
+    let count = 0, stop = -1, first = -1;
+    for (let i = 0; i < n; i++) {
+      const on = blocks[i].attr('aria-selected') === 'true';
+      put(picked, i, on);
+      if (on) { count++; if (first < 0) first = i; }
+    }
+    for (let i = 0; i < n && stop < 0; i++) {
+      const node = blocks[i].node;
+      if (node === active || invoke(node, 'contains', [active]) === true) stop = i;
+    }
+    if (stop < 0) stop = first < 0 ? 0 : first;
+    const cols = numberOf(invoke(canvas, 'getAttribute', ['data-cols']));
+    const writes = plan(), list = planNotes(canvas, doc, n, writes);
+    if (!list) return;
+    for (let i = 0; i < n; i++) {
+      const node = blocks[i].node, attr = blocks[i].attr, set = member(node, 'setAttribute');
+      const keys = blockShortcuts(invoke(node, 'hasAttribute', ['data-arrangeable']) === true, cols);
+      const own = attr('aria-description'), note = list[i];
+      const selected = picked[i] !== true ? '' : `, ${selectedWith(count - 1)}`;
+      const text = `${i + 1} of ${n}${selected}${typeof own === 'string' && own ? `. ${own}` : ''}`;
+      later(writes, set, node, ['tabindex', i === stop ? '0' : '-1']);
+      if (attr('aria-keyshortcuts') !== keys) later(writes, set, node, ['aria-keyshortcuts', keys]);
+      if (note.text !== text) {
+        if (note.write.data) later(writes, put, undefined, [note.node, 'textContent', text]);
+        else later(writes, note.write.fn, note.node, [text]);
+      }
+      const id = note.id;
+      if (typeof id === 'string' && attr('aria-describedby') !== id) later(writes, set, node, ['aria-describedby', id]);
+    }
+    runPlan(writes);
+  } catch {
+    // An unreadable canvas or node: nothing more is changed, and what was thrown is left alone.
+  }
 }
