@@ -43,8 +43,8 @@ const named = (value) => typeof value === 'string' && value.length > 0 && apply(
 function stageOne(data, path) {
   if (!recordWith(data, ONE) || !named(own(data, 'docId')))
     refuse(path, 'Stage 1 requires a document id, document, schema and values');
-  // These checks call built-ins live in the modules they lean on, so a replaced one refuses rather than passes.
-  if (!builtInsIntact()) refuse(path, 'a built-in the Stage 1 checks lean on was replaced');
+  // These checks call built-ins live in the modules they lean on, so a changed one refuses rather than passes.
+  if (!builtInsIntact()) refuse(path, 'a built-in the Stage 1 checks lean on was changed');
   const doc = own(data, 'doc'), schema = own(data, 'schema'), values = own(data, 'values');
   const issues = validateEnvelope({ version: VERSION, doc, schema, values, surfaces: { web: {} } });
   if (issues.length > 0) refuse(`${path}.${own(issues[0], 'path')}`, `${own(issues[0], 'message')}`);

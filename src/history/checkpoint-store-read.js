@@ -9,7 +9,8 @@
 
 const apply = Reflect.apply, describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProperty;
 const ownKeys = Reflect.ownKeys, protoOf = Reflect.getPrototypeOf, hasOwn = Object.hasOwn, create = Object.create;
-const isArray = Array.isArray, isSafeInteger = Number.isSafeInteger, isFiniteNumber = Number.isFinite;
+const namesOf = Object.keys, isArray = Array.isArray, isSafeInteger = Number.isSafeInteger;
+const isFiniteNumber = Number.isFinite;
 const OBJECT = Object.prototype, ARRAY = Array.prototype, SavedTypeError = TypeError;
 const SavedWeakMap = WeakMap, weakGet = WeakMap.prototype.get, weakSet = WeakMap.prototype.set;
 
@@ -22,7 +23,7 @@ const FAILED = Symbol('failed'), FAILED_LIST = Symbol('failed list');
 
 /** @typedef {{ copy: object, list: boolean, size: number, height: number }} Done */
 /** @typedef {Done | symbol} State */
-/** @typedef {{ copy: (value: unknown, path: string, depth?: number) => unknown }} Reader */
+/** @typedef {{ copy: (value: unknown, path: string, depth?: number) => unknown, spent: () => number }} Reader */
 
 /** @param {string} path @param {string} message @returns {never} */
 function refuse(path, message) {
@@ -207,5 +208,22 @@ export function newReader() {
     }
   }
 
-  return /** @type {Reader} */ ({ __proto__: null, copy });
+  return /** @type {Reader} */ ({ __proto__: null, copy, spent: () => steps });
+}
+
+const costs = new SavedWeakMap();
+
+/** What a fresh reader spends reading `value` back from its JSON: one step a value, one a key, one a slot and one
+ * a list's length, a value met twice charged twice, as newReader charges. Only for frozen copies of our own, whose
+ * cost cannot change, so each object's cost is kept. @param {unknown} value @returns {number} */
+export function costOf(value) {
+  if (value === null || typeof value !== 'object') return 1;
+  const known = apply(weakGet, costs, [value]);
+  if (known !== undefined) return known;
+  const list = isArray(value), record = /** @type {Record<string, unknown>} */ (value);
+  const keys = namesOf(record), count = keys.length;
+  let cost = list ? 3 + count : 1 + count;
+  for (let i = 0; i < count; i++) cost += 1 + costOf(record[keys[i]]);
+  apply(weakSet, costs, [value, cost]);
+  return cost;
 }

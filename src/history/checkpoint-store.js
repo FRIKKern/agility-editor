@@ -4,7 +4,7 @@
 // trusted only once every read and check of the call has passed. Built-ins are taken at load.
 import { checkSnapshot, own, recordWith, refuse } from './checkpoint-store-check.js';
 import { canonical, freezeTree, sha256 } from './checkpoint-store-hash.js';
-import { newReader } from './checkpoint-store-read.js';
+import { STEPS, costOf, newReader } from './checkpoint-store-read.js';
 
 /** @typedef {Record<string, unknown>} Data */
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
@@ -121,6 +121,9 @@ export function saveCheckpoint(store, input) {
   freezeTree(snapshot);
   for (let i = 0; i < entries.length; i++) put(next, i, entries[i]);
   put(next, entries.length, freeze({ id, pinned: false, snapshot }));
+  // A store saved is one a call can read back from its JSON: within the same STEPS as createCheckpointStore spends.
+  if (costOf({ version: VERSION, entries: next }) > STEPS)
+    refuse('store', `a saved store must read back within ${STEPS} values`);
   return { store: storeOf(next), id };
 }
 
