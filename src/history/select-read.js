@@ -14,12 +14,14 @@ const charCodeAt = String.prototype.charCodeAt, SavedString = String;
 /** Reads a call may spend, and how deep a value it reads may sit. */
 export const STEPS = 1000000, DEPTH = 4;
 
-/** Read when a key is an accessor or a trap throws: unreadable, never the same as a missing key. */
-export const UNREADABLE = Symbol('unreadable');
+/** Read when a key is an accessor or a trap throws: unreadable, never the same as a missing key. Kept in this
+ * module, so no value a caller hands in can be taken for it. */
+const UNREADABLE = Symbol('unreadable');
 const VISITING = Symbol('visiting'), FAILED = Symbol('failed'), FAILED_LIST = Symbol('failed list');
 
 /** @typedef {{ section: string, ids: string[] }} Selection */
-/** @typedef {{ field: (value: object, key: string, depth: number) => unknown,
+/** @typedef {{ ok: boolean, value: unknown }} Read */
+/** @typedef {{ own: (value: object, key: string, depth: number) => Read,
  *   selection: (value: unknown, depth: number) => Selection | null }} Reader */
 
 /** @param {unknown} value @returns {PropertyDescriptor} */
@@ -80,7 +82,7 @@ function reader(stop) {
       return FAILED_LIST;
     }
     if (!array) return FAILED_LIST;
-    const length = field(list, 'length', depth);
+    const length = field(list, 'length', depth + 1);
     if (typeof length !== 'number' || length >>> 0 !== length) return FAILED_LIST;
     spend(1, depth);
     /** @type {PropertyKey[]} */ let keys;
@@ -115,7 +117,11 @@ function reader(stop) {
     spend(1, depth);
     if (list === null || typeof list !== 'object') return null;
     const known = apply(weakGet, lists, [list]);
-    if (known !== undefined) return typeof known === 'symbol' ? null : known;
+    if (known !== undefined) {
+      // A list met again still pays for its length, a level down, as a fresh one does.
+      spend(1, depth + 1);
+      return typeof known === 'symbol' ? null : known;
+    }
     apply(weakSet, lists, [list, VISITING]);
     /** @type {string[] | symbol} */ let out = FAILED_LIST;
     try {
@@ -157,7 +163,14 @@ function reader(stop) {
     return typeof out === 'symbol' ? null : out;
   }
 
-  return /** @type {Reader} */ ({ __proto__: null, field, selection });
+  /** The own data at `key` as a record with no prototype: ok is false for an accessor or a throwing trap.
+   * @param {object} value @param {string} key @param {number} depth @returns {Read} */
+  function own(value, key, depth) {
+    const got = field(value, key, depth), ok = got !== UNREADABLE;
+    return /** @type {Read} */ ({ __proto__: null, ok, value: ok ? got : undefined });
+  }
+
+  return /** @type {Reader} */ ({ __proto__: null, own, selection });
 }
 
 /** Runs `work` with a fresh reader; a call that runs past STEPS or DEPTH reads as `spent`.

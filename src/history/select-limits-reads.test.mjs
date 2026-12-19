@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { copySel, selFor } from './select.js';
-import { STEPS } from './select-read.js';
+import * as readModule from './select-read.js';
+import { DEPTH, STEPS, withReader } from './select-read.js';
 
 /** @typedef {import('./select.js').Selection} Selection */
 
@@ -133,4 +134,33 @@ test('the copy is a fresh dense list whose length is writable, not configurable,
     Array.prototype.length = 0;
   }
   assert.equal(Array.prototype.length, 0);
+});
+
+test('a list pays for its length a level down, fresh or met again, so an empty list past DEPTH is refused', () => {
+  const at = (/** @type {number} */ depth) => withReader((read) => read.selection({ section: 's', ids: [] }, depth),
+    /** @type {unknown} */ ('spent'));
+  assert.deepEqual(at(DEPTH - 2), { section: 's', ids: [] });
+  assert.equal(at(DEPTH - 1), 'spent', 'an empty list at DEPTH reads its length at DEPTH + 1');
+  const shared = /** @type {string[]} */ ([]);
+  const twice = (/** @type {number} */ padding) => withReader((read) => {
+    const pad = { k: 1 };
+    for (let i = 0; i < padding; i++) read.own(pad, 'k', 1);
+    read.selection({ section: 'a', ids: shared }, 1);
+    return read.selection({ section: 'b', ids: shared }, 1);
+  }, /** @type {unknown} */ ('spent'));
+  // The first selection costs 7 steps, the second 5, its cached list's length included.
+  assert.deepEqual(twice(STEPS - 12), { section: 'b', ids: [] });
+  assert.equal(twice(STEPS - 11), 'spent', 'the cached list still pays for its length');
+});
+
+test('no value a caller hands in reads as unreadable: the sentinel stays inside the reader', () => {
+  assert.equal(Object.hasOwn(readModule, 'UNREADABLE'), false);
+  const sel = { section: 's', ids: ['a'] };
+  for (const text of [Symbol('unreadable'), Symbol.for('unreadable'), Symbol.iterator]) {
+    assert.equal(selFor('undo', asEntry({ text, before: sel, after: null })), undefined, String(text));
+  }
+  assert.deepEqual(selFor('undo', asEntry({ text: undefined, before: sel, after: null })), sel);
+  const read = withReader((r) => r.own({ get x() { return 1; } }, 'x', 1), null);
+  assert.equal(Object.getPrototypeOf(read), null);
+  assert.deepEqual({ ...read }, { ok: false, value: undefined });
 });

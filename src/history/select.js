@@ -7,7 +7,7 @@
 // no prototype supplies a field or an id, each key is described once, and a trap that throws, or a selection too
 // large or too deep to read within the reader's budget, reads as nothing selected.
 
-import { UNREADABLE, withReader } from './select-read.js';
+import { withReader } from './select-read.js';
 
 /** @typedef {import('./select-read.js').Selection} Selection */
 
@@ -25,10 +25,10 @@ export function copySel(/** @type {Selection | null | undefined} */ sel) {
 export function selFor(side, entry) {
   if (entry === null || typeof entry !== 'object') return null;
   return withReader((read) => {
-    const text = read.field(entry, 'text', 1);
-    if (text === UNREADABLE) return null;
-    if (!!text) return undefined;
-    const sel = read.field(entry, side === 'undo' ? 'before' : 'after', 1);
-    return sel === UNREADABLE ? null : read.selection(sel, 2);
+    const text = read.own(entry, 'text', 1);
+    if (!text.ok) return null;
+    if (!!text.value) return undefined;
+    const sel = read.own(entry, side === 'undo' ? 'before' : 'after', 1);
+    return sel.ok ? read.selection(sel.value, 2) : null;
   }, null);
 }
