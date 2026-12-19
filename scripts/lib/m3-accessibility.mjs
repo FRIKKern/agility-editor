@@ -4,6 +4,7 @@ import { ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { accessibility } from '../../feel/checks/accessibility.mjs';
 import { axProperty } from '../../judge/browser/ax-said.mjs';
+import { instantiateTemplate } from '../../src/core/block-templates.js';
 import { productBlocks } from '../../test-support/heading-anchor-page.mjs';
 import { richLetterSection } from '../../test-support/rich-letter-page.mjs';
 import { START_IMAGE, startPage } from './start-page.mjs';
@@ -20,7 +21,28 @@ export function corpus() {
   const lamp = startPage();
   lamp.blocks = productBlocks();
   for (const frame of Object.values(lamp.layout.frames)) frame.places = {};
-  return [startPage(), letter, lamp];
+  return [startPage(), letter, lamp, rsvp()];
+}
+
+// dev-form-check's completed Form group and dev-field-name-whole's Summary binding on the same starter.
+// Preserve the published paragraph as the fallback while the inspector is read-only.
+export const summary = [{ name: 'summary', title: 'Summary', type: 'string' }];
+export const keyOf = (blocks) => blocks.some((b) => b.type === 'form') ? 'rsvp' : blocks[0].id;
+
+function rsvp() {
+  const base = { section: startPage(), doc: {}, schema: { type: 'page', fields: [] } };
+  const { section } = instantiateTemplate('form-group', base).state;
+  const paragraph = section.blocks.find((b) => b.id === 'p1');
+  paragraph.binding = { field: 'summary', fallback: paragraph.text };
+  Object.assign(section.blocks.at(-1), {
+    title: 'Trail day RSVP', intro: 'Tell us if you can come.', submit: { label: 'Send RSVP' },
+    questions: [
+      { id: 'q1', type: 'text', prompt: 'Your name' },
+      { id: 'q2', type: 'yesno', prompt: 'Will you come?' },
+      { id: 'q3', type: 'single', prompt: 'Meal', options: ['Fish', 'Vegetarian'] },
+    ],
+  });
+  return section;
 }
 
 export async function readerOrder(tab, nodes) {

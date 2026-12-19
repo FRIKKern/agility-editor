@@ -176,7 +176,10 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
     const after = aside.compareDocumentPosition(target) & aside.DOCUMENT_POSITION_FOLLOWING;
     if (!pressed && from instanceof win.Element && aside.contains(from) && after
       && target.getBoundingClientRect().top >= aside.getBoundingClientRect().top) {
-      win.requestAnimationFrame(() => riseFromBottom(target));
+      // A second Tab before paint can already have reached the button below this field.
+      win.requestAnimationFrame(() => {
+        if (doc.activeElement === target) riseFromBottom(target);
+      });
     }
   });
 }

@@ -20,7 +20,7 @@
       & :is([role=radiogroup], [role=toolbar], [data-slot=button][data-disabled], .inspector [data-variant=ghost]) {
         border-color: var(--ui-input); --bark-corner-edge: var(--ui-input);
       }
-      & :is([data-slot=button], [data-slot=select-trigger])[data-disabled] { opacity: 1; border-style: dashed; }
+      & [data-slot=select-trigger][data-disabled] { opacity: 1; }
     }
     .top { border-bottom: 1px solid var(--ui-border); }
     .top h1 { display: inline-block; font-size: 1.25rem; margin: 0 0.75rem 0 0; }

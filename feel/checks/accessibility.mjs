@@ -22,15 +22,18 @@ export function accessibility(data, law) {
       const fail = (reason) => failures.push(at + ': ' + reason);
       if (!list(row?.controls) || !list(row.operated)) throw new Error(at + ': no controls or keyboard readings');
       if (!Number.isInteger(row.samples) || row.samples < data.blocks.length) fail('missing text samples');
-      for (const name of [...row.controls, ...row.operated, ...row.disabled]) {
-        if (!words(name)) fail('unnamed control');
+      if (!row.controls.every(words)) fail('unnamed control');
+      const covered = [...row.operated, ...row.disabled].sort((a, b) => a - b);
+      if (covered.length !== row.controls.length || covered.some((index, i) => index !== i)) {
+        fail('incomplete keyboard walk');
       }
-      const enabled = row.controls.filter((name) => !row.disabled.includes(name));
-      if (enabled.length !== row.operated.length || !enabled.every((name) => row.operated.includes(name))
-        || new Set(row.controls).size !== row.controls.length
-        || row.disabled.some((name) => !row.controls.includes(name))) fail('incomplete keyboard walk');
-      for (const key of ['text', 'boundary', 'focus']) {
-        const min = key === 'text' ? text : nonText;
+      const measures = ['text', 'boundary', 'focus'];
+      if (data.key === 'rsvp') {
+        measures.push('value', 'note');
+        if (surface === 'editor') measures.push('bound');
+      }
+      for (const key of measures) {
+        const min = ['boundary', 'focus'].includes(key) ? nonText : text;
         if (!Number.isFinite(row[key]) || row[key] > 21 || row[key] < min) fail(key + ' contrast below ' + min);
       }
       if (!Array.isArray(row.alt) || !row.alt.every((alt) => alt === '' || words(alt))) fail('missing image alt');

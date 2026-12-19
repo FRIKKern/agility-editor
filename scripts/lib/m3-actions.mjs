@@ -1,0 +1,129 @@
+// Keyboard actions shared by the inspection panels, proof results and popovers.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { axProperty } from '../../judge/browser/ax-said.mjs';
+import { settle } from '../../judge/browser/canvas-walk.mjs';
+import { keyboard, SHIFT, until } from '../../test-support/dev-editor-tab.mjs';
+import { SEEN } from './keyboard-journey.mjs';
+import { indexOf, named, operated, register } from './m3-inventory.mjs';
+import { readPaint, ring } from './m3-paint.mjs';
+
+export async function current({ send }) {
+  const { result } = await send('Runtime.evaluate', { expression: 'document.activeElement' });
+  const { objectId } = result;
+  const { nodes } = await send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false });
+  return nodes[0];
+}
+
+export async function visit(tab, row) {
+  await settle(tab.evaluate);
+  const node = await current(tab);
+  const name = node.name?.value;
+  ok(indexOf(row, node) !== undefined, 'unexpected control ' + name);
+  deepEqual(await tab.evaluate(SEEN), [true, true, true], name + ' visible focus');
+  row.focus = Math.min(row.focus, await ring(tab, name));
+  return node;
+}
+
+export async function painted(tab, row) {
+  await settle(tab.evaluate);
+  const state = await readPaint(tab, 'body');
+  row.samples += state.samples;
+  row.text = Math.min(row.text, state.text);
+  row.boundary = Math.min(row.boundary, state.boundary);
+}
+
+export function children(nodes, ...roots) {
+  const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+  for (const n of roots) for (const id of n.childIds ?? []) roots.push(byId.get(id));
+  return named(roots);
+}
+
+// Select reports the requested value before committing it. Refuse the write, then require Enter
+// to close the list and return to its own trigger. Reopen to reach each remaining choice.
+async function choices(tab, row, trigger, pending) {
+  const { press } = keyboard(tab);
+  for (let i = 0; pending.size; i++) {
+    if (i) {
+      await press('Enter');
+      await until(() => tab.evaluate("document.activeElement.matches('[role=option]')"), 'reopen listbox');
+    }
+    await press('Home');
+    for (let j = 0; j < i; j++) await press('ArrowDown');
+    const node = await visit(tab, row);
+    equal(node.role.value, 'option');
+    ok(pending.delete(indexOf(row, node)), trigger.name.value + ' repeated or unreachable option');
+    const already = await tab.evaluate(`(() => {
+      const option = document.activeElement;
+      window.changed = false;
+      window.refuse = (e) => {
+        window.changed = e.detail.reason === 'item-press';
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      window.picker.addEventListener('valuechange', window.refuse, true);
+      return option.getAttribute('aria-selected') === 'true';
+    })()`);
+    await press('Enter');
+    await until(async () => (await current(tab)).backendDOMNodeId === trigger.backendDOMNodeId, 'choose option');
+    const changed = await tab.evaluate(`window.picker.removeEventListener('valuechange', window.refuse, true);
+      window.changed`);
+    ok(changed || already, node.name.value + ' not selected by Enter');
+    operated(row, node);
+  }
+}
+
+export async function popup(tab, row, trigger) {
+  const { press } = keyboard(tab);
+  const select = trigger.role.value === 'combobox';
+  if (select) ok(await tab.evaluate("!!(window.picker = document.activeElement.closest('ui-select'))"));
+  await press('Enter');
+  const role = select ? 'listbox' : 'dialog';
+  await until(() => tab.evaluate(`!!document.activeElement.closest('[role=${role}]')`), trigger.name.value);
+  await painted(tab, row);
+  const { nodes } = await tab.send('Accessibility.getFullAXTree');
+  const panel = nodes.find((n) => !n.ignored && n.role.value === role);
+  ok(panel?.name?.value?.trim(), 'unnamed ' + role + ' from ' + trigger.name.value);
+  const controls = children(nodes, panel);
+  const pending = register(row, controls);
+  if (select) return choices(tab, row, trigger, pending);
+  for (let i = 0; i < controls.length && pending.size; i++) {
+    if (i) await press('Tab');
+    const node = await visit(tab, row);
+    if (!pending.delete(indexOf(row, node))) continue;
+    await exercise(tab, row, node);
+    operated(row, node);
+  }
+  deepEqual([...pending], [], trigger.name.value + ' unreachable choices');
+  await press('Escape');
+  await until(async () => (await current(tab)).backendDOMNodeId === trigger.backendDOMNodeId, 'return from ' + role);
+}
+
+// Observe activation before destructive actions, external navigation, publishing or a saved edit.
+export async function exercise(tab, row, node) {
+  const { press } = keyboard(tab);
+  const role = node.role.value, name = node.name.value;
+  if (role === 'combobox') {
+    await popup(tab, row, node);
+  } else if (role === 'checkbox') {
+    const before = axProperty(node, 'checked');
+    for (const expected of [before === 'true' ? 'false' : 'true', before]) {
+      await tab.key(' ', 'Space');
+      equal(axProperty(await current(tab), 'checked'), expected, name);
+    }
+  } else if (axProperty(node, 'readonly')) {
+    await press('End');
+    await press('Home', SHIFT);
+    ok(await tab.evaluate('document.activeElement.selectionEnd > document.activeElement.selectionStart'), name);
+  } else {
+    ok(['button', 'searchbox', 'textbox', 'spinbutton'].includes(role), role + ' ' + name);
+    const event = role === 'button' ? 'click' : 'beforeinput';
+    await tab.evaluate(`window.activated = false;
+      document.activeElement.addEventListener('${event}', (e) => {
+        window.activated = !e.defaultPrevented;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, { capture: true, once: true })`);
+    await press(role === 'button' ? 'Enter' : '1');
+    equal(await tab.evaluate('window.activated'), true, name + ' keyboard ' + event);
+  }
+}
