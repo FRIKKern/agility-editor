@@ -75,7 +75,12 @@ export function checkSchema(reads, schema, values, report) {
     } else if (value != null && !acceptsFieldValue(/** @type {never} */ (kind), value)) {
       report('field-value', `values.${key}`, 'The stored value has the wrong Document Field type');
     }
-    append(valid, /** @type {Record<string, unknown>} */ (field));
+    // Only what the binding check and the names read, so a wide field record is never copied once per block.
+    const slim = record();
+    put(slim, 'name', key);
+    put(slim, 'type', kind);
+    put(slim, 'title', title);
+    append(valid, slim);
   }
   return { __proto__: null, type, fields: valid };
 }

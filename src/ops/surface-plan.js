@@ -1,8 +1,10 @@
 // The Tier-1 build plan: Web is the canonical input for every requested translation. The document and the options
-// are read once per call as own data (surface-plan-read.js): no getter, setter, planted prototype key, lying list or
-// proxy trap decides a field, a block or a report, and the checks (surface-plan-check.js) run on our own copies with
-// built-ins taken at load. A read past the call's budget or depth is a blocking `read-steps` or `read-depth` finding
-// that names the argument, never a quiet empty plan. Every object this returns is fresh and its own.
+// are read once per call as own data (surface-plan-read.js): no caller getter, planted prototype key, lying list or
+// proxy trap decides a field, a block or a readiness, and the checks (surface-plan-check.js) run on our own copies
+// with built-ins taken at load. Block names in messages come from blockName, whose projectBlock
+// (model/binding.js) still assigns plainly, so a setter planted on Object.prototype can change a message's wording.
+// A read past the call's budget or depth is a blocking `read-steps` or `read-depth` finding that names the argument,
+// never a quiet empty plan. Every object this returns is fresh and its own.
 import { blockName } from '../model/block-name.js';
 import { checkCoverage, checkSchema, holds, record, sourceFields } from './surface-plan-check.js';
 import { append, charge, copyOf, field, isList, isStop, MAX_DEPTH, MAX_STEPS, newReads, own, put }

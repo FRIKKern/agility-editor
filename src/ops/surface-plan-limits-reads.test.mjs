@@ -113,3 +113,18 @@ test('each binding check charges the schema scan it makes, so fields times block
   const [smallDoc, smallOptions] = input(40, 30);
   assert.equal(planSurfaceBuild(smallDoc, asOptions(smallOptions)).ready, true);
 });
+
+test('a wide field record is copied once, not once per bound block', () => {
+  /** @type {Record<string, unknown>[]} */ const fields = [];
+  for (let f = 0; f < 4; f++) {
+    /** @type {Record<string, unknown>} */ const wide = { name: `f${f}`, type: 'string', title: `F${f}` };
+    for (let k = 0; k < 5000; k++) wide[`x${k}`] = k;
+    fields.push(wide);
+  }
+  const blocks = Array.from({ length: 400 }, (_, i) => ({ type: 'heading', id: `b${i}`, binding: { field: 'f0' } }));
+  const started = performance.now();
+  const plan = planSurfaceBuild({ blocks }, asOptions({ surfaces: ['web'], values: { f0: 'Hi' },
+    schema: { type: 'page', fields } }));
+  assert.equal(plan.ready, true);
+  assert.ok(performance.now() - started < 1500, 'bounded by the copy, not by blocks times field width');
+});
