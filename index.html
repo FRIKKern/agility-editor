@@ -13,7 +13,7 @@
     .top, .details, .top nav { display: flex; flex-wrap: wrap; }
     .top, .details { align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1rem min(1rem, 5vw); }
     [data-skin=neutral] {
-      & :is([role=radio], [data-slot=field-description], [data-variant=destructive],
+      & :is([role=radio], [data-slot=field-description], [data-slot=field-error], [data-variant=destructive],
           [data-slot=button][data-disabled], [data-slot=select-value][data-placeholder]) {
         color: var(--ui-foreground);
       }
@@ -123,7 +123,6 @@
     bp-agility [data-slot=agility-block]:focus-visible { outline-color: var(--ui-ring-border); outline-offset: -6px; }
     #draft-error:focus-visible { outline: 2px solid var(--ui-ring-border); outline-offset: 2px; }
     #retry-save [data-slot=button], #undo-reset [data-slot=button] { margin: 0 1rem 0.75rem; }
-    [data-slot=agility-inspector-edit-status] { color: var(--bark-danger-text); }
     :is([data-slot=agility-block-errors], [data-slot=agility-inspector-edit-status]):empty { margin: 0; }
     /* The sheet needs scroll margin on focused blocks. */
     .inspector { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; padding: 1rem min(1rem, 5vw); }

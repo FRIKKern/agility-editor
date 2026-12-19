@@ -1,9 +1,9 @@
 // Keyboard actions shared by the inspection panels, proof results and popovers.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok, rejects } from 'node:assert/strict';
 import { axProperty } from '../../judge/browser/ax-said.mjs';
 import { settle } from '../../judge/browser/canvas-walk.mjs';
 import { keyboard, SHIFT, until } from '../../test-support/dev-editor-tab.mjs';
-import { SEEN } from './keyboard-journey.mjs';
+import { HINT, keyboard as editingKeys, MOD, SEEN } from './keyboard-journey.mjs';
 import { indexOf, named, operated, register } from './m3-inventory.mjs';
 import { readPaint, ring } from './m3-paint.mjs';
 
@@ -109,6 +109,57 @@ export async function popup(tab, row, trigger) {
   await until(async () => (await current(tab)).backendDOMNodeId === trigger.backendDOMNodeId, 'return from ' + role);
 }
 
+// Delete the real selection. Cancelling beforeinput here would leave the required-field error hidden.
+async function validateHeading(tab, row) {
+  const { press, type } = editingKeys(tab.send);
+  const input = 'document.activeElement';
+  const error = input + ".closest('ui-field').querySelector('[data-slot=field-error]')";
+  await press('a', MOD);
+  await press('Delete');
+  equal(await tab.evaluate(input + '.value'), '');
+  equal(await tab.evaluate(input + ".hasAttribute('data-invalid')"), true);
+  equal(await tab.evaluate(error + '.innerText.trim()'), 'Heading cannot be empty.');
+  const state = await painted(tab, row);
+  deepEqual(await tab.evaluate(HINT), [true, true], 'Heading error visible above Apply');
+  ok(state.validation, 'missing Heading error paint');
+  row.validation = state.validation;
+  row.focus = Math.min(row.focus, await ring(tab, 'invalid Heading'));
+
+  // Plant the original BarkUI danger ink on that same error. Reject only its contrast failure.
+  await tab.evaluate(error + ".style.color = 'var(--bark-danger-text)'");
+  try {
+    await rejects(readPaint(tab, 'body'), /Heading cannot be empty\.: [0-9.]+ below 7:1/);
+  } finally {
+    await tab.evaluate(error + ".style.removeProperty('color')");
+  }
+  await type('Welcome');
+  equal(await tab.evaluate(input + '.value'), 'Welcome');
+  equal(await tab.evaluate(error + '.hidden'), true);
+}
+
+export async function inlineHeading(tab, row) {
+  const { press } = keyboard(tab);
+  await press('Enter');
+  await settle(tab.evaluate);
+  ok(await tab.evaluate("document.activeElement.matches('[data-block-id=h1] textarea[data-slot=agility-text]')"));
+  equal(await tab.evaluate('document.activeElement.value'), 'Welcome');
+  const box = await current(tab);
+  equal(box.role.value, 'textbox');
+  register(row, [box]);
+  deepEqual(await tab.evaluate(SEEN), [true, true, true], 'inline Heading visible focus');
+  const state = await painted(tab, row);
+  ok(state.inlineFocus, 'missing inline focus measurement');
+  row.inlineFocus = state.inlineFocus;
+  row.focus = Math.min(row.focus, row.inlineFocus);
+
+  // Plant the old inline override while the selected block still has its own shadows.
+  await tab.evaluate("document.activeElement.style.boxShadow = 'none'");
+  await rejects(readPaint(tab, 'body'), /inline Heading: no visible outline/);
+  await press('Escape');
+  equal(await tab.evaluate('document.activeElement.dataset.blockId'), 'h1', 'Esc returns to the heading');
+  operated(row, box);
+}
+
 // Observe activation before destructive actions, external navigation, publishing or a saved edit.
 export async function exercise(tab, row, node) {
   const { press } = keyboard(tab);
@@ -121,6 +172,9 @@ export async function exercise(tab, row, node) {
       await tab.key(' ', 'Space');
       equal(axProperty(await current(tab), 'checked'), expected, name);
     }
+  } else if (role === 'textbox' && name === 'Heading'
+    && await tab.evaluate("document.activeElement.value === 'Welcome'")) {
+    await validateHeading(tab, row);
   } else if (axProperty(node, 'readonly')) {
     await press('End');
     await press('Home', SHIFT);

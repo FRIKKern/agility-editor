@@ -4,7 +4,7 @@ import { richLetterSection } from '../test-support/rich-letter-page.mjs';
 import { auditUniversalA11y } from '../src/core/a11y-audit.js';
 import { pixelContrast, stripes } from './lib/m3-focus.mjs';
 import { cornerPaint } from './lib/m3-paint.mjs';
-import { corpus, grade, keyOf, law, read } from './lib/m3-accessibility.mjs';
+import { corpus, grade, headingEdits, keyOf, law, read } from './lib/m3-accessibility.mjs';
 
 test('A11Y-1 holds on all four recordings and catches the planted newsletter heading', () => {
   equal(law.check, 'accessibility');
@@ -133,4 +133,14 @@ test('each preview, proof focus, Reset dialog and width change must leave eviden
   match(grade(record).join(), /no history operations/);
   row.sliders--;
   match(grade(record).join(), /missing slider operations/);
+});
+
+test('a fresh Welcome walk needs separate readings for the validation error and inline focus', () => {
+  headingEdits({ validation: 7, inlineFocus: 3 });
+  for (const validation of [undefined, 6.58, 6.43]) {
+    throws(() => headingEdits({ validation, inlineFocus: 3 }), /Heading error contrast/);
+  }
+  for (const inlineFocus of [undefined, 0, 2.999]) {
+    throws(() => headingEdits({ validation: 7, inlineFocus }), /inline focus contrast/);
+  }
 });

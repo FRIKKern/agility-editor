@@ -11,9 +11,9 @@ import { EDITOR, keyboard, SHIFT, until } from '../test-support/dev-editor-tab.m
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
 import { readerStop, enterCanvas, finishChrome, inspectBlock, inventory, named,
-  widthSlider } from './lib/m3-controls.mjs';
+  inlineHeading, widthSlider } from './lib/m3-controls.mjs';
 import { readPaint, ring } from './lib/m3-paint.mjs';
-import { compact, corpus, grade, keyOf, law, readerOrder, summary } from './lib/m3-accessibility.mjs';
+import { compact, corpus, grade, headingEdits, keyOf, law, readerOrder, summary } from './lib/m3-accessibility.mjs';
 
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
 
@@ -140,6 +140,7 @@ async function editor(tab, url, rev, blocks, width, scheme) {
     row.samples += selected.samples;
     row.text = Math.min(row.text, selected.text);
     row.boundary = Math.min(row.boundary, selected.boundary);
+    if (id === 'h1') await inlineHeading(tab, row);
     await inspectBlock(tab, row);
     equal(await focused(), id, 'inspector returns to ' + id);
     const resize = await evaluate("!!document.activeElement.querySelector('[role=slider]')");
@@ -152,6 +153,7 @@ async function editor(tab, url, rev, blocks, width, scheme) {
   await press('Tab', SHIFT);
   equal(await focused(), order.at(-1), 'Shift+Tab returns');
   await press('Tab');
+  if (ids.includes('h1')) headingEdits(row);
   await finishChrome(tab, row);
   return { ...row, alt };
 }
@@ -190,7 +192,9 @@ test('A11Y-1 on the published reader and editor', { timeout: 480000 }, async (t)
           view[surface] = row;
           ok(row.samples >= section.blocks.length, 'missing text samples');
           readings++;
-          t.diagnostic(`${at}: ${row.samples} text runs, ${row.operated.length} controls operated`);
+          const edits = row.inlineFocus ? `, error ${row.validation}, inline focus ${row.inlineFocus}` : '';
+          t.diagnostic(`${at}: ${row.samples} text runs, ${row.operated.length} controls operated, `
+            + `text ${row.text}, boundary ${row.boundary}, focus ${row.focus}${edits}`);
         } catch (error) {
           console.error(at, error.stack);
           failures.push(at + ': ' + error.message);

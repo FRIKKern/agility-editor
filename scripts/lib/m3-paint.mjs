@@ -1,7 +1,8 @@
 // All runs on the loaded page, including small print, labels, field values and disabled controls.
 // BarkUI buttons use a fill or a border. A segmented control has a shared track and an inset selection edge.
 import { ok } from 'node:assert/strict';
-export { ring } from './m3-focus.mjs';
+import { ring } from './m3-focus.mjs';
+export { ring };
 import { law } from './m3-accessibility.mjs';
 import { rgbHex } from '../../judge/browser/measure.mjs';
 import { contrastRatio, hexColour } from '../../judge/lib/colour.mjs';
@@ -50,6 +51,7 @@ function paint(view, selector, cornerPaint) {
       if (el.matches('pre[data-slot=agility-tui-frame] > span[aria-hidden=true]') && /^▀+$/.test(words)
         && css(el).color === clear && css(el).backgroundImage.startsWith('linear-gradient(')) continue;
       const kind = el.closest('[data-slot=agility-form] dd') ? 'value'
+        : el.closest('[data-block-type=heading] [data-slot=field-error]') ? 'validation'
         : el.matches('[data-slot=agility-mail-preheader]') ? 'preheader'
         : el.matches('[data-slot=agility-mail-inbox-note]') ? 'inbox'
         : el.closest('pre[data-slot=agility-tui-frame]') ? 'terminal'
@@ -76,6 +78,7 @@ function paint(view, selector, cornerPaint) {
     const edge = parseFloat(box.borderTopWidth) > 0 ? box.borderTopColor : box.backgroundColor;
     boundary.push([el.textContent, edge, background(el)]);
   }
+  let inline = false;
   const controls = '[data-slot=agility-form] dd, button, [role=button], input, textarea, select, '
     + '[data-slot=dialog-content], [data-slot=agility-mail-full-size], '
     + '[role=radiogroup], [role=toolbar], [data-slot=select-content], [data-slot=popover-content], '
@@ -84,7 +87,11 @@ function paint(view, selector, cornerPaint) {
     if (!visible(el)) continue;
     const style = css(el), name = el.ariaLabel || el.textContent.trim().slice(0, 25) || el.dataset.slot;
     const outside = background(el.parentElement);
-    if (el.dataset.slot === 'segmented-control-indicator') {
+    if (el.dataset.slot === 'agility-text') {
+      // This transparent, borderless editor exists only while editing. Its painted ring is its boundary.
+      if (inline || el !== doc.activeElement) throw Error('unfocused inline editor');
+      inline = true;
+    } else if (el.dataset.slot === 'segmented-control-indicator') {
       const edge = style.boxShadow.match(/rgb\([^)]+\)/)?.[0];
       boundary.push(['selection', edge, outside]);
     } else {
@@ -108,7 +115,7 @@ function paint(view, selector, cornerPaint) {
       pair[i] = 'rgb(' + [r, g, b].join(', ') + ')';
     }
   }
-  return { text, boundary };
+  return { text, boundary, inline };
 }
 
 export function ratio(ink, bg, label) {
@@ -122,7 +129,8 @@ export async function readPaint(tab, selector) {
   await tab.evaluate(`document.body.offsetHeight;
     Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition)
     .map(a => a.finished)).then(() => true)`);
-  const { text, boundary } = await tab.evaluate(`(${paint})(window, ${JSON.stringify(selector)}, ${cornerPaint})`);
+  const inspect = `(${paint})(window, ${JSON.stringify(selector)}, ${cornerPaint})`;
+  const { text, boundary, inline } = await tab.evaluate(inspect);
   ok(text.length && boundary.length, 'no visible text or boundaries in ' + selector);
   if (selector === 'body') {
     ok(text.some((r) => r[3]) && text.some((r) => !r[3] && r[0] === 'Check page'), 'canvas and chrome text');
@@ -132,13 +140,14 @@ export async function readPaint(tab, selector) {
     ok(value >= floor, `${name}: ${value} below ${floor}:1 (${fg} on ${bg})`);
     return value;
   }));
-  /** @type {{bound?: number, value?: number, note?: number,
+  /** @type {{bound?: number, value?: number, note?: number, validation?: number,
    * preheader?: number, inbox?: number, terminal?: number}} */
   const specific = {};
-  for (const key of ['bound', 'value', 'note', 'preheader', 'inbox', 'terminal']) {
+  for (const key of ['bound', 'value', 'note', 'validation', 'preheader', 'inbox', 'terminal']) {
     const runs = text.filter((r) => r[4] === key);
     if (runs.length) specific[key] = minimum(runs, law.threshold.text);
   }
-  return { ...specific, samples: text.length, text: minimum(text, law.threshold.text),
-    boundary: minimum(boundary, law.threshold.nonText) };
+  const inlineFocus = inline ? await ring(tab, 'inline Heading') : undefined;
+  return { ...specific, inlineFocus, samples: text.length, text: minimum(text, law.threshold.text),
+    boundary: Math.min(inlineFocus ?? Infinity, minimum(boundary, law.threshold.nonText)) };
 }

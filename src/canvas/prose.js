@@ -18,8 +18,9 @@ import { buildList, listHtml } from './list.js';
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {[tag: string, inner: string, words: string, style: string]} Line */
 
-// The muted token falls short of 7:1 on the tile and the page. Keep it on the rule and inherit the text colour.
 const MUTED = 'var(--ui-muted-foreground)';
+// Quiet text inherits the page ink for AAA contrast. Only the quote rule uses the muted token.
+const QUIET = 'color: inherit;';
 const WRAP = 'overflow-wrap: anywhere;';
 /**
  * Words fit their block at large text, set on the canvas so all its words inherit it: hyphenated in the page's
@@ -38,7 +39,7 @@ export const CARD = `background: light-dark(var(--ui-muted), var(--ui-muted-hove
   `border-inline-start: calc(${UNIT}*1) solid var(--ui-primary); ` +
   `border-radius: var(--ui-radius, 0.375rem); border-start-start-radius: 0; border-end-start-radius: 0; ` +
   `padding: calc(${UNIT}*3) calc(${UNIT}*4);`;
-/** A metric's tile: the card's tint and corners with no accent rule, its figure large over its label. */
+/** A metric's tile: the card's tint and corners with no accent rule, its figure large over a label. */
 export const METRIC = 'background: light-dark(var(--ui-muted), var(--ui-muted-hover)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
 const FIGURE = 'font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;';
@@ -70,12 +71,12 @@ export function proseParts(block, label, fields) {
   if (block.type === 'quote') {
     /** @type {Line[]} */ const lines = [];
     if (text || none) lines.push(['p', '', text || none, SLANT]);
-    if (attribution) lines.push(['footer', 'small', attributionLine(attribution), '']);
+    if (attribution) lines.push(['footer', 'small', attributionLine(attribution), QUIET]);
     return { tag: 'blockquote', lines, style: QUOTE };
   }
   const metric = isMetric(block);
   /** @type {Line[]} */ const lines = title ? [['p', 'strong', title, metric ? FIGURE : '']] : [];
-  if (text || (!title && none)) lines.push(['p', '', text || none, '']);
+  if (text || (!title && none)) lines.push(['p', '', text || none, metric ? QUIET : '']);
   if (metric) return { tag: 'div', lines, style: METRIC };
   const field = boundField(block);
   const wrap = field && [noValueText(field, fields), goneText(field)].includes(text);

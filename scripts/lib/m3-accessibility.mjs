@@ -99,3 +99,10 @@ export function compact(record) {
 
 export const law = read('laws.json').find((entry) => entry.id === 'A11Y-1');
 export const grade = (recording) => accessibility(recording, law);
+
+// The two Welcome pages must enter both states on every fresh walk. The older captures predate those steps.
+/** @param {{ validation?: number, inlineFocus?: number }} row */
+export function headingEdits({ validation = NaN, inlineFocus = NaN }) {
+  ok(Number.isFinite(validation) && validation >= law.threshold.text, 'missing or low Heading error contrast');
+  ok(Number.isFinite(inlineFocus) && inlineFocus >= law.threshold.nonText, 'missing or low inline focus contrast');
+}
