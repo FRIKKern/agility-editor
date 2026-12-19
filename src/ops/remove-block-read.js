@@ -32,7 +32,7 @@ export function put(target, key, value) {
   apply(define, undefined, [target, key, entry]);
 }
 
-/** `record`'s own value at `key`, never one a prototype supplies; a value that is no object throws as hasOwn does.
+/** `record`'s own value at `key`, never one a prototype supplies.
  * @param {unknown} record @param {PropertyKey} key @returns {unknown} */
 export const own = (record, key) => apply(hasOwn, undefined, [record, key])
   ? /** @type {Record<PropertyKey, unknown>} */ (record)[key] : undefined;
@@ -56,7 +56,8 @@ function indexOf(key) {
  * own token) for what an accessor, a cycle, a function, another prototype, a lying list or a trap makes unreadable.
  * `shallow` copies one object's own data and leaves its values as given. Both go through one memo of single reads. */
 export function removeReader() {
-  const budget = { __proto__: null, visits: 0, stop: freeze({ __proto__: null }) };
+  const budget = { __proto__: null, visits: 0, stop: freeze({ __proto__: null }), fn: freeze({ __proto__: null }) };
+  let lenient = false;
   const raws = construct(SavedWeakMap, []), copies = construct(SavedWeakMap, []);
   const active = construct(SavedWeakMap, []);
 
@@ -66,9 +67,8 @@ export function removeReader() {
    * @param {() => T} read @returns {T} */
   const trapped = (read) => { try { return read(); } catch { throw budget.stop; } };
 
-  /** The one read of `object` this call makes: its prototype, whether it is a list, its keys (each charged before a
-   * descriptor is read) and one descriptor per key. A list must be whole: an integer length from 0 to 2^32 - 1 and
-   * exactly its indexes and `length` as string keys, all checked before an item is described.
+  /** The one read of `object` this call makes. A list must be whole: an integer length to 2^32 - 1 and exactly its
+   * indexes and `length` as keys, checked before an item is described.
    * @param {object} object @returns {Raw} */
   const rawOf = (object) => {
     if (apply(weakHas, raws, [object])) return /** @type {Raw} */ (apply(weakGet, raws, [object]));
@@ -109,9 +109,11 @@ export function removeReader() {
 
   /** @param {unknown} value @param {number} depth @param {boolean} deep
    * @returns {{ value: unknown, height: number }} */
-  const visit = (value, depth, deep) => {
+  const visit = (value, depth, deep, top = false) => {
     charge(1);
-    if (depth > MAX_DEPTH || typeof value === 'function') throw budget.stop;
+    if (depth > MAX_DEPTH) throw budget.stop;
+    // As an op's own field, a function is the `fn` token, for readCall to refuse.
+    if (typeof value === 'function') { if (top) return { value: budget.fn, height: 0 }; throw budget.stop; }
     if (value === null || typeof value !== 'object') return { value, height: 0 };
     if (apply(weakHas, active, [value])) throw budget.stop;
     if (deep && apply(weakHas, copies, [value])) {
@@ -125,14 +127,14 @@ export function removeReader() {
       put(copy, 'length', raw.length);
       apply(setProto, undefined, [copy, null]);
     }
-    // A leaf has height 0, so a fresh read and a reused copy meet the same cap: depth + height <= MAX_DEPTH.
+    // A leaf has height 0, so a fresh read and a reused copy meet one cap.
     let height = 0;
     apply(weakSet, active, [value, true]);
     for (let i = 0; i < raw.names.length; i++) {
       // An op's accessor is left out unread, as a key the verb never reads; anything read deeply refuses it.
       if (!raw.plain[i]) { if (deep) throw budget.stop; continue; }
-      const item = deep ? visit(raw.values[i], depth + 1, true) : (charge(1), { value: raw.values[i], height: 0 });
-      if (!deep && typeof item.value === 'function') throw budget.stop;
+      const item = deep ? visit(raw.values[i], depth + 1, true, lenient && depth === 0)
+        : (charge(1), { value: typeof raw.values[i] === 'function' ? budget.fn : raw.values[i], height: 0 });
       if (item.height + 1 > height) height = item.height + 1;
       put(copy, raw.names[i], item.value);
     }
@@ -142,7 +144,8 @@ export function removeReader() {
   };
 
   /** @param {unknown} value @param {boolean} deep */
-  const run = (value, deep) => {
+  const run = (value, deep, op = false) => {
+    lenient = op;
     try { return visit(value, 0, deep).value; } catch (error) {
       if (error === budget.stop) return budget.stop;
       throw error;
@@ -150,8 +153,9 @@ export function removeReader() {
   };
   return {
     unread: budget.stop,
-    /** @param {unknown} value */ read: (value) => run(value, true),
-    /** @param {unknown} value */ shallow: (value) => run(value, false),
+    fn: budget.fn,
+    /** @param {unknown} value @param {boolean} [op] */ read: (value, op) => run(value, true, op),
+    /** @param {unknown} value */ shallow: (value) => run(value, false, true),
   };
 }
 
@@ -175,18 +179,21 @@ const loud = (v) => isObject(v) || typeof v === 'function' || typeof v === 'symb
  * refuses what is not an op or a section. @param {unknown} section @param {unknown} op @param {string} verb
  * @param {boolean} deep whether the op's values are read too */
 export function readCall(section, op, verb, deep) {
-  const reader = removeReader(), o = deep ? reader.read(op) : reader.shallow(op);
+  const reader = removeReader(), o = deep ? reader.read(op, true) : reader.shallow(op);
   if (!isObject(o) || o === reader.unread || apply(isArray, undefined, [o]) || own(o, 'op') !== verb)
     throw refused('op', `expected a ${verb} op`);
+  const names = apply(ownKeys, undefined, [o]);
+  for (let i = 0; i < names.length; i++)
+    if (own(o, names[i]) === reader.fn && names[i] !== 'section') throw refused('op', `expected a ${verb} op`);
   const s = reader.read(section);
   if (s === reader.unread) throw refused('section', 'expected a section with a list of blocks');
-  // checkTarget writes the op's section and the section's id into its refusal: neither may be an object here.
+  // checkTarget writes these two into its refusal, so neither may be an object.
   const target = own(o, 'section'), plain = isObject(s) && !apply(isArray, undefined, [s]);
   const id = plain ? own(s, 'id') : undefined, block = own(o, 'block');
   if (plain && apply(isArray, undefined, [own(s, 'blocks')]) && target !== undefined && (loud(target) || loud(id)))
     throw refused('section', `the op is for section ${shown(target)}, not ${shown(id)}`);
   checkTarget(s, o, verb);
-  // A restore compares and splices at its index and keys places by its block's id, so neither may be an object.
+  // A restore splices at its index and keys places by its block's id.
   if (deep && (loud(own(o, 'index')) || (isObject(block) && loud(own(block, 'id')))))
     throw refused('block', 'The removed block no longer fits at its original position.');
   return { s: /** @type {Section} */ (s), o };

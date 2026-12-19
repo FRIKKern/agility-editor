@@ -97,7 +97,17 @@ it('a function or callable proxy anywhere in what is read is refused before a tr
   const inner = section();
   /** @type {Data} */ (inner.blocks[2]).note = counted(() => 1, reads);
   equal(refusal(() => applyRemoveBlock(inner, op())), 'section');
-  equal(refusal(() => applyRemoveBlock(section(), op({ section: counted(() => 's1', reads) }))), 'op');
+  deepEqual(reads, {});
+});
+
+it('a function or callable proxy as the op section is refused as a section, by remove and restore, unrun', () => {
+  /** @type {Record<string, number>} */ const reads = {};
+  equal(refusal(() => applyRemoveBlock(section(), op({ section: counted(() => 's1', reads) }))), 'section');
+  equal(refusal(() => applyRemoveBlock(section(), op({ section: () => 's1' }))), 'section');
+  const local = applyRemoveBlock(section(), op({ id: 'a' }), true);
+  const aimed = { ...local.inverse, section: counted(() => 's1', reads) };
+  equal(refusal(() => restoreRemovedBlock(local.section, /** @type {RestoreOp} */ (/** @type {unknown} */ (aimed)))),
+    'section');
   deepEqual(reads, {});
 });
 
