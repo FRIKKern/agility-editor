@@ -19,6 +19,16 @@ test('a value nested to DEPTH is copied and one level more is refused', () => {
     refused('migration-data'));
 });
 
+test('a list length is held to depth: an empty list may sit at DEPTH - 1, not at DEPTH', () => {
+  const listAt = (depth) => {
+    /** @type {unknown} */ let value = [];
+    for (let i = 0; i < depth; i++) value = { next: value };
+    return value;
+  };
+  assert.doesNotThrow(() => reader().copy(listAt(DEPTH - 1), 'doc'));
+  assert.throws(() => reader().copy(listAt(DEPTH), 'doc'), refused('migration-data'));
+});
+
 test('a wide document runs past STEPS and is refused with the budget stop', () => {
   const wide = {};
   for (let i = 0; i < STEPS; i++) wide[`k${i}`] = i;

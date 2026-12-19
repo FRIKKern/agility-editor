@@ -55,7 +55,7 @@ export const mapAt = (map, key) => apply(mapGet, map, [key]);
 export const mapPut = (map, key, value) => apply(mapSet, map, [key, value]);
 
 /** @param {boolean} data */
-const blank = (data) => ({ __proto__: null, data, value: undefined, writable: false, enumerable: false });
+const blank = (data) => ({ __proto__: null, data, value: undefined, enumerable: false });
 const MISSING = blank(false), BROKEN = blank(false);
 
 /** A canonical array index below `length`, else -1. @param {PropertyKey} key @param {number} length */
@@ -122,9 +122,9 @@ export function reader() {
         const entry = apply(describe, undefined, [value, key]);
         if (entry === undefined) read = MISSING;
         else {
+          // Only fields every descriptor owns: an accessor one has no own `value` or `writable` to fall back on.
           read = blank(apply(hasOwn, undefined, [entry, 'value']));
           if (read.data) read.value = entry.value;
-          read.writable = entry.writable === true;
           read.enumerable = entry.enumerable === true;
         }
       } catch {
@@ -158,7 +158,12 @@ export function reader() {
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i], read = slots[i];
       if (typeof key === 'symbol') refuse(CODE, path, 'expected string keys');
-      if (list && key === 'length') length = read.data && typeof read.value === 'number' ? read.value : -1;
+      if (list && key === 'length') {
+        // A length is held to the depth a child is, so an empty list past DEPTH - 1 is refused as deep.
+        charge(1);
+        if (depth + 1 > DEPTH) refuse(CODE, path, `the value is nested more than ${DEPTH} deep`);
+        length = read.data && typeof read.value === 'number' ? read.value : -1;
+      }
       else if (!read.data || !read.enumerable) refuse(CODE, path, 'expected enumerable data properties');
     }
     if (list && (!isInteger(length) || length < 0 || length > MAX_LENGTH || keys.length !== length + 1)) {

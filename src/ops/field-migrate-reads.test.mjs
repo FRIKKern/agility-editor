@@ -54,6 +54,19 @@ test('symbol, hidden and accessor keys are described and refused; a list length 
   assert.ok(sym.log.includes('getOwnPropertyDescriptor:Symbol(mark)'));
 });
 
+test('a planted Object.prototype.writable getter never runs on an accessor input', () => {
+  let fired = 0;
+  Object.defineProperty(Object.prototype, 'writable', { get() { fired++; return true; }, configurable: true });
+  try {
+    const doc = { fields: { title: 'x' }, get blocks() { return []; } };
+    assert.throws(() => applyFieldMigration(doc, {}, rename), refused('migration-data'));
+    assert.throws(() => reader().read('migration-inverse', doc, 'blocks'), refused('migration-inverse'));
+  } finally {
+    delete Object.prototype['writable'];
+  }
+  assert.equal(fired, 0);
+});
+
 test('one reader asked twice about a failing proxy asks its trap once and refuses both times', () => {
   let calls = 0;
   const failing = new Proxy({}, { ownKeys() { calls++; throw new Error('trap'); } });
