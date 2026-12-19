@@ -43,6 +43,16 @@ test('inherited refs, blocked, entry and Array.prototype members never answer', 
   equal(hits.count, 0);
 });
 
+test('a primitive change never reads a planted Object.prototype kind or field', () => {
+  const graph = buildFieldGraph(schema(field('title')), { web: section(bound('hero', 'title')) });
+  planted(Object.prototype, [['kind', { value: 'delete' }], ['field', { value: 'title' }]], () => {
+    for (const change of [7, 'str', true, Symbol('change')])
+      throws(() => planFieldCascade(graph, asChange(change)), { code: 'binding-field' });
+  });
+  throws(() => planFieldCascade(graph, asChange(null)), TypeError);
+  throws(() => planFieldCascade(graph, asChange(undefined)), TypeError);
+});
+
 test('every sort comparison is charged', () => {
   const wide = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${n - i}`, i]));
   const web = (n) => section({ id: 'a', type: 'text', extra: wide(n) });

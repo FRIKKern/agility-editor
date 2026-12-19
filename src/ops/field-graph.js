@@ -141,8 +141,10 @@ function checkDestination(reads, graph, name, doc, findings, moving = '') {
 export function planFieldCascade(graph, change, doc = {}) {
   return readCall((reads) => {
     const copy = copyIn(reads, change, 'change');
-    // A list's own data never names a change; main's read of `kind` on one reached Array.prototype.
-    const record = listed(reads, copy, 'change') ? { __proto__: null } : copy;
+    // Only a record's own data names a change: a list or a primitive reads as an empty record, so no prototype
+    // supplies `kind` or `field`. Nullish still throws the TypeError main's destructuring threw.
+    const record = copy === null || copy === undefined || (typeof copy === 'object' && !listed(reads, copy, 'change'))
+      ? copy : { __proto__: null };
     return plan(reads, graph, /** @type {Change} */ (record), doc);
   });
 }
