@@ -16,6 +16,15 @@ async function historyButton(tab, row, name) {
   equal(button.name.value, name);
   register(row, [button]);
   await visit(tab, row);
+  // The contrast sample is on one edge. Also require the full 2 px ring and its 2 px gap on both edges.
+  const room = await tab.evaluate(`(() => {
+    const box = document.activeElement.getBoundingClientRect();
+    const sheet = document.querySelector('.inspector'), style = getComputedStyle(sheet);
+    const end = style.position === 'sticky' && style.bottom !== 'auto'
+      ? Math.min(innerHeight, sheet.getBoundingClientRect().top) : innerHeight;
+    return [box.top, end - box.bottom];
+  })()`);
+  ok(room[0] >= 4 && room[1] >= 4, name + ' ring clearance above and below ' + room);
   await painted(tab, row);
   await exercise(tab, row, button);
   operated(row, button);
