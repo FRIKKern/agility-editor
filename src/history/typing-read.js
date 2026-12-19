@@ -31,7 +31,7 @@ const data = (value) => /** @type {PropertyDescriptor} */ (
 
 /** A reader for one call. @param {object} stop the call's private token @returns {Reader} */
 function reader(stop) {
-  const described = new SavedWeakMap(), records = new SavedWeakMap();
+  const described = new SavedWeakMap(), records = new SavedWeakMap(), lists = new SavedWeakMap();
   let steps = 0;
   /** Spends `count` steps at `depth`, before the read they pay for. @param {number} count @param {number} depth */
   const spend = (count, depth) => {
@@ -39,10 +39,9 @@ function reader(stop) {
     if (steps > STEPS || depth > DEPTH) throw stop;
   };
 
-  /** The own data at `key`: ABSENT when missing, UNREADABLE for an accessor or a throwing trap.
-   * @param {object} value @param {PropertyKey} key @param {number} depth */
-  function field(value, key, depth) {
-    spend(1, depth);
+  /** The own data at `key`, asked of the memo first: ABSENT when missing, UNREADABLE for an accessor or a throwing
+   * trap. @param {object} value @param {PropertyKey} key */
+  function look(value, key) {
     let keys = apply(weakGet, described, [value]);
     if (keys === undefined) apply(weakSet, described, [value, (keys = new SavedMap())]);
     if (apply(mapHas, keys, [key])) return apply(mapGet, keys, [key]);
@@ -55,6 +54,12 @@ function reader(stop) {
     }
     apply(mapSet, keys, [key, out]);
     return out;
+  }
+
+  /** `look`, after a step at `depth`. @param {object} value @param {PropertyKey} key @param {number} depth */
+  function field(value, key, depth) {
+    spend(1, depth);
+    return look(value, key);
   }
 
   /** A plain record's own data, every key of it, or FAILED. Checked as main checks it: the prototype first, then
@@ -101,13 +106,29 @@ function reader(stop) {
     return typeof out === 'symbol' ? null : out;
   }
 
-  /** The own data at `key` as a record with no prototype: ok is false for an accessor, a throwing trap or a value
-   * that is no object (a function among them, refused before any trap); a missing key reads as undefined.
+  /** The own data at `key` as a record with no prototype: ok is false for an accessor, a throwing trap, a list or a
+   * value that is no object (a function among them, refused before any trap); a missing key reads as undefined. The
+   * key sits a level below `value` and costs one step, a memo hit too; a list is refused, and kept refused, before
+   * any key of it is listed or described.
    * @param {unknown} value @param {string} key @param {number} depth @returns {Read} */
   function own(value, key, depth) {
-    spend(1, depth);
-    const object = value !== null && typeof value === 'object';
-    const got = object ? field(value, key, depth) : UNREADABLE, ok = got !== UNREADABLE;
+    spend(1, depth + 1);
+    /** @type {unknown} */ let got = UNREADABLE;
+    if (value !== null && typeof value === 'object') {
+      const keys = apply(weakGet, described, [value]);
+      if (keys !== undefined && apply(mapHas, keys, [key])) got = apply(mapGet, keys, [key]);
+      else if (apply(weakGet, lists, [value]) === undefined) {
+        let list = true;
+        try {
+          list = isArray(value);
+        } catch {
+          list = true;
+        }
+        if (list) apply(weakSet, lists, [value, FAILED]);
+        else got = look(value, key);
+      }
+    }
+    const ok = got !== UNREADABLE;
     return /** @type {Read} */ ({ __proto__: null, ok, value: ok && got !== ABSENT ? got : undefined });
   }
 

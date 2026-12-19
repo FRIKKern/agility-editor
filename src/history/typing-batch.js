@@ -146,17 +146,17 @@ export function createTypingBatcher(options) {
           return section;
         }
 
-        const result = call(apply, undefined, [section, op]);
+        // The result is read before the history or the clock moves, so a refused result changes neither.
+        const result = call(apply, undefined, [section, op]), got = read.own(result, 'section', 0);
+        const object = result === null || result === undefined || typeof result === 'object' ||
+          typeof result === 'function';
+        if (!got.ok && object) throw typeError('typing applies ops with a function that returns readable data');
         const before = continues ? pending.before : op.before;
         if (!continues) flush();
         pending = before === op.after ? null : withText(op, before, op.after);
         lastAt = now;
         if (isolated) flush();
-        const got = read.own(result, 'section', 1);
-        if (got.ok) return /** @type {S} */ (got.value);
-        if (result === null || typeof result === 'object' || typeof result === 'function' || result === undefined)
-          throw typeError('typing applies ops with a function that returns readable data');
-        return /** @type {S} */ (undefined);
+        return /** @type {S} */ (got.value);
       }, SPENT);
       if (out === SPENT) throw typeError('a typing edit must be a plain data object');
       return /** @type {S} */ (out);

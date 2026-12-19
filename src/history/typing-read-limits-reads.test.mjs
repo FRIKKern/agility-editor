@@ -85,3 +85,22 @@ test('a record with more keys than the budget is refused before any key is descr
   assert.throws(() => typing.update(DOC, asEdit(wide), 0), /plain data/);
   assert.equal(describes, 0);
 });
+
+test('a key read by own sits a level below its value, and costs one step, a memo hit too', () => {
+  const traps = counted({ a: 1 });
+  const spent = Symbol('spent');
+  assert.equal(withReader((read) => read.own(traps.proxy, 'a', DEPTH), spent), spent);
+  assert.deepEqual(traps.log, []);
+  assert.equal(withReader((read) => read.own(traps.proxy, 'a', DEPTH - 1).value, spent), 1);
+  const value = { a: 1 };
+  // The record spends 4: itself, its key list, its one key charged, and that key described.
+  const reads = (/** @type {number} */ count) => withReader((read) => {
+    read.record(value, 0);
+    for (let i = 0; i < count; i++) if (!read.own(value, 'a', 0).ok) return 'refused';
+    return 'ran';
+  }, spent);
+  assert.equal(reads(STEPS - 4), 'ran');
+  assert.equal(reads(STEPS - 3), spent);
+  assert.equal(withReader((read) => read.own(value, 'a', 0).value, spent), 1);
+});
+
