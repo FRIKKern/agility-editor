@@ -57,7 +57,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '') {
     const label = actionWords(block), href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
     const name = addressLinkName(block, label, href), paper = printedAddress(label, href, pageUrl);
-    const css = measureStyle(label, leadStyle(block, !!href), kind === 'link' ? 'plain' : 'padded');
+    const css = measureStyle(label, leadStyle(block, !!href), !href ? 'inline' : kind === 'link' ? 'plain' : 'padded');
     const slot = `${mark} data-slot="agility-${kind}" dir="auto"${css}`
       + (name ? ` aria-label="${escapeHtml(name)}"` : '') + (paper ? ` data-print="${escapeHtml(paper)}"` : '');
     return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
@@ -67,7 +67,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '') {
   if (level) {
     const anchor = anchorOf(block);
     const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
-    const words = headingWords(block), css = measureStyle(words, headingStyle(block, level), 'bold');
+    const words = headingWords(block), css = measureStyle(words, headingStyle(block, level));
     return `<h${level} ${mark}${id} dir="auto"${css}>${escapeHtml(words)}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') return figureHtml(block, { mark, escape: escapeHtml });
@@ -106,7 +106,7 @@ function sectionParts(section, at, shown, { anchors, fields, frame }) {
   const id = escapeHtml(section.id);
   if (!content.some(Boolean)) {
     const title = readerSectionTitle(section);
-    const heading = title ? `<h2 dir="auto"${measureStyle(title, '', 'bold')}>${escapeHtml(title)}</h2>` : '';
+    const heading = title ? `<h2 dir="auto"${measureStyle(title)}>${escapeHtml(title)}</h2>` : '';
     return { css: '', html: `<section data-section="${id}" id="${id}" data-live-empty>`
       + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>` };
   }

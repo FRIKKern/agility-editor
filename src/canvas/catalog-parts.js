@@ -34,11 +34,14 @@ function add(parent, node) {
 
 /** @param {string} tag @param {string} text @param {string} [style] @param {string} [inner] */
 function line(tag, text, style = '', inner = '') {
-  const run = style === EYEBROW ? 'eyebrow' : inner === 'strong' ? 'strong' : tag === 'summary' ? 'bold' : 'plain';
-  const css = measuredStyle(text, style, run);
+  const css = inner ? style : measuredStyle(text, style, style === EYEBROW ? 'eyebrow' : 'plain');
   const node = part(tag, [['dir', 'auto']], inner ? '' : text);
   if (css) put(node.attrs, 1, ['style', css]);
-  if (inner) add(node, part(inner, [], text));
+  if (inner) {
+    const child = add(node, part(inner, [], text));
+    const size = measuredStyle(text, '', 'inline');
+    if (size) put(child.attrs, 0, ['style', size]);
+  }
   return node;
 }
 
@@ -87,7 +90,7 @@ function toc(block, c) {
     const anchor = item.anchor, href = hasText(anchor) ? anchorHref(trimmed(/** @type {string} */ (anchor))) : '';
     while (depth && at < open[depth - 1].level) depth--;
     const li = line('li', text, '', href ? 'a' : '');
-    if (href) put(li.children[0].attrs, 0, ['href', href]);
+    if (href) put(li.children[0].attrs, li.children[0].attrs.length, ['href', href]);
     if (!depth || at !== open[depth - 1].level) {
       const sub = add(depth ? open[depth - 1].item : nav, part(tag, [['style', LIST]]));
       put(open, depth++, { level: at, list: sub, item: li });

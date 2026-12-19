@@ -50,11 +50,10 @@ function put(list, index, value) {
  * @param {string | undefined} text @param {string | undefined} attrs @param {Part[] | undefined} children
  * @returns {Part} */
 function part(tag, slot, style, text, attrs, children) {
-  const run = tag === 'p' && children?.[0]?.tag === 'strong' ? children[0].text : text;
-  if (run && tag !== 'strong') {
+  if (text) {
     const padded = tag === 'dd' || slot === 'agility-form-submit';
-    const kind = tag === 'p' && children ? 'strong' : padded ? 'padded' : 'plain';
-    style = measuredStyle(run, style, kind);
+    const kind = tag === 'strong' ? 'inline' : padded ? 'padded' : 'plain';
+    style = measuredStyle(text, style, kind);
   }
   const out = { __proto__: null, tag, slot, style, text, attrs, children };
   return /** @type {Part} */ (/** @type {unknown} */ (out));

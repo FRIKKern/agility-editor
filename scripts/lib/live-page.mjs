@@ -51,7 +51,7 @@ function renderBlock(block) {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
     const tag = `h${Math.min(6, Math.max(1, Math.round(level)))}`;
     const words = headingWords(block) ?? canvasLabel(block, '');
-    return `<${tag}${marker} dir="auto"${measureStyle(words, '', 'cell-bold')}>${escapeHtml(words)}</${tag}>`;
+    return `<${tag}${marker} dir="auto"${measureStyle(words, '', 'cell')}>${escapeHtml(words)}</${tag}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));

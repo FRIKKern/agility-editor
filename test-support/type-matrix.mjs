@@ -70,6 +70,9 @@ export function measureKinds(view, text, kinds) {
   const clusters = new Intl.Segmenter('und', { granularity: 'grapheme' });
   const grid = document.querySelector('[data-section="matrix"]');
   const left = (grid.closest('main[data-live]') ?? grid).getBoundingClientRect().left;
+  // Catalog labels fold whitespace. Compare their painted text, retaining the original
+  // string in blocks (such as paragraphs) that preserve thin and hair spaces.
+  const folded = text.replace(/\s+/gu, ' ');
   const out = {};
   for (const [index, type] of kinds.entries()) {
     const id = 'kind-' + type;
@@ -84,20 +87,31 @@ export function measureKinds(view, text, kinds) {
     const runs = [];
     while (walker.nextNode()) {
       const node = walker.currentNode;
-      if (!node.textContent.includes(text)) continue;
+      if (!node.textContent.includes(text) && !node.textContent.includes(folded)) continue;
       const parent = node.parentElement;
       if (!parent.checkVisibility({ visibilityProperty: true, opacityProperty: true })) throw new Error(id + ' hidden');
-      const box = view.getComputedStyle(parent).display === 'inline' ? parent.parentElement : parent;
+      const css = view.getComputedStyle(parent);
+      const box = css.display === 'inline' ? parent.parentElement : parent;
+      const style = view.getComputedStyle(box);
+      const transform = css.textTransform;
+      if (transform !== 'uppercase' && transform !== 'none') throw new Error('unmeasured transform ' + transform);
       const rect = box.getBoundingClientRect();
       const range = document.createRange(), counts = new Map();
       for (const { index, segment } of clusters.segment(node.textContent)) {
         range.setStart(node, index);
         range.setEnd(node, index + segment.length);
         const r = range.getBoundingClientRect();
-        if (r.width) counts.set(r.top, (counts.get(r.top) ?? 0) + 1);
+        if (!r.width || /^[\u200b-\u200d\ufeff]+$/u.test(segment)) continue;
+        const visible = transform === 'uppercase' ? [...clusters.segment(segment.toUpperCase())].length : 1;
+        counts.set(r.top, (counts.get(r.top) ?? 0) + visible);
       }
       const lengths = [...counts.values()], full = lengths.slice(0, -1).sort((a, b) => a - b);
-      runs.push({ longest: Math.max(...lengths), median: full[Math.floor(full.length / 2)],
+      const cap = box.style.maxInlineSize;
+      const sameFont = css.fontSize === style.fontSize && css.fontWeight === style.fontWeight
+        && css.fontFamily === style.fontFamily && css.fontStyle === style.fontStyle;
+      const font = [css.fontSize, css.fontWeight, css.fontStyle, transform].join('/');
+      runs.push({ cap, sameFont, font, words: node.textContent,
+        longest: Math.max(...lengths), median: full[Math.floor(full.length / 2)],
         box: [rect.x - left, rect.y - origin.y, rect.width, rect.height], tag: box.localName });
     }
     out[type] = runs;

@@ -159,7 +159,7 @@ export function frameCss(section, frameName, scope = '.canvas') {
 export function liveEmptySection(section) {
   const id = escapeHtml(section.id);
   const title = readerSectionTitle(section);
-  const heading = title ? `<h1 dir="auto"${measureStyle(title, '', 'bold')}>${escapeHtml(title)}</h1>` : '';
+  const heading = title ? `<h1 dir="auto"${measureStyle(title)}>${escapeHtml(title)}</h1>` : '';
   return `<section data-section="${id}" id="${id}" data-live-empty>`
     + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>`;
 }

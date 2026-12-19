@@ -93,3 +93,20 @@ test('a window with no known advance uses real spacing in prose and generated im
   const figure = figureHtml({ id: 'f', type: 'figure', src: '/picture.png', alt: text }, opts);
   match(figure, /--agility-alt: 5em; --agility-alt-spacing: 0.125em/);
 });
+
+test('measure the transformed eyebrow even when its authored text fits in 80 graphemes', () => {
+  const words = 'Straßenfest in Berlin – Musik und Straßenkunst auf der Hauptstraße am 12. August';
+  equal(words.length, 80);
+  equal(words.toUpperCase().length, 83);
+  ok(measureWidth(words, 'eyebrow'));
+  equal(measureWidth(words, 'eyebrow'), measureWidth(words.toUpperCase(), 'eyebrow'));
+  equal(measureWidth(words), '');
+});
+
+test('standalone zero-width characters neither fill the window nor change the width of listed pairs', () => {
+  for (const mark of ['\u200b', '\ufeff', '\u200c', '\u200d']) {
+    equal(measureWidth((mark + 'i').repeat(80)), '');
+    equal(measureWidth(('v' + mark + '.').repeat(80)), measureWidth('v.'.repeat(80)));
+  }
+  equal(measureWidth('👩‍💻'.repeat(80)), '');
+});
