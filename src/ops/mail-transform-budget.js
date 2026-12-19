@@ -2,6 +2,8 @@
 // clone, and what reading the call's output back would cost. The descriptor cache makes each own key of each object
 // described at most once per call, a trap's failure included, so a key read for the context is not read again for
 // the candidate, and a list's `length` is described once.
+import { refuse } from './mail-context.js';
+
 const SavedReflect = Reflect, SavedWeakMap = WeakMap, SavedMap = Map;
 const apply = SavedReflect.apply, construct = SavedReflect.construct, define = SavedReflect.defineProperty;
 const describe = SavedReflect.getOwnPropertyDescriptor, keysOf = Object.keys, freeze = Object.freeze;
@@ -11,6 +13,9 @@ const mapGet = SavedMap.prototype.get, mapHas = SavedMap.prototype.has, mapSet =
 
 /** How many steps one call may spend before it is refused. */
 export const STEPS = 1000000;
+/** How deep the caller's data, and the table made from it, may nest: a value below the 256th nested object is
+ * refused. */
+export const DEPTH = 256;
 /** A missing descriptor, so an own `{ value: undefined }` stays one. */
 export const MISSING = freeze({ __proto__: null });
 /** What the cache keeps for a key whose trap threw. */
@@ -20,7 +25,8 @@ const BROKEN = freeze({ __proto__: null });
  *   error: unknown }} Entry */
 /** @typedef {{ __proto__: null, steps: number, limit: number, stop: object, unreadable: object,
  *   memo: WeakMap<object, Entry>,
- *   described: WeakMap<object, Map<PropertyKey, object>>, weights: WeakMap<object, number> }} Reader */
+ *   described: WeakMap<object, Map<PropertyKey, object>>, weights: WeakMap<object, Measure> }} Reader */
+/** @typedef {{ __proto__: null, weight: number, height: number }} Measure */
 
 /** Defines `value` at `key` as plain data: no setter runs. @param {object} target @param {PropertyKey} key
  * @param {unknown} value */
@@ -87,28 +93,42 @@ function comparisons(count) {
   return count < 2 ? 0 : count * (log + 1);
 }
 
-/** At least what reading `value` back would spend, as a candidate is read: a step per value, per listed key and per
- * key compared, and a list's length. Each object is weighed once per call, so the walk costs no more than the weight
- * the caller then spends. It is the call's own data: plain records and lists of own data properties.
- * @param {Reader} reader @param {unknown} value @returns {number} */
-function weigh(reader, value) {
-  if (value === null || typeof value !== 'object') return 1;
+const LEAF = freeze({ __proto__: null, weight: 1, height: 0 });
+
+/** At least what reading `value` back would spend, as a candidate is read (a step per value, per listed key and per
+ * key compared, and a list's length), and how many levels the reader would descend below it (a list's length sits
+ * one level below the list). Each object is measured once per call, so the walk costs no more than the weight the
+ * caller then spends. It is the call's own data: plain records and lists of own data properties.
+ * @param {Reader} reader @param {unknown} value @returns {Measure} */
+function measure(reader, value) {
+  if (value === null || typeof value !== 'object') return LEAF;
   const known = apply(weakGet, reader.weights, [value]);
   if (known !== undefined) return known;
   const keys = apply(keysOf, undefined, [value]), record = /** @type {Record<string, unknown>} */ (value);
-  let total = apply(isArray, undefined, [value]) ? 3 + keys.length : 1 + keys.length + comparisons(keys.length);
-  for (let i = 0; i < keys.length; i++) total += weigh(reader, record[keys[i]]);
-  apply(weakSet, reader.weights, [value, total]);
-  return total;
+  const list = apply(isArray, undefined, [value]);
+  let weight = list ? 3 + keys.length : 1 + keys.length + comparisons(keys.length), height = list ? 1 : 0;
+  for (let i = 0; i < keys.length; i++) {
+    const below = measure(reader, record[keys[i]]);
+    weight += below.weight;
+    if (below.height + 1 > height) height = below.height + 1;
+  }
+  /** @type {Measure} */ const found = { __proto__: null, weight, height };
+  apply(weakSet, reader.weights, [value, found]);
+  return found;
 }
 
-/** Spends at least what reading `value` back would, so output the call makes is bounded by its budget too.
- * @param {Reader} reader @param {unknown} value */
-export const spendOutput = (reader, value) => spend(reader, weigh(reader, value));
+/** Spends at least what reading the finished `table` back would, and refuses it when a reader would find it nested
+ * past DEPTH, so every table a call returns can be read back as a candidate. @param {Reader} reader
+ * @param {unknown} table */
+export function spendOutput(reader, table) {
+  const { weight, height } = measure(reader, table);
+  spend(reader, weight);
+  if (height > DEPTH) refuse('mail-data', 'section', `the mail table nests deeper than ${DEPTH} levels`);
+}
 
 /** A structured clone of the call's own data, which spends what reading the copy back would.
  * @template T @param {Reader} reader @param {T} value @returns {T} */
 export function cloneSpent(reader, value) {
-  spendOutput(reader, value);
+  spend(reader, measure(reader, value).weight);
   return clone(value);
 }

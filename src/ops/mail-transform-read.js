@@ -8,9 +8,9 @@
 // hits too), listed key and sort comparison spends a step, and nesting past DEPTH is refused. Copies are fresh per
 // visit, ordinary data as copyData made, defined, never assigned. Refusals are MailTransformErrors at copyData's paths.
 import { refuse } from './mail-context.js';
-import { append, describeOnce, MISSING, put, sortKeys, spend, STEPS } from './mail-transform-budget.js';
+import { append, DEPTH, describeOnce, MISSING, put, sortKeys, spend, STEPS } from './mail-transform-budget.js';
 
-export { STEPS };
+export { DEPTH, STEPS };
 
 const SavedReflect = Reflect, SavedObject = Object, SavedArray = Array, SavedNumber = Number;
 const SavedWeakMap = WeakMap;
@@ -20,8 +20,6 @@ const isArray = SavedArray.isArray, isInteger = SavedNumber.isInteger, isFinite 
 const ARRAY = SavedArray.prototype, OBJECT = SavedObject.prototype;
 const weakGet = SavedWeakMap.prototype.get, weakSet = SavedWeakMap.prototype.set;
 
-/** How deep the caller's data may nest: a value below the 256th nested object is refused. */
-export const DEPTH = 256;
 const MAX_LENGTH = 0xffffffff;
 const OPEN = 0, DONE = 1, FAILED = 2;
 

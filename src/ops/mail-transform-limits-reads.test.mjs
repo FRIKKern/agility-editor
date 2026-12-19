@@ -46,13 +46,17 @@ const nest = (depth, make) => {
 
 test('a value at the depth cap is read, and one level more is refused at its path', () => {
   assert.equal(DEPTH, 256);
-  assert.equal(refusal(() => transformWebToMail(section({ deep: nest(DEPTH - 1, (a) => ({ a })) }), context())), null);
-  assert.deepEqual(refusal(() => transformWebToMail(section({ deep: nest(DEPTH, (a) => ({ a })) }), context())),
-    { code: 'mail-data', path: 'section.deep' + '.a'.repeat(DEPTH), message: `nests deeper than ${DEPTH} levels` });
+  // In the context's doc, which is read but not sent, so only the reader's own cap applies.
+  /** @param {unknown} deep */
+  const bound = (deep) => ({ ...context(), doc: { ...context().doc, deep } });
+  /** @param {unknown} deep */
+  const read = (deep) => refusal(() => transformWebToMail(section(), bound(deep)));
+  assert.equal(read(nest(DEPTH - 1, (a) => ({ a }))), null);
+  assert.deepEqual(read(nest(DEPTH, (a) => ({ a }))),
+    { code: 'mail-data', path: 'doc.deep' + '.a'.repeat(DEPTH), message: `nests deeper than ${DEPTH} levels` });
   // A list's length is visited one level below the list.
-  assert.equal(refusal(() => transformWebToMail(section({ deep: nest(DEPTH - 1, (a) => [a]) }), context())), null);
-  assert.equal(refusal(() => transformWebToMail(section({ deep: nest(DEPTH, (a) => [a]) }), context()))?.message,
-    `nests deeper than ${DEPTH} levels`);
+  assert.equal(read(nest(DEPTH - 1, (a) => [a])), null);
+  assert.equal(read(nest(DEPTH, (a) => [a]))?.message, `nests deeper than ${DEPTH} levels`);
 });
 
 test('a doubling graph is refused at the argument it hides in, never walked, and the next call runs whole', () => {
