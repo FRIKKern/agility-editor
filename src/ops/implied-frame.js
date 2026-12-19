@@ -1,50 +1,66 @@
 // The compact frame a wide-only section implies (src/model/place.js), as the arrangement verbs store it and take it
 // out (src/ops/place.js, which refuses what these return no result for). Each mutates the section it is given, read
-// as own data: one read of each field, nothing inherited, no accessor run, and a trap that throws gives no result.
-import { COMPACT_COLS, isImpliedFrame } from '../model/place.js';
-import { copyOwn, isList } from '../model/own-data.js';
+// as own data by one reader per call (implied-frame-read.js): each object is asked for its keys and descriptors at
+// most once, nothing inherited, no accessor run, and a trap that throws gives no result. Past the reader's budget or
+// depth the call gives its usual empty answer: false, or null.
+import { COMPACT_COLS } from '../model/place.js';
+import { copy, field, has, put, read, reader } from './implied-frame-read.js';
+
+const deleteKey = Reflect.deleteProperty, define = Reflect.defineProperty, apply = Reflect.apply;
 
 /** @typedef {import('../model/types.js').Section} Section */
+/** @typedef {import('./implied-frame-read.js').Reader} Reader */
+/** @typedef {import('./implied-frame-read.js').Entry} Entry */
 
-/** One read of `value`'s own data property `key`: inherited, an accessor, no object or a throwing trap is undefined.
- * @param {unknown} value @param {string} key */
-function own(value, key) {
-  try {
-    const entry = Reflect.getOwnPropertyDescriptor(/** @type {object} */ (value), key);
-    return entry !== undefined && Object.hasOwn(entry, 'value') ? entry.value : undefined;
-  } catch {
-    return undefined;
-  }
+/** The section's own layout's own frames, any enumerability, and their read entry.
+ * @param {Reader} r @param {unknown} section */
+function framesOf(r, section) {
+  const layout = field(read(r, section, 0), 'layout', false);
+  const value = field(read(r, layout, 1), 'frames', false);
+  return { __proto__: null, value, entry: read(r, value, 2) };
 }
 
-/** A frame's own enumerable cols, pin and places, each read once, in a record with no prototype; null when it holds
- * any other enumerable key or an accessor, is no object, or a trap throws. @param {unknown} frame */
-function frameData(frame) {
-  try {
-    const keys = Reflect.ownKeys(/** @type {object} */ (frame));
-    const data = Object.create(null);
-    for (let i = 0; i < keys.length; i += 1) {
-      const key = keys[i], entry = Reflect.getOwnPropertyDescriptor(/** @type {object} */ (frame), key);
-      if (typeof key !== 'string' || entry === undefined || entry.enumerable !== true) continue;
-      if ((key !== 'cols' && key !== 'pin' && key !== 'places') || !Object.hasOwn(entry, 'value')) return null;
-      data[key] = entry.value;
-    }
-    return data;
-  } catch {
-    return null;
+/** Whether frames read as `entry` keep a wide reference frame, as place.js's isImpliedFrame asks: a record whose own
+ * enumerable `wide` is a record whose own enumerable `ref` is true. @param {Reader} r @param {Entry | null} entry */
+function wideRef(r, entry) {
+  if (entry === null || entry.list) return false;
+  const wide = read(r, field(entry, 'wide', true), 3);
+  return wide !== null && !wide.list && field(wide, 'ref', true) === true;
+}
+
+/** A frame's own enumerable cols, pin and places, in a record with no prototype; null when it holds any other
+ * enumerable string key or an accessor, is no object, or a trap throws. @param {Reader} r @param {unknown} frame */
+function frameData(r, frame) {
+  const entry = read(r, frame, 3);
+  if (entry === null) return null;
+  /** @type {Record<string, unknown>} */ const data = { __proto__: null };
+  for (let i = 0; i < entry.keys.length; i++) {
+    const key = entry.keys[i], f = entry.fields[key];
+    if (!f.enumerable) continue;
+    if ((key !== 'cols' && key !== 'pin' && key !== 'places') || !f.data) return null;
+    put(data, key, f.value);
   }
+  return data;
 }
 
 /** A stored pin or places as the inverse carries them, the shape pin-frame takes: absent or null is null, an object
  * that is no list a copy of its own data, and anything else, or one a trap makes unreadable, undefined.
- * @param {unknown} value */
-function carried(value) {
+ * @param {Reader} r @param {unknown} value */
+function carried(r, value) {
   if (value === undefined || value === null) return null;
-  if (typeof value !== 'object' || isList(value)) return undefined;
+  const entry = read(r, value, 4);
+  return entry === null || entry.list ? undefined : copy(r, value, 4);
+}
+
+/** Runs `body` with a fresh reader; its own stop token gives `empty`. @template T @param {T} empty
+ * @param {(r: Reader) => T} body @returns {T} */
+function guarded(empty, body) {
+  const r = reader();
   try {
-    return copyOwn(value);
-  } catch {
-    return undefined;
+    return body(r);
+  } catch (error) {
+    if (error === r.stop) return empty;
+    throw error;
   }
 }
 
@@ -55,14 +71,18 @@ function carried(value) {
  * @param {Section} section @param {unknown} name
  */
 export function storeImplied(section, name) {
-  const frames = own(own(section, 'layout'), 'frames'), at = { layout: { frames } };
-  if (typeof name !== 'string' || !isImpliedFrame(at, name)) return false;
-  const entry = { value: { cols: COMPACT_COLS }, writable: true, enumerable: true, configurable: true };
-  try {
-    return Reflect.defineProperty(/** @type {object} */ (frames), name, Object.assign(Object.create(null), entry));
-  } catch {
-    return false;
-  }
+  if (name !== 'compact') return false;
+  return guarded(false, (r) => {
+    const frames = framesOf(r, section);
+    if (frames.entry === null || has(frames.entry, 'compact', true) || !wideRef(r, frames.entry)) return false;
+    const entry = { __proto__: null, value: { cols: COMPACT_COLS }, writable: true, enumerable: true,
+      configurable: true };
+    try {
+      return !!apply(define, undefined, [frames.value, name, entry]);
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**
@@ -74,17 +94,22 @@ export function storeImplied(section, name) {
  * @param {Section} section @param {{ frame: string, implied?: unknown }} op
  */
 export function takeOutImplied(section, op) {
-  if (own(op, 'implied') !== true) return null;
-  const name = own(op, 'frame'), frames = own(own(section, 'layout'), 'frames');
-  if (typeof name !== 'string') return null;
-  const f = frameData(own(frames, name));
-  try {
-    if (!Reflect.deleteProperty(/** @type {object} */ (frames), name)) return null;
-  } catch {
-    return null;
-  }
-  if (f === null || f.cols !== COMPACT_COLS || !isImpliedFrame({ layout: { frames } }, name)) return null;
-  const pin = carried(f.pin), places = carried(f.places);
-  if (pin === undefined || places === undefined) return null;
-  return { op: 'pin-frame', frame: name, pin, places };
+  return guarded(null, (r) => {
+    const o = read(r, op, 0);
+    if (field(o, 'implied', false) !== true) return null;
+    const name = field(o, 'frame', false);
+    if (typeof name !== 'string') return null;
+    const frames = framesOf(r, section), at = frames.value;
+    const f = frames.entry === null ? null : frameData(r, field(frames.entry, name, false));
+    if (at === null || typeof at !== 'object') return null;
+    try {
+      if (!apply(deleteKey, undefined, [at, name])) return null;
+    } catch {
+      return null;
+    }
+    if (f === null || f.cols !== COMPACT_COLS || name !== 'compact' || !wideRef(r, frames.entry)) return null;
+    const pin = carried(r, f.pin), places = carried(r, f.places);
+    if (pin === undefined || places === undefined) return null;
+    return { op: 'pin-frame', frame: name, pin, places };
+  });
 }
