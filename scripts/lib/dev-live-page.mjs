@@ -4,7 +4,7 @@ import {
 } from '../../src/canvas/grid.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
-import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
+import { readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
 import { boundField, readerGap } from '../../src/model/bound-display.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
@@ -159,7 +159,7 @@ export function frameCss(section, frameName, scope = '.canvas') {
 export function liveEmptySection(section) {
   const id = escapeHtml(section.id);
   const title = readerSectionTitle(section);
-  const heading = title ? `<h1 dir="auto"${measureStyle(title)}>${escapeHtml(title)}</h1>` : '';
+  const heading = title ? `<h1 dir="auto">${escapeHtml(title)}</h1>` : '';
   return `<section data-section="${id}" id="${id}" data-live-empty>`
     + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>`;
 }

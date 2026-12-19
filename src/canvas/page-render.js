@@ -106,7 +106,7 @@ function sectionParts(section, at, shown, { anchors, fields, frame }) {
   const id = escapeHtml(section.id);
   if (!content.some(Boolean)) {
     const title = readerSectionTitle(section);
-    const heading = title ? `<h2 dir="auto"${measureStyle(title)}>${escapeHtml(title)}</h2>` : '';
+    const heading = title ? `<h2 dir="auto">${escapeHtml(title)}</h2>` : '';
     return { css: '', html: `<section data-section="${id}" id="${id}" data-live-empty>`
       + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>` };
   }

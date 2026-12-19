@@ -1,4 +1,4 @@
-import { FACE_COUNT, kerned } from './reader-kern.js';
+import { NARROW_ZERO, kerned } from './reader-kern.js';
 import { extraAdvance } from './reader-advances.js';
 
 // The neutral skin's editorial scale. These sizes belong to page content, independently of the
@@ -29,7 +29,8 @@ const probe = apply(segment, clusters, ['']);
 const iterate = probe[Symbol.iterator];
 const nextSegment = Object.getPrototypeOf(apply(iterate, probe, [])).next;
 
-const Totals = Uint32Array;
+// The last window tracks the subset with a narrow zero, in addition to the all-font floor.
+const Totals = Uint32Array, TRACKS = NARROW_ZERO + 1;
 const groupOf = (char) => {
   if (char && among(' \u2009\u200a\u202f', char)) return 0;
   if (char && among('fijlrt', char)) return 1;
@@ -45,11 +46,15 @@ const glyphOf = (char) => {
 // Apply ch to the element that paints the words. Its computed font determines the
 // advance of zero at the actual size and weight, including inherited and fluid sizes.
 /** @typedef {'plain' | 'inline' | 'eyebrow' | 'padded' | 'cell'} Run */
-/** @param {number} width @param {Run} run */
-function column(width, run) {
+/** @param {number} width @param {Run} run @param {boolean} prose */
+function column(width, run, prose) {
   // Keep extra rounding room for optical sizing and italics in narrow runs.
   const safe = width < COLUMN - 0.5 ? floor(width - min(width, COLUMN - width) / 10) : width;
-  const size = safe ? min(safe, COLUMN) + 'ch' : '5em';
+  let size = safe ? min(safe, COLUMN) + 'ch' : '5em';
+  // In faces with a narrow zero (e.g. Noto Sans), 51ch can leave ordinary prose below
+  // 60 letters per line. Allow 54ch only where the separate floor gives at least 56ch.
+  // At or above 0.60em per zero, 30em is at most 50ch, so the original cap still wins.
+  if (prose && safe >= 50 && run !== 'eyebrow') size = `max(${size}, min(54ch, 30em))`;
   // A standalone heading or action is the grid cell. Only its border and padding sit
   // outside the text measure. Other padded elements measure the content box directly.
   if (run === 'cell') return `calc(${size} + 2 * var(--live-cell-padding) + 2px)`;
@@ -68,8 +73,8 @@ export function measureRun(words, run = 'plain') {
   const text = run === 'eyebrow' ? apply(upper, words, []) : words;
   // Only the painted string can provide a fast negative check (ß expands to SS).
   if (text.length <= LIMIT) return null;
-  const widths = new Widths(WINDOW * FACE_COUNT), totals = new Totals(FACE_COUNT);
-  let narrowest = Infinity, count = 0, space = false;
+  const widths = new Widths(WINDOW * TRACKS), totals = new Totals(TRACKS);
+  let narrowest = Infinity, narrowZero = Infinity, count = 0, space = false, spaced = false;
   const iterator = apply(iterate, apply(segment, clusters, [text]), []);
   for (let step = apply(nextSegment, iterator, []); !step.done; step = apply(nextSegment, iterator, [])) {
     const { segment: char, index } = step.value;
@@ -78,18 +83,21 @@ export function measureRun(words, run = 'plain') {
     const blank = among(' \t\n\r\f', char[0]);
     if (blank && space) continue;
     space = blank;
-    const slot = (count++ % WINDOW) * FACE_COUNT;
+    spaced ||= blank;
+    const slot = (count++ % WINDOW) * TRACKS;
     let after = index + char.length;
     while (invisible(text[after])) after++;
     const group = groupOf(text[after]), glyph = glyphOf(blank ? ' ' : char[0]);
     const extra = glyph < 0 ? extraAdvance(char) : 0;
     // Every renderer must fit the narrowest whole window in any supported face.
-    for (let face = 0; face < FACE_COUNT; face++) {
+    for (let face = 0; face < TRACKS; face++) {
       const at = slot + face;
       const width = glyph < 0 ? extra : kerned(face, group, glyph);
       totals[face] += width - widths[at];
       widths[at] = width;
-      if (count >= WINDOW && totals[face] < narrowest) narrowest = totals[face];
+      if (count < WINDOW) continue;
+      if (face === NARROW_ZERO) narrowZero = min(narrowZero, totals[face]);
+      else narrowest = min(narrowest, totals[face]);
     }
   }
   if (count <= LIMIT) return null;
@@ -97,7 +105,7 @@ export function measureRun(words, run = 'plain') {
   // give the glyphs space using tracking instead of collapsing the column. Eyebrows
   // already have 0.08em tracking. Preserve their authored spacing.
   const tracked = narrowest < 5000;
-  const size = column(tracked ? 0 : floor((narrowest - 1) / 500) / 2, run);
+  const size = column(tracked ? 0 : floor((narrowest - 1) / 500) / 2, run, spaced && narrowZero >= 56000);
   return { size, spacing: tracked && run !== 'eyebrow' ? '0.125em' : '' };
 }
 

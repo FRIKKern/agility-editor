@@ -148,8 +148,6 @@ export function mountViewport(editor, { width, parent } = {}) {
         ? { display: '', inlineSize: `${state.width}px`, maxInlineSize: fit.cap(state.width),
           boxSizing: 'border-box', alignSelf: 'safe center', marginInline: bleed }
         : { display: 'none' });
-      // Match the live page gutter and block padding. Each canvas box already has a 1px border.
-      node.style.setProperty('--agility-gutter', 'calc(var(--pad) - 1px)');
       node.dataset.viewport = String(state.width);
     }
     const section = stressed ? editor.section : null;
@@ -162,6 +160,9 @@ export function mountViewport(editor, { width, parent } = {}) {
       activeFrame(), { selected: [], lifted: null });
     stripInteraction(preview);
     for (const node of [canvas, preview]) {
+      // Match the live gutter (less the border) only for a populated grid. Empty help spans the canvas.
+      const populated = node.querySelector('[data-slot="agility-block"]');
+      node.style.setProperty('--agility-gutter', populated ? 'calc(var(--pad) - 1px)' : '');
       renderCanvasGuides(node, { cols: Number(node.dataset.cols), showGrid: state.showGuides && !node.hidden });
     }
     show();

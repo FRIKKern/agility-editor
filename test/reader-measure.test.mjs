@@ -6,7 +6,8 @@ import { escapeHtml, renderLiveHtml } from '../scripts/lib/live-page.mjs';
 import { measuredStyle, measureWidth, needsMeasure } from '../src/canvas/reader-type.js';
 import { figureHtml } from '../src/canvas/figure.js';
 import { JSDOM } from 'jsdom';
-import { blockHtml } from '../src/canvas/page-render.js';
+import { liveEmptySection } from '../scripts/lib/dev-live-page.mjs';
+import { blockHtml, renderPageShape } from '../src/canvas/page-render.js';
 import { buildProse, proseHtml } from '../src/canvas/prose.js';
 import { readerDocuments } from '../test-support/reader-documents.mjs';
 
@@ -109,4 +110,50 @@ test('standalone zero-width characters neither fill the window nor change the wi
     equal(measureWidth(('v' + mark + '.').repeat(80)), measureWidth('v.'.repeat(80)));
   }
   equal(measureWidth('👩‍💻'.repeat(80)), '');
+});
+
+test('empty-state headings never get a prose measure, including long section names', () => {
+  const section = { ...readerDocuments()[0], blocks: [], title: narrow };
+  for (const frame of Object.values(section.layout.frames)) frame.places = {};
+  const page = renderPageShape({ id: 'home', draft: false, rev: 'r1', updatedAt: null,
+    sections: [section], fields: [], readingOrder: [] });
+  ok('html' in page);
+  for (const html of [liveEmptySection(section), page.html]) {
+    ok(html.includes('data-live-empty') && html.includes(narrow));
+    ok(!html.includes('max-inline-size'));
+  }
+});
+
+test('the cap stays below 81 Linux glyph advances, even on a machine without those fonts', () => {
+  // OpenType hmtx units. ch follows the primary zero even when DejaVu supplies a missing glyph.
+  const samples = [
+    { face: 'DejaVu Sans', zero: 1303, advances: { J: 604, Ĵ: 604, '⁁': 512, 'ⱼ': 358, '𝖩': 604 } },
+    { face: 'Liberation Serif with DejaVu fallback', zero: 1024, advances: { '⁁': 512, 'ⱼ': 358 } },
+    { face: 'Noto Sans', zero: 572, advances: { J: 273, '˙': 183, 'ⱼ': 168 } },
+  ];
+  for (const { face, zero, advances } of samples) {
+    for (const [char, width] of Object.entries(advances)) {
+      const cap = measureWidth(char.repeat(82));
+      const required = 81 * width / zero;
+      ok(cap.endsWith('ch') && parseFloat(cap) < required, [face, char, cap, required].join(' '));
+    }
+  }
+});
+
+test('the DejaVu Sans floor includes negative kerning on both sides of a hyphen', () => {
+  // The tighter 81-character window starts and ends with a hyphen. Both -Y and Y- kern by -243 units.
+  const width = (41 * 739 + 40 * 1251 - 80 * 243) / 1303;
+  for (const pair of ['-Y', 'Y-']) {
+    const cap = measureWidth(pair.repeat(160));
+    ok(cap.endsWith('ch') && parseFloat(cap) < width, pair + ' ' + cap);
+  }
+});
+
+test('a narrow zero leaves room for words only when every window supports it', () => {
+  const passage = readerDocuments()[2].blocks[1].text;
+  // At 16px the Noto Serif and Sans zeros are 0.559em and 0.572em. Both can fit
+  // the passage at 30em. In DejaVu Sans 30em is below 50ch, preserving its cap.
+  match(measureWidth(passage), /^max\(50\.5ch, min\(54ch, 30em\)\)$/);
+  equal(measureWidth(passage + narrow), measureWidth(narrow));
+  equal(measureWidth(narrow + passage), measureWidth(narrow));
 });

@@ -70,3 +70,20 @@ test('the gap cap follows the content box after insets and is released with the 
   view.destroy();
   assert.equal(canvas.style.columnGap, '');
 });
+
+test('the preview gutter follows actual blocks through clear, reset and unmount', async () => {
+  const { canvas, view } = setup({ width: 375 });
+  const gutter = () => canvas.style.getPropertyValue('--agility-gutter');
+  const start = createM1Page();
+  const empty = { ...createM1Page(), blocks: [] };
+  for (const frame of Object.values(empty.layout.frames)) frame.places = {};
+  const populated = gutter();
+  assert.ok(populated);
+  for (const section of [empty, start]) {
+    renderCanvas(canvas, section, 'compact', { selected: [], lifted: null });
+    await Promise.resolve(); // deliver the canvas mutation to the mounted viewport
+    assert.equal(gutter(), section === empty ? '' : populated);
+  }
+  view.destroy();
+  assert.equal(gutter(), '');
+});

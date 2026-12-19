@@ -39,7 +39,7 @@ function sweep(view, samples, repeat, font) {
   if (font) p.style.setProperty('font-family', font, 'important');
   const css = view.getComputedStyle(p);
   const result = { size: parseFloat(css.fontSize), family: css.fontFamily,
-    total: 0, modifiers: 0, max: 0, worst: '', over: 0 };
+    total: 0, modifiers: 0, max: 0, worst: '', over: 0, overflow: [] };
   const clusters = new Intl.Segmenter('und', { granularity: 'grapheme' });
   const lines = (node) => {
     // Every character of the ASCII sweep is a single UTF-16 unit. For the Unicode
@@ -106,7 +106,17 @@ function sweep(view, samples, repeat, font) {
       } else if (!count || !block.offsetHeight) throw new Error('missing pair: ' + pair);
       if (repeat === 1 && !start && !i) result.modifiers = count;
       if (count > result.max) { result.max = count; result.worst = pair.slice(0, 4); }
-      if (count > 80) result.over++;
+      if (count > 80) {
+        result.over++;
+        // A family can fall back per glyph. Keep the worst example alive for the platform font report.
+        if (result.overflow.length < 50) result.overflow.push([pair.slice(0, 4), count]);
+        if (count === result.max) {
+          doc.getElementById('overflow-example')?.remove();
+          const example = /** @type {HTMLElement} */ (block.cloneNode(true));
+          example.id = 'overflow-example';
+          p.after(example);
+        }
+      }
       result.total++;
     }
   }
@@ -139,6 +149,10 @@ test('TYPE-1 sweeps ASCII and narrow space pairs and Unicode graphemes', { timeo
         const data = JSON.stringify(runs);
         const row = await tab.evaluate(`(${sweep})(window, ${data}, ${repeat}, '${font}')`);
         t.diagnostic(JSON.stringify(row));
+        if (row.over) {
+          const fonts = await painted(tab, '#overflow-example');
+          t.diagnostic(`Worst overflow ${JSON.stringify(row.worst)} painted by ${fonts}`);
+        }
         equal(row.total, repeat === 1 ? unicode.size : pairs.length);
         equal(row.size, size);
         if (font) ok(row.family.includes(font), 'requested CSS family');
