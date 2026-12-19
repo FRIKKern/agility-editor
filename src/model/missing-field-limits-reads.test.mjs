@@ -186,6 +186,16 @@ test('a list past the budget is charged by its keys and refused before any entry
   assert.equal(fieldGone('intro', new Array(Math.floor(fits) + 1).fill(0)), false);
 });
 
+test('a plain sparse list with no entries lacks the field at any length, either side of the walk threshold', () => {
+  // A call spends 4 steps before its walk; a walk by index runs only when 3 steps an index fit the rest.
+  const threshold = Math.floor((STEPS - 4) / 3);
+  for (const length of [threshold - 1, threshold, threshold + 1, 499997, 499999, 600000, 999996, 999997]) {
+    const sparse = [];
+    sparse.length = length;
+    assert.equal(fieldGone('intro', sparse), true, `length ${length}`);
+  }
+});
+
 test('depth is checked before a slot is described and before a primitive is returned', () => {
   /** @param {unknown} fields @param {number} depth */
   const at = (fields, depth) => withReader((read) => read.has(fields, 'intro', depth).value, 'spent');

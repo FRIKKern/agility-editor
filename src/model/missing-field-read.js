@@ -3,9 +3,9 @@
 // a WeakMap and asked before any live check, so an entry met again costs one step and no trap. Every read, memo hits
 // included, spends a step of STEPS and sits at most DEPTH deep; past either, or when a trap throws, the call stops
 // with a token private to it, which no trap can throw. The built-ins it leans on are taken at load.
-// Known limits: a list whose length is more than the budget left is walked by its own keys, so a proxy that leaves
-// a configurable index out of ownKeys has that index skipped there; and a call past the budget lacks nothing
-// (fieldGone is false), where main would read on.
+// Known limits: a list whose worst-case walk, three steps an index, is more than the budget left is walked by its
+// own keys, so a proxy that leaves a configurable index out of ownKeys has that index skipped there; and a call
+// past the budget lacks nothing (fieldGone is false), where main would read on.
 
 const apply = Reflect.apply, describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProperty;
 const ownKeys = Reflect.ownKeys, hasOwn = Object.hasOwn, create = Object.create, isArray = Array.isArray;
@@ -121,9 +121,10 @@ function reader(stop) {
     return out;
   }
 
-  /** The list's length, when the budget left can walk every index as main does; else its present indices below
-   * that length, ascending; or FAILED_LIST. The length is a whole uint32 read a level down before any key is
-   * listed; every key is charged before any entry is described.
+  /** The list's length, when the budget left covers walking every index as main does at its worst, three steps an
+   * index (the slot, the entry and its name); else its present indices below that length, ascending; or
+   * FAILED_LIST. The length is a whole uint32 read a level down before any key is listed; every key is charged
+   * before any entry is described.
    * @param {object} list @param {number} depth @returns {number | number[] | symbol} */
   function readList(list, depth) {
     /** @type {boolean} */ let array;
@@ -149,7 +150,7 @@ function reader(stop) {
     }
     const count = keys.length;
     spend(count, depth);
-    if (length <= STEPS - steps) return length;
+    if (3 * length <= STEPS - steps) return length;
     /** @type {number[]} */ const found = [];
     let size = 0;
     for (let at = 0; at < count; at++) {
