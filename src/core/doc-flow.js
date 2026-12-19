@@ -1,68 +1,33 @@
 // The flow view uses the canvas section's Universal Blocks in their authored reading order.
+// Each call copies its arguments once, as own data, through one doc-flow-read.js reader shared by all of them, and
+// works on those copies alone with built-ins taken at load. A getter, a setter, a planted prototype member, a hostile
+// proxy, a lying list length or a callable in any argument is refused as an OpRefused with the argument's code:
+// section, frame, flow, options, cursor, id, index or op. What a call returns is a fresh copy of plain data.
 
-import { validateSection } from '../model/place.js';
 import { OpRefused } from '../ops/place.js';
+import {
+  apply, clamp, dup, guard, has, insidePair, isList, isRecord, keysOf, list, merged, out, own, push, put, record,
+  same, seen, slice, spliced,
+} from './doc-flow-data.js';
+import { checkFlow, hasId, plan, toCanvas, toFlow } from './doc-flow-project.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Block} Block */
-/** @typedef {import('../model/types.js').Frame} Frame */
 /** @typedef {import('../model/types.js').Place} Place */
 /** @typedef {{ blockId: string, offset: number }} Cursor */
 /** @typedef {{ source: Section, frame: string, cols: number, blocks: Block[], places: Record<string, Place> }} Flow */
 /** @typedef {Pick<Section, 'blocks' | 'layout'>} Edit */
 /** @typedef {{ op: 'edit-doc-flow', section: string, before: Edit, after: Edit }} FlowOp */
-
-/** @template T @param {Record<string, T>} entries @param {string} key @returns {T | undefined} */
-const own = (entries, key) => entries && Object.hasOwn(entries, key) ? entries[key] : undefined;
-
-/** @param {Block} block */
-const hasId = (block) => typeof block?.id === 'string' && block.id.length > 0;
-
-/** @param {Block[]} blocks @param {number} cols @param {Record<string, Place>} places */
-function stackPlaces(blocks, cols, places) {
-  let row = 1;
-  return Object.fromEntries(blocks.map(({ id }) => {
-    const area = own(places, id)?.area;
-    const end = row + (area ? area[2] - area[0] : 1);
-    /** @type {Place} */ const place = { area: [row, 1, end, cols + 1] };
-    row = end;
-    return [id, place];
-  }));
-}
+/** @typedef {{ state: Flow, cursor: Cursor | null, ops: FlowOp[] }} Plan */
+/** @typedef {import('./doc-flow-project.js').FlowData} FlowData */
 
 /**
  * Open a canvas section in flow. Full-width rows keep each block's minimum height in the selected frame.
  * The reference frame supplies heights for a derived frame. An unplaced block takes one row.
  * @param {Section} doc @param {{ frame?: string }} [opts] @returns {Flow}
  */
-export function projectCanvasToDocFlow(doc, { frame } = {}) {
-  const input = doc?.blocks;
-  if (!Array.isArray(input) || !input.every(hasId) || new Set(input.map(({ id }) => id)).size !== input.length) {
-    throw new OpRefused('id', 'flow needs a list of blocks with unique ids');
-  }
-  const findings = validateSection(doc);
-  if (findings.length) throw new OpRefused('section', findings[0].message, findings);
-  const source = structuredClone(doc);
-  const blocks = structuredClone(source.blocks);
-  const frames = source.layout.frames;
-  const ref = Object.keys(frames).find((name) => frames[name].ref);
-  const active = frame ?? ref;
-  const selected = own(frames, active);
-  if (!selected) throw new OpRefused('frame', 'the requested frame is absent');
-  const places = stackPlaces(blocks, selected.cols, selected.places ?? frames[ref].places);
-  return { source, frame: active, cols: selected.cols, blocks, places };
-}
-
-/** @param {Frame} frame @param {Flow} flow */
-function reflowFrame(frame, flow) {
-  return Object.fromEntries(flow.blocks.map(({ id }) => {
-    const prior = own(frame.places, id);
-    const [top, , bottom, right] = flow.places[id].area;
-    /** @type {Place} */ const place = {
-      ...prior, area: [top, prior?.area[1] ?? 1, bottom, prior?.area[3] ?? right],
-    };
-    return [id, place];
-  }));
+export function projectCanvasToDocFlow(doc, opts) {
+  return /** @type {Flow} */ (guard((r) => out(toFlow(r.read(doc, 'section'), r.field(opts, 'frame', 'frame')))));
 }
 
 /**
@@ -71,53 +36,60 @@ function reflowFrame(frame, flow) {
  * frames retain their placements for surviving blocks. Use reflow to write consecutive rows on demand.
  * @param {Flow} flow @param {Section} baseDoc @param {{ reflow?: boolean }} [opts] @returns {Section}
  */
-export function projectDocFlowToCanvas(flow, baseDoc, { reflow = false } = {}) {
-  if (baseDoc.id !== flow.source.id) throw new OpRefused('section', 'flow belongs to a different section');
-  const frame = own(baseDoc.layout.frames, flow.frame);
-  if (frame?.cols !== flow.cols) throw new OpRefused('frame', 'the canvas frame changed while flow was open');
-
-  const next = structuredClone(baseDoc);
-  next.blocks = structuredClone(flow.blocks);
-  const ids = new Set(flow.blocks.map(({ id }) => id));
-  const orderChanged = baseDoc.blocks.length !== flow.blocks.length
-    || baseDoc.blocks.some(({ id }, index) => id !== flow.blocks[index].id);
-  if (orderChanged || reflow) next.layout.frames[flow.frame].places = reflowFrame(next.layout.frames[flow.frame], flow);
-  if (orderChanged) {
-    for (const target of Object.values(next.layout.frames)) {
-      for (const id of Object.keys(target.places ?? {})) if (!ids.has(id)) delete target.places[id];
-    }
-    next.layout.relations = next.layout.relations.filter((relation) => {
-      if (relation.rel === 'lead') return ids.has(relation.block);
-      relation.blocks = relation.blocks.filter((id) => ids.has(id));
-      return relation.blocks.length >= 2;
-    });
-  }
-  return next;
+export function projectDocFlowToCanvas(flow, baseDoc, opts) {
+  return /** @type {Section} */ (guard((r) => {
+    const read = r.read(flow, 'flow'), base = r.read(baseDoc, 'section');
+    const reflow = r.field(opts, 'reflow', 'options');
+    checkFlow(read);
+    return out(toCanvas(read, base, reflow));
+  }));
 }
 
-const TEXT_KEYS = ['heading', 'text', 'content'];
-const TEXT_TYPES = new Set(['heading', 'text', 'paragraph', 'quote', 'callout', 'rich-text']);
+const TEXT_KEYS = ['heading', 'text', 'content'], BODY_KEYS = ['text', 'content'];
+const JOIN_KEYS = { __proto__: null, id: true, type: true, align: true, level: true };
+const TEXT_KEY = { __proto__: null, heading: true, text: true, content: true };
+const TEXT_TYPES = { __proto__: null, heading: true, text: true, paragraph: true, quote: true, callout: true,
+  'rich-text': true };
 
-/** Bound fields and structured content occupy one indivisible cursor position. @param {Block} block */
+/** Bound fields and structured content occupy one indivisible cursor position. @param {unknown} block
+ * @returns {string | undefined} */
 function textOf(block) {
-  const { binding, boundFieldRefs, content } = block;
-  const refs = Array.isArray(boundFieldRefs) ? boundFieldRefs.length : boundFieldRefs;
-  if (binding != null || refs || !TEXT_TYPES.has(block.type) || (content != null && typeof content !== 'string')) {
-    return;
+  const type = own(block, 'type'), refs = own(block, 'boundFieldRefs'), content = own(block, 'content');
+  const bound = isList(refs) ? refs.length : refs;
+  if (own(block, 'binding') != null || bound || !has(TEXT_TYPES, type)
+    || (content != null && typeof content !== 'string')) return undefined;
+  const keys = type === 'heading' ? TEXT_KEYS : BODY_KEYS;
+  for (let i = 0; i < keys.length; i++) {
+    const value = own(block, keys[i]);
+    if (typeof value === 'string') return value;
   }
-  const keys = block.type === 'heading' ? TEXT_KEYS : TEXT_KEYS.slice(1);
-  return keys.map((key) => block[key]).find((value) => typeof value === 'string') ?? '';
+  return '';
 }
 
-/** @param {Block} block @param {string} prior @param {string} value */
+/** @param {unknown} block @param {string} prior @param {string} value */
 function textSlots(block, prior, value) {
-  const entries = TEXT_KEYS.filter((key) => block[key] === prior).map((key) => [key, value]);
-  if (!entries.length) entries.push([block.type === 'heading' ? 'heading' : 'text', value]);
-  return Object.fromEntries(entries);
+  const slots = record();
+  for (let i = 0; i < TEXT_KEYS.length; i++) if (own(block, TEXT_KEYS[i]) === prior) put(slots, TEXT_KEYS[i], value);
+  if (!keysOf(slots).length) put(slots, own(block, 'type') === 'heading' ? 'heading' : 'text', value);
+  return slots;
 }
 
-/** @param {number} value @param {number} max */
-const clamp = (value, max) => Math.min(max, Math.max(0, Math.trunc(value) || 0));
+/** @param {FlowData} flow @param {unknown} id */
+function indexOfId(flow, id) {
+  const blocks = flow.blocks;
+  for (let i = 0; i < blocks.length; i++) if (own(blocks[i], 'id') === id) return i;
+  return -1;
+}
+
+/** @param {FlowData} flow @param {unknown} cursor */
+function clampCursor(flow, cursor) {
+  const blocks = flow.blocks, index = indexOfId(flow, own(cursor, 'blockId'));
+  if (index < 0) return blocks.length ? { __proto__: null, blockId: own(blocks[0], 'id'), offset: 0 } : null;
+  const block = blocks[index], value = textOf(block);
+  let offset = clamp(own(cursor, 'offset'), value?.length ?? 1);
+  if (offset && value !== undefined && insidePair(value, offset)) offset -= 1;
+  return { __proto__: null, blockId: own(block, 'id'), offset };
+}
 
 /**
  * Clamp UTF-16 offsets, moving an offset inside a surrogate pair to its start.
@@ -125,109 +97,111 @@ const clamp = (value, max) => Math.min(max, Math.max(0, Math.trunc(value) || 0))
  * @param {Flow} flow @param {Cursor} [cursor] @returns {Cursor | null}
  */
 export function clampFlowCursor(flow, cursor) {
-  const block = flow.blocks.find(({ id }) => id === cursor?.blockId);
-  if (!block) return flow.blocks.length ? { blockId: flow.blocks[0].id, offset: 0 } : null;
-  const value = textOf(block);
-  let offset = clamp(cursor.offset, value?.length ?? 1);
-  if (offset && /[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(value?.slice(offset - 1, offset + 1) ?? '')) offset -= 1;
-  return { blockId: block.id, offset };
+  return /** @type {Cursor | null} */ (guard((r) => {
+    const read = r.read(flow, 'flow'), at = r.read(cursor, 'cursor');
+    checkFlow(read);
+    return out(clampCursor(read, at));
+  }));
 }
 
-/** @param {Section} section @returns {Edit} */
-const editOf = ({ blocks, layout }) => ({ blocks, layout });
-
-/** Flow edits leave the input intact and return one local op for the history stack. */
-function plan(/** @type {Flow} */ flow, /** @type {Cursor | null} */ cursor, blocks = flow.blocks) {
-  /** @type {FlowOp[]} */ const ops = [];
-  if (blocks === flow.blocks) return { state: flow, cursor, ops };
-  const state = { ...flow, blocks, places: stackPlaces(blocks, flow.cols, flow.places) };
-  const before = editOf(projectDocFlowToCanvas(flow, flow.source));
-  const after = editOf(projectDocFlowToCanvas(state, flow.source));
-  ops.push({ op: 'edit-doc-flow', section: flow.source.id, before, after });
-  return { state, cursor, ops };
-}
-
-/** @param {Flow} flow @param {Block} block */
+/** @param {FlowData} flow @param {unknown} block */
 function checkNewBlock(flow, block) {
-  if (!hasId(block) || typeof block.type !== 'string' || !block.type || flow.blocks.some(({ id }) => id === block.id)) {
+  const type = own(block, 'type');
+  if (!hasId(block) || typeof type !== 'string' || !type || indexOfId(flow, own(block, 'id')) >= 0) {
     throw new OpRefused('id', 'a new block needs a type and an unused id');
   }
 }
 
-/** Insert at a clamped zero-based index and place the cursor at the start. @param {Flow} flow @param {Block} block */
-export function insertFlowBlock(flow, /** @type {number} */ index, block) {
+/** @param {FlowData} flow @param {unknown} index @param {unknown} block */
+function insert(flow, index, block) {
   checkNewBlock(flow, block);
-  const blocks = flow.blocks.toSpliced(clamp(index, flow.blocks.length), 0, structuredClone(block));
-  return plan(flow, { blockId: block.id, offset: 0 }, blocks);
+  const blocks = flow.blocks;
+  const next = spliced(blocks, clamp(index, blocks.length), 0, [dup(block)]);
+  return plan(flow, { __proto__: null, blockId: own(block, 'id'), offset: 0 }, next);
+}
+
+/** Runs one flow edit on copies of its flow and arguments. @param {unknown} flow @param {unknown[]} args
+ * @param {string[]} codes @param {(flow: FlowData, ...args: never[]) => unknown} run @returns {Plan} */
+function edit(flow, args, codes, run) {
+  return /** @type {Plan} */ (guard((r) => {
+    const read = r.read(flow, 'flow'), copies = list();
+    push(copies, read);
+    for (let i = 0; i < args.length; i++) push(copies, r.read(args[i], codes[i]));
+    checkFlow(read);
+    return out(apply(run, undefined, copies));
+  }));
+}
+
+/** Insert at a clamped zero-based index and place the cursor at the start. @param {Flow} flow @param {number} index
+ * @param {Block} block @returns {Plan} */
+export const insertFlowBlock = (flow, index, block) => edit(flow, [index, block], ['index', 'id'], insert);
+
+/** @param {FlowData} flow @param {unknown} cursor @param {unknown} newId */
+function split(flow, cursor, newId) {
+  const at = clampCursor(flow, cursor), index = indexOfId(flow, own(cursor, 'blockId'));
+  if (index < 0) return plan(flow, at);
+  const blocks = flow.blocks, block = blocks[index], text = textOf(block);
+  if (text === undefined) {
+    return insert(flow, index + at.offset, { __proto__: null, id: newId, type: 'paragraph', text: '' });
+  }
+  const offset = at.offset, level = own(block, 'level'), align = own(block, 'align');
+  const left = merged(block, textSlots(block, text, slice(text, 0, offset)));
+  const right = { __proto__: null, id: newId, type: own(block, 'type') };
+  if (level !== undefined) put(right, 'level', level);
+  if (align !== undefined) put(right, 'align', align);
+  const rest = textSlots(block, text, slice(text, offset)), keys = keysOf(rest);
+  for (let i = 0; i < keys.length; i++) put(right, keys[i], own(rest, keys[i]));
+  checkNewBlock(flow, right);
+  return plan(flow, { __proto__: null, blockId: newId, offset: 0 }, spliced(blocks, index, 1, [left, right]));
 }
 
 /**
  * Enter splits plain text. An atomic block gets an empty paragraph at the requested boundary.
- * @param {Flow} flow @param {Cursor} cursor @param {string} newId
+ * @param {Flow} flow @param {Cursor} cursor @param {string} newId @returns {Plan}
  */
-export function splitFlowBlockAt(flow, cursor, newId) {
-  const at = clampFlowCursor(flow, cursor);
-  const index = flow.blocks.findIndex(({ id }) => id === cursor?.blockId);
-  if (index < 0) return plan(flow, at);
-  const block = flow.blocks[index];
-  const text = textOf(block);
-  if (text === undefined) {
-    return insertFlowBlock(flow, index + at.offset, { id: newId, type: 'paragraph', text: '' });
+export const splitFlowBlockAt = (flow, cursor, newId) => edit(flow, [cursor, newId], ['cursor', 'id'], split);
+
+/** @param {unknown} block @param {string} text */
+function canJoinRight(block, text) {
+  const keys = keysOf(block);
+  for (let i = 0; i < keys.length; i++) {
+    const value = own(block, keys[i]);
+    if (!has(JOIN_KEYS, keys[i]) && !(has(TEXT_KEY, keys[i]) && (value == null || value === text))) return false;
   }
-  const { offset } = at;
-  const { type, level, align } = block;
-  const left = { ...block, ...textSlots(block, text, text.slice(0, offset)) };
-  const right = {
-    id: newId, type, ...(level !== undefined && { level }), ...(align !== undefined && { align }),
-    ...textSlots(block, text, text.slice(offset)),
-  };
-  checkNewBlock(flow, right);
-  return plan(flow, { blockId: newId, offset: 0 }, flow.blocks.toSpliced(index, 1, left, right));
+  return true;
 }
 
-/** @param {Block} block @param {string} text */
-function canJoinRight(block, text) {
-  return Object.keys(block).every((key) => ['id', 'type', 'align', 'level'].includes(key)
-    || (TEXT_KEYS.includes(key) && (block[key] == null || block[key] === text)));
+/** @param {FlowData} flow @param {unknown} cursor */
+function merge(flow, cursor) {
+  const at = clampCursor(flow, cursor), index = indexOfId(flow, own(cursor, 'blockId'));
+  if (index < 1 || at.offset !== 0) return plan(flow, at);
+  const blocks = flow.blocks, left = blocks[index - 1], right = blocks[index];
+  const start = textOf(left), end = textOf(right);
+  if (start === undefined || end === undefined || !canJoinRight(right, end)) return plan(flow, at);
+  const joined = merged(left, textSlots(left, start, start + end));
+  const next = spliced(blocks, index - 1, 2, [joined]), state = /** @type {FlowData} */ (merged(flow));
+  put(state, 'blocks', next);
+  return plan(flow, clampCursor(state, { __proto__: null, blockId: own(left, 'id'), offset: start.length }), next);
 }
 
 /**
  * Backspace at the start of plain text joins it to the previous plain-text block. A block carrying other content or
  * a binding stays in the flow. The caret lands at the join.
- * @param {Flow} flow @param {Cursor} cursor
+ * @param {Flow} flow @param {Cursor} cursor @returns {Plan}
  */
-export function mergeFlowBlocks(flow, cursor) {
-  const at = clampFlowCursor(flow, cursor);
-  const index = flow.blocks.findIndex(({ id }) => id === cursor?.blockId);
-  if (index < 1 || at.offset !== 0) return plan(flow, at);
-  const left = flow.blocks[index - 1], right = flow.blocks[index];
-  const start = textOf(left), end = textOf(right);
-  if (start === undefined || end === undefined || !canJoinRight(right, end)) return plan(flow, at);
-  const joined = { ...left, ...textSlots(left, start, start + end) };
-  const blocks = flow.blocks.toSpliced(index - 1, 2, joined);
-  return plan(flow, clampFlowCursor({ ...flow, blocks }, { blockId: left.id, offset: start.length }), blocks);
-}
+export const mergeFlowBlocks = (flow, cursor) => edit(flow, [cursor], ['cursor'], merge);
 
-/** Move a block to a clamped final index. @param {Flow} flow @param {string} id @param {number} index */
-export function moveFlowBlock(flow, id, index) {
-  const from = flow.blocks.findIndex((block) => block.id === id);
-  const to = clamp(index, flow.blocks.length - 1);
-  const cursor = clampFlowCursor(flow, { blockId: id, offset: 0 });
+/** @param {FlowData} flow @param {unknown} id @param {unknown} index */
+function move(flow, id, index) {
+  const blocks = flow.blocks, from = indexOfId(flow, id), to = clamp(index, blocks.length - 1);
+  const cursor = clampCursor(flow, { __proto__: null, blockId: id, offset: 0 });
   if (from < 0 || from === to) return plan(flow, cursor);
-  const blocks = flow.blocks.toSpliced(from, 1).toSpliced(to, 0, flow.blocks[from]);
-  return plan(flow, cursor, blocks);
+  return plan(flow, cursor, spliced(spliced(blocks, from, 1, []), to, 0, [blocks[from]]));
 }
 
-/** Compare stored data independently of object key order. @param {unknown} a @param {unknown} b */
-function same(a, b) {
-  if (Object.is(a, b)) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) {
-    return false;
-  }
-  if (Array.isArray(a) && Array.isArray(b) && a.length !== b.length) return false;
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && same(a[key], b[key]));
-}
+/** Move a block to a clamped final index. @param {Flow} flow @param {string} id @param {number} index
+ * @returns {Plan} */
+export const moveFlowBlock = (flow, id, index) => edit(flow, [id, index], ['id', 'index'], move);
 
 /**
  * Apply a local plan or its inverse via createStack({ apply: applyFlowOp }). Refuse a stale block or layout change.
@@ -235,13 +209,21 @@ function same(a, b) {
  * @param {Section} section @param {FlowOp} op @returns {{ section: Section, inverse: FlowOp }}
  */
 export function applyFlowOp(section, op) {
-  if (op?.op !== 'edit-doc-flow' || op.section !== section.id) {
-    throw new OpRefused('op', 'expected a local flow edit for this section');
-  }
-  if (!same(editOf(section), op.before)) throw new OpRefused('stale', 'the blocks or layout have changed');
-  const { blocks, layout } = structuredClone(op.after);
-  return {
-    section: { ...section, blocks, layout },
-    inverse: { ...op, before: structuredClone(op.after), after: structuredClone(op.before) },
-  };
+  return /** @type {{ section: Section, inverse: FlowOp }} */ (guard((r) => {
+    const doc = r.read(section, 'section'), change = r.read(op, 'op');
+    if (!isRecord(doc)) throw new OpRefused('section', 'a section is a record');
+    if (own(change, 'op') !== 'edit-doc-flow' || own(change, 'section') !== own(doc, 'id')) {
+      throw new OpRefused('op', 'expected a local flow edit for this section');
+    }
+    const before = own(change, 'before'), after = own(change, 'after');
+    const current = { __proto__: null, blocks: own(doc, 'blocks'), layout: own(doc, 'layout') };
+    if (!same(current, before, r, 'op', seen())) throw new OpRefused('stale', 'the blocks or layout have changed');
+    const next = merged(doc);
+    put(next, 'blocks', dup(own(after, 'blocks')));
+    put(next, 'layout', dup(own(after, 'layout')));
+    const inverse = merged(change);
+    put(inverse, 'before', dup(after));
+    put(inverse, 'after', dup(before));
+    return out({ __proto__: null, section: next, inverse });
+  }));
 }
