@@ -1,14 +1,15 @@
-import { fieldPath } from '../model/binding.js';
-import { copyData, isDataRecord } from '../model/intent.js';
+// Stage 1 and Stage 2 snapshots compared per Tier-1 surface, beside page code that may replace an Array, Map, Set,
+// JSON, String or Object member: each call reads both stages through one reader (surface-diff-read.js), so every
+// object is read once as own data, and the comparison runs on that copy with indexed loops and tables of our own.
+import { canon, plain, readSnapshot, VISUAL_KEYS } from './surface-diff-evidence.js';
+import { has, own, push, put, reader, sorted } from './surface-diff-read.js';
 
 const SURFACES = /** @type {const} */ (['web', 'email', 'tui']);
-const VISUAL_KEYS = /** @type {const} */ (['spacing', 'framing', 'layout']);
 const CHECKS = /** @type {const} */ (['snapshot', 'block-identity', 'reading-order', 'canonical-prose', 'bindings']);
-const MODES = ['text', 'rich', 'media', 'link', 'value'];
 
 /** @typedef {(typeof SURFACES)[number]} Surface */
 /** @typedef {null | boolean | number | string | readonly unknown[] | Readonly<Record<string, unknown>>} Data */
-/** @typedef {Partial<Record<(typeof VISUAL_KEYS)[number], Data>>} Visual */
+/** @typedef {Partial<Record<(typeof import('./surface-diff-evidence.js').VISUAL_KEYS)[number], Data>>} Visual */
 /** @typedef {import('../model/binding.js').FieldBinding & Readonly<Record<string, unknown>>} Binding */
 /** @typedef {{ id: string, prose: Data, bindings?: readonly Binding[], visual?: Visual }} Block */
 /** @typedef {{ blocks: readonly Block[], readingOrder?: readonly string[], bindings?: readonly Binding[],
@@ -18,151 +19,117 @@ const MODES = ['text', 'rich', 'media', 'link', 'value'];
 /** @typedef {(typeof CHECKS)[number]} Check */
 /** @typedef {{ check: Check, code: string, side: Side, path?: string, message?: string,
  *   blockId?: string, field?: string }} Violation */
-/** @typedef {{ kind: (typeof VISUAL_KEYS)[number], blockId?: string, checkpoint?: Data, candidate?: Data }} Delta */
-/** @typedef {(path: string, message: string) => never} Invalid */
+/** @typedef {keyof Visual} VisualKey */
+/** @typedef {{ kind: VisualKey, blockId?: string, checkpoint?: Data, candidate?: Data }} Delta */
+/** @typedef {import('./surface-diff-evidence.js').Read} Read */
 
-/** @param {unknown} value @returns {value is string} */
-const named = (value) => typeof value === 'string' && value.trim().length > 0;
-// copyData sorts record keys. Array order and exact prose, including authored spacing, remain significant.
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// A copy is plain data, so only its own keys count: one it lacks is absent, even if Object.prototype holds it.
-/** @param {object} record @param {string} key @returns {any} */
-const own = (record, key) => Object.hasOwn(record, key) ? record[key] : undefined;
+/** @param {unknown} a @param {unknown} b */
+const same = (a, b) => canon(a) === canon(b);
 
-/** @param {unknown} rows @param {string} path @param {Invalid} invalid @returns {Binding[]} */
-function readBindings(rows, path, invalid) {
-  if (rows === undefined) return [];
-  if (!Array.isArray(rows)) invalid(path, 'Expected a list of document field bindings.');
-  const fields = new Map();
-  for (const [index, row] of rows.entries()) {
-    const at = `${path}[${index}]`;
-    const [field, mode, fallback] = isDataRecord(row) ? ['field', 'mode', 'fallback'].map((key) => own(row, key)) : [];
-    if (!isDataRecord(row) || !fieldPath(field) ||
-        (mode !== undefined && (typeof mode !== 'string' || !MODES.includes(mode))) ||
-        (fallback !== undefined && typeof fallback !== 'string')) {
-      invalid(at, 'Expected a safe field path and valid binding metadata.');
-    }
-    if (fields.has(field)) invalid(at, 'A field may appear only once per owner.');
-    fields.set(field, row);
-  }
-  return [...fields.keys()].sort().map((field) => fields.get(field));
-}
-
-/** @param {unknown} value @param {string} path @param {Invalid} invalid @returns {Visual} */
-function readVisual(value, path, invalid) {
-  if (value === undefined) return {};
-  if (!isDataRecord(value) || Object.keys(value).some((key) => !VISUAL_KEYS.some((kind) => kind === key))) {
-    invalid(path, 'Expected spacing, framing or layout evidence.');
-  }
-  return value;
-}
-
-/** @param {unknown} input @param {Side} side @param {Violation[]} violations */
-function readSnapshot(input, side, violations) {
-  const malformed = new Error('Invalid surface snapshot');
-  /** @type {Invalid} */
-  const invalid = (path, message) => {
-    violations.push({ check: 'snapshot', code: 'invalid-snapshot', side, path, message });
-    throw malformed;
-  };
-  try {
-    const data = copyData(input, 'snapshot', invalid);
-    const rows = isDataRecord(data) ? own(data, 'blocks') : undefined;
-    if (!Array.isArray(rows) || !rows.length) invalid('snapshot.blocks', 'Expected a nonempty block list.');
-
-    /** @type {Map<string, Block>} */
-    const blocks = new Map();
-    for (const [index, row] of rows.entries()) {
-      const at = `snapshot.blocks[${index}]`;
-      const id = isDataRecord(row) ? own(row, 'id') : undefined;
-      if (!named(id) || blocks.has(id)) invalid(at, 'Each block needs a unique canonical ID.');
-      if (!Object.hasOwn(row, 'prose')) invalid(`${at}.prose`, 'Supply canonical prose or null.');
-      blocks.set(id, { id, prose: /** @type {Data} */ (row.prose),
-        bindings: readBindings(own(row, 'bindings'), `${at}.bindings`, invalid),
-        visual: readVisual(own(row, 'visual'), `${at}.visual`, invalid) });
-    }
-
-    const listed = own(data, 'readingOrder');
-    const order = listed === undefined ? [...blocks.keys()] : listed;
-    if (!Array.isArray(order) || order.length !== blocks.size || new Set(order).size !== blocks.size ||
-        !order.every((id) => blocks.has(id))) {
-      invalid('snapshot.readingOrder', 'Reading order must list every canonical ID once.');
-    }
-    const evidence = { readingOrder: order, bindings: readBindings(own(data, 'bindings'), 'snapshot.bindings', invalid),
-      visual: readVisual(own(data, 'visual'), 'snapshot.visual', invalid) };
-    return { blocks, evidence };
-  } catch (error) {
-    // copyData throws a fresh TypeError for a proxy whose trap throws: that input is refused as data, never thrown.
-    if (error !== malformed) {
-      violations.push({ check: 'snapshot', code: 'invalid-snapshot', side, path: 'snapshot',
-        message: 'Expected JSON data that can be read.' });
-    }
-    return null;
-  }
+/** @param {readonly Binding[]} rows */
+function byField(rows) {
+  /** @type {Record<string, Binding>} */ const table = { __proto__: null };
+  for (let i = 0; i < rows.length; i++) put(table, /** @type {string} */ (rows[i].field), rows[i]);
+  return table;
 }
 
 /** @param {readonly Binding[]} checkpoint @param {readonly Binding[]} candidate @param {Violation[]} violations
  * @param {string} [blockId]
  */
 function compareBindings(checkpoint, candidate, violations, blockId) {
-  const byField = (rows) => new Map(rows.map((row) => [row.field, row]));
-  const before = byField(checkpoint);
-  const after = byField(candidate);
-  for (const field of [...new Set([...before.keys(), ...after.keys()])].sort()) {
-    if (same(before.get(field), after.get(field))) continue;
-    const code = !after.has(field) ? 'missing-binding' : !before.has(field) ? 'added-binding' : 'changed-binding';
-    violations.push({ check: 'bindings', code, side: 'candidate', field, ...(blockId !== undefined && { blockId }) });
+  const before = byField(checkpoint), after = byField(candidate);
+  /** @type {string[]} */ const fields = [];
+  /** @type {Record<string, true>} */ const met = { __proto__: null };
+  for (let k = 0; k < 2; k++) {
+    const rows = k === 0 ? checkpoint : candidate;
+    for (let i = 0; i < rows.length; i++) {
+      const field = /** @type {string} */ (rows[i].field);
+      if (!has(met, field)) {
+        put(met, field, true);
+        push(fields, field);
+      }
+    }
+  }
+  sorted(fields);
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i];
+    if (same(own(before, field), own(after, field))) continue;
+    const code = !has(after, field) ? 'missing-binding' : !has(before, field) ? 'added-binding' : 'changed-binding';
+    push(violations, { check: 'bindings', code, side: 'candidate', field, ...(blockId !== undefined && { blockId }) });
   }
 }
 
 /** @param {Visual} checkpoint @param {Visual} candidate @param {Delta[]} deltas @param {string} [blockId] */
 function compareVisual(checkpoint, candidate, deltas, blockId) {
-  for (const kind of VISUAL_KEYS) {
-    const before = own(checkpoint, kind);
-    const after = own(candidate, kind);
+  for (let i = 0; i < VISUAL_KEYS.length; i++) {
+    const kind = VISUAL_KEYS[i], before = own(checkpoint, kind), after = own(candidate, kind);
     if (same(before, after)) continue;
-    deltas.push({ kind, ...(blockId !== undefined && { blockId }),
-      ...(before !== undefined && { checkpoint: before }), ...(after !== undefined && { candidate: after }) });
+    push(deltas, { kind, ...(blockId !== undefined && { blockId }),
+      ...(before !== undefined && { checkpoint: /** @type {Data} */ (before) }),
+      ...(after !== undefined && { candidate: /** @type {Data} */ (after) }) });
   }
+}
+
+/** @param {readonly string[]} ids */
+function tableOf(ids) {
+  /** @type {Record<string, true>} */ const table = { __proto__: null };
+  for (let i = 0; i < ids.length; i++) put(table, ids[i], true);
+  return table;
 }
 
 /** @param {string[]} checkpoint @param {string[]} candidate @param {Violation[]} violations */
 function compareOrder(checkpoint, candidate, violations) {
-  const before = new Set(checkpoint);
-  const after = new Set(candidate);
-  const shared = checkpoint.filter((id) => after.has(id));
-  candidate.filter((id) => before.has(id)).forEach((blockId, index) => {
-    if (blockId !== shared[index]) {
-      violations.push({ check: 'reading-order', code: 'changed-order', side: 'candidate', blockId });
+  const before = tableOf(checkpoint), after = tableOf(candidate);
+  /** @type {string[]} */ const shared = [];
+  for (let i = 0; i < checkpoint.length; i++) if (has(after, checkpoint[i])) push(shared, checkpoint[i]);
+  for (let i = 0, index = 0; i < candidate.length; i++) {
+    const blockId = candidate[i];
+    if (!has(before, blockId)) continue;
+    if (blockId !== shared[index++]) {
+      push(violations, { check: 'reading-order', code: 'changed-order', side: 'candidate', blockId });
     }
-  });
+  }
 }
 
-/** @param {Surface} surface @param {unknown} stage1 @param {unknown} stage2 */
-function compareSurface(surface, stage1, stage2) {
+/** @param {ReturnType<typeof reader>} read @param {Surface} surface @param {unknown} stage1 @param {unknown} stage2 */
+function compareSurface(read, surface, stage1, stage2) {
   /** @type {Violation[]} */ const violations = [];
   /** @type {Delta[]} */ const visualDeltas = [];
-  const before = readSnapshot(stage1, 'checkpoint', violations);
-  const after = readSnapshot(stage2, 'candidate', violations);
-  const checkpoint = before?.evidence ?? null;
-  const candidate = after?.evidence ?? null;
-  const ids = new Set([...(checkpoint?.readingOrder ?? []), ...(candidate?.readingOrder ?? [])]);
-  const blocks = [...ids].map((id) => ({ id,
-    checkpoint: before?.blocks.get(id) ?? null, candidate: after?.blocks.get(id) ?? null }));
+  const before = readSnapshot(read, stage1, 'checkpoint', violations);
+  const after = readSnapshot(read, stage2, 'candidate', violations);
+  const checkpoint = before ? before.evidence : null, candidate = after ? after.evidence : null;
+  /** @type {string[]} */ const ids = [];
+  /** @type {Record<string, true>} */ const met = { __proto__: null };
+  for (let k = 0; k < 2; k++) {
+    const order = k === 0 ? checkpoint?.readingOrder ?? [] : candidate?.readingOrder ?? [];
+    for (let i = 0; i < order.length; i++) {
+      if (!has(met, order[i])) {
+        put(met, order[i], true);
+        push(ids, order[i]);
+      }
+    }
+  }
+  /** @param {Read | null} side @param {string} id */
+  const blockOf = (side, id) => side && has(side.blocks, id) ? side.blocks[id] : null;
+  /** @type {{ id: string, checkpoint: Block | null, candidate: Block | null }[]} */ const blocks = [];
+  for (let i = 0; i < ids.length; i++) {
+    push(blocks, { id: ids[i], checkpoint: blockOf(before, ids[i]), candidate: blockOf(after, ids[i]) });
+  }
 
   const comparable = checkpoint !== null && candidate !== null;
   if (comparable) {
     compareOrder(checkpoint.readingOrder, candidate.readingOrder, violations);
     compareBindings(checkpoint.bindings, candidate.bindings, violations);
     compareVisual(checkpoint.visual, candidate.visual, visualDeltas);
-    for (const { id: blockId, checkpoint: left, candidate: right } of blocks) {
+    for (let i = 0; i < blocks.length; i++) {
+      const { id: blockId, checkpoint: left, candidate: right } = blocks[i];
       if (!left || !right) {
         const code = left ? 'missing-block' : 'added-block';
-        violations.push({ check: 'block-identity', code, side: 'candidate', blockId });
+        push(violations, { check: 'block-identity', code, side: 'candidate', blockId });
         continue;
       }
       if (!same(left.prose, right.prose)) {
-        violations.push({ check: 'canonical-prose', code: 'changed-prose', side: 'candidate', blockId });
+        push(violations, { check: 'canonical-prose', code: 'changed-prose', side: 'candidate', blockId });
       }
       compareBindings(left.bindings, right.bindings, violations, blockId);
       compareVisual(left.visual, right.visual, visualDeltas, blockId);
@@ -170,11 +137,18 @@ function compareSurface(surface, stage1, stage2) {
   }
 
   const blocked = violations.length > 0;
-  const approvalChecklist = [
-    ...CHECKS.map((check) => ({ check,
-      status: violations.some((item) => item.check === check) ? 'failed' : comparable ? 'passed' : 'blocked' })),
-    { check: 'visual-review', status: blocked ? 'blocked' : visualDeltas.length ? 'pending' : 'clear' },
-  ];
+  /** @param {Check} check */
+  const failed = (check) => {
+    for (let i = 0; i < violations.length; i++) if (violations[i].check === check) return true;
+    return false;
+  };
+  /** @type {{ check: string, status: string }[]} */ const approvalChecklist = [];
+  for (let i = 0; i < CHECKS.length; i++) {
+    const check = CHECKS[i];
+    push(approvalChecklist, { check, status: failed(check) ? 'failed' : comparable ? 'passed' : 'blocked' });
+  }
+  push(approvalChecklist, { check: 'visual-review', status: blocked ? 'blocked' : visualDeltas.length ? 'pending'
+    : 'clear' });
   const rollbackChecklist = [
     { action: checkpoint ? 'restore-checkpoint' : 'rebuild-checkpoint', status: blocked ? 'required' : 'available' },
     { action: 'verify-restored-checkpoint', status: blocked ? 'required' : 'available' },
@@ -195,19 +169,18 @@ function compareSurface(surface, stage1, stage2) {
  * @param {Stage} checkpoint @param {Stage} candidate
  */
 export function buildSurfaceDiff(checkpoint, candidate) {
-  // One own data read per surface. An accessor holds no own value; a stage whose trap throws holds no snapshot.
-  const snapshot = (stage, surface) => {
-    try {
-      const entry = Object.getOwnPropertyDescriptor(stage ?? {}, surface);
-      return entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-  const comparisons = SURFACES.map((surface) =>
-    compareSurface(surface, snapshot(checkpoint, surface), snapshot(candidate, surface)));
-  const decisions = comparisons.map(({ decision }) => decision);
-  const decision = decisions.includes('checkpoint-unavailable') ? 'checkpoint-unavailable'
-    : decisions.includes('rollback-to-stage-1') ? 'rollback-to-stage-1' : 'review-stage-2';
-  return { decision, comparisons };
+  // One reader per call: one own data read per surface, an accessor holds no own value, and a stage whose trap
+  // throws holds no snapshot. The result is a fresh plain copy, so it shares nothing with the input or itself.
+  const read = reader();
+  /** @type {ReturnType<typeof compareSurface>[]} */ const comparisons = [];
+  let unavailable = false, rollback = false;
+  for (let i = 0; i < SURFACES.length; i++) {
+    const surface = SURFACES[i];
+    const comparison = compareSurface(read, surface, read.entry(checkpoint, surface), read.entry(candidate, surface));
+    push(comparisons, comparison);
+    if (comparison.decision === 'checkpoint-unavailable') unavailable = true;
+    if (comparison.decision === 'rollback-to-stage-1') rollback = true;
+  }
+  const decision = unavailable ? 'checkpoint-unavailable' : rollback ? 'rollback-to-stage-1' : 'review-stage-2';
+  return plain({ decision, comparisons });
 }
