@@ -32,6 +32,7 @@ const GLOBAL = globalThis, REFLECT = GLOBAL.Reflect, apply = REFLECT.apply, cons
 const unset = REFLECT.deleteProperty, hasOwn = GLOBAL.Object.hasOwn, entriesOf = GLOBAL.Object.entries;
 const keysOf = GLOBAL.Object.keys, isArray = GLOBAL.Array.isArray, isInteger = GLOBAL.Number.isInteger;
 const clone = GLOBAL.structuredClone, TypeErrorCtor = GLOBAL.TypeError, RangeErrorCtor = GLOBAL.RangeError;
+const max = GLOBAL.Math.max;
 
 export const ONLY_BLOCK = "This is the page's only block. Add another block before deleting it.";
 export const BOUND_BLOCK = 'Stop filling this block before deleting it.';
@@ -101,16 +102,21 @@ export function closeEmptyRows(places) {
     for (let k = 0; k < area.length; k++)
       if (apply(hasOwn, undefined, [area, k]) && !apply(isInteger, undefined, [area[k]])) return {};
   }
+  // Loops count by offset, not by row, so a row past 2^53 cannot stall them; a span over 2^32 - 1 throws as on main.
+  /** @type {number[]} */ const rows = [];
   for (let i = 0; i < list.length; i++) {
-    const area = list[i][1].area, r0 = area[0], r1 = area[2];
-    if (r1 - r0 > 0xffffffff) throw construct(RangeErrorCtor, ['Invalid array length']);
-    for (let row = r0; row < r1; row++) covered[row] = true;
+    const area = list[i][1].area, r0 = area[0], span = max(0, area[2] - r0);
+    if (span > 0xffffffff) throw construct(RangeErrorCtor, ['Invalid array length']);
+    for (let k = 0; k < span; k++) {
+      if (covered[r0 + k] !== true) put(rows, rows.length, r0 + k);
+      covered[r0 + k] = true;
+    }
   }
   /** @type {Record<string, Area>} */ const moved = {};
   for (let i = 0; i < list.length; i++) {
     const place = list[i][1], area = place.area, r0 = area[0];
-    let up = 0;
-    for (let row = 1; row < r0; row++) if (covered[row] !== true) up++;
+    let up = max(0, r0 - 1);
+    for (let k = 0; k < rows.length; k++) if (rows[k] >= 1 && rows[k] < r0) up--;
     if (!up) continue;
     put(moved, list[i][0], area);
     put(place, 'area', [r0 - up, area[1], area[2] - up, area[3]]);

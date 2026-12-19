@@ -106,7 +106,7 @@ test('a block list, an id, a binding or frames planted on a prototype are not re
   planted(Array.prototype, { 1: { value: { id: 'b', type: 'divider' }, writable: true } }, () => {
     const holey = section();
     delete holey.blocks[1];
-    equal(refusal(() => applyRemoveBlock(holey, op())), 'block');
+    equal(refusal(() => applyRemoveBlock(holey, op())), 'section');
   });
 });
 

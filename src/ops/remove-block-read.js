@@ -14,6 +14,7 @@ const GLOBAL = globalThis, REFLECT = GLOBAL.Reflect, ObjectCtor = GLOBAL.Object,
 const apply = REFLECT.apply, construct = REFLECT.construct, ownKeys = REFLECT.ownKeys, freeze = ObjectCtor.freeze;
 const describe = REFLECT.getOwnPropertyDescriptor, define = REFLECT.defineProperty, protoOf = REFLECT.getPrototypeOf;
 const setProto = REFLECT.setPrototypeOf, hasOwn = ObjectCtor.hasOwn, isArray = ArrayCtor.isArray;
+const isInteger = GLOBAL.Number.isInteger;
 const OBJECT_PROTO = ObjectCtor.prototype, ARRAY_PROTO = ArrayCtor.prototype;
 const charCodeAt = GLOBAL.String.prototype.charCodeAt;
 const ErrorCtor = GLOBAL.Error, trunc = GLOBAL.Math.trunc, max = GLOBAL.Math.max, min = GLOBAL.Math.min;
@@ -49,13 +50,15 @@ function indexOf(key) {
 }
 
 /** @typedef {{ copy: object, height: number }} Seen */
+/** @typedef {{ list: boolean, length: number, names: (string | number)[], values: unknown[], plain: boolean[] }} Raw */
 
 /** A reader for one call: `read(value)` is a copy of `value` from its own enumerable data, or `unread` (this call's
- * own token) for what an accessor, a cycle, another prototype, a lying list or a trap makes unreadable. `shallow`
- * reads one object's own data and leaves its values as given. */
+ * own token) for what an accessor, a cycle, a function, another prototype, a lying list or a trap makes unreadable.
+ * `shallow` copies one object's own data and leaves its values as given. Both go through one memo of single reads. */
 export function removeReader() {
   const budget = { __proto__: null, visits: 0, stop: freeze({ __proto__: null }) };
-  const memo = construct(SavedWeakMap, []), active = construct(SavedWeakMap, []);
+  const raws = construct(SavedWeakMap, []), copies = construct(SavedWeakMap, []);
+  const active = construct(SavedWeakMap, []);
 
   /** @param {number} steps */
   const charge = (steps) => { budget.visits += steps; if (budget.visits > MAX_VISITS) throw budget.stop; };
@@ -63,56 +66,78 @@ export function removeReader() {
    * @param {() => T} read @returns {T} */
   const trapped = (read) => { try { return read(); } catch { throw budget.stop; } };
 
-  /** @param {unknown} value @param {number} depth @param {boolean} deep
-   * @returns {{ value: unknown, height: number }} */
-  const visit = (value, depth, deep) => {
-    charge(1);
-    if (depth > MAX_DEPTH) throw budget.stop;
-    if (value === null || typeof value !== 'object') return { value, height: 0 };
-    if (apply(weakHas, active, [value])) throw budget.stop;
-    if (deep && apply(weakHas, memo, [value])) {
-      const seen = /** @type {Seen} */ (apply(weakGet, memo, [value]));
-      if (depth + seen.height > MAX_DEPTH) throw budget.stop;
-      return { value: seen.copy, height: seen.height };
-    }
-    const object = /** @type {object} */ (value);
+  /** The one read of `object` this call makes: its prototype, whether it is a list, its keys (each charged before a
+   * descriptor is read) and one descriptor per key. A list must be whole: an integer length from 0 to 2^32 - 1 and
+   * exactly its indexes and `length` as string keys, all checked before an item is described.
+   * @param {object} object @returns {Raw} */
+  const rawOf = (object) => {
+    if (apply(weakHas, raws, [object])) return /** @type {Raw} */ (apply(weakGet, raws, [object]));
     const proto = trapped(() => apply(protoOf, undefined, [object]));
     const list = trapped(() => apply(isArray, undefined, [object]));
     if (list ? proto !== ARRAY_PROTO : proto !== OBJECT_PROTO && proto !== null) throw budget.stop;
     const keys = trapped(() => apply(ownKeys, undefined, [object]));
     charge(keys.length);
-    /** @type {object} */ const copy = list ? [] : { __proto__: null };
-    let height = 1, length = 0;
+    let length = 0;
     if (list) {
       for (let i = 0; i < keys.length; i++) if (typeof keys[i] !== 'string') throw budget.stop;
       const entry = trapped(() => apply(describe, undefined, [object, 'length']));
       if (entry === undefined || !apply(hasOwn, undefined, [entry, 'value'])) throw budget.stop;
       length = entry.value;
-      if (typeof length !== 'number' || !(length >= 0 && length <= 0xffffffff)) throw budget.stop;
+      if (!apply(isInteger, undefined, [length]) || length < 0 || length > 0xffffffff) throw budget.stop;
+      if (keys.length !== length + 1) throw budget.stop;
       for (let i = 0; i < keys.length; i++) {
         const key = /** @type {string} */ (keys[i]), at = indexOf(key);
         if (key !== 'length' && !(at >= 0 && at < length)) throw budget.stop;
       }
-      put(copy, 'length', length);
-      apply(setProto, undefined, [copy, null]);
     }
-    apply(weakSet, active, [object, true]);
+    const raw = /** @type {Raw} */ (/** @type {unknown} */ (
+      { __proto__: null, list, length, names: [], values: [], plain: [] }));
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       if (typeof key !== 'string' || (list && key === 'length')) continue;
       const entry = trapped(() => apply(describe, undefined, [object, key]));
-      if (entry === undefined) throw budget.stop;
+      if (entry === undefined || (list && entry.enumerable !== true)) throw budget.stop;
       if (entry.enumerable !== true) continue;
-      // An op's accessor is left out unread, as a key the verb never reads; anything read deeply refuses it.
-      if (!apply(hasOwn, undefined, [entry, 'value'])) { if (deep) throw budget.stop; continue; }
-      const item = deep ? visit(entry.value, depth + 1, true) : { value: entry.value, height: 0 };
-      if (item.height + 1 > height) height = item.height + 1;
-      const at = list ? indexOf(key) : -1;
-      if (list && !(at >= 0 && at < length)) throw budget.stop;
-      put(copy, list ? at : key, item.value);
+      const plain = apply(hasOwn, undefined, [entry, 'value']), n = raw.names.length;
+      put(raw.names, n, list ? indexOf(key) : key);
+      put(raw.values, n, plain ? entry.value : undefined);
+      put(raw.plain, n, plain);
     }
-    apply(weakDelete, active, [object]);
-    if (deep) apply(weakSet, memo, [object, /** @type {Seen} */ ({ __proto__: null, copy, height })]);
+    apply(weakSet, raws, [object, raw]);
+    return raw;
+  };
+
+  /** @param {unknown} value @param {number} depth @param {boolean} deep
+   * @returns {{ value: unknown, height: number }} */
+  const visit = (value, depth, deep) => {
+    charge(1);
+    if (depth > MAX_DEPTH || typeof value === 'function') throw budget.stop;
+    if (value === null || typeof value !== 'object') return { value, height: 0 };
+    if (apply(weakHas, active, [value])) throw budget.stop;
+    if (deep && apply(weakHas, copies, [value])) {
+      const seen = /** @type {Seen} */ (apply(weakGet, copies, [value]));
+      if (depth + seen.height > MAX_DEPTH) throw budget.stop;
+      return { value: seen.copy, height: seen.height };
+    }
+    const raw = rawOf(value);
+    /** @type {object} */ const copy = raw.list ? [] : { __proto__: null };
+    if (raw.list) {
+      put(copy, 'length', raw.length);
+      apply(setProto, undefined, [copy, null]);
+    }
+    // A leaf has height 0, so a fresh read and a reused copy meet the same cap: depth + height <= MAX_DEPTH.
+    let height = 0;
+    apply(weakSet, active, [value, true]);
+    for (let i = 0; i < raw.names.length; i++) {
+      // An op's accessor is left out unread, as a key the verb never reads; anything read deeply refuses it.
+      if (!raw.plain[i]) { if (deep) throw budget.stop; continue; }
+      const item = deep ? visit(raw.values[i], depth + 1, true) : (charge(1), { value: raw.values[i], height: 0 });
+      if (!deep && typeof item.value === 'function') throw budget.stop;
+      if (item.height + 1 > height) height = item.height + 1;
+      put(copy, raw.names[i], item.value);
+    }
+    apply(weakDelete, active, [value]);
+    if (deep) apply(weakSet, copies, [value, /** @type {Seen} */ ({ __proto__: null, copy, height })]);
     return { value: copy, height };
   };
 
