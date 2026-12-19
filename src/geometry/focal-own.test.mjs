@@ -54,6 +54,29 @@ test('a throwing proxy trap or getter is read as no coordinate, never thrown', (
   assert.deepEqual(clampFocal(focal), [0.5, 0.75]);
 });
 
+test('a descriptor trap that removes Array.from and throws resets both focal coordinates', () => {
+  const from = Array.from;
+  let traps = 0;
+  const focal = new Proxy([0.25, 0.75], {
+    getOwnPropertyDescriptor(target, key) {
+      if (key !== '1') return Reflect.getOwnPropertyDescriptor(target, key);
+      traps++;
+      Array.from = null;
+      throw new Error('trap');
+    },
+  });
+  let fallback, plain;
+  try {
+    fallback = clampFocal(focal);
+    plain = clampFocal([0.25, 0.75]);
+  } finally {
+    Array.from = from;
+  }
+  assert.equal(traps, 1);
+  assert.deepEqual(fallback, [0.5, 0.5]);
+  assert.deepEqual(plain, [0.25, 0.75]);
+});
+
 test('an accessor coordinate never runs, so it cannot pass the check and then change', () => {
   const { focal, runs } = getterFocal((n) => (n === 1 ? 0.25 : NaN));
   assert.equal(isFocal(focal), false);
