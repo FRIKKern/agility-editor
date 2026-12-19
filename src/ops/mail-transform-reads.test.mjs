@@ -154,3 +154,26 @@ test('a hole, a trailing hole, a stray key or a lying length is refused before a
   assert.deepEqual(refusal(() => transformWebToMail(section({ meta: lying }))), data('section.blocks.1.meta', DENSE));
   assert.deepEqual(log, ['length']);
 });
+
+test('a list\'s length is described once per call, so a trap that throws the second time changes nothing', () => {
+  let lengths = 0;
+  const once = new Proxy(['a', 'b'], { getOwnPropertyDescriptor(target, key) {
+    if (key === 'length' && ++lengths > 1) throw new Error('described twice');
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+  const mail = transformWebToMail(section({ meta: once }), context());
+  assert.equal(lengths, 1);
+  assert.deepEqual(mail, transformWebToMail(section({ meta: ['a', 'b'] }), context()));
+});
+
+test('a candidate that is also the context has its doc and schema described once per call', () => {
+  const mail = transformWebToMail(section(), context());
+  /** @type {PropertyKey[]} */ const seen = [];
+  const both = new Proxy({ ...structuredClone(mail), ...context() }, { getOwnPropertyDescriptor(target, key) {
+    if ((key === 'doc' || key === 'schema') && seen.includes(key)) throw new Error('described twice');
+    seen.push(key);
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+  assert.deepEqual(verifyMailIntegrity(section(), both, both), { ok: true, findings: [] });
+  assert.deepEqual(seen.filter((key) => key === 'doc' || key === 'schema'), ['doc', 'schema']);
+});

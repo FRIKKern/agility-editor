@@ -70,9 +70,11 @@ test('a doubling graph is refused at the argument it hides in, never walked, and
 
 test('a shared list spends a step for its length on every visit, a shared record does not', () => {
   const count = 340000;
-  assert.equal(refusal(() => transformWebToMail(section({ many: new Array(count).fill({}) }), context())), null);
-  assert.deepEqual(refusal(() => transformWebToMail(section({ many: new Array(count).fill([]) }), context())),
-    overBudget('section'));
+  // In the context's doc, which is read but not sent, so only the read is spent.
+  /** @param {unknown} many */
+  const bound = (many) => ({ ...context(), doc: { ...context().doc, many } });
+  assert.equal(refusal(() => transformWebToMail(section(), bound(new Array(count).fill({})))), null);
+  assert.deepEqual(refusal(() => transformWebToMail(section(), bound(new Array(count).fill([])))), overBudget('doc'));
 });
 
 test('each key comparison of a sort spends a step', () => {
@@ -80,6 +82,32 @@ test('each key comparison of a sort spends a step', () => {
   const record = Object.fromEntries(Array.from({ length: count }, (_, i) => [`k${(i * 7919) % count}`, 0]));
   assert.equal(refusal(() => transformWebToMail(section({ many: new Array(count).fill(0) }), context())), null);
   assert.deepEqual(refusal(() => transformWebToMail(section({ many: record }), context())), overBudget('section'));
+});
+
+/** A section of `count` headings bound to one field whose schema entry holds `keys` extra keys.
+ * @param {number} count @param {number} keys */
+function fanOut(count, keys) {
+  const extra = Object.fromEntries(Array.from({ length: keys }, (_, i) => [`k${i}`, i]));
+  const web = { type: 'section', id: 'main', layout: {}, blocks: Array.from({ length: count },
+    (_, i) => ({ id: `b${i}`, type: 'heading', level: 2, binding: { field: 'story.title' } })) };
+  const bound = { doc: { story: { title: 'Bound' } },
+    schema: { type: 'page', fields: [{ name: 'story.title', type: 'string', title: 'Title', extra }] } };
+  return /** @type {const} */ ([web, bound]);
+}
+
+test('what the table copies is spent: a small input cannot fan out past the budget, and what fits checks', () => {
+  const [web, bound] = fanOut(512, 2048);
+  assert.deepEqual(refusal(() => transformWebToMail(web, bound)), overBudget('section'));
+  assert.deepEqual(refusal(() => verifyMailIntegrity(web, {}, bound)), overBudget('section'));
+  let fits = 1, refused = 512;
+  while (refused - fits > 1) {
+    const mid = (fits + refused) >> 1;
+    if (refusal(() => transformWebToMail(...fanOut(mid, 256))) === null) fits = mid;
+    else refused = mid;
+  }
+  const [largest, context] = fanOut(fits, 256);
+  const mail = transformWebToMail(largest, context);
+  assert.deepEqual(verifyMailIntegrity(largest, structuredClone(mail), context), { ok: true, findings: [] });
 });
 
 /** Runs `body` with `key` on `target` replaced by `value`, then puts the original back.

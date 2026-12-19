@@ -4,7 +4,7 @@
 import { blockName } from '../model/block-name.js';
 import { isDataRecord } from '../model/intent.js';
 import { field } from './mail-context.js';
-import { append } from './mail-transform-read.js';
+import { append } from './mail-transform-budget.js';
 
 /** @import { Finding } from '../model/types.js' */
 /** @typedef {import('./mail-transform-node.js').MailNode} MailNode */

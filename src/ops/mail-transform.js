@@ -3,7 +3,8 @@ import { mailLayout } from './mail-columns.js';
 import { field, MailTransformError, refuse } from './mail-context.js';
 import { readContext } from './mail-transform-context.js';
 import { mailNode, stack } from './mail-transform-node.js';
-import { append, newReader, put, readArg, STEPS } from './mail-transform-read.js';
+import { append, cloneSpent, newReader, put, spendOutput, STEPS } from './mail-transform-budget.js';
+import { readArg } from './mail-transform-read.js';
 import { verifyMail } from './mail-transform-verify.js';
 
 export { MailTransformError };
@@ -14,13 +15,13 @@ export { MailTransformError };
 /** @typedef {import('./mail-context.js').BindingContext} BindingContext */
 /** @typedef {import('./mail-transform-node.js').MailNode} MailNode */
 /** @typedef {import('./mail-transform-node.js').Chunk} Chunk */
-/** @typedef {import('./mail-transform-read.js').Reader} Reader */
+/** @typedef {import('./mail-transform-budget.js').Reader} Reader */
 
 // Every argument of a call is read once by one reader (mail-transform-read.js) into own copies, which are read here
 // by own key only, on built-ins taken at load: nothing planted on a prototype, no replaced built-in and no getter
 // decides a node, a chunk, a loss or an integrity finding.
 const apply = Reflect.apply, construct = Reflect.construct, ownKeys = Reflect.ownKeys, isArray = Array.isArray;
-const clone = structuredClone, trim = String.prototype.trim, SavedSet = Set;
+const trim = String.prototype.trim, SavedSet = Set;
 const setHas = SavedSet.prototype.has, setAdd = SavedSet.prototype.add;
 
 /** Runs one public call with a fresh reader. Its tokens never leave: past the budget, wherever it ran out, the call
@@ -85,13 +86,16 @@ function mailOf(reader, section, context) {
       /** @type {string[]} */ const boundFieldRefs = [];
       const bound = node.boundFields;
       for (let k = 0; k < bound.length; k++) append(boundFieldRefs, field(bound[k].field, 'name'));
-      append(entries, { id: node.id, sourceType: node.sourceType, type: node.type, intent: clone(node.intent),
-        boundFieldRefs, ...(fallback && { fallback: clone(fallback) }) });
+      const intent = cloneSpent(reader, node.intent);
+      append(entries, { id: node.id, sourceType: node.sourceType, type: node.type, intent,
+        boundFieldRefs, ...(fallback && { fallback: cloneSpent(reader, fallback) }) });
     }
   }
   const ledger = { losses, entries };
   const mail = { id, type: 'table', frame: 'mail', columns: field(laid, 'columns'), bands: field(laid, 'bands'),
     responsive: true, sectionData, chunks, ledger };
+  // The table is spent as a candidate read of it would be, so a table that fits can always be checked.
+  spendOutput(reader, mail);
   return { mail, state };
 }
 
@@ -108,6 +112,9 @@ function appendAll(list, more) {
 export function verifyMailIntegrity(section, mail, context) {
   return withReader((reader) => {
     const { mail: expected, state } = mailOf(reader, section, context);
+    // The candidate gets an allowance of its own: what the table spent fits within it, so the table's own output
+    // always reads back.
+    reader.limit += STEPS;
     let actual;
     try {
       actual = readArg(reader, mail, 'mail');

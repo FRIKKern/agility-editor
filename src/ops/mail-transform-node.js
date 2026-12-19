@@ -5,11 +5,11 @@
 import { acceptsFieldValue, bindingFinding, resolveBlockValue } from '../model/binding.js';
 import { IntentError, isDataRecord, normalizeIntent } from '../model/intent.js';
 import { field, MailTransformError, refuse } from './mail-context.js';
-import { append, put, sortKeys, spend } from './mail-transform-read.js';
+import { append, cloneSpent, put, sortKeys, spend } from './mail-transform-budget.js';
 
 /** @import { BindingBlock, DocSchema, DocValues, FieldSchema } from '../model/binding.js' */
 /** @import { AuthorIntent } from '../model/intent.js' */
-/** @typedef {import('./mail-transform-read.js').Reader} Reader */
+/** @typedef {import('./mail-transform-budget.js').Reader} Reader */
 /** @typedef {ReturnType<typeof import('./mail-context.js').bindingContext>} Context */
 /** @typedef {{ field: FieldSchema, readonly: true, placeholder: boolean, value?: unknown }} BoundField */
 /** @typedef {{ kind: string, src?: unknown, alt?: unknown, caption?: unknown }} Fallback */
@@ -19,7 +19,7 @@ import { append, put, sortKeys, spend } from './mail-transform-read.js';
 /** @typedef {{ __proto__: null, set: Set<string>, list: string[] }} Refs */
 
 const apply = Reflect.apply, construct = Reflect.construct, hasOwn = Object.hasOwn, keysOf = Object.keys;
-const isArray = Array.isArray, isInteger = Number.isInteger, clone = structuredClone, sort = Array.prototype.sort;
+const isArray = Array.isArray, isInteger = Number.isInteger, sort = Array.prototype.sort;
 const trim = String.prototype.trim, SavedMap = Map, SavedSet = Set;
 const mapGet = SavedMap.prototype.get, mapHas = SavedMap.prototype.has, mapSet = SavedMap.prototype.set;
 const setHas = SavedSet.prototype.has, setAdd = SavedSet.prototype.add;
@@ -122,8 +122,8 @@ export function mailNode(reader, block, { doc, schema, fields }, path) {
     if (value != null && !acceptsFieldValue(field(bound, 'type'), value)) {
       refuse('binding-value', path, `field ${name} has the wrong stored type`);
     }
-    append(boundFields, { field: clone(bound), readonly: /** @type {const} */ (true),
-      placeholder: value == null, ...(value != null && { value: clone(value) }) });
+    append(boundFields, { field: cloneSpent(reader, bound), readonly: /** @type {const} */ (true),
+      placeholder: value == null, ...(value != null && { value: cloneSpent(reader, value) }) });
   }
   const type = apply(mapHas, MAIL_TYPES, [sourceType]) ? apply(mapGet, MAIL_TYPES, [sourceType]) : undefined;
   if (!type) return 'not sent in email';
@@ -132,13 +132,13 @@ export function mailNode(reader, block, { doc, schema, fields }, path) {
     ?? field(content, 'label');
   if (sourceType === 'heading' && !refs.list.length && !apply(trim, text(copy), []) &&
     typeof level === 'number' && apply(isInteger, undefined, [level]) && level >= 1 && level <= 6) return 'no text yet';
-  const fallback = fallbackFor(sourceType, content, intent);
+  const fallback = fallbackFor(reader, sourceType, content, intent);
   return { id, type, sourceType, intent, content, boundFields, ...(fallback && { fallback }) };
 }
 
-/** @param {unknown} sourceType @param {DocValues} content @param {AuthorIntent} intent
+/** @param {Reader} reader @param {unknown} sourceType @param {DocValues} content @param {AuthorIntent} intent
  * @returns {Fallback | undefined} */
-function fallbackFor(sourceType, content, intent) {
+function fallbackFor(reader, sourceType, content, intent) {
   const fallbackKind = field(intent, 'fallbackKind');
   if (sourceType !== 'figure' && sourceType !== 'image') return fallbackKind ? { kind: fallbackKind } : undefined;
   const child = field(content, 'child');
@@ -146,7 +146,7 @@ function fallbackFor(sourceType, content, intent) {
   const fallback = { kind: fallbackKind ?? 'alt-text' };
   for (let i = 0; i < MEDIA_KEYS.length; i++) {
     const value = field(content, MEDIA_KEYS[i]) ?? field(media, MEDIA_KEYS[i]);
-    if (value !== undefined) put(fallback, MEDIA_KEYS[i], clone(value));
+    if (value !== undefined) put(fallback, MEDIA_KEYS[i], cloneSpent(reader, value));
   }
   return fallback;
 }

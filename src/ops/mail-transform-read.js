@@ -8,18 +8,18 @@
 // hits too), listed key and sort comparison spends a step, and nesting past DEPTH is refused. Copies are fresh per
 // visit, ordinary data as copyData made, defined, never assigned. Refusals are MailTransformErrors at copyData's paths.
 import { refuse } from './mail-context.js';
+import { append, describeOnce, MISSING, put, sortKeys, spend, STEPS } from './mail-transform-budget.js';
+
+export { STEPS };
 
 const SavedReflect = Reflect, SavedObject = Object, SavedArray = Array, SavedNumber = Number;
-const SavedWeakMap = WeakMap, SavedTypeError = TypeError;
-const apply = SavedReflect.apply, construct = SavedReflect.construct, define = SavedReflect.defineProperty;
-const ownKeys = SavedReflect.ownKeys, describe = SavedReflect.getOwnPropertyDescriptor;
-const protoOf = SavedReflect.getPrototypeOf, hasOwn = SavedObject.hasOwn, freeze = SavedObject.freeze;
+const SavedWeakMap = WeakMap;
+const apply = SavedReflect.apply, ownKeys = SavedReflect.ownKeys;
+const protoOf = SavedReflect.getPrototypeOf, hasOwn = SavedObject.hasOwn;
 const isArray = SavedArray.isArray, isInteger = SavedNumber.isInteger, isFinite = SavedNumber.isFinite;
-const sort = SavedArray.prototype.sort, ARRAY = SavedArray.prototype, OBJECT = SavedObject.prototype;
+const ARRAY = SavedArray.prototype, OBJECT = SavedObject.prototype;
 const weakGet = SavedWeakMap.prototype.get, weakSet = SavedWeakMap.prototype.set;
 
-/** How many steps one call may spend before it is refused. */
-export const STEPS = 1000000;
 /** How deep the caller's data may nest: a value below the 256th nested object is refused. */
 export const DEPTH = 256;
 const MAX_LENGTH = 0xffffffff;
@@ -31,64 +31,17 @@ const DATA = 'expected enumerable data properties';
 const STRINGS = 'expected string keys';
 const UNREADABLE = 'expected JSON data that can be read';
 
-/** @typedef {{ __proto__: null, state: number, list: boolean, names: string[], values: unknown[],
- *   error: unknown }} Entry */
-/** @typedef {{ __proto__: null, steps: number, stop: object, unreadable: object, memo: WeakMap<object, Entry> }}
- *   Reader */
-
-/** A missing descriptor, so an own `{ value: undefined }` stays one. */
-const MISSING = freeze({ __proto__: null });
-
-/** Defines `value` at `key` as plain data: no setter runs. @param {object} target @param {PropertyKey} key
- * @param {unknown} value */
-export function put(target, key, value) {
-  apply(define, undefined, [target, key, { __proto__: null, value, writable: true, enumerable: true,
-    configurable: true }]);
-}
-
-/** @param {unknown[]} list @param {unknown} value */
-export const append = (list, value) => put(list, list.length, value);
+/** @typedef {import('./mail-transform-budget.js').Entry} Entry */
+/** @typedef {import('./mail-transform-budget.js').Reader} Reader */
 
 /** @param {string} path @param {string} message @returns {never} */
 const invalid = (path, message) => refuse('mail-data', path, message);
-
-/** A reader for one public call: its budget, stop and memo. @returns {Reader} */
-export function newReader() {
-  return { __proto__: null, steps: 0, stop: { __proto__: null }, unreadable: { __proto__: null },
-    memo: construct(SavedWeakMap, []) };
-}
-
-/** Spends `count` steps, or throws the reader's stop. @param {Reader} reader @param {number} count */
-export function spend(reader, count) {
-  reader.steps += count;
-  if (reader.steps > STEPS) throw reader.stop;
-}
-
-/** Sorts `keys` in place in code-unit order, as the default sort, each comparison spent.
- * @param {Reader} reader @param {string[]} keys */
-export function sortKeys(reader, keys) {
-  apply(sort, keys, [(/** @type {string} */ a, /** @type {string} */ b) => {
-    spend(reader, 1);
-    return a < b ? -1 : a > b ? 1 : 0;
-  }]);
-}
 
 /** An array index written the one way String writes it, else -1. @param {PropertyKey} key */
 function indexKey(key) {
   if (typeof key !== 'string') return -1;
   const index = +key;
   return apply(isInteger, undefined, [index]) && index >= 0 && index < MAX_LENGTH && `${index}` === key ? index : -1;
-}
-
-/** One own descriptor, or MISSING; a trap's throw becomes the reader's unreadable token, what it threw never
- * touched. @param {Reader} reader @param {object} value @param {PropertyKey} key */
-function entryOf(reader, value, key) {
-  try {
-    const entry = apply(describe, undefined, [value, key]);
-    return entry === undefined ? MISSING : entry;
-  } catch {
-    throw reader.unreadable;
-  }
 }
 
 /** @param {object} entry @returns {entry is PropertyDescriptor} */
@@ -102,7 +55,7 @@ const shown = (entry) => apply(hasOwn, undefined, [entry, 'enumerable']) && entr
 function describeAll(reader, value, keys, path) {
   /** @type {PropertyDescriptor[]} */ const found = [];
   for (let i = 0; i < keys.length; i++) {
-    const own = entryOf(reader, value, keys[i]);
+    const own = describeOnce(reader, value, keys[i]);
     if (!isData(own)) invalid(path, DATA);
     put(found, i, own);
   }
@@ -115,7 +68,7 @@ function describeAll(reader, value, keys, path) {
 function readList(reader, value, keys, depth, path, entry) {
   let at = -1;
   for (let i = 0; i < keys.length; i++) if (keys[i] === 'length') at = i;
-  const size = at < 0 ? MISSING : entryOf(reader, value, 'length');
+  const size = at < 0 ? MISSING : describeOnce(reader, value, 'length');
   const length = isData(size) ? size.value : -1;
   if (typeof length !== 'number' || !apply(isInteger, undefined, [length]) || length < 0 || length > MAX_LENGTH
     || keys.length !== length + 1) invalid(path, DENSE);
