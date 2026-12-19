@@ -1,0 +1,65 @@
+// Live field edits count every visit, memo hits and primitives too, and every own key against the call's own step
+// budget, and hold a depth cap however a shared value is first met.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { OpRefused } from '../ops/place.js';
+import * as live from './field-live-sync.js';
+
+// As field-live-sync-read.js sets them.
+const MAX_DEPTH = 64, MAX_STEPS = 0x40000;
+const history = live.createFieldLiveHistory;
+/** @param {unknown[]} args @returns {ReturnType<typeof live.applyBoundFieldEdit>} */
+const applyBoundFieldEdit = (...args) => Reflect.apply(live.applyBoundFieldEdit, null, args);
+/** @param {unknown[]} args @returns {ReturnType<typeof live.resolveBoundValues>} */
+const resolveBoundValues = (...args) => Reflect.apply(live.resolveBoundValues, null, args);
+const layout = () => ({ mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [],
+  frames: { wide: { cols: 24, ref: true, places: {} } } });
+/** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
+/** @typedef {import('../model/types.js').Section & { blocks: BindingBlock[] }} Section */
+/** @typedef {import('../ops/binding.js').BindingState<Section>} State */
+/** @param {unknown[]} [extra] @returns {State} */
+const fixture = (extra = []) => /** @type {State} */ (/** @type {unknown} */ ({
+  doc: { hero: { title: 'Old' }, body: { blocks: [] } },
+  schema: { type: 'page', fields: [{ name: 'hero.title', type: 'string', title: 'Title' },
+    { name: 'body', type: 'portableDoc', title: 'Body' }] },
+  section: { type: 'section', id: 's', layout: layout(), blocks: [
+    { id: 'heading', type: 'heading', heading: 'Old', level: 1, binding: { field: 'hero.title' } },
+    { id: 'rich', type: 'rich-text', binding: { field: 'body' } }, ...extra] },
+}));
+/** @param {string} code @param {RegExp} [message] */
+const refused = (code, message = /./) => (/** @type {unknown} */ e) => e instanceof OpRefused && e.code === code
+  && message.test(e.message);
+
+test('memo hits count against the call budget, which is the call\'s own', () => {
+  const wide = 600, block = { type: 'paragraph', ...Object.fromEntries(Array.from({ length: wide - 1 },
+    (_, i) => [`k${i}`, i])) };
+  // Keys, descriptors and primitives read once stay far under the budget; only repeats pass it.
+  assert.ok(4 * (wide + wide + 40) < MAX_STEPS / 16 && wide * (wide + 1) > MAX_STEPS);
+  const many = () => fixture(Array(wide).fill(block));
+  assert.throws(() => applyBoundFieldEdit(many(), { id: 'nope', value: 'x' }, history()), refused('field-data',
+    /too large/));
+  assert.throws(() => resolveBoundValues(many()), refused('field-data', /too large/));
+  assert.equal(resolveBoundValues(fixture(Array(8).fill(block))).section.blocks.length, 10, 'a fresh budget');
+});
+
+test('the depth cap holds however a shared value is first met', () => {
+  /** @param {number} n @param {unknown} leaf @returns {unknown} */
+  const chain = (n, leaf) => n === 0 ? leaf : { next: chain(n - 1, leaf) };
+  const rich = (/** @type {unknown} */ value) => applyBoundFieldEdit(fixture(), { id: 'rich', value }, history());
+  const deep = () => ({ blocks: [], next: chain(MAX_DEPTH + 4, 1) });
+  const state = fixture();
+  state.doc.body = deep();
+  assert.throws(() => applyBoundFieldEdit(state, { id: 'rich', value: deep() }, history()),
+    refused('field-data', /too deeply/));
+  assert.ok(rich({ blocks: [], next: chain(MAX_DEPTH - 8, 1) }).state, 'shallower values compare');
+  for (const order of [['a', 'b'], ['b', 'a']]) {
+    const tall = () => chain(12, 'leaf'), shared = tall(), other = tall();
+    /** @param {unknown} sub */
+    const shape = (sub) => Object.fromEntries([['blocks', []], ...order.map((key) => [key, key === 'a' ? sub
+      : chain(MAX_DEPTH - 6, sub)])]);
+    const both = fixture();
+    both.doc.body = shape(shared);
+    assert.throws(() => applyBoundFieldEdit(both, { id: 'rich', value: shape(other) }, history()),
+      refused('field-data', /too deeply/), `order ${order}`);
+  }
+});
