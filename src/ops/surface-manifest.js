@@ -1,6 +1,6 @@
 import { projectBlock } from '../model/binding.js';
 import { isDataRecord } from '../model/intent.js';
-import { digest, manifestReader } from './surface-manifest-read.js';
+import { NONE, digest, manifestReader, record } from './surface-manifest-read.js';
 import { planSurfaceBuild } from './surface-plan.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
@@ -26,7 +26,6 @@ const DIGEST = /^sha256:[a-f0-9]{64}(?![\s\S])/;
 /** @type {(value: unknown) => value is string} */
 const visible = (value) => typeof value === 'string' && /[^\s\p{Default_Ignorable_Code_Point}\p{Cc}]/u.test(value);
 const artifactId = (value) => typeof value === 'string' && DIGEST.test(value) ? value : null;
-const record = (value) => isDataRecord(value) ? value : {};
 const passes = (ok, issues) => ok === true && (issues === undefined || Array.isArray(issues) && issues.length === 0);
 
 class ManifestDataError extends TypeError {
@@ -129,7 +128,7 @@ function artifactBlockers(surface, artifact, fingerprint) {
 /** @param {Surface} surface @param {Evidence} evidence @param {string} source @param {boolean} checkpointReady */
 function review(surface, { checkpoint, candidate, taste }, source, checkpointReady) {
   let status = 'pending';
-  const { stamp, artifactFingerprint, checkpointFingerprint } = taste ?? {};
+  const { stamp, artifactFingerprint, checkpointFingerprint } = taste ?? NONE;
   const target = artifactId(candidate?.artifactFingerprint);
   if (surface === 'web') status = 'not-applicable';
   else if (taste?.ok === false) status = 'rejected';
@@ -170,7 +169,7 @@ export function buildSurfaceManifest(input, options = {}) {
     const reader = manifestReader(invalid), settings = reader.copy(options, 'options');
     if (!isDataRecord(settings)) invalid('options', 'expected an options record');
     const state = takeSnapshot(input, Object.hasOwn(settings, 'schema') ? settings.schema : EMPTY_SCHEMA, reader);
-    const evidence = settings.evidence ?? {};
+    const evidence = settings.evidence ?? NONE;
     if (!isDataRecord(evidence)) invalid('options.evidence', 'expected a surface evidence record');
     return manifestFor(state, evidence);
   } catch (error) {
@@ -179,7 +178,7 @@ export function buildSurfaceManifest(input, options = {}) {
       version: 1, fieldFingerprint: null, sourceFingerprint: null, media: [], findings: [error.finding],
       surfaces: Object.fromEntries(SURFACES.map((surface) => [surface, {
         ready: false, stage1: { status: 'blocked', artifactFingerprint: null },
-        stage2: review(surface, {}, null, false),
+        stage2: review(surface, NONE, null, false),
         artifact: null, blockers: ['manifest-data'],
       }])),
       ready: false,
@@ -201,7 +200,7 @@ function manifestFor({ doc, fields, schema, fingerprints }, evidence) {
   const { sourceFingerprint } = fingerprints;
   /** @param {Surface} surface @param {boolean} [webReady] */
   function surfaceState(surface, webReady = true) {
-    const info = evidence[surface] ?? {};
+    const info = evidence[surface] ?? NONE;
     const { checkpoint, candidate } = info;
     const checkpointBlockers = [
       ...artifactBlockers(surface, checkpoint, sourceFingerprint), ...coverageBlockers(plan, surface),
