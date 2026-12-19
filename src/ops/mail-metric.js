@@ -2,6 +2,7 @@
 // over its label. The figure keeps its size in pixels even in clients that ignore custom properties.
 // Built-ins are taken at load and called through apply, so a page that replaces one later cannot change which
 // callout fits; a matched note is read as own data, so no getter, prototype index or proxy trap supplies its words.
+import { darkFill, darkInk, darkMuted, lightFill, lightInk } from './mail-card-tokens.js';
 import { decode } from './mail-entities.js';
 import { AUTO_DIR } from './mail-preheader.js';
 
@@ -14,9 +15,13 @@ const VISIBLE = /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mar
 export const FIGURE = ' style="font-size: 28px; line-height: 1.2;"';
 // How a callout's title opens, a figure or not, as mail-markup.js reads it back (a pattern source).
 export const TITLE = `<p(?:${apply(replaceAll, FIGURE, ['.', '\\.'])})?${AUTO_DIR}><strong>`;
-// The preview resolves these two tokens in the email's scheme (mail-frame.js). Without them the cell inherits
-// the client's text colour on its normal background. A metric omits the callout's 4px accent rule.
-export const CARD_FILL = 'background-color: var(--ui-mail-card); color: var(--ui-foreground);';
+// Every mail client gets an opaque pair even when it ignores custom properties or light-dark().
+// The panel, the source view and the standalone export all carry this same checked cell.
+const neutral = (channel) => '#' + channel.toString(16).padStart(2, '0').repeat(3);
+const fill = neutral(lightFill), ink = neutral(lightInk);
+export const NIGHT_FILL = neutral(darkFill), NIGHT_INK = neutral(darkInk), NIGHT_MUTED = neutral(darkMuted);
+export const CARD_FILL = `background-color: ${fill}; color: ${ink}; `
+  + `background-color: light-dark(${fill}, ${NIGHT_FILL}); color: light-dark(${ink}, ${NIGHT_INK});`;
 export const METRIC_CELL = ` data-block-type="callout" style="padding: 12px 16px; ${CARD_FILL}"`;
 
 // Read in place of a slot that is an accessor, or of a list whose trap throws: it fits no callout.

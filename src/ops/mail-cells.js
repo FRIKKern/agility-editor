@@ -1,6 +1,6 @@
 // How Email sets a block's cell apart, as mail-render.js writes it and mail-markup.js reads it back. A button
 // uses the system text and background colours in reverse. Cards use paired fill and text tokens (mail-metric.js).
-// A client without those tokens still draws the callout's rule in its own text colour.
+// The callout's rule follows its text colour in either scheme.
 // Built-ins are taken at load and called through apply, so a page that later replaces a Set or Reflect member cannot
 // change which cells are ruled. RULED refuses changes and answers `has` from a private copy, and a chip is made only
 // from strings, so no toString, valueOf or proxy trap runs and a trap's own error is never passed on.

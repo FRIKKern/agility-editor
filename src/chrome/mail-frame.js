@@ -14,7 +14,7 @@
 import { validateMailHtml } from '../ops/mail-markup.js';
 import { createMailMeasure, MIN_HEIGHT } from './mail-frame-height.js';
 
-// The mail client's margin and font.
+// A mail app's reading pane around the message: a margin and a plain sans-serif face, no colors.
 const BODY_STYLE = 'margin: 16px; font-family: system-ui, sans-serif; line-height: 1.4;';
 const LINK_TAG = /<a(?=[\t\n\f\r />]|$)/gi;
 const ATTR_NAME = /[\t\n\f\r /]*(=?[^\t\n\f\r /=>]+|=)/y;
@@ -43,31 +43,10 @@ function stripLinkTargets(html) {
 export const mailFrameCsp = (images) =>
   `default-src 'none'; style-src 'unsafe-inline'; img-src ${images || "'none'"}; base-uri 'none'; form-action 'none'`;
 
-// The sandbox cannot inherit BarkUI tokens. Resolve the card pair in the email's own scheme and pass only
-// opaque computed colours through the body style, keeping the checked table intact.
-/** @param {Document} doc @param {string} scheme */
-function cardTokens(doc, scheme) {
-  const probe = doc.createElement('span');
-  probe.hidden = true;
-  probe.style.colorScheme = scheme;
-  probe.style.color = 'var(--ui-foreground)';
-  // The dark mail canvas is lighter than Web's dark ground. Use a raised surface for a distinct card.
-  probe.style.backgroundColor = scheme === 'dark' ? 'var(--bark-depth-3)' : 'var(--ui-muted)';
-  doc.body.append(probe);
-  try {
-    if (!doc.defaultView) return '';
-    const { color, backgroundColor } = doc.defaultView.getComputedStyle(probe);
-    const opaque = /^rgb\(\d+, \d+, \d+\)$/;
-    if (!opaque.test(color) || !opaque.test(backgroundColor)) return '';
-    return ` --ui-mail-card: ${backgroundColor}; --ui-foreground: ${color};`;
-  } finally {
-    probe.remove();
-  }
-}
-
 /** The document the frame shows: a client-like head, then the checked mail HTML, then the end tags.
- * @param {string} html @param {{ dark?: boolean, images?: string, doc?: Document }} [options] */
-export function mailFrameDoc(html, { dark = false, images = '', doc } = {}) {
+ * The frame's scheme selects the same inline card colours as the exported message.
+ * @param {string} html @param {{ dark?: boolean, images?: string }} [options] */
+export function mailFrameDoc(html, { dark = false, images = '' } = {}) {
   // Foreign elements can have their own link behavior. Admit only the checked mail table.
   if (/<(?:svg|math)/i.test(html) || !validateMailHtml(html).ok) return '';
   const scheme = dark ? 'dark' : 'light';
@@ -76,11 +55,10 @@ export function mailFrameDoc(html, { dark = false, images = '', doc } = {}) {
   // The renderer emits quoted hrefs and escapes angle brackets in text. In srcdoc, a bare fragment resolves
   // against the embedding page's URL, so spell out the frame URL as well as overriding the default target.
   const body = links.replace(/<a href=\x22(#[^\x22]*)\x22/g, '<a href="about:srcdoc$1" target="_self"');
-  const tokens = doc && body.includes('data-block-type="callout"') ? cardTokens(doc, scheme) : '';
   return '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${mailFrameCsp(images)}">` +
     `<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="${scheme}">` +
-    `<base target="_blank"></head><body style="${BODY_STYLE}${tokens}">${body}</body></html>`;
+    `<base target="_blank"></head><body style="${BODY_STYLE}">${body}</body></html>`;
 }
 
 /** The img-src sources "Load images" allows: https: and the editor's own http(s) origin. @param {Document} doc */
@@ -177,7 +155,7 @@ export function createMailFrame(doc, region) {
   /** @param {string} html the checked mail HTML, or '' when the email was refused
    * @param {{ width: number, label: string, dark: boolean, images: boolean }} view */
   function show(html, view) {
-    const srcdoc = mailFrameDoc(html, { doc, dark: view.dark, images: view.images ? imageSources(doc) : '' });
+    const srcdoc = mailFrameDoc(html, { dark: view.dark, images: view.images ? imageSources(doc) : '' });
     stage.hidden = !srcdoc;
     // No email, or a refused one: nothing to read, so no Tab stop. Focus already there stays until it moves on.
     region.tabIndex = srcdoc ? 0 : -1;

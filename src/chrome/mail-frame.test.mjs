@@ -49,15 +49,13 @@ test('the Email frame loads only allowed images and follows only links within th
     await evaluate(`(async () => {
       const { createMailPreviewPanel } = await import('/src/chrome/mail-preview-panel.js');
       await Promise.all(['ui-button', 'ui-segmented-control'].map((part) => customElements.whenDefined(part)));
-      const { mailFrameDoc } = await import('/src/chrome/mail-frame.js');
-      window.expected = mailFrameDoc(${JSON.stringify(html)}, { doc: document });
       window.panel = createMailPreviewPanel(document);
       document.querySelector('main').append(panel.element);
       window.q = (selector) => panel.element.querySelector(selector);
       window.frame = q('iframe');
     })()`);
 
-    // Requests from the page and all frames.
+    // Every request the page or any frame makes, wherever it runs (a sandboxed frame may get its own process).
     const { frameTree: { frame: top } } = await send('Page.getFrameTree');
     /** @type {{ url: string, frameId: string }[]} */ const requests = [];
     /** @type {string | undefined} */ let frameSession;
@@ -80,6 +78,7 @@ test('the Email frame loads only allowed images and follows only links within th
     await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
     await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
     const fromFrame = () => requests.filter(({ frameId, url }) => frameId !== top.id || /frame-probe|away/.test(url));
+    // The frame's own document: in its own process (its own target, as Chrome isolates sandboxed frames), or in ours.
     const frameUrls = async () => {
       const { targetInfos } = await send('Target.getTargets');
       const { frameTree } = await send('Page.getFrameTree');
@@ -101,7 +100,7 @@ test('the Email frame loads only allowed images and follows only links within th
     await evaluate(`panel.sync(${JSON.stringify({ section })})`);
     await settle();
     const attributes = await evaluate(`[...frame.attributes].map(({ name, value }) => [name, name === 'srcdoc'
-      ? value === window.expected : value]).filter(([name]) => name !== 'style')`);
+      ? value === ${JSON.stringify(mailFrameDoc(html))} : value]).filter(([name]) => name !== 'style')`);
     assert.deepEqual(attributes, [['sandbox', ''], ['referrerpolicy', 'no-referrer'],
       ['title', 'Desktop email (600 px)'], ['srcdoc', true]]);
     assert.deepEqual(await frameUrls(), ['about:srcdoc']);

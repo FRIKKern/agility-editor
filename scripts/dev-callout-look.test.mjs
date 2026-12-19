@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { checkExportedCards } from '../test-support/mail-card-export.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -146,6 +147,7 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
         await open('/live', `!!${query(LIVE)}`, theme);
         const live = await evaluate(cardRead(LIVE));
         await capture(`live-${label}`, LIVE);
+        await checkExportedCards(evaluate, theme, contrast);
         results.push({ label, canvas, live, email, terminal });
       }
     }
