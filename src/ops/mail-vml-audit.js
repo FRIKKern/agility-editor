@@ -3,9 +3,9 @@
 // built and emptied by index, never by push, pop, splice, spread or a live iterator.
 import {
   append, cut, has, lowered, mapAt, mapPut, matches, newMap, option, opensAt, pattern, put, readOptions, run,
-  substitute, trimmed, trimmedEnd,
+  trimmed, trimmedEnd,
 } from './mail-vml-read.js';
-import { decode, emailSurface, safeUrl, XML_CHAR } from './mail-vml-text.js';
+import { decode, emailSurface, safeUrl, substitute, XML_CHAR } from './mail-vml-text.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {{ names: string[], values: Record<string, string> }} Attributes */
@@ -82,7 +82,7 @@ function unsafeCssUrl(css) {
  * @param {unknown} input @param {{ surface?: 'email' | 'mail' }} [options]
  */
 export function auditVmlFallback(input, options = undefined) {
-  emailSurface(option(readOptions(options), 'surface', 'email'));
+  emailSurface(option(readOptions(options, [input]), 'surface', 'email'));
   const html = typeof input === 'string' ? input : '';
   /** @type {Finding[]} */
   const findings = [];
@@ -116,9 +116,9 @@ export function auditVmlFallback(input, options = undefined) {
     if (condition !== undefined) {
       const key = substitute(SPACES, lowered(trimmed(condition)), () => ' ');
       if (gate || !matches(revealed ? REVEALED : HIDDEN, key)) mismatch(at);
-      gate = { key, revealed: Boolean(revealed) };
+      gate = { key, revealed: !!revealed };
     } else if (endif) {
-      if (!gate || gate.revealed !== Boolean(end)) mismatch(at);
+      if (!gate || gate.revealed !== !!end) mismatch(at);
       gate = undefined;
     } else if (comment !== undefined) {
       if (!visible || matches(CONDITIONAL, comment)) mismatch(at);

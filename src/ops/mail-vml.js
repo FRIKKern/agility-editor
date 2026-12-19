@@ -43,7 +43,7 @@ function swatch(value) {
  */
 export function buildMsoButton(options) {
   if (options === undefined) throw new SavedTypeError('Expected button options');
-  const given = readOptions(options);
+  const given = readOptions(options, []);
   emailSurface(option(given, 'surface', 'email'));
   const url = urlAttribute(option(given, 'href')), text = escape(option(given, 'label'));
   if (!trimmed(text)) throw new SavedTypeError('Missing button label');
@@ -69,7 +69,7 @@ export function buildMsoButton(options) {
  * }} [options]
  */
 export function wrapMsoContainer(text, options = undefined) {
-  const given = readOptions(options);
+  const given = readOptions(options, [text]);
   emailSurface(option(given, 'surface', 'email'));
   const kind = option(given, 'kind', 'container'), heading = option(given, 'heading');
   const height = option(given, 'height', kind === 'hero' ? 280 : undefined);

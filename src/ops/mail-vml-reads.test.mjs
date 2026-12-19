@@ -65,7 +65,8 @@ test('a callable proxy, as options or inside them, is refused before any trap ru
   assert.throws(() => wrapMsoContainer('Body', proxy), unreadable);
   assert.throws(() => auditVmlFallback('', proxy), unreadable);
   assert.throws(() => buildMsoButton({ ...button, label: proxy }), unreadable);
-  assert.equal(auditVmlFallback(proxy).ok, false);
+  assert.throws(() => auditVmlFallback(proxy), unreadable);
+  assert.throws(() => wrapMsoContainer(proxy, {}), unreadable);
   assert.equal(traps.total, 0);
 });
 

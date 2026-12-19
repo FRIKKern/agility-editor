@@ -61,20 +61,6 @@ export const mapAt = (map, key) => apply(mapGet, map, [key]);
 /** @param {Map<unknown, unknown>} map @param {unknown} key @param {unknown} value */
 export const mapPut = (map, key, value) => { apply(mapSet, map, [key, value]); };
 
-/** Each match of the global `re` in `text` replaced by `swap(match)`, by the saved exec, so no RegExp.prototype
- * Symbol.replace or live exec decides it. @param {RegExp} re @param {string} text
- * @param {(match: RegExpExecArray) => string} swap */
-export function substitute(re, text, swap) {
-  let out = '', last = 0;
-  re.lastIndex = 0;
-  for (let match = run(re, text); match !== null; match = run(re, text)) {
-    out += cut(text, last, match.index) + swap(match);
-    last = match.index + match[0].length;
-    if (match[0].length === 0) re.lastIndex++;
-  }
-  return out + cut(text, last);
-}
-
 /** The array index `key` names (0 to 2^32 - 2), else -1. @param {string} key */
 function indexOf(key) {
   if (key.length === 0 || key.length > 10 || (key.length > 1 && codeAt(key, 0) === 48)) return -1;
@@ -89,7 +75,7 @@ function indexOf(key) {
 
 /** An object's own keys, values and enumerability, in records with no prototype that only this file writes, so no
  * planted index setter runs and a long list is no slow array growth. @typedef {{ list: boolean, size: number,
- *   keys: Record<number, string | number>, values: Record<number, unknown>, shown: Record<number, boolean>,
+ *   keys: Record<number, PropertyKey>, values: Record<number, unknown>, shown: Record<number, boolean>,
  *   copy: unknown, height: number }} Entry */
 /** @param {unknown} value @param {number} height */
 const kid = (value, height) => /** @type {{ value: unknown, height: number }} */ ({ __proto__: null, value, height });
@@ -138,11 +124,11 @@ export function vmlReader() {
     }
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
-      if (typeof key !== 'string' || (list && key === 'length')) continue;
+      if (list && key === 'length') continue;
       const slot = apply(describe, undefined, [value, key]);
       if (slot === undefined || !has(slot, 'value')) throw budget.stop;
       const at = entry.size++;
-      entry.keys[at] = list ? indexOf(key) : key;
+      entry.keys[at] = list ? indexOf(/** @type {string} */ (key)) : key;
       entry.values[at] = slot.value;
       entry.shown[at] = slot.enumerable === true;
     }
@@ -198,21 +184,34 @@ export function vmlReader() {
   };
   /** @param {unknown} value */
   const copy = (value) => copyAt(value, 0).value;
-  return { __proto__: null, copy, entry: entryOf, copyAt, stop: budget.stop };
+  /** One visit for an argument read only by `typeof`: charged, and refused when callable. @param {unknown} value */
+  const visit = (value) => {
+    charge(1);
+    if (typeof value === 'function') throw budget.stop;
+  };
+  return { __proto__: null, copy, entry: entryOf, copyAt, visit, stop: budget.stop };
 }
 
 /** The options of one call, read through one reader, as a record with no prototype whose values are plain copies.
- * `undefined` is no options; `null` is refused as before; any other primitive has no own options.
- * @param {unknown} options @returns {Record<string, unknown>} */
-export function readOptions(options) {
+ * `undefined` is no options; `null` is refused as before; any other primitive has no own options; a list is read
+ * whole, as any value is, and has none either. `others`, the call's other arguments in a list built by the caller
+ * here, are read only by `typeof`: one visit each, charged to the same budget, and refused when callable.
+ * @param {unknown} options @param {unknown[]} others @returns {Record<string, unknown>} */
+export function readOptions(options, others) {
   const reader = vmlReader();
   /** @type {Record<string, unknown>} */ const out = { __proto__: null };
   if (options === null) throw new SavedTypeError('VML options must be an object or undefined');
-  if (typeof options === 'function') throw unreadable();
-  if (typeof options !== 'object') return out;
   try {
+    for (let i = 0; i < others.length; i++) reader.visit(others[i]);
+    if (options === null || typeof options !== 'object') {
+      reader.visit(options);
+      return out;
+    }
     const given = reader.entry(options);
-    if (given.list) return out;
+    if (given.list) {
+      reader.copyAt(options, 0);
+      return out;
+    }
     for (let i = 0; i < given.size; i++) put(out, given.keys[i], reader.copyAt(given.values[i], 1).value);
   } catch (error) {
     if (error === reader.stop) throw unreadable();

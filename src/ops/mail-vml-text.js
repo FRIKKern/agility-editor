@@ -2,9 +2,23 @@
 // the String, RegExp, Number and URL members mail-vml-read.js took at load, and the email-surface check.
 import { normalizeSurfaceId } from '../model/surface-id.js';
 import {
-  apply, codeAt, cut, fromCodePoint, has, matches, parseInteger, parses, SavedRangeError, SavedTypeError, substitute,
+  apply, codeAt, cut, fromCodePoint, has, matches, parseInteger, parses, run, SavedRangeError, SavedTypeError,
   toNumber,
 } from './mail-vml-read.js';
+
+/** Each match of the global `re` in `text` replaced by `swap(match)`, by the saved exec, so no RegExp.prototype
+ * Symbol.replace or live exec decides it. @param {RegExp} re @param {string} text
+ * @param {(match: RegExpExecArray) => string} swap */
+export function substitute(re, text, swap) {
+  let out = '', last = 0;
+  re.lastIndex = 0;
+  for (let match = run(re, text); match !== null; match = run(re, text)) {
+    out += cut(text, last, match.index) + swap(match);
+    last = match.index + match[0].length;
+    if (match[0].length === 0) re.lastIndex++;
+  }
+  return out + cut(text, last);
+}
 
 const ENTITY = { __proto__: null, '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;',
   '-': '&#45;', '\r': '&#13;' };
