@@ -2,6 +2,8 @@ import { figureBoxStyle, figureCropStyle, figureSizeAttributes } from '../../src
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
+import { blockHtml } from '../../src/canvas/page-render.js';
+import { measureStyle, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
@@ -46,7 +48,8 @@ function renderBlock(block) {
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
     const tag = `h${Math.min(6, Math.max(1, Math.round(level)))}`;
-    return `<${tag}${marker} dir="auto">${escapeHtml(headingWords(block) ?? canvasLabel(block, ''))}</${tag}>`;
+    const words = headingWords(block) ?? canvasLabel(block, '');
+    return `<${tag}${marker} dir="auto"${measureStyle(words)}>${escapeHtml(words)}</${tag}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));
@@ -60,7 +63,7 @@ function renderBlock(block) {
     const sizer = src ? `<img class="live-image-size"${src} alt="${alt}" aria-hidden="true"${shape}>` : '';
     const caption = block.caption ?? block.text;
     const words = canvasLabel(block, '');
-    const foot = caption != null ? `<figcaption>${escapeHtml(caption)}</figcaption>`
+    const foot = caption != null ? `<figcaption${measureStyle(caption)}>${escapeHtml(caption)}</figcaption>`
       : words ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(words)}</span>` : '';
     return `<figure>${image}${sizer}${foot}</figure>`;
   }
@@ -70,15 +73,16 @@ function renderBlock(block) {
     const words = actionWords(block);
     const label = typeof words === 'string' ? words : text;
     const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
-    return `<a${marker} dir="auto"${href}>${escapeHtml(label)}</a>`;
+    return `<a${marker} dir="auto"${href}${measureStyle(label)}>${escapeHtml(label)}</a>`;
   }
-  return `<p${marker} dir="auto">${escapeHtml(text)}</p>`;
+  return `<div>${blockHtml(block, undefined, new Set())}</div>`;
 }
 
-const BASE_CSS = `body {
+const BASE_CSS = `:root[data-skin="neutral"] { ${TYPE_TOKENS} }
+body {
   margin: 0;
   font-family: var(--ui-font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
-  font-size: 1rem;
+  font-size: var(--agility-type-body);
   line-height: 1.5;
   color: var(--ui-foreground);
   background-color: var(--ui-background);
@@ -102,7 +106,8 @@ const BASE_CSS = `body {
   display: grid;
   grid-template-columns: repeat(var(--agility-cols), minmax(0, 1fr));
   grid-auto-rows: minmax(var(--agility-row, var(--agility-row-m)), auto);
-  gap: var(--agility-gap, var(--agility-gap-m));
+  row-gap: var(--agility-gap, var(--agility-gap-m));
+  column-gap: min(var(--agility-gap, var(--agility-gap-m)), 100% / var(--agility-cols));
   padding: var(--agility-gap-s);
   ${FIT_WORDS}
 }
@@ -113,17 +118,16 @@ const BASE_CSS = `body {
   color: var(--ui-foreground);
   overflow-wrap: anywhere;
 }
-[data-section] > h1 { font-size: 2em; }
+[data-section] > div > p { margin: 0; }
 ${headingFitCss('[data-section]')}
 [data-section] > a { text-wrap: pretty; }
 [data-section] > figure { display: flex; flex-direction: column; }
 [data-section] > figure > img[data-block] {
   box-sizing: content-box;
   position: absolute;
-  inset: -1px auto auto -1px;
+  inset: 0 auto auto 0;
   width: calc(100% - 2 * var(--live-cell-padding));
   height: auto;
-  border: 1px solid transparent;
   padding: var(--live-cell-padding);
 }
 [data-section] > figure > .live-image-size { visibility: hidden; flex: none; }

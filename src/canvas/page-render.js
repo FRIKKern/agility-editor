@@ -1,6 +1,6 @@
 // A whole page as a site draws it, from the page shape (docs/PAGE-SHAPE.md): every section in page order, its blocks
 // in reading order with the same markup /live draws, and a stylesheet that switches wide and compact by text width.
-// Pure strings: a framework wraps `css` in its own style element and puts `html` in its body (starters/).
+// Pure strings: starters wrap `css` in a style element and put `html` in the body.
 import { fetchPage, ownItems, ownValue } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
 import { cleanWords } from '../model/block-words.js';
@@ -12,6 +12,7 @@ import {
 import { actionHref } from './action.js';
 import { figureCropStyle } from './figure.js';
 import { effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding, tokenVar } from './grid.js';
+import { measureStyle } from './reader-type.js';
 import { headingStyle, leadStyle } from './lead.js';
 import { byText, PAGE, SITE_CSS } from './page-css.js';
 import { CATALOG_TYPES, catalogHtml } from './page-render-catalog.js';
@@ -31,8 +32,6 @@ import { CATALOG_TYPES, catalogHtml } from './page-render-catalog.js';
 /** Text for an HTML text node or a quoted attribute value. @param {unknown} value */
 export const escapeHtml = (value) => String(value).replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-
-const styled = (/** @type {string} */ style) => style ? ` style="${style}"` : '';
 
 /** A heading's level, 1 to 6, or undefined for a block that is no heading. @param {Block} block */
 export function headingLevel(block) {
@@ -58,7 +57,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '') {
     const label = actionWords(block), href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
     const name = addressLinkName(block, label, href), paper = printedAddress(label, href, pageUrl);
-    const slot = `${mark} data-slot="agility-${kind}" dir="auto"${styled(leadStyle(block, !!href))}`
+    const slot = `${mark} data-slot="agility-${kind}" dir="auto"${measureStyle(label, leadStyle(block, !!href))}`
       + (name ? ` aria-label="${escapeHtml(name)}"` : '') + (paper ? ` data-print="${escapeHtml(paper)}"` : '');
     return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
       : `<span ${slot}>${escapeHtml(label)}</span>`;
@@ -67,7 +66,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '') {
   if (level) {
     const anchor = anchorOf(block);
     const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
-    return `<h${level} ${mark}${id} dir="auto"${styled(headingStyle(block, level))}>`
+    return `<h${level} ${mark}${id} dir="auto"${measureStyle(headingWords(block), headingStyle(block, level))}>`
       + `${escapeHtml(headingWords(block))}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') return figureHtml(block, { mark, escape: escapeHtml });

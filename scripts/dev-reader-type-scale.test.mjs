@@ -1,4 +1,4 @@
-// Regression test for the served reader's fixed type scale and large-text heading clamp.
+// Regression test for the served reader's fluid type scale and large-text heading clamp.
 // At 200% text, headings grow with the canvas between body size and their level's full size.
 // Measure the words on the served pages. Expectations are independent of the CSS builders in src/canvas/.
 import { deepEqual, equal, ok, throws } from 'node:assert/strict';
@@ -70,13 +70,19 @@ async function measure(view) {
   };
 }
 
-// The existing scale: lead.js (Hero and large-text heading clamp), prose.js (metrics) and BarkUI base (body and small).
+// Pin the expected CSS pixels independently of the skin and its CSS. Columns follow WIDTHS above.
+// At double text these are ceilings. The heading can still step down to fit its canvas.
+const FULL = {
+  16: { h1: [32, 32, 32.8, 35.68, 40, 40], h2: [24, 24.4375, 25, 26.8, 30, 30] },
+  32: { h1: [64, 64, 64, 64, 68.8, 70.4], h2: [48, 48, 48, 48.8, 52, 53] },
+};
+
 // The heading container is the canvas content box, not the viewport or the heading's own grid cell.
-function expected({ id, tag, room }, root, continuation) {
+function expected({ id, tag, room }, root, continuation, width) {
   if (['h1', 'head', 'plots', 'p-title', 'p-specs', 'soon-title'].includes(id)) {
     const sub = id === 'plots' || id === 'p-specs';
     equal(tag, sub ? 'h2' : 'h1', id);
-    const full = root * (sub ? 1.5 : id === 'head' ? 2.5 : 2);
+    const full = FULL[root][tag][WIDTHS.indexOf(width)];
     ok(room > 0, id);
     return root === 16 ? full : Math.min(full, Math.max(root, room * 0.15));
   }
@@ -87,12 +93,12 @@ function expected({ id, tag, room }, root, continuation) {
   return root;
 }
 
-function checkRuns(runs, ids, root, label) {
+function checkRuns(runs, ids, root, label, width) {
   ok(runs.length, label + ': no text measured');
   deepEqual(runs.map(({ id }) => id), ids.split(' '), label);
   for (const [index, run] of runs.entries()) {
     const { id, size, line, sameFamily } = run;
-    const want = expected(run, root, runs[index - 1]?.id === id);
+    const want = expected(run, root, runs[index - 1]?.id === id, width);
     const at = label + ' ' + id;
     ok(sameFamily, at + ': unexpected font family');
     ok(Math.abs(size - want) < 0.01, at + ': ' + size + 'px, expected ' + want + 'px');
@@ -101,7 +107,7 @@ function checkRuns(runs, ids, root, label) {
 }
 
 test('the reader type scale check refuses missing measurements', () => {
-  throws(() => checkRuns([], '', 16, 'empty'), /no text measured/);
+  throws(() => checkRuns([], '', 16, 'empty', 320), /no text measured/);
 });
 
 async function navigate(tab, url, root) {
@@ -115,7 +121,7 @@ async function navigate(tab, url, root) {
   throw new Error('reader page did not load');
 }
 
-test('the served reader keeps its fixed type scale and large-text heading clamp', { timeout: 240000 }, async (t) => {
+test('the served reader keeps its fluid type scale and large-text heading clamp', { timeout: 240000 }, async (t) => {
   ok(findChrome(), 'reader type scale test requires Chrome');
   const pages = corpus();
   deepEqual(pages.map(({ name }) => name), ['starter', 'letter', 'product', 'site']);
@@ -149,7 +155,7 @@ test('the served reader keeps its fixed type scale and large-text heading clamp'
           equal(row.family, row.token, label + ': BarkUI sans');
           if (scheme === 'light') lightGround = row.ground;
           else ok(lightGround !== row.ground, label + ': light and dark look identical');
-          checkRuns(row.runs, ids, root, label);
+          checkRuns(row.runs, ids, root, label, width);
           count += row.runs.length;
           if (root === 32 && scheme === 'light') sizes.push(row.runs.find((r) => r.tag === 'h1').size);
           if (width === 390) await saveEvidence(tab, 'type-' + label.replaceAll(' ', '-'));

@@ -10,6 +10,7 @@ import { hasText } from '../model/block-words.js';
 import {
   anchorHref, apply, construct, copy, figureOf, isLayout, level, placeName, put, reader, SavedArray, trimmed, words,
 } from './page-render-catalog-read.js';
+import { measureStyle } from './reader-type.js';
 import { QUOTE } from './prose.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -80,12 +81,13 @@ function nested(part, c, n = 0) {
 }
 
 /** @param {string} text @param {Ctx} c */
-const line = (text, c, style = '') => `<p dir="auto"${style ? ` style="${style}"` : ''}>${c.escape(text)}</p>`;
+const line = (text, c, style = '') => `<p dir="auto"${measureStyle(text, style)}>${c.escape(text)}</p>`;
 
 /** @param {Data} block @param {Ctx} opts */
 function eyebrow(block, opts) {
   const text = ownWords(block);
-  return text ? `<p ${opts.mark} data-slot="agility-eyebrow" dir="auto" style="${EYEBROW}">${opts.escape(text)}</p>`
+  return text ?
+    `<p ${opts.mark} data-slot="agility-eyebrow" dir="auto"${measureStyle(text, EYEBROW)}>${opts.escape(text)}</p>`
     : '';
 }
 
@@ -118,7 +120,7 @@ function toc(block, c) {
       depth += 1;
     }
     const said = c.escape(text);
-    html += `<li dir="auto">${href ? `<a href="${c.escape(href)}">${said}</a>` : said}`;
+    html += `<li dir="auto"${measureStyle(text)}>${href ? `<a href="${c.escape(href)}">${said}</a>` : said}`;
   }
   if (!html) return '';
   for (; depth; depth -= 1) html += `</li></${tag}>`;
@@ -136,7 +138,7 @@ function steps(block, c) {
     if (own.kind !== 1) continue;
     const step = own.data, title = words(step.title), text = ownWords(step), body = nested(step, c, n);
     if (!title && !text && !body) continue;
-    const head = title ? `<p dir="auto"><strong>${c.escape(title)}</strong></p>` : '';
+    const head = title ? `<p dir="auto"${measureStyle(title)}><strong>${c.escape(title)}</strong></p>` : '';
     html += `<li>${head}${text ? line(text, c) : ''}${body}</li>`;
   }
   return html ? `<ol ${c.mark} data-slot="agility-steps" style="${LIST}">${html}</ol>` : '';
@@ -144,7 +146,7 @@ function steps(block, c) {
 
 /** @param {string} label @param {string} body @param {Ctx} c @param {string} attrs */
 const details = (label, body, c, attrs) =>
-  `<details${attrs}><summary dir="auto" style="${SUMMARY}">${c.escape(label)}</summary>${body}</details>`;
+  `<details${attrs}><summary dir="auto"${measureStyle(label, SUMMARY)}>${c.escape(label)}</summary>${body}</details>`;
 
 /** @param {Data} block @param {Ctx} c */
 function expandable(block, c) {
@@ -182,7 +184,7 @@ function gallery(block, c) {
   const layout = isLayout(block.layout) ? block.layout : 'grid';
   return `<figure ${c.mark} data-slot="agility-gallery" data-layout="${layout}" style="margin: 0;">`
     + `${grid ? `<ul role="list" style="${GRID}">${grid}</ul>` : ''}`
-    + `${caption ? `<figcaption dir="auto">${c.escape(caption)}</figcaption>` : ''}</figure>`;
+    + `${caption ? `<figcaption dir="auto"${measureStyle(caption)}>${c.escape(caption)}</figcaption>` : ''}</figure>`;
 }
 
 /** The place in the options, a fresh list of its strings, else null. @param {Reader} read @param {unknown} value */
