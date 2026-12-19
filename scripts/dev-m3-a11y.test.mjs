@@ -1,6 +1,6 @@
 // M3 A11Y-1. Prediction: the starter, newsletter and lamp page keep their outline, names, reading order,
 // AAA text contrast and keyboard paths in both schemes on /live and in the editable page.
-// Reuse the M1/M2 AX and keyboard contracts. The roadmap names A11Y-1 but feel/laws.json has no separate row.
+// Chrome prediction: muted and disabled text and outline controls will fall below the default skin's 7:1 and 3:1.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { axProperty, blocksSaid, headingOutline, saysType, saysWords } from '../judge/browser/ax-said.mjs';
