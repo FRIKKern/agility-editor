@@ -51,6 +51,19 @@ test('every own key counts before any is described', () => {
   assert.equal(described, 0);
 });
 
+test('a shared list pays its length on every path, at its depth and against the step cap', () => {
+  /** @type {unknown} */ let fresh = [];
+  for (let i = 0; i < MAX_DEPTH - 1; i += 1) fresh = { d: fresh };
+  assert.deepEqual(refusal(() => map({ ...block({ title: 'T' }), deep: fresh })), DEPTH);
+  // Read first one level down, then again at MAX_DEPTH: the second path still pays its length a level below.
+  /** @type {unknown[]} */ const shared = [];
+  /** @type {unknown} */ let chain = shared;
+  for (let i = 0; i < MAX_DEPTH - 1; i += 1) chain = { d: chain };
+  assert.deepEqual(refusal(() => map({ ...block({ title: 'T' }), a: shared, deep: chain })), DEPTH);
+  const many = Array.from({ length: 70000 }, () => shared);
+  assert.deepEqual(refusal(() => map({ ...block({ title: 'T' }), many })), STEPS);
+});
+
 test('nesting past the depth cap stops the call, in the block, its items and the doc', () => {
   /** @type {unknown} */ let body = 'Deep';
   for (let i = 0; i < MAX_DEPTH + 2; i += 1) body = [body];
@@ -84,7 +97,8 @@ test('top-level lists, callables and primitives are refused as data, and list or
   const fair = map(block({ title: 'T' }), 'tui');
   // A list, null or primitive as options means the defaults; an inherited key is never an option.
   const inherited = Object.create({ cols: 1 });
-  for (const options of [[], [{ cols: 1 }], null, 'tui', 7, inherited]) {
+  const listed = [[], [{ cols: 1 }], Object.assign([], { cols: 1 }), Object.assign([], { cols: 0 })];
+  for (const options of [...listed, null, 'tui', 7, inherited]) {
     assert.deepEqual(map(block({ title: 'T' }), 'tui', options), fair);
   }
 });

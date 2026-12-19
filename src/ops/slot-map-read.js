@@ -105,8 +105,6 @@ function readOwn(reads, value, depth) {
     own.plain = own.list ? proto === ARRAY : proto === OBJECT || proto === null;
     const keys = apply(ownKeys, undefined, [value]);
     charge(reads, keys.length + 1, depth);
-    // A list's `length` is one more read, one level down, as its items are.
-    if (own.list) charge(reads, 1, depth + 1);
     for (let i = 0; i < keys.length; i += 1) {
       put(own.keys, i, keys[i]);
       put(own.entries, i, apply(describe, undefined, [value, keys[i]]));
@@ -159,7 +157,11 @@ export function copy(reads, value, path, depth = 0) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && apply(isFinite, undefined, [value])) return value === 0 ? 0 : value;
   if (typeof value !== 'object') refuse('slot-data', path, NOT_JSON);
-  const own = ownOf(reads, value, depth), why = jsonOf(reads, own);
+  const own = ownOf(reads, value, depth);
+  // A list's `length` is one more read, one level down as its items are, on every path to it: the memo saves the
+  // live read, never the charge, so a shared list costs what a fresh one would.
+  if (own.list) charge(reads, 1, depth + 1);
+  const why = jsonOf(reads, own);
   if (why === UNREADABLE) refuse('slot-data', path, why);
   if (why === NOT_JSON || apply(mapHas, reads.active, [value])) refuse('slot-data', path, NOT_JSON);
   if (why) refuse('slot-data', path, why);
@@ -179,14 +181,16 @@ export function copy(reads, value, path, depth = 0) {
 }
 
 /** The options' own data value at `key`, hidden keys included as destructuring read them; an accessor, a callable or
- * an unreadable proxy is refused, and no options or a primitive has none. @param {Reads} reads @param {unknown} options
- * @param {string} key */
+ * an unreadable proxy is refused, and no options, a list or a primitive has none. @param {Reads} reads
+ * @param {unknown} options @param {string} key */
 export function option(reads, options, key) {
   charge(reads);
   if (typeof options === 'function') refuse('slot-data', 'options', NOT_JSON);
   if (options === null || typeof options !== 'object') return undefined;
   const own = ownOf(reads, options, 0);
   if (own.fail) refuse('slot-data', 'options', own.fail);
+  // A list as options means the defaults, whatever keys it holds.
+  if (own.list) return undefined;
   for (let i = 0; i < own.entries.length; i += 1) {
     if (own.entries[i] !== undefined && !isData(own.entries[i])) refuse('slot-data', 'options', NOT_DATA);
   }
