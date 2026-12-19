@@ -12,7 +12,8 @@ import { charge, fieldsOf, put, reader, tracksOf, within } from './snapshot-read
 
 // Taken once at load, so a page that replaces one later cannot change what is measured.
 const isFinite = Number.isFinite;
-const GRID_KEYS = ['left', 'cols', 'rows', 'columnGap', 'rowGap'];
+// In the order the grid has always been read: a trap that runs on one field sees the same reads before it.
+const GRID_KEYS = ['left', 'columnGap', 'rowGap', 'cols', 'rows'];
 
 /**
  * @typedef {object} Snapshot
@@ -38,8 +39,12 @@ const gap = (value) => typeof value === 'number' && isFinite(value) && value > 0
  */
 export function snapshot(grid) {
   const reads = reader();
-  return within(reads, () => measure(reads, grid), () => measure(reader(), null));
+  return within(reads, () => measure(reads, grid), empty);
 }
+
+/** The snapshot of no grid, for a call that ran out of budget. @returns {Snapshot} */
+const empty = () => ({ cols: [], rows: [], cg: 0, rg: 0, colStart: [], colEnd: [], rowMin: Infinity,
+  pitch: Infinity });
 
 /** @param {import('./snapshot-read.js').Reads} reads @param {unknown} grid @returns {Snapshot} */
 function measure(reads, grid) {

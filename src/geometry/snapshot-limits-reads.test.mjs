@@ -132,3 +132,36 @@ test('names planted on Object.prototype do not reach the reader\'s own records',
     for (const key of planted) delete Object.prototype[/** @type {keyof object} */ (key)];
   }
 });
+
+test('a primitive visit is charged too: a grid that spends the budget to the last step reads as no grid', () => {
+  // Five grid keys plus one more: 12 steps for the grid, 3n + 3 for n columns, 1 for the null rows, 2n for the edges.
+  const n = (MAX_STEPS + 1 - 16) / 5;
+  assert.ok(Number.isInteger(n));
+  const cols = new Array(n).fill(1);
+  const m = snapshot({ left: 0, columnGap: 0, rowGap: 0, cols, rows: null, extra: 1 });
+  // Lengths, not lists: a failing diff of n columns would take minutes to print.
+  assert.equal(m.cols.length, 0);
+  assert.equal(m.colStart.length, 0);
+  assert.equal(m.colEnd.length, 0);
+});
+
+test('the gaps are read before the track lists, as before', () => {
+  const target = { left: 0, columnGap: 2, rowGap: 1, cols: [10, 10], rows: [5] };
+  const grid = new Proxy(target, {
+    getOwnPropertyDescriptor(t, k) {
+      if (k === 'cols') target.columnGap = 9;
+      return Reflect.getOwnPropertyDescriptor(t, k);
+    },
+  });
+  assert.deepEqual(snapshot(grid).colStart, [0, 12]);
+});
+
+test('a track list that is no array is never asked for its keys', () => {
+  const rows = [5];
+  let keys = 0;
+  const cols = new Proxy({}, { ownKeys(t) { keys += 1; rows[0] = 88; return Reflect.ownKeys(t); } });
+  const m = snapshot({ left: 0, cols, rows });
+  assert.deepEqual(m.rows, [5]);
+  assert.deepEqual(m.cols, []);
+  assert.equal(keys, 0);
+});
