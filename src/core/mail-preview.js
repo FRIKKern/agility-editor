@@ -1,8 +1,10 @@
 import { blockWords, headingWords, isMetric } from '../model/block-words.js';
 import { isDataRecord } from '../model/intent.js';
 import { listLines, listOf } from '../model/list-items.js';
+import { field } from '../ops/mail-context.js';
 import { transformWebToMail } from '../ops/mail-transform.js';
 import { cutPreview, planInbox, startsAsTemplate } from './mail-inbox.js';
+import { readPreview } from './mail-preview-read.js';
 
 /** @typedef {ReturnType<typeof transformWebToMail>} Mail */
 /** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
@@ -103,7 +105,7 @@ function authored(value, name) {
 /** The author's subject, else the page's main heading: its first level-1 heading, else its first heading.
  * @param {Mail} mail @param {MailNode[]} nodes @returns {Subject} */
 function pickSubject({ sectionData }, nodes) {
-  const explicit = readableText(authored(sectionData.subject, 'subject'));
+  const explicit = readableText(authored(field(sectionData, 'subject'), 'subject'));
   if (explicit) return { text: explicit, source: 'explicit' };
   const headings = nodes.flatMap((node) => {
     const text = node.sourceType === 'heading' ? readableText(boundTextValue(node) ?? headingWords(node.content)) : '';
@@ -117,7 +119,7 @@ function pickSubject({ sectionData }, nodes) {
 /** The author's preheader, else the first prose a reader gets that is not a template's starter words, cut short.
  * @param {Mail} mail @param {MailNode[]} nodes @param {BindingContext} [context] @returns {Lead} */
 function extractPreheader({ sectionData }, nodes, context) {
-  const raw = authored(sectionData.preheader, 'preheader');
+  const raw = authored(field(sectionData, 'preheader'), 'preheader');
   const hiddenPadding = PAD_MARK.test(raw.slice(paddingStart(raw)));
   const explicit = readableText(raw);
   if (explicit) return { text: explicit, source: 'explicit', hiddenPadding };
@@ -159,9 +161,17 @@ function sheet(mail, lead, width, limit) {
  * limits are estimates in graphemes.
  * `hiddenPadding` records a padding suffix on the authored value, including when the snippet falls back to body copy.
  * Stage 2 references the matching Web frames and carries visual intent for a side-by-side comparison.
- * @param {unknown} section @param {BindingContext} [context]
+ * The section and the context are read once, as own data (mail-preview-read.js); every step after reads the copy.
+ * @param {unknown} section @param {BindingContext} [given]
  */
-export function planMailPreview(section, context) {
+export function planMailPreview(section, given) {
+  const read = readPreview(section, given);
+  const context = /** @type {BindingContext | undefined} */ (read.context);
+  return plan(read.section, context);
+}
+
+/** @param {unknown} section @param {BindingContext} [context] */
+function plan(section, context) {
   const mail = transformWebToMail(section, context);
   const nodes = mail.chunks.flatMap((chunk) => chunk.nodes);
   const subject = pickSubject(mail, nodes);
