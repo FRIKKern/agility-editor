@@ -6,7 +6,7 @@
 import { applyBindingOp } from '../ops/binding.js';
 import { OpRefused } from '../ops/place.js';
 import { blocksOf, descriptorAt, descriptors, itemAt, own, spread } from './field-live-sync-data.js';
-import { dataAt, MISSING, newCall, put, slot, typeError, visit, within } from './field-live-sync-read.js';
+import { dataAt, MISSING, newCall, put, slot, touch, typeError, visit, within } from './field-live-sync-read.js';
 
 /** @typedef {import('./field-live-sync-read.js').Call} Call */
 /** @typedef {import('../ops/binding.js').BindingState} BindingState */
@@ -30,20 +30,22 @@ export function editOptions(call, options) {
   for (let i = 0; entry !== null && i < entry.keys.length; i++) {
     const key = entry.keys[i], record = /** @type {object} */ (options), found = slot(record, entry, key);
     if (found === MISSING) return typeError('a listed option has no descriptor');
-    if (key === 'readOnly') readOnly = dataAt(record, entry, key);
-    else if (key === 'label') {
-      const given = dataAt(record, entry, key);
-      label = given === undefined ? LABEL : given;
-    }
-    else if (/** @type {PropertyDescriptor} */ (found).enumerable === true) put(step, key, dataAt(record, entry, key));
+    const enumerable = /** @type {PropertyDescriptor} */ (found).enumerable === true;
+    if (key !== 'readOnly' && key !== 'label' && !enumerable) continue;
+    // Each option value read is counted, as every visit is.
+    const value = dataAt(record, entry, key);
+    touch(call, 1);
+    if (key === 'readOnly') readOnly = value;
+    else if (key === 'label') label = value === undefined ? LABEL : value;
+    else put(step, key, value);
   }
-  return { readOnly, label, step };
+  return { __proto__: null, readOnly, label, step };
 }
 
 /** `state` with its section's blocks replaced, as `{ ...state, section: { ...state.section, blocks } }` builds it.
  * @param {Call} call @param {unknown} state @param {unknown[]} blocks */
 export function withBlocks(call, state, blocks) {
-  const next = spread(call, state, 0);
+  const next = spread(call, state, 0, true);
   put(next, 'section', sectionWith(call, state, blocks));
   return next;
 }
@@ -51,7 +53,7 @@ export function withBlocks(call, state, blocks) {
 /** The state's section with `blocks`, as `{ ...state.section, blocks }` builds it. @param {Call} call
  * @param {unknown} state @param {unknown[]} blocks */
 function sectionWith(call, state, blocks) {
-  const section = spread(call, own(call, state, 'section', 0), 1);
+  const section = spread(call, own(call, state, 'section', 0), 1, true);
   put(section, 'blocks', blocks);
   return section;
 }
@@ -87,7 +89,8 @@ export function restore(value, changes) {
         put(blocks, i, apply(create, undefined, [proto, out]));
       }
       if (back.length !== changes.length) throw new OpRefused('block', 'history needs the original bound blocks');
-      const next = spread(call, state, 0), after = doc ? own(call, own(call, doc, 'state', 0), 'doc', 1) : undefined;
+      const next = spread(call, state, 0, true);
+      const after = doc ? own(call, own(call, doc, 'state', 0), 'doc', 1) : undefined;
       put(next, 'doc', after ?? own(call, state, 'doc', 0));
       put(next, 'section', changes.length ? sectionWith(call, state, blocks) : own(call, state, 'section', 0));
       const inverse = doc ? own(call, doc, 'inverse', 0) : undefined;

@@ -63,3 +63,35 @@ test('the depth cap holds however a shared value is first met', () => {
       refused('field-data', /too deeply/), `order ${order}`);
   }
 });
+
+test('an equal primitive past the depth cap is refused, as an unequal one is', () => {
+  /** @param {number} n @returns {unknown} */
+  const chain = (n) => n === 0 ? 1 : { next: chain(n - 1) };
+  /** @param {number} n */
+  const at = (n) => {
+    const state = fixture();
+    state.doc.body = { blocks: [], next: chain(n) };
+    return () => applyBoundFieldEdit(state, { id: 'rich', value: { blocks: [], next: chain(n) } }, history());
+  };
+  assert.throws(at(MAX_DEPTH), refused('field-data', /too deeply/), 'the leaf sits at depth 65');
+  assert.ok(at(MAX_DEPTH - 1)().state, 'a leaf at depth 64 compares');
+});
+
+test('each comparison starts fresh: one shared slot value matches every equal copy', () => {
+  const state = fixture(), shared = { blocks: [] };
+  state.doc.body = { blocks: [] };
+  state.section.blocks[1].content = shared;
+  state.section.blocks.push({ id: 'rich2', type: 'rich-text', binding: { field: 'body' }, content: shared });
+  const blocks = resolveBoundValues(state).section.blocks;
+  assert.equal(blocks[1], state.section.blocks[1]);
+  assert.equal(blocks[2], state.section.blocks[2], 'the second block, compared afresh, is unchanged too');
+});
+
+test('the schema is held to its shape before bindingFinding reads any field', () => {
+  /** @type {string[]} */ const log = [];
+  const state = fixture();
+  state.schema.fields = new Proxy(state.schema.fields, { ownKeys: (t) => [...Reflect.ownKeys(t), '99'],
+    getOwnPropertyDescriptor: (t, key) => (log.push(String(key)), Reflect.getOwnPropertyDescriptor(t, key)) });
+  assert.throws(() => resolveBoundValues(state), refused('field-data', /dense list/));
+  assert.deepEqual(log.filter((key) => key !== 'length'), [], 'no field was described');
+});

@@ -4,7 +4,8 @@
 // by its path, and two values compared by their own data. Copies a spread would make are built from own data too.
 import { fieldPath } from '../model/binding.js';
 import {
-  dataAt, enumerableKeys, exactLength, field, grow, heightOf, isData, MISSING, put, slot, touch, typeError, visit,
+  dataAt, enumerableKeys, exactLength, field, grow, heightOf, isData, MISSING, put, read, slot, touch, typeError,
+  visit,
 } from './field-live-sync-read.js';
 
 /** @typedef {import('./field-live-sync-read.js').Call} Call */
@@ -12,7 +13,8 @@ import {
 /** @typedef {import('./field-live-sync-read.js').Raw} Raw */
 /** @typedef {{ value: object, length: number, entry: Raw }} List */
 
-const apply = Reflect.apply, is = Object.is, OBJECT = Object.prototype;
+const apply = Reflect.apply, construct = Reflect.construct, is = Object.is, OBJECT = Object.prototype;
+const SavedWeakMap = WeakMap;
 const WeakHas = WeakMap.prototype.has, WeakGet = WeakMap.prototype.get, WeakSet = WeakMap.prototype.set;
 
 /** `value[key]` from own data: a missing value is refused as a TypeError, a primitive has no members, and a key
@@ -55,6 +57,28 @@ export function fieldCopy(call, entry) {
     readOnly: own(call, entry, 'readOnly', 3), required: own(call, entry, 'required', 3) };
 }
 
+/** The schema as bindingFinding reads it, read here first: its field list held to its own length before any item
+ * is described, each field's name and type read once into records with no prototype. A schema or field list that
+ * is no record or list is handed on with no fields, so bindingFinding reports it as before.
+ * @param {Call} call @param {unknown} state */
+export function schemaCopy(call, state) {
+  const schema = own(call, state, 'schema', 0);
+  /** @type {Record<string, unknown>} */ const copy = { __proto__: null };
+  if (schema === null || typeof schema !== 'object') return copy;
+  const fields = own(call, schema, 'fields', 1), entry = visit(call, fields, 2);
+  if (entry === null || !entry.list) return copy;
+  const list = { value: /** @type {object} */ (fields), length: exactLength(/** @type {object} */ (fields), entry),
+    entry };
+  /** @type {unknown[]} */ const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const item = itemAt(list, i), raw = visit(call, item, 3);
+    put(out, i, raw === null ? { __proto__: null }
+      : { __proto__: null, name: own(call, item, 'name', 3), type: own(call, item, 'type', 3) });
+  }
+  put(copy, 'fields', out);
+  return copy;
+}
+
 /** The first schema field named `name`, as `fields.find` finds it, or undefined. @param {Call} call
  * @param {unknown} state @param {unknown} name */
 export function schemaField(call, state, name) {
@@ -81,24 +105,24 @@ export function readValue(call, doc, name) {
 }
 
 /** Whether `a` and `b` hold the same own data, without relying on key order or running a getter: a list is held
- * to its own length, a record has no prototype or Object's, and a pair already met compares as it did.
- * @param {Call} call @param {unknown} a @param {unknown} b @param {number} [depth] @returns {boolean} */
-export function sameValue(call, a, b, depth = 0) {
+ * to its own length, a record has no prototype or Object's, and a pair already met in this one comparison compares
+ * as it did; each comparison starts with no pairs. @param {Call} call @param {unknown} a @param {unknown} b
+ * @param {number} [depth] @param {WeakMap<object, unknown>} [seen] @returns {boolean} */
+export function sameValue(call, a, b, depth = 0, seen = construct(SavedWeakMap, [])) {
+  // Both sides are counted and the depth held first, so an equal primitive past the cap is refused too.
+  touch(call, depth);
+  touch(call, depth);
   if (is(a, b)) return true;
-  // A primitive or a function is never the same as another value: it is counted, never read, and no trap runs.
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') {
-    touch(call, depth);
-    touch(call, depth);
-    return false;
-  }
-  const first = /** @type {Raw} */ (visit(call, a, depth)), second = /** @type {Raw} */ (visit(call, b, depth));
+  // A primitive or a function is never the same as another value: it is never read, and no trap runs.
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   const left = /** @type {object} */ (a), right = /** @type {object} */ (b);
+  const first = read(call, left, depth), second = read(call, right, depth);
   if (first.list) {
     if (!second.list || exactLength(left, first) !== exactLength(right, second)) return false;
   } else if (second.list || (first.proto !== null && first.proto !== OBJECT)
     || (second.proto !== null && second.proto !== OBJECT)) return false;
-  if (apply(WeakHas, call.seen, [left])) return apply(WeakGet, call.seen, [left]) === right;
-  apply(WeakSet, call.seen, [left, right]);
+  if (apply(WeakHas, seen, [left])) return apply(WeakGet, seen, [left]) === right;
+  apply(WeakSet, seen, [left, right]);
   const keys = enumerableKeys(left, first);
   if (keys.length !== enumerableKeys(right, second).length) return false;
   for (let i = 0; i < keys.length; i++) {
@@ -106,7 +130,7 @@ export function sameValue(call, a, b, depth = 0) {
     if (two === MISSING || /** @type {PropertyDescriptor} */ (two).enumerable !== true || !isData(one)
       || !isData(two)) return false;
     const x = /** @type {PropertyDescriptor} */ (one).value, y = /** @type {PropertyDescriptor} */ (two).value;
-    const same = sameValue(call, x, y, depth + 1);
+    const same = sameValue(call, x, y, depth + 1, seen);
     grow(first, heightOf(call, x) + 1);
     grow(second, heightOf(call, y) + 1);
     if (!same) return false;
@@ -114,12 +138,13 @@ export function sameValue(call, a, b, depth = 0) {
   return true;
 }
 
-/** A plain object holding `value`'s enumerable own data, string and symbol keys, as a spread copies it; an
- * enumerable accessor is refused, never run. @param {Call} call @param {unknown} value @param {number} depth
- * @returns {Record<PropertyKey, unknown>} */
-export function spread(call, value, depth) {
+/** A record with no prototype holding `value`'s enumerable own data, string and symbol keys, as a spread copies it;
+ * an enumerable accessor is refused, never run. Only state handed back to the caller is `plain`, an ordinary object
+ * as the spread in main made it. @param {Call} call @param {unknown} value @param {number} depth
+ * @param {boolean} [plain] @returns {Record<PropertyKey, unknown>} */
+export function spread(call, value, depth, plain = false) {
   const entry = visit(call, value, depth);
-  /** @type {Record<PropertyKey, unknown>} */ const out = {};
+  /** @type {Record<PropertyKey, unknown>} */ const out = plain ? {} : { __proto__: null };
   if (entry === null) return out;
   const record = /** @type {object} */ (value);
   for (let i = 0; i < entry.keys.length; i++) {

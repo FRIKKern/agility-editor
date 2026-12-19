@@ -24,11 +24,10 @@ const BROKEN = freeze({ __proto__: null });
 
 /** One object read once: its prototype, whether it is a list, its own keys, each descriptor once asked (MISSING
  * where none), the list's checked length (-1 before), and how deep the reads below it went.
- * @typedef {{ proto: object | null, list: boolean, keys: PropertyKey[], slots: Record<PropertyKey, unknown>,
- *   length: number, height: number }} Raw */
-/** One call: what it read, its visits, the value only its own budget throws, and the pairs sameValue has met.
- * @typedef {{ memo: WeakMap<object, Raw | typeof BROKEN>, steps: number, stop: object,
- *   seen: WeakMap<object, unknown> }} Call */
+ * @typedef {{ __proto__?: null, proto: object | null, list: boolean, keys: PropertyKey[],
+ *   slots: Record<PropertyKey, unknown>, length: number, height: number }} Raw */
+/** One call: what it read, its visits and the value only its own budget throws.
+ * @typedef {{ __proto__?: null, memo: WeakMap<object, Raw | typeof BROKEN>, steps: number, stop: object }} Call */
 
 /** Defines `value` at `key` as plain data: the descriptor has no prototype, and no setter runs.
  * @param {object} target @param {PropertyKey} key @param {unknown} value */
@@ -49,7 +48,7 @@ export function typeError(message) {
 
 /** A fresh call. @returns {Call} */
 export function newCall() {
-  return { memo: construct(SavedWeakMap, []), steps: 0, stop: { __proto__: null }, seen: construct(SavedWeakMap, []) };
+  return { __proto__: null, memo: construct(SavedWeakMap, []), steps: 0, stop: { __proto__: null } };
 }
 
 /** Runs `read` with `call`; past the budget the call is refused, never cut short; only its own stop is caught.
@@ -76,13 +75,20 @@ export function touch(call, depth) {
 export function visit(call, value, depth) {
   touch(call, depth);
   if (typeof value === 'function') refuse('expected data, not a function');
-  if (value === null || typeof value !== 'object') return null;
+  return value === null || typeof value !== 'object' ? null : read(call, value, depth);
+}
+
+/** An object read once per call, its keys counted at every visit and the depth below it held to the cap; the
+ * caller has counted the visit itself. @param {Call} call @param {object} value @param {number} depth
+ * @returns {Raw} */
+export function read(call, value, depth) {
   /** @type {Raw | typeof BROKEN | undefined} */ let entry = apply(memoGet, call.memo, [value]);
   if (entry === undefined) {
     entry = BROKEN;
     try {
       const proto = apply(protoOf, undefined, [value]), list = apply(isArray, undefined, [value]);
-      entry = { proto, list, keys: apply(ownKeys, undefined, [value]), slots: { __proto__: null }, length: -1,
+      const keys = apply(ownKeys, undefined, [value]);
+      entry = { __proto__: null, proto, list, keys, slots: { __proto__: null }, length: -1,
         height: 0 };
     } catch { /* unreadable: memoized, then refused below */ }
     apply(memoSet, call.memo, [value, entry]);

@@ -8,7 +8,7 @@ import { BLOCK_CONTRACTS } from '../model/contracts.js';
 import { applyBindingOp } from '../ops/binding.js';
 import { OpRefused } from '../ops/place.js';
 import {
-  blocksOf, descriptorAt, itemAt, listOf, own, readValue, sameValue, schemaField, spread, valueOf,
+  blocksOf, descriptorAt, itemAt, listOf, own, readValue, sameValue, schemaCopy, schemaField, spread, valueOf,
 } from './field-live-sync-data.js';
 import { enumerableKeys, newCall, put, typeError, visit, within } from './field-live-sync-read.js';
 import { APPLY, editOptions, restore, withBlocks } from './field-live-sync-undo.js';
@@ -56,7 +56,7 @@ export function applyBoundFieldEdit(state, edit, history, options = {}) {
     const block = index < 0 ? undefined : itemAt(blocks, index);
     if (!block) throw new OpRefused('block', 'the edit needs an existing block');
     if (!own(call, block, 'binding', 3)) throw new OpRefused('binding', 'the block has no binding');
-    const { field } = checkedBinding(call, block, state, index);
+    const { field } = checkedBinding(call, block, state, index, schemaCopy(call, state));
     if (readOnly || field.readOnly || own(call, block, 'readOnly', 3) === true)
       throw new OpRefused('readonly', 'the bound field cannot be edited');
 
@@ -102,27 +102,32 @@ export function resolveBoundValues(state) {
 }
 
 /** The block's field, and the block as it projects: with the first binding mode its contract allows that fits.
- * @param {Call} call @param {unknown} block @param {unknown} state @param {number} index */
-function checkedBinding(call, block, state, index) {
-  const path = `blocks[${index}].binding`, schema = own(call, state, 'schema', 0);
-  const finding = bindingFinding(/** @type {never} */ (block), /** @type {never} */ (schema), path);
-  if (finding) throw new OpRefused(finding.code, finding.message, [finding]);
+ * bindingFinding and projectBlock are handed copies read here first, the schema's (schemaCopy) and the block's own
+ * data with its binding's, so neither reads the caller's objects before they are held to their shape.
+ * @param {Call} call @param {unknown} block @param {unknown} state @param {number} index
+ * @param {Record<string, unknown>} schema */
+function checkedBinding(call, block, state, index, schema) {
+  const path = `blocks[${index}].binding`;
   const binding = own(call, block, 'binding', 3), type = own(call, block, 'type', 3);
+  const copy = spread(call, block, 3);
+  if (binding !== null && typeof binding === 'object') put(copy, 'binding', spread(call, binding, 4));
+  const finding = bindingFinding(/** @type {never} */ (copy), /** @type {never} */ (schema), path);
+  if (finding) throw new OpRefused(finding.code, finding.message, [finding]);
   const field = /** @type {Field} */ (schemaField(call, state, own(call, binding, 'field', 4)));
   const contract = typeof type === 'string' && hasOwn(BLOCK_CONTRACTS, type) ? BLOCK_CONTRACTS[type] : undefined;
-  if (!contract) return { field, attachment: block };
+  if (!contract) return { field, attachment: copy };
 
   const modes = contract.bindingModes, mode = own(call, binding, 'mode', 4);
   // Some built-in blocks declare slots in their contracts and rely on an explicit mode for projection.
   for (let i = 0; i < modes.length; i++) {
     const candidate = modes[i];
     if (mode !== undefined && candidate !== mode) continue;
-    let attachment = block;
+    let attachment = copy;
     if (mode !== candidate) {
       const changed = spread(call, binding, 4);
       put(changed, 'mode', candidate);
       attachment = spread(call, block, 3);
-      put(/** @type {object} */ (attachment), 'binding', changed);
+      put(attachment, 'binding', changed);
     }
     if (!bindingFinding(/** @type {never} */ (attachment), /** @type {never} */ (schema), path)) {
       return { field, attachment };
@@ -160,13 +165,14 @@ function project(call, state, target) {
   }
   // Frames own placement by id. Their views share this section's blocks and retain their individual arrangements.
   const list = blocksOf(call, state), doc = own(call, state, 'doc', 0);
+  /** @type {Record<string, unknown> | undefined} */ let schema;
   /** @type {unknown[]} */ const blocks = [];
   for (let i = 0; i < list.length; i++) {
     const block = itemAt(list, i), binding = own(call, block, 'binding', 3);
     put(blocks, i, block);
     if (binding === undefined || (target && (binding == null ? undefined : own(call, binding, 'field', 4))
       !== target.name)) continue;
-    const { field, attachment } = checkedBinding(call, block, state, i);
+    const { field, attachment } = checkedBinding(call, block, state, i, schema ??= schemaCopy(call, state));
     let seen = false;
     for (let j = 0; j < checked.length; j++) seen = seen || checked[j] === field.name;
     if (!seen) {
@@ -174,7 +180,7 @@ function project(call, state, target) {
       put(checked, checked.length, field.name);
     }
     const next = projectBlock(/** @type {never} */ (attachment), /** @type {never} */ (doc));
-    if (next === attachment) continue;
+    if (/** @type {unknown} */ (next) === attachment) continue;
     put(next, 'binding', binding);
     const keys = enumerableKeys(/** @type {object} */ (block), /** @type {never} */ (visit(call, block, 3)));
     const added = enumerableKeys(next, /** @type {never} */ (visit(call, next, 3)));
