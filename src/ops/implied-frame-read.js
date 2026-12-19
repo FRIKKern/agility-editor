@@ -7,7 +7,7 @@
 // throws its call's own stop token, which only that call's guard catches.
 const apply = Reflect.apply, construct = Reflect.construct, ownKeys = Reflect.ownKeys;
 const describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProperty, hasOwn = Object.hasOwn;
-const isArray = Array.isArray, SavedWeakMap = WeakMap;
+const isArray = Array.isArray, SavedWeakMap = WeakMap, deleteKey = Reflect.deleteProperty;
 const memoGet = WeakMap.prototype.get, memoSet = WeakMap.prototype.set, memoHas = WeakMap.prototype.has;
 const memoDelete = WeakMap.prototype.delete;
 
@@ -65,7 +65,8 @@ export function read(r, value, depth) {
   try {
     list = !!apply(isArray, undefined, [value]);
   } catch {
-    return remember(r, value, failed(false, 0));
+    charge(r, 1, depth + 1);
+    return remember(r, value, failed(true, 0));
   }
   if (list) charge(r, 1, depth + 1);
   try {
@@ -74,9 +75,9 @@ export function read(r, value, depth) {
     return remember(r, value, failed(list, 0));
   }
   const n = keys.length, entry = failed(list, n);
+  charge(r, n, depth);
   let length = -1;
   for (let i = 0; i < n; i++) {
-    charge(r, 1, depth);
     const key = keys[i];
     if (typeof key !== 'string') continue;
     let d;
@@ -116,6 +117,19 @@ export function has(entry, key, enumerable) {
   if (!apply(hasOwn, undefined, [entry.fields, key])) return false;
   const f = entry.fields[key];
   return f.data && (!enumerable || f.enumerable);
+}
+
+/** Takes `key` out of a read entry after the caller deleted it, so a later visit sees what a fresh read would.
+ * @param {Reader} r @param {Entry} entry @param {string} key */
+export function forget(r, entry, key) {
+  if (!apply(hasOwn, undefined, [entry.fields, key])) return;
+  const keys = entry.keys, n = keys.length;
+  charge(r, n, 0);
+  /** @type {string[]} */ const kept = [];
+  for (let i = 0; i < n; i++) if (keys[i] !== key) put(kept, kept.length, keys[i]);
+  apply(deleteKey, undefined, [entry.fields, key]);
+  entry.keys = kept;
+  entry.count -= 1;
 }
 
 /** An array index, 0 to 2^32 - 2, written the one way String writes it. @param {string} key */
@@ -160,9 +174,8 @@ export function copy(r, value, depth) {
   charge(r, 1, depth);
   if (typeof value === 'function' || typeof value === 'symbol') return undefined;
   if (value === null || typeof value !== 'object') return value;
-  if (apply(memoHas, r.path, [value])) return undefined;
   const e = read(r, value, depth);
-  if (e === null) return undefined;
+  if (e === null || apply(memoHas, r.path, [value])) return undefined;
   apply(memoSet, r.path, [value, true]);
   const out = e.list ? [] : {}, keys = e.keys, n = keys.length;
   /** @type {number[]} */ const indices = [];
@@ -177,6 +190,7 @@ export function copy(r, value, depth) {
     if (kept !== undefined) put(out, key, kept);
   }
   if (e.list) {
+    charge(r, e.length, depth);
     apply(define, undefined, [out, 'length', { __proto__: null, value: e.length, writable: true }]);
     const order = ascending(r, indices, depth + 1);
     for (let i = 0; i < order.length; i++) {

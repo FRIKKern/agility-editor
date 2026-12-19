@@ -4,7 +4,7 @@
 // most once, nothing inherited, no accessor run, and a trap that throws gives no result. Past the reader's budget or
 // depth the call gives its usual empty answer: false, or null.
 import { COMPACT_COLS } from '../model/place.js';
-import { copy, field, has, put, read, reader } from './implied-frame-read.js';
+import { copy, field, forget, has, put, read, reader } from './implied-frame-read.js';
 
 const deleteKey = Reflect.deleteProperty, define = Reflect.defineProperty, apply = Reflect.apply;
 
@@ -107,6 +107,7 @@ export function takeOutImplied(section, op) {
     } catch {
       return null;
     }
+    if (frames.entry !== null) forget(r, frames.entry, name);
     if (f === null || f.cols !== COMPACT_COLS || name !== 'compact' || !wideRef(r, frames.entry)) return null;
     const pin = carried(r, f.pin), places = carried(r, f.places);
     if (pin === undefined || places === undefined) return null;
