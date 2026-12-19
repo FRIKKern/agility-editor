@@ -208,6 +208,8 @@ export function reader() {
     charge,
     /** A copy of a caller's `value` as data. @param {unknown} value @param {string} path */
     copy: (value, path) => copy(value, path, 0, construct(SavedWeakMap, [])),
+    /** A caller object's own keys, charged. @param {string} code @param {object} value */
+    keys: (code, value) => (charge(1), keysOf(code, value)),
     /** A caller object's own data value at `key`, a symbol key included; an accessor is refused, a function is
      * never read. @param {string} code @param {unknown} value @param {PropertyKey} key */
     read(code, value, key) {

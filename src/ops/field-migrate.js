@@ -6,7 +6,7 @@ import { BLOCK_CONTRACTS } from '../model/contracts.js';
 import { validateFieldSchema } from './field-schema.js';
 import { addTo, append, inSet, isRecord, mapAt, mapPut, newMap, newSet, own, put, reader, refuse }
   from './field-migrate-read.js';
-import { restore } from './field-migrate-undo.js';
+import { restore, savedStates } from './field-migrate-undo.js';
 import { check, fieldNamed, ledger, modeOf, outputs, records, schemaFields, slot }
   from './field-migrate-values.js';
 
@@ -211,8 +211,7 @@ export function undoFieldMigration(doc, surfaces, inverse) {
   if (inverse === null || typeof inverse !== 'object') refuse('migration-inverse', 'inverse');
   const payload = r.read('migration-inverse', inverse, INVERSE);
   if (payload === undefined) refuse('migration-inverse', 'inverse');
-  const saved = r.copy(payload, 'inverse');
-  if (!isRecord(saved)) refuse('migration-inverse', 'inverse');
+  const saved = savedStates(r, payload);
   const result = restore(r, saved.before, saved.after, state(r, doc, surfaces), 'state');
   if (!isRecord(result) || !isRecord(result.doc) || !isRecord(result.doc.fields) || !isRecord(result.surfaces)) {
     refuse('migration-state', 'state');

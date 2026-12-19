@@ -103,3 +103,29 @@ test('cycles are refused and each public call has its own budget', () => {
   const restored = undoFieldMigration(result.doc, result.surfaces, result.inverse);
   assert.equal(restored.doc.fields.title, 'x');
 });
+
+test('an untouched inverse round-trips with an empty list at depths 61, 62 and 63', () => {
+  for (const depth of [61, 62, 63]) {
+    /** @type {unknown} */ let value = [];
+    for (let i = 1; i < depth; i++) value = { next: value };
+    // `doc` sits at depth 0 and `deep` at 1, so the empty list sits at `depth`.
+    const doc = { fields: { title: 'x' }, deep: value };
+    const result = applyFieldMigration(doc, {}, rename);
+    const restored = undoFieldMigration(result.doc, result.surfaces, result.inverse);
+    assert.deepEqual(restored, { doc, surfaces: {} }, `${depth}`);
+  }
+});
+
+test('an inverse envelope with an extra, missing or accessor key is refused', () => {
+  const result = applyFieldMigration({ fields: { title: 'x' } }, {}, rename);
+  const [key] = Object.getOwnPropertySymbols(result.inverse);
+  const payload = result.inverse[key];
+  let ran = false;
+  const forged = [{ ...payload, extra: 1 }, { before: payload.before }, { before: payload.before, after: [] },
+    { ...payload, before: { doc: payload.before.doc } },
+    Object.defineProperty({ before: payload.before }, 'after', { get() { ran = true; }, enumerable: true })];
+  for (const bad of forged) {
+    assert.throws(() => undoFieldMigration(result.doc, result.surfaces, { [key]: bad }), OpRefused);
+  }
+  assert.equal(ran, false);
+});
