@@ -103,18 +103,28 @@ export function deriveReader() {
   };
   /** One pass over an object's own keys. @param {object} value @param {number} depth @returns {Entry} */
   const fresh = (value, depth) => {
-    let list = true;
-    /** @type {PropertyKey[]} */ let keys;
+    let list = true, ok = true;
+    /** @type {PropertyKey[]} */ let keys = [];
     try {
       list = apply(isArray, undefined, [value]);
-      keys = apply(ownKeys, undefined, [value]);
     } catch {
+      ok = false;
+    }
+    // A list's length is one step at one more level before its keys are asked, read or not, failed or not.
+    if (list) visit(undefined, depth + 1);
+    if (ok) {
+      try {
+        keys = apply(ownKeys, undefined, [value]);
+      } catch {
+        ok = false;
+      }
+    }
+    if (!ok) {
       const failed = list ? FAILED_LIST : FAILED;
       apply(weakSet, memo, [value, failed]);
       return failed;
     }
     charge(keys.length);
-    if (list) visit(undefined, depth + 1);
     const entry = blank();
     entry.list = list;
     entry.count = keys.length;

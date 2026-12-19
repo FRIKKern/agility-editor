@@ -32,8 +32,12 @@ function sortBy(r, list, key) {
       let i = lo, j = mid;
       while (i < mid || j < hi) {
         r.charge(1);
-        const a = from[i], b = from[j];
-        const right = i >= mid || (j < hi && (b[key] < a[key] || (b[key] === a[key] && b.k < a.k)));
+        // Each side is read only while it holds an entry, so no index past the end reaches a prototype.
+        let right = i >= mid;
+        if (!right && j < hi) {
+          const x = from[i], y = from[j];
+          right = y[key] < x[key] || (y[key] === x[key] && y.k < x.k);
+        }
         put(to, to.length, right ? from[j++] : from[i++]);
       }
     }
@@ -92,7 +96,10 @@ export function readingOrder(placed) {
     }
     const order = ordered(r, byRow);
     /** @type {T[]} */ const out = [];
-    for (let i = 0; i < order.length; i += 1) put(out, i, order[i].p);
+    for (let i = 0; i < order.length; i += 1) {
+      r.charge(1);
+      put(out, i, order[i].p);
+    }
     return out;
   } catch (error) {
     if (error === r.stop) return [];

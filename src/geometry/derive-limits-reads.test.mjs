@@ -162,3 +162,46 @@ test('built-ins the page replaces after load change nothing, focal points includ
   }
   assert.deepEqual(got, [{ img: { ...stacked(1, 2), focal: [0, 1] }, b: stacked(3) }, [['a', [1, 1, 2, 9]]]]);
 });
+
+test('a merge never reads past its entries: a getter at index 2 of a prototype never runs', () => {
+  let runs = 0;
+  const length = Array.prototype.length;
+  const trap = { get() { runs += 1; throw new Error('trap'); }, configurable: true };
+  const a = ['a', [1, 1, 2, 9]], b = ['b', [3, 1, 4, 9]];
+  let got;
+  Object.defineProperty(Array.prototype, 2, trap);
+  Object.defineProperty(Object.prototype, 2, trap);
+  try {
+    got = [order([b, a]), suggest(section('b', 'a'), wide({ b: { area: [3, 1, 4, 25] }, a: { area: [1, 1, 2, 25] } }))];
+  } finally {
+    delete Array.prototype[2];
+    delete (/** @type {Record<number, unknown>} */ (Object.prototype))[2];
+    Array.prototype.length = length;
+  }
+  assert.deepEqual(got, [[a, b], { a: stacked(1), b: stacked(2) }]);
+  assert.equal(runs, 0);
+});
+
+test('a list whose keys cannot be read still pays its length step, revoked or throwing', () => {
+  const { proxy, revoke } = Proxy.revocable([], {});
+  revoke();
+  const shut = new Proxy([], { ownKeys() { throw new Error('trap'); } });
+  const pair = ['a', [1, 1, 2, 9]];
+  /** @param {number} i */
+  const failing = (i) => {
+    if (i % 2) return new Proxy([], { ownKeys() { throw new Error('trap'); } });
+    const gone = Proxy.revocable([], {});
+    gone.revoke();
+    return gone.proxy;
+  };
+  const many = Array.from({ length: 1 << 18 }, (_, i) => failing(i));
+  assert.deepEqual(order([...many, pair]), [], 'each fresh failing list is charged its length');
+  assert.deepEqual(order([proxy, shut, pair]), [pair]);
+});
+
+test('each item readingOrder gives back is charged: one more repeated pair than fits gives none', () => {
+  const pair = ['a', [1, 1, 2, 9]];
+  const fits = 21845; // 2 + (n + 1) + n + 21 + 15 (n - 1) + 2 n ceil(log2 n) + n steps, the last n for the output
+  assert.equal(order(Array(fits).fill(pair)).length, fits);
+  assert.deepEqual(order(Array(fits + 1).fill(pair)), []);
+});
