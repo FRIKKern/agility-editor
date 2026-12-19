@@ -137,3 +137,14 @@ export function sorted(list, order) {
   }
   return from;
 }
+
+/** The renames and ledger of options read as JSON, the ledger an empty list unless they name one.
+ * @param {unknown} opts */
+export function merged(opts) {
+  const all = record();
+  put(all, 'ledger', []);
+  const names = isRecord(opts) ? keys(opts) : [];
+  for (let i = 0; i < names.length; i++) put(all, names[i], at(opts, names[i]));
+  const renames = has(all, 'renames') ? all.renames : record();
+  return { __proto__: null, renames, plain: isRecord(renames), ledger: all.ledger };
+}

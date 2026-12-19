@@ -3,7 +3,7 @@
 // for an empty record or list, so a memo hit and a fresh read agree at both limits, and no call spends another's.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { diffFieldSchemas, validateFieldSchema } from './field-schema.js';
+import { applySchemaMigration, diffFieldSchemas, planSchemaMigration, validateFieldSchema } from './field-schema.js';
 import { DEPTH, STEPS } from './field-schema-read.js';
 
 /** @param {string} name @param {Record<string, unknown>} [extra] */
@@ -78,4 +78,14 @@ test('an empty record or list reads no level below itself, met fresh or again', 
     assert.equal(twice(DEPTH - AT), 'field-default: invalid default');
     assert.match(twice(DEPTH - AT + 1), /nests over 64 deep/);
   }
+});
+
+test('a plan made from a schema at the depth limit can be applied: its schema is read as deep as it was', () => {
+  // A rich default's blocks list sits five levels below the schema, so its item's leaf sits five below that.
+  const deep = (/** @type {number} */ levels) => schema({ name: 'body', type: 'portableDoc', title: 'Body',
+    default: { blocks: [wrap(levels, 'leaf')] } });
+  const room = DEPTH - 5;
+  const plan = planSchemaMigration(schema(), deep(room), []);
+  assert.deepEqual(applySchemaMigration(schema(), [], plan).schema, deep(room));
+  assert.throws(() => planSchemaMigration(schema(), deep(room + 1), []), { code: 'data', message: /nests over 64/ });
 });

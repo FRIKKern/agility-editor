@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   applySchemaMigration, createFieldFromBlock, diffFieldSchemas, planSchemaMigration, validateFieldSchema,
 } from './field-schema.js';
+import { BAD, reader } from './field-schema-read.js';
 
 /** @typedef {import('./field-schema.js').DynamicField} Field */
 /** @param {string} name @param {Field['type']} [type] @returns {Field} */
@@ -19,7 +20,9 @@ const codes = (value) => validateFieldSchema(value).map(({ code }) => code);
 function scene() {
   const shared = { ...field('count', 'number'), constraints: { min: 0 } };
   const before = schema(field('hero.title'), shared, field('note'));
-  const after = schema(field('hero.heading', 'text'), shared, field('score', 'number'));
+  const link = { ...field('link', 'url'), default: 'https://example.com/a' };
+  const photo = { ...field('photo', 'image'), default: { src: '/a.png', alt: 'A' } };
+  const after = schema(field('hero.heading', 'text'), shared, field('score', 'number'), link, photo);
   const blocks = [
     { id: 'a', type: 'heading', heading: 'Hi', binding: { field: 'hero.title', mode: 'text' } },
     { id: 's', type: 'section', layout: { frames: { wide: { area: [1, 1, 2, 2] } } }, blocks: [
@@ -106,6 +109,7 @@ const PLACES = [
   [Reflect, 'getOwnPropertyDescriptor'], [Set.prototype, 'has'], [Set.prototype, 'add'], [Map.prototype, 'set'],
   [Map.prototype, 'has'], [Map.prototype, 'delete'], [WeakMap.prototype, 'get'], [WeakMap.prototype, 'set'],
   [JSON, 'stringify'], [globalThis, 'structuredClone'], [Number, 'isFinite'], [Number, 'isSafeInteger'],
+  [String.prototype, 'trim'], [RegExp.prototype, 'test'], [URL, 'canParse'],
 ];
 
 test('a page that replaces Array, Object, Reflect, Set, Map, WeakMap, JSON or Number members changes nothing', () => {
@@ -158,6 +162,18 @@ const revoked = () => {
 const throwing = () => /** @type {never} */ (new Proxy({}, { getPrototypeOf() { throw new Error('trap'); },
   ownKeys() { throw new Error('trap'); }, getOwnPropertyDescriptor() { throw new Error('trap'); } }));
 
+test('a failure is kept in the memo: a value that cannot be read is read once per call', () => {
+  let traps = 0;
+  const failing = new Proxy({}, { getPrototypeOf() { traps += 1; throw new Error('trap'); } });
+  const read = reader();
+  assert.equal(read.json(failing, 0), BAD);
+  assert.equal(traps, 1);
+  assert.equal(read.json(failing, 0), BAD);
+  assert.equal(traps, 1);
+  assert.equal(reader().json(failing, 0), BAD);
+  assert.equal(traps, 2);
+});
+
 test('a revoked or throwing value is refused with its code, never with the trap\'s error', () => {
   const s = schema(field('a'));
   for (const bad of [revoked(), throwing()]) {
@@ -168,7 +184,7 @@ test('a revoked or throwing value is refused with its code, never with the trap\
   }
 });
 
-test('a list is refused on its own keys before any item is described, and Array.prototype fills no index', () => {
+test('a list is refused on its own keys before any item is described, and no prototype fills an index', () => {
   let described = 0;
   const lying = new Proxy([], { ownKeys: () => ['0', 'length'],
     getOwnPropertyDescriptor(t, key) {
@@ -182,16 +198,20 @@ test('a list is refused on its own keys before any item is described, and Array.
   const empty = () => planSchemaMigration(schema(), schema(), [], { renames: {}, ledger: [] });
   const quiet = empty();
   let getters = 0;
-  for (const index of ['0', '1', '2']) {
-    Object.defineProperty(Array.prototype, index, { configurable: true, get() { getters += 1; return field('x'); } });
-  }
+  /** @type {[object, string][]} */
+  const planted = [[Array.prototype, '0'], [Array.prototype, '1'], [Array.prototype, '2'], [Object.prototype, '0']];
   let result, none;
   try {
+    for (let i = 0; i < planted.length; i++) {
+      Object.defineProperty(planted[i][0], planted[i][1], { configurable: true,
+        get() { getters += 1; return field('x'); } });
+    }
     result = run(scene());
     none = empty();
   } finally {
-    for (const index of ['0', '1', '2']) Reflect.deleteProperty(Array.prototype, index);
+    for (let i = 0; i < planted.length; i++) Reflect.deleteProperty(planted[i][0], planted[i][1]);
   }
+  for (let i = 0; i < planted.length; i++) assert.equal(Object.hasOwn(planted[i][0], planted[i][1]), false);
   assert.equal(getters, 0);
   assert.deepEqual(result, plain);
   assert.deepEqual(none, quiet);

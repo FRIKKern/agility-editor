@@ -186,6 +186,9 @@ export function reader() {
   return {
     __proto__: null,
     json,
+    /** Charges one visit of a value read as no snapshot, such as an ID or an omitted argument.
+     * @param {number} depth */
+    visit: (depth) => charge(1, depth),
     /** Whether `value`'s prototype is Object.prototype or none and it is no list: read once, with the memo.
      * @param {unknown} value */
     plain: (value) => value !== null && typeof value === 'object' && entry(value).kind === 'record',

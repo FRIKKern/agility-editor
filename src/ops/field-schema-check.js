@@ -1,14 +1,17 @@
 // The checks field-schema.js runs on a schema it has read as JSON (field-schema-read.js). Each reads the snapshot's
 // own data only, so a key Object.prototype holds never supplies a bound, a flag or a type, and calls no built-in a
 // page could replace but the Number members taken here at load.
-import { acceptsFieldValue, fieldPath, isFieldType } from '../model/binding.js';
+import { fieldPath, isFieldType } from '../model/binding.js';
 import { at, has, isList, isRecord, keys, push, table, text } from './field-schema-data.js';
 import { BAD } from './field-schema-read.js';
 
-const SavedNumber = Number, apply = Reflect.apply;
-const isFinite = SavedNumber.isFinite, isSafeInteger = SavedNumber.isSafeInteger;
+const SavedNumber = Number, SavedURL = URL, apply = Reflect.apply;
+const isFinite = SavedNumber.isFinite, isSafeInteger = SavedNumber.isSafeInteger, canParse = SavedURL.canParse;
+const exec = RegExp.prototype.exec, trim = String.prototype.trim;
+const SPACE = /[\s\\]/, LOCAL = /^(?:\/|#|\?|\.\.?\/)/, REMOTE = /^(?:https?:\/\/|mailto:|tel:)/i;
+/** @param {RegExp} pattern @param {string} value */
+const matches = (pattern, value) => apply(exec, pattern, [value]) !== null;
 
-/** @typedef {import('../model/binding.js').FieldSchema['type']} FieldType */
 
 /** A bound's own number, else `none`. @param {unknown} bounds @param {string} key @param {number} none */
 const bound = (bounds, key, none) => {
@@ -34,10 +37,30 @@ function validBounds(type, bounds) {
     && bound(bounds, 'minLength', 0) <= bound(bounds, 'maxLength', Infinity);
 }
 
+/** A relative path or an http, https, mailto or tel address, as binding.js takes one. @param {unknown} url */
+function isUrl(url) {
+  return typeof url === 'string' && apply(trim, url, []) === url && !matches(SPACE, url)
+    && (matches(LOCAL, url) || (matches(REMOTE, url) && apply(canParse, SavedURL, [url])));
+}
+
+/** What binding.js's acceptsFieldValue says, read from a snapshot with built-ins taken at load.
+ * @param {unknown} type @param {unknown} value */
+function fits(type, value) {
+  if (type === 'string' || type === 'text') return typeof value === 'string';
+  if (type === 'url') return isUrl(value);
+  if (type === 'image') {
+    const src = typeof value === 'string' ? value : at(value, 'src'), alt = at(value, 'alt');
+    return typeof src === 'string' && apply(trim, src, []).length > 0 && (alt === undefined || typeof alt === 'string');
+  }
+  if (type === 'portableDoc') return isList(at(value, 'blocks'));
+  if (type === 'boolean') return typeof value === 'boolean';
+  return type === 'number' && typeof value === 'number' && apply(isFinite, undefined, [value]);
+}
+
 /** Whether a field's type and own bounds accept `value`. @param {unknown} field @param {unknown} value */
 export function accepts(field, value) {
   const type = at(field, 'type'), bounds = at(field, 'constraints');
-  if (!acceptsFieldValue(/** @type {FieldType} */ (type), value)) return false;
+  if (!fits(type, value)) return false;
   if (typeof value === 'number') {
     return value >= bound(bounds, 'min', -Infinity) && value <= bound(bounds, 'max', Infinity);
   }
@@ -103,4 +126,12 @@ export function validateSnap(schema) {
     }
   }
   return findings;
+}
+
+/** A schema snapshot's fields by name, in order. @param {unknown} schema */
+export function byName(schema) {
+  /** @type {import('./field-schema-data.js').Table<Record<string, unknown>>} */ const found = table();
+  const fields = /** @type {Record<string, unknown>[]} */ (at(schema, 'fields'));
+  for (let i = 0; i < fields.length; i++) found.set(at(fields[i], 'name'), fields[i]);
+  return found;
 }

@@ -3,9 +3,9 @@
 // its own steps call only built-ins taken at load. What it returns is fresh data, but a block it leaves as it was.
 import { bindingFinding, projectBlock } from '../model/binding.js';
 import { asBlock, asSchema, indexBlocks, inlineValue, retarget, rewrite } from './field-schema-blocks.js';
-import { tighter, validateSnap } from './field-schema-check.js';
+import { byName, tighter, validateSnap } from './field-schema-check.js';
 import {
-  at, clone, copyRecord, fail, has, isList, isRecord, keys, push, put, record, serialize, sorted, table, text,
+  at, clone, copyRecord, fail, has, isList, isRecord, keys, merged, push, put, record, serialize, sorted, table, text,
 } from './field-schema-data.js';
 import { BAD, reader } from './field-schema-read.js';
 
@@ -45,14 +45,6 @@ export function validateFieldSchema(schema) {
     if (read.stopped(error)) return [{ code: 'schema-data', path: '', message: read.why() }];
     throw error;
   }
-}
-
-/** @param {unknown} schema */
-function byName(schema) {
-  /** @type {import('./field-schema-data.js').Table<Record<string, unknown>>} */ const found = table();
-  const fields = /** @type {Record<string, unknown>[]} */ (at(schema, 'fields'));
-  for (let i = 0; i < fields.length; i++) found.set(at(fields[i], 'name'), fields[i]);
-  return found;
 }
 
 /** @param {unknown} before @param {unknown} after @param {unknown} blocks @param {unknown} renames
@@ -141,17 +133,6 @@ function inspect(before, after, blocks, renames, plainRenames, ledger) {
   return { __proto__: null, changes: byField, impacts: byBlock, edits };
 }
 
-/** The renames and ledger of options read as JSON, the ledger an empty list unless they name one.
- * @param {unknown} opts */
-function merged(opts) {
-  const all = record();
-  put(all, 'ledger', []);
-  const names = isRecord(opts) ? keys(opts) : [];
-  for (let i = 0; i < names.length; i++) put(all, names[i], at(opts, names[i]));
-  const renames = has(all, 'renames') ? all.renames : record();
-  return { __proto__: null, renames, plain: isRecord(renames), ledger: all.ledger };
-}
-
 /** @param {unknown} before @param {unknown} after @param {unknown} blocks @param {unknown} opts @returns {Plan} */
 function planWith(before, after, blocks, opts) {
   const { renames, plain, ledger } = merged(opts);
@@ -165,6 +146,7 @@ function planWith(before, after, blocks, opts) {
 export function diffFieldSchemas(before, after, docBlocks, renames = undefined) {
   return guarded((read) => {
     const old = read.json(before, 0), next = read.json(after, 0), blocks = read.json(docBlocks, 0);
+    if (renames === undefined) read.visit(0);
     const map = renames === undefined ? record() : read.json(renames, 0);
     const plain = renames === undefined || read.plain(renames);
     const { changes, impacts } = inspect(old, next, blocks, map, plain, undefined);
@@ -176,6 +158,7 @@ export function diffFieldSchemas(before, after, docBlocks, renames = undefined) 
  * @param {Options} [opts] @returns {Plan} */
 export function planSchemaMigration(before, after, docBlocks, opts = undefined) {
   return guarded((read) => {
+    if (opts === undefined) read.visit(0);
     const options = opts === undefined ? record() : read.json(opts, 0);
     if (options === BAD) fail('data', 'invalid JSON');
     return planWith(read.json(before, 0), read.json(after, 0), read.json(docBlocks, 0), options);
@@ -188,7 +171,8 @@ export function applySchemaMigration(schema, docBlocks, plan) {
   return guarded((read) => {
     const before = read.json(schema, 0), blocks = read.json(docBlocks, 0);
     if (before === BAD || blocks === BAD) fail('data', 'invalid JSON');
-    const saved = read.json(plan, 0);
+    // A plan holds what planSchemaMigration read at depth 0 one level down, so it is read one level up.
+    const saved = read.json(plan, -1);
     if (saved === BAD || at(saved, 'source') !== serialize([before, blocks])) fail('stale-plan', 'stale inputs');
     if (!has(saved, 'opts')) fail('data', 'invalid JSON');
     const { renames, plain, ledger } = merged(at(saved, 'opts'));
@@ -205,6 +189,7 @@ export function createFieldFromBlock(schema, docBlocks, blockId, field) {
   return guarded((read) => {
     const spec = read.json(field, 0);
     if (spec === BAD) fail('data', 'invalid JSON');
+    read.visit(0);
     const blocks = read.json(docBlocks, 0), block = indexBlocks(blocks).get(blockId);
     if (!block || at(block, 'binding')) fail('create-field', 'block must be unbound');
     const entry = copyRecord(spec);
