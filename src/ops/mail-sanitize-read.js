@@ -43,7 +43,7 @@ function indexOf(key) {
 }
 
 /** @typedef {{ copy: object, height: number }} Seen */
-/** @typedef {{ list: boolean, length: number, names: (string | number)[], values: unknown[] }} Raw */
+/** @typedef {{ list: boolean, length: number, names: PropertyKey[], values: unknown[] }} Raw */
 /** @typedef {{ value: unknown, height: number }} Visit */
 /** A visit's outcome, in a record with no prototype. @param {unknown} value @param {number} height @returns {Visit} */
 const visited = (value, height) => /** @type {Visit} */ (/** @type {unknown} */ ({ __proto__: null, value, height }));
@@ -96,13 +96,14 @@ export function sanitizeReader() {
     const raw = /** @type {Raw} */ (/** @type {unknown} */ ({ __proto__: null, list, length, names: [], values: [] }));
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
-      if (typeof key !== 'string' || (list && key === 'length')) continue;
+      if (list && key === 'length') continue;
+      // Every own key is read, symbol or string, hidden or not, as `options.key` would find a hidden one.
       const found = entryOf(object, key);
       if (found === MISSING) throw budget.stop;
       const entry = /** @type {PropertyDescriptor} */ (found);
-      if (entry.enumerable !== true) { if (list) throw budget.stop; continue; }
+      if (list && entry.enumerable !== true) throw budget.stop;
       if (!apply(hasOwn, undefined, [entry, 'value'])) throw budget.stop;
-      append(raw.names, list ? indexOf(key) : key);
+      append(raw.names, list ? indexOf(/** @type {string} */ (key)) : key);
       append(raw.values, entry.value);
     }
     apply(weakSet, raws, [object, raw]);
@@ -123,10 +124,7 @@ export function sanitizeReader() {
     }
     const raw = rawOf(value);
     /** @type {object} */ const copy = raw.list ? [] : { __proto__: null };
-    if (raw.list) {
-      put(copy, 'length', raw.length);
-      apply(setProto, undefined, [copy, null]);
-    }
+    if (raw.list) apply(setProto, undefined, [copy, null]);
     // A leaf or an empty object has height 0, so a fresh read and a reused copy meet one cap.
     let height = 0;
     apply(weakSet, active, [value, true]);
@@ -157,11 +155,15 @@ export const UNREAD = freeze({ __proto__: null });
 
 /** The options as own data with no prototype, or UNREAD for what a reader cannot read. A function is refused
  * before any trap fires. Anything else that is not a record (undefined, null, a primitive) holds no options, as
- * `options?.key` reads it; a list holds none of the option keys. @param {unknown} options
+ * `options?.key` reads it; a list holds none of the option keys. The `input` is charged as one visit.
+ * @param {unknown} options @param {unknown} [input]
  * @returns {Record<string, unknown> | typeof UNREAD} */
-export function readOptions(options) {
+export function readOptions(options, input = undefined) {
   if (typeof options === 'function') return UNREAD;
-  const reader = sanitizeReader(), copy = reader.read(options);
+  const reader = sanitizeReader();
+  // The markup costs one visit of the same budget; an object given as markup is never read.
+  if (reader.read(typeof input === 'string' ? input : undefined) === reader.unread) return UNREAD;
+  const copy = reader.read(options);
   if (copy === reader.unread) return UNREAD;
   return copy !== null && typeof copy === 'object' ? /** @type {Record<string, unknown>} */ (copy)
     : /** @type {Record<string, unknown>} */ ({ __proto__: null });

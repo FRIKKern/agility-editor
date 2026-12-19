@@ -199,7 +199,7 @@ export function sanitizeMailMarkup(input, options = {}) {
   /** @type {Readonly<Finding>[]} */ const findings = [];
   /** @type {Report} */
   const report = (code, path, message) => { append(findings, freeze({ code, path, message })); };
-  const read = readOptions(options);
+  const read = readOptions(options, input);
   if (read === UNREAD) report('mail-options', 'options', 'Expected options as plain readable data');
   const valid = typeof input === 'string';
   if (!valid) report('mail-markup', 'html', 'Expected an HTML string');

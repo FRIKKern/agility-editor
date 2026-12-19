@@ -119,11 +119,13 @@ test('an origin list must be whole before an item is described', () => {
   assert.deepEqual(clean(HTML, { allowedLinkOrigins: Object.create(Array.prototype) }), REFUSED);
 });
 
-test('an own undefined is no option; a listed key with no descriptor is unreadable', () => {
+test('an own undefined is no option, a hidden one is kept, and a listed key with no descriptor is unreadable', () => {
   assert.deepEqual(clean(HTML, { allowedLinkOrigins: undefined }), PLAIN);
   const lying = counted(LINKS(), { ownKeys: (t) => [...Reflect.ownKeys(t), 'allowedAssetOrigins'] });
   assert.deepEqual(clean(HTML, lying.proxy), REFUSED);
-  assert.deepEqual(clean(HTML, define({}, 'allowedLinkOrigins', { value: [], enumerable: false })), PLAIN);
+  const hidden = clean(HTML, define({}, 'allowedLinkOrigins', { value: [], enumerable: false }));
+  assert.deepEqual(hidden, clean(HTML, { allowedLinkOrigins: [] }), 'a hidden allowlist still holds');
+  assert.notDeepEqual(hidden, PLAIN);
   for (const none of [null, 5, 'x', [], undefined]) assert.deepEqual(clean(HTML, none), PLAIN, String(none));
 });
 
