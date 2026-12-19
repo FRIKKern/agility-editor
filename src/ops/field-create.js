@@ -2,11 +2,11 @@
 // are read once per call as own data (field-create-state.js over field-create-read.js), so no getter runs, no
 // prototype supplies a slot and a callable proxy is refused before any trap fires; helpers get copies only. A plan
 // or inverse this module did not make is refused unread. The next state keeps every untouched slot of the caller's.
-import { acceptsFieldValue, bindingFinding, fieldPath, resolveBlockValue } from '../model/binding.js';
+import { bindingFinding, fieldPath, resolveBlockValue } from '../model/binding.js';
 import { BLOCK_CONTRACTS } from '../model/contracts.js';
 import { MISSING, copyOf, isData, readOf, valueAt, visit, withCall } from './field-create-read.js';
 import { docWith, listWith, plainOf, rebuilt, sameData, viewOf } from './field-create-state.js';
-import { keyFor, labelText, seedFor } from './field-create-seed.js';
+import { accepts, keyFor, labelText, seedFor } from './field-create-seed.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
@@ -68,16 +68,19 @@ function unbound(block) {
   if (block.binding !== undefined) throw new OpRefused('binding', 'the block already has a binding');
 }
 
+/** The first segment of a string path, else undefined; nothing but a string reaches fieldPath. @param {unknown} path */
+const headOf = (path) => typeof path === 'string' ? fieldPath(path)?.[0] : undefined;
+
 /** Every key the doc, the schema or a binding holds. @param {View} view @returns {Set<unknown>} */
 function occupiedKeys(view) {
   const keys = construct(SavedSet, []);
   const add = (/** @type {unknown} */ key) => apply(setAdd, keys, [key]);
   for (let i = 0; i < view.doc.keys.length; i++) if (typeof view.doc.keys[i] === 'string') add(view.doc.keys[i]);
   for (let i = 0; i < view.fields.length; i++) {
-    add(fieldPath(view.fields[i].id)?.[0]);
-    add(fieldPath(view.fields[i].field)?.[0]);
+    add(headOf(view.fields[i].id));
+    add(headOf(view.fields[i].field));
   }
-  for (let i = 0; i < view.blocks.length; i++) add(fieldPath(view.blocks[i].field)?.[0]);
+  for (let i = 0; i < view.blocks.length; i++) add(headOf(view.blocks[i].field));
   return keys;
 }
 
@@ -87,8 +90,10 @@ function checkBinding(block, field, binding) {
   const contract = apply(hasOwn, undefined, [BLOCK_CONTRACTS, type]) ? BLOCK_CONTRACTS[type] : undefined;
   if (contract && !apply(includes, contract.bindingModes, [binding.mode]))
     throw new OpRefused('binding-type', 'the field type must fit the block');
-  const bound = /** @type {BindingBlock} */ (/** @type {unknown} */ ({ ...block, binding }));
-  const finding = bindingFinding(bound, { type: '', fields: [field] }, 'binding');
+  const bound = /** @type {BindingBlock} */ (/** @type {unknown} */ ({ __proto__: null, ...block, binding }));
+  const schema = /** @type {import('../model/binding.js').DocSchema} */ (/** @type {unknown} */ (
+    { __proto__: null, type: '', fields: [field] }));
+  const finding = bindingFinding(bound, schema, 'binding');
   if (finding) throw new OpRefused(finding.code, finding.message, [finding]);
 }
 
@@ -127,7 +132,7 @@ export function planFieldCreation(state, blockId, options) {
     const binding = freeze({ field: name, mode: kind.mode });
     checkBinding(block, field, binding);
     const initialValue = plainOf(seed.value);
-    if (!acceptsFieldValue(field.type, initialValue))
+    if (!accepts(field.type, initialValue))
       throw new OpRefused('binding-value', 'no compatible initial value');
     /** @type {Plan} */ const plan = freeze({ op: /** @type {const} */ ('create-field'), blockId,
       type: /** @type {CanvasFieldType} */ (type), field, binding, initialValue,
@@ -148,7 +153,7 @@ export function applyFieldCreation(state, plan) {
     const view = viewOf(call, state);
     const found = target(call, view, blockId);
     unbound(found.block);
-    if (valueAt(view.section, 'id') !== expected.sectionId || !sameData(found.block, expected.block))
+    if (valueAt(view.section, 'id') !== expected.sectionId || !sameData(call, found.block, expected.block))
       throw new OpRefused('stale', 'the block changed after planning');
     if (apply(setHas, occupiedKeys(view), [field.name]))
       throw new OpRefused('field-exists', 'the field key is occupied');
@@ -179,10 +184,11 @@ export function undoFieldCreation(state, inverse) {
     for (let i = 0; i < view.fields.length; i++) if (view.fields[i].read && view.fields[i].id === name) count++, at = i;
     let peer = false;
     for (let i = 0; i < view.blocks.length; i++)
-      if (i !== current.at && fieldPath(view.blocks[i].field)?.[0] === name) peer = true;
+      if (i !== current.at && headOf(view.blocks[i].field) === name) peer = true;
     const same = (/** @type {unknown} */ live, /** @type {number} */ depth, /** @type {unknown} */ mine) =>
-      sameData(copyOf(call, live, depth, 'stale', 'stale').copy, copyOf(call, mine, 0, 'stale', 'stale').copy);
-    if (valueAt(view.section, 'id') !== plan[TARGET].sectionId || !sameData(current.block, attached) || count !== 1
+      sameData(call, copyOf(call, live, depth, 'stale', 'stale').copy, copyOf(call, mine, 0, 'stale', 'stale').copy);
+    if (valueAt(view.section, 'id') !== plan[TARGET].sectionId || !sameData(call, current.block, attached)
+      || count !== 1
       || !same(view.fields[at].item, 3, plan.field) || !same(valueAt(view.doc, name), 2, plan.initialValue) || peer)
       throw new OpRefused('stale', 'the field or binding changed before undo');
     const next = rebuilt(view.state, {

@@ -3,6 +3,7 @@
 // caller's untouched slots. Every fixture is synthetic.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readOf, withCall } from './field-create-read.js';
 import { applyFieldCreation as applyAny, planFieldCreation, undoFieldCreation as undoAny } from './field-create.js';
 
 /** @param {Record<string, unknown>} block */
@@ -121,18 +122,49 @@ test('refuses functions and callable proxies before any trap fires, each by its 
   assert.equal(log.traps, 0);
 });
 
-test('refuses revoked proxies by name and keeps the failed read for the rest of the call', () => {
-  const log = newLog();
+test('refuses revoked proxies by name, and one reader met twice in a call fails the same way once', () => {
   const { proxy, revoke } = Proxy.revocable({}, {});
   revoke();
   assert.throws(() => plan({ ...fixture({}), doc: proxy }), { code: 'field-state' });
   let thrown = 0;
   const throwing = new Proxy({}, { ownKeys() { thrown++; throw new Error('trap'); } });
-  assert.throws(() => plan(fixture({ type: 'figure', content: throwing, value: throwing })), { code: 'block' });
+  /** @type {unknown[]} */ const errors = [];
+  withCall((call) => {
+    for (let i = 0; i < 2; i++) {
+      try {
+        readOf(call, throwing, 'block');
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+  });
   assert.equal(thrown, 1);
+  assert.equal(errors.length, 2);
+  assert.equal(errors[0], errors[1]);
+  assert.equal(/** @type {{ code: string }} */ (errors[0]).code, 'block');
   assert.throws(() => plan(fixture({}), throwing), { code: 'field-label' });
   assert.equal(thrown, 2);
+});
+
+test('refuses a callable proxy in a block slot no gesture uses, before any trap fires', () => {
+  const log = newLog();
+  const extra = watched(function hostile() {}, log);
+  assert.throws(() => plan(fixture({ extra })), { code: 'binding-value' });
+  assert.throws(() => plan(fixture({ extra: { deeper: [extra] } })), { code: 'binding-value' });
   assert.equal(log.traps, 0);
+});
+
+test('an empty slug never reads index 0 through a prototype', () => {
+  let fired = 0;
+  const proto = /** @type {Record<string, unknown>} */ (Object.prototype);
+  try {
+    Object.defineProperty(proto, '0', { configurable: true, get() { fired++; return '1'; } });
+    assert.equal(plan(fixture({}), { label: '✨' }).field.name, 'field');
+    assert.equal(plan(fixture({ heading: '✨✨' })).field.name, 'field');
+  } finally {
+    delete proto['0'];
+  }
+  assert.equal(fired, 0);
 });
 
 test('keeps an own undefined slot apart from a missing one', () => {

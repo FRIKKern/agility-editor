@@ -6,7 +6,7 @@ const SavedReflect = Reflect, SavedString = String, SavedNumber = Number, SavedM
 const apply = SavedReflect.apply, construct = SavedReflect.construct;
 const trim = SavedString.prototype.trim, lower = SavedString.prototype.toLowerCase;
 const normalize = SavedString.prototype.normalize, codeAt = SavedString.prototype.codePointAt;
-const fromCode = SavedString.fromCodePoint, exec = RegExp.prototype.exec;
+const fromCode = SavedString.fromCodePoint, exec = RegExp.prototype.exec, SavedURL = URL, canParse = SavedURL.canParse;
 const mapGet = SavedMap.prototype.get, setHas = SavedSet.prototype.has;
 
 /** @typedef {'text' | 'rich-text' | 'url' | 'media' | 'number' | 'boolean'} CanvasFieldType */
@@ -19,9 +19,20 @@ const PREFERRED = construct(SavedMap, [/** @type {[string, CanvasFieldType][]} *
 const PROSE = construct(SavedSet, [['text', 'paragraph', 'quote', 'callout']]);
 const KINDS = construct(SavedSet, [['text', 'rich-text', 'url', 'media', 'number', 'boolean']]);
 const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i, BOOLEAN = /^(true|false)$/i, MARK = /^\p{Mark}$/u;
+const SPACE = /[\s\\]/, RELATIVE = /^(?:\/|#|\?|\.\.?\/)/, ABSOLUTE = /^(?:https?:\/\/|mailto:|tel:)/i;
 
 /** @param {RegExp} pattern @param {string} text */
 const matches = (pattern, text) => apply(exec, pattern, [text]) !== null;
+/** A link the url field takes, judged as the model does, on built-ins taken at load. @param {unknown} value */
+function isUrl(value) {
+  return typeof value === 'string' && apply(trim, value, []) === value && !matches(SPACE, value)
+    && (matches(RELATIVE, value) || (matches(ABSOLUTE, value) && apply(canParse, SavedURL, [value])));
+}
+
+/** Whether a field of `type` takes `value`; a url is checked here. @param {string} type @param {unknown} value */
+export const accepts = (type, value) => type === 'url' ? isUrl(value)
+  : acceptsFieldValue(/** @type {'text'} */ (type), value);
+
 /** @param {unknown} type @returns {CanvasFieldType | undefined} */
 const preferred = (type) => apply(mapGet, PREFERRED, [type]);
 /** @param {unknown} type */
@@ -33,12 +44,13 @@ function valueFor(block, type, current) {
     const value = block.content ?? block.src ?? block.value;
     const alt = block.alt;
     if (isRecord(value) || typeof alt !== 'string') return value;
-    return { src: value, alt };
+    return { __proto__: null, src: value, alt };
   }
   if (type === 'url') return block.href ?? block.content ?? block.value ?? (preferred(block.type) === 'url' ? undefined
     : current);
   if (type === 'text' && acceptsFieldValue('portableDoc', current)) return block.text;
-  if (type === 'rich-text' && typeof current === 'string') return { blocks: [{ type: 'text', text: current }] };
+  if (type === 'rich-text' && typeof current === 'string')
+    return { __proto__: null, blocks: [{ __proto__: null, type: 'text', text: current }] };
   if (typeof current === 'string') {
     const text = apply(trim, current, []);
     if (type === 'number' && matches(NUMBER, text)) return SavedNumber(text);
@@ -56,7 +68,7 @@ function inferType(block, value) {
   if (typeof value === 'number') return 'number';
   if (typeof value === 'boolean') return 'boolean';
   if (acceptsFieldValue('image', block.src) || (isRecord(value) && acceptsFieldValue('image', value))) return 'media';
-  if (block.href !== undefined || acceptsFieldValue('url', value)) return 'url';
+  if (block.href !== undefined || isUrl(value)) return 'url';
   return 'text';
 }
 
@@ -110,7 +122,7 @@ function slugOf(label) {
 /** A safe key from the label that `occupied` does not hold. @param {string} label @param {Set<unknown>} occupied */
 export function keyFor(label, occupied) {
   const slug = slugOf(label);
-  const digit = slug[0] >= '0' && slug[0] <= '9';
+  const digit = slug.length > 0 && slug[0] >= '0' && slug[0] <= '9';
   const base = !slug ? 'field' : digit || !fieldPath(slug) ? `field_${slug}` : slug;
   let key = base;
   for (let n = 2; apply(setHas, occupied, [key]); n++) key = `${base}_${n}`;

@@ -3,7 +3,7 @@
 // and no prototype supplies a value. A read that fails is kept in the memo too, and met again it fails the same way.
 // A list reads only when its own data `length` is a whole number from 0 to 2^32 - 1 and its own keys are exactly that
 // many index keys below it plus `length`, each one data: a hole, a stray or symbol key, an accessor item or a lying
-// length is refused before any item is described. A function (a callable proxy too) is never read, so no trap fires.
+// length is refused before any item is described. A function (a callable proxy too) is refused, never read.
 // Every visit (a primitive, an undefined slot and a memo hit included) and every own key listed spends one step of the
 // call's own budget, and nesting past DEPTH is refused, a copy reused from the memo included. Built-ins taken at load.
 import { OpRefused } from './place.js';
@@ -163,12 +163,13 @@ export function valueAt(read, key) {
   return isData(entry) ? entry.value : undefined;
 }
 
-/** A null-prototype copy of `value` at `depth`, its own string data keys only, with its height. A function stays the
- * caller's, never read; an accessor is refused as `accessor` names, a cycle and a deep chain by `code`.
+/** A null-prototype copy of `value` at `depth`, its own string data keys only, with its height. A function (a
+ * callable proxy too) and an accessor are refused as `accessor` names before any trap fires; a cycle by `code`.
  * @param {Call} call @param {unknown} value @param {number} depth @param {string} code @param {string} accessor
  * @returns {Copy} */
 export function copyOf(call, value, depth, code, accessor) {
   visit(call, depth);
+  if (typeof value === 'function') throw refuse(accessor, `${accessor} must be plain data, not a function`);
   if (value === null || typeof value !== 'object') return { __proto__: null, copy: value, height: 0 };
   const read = readOf(call, value, code);
   if (read.busy) throw refuse(code, `${code} must not contain a cycle`);

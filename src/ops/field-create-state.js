@@ -5,6 +5,8 @@
 // exact lists, each of them data; anything else is refused as `field-state` before any trap of it fires.
 import { MISSING, isData, protoTag, put, readOf, refuse, valueAt, visit } from './field-create-read.js';
 
+/** @typedef {import('./field-create-read.js').Call} Call */
+
 const SavedReflect = Reflect, SavedObject = Object, SavedArray = Array, SavedMap = Map;
 const apply = SavedReflect.apply, construct = SavedReflect.construct, ownKeys = SavedReflect.ownKeys;
 const describe = SavedReflect.getOwnPropertyDescriptor, hasOwn = SavedObject.hasOwn, freeze = SavedObject.freeze;
@@ -14,7 +16,6 @@ const OBJECT = SavedObject.prototype, ARRAY = SavedArray.prototype;
 
 const STATE = 'blocks, values and schema are required';
 
-/** @typedef {import('./field-create-read.js').Call} Call */
 /** @typedef {import('./field-create-read.js').Read} Read */
 /** @typedef {{ __proto__: null, item: unknown, read: Read | null, id: unknown, field: unknown }} Item */
 /** @typedef {{ __proto__: null, state: Read, section: Read, schema: Read, doc: Read, blocks: Item[], fields: Item[],
@@ -118,9 +119,12 @@ export function docWith(doc, name, slot) {
 /** @param {unknown} proto */
 const plainProto = (proto) => proto === null || proto === OBJECT || proto === ARRAY;
 
-/** Whether two of this module's copies hold the same data; `seen` is this comparison's own.
- * @param {unknown} a @param {unknown} b @param {Map<object, unknown>} [seen] @returns {boolean} */
-export function sameData(a, b, seen = construct(SavedMap, [])) {
+/** Whether two of this module's copies hold the same data; every visit, a fast return and a memo hit included, and
+ * every key spend the call's steps, the depth held first. `seen` is this comparison's own.
+ * @param {Call} call @param {unknown} a @param {unknown} b @param {number} [depth]
+ * @param {Map<object, unknown>} [seen] @returns {boolean} */
+export function sameData(call, a, b, depth = 0, seen = construct(SavedMap, [])) {
+  visit(call, depth);
   if (apply(is, undefined, [a, b])) return true;
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
   const proto = protoTag(a);
@@ -131,8 +135,10 @@ export function sameData(a, b, seen = construct(SavedMap, [])) {
   const left = apply(ownKeys, undefined, [a]), right = apply(ownKeys, undefined, [b]);
   if (left.length !== right.length) return false;
   for (let i = 0; i < left.length; i++) {
+    visit(call, depth + 1);
     const one = apply(describe, undefined, [a, left[i]]), two = apply(describe, undefined, [b, left[i]]);
-    if (!two || one.enumerable !== two.enumerable || !sameData(one.value, two.value, seen)) return false;
+    if (!two || one.enumerable !== two.enumerable) return false;
+    if (!sameData(call, one.value, two.value, depth + 1, seen)) return false;
   }
   return true;
 }
