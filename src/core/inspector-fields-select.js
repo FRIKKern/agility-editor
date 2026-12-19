@@ -4,7 +4,7 @@ import { acceptsFieldValue, bindingFinding, fieldPath } from '../model/binding.j
 import { BLOCK_CONTRACTS } from '../model/contracts.js';
 import { describeTier1Surface } from '../model/surface-id.js';
 import { planFieldCreation } from '../ops/field-create.js';
-import { append, hasData, ownValue, put } from './inspector-fields-data.js';
+import { MISSING, append, hasData, ownSlot, ownValue, put } from './inspector-fields-data.js';
 
 /** @import {BindingBlock as Block, FieldSchema as Field} from '../model/binding.js' */
 /** @import {FieldOptions} from '../ops/field-create.js' */
@@ -137,7 +137,8 @@ export function choice(ctx, name) {
   const mode = field && modeFor(r, block, field);
   if (!mode || name === r.own(r.own(block, 'binding'), 'field')) return;
   const value = stored(r, r.own(state, 'doc'), field);
-  if (hasData(value, 'reason') && ownValue(value, 'reason') !== 'missing-value') return;
+  const why = ownSlot(value, 'reason');
+  if (why !== MISSING && why !== 'missing-value') return;
   const title = r.own(field, 'title');
   return { name: /** @type {string} */ (name), title: typeof title === 'string' ? title : /** @type {string} */ (name),
     type: r.own(field, 'type'), mode, readOnly: r.own(field, 'readOnly') === true };

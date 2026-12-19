@@ -3,7 +3,7 @@
 // (inspector-fields-read.js); the selection is read in inspector-fields-select.js.
 import { applyBindingOp } from '../ops/binding.js';
 import { applyFieldCreation } from '../ops/field-create.js';
-import { append, hasData, ownValue } from './inspector-fields-data.js';
+import { MISSING, append, hasData, ownSlot, ownValue } from './inspector-fields-data.js';
 import { inspectorReader } from './inspector-fields-read.js';
 import { attachment, attempt, choice, editReason, planFor, prepare, refused, select, withSlot }
   from './inspector-fields-select.js';
@@ -21,40 +21,49 @@ import { attachment, attempt, choice, editReason, planFor, prepare, refused, sel
 /** @typedef {{ op: 'bind-field', field: string, fallback?: string } | { op: 'unbind-field' }
  *   | { op: 'new-field', options?: FieldOptions }} Action */
 
+/** A call past its budget refuses as an unreadable state does, never with the half it read.
+ * @template T @param {Reader} r @param {T} result @returns {T | Refusal} */
+const settle = (r, result) => r.spent() ? refused('field-state') : result;
+
 /** Inspect one Tier-1 block. A null selection closes the inspector.
  * @param {State} state @param {unknown} surfaceId @param {string | null} blockId
  */
 export function buildInspectorFieldView(state, surfaceId, blockId) {
-  const r = inspectorReader(), ctx = select(r, state, surfaceId, blockId);
+  const r = inspectorReader(), view = viewWith(r, state, surfaceId, blockId);
+  // Past the budget every read is unreadable, so a second pass is the view of an unreadable state: field-state.
+  return r.spent() ? viewWith(r, state, surfaceId, blockId) : view;
+}
+
+/** @param {Reader} r @param {State} state @param {unknown} surfaceId @param {string | null} blockId */
+function viewWith(r, state, surfaceId, blockId) {
+  const ctx = select(r, state, surfaceId, blockId);
   const { surface, block, reason, readOnly, names } = ctx;
   const current = attachment(ctx), status = current.status;
   /** @type {string[]} */ const warnings = [];
   if (reason && reason !== 'no-selection') append(warnings, reason);
   if (readOnly || r.own(current.field, 'readOnly') === true) append(warnings, 'binding-read-only');
-  if (hasData(status, 'reason')) {
-    const why = ownValue(status, 'reason');
-    append(warnings, why === 'binding-value' ? 'stale-binding' : why);
-  }
+  const why = ownSlot(status, 'reason');
+  if (why !== MISSING) append(warnings, why === 'binding-value' ? 'stale-binding' : why);
   /** @type {NonNullable<ReturnType<typeof choice>>[]} */ const candidates = [];
   for (let i = 0; block && i < names.length; i++) {
     const option = choice(ctx, names[i]);
     if (option) append(candidates, option);
   }
   const proposal = editReason(ctx) ? null : prepare(ctx, {});
-  const newField = proposal && hasData(proposal, 'field') ? proposal : null;
-  const creationReason = editReason(ctx, true)
-    ?? (proposal && hasData(proposal, 'reason') ? /** @type {string} */ (ownValue(proposal, 'reason')) : null);
+  const field = ownSlot(proposal, 'field'), refusal = ownSlot(proposal, 'reason'), stored = ownSlot(status, 'value');
+  const newField = field !== MISSING ? proposal : null;
+  const creationReason = editReason(ctx, true) ?? (refusal !== MISSING ? /** @type {string} */ (refusal) : null);
   return {
     surface: /** @type {string} */ (ownValue(surface, 'id')), blockId: block ? r.own(block, 'id') ?? null : null,
     readOnly, warnings, candidates,
     binding: current.binding === undefined ? null : {
       field: typeof current.name === 'string' ? current.name : null,
-      value: hasData(status, 'value') ? ownValue(status, 'value') : current.fallback,
+      value: stored !== MISSING ? stored : current.fallback,
     },
     canBind: !readOnly && candidates.length > 0,
     canUnbind: !readOnly && current.detachable,
     inlineCreation: { label: '+ New field', enabled: creationReason === null, reason: creationReason,
-      field: /** @type {Field | null} */ (newField ? ownValue(newField, 'field') ?? null : null),
+      field: /** @type {Field | null} */ (newField ? field ?? null : null),
       initialValue: newField ? ownValue(newField, 'initialValue') : undefined },
   };
 }
@@ -71,7 +80,7 @@ function applied(r, ctx, state, revert) {
     const later = inspectorReader(), latest = select(later, current, surfaceId, ctx.blockId);
     if (latest.block !== expected || latest.sectionId !== ctx.sectionId) return refused('stale');
     if (latest.readOnly) return refused('read-only');
-    return attempt(() => /** @type {const} */ ({ ok: true, state: revert(later, current) }));
+    return settle(later, attempt(() => /** @type {const} */ ({ ok: true, state: revert(later, current) })));
   } });
 }
 
@@ -94,13 +103,23 @@ function applyPlan(r, current, surfaceId, blockId, plan) {
  * @returns {Refusal | Plan}
  */
 export function planInlineFieldCreation(state, surfaceId, blockId, options = {}) {
-  const r = inspectorReader(), ctx = select(r, state, surfaceId, blockId), plan = planFor(ctx, options);
+  const r = inspectorReader();
+  return settle(r, planWith(r, state, surfaceId, blockId, options));
+}
+
+/** @param {Reader} r @param {State} state @param {unknown} surfaceId @param {string | null} blockId
+ * @param {unknown} options @returns {Refusal | Plan} */
+function planWith(r, state, surfaceId, blockId, options) {
+  const ctx = select(r, state, surfaceId, blockId), plan = planFor(ctx, options);
   if (hasData(plan, 'reason')) return /** @type {Refusal} */ (plan);
   const surface = ownValue(ctx.surface, 'id');
   return ({ ok: true, surface: /** @type {string} */ (surface),
     field: /** @type {Field} */ (ownValue(plan, 'field')), binding: ownValue(plan, 'binding'),
     initialValue: ownValue(plan, 'initialValue'),
-    apply: (current = state) => applyPlan(inspectorReader(), current, surface, blockId, plan) });
+    apply(current = state) {
+      const later = inspectorReader();
+      return settle(later, applyPlan(later, current, surface, blockId, plan));
+    } });
 }
 
 /** Return the next state and an inverse for the same block.
@@ -108,7 +127,14 @@ export function planInlineFieldCreation(state, surfaceId, blockId, options = {})
  * @returns {Refusal | Applied}
  */
 export function applyInspectorFieldAction(state, surfaceId, blockId, action) {
-  const r = inspectorReader(), ctx = select(r, state, surfaceId, blockId);
+  const r = inspectorReader();
+  return settle(r, actionWith(r, state, surfaceId, blockId, action));
+}
+
+/** @param {Reader} r @param {State} state @param {unknown} surfaceId @param {string | null} blockId
+ * @param {unknown} action @returns {Refusal | Applied} */
+function actionWith(r, state, surfaceId, blockId, action) {
+  const ctx = select(r, state, surfaceId, blockId);
   const reason = editReason(ctx);
   if (reason) return refused(reason);
   if (!r.dataRecord(action)) return refused('action');

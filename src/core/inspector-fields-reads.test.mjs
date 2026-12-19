@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as typed from './inspector-fields.js';
+import { ownValue } from './inspector-fields-data.js';
 
 // Hostile and loosely typed input is the point here, so the verbs are called untyped.
 const { applyInspectorFieldAction, buildInspectorFieldView, planInlineFieldCreation } =
@@ -156,4 +157,54 @@ test('the stored value handed on is a copy: a later edit of the source never rea
   assert.notEqual(shown.blocks, body.blocks);
   body.blocks[0].text = 'Changed';
   assert.equal(shown.blocks[0].text, 'Hi');
+});
+
+/** A list whose own `length` descriptor reports `length`, as a proxy may for a writable length.
+ * @param {unknown} length @param {object | null} [proto] */
+function lyingLength(length, proto = Array.prototype) {
+  const target = Object.setPrototypeOf([], proto);
+  const slot = { value: length, writable: true, enumerable: false, configurable: false };
+  return new Proxy(target, { getOwnPropertyDescriptor: (t, k) => k === 'length' ? slot
+    : Reflect.getOwnPropertyDescriptor(t, k) });
+}
+
+test('a list length is checked as a whole number before any copy defines it, so nothing coerces it', () => {
+  let traps = 0;
+  const callable = new Proxy(() => {}, { get: () => { traps++; return undefined; } });
+  const primitive = Object.getOwnPropertyDescriptor(Object.prototype, Symbol.toPrimitive);
+  Object.defineProperty(Object.prototype, Symbol.toPrimitive, { get: () => { traps++; return () => 0; },
+    configurable: true });
+  try {
+    for (const length of [callable, {}, 1.5, -1, 2 ** 32, '0']) {
+      const state = fixture();
+      const rich = { id: 'selected', type: 'paragraph', binding: { field: 'body', mode: 'rich' } };
+      Reflect.set(state.section.blocks, 0, rich);
+      state.schema.fields.push({ name: 'body', type: 'portableDoc', title: 'Body' });
+      Reflect.set(state.doc, 'body', { blocks: lyingLength(length) });
+      assert.deepEqual(view(state).warnings, ['stale-binding']);
+      const free = fixture();
+      delete free.section.blocks[0].binding;
+      assert.equal(planInlineFieldCreation(free, 'web', 'selected', lyingLength(length, null)).reason,
+        'binding-value');
+    }
+  } finally {
+    if (primitive) Object.defineProperty(Object.prototype, Symbol.toPrimitive, primitive);
+    else delete Object.prototype[Symbol.toPrimitive];
+  }
+  assert.equal(traps, 0);
+});
+
+test('a slot of a delegate\'s object or a thrown error is described once, never read through a prototype', () => {
+  let reads = 0;
+  const swapping = new Proxy({}, { getOwnPropertyDescriptor: () => reads++ % 2 === 0
+    ? { value: 'first', writable: true, enumerable: true, configurable: true } : undefined });
+  Object.defineProperty(Object.prototype, 'value', { get: () => 'planted', configurable: true });
+  try {
+    assert.equal(ownValue(swapping, 'code'), 'first');
+    assert.equal(reads, 1);
+    assert.equal(ownValue(swapping, 'code'), undefined);
+    assert.equal(reads, 2);
+  } finally {
+    delete Object.prototype[/** @type {keyof Object} */ ('value')];
+  }
 });

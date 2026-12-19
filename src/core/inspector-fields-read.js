@@ -15,7 +15,6 @@ const GLOBAL = globalThis, REFLECT = GLOBAL.Reflect, ObjectCtor = GLOBAL.Object,
 const apply = REFLECT.apply, construct = REFLECT.construct, ownKeys = REFLECT.ownKeys, define = REFLECT.defineProperty;
 const describe = REFLECT.getOwnPropertyDescriptor, protoOf = REFLECT.getPrototypeOf;
 const create = ObjectCtor.create, freeze = ObjectCtor.freeze, hasOwn = ObjectCtor.hasOwn, isArray = ArrayCtor.isArray;
-const isInteger = GLOBAL.Number.isInteger;
 const OBJECT_PROTO = ObjectCtor.prototype, ARRAY_PROTO = ArrayCtor.prototype;
 const SavedWeakMap = GLOBAL.WeakMap, weakGet = SavedWeakMap.prototype.get, weakSet = SavedWeakMap.prototype.set;
 const weakHas = SavedWeakMap.prototype.has;
@@ -100,6 +99,7 @@ export function inspectorReader() {
     try {
       if (node === null) throw stop;
       charge(node.keys.length);
+      if (node.list) lengthOf(node);
       return node;
     } catch {
       throw invalidContent();
@@ -108,6 +108,14 @@ export function inspectorReader() {
 
   /** @param {Node} node @param {PropertyKey} key @returns {Slot | undefined} */
   const slotOf = (node, key) => apply(hasOwn, undefined, [node.slots, key]) ? node.slots[key] : undefined;
+
+  /** A list's own length, a data number from 0 to 2^32 - 1, checked before any `length` is defined on a copy, so
+   * no coercion (a callable's trap, a planted Symbol.toPrimitive) runs; else the read stops. @param {Node} node */
+  const lengthOf = (node) => {
+    const slot = slotOf(node, 'length'), size = slot === undefined || !slot.data ? undefined : slot.value;
+    if (typeof size !== 'number' || size >>> 0 !== size) throw stop;
+    return size;
+  };
 
   /** @param {unknown} value */
   const plainNode = (value) => {
@@ -120,10 +128,14 @@ export function inspectorReader() {
   const dataList = (value) => {
     const node = typeof value === 'object' ? read(value) : null;
     if (node === null || !node.list || node.proto !== ARRAY_PROTO) return -1;
-    try { charge(1); } catch { return -1; }
-    const length = slotOf(node, 'length');
-    if (length === undefined || !length.data || !apply(isInteger, undefined, [length.value])) return -1;
-    const size = /** @type {number} */ (length.value);
+    /** @type {number} */ let size;
+    try {
+      // The length is one more step; the scan of its keys is charged every time, a list met again included.
+      charge(1 + node.keys.length);
+      size = lengthOf(node);
+    } catch {
+      return -1;
+    }
     if (node.keys.length !== size + 1) return -1;
     for (let i = 0; i < size; i++) if (!slotOf(node, i)?.data) return -1;
     return size;
@@ -140,6 +152,7 @@ export function inspectorReader() {
     const node = nodeOf(value);
     if (node.proto !== OBJECT_PROTO && node.proto !== null && !(node.list && node.proto === ARRAY_PROTO)) throw stop;
     if (node.active || node.broken) throw stop;
+    if (node.list) lengthOf(node);
     if (node.copy !== undefined) {
       // A shared value: walked again at its whole size, and its height checked from here.
       charge(node.weight);
@@ -175,6 +188,9 @@ export function inspectorReader() {
   };
 
   return {
+    /** Whether this call has gone past its budget. Every read after that is unreadable, so the caller answers as for
+     * an unreadable state instead of the half it read. */
+    spent: () => budget.visits > MAX_VISITS,
     /** `record`'s own data value at `key`, never a prototype's or a getter's. @param {unknown} record
      * @param {PropertyKey} key @returns {unknown} */
     own(record, key) {
@@ -187,6 +203,8 @@ export function inspectorReader() {
     dataRecord(value) {
       const node = plainNode(value);
       if (node === null) return false;
+      // Every scan of the keys is charged, a record met again included.
+      try { charge(node.keys.length); } catch { return false; }
       for (let i = 0; i < node.keys.length; i++) if (!node.slots[node.keys[i]].data) return false;
       return true;
     },
