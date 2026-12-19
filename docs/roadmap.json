@@ -23,7 +23,8 @@
       { "text": "The Agility journeys are signed by someone other than the builder", "met": true, "proof": "scripts/journey-signoff.mjs" }
     ] },
     { "id": "M3", "name": "Holds", "criteria": [
-      { "text": "STRESS-1, TYPE-1 and A11Y-1 are green on the corpus", "met": false },
+      { "text": "STRESS-1 is green on the corpus", "met": true, "proof": "scripts/dev-m3-stress.test.mjs" },
+      { "text": "TYPE-1 and A11Y-1 are green on the corpus", "met": false },
       { "text": "Derived frames ship at the default the M0 number chose", "met": true, "proof": "judge/browser/m3-derived-default.test.mjs" },
       { "text": "Focal points hold in every frame", "met": true, "proof": "judge/browser/m3-focal.test.mjs" },
       { "text": "Site styles refuse failing pairs", "met": true, "proof": "judge/browser/m3-site-styles.test.mjs" }

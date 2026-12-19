@@ -62,6 +62,8 @@ ${PAGE} [data-slot=agility-block] img::after {
   box-sizing: border-box; padding: var(--agility-unit); border: 1px dashed; text-align: center;
   background: var(--ui-background); color: var(--ui-foreground);
 }
+/* Empty alt has no line to hold the failure message. Let the message size the row above the caption. */
+${PAGE} [data-slot=agility-block] img[alt=""]::after { position: static; }
 @media print {
   ${PAGE} a[data-slot=agility-action] {
     background: none !important; color: var(--ui-foreground) !important; outline: 1px solid; outline-offset: -1px;
