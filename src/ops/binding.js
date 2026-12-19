@@ -1,7 +1,8 @@
 import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType, projectBlock } from '../model/binding.js';
 import { RESTORE, inverse, readInverse } from './binding-inverse.js';
-import { MISSING, append, isObject, put, reader, thaw } from './binding-read.js';
-import { blockData, changeValue, dataSlot, docAt, indexOf, schemaData, spread, view } from './binding-state.js';
+import { MISSING, append, isObject, put, reader } from './binding-read.js';
+import { blockData, changeValue, checkedPath, dataSlot, docAt, indexOf, schemaData, spread, storedBlock, thaw,
+  view } from './binding-state.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
@@ -49,7 +50,9 @@ export function applyBindingOp(state, op) {
   const name = field('op');
   switch (name) {
     case 'bind-field': {
-      const id = field('id'), path = field('field'), mode = field('mode'), fallback = field('fallback');
+      // Copied as data, so the model's helpers never meet the caller's objects.
+      const id = field('id'), path = r.copy('op', field('field')), mode = r.copy('op', field('mode'));
+      const fallback = r.copy('op', field('fallback'));
       const v = view(r, state), index = blockAt(v, id);
       const binding = { field: path, ...(mode !== undefined && { mode }), ...(fallback !== undefined && { fallback }) };
       const prior = r.own('state', v.blocks[index], 'binding');
@@ -94,14 +97,14 @@ function boundAt(v, id) {
 const mine = (data, key) => (isObject(data) && apply(hasOwn, undefined, [data, key]) ? data[key] : undefined);
 
 /** @param {View} v @param {number} index @param {Record<PropertyKey, unknown>} data
- * @param {{ name: unknown, type: unknown }} [extra] @returns {{ name: string, type: unknown }} */
+ * @param {{ name: unknown, type: unknown }} [extra] @returns {{ __proto__: null, name: string, type: unknown }} */
 function checkedField(v, index, data, extra) {
   const block = /** @type {BindingBlock} */ (/** @type {unknown} */ (data));
   const finding = bindingFinding(block, schemaData(v, extra), `blocks[${index}].binding`);
   if (finding) throw new OpRefused(finding.code, finding.message, [finding]);
   const name = /** @type {string} */ (mine(data.binding, 'field'));
   const at = indexOf(v.names, name);
-  return { name, type: at < 0 ? extra?.type : v.types[at] };
+  return { __proto__: null, name, type: at < 0 ? extra?.type : v.types[at] };
 }
 
 /** @param {View} v @param {number} index @param {Record<string, unknown>} binding
@@ -120,8 +123,7 @@ function detach(v, index) {
   const data = blockData(v, index), path = fieldPath(mine(data.binding, 'field'));
   const doc = path ? docAt(v, path) : create(null);
   const block = /** @type {BindingBlock} */ (/** @type {unknown} */ (data));
-  const { binding: _binding, ...standalone } = projectBlock(block, doc);
-  return standalone;
+  return storedBlock(v, index, data, projectBlock(block, doc));
 }
 
 /** @param {View} v @param {{ name: string, type: unknown }} field @param {unknown} value @returns {ValueChange} */
@@ -129,7 +131,7 @@ function checkedValue(v, field, value) {
   const data = v.r.copy('binding-value', value);
   if (!isFieldType(field.type) || !acceptsFieldValue(field.type, data))
     throw new OpRefused('binding-value', 'the value has the wrong field type');
-  return { path: fieldPath(field.name), entry: dataSlot(thaw(data)) };
+  return { __proto__: null, path: checkedPath(fieldPath(field.name)), entry: dataSlot(thaw(data)) };
 }
 
 /** @template {BindingSection} S @param {View} v @param {unknown} given @param {unknown} bindBlockId
@@ -138,7 +140,8 @@ function addField(v, given, bindBlockId, seeded, initial) {
   if (typeof given === 'function') throw new OpRefused('field-schema', 'a field is a record');
   const data = isObject(given) ? v.r.copy('field-schema', given) : undefined;
   const name = mine(data, 'name'), type = mine(data, 'type'), required = mine(data, 'required');
-  if (typeof name !== 'string' || !fieldPath(name)) throw new OpRefused('binding-path', 'a field needs a safe name');
+  if (typeof name !== 'string' || !checkedPath(fieldPath(name)))
+    throw new OpRefused('binding-path', 'a field needs a safe name');
   if (!isFieldType(type) || typeof mine(data, 'title') !== 'string'
     || (required !== undefined && typeof required !== 'boolean'))
     throw new OpRefused('field-schema', 'a field needs a supported type, a title and a valid required flag');
@@ -151,7 +154,7 @@ function addField(v, given, bindBlockId, seeded, initial) {
   /** @type {Change} */
   const update = { __proto__: null, field: { __proto__: null, name, entry: { __proto__: null, field: thaw(data),
     index: v.fields.length } } };
-  const field = { name, type };
+  const field = { __proto__: null, name, type };
   if (seeded) update.value = checkedValue(v, field, initial);
   if (bindBlockId !== undefined) {
     const index = blockAt(v, bindBlockId);
@@ -162,7 +165,7 @@ function addField(v, given, bindBlockId, seeded, initial) {
 
 /** @template {BindingSection} S @param {View} v @param {unknown} name @returns {Result<S>} */
 function removeField(v, name) {
-  const path = fieldPath(name);
+  const path = checkedPath(fieldPath(name));
   if (!path) throw new OpRefused('binding-path', 'a field needs a safe name');
   if (indexOf(v.names, name) < 0) throw new OpRefused('binding-field', 'the field is absent from the schema');
   /** @type {BlockChange[]} */ const blocks = [];
@@ -171,7 +174,7 @@ function removeField(v, name) {
     if (v.r.own('state', binding, 'field') === name) append(blocks, blockChange(v, i, detach(v, i)));
   }
   return change(v, { __proto__: null, field: { __proto__: null, name: /** @type {string} */ (name) },
-    value: { path }, blocks }, 'remove-doc-field', 'add-doc-field');
+    value: { __proto__: null, path }, blocks }, 'remove-doc-field', 'add-doc-field');
 }
 
 /** Apply and capture the touched slots together, so a refusal returns no partial state.

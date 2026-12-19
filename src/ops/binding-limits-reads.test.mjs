@@ -74,20 +74,42 @@ test('memo hits are charged: rereading one object\'s keys and slots goes over wi
 });
 
 test('a failed read is remembered: the same reader asks a throwing trap once', () => {
-  let asked = 0;
-  const fail = () => {
-    asked++;
-    throw new Error('trap');
-  };
-  const proxy = new Proxy({}, { getOwnPropertyDescriptor: fail, ownKeys: fail, getPrototypeOf: fail });
-  const r = reader();
-  for (const read of [() => r.own('state', proxy, 'blocks'), () => r.keys('state', proxy),
-    () => r.proto('state', proxy)]) {
-    asked = 0;
+  for (const name of ['own', 'keys', 'proto']) {
+    let asked = 0;
+    const fail = () => {
+      asked++;
+      throw new Error('trap');
+    };
+    const proxy = new Proxy({}, { getOwnPropertyDescriptor: fail, ownKeys: fail, getPrototypeOf: fail });
+    const r = reader();
+    const read = name === 'own' ? () => r.own('state', proxy, 'blocks')
+      : name === 'keys' ? () => r.keys('state', proxy) : () => r.proto('state', proxy);
     assert.throws(read, { code: 'state' });
     assert.throws(read, { code: 'state' });
-    assert.equal(asked, 1);
+    assert.equal(asked, 1, name);
   }
+});
+
+test('an op\'s own keys are charged before any of its descriptors is read', () => {
+  let described = 0;
+  const op = { op: 'unbind-field', id: 'h' };
+  for (let i = 0; i < STEPS; i++) op[`k${i}`] = i;
+  const proxy = new Proxy(op, {
+    getOwnPropertyDescriptor: (t, key) => (described++, Reflect.getOwnPropertyDescriptor(t, key)),
+  });
+  assert.throws(() => run(fixture(), proxy), { code: 'budget' });
+  assert.equal(described, 0);
+});
+
+test('a field path deeper than DEPTH is refused before the doc is walked, in an op and an inverse', () => {
+  const name = Array.from({ length: DEPTH + 1 }, () => 'a').join('.');
+  assert.throws(() => run(fixture(), { op: 'add-doc-field', field: { name, title: 'Deep', type: 'text' } }),
+    { code: 'binding-path' });
+  assert.throws(() => run(fixture(), { op: 'remove-doc-field', field: name }), { code: 'binding-path' });
+  const done = run(fixture(), { op: 'set-bound-value', id: 'h', value: { blocks: [] } });
+  const [token] = Object.getOwnPropertySymbols(done.inverse);
+  const deep = { update: { value: { path: name.split('.') } }, reverse: 'set-bound-value' };
+  assert.throws(() => run(done.state, { op: 'set-bound-value', [token]: deep }), { code: 'op' });
 });
 
 // Built-ins model/binding.js still calls live (an iterator, getOwnPropertyDescriptor, isArray) are its own reads.
@@ -97,7 +119,9 @@ test('planted prototype members and built-ins this module used to call take no p
   /** @type {[object, PropertyKey][]} */
   const planted = [[Object.prototype, 'binding'], [Object.prototype, 'id'], [Object.prototype, 'field'],
     [Object.prototype, '0'], [Array.prototype, '0'], [Array.prototype, '1'], [Object.prototype, 'value'],
-    [Object.prototype, 'get'], [String.prototype, 'field']];
+    [Object.prototype, 'get'], [String.prototype, 'field'], [Object.prototype, 'entry'], [Object.prototype, 'back'],
+    [Object.prototype, 'doc'], [Object.prototype, 'path'], [Object.prototype, 'blocks'], [Object.prototype, 'type'],
+    [Object.prototype, 'update'], [Object.prototype, 'mode'], [Object.prototype, 'fallback']];
   /** @type {[object, PropertyKey][]} */
   const replaced = [[Array.prototype, 'map'], [Array.prototype, 'find'], [Array.prototype, 'findIndex'],
     [Array.prototype, 'some'], [Array.prototype, 'filter'], [Array.prototype, 'splice'], [Array.prototype, 'push'],

@@ -3,7 +3,7 @@
 // handed is a copy with no prototype; and what the result stores is either the caller's own untouched object or
 // one we built, so no caller object is read again after the call.
 import { descriptor } from './binding-inverse.js';
-import { MISSING, append, isObject, put } from './binding-read.js';
+import { DEPTH, MISSING, append, isObject, put } from './binding-read.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('./binding-read.js').Reader} Reader */
@@ -12,6 +12,10 @@ import { OpRefused } from './place.js';
  *   blocks: unknown[], ids: unknown[], fields: unknown[], names: unknown[], types: unknown[] }} View */
 
 const create = Object.create, apply = Reflect.apply, defineProperty = Object.defineProperty;
+const ownKeys = Reflect.ownKeys, hasOwn = Object.hasOwn, describe = Reflect.getOwnPropertyDescriptor;
+const isArray = Array.isArray;
+/** A name or type the model may compare: a caller's object never is one. @param {unknown} value */
+const plain = (value) => (isObject(value) || typeof value === 'function' ? undefined : value);
 
 /** @param {Reader} r @param {unknown} state @returns {View} */
 export function view(r, state) {
@@ -27,8 +31,8 @@ export function view(r, state) {
     names: [], types: [] };
   for (let i = 0; i < blocks.length; i++) put(seen.ids, i, r.own('state', blocks[i], 'id'));
   for (let i = 0; i < fields.length; i++) {
-    put(seen.names, i, r.own('state', fields[i], 'name'));
-    put(seen.types, i, r.own('state', fields[i], 'type'));
+    put(seen.names, i, plain(r.own('state', fields[i], 'name')));
+    put(seen.types, i, plain(r.own('state', fields[i], 'type')));
   }
   return seen;
 }
@@ -53,14 +57,56 @@ export function spread(r, value, out = {}) {
   return out;
 }
 
-/** A block's own data with no prototype, its binding copied as data: what the model's helpers are handed.
+// What the model's helpers read of a block: they are handed these, copied as data, and nothing else.
+const READ = ['id', 'type', 'text', 'binding'];
+
+/** The parts of a block the model's helpers read, each copied as data into a record with no prototype.
  * @param {View} v @param {number} index @returns {Record<PropertyKey, unknown>} */
 export function blockData(v, index) {
   const block = v.blocks[index];
   if (!v.r.record('state', block)) throw new OpRefused('state', 'a block is a record');
-  const data = spread(v.r, /** @type {object} */ (block), create(null));
-  if (data.binding !== undefined) put(data, 'binding', v.r.copy('state', data.binding));
+  /** @type {Record<PropertyKey, unknown>} */ const data = create(null);
+  for (let i = 0; i < READ.length; i++) {
+    const read = v.r.slot('state', /** @type {object} */ (block), READ[i]);
+    if (read === MISSING || !read.enumerable) continue;
+    if (!read.data) throw new OpRefused('state', 'the binding state must hold its fields as data');
+    put(data, READ[i], v.r.copy('state', read.value));
+  }
   return data;
+}
+
+/** The block as it is stored: its own data, with what the helper `projected` added or removed of the parts it
+ * was handed, and no binding. @param {View} v @param {number} index @param {Record<PropertyKey, unknown>} given
+ * @param {object} projected */
+export function storedBlock(v, index, given, projected) {
+  const out = spread(v.r, /** @type {object} */ (v.blocks[index]));
+  const keys = apply(ownKeys, undefined, [given]);
+  for (let i = 0; i < keys.length; i++) if (!apply(hasOwn, undefined, [projected, keys[i]])) delete out[keys[i]];
+  const made = apply(ownKeys, undefined, [projected]);
+  for (let i = 0; i < made.length; i++) {
+    if (made[i] !== 'binding') put(out, made[i], thaw(apply(describe, undefined, [projected, made[i]]).value));
+  }
+  delete out.binding;
+  return out;
+}
+
+/** A field path no deeper than DEPTH. @param {string[] | undefined} path */
+export function checkedPath(path) {
+  if (path && path.length > DEPTH) throw new OpRefused('binding-path', `a field path is at most ${DEPTH} deep`);
+  return path;
+}
+
+/** Our own copied data as ordinary records and lists, for what the result stores. @param {unknown} value
+ * @returns {unknown} */
+export function thaw(value) {
+  if (!isObject(value)) return value;
+  const list = apply(isArray, undefined, [value]);
+  /** @type {Record<string, unknown> | unknown[]} */ const to = list ? [] : {};
+  const keys = apply(ownKeys, undefined, [value]);
+  for (let i = 0; i < keys.length; i++) {
+    if (!list || keys[i] !== 'length') put(to, keys[i], thaw(apply(describe, undefined, [value, keys[i]]).value));
+  }
+  return to;
 }
 
 /** The schema as the model's helpers see it: each field's name and type, with no prototype.
@@ -75,6 +121,7 @@ export function schemaData(v, extra) {
 /** The doc's value at `path` as a copy, inside records of ours along the path; what of it cannot be reached as own
  * data is left out, as the model's own reads leave it out. @param {View} v @param {string[]} path */
 export function docAt(v, path) {
+  checkedPath(path);
   let value = v.doc;
   for (let i = 0; i < path.length; i++) {
     if (!v.r.record('state', value)) return create(null);
@@ -110,12 +157,15 @@ function replaceSlot(v, doc, key, entry) {
   return out;
 }
 
-/** @typedef {{ path: string[], entry?: Slot }} ValueChange */
+/** @typedef {{ __proto__: null, path: string[], entry?: Slot }} ValueChange */
+/** @typedef {{ __proto__: null, doc: unknown, back?: ValueChange }} Changed */
 
 /** Store the first changed slot, including a parent created for a missing path.
  * @param {View} v @param {unknown} doc @param {string[]} path @param {number} at @param {Slot} [entry]
- * @returns {{ doc: unknown, back?: ValueChange }} */
+ * @returns {Changed} */
 export function changeValue(v, doc, path, at, entry) {
+  checkedPath(path);
+  /** @type {Changed} */ const same = { __proto__: null, doc };
   if (!v.r.record('state', doc)) throw new OpRefused('state', 'the doc is a record');
   const record = /** @type {object} */ (doc), key = path[at];
   const prior = v.r.slot('state', record, key);
@@ -124,14 +174,15 @@ export function changeValue(v, doc, path, at, entry) {
   if (at + 1 < path.length) {
     if (prior !== MISSING && v.r.record('state', prior.value)) {
       const nested = changeValue(v, prior.value, path, at + 1, entry);
-      if (!nested.back) return { doc };
+      if (!nested.back) return same;
       /** @type {string[]} */ const back = [key];
       for (let i = 0; i < nested.back.path.length; i++) append(back, nested.back.path[i]);
       const kept = dataSlot(nested.doc);
       kept.writable = prior.writable; kept.enumerable = prior.enumerable; kept.configurable = prior.configurable;
-      return { doc: replaceSlot(v, record, key, kept), back: { path: back, entry: nested.back.entry } };
+      const restored = { __proto__: null, path: back, entry: nested.back.entry };
+      return { __proto__: null, doc: replaceSlot(v, record, key, kept), back: restored };
     }
-    if (!entry) return { doc };
+    if (!entry) return same;
     if (prior.value != null) throw new OpRefused('binding-path', 'a field path must traverse records');
     let value = entry.value;
     for (let i = path.length - 1; i > at; i--) {
@@ -141,7 +192,8 @@ export function changeValue(v, doc, path, at, entry) {
     }
     entry = dataSlot(value);
   }
-  if (prior === MISSING && !entry) return { doc };
-  const back = { path: [key], entry: prior === MISSING ? undefined : prior };
-  return { doc: replaceSlot(v, record, key, entry), back };
+  if (prior === MISSING && !entry) return same;
+  /** @type {ValueChange} */
+  const back = { __proto__: null, path: [key], entry: prior === MISSING ? undefined : prior };
+  return { __proto__: null, doc: replaceSlot(v, record, key, entry), back };
 }

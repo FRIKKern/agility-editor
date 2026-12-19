@@ -3,7 +3,7 @@
 // any op: each part is read once, as own data, through the call's reader, and refused with the `op` code unless it
 // has the shape this file wrote.
 import { fieldPath } from '../model/binding.js';
-import { MISSING, append, isObject, put } from './binding-read.js';
+import { DEPTH, MISSING, append, isObject, put } from './binding-read.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('./binding-read.js').Reader} Reader */
@@ -70,14 +70,14 @@ function slotFrom(r, entry) {
 function valueFrom(r, value) {
   if (!r.record('op', value)) refuse();
   const parts = r.items('op', r.own('op', value, 'path'));
+  if (!parts.length || parts.length > DEPTH) refuse();
   /** @type {string[]} */ const path = [];
   for (let i = 0; i < parts.length; i++) {
     if (typeof parts[i] !== 'string' || fieldPath(parts[i])?.length !== 1) refuse();
     append(path, parts[i]);
   }
-  if (!path.length) refuse();
   const entry = r.own('op', value, 'entry');
-  return entry === undefined ? { path } : { path, entry: slotFrom(r, entry) };
+  return { __proto__: null, path, entry: entry === undefined ? undefined : slotFrom(r, entry) };
 }
 
 /** @param {Reader} r @param {unknown} field @returns {SchemaChange} */
@@ -94,7 +94,7 @@ function fieldFrom(r, field) {
 
 /** The change an inverse restores, its name and the name of its own inverse.
  * @param {Reader} r @param {object} op @param {Slot} tag
- * @returns {{ update: Change, name: Verb, reverse: Verb }} */
+ * @returns {{ __proto__: null, update: Change, name: Verb, reverse: Verb }} */
 export function readInverse(r, op, tag) {
   const payload = tag.data ? tag.value : undefined;
   if (!r.record('op', payload)) refuse();
@@ -114,5 +114,5 @@ export function readInverse(r, op, tag) {
   }
   if (field !== undefined) change.field = fieldFrom(r, field);
   if (value !== undefined) change.value = valueFrom(r, value);
-  return { update: change, name, reverse };
+  return { __proto__: null, update: change, name, reverse };
 }

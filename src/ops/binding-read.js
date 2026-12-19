@@ -38,8 +38,8 @@ const blank = (data) => ({ __proto__: null, data, value: undefined, get: undefin
 export const MISSING = blank(false);
 /** A descriptor whose trap threw, remembered. */
 const BROKEN = blank(false);
-/** @typedef {{ __proto__: null, list: unknown, proto: unknown, keys: unknown,
- *   slots: Record<PropertyKey, Slot> }} Shape */
+/** @typedef {{ __proto__: null, list: unknown, proto: unknown, keys: unknown, named: Record<string, true> | null,
+ *   symbols: symbol[], slots: Record<PropertyKey, Slot> }} Shape */
 /** @typedef {ReturnType<typeof reader>} Reader */
 
 /** @param {unknown} value @returns {value is object} */
@@ -72,7 +72,8 @@ export function reader() {
   function shapeOf(value) {
     let shape = apply(weakGet, shapes, [value]);
     if (shape === undefined) {
-      shape = { __proto__: null, list: UNREAD, proto: UNREAD, keys: UNREAD, slots: create(null) };
+      shape = { __proto__: null, list: UNREAD, proto: UNREAD, keys: UNREAD, named: null, symbols: [],
+        slots: create(null) };
       apply(weakSet, shapes, [value, shape]);
     }
     return shape;
@@ -96,12 +97,30 @@ export function reader() {
   const listed = (code, value) => once(code, value, 'list', isArray) === true;
   /** @param {string} code @param {object} value @returns {PropertyKey[]} */
   function keysOf(code, value) {
-    const keys = /** @type {PropertyKey[]} */ (once(code, value, 'keys', ownKeys));
+    const keys = /** @type {PropertyKey[]} */ (once(code, value, 'keys', ownKeys)), shape = shapeOf(value);
     charge(keys.length);
+    if (shape.named === null) {
+      shape.named = create(null);
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
+        if (typeof key === 'symbol') append(shape.symbols, key);
+        else put(shape.named, key, true);
+      }
+    }
     return keys;
+  }
+  /** Whether `key` is among the object's own keys, read and charged before one of its descriptors is.
+   * @param {string} code @param {object} value @param {PropertyKey} key */
+  function listedKey(code, value, key) {
+    const shape = shapeOf(value);
+    if (shape.named === null) keysOf(code, value);
+    if (typeof key !== 'symbol') return apply(hasOwn, undefined, [shape.named, key]);
+    for (let i = 0; i < shape.symbols.length; i++) if (shape.symbols[i] === key) return true;
+    return false;
   }
   /** @param {string} code @param {object} value @param {PropertyKey} key @returns {Slot} */
   function slotOf(code, value, key) {
+    if (!listedKey(code, value, key)) return MISSING;
     const slots = shapeOf(value).slots;
     if (!apply(hasOwn, undefined, [slots, key])) {
       /** @type {Slot} */ let read = BROKEN;
@@ -172,8 +191,6 @@ export function reader() {
 
   return {
     stop: budget.stop,
-    /** Charges one visit of a value that needs no read. */
-    visit: () => charge(1),
     /** The own descriptor at `key`, MISSING for none; no getter runs and no prototype lends one.
      * @param {string} code @param {object} value @param {PropertyKey} key */
     slot(code, value, key) {
@@ -225,15 +242,3 @@ export function reader() {
   };
 }
 
-/** Our own copied data as ordinary records and lists, for what the result stores. @param {unknown} value
- * @returns {unknown} */
-export function thaw(value) {
-  if (!isObject(value)) return value;
-  const list = apply(isArray, undefined, [value]);
-  /** @type {Record<string, unknown> | unknown[]} */ const to = list ? [] : {};
-  const keys = apply(ownKeys, undefined, [value]);
-  for (let i = 0; i < keys.length; i++) {
-    if (!list || keys[i] !== 'length') put(to, keys[i], thaw(apply(describe, undefined, [value, keys[i]]).value));
-  }
-  return to;
-}
