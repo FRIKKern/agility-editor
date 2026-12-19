@@ -26,7 +26,7 @@ const UNREADABLE = 'expected JSON data that can be read', HIDDEN = 'expected enu
  * @typedef {{ __proto__?: null, bad: string | null, list: boolean, names: string[], values: unknown[],
  *   data: boolean[], plain: boolean[] }} Own */
 /** @typedef {{ __proto__?: null, raw: WeakMap<object, Own>, active: WeakSet<object>, steps: number,
- *   stop: string | null, token: object }} Reads */
+ *   stop: string | null, token: object, root: string }} Reads */
 
 /** Defines `value` at `key` as plain data: the descriptor has no prototype, and no setter runs.
  * @param {object} target @param {string | number} key @param {unknown} value */
@@ -89,12 +89,17 @@ function recordOf(value, keys, lists, bad) {
  * against the keys, before an item is described; a list with another key is a record its copy refuses.
  * @param {object} value @param {(string | symbol)[]} keys @param {boolean} odd @returns {Own} */
 function listOf(value, keys, odd) {
-  let other = odd;
+  // The mail transform's order: a prototype not Array's first, then a Symbol key, then another stray key.
+  let symbol = false, other = false;
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i];
-    if (typeof key !== 'string' || (key !== 'length' && indexOf(key) < 0)) other = true;
+    if (typeof key !== 'string') symbol = true;
+    else if (key !== 'length' && indexOf(key) < 0) other = true;
   }
-  if (other) return recordOf(value, keys, true, odd ? 'expected acyclic JSON data' : 'expected a dense list');
+  if (odd || symbol || other) {
+    return recordOf(value, keys, true, odd ? 'expected acyclic JSON data'
+      : symbol ? 'expected string keys' : 'expected a dense list');
+  }
   const names = /** @type {string[]} */ (keys);
   const entry = apply(describe, undefined, [value, 'length']);
   const length = entry !== undefined && apply(hasOwn, undefined, [entry, 'value']) ? entry.value : undefined;
@@ -151,7 +156,8 @@ function copyOf(reads, value, path, depth) {
   if (value === null || typeof value !== 'object') return value;
   if (apply(setHas, reads.active, [value])) return refuse('mail-data', path, 'expected acyclic JSON data');
   const own = rawOf(reads, value);
-  if (own.bad !== null) return refuse('mail-data', path, own.bad);
+  // As in the mail transform's copy, a proxy it cannot read is refused at the argument it sits in, not deeper.
+  if (own.bad !== null) return refuse('mail-data', own.bad === UNREADABLE ? reads.root : path, own.bad);
   apply(setAdd, reads.active, [value]);
   const copy = own.list ? [] : {};
   for (let i = 0; i < own.values.length; i += 1) {
@@ -176,6 +182,7 @@ function contextOf(reads, context) {
     if (key !== 'doc' && key !== 'schema') continue;
     if (!own.plain[i]) refuse('mail-data', 'context', 'expected doc and schema as data properties');
     // An own `undefined` still counts as a visit; it is left out, as no `doc` or `schema` at all.
+    reads.root = key;
     const value = copyOf(reads, own.values[i], key, 1);
     if (value !== undefined) put(copy, key, value);
   }
@@ -185,7 +192,7 @@ function contextOf(reads, context) {
 /** A fresh per-call memo and budget, with a stop token of its own. @returns {Reads} */
 function newReads() {
   return /** @type {Reads} */ (/** @type {unknown} */ ({ __proto__: null, raw: construct(SavedWeakMap, []),
-    active: construct(SavedWeakSet, []), steps: 0, stop: null, token: { __proto__: null } }));
+    active: construct(SavedWeakSet, []), steps: 0, stop: null, token: { __proto__: null }, root: 'section' }));
 }
 
 /** Own-data copies of the section and the context, read through one fresh memo. A read past MAX_STEPS or a copy

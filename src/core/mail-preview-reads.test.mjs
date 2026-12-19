@@ -1,6 +1,6 @@
-// The mail preview reads its section and context once per call, as own data: each object's traps fire once however
-// often a later step reads the copy, shared objects are read once across both arguments, a lying list is refused
-// before an item is described, and a read past its step budget or depth cap stops with a finding of its own.
+// The mail preview reads its section and context once per call, as own data: each object's traps fire once, a shared
+// object is read once across both, a lying list is refused before an item is described, and a read past its step
+// budget or depth cap stops with a finding of its own.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MailTransformError } from '../ops/mail-transform.js';
@@ -100,7 +100,7 @@ test('keys past the step budget stop the read before one of them is described', 
   assert.equal(log.filter((entry) => entry.startsWith('describe:')).length, 0);
 });
 
-test('a chain of shared objects costs what it expands to, and stops at the step budget', () => {
+test('a chain of shared objects costs what it expands to', () => {
   /** @type {object} */ let node = { leaf: 'x' };
   for (let i = 0; i < 17; i += 1) node = { left: node, right: node };
   const seen = finding(() => planMailPreview(section([{ ...body('Deep.'), node }])));
@@ -166,7 +166,7 @@ test('a subject or preheader planted on Object.prototype supplies neither', () =
   }
 });
 
-test('a listed key with no descriptor is refused as hidden, like the mail transform\'s copy', () => {
+test('a listed key with no descriptor is refused as hidden', () => {
   const ghost = new Proxy({ id: 'body', type: 'body', text: 'Hi.' }, {
     ownKeys: (t) => [...Reflect.ownKeys(t), 'ghost'],
   });
@@ -190,7 +190,7 @@ test('a primitive at depth 65 stops the copy, and one at depth 64 does not', () 
     for (let i = 0; i < levels; i += 1) deep = [deep];
     return section([{ ...body('Deep.'), deep }]);
   };
-  // The section is depth 0, its blocks 1, the block 2 and `deep` 3: `levels` lists put the leaf at 3 + levels.
+  // Section 0, blocks 1, block 2, `deep` 3: the leaf is at 3 + levels.
   const over = finding(() => planMailPreview(nested(MAX_DEPTH - 2)));
   assert.deepEqual({ code: over.code, path: over.path }, { code: 'read-depth', path: 'section' });
   let code = 'none';
@@ -220,4 +220,20 @@ test('a String, RegExp, Array or Segmenter member replaced after load changes no
       if (saved) Reflect.defineProperty(proto, key, saved);
     }
   }
+});
+
+test('an unreadable proxy deep in an argument is refused at the argument', () => {
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  const hostile = new Proxy({}, { ownKeys() { throw new Error('trap'); } });
+  for (const bad of [proxy, hostile]) {
+    assert.equal(finding(() => planMailPreview(section([bad]))).path, 'section');
+    assert.equal(finding(() => planMailPreview(section([body('Hi.')]), { doc: { story: bad }, schema })).path, 'doc');
+  }
+});
+
+test('a Symbol key on a list is refused as a key that is not a string', () => {
+  const blocks = Object.assign([body('Hi.')], { [Symbol('tag')]: 1 });
+  const seen = finding(() => planMailPreview(section(blocks)));
+  assert.deepEqual([seen.path, seen.message], ['section.blocks', 'expected string keys']);
 });
