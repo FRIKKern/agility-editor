@@ -10,13 +10,15 @@ const apply = Reflect.apply, construct = Reflect.construct, define = Reflect.def
 const protoOf = Reflect.getPrototypeOf, isArray = Array.isArray, SavedTypeError = TypeError;
 const exec = RegExp.prototype.exec, slice = String.prototype.slice, trim = String.prototype.trim;
 const trimEnd = String.prototype.trimEnd;
-const GRAPHEMES = new Intl.Segmenter('und', { granularity: 'grapheme' });
+// The options have no prototype, so a key planted on Object.prototype (localeMatcher) is never read at load.
+const GRAPHEMES = new Intl.Segmenter('und', /** @type {Intl.SegmenterOptions} */ (
+  { __proto__: null, granularity: 'grapheme' }));
 const segment = Intl.Segmenter.prototype.segment;
 const iterate = protoOf(apply(segment, GRAPHEMES, ['']))[Symbol.iterator];
 const next = /** @type {Iterator<Intl.SegmentData>} */ (protoOf(apply(iterate, apply(segment, GRAPHEMES, ['']), [])))
   .next;
-const PAD_CHAR = /[\s͏­​‌⁠]/u;
-const PAD_MARK = /[͏­​‌⁠﻿]|[  ]{2}/u;
+const PAD_CHAR = /[\s\u034f\u00ad\u200b\u200c\u2060]/u;
+const PAD_MARK = /[\u034f\u00ad\u200b\u200c\u2060\ufeff]|[\u00a0\u2007]{2}/u;
 const SPACES = /[\s\p{Cc}]+/gu;
 const VISIBLE = /[^\s\p{Default_Ignorable_Code_Point}]/u;
 
