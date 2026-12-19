@@ -10,5 +10,19 @@
   {"id": "ROW-2", "source": "FE:R3", "check": "rows-from-pixels", "signer": "unsigned", "statement": "A vertical drag of d pixels moves sign(d) times max(0, round((|d| - gap/2) / pitch)) rows, past the last row too.", "metric": "moves whose row count differs from the rule", "threshold": 0, "plant": "a drag just under half a row that still moves one row"},
   {"id": "GRAB-1", "source": "FE:G3", "check": "grab-offset", "signer": "unsigned", "statement": "A dragged block keeps the offset to the pointer that it had at the press, for the whole drag.", "metric": "samples where the block-to-pointer offset moved more than 1 px", "threshold": 0, "plant": "a drag whose block slips 6 px behind the pointer"},
   {"id": "STRESS-1", "source": "agility", "check": "stress-holds", "signer": "unsigned", "statement": "At 320 px under +40% text, a 3x heading, right-to-left, 200% zoom and a missing image: nothing clips, nothing unpinned overlaps, nothing scrolls sideways.", "metric": "stress cases with a clipped box, an unpinned overlap or sideways scroll", "threshold": 0, "plant": "a heading clipped by 12 px under the 3x heading case"},
+  {
+    "id": "A11Y-1", "source": "agility", "check": "accessibility", "signer": "unsigned",
+    "statement": "The published reader and the editor chrome are readable and operable for everyone.",
+    "metric": "Minimum text, boundary and focus contrast and count of accessibility defects",
+    "requirements": [
+      "All editor chrome and published reader text meets 7:1 (AAA) in the default skin, light and dark.",
+      "Non-text contrast ≥ 3:1 for UI component boundaries and focus indicators.",
+      "Every control has an accessible name. Every image has alt text or is explicitly decorative (alt=\"\").",
+      "Every control is reachable and operable by keyboard alone, with a visible focus ring.",
+      "Heading levels never skip on the published reader."
+    ],
+    "threshold": { "text": 7, "nonText": 3, "defects": 0 },
+    "plant": "the newsletter's second heading skips from H1 to H3"
+  },
   {"id": "MOTION-1", "source": "agility", "check": "reduced-motion-still", "signer": "unsigned", "statement": "Under reduced motion nothing animates: every sampled frame shows the start or the end, never a value between.", "metric": "frames in motion under reduced motion", "threshold": 0, "plant": "a fade that still runs under reduced motion"}
 ]

@@ -1,0 +1,165 @@
+{
+  "page": "Lumen Desk Lamp",
+  "blocks": [
+    "p-title", "p-intro", "p-see", "p-more-1", "p-more-2", "p-more-3", "p-specs", "p-list", "p-more-4",
+    "p-more-5", "p-more-6"
+  ],
+  "views": [
+    {
+      "look": "390 light",
+      "reader": {
+        "controls": ["See the specs"],
+        "disabled": [],
+        "operated": ["See the specs"],
+        "focus": 19.79814571052481,
+        "samples": 11,
+        "text": 19.79814571052481,
+        "boundary": 19.79814571052481,
+        "levels": [1, 2],
+        "alt": []
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #lumen-desk-lamp", "Text", "Link text", "Link URL",
+          "Link to a heading", "Use #specifications"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Link to a heading"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Wide", "Compact", "Width", "430 px",
+          "768 px", "1280 px", "1440 px", "375 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #lumen-desk-lamp", "Delete block", "Layout", "Field name",
+          "Field title", "Field type", "Text", "Link text", "Link URL", "Use #specifications",
+          "Go to Check page", "Check page"
+        ],
+        "focus": 19.79814571052481,
+        "samples": 606,
+        "text": 17.86607728963625,
+        "boundary": 4.8807199797883385,
+        "alt": []
+      }
+    },
+    {
+      "look": "390 dark",
+      "reader": {
+        "controls": ["See the specs"],
+        "disabled": [],
+        "operated": ["See the specs"],
+        "focus": 17.68489386009229,
+        "samples": 11,
+        "text": 17.68489386009229,
+        "boundary": 17.68489386009229,
+        "levels": [1, 2],
+        "alt": []
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #lumen-desk-lamp", "Text", "Link text", "Link URL",
+          "Link to a heading", "Use #specifications"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Link to a heading"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Wide", "Compact", "Width", "430 px",
+          "768 px", "1280 px", "1440 px", "375 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #lumen-desk-lamp", "Delete block", "Layout", "Field name",
+          "Field title", "Field type", "Text", "Link text", "Link URL", "Use #specifications",
+          "Go to Check page", "Check page"
+        ],
+        "focus": 17.68489386009229,
+        "samples": 606,
+        "text": 15.984118625310659,
+        "boundary": 5.151816105854504,
+        "alt": []
+      }
+    },
+    {
+      "look": "1280 light",
+      "reader": {
+        "controls": ["See the specs"],
+        "disabled": [],
+        "operated": ["See the specs"],
+        "focus": 19.79814571052481,
+        "samples": 11,
+        "text": 19.79814571052481,
+        "boundary": 19.79814571052481,
+        "levels": [1, 2],
+        "alt": []
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #lumen-desk-lamp", "Text", "Link text", "Link URL",
+          "Link to a heading", "Use #specifications"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Link to a heading"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Compact", "Wide", "Width", "1440 px",
+          "375 px", "430 px", "768 px", "1280 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #lumen-desk-lamp", "Delete block", "Layout", "Field name",
+          "Field title", "Field type", "Text", "Link text", "Link URL", "Use #specifications",
+          "Go to Check page", "Check page"
+        ],
+        "focus": 19.79814571052481,
+        "samples": 701,
+        "text": 17.86607728963625,
+        "boundary": 4.8807199797883385,
+        "alt": []
+      }
+    },
+    {
+      "look": "1280 dark",
+      "reader": {
+        "controls": ["See the specs"],
+        "disabled": [],
+        "operated": ["See the specs"],
+        "focus": 17.68489386009229,
+        "samples": 11,
+        "text": 17.68489386009229,
+        "boundary": 17.68489386009229,
+        "levels": [1, 2],
+        "alt": []
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #lumen-desk-lamp", "Text", "Link text", "Link URL",
+          "Link to a heading", "Use #specifications"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Link to a heading"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Compact", "Wide", "Width", "1440 px",
+          "375 px", "430 px", "768 px", "1280 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #lumen-desk-lamp", "Delete block", "Layout", "Field name",
+          "Field title", "Field type", "Text", "Link text", "Link URL", "Use #specifications",
+          "Go to Check page", "Check page"
+        ],
+        "focus": 17.68489386009229,
+        "samples": 701,
+        "text": 15.984118625310659,
+        "boundary": 5.151816105854504,
+        "alt": []
+      }
+    }
+  ]
+}

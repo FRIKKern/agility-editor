@@ -1,0 +1,162 @@
+{
+  "page": "Welcome",
+  "blocks": ["h1", "p1", "img", "a1"],
+  "views": [
+    {
+      "look": "390 light",
+      "reader": {
+        "controls": ["Return to the top"],
+        "disabled": [],
+        "operated": ["Return to the top"],
+        "focus": 19.79814571052481,
+        "samples": 4,
+        "text": 19.79814571052481,
+        "boundary": 19.79814571052481,
+        "levels": [1],
+        "alt": ["A triangle centered on a plain background."]
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #welcome", "Text", "Image URL", "Alt text", "Caption",
+          "Choose image…", "Link text", "Link URL", "Link to a heading"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Link to a heading"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Wide", "Compact", "Width", "430 px",
+          "768 px", "1280 px", "1440 px", "375 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #welcome", "Delete block", "Layout", "Field name", "Field title",
+          "Field type", "Text", "Image URL", "Choose image…", "Alt text", "Caption", "Link text", "Link URL",
+          "Go to Check page", "Check page"
+        ],
+        "focus": 5.984934612252126,
+        "samples": 224,
+        "text": 17.86607728963625,
+        "boundary": 4.8807199797883385,
+        "alt": ["A triangle centered on a plain background."]
+      }
+    },
+    {
+      "look": "390 dark",
+      "reader": {
+        "controls": ["Return to the top"],
+        "disabled": [],
+        "operated": ["Return to the top"],
+        "focus": 17.68489386009229,
+        "samples": 4,
+        "text": 17.68489386009229,
+        "boundary": 17.68489386009229,
+        "levels": [1],
+        "alt": ["A triangle centered on a plain background."]
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #welcome", "Text", "Image URL", "Alt text", "Caption",
+          "Choose image…", "Link text", "Link URL", "Link to a heading"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Link to a heading"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Wide", "Compact", "Width", "430 px",
+          "768 px", "1280 px", "1440 px", "375 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #welcome", "Delete block", "Layout", "Field name", "Field title",
+          "Field type", "Text", "Image URL", "Choose image…", "Alt text", "Caption", "Link text", "Link URL",
+          "Go to Check page", "Check page"
+        ],
+        "focus": 11.369953955078767,
+        "samples": 224,
+        "text": 15.984118625310659,
+        "boundary": 5.151816105854504,
+        "alt": ["A triangle centered on a plain background."]
+      }
+    },
+    {
+      "look": "1280 light",
+      "reader": {
+        "controls": ["Return to the top"],
+        "disabled": [],
+        "operated": ["Return to the top"],
+        "focus": 19.79814571052481,
+        "samples": 4,
+        "text": 19.79814571052481,
+        "boundary": 19.79814571052481,
+        "levels": [1],
+        "alt": ["A triangle centered on a plain background."]
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #welcome", "Text", "Image URL", "Alt text", "Caption",
+          "Choose image…", "Link text", "Link URL", "Link to a heading"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Link to a heading"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Compact", "Wide", "Width", "1440 px",
+          "375 px", "430 px", "768 px", "1280 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #welcome", "Delete block", "Layout", "Field name", "Field title",
+          "Field type", "Text", "Image URL", "Choose image…", "Alt text", "Caption", "Link text", "Link URL",
+          "Go to Check page", "Check page"
+        ],
+        "focus": 5.984934612252126,
+        "samples": 263,
+        "text": 17.86607728963625,
+        "boundary": 4.8807199797883385,
+        "alt": ["A triangle centered on a plain background."]
+      }
+    },
+    {
+      "look": "1280 dark",
+      "reader": {
+        "controls": ["Return to the top"],
+        "disabled": [],
+        "operated": ["Return to the top"],
+        "focus": 17.68489386009229,
+        "samples": 4,
+        "text": 17.68489386009229,
+        "boundary": 17.68489386009229,
+        "levels": [1],
+        "alt": ["A triangle centered on a plain background."]
+      },
+      "editor": {
+        "controls": [
+          "Live page", "Check page", "Publish request", "More", "+ Block", "Go to Check page", "Web", "Email",
+          "Terminal", "Wide", "Compact", "Width", "Undo", "Redo", "375 px", "430 px", "768 px", "1280 px",
+          "1440 px", "Grid guides", "Canvas text Your own text", "Heading", "Level", "Link target", "Apply",
+          "Delete block", "Layout", "Field name", "Field title", "Field type",
+          "Add field and fill this block", "Use #welcome", "Text", "Image URL", "Alt text", "Caption",
+          "Choose image…", "Link text", "Link URL", "Link to a heading"
+        ],
+        "disabled": [
+          "Publish request", "Undo", "Redo", "Apply", "Add field and fill this block", "Link to a heading"
+        ],
+        "operated": [
+          "Live page", "More", "Email", "Terminal", "Web", "+ Block", "Compact", "Wide", "Width", "1440 px",
+          "375 px", "430 px", "768 px", "1280 px", "Grid guides", "Canvas text Your own text", "Heading",
+          "Level", "Link target", "Use #welcome", "Delete block", "Layout", "Field name", "Field title",
+          "Field type", "Text", "Image URL", "Choose image…", "Alt text", "Caption", "Link text", "Link URL",
+          "Go to Check page", "Check page"
+        ],
+        "focus": 11.369953955078767,
+        "samples": 263,
+        "text": 15.984118625310659,
+        "boundary": 5.151816105854504,
+        "alt": ["A triangle centered on a plain background."]
+      }
+    }
+  ]
+}
