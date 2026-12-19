@@ -62,7 +62,7 @@ function indexOf(key) {
   return index < 0xffffffff ? index : -1;
 }
 
-/** @typedef {{ copy: object, height: number, lenient: boolean }} Seen */
+/** @typedef {{ copy: object, height: number, accessors: boolean }} Seen */
 /** @typedef {{ list: boolean, proto: object | null, keys: PropertyKey[], slots: PropertyDescriptor[] }} Raw */
 
 /** A reader for one call. `read(value)` is a copy of `value`, or `unread` (this call's own token). `restore(value)`
@@ -144,13 +144,14 @@ export function inlineReader() {
     if (apply(weakHas, active, [value])) throw budget.stop;
     if (apply(weakHas, copies, [value])) {
       const seen = /** @type {Seen} */ (apply(weakGet, copies, [value]));
-      if (seen.lenient !== lenient || depth + seen.height > MAX_DEPTH) throw budget.stop;
+      // The document may also stand elsewhere, unless it holds an accessor: those are kept only as its own slots.
+      if ((seen.accessors && !lenient) || depth + seen.height > MAX_DEPTH) throw budget.stop;
       return { value: seen.copy, height: seen.height };
     }
     const raw = rawOf(value);
     const copy = raw.list ? construct(ArrayCtor, []) : apply(create, undefined, [raw.proto]);
     // A leaf, an empty record and an empty list have height 0, so a fresh read and a reused copy meet one cap.
-    let height = 0;
+    let height = 0, accessors = false;
     apply(weakSet, active, [value, true]);
     for (let i = 0; i < raw.keys.length; i++) {
       const key = raw.keys[i], slot = raw.slots[i];
@@ -164,13 +165,14 @@ export function inlineReader() {
         entry.writable = slot.writable;
       } else {
         if (!lenient) throw budget.stop;
+        accessors = true;
         entry.get = slot.get;
         entry.set = slot.set;
       }
       if (!apply(define, undefined, [copy, key, entry])) throw budget.stop;
     }
     apply(weakDelete, active, [value]);
-    apply(weakSet, copies, [value, /** @type {Seen} */ ({ __proto__: null, copy, height, lenient })]);
+    apply(weakSet, copies, [value, /** @type {Seen} */ ({ __proto__: null, copy, height, accessors })]);
     apply(weakSet, origins, [copy, value]);
     return { value: copy, height };
   };

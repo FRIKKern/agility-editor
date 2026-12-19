@@ -152,10 +152,15 @@ test('an accessor outside the document is refused unrun, and no planted prototyp
   const state = fixture();
   Object.defineProperty(state.surfaces.email.blocks[1], 'text', { enumerable: true, get() { runs++; return 'x'; } });
   assert.throws(() => planInlineBindFlow(state, 'selected'), refuse('field-state'));
-  const planted = ['bindable', 'editable', 'locked', 'readOnly', 'boundFieldRefs'];
+  const planted = ['bindable', 'editable', 'locked', 'readOnly', 'boundFieldRefs', 'fields'];
+  const plain = fixture(), tx = planInlineBindFlow(plain, 'selected', {}), after = tx.apply(plain);
   for (const key of planted) Object.defineProperty(Object.prototype, key, { configurable: true, get() { runs++; } });
   try {
     assert.equal(planInlineBindFlow(fixture(), 'selected', {}).preview().field.name, 'source_title');
+    // Undo reads the schema's fields as own data, never through the prototype.
+    const schema = Object.create(Object.getPrototypeOf(after.schema));
+    for (const [key, value] of Object.entries(after.schema)) if (key !== 'fields') schema[key] = value;
+    assert.throws(() => tx.inverse({ ...after, schema }), refuse('field-schema'));
   } finally {
     for (let i = 0; i < planted.length; i++) delete Object.prototype[planted[i]];
   }
@@ -163,6 +168,23 @@ test('an accessor outside the document is refused unrun, and no planted prototyp
     refuse('field-type'));
   assert.throws(() => planInlineBindFlow(fixture(), 'selected', /** @type {never} */ ({ label: Object.create(null) })),
     refuse('field-label'));
+  assert.equal(runs, 0);
+});
+
+test('the document may stand elsewhere in the state, unless it holds an accessor', () => {
+  const state = fixture();
+  state.doc = { kept: 'value' };
+  /** @type {Rec} */ (state.surfaces.web.blocks[1]).extra = state.doc;
+  const after = planInlineBindFlow(state, 'selected').apply(state);
+  assert.equal(/** @type {Rec} */ (after.surfaces.web.blocks[1]).extra, state.doc);
+  assert.deepEqual(after.doc, { kept: 'value', source_title: 'Source title' });
+  let runs = 0;
+  Object.defineProperty(state.doc, 'held', { enumerable: true, get() { runs++; return 'x'; } });
+  assert.throws(() => planInlineBindFlow(state, 'selected'), refuse('field-state'));
+  const first = fixture();
+  first.doc = state.doc;
+  /** @type {Rec} */ (/** @type {unknown} */ (first.schema)).note = state.doc;
+  assert.throws(() => planInlineBindFlow(first, 'selected'), refuse('field-state'));
   assert.equal(runs, 0);
 });
 

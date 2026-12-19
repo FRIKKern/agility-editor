@@ -47,7 +47,13 @@ function readState(reader, state) {
 function targets(state, blockId) {
   if (!isRecord(state) || !isRecord(own(state, 'doc')) || !isRecord(own(state, 'surfaces')))
     throw refused('field-state', 'field values and Tier-1 sections are required');
-  const findings = validateFieldSchema(own(state, 'schema'));
+  const schema = own(state, 'schema');
+  // A schema without its own list of fields is refused here, so no verb reads `fields` through its prototype.
+  if (isRecord(schema) && !isList(own(schema, 'fields'))) {
+    const finding = { code: 'field-schema', path: '', message: 'invalid schema' };
+    throw refused(finding.code, finding.message, [finding]);
+  }
+  const findings = validateFieldSchema(schema);
   if (findings.length) throw refused(findings[0].code, findings[0].message, findings);
   /** @type {Target[]} */ const out = [];
   for (let s = 0; s < SURFACES.length; s++) {
@@ -78,7 +84,7 @@ function checkTargets(current, expected) {
 
 /** @param {Target} target @param {FieldPlan} plan */
 function checkAttachment({ surface, block }, plan) {
-  if (own(block, 'binding') !== undefined || (!apply(hasOwn, undefined, [block, 'binding']) && 'binding' in block))
+  if (own(block, 'binding') !== undefined)
     throw refused('binding', `${surface} already has a block binding`);
   const contract = own(BLOCK_CONTRACTS, /** @type {string} */ (own(block, 'type')));
   if (contract && !apply(includes, own(contract, 'bindingModes'), [plan.binding.mode]))
@@ -108,7 +114,8 @@ function stage(state, selected, plan) {
     const attached = targets(current, blockId);
     checkTargets(attached, expected);
     let taken = apply(setHas, bindingKeys(current, attached), [name]);
-    const fields = current.schema.fields;
+    const fields = own(own(current, 'schema'), 'fields');
+    if (!isList(fields)) throw refused('stale', 'the field schema changed before undo');
     for (let i = 0; i < fields.length; i++)
       if (own(fields[i], 'name') !== name && fieldPath(own(fields[i], 'key'))?.[0] === name) taken = true;
     if (taken) throw refused('stale', 'another block or field now references the field key');
