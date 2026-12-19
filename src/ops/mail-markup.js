@@ -119,7 +119,8 @@ export function validateMailHtml(input, expectedSpec) {
     if (sourceType !== undefined && cell !== ruled)
       return malformed();
     const index = sizeOf(seen), path = `rows[${index}]`;
-    if (!visible(id) || holds(seen, id) || (order && order[index] !== id))
+    // An extra row is refused at the ledger's end: no index past it is read, so no prototype supplies an id.
+    if (!visible(id) || holds(seen, id) || (order && (index >= order.length || order[index] !== id)))
       return invalid('mail-block-id', path, 'expected a unique block id in ledger order');
     add(seen, id);
     for (let tag = run(TAG, row[0], 0); tag !== null; tag = run(TAG, row[0])) {

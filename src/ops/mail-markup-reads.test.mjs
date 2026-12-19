@@ -159,3 +159,25 @@ test('escape and the validator read only a string: no toString or Symbol.toPrimi
   assert.equal(validateMailHtml(value).ok, false);
   assert.equal(ran, 0);
 });
+
+test('a row past the ledger is refused at its end, and no prototype index is read', () => {
+  const extra = renderMailHtml([...nodes, { id: 'more', type: 'paragraph', content: { text: 'And more' } }]);
+  const spec = { entries: [{ id: 'title', sourceType: 'heading', boundFieldRefs: ['title'] }] };
+  const wrong = { code: 'mail-block-id', path: 'rows[1]', message: 'expected a unique block id in ledger order' };
+  let ran = 0;
+  const trap = { configurable: true, get: () => { ran++; throw new Error('a prototype index was read'); } };
+  const planted = [Array.prototype, Object.prototype];
+  for (const on of planted) for (const key of ['1', '2']) Object.defineProperty(on, key, trap);
+  // Plain bindings, not list items: the test's own writes must not meet the planted indexes.
+  let short, full;
+  const other = ledger();
+  try {
+    short = validateMailHtml(extra, spec);
+    full = validateMailHtml(extra, other);
+  } finally {
+    for (const on of planted) for (const key of ['1', '2']) Reflect.deleteProperty(on, key);
+  }
+  assert.equal(ran, 0);
+  assert.deepEqual(short, { ok: false, findings: [wrong] });
+  assert.deepEqual(full, { ok: false, findings: [{ ...wrong, path: 'rows[2]' }] });
+});
