@@ -175,3 +175,23 @@ test('built-ins replaced after load change neither the projection, the check nor
   assert.deepEqual(findings, []);
   assert.deepEqual(focus, order);
 });
+
+test('no prototype Symbol.toPrimitive runs when a pane area holds an object or a list', () => {
+  const panes = () => [{ id: 'x', area: [{}, 0] }, { id: 'y', area: [[], 0] }];
+  let ran = 0;
+  const own = computeTuiFocusOrder(panes());
+  // Converted, x's object would read as row 5 and y's list as row 1, and y would come first.
+  const planted = [[Object.prototype, 5], [Array.prototype, 1]];
+  for (const [proto, row] of planted) {
+    Object.defineProperty(proto, Symbol.toPrimitive, { configurable: true, get: () => (ran++, () => row) });
+  }
+  let lured;
+  try {
+    lured = computeTuiFocusOrder(panes());
+  } finally {
+    for (const [proto] of planted) delete proto[Symbol.toPrimitive];
+  }
+  assert.equal(ran, 0);
+  assert.deepEqual(own, ['x', 'y']);
+  assert.deepEqual(lured, own);
+});

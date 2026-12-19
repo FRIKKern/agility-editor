@@ -26,6 +26,9 @@ export const intersectsColumns = (a, b) => a[1] < b[3] && b[1] < a[3];
 /** @param {unknown[]} a @param {unknown[]} b */
 export const compareStart = (a, b) => /** @type {number} */ (a[0]) - /** @type {number} */ (b[0])
   || /** @type {number} */ (a[1]) - /** @type {number} */ (b[1]);
+/** A grid line as compared: a number as it is, anything else NaN, so no object or list is ever converted and no
+ * Symbol.toPrimitive, valueOf or toString a prototype supplies can run. @param {unknown} value */
+const line = (value) => typeof value === 'number' ? value : NaN;
 /** A copied list's own item, or none: no hole reads Array.prototype. @param {unknown[]} list @param {number} at */
 export const at = (list, at) => apply(hasOwn, undefined, [list, at]) ? list[at] : undefined;
 
@@ -52,7 +55,7 @@ export function focusOrder(reads, regions) {
 
 /** @param {{ id: unknown, area: unknown[] }} region */
 export const regionOf = (region) => ({ __proto__: null, id: region.id,
-  start: [at(region.area, 0), at(region.area, 1)] });
+  start: [line(at(region.area, 0)), line(at(region.area, 1))] });
 
 /** Tab order is top to bottom, then left to right. Every block remains navigable in a read-only surface.
  * @param {readonly Region[]} nodes @returns {string[]} */

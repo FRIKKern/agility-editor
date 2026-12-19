@@ -103,3 +103,41 @@ test('each public call has its own stop: a stopped call leaves the next one whol
   assert.deepEqual(transformWebToTui(section(), thrower), surface);
   assert.throws(() => transformWebToTui(thrower), TypeError);
 });
+
+/** A `rows` by `cols` table of distinct strings. @param {number} rows @param {number} cols */
+const table = (rows, cols) => Array.from({ length: rows },
+  (_, r) => Array.from({ length: cols }, (_, c) => `r${r}c${c}`));
+
+/** A section of one paragraph with `extra` own keys. */
+const lone = (extra) => loose({ type: 'section', id: 's',
+  blocks: [{ id: 'a', type: 'paragraph', text: 'x', ...extra }] });
+
+/** The projection's verdict on `web`: its stop code, or the check's findings as it is and cloned. */
+function verdict(web) {
+  let surface;
+  try {
+    surface = transformWebToTui(web);
+  } catch (error) {
+    if (error instanceof RangeError) return loose(error).code;
+    throw error;
+  }
+  return [verifyTuiSurfaceIntegrity(surface), verifyTuiSurfaceIntegrity(structuredClone(surface))];
+}
+
+test('a surface the projection returns never stops the check: a 2469 by 200 table stops the projection instead', () => {
+  assert.equal(verdict(lone({ rows: table(2469, 200) })), 'read-steps');
+  assert.deepEqual(verdict(lone({ rows: table(2400, 200) })), [[], []]);
+});
+
+test('509 nested arrays in a block field stop the projection, as the surface nests them past MAX_DEPTH', () => {
+  // nested(n) is n + 1 lists.
+  assert.equal(verdict(lone({ deep: nested(508) })), 'read-depth');
+  assert.deepEqual(verdict(lone({ deep: nested(504) })), [[], []]);
+});
+
+test('the check reads the surface and checks it under a budget each, never pooled', () => {
+  const surface = transformWebToTui(lone({ rows: table(2400, 200) }));
+  assert.deepEqual(verifyTuiSurfaceIntegrity(surface), []);
+  surface.nodes[0].block.rows = table(2600, 200);
+  assert.equal(verifyTuiSurfaceIntegrity(surface)[0].code, 'read-steps');
+});

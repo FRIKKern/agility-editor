@@ -1,8 +1,10 @@
 // Project a Web section into terminal cells while retaining the source. Each public call reads its caller's section,
 // options, surface or panes once, through one reader of its own (tui-transform-read.js): own data alone, every
-// object described once, every read counted, and every built-in taken at load. Past the budget a call stops: the
-// projection and the focus order throw a RangeError with code read-steps or read-depth, and the integrity check
-// returns that one finding.
+// object described once, every read counted, and every built-in taken at load. Budgets, each MAX_STEPS and never
+// pooled: the integrity check reads its surface under one and checks it under a second; the projection reads its
+// section under one, then runs that check on its own surface, so what it returns passes the check as it is or cloned.
+// Past a budget or MAX_DEPTH the projection and the focus order throw a RangeError with code read-steps or
+// read-depth, and the integrity check returns that one finding.
 import {
   at, cellArea, compareStart, focusOrder, intersectsColumns, MIN_PANE_COLS, regionOf, validArea,
 } from './tui-transform-cells.js';
@@ -57,7 +59,12 @@ function sourceFrame(reads, section, requested) {
  */
 export function transformWebToTui(section, options) {
   const reads = reader();
-  return within(reads, () => project(reads, section, options), stopThrown);
+  const surface = within(reads, () => project(reads, section, options), stopThrown);
+  // The finished surface is checked as verifyTuiSurfaceIntegrity checks it, under the same two budgets, so a surface
+  // this returns never stops that check: one it would stop throws here instead, with that stop's code.
+  const check = reader();
+  within(check, () => verify(check, surface), stopThrown);
+  return surface;
 }
 
 /** @param {Reads} reads @param {unknown} section @param {unknown} options */
@@ -127,6 +134,9 @@ export function verifyTuiSurfaceIntegrity(surface) {
 function verify(reads, surface) {
   // Read as transformWebToTui reads a section: one copy of its own data.
   const ir = copy(reads, surface), nodes = field(ir, 'nodes'), cols = field(ir, 'cols'), source = field(ir, 'source');
+  // Reading the surface and checking it have a budget each: the check starts at zero steps, and what the read left
+  // unused does not carry over. MAX_DEPTH holds in both.
+  reads.steps = 0;
   const readOnly = field(ir, 'readOnly'), frame = field(ir, 'frame');
   if (field(ir, 'surface') !== 'tui' || !validCols(cols) || !apply(isArray, undefined, [nodes]) || !source
     || typeof readOnly !== 'boolean') {
