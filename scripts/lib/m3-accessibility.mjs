@@ -98,3 +98,12 @@ export async function checkContrast(tab, selector) {
   }
   return samples.length;
 }
+
+// BarkUI's outline is transparent. The first two shadows paint the edge and gap (reversed when inset).
+export async function checkRing(tab, id) {
+  const shadow = await tab.evaluate(`document.activeElement.matches(':focus-visible')
+    && getComputedStyle(document.activeElement).boxShadow`);
+  const [first, second] = String(shadow).match(/rgb\([^)]+\)/g) ?? [];
+  const edge = rgbHex(first), gap = rgbHex(second);
+  ok(hexColour(edge) && hexColour(gap) && contrastRatio(edge, gap) >= 3, id + ' focus ring: ' + shadow);
+}

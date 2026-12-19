@@ -3,7 +3,7 @@
 // Reuse the M1/M2 AX and keyboard contracts. The roadmap names A11Y-1 but feel/laws.json has no separate row.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { axProperty, blocksSaid, headingOutline } from '../judge/browser/ax-said.mjs';
+import { axProperty, blocksSaid, headingOutline, saysType, saysWords } from '../judge/browser/ax-said.mjs';
 import { canvasWalk, placesSaid, settle } from '../judge/browser/canvas-walk.mjs';
 import { auditUniversalA11y } from '../src/core/a11y-audit.js';
 import { openTab } from '../src/element/chrome-harness.mjs';
@@ -12,7 +12,7 @@ import { richLetterSection } from '../test-support/rich-letter-page.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
 import { SEEN } from './lib/keyboard-journey.mjs';
-import { checkContrast, corpus, readerOrder } from './lib/m3-accessibility.mjs';
+import { checkContrast, checkRing, corpus, readerOrder } from './lib/m3-accessibility.mjs';
 
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
 const CONTROL = new Set(['button', 'link', 'checkbox', 'radio', 'switch', 'slider', 'textbox', 'searchbox',
@@ -44,13 +44,17 @@ async function load(tab, url, ready, width, scheme) {
   return { nodes, controls };
 }
 
+function checkOutline(nodes, blocks) {
+  const outline = headingOutline(nodes);
+  ok(outline.ok, 'invalid heading outline ' + JSON.stringify(outline));
+  deepEqual(outline.headings, blocks.filter((b) => b.type === 'heading')
+    .map((b) => ({ level: b.level, text: b.heading })));
+}
+
 async function reader(tab, url, blocks, width, scheme) {
   const { nodes, controls } = await load(tab, url, '!!document.querySelector("main[data-live]")', width, scheme);
   const { evaluate } = tab;
-  const outline = headingOutline(nodes);
-  ok(outline.ok, JSON.stringify(outline));
-  deepEqual(outline.headings, blocks.filter((b) => b.type === 'heading')
-    .map((b) => ({ level: b.level, text: b.heading })));
+  checkOutline(nodes, blocks);
   const links = blocks.filter((b) => b.type === 'action');
   ok(links.length);
   const images = blocks.filter((b) => ['image', 'figure'].includes(b.type));
@@ -71,10 +75,23 @@ async function reader(tab, url, blocks, width, scheme) {
     await press('Tab');
     equal(await evaluate('document.activeElement.dataset.block'), id, 'reader Tab order');
     deepEqual(await evaluate(SEEN), [true, true, true], id + ' visible focus');
-    ok(await evaluate('parseFloat(getComputedStyle(document.activeElement).outlineWidth) > 0'), id + ' ring');
+    await checkRing(tab, id);
   }
+  // Walk back and forward within the page. Chrome handles the edges differently in each direction.
+  for (const { id } of links.slice(0, -1).reverse()) {
+    await press('Tab', SHIFT);
+    equal(await evaluate('document.activeElement.dataset.block'), id, 'reader Shift+Tab order');
+  }
+  for (const { id } of links.slice(1)) {
+    await press('Tab');
+    equal(await evaluate('document.activeElement.dataset.block'), id, 'reader Tab return');
+  }
+  // Headless Chrome can blur the last link and wrap straight to the first, even on a one-link page.
+  await evaluate(`document.activeElement.addEventListener('blur', () => { window.leftLast = true }, { once: true })`);
   await press('Tab');
-  equal(await evaluate('document.activeElement === document.body'), true, 'Tab leaves the last link');
+  ok(await evaluate('window.leftLast'), 'Tab must leave the last link');
+  const next = await evaluate('document.activeElement.dataset.block');
+  if (next !== undefined) equal(next, links[0].id, 'Tab wraps to the first link');
   return count;
 }
 
@@ -87,15 +104,26 @@ async function editor(tab, url, rev, blocks, width, scheme) {
     if (name === 'Publish request') equal(axProperty(button, 'disabled'), true);
   }
   const { evaluate } = tab;
+  const canvas = nodes.find((n) => !n.ignored && n.role.value === 'group' && n.name.value === 'Canvas');
+  ok(canvas, 'named Canvas group');
+  // Keep the editor's own headings out of the page outline.
+  const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+  const subtree = [{ ...canvas, parentId: undefined }];
+  for (const node of subtree) for (const id of node.childIds ?? []) subtree.push(byId.get(id));
+  checkOutline(subtree, blocks);
   const ids = blocks.map((b) => b.id);
   const { model, order, tabStops } = await canvasWalk(evaluate, CANVAS, ids);
   equal(model, 'roving');
   equal(tabStops, 1);
   const said = await blocksSaid(tab, nodes, CANVAS + ' [data-block-id]');
   deepEqual([...said.keys()], ids);
-  for (const [id, block] of said) {
-    match(block.name, /\S/, id);
-    equal(block.roledescription, 'block', id);
+  for (const block of blocks) {
+    const { id, type, items } = block;
+    const { name, roledescription } = said.get(id);
+    const words = block.label || block.heading || block.alt || block.caption || block.title
+      || block.text || items?.[0]?.text || items?.[0];
+    ok(saysType(type, name) && saysWords(name, words), id + ' announced as ' + name);
+    equal(roledescription, 'block', id);
   }
   const positions = placesSaid(said, order, await evaluate(EDITOR + '.selected'));
   deepEqual(positions.filter((p) => !p.ok), []);
@@ -107,10 +135,12 @@ async function editor(tab, url, rev, blocks, width, scheme) {
   for (const id of order) {
     if (id !== order[0]) await press('ArrowDown');
     equal(await focused(), id, 'canvas arrow order');
-    ok(await evaluate('document.activeElement.matches(":focus-visible")'), id);
+    await checkRing(tab, id);
     if (id === 'img') {
-      await press('F2');
-      equal(await evaluate('document.activeElement.getAttribute("role")'), 'slider');
+      await press('F2', SHIFT);
+      const ax = await tab.send('Accessibility.getFullAXTree');
+      const slider = ax.nodes.find((n) => n.role.value === 'slider' && axProperty(n, 'focused'));
+      match(slider?.name?.value ?? '', /width/i, 'named width slider');
       await press('Escape');
       equal(await focused(), id, 'Escape returns from resize');
     }
@@ -134,6 +164,7 @@ test('A11Y-1 on the published reader and editor', { timeout: 240000 }, async (t)
   ok(await startTestChrome(t, port), 'Chrome started');
   const { origin } = new URL(server.url);
   const failures = [];
+  let readings = 0;
   for (const section of sections) {
     const saved = await fetch(origin + '/api/draft', { method: 'PUT', body: JSON.stringify({ section }) });
     equal(saved.status, 200);
@@ -147,6 +178,8 @@ test('A11Y-1 on the published reader and editor', { timeout: 240000 }, async (t)
         try {
           const samples = surface === 'reader' ? await reader(tab, live, section.blocks, width, scheme)
             : await editor(tab, server.url, rev, section.blocks, width, scheme);
+          ok(samples >= section.blocks.length, 'missing text samples');
+          readings++;
           t.diagnostic(`${at}: ${section.blocks.length} blocks, ${samples} text samples`);
         } catch (error) {
           failures.push(at + ': ' + error.message);
@@ -155,4 +188,5 @@ test('A11Y-1 on the published reader and editor', { timeout: 240000 }, async (t)
     }
   }
   deepEqual(failures, []);
+  equal(readings, 24, 'three pages × two widths × two schemes × reader and editor');
 });
