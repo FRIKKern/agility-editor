@@ -1,14 +1,15 @@
 // What field-derived.js reads from its caller: the definitions, the doc, the bindings and an earlier result. One
 // reader serves one public call and describes each object it meets once, through one memo shared by every argument:
-// its prototype, whether it is a list, one key list and one descriptor per key. A failed read is remembered too, so a
-// proxy whose trap threw, or that was revoked after its first read, reads the same way again and no trap runs twice.
-// Every visit, every own-slot lookup (an absent or an explicit `undefined` one alike) and every comparison costs one
-// step of the call's own budget; an object's whole key list is charged before any of its descriptors is read. A read
-// past MAX_VISITS steps or MAX_DEPTH levels is refused, never a hang or a stack overflow. A record keeps only its own
-// data slots: an accessor is listed as a key but holds nothing, and is never run. A list must be whole: an ordinary
-// array whose own keys are exactly its indexes and its length, each a data slot; a sparse or lying list, an extra key
-// or an accessor makes it unreadable. A function, a callable proxy included, is never described. Every built-in this
-// file and field-derived.js use is taken at load, and every record and list they keep has a null prototype.
+// its prototype, whether it is a list, one key list and one descriptor per own key, string or symbol, enumerable or
+// not. A failed read is remembered too, so a proxy whose trap threw, or that was revoked after its first read, reads
+// the same way again and no trap runs twice. `walk` visits every own data value of an argument, so a cycle, a chain
+// past MAX_DEPTH or an unreadable object anywhere in it refuses the whole argument, under any key. Every visit, every
+// own-slot lookup (absent or explicitly `undefined` alike) and every comparison costs one step of the call's own
+// budget; an object's whole key list is charged before any of its descriptors is read. A read past MAX_VISITS steps
+// is refused, never a hang. A record keeps only its own data slots: an accessor holds nothing and is never run. A list
+// must be whole: an ordinary array whose own keys are exactly its indexes and its length, each a data slot. A function,
+// a callable proxy included, is a leaf: never described, never called. Every built-in is taken at load, and every
+// record and list kept here has a null prototype.
 
 const GLOBAL = globalThis, REFLECT = GLOBAL.Reflect, ObjectCtor = GLOBAL.Object, ArrayCtor = GLOBAL.Array;
 export const apply = REFLECT.apply;
@@ -19,7 +20,7 @@ const create = ObjectCtor.create, isArray = ArrayCtor.isArray, isInteger = GLOBA
 const charCodeAt = GLOBAL.String.prototype.charCodeAt, ErrorCtor = GLOBAL.Error;
 const OBJECT_PROTO = ObjectCtor.prototype, ARRAY_PROTO = ArrayCtor.prototype;
 const SavedWeakMap = GLOBAL.WeakMap, weakGet = SavedWeakMap.prototype.get, weakSet = SavedWeakMap.prototype.set;
-const weakHas = SavedWeakMap.prototype.has;
+const weakHas = SavedWeakMap.prototype.has, weakDelete = SavedWeakMap.prototype.delete;
 
 export const MAX_DEPTH = 256;
 export const MAX_VISITS = 1 << 20;
@@ -66,13 +67,15 @@ function indexOf(key) {
   return index < 0xffffffff ? index : -1;
 }
 
-/** @typedef {{ list: boolean, plain: boolean, keys: string[], data: Record<string, unknown>, items: unknown[] }} Raw */
+/** @typedef {{ list: boolean, plain: boolean, keys: string[], data: Record<string, unknown>, items: unknown[],
+ * values: unknown[] }} Raw */
 /** @typedef {ReturnType<typeof derivedReader>} Reader */
 
 /** A reader for one call. Each method refuses with `code` at `path` when its read fails. */
 export function derivedReader() {
   const budget = { __proto__: null, visits: 0, stop: freeze({ __proto__: null }) };
   const raws = construct(SavedWeakMap, []), FAILED = freeze({ __proto__: null });
+  const heights = construct(SavedWeakMap, []), active = construct(SavedWeakMap, []);
   /** @param {number} steps */
   const charge = (steps) => { budget.visits += steps; if (budget.visits > MAX_VISITS) throw budget.stop; };
 
@@ -82,7 +85,8 @@ export function derivedReader() {
     const keys = apply(ownKeys, undefined, [object]);
     charge(keys.length);
     const raw = /** @type {Raw} */ (/** @type {unknown} */ ({ __proto__: null, list: isList,
-      plain: !isList && (proto === OBJECT_PROTO || proto === null), keys: list(), data: record(), items: list() }));
+      plain: !isList && (proto === OBJECT_PROTO || proto === null), keys: list(), data: record(), items: list(),
+      values: list() }));
     if (isList) {
       if (proto !== ARRAY_PROTO) throw budget.stop;
       for (let i = 0; i < keys.length; i++) if (typeof keys[i] !== 'string') throw budget.stop;
@@ -103,12 +107,12 @@ export function derivedReader() {
       return raw;
     }
     for (let i = 0; i < keys.length; i++) {
-      const key = keys[i];
-      if (typeof key !== 'string') continue;
-      const slot = apply(describe, undefined, [object, key]);
+      const key = keys[i], slot = apply(describe, undefined, [object, key]);
       if (slot === undefined) throw budget.stop;
-      if (slot.enumerable === true) push(raw.keys, key);
-      if (apply(hasOwn, undefined, [slot, 'value'])) put(raw.data, key, slot.value);
+      const text = typeof key === 'string', data = apply(hasOwn, undefined, [slot, 'value']);
+      if (text && slot.enumerable === true) push(raw.keys, key);
+      if (data) raw.values[raw.values.length] = slot.value;
+      if (data && text) put(raw.data, key, slot.value);
     }
     return raw;
   };
@@ -131,6 +135,53 @@ export function derivedReader() {
     }
   };
 
+  /** Visits every own data value under `value` once; returns its height. A failure marks each object on the way.
+   * @param {unknown} value @param {number} depth @returns {number} */
+  const walk = (value, depth) => {
+    charge(1);
+    if (depth > MAX_DEPTH) throw budget.stop;
+    if (value === null || typeof value !== 'object') return 0;
+    if (apply(weakHas, active, [value])) throw budget.stop;
+    if (apply(weakHas, heights, [value])) {
+      const height = apply(weakGet, heights, [value]);
+      if (depth + height > MAX_DEPTH) throw budget.stop;
+      return height;
+    }
+    const raw = rawOf(value), values = raw.list ? raw.items : raw.values;
+    let height = 0;
+    apply(weakSet, active, [value, true]);
+    try {
+      for (let i = 0; i < values.length; i++) {
+        const below = walk(values[i], depth + 1) + 1;
+        if (below > height) height = below;
+      }
+    } catch {
+      apply(weakSet, raws, [value, FAILED]);
+      throw budget.stop;
+    } finally {
+      apply(weakDelete, active, [value]);
+    }
+    apply(weakSet, heights, [value, height]);
+    return height;
+  };
+
+  /** A clean ordinary copy of what was read: own enumerable data under string keys; a function reads as undefined.
+   * @param {unknown} value @param {WeakMap<object, unknown>} done @returns {unknown} */
+  const copy = (value, done) => {
+    charge(1);
+    if (typeof value === 'function') return undefined;
+    if (value === null || typeof value !== 'object') return value;
+    if (apply(weakHas, done, [value])) return apply(weakGet, done, [value]);
+    const raw = rawOf(value), out = raw.list ? [] : {};
+    apply(weakSet, done, [value, out]);
+    if (raw.list) for (let i = 0; i < raw.items.length; i++) put(out, i, copy(raw.items[i], done));
+    else for (let i = 0; i < raw.keys.length; i++) {
+      const key = raw.keys[i];
+      if (apply(hasOwn, undefined, [raw.data, key])) put(out, key, copy(raw.data[key], done));
+    }
+    return out;
+  };
+
   /** @template T @param {() => T} read @param {string} code @param {string} path @returns {T} */
   const guard = (read, code, path) => {
     try { return read(); } catch (error) {
@@ -148,17 +199,27 @@ export function derivedReader() {
       if (depth > MAX_DEPTH) throw budget.stop;
       return value === null || typeof value !== 'object' ? undefined : rawOf(value);
     }, code, path),
-    /** `raw`'s own data value at `key`, for a record; one step whether the slot is there or not.
+    /** Refuses `value` unless every own data value under it reads within the limits.
+     * @param {unknown} value @param {string} code @param {string} path */
+    walk: (value, code, path) => guard(() => walk(value, 0), code, path),
+    /** A clean copy of `value`, read through the memo. @param {unknown} value @param {string} code
+     * @param {string} path */
+    copy: (value, code, path) => guard(() => copy(value, construct(SavedWeakMap, [])), code, path),
+    /** `raw`'s own data value at `key`: a record's slot, or a list's length or item; one step either way.
      * @param {Raw | undefined} raw @param {string} key @param {string} code @param {string} path */
     at: (raw, key, code, path) => guard(() => {
       charge(1);
-      return raw !== undefined && !raw.list && apply(hasOwn, undefined, [raw.data, key]) ? raw.data[key] : undefined;
+      if (raw === undefined) return undefined;
+      if (!raw.list) return apply(hasOwn, undefined, [raw.data, key]) ? raw.data[key] : undefined;
+      if (key === 'length') return raw.items.length;
+      const index = indexOf(key);
+      return index >= 0 && index < raw.items.length ? raw.items[index] : undefined;
     }, code, path),
     /** `raw`'s item at `index`, for a list; one step. @param {Raw} raw @param {number} index
      * @param {string} code @param {string} path */
     item: (raw, index, code, path) => guard(() => { charge(1); return raw.items[index]; }, code, path),
-    /** One comparison of two strings; one step. @param {string} a @param {string} b @param {string} code
-     * @param {string} path */
+    /** One comparison of two strings or two numbers; one step. @param {string | number} a
+     * @param {string | number} b @param {string} code @param {string} path */
     compare: (a, b, code, path) => guard(() => { charge(1); return a < b ? -1 : a > b ? 1 : 0; }, code, path),
   };
 }

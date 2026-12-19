@@ -187,11 +187,12 @@ test('lying, sparse and padded lists are refused before any item is described', 
   assert.equal(codeOf(evaluateDerivedFields({ a: 'x' }, {}, gotten)), 'derived-binding');
   const longer = counted([1, 2], { getOwnPropertyDescriptor: (t, k) => k === 'length'
     ? { value: 5, writable: true, enumerable: false, configurable: false } : Reflect.getOwnPropertyDescriptor(t, k) });
+  // Anywhere in the doc, a list that is not whole refuses the whole doc.
   assert.equal(codeOf(evaluateDerivedFields({ a: { op: 'count', args: [ref('n')] } }, { n: longer.proxy })),
-    'derived-value');
+    'derived-doc');
   class Sub extends Array {}
   assert.equal(codeOf(evaluateDerivedFields({ a: { op: 'count', args: [ref('n')] } }, { n: Sub.of(1) })),
-    'derived-value');
+    'derived-doc');
 });
 
 test('accessors in records read as absent and never run', () => {
@@ -204,11 +205,4 @@ test('accessors in records read as absent and never run', () => {
   const sneaky = { ...result, get plan() { return unexpected(); } };
   assert.equal(explainDerivedValue(sneaky, 'a'), undefined);
   assert.equal(explainDerivedValue(result, { toString: unexpected }), undefined);
-});
-
-test('a cycle in the doc is read through the memo', () => {
-  const loop = { name: 'Ada' };
-  loop.self = loop;
-  const result = evaluateDerivedFields({ a: '{{loop.self.self.self.name}}' }, { loop });
-  assert.deepEqual(result.values, { a: 'Ada' });
 });

@@ -27,14 +27,16 @@ for (let i = 0; i < TIER1_SURFACE_IDS.length; i++) put(RANK, TIER1_SURFACE_IDS[i
  * @param {Readonly<Record<string, Formula>>} definitions
  */
 export function detectDerivedCycles(definitions) {
-  const reader = derivedReader();
-  return analyze(reader, compile(reader, definitions)).cycles;
+  const reader = derivedReader(), compiled = compile(reader, definitions);
+  reader.walk(definitions, 'derived-definitions', 'definitions');
+  return analyze(reader, compiled).cycles;
 }
 
 /** @param {Reader} reader @param {unknown} bindings @param {Record<string, Scalar>} computed @returns {Update[]} */
 function propagation(reader, bindings, computed) {
   const rows = reader.view(bindings, 0, 'derived-binding', 'bindings');
   if (rows === undefined || !rows.list) refuse('derived-binding', 'bindings', 'Expected a list of surface bindings');
+  reader.walk(bindings, 'derived-binding', 'bindings');
   const updates = record(), keys = list();
   for (let index = 0; index < rows.items.length; index++) {
     const path = `bindings[${index}]`;
@@ -55,7 +57,8 @@ function propagation(reader, bindings, computed) {
   }
   const plan = list();
   for (let i = 0; i < keys.length; i++) push(plan, updates[/** @type {string} */ (keys[i])]);
-  const by = (a, b) => RANK[a.surface] - RANK[b.surface]
+  // Every comparison costs a step, whether the surfaces already decide it or not.
+  const by = (a, b) => reader.compare(RANK[a.surface], RANK[b.surface], 'derived-binding', 'bindings')
     || reader.compare(a.blockId, b.blockId, 'derived-binding', 'bindings')
     || reader.compare(a.field, b.field, 'derived-binding', 'bindings');
   sortBy(plan, by);
@@ -90,7 +93,9 @@ export function evaluateDerivedFields(definitions, doc = {}, bindings = []) {
     const root = reader.view(doc, 0, 'derived-doc', 'doc.fields');
     if (root === undefined || !root.plain)
       refuse('derived-doc', 'doc.fields', 'Expected a Document Field value record');
+    reader.walk(doc, 'derived-doc', 'doc.fields');
     const compiled = compile(reader, definitions), { recipes, names } = compiled;
+    reader.walk(definitions, 'derived-definitions', 'definitions');
     const graph = analyze(reader, compiled);
     cycles = graph.cycles;
     sources = {};
@@ -150,37 +155,38 @@ export function evaluateDerivedFields(definitions, doc = {}, bindings = []) {
 }
 
 /** Explain a field from the same evaluation used for propagation. Omit surface to see every destination.
- * A result that cannot be read as own data explains nothing.
+ * Everything returned is a clean copy; a result that cannot be read as own data explains nothing.
  * @param {ReturnType<typeof evaluateDerivedFields>} result @param {string} field @param {SurfaceInput} [surface]
  */
 export function explainDerivedValue(result, field, surface) {
   const target = surface === undefined ? undefined : normalizeSurfaceId(surface);
-  const reader = derivedReader();
-  const at = (raw, key, depth) => reader.view(reader.at(raw, key, 'derived-result', 'result'), depth,
-    'derived-result', 'result');
+  const reader = derivedReader(), code = 'derived-result', path = 'result';
+  const at = (raw, key, depth) => reader.view(reader.at(raw, key, code, path), depth, code, path);
   try {
-    reader.view(surface === undefined ? undefined : target, 0, 'derived-result', 'surface');
+    reader.view(surface === undefined ? undefined : target, 0, code, 'surface');
+    reader.view(field, 0, code, 'field');
     if (typeof field !== 'string') return undefined;
-    const raw = reader.view(result, 0, 'derived-result', 'result');
+    reader.walk(result, code, path);
+    const raw = reader.view(result, 0, code, path);
     const sources = at(raw, 'sources', 1);
     if (sources === undefined || sources.list || !hasOwn(sources.data, field)) return undefined;
     const source = at(sources, field, 2), refs = at(source, 'refs', 3);
     if (source === undefined || refs === undefined || !refs.list) return undefined;
-    const op = reader.at(source, 'op', 'derived-result', 'result');
+    const op = reader.copy(reader.at(source, 'op', code, path), code, path);
     const names = list();
-    for (let i = 0; i < refs.items.length; i++) push(names, reader.item(refs, i, 'derived-result', 'result'));
+    for (let i = 0; i < refs.items.length; i++) push(names, reader.copy(reader.item(refs, i, code, path), code, path));
     const rows = at(raw, 'plan', 1);
     if (rows === undefined || !rows.list) return undefined;
     const plan = list();
     for (let i = 0; i < rows.items.length; i++) {
-      const row = reader.item(rows, i, 'derived-result', 'result');
-      const slots = reader.view(row, 2, 'derived-result', 'result');
-      if (reader.at(slots, 'field', 'derived-result', 'result') === field && (target === undefined
-          || reader.at(slots, 'surface', 'derived-result', 'result') === target)) push(plan, row);
+      const row = reader.item(rows, i, code, path), slots = reader.view(row, 2, code, path);
+      if (reader.at(slots, 'field', code, path) === field
+          && (target === undefined || reader.at(slots, 'surface', code, path) === target))
+        push(plan, reader.copy(row, code, path));
     }
-    const ok = reader.at(raw, 'ok', 'derived-result', 'result');
-    const value = ok ? { value: reader.at(at(raw, 'values', 1), field, 'derived-result', 'result') } : {};
-    const findings = reader.at(raw, 'findings', 'derived-result', 'result');
+    const ok = reader.at(raw, 'ok', code, path);
+    const value = ok ? { value: reader.copy(reader.at(at(raw, 'values', 1), field, code, path), code, path) } : {};
+    const findings = reader.copy(reader.at(raw, 'findings', code, path), code, path);
     return { field, op, refs: ordinary(names), ...value, plan: ordinary(plan), findings };
   } catch (error) {
     if (findingOf(error) === undefined) throw error;

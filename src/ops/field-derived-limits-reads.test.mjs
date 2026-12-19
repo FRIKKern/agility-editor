@@ -41,40 +41,54 @@ test('a key list is charged before any descriptor is read', () => {
   assert.equal(described, 0);
 });
 
-/** Counts a list of `size` in the doc. Its cost: the list's keys (its items and its length) and 22 steps more. */
-const counting = (size, ...rest) => evaluateDerivedFields({ n: { op: 'count', args: [{ field: 'items' }] } },
-  { items: new Array(size).fill(0) }, ...rest);
+/** A getter, one key that costs one step and is never walked or run. @param {object} target @param {string} key */
+const getter = (target, key) => Object.defineProperty(target, key,
+  { enumerable: true, get() { throw new Error('getter ran'); } });
+/** A doc whose `items` list and getters cost exactly `steps`: two per item (its key and its visit), one per getter. */
+function costly(steps) {
+  const doc = { items: new Array(Math.floor(steps / 2)).fill(0) };
+  if (steps % 2) getter(doc, 'odd');
+  return doc;
+}
+/** Counts the items; 31 steps more with bindings omitted, so 31 is the room it needs. */
+const counting = (steps, ...rest) => evaluateDerivedFields({ n: { op: 'count', args: [{ field: 'items' }] } },
+  costly(steps), ...rest);
+/** Whether `run` fits with exactly `room` steps left over for the rest of the call, and not one fewer. */
+function exact(run, room) {
+  assert.equal(run(MAX_VISITS - room).ok, true, `fits with ${room} steps`);
+  assert.equal(run(MAX_VISITS - room + 1).ok, false, `fails with ${room - 1} steps`);
+}
 
 test('the budget is exact, belongs to one call, and omitted bindings cost what explicit ones do', () => {
-  const size = MAX_VISITS - 22;
-  for (let i = 0; i < 3; i++) assert.equal(counting(size).ok, true);
-  assert.equal(codeOf(counting(size + 1)), 'derived-binding');
-  for (const bindings of [[], undefined]) {
-    assert.equal(counting(size, bindings).ok, true);
-    assert.equal(counting(size + 1, bindings).ok, false);
-  }
-  // A binding row costs nine steps more: one key of its list, the item, its visit, three keys and three slots.
+  for (let i = 0; i < 3; i++) exact((steps) => counting(steps), 31);
+  assert.equal(codeOf(counting(MAX_VISITS - 30)), 'derived-binding');
+  exact((steps) => counting(steps, []), 31);
+  exact((steps) => counting(steps, undefined), 31);
+  // A binding row: a key and a walk visit in its list, the item, two visits, three keys, three walks and three slots.
   const row = { surface: 'web', blockId: 'b', field: 'n' };
-  assert.equal(counting(size - 9, [row]).ok, true);
-  assert.equal(codeOf(counting(size - 8, [row])), 'derived-binding');
-  // An explicit undefined slot is a key like any other.
-  assert.equal(counting(size - 10, [{ ...row, extra: undefined }]).ok, true);
-  assert.equal(counting(size - 9, [{ ...row, extra: undefined }]).ok, false);
+  exact((steps) => counting(steps, [row]), 44);
+  // An explicit undefined slot costs its key and its walk visit like any other.
+  exact((steps) => counting(steps, [{ ...row, extra: undefined }]), 46);
+});
+
+test('every plan comparison costs a step, the surfaces deciding it or not', () => {
+  const row = { surface: 'web', blockId: 'b', field: 'n' };
+  // Two rows on one surface: the ranks and then the block IDs are compared.
+  exact((steps) => counting(steps, [row, { ...row, blockId: 'c' }]), 59);
+  // On two surfaces the ranks decide, and that one comparison is charged too.
+  exact((steps) => counting(steps, [row, { ...row, surface: 'tui' }]), 58);
 });
 
 test('an omitted doc costs what an explicit empty one does', () => {
-  // A formula record with padding keys: 15 steps and one per padding key, with doc and bindings omitted.
-  const formula = { op: 'concat', args: [''] };
-  for (let i = 0; i < MAX_VISITS - 14; i++) formula[`p${i}`] = 0;
-  const run = (...rest) => evaluateDerivedFields({ n: formula }, ...rest);
-  for (const doc of [undefined, {}]) assert.equal(codeOf(run(doc)), 'derived-binding');
-  delete formula.p0;
-  for (const doc of [undefined, {}]) {
-    assert.deepEqual(run(doc).values, { n: '' });
-    assert.deepEqual(run(doc, undefined).values, { n: '' });
-    assert.deepEqual(run(doc, []).values, { n: '' });
-  }
-  assert.equal(codeOf(run({ extra: 1 })), 'derived-binding');
+  // A concat list costs three steps per item (its key, its walk visit, its read); a getter on the formula one.
+  const pad = (steps) => {
+    const formula = { op: 'concat', args: new Array(Math.floor(steps / 3)).fill('') };
+    for (let k = 0; k < steps % 3; k++) getter(formula, `q${k}`);
+    return { n: formula };
+  };
+  for (const doc of [[], [undefined], [{}], [undefined, undefined], [{}, []]])
+    exact((steps) => evaluateDerivedFields(pad(steps), ...doc), 19);
+  exact((steps) => evaluateDerivedFields(pad(steps), getter({}, 'x')), 20);
 });
 
 /** `levels` records, one inside the next, holding `leaf` at `v.v...v.x`. */
@@ -87,8 +101,9 @@ const deep = (levels) => `${'v.'.repeat(levels)}x`;
 
 test('depth is checked on every visit of the doc, a record past MAX_DEPTH refused', () => {
   const at = (levels) => evaluateDerivedFields({ a: `{{${deep(levels)}}}` }, nest(levels, 'leaf'));
-  assert.deepEqual(at(MAX_DEPTH).values, { a: 'leaf' });
-  assert.equal(codeOf(at(MAX_DEPTH + 1)), 'derived-doc');
+  // The leaf is visited one level below the last record.
+  assert.deepEqual(at(MAX_DEPTH - 1).values, { a: 'leaf' });
+  assert.equal(codeOf(at(MAX_DEPTH)), 'derived-doc');
   assert.equal(codeOf(at(5000)), 'derived-doc');
   // A path that leaves the doc early reads nothing past it: still missing, not too deep.
   assert.equal(codeOf(evaluateDerivedFields({ a: `{{${deep(MAX_DEPTH + 5)}}}` }, { v: 1 })), 'derived-missing');
@@ -104,9 +119,20 @@ test('a reader refuses past MAX_DEPTH, the doc a cycle or not', () => {
     'derived-doc');
 });
 
-test('an explanation is read within its own budget', () => {
-  const result = evaluateDerivedFields({ a: 'x' }, {}, [{ surface: 'web', blockId: 'b', field: 'a' }]);
+test('an explanation is read within its own budget, its field and an omitted surface charged', () => {
+  const result = evaluateDerivedFields({ n: 'x' }, {}, [{ surface: 'web', blockId: 'b', field: 'n' }]);
+  /** The result with padding that costs exactly `steps`. */
+  const padded = (steps) => {
+    const out = { ...result, pad: new Array(Math.floor(steps / 2)).fill(0) };
+    if (steps % 2) getter(out, 'odd');
+    return out;
+  };
+  const fits = (...rest) => (steps) => ({ ok: explainDerivedValue(padded(steps), 'n', ...rest) !== undefined });
+  exact(fits(), 71);
+  exact(fits(undefined), 71);
+  // A surface reads each matching row's surface: one step more.
+  exact(fits('web'), 72);
   const wide = { ...result, plan: [...result.plan, ...new Array(MAX_VISITS).fill(0)] };
-  assert.equal(explainDerivedValue(wide, 'a'), undefined);
-  assert.equal(explainDerivedValue(result, 'a').plan.length, 1);
+  assert.equal(explainDerivedValue(wide, 'n'), undefined);
+  assert.equal(explainDerivedValue(result, 'n').plan.length, 1);
 });
