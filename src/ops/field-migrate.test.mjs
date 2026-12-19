@@ -85,7 +85,7 @@ test('merge rewrites all sources and coalesces duplicate intent references', () 
   roundTrip(doc, surfaces, result);
 });
 
-/** @type {Parameters<typeof applyFieldMigration>[2][]} */
+/** @type {import('./field-migrate.js').Migration[]} */
 const mailMigrations = [
   { op: 'splitField', from: 'label', into: ['group', 'entry'], separator: ' / ' },
   { op: 'mergeFields', from: ['label', 'edition'], to: 'caption', separator: ' / ' },
