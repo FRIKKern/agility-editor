@@ -1,17 +1,20 @@
-// A drawn page's stylesheet (page-render.js): the /live look scoped to one page element, BarkUI tokens only, and the
+// A drawn page's stylesheet (page-render.js): the /live look scoped to one page element, BarkUI colours, and the
 // switch between a section's compact and wide frames by page text width. No stored value is ever part of it.
 import { EMPTY_BOX_STYLE } from './empty-page.js';
 import { UNSHOWN } from './figure.js';
 import { DIVIDER_STYLE } from './grid.js';
 import { FIT_WORDS } from './prose.js';
+import { readerType, TYPE_TOKENS } from './reader-type.js';
 
 /** Where the frames switch: 48em of page text, 768 px where container queries are missing (as /live). */
 export const SITE_BREAKPOINT = Object.freeze({ em: 48, px: 768 });
 
 /** The page element every site rule is scoped to. */
 export const PAGE = '[data-agility-page]';
-// The /live look (scripts/lib/dev-live-page.mjs), scoped to a site page: BarkUI tokens only, no colour values.
-export const SITE_CSS = `${PAGE} {
+// The /live look (scripts/lib/dev-live-page.mjs), scoped to a site page: BarkUI colours, no colour values.
+export const SITE_CSS = `${readerType(PAGE)}
+${PAGE} {
+  ${TYPE_TOKENS}
   --agility-unit: var(--ui-spacing, 0.25rem);
   --agility-gap-s: calc(var(--agility-unit) * 2);
   --agility-gap-m: calc(var(--agility-unit) * 4);

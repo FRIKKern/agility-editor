@@ -2,6 +2,7 @@ import { figureBoxStyle, figureCropStyle, figureSizeAttributes } from '../../src
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
+import { TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
@@ -75,10 +76,11 @@ function renderBlock(block) {
   return `<p${marker} dir="auto">${escapeHtml(text)}</p>`;
 }
 
-const BASE_CSS = `body {
+const BASE_CSS = `:root[data-skin="neutral"] { ${TYPE_TOKENS} }
+body {
   margin: 0;
   font-family: var(--ui-font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
-  font-size: 1rem;
+  font-size: var(--agility-type-body);
   line-height: 1.5;
   color: var(--ui-foreground);
   background-color: var(--ui-background);
@@ -113,7 +115,6 @@ const BASE_CSS = `body {
   color: var(--ui-foreground);
   overflow-wrap: anywhere;
 }
-[data-section] > h1 { font-size: 2em; }
 ${headingFitCss('[data-section]')}
 [data-section] > a { text-wrap: pretty; }
 [data-section] > figure { display: flex; flex-direction: column; }

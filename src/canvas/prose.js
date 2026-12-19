@@ -41,7 +41,7 @@ export const CARD = `background: light-dark(var(--ui-muted), var(--ui-muted-hove
 /** A metric's tile: the card's tint and corners with no accent rule, its figure large over a muted label. */
 export const METRIC = 'background: light-dark(var(--ui-muted), var(--ui-muted-hover)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
-const FIGURE = 'font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;';
+const FIGURE = 'font-size: 2rem; line-height: 1.25; font-variant-numeric: tabular-nums;';
 /**
  * A quote's rule and indent: words set in from a rule in the muted foreground token, quieter than a callout's
  * primary accent and with no tint, so it reads as someone's words, not a note. Its words are slanted.
@@ -90,7 +90,7 @@ export function buildHeading(doc, block, label) {
   const heading = doc.createElement(`h${level}`);
   heading.dir = 'auto';
   heading.textContent = String(headingWords(block) ?? label);
-  const style = headingStyle(block, level);
+  const style = headingStyle(block, level, true);
   if (style) heading.setAttribute('style', style);
   return heading;
 }
