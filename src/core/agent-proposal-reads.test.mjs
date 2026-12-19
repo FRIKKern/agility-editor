@@ -105,16 +105,54 @@ test('a label or a revision only Object.prototype holds is no part of the propos
   assert.equal(own.ok && own.review.label, 'Agent proposal');
 });
 
-test('a shared branch doubled past the step budget is one data finding, not a walk of every copy', () => {
-  /** @type {unknown} */ let branch = ['leaf'];
-  for (let i = 0; i < 21; i++) branch = [branch, branch];
-  const found = findings(gateProposal(createM1Page(), { ...propose(patch({ text: 'Words.' })), extra: branch }));
+test('an object met again is charged its keys again, so a shared record past the step budget is one finding', () => {
+  // 1,000 keys listed once and 600 places that hold the record: about 600,000 visits and 2,600 keys read. Only a
+  // memo hit's charge for its keys, about 600,000 more, takes the call past 1,000,000.
+  /** @type {Record<string, number>} */ const record = {};
+  for (let i = 0; i < 1000; i++) record[`k${i}`] = i;
+  const places = Array.from({ length: 600 }, () => record);
+  const found = findings(gateProposal(createM1Page(), { ...propose(patch({ text: 'Words.' })), extra: places }));
   assert.equal(found.length, 1);
   assert.equal(found[0].code, 'data');
   assert.equal(found[0].path, 'proposal');
   assert.match(found[0].message, /over \d+ reads/);
-  // The budget is the call's own: the next call starts afresh.
+  // Half as many places stay inside the budget, and the budget is the call's own: the next call starts afresh.
+  const inside = findings(gateProposal(createM1Page(), { ...propose(patch({ text: 'Words.' })),
+    extra: places.slice(0, 300) }));
+  assert.deepEqual(inside.map(({ code }) => code), ['proposal-field']);
   assert.equal(gateProposal(createM1Page(), propose(patch({ text: 'Words.' }))).ok, true);
+});
+
+test('every key of a list is checked before an item is described: a stray key or a hole is refused unasked', () => {
+  // Keys '0', 'length' and 'extra': one more than the length, as a dense list has, but index 1 is missing.
+  const target = Object.assign(['a', 'b'], { extra: 'c' });
+  delete target[1];
+  const stray = counted(target);
+  const found = findings(gateProposal(createM1Page(), { ...propose(patch({ text: 'Words.' })), extra: stray.proxy }));
+  assert.deepEqual(found.map(({ code, path, message }) => [code, path, message]),
+    [['data', 'proposal.extra', 'expected a dense list']]);
+  assert.equal([...stray.counts.keys()].some((name) => /^describe:\d/.test(name)), false, 'no item is described');
+});
+
+test('a record is copied with no prototype, so the copy inherits nothing', () => {
+  const gate = gateProposal(createM1Page(), propose(patch({ text: 'Words.' })));
+  assert.equal(gate.ok, true, JSON.stringify(gate));
+  const section = createM1Page();
+  const seen = [];
+  const step = (/** @type {import('../model/types.js').Section} */ next) => {
+    seen.push(Object.getPrototypeOf(next), Object.getPrototypeOf(next.blocks[0]));
+    return { section: next };
+  };
+  gateProposal(section, propose(patch({ text: 'Words.' })), { step });
+  assert.deepEqual(seen, [null, null]);
+});
+
+test('sectionFindings keeps a primitive in a field seam 1 ignores, as main read it', () => {
+  const section = { ...createM1Page(), extra: undefined, note: Symbol('note') };
+  assert.deepEqual(sectionFindings(section, 'section'), []);
+  // The gate still takes only JSON data.
+  assert.equal(findings(gateProposal({ ...createM1Page(), extra: undefined },
+    propose(patch({ text: 'Words.' }))))[0].code, 'data');
 });
 
 test('a proposal nested past the depth cap is one data finding at the place it went too deep', () => {
@@ -176,8 +214,9 @@ test('Array, String, Map and WeakSet members the gate once called, replaced afte
     for (const [target, key, fake] of fakes) Reflect.set(target, key, fake);
     after = run();
   } finally {
-    fakes.forEach(([target, key], i) => Reflect.set(target, key, saved[i]));
+    for (let i = 0; i < fakes.length; i++) Reflect.set(fakes[i][0], fakes[i][1], saved[i]);
   }
+  for (let i = 0; i < fakes.length; i++) assert.equal(Reflect.get(fakes[i][0], fakes[i][1]), saved[i], fakes[i][1]);
   assert.deepEqual(after, before);
   assert.equal(before[0].ok, true, JSON.stringify(before[0]));
   assert.equal(findings(before[1])[0].code, 'actor');

@@ -80,11 +80,12 @@ function copyFindings(section, at) {
   return out;
 }
 
-/** The same findings for a caller's section, read once as own data; a section that is not data is one finding.
+/** The same findings for a caller's section, read once as own data; a section that is not data is one finding, but a
+ * primitive such as undefined in a field seam 1 ignores is kept, as validateSection reads it.
  * @param {unknown} section @param {string} at @returns {Finding[]} */
 export function sectionFindings(section, at) {
   try {
-    return copyFindings(reader((path, message) => refuse('data', path, message)).data(section, at), at);
+    return copyFindings(reader((path, message) => refuse('data', path, message)).data(section, at, true), at);
   } catch (error) {
     return findingsOf(error, at);
   }

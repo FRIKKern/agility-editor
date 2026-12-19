@@ -26,7 +26,7 @@ export const UNREADABLE = 'expected plain JSON data the editor can apply';
 
 /** @typedef {(path: string, message: string) => never} Invalid */
 /** @typedef {{ head: boolean, list: boolean, plain: boolean, keys: PropertyKey[] | null, names: string[] | null,
- *   length: number, listed: Record<string, true> | null, dense: boolean,
+ *   length: number, dense: boolean,
  *   entries: Record<string, PropertyDescriptor | undefined> }} Reads */
 
 /** @param {object} target @param {PropertyKey} key @param {unknown} value */
@@ -121,7 +121,7 @@ function indexOf(key) {
 export function reader(invalid) {
   /** @type {WeakMap<object, Reads>} */ const memo = construct(SavedWeakMap, []);
   /** @type {WeakMap<object, boolean>} */ const open = construct(SavedWeakMap, []);
-  const budget = { __proto__: null, steps: 0, root: '' };
+  const budget = { __proto__: null, steps: 0, root: '', loose: false };
   /** @param {number} count */
   function charge(count) {
     budget.steps += count;
@@ -143,7 +143,7 @@ export function reader(invalid) {
     const known = apply(weakGet, memo, [value]);
     if (known !== undefined) return known;
     const reads = /** @type {Reads} */ ({ __proto__: null, head: false, list: false, plain: false, keys: null,
-      names: null, length: 0, listed: null, dense: false, entries: create(null) });
+      names: null, length: 0, dense: false, entries: create(null) });
     apply(weakSet, memo, [value, reads]);
     return reads;
   }
@@ -168,26 +168,23 @@ export function reader(invalid) {
       reads.dense = true;
       return;
     }
-    // The length is checked against the key count before an item is described; an index that is not an own key
-    // is a hole, known without asking the object.
+    // The length and every key are checked before an item is described: each key is 'length' or an index under the
+    // length, and there is one more key than the length, so a hole or a stray key is refused unasked.
     const length = trap(() => apply(describe, undefined, [value, 'length']), budget.root);
     const n = length === undefined ? NaN : length.value;
-    if (!apply(isSafeInteger, undefined, [n]) || n > 0xffffffff || keys.length !== n + 1) return;
-    /** @type {Record<string, true>} */ const listed = create(null);
+    if (!apply(isSafeInteger, undefined, [n]) || n < 0 || n > 0xffffffff || keys.length !== n + 1) return;
     for (let i = 0; i < keys.length; i++) {
       const index = indexOf(keys[i]);
-      if (index >= 0 && index < n) put(listed, keys[i], true);
+      if (keys[i] !== 'length' && (index < 0 || index >= n)) return;
     }
     reads.length = n;
-    reads.listed = listed;
     reads.dense = true;
   }
   /** A key's descriptor, read at most once, on first need. @param {object} value @param {Reads} reads
    * @param {string} key */
   function entryAt(value, reads, key) {
     if (apply(hasOwn, undefined, [reads.entries, key])) return reads.entries[key];
-    const entry = reads.listed !== null && reads.listed[key] !== true ? undefined
-      : trap(() => apply(describe, undefined, [value, key]), budget.root);
+    const entry = trap(() => apply(describe, undefined, [value, key]), budget.root);
     put(reads.entries, key, entry);
     return entry;
   }
@@ -196,6 +193,8 @@ export function reader(invalid) {
     charge(1);
     if (depth > DEPTH) invalid(path, `nests over ${DEPTH} deep`);
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+    // A loose read keeps a primitive as it is, as validateSection reads it: undefined in a field it ignores.
+    if (budget.loose && typeof value !== 'object' && typeof value !== 'function') return value;
     if (typeof value === 'number' && apply(isFinite, undefined, [value])) return value === 0 ? 0 : value;
     if (value === undefined || typeof value !== 'object') invalid(path, 'expected acyclic JSON data');
     const reads = readsOf(value);
@@ -208,7 +207,7 @@ export function reader(invalid) {
     if (!reads.dense) invalid(path, 'expected a dense list');
     const names = reads.names, count = names ? names.length : reads.length;
     apply(weakSet, open, [value, true]);
-    /** @type {object} */ const to = reads.list ? [] : {};
+    /** @type {object} */ const to = reads.list ? [] : { __proto__: null };
     for (let i = 0; i < count; i++) {
       const key = names ? names[i] : `${i}`, entry = entryAt(value, reads, key);
       if (entry === undefined || entry.enumerable !== true || !apply(hasOwn, undefined, [entry, 'value']))
@@ -219,10 +218,11 @@ export function reader(invalid) {
     return to;
   }
   return {
-    /** `value` copied as plain JSON data, or this call's refusal at `path`. @param {unknown} value
-     * @param {string} path @returns {unknown} */
-    data(value, path) {
+    /** `value` copied as plain JSON data, or this call's refusal at `path`; `loose` keeps each primitive.
+     * @param {unknown} value @param {string} path @param {boolean} [loose] @returns {unknown} */
+    data(value, path, loose = false) {
       budget.root = path;
+      budget.loose = loose;
       return copy(value, path, 0);
     },
     /** An option's own value: none when the options are not an object or the key is not their own; an accessor is
