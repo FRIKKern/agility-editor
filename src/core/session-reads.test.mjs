@@ -198,3 +198,16 @@ test('a planted Array.prototype[0] neither answers nor swallows an undo or redo 
   deepEqual([snap.undo.length, snap.redo.length, snap.redo[0].actor], [0, 1, 'copy-agent']);
   equal(calls, 0);
 });
+
+test('the draft an agent edit leaves has no prototype, so a planted key never answers a later read of it', () => {
+  let calls = 0;
+  const s = open(draft(), { type: 'page', fields: [{ name: 'title', title: 'Title', type: 'string' },
+    { name: 'summary', title: 'Summary', type: 'text' }] });
+  deepEqual(s.applyAgentEdit(edit()), { ok: true });
+  planted(Object.prototype, { binding: { get() { calls++; return undefined; } } }, () => {
+    const bind = { op: 'bind-field', id: 'lead', field: 'summary', fallback: 'Untitled' };
+    deepEqual(s.applyUserOp(bind, { ifRev: 'r1', rev: 'r2' }), { ok: true });
+    deepEqual(s.undo({ ifRev: 'r2', rev: 'r3' }), { ok: true });
+  });
+  equal(calls, 0);
+});

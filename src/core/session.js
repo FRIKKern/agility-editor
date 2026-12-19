@@ -167,7 +167,9 @@ export function createSession(initial, docSchema) {
         const sync = createAgentSync(doc);
         const result = sync.record(edit);
         if (result.ok === false) return result;
-        const after = /** @type {Draft} */ (sync.snapshot);
+        // agent-sync hands back a structuredClone with ordinary prototypes: copy it again as own data with none.
+        const own = sessionReader(), after = /** @type {Draft} */ (own.read(sync.snapshot));
+        if (/** @type {unknown} */ (after) === own.unread) throw new OpRefused('edit', 'an agent edit is plain data');
         checkDraft(after, schema);
         const { actor, label, editLabel, fields } = sync.steps()[0];
         return commit(after, /** @type {Attribution} */ ({ __proto__: null, actor, label, editLabel, fields }));
