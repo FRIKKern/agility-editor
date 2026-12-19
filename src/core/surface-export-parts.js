@@ -131,27 +131,31 @@ export function parityBlock(block) {
 /** A label's words, one reading per call: past DEPTH levels or STEPS values it reads no further. */
 export function textReader() {
   let steps = 0;
+  // Each value is paid for before it is read: once the steps run out, or past DEPTH, nothing more is read.
+  /** @param {number} depth */
+  const spend = (depth) => steps < STEPS && depth <= DEPTH && ++steps > 0;
   /** @param {unknown} value @param {number} depth @returns {string} */
   function textOf(value, depth) {
-    if (++steps > STEPS || depth > DEPTH) return '';
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
       return SavedString(value);
     }
     if (listed(value)) {
       let out = '';
-      for (let i = 0; i < value.length; i++) out += textOf(value[i], depth + 1);
+      for (let i = 0; i < value.length && spend(depth + 1); i++) out += textOf(value[i], depth + 1);
       return out;
     }
     if (value === null || typeof value !== 'object') return '';
     const blocks = own(value, 'blocks');
     if (listed(blocks)) {
       let out = '';
-      for (let i = 0; i < blocks.length; i++) out += `${i ? ' ' : ''}${textOf(blocks[i], depth + 1)}`;
+      for (let i = 0; i < blocks.length && spend(depth + 1); i++) {
+        out += `${i ? ' ' : ''}${textOf(blocks[i], depth + 1)}`;
+      }
       return out;
     }
-    return textOf(own(value, 'text') ?? own(value, 'content'), depth + 1);
+    return spend(depth + 1) ? textOf(own(value, 'text') ?? own(value, 'content'), depth + 1) : '';
   }
-  return (/** @type {unknown} */ value) => textOf(value, 0);
+  return (/** @type {unknown} */ value) => spend(0) ? textOf(value, 0) : '';
 }
 
 const VISIBLE = /[^\s\p{Cc}\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Mark}]/u;
@@ -176,7 +180,7 @@ export function paneLabel(node, textOf) {
 
 /** Each media pane's art, from media input keyed by block ID. @param {unknown} nodes @param {unknown} terminal */
 export function renderArt(nodes, terminal) {
-  const media = own(terminal, 'media') ?? {}, artMode = own(terminal, 'artMode');
+  const named = own(terminal, 'media'), media = named === undefined ? {} : named, artMode = own(terminal, 'artMode');
   if (!isDataRecord(media)) refuse('tui-media', 'tui.media', 'Media must be keyed by block ID');
   const panes = listed(nodes) ? keep(nodes, (node) => own(node, 'fallback')) : [];
   const ids = newSet();

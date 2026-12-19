@@ -71,8 +71,10 @@ export function buildSurfaceExport(input, options = {}) {
     return bundle;
   }
 
-  const doc = settings.doc ?? {}, schema = settings.schema ?? { type: 'page', fields: [] };
-  const emailTheme = settings.emailTheme, terminal = settings.tui ?? {};
+  // A default fills only an option left out: an explicit null is passed on, to be refused as before.
+  const doc = settings.doc === undefined ? {} : settings.doc;
+  const schema = settings.schema === undefined ? { type: 'page', fields: [] } : settings.schema;
+  const emailTheme = settings.emailTheme, terminal = settings.tui === undefined ? {} : settings.tui;
   const context = { doc, schema }, textOf = textReader();
   /** @type {Map<unknown, unknown>} */ const refs = newMap(), mailRefs = newMap();
   const wide = web.snapshot.frames.wide.blocks;
@@ -142,7 +144,9 @@ export function buildSurfaceExport(input, options = {}) {
         }
         if (keys.length > 1) push(tui.findings, { code: 'tui-field-coverage', path: `nodes[${index}]`,
           message: 'The terminal pane can display one field reference' });
-        const fieldKey = /** @type {string | undefined} */ (own(node, 'fieldKey')) ?? keys[0];
+        // keys[0] only when there is one: an index past the length would ask Array.prototype.
+        const first = keys.length ? keys[0] : undefined;
+        const fieldKey = /** @type {string | undefined} */ (own(node, 'fieldKey')) ?? first;
         return { ...node, title: /** @type {string} */ (paneLabel(node, textOf)), fieldKey,
           fallback: fallback && { ...fallback, caption: textOf(own(fallback, 'caption')) } };
       });
@@ -155,7 +159,7 @@ export function buildSurfaceExport(input, options = {}) {
         const opts = { cols: ir.cols, focusId, sectionId: section.id, fields: schema.fields };
         const frame = renderTuiFrame(panes, opts);
         const blocks = each(panes, (pane, i) => ({ ...paneExpectation(pane, section.id), label: pane.title,
-          figure: Boolean(pane.fallback), detail: paneDetail(pane), alt: alts[i] }));
+          figure: !!pane.fallback, detail: paneDetail(pane), alt: alts[i] }));
         tui.findings = validateTuiFrame(frame, ir.cols, { ...opts, blocks });
         if (!tui.findings.length) {
           // The art is made first: a media refusal leaves the frame unset.

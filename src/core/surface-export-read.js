@@ -142,7 +142,16 @@ export function exportReader(invalid) {
       put(names, i, keys[i]);
     }
     apply(weakSet, memo, [value, 'open']);
-    const read = list ? listOf(value, names, path, depth) : recordOf(value, names, path, depth);
+    /** @type {Read} */ let read;
+    try {
+      read = list ? listOf(value, names, path, depth) : recordOf(value, names, path, depth);
+    } catch (error) {
+      // A child's refusal is this value's too: it is kept as failed with the child's reason, never left open, so
+      // meeting it again says what was wrong instead of calling it a cycle.
+      if (error === stop) apply(weakSet, memo, [value, { __proto__: null, failed: true, list,
+        message: stop.message, unreadable: stop.unreadable }]);
+      throw error;
+    }
     read.weight = steps - before;
     apply(weakSet, memo, [value, read]);
     return build(read);
