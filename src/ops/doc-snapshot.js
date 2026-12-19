@@ -1,93 +1,29 @@
+// A document snapshot as canonical, checksummed JSON, beside page code that may replace a JSON, Reflect, Object,
+// typed-array, DataView, TextEncoder, Math, Number or String member: the caller's value is read once as own data
+// (doc-snapshot-read.js), and the checksum and upgrade run on built-ins taken here, at load, over our own data.
 import { isDataRecord } from '../model/intent.js';
 import { normalizeSurfaceId } from '../model/surface-id.js';
+import { canonicalJSON, invalid, put } from './doc-snapshot-read.js';
 
 /** @typedef {Record<string, unknown>} Data */
 /** @typedef {Data & { version: 1 | 2, doc: Data, schema?: Data, values?: Data, surfaces?: Record<string, Data> }}
  * Snapshot */
 
+const apply = Reflect.apply, construct = Reflect.construct, hasOwn = Object.hasOwn, keysOf = Object.keys;
+const parse = JSON.parse, ceil = Math.ceil, floor = Math.floor;
+const SavedUint8Array = Uint8Array, SavedUint32Array = Uint32Array, SavedDataView = DataView;
+const SavedArrayBuffer = ArrayBuffer;
+const TYPED = /** @type {Uint8Array} */ (Reflect.getPrototypeOf(Uint8Array.prototype));
+const typedLength = /** @type {() => number} */ (Reflect.getOwnPropertyDescriptor(TYPED, 'length')?.get);
+const typedSet = TYPED.set, encode = TextEncoder.prototype.encode, encoder = new TextEncoder();
+const getUint32 = DataView.prototype.getUint32, setUint32 = DataView.prototype.setUint32;
+const hex = Number.prototype.toString, padStart = String.prototype.padStart;
+
 const CURRENT_VERSION = 2;
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-// A place is keyed by its block's id, and a block id may be any string (src/model/migrate-section.js), so in a
-// section the snapshot keeps at doc.sections[n] (docs/PAGE-SHAPE.md), a key of layout.frames.<frame>.places that is
-// one of that section's block ids is data, __proto__ included. `#` is a list index, `*` any record key.
-const PLACES = ['doc', 'sections', '#', 'layout', 'frames', '*', 'places'];
-const SECTION = 3;
+const SLOTS = ['schema', 'values'];
 
-/** The trail of a member still on the path from the snapshot to a section's places, or null off it: null, never
- * undefined, so canonicalJSON's root default cannot restart the path inside a subtree that left it.
- * @typedef {{ trail: (string | number)[], ids?: Set<unknown> }} Scope
- * @param {Scope | null} scope @param {string | number} member @param {Set<unknown>} [ids] @returns {Scope | null} */
-function step(scope, member, ids) {
-  const want = scope ? PLACES[scope.trail.length] : undefined;
-  const on = want === '#' ? typeof member === 'number' : want === '*' ? typeof member === 'string' : want === member;
-  if (!scope || want === undefined || !on) return null;
-  return { trail: [...scope.trail, member], ids: scope.trail.length === SECTION ? ids : scope.ids };
-}
-
-/** A section's block ids, read from the JSON its checked blocks became, never from the input again.
- * @param {string} json */
-function blockIds(json) {
-  const blocks = JSON.parse(json);
-  return new Set(Array.isArray(blocks) ? blocks.map((block) => isDataRecord(block) ? block.id : undefined) : []);
-}
-
-/** @param {string} message @returns {never} */
-function invalid(message) {
-  throw new TypeError(`Invalid document snapshot: ${message}`);
-}
-
-/** @param {object} object @param {string} key @param {string} path @returns {unknown} */
-function readSlot(object, key, path) {
-  const slot = Object.getOwnPropertyDescriptor(object, key);
-  if (!slot?.enumerable || !Object.hasOwn(slot, 'value')) invalid(`${path} needs enumerable data properties`);
-  return slot.value;
-}
-
-/** Emit record members directly so integer-like keys also follow string order. `blocks` sorts before `layout`, so
- * a section's block ids are known before its places are read.
- * @param {unknown} value @param {string} [path] @param {Set<object>} [ancestors] @param {Scope | null} [scope]
- * @returns {string}
- */
-function canonicalJSON(value, path = 'snapshot', ancestors = new Set(), scope = { trail: [] }) {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))
-    return JSON.stringify(value);
-  const list = Array.isArray(value);
-  if (!(list ? Object.getPrototypeOf(value) === Array.prototype : isDataRecord(value)))
-    invalid(`${path} must be plain JSON data`);
-  const object = /** @type {object} */ (value);
-  if (ancestors.has(object)) invalid(`${path} contains a cycle`);
-  if (ancestors.size >= 128) invalid(`${path} is nested too deeply`);
-  const keys = Reflect.ownKeys(object);
-  ancestors.add(object);
-
-  let json;
-  if (list) {
-    const length = Object.getOwnPropertyDescriptor(object, 'length').value;
-    if (keys.length !== length + 1) invalid(`${path} must be a dense JSON array`);
-    const items = Array.from({ length }, (_, index) => {
-      const at = `${path}[${index}]`;
-      return canonicalJSON(readSlot(object, String(index), at), at, ancestors, step(scope, index));
-    });
-    json = `[${items.join(',')}]`;
-  } else {
-    const places = scope?.trail.length === PLACES.length;
-    /** @type {Set<unknown> | undefined} */
-    let ids;
-    const members = keys.map((key) => {
-      if (typeof key !== 'string') invalid(`${path} needs string keys`);
-      return key;
-    }).sort().map((key) => {
-      if (UNSAFE_KEYS.has(key) && !(places && scope.ids?.has(key))) invalid(`${path} contains an unsafe key`);
-      const at = `${path}.${key}`;
-      const member = canonicalJSON(readSlot(object, key, at), at, ancestors, step(scope, key, ids));
-      if (key === 'blocks' && scope?.trail.length === SECTION) ids = blockIds(member);
-      return `${JSON.stringify(key)}:${member}`;
-    });
-    json = `{${members.join(',')}}`;
-  }
-  ancestors.delete(object);
-  return json;
-}
+/** JSON text parsed by the saved parse. @param {string} text @returns {unknown} */
+const parseJson = (text) => apply(parse, undefined, [text]);
 
 // SHA-256 round constants in FIPS 180-4 order.
 const ROUNDS = [
@@ -101,33 +37,36 @@ const ROUNDS = [
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
+// SHA-256 initial hash values in FIPS 180-4 order.
+const START = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+
 /** @param {number} word @param {number} bits */
 const rotate = (word, bits) => (word >>> bits) | (word << (32 - bits));
 
 /** @param {string} json */
 function checksum(json) {
-  const bytes = new TextEncoder().encode(json);
-  const padded = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64);
-  padded.set(bytes);
-  padded[bytes.length] = 0x80;
-  const input = new DataView(padded.buffer);
-  const bitLength = bytes.length * 8;
-  input.setUint32(padded.length - 8, Math.floor(bitLength / 2 ** 32));
-  input.setUint32(padded.length - 4, bitLength);
-  const state = new Uint32Array([
-    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-  ]);
-  const words = new Uint32Array(64);
+  const bytes = apply(encode, encoder, [json]), size = apply(typedLength, bytes, []);
+  const total = ceil((size + 9) / 64) * 64, buffer = construct(SavedArrayBuffer, [total]);
+  const padded = construct(SavedUint8Array, [buffer]), input = construct(SavedDataView, [buffer]);
+  apply(typedSet, padded, [bytes]);
+  padded[size] = 0x80;
+  const bitLength = size * 8;
+  apply(setUint32, input, [total - 8, floor(bitLength / 2 ** 32)]);
+  apply(setUint32, input, [total - 4, bitLength]);
+  const state = construct(SavedUint32Array, [8]), at = construct(SavedUint32Array, [8]);
+  for (let i = 0; i < 8; i++) state[i] = START[i];
+  const words = construct(SavedUint32Array, [64]);
 
-  for (let offset = 0; offset < padded.length; offset += 64) {
-    for (let i = 0; i < 16; i++) words[i] = input.getUint32(offset + i * 4);
+  for (let offset = 0; offset < total; offset += 64) {
+    for (let i = 0; i < 16; i++) words[i] = apply(getUint32, input, [offset + i * 4]);
     for (let i = 16; i < 64; i++) {
       const x = words[i - 15], y = words[i - 2];
       const s0 = rotate(x, 7) ^ rotate(x, 18) ^ (x >>> 3);
       const s1 = rotate(y, 17) ^ rotate(y, 19) ^ (y >>> 10);
       words[i] = words[i - 16] + s0 + words[i - 7] + s1;
     }
-    let [a, b, c, d, e, f, g, h] = state;
+    for (let i = 0; i < 8; i++) at[i] = state[i];
+    let a = at[0], b = at[1], c = at[2], d = at[3], e = at[4], f = at[5], g = at[6], h = at[7];
     for (let i = 0; i < 64; i++) {
       const sum1 = rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25);
       const choose = (e & f) ^ (~e & g);
@@ -143,45 +82,52 @@ function checksum(json) {
       b = a;
       a = (step + sum0 + majority) >>> 0;
     }
-    [a, b, c, d, e, f, g, h].forEach((word, i) => { state[i] += word; });
+    state[0] += a; state[1] += b; state[2] += c; state[3] += d;
+    state[4] += e; state[5] += f; state[6] += g; state[7] += h;
   }
-  return 'sha256:' + Array.from(state, (word) => word.toString(16).padStart(8, '0')).join('');
+  let out = 'sha256:';
+  for (let i = 0; i < 8; i++) out += apply(padStart, apply(hex, state[i], [16]), [8, '0']);
+  return out;
 }
 
-/** @param {unknown} profiles @returns {Record<string, Data>} */
+/** Our parsed profile map with each surface named once, in its own key order. @param {unknown} profiles
+ * @returns {Record<string, Data>} */
 function canonicalSurfaces(profiles) {
   if (!isDataRecord(profiles)) invalid('surfaces must be a profile map');
-  /** @type {Map<string, Data>} */
-  const surfaces = new Map();
-  for (const [key, profile] of Object.entries(profiles)) {
-    const surface = normalizeSurfaceId(key);
+  const map = /** @type {Data} */ (profiles), keys = apply(keysOf, undefined, [map]);
+  /** @type {Record<string, Data>} */ const surfaces = {};
+  for (let i = 0; i < keys.length; i++) {
+    const surface = normalizeSurfaceId(keys[i]), profile = map[keys[i]];
     if (!isDataRecord(profile)) invalid(`${surface} must have a profile object`);
-    if (surfaces.has(surface)) invalid(`duplicate ${surface} profile`);
-    surfaces.set(surface, profile);
+    if (apply(hasOwn, undefined, [surfaces, surface])) invalid(`duplicate ${surface} profile`);
+    put(surfaces, surface, profile);
   }
-  return Object.fromEntries(surfaces);
+  return surfaces;
 }
 
 /** @param {unknown} version @returns {version is 1 | 2} */
 const supportedVersion = (version) => version === 1 || version === CURRENT_VERSION;
+/** @param {object} data @param {string} key */
+const owns = (data, key) => apply(hasOwn, undefined, [data, key]);
 
-/** Upgrade a detached payload. V1 used the legacy mail profile key.
+/** Upgrade a detached payload, our own parse of canonical text. V1 used the legacy mail profile key.
  * @param {unknown} snapshot @param {unknown} target @returns {Snapshot}
  */
 function upgrade(snapshot, target) {
-  if (!isDataRecord(snapshot) || !Object.hasOwn(snapshot, 'doc') || !isDataRecord(snapshot.doc))
+  if (!isDataRecord(snapshot) || !owns(snapshot, 'doc') || !isDataRecord(snapshot.doc))
     invalid('expected a doc object');
-  if (!Object.hasOwn(snapshot, 'version') || !supportedVersion(snapshot.version) || !supportedVersion(target))
+  if (!owns(snapshot, 'version') || !supportedVersion(snapshot.version) || !supportedVersion(target))
     invalid('unsupported schema version');
   if (target < snapshot.version) invalid('schema downgrade is unsupported');
-  for (const key of ['schema', 'values']) {
-    if (Object.hasOwn(snapshot, key) && !isDataRecord(snapshot[key])) invalid(`${key} must be an object`);
+  for (let i = 0; i < SLOTS.length; i++) {
+    const key = SLOTS[i];
+    if (owns(snapshot, key) && !isDataRecord(snapshot[key])) invalid(`${key} must be an object`);
   }
-  if (Object.hasOwn(snapshot, 'surfaces')) {
+  if (owns(snapshot, 'surfaces')) {
     const surfaces = canonicalSurfaces(snapshot.surfaces);
-    if (target === CURRENT_VERSION) snapshot.surfaces = surfaces;
+    if (target === CURRENT_VERSION) put(snapshot, 'surfaces', surfaces);
   }
-  snapshot.version = target;
+  put(snapshot, 'version', target);
   return /** @type {Snapshot} */ (snapshot);
 }
 
@@ -189,7 +135,7 @@ function upgrade(snapshot, target) {
  * @param {unknown} snapshot @param {unknown} [targetVersion]
  */
 export function migrateSnapshotVersion(snapshot, targetVersion = CURRENT_VERSION) {
-  return upgrade(JSON.parse(canonicalJSON(snapshot)), targetVersion);
+  return upgrade(parseJson(canonicalJSON(snapshot)), targetVersion);
 }
 
 /** @param {string} json @param {string} digest */
@@ -199,9 +145,8 @@ const pack = (json, digest) => `{"checksum":"${digest}","snapshot":${json}}`;
  * @param {unknown} snapshot @returns {string}
  */
 export function encodeDocSnapshot(snapshot) {
-  const data = JSON.parse(canonicalJSON(snapshot));
-  const versioned = isDataRecord(data) && !Object.hasOwn(data, 'version')
-    ? { ...data, version: CURRENT_VERSION } : data;
+  const data = parseJson(canonicalJSON(snapshot));
+  const versioned = isDataRecord(data) && !owns(data, 'version') ? { ...data, version: CURRENT_VERSION } : data;
   const json = canonicalJSON(upgrade(versioned, CURRENT_VERSION));
   return pack(json, checksum(json));
 }
@@ -211,9 +156,9 @@ export function encodeDocSnapshot(snapshot) {
  */
 export function decodeDocSnapshot(raw) {
   if (typeof raw !== 'string') invalid('expected JSON text');
-  let wire;
-  try { wire = JSON.parse(raw); } catch { invalid('malformed JSON'); }
-  if (!isDataRecord(wire) || !Object.hasOwn(wire, 'snapshot') || !Object.hasOwn(wire, 'checksum'))
+  /** @type {unknown} */ let wire;
+  try { wire = parseJson(raw); } catch { invalid('malformed JSON'); }
+  if (!isDataRecord(wire) || !owns(wire, 'snapshot') || !owns(wire, 'checksum'))
     invalid('expected a checksum and snapshot');
   const json = canonicalJSON(wire.snapshot);
   const digest = checksum(json);
