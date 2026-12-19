@@ -14,7 +14,6 @@ const MARK = 'data-block="b"';
 const CALLOUT = { id: 'b', type: 'callout', title: 'Take note', text: 'Add a key detail.' };
 const QUOTE = { id: 'b', type: 'quote', text: 'Good tools stay out of the way.', attribution: 'A designer' };
 const RICH = [{ children: [{ text: 'Read ' }, { text: 'carefully & slowly', marks: ['strong'] }] }];
-const MUTED = ' style="color: var(--ui-muted-foreground);"';
 const CARDED = `${MARK} style="${CARD}"`;
 // A quote is set in from a muted rule, its words slanted.
 const QUOTED = `${MARK} style="${RULED}"`;
@@ -33,7 +32,7 @@ test('a callout draws its title above its body on a card, a quote its text above
   equal(both(CALLOUT).live, `<div ${CARDED}><p dir="auto"><strong>Take note</strong></p>`
     + '<p dir="auto">Add a key detail.</p></div>');
   equal(both(QUOTE).live, `<blockquote ${QUOTED}><p dir="auto"${SLANT}>Good tools stay out of the way.</p>`
-    + `<footer dir="auto"${MUTED}><small>— A designer</small></footer></blockquote>`);
+    + `<footer dir="auto"><small>— A designer</small></footer></blockquote>`);
 });
 
 test('a paragraph keeps its words and uses automatic direction', () => {
@@ -54,7 +53,7 @@ test('a missing part is left out, never drawn empty', () => {
 test('a quote with empty text draws only its attribution on the canvas and live page', () => {
   const block = { id: 'q-7f3', type: 'quote', text: '', attribution: 'Me' };
   const { live, canvas } = both(block);
-  equal(live, `<blockquote ${QUOTED}><footer dir="auto"${MUTED}><small>— Me</small></footer></blockquote>`);
+  equal(live, `<blockquote ${QUOTED}><footer dir="auto"><small>— Me</small></footer></blockquote>`);
   equal(canvas, live.replace(` ${MARK}`, ''));
 });
 
@@ -123,7 +122,7 @@ test('a metric draws as a tile, with only its visible figure and label read on t
   equal(live, `<div ${MARK} style="${METRIC}">`
     + '<p dir="auto" style="font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;">'
     + '<strong>48%</strong></p>'
-    + `<p dir="auto"${MUTED}>Readers who finish the page</p></div>`);
+    + `<p dir="auto">Readers who finish the page</p></div>`);
   equal(canvas, live.replace(` ${MARK}`, ''));
   equal(/var\(--ui-muted\)/.test(METRIC) && !/#[0-9a-f]{3}|rgb|hsl|border-inline/i.test(METRIC), true,
     'BarkUI tokens only, and no callout accent rule');
