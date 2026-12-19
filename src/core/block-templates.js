@@ -1,24 +1,36 @@
+// Block templates against a caller's state, blocks, places and options, beside page code that may replace an Array,
+// Object, Set, Math, Number or RegExp member: each call reads its caller's objects once, as own data, through one
+// reader (block-templates-read.js) and works on that reader's copies with built-ins taken at load, so no getter or
+// trap runs twice, no prototype fills a gap, and a refusal carries the call's code.
 import { BREAKPOINT_WIDTHS, selectFrame } from '../geometry/breakpoints.js';
-import { compactSuggestion } from '../geometry/compact-policy.js';
-import { isRecord } from '../model/binding.js';
 import { frameAt, frameNames, isPinned, validateSection } from '../model/place.js';
 import { isHeading } from '../model/reader-words.js';
 import { OpRefused } from '../ops/place.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import { mint, mintGroup, reservedNames } from './block-template-ids.js';
 import { isAdmittedComposition } from './composition-admission.js';
+import { edgeOf, includes, isTrack, MAX_TRACKS, planFrame } from './block-templates-slots.js';
+import { add, append, apply, clone, exec, has, hasOwn, isArray, isFinite, keysOf, max, min, newSet, own, put, round,
+  run, trunc, typeError } from './block-templates-read.js';
 
 /** @import { Area, Block, Frame, Place, Section } from '../model/types.js' */
 /** @typedef {import('../ops/binding.js').BindingState<Section>} TemplateState */
 /** @typedef {'wide' | 'compact'} TemplateFrame */
 /** @typedef {{ rows: number, cols: number }} Size */
 /** @typedef {{ frame?: TemplateFrame, width?: number, row?: number, col?: number, maxRows?: number }} Options */
+/** @typedef {import('./block-templates-read.js').Reader} Reader */
 
-const MAX_TRACKS = Number.MAX_SAFE_INTEGER - 1;
-const [MIN_WIDTH] = BREAKPOINT_WIDTHS;
-const MAX_WIDTH = BREAKPOINT_WIDTHS.at(-1);
+const MIN_WIDTH = BREAKPOINT_WIDTHS[0];
+const MAX_WIDTH = BREAKPOINT_WIDTHS[BREAKPOINT_WIDTHS.length - 1];
+const GROUP_ID = /^(.+)(-[1-9]\d*)$/;
 
 const CATALOG = Object.freeze(COMPOSITIONS.map(({ metadata }) => metadata));
+
+/** The built-in composition `test` picks, if any. @param {(template: typeof COMPOSITIONS[number]) => boolean} test */
+function composition(test) {
+  for (let i = 0; i < COMPOSITIONS.length; i++) if (test(COMPOSITIONS[i])) return COMPOSITIONS[i];
+  return undefined;
+}
 
 /** Canonical preset metadata in picker order. Sizes are row and column track counts. */
 export function listBlockTemplates() {
@@ -29,15 +41,28 @@ export function listBlockTemplates() {
  * @param {Block[]} blocks @param {number} index
  */
 export function templateGroupAt(blocks, index) {
-  const { id } = blocks[index];
-  const match = /^(.+)(-[1-9]\d*)$/.exec(id);
-  const template = match && COMPOSITIONS.find(({ stems }) => stems.includes(match[1]));
-  if (!template || template.stems.length === 1) return [id];
-  const members = new Set(template.stems.map((stem) => stem + match[2]));
-  let start = index, end = index + 1;
-  while (start > 0 && members.has(blocks[start - 1].id)) start--;
-  while (end < blocks.length && members.has(blocks[end].id)) end++;
-  return blocks.slice(start, end).map((block) => block.id);
+  return run('template-state', (r) => {
+    if (r.size(blocks, 0) < 0) throw typeError('a template group is read from a list of blocks');
+    /** @param {number} at */
+    const idAt = (at) => {
+      const block = r.item(blocks, at, 0);
+      if (block === null || block === undefined) throw typeError('the index names no block');
+      return r.field(block, 'id', 1);
+    };
+    if (typeof index !== 'number') throw typeError('the index names no block');
+    const id = idAt(index), match = typeof id === 'string' ? apply(exec, GROUP_ID, [id]) : null;
+    const template = match && composition(({ stems }) => includes(stems, match[1]));
+    if (!template || template.stems.length === 1) return /** @type {string[]} */ ([id]);
+    const members = newSet();
+    for (let i = 0; i < template.stems.length; i++) add(members, template.stems[i] + match[2]);
+    const length = r.size(blocks, 0);
+    let start = index, end = index + 1;
+    while (start > 0 && has(members, idAt(start - 1))) start--;
+    while (end < length && has(members, idAt(end))) end++;
+    /** @type {string[]} */ const ids = [];
+    for (let i = start; i < end; i++) append(ids, idAt(i));
+    return ids;
+  });
 }
 
 /**
@@ -47,14 +72,22 @@ export function templateGroupAt(blocks, index) {
  * @param {readonly Block[]} blocks @param {number} end the index of the block the heading follows
  */
 export function outlineLevel(blocks, end) {
-  const above = blocks.slice(0, end + 1).filter(isHeading)
-    .map(({ level }) => Math.min(6, Math.max(1, Math.round(typeof level === 'number' ? level : 2))));
-  return above.includes(1) ? Math.max(2, /** @type {number} */ (above.at(-1))) : 1;
-}
-
-/** @param {unknown} value */
-function isTrack(value) {
-  return Number.isSafeInteger(value) && Number(value) > 0 && Number(value) <= MAX_TRACKS;
+  return run('template-state', (r) => {
+    const length = r.size(blocks, 0);
+    if (length < 0) throw typeError('an outline is read from a list of blocks');
+    // As slice(0, end + 1) counts, but an object's valueOf never runs.
+    const at = typeof end === 'object' || typeof end === 'function' ? NaN : trunc(end + 1);
+    const stop = at !== at ? 0 : at < 0 ? max(length + at, 0) : min(at, length);
+    let top = false, last = 0;
+    for (let i = 0; i < stop; i++) {
+      const block = /** @type {Block} */ (r.copy(r.item(blocks, i, 0), 1));
+      if (!isHeading(block)) continue;
+      const level = own(block, 'level');
+      last = min(6, max(1, round(typeof level === 'number' ? level : 2)));
+      if (last === 1) top = true;
+    }
+    return top ? max(2, last) : 1;
+  });
 }
 
 /**
@@ -64,73 +97,36 @@ function isTrack(value) {
  * @param {Record<string, Place>} places
  */
 export function leftEdge(places) {
-  const edge = Object.values(places).reduce((min, { area }) => Math.min(min, area[1]), Infinity);
-  return edge === Infinity ? 1 : edge;
-}
-
-/** Existing fallback rows occupy a full-width track after the last explicit place (seam 1 rule 4).
- * @param {Section} section @param {Frame} frame @param {Frame} reference
- */
-function existingPlaces(section, frame, reference) {
-  const placed = isPinned(frame) ? frame.places : compactSuggestion(section, reference, frame.cols);
-  const occupied = Object.values(placed).map(({ area }) => area);
-  const end = occupied.reduce((row, area) => Math.max(row, area[2]), 1);
-  const edge = leftEdge(placed);
-  let row = end;
-  /** @type {Record<string, Place>} */ const fallback = {};
-  for (const { id } of section.blocks) {
-    if (Object.hasOwn(placed, id)) continue;
-    /** @type {Area} */ const area = [row, 1, ++row, frame.cols + 1];
-    Object.defineProperty(fallback, id, { value: { area }, enumerable: true });
-    occupied.push(area);
-  }
-  return { placed, occupied, end, fallback, edge };
-}
-
-/** @param {Area} area @param {number} row @param {number} height */
-function crossesRows([top, , bottom], row, height) {
-  return top < row + height && row < bottom;
-}
-
-/** First row-major slot from the page's left `edge` (leftEdge). A row opens only at an occupied rectangle's bottom.
- * @param {Area[]} occupied @param {Size} size @param {number} maxRow @param {number} maxCol @param {number} edge
- * @returns {[number, number] | undefined}
- */
-function firstSlot(occupied, { rows, cols }, maxRow, maxCol, edge) {
-  const starts = [...new Set([1, ...occupied.map((area) => area[2])])].sort((a, b) => a - b);
-  const byColumn = [...occupied].sort((a, b) => a[1] - b[1]);
-  for (const row of starts) {
-    if (row > maxRow) break;
-    let col = edge;
-    for (const area of byColumn) {
-      if (!crossesRows(area, row, rows)) continue;
-      if (col + cols <= area[1]) break;
-      col = Math.max(col, area[3]);
+  return run('template-state', (r) => {
+    const list = r.values(places, 0);
+    if (list === null) throw typeError('a left edge is read from a record of places');
+    /** @type {unknown[]} */ const tracks = [];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] === null || list[i] === undefined) throw typeError('a place is no record');
+      const area = r.field(list[i], 'area', 1);
+      if (area === null || area === undefined) throw typeError('a place has no area');
+      const track = r.size(area, 2) < 0 ? r.field(area, '1', 2) : r.item(area, 1, 2);
+      append(tracks, track !== null && (typeof track === 'object' || typeof track === 'function') ? NaN : track);
     }
-    if (col <= maxCol) return [row, col];
-  }
+    return edgeOf(tracks);
+  });
 }
 
-/** @param {Section} section @param {Frame} frame @param {Frame} reference @param {Size} size
- * @param {Options} opts
- */
-function planFrame(section, frame, reference, size, { row, col, maxRows }) {
-  const maxRow = maxRows - size.rows + 1;
-  const maxCol = frame.cols - size.cols + 1;
-  const explicit = row !== undefined || col !== undefined;
-  if (!isTrack(frame.cols) || maxRow < 1 || maxCol < 1
-    || (explicit && (!isTrack(row) || !isTrack(col) || row > maxRow || col > maxCol))) {
-    throw new OpRefused('template-bounds', 'the template is outside the grid bounds');
+/** The section and frames a template needs from the reader's copy of the state, or a refusal.
+ * @param {unknown} state @returns {{ section: Section, frames: Record<string, Frame> }} */
+function readState(state) {
+  const section = /** @type {Section} */ (own(state, 'section')), blocks = own(section, 'blocks');
+  const values = own(state, 'doc'), fields = own(own(state, 'schema'), 'fields');
+  let valid = apply(isArray, undefined, [blocks]) && values !== null && typeof values === 'object'
+    && !apply(isArray, undefined, [values]) && apply(isArray, undefined, [fields]);
+  const list = /** @type {unknown[]} */ (blocks);
+  for (let i = 0; valid && i < list.length; i++) {
+    const id = own(list[i], 'id');
+    valid = typeof id === 'string' && id !== '';
   }
-  const { placed, occupied, end, fallback, edge } = existingPlaces(section, frame, reference);
-  if (explicit && occupied.some((area) => crossesRows(area, row, size.rows)
-    && area[1] < col + size.cols && col < area[3])) {
-    throw new OpRefused('template-overlap', 'the template would overlap an existing block');
-  }
-  const slot = explicit ? /** @type {[number, number]} */ ([row, col])
-    : firstSlot(occupied, size, maxRow, maxCol, Math.min(edge, maxCol));
-  if (!slot) throw new OpRefused('template-bounds', 'there is no clean slot within the grid bounds');
-  return { slot, places: { ...placed, ...(slot[0] + size.rows > end && fallback) } };
+  if (!valid || validateSection(section).length)
+    throw new OpRefused('template-state', 'the template needs a valid place section and document fields');
+  return { section, frames: /** @type {Record<string, Frame>} */ (own(own(section, 'layout'), 'frames')) };
 }
 
 /**
@@ -139,59 +135,73 @@ function planFrame(section, frame, reference, size, { row, col, maxRows }) {
  * Explicit coordinates are 1-based in the addressed frame; other pinned frames get the first available slot.
  * Widths follow the supported breakpoint range. With neither frame nor width use the reference.
  * A third-party composition comes as admitBlockTemplate's result (block-template-catalog.js), never as its id.
+ * The state and options are read once, as own data; the inverse is the caller's own state.
  * @param {string | import('./composition-admission.js').Composition} templateId @param {TemplateState} doc
  * @param {Options} [opts]
  */
 export function instantiateTemplate(templateId, doc, opts = {}) {
   const template = isAdmittedComposition(templateId) ? templateId
-    : COMPOSITIONS.find(({ metadata }) => metadata.id === templateId);
+    : composition(({ metadata }) => metadata.id === templateId);
   if (!template) throw new OpRefused('template', 'unknown block template');
-  if (!isRecord(opts)) throw new OpRefused('template-bounds', 'template options must be an object');
-  const { width, maxRows = MAX_TRACKS, row, col } = opts;
-  if ((width !== undefined && (!Number.isFinite(width) || width < MIN_WIDTH || width > MAX_WIDTH))
+  return run('template-bounds', (r) => plan(r, template, doc, opts));
+}
+
+/** @param {Reader} r @param {typeof COMPOSITIONS[number]} template @param {TemplateState} doc @param {unknown} opts */
+function plan(r, template, doc, opts) {
+  if (!r.isRecord(opts, 0)) throw new OpRefused('template-bounds', 'template options must be an object');
+  const width = r.field(opts, 'width', 0), given = r.field(opts, 'maxRows', 0);
+  const maxRows = given === undefined ? MAX_TRACKS : given, row = r.field(opts, 'row', 0);
+  const col = r.field(opts, 'col', 0);
+  if ((width !== undefined && (!apply(isFinite, undefined, [width])
+    || /** @type {number} */ (width) < MIN_WIDTH || /** @type {number} */ (width) > MAX_WIDTH))
     || !isTrack(maxRows)) {
     throw new OpRefused('template-bounds', 'the viewport or row limit is outside the supported bounds');
   }
-  const section = doc?.section;
-  if (!Array.isArray(section?.blocks) || !section.blocks.every((block) => typeof block?.id === 'string' && block.id)
-    || !isRecord(doc.doc) || !Array.isArray(doc.schema?.fields) || validateSection(section).length) {
-    throw new OpRefused('template-state', 'the template needs a valid place section and document fields');
-  }
-  const { frames } = section.layout;
-  const refName = Object.keys(frames).find((name) => frames[name].ref === true);
-  const inferred = width === undefined ? refName : selectFrame(width);
-  const frame = opts.frame === undefined ? inferred : opts.frame;
+  r.as('template-state');
+  const copy = r.copy(doc, 0), { section, frames } = readState(copy);
+  const frameKeys = keysOf(frames);
+  let refName;
+  for (let i = 0; refName === undefined && i < frameKeys.length; i++)
+    if (own(frames[frameKeys[i]], 'ref') === true) refName = frameKeys[i];
+  const inferred = width === undefined ? refName : selectFrame(/** @type {number} */ (width));
+  r.as('template-bounds');
+  const named = r.field(opts, 'frame', 0), frame = named === undefined ? inferred : named;
   if ((frame !== 'wide' && frame !== 'compact') || !frameAt(section, frame)) {
     throw new OpRefused('frame', 'the template needs a frame in this section');
   }
 
   const { metadata, members, stems, areas } = template;
-  const names = reservedNames(doc);
+  const names = reservedNames(/** @type {TemplateState} */ (copy));
   const blockIds = mintGroup(names, stems);
-  const state = structuredClone(doc);
-  for (const name of frameNames(section)) {
-    const original = /** @type {Frame} */ (frameAt(section, name));
+  const state = /** @type {TemplateState} */ (clone(copy));
+  const order = frameNames(section);
+  for (let n = 0; n < order.length; n++) {
+    const name = order[n], original = /** @type {Frame} */ (frameAt(section, name));
     if (name !== frame && !isPinned(original)) continue;
     const options = name === frame ? { row, col, maxRows } : { maxRows };
-    const { slot: [top, left], places } = planFrame(section, original, frames[refName], metadata.defaultSize[name],
-      options);
-    for (const [index, [r0, c0, r1, c1]] of areas[name].entries()) {
-      places[blockIds[index]] = { area: [top + (r0 - 1), left + (c0 - 1), top + (r1 - 1), left + (c1 - 1)] };
+    const { slot, places } = planFrame(section, original, frames[refName], metadata.defaultSize[name],
+      /** @type {Options} */ (options));
+    const top = slot[0], left = slot[1], boxes = areas[name];
+    for (let i = 0; i < boxes.length; i++) {
+      const box = boxes[i];
+      put(places, blockIds[i], { area: [top + (box[0] - 1), left + (box[1] - 1), top + (box[2] - 1),
+        left + (box[3] - 1)] });
     }
     // A wide-only section's compact frame is stored here; the insert's place ops pin it (palette-insertion.js).
     const stored = state.section.layout.frames;
-    if (!Object.hasOwn(stored, name)) stored[name] = structuredClone(original);
-    stored[name].places = structuredClone(places);
+    if (!apply(hasOwn, undefined, [stored, name])) put(stored, name, clone(original));
+    put(stored[name], 'places', clone(places));
   }
   // A level-1 title is the page's first heading only on a page with none yet; below one it takes level 2.
-  const below = section.blocks.some(isHeading);
-  for (const [index, { block }] of members.entries()) {
-    /** @type {Block} */ const next = { ...structuredClone(block), id: blockIds[index] };
-    if (below && next.level === 1) next.level = 2;
-    if (next.type === 'form') {
-      next.questions = [{ id: mint(names, `${next.id}-response`), type: 'text', prompt: 'Your response' }];
+  let below = false;
+  for (let i = 0; !below && i < section.blocks.length; i++) below = isHeading(section.blocks[i]);
+  for (let i = 0; i < members.length; i++) {
+    /** @type {Block} */ const next = { ...clone(members[i].block), id: blockIds[i] };
+    if (below && own(next, 'level') === 1) put(next, 'level', 2);
+    if (own(next, 'type') === 'form') {
+      put(next, 'questions', [{ id: mint(names, `${next.id}-response`), type: 'text', prompt: 'Your response' }]);
     }
-    state.section.blocks.push(next);
+    append(state.section.blocks, next);
   }
   return { label: `Inserted ${metadata.title}`, state, inverse: doc, blockIds, frame };
 }
