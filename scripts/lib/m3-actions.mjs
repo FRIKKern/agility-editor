@@ -30,6 +30,10 @@ export async function painted(tab, row) {
   row.samples += state.samples;
   row.text = Math.min(row.text, state.text);
   row.boundary = Math.min(row.boundary, state.boundary);
+  for (const key of ['preheader', 'inbox', 'terminal']) {
+    if (state[key]) row[key] = Math.min(row[key] ?? Infinity, state[key]);
+  }
+  return state;
 }
 
 export function children(nodes, ...roots) {
@@ -90,6 +94,13 @@ export async function popup(tab, row, trigger) {
     if (i) await press('Tab');
     const node = await visit(tab, row);
     if (!pending.delete(indexOf(row, node))) continue;
+    if (node.name.value === 'Reset') {
+      await resetDialog(tab, row);
+      operated(row, node);
+      deepEqual([...pending], [], 'More menu');
+      await until(async () => (await current(tab)).backendDOMNodeId === trigger.backendDOMNodeId, 'return to More');
+      return;
+    }
     await exercise(tab, row, node);
     operated(row, node);
   }
@@ -126,4 +137,37 @@ export async function exercise(tab, row, node) {
     await press(role === 'button' ? 'Enter' : '1');
     equal(await tab.evaluate('window.activated'), true, name + ' keyboard ' + event);
   }
+}
+
+// Reset closes More. On an unchanged starter it announces that there is nothing to reset.
+async function resetDialog(tab, row) {
+  const { press } = keyboard(tab);
+  const rev = "document.querySelector('bp-agility').rev";
+  const before = await tab.evaluate(rev);
+  await press('Enter');
+  await until(() => tab.evaluate(`document.querySelector('#reset-dialog').open ||
+    document.querySelector('#reset-status').textContent.startsWith('Nothing to reset')`), 'Reset response');
+  if (await tab.evaluate("document.querySelector('#reset-dialog').open")) {
+    await until(() => tab.evaluate("!!document.activeElement.closest('ui-dialog-close')"), 'Reset focus');
+    await painted(tab, row);
+    const { nodes } = await tab.send('Accessibility.getFullAXTree');
+    const dialog = nodes.find((n) => !n.ignored && n.role.value === 'dialog' && n.name.value.includes('Reset'));
+    ok(dialog?.description?.value?.trim(), 'named Reset dialog with explanation');
+    const pending = register(row, children(nodes, dialog));
+    const cancel = await visit(tab, row);
+    equal(cancel.name.value, 'Cancel');
+    await press('Tab');
+    const reset = await visit(tab, row);
+    equal(reset.name.value, 'Reset');
+    await exercise(tab, row, reset);
+    operated(row, reset);
+    await press('Tab', SHIFT);
+    equal((await current(tab)).backendDOMNodeId, cancel.backendDOMNodeId);
+    await press('Enter');
+    operated(row, cancel);
+    await until(() => tab.evaluate("!document.querySelector('#reset-dialog').open"), 'Reset cancelled');
+    equal(pending.size, 2);
+  }
+  await painted(tab, row);
+  equal(await tab.evaluate(rev), before);
 }

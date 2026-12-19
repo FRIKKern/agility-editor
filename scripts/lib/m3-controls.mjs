@@ -5,7 +5,10 @@ import { axProperty } from '../../judge/browser/ax-said.mjs';
 import { settle } from '../../judge/browser/canvas-walk.mjs';
 import { keyboard, SHIFT, until } from '../../test-support/dev-editor-tab.mjs';
 import { children, current, exercise, painted, popup, visit } from './m3-actions.mjs';
+import { preview } from './m3-previews.mjs';
+import { ring } from './m3-focus.mjs';
 import { indexOf, named, operated, register } from './m3-inventory.mjs';
+export { widthSlider } from './m3-slider.mjs';
 export { inventory, named } from './m3-inventory.mjs';
 
 async function activateLink(tab, row, node) {
@@ -30,8 +33,9 @@ async function radios(tab, row, first) {
     equal(node.role.value, 'radio');
     equal(axProperty(node, 'checked'), 'true', node.name.value);
     operated(row, node);
+    if (['Email', 'Terminal'].includes(node.name.value)) await preview(tab, row, node);
   }
-  equal(row.controls[row.operated.at(-1)], first);
+  equal((await current(tab)).name.value, first);
 }
 
 export async function enterCanvas(tab, row) {
@@ -93,6 +97,10 @@ export async function finishChrome(tab, row) {
     return editor.proofBundle?.rev === editor.rev && document.activeElement.id === 'proof-status';
   })()`), 'Check page produced a proof for the saved revision', 30000);
   await painted(tab, row);
+  const proof = await current(tab);
+  equal(proof.name.value, 'Proof');
+  row.proof = await ring(tab, 'Proof status');
+  row.focus = Math.min(row.focus, row.proof);
   const fresh = named(await tree(tab)).filter((n) => !before.some((old) =>
     old.backendDOMNodeId === n.backendDOMNodeId && axProperty(old, 'disabled') === axProperty(n, 'disabled')));
   ok(fresh.length, 'no result controls');

@@ -1,7 +1,7 @@
 // M3 A11Y-1. Prediction: the starter, newsletter, lamp and RSVP pages keep their outline, names,
 // reading order, AAA text contrast and keyboard paths in both schemes on /live and in the editable page.
 // Chrome prediction: muted and disabled text and outline controls will fall below the default skin's 7:1 and 3:1.
-import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { axProperty, blocksSaid, headingOutline, saysType, saysWords } from '../judge/browser/ax-said.mjs';
 import { canvasWalk, placesSaid, settle } from '../judge/browser/canvas-walk.mjs';
@@ -10,9 +10,10 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { EDITOR, keyboard, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
-import { readerStop, enterCanvas, finishChrome, inspectBlock, inventory, named } from './lib/m3-controls.mjs';
+import { readerStop, enterCanvas, finishChrome, inspectBlock, inventory, named,
+  widthSlider } from './lib/m3-controls.mjs';
 import { readPaint, ring } from './lib/m3-paint.mjs';
-import { corpus, grade, keyOf, law, readerOrder, summary } from './lib/m3-accessibility.mjs';
+import { compact, corpus, grade, keyOf, law, readerOrder, summary } from './lib/m3-accessibility.mjs';
 
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
 
@@ -143,16 +144,7 @@ async function editor(tab, url, rev, blocks, width, scheme) {
     equal(await focused(), id, 'inspector returns to ' + id);
     const resize = await evaluate("!!document.activeElement.querySelector('[role=slider]')");
     if (id === 'img') ok(resize, 'starter figure width');
-    if (resize) {
-      await press('F2', SHIFT);
-      const ax = await tab.send('Accessibility.getFullAXTree');
-      const slider = ax.nodes.find((n) => n.role.value === 'slider' && axProperty(n, 'focused'));
-      match(slider?.name?.value ?? '', /width/i, 'named width slider');
-      await settle(evaluate);
-      row.focus = Math.min(row.focus, await ring(tab, id + ' width'));
-      await press('Escape');
-      equal(await focused(), id, 'Escape returns from resize');
-    }
+    if (resize) await widthSlider(tab, row, id);
   }
   await press('Tab');
   ok(await evaluate(`document.activeElement !== document.body &&
@@ -180,18 +172,18 @@ test('A11Y-1 on the published reader and editor', { timeout: 480000 }, async (t)
   for (const section of sections) {
     const key = keyOf(section.blocks);
     const fields = key === 'rsvp' ? summary : [];
-    const saved = await fetch(origin + '/api/draft', { method: 'PUT', body: JSON.stringify({ section, fields }) });
-    equal(saved.status, 200);
-    const { rev } = await saved.json();
-    const live = origin + '/live?rev=' + encodeURIComponent(rev);
-    equal((await fetch(live)).headers.get('etag'), '"' + rev + '"');
     const record = { key, page: section.blocks[0].heading, blocks: section.blocks.map((b) => b.id), views: [] };
     for (const [width, scheme] of looks) {
+      const saved = await fetch(origin + '/api/draft', { method: 'PUT', body: JSON.stringify({ section, fields }) });
+      equal(saved.status, 200);
+      const { rev } = await saved.json();
+      const live = origin + '/live?rev=' + encodeURIComponent(rev);
+      equal((await fetch(live)).headers.get('etag'), '"' + rev + '"');
       const view = { look: width + ' ' + scheme };
       record.views.push(view);
       for (const surface of ['reader', 'editor']) {
         const at = [key, width, scheme, surface].join(' ');
-        const tab = await openTab(port);
+        const tab = { ...await openTab(port), port };
         try {
           const row = surface === 'reader' ? await reader(tab, live, section.blocks, width, scheme)
             : await editor(tab, server.url, rev, section.blocks, width, scheme);
@@ -200,13 +192,14 @@ test('A11Y-1 on the published reader and editor', { timeout: 480000 }, async (t)
           readings++;
           t.diagnostic(`${at}: ${row.samples} text runs, ${row.operated.length} controls operated`);
         } catch (error) {
+          console.error(at, error.stack);
           failures.push(at + ': ' + error.message);
         } finally { await tab.close(); }
       }
     }
     if (record.views.every((v) => v.reader && v.editor)) {
       failures.push(...grade(record));
-      if (process.env.AGILITY_A11Y_RECORD) t.diagnostic(JSON.stringify(record));
+      if (process.env.AGILITY_A11Y_RECORD) console.log(JSON.stringify(compact(record)));
     }
   }
   equal(failures.length, law.threshold.defects, failures.join('\n'));

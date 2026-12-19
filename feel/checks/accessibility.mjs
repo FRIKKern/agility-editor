@@ -4,6 +4,11 @@ const words = (value) => typeof value === 'string' && !!value.trim();
 const list = (values) => Array.isArray(values) && values.length > 0;
 const looks = ['390 light', '390 dark', '1280 light', '1280 dark'];
 
+// Repeated strings share a dictionary on disk. Each occurrence still owns a separate keyboard index.
+export function controlNames(data, row) {
+  return row.controls.map((v) => Number.isInteger(v) ? data.labels?.[v] : v);
+}
+
 export function accessibility(data, law) {
   const { text, nonText, defects } = law.threshold;
   if (text !== 7 || nonText !== 3 || defects !== 0) throw new Error('invalid A11Y-1 threshold');
@@ -22,18 +27,36 @@ export function accessibility(data, law) {
       const fail = (reason) => failures.push(at + ': ' + reason);
       if (!list(row?.controls) || !list(row.operated)) throw new Error(at + ': no controls or keyboard readings');
       if (!Number.isInteger(row.samples) || row.samples < data.blocks.length) fail('missing text samples');
-      if (!row.controls.every(words)) fail('unnamed control');
+      const names = controlNames(data, row);
+      if (!names.every(words)) fail('unnamed control');
       const covered = [...row.operated, ...row.disabled].sort((a, b) => a - b);
       if (covered.length !== row.controls.length || covered.some((index, i) => index !== i)) {
         fail('incomplete keyboard walk');
       }
       const measures = ['text', 'boundary', 'focus'];
+      if (surface === 'editor') {
+        measures.push('proof', 'terminal', 'preheader', 'inbox', 'mail');
+        const used = row.operated.map((i) => names[i]);
+        const required = ['Email', 'Terminal', 'Desktop', 'Mobile', 'On', 'Off', 'View HTML source',
+          '80 characters', '100 characters', '120 characters', 'Previous block', 'Next block',
+          'Rendered terminal preview', 'Email content preview', 'Reset', 'Check page', 'Row', 'Column'];
+        if (data.key === 'head') required.push('Details');
+        if (data.key !== 'h1') required.push('Cancel');
+        if (view.look.startsWith('390')) required.push('Full-size email content');
+        for (const name of required) if (!used.includes(name)) fail('missing keyboard operation ' + name);
+        if (['h1', 'head', 'rsvp'].includes(data.key) && row.sliders !== data.blocks.length) {
+          fail('missing slider operations');
+        }
+        if (row.sliders && (!used.includes('Undo') || !used.includes('Redo'))) fail('no history operations');
+        if (!Array.isArray(row.mailLinks) || !row.mailLinks.every(words)) fail('invalid mail link names');
+        if (data.key === 'head' && row.mailLinks?.length !== 3) fail('missing newsletter links');
+      }
       if (data.key === 'rsvp') {
         measures.push('value', 'note');
         if (surface === 'editor') measures.push('bound');
       }
       for (const key of measures) {
-        const min = ['boundary', 'focus'].includes(key) ? nonText : text;
+        const min = ['boundary', 'focus', 'proof'].includes(key) ? nonText : text;
         if (!Number.isFinite(row[key]) || row[key] > 21 || row[key] < min) fail(key + ' contrast below ' + min);
       }
       if (!Array.isArray(row.alt) || !row.alt.every((alt) => alt === '' || words(alt))) fail('missing image alt');
