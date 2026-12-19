@@ -85,9 +85,9 @@ test('a throwing or revoked proxy is refused as data, with the code of where it 
 });
 
 test('a callable proxy is refused before one of its traps runs', () => {
-  const traps = {};
+  const ran = { traps: 0 }, traps = {};
   for (const name of ['getPrototypeOf', 'ownKeys', 'getOwnPropertyDescriptor', 'get', 'has', 'apply']) {
-    traps[name] = () => assert.fail(`${name} ran`);
+    traps[name] = () => { ran.traps++; return undefined; };
   }
   const callable = new Proxy(function checkpoint() {}, traps);
   assert.deepEqual(codes(callable), refusedInput);
@@ -95,6 +95,7 @@ test('a callable proxy is refused before one of its traps runs', () => {
   assert.deepEqual(codes({ blocks: callable }).slice(0, 1), ['all mail-block-list blocks']);
   assert.deepEqual(codes({ blocks: [callable] }).slice(0, 1), ['all mail-block-id blocks[0]']);
   assert.deepEqual(codes({ features: [callable] }).slice(0, 1), ['all mail-feature features[0]']);
+  assert.equal(ran.traps, 0);
 });
 
 test('a list is checked key by key against its own length before an item is described', () => {

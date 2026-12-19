@@ -24,6 +24,8 @@ const MAX_LENGTH = 0xffffffff;
 export const ACCESSOR = SavedSymbol('accessor');
 /** What a key reads as when a trap throws on its descriptor. */
 export const UNREADABLE = SavedSymbol('unreadable');
+/** What a key with no own descriptor reads as, apart from an own data property whose value is undefined. */
+const MISSING = SavedSymbol('missing');
 
 /** Defines `value` at `key` as plain data: no prototype setter runs. @param {object} target @param {PropertyKey} key
  * @param {unknown} value */
@@ -47,7 +49,7 @@ export function holds(list, key, value) {
   return false;
 }
 
-/** @typedef {{ length: number, items: Record<number, unknown>, gap: number, weight: number }} List */
+/** @typedef {{ length: number, items: Record<number, unknown>, gap: number, weight: number, below: number }} List */
 /** @typedef {{ record?: boolean, list?: List | null, fields: Record<string, unknown> }} Entry */
 
 /** A canonical array index, else -1. @param {PropertyKey} key */
@@ -57,12 +59,12 @@ function indexOf(key) {
   return apply(isInteger, undefined, [index]) && index >= 0 && `${index}` === key ? index : -1;
 }
 
-/** The value of a descriptor read by the saved describe: ACCESSOR for an accessor, UNREADABLE when it throws.
- * @param {object} value @param {string} key */
+/** The value of a descriptor read by the saved describe: MISSING for none, ACCESSOR for an accessor, UNREADABLE
+ * when it throws. @param {object} value @param {string} key */
 function own(value, key) {
   try {
     const slot = apply(describe, undefined, [value, key]);
-    return slot === undefined ? undefined : apply(hasOwn, undefined, [slot, 'value']) ? slot.value : ACCESSOR;
+    return slot === undefined ? MISSING : apply(hasOwn, undefined, [slot, 'value']) ? slot.value : ACCESSOR;
   } catch {
     return UNREADABLE;
   }
@@ -79,12 +81,12 @@ export function reader() {
     budget.stop.message = message;
     throw budget.stop;
   }
-  /** Charges `count` reads at `depth`, for a value `height` tall, and halts past STEPS or DEPTH.
-   * @param {number} count @param {number} depth @param {number} [height] */
-  function charge(count, depth, height = 1) {
+  /** Charges `count` reads at `depth`, for a value read `below` levels under it, and halts past STEPS or DEPTH.
+   * @param {number} count @param {number} depth @param {number} [below] */
+  function charge(count, depth, below = 0) {
     budget.steps += count;
     if (budget.steps > STEPS) halt(`The checkpoint is over ${STEPS} reads.`);
-    if (depth + height - 1 > DEPTH) halt(`The checkpoint nests over ${DEPTH} deep.`);
+    if (depth + below > DEPTH) halt(`The checkpoint nests over ${DEPTH} deep.`);
   }
   /** @param {object} value @returns {Entry} */
   function entry(value) {
@@ -114,7 +116,7 @@ export function reader() {
       put(listed, index, true);
     }
     /** @type {Record<number, unknown>} */ const items = create(null);
-    const read = /** @type {List} */ ({ __proto__: null, length, items, gap: -1, weight: keys.length });
+    const read = /** @type {List} */ ({ __proto__: null, length, items, gap: -1, weight: keys.length, below: 0 });
     // A list that lacks an index is read no further: its first gap is found from its own keys alone.
     if (keys.length !== length + 1) {
       let gap = 0;
@@ -125,10 +127,12 @@ export function reader() {
     for (let index = 0; index < length; index++) {
       charge(1, depth + 1);
       const item = own(value, `${index}`);
-      if (item === undefined || item === UNREADABLE) return null;
+      if (item === MISSING || item === UNREADABLE) return null;
       put(items, index, item);
     }
     read.weight += length;
+    // A dense list with items reads one level below itself; an empty list, like a gap, reads none.
+    read.below = length > 0 ? 1 : 0;
     return read;
   }
   return {
@@ -157,7 +161,10 @@ export function reader() {
     field(value, key, depth) {
       charge(1, depth);
       const fields = entry(value).fields;
-      if (!apply(hasOwn, undefined, [fields, key])) put(fields, key, own(value, key));
+      if (!apply(hasOwn, undefined, [fields, key])) {
+        const read = own(value, key);
+        put(fields, key, read === MISSING ? undefined : read);
+      }
       return fields[key];
     },
     /** A list's own items by index, its first gap, or null for no dense list; already visited at `depth`.
@@ -166,7 +173,7 @@ export function reader() {
       if (value === null || typeof value !== 'object') return null;
       const found = entry(value);
       if (found.list !== undefined) {
-        if (found.list !== null) charge(found.list.weight, depth, found.list.gap < 0 ? 2 : 1);
+        if (found.list !== null) charge(found.list.weight, depth, found.list.below);
         return found.list;
       }
       found.list = null;
