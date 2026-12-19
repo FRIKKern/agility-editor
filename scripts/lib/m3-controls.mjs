@@ -1,47 +1,14 @@
 // Compare the controls Chrome exposes with the ones actually operated. A keyboard click on a link is
 // observed before navigation, so no newsletter destination is opened and the next Tab stays on the page.
-import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { axProperty } from '../../judge/browser/ax-said.mjs';
 import { settle } from '../../judge/browser/canvas-walk.mjs';
 import { keyboard, SHIFT, until } from '../../test-support/dev-editor-tab.mjs';
-import { SEEN } from './keyboard-journey.mjs';
-import { ring } from './m3-paint.mjs';
+import { children, current, exercise, painted, popup, visit } from './m3-actions.mjs';
+import { indexOf, named, operated, register } from './m3-inventory.mjs';
+export { inventory, named } from './m3-inventory.mjs';
 
-const CONTROL = new Set(['button', 'link', 'checkbox', 'radio', 'switch', 'slider', 'textbox', 'searchbox',
-  'combobox', 'spinbutton', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'listbox']);
-
-export function named(nodes) {
-  const controls = nodes.filter((n) => !n.ignored && CONTROL.has(n.role.value));
-  ok(controls.length > 0, 'no controls');
-  for (const node of controls) match(node.name?.value ?? '', /\S/, 'unnamed ' + node.role.value);
-  return controls;
-}
-
-export function inventory(controls) {
-  const name = (node) => node.name.value;
-  return { controls: controls.map(name), disabled: controls.filter((n) => axProperty(n, 'disabled')).map(name),
-    operated: [], focus: Infinity };
-}
-
-async function current({ send }) {
-  const { result } = await send('Runtime.evaluate', { expression: 'document.activeElement' });
-  const { objectId } = result;
-  const { nodes } = await send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false });
-  return nodes[0];
-}
-
-async function visit(tab, row) {
-  await settle(tab.evaluate);
-  const node = await current(tab);
-  const name = node.name?.value;
-  ok(row.controls.includes(name), 'unexpected control ' + name);
-  deepEqual(await tab.evaluate(SEEN), [true, true, true], name + ' visible focus');
-  row.focus = Math.min(row.focus, await ring(tab, name));
-  return node;
-}
-
-export async function activateLink(tab, row) {
-  const node = await visit(tab, row);
+async function activateLink(tab, row, node) {
   equal(node.role.value, 'link');
   await tab.evaluate(`window.followed = false;
     document.activeElement.addEventListener('click', (e) => {
@@ -50,7 +17,7 @@ export async function activateLink(tab, row) {
     }, { once: true })`);
   await keyboard(tab).press('Enter');
   equal(await tab.evaluate('window.followed'), true, node.name.value);
-  row.operated.push(node.name.value);
+  operated(row, node);
 }
 
 // Exercise every member of each roving group and restore the initial choice before continuing.
@@ -62,9 +29,9 @@ async function radios(tab, row, first) {
     const node = await visit(tab, row);
     equal(node.role.value, 'radio');
     equal(axProperty(node, 'checked'), 'true', node.name.value);
-    row.operated.push(node.name.value);
+    operated(row, node);
   }
-  equal(row.operated.at(-1), first);
+  equal(row.controls[row.operated.at(-1)], first);
 }
 
 export async function enterCanvas(tab, row) {
@@ -75,7 +42,7 @@ export async function enterCanvas(tab, row) {
     const node = await visit(tab, row);
     const name = node.name.value;
     if (node.role.value === 'link') {
-      await activateLink(tab, row);
+      await activateLink(tab, row, node);
     } else if (node.role.value === 'radio') {
       await radios(tab, row, name);
     } else if (name === 'Width' || name === 'Grid guides') {
@@ -87,10 +54,11 @@ export async function enterCanvas(tab, row) {
         await until(() => tab.evaluate("document.activeElement.matches('[role=radio]')"), 'Width opened');
         // The narrow toolbar starts collapsed. Include all the controls it reveals in the same tour.
         const { nodes } = await tab.send('Accessibility.getFullAXTree');
-        const extra = named(nodes).filter((n) => n.role.value !== 'link' && !row.controls.includes(n.name.value));
+        const extra = named(nodes).filter((n) => n.role.value !== 'link' && indexOf(row, n) === undefined);
         ok(extra.length, 'no width tools');
-        row.controls.push(...extra.map((n) => n.name.value));
-        row.operated.push(name);
+        register(row, extra);
+        await painted(tab, row);
+        operated(row, node);
         const chosen = await visit(tab, row);
         await radios(tab, row, chosen.name.value);
         continue;
@@ -100,97 +68,91 @@ export async function enterCanvas(tab, row) {
       await settle(tab.evaluate);
       equal((await current(tab)).name.value, name);
       equal(await tab.evaluate(state), before);
-      row.operated.push(name);
+      operated(row, node);
     } else if (name !== 'Check page') {
-      const target = { More: 'Reset', '+ Block': 'Filter blocks', 'Canvas text Your own text': 'Your own text' };
-      ok(target[name], 'no keyboard exercise for ' + name);
-      await press('Enter');
-      await until(async () => (await current(tab)).name?.value === target[name], name + ' opened');
-      await press('Escape');
-      await until(async () => (await current(tab)).name?.value === name, name + ' closed');
-      row.operated.push(name);
+      await popup(tab, row, node);
+      operated(row, node);
     }
   }
   throw new Error('Tab did not reach the canvas');
 }
 
+const tree = async (tab) => (await tab.send('Accessibility.getFullAXTree')).nodes;
+
 export async function finishChrome(tab, row) {
   const { press } = keyboard(tab);
+  const before = named(await tree(tab));
   for (const name of ['Go to Check page', 'Check page']) {
-    equal((await visit(tab, row)).name.value, name);
+    const node = await visit(tab, row);
+    equal(node.name.value, name);
     await press('Enter');
-    row.operated.push(name);
+    operated(row, node);
   }
   await until(() => tab.evaluate(`(() => {
     const editor = document.querySelector('bp-agility');
-    return editor.proofBundle?.rev === editor.rev;
+    return editor.proofBundle?.rev === editor.rev && document.activeElement.id === 'proof-status';
   })()`), 'Check page produced a proof for the saved revision', 30000);
+  await painted(tab, row);
+  const fresh = named(await tree(tab)).filter((n) => !before.some((old) =>
+    old.backendDOMNodeId === n.backendDOMNodeId && axProperty(old, 'disabled') === axProperty(n, 'disabled')));
+  ok(fresh.length, 'no result controls');
+  const pending = register(row, fresh);
+  for (let i = 0; pending.size && i < row.controls.length; i++) {
+    await press('Tab');
+    const node = await current(tab);
+    if (!node.backendDOMNodeId || !pending.delete(indexOf(row, node))) continue;
+    await visit(tab, row);
+    await exercise(tab, row, node);
+    operated(row, node);
+  }
+  deepEqual([...pending], [], 'unreachable result controls');
 }
 
-// Inventory the inspector afresh after selection. Its controls are reused across blocks. Walk when a new
-// choice appears, including when a previously disabled control becomes available.
-export async function inspectBlock(tab, row) {
-  const { nodes } = await tab.send('Accessibility.getFullAXTree');
+async function inspector(tab) {
+  const nodes = await tree(tab);
   const panel = nodes.find((n) => n.role.value === 'complementary' && n.name.value === 'Inspector');
-  ok(panel, 'Inspector');
-  const byId = new Map(nodes.map((n) => [n.nodeId, n]));
   const fields = nodes.find((n) => n.role.value === 'region' && n.name.value === 'Fill from a field');
-  ok(fields, 'Fill from a field');
-  const subtree = [panel, fields];
-  for (const n of subtree) for (const id of n.childIds ?? []) subtree.push(byId.get(id));
-  const controls = named(subtree);
-  const pending = new Set();
-  for (const node of controls) {
-    const name = node.name.value;
-    if (!row.controls.includes(name)) {
-      row.controls.push(name);
-      if (axProperty(node, 'disabled')) row.disabled.push(name);
-    }
-    if (name === 'Go to Check page' || axProperty(node, 'disabled') || row.operated.includes(name)) continue;
-    row.disabled = row.disabled.filter((n) => n !== name);
-    pending.add(name);
-  }
+  ok(panel && fields, 'Inspector and Fill from a field');
+  return children(nodes, panel, fields);
+}
+
+// The inspector reuses controls between selections. Visit every distinct DOM control, including
+// previously disabled ones when they become available and new fields revealed by expanding Layout.
+export async function inspectBlock(tab, row) {
+  const controls = await inspector(tab);
+  const pending = register(row, controls);
+  const skip = indexOf(row, controls.find((n) => n.name.value === 'Go to Check page'));
+  pending.delete(skip);
   const { press } = keyboard(tab);
   let steps = 0;
-  while (pending.size && steps < controls.length) {
+  const limit = row.controls.length;
+  while (pending.size && steps < limit) {
     await press('Tab');
     steps++;
-    const node = await visit(tab, row);
-    const name = node.name.value;
-    if (!pending.delete(name)) continue;
-    await exercise(tab, node);
-    row.operated.push(name);
+    const node = await current(tab);
+    if (!pending.delete(indexOf(row, node))) continue;
+    await visit(tab, row);
+    if (node.name.value === 'Layout') {
+      await press('Enter');
+      equal(await tab.evaluate('document.activeElement.ariaExpanded'), 'true');
+      await painted(tab, row);
+      const expanded = await inspector(tab);
+      ok(expanded.some((n) => n.name.value === 'Row'), 'Layout has no row input');
+      for (const index of register(row, expanded)) if (index !== skip) pending.add(index);
+      pending.delete(indexOf(row, node));
+    } else await exercise(tab, row, node);
+    operated(row, node);
   }
-  deepEqual([...pending], [], 'inspector controls unreachable from the canvas');
+  deepEqual([...pending].map((i) => row.controls[i]), [], 'inspector controls unreachable from canvas');
   while (steps-- > 0) await press('Tab', SHIFT);
 }
 
-// Observe keyboard activation before the resulting edit reaches the saved page. In particular, never delete
-// a block, leave a field changed or open a system file picker while measuring the remaining controls.
-async function exercise(tab, node) {
-  const { press } = keyboard(tab);
-  const role = node.role.value, name = node.name.value;
-  if (role === 'combobox') {
-    await press('Enter');
-    await until(async () => (await current(tab)).role.value === 'option', name + ' options');
-    await press('Escape');
-    await until(async () => (await current(tab)).name?.value === name, name + ' returned');
-  } else if (role === 'checkbox') {
-    const before = axProperty(node, 'checked');
-    for (const expected of [before === 'true' ? 'false' : 'true', before]) {
-      await tab.key(' ', 'Space');
-      equal(axProperty(await current(tab), 'checked'), expected, name);
-    }
-  } else {
-    ok(['button', 'textbox', 'spinbutton'].includes(role), role + ' ' + name);
-    const event = role === 'button' ? 'click' : 'beforeinput';
-    await tab.evaluate(`window.activated = false;
-      document.activeElement.addEventListener('${event}', (e) => {
-        window.activated = !e.defaultPrevented;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }, { capture: true, once: true })`);
-    await press(role === 'button' ? 'Enter' : '1');
-    equal(await tab.evaluate('window.activated'), true, name + ' keyboard ' + event);
-  }
+export async function readerStop(tab, row, block) {
+  equal(await tab.evaluate("document.activeElement.closest('[data-block]')?.dataset.block"), block.id);
+  const node = await visit(tab, row);
+  if (block.type === 'action') return activateLink(tab, row, node);
+  equal(node.role.value, 'button');
+  equal(node.name.value, block.submit.label);
+  equal(axProperty(node, 'disabled'), true, 'preview Submit is unavailable');
+  ok(node.description?.value.includes('nothing collects'), 'Submit describes the form preview');
 }

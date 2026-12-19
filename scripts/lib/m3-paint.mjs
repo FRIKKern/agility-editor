@@ -1,12 +1,22 @@
 // All runs on the loaded page, including small print, labels, field values and disabled controls.
 // BarkUI buttons use a fill or a border. A segmented control has a shared track and an inset selection edge.
 import { ok } from 'node:assert/strict';
+export { ring } from './m3-focus.mjs';
 import { law } from './m3-accessibility.mjs';
 import { rgbHex } from '../../judge/browser/measure.mjs';
 import { contrastRatio, hexColour } from '../../judge/lib/colour.mjs';
 
+// Chrome may serialize the same no-repeat for all layers once or once per patch. Check every
+// layer's actual footprint. Only the sixteen non-repeating BarkUI corner gradients are outside the ink.
+export function cornerPaint(style) {
+  const sizes = style.backgroundSize.split(/,\s*/);
+  return style.backgroundImage.match(/linear-gradient\(/g)?.length === 16
+    && style.backgroundRepeat.split(/,\s*/).every((r) => /^no-repeat( no-repeat)?$/.test(r))
+    && sizes.length === 16 && sizes.every((size) => /^(1|2)px( (1|2)px)?$/.test(size));
+}
+
 /** Serialized into the inspected page. @param {Window & typeof globalThis} view */
-function paint(view, selector) {
+function paint(view, selector, cornerPaint) {
   const doc = view.document, root = doc.querySelector(selector);
   const css = (el) => view.getComputedStyle(el);
   const clear = 'rgba(0, 0, 0, 0)';
@@ -16,10 +26,10 @@ function paint(view, selector) {
     for (let p = el; p; p = p.parentElement) {
       const style = css(p);
       // BarkUI paints the stepped corners with sixteen tiny patches outside the text.
-      const corners = style.getPropertyValue('--bark-corner-ink') && style.backgroundSize.split(', ')
-        .length === 16 && style.backgroundRepeat === 'no-repeat';
+      const corners = style.backgroundImage !== 'none' && cornerPaint(style);
       if (style.opacity !== '1' || (!bg && style.backgroundImage !== 'none' && !corners)) {
-        throw new Error('Unknown paint: ' + p.localName + ' ' + p.dataset.slot);
+        throw new Error('Unknown paint: ' + p.localName + ' ' + p.dataset.slot + ' opacity ' + style.opacity
+          + ' sizes ' + style.backgroundSize + ' repeat ' + style.backgroundRepeat);
       }
       if (!bg && style.backgroundColor !== clear) bg = style.backgroundColor;
     }
@@ -32,14 +42,16 @@ function paint(view, selector) {
     const words = node.textContent.trim(), el = node.parentElement;
     range.selectNodeContents(node);
     if (words && range.getClientRects().length && visible(el)) {
-      text.push([words.slice(0, 60), css(el).color, background(el), !!el.closest('bp-agility [data-block-id]')]);
+      const kind = el.closest('[data-slot=agility-form] dd') ? 'value'
+        : el.matches('[data-slot=agility-form] > p:last-child') ? 'note' : '';
+      text.push([words.slice(0, 60), css(el).color, background(el), !!el.closest('bp-agility [data-block-id]'), kind]);
     }
   }
   for (const el of root.querySelectorAll('input, textarea')) {
     if (!visible(el)) continue;
     const words = el.value || el.placeholder;
     if (words) text.push([words, el.value ? css(el).color : view.getComputedStyle(el, '::placeholder').color,
-      background(el)]);
+      background(el), false, el.matches('.inspector [readonly][name=text]') ? 'bound' : '']);
   }
   // Each resize handle is a filled square separated from its block by a contrasting border.
   for (const el of root.querySelectorAll('[data-resize]')) {
@@ -54,7 +66,8 @@ function paint(view, selector) {
     const edge = parseFloat(box.borderTopWidth) > 0 ? box.borderTopColor : box.backgroundColor;
     boundary.push([el.textContent, edge, background(el)]);
   }
-  const controls = 'button, [role=button], input, textarea, select, [role=radiogroup], [role=toolbar], '
+  const controls = '[data-slot=agility-form] dd, button, [role=button], input, textarea, select, '
+    + '[role=radiogroup], [role=toolbar], [data-slot=select-content], [data-slot=popover-content], '
     + '[data-slot=agility-action], [data-slot=agility-block][data-block-id], [data-slot=segmented-control-indicator]';
   for (const el of root.querySelectorAll(controls)) {
     if (!visible(el)) continue;
@@ -82,9 +95,10 @@ function ratio(ink, bg, label) {
 
 export async function readPaint(tab, selector) {
   // Let the page's own finite colour and disabled-state transitions complete before reading the settled state.
-  await tab.evaluate(`Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition)
+  await tab.evaluate(`document.body.offsetHeight;
+    Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition)
     .map(a => a.finished)).then(() => true)`);
-  const { text, boundary } = await tab.evaluate(`(${paint})(window, ${JSON.stringify(selector)})`);
+  const { text, boundary } = await tab.evaluate(`(${paint})(window, ${JSON.stringify(selector)}, ${cornerPaint})`);
   ok(text.length && boundary.length, 'no visible text or boundaries in ' + selector);
   if (selector === 'body') {
     ok(text.some((r) => r[3]) && text.some((r) => !r[3] && r[0] === 'Check page'), 'canvas and chrome text');
@@ -94,21 +108,12 @@ export async function readPaint(tab, selector) {
     ok(value >= floor, `${name}: ${value} below ${floor}:1 (${fg} on ${bg})`);
     return value;
   }));
-  return { samples: text.length, text: minimum(text, law.threshold.text),
+  /** @type {{bound?: number, value?: number, note?: number}} */
+  const specific = {};
+  for (const key of ['bound', 'value', 'note']) {
+    const runs = text.filter((r) => r[4] === key);
+    if (runs.length) specific[key] = minimum(runs, law.threshold.text);
+  }
+  return { ...specific, samples: text.length, text: minimum(text, law.threshold.text),
     boundary: minimum(boundary, law.threshold.nonText) };
-}
-
-// BarkUI draws the focus edge and gap as its first two shadows, in reverse order when inset.
-// The header's native link has an outline against the page instead.
-export async function ring(tab, id) {
-  const [shadow, outline, ground] = await tab.evaluate(`(() => {
-    const el = document.activeElement, style = getComputedStyle(el);
-    if (!el.matches(':focus-visible')) throw new Error('No keyboard focus on ' + el.localName);
-    const edge = parseFloat(style.outlineWidth) > 0 && style.outlineColor;
-    return [style.boxShadow, edge, getComputedStyle(document.documentElement).backgroundColor];
-  })()`);
-  const [first, second] = shadow.match(/rgb\([^)]+\)/g) ?? [];
-  const value = first && second ? ratio(first, second, id) : ratio(outline, ground, id);
-  ok(value >= law.threshold.nonText, id + ' focus contrast ' + value);
-  return value;
 }

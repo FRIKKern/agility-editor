@@ -1,6 +1,4 @@
-// While the inspector is a sheet pinned to the bottom of the window, keyboard focus stays in view whole: a field in
-// the sheet shows its hint above the pinned Apply row, and Tab out of the sheet brings the next control up from the
-// bottom of the window instead of leaving it centred, higher than Delete block.
+// Keyboard focus in the pinned sheet and on the way to the fields below it.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
@@ -137,12 +135,19 @@ test('Shift+Tab to a field under the top fade brings it down whole', async (t) =
 test('Tab from Delete block in the pinned sheet brings the next control up from the bottom, not centred', async (t) => {
   const { window, document, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());
-  const remove = /** @type {Element} */ (document.querySelector('[tabindex]'));
-  const next = /** @type {Element} */ (document.querySelector('[aria-label="Field name"]'));
+  const remove = /** @type {HTMLElement} */ (document.querySelector('[tabindex]'));
+  const next = /** @type {HTMLElement} */ (document.querySelector('[aria-label="Field name"]'));
   rect(next, 1200, 1236);
-  // Focus arrives below the sheet; the browser then centres it, higher on screen than Delete block was.
-  next.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true, relatedTarget: remove }));
+  // Another Tab before the next paint must cancel the first field’s pending scroll.
+  remove.focus();
+  next.focus();
   rect(/** @type {Element} */ (next.closest('ui-field')), 380, 440);
+  document.body.appendChild(document.createElement('button')).focus();
+  await frame();
+  assert.deepEqual(scrolls, []);
+  // Focus arrives below the sheet; the browser then centres it, higher on screen than Delete block was.
+  remove.focus();
+  next.focus();
   await frame();
   assert.deepEqual(scrolls, [['page', { top: 440 - (768 - 16), behavior: 'instant' }]]);
 });
