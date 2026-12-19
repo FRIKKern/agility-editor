@@ -61,7 +61,7 @@ for (let t = 0; t < TARGETS.length; t++) {
 const live = () => [Object, Array, Map, Set, WeakMap, WeakSet, String, Number, Boolean, Symbol, RegExp, JSON, Math,
   Reflect, Error, TypeError, RangeError, parseInt, isFinite, isNaN, URL];
 
-/** Whether each name resolves to what globalThis held at load. The global members are pinned first, in order. */
+/** Whether each name still means what globalThis held at load. The global members are pinned first, in order. */
 function namesIntact() {
   let names;
   try {
