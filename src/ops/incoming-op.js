@@ -56,7 +56,13 @@ function check(reader, entry, op, depth) {
 function checkOne(reader, op, depth) {
   const entry = reader.entry(op, depth);
   if (entry === null) throw refuse('op', AS_STRING);
-  if (entry.checked) return;
+  if (entry.checked) {
+    // An op checked before is not audited again, but its siteStyles slot is one visit each time, as at first.
+    const named = reader.slot(entry, 'op'), styles = reader.slot(entry, 'siteStyles');
+    if (named !== undefined && named.value === 'set-site-styles' && styles !== undefined)
+      reader.visit(styles.value, depth + 1);
+    return;
+  }
   check(reader, entry, op, depth);
   entry.checked = true;
 }

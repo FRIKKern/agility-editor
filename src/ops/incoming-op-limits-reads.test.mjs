@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkIncomingOp, checkIncomingOps } from './incoming-op.js';
-import { MAX_VISITS } from './incoming-op-read.js';
+import { MAX_DEPTH, MAX_VISITS, opReader } from './incoming-op-read.js';
 import { OpRefused } from './place.js';
 
 /** @param {() => void} run */
@@ -105,6 +105,24 @@ test('a call past its budget is refused as OpRefused, and the next call starts f
   assert.equal(outcome(() => checkIncomingOps(many)), 'op: a list of ops is too big to read');
   assert.equal(outcome(() => checkIncomingOps([op, op])), 'ok');
   assert.equal(outcome(() => checkIncomingOps(new Array(1000).fill(op))), 'ok');
+});
+
+test('a memoized list charges its length at one more level on every visit, as a fresh one does', () => {
+  const fresh = opReader(), list = [{ op: 'place' }];
+  assert.throws(() => fresh.entry(list, MAX_DEPTH), (error) => error === fresh.stop);
+  const cached = opReader();
+  cached.entry(list, 0);
+  assert.throws(() => cached.entry(list, MAX_DEPTH), (error) => error === cached.stop);
+});
+
+test('every visit of a shared list or a shared set-site-styles op is charged in full', () => {
+  // Each reference costs 5 steps (a visit, two own keys and the length or the siteStyles slot) plus 1 in the outer
+  // list: 5 * 209,715 + 3 is past 2^20.
+  const TOO_BIG = 'op: a list of ops is too big to read', count = 209715;
+  assert.equal(outcome(() => checkIncomingOps(new Array(count).fill(Object.assign([], { op: 'place' })))), TOO_BIG);
+  const styles = { op: 'set-site-styles', siteStyles: null };
+  assert.equal(outcome(() => checkIncomingOps(new Array(count).fill(styles))), TOO_BIG);
+  assert.equal(outcome(() => checkIncomingOps(new Array(1000).fill(styles))), 'ok');
 });
 
 test('plain ops answer as before', () => {

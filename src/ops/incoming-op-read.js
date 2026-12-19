@@ -145,8 +145,11 @@ export function opReader() {
     if (typeof value === 'function' || value === null || typeof value !== 'object') return null;
     const known = apply(weakGet, memo, [value]);
     if (known !== undefined) {
-      charge(/** @type {Entry} */ (known).count);
-      return /** @type {Entry} */ (known);
+      const seen = /** @type {Entry} */ (known);
+      charge(seen.count);
+      // A list's length is one more step at one more level on every visit, as on its first; it is not described again.
+      if (seen.list && !seen.failed) visit(undefined, depth + 1);
+      return seen;
     }
     return fresh(value, depth);
   };
