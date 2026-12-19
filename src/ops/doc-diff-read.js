@@ -4,7 +4,8 @@
 // Records copy onto a null prototype with each own data key kept as it was (enumerable or not), so a named read and
 // a spread see what they saw on `main`; an accessor, a key listed with no descriptor and a Symbol key are left out.
 // A list keeps its items by index once every key and its own `length` (0 to 2^32 - 1) are checked; a hole, an
-// accessor item or a listed index with no descriptor is a TypeError, as is an object a trap makes unreadable.
+// accessor item, a listed index with no descriptor or a key that is no index is a TypeError, as is a function
+// (a callable proxy included) and an object a trap makes unreadable.
 // Every visit (a primitive, an undefined, a shared object once per path) and every own key count against
 // MAX_STEPS, and nesting past MAX_DEPTH or into itself stops: each a RangeError that names the snapshot.
 // Every built-in is taken at load.
@@ -66,21 +67,21 @@ function indexOf(key) {
 /** @param {string} bad @returns {Own} */
 const refused = (bad) => ({ __proto__: null, bad, list: false, names: [], values: [], shown: [] });
 
-/** A list's items by index: every key and the own `length` are checked before an item is described.
- * @param {object} value @param {PropertyKey[]} keys @returns {Own} */
+/** A list's items by index. Every key must be `length` or an index, and the own `length` must count the indexes
+ * exactly, before an item is described. @param {object} value @param {PropertyKey[]} keys @returns {Own} */
 function listOf(value, keys) {
+  for (let i = 0; i < keys.length; i += 1) {
+    if (keys[i] !== 'length' && indexOf(keys[i]) < 0) return refused('expected a list with only index keys');
+  }
   const entry = apply(describe, undefined, [value, 'length']);
   const length = entry !== undefined && apply(hasOwn, undefined, [entry, 'value']) ? entry.value : undefined;
   if (typeof length !== 'number' || !apply(isInteger, undefined, [length]) || length < 0 || length > MAX_LENGTH)
     return refused('expected a list with a whole length');
-  let indexes = 0;
   for (let i = 0; i < keys.length; i += 1) {
-    const index = indexOf(keys[i]);
-    if (index < 0) continue;
-    if (index >= length) return refused('expected a list with no item past its length');
-    indexes += 1;
+    if (indexOf(keys[i]) >= length) return refused('expected a list with no item past its length');
   }
-  if (indexes !== length) return refused('expected a list with no holes');
+  // Keys are unique, so `length` and `length` indexes below it are every index once: no hole.
+  if (keys.length !== length + 1) return refused('expected a list with no holes');
   /** @type {unknown[]} */ const values = [];
   for (let i = 0; i < keys.length; i += 1) {
     const index = indexOf(keys[i]);
@@ -126,6 +127,7 @@ function ownOf(reads, value) {
 function copyOf(reads, value, at, depth) {
   step(reads);
   if (depth > MAX_DEPTH) stop(reads, `nests deeper than ${MAX_DEPTH} levels`);
+  if (typeof value === 'function') throw construct(SavedTypeError, [`${at}: expected data, not a function`]);
   if (value === null || typeof value !== 'object') return value;
   if (apply(setHas, reads.active, [value])) stop(reads, 'nests inside itself');
   let read = apply(mapGet, reads.raw, [value]);

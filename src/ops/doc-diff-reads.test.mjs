@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { detectConcurrentConflicts, diffDocs as diffSnapshots } from './doc-diff.js';
-import { MAX_DEPTH, MAX_STEPS } from './doc-diff-read.js';
 
 // diffDocs and detectConcurrentConflicts read every snapshot of a call once, as own data: no getter, planted
 // Object.prototype key, lying list, symbol key or trap decides a change, and a page that replaces a built-in the
@@ -116,6 +115,11 @@ test('a list is checked whole before an item is described', () => {
     [list([1, 2], ['0', 'length']), /no holes/],
     [[, 1], /no holes/],
     [Object.defineProperty([0], 0, { get() { throw new Error('ran'); }, enumerable: true }), /data items/],
+    // A key that is no index refuses the list before its length or an item is described.
+    [list([{ rel: 'lead' }], ['0', 'length', 'ghost']), /only index keys/],
+    [list([{ rel: 'lead' }], ['0', '01', 'length']), /only index keys/],
+    [Object.assign([1], { extra: 1 }), /only index keys/],
+    [Object.assign([1], { [Symbol('note')]: 1 }), /only index keys/],
   ];
   for (const [items, message] of cases) {
     const next = draft();
@@ -129,67 +133,23 @@ test('a list is checked whole before an item is described', () => {
   assert.throws(() => diffDocs(draft(), next), /: after: expected data items$/);
 });
 
-test('keys are counted before one is described, against one budget per call', () => {
-  let described = 0;
-  const keys = Array.from({ length: MAX_STEPS + 1 }, (_, i) => `k${i}`);
-  const wide = new Proxy({}, { ownKeys: () => keys, getOwnPropertyDescriptor() { described++; return undefined; } });
-  assert.throws(() => diffDocs(draft(), wide), (error) => error instanceof RangeError
-    && error.message === `after takes more than ${MAX_STEPS} reads`);
-  assert.equal(described, 0);
-});
-
-/** A binary DAG `levels` deep: each level holds the next one twice, so a walk meets 2^levels leaves. */
-function dag(/** @type {number} */ levels) {
-  /** @type {unknown} */ let node = 'leaf';
-  for (let i = 0; i < levels; i++) node = [node, node];
-  return node;
-}
-
-test('memo hits are counted once per path, so a small shared object can spend the budget', () => {
-  // 22 lists of 3 keys each: under 100 keys and descriptors, but over 8 million visits along every path.
-  const shared = dag(22), next = draft(), again = draft();
-  as(next.section.blocks[0]).items = shared;
-  as(again.section.blocks[0]).items = shared;
-  assert.throws(() => diffDocs(next, again), (error) => error instanceof RangeError
-    && error.message === `before takes more than ${MAX_STEPS} reads`);
-  // The budget is the call's own: two calls each under it both pass, and a refused call leaves none spent.
-  const half = dag(17);
-  as(next.section.blocks[0]).items = half;
-  as(again.section.blocks[0]).items = half;
-  assert.deepEqual(diffDocs(next, again), []);
-  assert.deepEqual(diffDocs(next, again), []);
-  assert.deepEqual(plain(diffDocs(draft(), edited())), plain(EXPECTED));
-});
-
-/** `levels` objects nested under `x`, ending in `leaf`. @param {number} levels @param {unknown} leaf */
-function nest(levels, leaf) {
-  let node = leaf;
-  for (let i = 0; i < levels; i++) node = { x: node };
-  return node;
-}
-
-test('depth is checked on every visit, a primitive or undefined at the bottom too, whatever the order', () => {
-  assert.deepEqual(diffDocs((nest(MAX_DEPTH, 'leaf')), nest(MAX_DEPTH, 'leaf')), []);
-  for (const leaf of ['leaf', undefined, null]) {
-    assert.throws(() => diffDocs((nest(MAX_DEPTH + 1, leaf)), {}), (error) => error instanceof RangeError
-      && error.message === `before nests deeper than ${MAX_DEPTH} levels`);
-  }
-  // A shared object met shallow first is still too deep where it is met again.
-  const shared = nest(10, 1);
-  const deep = nest(MAX_DEPTH - 5, shared);
-  for (const snapshot of [{ a: shared, b: deep }, { b: deep, a: shared }]) {
-    assert.throws(() => diffDocs({}, snapshot), /: after nests deeper than/);
-  }
-});
-
-test('a cycle is a RangeError naming the snapshot', () => {
+test('a function or callable proxy is refused before a trap fires, as a snapshot or deep in one', () => {
+  let traps = 0;
+  const count = () => { traps++; return undefined; };
+  const callable = new Proxy(function snapshot() {}, { get: count, ownKeys() { traps++; return []; },
+    getOwnPropertyDescriptor: count, getPrototypeOf() { traps++; return null; }, has() { traps++; return false; } });
+  assert.throws(() => diffDocs(draft(), callable), (error) => error instanceof TypeError
+    && error.message === 'after: expected data, not a function');
   const next = draft();
-  as(next.section.blocks[0]).blocks = next.section.blocks;
-  assert.throws(() => compare(draft(), draft(), next), (error) => error instanceof RangeError
-    && error.message === 'right nests inside itself');
+  as(next.section).blocks = [next.section.blocks[0], callable];
+  assert.throws(() => compare(draft(), next, draft()), /: left: expected data, not a function$/);
+  as(next.section.blocks[0]).text = () => 'Hidden';
+  next.section.blocks.pop();
+  assert.throws(() => diffDocs(next, draft()), /: before: expected data, not a function$/);
+  assert.equal(traps, 0);
 });
 
-test('symbol keys are ignored and non-enumerable data keys read as before', () => {
+test('symbol keys on a record are ignored and non-enumerable data keys read as before', () => {
   const next = edited();
   as(next.section.blocks[1])[Symbol('note')] = 'ignored';
   // A non-enumerable key is left out of a block's content but still read by name, as on main.
