@@ -5,7 +5,7 @@ import { settle } from '../../judge/browser/canvas-walk.mjs';
 import { keyboard, SHIFT, until } from '../../test-support/dev-editor-tab.mjs';
 import { HINT, keyboard as editingKeys, MOD, SEEN } from './keyboard-journey.mjs';
 import { indexOf, named, operated, register } from './m3-inventory.mjs';
-import { readPaint, ring } from './m3-paint.mjs';
+import { plantInk, readPaint, ring } from './m3-paint.mjs';
 
 export async function current({ send }) {
   const { result } = await send('Runtime.evaluate', { expression: 'document.activeElement' });
@@ -59,6 +59,9 @@ async function choices(tab, row, trigger, pending) {
     if (i < 2) {
       const { option } = await painted(tab, row);
       ok(option, 'no focused option text');
+      if (!row.option) {
+        await plantInk(tab, 'document.activeElement', /option: .+ below 7:1/, 'var(--ui-background)');
+      }
       row.option = Math.min(row.option ?? Infinity, option);
     }
     ok(pending.delete(indexOf(row, node)), trigger.name.value + ' repeated or unreachable option');
@@ -130,24 +133,13 @@ async function validateHeading(tab, row, level) {
   deepEqual(await tab.evaluate(HINT), [true, true], message + ' visible above Apply');
   ok(state.validation, 'missing ' + message);
   row.focus = Math.min(row.focus, await ring(tab, message));
-  if (level) {
-    row.levelError = state.validation;
-    await type('1');
-    equal(await tab.evaluate(input + '.value'), '1');
-    equal(await tab.evaluate(error + '.hidden'), true);
-    return;
-  }
-  row.validation = state.validation;
-
-  // Plant the original BarkUI danger ink on that same error. Reject only its contrast failure.
-  await tab.evaluate(error + ".style.color = 'var(--bark-danger-text)'");
-  try {
-    await rejects(readPaint(tab, 'body'), /Heading cannot be empty\.: [0-9.]+ below 7:1/);
-  } finally {
-    await tab.evaluate(error + ".style.removeProperty('color')");
-  }
-  await type('Welcome');
-  equal(await tab.evaluate(input + '.value'), 'Welcome');
+  if (level) row.levelError = state.validation;
+  else row.validation = state.validation;
+  await plantInk(tab, error, level ? /Level must be 1 to 6\.: [0-9.]+ below 7:1/
+    : /Heading cannot be empty\.: [0-9.]+ below 7:1/);
+  const original = level ? '1' : 'Welcome';
+  await type(original);
+  equal(await tab.evaluate(input + '.value'), original);
   equal(await tab.evaluate(error + '.hidden'), true);
 }
 

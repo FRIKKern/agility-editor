@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import { richLetterSection } from '../test-support/rich-letter-page.mjs';
 import { auditUniversalA11y } from '../src/core/a11y-audit.js';
 import { pixelContrast, stripes } from './lib/m3-focus.mjs';
+import { mailFrameDoc } from '../src/chrome/mail-frame.js';
+import { renderMailHtml } from '../src/ops/mail-render.js';
 import { cornerPaint } from './lib/m3-paint.mjs';
 import { corpus, grade, headingEdits, keyOf, law, newsPage, read, saveReadings } from './lib/m3-accessibility.mjs';
 
@@ -186,5 +188,32 @@ test('a missing or muted save, validation, menu or eyebrow reading cannot pass t
       throws(() => saveReadings({ ...editor, [key]: value }, { eyebrow: 7 }), new RegExp(key + ' contrast'));
     }
     throws(() => saveReadings(editor, { eyebrow: value }), /eyebrow contrast/);
+  }
+});
+
+test('Email passes only resolved card and ink tokens to the sandbox in the selected mail scheme', () => {
+  const html = renderMailHtml([{ id: 'note', type: 'callout', content: { text: 'Bring water.' } }]);
+  let attached = false;
+  const probe = { style: {}, remove() { attached = false; } };
+  const doc = /** @type {any} */ ({
+    createElement: () => probe,
+    body: { append(node) { equal(node, probe); attached = true; } },
+    defaultView: {},
+  });
+  for (const dark of [false, true]) {
+    const backgroundColor = dark ? 'rgb(41, 41, 41)' : 'rgb(244, 244, 244)';
+    const color = dark ? 'rgb(242, 242, 242)' : 'rgb(10, 10, 10)';
+    doc.defaultView.getComputedStyle = () => {
+      equal(attached, true);
+      deepEqual(probe.style, { colorScheme: dark ? 'dark' : 'light', color: 'var(--ui-foreground)',
+        backgroundColor: dark ? 'var(--bark-depth-3)' : 'var(--ui-muted)' });
+      return { color, backgroundColor };
+    };
+    const frame = mailFrameDoc(html, { doc, dark });
+    equal(attached, false);
+    equal(frame.includes(`--ui-mail-card: ${backgroundColor}; --ui-foreground: ${color};">${html}`), true);
+    doc.defaultView.getComputedStyle = () => ({ color, backgroundColor: backgroundColor + '; extra: value' });
+    equal(mailFrameDoc(html, { doc, dark }), mailFrameDoc(html, { dark }));
+    equal(attached, false);
   }
 });

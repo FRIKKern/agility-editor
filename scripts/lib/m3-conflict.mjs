@@ -1,13 +1,14 @@
 // A second writer saves the News edition. The first tab then edits its stale Welcome draft.
 // Hold one save to expose the locked controls, fail it once, and let Retry hit the real revision fence.
-import { equal, match, ok, rejects } from 'node:assert/strict';
+import { equal, match, ok } from 'node:assert/strict';
 import { EDITOR, keyboard, SHIFT, until } from '../../test-support/dev-editor-tab.mjs';
 import { current, exercise, painted, visit } from './m3-actions.mjs';
 import { operated, register } from './m3-inventory.mjs';
-import { readPaint } from './m3-paint.mjs';
+import { plantInk } from './m3-paint.mjs';
 import { newsPage } from './m3-accessibility.mjs';
 
-const status = "document.querySelector('#draft-error').textContent";
+const notice = "document.querySelector('#draft-error')";
+const status = notice + '.textContent';
 const load = 'Load the newer version';
 
 async function button(tab, row, name) {
@@ -38,12 +39,16 @@ async function saveAndRetry(tab, row) {
   ok(busy.notice && busy.disabledText, 'Saving and disabled labels');
   row.saving = busy.notice;
   row.locked = busy.disabledText;
+  await plantInk(tab, notice, /Saving…: [0-9.]+ below 7:1/);
+  await plantInk(tab, "document.querySelector('#check button')", /Check page: [0-9.]+ below 7:1/,
+    'var(--ui-background)');
   await evaluate('window.failSave()');
   await until(() => evaluate(`!${EDITOR}.readOnly && ${status}.startsWith('Draft not saved.')
     && !document.querySelector('#retry-save').hidden`), 'Retry save');
   row.retry = (await painted(tab, row)).notice;
   ok(row.retry, 'Retry notice');
-  await evaluate("document.querySelector('#draft-error').focus()");
+  await plantInk(tab, notice, /Draft not saved.*below 7:1/);
+  await evaluate(notice + '.focus()');
   await press('Tab');
   const retry = await button(tab, row, 'Retry save');
   await press('Enter');
@@ -53,6 +58,7 @@ async function saveAndRetry(tab, row) {
   match(await evaluate(status), /page changed somewhere else/);
   row.refused = (await painted(tab, row)).notice;
   ok(row.refused, 'Conflict notice');
+  await plantInk(tab, notice, /page changed somewhere else.*below 7:1/);
 }
 
 async function warning(tab, row, rev, scheme) {
@@ -76,9 +82,7 @@ async function warning(tab, row, rev, scheme) {
   ok(row.warning, 'conflict description has no visible text');
   // The old muted colour fails on light. It just clears 7:1 on dark.
   if (scheme === 'light') {
-    await evaluate(description + ".style.color = 'var(--ui-muted-foreground)'");
-    await rejects(readPaint(tab, 'body'), /Your unsaved edit will be lost.*below 7:1/);
-    await evaluate(description + ".style.removeProperty('color')");
+    await plantInk(tab, description, /Your unsaved edit will be lost.*below 7:1/, 'var(--ui-muted-foreground)');
   }
   const cancel = await button(tab, row, 'Cancel');
   await press('Tab');
@@ -122,8 +126,7 @@ export async function conflict(tab, row, origin, width, scheme, reader) {
     document.querySelector('main[data-live] h1').getBoundingClientRect().top`), 'News above the heading');
   ok(result.eyebrow, 'no News contrast reading');
   if (scheme === 'light') {
-    await tab.evaluate(news + ".style.setProperty('color', 'var(--ui-muted-foreground)', 'important')");
-    await rejects(readPaint(tab, 'main[data-live]'), /News: [0-9.]+ below 7:1/);
+    await plantInk(tab, news, /News: [0-9.]+ below 7:1/, 'var(--ui-muted-foreground)', 'main[data-live]');
   }
   return { blocks: section.blocks.map(b => b.id), ...result };
 }

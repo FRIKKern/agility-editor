@@ -1,9 +1,6 @@
-// How Email sets a block's cell apart, as mail-render.js writes it and mail-markup.js reads it back. Mail apps ignore
-// CSS custom properties, so no cell names a token: a rule takes the cell's text colour, and a fill is a system colour
-// pair that follows the reader's light or dark scheme. A button fills with the page's text colour behind words in its
-// background colour, the pair Web's primary button tokens resolve to on the default theme. A card (a callout or a
-// metric) fills with the soft control face behind its text colour, as Web's tinted tiles do; a client that drops
-// system colours keeps a callout's rule and draws a metric on the page itself (mail-matrix.js lists it).
+// How Email sets a block's cell apart, as mail-render.js writes it and mail-markup.js reads it back. A button
+// uses the system text and background colours in reverse. Cards use paired fill and text tokens (mail-metric.js).
+// A client without those tokens still draws the callout's rule in its own text colour.
 // Built-ins are taken at load and called through apply, so a page that later replaces a Set or Reflect member cannot
 // change which cells are ruled. RULED refuses changes and answers `has` from a private copy, and a chip is made only
 // from strings, so no toString, valueOf or proxy trap runs and a trap's own error is never passed on.

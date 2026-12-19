@@ -8,9 +8,9 @@ const codes = (html, spec) => validateMailHtml(html, spec).findings.map(({ code 
 test('mail allows the exact callout cell and a single optional bold first line after field markers', () => {
   const title = '<p dir="auto"><strong>Take &amp; note</strong></p>';
   const body = '<p dir="auto">Read this.</p>';
-  // Web's soft card fill as a system colour pair, and its accent rule; no hard frame (mail-cells.js).
+  // The cell uses the mail card token, foreground ink and a rule in that ink.
   const style = ' style="padding: 12px 16px; border-left: 4px solid;'
-    + ' background-color: Field; color: FieldText;"';
+    + ' background-color: var(--ui-mail-card); color: var(--ui-foreground);"';
   const cell = ' data-block-type="callout"' + style;
   const note = { id: 'note', type: 'callout', content: { title: 'Take & note', text: 'Read this.' },
     intent: { boundFieldRefs: ['note.body'] } };
@@ -28,8 +28,10 @@ test('mail allows the exact callout cell and a single optional bold first line a
     html.replace(style, ''),
     html.replace('border-left: 4px solid;', 'border-left-width: 4px;'),
     html.replace('border-left: 4px solid;', 'border-left: 4px solid currentColor;'),
-    html.replace(' background-color: Field;', ''),
-    html.replace(' color: FieldText;', ''),
+    html.replace('var(--ui-mail-card)', 'var--ui-mail-card'),
+    html.replace('var(--ui-foreground)', 'var(--ui-muted-foreground)'),
+    html.replace(' background-color: var(--ui-mail-card);', ''),
+    html.replace(' color: var(--ui-foreground);', ''),
     html.replace('border-left: 4px solid;', 'border: 1px solid; border-left: 4px solid;'),
     html.replace(title + body, body + title),
     html.replace(title, title + title),

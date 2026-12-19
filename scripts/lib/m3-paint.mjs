@@ -1,6 +1,6 @@
 // All runs on the loaded page, including small print, labels, field values and disabled controls.
 // BarkUI buttons use a fill or a border. A segmented control has a shared track and an inset selection edge.
-import { ok } from 'node:assert/strict';
+import { ok, rejects } from 'node:assert/strict';
 import { ring } from './m3-focus.mjs';
 export { ring };
 import { law } from './m3-accessibility.mjs';
@@ -143,9 +143,9 @@ export async function readPaint(tab, selector) {
   if (selector === 'body') {
     ok(text.some((r) => r[3]) && text.some((r) => !r[3] && r[0] === 'Check page'), 'canvas and chrome text');
   }
-  const minimum = (pairs, floor) => Math.min(...pairs.map(([name, fg, bg]) => {
+  const minimum = (pairs, floor) => Math.min(...pairs.map(([name, fg, bg, , kind]) => {
     const value = ratio(fg, bg, name);
-    ok(value >= floor, `${name}: ${value} below ${floor}:1 (${fg} on ${bg})`);
+    ok(value >= floor, `${kind || 'paint'}: ${name}: ${value} below ${floor}:1 (${fg} on ${bg})`);
     return value;
   }));
   /** @type {{bound?: number, value?: number, note?: number, validation?: number,
@@ -160,4 +160,16 @@ export async function readPaint(tab, selector) {
   const inlineFocus = inline ? await ring(tab, 'inline Heading') : undefined;
   return { ...specific, inlineFocus, samples: text.length, text: minimum(text, law.threshold.text),
     boundary: Math.min(inlineFocus ?? Infinity, minimum(boundary, law.threshold.nonText)) };
+}
+
+// Change just the target's ink. Restore the inline declaration even when an unexpected check fails.
+export async function plantInk(tab, target, failure, ink = 'var(--bark-danger-text)', scope = 'body') {
+  const style = target + '.style';
+  const before = await tab.evaluate(`[${style}.color, ${style}.getPropertyPriority('color')]`);
+  await tab.evaluate(`${style}.setProperty('color', ${JSON.stringify(ink)}, 'important')`);
+  try {
+    await rejects(readPaint(tab, scope), failure);
+  } finally {
+    await tab.evaluate(`${style}.setProperty('color', ...${JSON.stringify(before)})`);
+  }
 }

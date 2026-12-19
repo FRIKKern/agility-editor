@@ -1,5 +1,5 @@
 // How Email draws a metric (a callout whose tone is 'metric', block-words.js): its figure, the callout's title, large
-// over its label. Mail apps ignore CSS custom properties, so the size is in pixels; the colour stays inherited.
+// over its label. The figure keeps its size in pixels even in clients that ignore custom properties.
 // Built-ins are taken at load and called through apply, so a page that replaces one later cannot change which
 // callout fits; a matched note is read as own data, so no getter, prototype index or proxy trap supplies its words.
 import { decode } from './mail-entities.js';
@@ -14,10 +14,9 @@ const VISIBLE = /[^\s\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}\p{Mar
 export const FIGURE = ' style="font-size: 28px; line-height: 1.2;"';
 // How a callout's title opens, a figure or not, as mail-markup.js reads it back (a pattern source).
 export const TITLE = `<p(?:${apply(replaceAll, FIGURE, ['.', '\\.'])})?${AUTO_DIR}><strong>`;
-// A metric's cell. Web draws the metric as a tinted tile with no accent rule; mail draws the tile with a card's soft
-// system colour pair (mail-cells.js), and the callout's 4px accent rule is left out.
-// ButtonFace falls below AAA in dark mail. Use the system field and its paired ink.
-export const CARD_FILL = 'background-color: Field; color: FieldText;';
+// The preview resolves these two tokens in the email's scheme (mail-frame.js). Without them the cell inherits
+// the client's text colour on its normal background. A metric omits the callout's 4px accent rule.
+export const CARD_FILL = 'background-color: var(--ui-mail-card); color: var(--ui-foreground);';
 export const METRIC_CELL = ` data-block-type="callout" style="padding: 12px 16px; ${CARD_FILL}"`;
 
 // Read in place of a slot that is an accessor, or of a list whose trap throws: it fits no callout.
