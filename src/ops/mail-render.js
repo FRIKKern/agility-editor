@@ -198,8 +198,8 @@ export function renderMailHtml(mailNodes, opts = {}) {
   /** @type {string[]} */ const rows = [];
   for (let index = 0; index < nodes.length; index++) {
     const node = nodes[index];
-    const gap = RULED.has(typeOf(node)) && RULED.has(typeOf(nodes[index - 1]))
-      && stacks[index] === stacks[index - 1];
+    const gap = index > 0 && RULED.has(typeOf(node)) && RULED.has(typeOf(nodes[index - 1]))
+      && index < stacks.length && stacks[index] === stacks[index - 1];
     append(rows, (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
       sectionId, targets, pageUrl, note: (reason) =>
         report(fallbacks,
@@ -212,9 +212,9 @@ export function renderMailHtml(mailNodes, opts = {}) {
     const finding = refusals[0], all = /** @type {Finding[]} */ ([]);
     for (let i = 0; i < refusals.length; i++) append(all, refusals[i]);
     for (let i = 0; i < findings.length; i++) append(all, findings[i]);
-    throw refusal(finding.message, { code: finding.code, finding, findings: all });
+    throw refusal(finding.message, { __proto__: null, code: finding.code, finding, findings: all });
   }
-  if (findings.length) throw refusal(findings[0].message, { code: findings[0].code, findings });
+  if (findings.length) throw refusal(findings[0].message, { __proto__: null, code: findings[0].code, findings });
   return html;
 }
 

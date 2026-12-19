@@ -211,9 +211,11 @@ export function readCall(mailNodes, opts) {
     const value = own(given, key);
     return value === MISSING ? undefined : readOr(() => reader.copy(value));
   };
-  const sink = own(given, 'fallbacks');
+  const sink = own(given, 'fallbacks'), section = option('sectionId');
+  // A callable sink is refused before a trap could run; only a string names the section a link may point at.
+  if (typeof sink === 'function') refuse('mail-unreadable', 'mail nodes and options must be plain readable data');
   return { __proto__: null, nodes, fallbacks: sink === MISSING ? undefined : sink,
-    sectionIdOption: /** @type {string | undefined} */ (option('sectionId')), degrade: option('degradeAnchors'),
+    sectionIdOption: typeof section === 'string' ? section : undefined, degrade: option('degradeAnchors'),
     pageUrl: option('pageUrl'),
     expectedSpec: /** @type {import('./mail-markup.js').MailSpec | undefined} */ (option('expectedSpec')),
     bands: /** @type {import('./mail-columns.js').MailBand[] | undefined} */ (option('bands')) };
@@ -222,6 +224,8 @@ export function readCall(mailNodes, opts) {
 export function refusal(message, fields) {
   const error = new SavedTypeError(message);
   const keys = ['code', 'finding', 'findings'];
-  for (let i = 0; i < keys.length; i++) if (keys[i] in fields) put(error, keys[i], fields[keys[i]]);
+  for (let i = 0; i < keys.length; i++) {
+    if (apply(hasOwn, undefined, [fields, keys[i]])) put(error, keys[i], fields[keys[i]]);
+  }
   return error;
 }
