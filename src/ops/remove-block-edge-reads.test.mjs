@@ -25,6 +25,9 @@ const section = () => /** @type {Section} */ (/** @type {unknown} */ ({ type: 's
 const op = (/** @type {object} */ more = {}) => ({ op: 'remove-block', id: 'b', ...more });
 const ids = (/** @type {{ section: Section }} */ r) => r.section.blocks.map((b) => b.id);
 
+/** `whole` with an object for its id. @param {Section} whole */
+const idless = (whole) => /** @type {Section} */ (/** @type {unknown} */ ({ ...whole, id: {} }));
+
 /** The code of the OpRefused `run` throws. @param {() => unknown} run */
 function refusal(run) {
   /** @type {unknown} */ let caught;
@@ -118,4 +121,24 @@ it('closing rows past 2^53 ends, and moves the block up by whole rows', async ()
   });
   await worker.terminate();
   deepEqual(got, { moved: { a: [2 ** 53, 1, 2 ** 53 + 2, 3] }, a: [2, 1, 4, 3] });
+});
+
+it('a remove whose op section or section id is an object is refused, never stringified', () => {
+  let runs = 0;
+  const loud = { [Symbol.toPrimitive]() { runs++; throw new Error('toPrimitive ran'); },
+    toString() { runs++; return 's1'; } };
+  equal(refusal(() => applyRemoveBlock(section(), op({ section: loud }))), 'section');
+  equal(refusal(() => applyRemoveBlock(section(), op({ section: counted({}, {}) }))), 'section');
+  equal(refusal(() => applyRemoveBlock(idless(section()), op({ section: 's1' }))), 'section');
+  equal(runs, 0);
+});
+
+it('a restore whose op section, section id, index or block id is an object is refused, never stringified', () => {
+  const local = applyRemoveBlock(section(), op({ id: 'a' }), true);
+  /** @param {Data} more */
+  const back = (more) => /** @type {RestoreOp} */ (/** @type {unknown} */ ({ ...local.inverse, ...more }));
+  equal(refusal(() => restoreRemovedBlock(local.section, back({ section: {} }))), 'section');
+  equal(refusal(() => restoreRemovedBlock(idless(local.section), back({}))), 'section');
+  equal(refusal(() => restoreRemovedBlock(local.section, back({ index: {} }))), 'block');
+  equal(refusal(() => restoreRemovedBlock(local.section, back({ block: { id: {}, type: 'heading' } }))), 'block');
 });

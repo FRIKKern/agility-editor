@@ -167,7 +167,9 @@ export function refused(code, message) {
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 export const isObject = (v) => v !== null && typeof v === 'object';
 /** Text for a refusal, as a template writes a primitive; an object is never asked. @param {unknown} v */
-export const shown = (v) => isObject(v) || typeof v === 'function' ? 'an object' : `${/** @type {string} */ (v)}`;
+export const shown = (v) => loud(v) ? 'an object' : `${/** @type {string} */ (v)}`;
+/** Whether a template would run code on `v` or throw: an object, a function or a symbol. @param {unknown} v */
+const loud = (v) => isObject(v) || typeof v === 'function' || typeof v === 'symbol';
 
 /** The op, then the section, each read once through one reader; what cannot be read is refused as checkTarget
  * refuses what is not an op or a section. @param {unknown} section @param {unknown} op @param {string} verb
@@ -178,7 +180,15 @@ export function readCall(section, op, verb, deep) {
     throw refused('op', `expected a ${verb} op`);
   const s = reader.read(section);
   if (s === reader.unread) throw refused('section', 'expected a section with a list of blocks');
+  // checkTarget writes the op's section and the section's id into its refusal: neither may be an object here.
+  const target = own(o, 'section'), plain = isObject(s) && !apply(isArray, undefined, [s]);
+  const id = plain ? own(s, 'id') : undefined, block = own(o, 'block');
+  if (plain && apply(isArray, undefined, [own(s, 'blocks')]) && target !== undefined && (loud(target) || loud(id)))
+    throw refused('section', `the op is for section ${shown(target)}, not ${shown(id)}`);
   checkTarget(s, o, verb);
+  // A restore compares and splices at its index and keys places by its block's id, so neither may be an object.
+  if (deep && (loud(own(o, 'index')) || (isObject(block) && loud(own(block, 'id')))))
+    throw refused('block', 'The removed block no longer fits at its original position.');
   return { s: /** @type {Section} */ (s), o };
 }
 
