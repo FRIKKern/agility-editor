@@ -1,9 +1,50 @@
-// Focal coordinates belong to one place in one frame (seam 1 rule 5).
+// Focal coordinates belong to one place in one frame (seam 1 rule 5). A stored focal or crop is read as own data, once:
+// no accessor or valueOf runs, no prototype supplies a coordinate, and a proxy trap never throws.
 
 /** @typedef {[number, number]} Focal */
 /** @typedef {[number, number, number, number]} Crop */
 
-/** @param {number | undefined} value */
+/** An own data property's value, read once, or undefined: no accessor runs, and a key that must be enumerable and is
+ * not has none. @param {object} value @param {string} key @param {boolean} enumerable */
+function ownValue(value, key, enumerable) {
+  const entry = Reflect.getOwnPropertyDescriptor(value, key);
+  return entry && Object.hasOwn(entry, 'value') && (entry.enumerable || !enumerable) ? entry.value : undefined;
+}
+
+/**
+ * The first n own data values of a list below its own length, or of any other object by index; length is -1 for a
+ * value that is no list. Each key is read once. A hole, an accessor, a prototype or a trap supplies none: undefined in
+ * its place. A list whose length is not an integer from 0 to 2^32 - 1, or a trap that throws, supplies nothing.
+ * @param {unknown} value
+ * @param {number} n
+ * @returns {{ length: number, items: unknown[] }}
+ */
+function ownTuple(value, n) {
+  /** @type {unknown[]} */ const items = Array.from({ length: n }, () => undefined);
+  if (value === null || typeof value !== 'object') return { length: -1, items };
+  try {
+    const list = Array.isArray(value), length = list ? ownValue(value, 'length', false) : -1;
+    if (!list) {
+      for (let i = 0; i < n; i++) items[i] = ownValue(value, `${i}`, true);
+      return { length: -1, items };
+    }
+    if (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0 || length > 0xffffffff) {
+      return { length: -1, items };
+    }
+    for (let i = 0; i < Math.min(n, length); i++) items[i] = ownValue(value, `${i}`, true);
+    return { length, items };
+  } catch {
+    return { length: -1, items: Array.from({ length: n }, () => undefined) };
+  }
+}
+
+/** A list of n own numbers, else null. @param {unknown} value @param {number} n @returns {number[] | null} */
+function ownNumbers(value, n) {
+  const { length, items } = ownTuple(value, n);
+  return length >= 0 && items.every((item) => typeof item === 'number') ? /** @type {number[]} */ (items) : null;
+}
+
+/** @param {unknown} value */
 function clampCoordinate(value) {
   if (typeof value !== 'number' || Number.isNaN(value)) return 0.5;
   return Math.max(0, Math.min(1, value));
@@ -12,12 +53,13 @@ function clampCoordinate(value) {
 /**
  * A focal point a frame can crop at: two finite numbers. Anything else (too short, a hole, NaN, Infinity, strings,
  * null) crops nothing, so it must not be copied either: a derived frame would crop where its source frame does not.
- * Each index is read, since every() skips the holes of a sparse array such as Array(2).
+ * Each own index is read once, so a hole (even with Array.prototype planted), an accessor or a revoked proxy is none.
  * @param {unknown} focal
  * @returns {focal is Focal}
  */
 export function isFocal(focal) {
-  return Array.isArray(focal) && focal.length === 2 && Number.isFinite(focal[0]) && Number.isFinite(focal[1]);
+  const { length, items } = ownTuple(focal, 2);
+  return length === 2 && Number.isFinite(items[0]) && Number.isFinite(items[1]);
 }
 
 /**
@@ -26,7 +68,8 @@ export function isFocal(focal) {
  * @returns {Focal}
  */
 export function clampFocal(focal) {
-  return [clampCoordinate(focal?.[0]), clampCoordinate(focal?.[1])];
+  const { items } = ownTuple(focal, 2);
+  return [clampCoordinate(items[0]), clampCoordinate(items[1])];
 }
 
 /**
@@ -83,15 +126,16 @@ export function computeCoverCrop(naturalWidth, naturalHeight, boxWidth, boxHeigh
 }
 
 /**
- * Check a focal point against measured or computed crop bounds, including the edges.
+ * Check a focal point against measured or computed crop bounds, including the edges. Each must be a list of own
+ * numbers; anything else holds nothing.
  * @param {Readonly<Focal> | null | undefined} focal
  * @param {Readonly<Crop> | null | undefined} crop
  * @returns {boolean}
  */
 export function focalInsideCrop(focal, crop) {
-  if (!focal || !crop) return false;
-  const [x, y] = focal;
-  const [x0, y0, x1, y1] = crop;
+  const point = ownNumbers(focal, 2), bounds = ownNumbers(crop, 4);
+  if (!point || !bounds) return false;
+  const x = point[0], y = point[1], x0 = bounds[0], y0 = bounds[1], x1 = bounds[2], y1 = bounds[3];
   return 0 <= x0 && x0 <= x && x <= x1 && x1 <= 1 && 0 <= y0 && y0 <= y && y <= y1 && y1 <= 1;
 }
 
