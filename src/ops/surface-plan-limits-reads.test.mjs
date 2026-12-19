@@ -96,3 +96,20 @@ test('a budget is per call: a plan after a stopped one reads in full', () => {
   stop(planSurfaceBuild(doc, { surfaces: long }));
   assert.equal(planSurfaceBuild(doc, { surfaces: ['web'] }).ready, true);
 });
+
+test('a budget stop names the argument being read, not the last option copied', () => {
+  const plan = planSurfaceBuild(doc, { surfaces: Array.from({ length: 35000 }, () => 'web') });
+  assert.deepEqual(stop(plan), ['read-steps', 'surfaces', 'blocking']);
+});
+
+test('each binding check charges the schema scan it makes, so fields times blocks is bounded', () => {
+  /** @param {number} count @param {number} blocks */
+  const input = (count, blocks) => [{
+    blocks: Array.from({ length: blocks }, (_, i) => ({ type: 'heading', id: `b${i}`, binding: { field: 'f0' } })),
+  }, { surfaces: ['web'], values: { f0: 'Hi' }, schema: { type: 'page',
+    fields: Array.from({ length: count }, (_, i) => ({ name: `f${i}`, type: 'string', title: `F${i}` })) } }];
+  const [bigDoc, bigOptions] = input(400, 300);
+  assert.deepEqual(stop(planSurfaceBuild(bigDoc, asOptions(bigOptions))), ['read-steps', 'doc', 'blocking']);
+  const [smallDoc, smallOptions] = input(40, 30);
+  assert.equal(planSurfaceBuild(smallDoc, asOptions(smallOptions)).ready, true);
+});

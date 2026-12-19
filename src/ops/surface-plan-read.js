@@ -21,7 +21,7 @@ const MAX_LENGTH = 0xffffffff;
 /** @typedef {{ __proto__?: null, list: boolean, names: string[], values: unknown[] }} Own */
 /** @typedef {'read-steps' | 'read-depth'} StopCode */
 /** @typedef {{ __proto__?: null, raw: WeakMap<object, Own | null>, active: WeakSet<object>, steps: number,
- *   stop: StopCode | null, at: string }} Reads */
+ *   stop: StopCode | null, at: string, token: object }} Reads */
 
 /** Defines `value` at `key` as plain data: the descriptor has no prototype, and no setter runs.
  * @param {object} target @param {string | number} key @param {unknown} value */
@@ -33,16 +33,15 @@ export function put(target, key, value) {
 /** Appends `value` to our own list by definition. @param {unknown[]} list @param {unknown} value */
 export const append = (list, value) => put(list, list.length, value);
 
-// Thrown by our own reads alone and caught by identity in `isStop`; a caller's trap never throws past `ownOf`.
-const STOP = { __proto__: null };
-
-/** Whether `error` is our own stop. @param {unknown} error */
-export const isStop = (error) => error === STOP;
+/** Whether `error` is this call's own stop: a token made for the call alone and never handed to caller code, so a
+ * trap that throws what another call's `charge` threw is refused as any other trap is. @param {unknown} error
+ * @param {Reads} reads */
+export const isStop = (error, reads) => error === reads.token && reads.stop !== null;
 
 /** A fresh per-call memo; nothing in it is shared with any other call. @returns {Reads} */
 export function newReads() {
   const reads = { __proto__: null, raw: construct(SavedWeakMap, []), active: construct(SavedWeakSet, []), steps: 0,
-    stop: null, at: 'options' };
+    stop: null, at: 'options', token: { __proto__: null } };
   return /** @type {Reads} */ (/** @type {unknown} */ (reads));
 }
 
@@ -52,7 +51,7 @@ export function charge(reads, count = 1) {
   reads.steps += count;
   if (reads.steps <= MAX_STEPS) return;
   reads.stop = 'read-steps';
-  throw STOP;
+  throw reads.token;
 }
 
 /** An own key's index when it is one written the way String writes it, else -1. @param {string} key */
@@ -116,15 +115,16 @@ function ownOf(reads, value) {
     return { __proto__: null, list: false, names, values };
   } catch (error) {
     // Our own stop passes through; anything a caller's trap throws reads as no object.
-    if (error === STOP) throw error;
+    if (isStop(error, reads)) throw error;
     return null;
   }
 }
 
-/** The object's own data, read at most once per call: the memo, failures included, is asked before anything else.
+/** The object's own data, read at most once per call: the memo, failures included, is asked before anything else. A
+ * function is no record, refused before any of its keys or properties is read.
  * @param {Reads} reads @param {unknown} value @returns {Own | null} */
 export function rawOf(reads, value) {
-  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return null;
+  if (value === null || typeof value !== 'object') return null;
   if (apply(mapHas, reads.raw, [value])) return apply(mapGet, reads.raw, [value]);
   const own = ownOf(reads, value);
   apply(mapSet, reads.raw, [value, own]);
@@ -141,15 +141,16 @@ export function field(reads, value, key) {
   return undefined;
 }
 
-/** A deep copy of a value's own data: records with no prototype, exact lists, a cycle or an unreadable object as
- * null. Every visit counts, a primitive's too, so a shared object costs one visit per path to it.
+/** A deep copy of a value's own data: records with no prototype, exact lists, a function, a cycle or an unreadable
+ * object as null. Every visit counts, a primitive's too, so a shared object costs one visit per path to it.
  * @param {Reads} reads @param {unknown} value @param {number} [depth] @returns {unknown} */
 export function copyOf(reads, value, depth = 0) {
   charge(reads);
-  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return value;
+  if (typeof value === 'function') return null;
+  if (value === null || typeof value !== 'object') return value;
   if (depth >= MAX_DEPTH) {
     reads.stop = 'read-depth';
-    throw STOP;
+    throw reads.token;
   }
   if (apply(setHas, reads.active, [value])) return null;
   const own = rawOf(reads, value);

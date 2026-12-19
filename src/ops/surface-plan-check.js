@@ -2,7 +2,7 @@
 // coverage, each checked on our own copies (surface-plan-read.js) with built-ins taken at load. Lists are walked by
 // index, records keyed by text stand in for Set and Map, and every read and comparison counts against the call.
 import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType } from '../model/binding.js';
-import { append, isList, isRec, own, put, sorted } from './surface-plan-read.js';
+import { append, charge, isList, isRec, own, put, sorted } from './surface-plan-read.js';
 
 const apply = Reflect.apply, hasOwn = Object.hasOwn, ownKeys = Reflect.ownKeys, trim = String.prototype.trim;
 
@@ -96,6 +96,7 @@ function blockFields(reads, block, schema, path, report) {
     put(seen, name, true);
     append(names, name);
   };
+  charge(reads, schema.fields.length + 1); // bindingFinding scans the schema's fields once
   const issue = bindingFinding(/** @type {never} */ (block), /** @type {never} */ (schema), `${path}.binding`);
   const binding = own(reads, block, 'binding');
   if (issue) {

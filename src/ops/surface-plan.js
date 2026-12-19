@@ -117,6 +117,7 @@ function plan(reads, doc, options, diagnostics) {
     append(diagnostics, made(pairs));
   };
   const requested = record(), invalid = report('blocking');
+  reads.at = 'surfaces';
   if (!isList(surfaces) || surfaces.length === 0) {
     invalid('surface-list', 'surfaces', 'Request at least one Tier-1 surface');
   } else {
@@ -132,10 +133,11 @@ function plan(reads, doc, options, diagnostics) {
   }
   reads.at = 'doc';
   const source = copyOf(reads, doc);
-  reads.at = 'plan';
+  reads.at = 'schema';
   const webReport = report('blocking', 'web');
   const valid = checkSchema(reads, schema, values, webReport);
   const blocks = record();
+  reads.at = 'doc';
   const requiredFields = sourceFields(reads, source, valid, webReport, blocks);
   const nameOf = (/** @type {string} */ id) => blockName(/** @type {never} */ (blocks[id]),
     /** @type {never} */ (values), /** @type {never} */ (valid.fields));
@@ -149,6 +151,7 @@ function plan(reads, doc, options, diagnostics) {
   /** @type {Build[]} */ const builds = [];
   append(builds, made(['surface', 'web', 'artifact', 'canonical', 'requiredTransforms', [],
     'coverage', made(['missing', [], 'unexpected', []]), 'steps', webSteps, 'ready', webReady]));
+  reads.at = 'evidence';
   for (let t = 0; t < TRANSLATED.length; t += 1) {
     const surface = TRANSLATED[t];
     if (!holds(requested, surface)) continue;
@@ -181,7 +184,7 @@ export function planSurfaceBuild(doc, options) {
   try {
     return plan(reads, doc, options, diagnostics);
   } catch (error) {
-    if (!isStop(error) || reads.stop === null) throw error;
+    if (!isStop(error, reads)) throw error;
     const path = reads.at, message = reads.stop === 'read-depth'
       ? `${path} nests deeper than ${MAX_DEPTH} levels` : `${path} takes more than ${MAX_STEPS} reads`;
     /** @type {Diagnostic[]} */ const stopped = [];
