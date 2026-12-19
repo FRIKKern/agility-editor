@@ -140,12 +140,11 @@ test('built-ins replaced after load decide nothing here', () => {
   saved = swap(all);
   let after;
   try {
-    after = [templateGroupAt(blocks, 0), leftEdge(places)];
+    after = [templateGroupAt(blocks, 0), leftEdge(places), outlineLevel(blocks, blocks.length - 1)];
   } finally {
     restore(all, saved);
   }
-  assert.deepEqual(after, [group, edge]);
-  assert.equal(outlineLevel(blocks, blocks.length - 1), level);
+  assert.deepEqual(after, [group, edge, level]);
 });
 
 test('a list whose keys or length lie is refused before any item is described', () => {

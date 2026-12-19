@@ -1,16 +1,15 @@
 // What block-templates.js reads from a caller's state, blocks, places and options: own data only, with every built-in
-// taken at load. One reader serves one call, and one WeakMap memo holds what it has asked each object: whether it is a
-// list, its own keys, each key's descriptor and the copy made of it. So an object met twice (options passed as the
-// state too, one block listed twice) is asked each question once. A getter never runs: an accessor, a trap that
-// throws and a callable value are refused with the call's code. A list is read only when its own `length` is a whole
-// number from 0 to 2^32 - 1 and its keys are exactly `length` and every index below it, all checked before any item
-// is described. Every value met (a memo hit too), every own key listed and every key described counts one step
-// against STEPS, and reads nest at most DEPTH deep, a reused copy's own height included: past either, the call
-// refuses with its code, never a partial answer.
+// taken at load. One reader serves one call; one WeakMap memo holds what it asked each object (list check, own keys,
+// each descriptor, its copy, or that the read failed), so an object met twice is asked each question once. A getter
+// never runs: an accessor, a throwing trap and a callable value are refused with the call's code. A list is read only
+// when its own `length` is a whole number from 0 to 2^32 - 1 and its keys are exactly `length` and every index below
+// it, all checked before any item is described. Every value met (a memo hit too), own key listed and key described
+// counts one step against STEPS; reads nest at most DEPTH deep, a reused copy's height included. Past either, the
+// call refuses with its code, never a partial answer.
 import { OpRefused } from '../ops/place.js';
 
 const SavedReflect = Reflect, SavedObject = Object, SavedArray = Array, SavedNumber = Number, SavedMath = Math;
-const SavedWeakMap = WeakMap, SavedSet = Set, SavedRegExp = RegExp, SavedTypeError = TypeError;
+const SavedWeakMap = WeakMap, SavedRegExp = RegExp;
 export const apply = SavedReflect.apply;
 const construct = SavedReflect.construct, define = SavedReflect.defineProperty, ownKeys = SavedReflect.ownKeys;
 const describe = SavedReflect.getOwnPropertyDescriptor, create = SavedObject.create;
@@ -19,7 +18,6 @@ export const isFinite = SavedNumber.isFinite, isSafeInteger = SavedNumber.isSafe
 export const min = SavedMath.min, max = SavedMath.max, round = SavedMath.round, trunc = SavedMath.trunc;
 export const sort = SavedArray.prototype.sort, exec = SavedRegExp.prototype.exec, keysOf = SavedObject.keys;
 const weakGet = SavedWeakMap.prototype.get, weakSet = SavedWeakMap.prototype.set;
-const setAdd = SavedSet.prototype.add, setHas = SavedSet.prototype.has;
 
 /** How many values, own keys and descriptors one call may read from its caller. */
 export const STEPS = 250000;
@@ -29,6 +27,9 @@ export const DEPTH = 64;
 const MAX_LENGTH = 0xffffffff;
 // No descriptor at all, told apart from an own `{ value: undefined }` by identity alone.
 const MISSING = /** @type {Entry} */ (SavedObject.freeze({ __proto__: null, value: undefined, shown: false }));
+// What a failed read is remembered as, so the same call never asks again.
+const FAILED = /** @type {Entry} */ (SavedObject.freeze({ __proto__: null, value: undefined, shown: false }));
+const BROKEN = /** @type {Node} */ (/** @type {unknown} */ (SavedObject.freeze({ __proto__: null })));
 
 /** Defines `value` at `key` as plain data: no prototype setter runs. @param {object} target @param {PropertyKey} key
  * @param {unknown} value */
@@ -39,14 +40,6 @@ export function put(target, key, value) {
 
 /** Appends to a list of ours by index. @param {unknown[]} list @param {unknown} value */
 export const append = (list, value) => put(list, list.length, value);
-/** A Set of ours. @returns {Set<unknown>} */
-export const newSet = () => construct(SavedSet, []);
-/** @param {Set<unknown>} set @param {unknown} value */
-export const has = (set, value) => apply(setHas, set, [value]);
-/** @param {Set<unknown>} set @param {unknown} value */
-export const add = (set, value) => { apply(setAdd, set, [value]); };
-/** @param {string} message */
-export const typeError = (message) => construct(SavedTypeError, [message]);
 /** An own value of a copy of ours, never one a prototype lends. @param {unknown} value @param {string} key */
 export const own = (value, key) => value !== null && typeof value === 'object' && apply(hasOwn, undefined, [value, key])
   ? /** @type {Record<string, unknown>} */ (value)[key] : undefined;
@@ -60,7 +53,7 @@ function indexOf(key) {
 }
 
 /** @typedef {{ value: unknown, shown: boolean }} Entry */
-/** @typedef {{ value: object, list: boolean, keys: PropertyKey[] | undefined, length: number,
+/** @typedef {{ value: object, list: boolean, keys: PropertyKey[] | null | undefined, length: number,
  *   entries: Record<string, Entry>, copy: unknown, height: number, busy: boolean }} Node */
 
 /** A reader for one call: its memo, its step count and its own stop, thrown only by this call and caught by `run`.
@@ -87,14 +80,15 @@ function reader(code) {
     if (typeof value === 'function') halt('a callable value is no data');
     if (value === null || typeof value !== 'object') return null;
     const known = apply(weakGet, nodes, [value]);
+    if (known === BROKEN) halt('an unreadable object is no data');
     if (known !== undefined) return known;
-    let list = false, failed = false;
+    let list = false;
     try {
       list = apply(isArray, undefined, [value]);
     } catch {
-      failed = true;
+      apply(weakSet, nodes, [value, BROKEN]);
     }
-    if (failed) halt('an unreadable object is no data');
+    if (apply(weakGet, nodes, [value]) === BROKEN) halt('an unreadable object is no data');
     const node = /** @type {Node} */ ({ __proto__: null, value, list, keys: undefined, length: -1,
       entries: create(null), copy: undefined, height: 0, busy: false });
     apply(weakSet, nodes, [value, node]);
@@ -102,22 +96,24 @@ function reader(code) {
   }
   /** The node's own keys, listed once and charged before any is described. @param {Node} node */
   function keys(node) {
-    if (node.keys !== undefined) return node.keys;
-    /** @type {PropertyKey[] | undefined} */ let found;
-    try {
-      found = apply(ownKeys, undefined, [node.value]);
-    } catch {
-      found = undefined;
+    if (node.keys === undefined) {
+      try {
+        node.keys = apply(ownKeys, undefined, [node.value]);
+      } catch {
+        node.keys = null;
+      }
+      if (node.keys !== null) charge(node.keys.length);
     }
-    if (found === undefined) halt('an unreadable object is no data');
-    charge(found.length);
-    node.keys = found;
-    return found;
+    if (node.keys === null) halt('an unreadable object is no data');
+    return node.keys;
   }
   /** The key's own data, described once, or MISSING; an accessor or a throwing trap is refused.
    * @param {Node} node @param {string} key */
   function entry(node, key) {
-    if (apply(hasOwn, undefined, [node.entries, key])) return node.entries[key];
+    if (apply(hasOwn, undefined, [node.entries, key])) {
+      if (node.entries[key] === FAILED) halt('an accessor or unreadable key is no data');
+      return node.entries[key];
+    }
     charge(1);
     /** @type {PropertyDescriptor | undefined | null} */ let found = null;
     try {
@@ -125,11 +121,11 @@ function reader(code) {
     } catch {
       found = null;
     }
-    if (found === null || (found !== undefined && !apply(hasOwn, undefined, [found, 'value'])))
-      halt('an accessor or unreadable key is no data');
-    const read = found === undefined ? MISSING
+    const read = found === null || (found !== undefined && !apply(hasOwn, undefined, [found, 'value'])) ? FAILED
+      : found === undefined ? MISSING
       : /** @type {Entry} */ ({ __proto__: null, value: found.value, shown: found.enumerable === true });
     put(node.entries, key, read);
+    if (read === FAILED) halt('an accessor or unreadable key is no data');
     return read;
   }
   /** A list's length once its keys are exactly `length` and each index below it, else -1. @param {Node} node */
@@ -217,11 +213,14 @@ function reader(code) {
       const node = visit(value, depth);
       return node === null ? -1 : size(node);
     },
-    /** A list's item, undefined past its length. @param {unknown} value @param {number} index @param {number} depth */
+    /** A list's item, visited, undefined past its length. @param {unknown} value @param {number} index
+     * @param {number} depth */
     item(value, index, depth) {
       const node = visit(value, depth), length = node === null ? -1 : size(node);
-      return node !== null && apply(isSafeInteger, undefined, [index]) && index >= 0 && index < length
-        ? itemAt(node, index) : undefined;
+      if (node === null || !apply(isSafeInteger, undefined, [index]) || index < 0 || index >= length) return undefined;
+      const found = itemAt(node, index);
+      visit(found, depth + 1);
+      return found;
     },
     /** A record's shown own string-keyed values in key order, or null for anything else.
      * @param {unknown} value @param {number} depth @returns {unknown[] | null} */

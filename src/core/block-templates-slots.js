@@ -1,7 +1,8 @@
 // Where a block template's boxes go in one frame: the boxes already placed, the full-width rows unplaced blocks fall
 // back to, and the first clean slot from the page's left edge. It works on block-templates.js's own copies of the
 // caller's state and on compactSuggestion's fresh places, with built-ins taken at load: indexed loops, no spread or
-// iterator of a list, and every key ours defines as plain data, so no planted prototype member decides a slot.
+// iterator of a list, and every key ours defines as plain data, so no planted prototype member decides a slot. The
+// Set and TypeError block-templates.js uses are taken here, at load, too.
 import { compactSuggestion } from '../geometry/compact-policy.js';
 import { isPinned } from '../model/place.js';
 import { OpRefused } from '../ops/place.js';
@@ -12,6 +13,17 @@ import { append, apply, hasOwn, isSafeInteger, keysOf, max, min, put, sort } fro
 /** @typedef {{ row?: number, col?: number, maxRows?: number }} Bounds */
 
 export const MAX_TRACKS = Number.MAX_SAFE_INTEGER - 1;
+const SavedSet = Set, SavedTypeError = TypeError, construct = Reflect.construct;
+const setAdd = SavedSet.prototype.add, setHas = SavedSet.prototype.has;
+
+/** A Set of ours. @returns {Set<unknown>} */
+export const newSet = () => construct(SavedSet, []);
+/** @param {Set<unknown>} set @param {unknown} value */
+export const has = (set, value) => apply(setHas, set, [value]);
+/** @param {Set<unknown>} set @param {unknown} value */
+export const add = (set, value) => { apply(setAdd, set, [value]); };
+/** @param {string} message */
+export const typeError = (message) => construct(SavedTypeError, [message]);
 
 /** @param {readonly unknown[]} list @param {unknown} value */
 export function includes(list, value) {

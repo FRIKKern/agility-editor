@@ -9,9 +9,10 @@ import { OpRefused } from '../ops/place.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import { mint, mintGroup, reservedNames } from './block-template-ids.js';
 import { isAdmittedComposition } from './composition-admission.js';
-import { edgeOf, includes, isTrack, MAX_TRACKS, planFrame } from './block-templates-slots.js';
-import { add, append, apply, clone, exec, has, hasOwn, isArray, isFinite, keysOf, max, min, newSet, own, put, round,
-  run, trunc, typeError } from './block-templates-read.js';
+import { add, edgeOf, has, includes, isTrack, MAX_TRACKS, newSet, planFrame, typeError }
+  from './block-templates-slots.js';
+import { append, apply, clone, exec, hasOwn, isArray, isFinite, keysOf, max, min, own, put, round, run, trunc }
+  from './block-templates-read.js';
 
 /** @import { Area, Block, Frame, Place, Section } from '../model/types.js' */
 /** @typedef {import('../ops/binding.js').BindingState<Section>} TemplateState */
@@ -178,7 +179,7 @@ function plan(r, template, doc, opts) {
   for (let n = 0; n < order.length; n++) {
     const name = order[n], original = /** @type {Frame} */ (frameAt(section, name));
     if (name !== frame && !isPinned(original)) continue;
-    const options = name === frame ? { row, col, maxRows } : { maxRows };
+    const options = name === frame ? { __proto__: null, row, col, maxRows } : { __proto__: null, maxRows };
     const { slot, places } = planFrame(section, original, frames[refName], metadata.defaultSize[name],
       /** @type {Options} */ (options));
     const top = slot[0], left = slot[1], boxes = areas[name];
