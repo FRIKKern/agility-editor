@@ -10,19 +10,28 @@
 // closes the rows it leaves empty in each frame it held a place in: later blocks move up by whole rows and keep
 // their columns, so side-by-side blocks stay side by side. The inverse holds the old rows, so Undo is exact.
 // A move or resize closes the rows it leaves the same way (closeGestureRows), unless that would undo the move.
+// Both verbs read the section and the op once per call as own data (remove-block-read.js) and call no live built-in,
+// so a getter, a proxy, a polluted prototype or a replaced built-in changes neither the result nor the refusal.
 
 import { typeName } from '../model/block-type-name.js';
-import { isPinned, putPlace } from '../model/place.js';
-import { checkTarget, opField, refuseNewFaults } from './insert-after.js';
-import { applyOp, OpRefused } from './place.js';
+import { isPinned } from '../model/place.js';
+import { opField, refuseNewFaults } from './insert-after.js';
+import { applyOp } from './place.js';
+import { isObject, own, put, readCall, refused, shown, spliced } from './remove-block-read.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./insert-after.js').InsertAfterOp} InsertAfterOp */
 
 /** @typedef {import('../model/types.js').Area} Area */
+/** @typedef {import('../model/types.js').Place} Place */
 /** @typedef {{ op: 'restore-removed-block', section: string, index: number,
  *   block: import('../model/types.js').Block, places: Record<string, import('../model/types.js').Place>,
  *   rows?: Record<string, Record<string, Area>> }} RestoreOp */
+
+const GLOBAL = globalThis, REFLECT = GLOBAL.Reflect, apply = REFLECT.apply, construct = REFLECT.construct;
+const unset = REFLECT.deleteProperty, hasOwn = GLOBAL.Object.hasOwn, entriesOf = GLOBAL.Object.entries;
+const keysOf = GLOBAL.Object.keys, isArray = GLOBAL.Array.isArray, isInteger = GLOBAL.Number.isInteger;
+const clone = GLOBAL.structuredClone, TypeErrorCtor = GLOBAL.TypeError, RangeErrorCtor = GLOBAL.RangeError;
 
 export const ONLY_BLOCK = "This is the page's only block. Add another block before deleting it.";
 export const BOUND_BLOCK = 'Stop filling this block before deleting it.';
@@ -30,43 +39,52 @@ export const BOUND_BLOCK = 'Stop filling this block before deleting it.';
 /** @param {Section} section @param {unknown} op @param {boolean} [local] @param {boolean} [replaying]
  * @returns {{ section: Section, inverse: InsertAfterOp | RestoreOp }} */
 export function applyRemoveBlock(section, op, local = false, replaying = false) {
-  checkTarget(section, op, 'remove-block');
-  const id = opField(op, 'id'), target = opField(op, 'section');
-  const index = section.blocks.findIndex((b) => b?.id === id);
-  if (typeof id !== 'string' || index < 0) throw new OpRefused('block', `${id} is not a block of this section`);
-  const removed = section.blocks[index];
+  const { s, o } = readCall(section, op, 'remove-block', false);
+  const id = opField(o, 'id'), target = opField(o, 'section'), blocks = s.blocks;
+  let index = -1;
+  for (let i = 0; index < 0 && i < blocks.length; i++) {
+    if ((isObject(blocks[i]) ? blocks[i].id : undefined) === id) index = i;
+  }
+  if (typeof id !== 'string' || index < 0) throw refused('block', `${shown(id)} is not a block of this section`);
+  const removed = blocks[index];
   if (!local && index === 0)
-    throw new OpRefused('first', `${typeName(removed.type)} starts the page. Deleting it here would prevent Undo.`);
-  if (section.blocks.length === 1) throw new OpRefused('only-block', ONLY_BLOCK);
+    throw refused('first', `${typeName(removed.type)} starts the page. Deleting it here would prevent Undo.`);
+  if (blocks.length === 1) throw refused('only-block', ONLY_BLOCK);
   // Undo of an insertion can take back a block that arrived with its binding already set.
-  if (!replaying && removed.binding != null) throw new OpRefused('binding', BOUND_BLOCK);
-  const placed = Object.entries(section.layout?.frames ?? {})
-    .filter(([, frame]) => isPinned(frame) && Object.hasOwn(frame.places, id));
+  if (!replaying && removed.binding != null) throw refused('binding', BOUND_BLOCK);
+  const frames = isObject(s.layout) ? s.layout.frames : undefined, all = entriesOf(isObject(frames) ? frames : {});
+  /** @type {string[]} */ const placed = [];
+  for (let i = 0; i < all.length; i++) {
+    const frame = all[i][1];
+    if (isPinned(frame) && apply(hasOwn, undefined, [frame.places, id])) put(placed, placed.length, all[i][0]);
+  }
   if (!local && placed.length) {
-    throw new OpRefused('places', `${typeName(removed.type)} has a custom placement. Clear it before deleting.`);
+    throw refused('places', `${typeName(removed.type)} has a custom placement. Clear it before deleting.`);
   }
-  const next = structuredClone(section);
-  const [block] = next.blocks.splice(index, 1);
+  const base = clone(s), next = clone(s), block = own(next.blocks, index);
+  put(next, 'blocks', spliced(next.blocks, index, 1, []));
   if (local && (index === 0 || placed.length)) {
-    const places = Object.fromEntries(placed.map(([name]) => {
-      const frame = next.layout.frames[name];
-      const place = frame.places[id];
-      delete frame.places[id];
-      return [name, place];
-    }));
-    const rows = Object.fromEntries(placed.map(([name]) => [name, closeEmptyRows(next.layout.frames[name].places)])
-      .filter(([, moved]) => Object.keys(moved).length));
-    return {
-      section: refuseNewFaults(section, next, 'remove-block'),
-      inverse: { op: 'restore-removed-block', section: section.id, index, block, places,
-        ...(Object.keys(rows).length && { rows }) },
-    };
+    /** @type {Record<string, unknown>} */ const places = {}, rows = {};
+    for (let i = 0; i < placed.length; i++) {
+      const name = placed[i], held = own(own(own(own(next, 'layout'), 'frames'), name), 'places');
+      put(places, name, own(held, id));
+      apply(unset, undefined, [held, id]);
+    }
+    for (let i = 0; i < placed.length; i++) {
+      const held = own(own(own(own(next, 'layout'), 'frames'), placed[i]), 'places');
+      const moved = closeEmptyRows(/** @type {Record<string, Place>} */ (held));
+      if (keysOf(moved).length) put(rows, placed[i], moved);
+    }
+    const inverse = /** @type {RestoreOp} */ (/** @type {unknown} */ (
+      { op: 'restore-removed-block', section: s.id, index, block, places }));
+    if (keysOf(rows).length) put(inverse, 'rows', rows);
+    return { section: refuseNewFaults(base, next, 'remove-block'), inverse };
   }
-  return {
-    section: refuseNewFaults(section, next, 'remove-block'),
-    inverse: { op: 'insert-after', ...(target !== undefined && { section: target }),
-      afterId: section.blocks[index - 1].id, block },
-  };
+  /** @type {Record<string, unknown>} */ const inverse = { op: 'insert-after' };
+  if (target !== undefined) put(inverse, 'section', target);
+  put(inverse, 'afterId', blocks[index - 1].id);
+  put(inverse, 'block', block);
+  return { section: refuseNewFaults(base, next, 'remove-block'), inverse: /** @type {InsertAfterOp} */ (inverse) };
 }
 
 /**
@@ -75,20 +93,29 @@ export function applyRemoveBlock(section, op, local = false, replaying = false) 
  * @param {Record<string, import('../model/types.js').Place>} places @returns {Record<string, Area>}
  */
 export function closeEmptyRows(places) {
-  const list = Object.entries(places);
-  if (!list.every(([, p]) => Array.isArray(p?.area) && p.area.every(Number.isInteger))) return {};
-  const covered = new Set(list.flatMap(([, { area: [r0, , r1] }]) =>
-    Array.from({ length: Math.max(0, r1 - r0) }, (_, k) => r0 + k)));
-  const moved = [];
-  for (const [id, place] of list) {
-    const [r0, c0, r1, c1] = place.area;
-    let up = 0;
-    for (let row = 1; row < r0; row++) if (!covered.has(row)) up++;
-    if (!up) continue;
-    moved.push([id, place.area]);
-    place.area = [r0 - up, c0, r1 - up, c1];
+  const list = entriesOf(places);
+  const covered = /** @type {Record<number, boolean>} */ (/** @type {unknown} */ ({ __proto__: null }));
+  for (let i = 0; i < list.length; i++) {
+    const place = list[i][1], area = place?.area;
+    if (!apply(isArray, undefined, [area])) return {};
+    for (let k = 0; k < area.length; k++)
+      if (apply(hasOwn, undefined, [area, k]) && !apply(isInteger, undefined, [area[k]])) return {};
   }
-  return Object.fromEntries(moved);
+  for (let i = 0; i < list.length; i++) {
+    const area = list[i][1].area, r0 = area[0], r1 = area[2];
+    if (r1 - r0 > 0xffffffff) throw construct(RangeErrorCtor, ['Invalid array length']);
+    for (let row = r0; row < r1; row++) covered[row] = true;
+  }
+  /** @type {Record<string, Area>} */ const moved = {};
+  for (let i = 0; i < list.length; i++) {
+    const place = list[i][1], area = place.area, r0 = area[0];
+    let up = 0;
+    for (let row = 1; row < r0; row++) if (covered[row] !== true) up++;
+    if (!up) continue;
+    put(moved, list[i][0], area);
+    put(place, 'area', [r0 - up, area[1], area[2] - up, area[3]]);
+  }
+  return moved;
 }
 
 const meets = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
@@ -131,28 +158,39 @@ export function closeGestureRows(base, ops) {
 
 /** @param {Section} section @param {RestoreOp} op */
 export function restoreRemovedBlock(section, op) {
-  checkTarget(section, op, 'restore-removed-block');
-  const index = opField(op, 'index'), block = opField(op, 'block'), places = opField(op, 'places');
-  const given = opField(op, 'rows'), rows = given === undefined ? {} : given;
-  if (index > section.blocks.length || section.blocks.some(({ id }) => id === block.id))
-    throw new OpRefused('block', 'The removed block no longer fits at its original position.');
-  const next = structuredClone(section);
-  next.blocks.splice(index, 0, structuredClone(block));
-  for (const [name, areas] of Object.entries(rows)) {
-    const frame = next.layout.frames[name];
-    for (const [id, area] of Object.entries(areas)) {
-      if (!isPinned(frame) || !Object.hasOwn(frame.places, id))
-        throw new OpRefused('places', 'The blocks below the removed one have moved since.');
-      frame.places[id].area = structuredClone(area);
+  const read = readCall(section, op, 'restore-removed-block', true), s = read.s, blocks = s.blocks;
+  const o = /** @type {RestoreOp} */ (/** @type {unknown} */ (read.o));
+  const index = opField(o, 'index'), block = opField(o, 'block'), places = opField(o, 'places');
+  const given = opField(o, 'rows'), rows = given === undefined ? {} : given;
+  let clash = index > blocks.length;
+  for (let i = 0; !clash && i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b == null) throw construct(TypeErrorCtor, [`Cannot destructure property 'id' of '${b}' as it is ${b}.`]);
+    clash = (isObject(b) ? b.id : undefined) === block.id;
+  }
+  if (clash) throw refused('block', 'The removed block no longer fits at its original position.');
+  const next = clone(s);
+  put(next, 'blocks', spliced(next.blocks, index, 0, [clone(block)]));
+  const frameOf = (/** @type {string} */ name) =>
+    /** @type {{ places: Record<string, Place> }} */ (own(own(own(next, 'layout'), 'frames'), name));
+  const named = entriesOf(rows);
+  for (let i = 0; i < named.length; i++) {
+    const frame = frameOf(named[i][0]), areas = entriesOf(named[i][1]);
+    for (let k = 0; k < areas.length; k++) {
+      const id = areas[k][0];
+      if (!isPinned(frame) || !apply(hasOwn, undefined, [frame.places, id]))
+        throw refused('places', 'The blocks below the removed one have moved since.');
+      put(/** @type {Place} */ (own(own(frame, 'places'), id)), 'area', clone(areas[k][1]));
     }
   }
-  for (const [name, place] of Object.entries(places)) {
-    const frame = next.layout.frames[name];
-    if (!isPinned(frame)) throw new OpRefused('places', 'The original frame no longer has editable places.');
-    putPlace(frame.places, block.id, structuredClone(place));
+  const held = entriesOf(places);
+  for (let i = 0; i < held.length; i++) {
+    const frame = frameOf(held[i][0]);
+    if (!isPinned(frame)) throw refused('places', 'The original frame no longer has editable places.');
+    put(/** @type {object} */ (own(frame, 'places')), block.id, clone(held[i][1]));
   }
   return {
-    section: refuseNewFaults(section, next, op.op),
-    inverse: /** @type {const} */ ({ op: 'remove-block', section: section.id, id: block.id }),
+    section: refuseNewFaults(clone(s), next, 'restore-removed-block'),
+    inverse: /** @type {const} */ ({ op: 'remove-block', section: s.id, id: block.id }),
   };
 }
