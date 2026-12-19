@@ -80,7 +80,7 @@ export function modeFor(block, schema, field) {
   const list = own(schema, 'fields'), size = sizeOf(list);
   let found = false, type;
   for (let i = 0; i < size && !found; i++) {
-    const entry = own(list, i);
+    const entry = shown(list, i);
     if (shown(entry, 'name') === field) { found = true; type = shown(entry, 'type'); }
   }
   const mode = found && typeof type === 'string' ? FIELD_MODES[type] : undefined;

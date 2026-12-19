@@ -85,3 +85,20 @@ test('what could not be destructured on main still throws: a null row, trigger o
   assert.equal(resolveShellCommands('page-builder', 'web').commands.length, 8);
   assert.throws(() => resolveShellCommands('nope', 'web', null), RangeError);
 });
+
+test('a hidden schema.fields slot fits no binding, as bindingFinding reads only shown slots', () => {
+  const block = { id: 'hero', type: 'heading' };
+  const fields = [{ name: 'f0', type: 'string', title: 'F0' }, { name: 'f1', type: 'text', title: 'F1' }];
+  Object.defineProperty(fields, 0, { enumerable: false });
+  const hidden = { type: 'page', fields };
+  const finding = (/** @type {string} */ field) => bindingFinding(
+    /** @type {never} */ ({ ...block, binding: { field, mode: 'text' } }), /** @type {never} */ (hidden), 'binding');
+  assert.equal(finding('f0')?.code, 'binding-field');
+  assert.equal(finding('f1'), undefined);
+  const ctx = () => ({ ...context(block), schema: hidden });
+  const palette = resolveShellCommands('email-composer', 'email', ctx());
+  assert.deepEqual(row(palette, 'bind-field').choices, ['f1']);
+  assert.deepEqual(planShellCommand('email-composer', 'email', ctx(), { id: 'bind-field' }, { field: 'f0' }),
+    { ok: false, reason: 'binding-field' });
+  assert.equal(planShellCommand('email-composer', 'email', ctx(), { id: 'bind-field' }, { field: 'f1' }).ok, true);
+});
