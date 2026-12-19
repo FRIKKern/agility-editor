@@ -1,6 +1,4 @@
-// A whole page as a site draws it, from the page shape (docs/PAGE-SHAPE.md): every section in page order, its blocks
-// in reading order with the same markup /live draws, and a stylesheet that switches wide and compact by text width.
-// Pure strings: starters wrap `css` in a style element and put `html` in the body.
+// A page in reading order (docs/PAGE-SHAPE.md). /live and both starters use the same block markup.
 import { fetchPage, ownItems, ownValue } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
 import { cleanWords } from '../model/block-words.js';
@@ -15,7 +13,7 @@ import { effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, section
 import { measureStyle } from './reader-type.js';
 import { headingStyle, leadStyle } from './lead.js';
 import { byText, PAGE, SITE_CSS } from './page-css.js';
-import { CATALOG_TYPES, catalogHtml } from './page-render-catalog.js';
+import { catalogHtml, isCatalog } from './page-render-catalog.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -50,14 +48,15 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '') {
   const kid = Array.isArray(at);
   const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
-  if (CATALOG_TYPES.includes(block.type)) return catalogHtml(block, { mark, escape: escapeHtml,
+  if (isCatalog(block.type)) return catalogHtml(block, { mark, escape: escapeHtml,
     at: kid ? at : [at, String(block.id)],
     child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place) });
   if (isAction(block)) {
     const label = actionWords(block), href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
     const name = addressLinkName(block, label, href), paper = printedAddress(label, href, pageUrl);
-    const slot = `${mark} data-slot="agility-${kind}" dir="auto"${measureStyle(label, leadStyle(block, !!href))}`
+    const css = measureStyle(label, leadStyle(block, !!href), kind === 'link' ? 'plain' : 'padded');
+    const slot = `${mark} data-slot="agility-${kind}" dir="auto"${css}`
       + (name ? ` aria-label="${escapeHtml(name)}"` : '') + (paper ? ` data-print="${escapeHtml(paper)}"` : '');
     return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
       : `<span ${slot}>${escapeHtml(label)}</span>`;
@@ -66,8 +65,8 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '') {
   if (level) {
     const anchor = anchorOf(block);
     const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
-    return `<h${level} ${mark}${id} dir="auto"${measureStyle(headingWords(block), headingStyle(block, level))}>`
-      + `${escapeHtml(headingWords(block))}</h${level}>`;
+    const words = headingWords(block), css = measureStyle(words, headingStyle(block, level), 'bold');
+    return `<h${level} ${mark}${id} dir="auto"${css}>${escapeHtml(words)}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') return figureHtml(block, { mark, escape: escapeHtml });
   if (block.type === 'form')
@@ -105,7 +104,7 @@ function sectionParts(section, at, shown, { anchors, fields, frame }) {
   const id = escapeHtml(section.id);
   if (!content.some(Boolean)) {
     const title = readerSectionTitle(section);
-    const heading = title ? `<h2 dir="auto">${escapeHtml(title)}</h2>` : '';
+    const heading = title ? `<h2 dir="auto"${measureStyle(title, '', 'bold')}>${escapeHtml(title)}</h2>` : '';
     return { css: '', html: `<section data-section="${id}" id="${id}" data-live-empty>`
       + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>` };
   }

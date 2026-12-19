@@ -23,6 +23,7 @@ ${PAGE} {
   --agility-gap-l: calc(var(--agility-unit) * 6);
   padding: calc(var(--agility-unit) * 3) min(2.5vw, var(--agility-unit) * 3);
 }
+${PAGE} footer > small { font-size: 0.8125rem; }
 ${PAGE} :is(figure, blockquote) { margin-inline: 0; }
 ${PAGE} [data-live-empty] { padding: var(--agility-gap-s); overflow-wrap: anywhere; }
 ${PAGE} [data-live-empty] > div { ${EMPTY_BOX_STYLE} }

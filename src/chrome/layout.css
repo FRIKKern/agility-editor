@@ -1,5 +1,8 @@
+@media (10em > width) { bp-agility { --ui-spacing: 1.25vw; } }
+
 bp-agility {
   --agility-unit: var(--ui-spacing, 0.25rem);
+  --pad: calc(var(--agility-unit)*3);
   --agility-row-s: calc(var(--agility-unit)*8);
   --agility-row-m: calc(var(--agility-unit)*12);
   --agility-row-l: calc(var(--agility-unit)*16);
@@ -8,8 +11,8 @@ bp-agility {
   --agility-gap-l: calc(var(--agility-unit)*6);
   display: flex;
   flex-direction: column;
-  gap: calc(var(--agility-unit)*3);
-  padding: calc(var(--agility-unit)*3);
+  gap: var(--pad);
+  padding: var(--pad);
   background-color: var(--ui-background);
   color: var(--ui-foreground);
   font-family: var(--ui-font-sans);
@@ -19,7 +22,7 @@ bp-agility > [data-slot=agility-bar] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(var(--agility-unit)*3);
+  gap: var(--pad);
   flex-wrap: wrap;
 }
 
@@ -36,14 +39,16 @@ bp-agility [data-slot$=canvas] {
   grid-auto-rows: minmax(var(--agility-row, var(--agility-row-m)), auto);
   gap: var(--agility-gap, var(--agility-gap-m));
   padding: var(--agility-gap-s);
+  &[data-viewport] { padding-inline: calc(var(--agility-unit)*5 - 2px); }
 }
 
 bp-agility [data-slot=agility-block] {
   min-width: 0;
-  padding: calc(var(--agility-unit)*3);
-  color: var(--ui-foreground);
+  padding: var(--pad);
   outline: 2px solid transparent;
   cursor: pointer;
+  &[aria-grabbed=true] { background-color: var(--bark-selected); }
+  > :first-child { margin-block: 0; }
 }
 
 bp-agility [data-slot=agility-block][aria-selected=true] {
@@ -68,13 +73,9 @@ bp-agility [data-slot=agility-block][aria-selected=true] {
   }
 }
 
-bp-agility [data-slot=agility-block][aria-grabbed=true] { background-color: var(--bark-selected); }
-
-bp-agility [data-slot=agility-block] > :first-child { margin-block: 0; }
-
 bp-agility a[data-slot=agility-action] {
   display: inline-block;
-  padding: var(--agility-unit) calc(var(--agility-unit)*2);
+  padding: var(--agility-unit) var(--agility-gap-s);
   background: var(--ui-primary);
   color: var(--ui-primary-foreground);
   cursor: inherit;
@@ -109,7 +110,6 @@ bp-agility [data-slot=agility-ghost] {
 }
 
 [data-slot=agility-current-binding] { margin: 0; }
-
 [data-slot=agility-binding-actions] { display: flex; flex-wrap: wrap; gap: inherit; }
 
 [data-slot=agility-surface-bar] { display: contents; }

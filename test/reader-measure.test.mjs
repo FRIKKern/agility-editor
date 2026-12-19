@@ -43,7 +43,8 @@ test('narrow text uses the same correction in canvas prose, step titles and bodi
   const { document } = new JSDOM('').window;
   const p = { id: 'sample', type: 'paragraph', text: narrow };
   const expected = limit(proseHtml(p, opts));
-  for (const block of [p, { ...p, type: 'callout' }, { ...p, type: 'quote' }, { ...p, type: 'list', items: [narrow] }]) {
+  const list = { ...p, type: 'list', items: [narrow] };
+  for (const block of [p, { ...p, type: 'callout' }, { ...p, type: 'quote' }, list]) {
     equal(limit(buildProse(document, block, '').outerHTML), expected);
   }
   const draw = (block) => blockHtml({ id: 'sample', ...block }, undefined, new Set());

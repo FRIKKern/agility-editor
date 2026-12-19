@@ -6,7 +6,7 @@ import { actionWords } from '../model/block-words.js';
 import { boundField } from '../model/bound-display.js';
 import { ownRecord } from '../model/own-data.js';
 import { actionUrlIssue, safeActionUrl } from '../model/page-url.js';
-import { measuredStyle } from './reader-type.js';
+import { measuredStyle, needsMeasure } from './reader-type.js';
 import { leadStyle } from './lead.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -67,6 +67,8 @@ export function buildAction(doc, block, label) {
     link.addEventListener('auxclick', stay);
   }
   const style = b.type === 'link' ? 'color: inherit; text-decoration: underline;' : lead;
-  node.style.cssText = measuredStyle(node.textContent, style);
+  const longLink = b.type === 'link' && needsMeasure(node.textContent);
+  const linkBox = longLink ? ' display: block; width: fit-content;' : '';
+  node.style.cssText = measuredStyle(node.textContent, style + linkBox, b.type === 'link' ? 'plain' : 'padded');
   return node;
 }

@@ -4,7 +4,7 @@
 // slanted text above its attribution (small, in the muted foreground token) set in from a muted rule, a list block as
 // list.js draws it, and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
 // inline styles, so they add no layout.css and follow light and dark alike.
-import { measureNode, measureStyle } from './reader-type.js';
+import { measureNode, measureStyle, needsMeasure } from './reader-type.js';
 import { canvasLabel } from '../model/block-name.js';
 import {
   attributionLine, blockWords, cardWords, hasWordSource, headingWords, isMetric, paragraphWords,
@@ -12,6 +12,7 @@ import {
 import { boundField, noValueText } from '../model/bound-display.js';
 import { goneText } from '../model/missing-field.js';
 import { listOf } from '../model/list-items.js';
+import { extraLines } from './prose-lines.js';
 import { headingStyle, leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
 
@@ -30,7 +31,7 @@ const WRAP = 'overflow-wrap: anywhere;';
  */
 export const FIT_WORDS = 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '
   + 'container-type: if(style(1rem > 16px): inline-size);';
-export const CANVAS_WORDS = `${FIT_WORDS} font-size: var(--agility-type-body, 1rem); overflow-wrap: anywhere;`;
+export const CANVAS_WORDS = `${FIT_WORDS} font-size: var(--agility-type-body, 1rem);`;
 const UNIT = 'var(--ui-spacing, 0.25rem)';
 /**
  * A callout's card: it reads as a note set apart from the paragraphs around it, not as one more paragraph. A dark
@@ -57,7 +58,7 @@ const SLANT = 'font-style: italic;';
  * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string, style: string }}
  */
 export function proseParts(block, label, fields) {
-  const cards = cardWords(block);
+  const cards = block.type === 'cards' ? cardWords(block) : extraLines(block);
   if (cards.length) return { tag: 'div', lines: cards.map((words) => ['p', '', words, '']) };
   const parts = blockWords(block);
   if (!parts) {
@@ -72,7 +73,10 @@ export function proseParts(block, label, fields) {
   if (block.type === 'quote') {
     /** @type {Line[]} */ const lines = [];
     if (text || none) lines.push(['p', '', text || none, SLANT]);
-    if (attribution) lines.push(['footer', 'small', attributionLine(attribution), QUIET]);
+    if (attribution) {
+      const by = attributionLine(attribution);
+      lines.push(['footer', 'small', by, needsMeasure(by) ? `${QUIET} font-size: 0.8125rem;` : QUIET]);
+    }
     return { tag: 'blockquote', lines, style: QUOTE };
   }
   const metric = isMetric(block);
@@ -93,7 +97,7 @@ export function buildHeading(doc, block, label) {
   heading.dir = 'auto';
   heading.textContent = String(headingWords(block) ?? label);
   const style = headingStyle(block, level, true);
-  measureNode(heading, heading.textContent, style);
+  measureNode(heading, heading.textContent, style, 'bold');
   return heading;
 }
 
@@ -114,7 +118,7 @@ export function buildProse(doc, block, label, fields) {
     const line = doc.createElement(tag);
     line.dir = 'auto';
     (inner ? line.appendChild(doc.createElement(inner)) : line).textContent = words;
-    measureNode(line, words, style);
+    measureNode(line, words, style, inner === 'strong' ? 'strong' : 'plain');
     root.append(line);
   }
   return root;
@@ -136,7 +140,8 @@ export function proseHtml(block, { mark, escape, fields }) {
   }
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
     const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
-    return `<${tag} dir="auto"${measureStyle(words, style)}>${text}</${tag}>`;
+    const size = measureStyle(words, style, wrap === 'strong' ? 'strong' : 'plain');
+    return `<${tag} dir="auto"${size}>${text}</${tag}>`;
   }).join('');
   return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }

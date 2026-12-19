@@ -49,7 +49,7 @@ function renderBlock(block) {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
     const tag = `h${Math.min(6, Math.max(1, Math.round(level)))}`;
     const words = headingWords(block) ?? canvasLabel(block, '');
-    return `<${tag}${marker} dir="auto"${measureStyle(words)}>${escapeHtml(words)}</${tag}>`;
+    return `<${tag}${marker} dir="auto"${measureStyle(words, '', 'cell-bold')}>${escapeHtml(words)}</${tag}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));
@@ -73,7 +73,7 @@ function renderBlock(block) {
     const words = actionWords(block);
     const label = typeof words === 'string' ? words : text;
     const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
-    return `<a${marker} dir="auto"${href}${measureStyle(label)}>${escapeHtml(label)}</a>`;
+    return `<a${marker} dir="auto"${href}${measureStyle(label, '', 'cell')}>${escapeHtml(label)}</a>`;
   }
   return `<div>${blockHtml(block, undefined, new Set())}</div>`;
 }
@@ -94,6 +94,7 @@ body {
   background-color: var(--ui-background);
 }
 [data-section] {
+  --ui-spacing: min(2.5vw, 0.25rem);
   --agility-unit: var(--ui-spacing, 0.25rem);
   --agility-row-s: calc(var(--agility-unit) * 8);
   --agility-row-m: calc(var(--agility-unit) * 12);
@@ -118,7 +119,10 @@ body {
   color: var(--ui-foreground);
   overflow-wrap: anywhere;
 }
-[data-section] > div > p { margin: 0; }
+[data-section] :is(ul, ol) { padding-inline-start: min(1em, 15vw); }
+[data-section] > div > :first-child { margin-block: 0; }
+[data-section] div a[data-slot] { display: block; width: fit-content; }
+[data-section] img[data-agility-child] { display: block; height: auto; max-width: 100%; }
 ${headingFitCss('[data-section]')}
 [data-section] > a { text-wrap: pretty; }
 [data-section] > figure { display: flex; flex-direction: column; }

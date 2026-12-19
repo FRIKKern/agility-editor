@@ -15,12 +15,15 @@ export const TYPE_TOKENS = Object.entries(NEUTRAL_TYPE)
 // slim glyphs. Measure the narrowest 80-character window, since the average can hide a long narrow run.
 // Advances are conservative estimates in hundredths of a zero for the reader fonts. Chrome checks the
 // actual rendered lines. No script, inserted line breaks or duplicate text in the published document.
-const COLUMN = 51;
+const COLUMN = 51, LIMIT = 80;
+/** @param {unknown} words @returns {words is string} */
+export const needsMeasure = (words) => typeof words === 'string' && words.length > LIMIT;
 const apply = Reflect.apply, contains = String.prototype.includes, floor = Math.floor, Widths = Uint8Array;
 const among = (group, char) => apply(contains, group, [char]);
 const advance = (char) => {
   if (char === ' ') return 40;
-  if (among('ftr()[]"-', char)) return 50;
+  if (char === 'f') return 44;
+  if (among('tr()[]"-', char)) return 50;
   if (among('cszJ', char)) return 72;
   if (among('mwMW0123456789', char)) return 100;
   if (among('abdeghknopquvxyABCDEFGHKLNOPQRSTUVXYZæøåÆØÅ', char)) return 92;
@@ -28,10 +31,28 @@ const advance = (char) => {
   return 32;
 };
 
-/** Only constant styles and a numeric width reach the attribute. @param {unknown} words @param {string} [style] */
-export function measuredStyle(words, style = '') {
-  if (typeof words === 'string' && words.length > 80) {
-    const widths = new Widths(80);
+// A strong child uses heavier letters than its parent's ch. A padded border box spends about
+// two characters on its inset. Keep the narrow correction intact even for those boxes.
+/** @typedef {'plain' | 'strong' | 'padded' | 'bold' | 'cell' | 'cell-bold'} Run */
+/** @param {number} width @param {Run} run @returns {string} */
+function column(width, run) {
+  // A standalone heading or action is itself the grid cell. Its border and padding surround the text.
+  if (run === 'cell' || run === 'cell-bold') {
+    const measure = column(width, run === 'cell-bold' ? 'bold' : 'plain');
+    return `calc(${measure} + 2 * var(--live-cell-padding) + 2px)`;
+  }
+  if (width < COLUMN) return width + 'ch';
+  if (run === 'strong') return COLUMN + 5 + 'ch';
+  if (run === 'padded') return COLUMN + 2 + 'ch';
+  // A bold zero can be as little as .55em in sans-serif faces.
+  if (run === 'bold') return `clamp(${COLUMN}ch, 30em, ${COLUMN + 3}ch)`;
+  return COLUMN + 'ch';
+}
+
+/** @param {unknown} words @param {string} [style] @param {Run} [run] */
+export function measuredStyle(words, style = '', run = 'plain') {
+  if (needsMeasure(words)) {
+    const widths = new Widths(LIMIT);
     let total = 0, narrowest = COLUMN * 100, count = 0, space = false;
     for (let i = 0; i < words.length; i++) {
       const char = words[i];
@@ -39,28 +60,29 @@ export function measuredStyle(words, style = '') {
       const blank = among(' \t\n\r\f', char);
       if (blank && space) continue;
       space = blank;
-      const at = count++ % 80;
+      const at = count++ % LIMIT;
       total -= widths[at];
       widths[at] = advance(blank ? ' ' : char);
       total += widths[at];
-      if (count >= 80 && total < narrowest) narrowest = total;
+      if (count >= LIMIT && total < narrowest) narrowest = total;
     }
-    if (count > 80) {
-      style += (style ? ' ' : '') + `max-inline-size: ${floor(narrowest / 100)}ch;`;
+    if (count > LIMIT) {
+      const size = column(floor(narrowest / 100), run);
+      style += (style ? ' ' : '') + `max-inline-size: ${size}; overflow-wrap: anywhere;`;
     }
   }
   return style;
 }
 
-/** @param {unknown} words @param {string} [style] */
-export function measureStyle(words, style = '') {
-  const css = measuredStyle(words, style);
+/** @param {unknown} words @param {string} [style] @param {Run} [run] */
+export function measureStyle(words, style = '', run = 'plain') {
+  const css = measuredStyle(words, style, run);
   return css ? ` style="${css}"` : '';
 }
 
-/** @param {HTMLElement} node @param {string} words @param {string} [style] */
-export function measureNode(node, words, style = '') {
-  const css = measuredStyle(words, style);
+/** @param {HTMLElement} node @param {string} words @param {string} [style] @param {Run} [run] */
+export function measureNode(node, words, style = '', run = 'plain') {
+  const css = measuredStyle(words, style, run);
   if (css) node.setAttribute('style', css);
 }
 
