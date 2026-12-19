@@ -3,6 +3,9 @@
 // a WeakMap and asked before any live check, so an entry met again costs one step and no trap. Every read, memo hits
 // included, spends a step of STEPS and sits at most DEPTH deep; past either, or when a trap throws, the call stops
 // with a token private to it, which no trap can throw. The built-ins it leans on are taken at load.
+// Known limits: a list whose length is more than the budget left is walked by its own keys, so a proxy that leaves
+// a configurable index out of ownKeys has that index skipped there; and a call past the budget lacks nothing
+// (fieldGone is false), where main would read on.
 
 const apply = Reflect.apply, describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProperty;
 const ownKeys = Reflect.ownKeys, hasOwn = Object.hasOwn, create = Object.create, isArray = Array.isArray;
@@ -118,9 +121,10 @@ function reader(stop) {
     return out;
   }
 
-  /** The list's present indices below its length, ascending, or FAILED_LIST. The length is a whole uint32 read a
-   * level down before any key is listed; every key is charged before any entry is described.
-   * @param {object} list @param {number} depth @returns {number[] | symbol} */
+  /** The list's length, when the budget left can walk every index as main does; else its present indices below
+   * that length, ascending; or FAILED_LIST. The length is a whole uint32 read a level down before any key is
+   * listed; every key is charged before any entry is described.
+   * @param {object} list @param {number} depth @returns {number | number[] | symbol} */
   function readList(list, depth) {
     /** @type {boolean} */ let array;
     try {
@@ -145,6 +149,7 @@ function reader(stop) {
     }
     const count = keys.length;
     spend(count, depth);
+    if (length <= STEPS - steps) return length;
     /** @type {number[]} */ const found = [];
     let size = 0;
     for (let at = 0; at < count; at++) {
@@ -154,7 +159,7 @@ function reader(stop) {
     return ascending(found, size);
   }
 
-  /** @param {unknown} fields @param {number} depth @returns {number[] | symbol} */
+  /** @param {unknown} fields @param {number} depth @returns {number | number[] | symbol} */
   function list(fields, depth) {
     spend(1, depth);
     if (fields === null || typeof fields !== 'object') return FAILED_LIST;
@@ -165,7 +170,7 @@ function reader(stop) {
       return known === VISITING ? FAILED_LIST : known;
     }
     apply(weakSet, lists, [fields, VISITING]);
-    /** @type {number[] | symbol} */ let out = FAILED_LIST;
+    /** @type {number | number[] | symbol} */ let out = FAILED_LIST;
     try {
       out = readList(fields, depth);
     } finally {
@@ -180,18 +185,21 @@ function reader(stop) {
   function has(fields, field, depth) {
     const order = list(fields, depth);
     if (typeof order === 'symbol') return /** @type {Read} */ ({ __proto__: null, ok: false, value: undefined });
-    const size = order.length, from = /** @type {object} */ (fields);
+    const dense = typeof order === 'number', size = dense ? order : order.length, from = /** @type {object} */ (fields);
     let entries = apply(weakGet, slots, [from]);
     if (entries === undefined) apply(weakSet, slots, [from, (entries = [])]);
     let value = false;
     for (let at = 0; at < size && !value; at++) {
-      // An index described in an earlier walk of this call is taken from the memo, for the same step.
+      // An index described in an earlier walk of this call is taken from the memo, for the same step; one that
+      // failed is marked FAILED before the stop leaves, so a retry in the same call meets no trap again.
       let entry;
       if (at < entries.length) {
         spend(1, depth + 1);
         entry = entries[at];
+        if (entry === FAILED) throw stop;
       } else {
-        entry = slot(from, SavedString(order[at]), true, depth + 1);
+        define(entries, at, data(FAILED));
+        entry = slot(from, SavedString(dense ? at : /** @type {number[]} */ (order)[at]), true, depth + 1);
         define(entries, at, data(entry));
       }
       value = name(entry, depth + 1) === field;

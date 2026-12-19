@@ -119,6 +119,34 @@ test('an entry met again is read once, and a throwing entry is read once and lac
   assert.equal(fieldGone('intro', [revoked.proxy]), false);
 });
 
+test('a failed index read is kept, so a retry of the same list in one call meets no trap again', () => {
+  let traps = 0;
+  const list = new Proxy([{ name: 'intro' }], {
+    getOwnPropertyDescriptor(t, key) {
+      if (key === '0') { traps += 1; throw new Error('trap'); }
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+  });
+  const tries = withReader((read) => {
+    for (let i = 0; i < 2; i += 1) {
+      try { read.has(list, 'intro', 0); } catch { /* the call's stop, caught by a hostile caller */ }
+    }
+    return traps;
+  }, -1);
+  assert.equal(tries, 1);
+});
+
+test('a list the budget can walk is read index by index, as main reads it; a longer one by its own keys', () => {
+  const hidden = new Proxy([{ name: 'intro' }], { ownKeys: () => ['length'] });
+  assert.equal(fieldGone('intro', hidden), false);
+  assert.equal(fieldGone('intro', hidden), mainGone('intro', hidden));
+  const sparse = [];
+  sparse[4294967294] = { name: 'tail' };
+  sparse[3] = { name: 'intro' };
+  const skipped = new Proxy(sparse, { ownKeys: () => ['length', '4294967294'] });
+  assert.equal(fieldGone('intro', skipped), true, 'known limit: an index left out of ownKeys is skipped here');
+});
+
 test('a list met twice in one call is listed once and still pays for its length', () => {
   /** @type {string[]} */ const log = [];
   const list = watched([{ name: 'title' }], 'list', log);
