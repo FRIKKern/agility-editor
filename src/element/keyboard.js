@@ -72,16 +72,21 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
     tell,
     /** @param {Section} section @param {string[]} ids @param {Key} ev
      * @param {(base: Section, label: string, ops: import('../canvas/article-flow.js').FlowOp[],
-     *   focus: string, arrange: boolean) => boolean} commit */
-    reorder(section, ids, ev, commit) {
+     *   focus: string, arrange: boolean, target: import('./commit.js').FocusPlan) => boolean} commit
+     * @param {ReturnType<typeof createKeyRun>} run @param {string} frame */
+    reorder(section, ids, ev, commit, run, frame) {
       const step = ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0;
-      if (!step || keyChord(ev) !== 'move' || ids.length !== 1 || before || !articleFlow(section)) return false;
+      if (!step || keyChord(ev) !== 'move' || ids.length !== 1 || before || !articleFlow(section, frame)) return false;
       const id = ids[0], from = section.blocks.findIndex(block => block.id === id), to = from + step;
-      const ops = reorderArticle(section, id, to);
+      const ops = reorderArticle(section, id, to, run.preview ?? section);
       if (!ops.length) say(stuckSaid(section, ids, ev, getFields?.()));
       else {
         const label = `Moved ${stepName(section.blocks[from], undefined, getFields?.())}`;
-        if (commit(section, label, ops, 'key', true)) say(`${label}. Block ${to + 1} of ${section.blocks.length}.`);
+        // One submission, before a standalone save can lock the editor between the two directions.
+        const batch = run.take(section);
+        commit(section, label, [...(batch?.ops ?? []), ...ops], 'key', true, {
+          report: err => say(err ? err.message : `${label}. Block ${to + 1} of ${section.blocks.length}.`),
+        });
       }
       return true;
     },
@@ -202,8 +207,7 @@ export function createKeyRun(finish) {
   return {
     get preview() { return preview; },
     /** @param {Key} ev */
-    interrupts: (ev) => !!preview && !MODIFIERS.has(ev.key) && (keyChord(ev) !== chord
-      || (chord === 'move' && ['ArrowUp', 'ArrowDown'].includes(ev.key) && articleFlow(preview))),
+    interrupts: (ev) => !!preview && !MODIFIERS.has(ev.key) && keyChord(ev) !== chord,
     /** @param {Key} ev */
     release(ev) {
       if (preview && ((ev.key === 'Alt' && !ev.altKey)

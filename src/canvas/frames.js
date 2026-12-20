@@ -7,20 +7,24 @@ export { frameAt };
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
 
-const values = Object.values;
-
-/** The starter's centred 16-track column. Compact uses the same rhythm as its wide reference.
- * Leave explicitly sized free grids alone, including the original side-by-side M1 page.
- * @param {Section} section */
-export function articleColumn(section) {
-  const wide = section.layout?.frames?.wide;
-  if (wide?.cols !== 24 || !wide.ref || !wide.places) return false;
-  const places = values(wide.places);
-  for (let i = 0; i < places.length; i++) {
-    const area = places[i]?.area;
-    if (area?.[1] === 5 && area[3] === 21) return true;
+/** Only the reference column and its derived views share article spacing and reading-order moves.
+ * A saved secondary layout owns its rows, whether or not it carries a pin note.
+ * @param {Section} section @param {string} [frameName] */
+export function articleColumn(section, frameName = 'wide') {
+  const { frames, relations } = section.layout;
+  const wide = frames?.wide, frame = frames?.[frameName];
+  if (wide?.cols !== 24 || !wide.ref || !wide.places || wide.pin || relations?.length) return false;
+  if (frameName !== 'wide' && (frame?.pin || frame?.places)) return false;
+  const blocks = section.blocks;
+  if (!blocks?.length) return false;
+  let end = 1;
+  for (let i = 0; i < blocks.length; i++) {
+    const id = blocks[i]?.id;
+    const area = typeof id === 'string' && placeOf(wide.places, id)?.area;
+    if (!area || area[1] !== 5 || area[3] !== 21 || !(area[0] >= end && area[2] > area[0])) return false;
+    end = area[2];
   }
-  return false;
+  return true;
 }
 
 const TOKEN_RE = /^token:([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)$/;

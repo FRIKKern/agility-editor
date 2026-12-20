@@ -85,12 +85,12 @@ bp-agility [data-grip] {
 }
 
 bp-agility:not([data-readonly]) {
-  [data-arrangeable] { cursor:grab; touch-action:none; user-select:none }
-  [data-selected]:not([aria-grabbed]) > [data-grip], :hover > [data-move] { display:block }
+  [data-arrangeable]{cursor:grab;touch-action:none;user-select:none}
+  [data-selected]:not([aria-grabbed])>[data-grip], :hover>[data-move] { display:block }
 }
 
 bp-agility [data-slot=agility-ghost] {
-  position:absolute;box-sizing:border-box;pointer-events:none;z-index:2147483647
+  position:absolute;box-sizing:border-box;pointer-events:none;z-index:2147483647;
   border: 2px dashed var(--ui-ring-border);
 }
 

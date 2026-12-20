@@ -55,9 +55,11 @@ test('a legacy figure caption edits its visible fallback without rewriting the o
   figure.text = 'Old label';
   const { el, doc } = mount({}, page);
   click(caption(el));
-  assert.equal(doc.activeElement.value, 'Old label');
-  doc.activeElement.value = 'New caption';
-  key(doc.activeElement, 'Escape');
+  const area = caption(el).firstElementChild;
+  assert.equal(doc.activeElement, area);
+  assert.equal(area.value, 'Old label');
+  area.value = 'New caption';
+  key(area, 'Escape');
   assert.equal(field(el, 'img', 'caption'), 'New caption');
   assert.equal(field(el, 'img', 'text'), 'Old label');
 });

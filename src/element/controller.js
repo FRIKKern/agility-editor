@@ -16,9 +16,9 @@ export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {string[]} */ let selected = [];
   let rev = editorRev();
-  let epoch = 0, selGen = 0, lastSelection = '';
+  let epoch = 0, selGen = 0, lastIds = '';
   const emitHost = (/** @type {string} */ name, /** @type {any} */ detail) => {
-    if (name === 'select' && Array.isArray(detail?.ids)) lastSelection = detail.ids.join('\0');
+    if (name === 'select' && Array.isArray(detail?.ids)) lastIds = detail.ids.join('\0');
     host.onEmit(name, detail);
   };
   const request = createSubmission(host, () => epoch, emitHost);
@@ -29,7 +29,7 @@ export function createController(host) {
   const run = createKeyRun(finishKeyRun);
 
   function reset() {
-    epoch += 1; selGen += 1; lastSelection = '';
+    epoch += 1; selGen += 1; lastIds = '';
     proof.clear();
     history = editorHistory(request);
     keys = createKeyboardLift(host);
@@ -41,7 +41,7 @@ export function createController(host) {
   const selObj = (ids = selected) => (section && ids.length ? { section: section.id, ids: [...ids] } : null);
   const postSelect = (post, at, compare = true) => {
     const ids = [...selected];
-    const want = () => selGen === at && (!compare || ids.join('\0') !== lastSelection);
+    const want = () => selGen === at && (!compare || ids.join('\0') !== lastIds);
     if (want()) post('select', { ids }, want);
   };
 
@@ -82,7 +82,7 @@ export function createController(host) {
     const reject = (emit, err, code) => {
       const detail = error(err, code);
       target?.report(detail);
-      if (!target || request.core()) emit('error', detail);
+      if (!target?.after || request.core()) emit('error', detail);
     };
     try {
       plan = history.copy(rawOps);
@@ -100,15 +100,15 @@ export function createController(host) {
       section = history.gesture(base, label, plan, { before: sel, after }).section;
       const follow = ids && selGen === reqSel;
       if (follow) selected = ids;
-      else if (target) selected = selected.filter((id) => section.blocks.some((b) => b.id === id));
-      if (follow || target) selGen++;
+      else if (target?.after) selected = selected.filter((id) => section.blocks.some((b) => b.id === id));
+      if (follow || target?.after) selGen++;
       history.select(selObj());
       rev = nextRev;
       proof.clear();
       const gen = selGen;
       if (!syncView(at, refocus || follow, follow && target?.focus)) return;
       target?.report();
-      if (follow || target) postSelect(post, gen);
+      if (follow || target?.after) postSelect(post, gen);
       post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
@@ -263,11 +263,11 @@ export function createController(host) {
     redo: () => takeHistory('redo'),
     focusBlock(/** @type {string} */ id) {
       if (!this.hasBlock(id)) return false;
-      const startEpoch = epoch, gen = selGen;
+      const at = epoch, gen = selGen;
       if (selected.length !== 1 || selected[0] !== id) dropLift();
-      if (epoch !== startEpoch || selGen !== gen) return true;
+      if (epoch !== at || selGen !== gen) return true;
       setSelection([id]);
-      if (epoch === startEpoch && selected[0] === id) host.onFocusSelected();
+      if (epoch === at && selected[0] === id) host.onFocusSelected();
       return true;
     },
     handleKey(/** @type {import('./keyboard.js').Key} */ ev) {
@@ -275,7 +275,7 @@ export function createController(host) {
       const at = epoch, gen = selGen;
       if (run.interrupts(ev)) finishKeyRun();
       if (epoch !== at || selGen !== gen || locked()) return false;
-      if (!run.preview && history.canReorder() && keys.reorder(section, selected, ev, commit)) return true;
+      if (history.canReorder() && keys.reorder(section, selected, ev, commit, run, activeFrame())) return true;
       return handleMoveKey(keys, ev, {
         section: run.preview ?? section, ids: selected, frame: activeFrame, fields: host.getFields,
         drop: () => dropLift(true),
