@@ -133,20 +133,26 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
   })()`);
   deepEqual((await shown()).slice(0, 5), BASICS);
 
-  const { rev } = await draft();
-  await key('Tab');
-  await key('Tab');
-  equal(await focused(), 'paragraph');
-  await key('Enter');
-  const saved = await until(draft, (d) => d?.rev !== rev, 'Enter on Paragraph did not save');
-  deepEqual(saved.section.blocks.slice(4),
-    [{ type: 'paragraph', id: 'paragraph-block-1', text: 'Write a paragraph.' }]);
-  const { wide, compact } = saved.section.layout.frames;
-  deepEqual([wide.places['paragraph-block-1'].area, compact.places['paragraph-block-1'].area],
-    [[10, 5, 11, 21], [14, 1, 15, 9]], 'one row under the page, aligned with the article');
-  await until(() => evaluate(`document.activeElement?.dataset.blockId`), (id) => id === 'paragraph-block-1',
-    'focus did not land on the new paragraph');
-  equal(await evaluate(`${q(TRIGGER)}.getAttribute('aria-expanded')`), 'false');
+  let saved;
+  for (const kind of ['paragraph', 'heading', 'action']) {
+    if (kind !== 'paragraph') await load(1280, 'light');
+    const { rev } = await draft();
+    for (let step = 0; step <= BASICS.indexOf(kind); step++) await key('Tab');
+    equal(await focused(), kind);
+    await key('Enter');
+    saved = await until(draft, (d) => d?.rev !== rev, 'Enter on ' + kind + ' did not save');
+    const id = kind + '-block-1';
+    const added = saved.section.blocks.slice(4);
+    deepEqual(added.map(block => [block.type, block.id]), [[kind, id]]);
+    if (kind === 'paragraph') deepEqual(added, [{ type: kind, id, text: 'Write a paragraph.' }]);
+    const { wide, compact } = saved.section.layout.frames;
+    deepEqual([wide.places[id].area, compact.places[id].area],
+      [[10, 5, 11, 21], [14, 1, 15, 9]], kind + ' fills one row aligned with the article');
+    await until(() => evaluate(`document.activeElement?.dataset.blockId`), (active) => active === id,
+      'focus did not land on the new ' + kind);
+    equal(await evaluate(`${q(TRIGGER)}.getAttribute('aria-expanded')`), 'false');
+    equal(await evaluate(`getComputedStyle(${q('[data-slot=agility-canvas]')}).rowGap`), '0px');
+  }
 
   // Barkpark has no verb that adds into an empty section yet: the refusal is in view at 375, above the list.
   const layout = structuredClone(saved.section.layout);

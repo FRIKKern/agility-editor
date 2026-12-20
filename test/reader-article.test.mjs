@@ -130,7 +130,13 @@ test('an article splits its gap across neighbouring canvas blocks, including the
   ok(layout.includes('padding:var(--block-pad,var(--agility-gap-m))'));
   renderCanvas(grid, section, 'compact', { selected: [], lifted: null, fitContent: true });
   equal(grid.style.getPropertyValue('--block-pad'), 'calc(var(--agility-gap) / 2 - 1px)');
-  section.layout.frames.compact.places.p1.area[3] = 8;
+  const { p1, img } = section.layout.frames.compact.places;
+  p1.area[3] = 8;
   renderCanvas(grid, section, 'compact', { selected: [], lifted: null, fitContent: true });
-  equal(grid.style.getPropertyValue('--block-pad'), '', 'a custom composition keeps its grid spacing');
+  equal(grid.style.getPropertyValue('--block-pad'), 'calc(var(--agility-gap) / 2 - 1px)',
+    'a narrower paragraph stays in the article column');
+  p1.area = [3, 1, 6, 5];
+  img.area = [3, 5, 12, 9];
+  renderCanvas(grid, section, 'compact', { selected: [], lifted: null, fitContent: true });
+  equal(grid.style.getPropertyValue('--block-pad'), '', 'side-by-side boxes keep their own grid spacing');
 });

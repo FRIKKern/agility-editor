@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
+import { startPage } from '../../scripts/lib/start-page.mjs';
 import { createMockDoc, MockElement, paletteHandles } from '../../test-support/palette-dom.mjs';
 import { standaloneFixture } from '../../test-support/standalone-shell.mjs';
 import { mount as mountPalette } from '../chrome/palette-mount.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { box, flush, key, mount } from './text-edit-harness.mjs';
 
-async function writing(t, enter = false) {
+async function writing(t, enter = false, section = null) {
   const { editor, initial, fetch } = standaloneFixture(t);
+  if (section) initial.section = section;
   const { el, doc, details } = mount({ frame: 'wide' }, initial.section);
   for (const name of ['section', 'rev', 'readOnly', 'selected', 'frame']) {
     Object.defineProperty(editor, name, { get: () => el[name], set: value => { el[name] = value; } });
@@ -69,6 +71,26 @@ test('+ Block accepts a choice while the open paragraph saves, then saves the in
   assert.ok(el.undo());
   assert.deepEqual(el.section, initial.section);
 });
+
+for (const kind of ['heading', 'action']) {
+  test('a queued ' + kind + ' fills the article column after the open paragraph saves', async t => {
+    const { el, palette, finish, typed, fetch } = await writing(t, false, startPage());
+    palette.click();
+    palette.press(kind);
+    assert.deepEqual(el.section, typed);
+    await finish();
+    const writes = fetch.mock.calls.slice(1).map(call => JSON.parse(call.arguments[1].body));
+    assert.equal(writes.length, 2);
+    const saved = writes[1].section;
+    assert.deepEqual(saved, el.section);
+    const block = saved.blocks[2];
+    assert.equal(block.type, kind);
+    assert.deepEqual(saved.layout.frames.wide.places[block.id].area, [6, 5, 7, 21]);
+    assert.deepEqual(saved.layout.frames.compact.places[block.id].area, [6, 1, 7, 9]);
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, typed);
+  });
+}
 
 test('+ Block stays usable if a paragraph finishes saving while the filter is open', async t => {
   const { el, palette, finish } = await writing(t);
