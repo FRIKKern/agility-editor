@@ -1,16 +1,16 @@
 import { canvasLabel } from '../model/block-name.js';
 import { BLOCK_ROLE, blockSaid } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
-import { appendActionHint, buildAction } from './action.js';
-import { buildFigure, figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
-import { buildForm, formHtml } from './form.js';
-import { buildHeading, buildProse, proseHtml } from './prose.js';
+import { appendActionHint, buildBlockContent } from './block-content.js';
+import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
+import { formHtml } from './form.js';
+import { proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import { effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
 import {
-  colsOf, copyOf, field, idsOf, isAction, larger, lengthOf, listHas, put, saved, textOf,
+  colsOf, copyOf, field, idsOf, larger, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
 export { EMPTY_BOX_STYLE } from './empty-page.js';
 export { availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
@@ -19,7 +19,7 @@ export { blockLabel } from '../model/block-name.js';
 export {
   canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, selectionFocusTarget,
 } from './canvas-focus.js';
-export const DIVIDER_STYLE = 'color: var(--ui-foreground); border: 0; border-block-start: 1px solid;';
+export { DIVIDER_STYLE } from './block-content.js';
 
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {import('../model/types.js').Section} Section */
@@ -35,25 +35,6 @@ const { apply, valuesOf, isInteger, toText, truthy, setHas, setAdd, weakGet, wea
  * @param {Section | null} section */
 export function sectionPadding(section) {
   return field(section, 'variant') === 'inset' ? 'var(--agility-gap-l)' : '';
-}
-
-function buildBlockContent(
-  /** @type {Document} */ doc,
-  /** @type {Block} */ block,
-  /** @type {Place | undefined} */ p,
-  /** @type {string} */ label,
-  /** @type {FieldTitles | undefined} */ fields,
-) {
-  if (isAction(block)) return buildAction(doc, block, label);
-  if (block.type === 'divider') {
-    const rule = doc.createElement('hr');
-    rule.style.cssText = DIVIDER_STYLE;
-    return rule;
-  }
-  if (block.type === 'heading' || typeof block.heading === 'string') return buildHeading(doc, block, label);
-  if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
-  if (block.type === 'form') return buildForm(doc, block);
-  return buildProse(doc, block, label, fields);
 }
 
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */
@@ -149,6 +130,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   const doc = canvas.ownerDocument;
   const sel = idsOf(field(copiedState, 'selected'));
   /** @type {HTMLElement[]} */ const nodes = [];
+  const sectionId = textOf(field(section, 'id'));
   const blocks = field(section, 'blocks'), count = lengthOf(blocks);
   for (let b = 0; b < count; b++) {
     const block = /** @type {Block} */ (field(blocks, `${b}`));
@@ -172,14 +154,15 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);
     applyBlockState(node, sel[id] === true, isLifted(lifted, active, id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
-    node.append(buildBlockContent(doc, shown, place, contentLabel, fields));
+    const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id]);
+    if (content) node.append(content);
     appendActionHint(node, shown);
     if (place) appendResizeHandles(node, label, place, cols);
     put(nodes, nodes.length, node);
   }
   if (!nodes.length) put(nodes, 0, emptyPage(doc));
   if (!clearOld(canvas, gen)) return false;
-  canvas.dataset.section = textOf(field(section, 'id'));
+  canvas.dataset.section = sectionId;
   canvas.style.paddingInline = sectionPadding(section);
   canvas.dataset.frame = active;
   canvas.dataset.cols = toText(cols);
