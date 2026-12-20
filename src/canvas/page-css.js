@@ -24,6 +24,10 @@ ${PAGE} {
   padding: calc(var(--agility-unit) * 3) min(2.5vw, var(--agility-unit) * 3);
 }
 ${PAGE}:not(:has(> [data-article])) { --agility-type-body: 1rem; }
+${PAGE} > [data-section]:not([data-article]) {
+  --agility-type-body: 1rem;
+  font-size: var(--agility-type-body);
+}
 ${PAGE}:has(> [data-article]) {
   background: ${PAPER};
   padding-block-start: clamp(2rem, 5vw, 5rem);

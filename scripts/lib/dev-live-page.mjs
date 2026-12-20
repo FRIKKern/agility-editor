@@ -21,6 +21,10 @@ export const BREAKPOINT = 768;
 export const LIVE_CSS = `
 :root[data-skin="neutral"] { ${TYPE_TOKENS} }
 :root[data-skin="neutral"]:not(:has([data-article])) { --agility-type-body: 1rem; }
+:root[data-skin="neutral"] main[data-live] > [data-section]:not([data-article]) {
+  --agility-type-body: 1rem;
+  font-size: var(--agility-type-body);
+}
 :is(html, body):has([data-article]) { background: ${PAPER}; }
 body { font-size: var(--agility-type-body); }
 ${readerType('main[data-live]')}
