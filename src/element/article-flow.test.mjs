@@ -191,7 +191,8 @@ test('an Alt+Down after a horizontal nudge still swaps rows while Alt stays held
   assert.equal(block(second).getAttribute('data-area'), '6,5,7,21');
   assert.ok(el.undo());
   assert.deepEqual(el.section.blocks.map(b => b.id), initial);
-  assert.equal(block(quote).getAttribute('data-area'), '6,6,7,22');
+  assert.equal(block(quote).getAttribute('data-area'), '6,5,7,21');
+  assert.equal(el.undo(), false, 'one held chord submits a single gesture');
 });
 
 test('an attached 0.1 acceptor keeps the grid protocol and never receives a local move verb', () => {
