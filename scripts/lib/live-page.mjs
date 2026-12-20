@@ -47,7 +47,7 @@ function urlAttribute(name, value) {
 }
 
 /** @param {Block} block */
-function renderBlock(block) {
+function renderBlock(block, article) {
   const marker = ` data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
@@ -58,8 +58,7 @@ function renderBlock(block) {
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));
     const alt = escapeHtml(typeof block.alt === 'string' ? block.alt : '');
-    // Both images keep the figure's box before the picture loads: its size, and its lock (figure.js). An image with
-    // no address has no box to keep.
+    // Both images reserve the same box before loading (figure.js).
     if (!src && needsMeasure(block.alt)) {
       return `<div>${imageFallback(block, marker.trim())}</div>`;
     }
@@ -82,7 +81,7 @@ function renderBlock(block) {
     const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
     return `<a${marker} dir="auto"${href}${measureStyle(label, '', 'cell')}>${escapeHtml(label)}</a>`;
   }
-  return `<div>${blockHtml(block, undefined, new Set())}</div>`;
+  return `<div>${blockHtml(block, undefined, new Set(), undefined, undefined, article)}</div>`;
 }
 
 const BASE_CSS = `:root[data-skin="neutral"] { ${TYPE_TOKENS} }
@@ -226,6 +225,7 @@ export function renderLiveCss(section, { frame } = {}) {
  */
 export function renderLiveHtml(section, { cssHrefs = DEFAULT_CSS, title, lang = 'en' } = {}) {
   const id = escapeHtml(section.id);
+  const article = articleColumn(section);
   const heading = section.blocks.find((block) => block.type === 'heading');
   const pageTitle = escapeHtml(title ?? section.title ?? (heading && headingWords(heading)) ?? section.id);
   const sheets = cssHrefs.map((href) => safeUrl(href, /^https?:\/\//i)).filter(Boolean);
@@ -242,7 +242,7 @@ export function renderLiveHtml(section, { cssHrefs = DEFAULT_CSS, title, lang = 
     '<body>',
     '<main>',
     `<section id="${id}" data-section="${id}">`,
-    ...section.blocks.map(renderBlock),
+    ...section.blocks.map(b => renderBlock(b, article)),
     '</section>',
     '</main>',
     '</body>',

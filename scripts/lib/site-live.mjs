@@ -21,15 +21,16 @@ const SITE_CSS = LIVE_CSS.replaceAll('main[data-live]', '[data-live]');
  * @param {ReadonlySet<string>} anchors */
 function drawPart({ section }, index, fields, anchors) {
   const scope = `[data-part="${index}"].canvas`;
+  const inArticle = articleColumn(section);
   const content = section.blocks.map((block) => blockHtml(liveReaderBlock(block, fields), fields, anchors,
-    section.pageUrl, section.id));
+    section.pageUrl, section.id, inArticle));
   const padding = sectionPadding(section);
   const css = padding ? [`[data-part="${index}"] { padding-inline: ${padding}; }`] : [];
   if (!content.some(Boolean)) {
     return { html: liveEmptySection(section).replace('<section ', `<section data-part="${index}" `), css };
   }
   const id = escapeHtml(section.id);
-  const article = articleColumn(section) ? ' data-article' : '';
+  const article = inArticle ? ' data-article' : '';
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`).join('\n');
   css.push(`${scope} { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }`);
   return {

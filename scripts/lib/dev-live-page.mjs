@@ -190,7 +190,8 @@ export function renderLive({ section, fields }, frame, links) {
   // Blocks and the tab's name as a site page draws them (src/canvas/page-render.js): one copy of the markup.
   const title = pageTitle(shown, [section]) || undefined;
   const anchors = uniqueAnchors(shown.filter(Boolean), section.id);
-  const content = shown.map((block) => blockHtml(block, fields, anchors, section.pageUrl, section.id));
+  const inArticle = articleColumn(section);
+  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, inArticle));
   const padding = sectionPadding(section);
   const css = LIVE_CSS + (padding ? `main[data-live] [data-section] { padding-inline: ${padding}; }` : '');
   if (!content.some(Boolean)) return assetDocument(liveSurface(liveEmptySection(section)), { css, links, title });
@@ -203,7 +204,7 @@ ${layout}`;
   const id = escapeHtml(section.id);
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`)
     .join('\n');
-  const article = articleColumn(section) ? ' data-article' : '';
+  const article = inArticle ? ' data-article' : '';
   const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas"${article}>
 ${blocks}
 </section>`;

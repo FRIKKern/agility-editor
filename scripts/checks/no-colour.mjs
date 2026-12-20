@@ -29,30 +29,37 @@ function literals(file, text) {
   return parts.join(' ');
 }
 
+/** Scan source literals independently of the running renderer. @param {string} root */
+export function sourceColours(root) {
+  const list = files(root).filter((p) => p.startsWith('src/') && /\.(m?js|css|html)$/.test(p));
+  const failures = [];
+  for (const f of list) {
+    const text = readFileSync(join(root, f), 'utf8');
+    failures.push(...colourValues(f, text));
+    const scope = /\.css$/.test(f) ? text.replace(/var\([^)]*\)/g, '') : literals(f, text);
+    const hit = named(scope);
+    if (hit) failures.push(`${f}: a named colour (${hit})`);
+  }
+  failures.push(...srcEmpty(root, list));
+  return { inputs: list.length, failures };
+}
+
 export default {
   name: 'no-colour',
   budgetMs: 5000,
   emptyOk: 'src/ does not exist before the first model and geometry ports land',
   plantExpect: [/a colour function/, /a hex colour/, /apostrophe\.mjs: a named colour \(crimson\)/,
-    /regex\.mjs: a named colour \(crimson\)/],
+    /regex\.mjs: a named colour \(crimson\)/, /inline\.mjs:1: a hex colour/],
   run(root) {
-    const list = files(root).filter((p) => p.startsWith('src/') && /\.(m?js|css|html)$/.test(p));
-    const failures = [];
-    for (const f of list) {
-      const text = readFileSync(join(root, f), 'utf8');
-      failures.push(...colourValues(f, text));
-      const scope = /\.css$/.test(f) ? text.replace(/var\([^)]*\)/g, '') : literals(f, text);
-      const hit = named(scope);
-      if (hit) failures.push(`${f}: a named colour (${hit})`);
+    const result = sourceColours(root);
+    // An imported renderer can only prove its own checkout. A missing comparison fails the gate.
+    if (resolve(root, 'scripts/checks/no-colour.mjs') !== fileURLToPath(import.meta.url)) {
+      result.failures.push('no-colour: renderer root differs from the checked tree');
+      return result;
     }
-    // A source scan cannot see a colour assembled at runtime. Check the current renderer outputs only
-    // for their own source tree, never as part of a synthetic plant or a separate checkout.
-    if (resolve(root, 'scripts/checks/no-colour.mjs') === fileURLToPath(import.meta.url)) {
-      for (const [name, css] of Object.entries({ CANVAS_WORDS, SITE_CSS, LIVE_CSS })) {
-        failures.push(...colourValues(name, css));
-      }
+    for (const [name, css] of Object.entries({ CANVAS_WORDS, SITE_CSS, LIVE_CSS })) {
+      result.failures.push(...colourValues(name, css));
     }
-    failures.push(...srcEmpty(root, list));
-    return { inputs: list.length, failures };
+    return result;
   },
 };
