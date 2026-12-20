@@ -14,8 +14,10 @@ export function moveWrites(host, locked, take, move, end) {
   /** @type {Side | 'move' | null} */ let active = null;
   let saving = false;
   const say = text => host.onSay?.(text);
-  const pending = () => active !== null || saving || history.length > 0 ||
-    (locked() && !host.isReadOnly() && host.getContract?.() === '0.2');
+  // A local acceptance unlocks before rendering. A blur or ops listener can already undo again
+  // synchronously, even though the outer action still has to finish publishing its events.
+  const pending = () => saving || history.length > 0 ||
+    (locked() && (active !== null || (!host.isReadOnly() && host.getContract?.() === '0.2')));
 
   function clear() {
     end();
