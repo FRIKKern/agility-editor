@@ -106,13 +106,16 @@ export function moveWrites(host, locked, take, move, end) {
       if (locked()) host.onSyncChrome();
       drain();
     },
-    undoTitle() {
+    // A save lock lets the toolbar queue a request. Only a waiting request changes the step's name.
+    undoTitle(/** @type {string} */ step) {
       if (!locked()) return '';
       if (waiting.length) return 'Undo cancel waiting moves';
-      return pending() ? 'Undo after saving' : '';
+      if (!pending()) return '';
+      return history.length ? 'Undo after saving' : step;
     },
-    redoTitle() {
-      return locked() && (active === 'undo' || history.includes('undo')) ? 'Redo after saving' : '';
+    redoTitle(/** @type {string} */ step) {
+      if (!locked() || (active !== 'undo' && !history.includes('undo'))) return '';
+      return history.length ? 'Redo after saving' : step;
     },
     request(/** @type {Side} */ side) {
       if (waiting.length) {

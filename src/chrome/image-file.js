@@ -7,9 +7,10 @@ import { safePageUrl } from '../model/page-url.js';
 export const IMAGE_TYPES = 'image/png,image/jpeg,image/gif,image/webp,image/avif';
 export const LOAD_ERROR = 'No image could be loaded from this address. '
   + 'Check it, or choose an image from your computer.';
+const FORMATS = 'Choose a PNG, JPEG, GIF, WebP or AVIF file.';
 /** @param {string} name */
 export const notAnImage = (name) => `“${name}” is not an image the page can show. `
-  + 'Choose a PNG, JPEG, GIF, WebP or AVIF file.';
+  + FORMATS;
 /** @param {string} name */
 export const unreadable = (name) => `“${name}” could not be opened as an image. Choose another file.`;
 
@@ -28,6 +29,7 @@ function dataUrl(win, file) {
  * @param {Window & typeof globalThis} win @param {File} file @returns {Promise<{ src?: string, issue?: string }>}
  */
 export async function readImageFile(win, file) {
+  if (file.type === 'image/svg+xml') return { issue: 'SVG files can’t be added from your computer. ' + FORMATS };
   if (!IMAGE_TYPES.split(',').includes(file.type)) return { issue: notAnImage(file.name) };
   // Base64 is four characters for every three bytes, so a file over three quarters of the limit can never fit.
   if (file.size > MAX_DRAFT_BYTES * 0.75) return { issue: DRAFT_IMAGE_TOO_LARGE };

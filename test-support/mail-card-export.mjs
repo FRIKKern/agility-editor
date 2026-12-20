@@ -23,8 +23,8 @@ export function exportedCards(shade) {
 }
 
 export async function checkExportedCards(evaluate, theme, contrast) {
-  for (const shade of [16, 41]) {
-    const { dark, paper, cards } = await evaluate(`(async () => {
+  for (const shade of [10, 16, 41]) {
+    const { dark, paper, ink, bodyPaper, cards } = await evaluate(`(async () => {
       const frame = document.createElement('iframe');
       frame.srcdoc = ${JSON.stringify(exportedCards(shade))};
       const ready = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
@@ -33,11 +33,9 @@ export async function checkExportedCards(evaluate, theme, contrast) {
         await ready;
         const doc = frame.contentDocument, view = frame.contentWindow;
         const css = el => view.getComputedStyle(el);
-        const probe = doc.body.appendChild(doc.createElement('div'));
-        probe.style.backgroundColor = 'Canvas';
-        const page = css(doc.body).backgroundColor;
+        const table = css(doc.querySelector('body > table'));
         return { dark: view.matchMedia('(prefers-color-scheme: dark)').matches,
-          paper: page === 'rgba(0, 0, 0, 0)' ? css(probe).backgroundColor : page,
+          paper: table.backgroundColor, ink: table.color, bodyPaper: css(doc.body).backgroundColor,
           cards: [...doc.querySelectorAll('td[data-block-type=callout]')].map(cell => ({
             id: cell.dataset.blockId, fill: css(cell).backgroundColor,
             inks: [...cell.querySelectorAll('strong, p:last-child')].map(el => css(el).color),
@@ -45,6 +43,11 @@ export async function checkExportedCards(evaluate, theme, contrast) {
       } finally { frame.remove(); }
     })()`);
     equal(dark, theme === 'dark');
+    equal(paper, bodyPaper, 'no seam at the edge of the article');
+    if (dark) {
+      equal(paper, `rgb(${shade}, ${shade}, ${shade})`);
+      equal(ink, 'rgb(240, 240, 240)');
+    }
     deepEqual(cards.map(card => card.id), ['note', 'stat']);
     for (const { id, fill, inks } of cards) {
       const label = `exported ${id} in ${theme} on ${paper}`;
