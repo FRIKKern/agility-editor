@@ -1,6 +1,7 @@
 // Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
 
 import { sayTitle } from '../history/step-said.js';
+import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
 
 let publishNotes = 0;
@@ -49,6 +50,7 @@ const FRAMES = [
  * @property {boolean} [canRedo]
  * @property {string} [redoTitle]
  * @property {string} [proofBlock]
+ * @property {import('./article-order.js').OrderNotice} [orderNotice]
  */
 
 /**
@@ -108,6 +110,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
 
   toolbar.append(undo.host, redo.host);
   bar.append(frameControl, toolbar, publishGroup);
+  const showOrder = articleOrderNotice(doc, bar);
   mountUndoKeys(undoKeysTarget ?? bar, () => press('undo'), onRedo && (() => press('redo')));
   lent.set(bar, { lend(side, next) { steps[side] = next; if (last) sync(last); }, press });
 
@@ -117,6 +120,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
    */
   function sync(state) {
     last = state;
+    showOrder(state.orderNotice);
     const { frame: nextFrame, frames, canUndo, undoTitle, readOnly, canRedo, redoTitle,
       proofBlock = NOT_CHECKED } = state;
     const borrow = borrowed('undo'), again = borrowed('redo');

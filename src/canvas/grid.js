@@ -8,7 +8,7 @@ import { canvasType, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
-import { canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, tokenVar } from './frames.js';
+import { articleFlags, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, tokenVar } from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
@@ -120,7 +120,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     if (!clearOld(canvas, gen)) return false;
     if (fit) canvasType(canvas, false);
     canvas.style.setProperty('--agility-inset', '');
-    delete canvas.dataset.article;
+    articleFlags(canvas, null);
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
     if (section) canvas.dataset.section = textOf(field(section, 'id'));
@@ -173,8 +173,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   if (!nodes.length) put(nodes, 0, emptyPage(doc));
   if (!clearOld(canvas, gen)) return false;
   // Proof renders a bare grid with reader CSS. Only the editor also needs fitted tracks.
-  if (article) canvas.dataset.article = '';
-  else delete canvas.dataset.article;
+  articleFlags(canvas, section, article);
   if (fit) canvasType(canvas, article);
   canvas.dataset.section = sectionId;
   canvas.style.setProperty('--agility-inset', sectionPadding(section));

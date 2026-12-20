@@ -2,12 +2,14 @@
 // and pin-frame, plus the section width edit. Each returns a new section and its exact inverse.
 // An op the seam 1 validator (src/model/place.js) would find a new fault in is refused with an OpRefused error.
 
-import { isPinned, isPlaceId, isSectionVariant, putPlace, validateSection } from '../model/place.js';
+import { isPinned, isPlaceId, isSectionVariant, validateSection } from '../model/place.js';
 import { auditSiteStyles, declaresSiteStyles, siteStylesFindings } from '../model/site-styles.js';
-import { storeImplied, takeOutImplied } from './implied-frame.js';
+import { isObject, OpRefused } from './arrange-guards.js';
+import { frameOf, pinInverse, setCompactOrder, undoImplied, withPinOrder, writePlace } from './frame-ops.js';
+
+export { OpRefused };
 
 /** @typedef {import('../model/types.js').Section} Section */
-/** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('../model/types.js').Place} Place */
 
 /**
@@ -19,35 +21,21 @@ import { storeImplied, takeOutImplied } from './implied-frame.js';
  * - pin-frame: `pin: null` unpins and takes the places out (rule 2); `places`, when given, are written as the
  *   frame's places (`null`: none). Pinning a derived frame needs `places`, the derived boxes, so nothing jumps.
  *   `implied: true` takes out a compact frame an edit stored (implied-frame.js; an inverse only).
+ *   An explicit compactOrder restores the previous choice, even when the frame becomes derived.
+ * @typedef {{ op: 'set-compact-order', section?: string, order: 'article' | 'separate' | null }} CompactOrderOp
  * @typedef {{ op: 'place', section?: string, frame: string, id: string, area: number[] | null, z?: number | null,
  *   focal?: [number, number] | null, derived?: Record<string, Place> }} PlaceOp
  * @typedef {{ op: 'relate', section?: string, relation: any, at?: number }} RelateOp
  * @typedef {{ op: 'unrelate', section?: string, index: number }} UnrelateOp
  * @typedef {{ op: 'pin-frame', section?: string, frame: string, pin: { by: string, reason: string } | null,
- *   places?: Record<string, Place> | null, implied?: true }} PinFrameOp
+ *   places?: Record<string, Place> | null, implied?: true, compactOrder?: CompactOrderOp['order'] }} PinFrameOp
  * @typedef {{ op: 'set-section-variant', section?: string, variant: Section['variant'] | null }} SectionVariantOp
  * @typedef {{ op: 'set-site-styles', section?: string, siteStyles: Section['siteStyles'] | null }} SiteStylesOp
  * @typedef {{ op: 'restore-site-styles', section?: string, siteStyles: unknown }} RestoreSiteStylesOp
  * @typedef {PlaceOp | RelateOp | UnrelateOp | PinFrameOp | SectionVariantOp | SiteStylesOp | RestoreSiteStylesOp
- *   } ArrangeOp
+ *   | CompactOrderOp} ArrangeOp
  */
 
-/** An op that is refused: `code` says why, `findings` holds the seam 1 faults it would have made. */
-export class OpRefused extends Error {
-  /**
-   * @param {string} code
-   * @param {string} message
-   * @param {Finding[]} [findings]
-   */
-  constructor(code, message, findings = []) {
-    super(message);
-    this.name = 'OpRefused';
-    this.code = code;
-    this.findings = findings;
-  }
-}
-
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const key = (f) => `${f.code} ${f.path}`;
 
 /**
@@ -87,23 +75,13 @@ function siteStylesInverse(section) {
   return { op: siteStylesFindings(section).length ? 'restore-site-styles' : 'set-site-styles', siteStyles: stored };
 }
 
-/** The own frame an op names (`__proto__` names none), or a refusal. @param {Section} section @param {unknown} name */
-function storedFrame({ layout: { frames } }, name) {
-  const f = isObject(frames) && typeof name === 'string' && Object.hasOwn(frames, name) ? frames[name] : undefined;
-  if (!isObject(f)) throw new OpRefused('frame', `${name} is not a frame of this section`);
-  return f;
-}
-
-/** The frame an op names; stores first a compact frame the section implies. @param {Section} section */
-function frameOf(section, /** @type {unknown} */ name) {
-  return { implied: storeImplied(section, name), f: storedFrame(section, name) };
-}
-
 /** Whether `name` is an arrangement verb applyOp takes. @param {unknown} name */
 export const isArrangeVerb = (name) => typeof name === 'string' && Object.hasOwn(VERBS, name);
 
 /** @type {Record<string, (section: Section, op: any) => object>} */
 const VERBS = {
+  'set-compact-order': setCompactOrder,
+
   /** Null restores omission, distinguishing the default from an explicit wide section. @param {SectionVariantOp} op */
   'set-section-variant'(section, op) {
     if ('variant' in section && !isSectionVariant(section.variant))
@@ -153,10 +131,9 @@ const VERBS = {
     if (!isPinned(f)) {
       if (!isObject(op.derived)) throw new OpRefused('derived', `${op.frame} is derived: place needs its boxes`);
       if (op.area === null) throw new OpRefused('area', `${op.frame} is derived: it has no place to take out`);
-      const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: null,
-        ...(implied && { implied: true }) };
+      const inverse = { ...pinInverse(section, op.frame, f), ...(implied && { implied: true }) };
       f.places = structuredClone(op.derived);
-      write(f.places, id, op);
+      writePlace(f.places, id, op);
       return inverse;
     }
     const old = Object.hasOwn(f.places, id) ? f.places[id] : undefined;
@@ -169,7 +146,7 @@ const VERBS = {
     const inverse = !isObject(old) ? { op: 'place', frame: op.frame, id, area: null }
       : { op: 'place', frame: op.frame, id, area: old.area, z: 'z' in old ? old.z : null,
         ...(op.focal !== undefined && { focal: 'focal' in old ? old.focal : null }) };
-    write(f.places, id, op);
+    writePlace(f.places, id, op);
     return inverse;
   },
 
@@ -194,15 +171,10 @@ const VERBS = {
 
   /** @param {Section} section @param {PinFrameOp} op */
   'pin-frame'(section, op) {
-    if (op.implied !== undefined) {
-      const inverse = storedFrame(section, op.frame) && takeOutImplied(section, op);
-      if (!inverse) throw new OpRefused('implied', `${op.frame} is not an implied frame`);
-      return inverse;
-    }
+    if (op.implied !== undefined) return undoImplied(section, op);
     const { f, implied } = frameOf(section, op.frame);
     if (op.pin !== null && !isObject(op.pin)) throw new OpRefused('pin', 'pin-frame takes { by, reason } or null');
-    const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: f.places ?? null,
-      ...(implied && { implied: true }) };
+    const inverse = { ...pinInverse(section, op.frame, f), ...(implied && { implied: true }) };
     let places = op.places;
     if (places === undefined) places = op.pin === null ? null : f.places;
     if (places === undefined) throw new OpRefused('derived', `${op.frame} is derived: pinning it needs its boxes`);
@@ -210,19 +182,9 @@ const VERBS = {
     delete f.places;
     if (op.pin !== null) f.pin = structuredClone(op.pin);
     if (places !== null) f.places = structuredClone(places);
-    return inverse;
+    return withPinOrder(section, op, inverse);
   },
 };
-
-/** Writes one place, keeping fields the op leaves out. */
-function write(places, id, op) {
-  const old = isObject(places[id]) ? places[id] : {};
-  const { area: _a, z: oldZ, ...rest } = old;
-  const z = op.z === undefined ? oldZ : op.z;
-  if (op.focal === null) delete rest.focal;
-  else if (op.focal !== undefined) rest.focal = structuredClone(op.focal);
-  putPlace(places, id, { area: structuredClone(op.area), ...(z !== undefined && z !== null && { z }), ...rest });
-}
 
 function relationsOf(layout) {
   if (!Array.isArray(layout.relations)) throw new OpRefused('relations', 'the section has no relation list');

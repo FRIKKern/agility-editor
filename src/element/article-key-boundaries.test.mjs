@@ -63,7 +63,8 @@ for (const host of ['standalone', 'Core 0.2']) {
       await setImmediate();
       assert.equal(order(el), once);
       assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [3, 6, 6, 22]);
-      assert.deepEqual(el.section.layout.frames.compact, page.layout.frames.compact);
+      assert.deepEqual(el.section.layout.frames.compact.places.h1.area, [4, 1, 6, 9]);
+      assert.deepEqual(el.section.layout.frames.compact.pin, page.layout.frames.compact.pin);
       assert.ok(el.undo());
       await setImmediate();
       assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [1, 6, 4, 22]);

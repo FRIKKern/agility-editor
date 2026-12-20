@@ -159,7 +159,13 @@ async function editor(tab, url, rev, blocks, width, scheme) {
   return { ...row, alt };
 }
 
-test('A11Y-1 on the published reader and editor', { timeout: 480000 }, async (t) => {
+// The four adjacent dev-m3-a11y*.test.mjs files run on separate Node shards. Keep each page's
+// four views together so grade sees the same complete recording as a local, unsharded run.
+export function checkPage(key) {
+  test('A11Y-1 on the published reader and editor, ' + key, { timeout: 480000 }, t => measure(t, key));
+}
+
+async function measure(t, key) {
   ok(findChrome(), 'A11Y-1 requires Chrome');
   const sections = corpus();
   deepEqual(sections.map((s) => [keyOf(s.blocks), s.blocks.length]),
@@ -172,47 +178,46 @@ test('A11Y-1 on the published reader and editor', { timeout: 480000 }, async (t)
   const { origin } = new URL(server.url);
   const failures = [];
   let readings = 0;
-  for (const section of sections) {
-    const key = keyOf(section.blocks);
-    const fields = key === 'rsvp' ? summary : [];
-    const record = { key, page: section.blocks[0].heading, blocks: section.blocks.map((b) => b.id), views: [] };
-    for (const [width, scheme] of looks) {
-      const saved = await fetch(origin + '/api/draft', { method: 'PUT', body: JSON.stringify({ section, fields }) });
-      equal(saved.status, 200);
-      const { rev } = await saved.json();
-      const live = origin + '/live?rev=' + encodeURIComponent(rev);
-      equal((await fetch(live)).headers.get('etag'), '"' + rev + '"');
-      const view = { look: width + ' ' + scheme };
-      record.views.push(view);
-      for (const surface of ['reader', 'editor']) {
-        const at = [key, width, scheme, surface].join(' ');
-        const tab = { ...await openTab(port), port };
-        try {
-          const row = surface === 'reader' ? await reader(tab, live, section.blocks, width, scheme)
-            : await editor(tab, server.url, rev, section.blocks, width, scheme);
-          if (key === 'h1' && surface === 'editor') {
-            const news = await conflict(tab, row, origin, width, scheme, reader);
-            Object.assign(view, { news });
-            t.diagnostic(at + ' ' + saveReadings(row, news));
-          }
-          if (surface === 'editor') t.diagnostic(at + ' ' + walkReadings(key, row));
-          view[surface] = row;
-          ok(row.samples >= section.blocks.length, 'missing text samples');
-          readings++;
-          const edits = row.inlineFocus ? `, error ${row.validation}, inline focus ${row.inlineFocus}` : '';
-          t.diagnostic(`${at}: ${row.samples} text runs, ${row.operated.length} controls operated, `
-            + `text ${row.text}, boundary ${row.boundary}, focus ${row.focus}${edits}`);
-        } catch (error) {
-          console.error(at, error.stack);
-          failures.push(at + ': ' + error.message);
-        } finally { await tab.close(); }
-      }
-    }
-    if (record.views.every((v) => v.reader && v.editor)) {
-      failures.push(...grade(record));
-      if (process.env.AGILITY_A11Y_RECORD) console.log(JSON.stringify(compact(record)));
+  const section = sections.find(s => keyOf(s.blocks) === key);
+  ok(section, 'missing A11Y-1 page ' + key);
+  const fields = key === 'rsvp' ? summary : [];
+  const record = { key, page: section.blocks[0].heading, blocks: section.blocks.map((b) => b.id), views: [] };
+  for (const [width, scheme] of looks) {
+    const saved = await fetch(origin + '/api/draft', { method: 'PUT', body: JSON.stringify({ section, fields }) });
+    equal(saved.status, 200);
+    const { rev } = await saved.json();
+    const live = origin + '/live?rev=' + encodeURIComponent(rev);
+    equal((await fetch(live)).headers.get('etag'), '"' + rev + '"');
+    const view = { look: width + ' ' + scheme };
+    record.views.push(view);
+    for (const surface of ['reader', 'editor']) {
+      const at = [key, width, scheme, surface].join(' ');
+      const tab = { ...await openTab(port), port };
+      try {
+        const row = surface === 'reader' ? await reader(tab, live, section.blocks, width, scheme)
+          : await editor(tab, server.url, rev, section.blocks, width, scheme);
+        if (key === 'h1' && surface === 'editor') {
+          const news = await conflict(tab, row, origin, width, scheme, reader);
+          Object.assign(view, { news });
+          t.diagnostic(at + ' ' + saveReadings(row, news));
+        }
+        if (surface === 'editor') t.diagnostic(at + ' ' + walkReadings(key, row));
+        view[surface] = row;
+        ok(row.samples >= section.blocks.length, 'missing text samples');
+        readings++;
+        const edits = row.inlineFocus ? `, error ${row.validation}, inline focus ${row.inlineFocus}` : '';
+        t.diagnostic(`${at}: ${row.samples} text runs, ${row.operated.length} controls operated, `
+          + `text ${row.text}, boundary ${row.boundary}, focus ${row.focus}${edits}`);
+      } catch (error) {
+        console.error(at, error.stack);
+        failures.push(at + ': ' + error.message);
+      } finally { await tab.close(); }
     }
   }
+  if (record.views.every((v) => v.reader && v.editor)) {
+    failures.push(...grade(record));
+    if (process.env.AGILITY_A11Y_RECORD) console.log(JSON.stringify(compact(record)));
+  }
   equal(failures.length, law.threshold.defects, failures.join('\n'));
-  equal(readings, 32, 'four pages × two widths × two schemes × reader and editor');
-});
+  equal(readings, 8, key + ' at two widths × two schemes × reader and editor');
+}

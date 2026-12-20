@@ -1,36 +1,11 @@
 import { dragAxis } from '../core/gesture/drag-axis.js';
-import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn } from '../model/article.js';
-import { placeOf } from './frames.js';
+import { articleFlow, articlePlaces } from './article-order.js';
 import { canvasBlocks } from './roving.js';
 
-/** @import { Section } from '../model/types.js' */
-/** @typedef {import('../ops/place.js').PlaceOp | import('../ops/move-block.js').MoveBlockOp} FlowOp */
+export { articleFlow };
 
-/** Reordering writes the reference in reading order. Require actual, ordered slots before doing that.
- * This permission never changes the page's presentation or the palette. A pinned secondary frame
- * remains independent, and a relation or hand-positioned grid keeps its ordinary place controls.
- * @param {Section} section @param {string} [frameName] @param {string} [moving] */
-export function articleFlow(section, frameName = 'wide', moving = '') {
-  if (!articleColumn(section)) return false;
-  const { frames, relations } = section.layout;
-  const { wide } = frames, frame = frames[frameName];
-  if (!wide?.ref || wide.cols !== 24 || !wide.places || wide.pin || relations?.length) return false;
-  if (frameName !== 'wide' && (frame?.pin || frame?.places)) return false;
-  let end = 1;
-  for (const { id } of section.blocks) {
-    const area = placeOf(wide.places, id)?.area;
-    if (!area || area[0] < end) return false;
-    if (area[1] < ARTICLE_LEFT || area[3] > ARTICLE_RIGHT) {
-      // A sideways nudge may offset the moving block. It must still straddle the article's
-      // centre line and fit the column width. Every other slot stays inside the column.
-      const middle = (ARTICLE_LEFT + ARTICLE_RIGHT) / 2;
-      if (id !== moving || area[1] >= middle || area[3] <= middle ||
-        area[3] - area[1] > ARTICLE_RIGHT - ARTICLE_LEFT) return false;
-    }
-    end = area[2];
-  }
-  return section.blocks.length > 0;
-}
+/** @import { Section } from '../model/types.js' */
+/** @typedef {import('./article-order.js').OrderOp | import('../ops/move-block.js').MoveBlockOp} FlowOp */
 
 /** Take the destination's ordinal position. Keep each block's height, columns, focal point and z,
  * and each slot's preceding gap. Derived frames follow the changed order without becoming pinned.
@@ -45,16 +20,7 @@ export function reorderArticle(section, id, to, frame = 'wide') {
   order.splice(to, 0, id);
   /** @type {FlowOp[]} */
   const ops = [{ op: 'move-block', section: section.id, id, to }];
-  // Only the reference receives place ops. A saved mobile composition owns its geometry.
-  const { places } = section.layout.frames.wide;
-  let delta = 0;
-  for (let i = Math.min(from, to); i <= Math.max(from, to); i++) {
-    const [start, , end] = places[section.blocks[i].id].area;
-    const [top, left, bottom, right] = places[order[i]].area;
-    const row = start + delta, next = row + (bottom - top);
-    if (row !== top) ops.push({ op: 'place', frame: 'wide', id: order[i], area: [row, left, next, right] });
-    delta = next - end;
-  }
+  ops.push(...articlePlaces(section, order, from, to));
   return ops;
 }
 

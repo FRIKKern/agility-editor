@@ -90,7 +90,8 @@ export function applyToDraft(doc, schema, op) {
   for (let i = 0; i < sections.length; i++) {
     const section = sections[i];
     const match = op.section === undefined
-      ? op.op !== 'set-section-variant' && op.op !== 'set-site-styles' && holds(section, op)
+      ? op.op !== 'set-section-variant' && op.op !== 'set-site-styles' && op.op !== 'set-compact-order'
+        && holds(section, op)
       : section.id === op.section;
     if (match) { before = section; count++; }
   }
@@ -98,7 +99,7 @@ export function applyToDraft(doc, schema, op) {
   let section;
   switch (op.op) {
     case 'set-section-variant': case 'set-site-styles': case 'place': case 'pin-frame': case 'relate':
-    case 'unrelate': section = applyOp(before, op).section; break;
+    case 'set-compact-order': case 'unrelate': section = applyOp(before, op).section; break;
     case 'insert-after': section = applyInsertAfter(before, op).section; break;
     // The session keeps whole drafts for undo, so a remove may take a block's places and close its rows.
     case 'remove-block': section = applyRemoveBlock(before, op, true).section; break;
