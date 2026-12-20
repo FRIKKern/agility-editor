@@ -147,11 +147,7 @@ test('both surfaces keep at least 7:1 in every skin and scheme', () => {
   assert.throws(() => checkInk(faint), assert.AssertionError);
 });
 
-test('a nested link stays a preview, a card keeps quoted text and omits a refused destination', t => {
-  const inputs = [
-    { id: 'link', type: 'columns', columns: [[{ type: 'link', label: 'Map', href: '/map' }]] },
-    { id: 'quote', type: 'card', slots: { title: 'A "B" & <C>', action: { label: 'More', href: 'invalid' } } },
-  ];
+function draw(t, inputs) {
   const extra = { ...section, blocks: inputs };
   assert.deepEqual(validateSection(extra), []);
   const editor = document.createElement('bp-agility');
@@ -159,6 +155,15 @@ test('a nested link stays a preview, a card keeps quoted text and omits a refuse
   editor.section = extra;
   const page = new JSDOM(renderLive({ section: extra }, 'wide')).window;
   t.after(() => { editor.remove(); page.close(); });
+  return { editor, page };
+}
+
+test('a nested link stays a preview, a card keeps quoted text and omits a refused destination', t => {
+  const inputs = [
+    { id: 'link', type: 'columns', columns: [[{ type: 'link', label: 'Map', href: '/map' }]] },
+    { id: 'quote', type: 'card', slots: { title: 'A "B" & <C>', action: { label: 'More', href: 'invalid' } } },
+  ];
+  const { editor, page } = draw(t, inputs);
   const preview = editor.querySelector('[data-block-id=link] a');
   assert.equal(preview.tabIndex, -1);
   assert.equal(preview.getAttribute('aria-disabled'), 'true');
@@ -172,5 +177,64 @@ test('a nested link stays a preview, a card keeps quoted text and omits a refuse
     const article = root.querySelector('[data-slot=agility-card]');
     assert.equal(article.getAttribute('aria-label'), 'A "B" & <C>');
     assert.deepEqual(tree(article), ['article', ['p', ['strong', 'A "B" & <C>']], ['p', 'More']]);
+  }
+});
+
+function both(t, data) {
+  const { editor, page } = draw(t, [{ id: 'sample', ...data }]);
+  const group = editor.querySelector('[data-block-id=sample]');
+  const note = document.getElementById(group.getAttribute('aria-describedby'))?.textContent;
+  return { nodes: [group.firstElementChild, page.document.querySelector('[data-block=sample]')], note };
+}
+
+const run = value => ({ type: 'text', value });
+const bound = value => ({ ...run(value), binding: { field: 'heading', mode: 'text', fallback: 'Fresh' } });
+
+for (const [name, column, expected] of [
+  ['empty header', { header: '', label: 'Route' }, 'Route'],
+  ['blank header', { header: '  ', label: 'Route' }, 'Route'],
+  ['stored words', { header: bound('Stale'), label: 'Route' }, 'Fresh'],
+  ['empty storage', { header: bound(''), label: 'Route' }, 'Fresh'],
+]) {
+  test('table column with ' + name + ' uses the same visible and accessible words', t => {
+    const { nodes, note } = both(t, { type: 'table', columns: [column], rows: [['Trip']] });
+    for (const table of nodes) {
+      assert.equal(table.querySelector('th[scope=col]').textContent, expected);
+      assert.equal(table.getAttribute('aria-label'), expected);
+      assert.doesNotMatch(table.outerHTML, /Stale/);
+    }
+    assert.equal(note, '1 of 1. ' + expected);
+  });
+}
+
+test('table cells keep plain scalars while bound text nodes use their projected words', t => {
+  const rows = [[{ value: 0, text: '' }, { value: false, content: [] }, { value: 'A', text: 'B' }, bound('Stale')]];
+  const { nodes } = both(t, { type: 'table', rows });
+  for (const table of nodes) {
+    assert.deepEqual([...table.querySelectorAll('td')].map(td => td.textContent), ['0', 'false', 'A', 'Fresh']);
+    assert.equal(table.getAttribute('aria-label'), '0');
+  }
+});
+
+for (const [block, expected] of [[run('Only'), 'Only'], [bound('Stale'), 'Fresh']]) {
+  test('a column shows its text node as ' + expected, t => {
+    const { nodes, note } = both(t, { type: 'columns', columns: [{ blocks: [block] }] });
+    for (const column of nodes) {
+      assert.equal(column.textContent, expected);
+      assert.equal(column.getAttribute('aria-label'), expected);
+    }
+    assert.equal(note, '1 of 1. ' + expected);
+  });
+}
+
+test('a linked card action constrains its own text to 25ch', t => {
+  const label = 'il'.repeat(160);
+  const { nodes } = both(t, { type: 'card', slots: { action: { type: 'action', href: '/go', label } } });
+  for (const root of nodes) {
+    const link = root.querySelector('a[href="/go"]');
+    assert.equal(link.textContent, label);
+    assert.equal(link.style.maxInlineSize, '25ch');
+    assert.equal(link.style.display, 'block');
+    assert.equal(link.style.overflowWrap, 'anywhere');
   }
 });

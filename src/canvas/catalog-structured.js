@@ -3,6 +3,7 @@
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { shortLabel } from '../model/short-label.js';
+import { measuredStyle } from './reader-type.js';
 import { apply, copy, figureOf, put, words } from './page-render-catalog-read.js';
 import { add, draw, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
 
@@ -150,8 +151,10 @@ function card(data, c) {
     const label = words(action.text) || words(action.label) || words(typeof item === 'string' ? item : action);
     if (!label) continue;
     name ||= label;
-    if (href) add(root, part('a', [['href', href], ['style', 'color: inherit; text-decoration: underline;']], label));
-    else add(root, line('p', label));
+    if (href) {
+      const style = measuredStyle(label, 'color: inherit; text-decoration: underline;', 'inline');
+      add(root, part('a', [['href', href], ['style', style]], label));
+    } else add(root, line('p', label));
   }
   return named(root, name || 'Card');
 }
@@ -176,6 +179,9 @@ function columns(data, c) {
 /** @param {unknown} value @param {Ctx} c */
 function cellText(value, c) {
   const data = c.read(value).data, raw = data.value ?? value;
+  // A projected block can still carry its stale value. Plain scalar cells retain their original precedence.
+  const projected = data.text ?? data.content;
+  if (data.type && projected != null) return words(projected) || words(data.label);
   if (typeof raw === 'number' || typeof raw === 'boolean') return '' + raw;
   return words(data.label) || words(raw);
 }
@@ -201,8 +207,8 @@ function table(data, c) {
     const heading = i < 0 || (first && i === 0);
     const tr = add(heading ? add(root, part('thead')) : body, part('tr'));
     for (let j = 0; j < list.length; j++) {
-      const value = i < 0 && !head.length ? c.read(list[j]).data.header ?? list[j] : list[j];
-      const text = cellText(value, c);
+      const header = i < 0 && !head.length ? cellText(c.read(list[j]).data.header, c) : '';
+      const text = header || cellText(list[j], c);
       const scope = heading ? 'col' : j === 0 && data.headCol === true ? 'row' : '';
       const cell = add(tr, line(scope ? 'th' : 'td', text, CELL));
       if (scope) put(cell.attrs, cell.attrs.length, ['scope', scope]);

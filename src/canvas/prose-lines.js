@@ -16,8 +16,8 @@ export function extraLines(block) {
       add(block.title);
       add(block.caption);
       break;
-    case 'rich-text':
-    case 'text': add(block.text ?? block.content); break;
+    case 'rich-text': add(block.text ?? block.content); break;
+    case 'text': add(block.text ?? block.content ?? block.value); break;
   }
   return lines;
 }
