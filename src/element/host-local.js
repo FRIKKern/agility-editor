@@ -8,8 +8,9 @@ import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.
  *   onSyncSelection: () => void, onFocusSelected: (reveal?: boolean) => void, onSay?: (text: string) => void,
  *   onEmit: (name: string, detail: object) => void }} ControllerHost */
 
-/** @param {ControllerHost} host @param {() => number} epoch @param {ControllerHost['onEmit']} emit */
-export function createSubmission(host, epoch, emit) {
+/** @param {ControllerHost} host @param {() => number} epoch @param {ControllerHost['onEmit']} emit
+ * @param {(failed: boolean) => void} settled */
+export function createSubmission(host, epoch, emit, settled) {
   /** @typedef {{ abort?: () => void, text?: (reason: string) => void }} Pending */
   /** @type {Pending | null} */ let pending = null;
   /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
@@ -50,7 +51,10 @@ export function createSubmission(host, epoch, emit) {
       pending = null;
       fields = {};
       req?.text?.('the document was replaced');
-      if (abort) req?.abort?.();
+      if (abort && req) {
+        req.abort?.();
+        settled(true);
+      }
     },
     /** @param {any[]} ops @param {string} rev
      * @param {(post: import('./commit.js').PostEvent, rev: string) => void} onAccepted
@@ -60,10 +64,11 @@ export function createSubmission(host, epoch, emit) {
       /** @type {Pending} */ const req = { abort };
       pending = req;
       const live = () => at === epoch() && pending === req;
-      const run = (body) => {
+      const run = (body, failed = false) => {
         if (!live()) return;
         pending = null;
         settle(at, body);
+        if (at === epoch()) settled(failed);
       };
       const opts = { requireAccept: host.requiresAccept?.(), ifFieldRev: core() ? fields : undefined };
       const st = acceptBatch(accept, ops, rev, opts, (next, nextFields) => run((post) => {
@@ -73,7 +78,7 @@ export function createSubmission(host, epoch, emit) {
       }), (err) => run((post) => {
         req.text?.('the editor refused the edit');
         onRejected(post, err);
-      }));
+      }, true));
       if (live()) host.onSyncChrome();
       return st.ok;
     },

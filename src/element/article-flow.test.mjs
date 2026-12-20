@@ -140,6 +140,8 @@ test('drag cancellation, a return to the source slot and Alt at either boundary 
     assert.equal(ghost(), null);
     pointer('pointerdown', y);
     pointer('pointermove', 250);
+    pointer('pointermove', y + 15);
+    assert.equal(ghost().style.top, id === 'h1' ? '0px' : '730px');
     pointer('pointerup', y + 15);
     assert.ok(key('Arrow' + direction, { altKey: true }).defaultPrevented);
     check(initial);
@@ -262,4 +264,14 @@ test('KEY-1 and UNDO-1: every held Alt move takes one undo, like a drag to the s
       }
     }
   }
+});
+
+test('lifting the pointer across a boundary drops on the last painted outline', () => {
+  const { pointer, ghost, check, undo } = setup();
+  pointer('pointerdown', 200);
+  pointer('pointermove', 280);
+  assert.equal(ghost().style.top, '266px');
+  pointer('pointerup', 250);
+  check(down);
+  undo(down);
 });
