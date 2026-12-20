@@ -33,16 +33,21 @@ test('a plain form link gets an outside ring in the preview only', () => {
 test('Tab shows a mail link ring contrasting with both link and cell in light and dark', {
   skip: !findChrome() && 'no Chrome found (set CHROME)', timeout: 60000,
 }, async (t) => {
-  const { evaluate, send } = await openChrome(t, []);
+  const { evaluate, send } = await openChrome(t, ['button']);
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   for (const dark of [false, true]) {
     await evaluate(`(async () => {
-      const start = document.createElement('button'), frame = document.createElement('iframe');
+      const { createChromeButton } = await import('/src/chrome/button.js');
+      await customElements.whenDefined('ui-button');
+      const start = createChromeButton(document, 'Before preview', () => {});
+      start.setDisabled(false);
+      const frame = document.createElement('iframe');
       const loaded = new Promise(done => frame.addEventListener('load', () => done(), { once: true }));
       frame.srcdoc = ${JSON.stringify(mailFrameDoc(html, { dark }))};
-      document.querySelector('main').replaceChildren(start, frame);
+      document.querySelector('main').replaceChildren(start.host, frame);
       await loaded;
-      start.focus();
+      start.slot.focus();
+      if (document.activeElement !== start.slot) throw new Error('Preview start button did not receive focus');
     })()`);
     for (const label of ['Read the full issue', 'Read more']) {
       for (const type of ['rawKeyDown', 'keyUp'])
