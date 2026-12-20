@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { renderLive } from '../scripts/lib/dev-live-page.mjs';
+import { renderLiveHtml } from '../scripts/lib/live-page.mjs';
+import { renderSitePage } from '../scripts/lib/site-live.mjs';
+import { startPage } from '../scripts/lib/start-page.mjs';
+import { renderCanvas } from '../src/canvas/grid.js';
+import { renderPageShape } from '../src/canvas/page-render.js';
+import { CANVAS_WORDS } from '../src/canvas/prose.js';
+import { measuredStyle, measureWidth } from '../src/canvas/reader-type.js';
+import { readerDocuments } from '../test-support/reader-documents.mjs';
+
+const state = { selected: [], lifted: null, fitContent: true };
+const doc = html => new JSDOM(html).window.document;
+
+test('the walk and phone paragraphs use the original widths unless the section is an article', () => {
+  const [, , walk, phone] = readerDocuments();
+  const paragraphs = [...walk.blocks, ...phone.blocks].filter(b => b.type === 'paragraph');
+  // Include every sample, even the shorter runs where the two measures already agree.
+  const changed = paragraphs.filter(b => measureWidth(b.text, 'plain') !== measureWidth(b.text, 'body'));
+  assert.ok(changed.length >= 4);
+  for (const block of changed) {
+    assert.match(measureWidth(block.text, 'plain'), /^4[789]ch$/, block.id);
+    assert.match(measureWidth(block.text, 'body'), /^var\(--agility-column,/, block.id);
+  }
+  const section = startPage();
+  section.blocks = paragraphs;
+  for (const frame of Object.values(section.layout.frames)) frame.places = {};
+  const canvas = doc('').createElement('div');
+  for (const article of [true, false]) {
+    if (!article) delete section.layout.article;
+    renderCanvas(canvas, section, 'wide', state);
+    const published = renderPageShape({ id: 'sample', draft: false, rev: '1', updatedAt: '2026-12-01T10:00:00Z',
+      sections: [section], fields: [], readingOrder: paragraphs.map(b => b.id) });
+    assert.equal(published.status, 200);
+    const parts = [{ slot: 'main', section }];
+    const pages = {
+      published: doc(published.html), live: doc(renderLive({ section }, 'wide')),
+      standalone: doc(renderLiveHtml(section)),
+      site: doc(renderSitePage({ page: { title: 'Paragraphs' }, parts }, {}, null, '')),
+    };
+    for (const { id, text } of paragraphs) {
+      const expected = measuredStyle(text, '', article ? 'body' : 'plain');
+      const para = canvas.querySelector(`[data-block-id="${id}"] p`);
+      assert.equal(para.getAttribute('style') ?? '', expected, id + ' canvas');
+      for (const [name, page] of Object.entries(pages)) {
+        const style = page.querySelector(`[data-block="${id}"]`).getAttribute('style') ?? '';
+        assert.equal(style, expected, id + ' ' + name);
+      }
+    }
+  }
+});
+
+test('an empty editor drops article paper and type on first mount and after clearing a page', () => {
+  const canvas = doc('').createElement('div');
+  canvas.setAttribute('style', CANVAS_WORDS);
+  canvas.style.setProperty('--agility-vw', '4px');
+  for (const section of [null, startPage(), null]) {
+    renderCanvas(canvas, section, 'wide', state);
+    assert.equal(canvas.hasAttribute('data-article'), !!section);
+    assert.equal(!!canvas.style.getPropertyValue('--agility-column'), !!section);
+    assert.equal(!!canvas.style.fontFamily, !!section);
+    assert.equal(canvas.style.getPropertyValue('--agility-vw'), '4px');
+    if (!section) {
+      assert.equal(canvas.style.background, '');
+      assert.equal(canvas.style.lineHeight, '');
+      assert.equal(canvas.style.fontSize, 'var(--agility-type-body, 1rem)');
+    }
+  }
+});

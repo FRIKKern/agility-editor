@@ -23,12 +23,13 @@ export function buildBlockContent(
   /** @type {string} */ label,
   /** @type {FieldTitles | undefined} */ fields,
   /** @type {string[]} */ at,
+  article = false,
 ) {
   const nested = at.length > 2;
   if (usesCatalog(block)) {
     const node = buildCatalog(doc, block, at, (inner, place) => {
       const shown = liveReaderBlock(/** @type {Block} */ (inner), fields);
-      if (shown) return buildBlockContent(doc, shown, undefined, canvasLabel(shown, ''), fields, place);
+      if (shown) return buildBlockContent(doc, shown, undefined, canvasLabel(shown, ''), fields, place, article);
     });
     if (node || nested) return node;
   }
@@ -41,7 +42,7 @@ export function buildBlockContent(
   if (block.type === 'heading' || typeof block.heading === 'string') return buildHeading(doc, block, label);
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
   if (block.type === 'form') return buildForm(doc, block);
-  return buildProse(doc, block, label, fields);
+  return buildProse(doc, block, label, fields, article);
 }
 
 /** Add the summary to the roving description unless the block name already carries the words.
