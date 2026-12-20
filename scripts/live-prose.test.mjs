@@ -66,8 +66,8 @@ test('a bound callout keeps its title and shows its placeholder as the body', ()
 });
 
 test('a callout card is a tint with an accent rule, all in BarkUI tokens; a quote and a paragraph have none', () => {
-  // Dark takes the next muted step: neutral dark's muted token barely leaves its background.
-  equal(CARD, 'background: light-dark(var(--ui-muted), var(--ui-muted-hover)); '
+  // The muted hover step stands off the cream paper and the dark background.
+  equal(CARD, 'background: var(--ui-muted-hover, var(--ui-muted)); '
     + 'border-inline-start: calc(var(--ui-spacing, 0.25rem)*1) solid var(--ui-primary); '
     + 'border-radius: var(--ui-radius, 0.375rem); '
     + 'border-start-start-radius: 0; border-end-start-radius: 0; '
@@ -125,7 +125,7 @@ test('a metric draws as a tile, with only its visible figure and label read on t
     + '<strong>48%</strong></p>'
     + `<p dir="auto"${QUIET}>Readers who finish the page</p></div>`);
   equal(canvas, live.replace(` ${MARK}`, ''));
-  equal(/var\(--ui-muted\)/.test(METRIC) && !/#[0-9a-f]{3}|rgb|hsl|border-inline/i.test(METRIC), true,
+  equal(/var\(--ui-muted-hover,/.test(METRIC) && !/#[0-9a-f]{3}|rgb|hsl|border-inline/i.test(METRIC), true,
     'BarkUI tokens only, and no callout accent rule');
 });
 

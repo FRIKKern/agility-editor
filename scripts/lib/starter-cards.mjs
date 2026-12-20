@@ -7,7 +7,7 @@ import { contrastRatio } from '../../judge/lib/colour.mjs';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const { DOMParser } = new JSDOM('').window;
 const pair = /(--ui-[\w-]+):\s*light-dark\((#[\da-f]{6}),\s*(#[\da-f]{6})\);/g;
-const fill = /background:\s*light-dark\(var\((--ui-[\w-]+)\),\s*var\((--ui-[\w-]+)\)\);/;
+const fill = /background:\s*var\((--ui-[\w-]+), var\(--ui-muted\)\);/;
 
 export function cardContrast(html, where) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -35,14 +35,14 @@ export function cardContrast(html, where) {
     const bg = style.match(fill);
     ok(bg, where + ' card fill');
     equal(style.match(/background(?:-color)?:/g)?.length, 1, where + ' card fill overridden');
-    deepEqual(bg.slice(1), ['--ui-muted', '--ui-muted-hover'], where + ' card fill tokens');
+    equal(bg[1], '--ui-muted-hover', where + ' card fill token');
     for (const el of [card, ...card.querySelectorAll('[style]')]) {
       const color = el.getAttribute('style').match(/(?:^|;)\s*color:\s*([^;]+)/)?.[1];
       ok(!color || color === 'inherit', where + ' ink override');
     }
     for (const [i, scheme] of ['light', 'dark'].entries()) {
       // Static card fill is decorative and exempt from the 3:1 control boundary rule. Test text on its fill.
-      const tint = tokens.get(bg[i + 1])[i];
+      const tint = tokens.get(bg[1])[i];
       const ratio = contrastRatio(tokens.get(ink)[i], tint);
       ok(ratio >= 7, `${where} ${part} ${scheme} contrast ${ratio}:1`);
       minimum[i] = Math.min(minimum[i], ratio);
@@ -59,10 +59,10 @@ export function checkStarterCards(html, where) {
   plant(/--ui-font-sans:[^;]+;/, '--ui-font-sans: 0rem;', /missing --ui-font-sans/);
   plant(/--ui-muted-hover:[^;]+;/, '', /missing --ui-muted-hover/);
   // Each altered channel gives just under 7:1 on its card. Rounding before the comparison must fail.
-  plant(/--ui-foreground:[^;]+;/, '--ui-foreground: light-dark(#535353, #ffffff);', /light contrast/);
+  plant(/--ui-foreground:[^;]+;/, '--ui-foreground: light-dark(#4c4c4c, #ffffff);', /light contrast/);
   plant(/--ui-foreground:[^;]+;/, '--ui-foreground: light-dark(#000000, #a5a5a5);', /dark contrast/);
   plant('color-scheme: light dark;', 'color-scheme: light;', /color-scheme/);
-  plant(/background: light-dark\(var\(--ui-muted\)[^;]+;/g, 'background: transparent;', /card fill/);
+  plant(/background: var\(--ui-muted-hover, var\(--ui-muted\)\);/g, 'background: transparent;', /card fill/);
   const [light, dark] = ratios.map(n => n.toFixed(2));
   console.log(`${where} card contrast in light ${light}:1 and dark ${dark}:1`);
 }

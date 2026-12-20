@@ -43,15 +43,15 @@ export const FIT_WORDS = `font-family: ${SERIF}; line-height: 1.65; `
 export const CANVAS_WORDS = `${FIT_WORDS} background: ${PAPER};`;
 const UNIT = 'var(--ui-spacing, 0.25rem)';
 /**
- * A callout's card: it reads as a note set apart from the paragraphs around it, not as one more paragraph. A dark
- * page's muted token sits a step from its background (neutral: under 2 %), so the card takes the hover step there.
+ * Use the next neutral tint for notes and metrics. The muted step alone is too close to the cream paper
+ * in light mode and to the neutral background in dark mode.
  */
-export const CARD = `background: light-dark(var(--ui-muted), var(--ui-muted-hover)); ` +
+export const CARD = `background: var(--ui-muted-hover, var(--ui-muted)); ` +
   `border-inline-start: calc(${UNIT}*1) solid var(--ui-primary); ` +
   `border-radius: var(--ui-radius, 0.375rem); border-start-start-radius: 0; border-end-start-radius: 0; ` +
   `padding: calc(${UNIT}*3) calc(${UNIT}*4);`;
 /** A metric's tile: the card's tint and corners with no accent rule, its figure large over a label. */
-export const METRIC = 'background: light-dark(var(--ui-muted), var(--ui-muted-hover)); ' +
+export const METRIC = 'background: var(--ui-muted-hover, var(--ui-muted)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
 const FIGURE = 'font-size: 2rem; line-height: 1.25; font-variant-numeric: tabular-nums;';
 // Space belongs to the quotation, so the same rhythm survives a missing attribution and a frame change.
