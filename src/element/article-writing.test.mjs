@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { articleFlow, compactOrder } from '../canvas/article-order.js';
 import { startPage } from '../../scripts/lib/start-page.mjs';
 import { box, dispatchFrom, editing, flush, key, mount, node, status } from './text-edit-harness.mjs';
 
@@ -22,6 +23,49 @@ test('Enter on the article title visits the first paragraph without changing it 
   assert.equal(box(el, 'h1'), undefined);
   assert.deepEqual(details('ops'), []);
   assert.equal(el.undo(), false);
+});
+
+test('Enter from the title selects template words so the first input replaces them', () => {
+  const page = startPage();
+  page.blocks[1].text = 'Write a paragraph.';
+  const { el, area, doc } = editing('h1', page);
+  key(area, 'Enter');
+  const body = box(el, 'p1');
+  assert.equal(doc.activeElement, body);
+  assert.deepEqual([body.selectionStart, body.selectionEnd], [0, body.value.length]);
+  body.value = body.value.slice(0, body.selectionStart) + 'My lead' + body.value.slice(body.selectionEnd);
+  dispatchFrom(body, 'input');
+  key(body, 'Escape');
+  assert.equal(el.section.blocks[1].text, 'My lead');
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, page);
+  assert.equal(el.undo(), false);
+});
+
+test('Enter from the title skips paragraphs above it', () => {
+  const page = startPage();
+  page.blocks.unshift({ id: 'before', type: 'paragraph', text: 'Preface' });
+  const { el, area, doc } = editing('h1', page);
+  key(area, 'Enter');
+  caret(doc, box(el, 'p1'), page.blocks[2].text);
+  assert.deepEqual(el.selected, ['p1']);
+});
+
+test('entering the body without editing the title does not give its box an unrelated Undo', () => {
+  const page = startPage();
+  const { el, doc } = mount({ frame: 'wide' }, page);
+  assert.ok(el.apply({ op: 'patch-block', id: 'p1', set: { text: 'Earlier edit' } }));
+  el.focusBlock('h1');
+  key(doc.activeElement, 'Enter');
+  key(doc.activeElement, 'Enter');
+  const body = box(el, 'p1');
+  caret(doc, body, 'Earlier edit');
+  assert.equal(key(body, 'z', { metaKey: true }).defaultPrevented, false);
+  assert.equal(el.section.blocks[1].text, 'Earlier edit');
+  assert.equal(doc.activeElement, body);
+  key(body, 'Escape');
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, page);
 });
 
 test('Enter saves the title once and moves past intervening blocks to the first paragraph', () => {
@@ -97,8 +141,14 @@ for (const frame of ['wide', 'compact']) {
     caret(doc, box(el, next.id), next.text);
     assert.equal(status(el).textContent, 'Paragraph split.');
     assert.equal(details('ops').length, 1);
+    const order = after.blocks.map(b => b.id);
+    assert.deepEqual(order, ['h1', 'p1', next.id, 'img', 'a1']);
+    assert.equal(compactOrder(after)?.follows, true);
     for (const name of ['wide', 'compact']) {
+      assert.ok(articleFlow(after, name, next.id));
       const { places } = after.layout.frames[name];
+      const drawn = Object.keys(places).sort((a, b) => places[a].area[0] - places[b].area[0]);
+      assert.deepEqual(drawn, order);
       const [, left, end, right] = places.p1.area;
       assert.deepEqual(places[next.id].area, [end, left, end + 1, right]);
       assert.equal(places.img.area[0], end + 1);
@@ -110,6 +160,7 @@ for (const frame of ['wide', 'compact']) {
     assert.equal(el.undo(), false);
     assert.ok(el.redo());
     assert.deepEqual(el.section, after);
+    assert.deepEqual(compactOrder(el.section)?.slots.map(([id]) => id), order);
   });
 }
 

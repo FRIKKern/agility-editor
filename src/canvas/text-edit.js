@@ -223,9 +223,11 @@ export function editText(node, edit, draft) {
   if (draft === undefined || deepActiveElement(node) === node) {
     box.focus({ preventScroll: true });
     edit.hint(box);
-    if (edit.undo) box.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    if (edit.atStart || edit.continuation || edit.undo) {
+      box.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    }
   }
-  const end = edit.atStart && draft === undefined ? 0 : box.value.length;
+  const end = edit.atStart && !starter && draft === undefined ? 0 : box.value.length;
   box.setSelectionRange(starter && draft === undefined ? 0 : end, end);
   return box;
 }

@@ -18,7 +18,7 @@ import { insertionOps } from './palette-insertion.js';
  *   hasAttribute?: (name: string) => boolean,
  *   fields?: import('../model/bound-display.js').FieldTitles, doc?: Record<string, unknown>,
  *   schema?: { type: string, fields: any[] },
- *   apply: (ops: Op[], label?: string, quote?: string) => boolean,
+ *   apply: (ops: Op[], label?: string, quote?: string, trigger?: HTMLElement) => boolean,
  *   focusBlock: (id: string) => boolean }} PaletteEditor
  * `say` speaks where the editor's moves and Undo do (its canvas's key note); `quiet` says without showing.
  * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, say?: (text: string, quiet?: boolean) => void,
@@ -157,7 +157,7 @@ export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
     let ok = false;
     try {
       const ops = insertionOps(now.section, insertion, selected);
-      ok = quote ? editor.apply(ops, insertion.label, id) : editor.apply(ops, insertion.label);
+      ok = quote ? editor.apply(ops, insertion.label, id, button) : editor.apply(ops, insertion.label);
     } catch { ok = false; }
     if (!ok) return refuse('Could not add the block. The page is unchanged.');
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
@@ -165,7 +165,7 @@ export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
     const shown = writing || editor.focusBlock(id);
     close();
     if (!shown) button.focus();
-    if (!writing) say?.(addedSaid(insertion), !shown);
+    if (!writing && (!quote || shown)) say?.(addedSaid(insertion), !shown);
   }
 
   // the palette plans against the page as it is when it opens, however it was opened

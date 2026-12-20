@@ -47,7 +47,7 @@ function insertParagraphs(section, afterId, texts, ops) {
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
   /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'} [mode] */
-  function open(node, key = '', mode = 'edit') {
+  function open(node, key = '', mode = 'edit', undoable = mode === 'quote') {
     const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
@@ -94,14 +94,15 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
       const paragraphs = continuation ? [value] : [];
       if (tail) paragraphs.push(tail);
-      const first = title && advance ? section.blocks.find(b => b.type === 'paragraph') : null;
+      const first = title && advance ? section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1)
+        .find(b => b.type === 'paragraph') : null;
       const next = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : first?.id ?? id;
       const step = tail ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(block, set);
       if (!advance && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, step);
 
       // Place the caret before the standalone host hears the ops and locks the canvas.
       const enter = (/** @type {HTMLElement} */ target) => {
-        if (open(target, '', first || tail ? 'start' : 'draft')) {
+        if (open(target, '', first || tail ? 'start' : 'draft', ops.length > 0)) {
           if (tail) say('Paragraph split.');
         } else if (first) say(boundNote(first, context.fields) || 'This paragraph cannot be edited here.');
       };
@@ -123,7 +124,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const starter = starterWords(block).has(words.trim());
     return !!editText(node, {
       multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
-      atStart: mode === 'start', undo: mode === 'edit' ? undefined : ctrl.undo,
+      atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
       hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote'),
     });
   }

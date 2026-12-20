@@ -1,5 +1,5 @@
 import {
-  liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
+  deepActiveElement, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { canvasRows } from '../canvas/frames.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
@@ -7,6 +7,7 @@ import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
+import { backspaceHint } from './edit-hint.js';
 import { canvasWriter } from './canvas-writing.js';
 import { sayKey, syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
@@ -61,7 +62,7 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
     || (ctrl.lifted() ? 'Finish moving this block before deleting it.' : '');
   if (reason) { announce(canvas, reason); return true; }
   if (backspace) {
-    sayKey(canvas, 'Block kept. Press Delete to remove it (Fn+Backspace on a Mac).');
+    sayKey(canvas, backspaceHint(canvas.ownerDocument.defaultView?.navigator?.platform ?? ''));
     return true;
   }
   const neighbor = blocks[index + 1] ?? blocks[index - 1];
@@ -121,14 +122,21 @@ export function createCanvas(doc, ctrl) {
   });
   // Like Enter, a palette quote needs its caret before the host hears the new batch and locks the canvas.
   /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
-   * @param {string} label @param {string} id */
-  function insertQuote(ops, label, id) {
+   * @param {string} label @param {string} id @param {HTMLElement} [trigger] */
+  function insertQuote(ops, label, id, trigger) {
+    const from = deepActiveElement(canvas);
     const result = ctrl.applyText(ops, label, {
-      after: [id], focus: true,
+      after: [id],
+      // A slow host can accept after the palette closes. Respect focus that has left the palette.
+      get focus() {
+        const active = deepActiveElement(canvas);
+        return active === from || active === trigger;
+      },
       report(error) {
         if (error) { say(`Could not add Quote. ${error.message}`); return; }
         const target = selectionFocusTarget(canvas, id, null);
-        if (target && ctrl.selected[0] === id) open(target, '', 'quote');
+        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) open(target, '', 'quote');
+        else say('Added Quote.');
       },
     });
     return typeof result !== 'string' || !result;

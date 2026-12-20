@@ -145,8 +145,8 @@ export class BpAgility extends ReflectedAttrs {
   setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
   isProofClean() { return !publishBlock(this, this.#ctrl); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
-  apply(/** @type {EditorOp | EditorOp[]} */ ops, label, quote = '') {
-    if (quote && this.#canvas) return this.#canvas.insertQuote(ops, label, quote);
+  apply(/** @type {EditorOp | EditorOp[]} */ ops, label, quote = '', from) {
+    if (quote && this.#canvas) return this.#canvas.insertQuote(ops, label, quote, from);
     return this.#ctrl.apply(ops, label);
   }
   deleteBlock(panel = false) { return this.#canvas?.deleteBlock(panel) ?? false; }

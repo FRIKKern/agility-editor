@@ -6,9 +6,18 @@ import { createMockDoc, MockElement, paletteHandles } from '../../test-support/p
 import { standaloneFixture } from '../../test-support/standalone-shell.mjs';
 import { mount as mountPalette } from '../chrome/palette-mount.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
-import { box, flush, key, mount } from './text-edit-harness.mjs';
+import { box, flush, key, mount, status } from './text-edit-harness.mjs';
 
 const draftBox = el => el.querySelector('[data-slot="agility-text"]');
+
+function pendingSave(fetch) {
+  /** @type {{ complete?: (response: Response) => void }} */
+  const saved = {};
+  const pending = new Promise(resolve => { saved.complete = resolve; });
+  fetch.mock.mockImplementationOnce(() => pending);
+  assert.ok(saved.complete);
+  return saved.complete;
+}
 
 async function writing(t, enter = false, section = null) {
   const { editor, initial, fetch } = standaloneFixture(t);
@@ -36,9 +45,7 @@ async function writing(t, enter = false, section = null) {
   key(doc.activeElement, 'Enter');
   const area = box(el, 'p1');
   area.value = 'Edited before adding';
-  let complete;
-  const pending = new Promise(resolve => { complete = resolve; });
-  fetch.mock.mockImplementationOnce(() => pending);
+  const complete = pendingSave(fetch);
   area.setSelectionRange(area.value.length, area.value.length);
   if (enter) key(area, 'Enter');
   else area.blur();
@@ -197,9 +204,7 @@ test('+ Block after Enter saves only the edited words and the chosen block', asy
 test('the new quote accepts typing before its own PUT finishes and saves those words once', async t => {
   const { el, doc, details, palette, finish, typed, fetch } = await writing(t, false, startPage());
   await finish();
-  let complete;
-  const pending = new Promise(resolve => { complete = resolve; });
-  fetch.mock.mockImplementationOnce(() => pending);
+  const complete = pendingSave(fetch);
   palette.click();
   palette.press('quote');
   const added = el.section, draft = draftBox(el);
@@ -222,3 +227,34 @@ test('the new quote accepts typing before its own PUT finishes and saves those w
   assert.ok(el.undo());
   assert.deepEqual(el.section, typed);
 });
+
+for (const leave of [false, true]) {
+  test('delayed quote acceptance respects focus ' + (leave ? 'outside the editor' : 'on + Block'), async () => {
+    const { el, doc, details } = mount({ contract: '0.2', frame: 'wide' }, startPage());
+    el.accept = async () => ({ rev: '2', field_revs: {} });
+    el.focusBlock('p1');
+    const trigger = doc.createElement('button'), choice = doc.createElement('button');
+    const outside = doc.createElement('input');
+    doc.body.append(trigger, choice, outside);
+    choice.focus();
+    assert.ok(el.apply({
+      op: 'insert-after', afterId: 'p1', block: { type: 'quote', id: 'q', text: 'Add a quotation' },
+    }, 'Insert Quote', 'q', trigger));
+    trigger.focus();
+    if (leave) outside.focus();
+    assert.equal(details('ops').length, 0);
+    await flush();
+    assert.equal(details('ops').length, 1);
+    assert.equal(el.section.blocks[2].id, 'q');
+    if (leave) {
+      assert.equal(doc.activeElement, outside);
+      assert.equal(draftBox(el), null);
+      assert.equal(status(el).textContent, 'Added Quote.');
+    } else {
+      const quote = draftBox(el);
+      assert.ok(quote);
+      assert.equal(doc.activeElement, quote);
+      assert.deepEqual([quote.selectionStart, quote.selectionEnd], [0, quote.value.length]);
+    }
+  });
+}
