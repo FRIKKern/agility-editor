@@ -29,7 +29,8 @@ function patterns(article) {
     + `(?:(${cards})|${quote.replace(/[.]/g, '\\.')})?>`, 'y');
   const P_STYLE = [DESCRIPTION_STYLE, LEAD_STYLE].join('|') + (article ? '|' + ARTICLE_STYLES : '');
   const CONTENT = new RegExp([
-    String.raw`<(?<tag>h[1-6]|p)(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>(?<text>${ESCAPED})</\k<tag>>`,
+    String.raw`<(?<tag>h[1-6])(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>(?<text>${ESCAPED})</\k<tag>>`,
+    `<p(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>${ESCAPED}(?:<br>${ESCAPED})*</p>`,
     `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})${AUTO_DIR}>${ESCAPED}</a>`,
     `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${photo}${ELEMENT_ATTRS}>`,
     `${BUTTON_OPEN}<a href="(?<button>${ATTRIBUTE_VALUE})"${BUTTON_LINK}${AUTO_DIR}>`

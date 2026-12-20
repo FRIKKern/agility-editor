@@ -100,7 +100,8 @@ export function proseParts(block, label, fields) {
   const none = hasWordSource(block.text) || hasWordSource(block.content) ? '' : label;
   if (block.type === 'quote') {
     /** @type {Line[]} */ const lines = [];
-    if (text || none) lines.push(['p', '', text || none, SLANT]);
+    const style = text.includes('\n') ? SLANT + 'white-space: pre-line;' : SLANT;
+    if (text || none) lines.push(['p', '', text || none, style]);
     if (attribution) {
       const by = attributionLine(attribution);
       lines.push(['footer', 'small', by, needsMeasure(by) ? `${QUIET} font-size: 0.8125rem;` : QUIET]);
@@ -151,7 +152,7 @@ export function buildProse(doc, block, label, fields, article = false) {
     const content = inner ? line.appendChild(doc.createElement(inner)) : line;
     content.textContent = words;
     if (inner && style) line.setAttribute('style', style);
-    const face = inner === 'strong' ? 'semibold' : style === SLANT ? 'italic' : 'regular';
+    const face = inner === 'strong' ? 'semibold' : style.startsWith(SLANT) ? 'italic' : 'regular';
     measureNode(content, words, inner ? '' : style, inner ? 'inline' : 'plain', face);
     root.append(line);
   }
@@ -176,7 +177,7 @@ export function proseHtml(block, { mark, escape, fields, article = false }) {
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
     const inline = wrap ? measureStyle(words, '', 'inline', wrap === 'strong' ? 'semibold' : 'regular') : '';
     const text = wrap ? `<${wrap}${inline}>${escape(words)}</${wrap}>` : escape(words);
-    const face = style === SLANT ? 'italic' : 'regular';
+    const face = style.startsWith(SLANT) ? 'italic' : 'regular';
     const size = wrap ? (style ? ` style="${style}"` : '') : measureStyle(words, style, 'plain', face);
     return `<${tag} dir="auto"${size}>${text}</${tag}>`;
   }).join('');

@@ -12,8 +12,8 @@ import { deepActiveElement } from './canvas-focus.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /**
- * @typedef {{ multiline: boolean, paragraph?: boolean, label: string, words: string, starter?: boolean,
- *   say: (text: string) => string,
+ * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
+ *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
  *   commit: (value: string, insert?: boolean) => string | Promise<string>,
  *   wait: (run: () => void) => boolean }} TextEdit
@@ -98,9 +98,11 @@ export function textHost(node) {
  */
 export function editText(node, edit, draft) {
   const { multiline, label, words, starter, say, commit, wait } = edit;
-  const host = textHost(node);
+  const doc = node.ownerDocument;
+  // The next line borrows the paragraph's column until it has text. No block or place exists yet.
+  const host = edit.continuation ? doc.createElement('p') : textHost(node);
   if (!host) return null;
-  const shown = host.textContent ?? '', doc = node.ownerDocument;
+  const shown = host.textContent ?? '';
   const box = /** @type {HTMLTextAreaElement} */ (doc.createElement('textarea'));
   box.dataset.slot = SLOT;
   box.dir = 'auto';
@@ -125,7 +127,7 @@ export function editText(node, edit, draft) {
     // Save the exact input before calling the host, which can replace the canvas even before returning.
     const raw = box.value, value = cleanText(raw, multiline);
     open = false; // a commit renders, and the render's blur must not end the box a second time
-    let why = value || insert ? commit(value, insert) : '';
+    let why = value ? commit(value, insert) : '';
     if (typeof why !== 'string') {
       box.readOnly = true;
       why = await why;
@@ -146,8 +148,9 @@ export function editText(node, edit, draft) {
       say(`${label} not saved: ${why}. Dropped: ${value}`);
     }
     box.remove();
-    host.textContent = shown;
-    if (refocus && node.isConnected) node.focus({ preventScroll: true });
+    if (edit.continuation) host.remove();
+    else host.textContent = shown;
+    if (refocus && !insert && node.isConnected) node.focus({ preventScroll: true });
   };
   const focused = () => deepActiveElement(box) === box;
   box.addEventListener('keydown', (ev) => {
@@ -159,15 +162,12 @@ export function editText(node, edit, draft) {
       return;
     }
     if (ev.key !== 'Enter' || ev.altKey) return;
-    if (multiline && !ev.metaKey && !ev.ctrlKey) {
-      if (!edit.paragraph || ev.shiftKey || box.selectionStart !== box.value.length
-        || box.selectionStart !== box.selectionEnd) return;
-      ev.preventDefault();
-      finish(true, true);
-      return;
-    }
+    if (ev.repeat) { ev.preventDefault(); return; }
+    const insert = multiline && !ev.metaKey && !ev.ctrlKey;
+    if (insert && (!edit.paragraph || ev.shiftKey || box.selectionStart !== box.value.length
+      || box.selectionStart !== box.selectionEnd)) return;
     ev.preventDefault();
-    if (cleanText(box.value, multiline)) { finish(true); return; }
+    if (cleanText(box.value, multiline)) { finish(true, insert); return; }
     const reason = ' cannot be empty';
     const instruction = `${reason}: type words, or Esc to cancel.`;
     box.title = label + reason;
@@ -196,9 +196,14 @@ export function editText(node, edit, draft) {
     });
   });
   host.replaceChildren(box);
+  if (edit.continuation) {
+    host.style.marginBlock = 'var(--agility-gap-m) 0';
+    node.append(host);
+  }
   if (draft === undefined || deepActiveElement(node) === node) {
     box.focus({ preventScroll: true });
     edit.hint(box);
+    if (edit.continuation) box.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
   box.setSelectionRange(starter && draft === undefined ? 0 : box.value.length, box.value.length);
   return box;

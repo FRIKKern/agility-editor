@@ -129,10 +129,22 @@ function checkPane(rows, block, cols, fields) {
     for (let i = 0; i < words.length; i += 1) put(out, i, lead + words[i]);
     return out;
   };
-  const title = want === undefined ? read() : want ? fit(want) : [];
+  /** The wrapped rows of a paragraph, quote or detail. @param {string} words */
+  const partRows = (words) => {
+    /** @type {string[]} */ const out = [];
+    const parts = lines(words);
+    for (let i = 0; i < parts.length; i += 1) {
+      const fitted = fit(firstText([parts[i]]));
+      for (let j = 0; j < fitted.length; j += 1) put(out, out.length, fitted[j] ? lead + fitted[j] : between);
+    }
+    return out;
+  };
+  const breaks = (type === 'paragraph' || type === 'quote') && want && apply(findText, label, ['\n']) >= 0;
+  const title = want === undefined ? read() : want && !breaks ? fit(want) : [];
   let joined = '';
   for (let i = 0; i < title.length; i += 1) joined += title[i];
-  if (want === undefined ? !hasText(joined) : !matchRows(ledRows(title))) {
+  const expected = breaks ? partRows(label) : ledRows(title);
+  if (want === undefined ? !hasText(joined) : !matchRows(expected)) {
     return finding('label', 'the pane needs its full label');
   }
   if (type === 'heading' && title.length && at(index++) !== headingRule(level, title))
@@ -144,16 +156,6 @@ function checkPane(rows, block, cols, fields) {
   if (destination === undefined && starts(at(index), DESTINATION)) readMarker();
   const missingDetail = () => finding('detail',
     'the pane needs every part: a callout\'s title and body, a quote\'s attribution');
-  /** The rows one part of the detail must show. @param {string} words */
-  const partRows = (words) => {
-    /** @type {string[]} */ const out = [];
-    const parts = lines(words);
-    for (let i = 0; i < parts.length; i += 1) {
-      const fitted = fit(firstText([parts[i]]));
-      for (let j = 0; j < fitted.length; j += 1) put(out, out.length, lead + fitted[j]);
-    }
-    return out;
-  };
   let part = 0;
   while (at(index) === between && led(at(index + 1))) {
     index++;
