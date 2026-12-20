@@ -3,12 +3,13 @@
 import { articleFlow, reorderArticle } from '../canvas/article-flow.js';
 import { stepName } from '../model/block-said.js';
 import { handleMoveKey, keyChord, moveByKey } from './keyboard.js';
+import { moveGesture } from './move-gesture.js';
 import { moveSaid, stuckSaid } from './move-said.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { Key } from './keyboard.js' */
 /** @typedef {{ page: Section, origin: Section, frame: string, gen: number, epoch: number, id: string,
- *   pending: boolean, saving: boolean, queue: { key: string, group: symbol }[] }} Session */
+ *   pending: boolean, saving: boolean, undo: boolean, queue: { key: string, group: symbol }[] }} Session */
 /** @param {import('./host-local.js').ControllerHost} host
  * @param {ReturnType<typeof import('./keyboard.js').createKeyRun>} run
  * @param {(base: Section, label: string, ops: import('../canvas/article-flow.js').FlowOp[],
@@ -17,11 +18,11 @@ import { moveSaid, stuckSaid } from './move-said.js';
  * @param {() => { section: Section | null, frame: string, epoch: number, gen: number, ids: string[],
  *   allowed: boolean, locked: boolean, keys: ReturnType<typeof import('./keyboard.js').createKeyboardLift> }} read
  * @param {{ drop: () => void, cancel: () => void, nudge: (next: Section) => void, begin: () => void,
- *   finishKeyRun: () => void, error: (err: unknown, code: string) => object }} callbacks */
+ *   finishKeyRun: () => void, undo: () => boolean, error: (err: unknown, code: string) => object }} callbacks */
 export function editorKeys(host, run, commit, read, callbacks) {
   /** @type {Session | null} */ let session = null;
-  /** @type {symbol | undefined} */ let held;
-  const clear = () => { session = null; held = undefined; };
+  const gesture = moveGesture(() => host.getDocument?.(), callbacks.finishKeyRun);
+  const clear = () => { session = null; gesture.end(); };
   const say = text => host.onSay?.(text);
 
   function current() {
@@ -32,15 +33,46 @@ export function editorKeys(host, run, commit, read, callbacks) {
     return session;
   }
 
+  // A horizontal preview can end on Alt release or timeout before a vertical key arrives. Remember
+  // the checked column for this selection, independently of the history group and the save lock.
+  function start() {
+    const { section, frame, ids, gen, epoch, allowed, locked } = read();
+    if (locked || !section || !allowed || ids.length !== 1 || !articleFlow(section, frame)) return null;
+    return session = { page: section, origin: section, frame, id: ids[0], epoch, gen,
+      pending: false, saving: false, undo: false, queue: [] };
+  }
+
+  /** @param {Session} task @param {string} label @param {Parameters<typeof commit>[2]} ops
+   * @param {symbol} group @param {() => string} [message] */
+  function send(task, label, ops, group, message) {
+    task.pending = true;
+    commit(task.page, label, ops, 'key', true, {
+      group,
+      report(error) {
+        if (task !== session) return;
+        if (error) { clear(); say(error.message); return; }
+        task.pending = false;
+        task.page = /** @type {Section} */ (read().section);
+        if (message) say(message());
+        queueMicrotask(drain);
+      },
+    }, () => { clear(); host.onRender(); });
+    // The standalone ops listener locks synchronously after local acceptance. Core waits in report.
+    task.saving = !task.pending && host.isReadOnly();
+    if (task.saving) host.onSyncChrome();
+  }
+
   function drain() {
     const task = current();
     if (!task || task.pending || task.saving || read().locked) return;
-    const { page, id, frame, origin, queue } = task;
-    const next = queue.shift();
-    if (!next) {
-      if (!held) clear();
+    if (task.undo) {
+      clear();
+      if (!callbacks.undo()) say('The move could not be undone.');
       return;
     }
+    const { page, id, frame, origin, queue } = task;
+    const next = queue.shift();
+    if (!next) return;
     const { key, group } = next;
     const fields = host.getFields?.();
     const step = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
@@ -56,37 +88,67 @@ export function editorKeys(host, run, commit, read, callbacks) {
     }
     const label = `Moved ${name}`;
     const batch = run.take(page);
-    task.pending = true;
-    commit(page, label, [...(batch?.ops ?? []), ...ops], 'key', true, {
-      group,
-      report(error) {
-        if (task !== session) return;
-        if (error) { clear(); say(error.message); return; }
-        task.pending = false;
-        task.page = /** @type {Section} */ (read().section);
-        say(step ? `${label}. Block ${to + 1} of ${page.blocks.length}.`
-          : moveSaid(task.page, frame, [id], false, fields, page, task.page));
-        queueMicrotask(drain);
-      },
-    }, () => { clear(); host.onRender(); });
-    // A standalone PUT locks the editor synchronously in its ops listener, following local acceptance.
-    task.saving = !task.pending && host.isReadOnly();
+    send(task, label, [...(batch?.ops ?? []), ...ops], group, () =>
+      step ? `${label}. Block ${to + 1} of ${page.blocks.length}.`
+        : moveSaid(task.page, frame, [id], false, fields, page, task.page));
+  }
+
+  function cancelWaiting() {
+    const task = current();
+    if (!task?.queue.length) return false;
+    task.queue.length = 0;
+    gesture.end();
+    host.onSyncChrome();
+    say('Cancelled waiting moves.');
+    return true;
   }
 
   const input = {
-    clear,
+    clear, end: gesture.end,
+    finish() {
+      const { section } = read();
+      const batch = run.take(section);
+      if (!batch || !section) return;
+      if (!batch.ops.length) { host.onSyncChrome(); return; }
+      if (host.isReadOnly()) { host.onRender(); return; }
+      const task = batch.chord === 'move' && current();
+      if (task) send(task, batch.label, batch.ops, gesture.group ?? Symbol());
+      else commit(section, batch.label, batch.ops, 'key', true, undefined, () => host.onRender());
+    },
+    undoTitle() {
+      if (!session || session.undo || !read().locked) return '';
+      if (session.queue.length) return 'Undo cancel waiting moves';
+      return session.pending || session.saving ? 'Undo move after saving' : '';
+    },
+    undo() {
+      gesture.end();
+      if (cancelWaiting()) return true;
+      if (run.preview && current()) input.finish();
+      const task = current();
+      if (!task || !(task.pending || task.saving)) return false;
+      task.undo = true;
+      host.onSyncChrome();
+      say('Undo after saving.');
+      return true;
+    },
     release(/** @type {Key} */ ev) {
-      if (ev.key === 'Alt' && !ev.altKey) held = undefined;
+      if (ev.key === 'Alt' && !ev.altKey) gesture.end();
       run.release(ev);
     },
     resume(/** @type {boolean} */ failed) {
-      if (failed) { clear(); return; }
+      if (failed) {
+        if (session?.undo) say('Save failed. The move has not been undone.');
+        clear();
+        return;
+      }
       if (session?.saving) {
         session.saving = false;
+        host.onSyncChrome();
         queueMicrotask(drain);
       }
     },
     handleKey(/** @type {Key} */ ev) {
+      if (ev.key === 'Escape' && cancelWaiting()) return true;
       const before = read();
       if (!before.section || !before.ids.length) return false;
       if (!before.locked && run.interrupts(ev)) callbacks.finishKeyRun();
@@ -107,21 +169,19 @@ export function editorKeys(host, run, commit, read, callbacks) {
     },
     reorder(/** @type {Key} */ ev) {
       if (keyChord(ev) !== 'move') {
-        if (!['Shift', 'Alt', 'Control', 'Meta'].includes(ev.key)) held = undefined;
+        if (!['Shift', 'Alt', 'Control', 'Meta'].includes(ev.key)) gesture.end();
         return false;
       }
-      const { section, frame, ids, gen, epoch, allowed, locked } = read();
-      let task = current();
-      if (task && !held && !task.queue.length && !task.pending && !task.saving) { clear(); task = null; }
-      if (!task) {
-        if (locked || !section || !allowed || ids.length !== 1 || !['ArrowUp', 'ArrowDown'].includes(ev.key)
-          || !articleFlow(section, frame)) return false;
-        session = task = { page: section, origin: section, frame, id: ids[0], epoch, gen,
-          pending: false, saving: false, queue: [] };
-      }
-      if (locked && !task.pending && !task.saving) return false;
-      held ??= Symbol();
-      task.queue.push({ key: ev.key, group: held });
+      const task = current() ?? start();
+      if (!task || (read().locked && !task.pending && !task.saving)) return false;
+      if (task.undo) { say('Wait for Undo to finish.'); return true; }
+      const horizontal = ev.key === 'ArrowLeft' || ev.key === 'ArrowRight';
+      const preview = horizontal && (!gesture.group || run.preview) && !task.pending && !task.saving
+        && !task.queue.length;
+      const group = gesture.touch();
+      if (preview) return false;
+      task.queue.push({ key: ev.key, group });
+      if (task.pending || task.saving) host.onSyncChrome();
       drain();
       return true;
     },

@@ -43,6 +43,7 @@ const FRAMES = [
  * @property {string[]} [frames]
  * @property {boolean} canUndo
  * @property {string} undoTitle
+ * @property {string} [moveUndo]
  * @property {boolean} readOnly
  * @property {boolean} [canRedo]
  * @property {string} [redoTitle]
@@ -129,7 +130,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     const ctrl = /** @type {any} */ (frameControl);
     if ('value' in ctrl && ctrl.value !== nextFrame) ctrl.value = nextFrame;
 
-    undo.setDisabled(readOnly || !(canUndo || borrow));
+    undo.setDisabled((readOnly && !state.moveUndo) || !(canUndo || borrow));
     say(undo.slot, sayTitle(borrow?.title || undoTitle || 'Undo'));
     redo.setDisabled(readOnly || !onRedo || !(canRedo || again));
     say(redo.slot, sayTitle(again?.title || redoTitle || 'Redo'));

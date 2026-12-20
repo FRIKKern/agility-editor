@@ -39,7 +39,7 @@ export function createController(host) {
       host.onSyncSelection();
       if (proof.isClean(rev)) host.onSyncChrome();
     },
-    finishKeyRun, error,
+    finishKeyRun, error, undo: () => takeHistory('undo'),
   });
 
   function reset() {
@@ -73,7 +73,7 @@ export function createController(host) {
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
     if (changed) finishKeyRun();
     if (epoch !== at || selGen !== gen) return;
-    if (changed) selGen += 1;
+    if (changed) { input.clear(); selGen += 1; }
     const mySelGen = selGen;
     selected = [...ids];
     history.select(selObj());
@@ -142,13 +142,7 @@ export function createController(host) {
     commit(base, label, ops, focus && 'key', true);
   }
 
-  function finishKeyRun() {
-    const batch = run.take(section);
-    if (!batch) return;
-    if (!batch.ops.length) { host.onSyncChrome(); return; }
-    if (host.isReadOnly()) host.onRender();
-    else commit(section, batch.label, batch.ops, 'key', true, null, () => host.onRender());
-  }
+  function finishKeyRun() { input.finish(); }
 
   function takeHistory(/** @type {'undo' | 'redo'} */ side) {
     if (!section || locked()) return false;
@@ -235,7 +229,8 @@ export function createController(host) {
     ...historyControls(() => history, busy),
     proofBlock: () => proof.blocker(rev, !busy() && !keys.lifted() && !run.preview, section),
     keyRunActive: () => !!run.preview, releaseKey: input.release, resumeKeys: input.resume,
-    finishKeyRun, cancelKeyRun: run.clear,
+    finishKeyRun, cancelKeyRun: run.clear, endKeys: input.end, moveUndo: input.undoTitle,
+    disconnectKeys() { input.clear(); run.clear(); },
     proof,
     setSelection,
     select(/** @type {string[]} */ ids) {
@@ -248,7 +243,7 @@ export function createController(host) {
     cancelLift,
     dropLift,
     rebind() {
-      epoch += 1; proof.clear(); request.clear(true);
+      epoch += 1; proof.clear(); request.clear(true); input.clear();
       return run.clear() || cancelLift();
     },
     setSection(/** @type {unknown} */ value) {
@@ -274,10 +269,11 @@ export function createController(host) {
     applyText(op, label) {
       return this.apply(op, label) ? request.textResult() : 'the editor refused the edit';
     },
-    undo: () => takeHistory('undo'),
+    undo: () => input.undo() || takeHistory('undo'),
     redo: () => takeHistory('redo'),
     focusBlock(/** @type {string} */ id) {
       if (!this.hasBlock(id)) return false;
+      input.end();
       const startEpoch = epoch, gen = selGen;
       if (selected.length !== 1 || selected[0] !== id) dropLift();
       if (epoch !== startEpoch || selGen !== gen) return true;

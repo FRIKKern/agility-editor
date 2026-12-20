@@ -2,60 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { startPage } from '../../scripts/lib/start-page.mjs';
-import { standaloneFixture } from '../../test-support/standalone-shell.mjs';
-import { bootStandalone } from '../chrome/standalone-shell.js';
-import { dispatchFrom, mount } from './embed-harness.mjs';
-
-function keyboard(el) {
-  el.focusBlock('h1');
-  const node = () => el.querySelector('[data-block-id="h1"]');
-  return {
-    press: direction => dispatchFrom(node(), 'keydown', { key: 'Arrow' + direction, altKey: true }).defaultPrevented,
-    release: () => dispatchFrom(node(), 'keyup', { key: 'Alt', altKey: false }),
-    area: () => node().getAttribute('data-area'),
-    message: () => el.querySelector('[data-slot="agility-key-note"]')?.textContent ?? '',
-  };
-}
+import { core, keyboard, saving } from './article-key-harness.mjs';
+import { mount } from './embed-harness.mjs';
 
 const cases = [
   { keys: ['Down', 'Down'], order: 'p1,img,h1,a1', area: [6, 5, 9, 21] },
   { keys: ['Down', 'Right'], order: 'p1,h1,img,a1', area: [3, 6, 6, 22] },
   { keys: ['Right', 'Down', 'Down'], order: 'p1,img,h1,a1', area: [6, 6, 9, 22] },
 ];
-
-async function saving(t) {
-  const { editor, initial, fetch } = standaloneFixture(t);
-  initial.section = startPage();
-  const { el, details } = mount({ frame: 'wide' }, initial.section);
-  for (const key of ['section', 'rev', 'readOnly']) {
-    Object.defineProperty(editor, key, { get: () => el[key], set: value => { el[key] = value; } });
-  }
-  el.addEventListener('bp-agility:ops', () => editor.dispatchEvent(new Event('bp-agility:ops')));
-  await bootStandalone(editor);
-  const puts = [];
-  let finish;
-  fetch.mock.mockImplementation(async (path, options) => {
-    assert.equal(path, '/api/draft');
-    assert.equal(options.method, 'PUT');
-    const body = JSON.parse(options.body);
-    puts.push(body);
-    if (puts.length === 1) await new Promise(resolve => { finish = resolve; });
-    return Response.json({ section: body.section, rev: String(puts.length + 1) });
-  });
-  return { el, details, page: initial.section, puts, finish: () => finish(), ...keyboard(el) };
-}
-
-function core(page = startPage()) {
-  const { el, details } = mount({ frame: 'wide', contract: '0.2' }, page);
-  const calls = [];
-  let finish;
-  el.accept = async (ops, fence) => {
-    calls.push({ ops, fence });
-    if (calls.length === 1) await new Promise(resolve => { finish = resolve; });
-    return { rev: String(calls.length + 1), field_revs: {} };
-  };
-  return { el, details, page, calls, finish: () => finish(), ...keyboard(el) };
-}
 
 for (const { keys, order, area } of cases) {
   for (const host of ['standalone', 'Core 0.2']) {

@@ -1,3 +1,4 @@
+import { dragAxis } from '../core/gesture/drag-axis.js';
 import { articleColumn as articleFlow } from './frames.js';
 import { canvasBlocks } from './roving.js';
 
@@ -36,7 +37,7 @@ export function reorderArticle(section, id, to, preview = section, origin = sect
 /** Use painted rectangles. A one-row quote can be taller than several rows of body text.
  * Clamp the hit to the first or last slot outside the column, picking the closest edge in a gap.
  * @param {HTMLElement} canvas @param {number} y */
-export function articleSlot(canvas, y) {
+function articleSlot(canvas, y) {
   const blocks = canvasBlocks(canvas);
   let distance = Infinity, index = -1;
   for (let i = 0; i < blocks.length; i++) {
@@ -46,4 +47,16 @@ export function articleSlot(canvas, y) {
     if (gap === 0) break;
   }
   return { index, node: blocks[index] };
+}
+
+// The last pointermove determines the lock the author saw. Shift may be released before pointerup.
+/** @param {HTMLElement} canvas
+ * @param {{origin: {x: number, y: number}, block: HTMLElement, axis?: ReturnType<typeof dragAxis>}} press
+ * @param {PointerEvent} event @param {{x: number, y: number}} point */
+export function articleTarget(canvas, press, event, point) {
+  const dx = point.x - press.origin.x, dy = point.y - press.origin.y;
+  if (event.type !== 'pointerup' || press.axis === undefined) press.axis = dragAxis(dx, dy, event.shiftKey);
+  if (press.axis === 'rows') return;
+  const slot = articleSlot(canvas, event.clientY);
+  if (press.axis === 'cols' || Math.abs(dy) >= Math.abs(dx) || slot.node !== press.block) return slot;
 }
