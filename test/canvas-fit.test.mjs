@@ -61,6 +61,16 @@ test('the width line says when the canvas is narrowed to fit, and stops when a r
   assert.equal(unit(), '');
 });
 
+test('the preview measures its own grid but fits and bleeds against the editor gutters', () => {
+  const { canvas, view } = setup({ width: 1440 });
+  assert.equal(canvas.style.getPropertyValue('--agility-vw'), '3.75px');
+  assert.match(canvas.style.maxInlineSize, /var\(--editor-unit,/);
+  assert.match(canvas.style.marginInline, /var\(--editor-unit,/);
+  view.setWidth(430);
+  assert.equal(canvas.style.getPropertyValue('--agility-vw'), '4.3px');
+  view.destroy();
+});
+
 test('the gap cap follows the content box after insets and is released with the viewport', () => {
   const { canvas, resize, view } = setup({ width: 320 });
   resize(176);

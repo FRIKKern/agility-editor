@@ -115,7 +115,7 @@ export function mountViewport(editor, { width, parent } = {}) {
   if (editorBar) Object.assign(editorBar.style, { position: 'sticky', insetInlineStart: '0' });
   // The canvas takes the editor's gutter too: a width as wide as the window fits it at 1:1 without scrolling, and only
   // a wider one scrolls.
-  const bleed = 'calc(var(--agility-unit, var(--ui-spacing, 0.25rem))*-3)';
+  const bleed = 'calc(var(--editor-unit, var(--ui-spacing, 0.25rem))*-3)';
 
   let destroyed = false;
   const onWidth = (/** @type {number} */ next) => { if (!setWidth(next) && !destroyed) show(); };

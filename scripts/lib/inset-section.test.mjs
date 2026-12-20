@@ -51,7 +51,7 @@ function reader(t, html, stylesheet = '') {
 
 test('canvas, /live and the published grid agree on inset padding and placements at both frame widths', (t) => {
   const canvas = editor(t), section = inset();
-  assert.match(css, /--agility-gap-l: calc\(var\(--agility-unit\)\*6\)/);
+  assert.match(css, /--agility-gap-l: calc\(var\(--u\)\*6\)/);
   for (const frame of /** @type {const} */ (['wide', 'compact'])) {
     assert.ok(renderCanvas(canvas, section, frame, state));
     const html = renderLive({ section }, frame, []);

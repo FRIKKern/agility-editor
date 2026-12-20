@@ -83,7 +83,10 @@ test('at 320px and 200% text the smallest stepped H1 fits Welcome in every refer
   equal(advances.length, 10);
   equal(Math.max(...advances), 5.13134765625);
   for (const [name, css] of Object.entries({ canvas, live: LIVE_CSS, site: SITE_CSS, published })) {
-    const cap = /--agility-unit: min\(([\d.]+)vw, var\(--ui-spacing, 0.25rem\)\);/.exec(css);
+    // The host and canvas each resolve the unit. A value inherited from the host would keep the editor's vw.
+    const cap = name === 'canvas'
+      ? /bp-agility, bp-agility \[data-slot\$=canvas\] \{\s*--u: min\(([\d.]+)\*var\(--agility-vw,1vw\)/.exec(css)
+      : /--agility-unit: min\(([\d.]+)vw, var\(--ui-spacing, 0.25rem\)\);/.exec(css);
     ok(cap, name);
     const unit = Math.min(32 / 4, Number(cap[1]) * 320 / 100);
     const outer = name === 'published' ? 1 : name === 'site' ? Math.min(8, unit * 3) : unit * 3;
@@ -93,6 +96,11 @@ test('at 320px and 200% text the smallest stepped H1 fits Welcome in every refer
     if (name === 'canvas' || name === 'live') {
       equal(content, 256);
       deepEqual(px, [47.91616, 43.56, 39.6, 36, 32]);
+      const unit375 = Math.min(8, Number(cap[1]) * 375 / 100);
+      const [h1] = sizes(clamps(name), 32, 375, 375 - 10 * unit375);
+      equal(h1, 55.78125);
+      equal(375 - 16 * unit375, 300);
+      ok(advances.every(em => em * h1 <= 300));
       const gutter = Number(cap[1]) * 390 / 100;
       deepEqual(sizes(clamps(name), 32, 390, 390 - 10 * gutter), [58.0125, 48, 40, 36, 32]);
     }

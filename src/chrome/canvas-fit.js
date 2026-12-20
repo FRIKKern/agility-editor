@@ -5,7 +5,7 @@
 import { selectFrame } from '../geometry/breakpoints.js';
 
 /** The editor's content box plus the two gutters the canvas bleeds into: the whole room it has. */
-const ROOM = 'calc(100% + var(--agility-unit, var(--ui-spacing, 0.25rem))*6)';
+const ROOM = 'calc(100% + var(--editor-unit, var(--ui-spacing, 0.25rem))*6)';
 
 /** The canvas's own text size in px, whether the browser's text size or a page style set it; 16 unmeasured. */
 const textOf = (/** @type {Element | undefined} */ node) =>
@@ -34,7 +34,8 @@ export function canvasFit(editor, nodes, onChange) {
   const measure = () => {
     const shown = nodes.find((node) => !node.hidden);
     const drawn = shown?.getBoundingClientRect?.().width ?? 0;
-    // Use the rendered border box even when resizing between two capped widths.
+    // Recompute the preview's grid and type from its border box. ROOM and the negative margins
+    // keep the editor's own padding so a change in the inner gutters cannot resize that box.
     if (shown && drawn > 0) shown.style.setProperty('--agility-vw', drawn / 100 + 'px');
     return (last = drawn > 0 && drawn < Number(shown?.dataset.viewport) - 0.5);
   };

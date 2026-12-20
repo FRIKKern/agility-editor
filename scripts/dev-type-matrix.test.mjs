@@ -44,8 +44,8 @@ async function checkMatrix(t, label, text, root, inset) {
             style.columnGap];
         })()`);
         t.diagnostic(renderer + ' inset at 320, 200%: ' + room);
-        if (renderer === 'canvas') equal(room[2], '22px', 'resolved gap for pointer geometry');
-        if (room[0] !== 8 || Math.abs(room[1] - 176) > 1) issues.push(renderer + ' inset: ' + room);
+        if (renderer === 'canvas') equal(room[2], '16px', 'resolved gap for pointer geometry');
+        if (room[0] !== 8 || Math.abs(room[1] - 248) > 1) issues.push(renderer + ' inset: ' + room);
       }
       const read = `(${measureKinds})(window,${JSON.stringify(text)},${JSON.stringify(kinds)})`;
       const data = await tab.evaluate(read);
@@ -84,27 +84,57 @@ async function checkMatrix(t, label, text, root, inset) {
   deepEqual(issues, []);
 }
 
-test('TYPE-1 uses the actual preview width inside a 1440px editor', async (t) => {
-  const tab = await journeyTab(t), guide = readerDocuments()[3];
-  const sizes = `Array.from(document.querySelectorAll('main [data-section] :is(h1,h2,h3,h4,p)'),
-    node => parseFloat(getComputedStyle(node).fontSize))`;
-  const widths = [375, 430, 768, 1280, 1440];
-  const live = new Map();
-  await show(tab, '/live', guide, 16, 375);
-  for (const width of widths) {
-    await resize(tab, width);
-    live.set(width, await tab.evaluate(sizes));
-  }
-  equal(live.get(375)[0], 32);
-  await show(tab, 'canvas', guide, 16, 1440);
-  for (const width of widths) {
-    await previewWidth(tab, width);
-    equal(await tab.evaluate('innerWidth'), 1440);
-    const drawn = await tab.evaluate(sizes);
-    t.diagnostic(width + ' preview in 1440px editor: ' + drawn);
-    deepEqual(drawn, live.get(width), 'at ' + width + 'px');
+test('TYPE-1 caps a 16px gap at 248px / 16 columns in a narrow inset grid', async (t) => {
+  const tab = await journeyTab(t), { section } = matrix('Welcome');
+  section.variant = 'inset';
+  section.blocks = section.blocks.filter(b => b.type === 'paragraph');
+  section.layout.frames.compact.cols = 16;
+  for (const name of ['/live', 'canvas']) {
+    await show(tab, name, section, 32, 320);
+    if (name === 'canvas') await previewWidth(tab, 320);
+    const [width, tracks, gap] = await tab.evaluate(`(() => {
+      const grid = document.querySelector('[data-section="matrix"]');
+      const css = getComputedStyle(grid);
+      return [grid.firstElementChild.getBoundingClientRect().width,
+        css.gridTemplateColumns.split(' ').map(parseFloat), css.columnGap];
+    })()`);
+    equal(width, 248);
+    equal(tracks.length, 16);
+    ok(Math.abs((width - tracks.reduce((a, b) => a + b)) / 15 - 15.5) < 0.01, name);
+    if (name === 'canvas') equal(gap, '15.5px');
   }
 });
+
+for (const root of [16, 32]) {
+  test('TYPE-1 uses the drawn preview width in a 1440px editor at ' + root + 'px text', async (t) => {
+    const tab = await journeyTab(t), guide = readerDocuments()[3];
+    guide.blocks[0].heading = 'Welcome';
+    const read = `(() => {
+      const nodes = [...document.querySelectorAll('main [data-section] :is(h1,h2,h3,h4,p)')];
+      const range = document.createRange();
+      range.selectNodeContents(nodes[0]);
+      return [nodes.map(n => parseFloat(getComputedStyle(n).fontSize)), nodes[0].getBoundingClientRect().width,
+        range.toString(), range.getClientRects().length];
+    })()`;
+    const widths = [375, 430, 768, 1280, 1440], live = new Map();
+    await show(tab, '/live', guide, root, 375);
+    for (const width of widths) {
+      await resize(tab, width);
+      live.set(width, await tab.evaluate(read));
+    }
+    const [sizes, space, text, lines] = live.get(375);
+    ok(Math.abs(sizes[0] - (root === 16 ? 32 : 55.78125)) < 0.01);
+    deepEqual([space, text, lines], [root === 16 ? 311 : 300, 'Welcome', 1]);
+    await show(tab, 'canvas', guide, root, 1440);
+    for (const width of widths) {
+      await previewWidth(tab, width);
+      equal(await tab.evaluate('innerWidth'), 1440);
+      const drawn = await tab.evaluate(read);
+      t.diagnostic(width + ' preview in 1440px editor: ' + drawn);
+      deepEqual(drawn, live.get(width), 'at ' + width + 'px');
+    }
+  });
+}
 
 // A missing address displays the authored alt. A refused address displays it below the reader
 // warning. The editor keeps its own actionable warning in that case.
