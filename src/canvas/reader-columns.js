@@ -14,6 +14,8 @@ const rows = [
   [0.6958, 0, 54.5, 54.5, 0, 65.5],
   [0.55615, 52.5, 56.5, 56.5, 52.5, 74], // Liberation Sans, Arial, Helvetica
   [0.5, 53, 56.5, 56.5, 53, 82.5], // Liberation Serif
+  // CoreText Iowan Old Style Bold: the uppercase calibration text averages 1.0593ch before tracking.
+  [0.59424, 0, 0, 0, 0, 74],
   [0.572, 54, 58, 58, 0, 68.5], // Noto Sans
   [0.551, 0, 0, 0, 53, 0],
   [0.559, 56, 60, 60, 54.5, 75], // Noto Serif

@@ -5,7 +5,7 @@
 // list.js draws it, and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
 // inline styles, so they add no layout.css and follow light and dark alike.
 import { preferredColumn } from './reader-columns.js';
-import { measureNode, measureStyle, needsMeasure } from './reader-type.js';
+import { measureNode, measureStyle, needsMeasure, NEUTRAL_TYPE } from './reader-type.js';
 import { canvasLabel } from '../model/block-name.js';
 import {
   attributionLine, blockWords, cardWords, hasWordSource, headingWords, isMetric, paragraphWords,
@@ -33,9 +33,9 @@ const WRAP = 'overflow-wrap: anywhere;';
  * The canvas is then also the container a heading's size is fitted to (lead.js).
  */
 export const FIT_WORDS = `font-family: ${SERIF}; line-height: 1.65; `
-  + 'font-size: clamp(1rem, 3 * var(--agility-vw, 1vw) - 0.5rem, 1.25rem); '
+  + `font-size: var(--agility-type-body, ${NEUTRAL_TYPE.body}); `
   + `--cap: 0.85em/1.45 ${SERIF}; --ink: var(--bark-inverse-muted-pressed, var(--ui-foreground)); `
-  // Resolve ch on the block, before headings, quotes and short paragraphs diverge in size.
+  // Short prose inherits a column. Longer runs override it in their own face, and controls use the body inset.
   + preferredColumn('regular')
   + '--inset: calc(var(--agility-gutter, var(--pad)) + max(0px, 50% - var(--pad) - var(--agility-column) / 2)); '
   + 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '

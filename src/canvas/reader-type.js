@@ -12,7 +12,7 @@ import { extraAdvance } from './reader-advances.js';
 // controls around the canvas. The preview supplies 1% of its drawn width, including when it is
 // capped by the editor. Published pages use the width of the browser.
 export const NEUTRAL_TYPE = Object.freeze({
-  body: '1rem',
+  body: 'clamp(1rem, 1.25 * var(--agility-vw, 1vw) + 0.4rem, 1.25rem)',
   h1: 'clamp(2rem, 1.75rem + var(--agility-vw, 1vw), 2.5rem)',
   h2: 'clamp(1.5rem, 1.375rem + 0.625 * var(--agility-vw, 1vw), 1.875rem)',
   h3: 'clamp(1.25rem, 1.125rem + 0.5 * var(--agility-vw, 1vw), 1.5rem)',

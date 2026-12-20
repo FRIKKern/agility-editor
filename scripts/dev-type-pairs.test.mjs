@@ -126,6 +126,10 @@ test('TYPE-1 sweeps ASCII and narrow space pairs and Unicode graphemes', { timeo
   for (const size of [16, 32]) {
     for (const font of ['', 'Verdana']) {
       await show(tab, '/live', section, size, 1440);
+      // The article grows to 20px here. Still sweep the exact 16px and 32px cases via the skin token.
+      const body = 'document.querySelector("main [data-section]")';
+      equal(await tab.evaluate(`getComputedStyle(${body}).fontSize`), size === 16 ? '20px' : '32px');
+      await tab.evaluate(`document.documentElement.style.setProperty('--agility-type-body', '${size}px')`);
       for (const [runs, repeat] of [[samples, repetitions], [unicodeSamples, 1]]) {
         const data = JSON.stringify(runs);
         const row = await tab.evaluate(`(${sweep})(window, ${data}, ${repeat}, '${font}')`);
