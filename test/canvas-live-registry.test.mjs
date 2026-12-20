@@ -125,7 +125,7 @@ test('canvas and /live keep the same block order, structure and reader words acr
   assert.deepEqual(mismatches, []);
 });
 
-function editorCanvas(t) {
+function editorCanvas(t, { quote = { text: 'Walk slowly' }, showTypeNames = true } = {}) {
   const { window } = new JSDOM('<main></main>');
   t.after(() => window.close());
   const canvas = window.document.querySelector('main');
@@ -133,7 +133,7 @@ function editorCanvas(t) {
     id: 'story', type: 'section', blocks: [
       { id: 'first', type: 'expandable', ...examples.expandable },
       { id: 'second', type: 'expandable', summary: 'Returns', blocks: [child('return')] },
-      { id: 'quote', type: 'pullquote', text: 'Walk slowly' },
+      { id: 'quote', type: 'pullquote', ...quote },
       { id: 'photos', type: 'gallery', ...examples.gallery },
       { id: 'tabs', type: 'tabs', ...examples.tabs },
       { id: 'toc', type: 'toc', ...examples.toc },
@@ -142,7 +142,7 @@ function editorCanvas(t) {
       frames: { wide: { cols: 24, ref: true } }, relations: [] },
   };
   assert.deepEqual(validateSection(section), []);
-  renderCanvas(canvas, section, 'wide', { selected: ['first'], lifted: null });
+  renderCanvas(canvas, section, 'wide', { selected: ['first'], lifted: null, showTypeNames });
   syncRoving(canvas);
   return canvas;
 }
@@ -175,6 +175,16 @@ test('the plain pullquote keeps its paragraph and accessible name', t => {
   exposed(words);
   assert.equal(words.textContent, 'Walk slowly');
   assert.equal(group.getAttribute('aria-label'), 'Pullquote: Walk slowly');
+});
+
+// A literal string in content takes a different path from text and rich runs.
+// Check the exposed paragraph against authored words, independent of /live.
+test('pullquote string content stays readable with type names hidden', { timeout: 2000 }, t => {
+  const quote = { content: 'One < two & more' };
+  const group = editorCanvas(t, { quote, showTypeNames: false }).querySelector('[data-block-id=quote]');
+  const words = group.querySelector('blockquote p');
+  exposed(words);
+  assert.equal(words.textContent, 'One < two & more');
 });
 
 test('gallery images expose the authored alt as their native accessible name', t => {
