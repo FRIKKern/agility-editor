@@ -62,6 +62,15 @@ test('a bound action uses the reader destination and an omitted action has no li
   }
 });
 
+test('the action slot supplies the link binding mode when the item omits type and mode', t => {
+  const action = { href: '/old', label: 'Visit', binding: { field: 'url', fallback: '/new' } };
+  const { roots } = surfaces(t, card({ action }));
+  for (const root of roots) {
+    const links = [...root.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')]);
+    assert.deepEqual(links, [['Visit', '/new']]);
+  }
+});
+
 test('a bound heading supplies the reader title and description', t => {
   const title = { type: 'heading', heading: 'Stale', binding: { field: 'title', mode: 'text', fallback: 'Plan' } };
   const { roots, note } = surfaces(t, card({ title: [title] }));
@@ -90,7 +99,7 @@ for (const key of ['content', 'child']) {
     for (const root of roots) {
       assert.equal(root.querySelector('img').getAttribute('src'), '/coast.png');
       assert.equal(root.querySelector('img').alt, 'Coast at dawn');
-      assert.equal(root.querySelector('figcaption').textContent, 'First tide');
+      assert.equal(root.querySelector('figcaption')?.textContent, 'First tide');
     }
     assert.equal(note, '1 of 1. Coast at dawn');
   });

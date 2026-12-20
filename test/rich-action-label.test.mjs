@@ -43,6 +43,14 @@ test('legacy action text wins over a rich label in all names as well as both lin
     blockLabel(earlier), live.ownerDocument.title], ['Action: Earlier', 'Earlier', 'Earlier']);
 });
 
+test('a hidden rich label cannot name a control whose legacy text is blank', t => {
+  const blank = { ...action, text: '' };
+  const [canvas, live] = surfaces(t, [blank]);
+  assert.doesNotMatch(canvas.textContent, /Visit/);
+  assert.deepEqual(links(live), []);
+  assert.deepEqual(auditUniversalA11y({ blocks: [blank] }).issues.map(i => i.code), ['unlabelled-control']);
+});
+
 test('a typed action can be named solely by a fallback inside a paragraph inside its label', t => {
   const content = [{ ...run(''), binding: { field: 'public', mode: 'text', fallback: 'Fresh' } }];
   const label = { blocks: [{ type: 'paragraph', content }] };
