@@ -1,9 +1,9 @@
 // Synthetic snapshots and RGB pixels exercise the same assertions as the CDP walk. The actual
 // keyboard events, frame scaling, clipping and Chrome's rasterization are covered only by the walk.
-import { equal, match, throws } from 'node:assert/strict';
+import { deepEqual, equal, match, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { walkReadings } from './lib/m3-accessibility.mjs';
-import { linkContrast } from './lib/m3-mail-pixels.mjs';
+import { edgeSamples, linkContrast, stableGeometry } from './lib/m3-mail-pixels.mjs';
 import { historyChange, historyReading } from './lib/m3-slider.mjs';
 
 const bar = { text: 7, boundary: 3, focus: 3, above: 4, below: 4 };
@@ -57,4 +57,27 @@ test('A11Y-1 email pixels isolate link ink from unrelated edges', { timeout: 100
   ink[6][6] = [0, 0, 0];
   equal(linkContrast('text', ink, ground, 'sample'), 21);
   throws(() => linkContrast('focus', ink, ground, 'sample'), /focus pixel contrast/);
+});
+
+test('A11Y-1 waits out mail scroll and subpixel movement before sampling', { timeout: 1000 }, () => {
+  const stable = stableGeometry();
+  const at = (top, ms) => stable({ top, clip: { y: Math.floor(top) } }, ms);
+  equal(at(306, 0), false);
+  equal(at(296, 100), false);
+  equal(at(296, 200), false);
+  equal(at(296, 300), false);
+  equal(at(296.5, 400), false);
+  equal(at(296.5, 500), false);
+  equal(at(296.5, 600), false);
+  equal(at(296.5, 700), true);
+  equal(stable(null, 800), false);
+});
+
+test('A11Y-1 logs all four mail edge cuts from outside in', { timeout: 1000 }, () => {
+  const image = Array.from({ length: 26 }, (_, y) => Array.from({ length: 36 }, (_, x) => [x, y, 0]));
+  const samples = edgeSamples(image);
+  deepEqual(Object.values(samples).map(line => [line[0], line[9]]), [
+    ['#120000', '#120900'], ['#230d00', '#1a0d00'], ['#121900', '#121000'], ['#000d00', '#090d00'],
+  ]);
+  throws(() => edgeSamples([]), /missing mail edge/);
 });
