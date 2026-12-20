@@ -1,4 +1,5 @@
 // Pinning Compact and restoring its order belong to the same reversible edit.
+import { putPlace } from '../model/place.js';
 import { isObject, OpRefused } from './arrange-guards.js';
 import { storeImplied, takeOutImplied } from './implied-frame.js';
 
@@ -32,40 +33,25 @@ export function setCompactOrder(section, op) {
 
 /** A first placement also pins its derived frame. Its inverse restores the original order note
  * instead of asking for a fresh reset to article order.
- * @param {Section} section @param {string} frame @param {Frame} f @param {boolean} implied
+ * @param {Section} section @param {string} frame @param {Frame} f
  * @returns {PinFrameOp} */
-export function pinInverse({ layout }, frame, f, implied) {
+export function pinInverse({ layout }, frame, f) {
   /** @type {PinFrameOp} */
   const inverse = { op: 'pin-frame', frame, pin: f.pin ?? null, places: f.places ?? null };
-  if (implied) inverse.implied = true;
   if (frame === 'compact' && layout.article === true && !f.places && Object.hasOwn(layout, 'compactOrder'))
     inverse.compactOrder = layout.compactOrder;
   return inverse;
 }
 
 /** @param {Section} section @param {PinFrameOp} op */
-function changeFrame(section, op) {
-  if (op.implied !== undefined) {
-    const inverse = storedFrame(section, op.frame) && takeOutImplied(section, op);
-    if (!inverse) throw new OpRefused('implied', `${op.frame} is not an implied frame`);
-    return inverse;
-  }
-  const { f, implied } = frameOf(section, op.frame);
-  if (op.pin !== null && !isObject(op.pin)) throw new OpRefused('pin', 'pin-frame takes { by, reason } or null');
-  const inverse = pinInverse(section, op.frame, f, implied);
-  let places = op.places;
-  if (places === undefined) places = op.pin === null ? null : f.places;
-  if (places === undefined) throw new OpRefused('derived', `${op.frame} is derived: pinning it needs its boxes`);
-  delete f.pin;
-  delete f.places;
-  if (op.pin !== null) f.pin = structuredClone(op.pin);
-  if (places !== null) f.places = structuredClone(places);
-  return inverse;
+export function undoImplied(section, op) {
+  const inverse = storedFrame(section, op.frame) && takeOutImplied(section, op);
+  if (!inverse) throw new OpRefused('implied', `${op.frame} is not an implied frame`);
+  return withPinOrder(section, op, inverse);
 }
 
-/** @param {Section} section @param {PinFrameOp} op */
-export function pinFrame(section, op) {
-  const inverse = changeFrame(section, op);
+/** @param {Section} section @param {PinFrameOp} op @param {object} inverse */
+export function withPinOrder(section, op, inverse) {
   const { layout } = section;
   if (op.frame !== 'compact' || layout.article !== true) return inverse;
   const compact = layout.frames.compact;
@@ -74,4 +60,14 @@ export function pinFrame(section, op) {
   if (order === undefined) return inverse;
   const back = setCompactOrder(section, { op: 'set-compact-order', order });
   return { ...inverse, compactOrder: back.order };
+}
+
+/** Writes one place, keeping fields the op leaves out. */
+export function writePlace(places, id, op) {
+  const old = isObject(places[id]) ? places[id] : {};
+  const { area: _a, z: oldZ, ...rest } = old;
+  const z = op.z === undefined ? oldZ : op.z;
+  if (op.focal === null) delete rest.focal;
+  else if (op.focal !== undefined) rest.focal = structuredClone(op.focal);
+  putPlace(places, id, { area: structuredClone(op.area), ...(z !== undefined && z !== null && { z }), ...rest });
 }

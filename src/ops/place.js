@@ -2,10 +2,10 @@
 // and pin-frame, plus the section width edit. Each returns a new section and its exact inverse.
 // An op the seam 1 validator (src/model/place.js) would find a new fault in is refused with an OpRefused error.
 
-import { isPinned, isPlaceId, isSectionVariant, putPlace, validateSection } from '../model/place.js';
+import { isPinned, isPlaceId, isSectionVariant, validateSection } from '../model/place.js';
 import { auditSiteStyles, declaresSiteStyles, siteStylesFindings } from '../model/site-styles.js';
 import { isObject, OpRefused } from './arrange-guards.js';
-import { frameOf, pinFrame, pinInverse, setCompactOrder } from './frame-ops.js';
+import { frameOf, pinInverse, setCompactOrder, undoImplied, withPinOrder, writePlace } from './frame-ops.js';
 
 export { OpRefused };
 
@@ -131,9 +131,9 @@ const VERBS = {
     if (!isPinned(f)) {
       if (!isObject(op.derived)) throw new OpRefused('derived', `${op.frame} is derived: place needs its boxes`);
       if (op.area === null) throw new OpRefused('area', `${op.frame} is derived: it has no place to take out`);
-      const inverse = pinInverse(section, op.frame, f, implied);
+      const inverse = { ...pinInverse(section, op.frame, f), ...(implied && { implied: true }) };
       f.places = structuredClone(op.derived);
-      write(f.places, id, op);
+      writePlace(f.places, id, op);
       return inverse;
     }
     const old = Object.hasOwn(f.places, id) ? f.places[id] : undefined;
@@ -146,7 +146,7 @@ const VERBS = {
     const inverse = !isObject(old) ? { op: 'place', frame: op.frame, id, area: null }
       : { op: 'place', frame: op.frame, id, area: old.area, z: 'z' in old ? old.z : null,
         ...(op.focal !== undefined && { focal: 'focal' in old ? old.focal : null }) };
-    write(f.places, id, op);
+    writePlace(f.places, id, op);
     return inverse;
   },
 
@@ -169,18 +169,22 @@ const VERBS = {
     return { op: 'relate', relation, at: op.index };
   },
 
-  'pin-frame': pinFrame,
+  /** @param {Section} section @param {PinFrameOp} op */
+  'pin-frame'(section, op) {
+    if (op.implied !== undefined) return undoImplied(section, op);
+    const { f, implied } = frameOf(section, op.frame);
+    if (op.pin !== null && !isObject(op.pin)) throw new OpRefused('pin', 'pin-frame takes { by, reason } or null');
+    const inverse = { ...pinInverse(section, op.frame, f), ...(implied && { implied: true }) };
+    let places = op.places;
+    if (places === undefined) places = op.pin === null ? null : f.places;
+    if (places === undefined) throw new OpRefused('derived', `${op.frame} is derived: pinning it needs its boxes`);
+    delete f.pin;
+    delete f.places;
+    if (op.pin !== null) f.pin = structuredClone(op.pin);
+    if (places !== null) f.places = structuredClone(places);
+    return withPinOrder(section, op, inverse);
+  },
 };
-
-/** Writes one place, keeping fields the op leaves out. */
-function write(places, id, op) {
-  const old = isObject(places[id]) ? places[id] : {};
-  const { area: _a, z: oldZ, ...rest } = old;
-  const z = op.z === undefined ? oldZ : op.z;
-  if (op.focal === null) delete rest.focal;
-  else if (op.focal !== undefined) rest.focal = structuredClone(op.focal);
-  putPlace(places, id, { area: structuredClone(op.area), ...(z !== undefined && z !== null && { z }), ...rest });
-}
 
 function relationsOf(layout) {
   if (!Array.isArray(layout.relations)) throw new OpRefused('relations', 'the section has no relation list');

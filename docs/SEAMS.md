@@ -97,7 +97,8 @@ Held by: one golden per new verb in `goldens/ops/` (M1, first canvas task), and 
 `separate` preserves Compact placements even when the two orders agree. `article` follows document moves.
 Omission defaults to `article` unless saved boxes differ in order. Automatic rows never imply a separate order.
 `order: null` restores omission. Follow batches the choice with placements. Unpinning Compact resets it to
-article order. The inverse carries the previous choice with the saved places so one Undo restores both.
+article order unless the op names `compactOrder` explicitly. The inverse carries the previous choice with the
+saved places so one Undo restores both.
 
 ## Seam 3: the proof bundle
 
