@@ -1,17 +1,27 @@
-// Seam 2 arrangement ops return a new section and its exact inverse. New seam 1 faults are refused.
+// The arrangement verbs of docs/SEAMS.md seam 2 (v1, signed) as pure functions on a section: place, relate, unrelate
+// and pin-frame, plus the section width edit. Each returns a new section and its exact inverse.
+// An op the seam 1 validator (src/model/place.js) would find a new fault in is refused with an OpRefused error.
 
 import { isPinned, isPlaceId, isSectionVariant, putPlace, validateSection } from '../model/place.js';
 import { auditSiteStyles, declaresSiteStyles, siteStylesFindings } from '../model/site-styles.js';
-import { storeImplied, takeOutImplied } from './implied-frame.js';
+import { isObject, OpRefused } from './arrange-guards.js';
+import { frameOf, pinFrame, pinInverse, setCompactOrder } from './frame-ops.js';
+
+export { OpRefused };
 
 /** @typedef {import('../model/types.js').Section} Section */
-/** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('../model/types.js').Place} Place */
 
 /**
- * A derived frame needs its boxes to pin without jumping (seam 2). For place, omitted z/focal keep
- * their values, null removes them. An inverse can remove a place (area: null), unpin (pin: null),
- * remove an implied frame, or put a relation back at its old index.
+ * The arrangement ops. Fields beyond the seam's are the ones an inverse needs to restore a section exactly:
+ * - place: `derived` holds the derived boxes, written as places first when the frame is derived (seam 2 rule 1);
+ *   `z` and `focal` left out keep their old values, and `null` takes them out.
+ *   `area: null` takes the place out (an inverse only).
+ * - relate: `at` is where the relation goes in the list (default: the end).
+ * - pin-frame: `pin: null` unpins and takes the places out (rule 2); `places`, when given, are written as the
+ *   frame's places (`null`: none). Pinning a derived frame needs `places`, the derived boxes, so nothing jumps.
+ *   `implied: true` takes out a compact frame an edit stored (implied-frame.js; an inverse only).
+ *   An explicit compactOrder restores the previous choice, even when the frame becomes derived.
  * @typedef {{ op: 'set-compact-order', section?: string, order: 'article' | 'separate' | null }} CompactOrderOp
  * @typedef {{ op: 'place', section?: string, frame: string, id: string, area: number[] | null, z?: number | null,
  *   focal?: [number, number] | null, derived?: Record<string, Place> }} PlaceOp
@@ -26,22 +36,6 @@ import { storeImplied, takeOutImplied } from './implied-frame.js';
  *   | CompactOrderOp} ArrangeOp
  */
 
-/** An op that is refused: `code` says why, `findings` holds the seam 1 faults it would have made. */
-export class OpRefused extends Error {
-  /**
-   * @param {string} code
-   * @param {string} message
-   * @param {Finding[]} [findings]
-   */
-  constructor(code, message, findings = []) {
-    super(message);
-    this.name = 'OpRefused';
-    this.code = code;
-    this.findings = findings;
-  }
-}
-
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const key = (f) => `${f.code} ${f.path}`;
 
 /**
@@ -81,31 +75,6 @@ function siteStylesInverse(section) {
   return { op: siteStylesFindings(section).length ? 'restore-site-styles' : 'set-site-styles', siteStyles: stored };
 }
 
-/** The own frame an op names (`__proto__` names none), or a refusal. @param {Section} section @param {unknown} name */
-function storedFrame({ layout: { frames } }, name) {
-  const f = isObject(frames) && typeof name === 'string' && Object.hasOwn(frames, name) ? frames[name] : undefined;
-  if (!isObject(f)) throw new OpRefused('frame', `${name} is not a frame of this section`);
-  return f;
-}
-
-/** The frame an op names; stores first a compact frame the section implies. @param {Section} section */
-function frameOf(section, /** @type {unknown} */ name) {
-  return { implied: storeImplied(section, name), f: storedFrame(section, name) };
-}
-
-/** @param {Section} section @param {CompactOrderOp} op */
-function setCompactOrder(section, op) {
-  const { layout } = section;
-  const order = op.order, old = Object.hasOwn(layout, 'compactOrder') ? layout.compactOrder : null;
-  for (const value of [old, order]) {
-    if (value !== null && value !== 'article' && value !== 'separate')
-      throw new OpRefused('compact-order', 'Compact order must be article or separate');
-  }
-  if (order === null) delete layout.compactOrder;
-  else layout.compactOrder = order;
-  return { op: 'set-compact-order', order: old };
-}
-
 /** Whether `name` is an arrangement verb applyOp takes. @param {unknown} name */
 export const isArrangeVerb = (name) => typeof name === 'string' && Object.hasOwn(VERBS, name);
 
@@ -123,7 +92,10 @@ const VERBS = {
     return inverse;
   },
 
-  /** Check and store the same copy. Null removes the declaration. @param {SiteStylesOp} op */
+  /** Site styles refuse failing pairs: a declaration with a pair under its floor, or one that cannot be checked, is
+   * refused whole with its findings, and null takes the declaration out. `siteStyles` is read once, as an own data
+   * property, and the copy that was checked is the one stored. A stored declaration that is refused can be repaired
+   * or taken out; Undo puts it back exactly with restore-site-styles. @param {SiteStylesOp} op */
   'set-site-styles'(section, op) {
     const value = siteStylesOf(op), inverse = siteStylesInverse(section);
     if (value === null) {
@@ -139,7 +111,9 @@ const VERBS = {
     return inverse;
   },
 
-  /** Only Undo can put back a previously refused declaration. @param {RestoreSiteStylesOp} op */
+  /** The Undo of repairing or taking out a refused declaration: puts that declaration back exactly, over a passing
+   * one or none. Only history makes it; a host (core-ops.js) or a session user op cannot send it, so the only refused
+   * declaration it can store is one the section already had. @param {RestoreSiteStylesOp} op */
   'restore-site-styles'(section, op) {
     const value = siteStylesOf(op);
     if (siteStylesFindings(section).length || auditSiteStyles(value).ok)
@@ -157,8 +131,7 @@ const VERBS = {
     if (!isPinned(f)) {
       if (!isObject(op.derived)) throw new OpRefused('derived', `${op.frame} is derived: place needs its boxes`);
       if (op.area === null) throw new OpRefused('area', `${op.frame} is derived: it has no place to take out`);
-      const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: null,
-        ...(implied && { implied: true }) };
+      const inverse = pinInverse(section, op.frame, f, implied);
       f.places = structuredClone(op.derived);
       write(f.places, id, op);
       return inverse;
@@ -196,34 +169,7 @@ const VERBS = {
     return { op: 'relate', relation, at: op.index };
   },
 
-  /** @param {Section} section @param {PinFrameOp} op */
-  'pin-frame'(section, op) {
-    if (op.implied !== undefined) {
-      const inverse = storedFrame(section, op.frame) && takeOutImplied(section, op);
-      if (!inverse) throw new OpRefused('implied', `${op.frame} is not an implied frame`);
-      return inverse;
-    }
-    const { f, implied } = frameOf(section, op.frame);
-    if (op.pin !== null && !isObject(op.pin)) throw new OpRefused('pin', 'pin-frame takes { by, reason } or null');
-    const inverse = { op: 'pin-frame', frame: op.frame, pin: f.pin ?? null, places: f.places ?? null,
-      ...(implied && { implied: true }) };
-    let places = op.places;
-    if (places === undefined) places = op.pin === null ? null : f.places;
-    if (places === undefined) throw new OpRefused('derived', `${op.frame} is derived: pinning it needs its boxes`);
-    delete f.pin;
-    delete f.places;
-    if (op.pin !== null) f.pin = structuredClone(op.pin);
-    if (places !== null) f.places = structuredClone(places);
-    if (op.frame === 'compact' && section.layout.article === true) {
-      const reset = places === null && section.layout.compactOrder === 'separate';
-      const order = reset ? 'article' : Object.hasOwn(op, 'compactOrder') ? op.compactOrder : undefined;
-      if (order !== undefined) {
-        const back = setCompactOrder(section, { op: 'set-compact-order', order });
-        return { ...inverse, compactOrder: back.order };
-      }
-    }
-    return inverse;
-  },
+  'pin-frame': pinFrame,
 };
 
 /** Writes one place, keeping fields the op leaves out. */

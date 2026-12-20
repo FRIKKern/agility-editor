@@ -91,7 +91,7 @@ Rules:
 
 Held by: one golden per new verb in `goldens/ops/` (M1, first canvas task), and law UNDO-1 / KEY-1.
 
-### Article order extension to Seam 2 (proposed v1.1)
+### Article order extension to Seam 2 — v1.1, signed by the lead (O1)
 
 `{ "op": "set-compact-order", "section": "s1", "order": "separate", "ifRev": "7" }` sets `layout.compactOrder`.
 `separate` preserves Compact placements even when the two orders agree. `article` follows document moves.

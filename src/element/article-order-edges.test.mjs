@@ -199,3 +199,18 @@ test('empty and trailing fallback rows follow without writing extra places', () 
     assert.deepEqual(el.section, page);
   }
 });
+
+test('Undo of a first Compact resize restores the derived frame and its separate order', () => {
+  const page = startPage();
+  page.layout.frames.compact = { cols: 8 };
+  page.layout.compactOrder = 'separate';
+  const { el } = mount({ frame: 'compact' }, page);
+  down(el, 'img', { shiftKey: true });
+  const taller = el.section;
+  assert.ok(taller.layout.frames.compact.places.img);
+  assert.equal(taller.layout.compactOrder, 'separate');
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, page);
+  assert.ok(el.redo());
+  assert.deepEqual(el.section, taller);
+});
