@@ -117,6 +117,22 @@ test('UNDO-1 checks every gesture independently, including zero steps', () => {
   verifyUndoPlants(cleanBundle(), laws);
 });
 
+test('UNDO-1 rejects an unchanged batch even when its snapshots are separate objects', () => {
+  const bundle = cleanBundle();
+  const batch = bundle.trace.events[44];
+  assert.equal(batch.input, 'batch');
+  // Keep undo and redo exact. An identity check (before === after) would accept this no-op.
+  batch.after = structuredClone(batch.before);
+  batch.redo = structuredClone(batch.before);
+  assert.equal(new Set([batch.before, batch.after, batch.undo, batch.redo]).size, 4);
+  const failed = verifyFeelLaws(bundle, laws).filter(v => v.status === 'fail');
+  assert.deepEqual(failed, [{
+    // Missing evidence fails the law without adding a measured violation.
+    id: 'UNDO-1', status: 'fail', measured: 0, threshold: 0,
+    failures: [{ event_index: 44, metric: 'committed-change', measured: null, threshold: null }],
+  }]);
+});
+
 test('UNDO-1 catches an intermediate undo, inexact redo, and a split gesture or batch', () => {
   const move = gesture('pointer', 'move');
   const result = plant('UNDO-1', move, (e) => { e.undo.blocks.title.area[1]++; }, 'undo');
