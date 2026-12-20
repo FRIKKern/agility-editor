@@ -7,14 +7,18 @@ import { selectFrame } from '../geometry/breakpoints.js';
 /** The editor's content box plus the two gutters the canvas bleeds into: the whole room it has. */
 const ROOM = 'calc(100% + var(--editor-unit, var(--ui-spacing, 0.25rem))*6)';
 
-/** The canvas's own text size in px, whether the browser's text size or a page style set it; 16 unmeasured. */
-const textOf = (/** @type {Element | undefined} */ node) =>
-  parseFloat(node?.ownerDocument?.defaultView?.getComputedStyle?.(node).fontSize ?? '') || 16;
+// Pick the target preset from the page text size. The current article's fluid font depends on the
+// previous preset, and the neutral scale starts growing only above the 48em breakpoint.
+const textOf = (/** @type {Element | undefined} */ node) => {
+  const doc = node?.ownerDocument;
+  if (!doc) return 16;
+  return parseFloat(doc.defaultView?.getComputedStyle?.(doc.documentElement ?? node).fontSize ?? '') || 16;
+};
 
 /**
- * The frame a canvas `width` px wide shows. Wide needs 48em in the canvas's own text: 768 px at 16 px text, 1536 px
+ * The frame a canvas `width` px wide shows. Wide needs 48em in the page's root text: 768 px at 16 px text, 1536 px
  * at 32 px, so large text gets Compact before its words break inside a narrow column. /live has the same rule.
- * @param {number} width @param {Element} [node] the canvas, whose text size counts
+ * @param {number} width @param {Element} [node] a canvas in the page
  */
 export const frameAt = (width, node) => selectFrame(width * 16 / textOf(node));
 

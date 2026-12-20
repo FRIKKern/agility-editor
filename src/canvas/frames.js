@@ -7,6 +7,22 @@ export { frameAt };
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
 
+const values = Object.values;
+
+/** The starter's centred 16-track column. Compact uses the same rhythm as its wide reference.
+ * Leave explicitly sized free grids alone, including the original side-by-side M1 page.
+ * @param {Section} section */
+export function articleColumn(section) {
+  const wide = section.layout?.frames?.wide;
+  if (wide?.cols !== 24 || !wide.ref || !wide.places) return false;
+  const places = values(wide.places);
+  for (let i = 0; i < places.length; i++) {
+    const area = places[i]?.area;
+    if (area?.[1] === 5 && area[3] === 21) return true;
+  }
+  return false;
+}
+
 const TOKEN_RE = /^token:([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)$/;
 
 /** Converts a seam 1 grid token name such as "token:row.m" to a CSS custom-property reference. */

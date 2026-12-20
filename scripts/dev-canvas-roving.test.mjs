@@ -2,6 +2,7 @@
 // leaves; arrows, Home and End move focus between blocks and a key with nowhere to go changes nothing.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { inColumns } from '../test-support/column-draft.mjs';
 import { ALT, EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
 
 const CAPTURES = process.env.AGILITY_ROVING_CAPTURES;
@@ -47,7 +48,7 @@ for (const width of [390, 1280]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     test(`the canvas is one Tab stop and arrows rove between blocks at ${width} px in ${scheme} mode`,
       { timeout: 90000 }, async (t) => {
-        const tab = await openEditor(t, width, scheme, undefined, CAPTURES);
+        const tab = await openEditor(t, width, scheme, inColumns, CAPTURES);
         const { press, counts } = keyboard(tab);
         const { state, enter, go } = driver(tab, press);
         const before = await tab.draft();

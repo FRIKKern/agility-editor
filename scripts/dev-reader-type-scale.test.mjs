@@ -158,7 +158,8 @@ test('the served reader keeps its fluid type scale and large-text heading clamp'
           const label = [name, root, width, scheme].join(' ');
           const row = await tab.evaluate(`(${measure})(window)`);
           equal(row.skin, 'neutral', label + ': served skin');
-          deepEqual([row.width, row.root, row.body, row.dark], [width, root, root, scheme === 'dark'], label);
+          const body = root === 16 && width >= 1280 ? 20 : root;
+          deepEqual([row.width, row.root, row.body, row.dark], [width, root, body, scheme === 'dark'], label);
           ok(row.token, label + ': BarkUI sans token');
           equal(row.family, row.token, label + ': BarkUI sans');
           if (scheme === 'light') lightGround = row.ground;

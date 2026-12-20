@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { LIVE_CSS } from '../scripts/lib/dev-live-page.mjs';
 import { SITE_CSS } from '../src/canvas/page-css.js';
 import { CANVAS_WORDS, FIT_WORDS, PAPER } from '../src/canvas/prose.js';
+import { NEUTRAL_TYPE } from '../src/canvas/reader-type.js';
 import { colour, ratio, SKINS } from './bark-colour.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -42,14 +43,14 @@ test('every skin is read, neutral first', () => {
 test('the article uses the same paper, serif, body scale, text inset and captions on both surfaces', () => {
   ok(CANVAS_WORDS.includes(FIT_WORDS) && CANVAS_WORDS.includes(PAPER));
   ok(FIT_WORDS.includes('font-family: Iowan Old Style, Charter, Georgia,'));
-  ok(FIT_WORDS.includes('font-size: clamp(1rem, 3 * var(--agility-vw, 1vw) - 0.5rem, 1.25rem)'));
+  equal(FIT_WORDS.match(/font-size: [^;]+;/g)?.join(''), `font-size: var(--agility-type-body, ${NEUTRAL_TYPE.body});`);
   ok(FIT_WORDS.includes('--cap: 0.85em/1.45 Iowan Old Style, Charter, Georgia,'));
   for (const css of [LIVE_CSS, SITE_CSS]) {
     ok(css.includes(FIT_WORDS) && css.includes(PAPER));
     ok(css.includes('padding-block-start: clamp(2rem, 5vw, 5rem)'));
   }
   for (const css of [LAYOUT, LIVE_CSS, SITE_CSS]) {
-    ok(/:has\(> :is\(p,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,a\)\) \{\s*padding-inline:\s*var\(--inset\)/.test(css));
+    ok(/:has\(> a\) \{\s*padding-inline:\s*var\(--inset\)/.test(css));
     ok(/figcaption \{[^}]*font:\s*var\(--cap\); color:\s*var\(--ink\)/.test(css));
   }
 });

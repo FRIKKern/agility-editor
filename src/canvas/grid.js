@@ -8,7 +8,7 @@ import { proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
-import { effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
+import { articleColumn, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, larger, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
@@ -177,7 +177,10 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   canvas.dataset.cols = toText(cols);
   canvas.style.setProperty('--agility-cols', toText(cols));
   const grid = field(field(section, 'layout'), 'grid');
-  canvas.style.setProperty('--agility-row', tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m'));
+  const row = tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m');
+  const article = articleColumn(section);
+  canvas.style.setProperty('--agility-row', article ? 'calc(' + row + ' / 8)' : row);
+  canvas.style.setProperty('row-gap', article ? '0px' : '');
   canvas.style.setProperty('--agility-gap', tokenVar(/** @type {string} */ (field(grid, 'gap')), 'gap-m'));
   for (let i = 0; i < nodes.length; i++) canvas.append(nodes[i]);
   return genOf(canvas) === gen;

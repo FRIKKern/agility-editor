@@ -46,7 +46,10 @@ ${PAGE} [data-slot=agility-block] {
   padding-inline: var(--pad);
   overflow-wrap: anywhere;
 }
-${PAGE} [data-slot=agility-block]:has(> :is(p,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,a)) {
+${PAGE} [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
+  margin-inline: auto; max-inline-size: var(--agility-column);
+}
+${PAGE} [data-slot=agility-block]:has(> a) {
   padding-inline: var(--inset);
 }
 ${PAGE} [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {

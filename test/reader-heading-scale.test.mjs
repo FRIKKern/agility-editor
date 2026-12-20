@@ -38,13 +38,13 @@ function sizes(fit, root, width, room) {
     bounded(1.25 * root, 1.125 * root + width / 200, 1.5 * root),
     1.125 * root,
   ];
-  const body = bounded(root, 0.03 * width - 0.5 * root, 1.25 * root);
+  const body = bounded(root, 0.0125 * width + 0.4 * root, 1.25 * root);
   return [...fit.map(([min, rate], i) => bounded(min * body, room * rate / 100, full[i])), body];
 }
 
 test('the neutral heading ceilings used by the reference still match the skin', () => {
   deepEqual(NEUTRAL_TYPE, {
-    body: '1rem',
+    body: 'clamp(1rem, 1.25 * var(--agility-vw, 1vw) + 0.4rem, 1.25rem)',
     h1: 'clamp(2rem, 1.75rem + var(--agility-vw, 1vw), 2.5rem)',
     h2: 'clamp(1.5rem, 1.375rem + 0.625 * var(--agility-vw, 1vw), 1.875rem)',
     h3: 'clamp(1.25rem, 1.125rem + 0.5 * var(--agility-vw, 1vw), 1.5rem)',
@@ -66,6 +66,7 @@ for (const surface of ['canvas', '/live']) {
       for (let width = 320; width <= 1440; width++) {
         for (const room of [1, width - 80, width, width / 2]) {
           const px = sizes(fit, root, width, room);
+          equal(width >= 48 * px.at(-1), width >= 48 * root, 'same 48em breakpoint at ' + width);
           ok(px.every((n, i) => !i || px[i - 1] * 10 >= n * 11), [root, width, room, px].join(' '));
         }
       }

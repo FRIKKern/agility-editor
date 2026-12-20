@@ -2,8 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
+import { CANVAS_WORDS } from '../src/canvas/prose.js';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { createM1Page } from '../src/model/m1-page.js';
+import { startPage } from '../scripts/lib/start-page.mjs';
+import { frameAt } from '../src/chrome/canvas-fit.js';
 import { mountViewport } from '../src/chrome/viewport-mount.js';
 
 /** @typedef {{target: HTMLElement, contentRect: {width: number}}} Box */
@@ -17,6 +20,7 @@ function setup(drawn) {
   const editor = /** @type {any} */ (window.document.querySelector('bp-agility'));
   const canvas = editor.querySelector('[data-slot=agility-canvas]');
   Object.assign(editor, { section: createM1Page(), frame: 'compact' });
+  canvas.setAttribute('style', CANVAS_WORDS);
   renderCanvas(canvas, editor.section, 'compact', { selected: [], lifted: null });
   // jsdom draws nothing: the canvas is as wide as `drawn.width`, the room the window leaves it.
   canvas.getBoundingClientRect = () => ({ width: Math.min(drawn.width, Number(canvas.dataset.viewport)) });
@@ -96,4 +100,47 @@ test('the preview gutter follows actual blocks through clear, reset and unmount'
   }
   view.destroy();
   assert.equal(gutter(), '');
+});
+
+test('copy stress keeps the article type, paper and reading column when it replaces the canvas', () => {
+  const { canvas, view } = setup({ width: 1440 });
+  for (const width of [375, 1440]) {
+    view.setWidth(width);
+    view.setStress('text+40%');
+    const { preview } = view;
+    assert.equal(preview.hidden, false);
+    for (const key of ['font-family', 'font-size', 'line-height', '--cap', '--ink', '--agility-column', '--inset']) {
+      const value = canvas.style.getPropertyValue(key);
+      assert.ok(value, key);
+      assert.equal(preview.style.getPropertyValue(key), value, key);
+    }
+    view.setStress('off');
+  }
+  view.destroy();
+});
+
+test('a desktop article at 20px keeps the 48em page breakpoint when switching presets', () => {
+  const { canvas, view } = setup({ width: 1440 });
+  canvas.style.fontSize = '20px';
+  const root = canvas.ownerDocument.documentElement;
+  root.style.fontSize = '16px';
+  assert.equal(frameAt(768, canvas), 'wide');
+  root.style.fontSize = '32px';
+  assert.equal(frameAt(1440, canvas), 'compact');
+  assert.equal(frameAt(1536, canvas), 'wide');
+  view.destroy();
+});
+
+test('the article compacts spare rows without collapsing a custom grid on the same canvas', () => {
+  const { canvas, view } = setup({ width: 1440 });
+  for (const frame of ['compact', 'wide']) {
+    for (const section of [startPage(), createM1Page()]) {
+      const article = section.layout.frames.wide.places.h1.area[1] === 5;
+      renderCanvas(canvas, section, frame, { selected: [], lifted: null });
+      const row = 'var(--bark-grid-row-m, var(--agility-row-m))';
+      assert.equal(canvas.style.getPropertyValue('--agility-row'), article ? 'calc(' + row + ' / 8)' : row);
+      assert.equal(canvas.style.rowGap, article ? '0px' : '');
+    }
+  }
+  view.destroy();
 });
