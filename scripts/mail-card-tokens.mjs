@@ -1,23 +1,13 @@
 // The pure mail renderer runs without a DOM or stylesheets. Snapshot only the neutral channels it needs
 // from the installed BarkUI package. The export test checks for drift whenever the dependency changes.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { neutralChannel } from './lib/barkui-neutral.mjs';
 
 export const output = new URL('../src/ops/mail-card-tokens.js', import.meta.url);
 
 export function mailCardTokens() {
-  const css = readFileSync(new URL('../node_modules/@barkpark/barkui/tokens.css', import.meta.url), 'utf8');
-  const tokens = new Map();
-  for (const [, selectors, block] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!selectors.split(',').some(s => s.trim() === ':root' || s.trim().endsWith('[data-skin="neutral"]'))) continue;
-    for (const [, name, value] of block.matchAll(/(--[\w-]+):\s*([^;]+);/g)) tokens.set(name, value);
-  }
-  function resolve(name, scheme) {
-    const alias = tokens.get(name)?.match(/^var\((--[\w-]+)\)$/)?.[1];
-    const pair = tokens.get(alias)?.match(/^light-dark\(hsl\(0 0% ([\d.]+)%\), hsl\(0 0% ([\d.]+)%\)\)$/);
-    if (!pair) throw new Error('Expected a neutral light and dark pair for ' + name);
-    return Math.round(Number(pair[scheme === 'light' ? 1 : 2]) / 100 * 255);
-  }
+  const resolve = neutralChannel();
   const rows = [
     ['lightFill', '--ui-muted', 'light'], ['lightInk', '--ui-foreground', 'light'],
     ['darkFill', '--bark-depth-3', 'dark'], ['darkInk', '--ui-foreground', 'dark'],
