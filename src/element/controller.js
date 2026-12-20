@@ -39,7 +39,7 @@ export function createController(host) {
       host.onSyncSelection();
       if (proof.isClean(rev)) host.onSyncChrome();
     },
-    finishKeyRun, error, undo: () => takeHistory('undo'),
+    finishKeyRun, error, takeHistory,
   });
 
   function reset() {
@@ -144,17 +144,23 @@ export function createController(host) {
 
   function finishKeyRun() { input.finish(); }
 
-  function takeHistory(/** @type {'undo' | 'redo'} */ side) {
+  function takeHistory(/** @type {'undo' | 'redo'} */ side, queued = false) {
     if (!section || locked()) return false;
     const at = epoch;
     dropLift();
     if (!section || epoch !== at || locked()) return false;
     let res;
     try { res = history.preview(side, section); } catch (err) {
-      host.onEmit('error', error(err, 'apply-failed'));
+      const detail = error(err, 'apply-failed');
+      input.reject(detail.message);
+      host.onEmit('error', detail);
       return false;
     }
-    if (!res) return false;
+    if (!res) {
+      if (queued) host.onSay?.(`There is no saved move left to ${side}.`);
+      return false;
+    }
+    input.beginHistory(side);
     const ops = tagOps(res.ops, section.id, rev);
     return submit(ops, rev, (post, nextRev) => {
       res.commit();
@@ -171,8 +177,11 @@ export function createController(host) {
       postSelect(post, gen);
       if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev, history: side });
     }, (post, err) => {
-      if (syncView(at, false)) post('error', error(err, 'rejected'));
-    });
+      if (!syncView(at, false)) return;
+      const detail = error(err, 'rejected');
+      input.reject(detail.message);
+      post('error', detail);
+    }, input.clear);
   }
 
   // Already accepted on the server. Record its inverse without emitting a second write.
@@ -231,7 +240,8 @@ export function createController(host) {
     keyRunActive: () => !!run.preview, releaseKey: input.release,
     get writing() { return request.writing; },
     resumeKeys(failed) { request.finishWriting(failed); input.resume(failed); },
-    finishKeyRun, cancelKeyRun: run.clear, endKeys: input.end, moveUndo: input.undoTitle,
+    finishKeyRun, cancelKeyRun: run.clear, endKeys: input.end, moveUndo: input.undoTitle, moveRedo: input.redoTitle,
+    cancelWaiting: input.cancelWaiting,
     disconnectKeys() { input.clear(); run.clear(); },
     proof,
     setSelection,
@@ -271,8 +281,8 @@ export function createController(host) {
     applyText(op, label, follow = null) {
       return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
     },
-    undo: () => input.undo() || takeHistory('undo'),
-    redo: () => takeHistory('redo'),
+    undo: () => input.history('undo'),
+    redo: () => input.history('redo'),
     focusBlock(/** @type {string} */ id) {
       if (!this.hasBlock(id)) return false;
       input.end();

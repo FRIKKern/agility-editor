@@ -168,8 +168,7 @@ export function previewPlaces(canvas, section, frame, ids) {
   }
 }
 
-/** Moves focus between blocks for a navigation key on a block, or on the canvas itself to its Tab stop. A key with
- * nowhere to go is still taken, so the page does not scroll under a block that keeps focus.
+/** Navigate within the canvas. Consume boundary keys to keep the page from scrolling.
  * @param {HTMLElement} canvas @param {KeyboardEvent} ev */
 function rove(canvas, ev) {
   if (!isRovingKey(ev.key)) return false;
@@ -189,7 +188,7 @@ function rove(canvas, ev) {
  * @param {(ev: KeyboardEvent) => boolean} handleKey */
 export function handleCanvasKey(ev, editor, handleKey) {
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-    if (ev.shiftKey ? editor.redo() : editor.undo()) ev.preventDefault();
+    if (ev.repeat || (ev.shiftKey ? editor.redo() : editor.undo())) ev.preventDefault();
     return;
   }
   const target = /** @type {Element} */ (ev.target);
@@ -208,8 +207,8 @@ export function bindCanvasKeys(editor, canvas, ctrl, cancelPointer) {
   editor.addEventListener('keyup', ctrl.releaseKey);
   editor.addEventListener('keydown', (ev) => {
     if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !editor.contains(ev.target)) return;
-    if ((ev.target !== editor && !canvas.contains(ev.target)) || isTextInput(ev)) return;
-    if (ev.key === 'Escape' && cancelPointer()) { ev.preventDefault(); return; }
-    handleCanvasKey(ev, editor, ctrl.handleKey);
+    if (isTextInput(ev)) return;
+    if (ev.key === 'Escape' && (cancelPointer() || ctrl.cancelWaiting())) { ev.preventDefault(); return; }
+    if (ev.target === editor || canvas.contains(ev.target)) handleCanvasKey(ev, editor, ctrl.handleKey);
   });
 }

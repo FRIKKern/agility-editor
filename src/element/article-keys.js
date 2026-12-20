@@ -18,20 +18,21 @@ import { moveSaid, stuckSaid } from './move-said.js';
  *   allowed: boolean, busy: boolean, locked: boolean,
  *   keys: ReturnType<typeof import('./keyboard.js').createKeyboardLift> }} read
  * @param {{ drop: () => void, cancel: () => void, nudge: (next: Section) => void, begin: () => void,
- *   finishKeyRun: () => void, undo: () => boolean, error: (err: unknown, code: string) => object }} callbacks */
+ *   finishKeyRun: () => void, takeHistory: (side: 'undo' | 'redo', queued?: boolean) => boolean,
+ *   error: (err: unknown, code: string) => object }} callbacks */
 export function editorKeys(host, run, commit, read, callbacks) {
   const gesture = moveGesture(() => host.getDocument?.(), callbacks.finishKeyRun);
-  const writes = moveWrites(host, () => read().locked, callbacks.undo, move, gesture.end);
+  const writes = moveWrites(host, () => read().locked, callbacks.takeHistory, move, gesture.end);
   const say = text => host.onSay?.(text);
 
   /** @param {Section} page @param {string} label @param {Parameters<typeof commit>[2]} ops
    * @param {symbol} group @param {(accepted: Section) => string} [message] */
   function send(page, label, ops, group, message) {
-    writes.begin();
+    writes.begin('move');
     commit(page, label, ops, 'key', true, {
       group,
       report(error) {
-        if (error) { writes.clear(); say(error.message); return; }
+        if (error) { writes.reject(error.message); return; }
         if (message) say(message(/** @type {Section} */ (read().section)));
       },
     }, () => { writes.clear(); host.onRender(); });
@@ -67,7 +68,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
   }
 
   const input = {
-    clear: writes.clear, end: gesture.end, settled: writes.settled, resume: writes.resume,
+    clear: writes.clear, end: gesture.end, settled: writes.settled, resume: writes.resume, cancelWaiting: writes.cancel,
     deselect() { gesture.end(); writes.cancelWaiting(); },
     finish() {
       const { section } = read();
@@ -78,18 +79,18 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (batch.chord === 'move' && gesture.group) send(section, batch.label, batch.ops, gesture.group);
       else commit(section, batch.label, batch.ops, 'key', true, undefined, () => host.onRender());
     },
-    undoTitle: writes.undoTitle,
-    undo() {
+    undoTitle: writes.undoTitle, redoTitle: writes.redoTitle, beginHistory: writes.begin, reject: writes.reject,
+    history(/** @type {'undo' | 'redo'} */ side) {
       if (run.preview && gesture.group) input.finish();
       gesture.end();
-      return writes.undo();
+      return writes.request(side);
     },
     release(/** @type {Key} */ ev) {
       run.release(ev);
       if (ev.key === 'Alt' && !ev.altKey) gesture.end();
     },
     handleKey(/** @type {Key} */ ev) {
-      if (ev.key === 'Escape' && writes.cancelWaiting()) return true;
+      if (ev.key === 'Escape' && writes.cancel()) return true;
       const before = read();
       if (!before.section || !before.ids.length) return false;
       if (!before.locked && run.interrupts(ev)) callbacks.finishKeyRun();
@@ -115,7 +116,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
       }
       const { section, ids, frame, allowed, locked, busy } = read();
       if (!section || (locked && !busy && !writes.saving)) return false;
-      if (writes.undoing) { say('Wait for Undo to finish.'); return true; }
+      if (writes.historyPending) { say('Wait for Undo or Redo to finish.'); return true; }
       if (!allowed || ids.length !== 1 || !articleFlow(run.preview ?? section, frame, ids[0])) {
         if (locked) say('Wait for saving to finish before moving this block.');
         return locked;
