@@ -148,3 +148,11 @@ test('an article splits its gap across neighbouring canvas blocks, including the
     equal(grid.style.getPropertyValue('--block-pad'), '', 'a wide split restores grid spacing on ' + frame);
   }
 });
+
+test('/live and the site page give a quote one more gap above and below, in an article or not', () => {
+  const air = /^(.*)\[data-slot=agility-block\]:has\(> blockquote\) \{ padding-block: var\(--agility-gap-m\); \}$/m;
+  for (const [css, scope] of [[LIVE_CSS, 'main[data-live] '], [site.css, '[data-agility-page] ']]) {
+    equal(air.exec(css)?.[1], scope, 'no [data-article] in the scope: a plain grid keeps the air too');
+  }
+  for (const doc of [document, page]) ok(doc.querySelector('[data-slot=agility-block] > blockquote'));
+});

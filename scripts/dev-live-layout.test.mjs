@@ -35,7 +35,7 @@ const layout = (selector) => `(async () => {
       area: style.gridArea, z: style.zIndex, frame: frame(block), top: box.top, bottom: box.bottom,
       edges: [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]
         .reduce((sum, value) => sum + parseFloat(value), 0),
-      excess: box.height - content.height };
+      excess: box.height - content.height, quote: !!block.querySelector(':scope > blockquote') };
   });
   return { cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length, frame: frame(grid), blocks };
 })()`;
@@ -99,7 +99,13 @@ test('/live keeps Web placement and fits its blocks to their content without edi
         deepEqual(live.frame, noFrame, `${label}: the grid has no frame or guides`);
         for (const block of live.blocks) {
           deepEqual(block.frame, noFrame, `${label} ${block.id}: the block has no frame`);
-          ok(block.excess <= TOLERANCE, `${label} ${block.id}: ${block.excess}px over content`);
+          // Only a quote has air of its own (page-css.js quoteAirCss): one gap above and below, nothing else.
+          if (block.quote) {
+            ok(block.edges <= 32 && Math.abs(block.excess - block.edges) <= TOLERANCE,
+              `${label} ${block.id}: ${block.excess}px over content, ${block.edges}px of it padding`);
+          } else {
+            ok(block.excess <= TOLERANCE, `${label} ${block.id}: ${block.excess}px over content`);
+          }
         }
         equal(await evaluate(`document.querySelector('${LIVE} [data-resize], ${LIVE} [aria-selected]')`), null);
         if (name === 'start' || (name === 'columns' && frame === 'compact')) {
