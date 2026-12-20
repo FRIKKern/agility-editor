@@ -100,9 +100,12 @@ test('/live keeps Web placement and fits its blocks to their content without edi
         for (const block of live.blocks) {
           deepEqual(block.frame, noFrame, `${label} ${block.id}: the block has no frame`);
           // Only a quote has air of its own (page-css.js quoteAirCss): one gap above and below, nothing else.
-          const air = block.quote ? 32 : 0;
-          ok(Math.abs(block.excess - block.edges) <= TOLERANCE && block.edges <= air + TOLERANCE,
-            `${label} ${block.id}: ${block.excess}px over content, ${block.edges}px of it padding`);
+          if (block.quote) {
+            ok(block.edges <= 32 && Math.abs(block.excess - block.edges) <= TOLERANCE,
+              `${label} ${block.id}: ${block.excess}px over content, ${block.edges}px of it padding`);
+          } else {
+            ok(block.excess <= TOLERANCE, `${label} ${block.id}: ${block.excess}px over content`);
+          }
         }
         equal(await evaluate(`document.querySelector('${LIVE} [data-resize], ${LIVE} [aria-selected]')`), null);
         if (name === 'start' || (name === 'columns' && frame === 'compact')) {
