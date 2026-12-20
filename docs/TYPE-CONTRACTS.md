@@ -6,8 +6,8 @@ the code, and what is still the owner's to sign. The criterion stays unmet in `d
 ```
 src/model/type-contracts.js   30 contracts: role, fields, binding modes, suggested targets
         │
-        ├─► src/model/contracts.js     planTurnInto plans any two catalog types; the editor's turn-into palette is 8 of them
-        │      └─► src/ops/turn-into.js   the op is refused unless its drops match the plan; its undo restores any catalog type
+        ├─► src/model/contracts.js     planTurnInto plans any pair of types. The palette offers eight.
+        │      └─► src/ops/turn-into.js   drops must match the plan. Undo restores any catalog type.
         │
         └─► src/model/loss-ledger.js   one ledger per declared conversion, and one per previewed block
                └─► src/core/shell-commands.js   the turn-into preview carries the block's ledger before confirming
@@ -49,10 +49,11 @@ No usage numbers exist yet, so "most-used" is not measured. The list is:
 Fields follow the editor's own blocks and PortableDoc's `spec/blocks.schema.json`. The eight palette types keep their
 M1 fields unchanged.
 
-## How a site page draws six PortableDoc types and gallery
+## How the canvas and site pages draw catalog blocks
 
 `src/canvas/page-render-catalog.js` draws them for `blockHtml` (page-render.js), which stays the one block renderer.
-`columns`, the seventh PortableDoc type, is not drawn yet:
+The seven dedicated types and the structured alternatives below share the same tree on the canvas and on the page.
+For card, columns, media and table, an authored plain text fallback still takes precedence.
 
 | Type | Markup |
 |---|---|
@@ -61,8 +62,12 @@ M1 fields unchanged.
 | toc | a `nav` of lists nested by level, each entry a `#anchor` link; entries past `depth` are left out |
 | steps | an `ol`, a step's title in `strong` above its nested blocks |
 | expandable | a `details`, open when `open` is true |
-| tabs | one `details` per tab in a group named by the block's place on the page, so one opens at a time; the first is open |
+| tabs | one `details` per tab, grouped by block position. One opens at a time, starting with the first. |
 | gallery | a `figure` holding a list of figures, then its caption |
+| card | an `article` with title, body, media and action in reading order |
+| columns | a responsive grid of groups of nested blocks in authored order |
+| media | a figure using the image source, alt and caption, or a standalone caption |
+| table | a native table with column and row header scopes where specified |
 
 A nested block is drawn by `blockHtml` too, marked `data-agility-child`, never `data-block`, and nesting stops at six
 levels. A part with no words and nothing nested is left out; a block left with nothing draws an empty cell.

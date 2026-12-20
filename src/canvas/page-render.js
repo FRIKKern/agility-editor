@@ -14,7 +14,7 @@ import { figureCropStyle } from './figure.js';
 import { effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding, tokenVar } from './grid.js';
 import { headingStyle, leadStyle } from './lead.js';
 import { byText, PAGE, SITE_CSS } from './page-css.js';
-import { CATALOG_TYPES, catalogHtml } from './page-render-catalog.js';
+import { catalogHtml, usesCatalog } from './page-render-catalog.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -51,7 +51,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '') {
   const kid = Array.isArray(at);
   const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
-  if (CATALOG_TYPES.includes(block.type)) return catalogHtml(block, { mark, escape: escapeHtml,
+  if (usesCatalog(block)) return catalogHtml(block, { mark, escape: escapeHtml,
     at: kid ? at : [at, String(block.id)],
     child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place) });
   if (isAction(block)) {
