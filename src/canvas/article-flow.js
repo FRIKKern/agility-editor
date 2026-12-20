@@ -1,5 +1,6 @@
 import { dragAxis } from '../core/gesture/drag-axis.js';
 import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn } from '../model/article.js';
+import { articlePlaces, compactOrder } from './article-order.js';
 import { placeOf } from './frames.js';
 import { canvasBlocks } from './roving.js';
 
@@ -7,15 +8,15 @@ import { canvasBlocks } from './roving.js';
 /** @typedef {import('../ops/place.js').PlaceOp | import('../ops/move-block.js').MoveBlockOp} FlowOp */
 
 /** Reordering writes the reference in reading order. Require actual, ordered slots before doing that.
- * This permission never changes the page's presentation or the palette. A pinned secondary frame
- * remains independent, and a relation or hand-positioned grid keeps its ordinary place controls.
+ * A composed Compact frame keeps ordinary placement controls until its owner chooses Follow.
+ * Wide can still change the document order without rewriting that composition.
  * @param {Section} section @param {string} [frameName] @param {string} [moving] */
 export function articleFlow(section, frameName = 'wide', moving = '') {
   if (!articleColumn(section)) return false;
   const { frames, relations } = section.layout;
-  const { wide } = frames, frame = frames[frameName];
+  const { wide } = frames;
   if (!wide?.ref || wide.cols !== 24 || !wide.places || wide.pin || relations?.length) return false;
-  if (frameName !== 'wide' && (frame?.pin || frame?.places)) return false;
+  if (frameName !== 'wide' && (frameName !== 'compact' || compactOrder(section)?.follows === false)) return false;
   let end = 1;
   for (const { id } of section.blocks) {
     const area = placeOf(wide.places, id)?.area;
@@ -45,16 +46,7 @@ export function reorderArticle(section, id, to, frame = 'wide') {
   order.splice(to, 0, id);
   /** @type {FlowOp[]} */
   const ops = [{ op: 'move-block', section: section.id, id, to }];
-  // Only the reference receives place ops. A saved mobile composition owns its geometry.
-  const { places } = section.layout.frames.wide;
-  let delta = 0;
-  for (let i = Math.min(from, to); i <= Math.max(from, to); i++) {
-    const [start, , end] = places[section.blocks[i].id].area;
-    const [top, left, bottom, right] = places[order[i]].area;
-    const row = start + delta, next = row + (bottom - top);
-    if (row !== top) ops.push({ op: 'place', frame: 'wide', id: order[i], area: [row, left, next, right] });
-    delta = next - end;
-  }
+  ops.push(...articlePlaces(section, order));
   return ops;
 }
 

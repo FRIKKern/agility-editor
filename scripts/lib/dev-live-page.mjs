@@ -2,7 +2,7 @@ import { failedAltCss, figureCropStyle, UNSHOWN } from '../../src/canvas/figure.
 import {
   DIVIDER_STYLE, EMPTY_BOX_STYLE, articleColumn, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
-import { actionCss } from '../../src/canvas/page-css.js';
+import { actionCss, articleQuoteCss } from '../../src/canvas/page-css.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
 import { ARTICLE_WORDS, FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
 import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
@@ -82,6 +82,7 @@ main[data-live] a:is([data-slot=agility-link], [data-slot=agility-action]) {
 }
 main[data-live] a[data-slot=agility-link] { color: var(--ui-foreground); text-decoration: underline; }
 main[data-live] hr { ${DIVIDER_STYLE} }
+${articleQuoteCss('main[data-live]')}
 ${actionCss('main[data-live]')}
 main[data-live] [data-slot=agility-block] img { display: block; max-width: 100%; height: auto; }
 main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed; }

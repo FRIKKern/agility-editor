@@ -114,7 +114,7 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
     }
   });
 
-test('at 1440px the title shares the text edge and the quote adds no extra gap in either scheme',
+test('at 1440px the title shares the text edge and only the reader gives quotes extra space',
   { timeout: 90000, skip: !findChrome() }, async t => {
     const blocks = [
       { id: 'title', type: 'heading', level: 1, heading: 'At the shore' },
@@ -145,7 +145,8 @@ test('at 1440px the title shares the text edge and the quote adds no extra gap i
         const label = [theme, path, JSON.stringify(result)].join(' ');
         ok(Math.abs(result.offset) < 1, label);
         equal(result.gaps.length, 4);
-        ok(result.gaps.every(gap => Math.abs(gap - 16) < 1), label);
+        const expected = editor ? [16, 16, 16, 16] : [16, 32, 32, 16];
+        ok(result.gaps.every((gap, i) => Math.abs(gap - expected[i]) < 1), label);
       }
     }
   });
