@@ -1,53 +1,86 @@
 // Which frame a section draws and where its blocks go (seam 1): grid.js re-exports these, so callers keep one import.
 import { compactSuggestion } from '../geometry/compact-policy.js';
 import { frameAt, frameNames, isImpliedFrame, isPinned } from '../model/place.js';
+import { field, larger, lengthOf, put, saved, textOf } from './grid-read.js';
 
 export { frameAt };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
 
-/** Only the reference column and its derived views allow reading-order moves.
- * A saved secondary layout owns its rows, whether or not it carries a pin note.
- * @param {Section} section @param {string} [frameName] */
-export function articleColumn(section, frameName = 'wide') {
+// The reference uses block order. A secondary frame owns its visual order even when the reference
+// changes underneath it. Deriving and then pinning identical areas must yield the same row sizes.
+const { sort, slice } = Array.prototype, apply = Reflect.apply;
+export const ARTICLE_LEFT = 5, ARTICLE_RIGHT = 21;
+
+/** One non-overlapping stack. Only a centred, fully placed reference can accept reading-order edits.
+ * @param {Section} section @param {string} [frameName]
+ * @param {{cols: number, rows: Place[], saved: number}} [drawn] resolved rows for display only */
+export function articleColumn(section, frameName = 'wide', drawn) {
   const { frames, relations } = section.layout;
   const wide = frames?.wide, frame = frames?.[frameName];
-  if (wide?.cols !== 24 || !wide.ref || !wide.places || wide.pin || relations?.length) return false;
-  if (frameName !== 'wide' && (frame?.pin || frame?.places)) return false;
-  const blocks = section.blocks;
-  if (!blocks?.length) return false;
-  let end = 1;
-  for (let i = 0; i < blocks.length; i++) {
-    const id = blocks[i]?.id;
-    const area = typeof id === 'string' && placeOf(wide.places, id)?.area;
-    if (!area || area[1] !== 5 || area[3] !== 21 || !(area[0] >= end && area[2] > area[0])) return false;
-    end = area[2];
+  if (!drawn) {
+    if (!wide?.ref || wide.cols !== 24 || !wide.places || wide.pin || relations?.length) return false;
+    if (frameName !== 'wide' && (frame?.pin || frame?.places)) return false;
   }
-  return true;
+  const count = section.blocks?.length, cols = drawn?.cols ?? 24;
+  if (!count || (cols !== 8 && cols !== 24) || (cols === 8 && count < 2)) return false;
+  if (drawn && (!drawn.saved || drawn.rows.length !== count)) return false;
+  const left = cols === 8 ? 1 : ARTICLE_LEFT, right = cols === 8 ? 9 : ARTICLE_RIGHT;
+  let end = 1, anchored = false;
+  for (let i = 0; i < count; i++) {
+    const id = section.blocks[i]?.id;
+    if (typeof id !== 'string') return false;
+    const place = drawn ? drawn.rows[i] : placeOf(wide.places, id);
+    const area = place?.area;
+    if (!area || !(area[0] >= end && area[2] > area[0] && area[3] > area[1])) return false;
+    end = area[2];
+    if (area[1] >= left && area[3] <= right) {
+      anchored = true;
+      continue;
+    }
+    if (!drawn || cols !== 24) return false;
+    if (i >= drawn.saved) continue; // trailing full-width fallback
+    // A group nudged horizontally retains its track heights (C02). A single displaced box or
+    // a wholly off-centre composition is a manual grid. Neither can opt into reading-order edits.
+    if (area[3] - area[1] !== right - left) return false;
+    const aligned = (/** @type {number} */ index) => {
+      const other = drawn.rows[index]?.area;
+      return other?.[1] === area[1] && other[3] === area[3];
+    };
+    if (!aligned(i - 1) && !aligned(i + 1)) return false;
+  }
+  return anchored;
 }
 
-// Row sizing depends on the drawn frame alone. Horizontal nudges keep the same track heights, as do
-// pinning a suggestion, editing a focal point and reordering the reading list over a saved composition.
-// This does not grant reading-order moves. Those require the exact centred column above.
-const sort = Array.prototype.sort, apply = Reflect.apply;
-/** @param {Place[]} placed @param {number} count @param {number} cols */
-export function fitRows(placed, count, cols) {
-  const span = cols === 24 ? 16 : cols === 8 ? 8 : 0;
-  if (!span || !count || placed.length !== count) return false;
-  // Compact grids are full-width by default. A lone box has no inter-block rhythm to fit.
-  // Eight short tracks already make a full grid row. Keep those explicitly tall boxes at their own scale.
-  if (cols === 8 && count < 2) return false;
+/** Resolve seam 1 fallback rows once, before measuring and drawing. Never save them or add resize handles.
+ * @param {Section} section @param {string} name @param {number} cols @param {boolean} fit */
+export function canvasRows(section, name, cols, fit) {
+  const places = resolvePlaces(section, name);
+  const placed = apply(saved.valuesOf, undefined, [places]);
+  let next = 1;
+  for (let i = 0; i < placed.length; i++) {
+    const area = field(placed[i], 'area');
+    if (lengthOf(area) >= 0) next = larger(next, /** @type {number} */ (field(area, '2')));
+  }
+  /** @type {Place[]} */ const rows = [];
+  const blocks = field(section, 'blocks'), count = lengthOf(blocks);
   for (let i = 0; i < count; i++) {
-    const area = placed[i]?.area;
-    if (!area || area[3] - area[1] !== span || !(area[2] > area[0])) return false;
-    if (cols === 8 && area[2] - area[0] >= 8) return false;
+    const id = textOf(field(field(blocks, `${i}`), 'id'));
+    const place = id && placeOf(places, id);
+    put(rows, i, place && field(place, 'area') ? place : { area: [next, 1, ++next, cols + 1] });
   }
-  apply(sort, placed, [(a, b) => a.area[0] - b.area[0]]);
-  for (let i = 1; i < count; i++) {
-    if (placed[i].area[0] < placed[i - 1].area[2]) return false;
-  }
-  return true;
+  const order = fit && cols === 8 ? apply(slice, rows, []) : rows;
+  if (order !== rows) apply(sort, order, [(a, b) => a.area[0] - b.area[0]]);
+  const article = fit && articleColumn(section, name, { cols, rows: order, saved: placed.length });
+  return { places, rows, article };
+}
+
+/** A deliberately tall mobile box keeps its authored minimum locally, without expanding unrelated rows.
+ * @param {HTMLElement} node @param {number[]} area @param {string} row */
+export function keepTallBox(node, area, row) {
+  const span = area[2] - area[0];
+  if (span > 8) node.style.minBlockSize = `calc(${span} * ${row} + ${span - 1} * var(--agility-gap))`;
 }
 
 const TOKEN_RE = /^token:([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)$/;

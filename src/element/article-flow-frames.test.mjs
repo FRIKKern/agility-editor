@@ -78,3 +78,24 @@ test('reordering a derived view never pins it', () => {
   assert.ok(el.undo());
   assert.deepEqual(el.section, page);
 });
+
+test('a narrowed figure moves in article order, keeping its width and the saved mobile composition', () => {
+  const page = startPage();
+  page.layout.frames.wide.places.img.area[3] = 20;
+  const { el } = mount({ frame: 'wide' }, page);
+  const { press, release } = keys(el, 'img');
+  press('ArrowUp');
+  release();
+  assert.deepEqual(el.section.blocks.map(block => block.id), ['h1', 'img', 'p1', 'a1']);
+  assert.deepEqual(el.section.layout.frames.wide.places.img.area, [4, 5, 7, 20]);
+  assert.deepEqual(el.section.layout.frames.compact, page.layout.frames.compact);
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, page);
+});
+
+test('an unsaved fallback row cannot receive a reading-order move', () => {
+  const page = startPage();
+  delete page.layout.frames.wide.places.a1;
+  assert.equal(articleFlow(page), false);
+  assert.deepEqual(reorderArticle(page, 'img', 3), []);
+});
