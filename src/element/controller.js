@@ -22,7 +22,7 @@ export function createController(host) {
     if (name === 'select' && Array.isArray(detail?.ids)) lastIds = detail.ids.join('\0');
     host.onEmit(name, detail);
   };
-  const request = createSubmission(host, () => epoch, emitHost);
+  const request = createSubmission(host, () => epoch, emitHost, failed => input.settled(failed));
   const { busy, settle, submit, error } = request;
   const proof = createProofState(host.onSyncChrome, host.onEmit);
   let history = editorHistory(request);
@@ -30,7 +30,7 @@ export function createController(host) {
   const run = createKeyRun(finishKeyRun);
   const input = editorKeys(host, run, commit, () => ({
     section, ids: selected, frame: activeFrame(), gen: selGen, epoch, locked: locked(), keys,
-    allowed: history.canReorder() && !keys.lifted(),
+    busy: busy(), allowed: history.canReorder() && !keys.lifted(),
   }), {
     drop: () => dropLift(true),
     cancel: () => { cancelLift(); syncView(epoch, 'key'); },
@@ -73,7 +73,7 @@ export function createController(host) {
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
     if (changed) finishKeyRun();
     if (epoch !== at || selGen !== gen) return;
-    if (changed) { input.clear(); selGen += 1; }
+    if (changed) { input.deselect(); selGen += 1; }
     const mySelGen = selGen;
     selected = [...ids];
     history.select(selObj());

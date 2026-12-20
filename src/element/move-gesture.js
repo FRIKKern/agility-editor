@@ -14,8 +14,8 @@ export function moveGesture(documentFor, finish) {
     group = undefined;
   }
   function leave() {
-    end();
     finish();
+    end();
   }
   return {
     end,
@@ -28,7 +28,7 @@ export function moveGesture(documentFor, finish) {
         doc?.defaultView?.addEventListener?.('blur', leave);
       }
       clearTimeout(timer);
-      timer = setTimeout(end, KEY_IDLE_MS);
+      timer = setTimeout(leave, KEY_IDLE_MS);
       return group;
     },
   };
