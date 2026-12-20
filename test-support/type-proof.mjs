@@ -1,54 +1,65 @@
-// Read the emitted declarations independently of the calibration table. Resolve their limited CSS grammar
-// in font units, assuming a wide container. The minimum includes the actual max-inline-size, never just the
-// preferred width. This is not a browser parser or a layout test. CI checks the resulting painted boxes.
+// Resolve the emitted CSS in an unconstrained box. Check each metric interval and the actual max-inline-size.
+// Only the reader's grammar is supported. Hosted browser CI owns layout, CSS execution and real fallback.
 import { equal, ok } from 'node:assert/strict';
-import { measuredStyle, measureWidth } from '../src/canvas/reader-type.js';
+import { measuredStyle } from '../src/canvas/reader-type.js';
 import { ordinary } from './type-matrix.mjs';
 import { pairs, repetitions } from './type-samples.mjs';
 import { reference } from './type-wrap.mjs';
 
-const rule = /style\(abs\(1ch - ([\d.]+)em\) < ([\d.]+)em\): min\(100%, ([\d.]+)ch( \+ 5em)?\)/g;
+const term = / \+ (-?[\d.]+)ch \* max\(0, sign\(([\d.]+)em - abs\(1ch - ([\d.]+)em\)\)\)/g;
 
 export function resolve(css, ratio, eyebrow) {
-  const choices = [...css.matchAll(rule)].filter(([, zero, tolerance]) => Math.abs(+zero - ratio) < +tolerance);
+  ok(!/(?:letter|word)-spacing:/.test(css), 'unexpected spacing');
+  equal(css.split('max-inline-size:').length, 2, 'expected a single cap');
+  css = css.slice(css.indexOf('--agility-column:'));
+  const base = /^--agility-column: calc\((\d+)ch/.exec(css);
+  ok(base && css.split('--agility-column:').length === 2, 'missing or duplicate column');
+  const terms = [...css.matchAll(term)];
+  equal(css.split(';')[0], base[0] + terms.map(m => m[0]).join('') + ')', 'unrecognized column arithmetic');
+  const choices = terms.filter(([, , tolerance, zero]) => Math.abs(+zero - ratio) < +tolerance);
   equal(choices.length, 1, 'ambiguous or missing zero advance for ' + ratio);
-  equal(Boolean(choices[0][4]), eyebrow);
-  const cap = (eyebrow ? /max-inline-size: calc\(([\d.]+)ch \+ 5em\);/ : /max-inline-size: ([\d.]+)ch;/).exec(css);
-  ok(cap, 'missing window limit');
-  const preferred = Number(choices[0][3]), ceiling = Number(cap[1]);
-  return { preferred, ceiling, effective: Math.min(preferred, ceiling) };
+  const tail = css.slice(css.indexOf(';') + 2);
+  const cap = eyebrow ? /^max-inline-size: calc\(var\(--agility-column, [\d.]+ch\) \+ 5em\);/
+    : /^max-inline-size: var\(--agility-column, [\d.]+ch\);/;
+  ok(cap.test(tail), 'missing or clamped column');
+  return +base[1] + Number(choices[0][1]);
 }
 
-// Every ordered printable ASCII pair except the one that collapses to a blank. Do not assume that AB
-// and BA have the same kerning. A substring can start on either letter. A space at a break can disappear,
-// so count only substrings with visible ends. Non-ASCII and fallback-font sweeps belong to hosted CI.
-function samples() {
-  const rows = [];
-  for (const pair of pairs) {
-    if (pair === '  ' || !/^[ -~]{2}$/.test(pair)) continue;
-    const run = pair.repeat(repetitions);
-    const plain = /^([\d.]+)ch$/.exec(measureWidth(run));
-    const eye = /^calc\(([\d.]+)ch \+ 5em\)$/.exec(measureWidth(run, 'eyebrow'));
-    ok(plain && eye, pair);
-    rows.push({ pair, plain: +plain[1], upper: +eye[1] });
+// Interpret only the length declarations emitted for a sample. Zero advances are never silently skipped.
+export function length(css, font, eyebrow) {
+  const { zero, em } = font;
+  if (css.includes('--agility-column:')) return resolve(css, zero / em, eyebrow) * zero + (eyebrow ? 5 * em : 0);
+  const size = /max-inline-size: ([^;]+);/.exec(css)?.[1];
+  if (css.includes('inline-size: min(100%, 1.5ch);')) return 1.5 * zero;
+  if (size === 'min(4ch, 5em)') return Math.min(4 * zero, 5 * em);
+  if (size === '5em') return 5 * em;
+  const match = (eyebrow ? /^calc\(([\d.]+)ch \+ 5em\)$/ : /^([\d.]+)ch$/).exec(size);
+  ok(match, css);
+  return +match[1] * zero + (eyebrow ? 5 * em : 0);
+}
+
+// Every printable ASCII pair except the one that collapses to a blank. Consider both phases, either
+// kerning direction and odd/even lengths separately. A space at a break disappears from the painted line.
+const cache = new Map();
+function pairMaximum(font, style) {
+  const eyebrow = style === 'eyebrow';
+  if (!cache.has(eyebrow)) {
+    const rows = pairs.filter(pair => pair !== '  ' && /^[ -~]{2}$/.test(pair))
+      .map(pair => [pair, measuredStyle(pair.repeat(repetitions), '', eyebrow ? 'eyebrow' : 'plain', style)]);
+    equal(rows.length, 9024);
+    cache.set(eyebrow, rows);
   }
-  equal(rows.length, 9024);
-  return rows;
-}
-
-let runs;
-
-function pairMaximum(font, eyebrow) {
   const alphabet = Array.from({ length: 95 }, (_, i) => String.fromCharCode(i + 32));
   const widths = new Map(alphabet.map(c => [c, font.width(c) + (eyebrow ? 0.08 * font.em : 0)]));
   let max = 0, worst = '';
-  for (const { pair, plain, upper } of runs ??= samples()) {
+  for (const [pair, saved] of cache.get(eyebrow)) {
+    const css = !eyebrow && saved.includes('--agility-column:')
+      ? measuredStyle(pair.repeat(repetitions), '', 'plain', style) : saved;
     const [a, b] = eyebrow ? pair.toUpperCase() : pair;
     const ab = font.kern(a, b), ba = font.kern(b, a);
     const first = widths.get(a), second = widths.get(b), step = first + second + ab + ba;
     ok(step > 0);
-    // Only space-containing runs can use a preferred measure. Using just the window cap is conservative.
-    const cap = (eyebrow ? upper : plain) * font.zero + (eyebrow ? 5 * font.em : 0);
+    const cap = length(css, font, eyebrow);
     const edge = Math.min(a === ' ' ? Infinity : first, b === ' ' ? Infinity : second);
     const odd = 1 + 2 * Math.floor((cap - edge) / step);
     const even = a === ' ' || b === ' ' ? 0 : 2 * Math.floor((cap + Math.max(ab, ba)) / step);
@@ -61,9 +72,7 @@ function pairMaximum(font, eyebrow) {
 export function probe({ name, style, font, optical }) {
   const eyebrow = style === 'eyebrow';
   const css = measuredStyle(ordinary, '', eyebrow ? 'eyebrow' : 'plain', style);
-  const { preferred, ceiling, effective } = resolve(css, font.zero / font.em, eyebrow);
-  const measure = reference(font, ordinary, eyebrow);
-  const pairs = pairMaximum(font, eyebrow);
-  return { name, style, optical, preferred, ceiling, effective, target: measure(preferred), actual: measure(effective),
-    pairs };
+  const cap = resolve(css, font.zero / font.em, eyebrow);
+  const actual = reference(font, ordinary, eyebrow)(cap);
+  return { name, style, optical, cap, actual, pairs: pairMaximum(font, style) };
 }

@@ -1,5 +1,6 @@
 // Measure the least advance of any 81 painted graphemes, using grouped pair minima in the reader fonts.
 // CSS ch follows the painted zero. Unmeasured scripts and shaping need browser verification.
+import { columnFloor } from './reader-floor.js';
 import { preferredColumn } from './reader-columns.js';
 import { FACE_COUNT, kerned } from './reader-kern.js';
 import { extraAdvance } from './reader-advances.js';
@@ -61,20 +62,21 @@ const glyphOf = (char) => {
 // Apply ch to the element that paints the words. Its computed font determines the
 // advance of zero at the actual size and weight, including inherited and fluid sizes.
 /** @typedef {'plain' | 'inline' | 'eyebrow' | 'padded' | 'cell'} Run */
-/** @param {number} width @param {Run} run @param {number} display */
-function column(width, run, display) {
+/** @param {number} width @param {Run} run @param {number} display @param {boolean} prose */
+function column(width, run, display, prose) {
   // Keep extra rounding room for optical sizing and italics in narrow runs.
   const rounded = width < COLUMN - 0.5 ? floor(width - min(width, COLUMN - width) / 10) : width;
   const safe = min(rounded, display);
   // For unknown advances use the smallest historical positive measure, without changing the type.
   const fallback = run === 'eyebrow' ? '5em' : 'min(4ch, 5em)';
-  const size = safe ? min(safe, COLUMN) + 'ch' : fallback;
+  const ch = run === 'eyebrow' ? safe : min(safe, COLUMN);
+  const size = prose ? `var(--agility-column, ${ch}ch)` : safe ? ch + 'ch' : fallback;
   // A standalone heading or action is the grid cell. Only its border and padding sit
   // outside the text measure. Other padded elements measure the content box directly.
   if (run === 'cell') return `calc(${size} + 2 * var(--live-cell-padding) + 2px)`;
   // The eyebrow has 0.08em tracking on each transformed grapheme. Count only 5em
   // of the 6.4em between 81 letters. Never exceed the measured uppercase advances.
-  if (run === 'eyebrow' && safe) return `calc(${safe}ch + 5em)`;
+  if (run === 'eyebrow' && safe) return `calc(${size} + 5em)`;
   return size;
 }
 
@@ -88,7 +90,8 @@ function measureRun(words, run = 'plain') {
   // Only the painted string can provide a fast negative check (ß expands to SS).
   if (text.length <= LIMIT) return null;
   const widths = new Widths(WINDOW * FACE_COUNT), totals = new Totals(FACE_COUNT);
-  const display = new Widths(WINDOW);
+  const display = new Widths(WINDOW), normalized = new Widths(WINDOW);
+  let sum = 0, fits = true, zeroRisk = false;
   let total = 0, least = Infinity;
   let narrowest = Infinity, count = 0, unlisted = 0, space = false;
   const iterator = apply(iterate, apply(segment, clusters, [text]), []);
@@ -103,6 +106,15 @@ function measureRun(words, run = 'plain') {
     let after = index + char.length;
     while (invisible(text[after])) after++;
     const group = groupOf(text[after]), glyph = glyphOf(blank ? ' ' : char[0]);
+    if (fits) {
+      const value = columnFloor(blank ? ' ' : char[0], group, run === 'eyebrow');
+      sum += value - normalized[place];
+      normalized[place] = value;
+      if (count >= WINDOW && sum <= 10000) fits = false;
+    }
+    // These spacing characters have a zero hmtx advance in some SF, Arial, Liberation or Noto Serif
+    // instances. A narrower column alone cannot bound a run of them.
+    if (glyph < 0 && among('˝‿⁀⁔꙾꜠꜡꭛', char[0])) zeroRisk = true;
     const extra = glyph < 0 ? extraAdvance(char) : 0;
     const advance = glyph < 0 ? floor((extra ?? 0) * 1285 / 1000) : displayItalic[glyph];
     total += advance - display[place];
@@ -126,9 +138,9 @@ function measureRun(words, run = 'plain') {
   // Stay strictly below the width needed to fit 81, with half-ch precision.
   const bound = floor((least - 1) * 2 / 1285) / 2;
   const width = narrowest < 5000 ? 0 : floor((narrowest - 1) / 500) / 2;
-  const size = column(width, run, bound < 4 ? 0 : bound);
-  const prose = width >= COLUMN - 0.5 && among(text, ' ') && run !== 'padded';
-  return { size, prose, hair: bound > 0 && bound < 4 && among(text, '\u200a') };
+  const prose = fits && width >= COLUMN - 0.5 && among(text, ' ');
+  const size = column(width, run, bound < 4 ? 0 : bound, prose);
+  return { size, prose, fallback: zeroRisk && !width, hair: bound > 0 && bound < 4 && among(text, '\u200a') };
 }
 
 /** @param {unknown} words @param {Run} [run] */
@@ -141,14 +153,15 @@ export const needsMeasure = (words) => measureWidth(words) !== '';
 export function measuredStyle(words, style = '', run = 'plain', face = 'regular') {
   const measure = measureRun(words, run);
   if (!measure) return style;
-  const { size, prose, hair } = measure;
+  const { size, prose, hair, fallback } = measure;
+  const family = fallback ? 'font-family: Noto Sans, Helvetica, sans-serif; ' : '';
   const box = run === 'inline' ? 'display: block; ' : run === 'padded' ? 'box-sizing: content-box; ' : '';
   const preferred = run === 'eyebrow' ? 'eyebrow' : face;
   // 81 SF Display Italic hair spaces span only 81 × 28 / 1285 ch. Keep the cell's chrome outside.
   const thin = run === 'cell' ? '1.5ch + 2 * var(--live-cell-padding) + 2px' : '1.5ch';
   const column = hair && run !== 'eyebrow' ? `inline-size: min(100%, ${thin}); `
-    : prose ? preferredColumn(preferred, run === 'cell') : '';
-  return (style ? style + ' ' : '') + box + column + `max-inline-size: ${size}; overflow-wrap: anywhere;`;
+    : prose ? preferredColumn(preferred) : '';
+  return (style ? style + ' ' : '') + box + family + column + `max-inline-size: ${size}; overflow-wrap: anywhere;`;
 }
 
 /** @param {unknown} words @param {string} [style] @param {Run} [run] @param {Face} [face] */

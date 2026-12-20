@@ -102,8 +102,8 @@ test('measure the transformed eyebrow even when its authored text fits in 80 gra
   const words = 'Straßenfest in Berlin – Musik und Straßenkunst auf der Hauptstraße am 12. August';
   equal(words.length, 80);
   equal(words.toUpperCase().length, 83);
-  equal(measureWidth(words, 'eyebrow'), 'calc(65ch + 5em)');
-  equal(measureWidth(words.toUpperCase(), 'eyebrow'), 'calc(65ch + 5em)');
+  equal(measureWidth(words, 'eyebrow'), 'calc(var(--agility-column, 65ch) + 5em)');
+  equal(measureWidth(words.toUpperCase(), 'eyebrow'), 'calc(var(--agility-column, 65ch) + 5em)');
   equal(measureWidth(words), '');
 });
 
@@ -156,9 +156,9 @@ test('the DejaVu Sans floor includes negative kerning on both sides of a hyphen'
   }
 });
 
-test('the ordinary cap never grows for a narrow zero, even between dense passages', () => {
+test('ordinary text selects a calibrated width unless a dense passage constrains it', () => {
   const passage = readerDocuments()[2].blocks[1].text;
-  equal(measureWidth(passage), '50.5ch');
+  equal(measureWidth(passage), 'var(--agility-column, 50.5ch)');
   equal(measureWidth(passage + narrow), '25ch');
   equal(measureWidth(narrow + passage), '25ch');
 });

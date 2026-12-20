@@ -1,4 +1,4 @@
-// Independent OpenType reference for trusted local fonts. Read BMP cmap 4, horizontal hmtx and format 0 kern
+// Independent OpenType reference for trusted local fonts. Read cmap 4/12/13, horizontal hmtx and format 0 kern
 // in sfnt/TTC files. For SF, use HVAR at optical sizes 17 and 28 (axis minimum and default, so avar is
 // identity there) and a linear weight axis. No GSUB, GPOS, hinting, font fallback or browser line breaking.
 import { readFileSync } from 'node:fs';
@@ -40,22 +40,35 @@ function variation(data, location) {
 }
 
 function mapping(data) {
-  const u16 = at => data.readUInt16BE(at);
+  const u16 = at => data.readUInt16BE(at), u32 = at => data.readUInt32BE(at);
+  for (let i = 0; i < u16(2); i++) {
+    const record = 4 + i * 8, at = u32(record + 4);
+    if ((u16(at) !== 12 && u16(at) !== 13) || !(u16(record) === 0 || u16(record) === 3)) continue;
+    return char => {
+      const code = char.codePointAt(0);
+      let lo = 0, hi = u32(at + 12);
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1, group = at + 16 + 12 * mid;
+        if (code < u32(group)) hi = mid;
+        else if (code > u32(group + 4)) lo = mid + 1;
+        else return u32(group + 8) + (u16(at) === 13 ? 0 : code - u32(group));
+      }
+      return 0;
+    };
+  }
   for (let i = 0; i < u16(2); i++) {
     const record = 4 + i * 8, at = data.readUInt32BE(record + 4);
     if (u16(at) !== 4 || !(u16(record) === 0 || u16(record) === 3)) continue;
     const bytes = u16(at + 6);
     return char => {
       const code = char.codePointAt(0);
-      ok(code < 65536);
+      if (code >= 65536) return 0;
       let end = at + 14;
       while (u16(end) < code) end += 2;
       const start = end + bytes + 2, delta = start + bytes, range = delta + bytes;
-      ok(code >= u16(start), 'missing ' + char);
+      if (code < u16(start)) return 0;
       const base = u16(range) ? u16(range + u16(range) + 2 * (code - u16(start))) : code;
-      const id = (base + u16(delta)) & 65535;
-      ok(base && id, 'missing ' + char);
-      return id;
+      return base ? (base + u16(delta)) & 65535 : 0;
     };
   }
   throw new Error('missing Unicode cmap 4');
@@ -86,11 +99,22 @@ export function fontFile(path, index = 0, location = []) {
     const at = start + 12 + i * 16, offset = file.readUInt32BE(at + 8);
     tables.set(file.toString('ascii', at, at + 4), file.subarray(offset, offset + file.readUInt32BE(at + 12)));
   }
-  const glyph = mapping(tables.get('cmap')), pairs = kerning(tables.get('kern'));
+  const lookup = mapping(tables.get('cmap')), pairs = kerning(tables.get('kern'));
+  const ids = new Map(), advances = new Map();
+  const glyph = char => {
+    if (!ids.has(char)) ids.set(char, lookup(char));
+    return ids.get(char);
+  };
   const last = tables.get('hhea').readUInt16BE(34) - 1, metrics = tables.get('hmtx');
   const delta = location.length ? variation(tables.get('HVAR'), location) : () => 0;
   const advance = id => metrics.readUInt16BE(4 * Math.min(id, last)) + delta(id);
-  const width = char => advance(glyph(char));
+  const has = char => glyph(char) !== 0;
+  const width = char => {
+    const id = glyph(char);
+    ok(id, 'missing ' + char);
+    if (!advances.has(id)) advances.set(id, advance(id));
+    return advances.get(id);
+  };
   const kern = (a, b) => pairs.get(65536 * glyph(a) + glyph(b)) ?? 0;
-  return { em: tables.get('head').readUInt16BE(18), zero: width('0'), width, kern };
+  return { em: tables.get('head').readUInt16BE(18), zero: advance(glyph('0')), width, kern, has };
 }

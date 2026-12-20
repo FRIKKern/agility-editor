@@ -47,3 +47,15 @@ export function* faces(linuxRoot, macRoot) {
     }
   }
 }
+
+// A fixed reference stack for absent characters, independent of the platform running the test.
+// LastResort has a format 13 cmap covering even new assignments. No guessed or skipped advances.
+export function fallbacks(linuxRoot, macRoot) {
+  return [
+    linuxPath(linuxRoot, 'DejaVu Sans', 0),
+    ...['Sans', 'SansSymbols', 'SansSymbols2', 'SansMath', 'Music', 'SansDeseret', 'SansDevanagari']
+      .map(name => join(linuxRoot, 'noto/Noto' + name + '-Regular.ttf')),
+    ...['Apple Symbols.ttf', 'Supplemental/Arial Unicode.ttf', 'Apple Color Emoji.ttc', 'LastResort.otf']
+      .map(name => join(macRoot, name)),
+  ].map(path => fontFile(path));
+}

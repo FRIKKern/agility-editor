@@ -1,6 +1,6 @@
 // Literal HarfBuzz targets from the two route paragraphs. The production table does not supply expectations.
 // Probe the emitted CSS, the parser's independent word counter and the old narrow-column regression. Real files
-// and all ASCII pairs run separately in scripts/type-font-proof.mjs. Only hosted CI measures painted lines.
+// and the extended Unicode sample run in scripts/type-font-proof.mjs. Only hosted CI measures painted lines.
 import { deepEqual, doesNotMatch, equal, match, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -22,15 +22,14 @@ const fixtures = [
   ['SF Display', 2048, [1242, 1309, 1343, 1285, 1309], [44, 44.5, 44.5, 44, 58]],
 ];
 
-test('match the calibrated column in each style, then enforce the historical ceiling', () => {
+test('match the calibrated column in each style, without a second ceiling', () => {
   for (const [name, units, zeros, targets] of fixtures) {
     for (const [i, style] of styles.entries()) {
       const eye = style === 'eyebrow', role = eye ? 'eyebrow' : 'plain';
       const css = measuredStyle(ordinary, '', role, style);
       doesNotMatch(css, /(?:letter|word)-spacing/);
-      const ceiling = eye ? 61 : 50.5, preferred = targets[i];
-      deepEqual(resolve(css, zeros[i] / Number(units), eye),
-        { preferred, ceiling, effective: Math.min(ceiling, preferred) }, name + ' ' + style);
+      const preferred = targets[i];
+      equal(resolve(css, zeros[i] / Number(units), eye), preferred, name + ' ' + style);
     }
   }
 });
@@ -46,9 +45,10 @@ test('the six title paths use their own face and leave the words intact', () => 
       equal(el.textContent, ordinary);
       doesNotMatch(style, /(?:letter|word)-spacing/);
       const heading = el.localName === 'h2';
-      const { preferred } = resolve(style, (heading ? 1402 : 1365) / 2048, false);
+      const preferred = resolve(style, (heading ? 1402 : 1365) / 2048, false);
       equal(preferred, 48.5);
-      equal(resolve(style, 1425 / 2048, false).preferred, 54.5);
+      if (el.localName === 'strong') equal(resolve(style, 1402 / 2048, false), 48.5);
+      equal(resolve(style, 1425 / 2048, false), 54.5);
       found.push(block.type + '/' + el.localName);
     }
   }
@@ -58,7 +58,9 @@ test('the six title paths use their own face and leave the words intact', () => 
 
 test('missing, duplicate or switched metric rules cannot be silently accepted', () => {
   const css = measuredStyle(ordinary, '', 'inline', 'semibold');
-  for (const mutant of ['', css + css, css.replace('0.6958em', '0.5em'), css.replace('max-inline-size', 'width')]) {
+  for (const mutant of ['', css + css, css.replace('0.6958em', '0.5em'), css.replace('max-inline-size', 'width'),
+    css + 'max-inline-size: 50.5ch;', css + 'letter-spacing: -0.01em;', css + 'word-spacing: 1px;',
+    css.replace('sign(', 'abs(')]) {
     throws(() => resolve(mutant, 1425 / 2048, false));
   }
 });
@@ -88,4 +90,23 @@ test('SF Display Italic rejects an 81st glyph in both pair phases, including int
   const hair = measuredStyle('\u200a'.repeat(82));
   match(hair, /^inline-size: min\(100%, 1\.5ch\);/);
   doesNotMatch(hair, /spacing/);
+});
+
+test('a dense interior window vetoes widening, including when the old cap reached 51ch', () => {
+  const dense = 'store '.repeat(41), wide = 'W'.repeat(81);
+  equal(measureWidth(dense), '51ch');
+  equal(measureWidth(wide + dense + wide), '51ch');
+  for (const role of /** @type {const} */ (['plain', 'inline', 'padded'])) {
+    equal(measureWidth(ordinary, role), 'var(--agility-column, 50.5ch)');
+    equal(resolve(measuredStyle(ordinary, '', role, 'bold'), 1425 / 2048, false), 54.5);
+  }
+  equal(measureWidth(ordinary, 'cell'), 'calc(var(--agility-column, 50.5ch) + 2 * var(--live-cell-padding) + 2px)');
+  equal(measureWidth('il'.repeat(81), 'cell'), 'calc(25ch + 2 * var(--live-cell-padding) + 2px)');
+});
+
+test('zero-advance spacing glyphs get a fallback only in dense text', () => {
+  for (const c of '˝‿⁀⁔꙾꜠꜡꭛') {
+    match(measuredStyle(c.repeat(81)), /^font-family: Noto Sans, Helvetica, sans-serif;/);
+    doesNotMatch(measuredStyle(ordinary + c), /font-family:/);
+  }
 });

@@ -3,11 +3,11 @@
 // of input characters and by the advance of a standalone zero. Round 69 times that mean to the nearest 0.5ch.
 // DejaVu 2.37, Liberation 2.1.5 and Noto core 20201225. SF uses wght 400, 600, 700 at opsz 17 and 28.
 // Uppercase includes the existing 0.08em per letter and reserves 5em outside the ch term. The invitation
-// stays out of calibration. The historical window limit still caps these preferences, even when too tight.
+// stays out of calibration. Only use these widths when every 81-grapheme window clears the normalized floor.
 // No assumption about fallback glyphs, synthesized faces or the browser's choice of line breaks.
 //
 // Each row starts with the advance of zero in em. Static faces map both 600 and 700 to bold. The two
-// SF optical instances use distinct zero widths at each weight. Unrecognized fonts keep the window limit.
+// SF optical instances use distinct zero widths at each weight. Unrecognized faces use a conservative default.
 const rows = [
   // zero, regular, semibold, bold, italic, eyebrow
   [0.63623, 52.5, 0, 0, 52.5, 0], // DejaVu Sans
@@ -32,21 +32,21 @@ const rows = [
 const styles = /** @type {const} */ (['regular', 'semibold', 'bold', 'italic', 'eyebrow']);
 const index = Object.fromEntries(styles.map((style, i) => [style, i + 1]));
 
-// Resolve ch on the text itself. Padded controls keep their intrinsic width and only the hard limit.
-// A standalone grid cell includes its padding and border. The browser still applies max-inline-size.
-function rule(style, cell) {
+// Match the zero on the element painting the text. Each disjoint interval adds one delta to the fallback.
+// CSS sign converts the difference of two lengths to a number. Keep the two adjacent regular zeros apart.
+function rule(style) {
+  const fallback = style === 'eyebrow' ? 61 : 51;
   const cases = rows.flatMap(row => {
-    const ch = row[index[style]];
+    // Strong can resolve to either 600 or 700. SF has a different zero for each weight.
+    const ch = row[index[style]] || (style === 'semibold' ? row[index.bold] : 0);
     if (!ch) return [];
-    const extra = cell ? ' + 2 * var(--live-cell-padding) + 2px' : style === 'eyebrow' ? ' + 5em' : '';
     const tolerance = row[0] === 0.63623 || row[0] === 0.63574 ? 0.00024 : 0.001;
-    return [`style(abs(1ch - ${row[0]}em) < ${tolerance}em): min(100%, ${ch}ch${extra})`];
+    return [` + ${ch - fallback}ch * max(0, sign(${tolerance}em - abs(1ch - ${row[0]}em)))`];
   });
-  return `inline-size: if(${cases.join('; ')}; else: auto); `;
+  return `--agility-column: calc(${fallback}ch${cases.join('')}); `;
 }
 
-const normal = Object.fromEntries(styles.map(style => [style, rule(style, false)]));
-const cells = Object.fromEntries(styles.map(style => [style, rule(style, true)]));
+const columns = Object.fromEntries(styles.map(style => [style, rule(style)]));
 
-/** @param {Face} style @param {boolean} cell */
-export const preferredColumn = (style, cell) => (cell ? cells : normal)[style];
+/** @param {Face} style */
+export const preferredColumn = (style) => columns[style];
