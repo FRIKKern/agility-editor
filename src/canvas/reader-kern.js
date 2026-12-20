@@ -154,3 +154,13 @@ export const FACE_COUNT = faces.length;
 
 /** @param {number} face @param {number} group @param {number} glyph */
 export const kerned = (face, group, glyph) => faces[face][group * 98 + glyph];
+
+const apply = Reflect.apply, contains = String.prototype.includes;
+const among = (group, char) => apply(contains, group, [char]);
+
+/** @param {string} char */
+export const groupOf = (char) => {
+  if (char && among(' \t\n\r\f\u2009\u200a\u202f', char)) return 0;
+  if (char && among('fijlrt', char)) return 1;
+  return char >= 'a' && char <= 'z' ? 2 : 3;
+};

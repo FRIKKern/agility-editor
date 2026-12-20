@@ -1,8 +1,9 @@
 // Measure the least advance of any 81 painted graphemes, using grouped pair minima in the reader fonts.
 // CSS ch follows the painted zero. Unmeasured scripts and shaping need browser verification.
+import { DISPLAY_COUNT, displayAdvance, displayGroup, displayZero } from './reader-display.js';
 import { columnFloor } from './reader-floor.js';
 import { preferredColumn } from './reader-columns.js';
-import { FACE_COUNT, kerned } from './reader-kern.js';
+import { FACE_COUNT, groupOf, kerned } from './reader-kern.js';
 import { extraAdvance } from './reader-advances.js';
 
 /** @typedef {import('./reader-columns.js').Face} Face */
@@ -35,23 +36,7 @@ const probe = apply(segment, clusters, ['']);
 const iterate = probe[Symbol.iterator];
 const nextSegment = Object.getPrototypeOf(apply(iterate, probe, [])).next;
 
-// SF Display Italic at opsz 28 has a smaller advance for several pairs than the grouped Chrome
-// probes. Bound that additional instance directly in hmtx units, with the zero at 1285 units.
-const displayItalic = new Widths([
-  492, 550, 821, 1231, 1238, 1702, 1371, 480, 660, 660, 820, 1238, 522, 830,
-  522, 660, 1285, 913, 1192, 1220, 1233, 1192, 1232, 1081, 1243, 1231, 522, 522,
-  1238, 1238, 1238, 964, 1794, 1291, 1300, 1402, 1413, 1134, 1084, 1454, 1436, 464,
-  1026, 1259, 1078, 1706, 1434, 1518, 1224, 1518, 1270, 1227, 1211, 1430, 1293, 1896,
-  1304, 1256, 1263, 660, 660, 660, 820, 1024, 1024, 1018, 1139, 1031, 1151, 1062,
-  615, 1140, 1110, 424, 416, 961, 424, 1638, 1094, 1096, 1137, 1139, 698, 948,
-  617, 1093, 974, 1450, 959, 976, 972, 660, 660, 660, 1238, 324, 28, 324,
-]);
 const Totals = Uint32Array;
-const groupOf = (char) => {
-  if (char && among(' \u2009\u200a\u202f', char)) return 0;
-  if (char && among('fijlrt', char)) return 1;
-  return char >= 'a' && char <= 'z' ? 2 : 3;
-};
 const glyphOf = (char) => {
   if (char === '\u2009') return 95;
   if (char === '\u200a') return 96;
@@ -90,9 +75,10 @@ function measureRun(words, run = 'plain') {
   // Only the painted string can provide a fast negative check (ß expands to SS).
   if (text.length <= LIMIT) return null;
   const widths = new Widths(WINDOW * FACE_COUNT), totals = new Totals(FACE_COUNT);
-  const display = new Widths(WINDOW), normalized = new Widths(WINDOW);
+  const display = new Widths(WINDOW * DISPLAY_COUNT), sums = new Totals(DISPLAY_COUNT);
+  const normalized = new Widths(WINDOW);
   let sum = 0, fits = true, zeroRisk = false;
-  let total = 0, least = Infinity;
+  let bound = Infinity;
   let narrowest = Infinity, count = 0, space = false;
   const iterator = apply(iterate, apply(segment, clusters, [text]), []);
   for (let step = apply(nextSegment, iterator, []); !step.done; step = apply(nextSegment, iterator, [])) {
@@ -105,9 +91,10 @@ function measureRun(words, run = 'plain') {
     const place = count++ % WINDOW, slot = place * FACE_COUNT;
     let after = index + char.length;
     while (invisible(text[after])) after++;
-    const group = groupOf(text[after]), glyph = glyphOf(blank ? ' ' : char[0]);
+    const following = text[after], current = blank ? ' ' : char[0];
+    const group = groupOf(following), glyph = glyphOf(current);
     if (fits) {
-      const value = columnFloor(blank ? ' ' : char[0], group, run === 'eyebrow');
+      const value = columnFloor(current, group, run === 'eyebrow');
       sum += value - normalized[place];
       normalized[place] = value;
       if (count >= WINDOW && sum <= 10000) fits = false;
@@ -116,10 +103,14 @@ function measureRun(words, run = 'plain') {
     // instances. A narrower column alone cannot bound a run of them.
     if (glyph < 0 && among('˝‿⁀⁔꙾꜠꜡꭛', char[0])) zeroRisk = true;
     const extra = glyph < 0 ? extraAdvance(char) : 0;
-    const advance = glyph < 0 ? floor((extra ?? 0) * 1285 / 1000) : displayItalic[glyph];
-    total += advance - display[place];
-    display[place] = advance;
-    if (count >= WINDOW) least = min(least, total);
+    const row = displayGroup(current, following, group);
+    for (let face = 0; face < DISPLAY_COUNT; face++) {
+      const at = place * DISPLAY_COUNT + face, zero = displayZero(face);
+      const advance = glyph < 0 ? floor((extra ?? 0) * zero / 1000) : displayAdvance(face, row, glyph);
+      sums[face] += advance - display[at];
+      display[at] = advance;
+      if (count >= WINDOW) bound = min(bound, floor((sums[face] - 1) * 2 / zero) / 2);
+    }
     // A zero-width window fixes the cap, but later graphemes can still require a font fallback.
     if (narrowest === 0) continue;
     // Every renderer must fit the narrowest whole window in any supported face.
@@ -133,7 +124,6 @@ function measureRun(words, run = 'plain') {
   }
   if (count <= LIMIT) return null;
   // Stay strictly below the width needed to fit 81, with half-ch precision.
-  const bound = floor((least - 1) * 2 / 1285) / 2;
   const width = narrowest < 5000 ? 0 : floor((narrowest - 1) / 500) / 2;
   // Space-adjacent punctuation can lower the common fallback to 50ch. Each preferred column
   // still needs every window to clear its independent, face-normalized floor.

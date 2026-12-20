@@ -94,8 +94,8 @@ test('SF Display Italic rejects an 81st glyph in both pair phases, including int
 
 test('a dense interior window vetoes widening, including when the old cap reached 51ch', () => {
   const dense = 'store '.repeat(41), wide = 'W'.repeat(81);
-  equal(measureWidth(dense), '51ch');
-  equal(measureWidth(wide + dense + wide), '51ch');
+  equal(measureWidth(dense), '50.5ch');
+  equal(measureWidth(wide + dense + wide), '50.5ch');
   for (const role of /** @type {const} */ (['plain', 'inline', 'padded'])) {
     equal(measureWidth(ordinary, role), 'var(--agility-column, 50ch)');
     equal(resolve(measuredStyle(ordinary, '', role, 'bold'), 1425 / 2048, false), 54.5);
