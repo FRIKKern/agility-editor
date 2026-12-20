@@ -5,7 +5,8 @@ export { appendActionHint } from './action.js';
 import { buildFigure } from './figure.js';
 import { buildForm } from './form.js';
 import { isAction } from './grid-read.js';
-import { buildCatalog, isCatalog } from './page-render-catalog.js';
+import { structuredType } from './catalog-structured.js';
+import { buildCatalog, usesCatalog } from './page-render-catalog.js';
 import { buildHeading, buildProse } from './prose.js';
 
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -25,7 +26,7 @@ export function buildBlockContent(
 ) {
   // Keep a top-level eyebrow in the editor's existing style. Nested blocks follow the reader.
   const nested = at.length > 2;
-  if ((nested || block.type !== 'eyebrow') && isCatalog(block.type)) {
+  if ((nested || block.type !== 'eyebrow') && usesCatalog(block)) {
     const node = buildCatalog(doc, block, at, (inner, place) => {
       const shown = liveReaderBlock(/** @type {Block} */ (inner), fields);
       if (shown) return buildBlockContent(doc, shown, undefined, canvasLabel(shown, ''), fields, place);
@@ -42,4 +43,11 @@ export function buildBlockContent(
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);
   if (block.type === 'form') return buildForm(doc, block);
   return buildProse(doc, block, label, fields);
+}
+
+/** Add the summary to the roving description unless the block name already carries the words.
+ * @param {Block} block @param {HTMLElement | undefined} content */
+export function contentSummary(block, content) {
+  if (content?.localName === 'details') return content.firstElementChild?.textContent;
+  if (structuredType(block.type) && !canvasLabel(block, '')) return content?.getAttribute('aria-label');
 }

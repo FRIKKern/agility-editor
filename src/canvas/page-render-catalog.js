@@ -1,10 +1,14 @@
 // One catalog tree for the canvas and published pages. Never parse markup on the canvas.
+import { canvasLabel } from '../model/block-name.js';
+import { hasText } from '../model/block-words.js';
+import { proseParts } from './prose.js';
+import { structuredType } from './catalog-structured.js';
 import { catalogParts } from './catalog-parts.js';
 import { apply, construct, put, reader, SavedArray } from './page-render-catalog-read.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
-/** @typedef {import('./catalog-parts.js').Part} Part */
-/** @typedef {import('./catalog-parts.js').Ctx} Ctx */
+/** @typedef {import('./catalog-tree.js').Part} Part */
+/** @typedef {import('./catalog-tree.js').Ctx} Ctx */
 /** @typedef {{ mark: string, escape: (text: unknown) => string, at: string[],
  *   child: (block: Block, at: string[]) => string }} Opts */
 
@@ -12,6 +16,15 @@ export const CATALOG_TYPES = Object.freeze(['eyebrow', 'expandable', 'gallery', 
 const includes = Array.prototype.includes;
 /** @param {unknown} type */
 export const isCatalog = (type) => apply(includes, CATALOG_TYPES, [type]);
+
+/** Keep existing heading and prose output byte-for-byte. Only an empty reader paragraph can
+ * yield to structured fields. A rich array alone never filled that paragraph. @param {Block} block */
+export function usesCatalog(block) {
+  if (isCatalog(block.type)) return true;
+  if (!structuredType(block.type) || typeof block.heading === 'string') return false;
+  const previous = proseParts(block, canvasLabel(block, ''));
+  return 'words' in previous && !hasText(previous.words);
+}
 
 /** Only nested blocks already rendered by the caller are markup. All stored strings pass through say.
  * @param {Part} part @param {(text: string) => string} say @param {string} [mark] @returns {string} */
@@ -33,7 +46,7 @@ export function catalogHtml(block, opts) {
   const read = reader(), own = read(block), o = read(opts).data, list = read(o.at);
   const escape = o.escape, draw = o.child, mark = o.mark;
   if (own.kind !== 1 || list.kind !== 2 || typeof mark !== 'string' || typeof escape !== 'function'
-    || typeof draw !== 'function' || !isCatalog(own.data.type)) return '';
+    || typeof draw !== 'function' || !(isCatalog(own.data.type) || structuredType(own.data.type))) return '';
   const at = /** @type {string[]} */ (construct(SavedArray, [list.items.length]));
   for (let i = 0; i < at.length; i++) {
     if (typeof list.items[i] !== 'string') return '';
@@ -59,11 +72,11 @@ const stay = (event) => event.preventDefault();
 
 /** @param {Document} doc @param {Part} part @returns {HTMLElement} */
 function build(doc, part) {
-  if (part.child && typeof part.child !== 'string') return part.child;
-  const node = doc.createElement(part.tag);
+  const child = part.child;
+  const node = child && typeof child !== 'string' ? child : doc.createElement(part.tag);
   for (let i = 0; i < part.attrs.length; i++) node.setAttribute(part.attrs[i][0], part.attrs[i][1]);
   // Keep the preview readable. Only the outer block takes focus and handles selection.
-  if (part.tag === 'summary' || part.tag === 'a') {
+  if (node.localName === 'summary' || node.localName === 'a') {
     node.tabIndex = -1;
     node.draggable = false;
     node.setAttribute('aria-disabled', 'true');

@@ -2,7 +2,7 @@
 // between any two of them states its whole loss ledger (judge/lib/m5-contracts.mjs), and the seven PortableDoc catalog
 // types draw safe, semantic markup through page-render.js (judge/lib/m5-catalog.mjs). The criterion itself stays
 // unmet in docs/roadmap.json until the owner signs every ledger; the proof fails if it is marked met before then.
-// Each planted fault, made in a throwaway copy of src/, must turn the proof red.
+// Plant faults in memory for literal comparisons and in a throwaway copy of src/ for the integration checks.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { auditContracts, auditLedgers, documentedTypes } from './lib/m5-contracts.mjs';
+import { compareContracts } from './lib/m5-expectations.mjs';
+import literals from './cases/m5-contracts.json' with { type: 'json' };
 import { auditSignoff } from './lib/m5-signoff.mjs';
 import { auditCatalog, CASES, CATALOG } from './lib/m5-catalog.mjs';
 
@@ -61,10 +63,48 @@ function proven(result, read, floor) {
 
 const SRC = await editor(ROOT);
 
-test('30 contracts, each well formed, are the 30 types docs/TYPE-CONTRACTS.md names', () => {
+test('30 contracts match their literals and the types docs/TYPE-CONTRACTS.md names', () => {
   assert.deepEqual(documentedTypes(DOC).map((list) => list.length), [21, 2, 7]);
   const result = auditContracts(SRC, DOC);
   proven(result, result.types, FLOOR.types);
+});
+
+test('renaming form.submit to send fails the contract audit even with a valid frozen registry', () => {
+  const registry = SRC.TYPE_CONTRACTS;
+  const fields = Object.freeze(['kind', 'title', 'questions', 'send']);
+  const form = Object.freeze({ ...registry.form, fields });
+  const TYPE_CONTRACTS = Object.freeze({ ...registry, form });
+  const result = auditContracts({ ...SRC, TYPE_CONTRACTS,
+    getTypeContract: (type) => type === 'form' ? form : SRC.getTypeContract(type) }, DOC);
+  assert.equal(result.failures.length, 1);
+  assert.match(result.failures[0], /^form: expected .*"submit".*got .*"send"/);
+});
+
+test('each contract comparison notices edits on either side, including every dropped field', () => {
+  const registry = SRC.TYPE_CONTRACTS;
+  for (const [type, tuple] of Object.entries(literals)) {
+    const actual = registry[type];
+    const role = tuple[0] === 'body' ? 'media' : 'body';
+    const changed = { ...literals, [type]: [role, ...tuple.slice(1)] };
+    const mismatch = new RegExp(`^${type}: expected`);
+    assert.match(compareContracts(registry, changed).join(), mismatch);
+    for (const key of ['fields', 'bindingModes', 'targets']) {
+      const list = actual[key];
+      for (let i = 0; i < Math.max(1, list.length); i++) {
+        const value = list.length ? list.toSpliced(i, 1) : ['extra'];
+        const plant = { ...registry, [type]: { ...actual, [key]: value } };
+        assert.match(compareContracts(plant).join(), mismatch, `${type}.${key}[${i}]`);
+      }
+    }
+  }
+});
+
+test('empty contracts and a copy of live output cannot serve as expectations', () => {
+  assert.match(compareContracts({}).join(), /contract types differ/);
+  assert.match(compareContracts({}, {}).join(), /expected 30 literal contracts/);
+  const registry = SRC.TYPE_CONTRACTS;
+  const failures = compareContracts(registry, structuredClone(registry));
+  assert.equal(failures.filter((f) => f.endsWith('expected a literal tuple')).length, 30);
 });
 
 test('every turn-into between two contract types discloses every drop, and its op and inverse agree', () => {

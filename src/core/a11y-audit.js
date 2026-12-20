@@ -2,6 +2,7 @@
 // proxy trap reaches a finding, and the checks run on built-ins taken at load: no iterator, no live String, RegExp,
 // Set, Array, Math or Number member, and a regular expression runs only through the taken exec.
 import { fieldPath } from '../model/binding.js';
+import { labelWords } from '../model/rich-text.js';
 import { projectCopy } from './a11y-audit-project.js';
 import { copyOf, field, isList, isRecord, newReads, put } from './a11y-audit-read.js';
 import { hasMediaDescription, meaningfulText, text } from './a11y-audit-text.js';
@@ -166,7 +167,9 @@ export function auditUniversalA11y(doc, opts) {
     const control = input || holds(ACTIONS, type) || (typeof role === 'string' && holds(ACTIONS, role))
       || block.interactive === true;
     const bound = binding !== undefined || type === 'field-bound';
-    const named = text(block.label) || text(block.ariaLabel);
+    // Web draws the legacy text slot first, then the action's label. Other surfaces keep their own rules.
+    const label = surface === 'web' && typeof block.text !== 'string' ? labelWords(type, block.label) : block.label;
+    const named = text(label) || text(block.ariaLabel);
 
     if (bound) {
       const key = field(binding, 'field');
