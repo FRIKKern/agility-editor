@@ -155,7 +155,7 @@ export function createPointer(canvas, host) {
     const origin = state ? { x: state.x0, y: state.y0 } : { x: ev.clientX, y: ev.clientY };
     try { canvas.setPointerCapture(ev.pointerId); } catch { return; }
     if (!canvas.hasPointerCapture(ev.pointerId)) return;
-    const flow = context.flow !== false && !dir && !group && !ev.altKey && articleFlow(section);
+    const flow = context.flow !== false && !dir && !group && !ev.altKey && articleFlow(section, frame);
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
       dragged: false };
     ev.preventDefault();

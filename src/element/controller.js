@@ -275,7 +275,7 @@ export function createController(host) {
       const at = epoch, gen = selGen;
       if (run.interrupts(ev)) finishKeyRun();
       if (epoch !== at || selGen !== gen || locked()) return false;
-      if (history.canReorder() && keys.reorder(section, selected, ev, commit, run)) return true;
+      if (history.canReorder() && keys.reorder(section, selected, ev, commit, run, activeFrame())) return true;
       return handleMoveKey(keys, ev, {
         section: run.preview ?? section, ids: selected, frame: activeFrame, fields: host.getFields,
         drop: () => dropLift(true),

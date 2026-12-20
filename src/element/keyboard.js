@@ -73,13 +73,12 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
     /** @param {Section} section @param {string[]} ids @param {Key} ev
      * @param {(base: Section, label: string, ops: import('../canvas/article-flow.js').FlowOp[],
      *   focus: string, arrange: boolean, target: import('./commit.js').FocusPlan) => boolean} commit
-     * @param {ReturnType<typeof createKeyRun>} run */
-    reorder(section, ids, ev, commit, run) {
+     * @param {ReturnType<typeof createKeyRun>} run @param {string} frame */
+    reorder(section, ids, ev, commit, run, frame) {
       const step = ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0;
-      if (!step || keyChord(ev) !== 'move' || ids.length !== 1 || before || !articleFlow(section)) return false;
+      if (!step || keyChord(ev) !== 'move' || ids.length !== 1 || before || !articleFlow(section, frame)) return false;
       const id = ids[0], from = section.blocks.findIndex(block => block.id === id), to = from + step;
-      // Decide from the layout at the start of the chord, but move the preview's already nudged box.
-      const ops = reorderArticle(run.preview ?? section, id, to);
+      const ops = reorderArticle(section, id, to, run.preview ?? section);
       if (!ops.length) say(stuckSaid(section, ids, ev, getFields?.()));
       else {
         const label = `Moved ${stepName(section.blocks[from], undefined, getFields?.())}`;

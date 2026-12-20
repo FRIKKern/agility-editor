@@ -134,7 +134,9 @@ test('a desktop article at 20px keeps the 48em page breakpoint when switching pr
 test('the article compacts spare rows without collapsing a custom grid on the same canvas', () => {
   const { canvas, view } = setup({ width: 1440 });
   for (const frame of ['compact', 'wide']) {
-    for (const section of [startPage(), createM1Page()]) {
+    const starter = startPage();
+    starter.layout.frames.compact = { cols: 8 };
+    for (const section of [starter, createM1Page()]) {
       const article = section.layout.frames.wide.places.h1.area[1] === 5;
       renderCanvas(canvas, section, frame, { selected: [], lifted: null });
       const row = 'var(--bark-grid-row-m, var(--agility-row-m))';
