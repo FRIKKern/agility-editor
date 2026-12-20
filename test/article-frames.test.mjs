@@ -38,7 +38,7 @@ test('a 19px article skin also overrides the default 16px at 768px', () => {
 });
 
 function rhythm(grid, page, frame) {
-  renderCanvas(grid, page, frame, { selected: [], lifted: null });
+  renderCanvas(grid, page, frame, { selected: [], lifted: null, fitContent: true });
   return [grid.style.getPropertyValue('--agility-row'), grid.style.rowGap];
 }
 
@@ -120,4 +120,11 @@ test('a single remaining compact action keeps its own authored height above the 
     frame.places = { a1: { area: [1, a1.area[1], 1 + a1.area[2] - a1.area[0], a1.area[3]] } };
   }
   assert.deepEqual(rhythm(canvas(), page, 'compact'), ['var(--bark-grid-row-m, var(--agility-row-m))', '']);
+});
+
+test('a bare grid keeps the authored cover box for a host that stretches the image to its cell', () => {
+  const grid = canvas(), page = createM1Page();
+  renderCanvas(grid, page, 'compact', { selected: [], lifted: null });
+  assert.equal(grid.style.getPropertyValue('--agility-row'), 'var(--bark-grid-row-m, var(--agility-row-m))');
+  assert.equal(grid.style.rowGap, '');
 });

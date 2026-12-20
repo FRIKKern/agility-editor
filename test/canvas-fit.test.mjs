@@ -139,7 +139,7 @@ test('the article compacts spare rows without collapsing a custom grid on the sa
     for (const section of [starter, createM1Page()]) {
       // Both compact views are full-width stacks. The custom wide grid has blocks side by side.
       const article = frame === 'compact' || section === starter;
-      renderCanvas(canvas, section, frame, { selected: [], lifted: null });
+      renderCanvas(canvas, section, frame, { selected: [], lifted: null, fitContent: true });
       const row = 'var(--bark-grid-row-m, var(--agility-row-m))';
       assert.equal(canvas.style.getPropertyValue('--agility-row'), article ? 'calc(' + row + ' / 8)' : row);
       assert.equal(canvas.style.rowGap, article ? '0px' : '');

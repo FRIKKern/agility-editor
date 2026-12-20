@@ -188,3 +188,20 @@ test('a missing or muted save, validation, menu or eyebrow reading cannot pass t
     throws(() => saveReadings(editor, { eyebrow: value }), /eyebrow contrast/);
   }
 });
+
+test('A11Y-1 grades all five newsletter destinations in a fresh keyboard walk', () => {
+  const record = read('corpus/A11Y-1/head.json');
+  for (const { editor } of record.views) {
+    editor.mailLinks.push('Back to the top', 'Directions');
+    editor.mailPixels = editor.mailLinks.map(label => ({ label }));
+  }
+  deepEqual(grade(record), []);
+  const { editor } = record.views[0];
+  editor.mailPixels.reverse();
+  match(grade(record).join(), /newsletter links/);
+  editor.mailPixels.reverse();
+  editor.mailLinks.reverse();
+  match(grade(record).join(), /newsletter links/);
+  editor.mailLinks.reverse().splice(3);
+  match(grade(record).join(), /newsletter links/);
+});
