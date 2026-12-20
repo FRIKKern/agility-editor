@@ -53,6 +53,65 @@ for (const frame of ['wide', 'compact']) {
   });
 }
 
+for (const id of ['h1', 'img']) {
+  test('a Wide move of ' + id + ' preserves a layered Compact picture until explicit Follow', () => {
+    const page = startPage();
+    const compact = page.layout.frames.compact;
+    compact.places.a1 = { area: [10, 1, 12, 9], z: 2 };
+    const { el, details } = mount({ frame: 'wide' }, page);
+    assert.equal(el.querySelector(notice), null);
+    down(el, id, { altKey: true });
+    const moved = el.section;
+    assert.notDeepEqual(ids(moved), ids(page));
+    assert.deepEqual(live(moved, 'wide'), ids(moved));
+    assert.deepEqual(moved.layout.frames.compact, compact);
+    assert.deepEqual(details('ops')[0].ops.filter(op => op.frame === 'compact'), []);
+    assert.ok(el.querySelector(notice));
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, page);
+    assert.ok(el.redo());
+    assert.deepEqual(el.section, moved);
+
+    const reopened = mount({ frame: 'compact' }, JSON.parse(JSON.stringify(moved))).el;
+    assert.ok(reopened.querySelector(notice));
+    const follow = reopened.querySelector('[aria-label="Follow article order"]');
+    dispatchFrom(/** @type {HTMLElement} */ (follow.childNodes[0]), 'click');
+    assert.equal(reopened.querySelector(notice), null);
+    assert.deepEqual(live(reopened.section, 'compact'), ids(moved));
+    assert.equal(reopened.section.layout.frames.compact.places.a1.z, 2);
+    assert.ok(reopened.undo());
+    assert.deepEqual(reopened.section, moved);
+  });
+}
+
+for (const frame of ['wide', 'compact']) {
+  for (const [resize, move, other] of [['img', 'h1', 'p1'], ['h1', 'img', 'a1']]) {
+    test(frame + ' only moves the crossed pair when another Compact block is taller: ' + resize, () => {
+      const { el, details } = mount({ frame: 'compact' }, startPage());
+      down(el, resize, { shiftKey: true });
+      const taller = el.section;
+      const before = taller.layout.frames.compact.places;
+      assert.deepEqual(before[resize].area, resize === 'img' ? [6, 1, 13, 9] : [1, 1, 4, 9]);
+      el.frame = frame;
+      down(el, move, { altKey: true });
+      const moved = el.section;
+      const writes = details('ops').at(-1).ops.filter(op => op.frame === 'compact');
+      assert.deepEqual(writes.map(op => op.id).sort(), [move, other].sort());
+      for (const id of ids(taller)) {
+        if (id !== move && id !== other) assert.deepEqual(moved.layout.frames.compact.places[id], before[id]);
+      }
+      assert.equal(moved.layout.frames.compact.places[other].area[0], before[move].area[0]);
+      assert.notDeepEqual(ids(moved), ids(taller));
+      assert.deepEqual(live(moved, 'compact'), ids(moved));
+      assert.equal(el.querySelector(notice), null);
+      assert.ok(el.undo());
+      assert.deepEqual(el.section, taller);
+      assert.ok(el.redo());
+      assert.deepEqual(el.section, moved);
+    });
+  }
+}
+
 test('overlapping Compact boxes use their painted top, then left, even with a shared edge', () => {
   for (const sameTop of [false, true]) {
     const page = startPage();

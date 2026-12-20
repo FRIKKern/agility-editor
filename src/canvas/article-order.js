@@ -6,8 +6,20 @@ import { canvasRows, wideFlow } from './frames.js';
 /** @typedef {[string, Area]} Slot */
 /** @typedef {import('../ops/place.js').PlaceOp} PlaceOp */
 
+/** In a single column ordered by top row, each overlapping group has one layer unless the author
+ * composed an overlay. A resize alone can extend a picture into the following row.
+ * @param {import('../model/types.js').Place[]} rows */
+function layered(rows) {
+  let edge = 1, layer = 0;
+  for (const { area, z = 0 } of rows) {
+    if (area[0] < edge && z !== layer) return true;
+    edge = Math.max(edge, area[2]);
+    layer = z;
+  }
+  return false;
+}
+
 /** Same fallback boxes and row/column ordering as drawnBlocks. A tie keeps document order.
- * Unlike a side-by-side composition, overlapping heights alone do not break a stack.
  * @param {Section} section */
 function compactStack(section) {
   const compact = section.layout.frames.compact;
@@ -17,7 +29,7 @@ function compactStack(section) {
   const slots = section.blocks.map(({ id }, i) => [id, rows[i].area]);
   slots.sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1]);
   const different = slots.some(([id], i) => id !== section.blocks[i].id);
-  return { slots, different, follows: !different && oneColumn(rows) };
+  return { slots, different, follows: !different && oneColumn(rows) && !layered(rows) };
 }
 
 /** Only an article with ordered Wide slots can offer Follow or change keyboard order.
@@ -33,8 +45,8 @@ export function articleFlow(section, frameName = 'wide', moving = '') {
     (frameName === 'wide' || (frameName === 'compact' && compactStack(section)?.follows !== false));
 }
 
-/** Re-use each slot's leading gap and each block's own height and columns. A place op that only
- * changes area leaves its focal point and layer intact. On explicit Follow, unpack overlapping rows.
+/** Reuse each slot's leading gap and each block's own height and columns within the supplied range.
+ * Only explicit Follow supplies the whole of a separate composition. Keep focal points and layers.
  * @param {Section} section @param {string} frame @param {Slot[]} slots @param {string[]} order
  * @returns {PlaceOp[]} */
 function stack(section, frame, slots, order) {
@@ -44,7 +56,8 @@ function stack(section, frame, slots, order) {
   // Trailing unplaced blocks already draw after the last saved row, in the new document order.
   let last = order.length - 1;
   while (last >= 0 && !Object.hasOwn(places, order[last])) last--;
-  let edge = 1, row = 1;
+  if (last < 0) return ops;
+  let row = slots[0][1][0], edge = row;
   for (let i = 0; i <= last; i++) {
     const id = order[i];
     const [start, , end] = slots[i][1];
@@ -66,11 +79,15 @@ export function followArticle(section) {
   return compact?.different ? stack(section, 'compact', compact.slots, section.blocks.map(b => b.id)) : [];
 }
 
-/** @param {Section} section @param {string[]} order */
-export function articlePlaces(section, order) {
+/** A move owns only the crossed slots. An overlap before or after them must not shift the other rows.
+ * @param {Section} section @param {string[]} order @param {number} from @param {number} to */
+export function articlePlaces(section, order, from, to) {
+  const first = Math.min(from, to), end = Math.max(from, to) + 1;
+  const moved = order.slice(first, end);
   const { places } = section.layout.frames.wide;
-  const ops = stack(section, 'wide', section.blocks.map(({ id }) => [id, places[id].area]), order);
+  const wide = section.blocks.slice(first, end);
+  const ops = stack(section, 'wide', wide.map(({ id }) => [id, places[id].area]), moved);
   const compact = compactStack(section);
-  if (compact?.follows) ops.push(...stack(section, 'compact', compact.slots, order));
+  if (compact?.follows) ops.push(...stack(section, 'compact', compact.slots.slice(first, end), moved));
   return ops;
 }

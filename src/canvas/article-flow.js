@@ -20,7 +20,7 @@ export function reorderArticle(section, id, to, frame = 'wide') {
   order.splice(to, 0, id);
   /** @type {FlowOp[]} */
   const ops = [{ op: 'move-block', section: section.id, id, to }];
-  ops.push(...articlePlaces(section, order));
+  ops.push(...articlePlaces(section, order, from, to));
   return ops;
 }
 
