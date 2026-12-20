@@ -1,6 +1,6 @@
 // How Web draws a form block, on the canvas (DOM) and on the live page (markup) from the same parts, as prose.js does
-// for words: its title (strong) and intro, each question's label above a box with its value, placeholder or a dash
-// (muted), then its submit action drawn like an action button. Nothing here takes input: the canvas arranges the
+// for words: its title (strong) and intro, each question's label above a box with its value, placeholder or a dash,
+// then its submit action drawn like an action button. Nothing here takes input: the canvas arranges the
 // page and never edits through a form. Structure is inline, so layout.css keeps its budget; colour is BarkUI tokens.
 // Nothing collects a form's answers yet, so a line under its Submit says so, and why, on the canvas as on the live
 // page: Check page compares their words. On the live page Submit is a button a reader can reach, marked unavailable
@@ -28,11 +28,11 @@ const PAD = `padding: ${UNIT} calc(${UNIT}*2);`;
 const GAP = `display: grid; gap: calc(${UNIT}*2); margin: 0;`;
 const STYLE_ROOT = `${GAP} overflow-wrap: anywhere;`;
 const STYLE_LINE = 'margin: 0;';
-const STYLE_BOX = `margin: 0; border: 1px dashed var(--ui-border); ${PAD} color: var(--ui-muted-foreground);`;
+const STYLE_BOX = `margin: 0; border: 1px dashed var(--ui-input); ${PAD} color: var(--ui-foreground);`;
 const STYLE_SUBMIT = `display: inline-block; ${PAD} background: var(--ui-primary); `
   + 'color: var(--ui-primary-foreground);';
 const STYLE_BUTTON = 'border: 0; font: inherit; cursor: not-allowed;';
-const STYLE_NOTE = 'margin: 0; color: var(--ui-muted-foreground);';
+const STYLE_NOTE = 'margin: 0; color: var(--ui-foreground);';
 
 /** A list of `length` holes, each filled by `put`: no Array.prototype member or setter runs.
  * @param {number} length @returns {Part[]} */

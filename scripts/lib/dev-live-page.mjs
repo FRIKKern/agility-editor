@@ -54,6 +54,7 @@ main[data-live] [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty)
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }
 main[data-live] [data-slot=agility-block] > :first-child { margin-block: 0; }
+main[data-live] [data-slot=agility-eyebrow] { color: inherit !important; }
 main[data-live] a:is([data-slot=agility-link], [data-slot=agility-action]) {
   display: block;
   width: fit-content;

@@ -60,7 +60,7 @@ function compact(panel) {
     part.style.cssText = 'margin-top: 1rem';
     const [heading, list] = /** @type {HTMLElement[]} */ (Array.from(part.children));
     const basics = part.dataset.group === 'basics';
-    heading.style.cssText = 'margin: 0 0 0.5rem; font-size: inherit; color: var(--ui-muted-foreground)';
+    heading.style.cssText = 'margin: 0 0 0.5rem; font-size: inherit; color: var(--ui-foreground)';
     list.style.cssText = `${bare}; display: ${basics ? 'flex; flex-wrap: wrap' : 'grid; gap: 0.75rem'}`;
     if (basics) continue;
     for (const item of Array.from(list.children)) {

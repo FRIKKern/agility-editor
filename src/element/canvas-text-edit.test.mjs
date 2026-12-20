@@ -11,6 +11,7 @@ test('Enter on a selected heading edits it in place and Enter commits one undoab
   assert.ok(area, 'a text box is mounted in the heading');
   assert.equal(doc.activeElement, area);
   assert.equal(area.value, 'Welcome');
+  assert.doesNotMatch(area.style.cssText, /box-shadow:\s*none/, 'BarkUI draws the focus ring with box-shadow');
   assert.equal(area.getAttribute('aria-label'), 'Hero text');
   area.value = 'Hello';
   for (let i = 0; i < 3; i++) dispatchFrom(area, 'input');

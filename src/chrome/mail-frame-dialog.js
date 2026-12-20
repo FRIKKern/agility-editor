@@ -19,7 +19,8 @@ const MARKUP = `
         </ui-button>
       </ui-dialog-close>
     </div>
-    <ui-dialog-description data-slot="dialog-description" style="margin-block: var(--ui-spacing, 0.25rem);">
+    <ui-dialog-description data-slot="dialog-description"
+      style="margin-block: var(--ui-spacing); color: var(--ui-foreground)">
       Press Esc to close.
     </ui-dialog-description>
     <div data-slot="agility-mail-full-size" role="region" aria-label="Full-size email content" tabindex="0"

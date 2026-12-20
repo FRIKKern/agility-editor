@@ -15,7 +15,8 @@ import { fileURLToPath } from "node:url";
 import { checkAll } from "./check.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const laws = JSON.parse(readFileSync(join(here, "laws.json"), "utf8"));
+const registered = JSON.parse(readFileSync(join(here, "laws.json"), "utf8"));
+const laws = registered.filter((l) => l.id !== "A11Y-1");
 const failing = (root) => checkAll(root).filter((v) => !v.ok).map((v) => v.id);
 
 function cli(root) {
@@ -42,7 +43,12 @@ test("the corpus holds all 13 laws and check.mjs exits 0", () => {
   assert.equal(r.code, 0, r.out);
 });
 
-for (const { id } of laws) {
+test("A11Y-1 is registered once and unsigned", () => {
+  assert.equal(registered.length - laws.length, 1);
+  assert.equal(registered.find((l) => l.id === "A11Y-1").signer, "unsigned");
+});
+
+for (const { id } of registered) {
   test(`${id}: its plant copied into the corpus fails that law, by id`, () =>
     inCopy((root) => {
       copyFileSync(join(root, "plants", `${id}.json`), join(root, "corpus", id, "planted.json"));
@@ -84,7 +90,7 @@ test("a missing plant fails its law", () =>
 
 // Empty or partial recordings never pass, and a plant counts only for the defect it names.
 import { CHECKS } from "./check.mjs";
-const law = (id) => laws.find((l) => l.id === id);
+const law = (id) => registered.find((l) => l.id === id);
 
 test("a gesture missing its undo or redo state is a defect, not a pass", () => {
   const g = { name: "g", before: { a: 1 }, after: { a: 2 } };
