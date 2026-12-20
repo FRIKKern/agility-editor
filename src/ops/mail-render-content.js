@@ -5,7 +5,7 @@ import { mailForm } from './mail-form.js';
 import { mailImage } from './mail-image.js';
 import { mailList } from './mail-list.js';
 import { action } from './mail-action.js';
-import { CREDIT, TITLES } from './mail-article.js';
+import { CREDIT, INTRO, TITLES } from './mail-article.js';
 import { FIGURE } from './mail-metric.js';
 import { DESCRIPTION_STYLE, escape, LEAD_INTRO, LEAD_TITLE, visible } from './mail-markup.js';
 import { fieldsOf, isInteger, isList, isRecord, keyCount, optionalParagraph, paragraph, plain, refuse }
@@ -97,7 +97,8 @@ export function renderContent(node, value, row, pageUrl) {
     case 'text':
     case 'rich-text':
       return optionalParagraph(content.title) +
-        paragraph(value ?? content.text ?? content.content ?? record(content.slots).body, lead ? LEAD_INTRO : '');
+        paragraph(value ?? content.text ?? content.content ?? record(content.slots).body,
+          lead ? (row.pictures ? INTRO : LEAD_INTRO) : '');
     default: return refuse('mail-node', 'unsupported mail node type');
   }
 }

@@ -11,12 +11,11 @@
 // The frame lays out at the sheet's real width (600 or 375 px) and is scaled down whole when the panel is narrower.
 // It is as tall as its email (mail-frame-height.js).
 
-import { MAIL_PAPER, MAIL_TYPE } from '../ops/mail-article.js';
+import { MAIL_BODY } from '../ops/mail-article.js';
 import { previewPictures } from '../ops/mail-attachments.js';
 import { validateMailHtml } from '../ops/mail-markup.js';
 import { createMailMeasure, MIN_HEIGHT } from './mail-frame-height.js';
 
-const BODY_STYLE = `margin: 16px; ${MAIL_TYPE} ${MAIL_PAPER}`;
 /** @import { Attachment } from '../ops/mail-attachments.js' */
 const LINK_TAG = /<a(?=[\t\n\f\r />]|$)/gi;
 const ATTR_NAME = /[\t\n\f\r /]*(=?[^\t\n\f\r /=>]+|=)/y;
@@ -68,7 +67,7 @@ export function mailFrameDoc(html, { dark = false, images = '', attachments = []
   return '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${mailFrameCsp(images)}">` +
     `<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="${scheme}">` +
-    `<base target="_blank"></head><body style="${BODY_STYLE}">${body}</body></html>`;
+    `<base target="_blank"></head><body style="${MAIL_BODY}">${body}</body></html>`;
 }
 
 /** The img-src sources "Load images" allows: https: and the editor's own http(s) origin. @param {Document} doc */
@@ -99,7 +98,7 @@ export function createMailFrame(doc, region) {
     // Reserve the scaled height in layout before the observer runs, using the stage's fractional width.
     stage.style.aspectRatio = width ? `${width} / ${height}` : '';
   };
-  const copy = createMailMeasure(doc, BODY_STYLE, setHeight);
+  const copy = createMailMeasure(doc, MAIL_BODY, setHeight);
   stage.append(frame, copy.element);
   region.append(stage);
   // A frame is no Tab stop of its own: Chrome takes Tab into the email's links, and past an email without one. So

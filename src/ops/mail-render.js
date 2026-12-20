@@ -107,7 +107,6 @@ function render(mailNodes, opts = {}, pictures = undefined) {
   return html;
 }
 
-
 /** A standalone HTML checkpoint has no transport for attachments.
  * @param {MailNode[]} nodes @param {Parameters<typeof render>[1]} [options] */
 export const renderMailHtml = (nodes, options) => render(nodes, options);

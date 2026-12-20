@@ -36,7 +36,7 @@ function patterns(article) {
       + `(?<label>${ESCAPED})${BUTTON_CLOSE}`,
     chip(`(?<chip>${ATTRIBUTE_VALUE})`, `(?<word>${ESCAPED})`, AUTO_DIR),
   ].join('|'), 'y');
-  return { ROW, CONTENT, quoteCell: quote, open: article ? ARTICLE_OPEN : OPEN };
+  return Object.freeze({ ROW, CONTENT, quoteCell: quote, open: article ? ARTICLE_OPEN : OPEN });
 }
 
 export const CHECKPOINT = patterns(false);

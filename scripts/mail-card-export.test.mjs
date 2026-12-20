@@ -6,6 +6,8 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { contrastRatio } from '../judge/lib/colour.mjs';
 import { createMailPreviewPanel } from '../src/chrome/mail-preview-panel.js';
+import { buildSurfaceExport } from '../src/core/surface-export.js';
+import { createM1Page } from '../src/model/m1-page.js';
 import { cardPage, exportedCards } from '../test-support/mail-card-export.mjs';
 import { validateMailHtml } from '../src/ops/mail-render.js';
 import { mailCardTokens, output } from './mail-card-tokens.mjs';
@@ -30,7 +32,7 @@ function cards(html) {
     ok(!style.includes('var('), 'no external token in the cell');
     const light = style.match(/background-color: (#[\da-f]{6}); color: (#[\da-f]{6});/);
     ok(light, 'inline fallback for clients that drop light-dark()');
-    contrast(light[1], light[2], '#ffffff');
+    contrast(light[1], light[2], '#fdfcfb');
     const fill = style.match(/background-color: light-dark\((#[\da-f]{6}), (#[\da-f]{6})\);/);
     const ink = style.match(/ color: light-dark\((#[\da-f]{6}), (#[\da-f]{6})\);/);
     ok(fill && ink, 'both schemes in the checked table');
@@ -74,3 +76,27 @@ for (const shade of [16, 41]) {
     contrast(paint.get('background-color'), paint.get('color'), props.get('--bark-mail-paper'));
   });
 }
+
+test('the article paper, text and caption keep AAA contrast with and without scheme support', () => {
+  const { email } = buildSurfaceExport(createM1Page(), {
+    emailTheme: { ink: [242, 242, 242], paper: [10, 10, 10] },
+  });
+  ok(email.html);
+  const { document } = new JSDOM(email.html).window;
+  const pair = (element, property) => {
+    const style = element.getAttribute('style');
+    const values = style.split(' ' + property + ': ').slice(1).map(v => v.split(';')[0]);
+    const schemes = values[1].match(/^light-dark\((#[\da-f]{6}), (#[\da-f]{6})\)$/);
+    ok(schemes);
+    equal(values[0], schemes[1], 'the plain fallback is the matched daylight swatch');
+    return schemes.slice(1);
+  };
+  const paper = pair(document.body, 'background-color');
+  deepEqual(pair(document.querySelector('table'), 'background-color'), paper);
+  const ink = pair(document.querySelector('table'), 'color');
+  const caption = pair(document.querySelector('img + p'), 'color');
+  for (const i of [0, 1]) {
+    const text = contrastRatio(ink[i], paper[i]), quiet = contrastRatio(caption[i], paper[i]);
+    ok(text > quiet && quiet >= 7, `body ${text}, caption ${quiet} on ${paper[i]}`);
+  }
+});

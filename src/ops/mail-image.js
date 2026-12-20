@@ -1,4 +1,4 @@
-// How Email draws a picture: an image with its alt, its description in words where Web shows it inline, or its
+// How Email draws a picture: a web or attached image with its alt, a description without usable bytes, or its
 // caption alone when it has no alt. Each choice a reader would miss is noted on the row (mail-links.js).
 // The picture, the row and the caption are read as own data, each object described once per call, with every
 // built-in taken at module load: no getter, setter or prototype member runs or supplies a value, and a hostile or

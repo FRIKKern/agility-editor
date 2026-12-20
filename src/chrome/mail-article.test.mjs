@@ -5,6 +5,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { LIGHT_PAPER, SERIF } from '../model/article.js';
 import { validateMailHtml } from '../ops/mail-markup.js';
 import { buildSurfaceExport } from '../core/surface-export.js';
+import { mailFrameDoc } from './mail-frame.js';
 import { inspectSection } from './mail-preview-view.js';
 import { createMailPreviewPanel } from './mail-preview-panel.js';
 
@@ -30,6 +31,7 @@ test('the checked preview and exported email share one inline article and real a
   equal(validateMailHtml(preview.html).ok, true);
   const doc = read(email.html), table = doc.querySelector('table');
   const style = table.getAttribute('style');
+  ok(doc.body.getAttribute('style').includes(LIGHT_PAPER));
   ok(style.includes(SERIF) && style.includes(LIGHT_PAPER));
   match(style, /font-size: 20px; font-size: 1.25rem; line-height: 1.65;/);
   match(style, /background-color: light-dark\(.+\); color: light-dark\(.+\);/);
@@ -92,4 +94,23 @@ test('the article keeps valid external actions and escapes labels even alongside
   equal(link.childElementCount, 0);
   page.blocks[3].src = 'cid:agility-1@article.invalid';
   equal(inspect(page).html, '');
+});
+
+test('only matching inline parts travel to the frame, including in dark mode', () => {
+  const page = article(), image = page.blocks[3];
+  page.blocks.push({ ...image, id: 'empty', alt: '', caption: 'Caption without a description' },
+    { ...image, id: 'decoration', decorative: true, alt: '' });
+  const { html, attachments } = inspect(page);
+  equal(attachments.length, 2);
+  const [first, second] = attachments;
+  ok(first.cid !== second.cid);
+  const doc = read(mailFrameDoc(html, { dark: true, attachments }));
+  equal(doc.querySelector('meta[name=color-scheme]').content, 'dark');
+  equal(doc.querySelector('[data-block-id=empty] img'), null);
+  equal(doc.querySelector('[data-block-id=decoration] img').alt, '');
+  deepEqual([...doc.querySelectorAll('img')].map(img => img.getAttribute('src')), [image.src, image.src]);
+  const corrupt = [{ ...first, content: 'AAAA' }, { ...second, cid: first.cid }];
+  const safe = read(mailFrameDoc(html, { attachments: corrupt }));
+  equal(safe.querySelectorAll('img[src^="data:"]').length, 0);
+  ok(!validateMailHtml(html.replace('cid:' + first.cid, 'cid:' + second.cid)).ok);
 });

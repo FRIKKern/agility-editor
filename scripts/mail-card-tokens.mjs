@@ -9,7 +9,7 @@ export const output = new URL('../src/ops/mail-card-tokens.js', import.meta.url)
 export function mailCardTokens() {
   const resolve = neutralChannel();
   const rows = [
-    ['lightFill', '--ui-muted', 'light'], ['lightInk', '--ui-foreground', 'light'],
+    ['lightFill', '--ui-muted-hover', 'light'], ['lightInk', '--ui-foreground', 'light'],
     ['darkFill', '--bark-depth-3', 'dark'], ['darkInk', '--ui-foreground', 'dark'],
     ['darkMuted', '--ui-muted', 'dark'], ['darkPaper', '--ui-background', 'dark'],
     ['lightCaption', '--bark-inverse-muted-pressed', 'light'],

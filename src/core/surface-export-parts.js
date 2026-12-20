@@ -124,7 +124,8 @@ export function emailMessage(stack, theme) {
     head = '<meta name="color-scheme" content="light dark">' +
       `<${tag}>:root { --bark-mail-ink: ${ink}; --bark-mail-paper: ${paper};${pair} }` +
       '@media (prefers-color-scheme: dark) {' +
-      ` body { color: var(--bark-mail-ink); background-color: var(--bark-mail-paper); }${rule} }</${tag}>`;
+      ' body { color: var(--bark-mail-ink) !important; ' +
+      `background-color: var(--bark-mail-paper) !important; }${rule} }</${tag}>`;
   }
   return mailMessage(stack, head);
 }
