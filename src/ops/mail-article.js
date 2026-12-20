@@ -18,8 +18,9 @@ export const FALLBACK_ACTION = ' style="font-size: 25px; font-size: 1.5625rem; l
 export const ARTICLE_OPEN = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"'
   + ' style="width: 100%; max-width: 600px; margin: 0 auto; table-layout: fixed; overflow-wrap: anywhere; '
   + `${MAIL_TYPE} ${MAIL_PAPER}"><tbody>`;
-export const CREDIT = ' style="margin: 8px 0 20px; font-size: 17px; font-size: 1.0625rem; line-height: 1.45; '
-  + `color: ${caption}; color: light-dark(${caption}, ${neutral(darkCaption)});"`;
+// The exported dark rule overrides both inline fallbacks on captions and quote attributions.
+export const CREDIT = ' class="mail-credit" style="margin: 8px 0 20px; font-size: 17px; font-size: 1.0625rem; '
+  + `line-height: 1.45; color: ${caption}; color: light-dark(${caption}, ${neutral(darkCaption)});"`;
 export const PULL = ' data-block-type="quote" style="text-align: center; padding: 16px 8px; '
   + 'font-size: 30px; font-size: 1.875rem; line-height: 1.3;"';
 export const PHOTO = ' style="display: block; max-width: 100%; height: auto; border: 0;"';
