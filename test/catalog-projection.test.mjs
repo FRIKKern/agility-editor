@@ -142,6 +142,71 @@ test('table cells use the same projection without shifting columns on omission',
   assert.equal(note, '1 of 1. Fresh');
 });
 
+const fallback = (mode, value) => ({ field: 'public', mode, fallback: value });
+const nestedParagraph = stored => ({ type: 'paragraph', content: [
+  { ...text(''), binding: { field: 'private', mode: 'text' } },
+  { ...text(stored), binding: fallback('text', 'Fresh') },
+] });
+
+for (const stored of ['Stale', '']) {
+  test('the expandable keeps its projected paragraph with stored ' + JSON.stringify(stored), t => {
+    const detail = { ...expandable, blocks: [nestedParagraph(stored)] };
+    const data = card({ body: { blocks: [detail] } });
+    const before = structuredClone(data);
+    const { roots, note } = surfaces(t, data);
+    for (const root of roots) {
+      assert.equal(root.textContent, 'Show infoFresh');
+      assert.equal(root.querySelector('details[open] p')?.textContent, 'Fresh');
+      assert.equal(root.getAttribute('aria-label'), 'Fresh');
+    }
+    assert.equal(note, '1 of 1. Fresh');
+    assert.deepEqual(data, before);
+  });
+}
+
+for (const [slot, item, selector, attribute, expected] of [
+  ['title', { type: 'heading', heading: '', binding: fallback('text', 'Plan') }, 'strong', '', 'Plan'],
+  ['body', nestedParagraph(''), 'p', '', 'Fresh'],
+  ['media', { type: 'image', src: '', alt: 'Bay', binding: fallback('media', '/bay.png') }, 'img', 'src', '/bay.png'],
+  ['action', { type: 'action', href: '', label: 'Go', binding: fallback('link', '/go') }, 'a', 'href', '/go'],
+]) {
+  test('the ' + slot + ' slot keeps its fallback when stored empty', t => {
+    const { roots, note } = surfaces(t, card({ [slot]: [item] }));
+    const name = { media: 'Bay', action: 'Go' }[slot] ?? expected;
+    for (const root of roots) {
+      const el = root?.querySelector(selector);
+      assert.equal(attribute ? el?.getAttribute(attribute) : el?.textContent, expected);
+      assert.equal(root.getAttribute('aria-label'), name);
+    }
+    assert.equal(note, '1 of 1. ' + name);
+  });
+}
+
+// Each enclosing field below would be empty if the paragraph were discarded before its child resolved.
+const wrapped = { blocks: [nestedParagraph('')] };
+for (const [field, data, selector] of [
+  ['title', card({ title: wrapped }), 'strong'],
+  ['media caption', card({ media: { ...picture, caption: wrapped } }), 'figcaption'],
+  ['action label', card({ action: { label: wrapped, href: '/visit' } }), 'a'],
+  ['column', { type: 'columns', columns: [wrapped] }, 'p'],
+  ['table cell', { type: 'table', rows: [[wrapped]] }, 'td'],
+]) {
+  test(field + ' keeps words supplied only by a descendant fallback', t => {
+    const { roots } = surfaces(t, data);
+    for (const root of roots) assert.equal(root?.querySelector(selector)?.textContent, 'Fresh');
+  });
+}
+
+test('only missing descendants leave no paragraph or stale description', t => {
+  const empty = { type: 'paragraph', content: [{ ...text('Private'), binding: { field: 'absent', mode: 'text' } }] };
+  const { roots, note } = surfaces(t, card({ body: { blocks: [empty, paragraph('Next')] } }));
+  for (const root of roots) {
+    assert.deepEqual([...root.querySelectorAll('p')].map(el => el.textContent), ['Next']);
+    assert.equal(root.getAttribute('aria-label'), 'Next');
+  }
+  assert.equal(note, '1 of 1. Next');
+});
+
 // Literal bytes from the original prose path at b6e2a195, including its attribute order and escaping.
 for (const [data, label] of [
   [{ type: 'card', title: 'Title only' }, 'Title only'],

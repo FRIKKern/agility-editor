@@ -34,7 +34,7 @@ function many(value, c) {
 }
 
 const keysOf = Object.keys, create = Object.create;
-const SavedMap = Map, get = Map.prototype.get, set = Map.prototype.set;
+const SavedMap = Map, get = Map.prototype.get, set = Map.prototype.set, has = Map.prototype.has;
 
 /** Project the entire subtree before a writer or a label can flatten any of its words. The root
  * already went through the outer renderer. Preserve table positions, shared values and stored input.
@@ -46,31 +46,37 @@ function projected(data, c) {
     if (!value || typeof value !== 'object') return value;
     // A block can sit behind slots, a wrapper and a list at each level. Bound malformed containers too.
     if (depth > 4 * MAX_DEPTH) return;
-    const prior = apply(get, seen, [value]);
-    if (prior) return prior;
+    if (apply(has, seen, [value])) return apply(get, seen, [value]);
+    // Omit cycles and remember omissions. Never expose a partially projected parent to its children.
+    apply(set, seen, [value, undefined]);
     const own = c.read(value);
     if (own.kind === 2) {
       const list = [];
-      apply(set, seen, [value, list]);
       for (let i = 0; i < own.items.length; i++) put(list, i, visit(own.items[i], slot, depth + 1));
+      apply(set, seen, [value, list]);
       return list;
     }
     if (own.kind !== 1) return;
-    let record = own.data;
-    if (depth && (record.type || record.binding)) {
-      const block = copy(record);
-      if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
-        : slot === 'action' ? 'action' : 'paragraph');
-      const shown = liveReaderBlock(/** @type {import('../model/types.js').Block} */ (block), undefined);
-      if (!shown) return;
-      record = c.read(shown).data;
-    }
-    const output = create(null), keys = keysOf(record);
-    apply(set, seen, [value, output]);
+    // liveReaderBlock also checks emptiness. An empty stored run can gain words from its fallback,
+    // and a populated one can disappear, so decide on the parent only after projecting its children.
+    const block = create(null), keys = keysOf(own.data);
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
-      if (key !== 'binding') put(output, key, visit(record[key], key, depth + 1));
+      if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
     }
+    let output = block;
+    if (depth && (block.type || own.data.binding)) {
+      if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
+        : slot === 'action' ? 'action' : 'paragraph');
+      if (own.data.binding) put(block, 'binding', own.data.binding);
+      const shown = liveReaderBlock(block, undefined);
+      if (!shown) return;
+      if (own.data.binding) {
+        output = copy(c.read(shown).data);
+        delete output.binding;
+      }
+    }
+    apply(set, seen, [value, output]);
     return output;
   }
   return /** @type {Data} */ (visit(data, '', 0));
