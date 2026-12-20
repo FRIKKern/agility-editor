@@ -5,7 +5,7 @@ import {
   anchorHref, figureOf, isLayout, level, placeName, put, trimmed, words,
 } from './page-render-catalog-read.js';
 import { QUOTE } from './prose.js';
-import { add, draw, EYEBROW, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
+import { add, draw, eyebrow, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
 import { structuredParts } from './catalog-structured.js';
 
 /** @typedef {import('./catalog-tree.js').Data} Data */
@@ -108,7 +108,7 @@ export function catalogParts(data, c) {
   switch (data.type) {
     case 'eyebrow': {
       const text = ownWords(data);
-      return text ? line('p', text, EYEBROW) : undefined;
+      return text ? eyebrow(text, c.article) : undefined;
     }
     case 'pullquote': {
       const text = ownWords(data), root = part('blockquote', [['style', PULL]]);

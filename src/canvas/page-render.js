@@ -51,7 +51,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '', article = fa
   const kid = Array.isArray(at);
   const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
-  if (usesCatalog(block)) return catalogHtml(block, { mark, escape: escapeHtml,
+  if (usesCatalog(block)) return catalogHtml(block, { mark, article, escape: escapeHtml,
     at: kid ? at : [at, String(block.id)],
     child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place, article) });
   if (isAction(block)) {

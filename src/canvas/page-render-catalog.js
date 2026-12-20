@@ -9,7 +9,7 @@ import { apply, construct, put, reader, SavedArray } from './page-render-catalog
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('./catalog-tree.js').Part} Part */
 /** @typedef {import('./catalog-tree.js').Ctx} Ctx */
-/** @typedef {{ mark: string, escape: (text: unknown) => string, at: string[],
+/** @typedef {{ mark: string, article?: boolean, escape: (text: unknown) => string, at: string[],
  *   child: (block: Block, at: string[]) => string }} Opts */
 
 export const CATALOG_TYPES = Object.freeze(['eyebrow', 'expandable', 'gallery', 'pullquote', 'steps', 'tabs', 'toc']);
@@ -53,7 +53,7 @@ export function catalogHtml(block, opts) {
     put(at, i, list.items[i]);
   }
   try {
-    const tree = catalogParts(own.data, { read, at, child(inner, place) {
+    const tree = catalogParts(own.data, { read, at, article: o.article === true, child(inner, place) {
       const out = apply(draw, undefined, [inner, place]);
       return typeof out === 'string' ? out : '';
     } });
@@ -90,8 +90,8 @@ function build(doc, part) {
 }
 
 /** @param {Document} doc @param {Block} block @param {string[]} at @param {Ctx['child']} child */
-export function buildCatalog(doc, block, at, child) {
-  const read = reader(), tree = catalogParts(read(block).data, { read, at, child });
+export function buildCatalog(doc, block, at, child, article = false) {
+  const read = reader(), tree = catalogParts(read(block).data, { read, at, child, article });
   if (!tree) return;
   const root = build(doc, tree);
   root.dataset.slot = 'agility-' + block.type;

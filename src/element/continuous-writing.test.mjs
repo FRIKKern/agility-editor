@@ -114,18 +114,20 @@ test('UNDO-1: Enter at the end adds a paragraph and focuses it in the same gestu
 });
 
 test('Shift+Enter inserts a native line break, preserved by Escape, repaint and undo', () => {
-  const { area, el, details } = editing('p1');
-  const before = el.section;
-  end(area, 'First');
-  assert.equal(key(area, 'Enter', { shiftKey: true }).defaultPrevented, false);
-  end(area, 'First\nSecond');
-  key(area, 'Escape');
-  assert.equal(field(el, 'p1', 'text'), area.value);
-  assert.match(node(el, 'p1').firstElementChild.getAttribute('style'), /white-space:\s*pre-line/);
-  assert.equal(el.section.blocks.length, before.blocks.length);
-  assert.equal(details('ops').length, 1);
-  assert.ok(el.undo());
-  assert.deepEqual(el.section, before);
+  for (const page of [createM1Page(), startPage()]) {
+    const { area, el, details } = editing('p1', page);
+    const before = el.section;
+    end(area, 'First');
+    assert.equal(key(area, 'Enter', { shiftKey: true }).defaultPrevented, false);
+    end(area, 'First\nSecond');
+    key(area, 'Escape');
+    assert.equal(field(el, 'p1', 'text'), area.value);
+    assert.match(node(el, 'p1').firstElementChild.getAttribute('style'), /white-space:\s*pre-line/);
+    assert.equal(el.section.blocks.length, before.blocks.length);
+    assert.equal(details('ops').length, 1);
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, before);
+  }
 });
 
 test('IME, a range and a mid-paragraph caret do not create a new block', () => {
