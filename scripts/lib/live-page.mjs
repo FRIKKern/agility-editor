@@ -2,12 +2,13 @@ import { SITE_BREAKPOINT } from '../../src/geometry/breakpoints.js';
 import {
   failedAltCss, figureBoxStyle, figureCropStyle, figureSizeAttributes, imageStyle,
 } from '../../src/canvas/figure.js';
+import { articleColumn } from '../../src/model/article.js';
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
 import { blockHtml, imageFallback } from '../../src/canvas/page-render.js';
 import { measureStyle, needsMeasure, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
-import { FIT_WORDS } from '../../src/canvas/prose.js';
+import { ARTICLE_WORDS, FIT_WORDS } from '../../src/canvas/prose.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
 /** @typedef {import('../../src/model/types.js').Section} Section */
@@ -209,10 +210,13 @@ export function renderLiveCss(section, { frame } = {}) {
   const gap = tokenVar(section.layout.grid.gap, 'gap-m');
   const padding = sectionPadding(section);
   const inset = padding ? ` padding-inline: ${padding};` : '';
-  const tokens = `[data-section] { --agility-row: ${row}; --agility-gap: ${gap};${inset} }`;
+  const article = articleColumn(section);
+  const body = article ? '' : ':root[data-skin="neutral"] { --agility-type-body: 1rem; }';
+  const tracks = article ? `calc(${row} / 8); row-gap: 0px; ${ARTICLE_WORDS}` : `${row};`;
+  const tokens = `[data-section] { --agility-row: ${tracks} --agility-gap: ${gap};${inset} }`;
   const frames = frame ? frameCss(section, frame)
     : framesByText(frameCss(section, 'compact').replace(/^/gm, '  '), frameCss(section, 'wide').replace(/^/gm, '  '));
-  return [BASE_CSS, tokens, frames, ''].join('\n');
+  return [BASE_CSS, body, tokens, frames, ''].join('\n');
 }
 
 /**

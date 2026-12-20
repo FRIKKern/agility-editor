@@ -3,9 +3,10 @@ import {
   DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
-import { FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
+import { ARTICLE_WORDS, FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
 import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
+import { articleColumn } from '../../src/model/article.js';
 import { boundField, readerGap } from '../../src/model/bound-display.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
 import {
@@ -19,7 +20,8 @@ export const BREAKPOINT = 768;
 // The published grid keeps its lines. Margins space the blocks while empty tracks collapse.
 export const LIVE_CSS = `
 :root[data-skin="neutral"] { ${TYPE_TOKENS} }
-html, body { background: ${PAPER}; }
+:root[data-skin="neutral"]:not(:has([data-article])) { --agility-type-body: 1rem; }
+:is(html, body):has([data-article]) { background: ${PAPER}; }
 body { font-size: var(--agility-type-body); }
 ${readerType('main[data-live]')}
 main[data-live] {
@@ -28,6 +30,9 @@ main[data-live] {
   --agility-gap-m: calc(var(--agility-unit) * 4);
   --agility-gap-l: calc(var(--agility-unit) * 6);
   padding: calc(var(--agility-unit) * 3);
+}
+main[data-live]:has(> [data-article]) {
+  background: ${PAPER};
   padding-block-start: clamp(2rem, 5vw, 5rem);
 }
 main[data-live] [data-live-empty] {
@@ -48,22 +53,23 @@ main[data-live] [data-slot=agility-canvas] {
   --pad: calc(var(--agility-unit) * 3);
   ${FIT_WORDS}
 }
+main[data-live] [data-article] { ${ARTICLE_WORDS} }
 main[data-live] [data-slot=agility-block] {
   min-width: 0;
   padding-inline: var(--pad);
   overflow-wrap: anywhere;
 }
-main[data-live] [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
+main[data-live] [data-article] [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
   margin-inline: auto; max-inline-size: var(--agility-column);
 }
-main[data-live] [data-slot=agility-block]:has(> a) {
+main[data-live] [data-article] [data-slot=agility-block]:has(> a) {
   padding-inline: var(--inset);
 }
 main[data-live] [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }
 main[data-live] [data-slot=agility-block] > :first-child { margin-block: 0; }
-main[data-live] figcaption { padding-top: var(--agility-gap-s); font: var(--cap); color: var(--ink); }
+main[data-live] [data-article] figcaption { padding-top: var(--agility-gap-s); font: var(--cap); color: var(--ink); }
 main[data-live] [data-slot=agility-eyebrow] { color: inherit !important; }
 main[data-live] a:is([data-slot=agility-link], [data-slot=agility-action]) {
   display: block;
@@ -197,7 +203,8 @@ ${layout}`;
   const id = escapeHtml(section.id);
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`)
     .join('\n');
-  const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas">
+  const article = articleColumn(section) ? ' data-article' : '';
+  const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas"${article}>
 ${blocks}
 </section>`;
   return assetDocument(liveSurface(body), { css: style, links, title });

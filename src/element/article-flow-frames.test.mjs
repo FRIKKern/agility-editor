@@ -99,3 +99,20 @@ test('an unsaved fallback row cannot receive a reading-order move', () => {
   assert.equal(articleFlow(page), false);
   assert.deepEqual(reorderArticle(page, 'img', 3), []);
 });
+
+test('an unmarked saved stack never gains article reorder just by matching the starter areas', () => {
+  const page = startPage();
+  delete page.layout.article;
+  assert.equal(articleFlow(page), false);
+  assert.deepEqual(reorderArticle(page, 'p1', 2), []);
+});
+
+test('reading-order edits cannot rearrange a pinned reference or an authored relation', () => {
+  const page = startPage();
+  page.layout.frames.wide.pin = { by: 'owner', reason: 'Hand-positioned' };
+  assert.equal(articleFlow(page), false);
+  delete page.layout.frames.wide.pin;
+  page.layout.relations = [{ rel: 'lead', block: 'h1' }];
+  assert.equal(articleFlow(page), false);
+  assert.deepEqual(reorderArticle(page, 'p1', 2), []);
+});

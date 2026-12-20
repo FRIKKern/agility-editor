@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { LIVE_CSS } from '../scripts/lib/dev-live-page.mjs';
 import { SITE_CSS } from '../src/canvas/page-css.js';
-import { CANVAS_WORDS, CARD, FIT_WORDS, METRIC, PAPER } from '../src/canvas/prose.js';
+import { CANVAS_WORDS, CARD, ARTICLE_WORDS, METRIC, PAPER } from '../src/canvas/prose.js';
 import { NEUTRAL_TYPE } from '../src/canvas/reader-type.js';
 import { colour, ratio, SKINS } from './bark-colour.mjs';
 
@@ -41,12 +41,13 @@ test('every skin is read, neutral first', () => {
 });
 
 test('the article uses the same paper, serif, body scale, text inset and captions on both surfaces', () => {
-  ok(CANVAS_WORDS.includes(FIT_WORDS) && CANVAS_WORDS.includes(PAPER));
-  ok(FIT_WORDS.includes('font-family: Iowan Old Style, Charter, Georgia,'));
-  equal(FIT_WORDS.match(/font-size: [^;]+;/g)?.join(''), `font-size: var(--agility-type-body, ${NEUTRAL_TYPE.body});`);
-  ok(FIT_WORDS.includes('--cap: 0.85em/1.45 Iowan Old Style, Charter, Georgia,'));
+  ok(CANVAS_WORDS.includes(ARTICLE_WORDS) && CANVAS_WORDS.includes(PAPER));
+  ok(ARTICLE_WORDS.includes('font-family: Iowan Old Style, Charter, Georgia,'));
+  equal(ARTICLE_WORDS.match(/font-size: [^;]+;/g)?.join(''),
+    `font-size: var(--agility-type-body, ${NEUTRAL_TYPE.body});`);
+  ok(ARTICLE_WORDS.includes('--cap: 0.85em/1.45 Iowan Old Style, Charter, Georgia,'));
   for (const css of [LIVE_CSS, SITE_CSS]) {
-    ok(css.includes(FIT_WORDS) && css.includes(PAPER));
+    ok(css.includes(ARTICLE_WORDS) && css.includes(PAPER));
     ok(css.includes('padding-block-start: clamp(2rem, 5vw, 5rem)'));
   }
   for (const css of [LAYOUT, LIVE_CSS, SITE_CSS]) {
@@ -70,7 +71,7 @@ for (const scheme of ['light', 'dark']) {
   test(`the article ink and caption keep 7:1 in ${scheme}`, () => {
     const hex = colour('--ui-background', 'ember', 'light').map(c => Math.round(c * 255).toString(16)).join('');
     ok(PAPER.includes('--agility-paper') && PAPER.includes('#' + hex) && PAPER.includes('var(--ui-background)'));
-    const ink = /--ink: var\((--[\w-]+)/.exec(FIT_WORDS)[1];
+    const ink = /--ink: var\((--[\w-]+)/.exec(ARTICLE_WORDS)[1];
     for (const skin of SKINS) {
       for (const name of ['--ui-foreground', ink]) {
         ok(ratio(colour(name, skin, scheme), paper(skin)) >= 7, skin + ' ' + name);
