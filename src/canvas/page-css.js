@@ -65,8 +65,8 @@ ${PAGE} a[data-slot=agility-link] { color: var(--ui-foreground); text-decoration
 ${PAGE} hr { ${DIVIDER_STYLE} }
 ${PAGE} a[data-slot=agility-action] {
   padding: var(--agility-unit) calc(var(--agility-unit) * 2);
-  background: var(--ui-primary);
-  color: var(--ui-primary-foreground);
+  background: var(--ui-foreground);
+  color: var(--ui-background);
 }
 /* A picture that fails takes its alt line's height and says so in words, not the browser's broken icon. */
 ${PAGE} [data-slot=agility-block] img {

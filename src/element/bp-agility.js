@@ -70,7 +70,6 @@ export class BpAgility extends ReflectedAttrs {
   }
 
   connectedCallback() {
-    this.#fit.observe();
     if (!this.#mounted) {
       const doc = this.ownerDocument;
       this.#canvas = createCanvas(doc, this.#ctrl);
@@ -95,6 +94,7 @@ export class BpAgility extends ReflectedAttrs {
       this.append(this.#chrome.bar, this.#canvas);
       this.#mounted = true;
     }
+    this.#fit.observe();
     syncHostAttrs(this);
     this.#render();
     super.connectedCallback();

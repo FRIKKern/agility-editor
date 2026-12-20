@@ -267,7 +267,7 @@ export function createController(host) {
       if (selected.length !== 1 || selected[0] !== id) dropLift();
       if (epoch !== startEpoch || selGen !== gen) return true;
       setSelection([id]);
-      if (epoch === startEpoch && selected[0] === id) host.onFocusSelected();
+      if (epoch === startEpoch && selected[0] === id) host.onFocusSelected(true);
       return true;
     },
     handleKey(/** @type {import('./keyboard.js').Key} */ ev) {

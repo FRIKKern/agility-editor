@@ -74,8 +74,8 @@ main[data-live] a[data-slot=agility-link] { color: var(--ui-foreground); text-de
 main[data-live] hr { ${DIVIDER_STYLE} }
 main[data-live] a[data-slot=agility-action] {
   padding: var(--agility-unit) calc(var(--agility-unit) * 2);
-  background: var(--ui-primary);
-  color: var(--ui-primary-foreground);
+  background: var(--ui-foreground);
+  color: var(--ui-background);
 }
 main[data-live] [data-slot=agility-block] img { display: block; max-width: 100%; height: auto; }
 main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed; }
