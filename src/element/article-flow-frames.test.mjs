@@ -44,7 +44,10 @@ test('a single displaced block or overlapping rows keep a grid out of article fl
 
 test('an independently pinned compact composition survives a wide move byte for byte', () => {
   const page = startPage();
-  page.layout.frames.compact.pin = { by: 'owner', reason: 'Hand-set mobile sizes' };
+  const compact = page.layout.frames.compact;
+  compact.pin = { by: 'owner', reason: 'Action above image' };
+  compact.places.a1.area = [6, 1, 8, 9];
+  compact.places.img.area = [8, 1, 14, 9];
   const { el } = mount({ frame: 'wide' }, page);
   const { press, release } = keys(el, 'h1');
   press('ArrowDown');
@@ -54,15 +57,20 @@ test('an independently pinned compact composition survives a wide move byte for 
   assert.equal(articleFlow(page, 'compact'), false);
 });
 
-test('wide moves never rewrite a saved compact layout, with or without a pin note', () => {
+test('a saved stack follows even with a custom image width, crop or pin note', () => {
   for (const note of [true, false]) {
     const page = startPage();
-    if (!note) delete page.layout.frames.compact.pin;
+    const original = page.layout.frames.compact;
+    if (!note) delete original.pin;
+    original.places.img = { area: [6, 2, 12, 8], focal: [0.25, 0.75], z: 3 };
     const { el, details } = mount({ frame: 'wide' }, page);
     keys(el, 'p1').press('ArrowDown');
     assert.equal(el.section.blocks[2].id, 'p1');
-    assert.deepEqual(el.section.layout.frames.compact, page.layout.frames.compact);
-    assert.ok(details('ops').flatMap(batch => batch.ops).every(op => op.frame !== 'compact'));
+    const { places, pin } = el.section.layout.frames.compact;
+    assert.deepEqual(pin, original.pin);
+    assert.deepEqual(places.img, { ...original.places.img, area: [3, 2, 9, 8] });
+    assert.deepEqual(places.p1.area, [9, 1, 12, 9]);
+    assert.equal(details('ops').flatMap(batch => batch.ops).filter(op => op.frame === 'compact').length, 2);
     keys(el, 'p1').press('ArrowUp');
     assert.deepEqual(el.section, page);
   }
@@ -79,7 +87,7 @@ test('reordering a derived view never pins it', () => {
   assert.deepEqual(el.section, page);
 });
 
-test('a narrowed figure moves in article order, keeping its width and the saved mobile composition', () => {
+test('a narrowed figure moves in article order, keeping its width and mobile crop', () => {
   const page = startPage();
   page.layout.frames.wide.places.img.area[3] = 20;
   const { el } = mount({ frame: 'wide' }, page);
@@ -88,7 +96,8 @@ test('a narrowed figure moves in article order, keeping its width and the saved 
   release();
   assert.deepEqual(el.section.blocks.map(block => block.id), ['h1', 'img', 'p1', 'a1']);
   assert.deepEqual(el.section.layout.frames.wide.places.img.area, [4, 5, 7, 20]);
-  assert.deepEqual(el.section.layout.frames.compact, page.layout.frames.compact);
+  const image = page.layout.frames.compact.places.img;
+  assert.deepEqual(el.section.layout.frames.compact.places.img, { ...image, area: [3, 1, 9, 9] });
   assert.ok(el.undo());
   assert.deepEqual(el.section, page);
 });

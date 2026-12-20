@@ -1,6 +1,7 @@
 import {
   liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
 } from '../canvas/grid.js';
+import { canvasRows } from '../canvas/frames.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
@@ -176,15 +177,19 @@ export function syncSelection(canvas, state) {
 /** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
  * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
 export function previewPlaces(canvas, section, frame, ids) {
-  const places = resolvePlaces(section, frame);
-  for (const id of ids) {
-    const node = selectionFocusTarget(canvas, id, null);
-    const area = places[id]?.area;
-    if (!node || !area) continue;
+  // A growing Compact article can translate subsequent blocks, including automatic trailing rows.
+  const article = frame === 'compact' && canvas.dataset.articleFlow !== undefined;
+  const cols = frameAt(section, frame).cols;
+  const rows = article ? canvasRows(section, frame, cols).rows : null;
+  const places = article ? null : resolvePlaces(section, frame);
+  const nodes = article ? canvasBlocks(canvas) : ids.map(id => selectionFocusTarget(canvas, id, null));
+  for (const [i, node] of nodes.entries()) {
+    const area = rows ? rows[i]?.area : places[ids[i]]?.area;
+    if (!node || !area || node.dataset.area === area.join(',')) continue;
     paintArea(node, area);
     const width = node.querySelector('[data-resize="e"]');
     width?.setAttribute('aria-valuenow', String(area[3] - area[1]));
-    width?.setAttribute('aria-valuemax', String(frameAt(section, frame).cols + 1 - area[1]));
+    width?.setAttribute('aria-valuemax', String(cols + 1 - area[1]));
   }
 }
 

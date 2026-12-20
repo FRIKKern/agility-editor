@@ -1,5 +1,6 @@
 // What the bar shows of the history and the page's status: Undo and Redo with their titles, the frames, and what
 // holds Publish request back. After an Undo or Redo, the canvas says what it did and shows the block with focus.
+import { compactOrder, followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
 import { isStepVerb } from '../history/step-said.js';
 import { sayKey } from './key-note.js';
@@ -18,12 +19,30 @@ export function publishBlock(host, ctrl) {
   return unsaved === 'conflict' ? 'Load the newer version first' : 'Retry save first';
 }
 
+/** @param {Controller} ctrl */
+function orderNotice(ctrl) {
+  const section = ctrl.rawSection;
+  if (!section || !compactOrder(section)?.different) return;
+  return {
+    disabled: ctrl.isReadOnly() || ctrl.busy() || !!ctrl.lifted(),
+    follow() {
+      if (ctrl.rawSection !== section || ctrl.busy() || ctrl.isReadOnly()) return;
+      const ops = followArticle(section);
+      if (ops[0]?.op !== 'place') return;
+      const ids = ctrl.selected;
+      ctrl.apply(ops, 'Followed article order', {
+        after: ids.length ? ids : [ops[0].id], focus: true, report() {},
+      });
+    },
+  };
+}
+
 /** The bar's state. @param {Host} host @param {Controller} ctrl */
 export function chromeState(host, ctrl) {
   const undoTitle = ctrl.undoTitle(), redoTitle = host.redoTitle();
   const moveUndo = ctrl.moveUndo(undoTitle), moveRedo = ctrl.moveRedo(redoTitle);
   return {
-    frame: ctrl.activeFrame(),
+    frame: ctrl.activeFrame(), orderNotice: orderNotice(ctrl),
     frames: ctrl.availableFrames(),
     canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
     undoTitle: moveUndo || undoTitle,

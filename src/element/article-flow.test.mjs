@@ -24,7 +24,6 @@ const up = ['h1', quote, 'p1', second, 'img', 'a1'];
 
 function setup(frame = 'wide', id = quote) {
   const page = article();
-  if (frame === 'compact') page.layout.frames.compact = { cols: 8 };
   const { el, doc, details } = mount({ frame }, page);
   const before = el.section;
   const block = (id) => /** @type {HTMLElement} */ (el.querySelector(`[data-block-id="${id}"]`));
@@ -38,10 +37,9 @@ function setup(frame = 'wide', id = quote) {
     assert.deepEqual(el.selected, [id]);
     assert.deepEqual(el.section.blocks.map(b => b.id), order);
     assert.deepEqual([...canvas.querySelectorAll('[data-block-id]')].map(n => n.getAttribute('data-block-id')), order);
-    assert.deepEqual(el.section.layout.frames.compact, before.layout.frames.compact);
+    assert.deepEqual(el.section.layout.frames.compact.pin, before.layout.frames.compact.pin);
     for (const name of ['wide', 'compact']) {
       const places = resolvePlaces(el.section, name), originals = resolvePlaces(before, name);
-      const pinned = name === 'compact' && before.layout.frames.compact.places;
       const html = renderLive({ section: el.section }, name);
       assert.deepEqual([...html.matchAll(/data-block="([^"]+)"/g)].map(m => m[1]), order);
       const areas = [...html.matchAll(/\{grid-area:([\d/]+);/g)].map(m => m[1].split('/').map(Number));
@@ -50,7 +48,6 @@ function setup(frame = 'wide', id = quote) {
         const area = places[item].area, old = originals[item];
         assert.deepEqual(areas[i], area, name + ' live ' + item);
         if (name === frame) assert.equal(block(item).getAttribute('data-area'), area.join(','));
-        if (pinned) continue;
         assert.equal(area[0], row, name + ' no gaps or overlaps at ' + item);
         row += old.area[2] - old.area[0];
         assert.deepEqual(places[item], { ...old, area: [area[0], old.area[1], row, old.area[3]] });
@@ -106,7 +103,7 @@ test('a 100px quote drag outlines paragraph two and takes that slot above the pi
   undo(down);
 });
 
-test('dragging a tall picture past multiple paragraphs shifts wide siblings and preserves pinned mobile', () => {
+test('dragging a tall picture past multiple paragraphs shifts siblings in both frames', () => {
   const { pointer, check, undo } = setup('wide', 'img');
   pointer('pointerdown', 530);
   pointer('pointermove', 109);
@@ -170,7 +167,7 @@ test('every source and destination in both frames keeps all row spans and the sa
   }
 });
 
-test('a remote 0.2 host can refuse one anchored move with only reference places', async () => {
+test('a remote 0.2 host can refuse one anchored move with places in both frames', async () => {
   const { el, details } = mount({ frame: 'wide', contract: '0.2' }, article());
   const before = el.section;
   const calls = [];
@@ -186,7 +183,7 @@ test('a remote 0.2 host can refuse one anchored move with only reference places'
   assert.equal(calls.length, 1);
   const [move, ...places] = calls[0];
   assert.deepEqual(move, { op: 'move-block', section: 's1', id: quote, after: second, ifRev: '0' });
-  assert.deepEqual(places.map(op => op.frame), ['wide', 'wide']);
+  assert.deepEqual(places.map(op => op.frame), ['wide', 'wide', 'compact', 'compact']);
   assert.deepEqual(el.section, before);
   assert.equal(details('error').length, 1);
   assert.deepEqual(details('ops'), []);

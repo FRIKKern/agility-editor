@@ -21,6 +21,15 @@ ${scope} [data-article] a[data-slot=agility-action] {
   color: var(--ui-background);
 }`;
 
+// A prose block already leaves one gap below it. Add one on each side of a quote,
+// sharing the extra gap between consecutive quotes. The editor supplies its own padding.
+/** @param {string} scope */
+export function articleQuoteCss(scope) {
+  const quote = '[data-slot=agility-block]:has(> blockquote)';
+  return `${scope} [data-article] ${quote} { padding-block: var(--agility-gap-m); }
+${scope} [data-article] ${quote} + ${quote} { padding-block-start: 0; }`;
+}
+
 /** The page element every site rule is scoped to. */
 export const PAGE = '[data-agility-page]';
 // The /live look (scripts/lib/dev-live-page.mjs), scoped to a site page: BarkUI colours, no colour values.
@@ -83,6 +92,7 @@ ${PAGE} a:is([data-slot=agility-link], [data-slot=agility-action]) {
 }
 ${PAGE} a[data-slot=agility-link] { color: var(--ui-foreground); text-decoration: underline; }
 ${PAGE} hr { ${DIVIDER_STYLE} }
+${articleQuoteCss(PAGE)}
 ${actionCss(PAGE)}
 /* A picture that fails takes its alt line's height and says so in words, not the browser's broken icon. */
 ${PAGE} [data-slot=agility-block] img {
