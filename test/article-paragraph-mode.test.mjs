@@ -14,25 +14,33 @@ import { readerDocuments } from '../test-support/reader-documents.mjs';
 const state = { selected: [], lifted: null, fitContent: true };
 const doc = html => new JSDOM(html).window.document;
 
-test('the walk and phone paragraphs use the original widths unless the section is an article', () => {
-  const [, , walk, phone] = readerDocuments();
-  const paragraphs = [...walk.blocks, ...phone.blocks].filter(b => b.type === 'paragraph');
-  // Include every sample, even the shorter runs where the two measures already agree.
-  const changed = paragraphs.filter(b => measureWidth(b.text, 'plain') !== measureWidth(b.text, 'body'));
-  assert.ok(changed.length >= 4);
-  for (const block of changed) {
-    assert.match(measureWidth(block.text, 'plain'), /^4[789]ch$/, block.id);
-    assert.match(measureWidth(block.text, 'body'), /^var\(--agility-column,/, block.id);
-  }
+const [, , walk, phone] = readerDocuments();
+const paragraphs = [...walk.blocks, ...phone.blocks].filter(b => b.type === 'paragraph');
+paragraphs.push({ id: 'repeated', type: 'paragraph', text: 'p '.repeat(80) + 'p' });
+
+// The original renderer on f3f9060e. A calibrated column and a fixed cap are different
+// even when the fallback number is the same.
+const original = {
+  invitation: 'var(--agility-column, 50ch)', path: '48ch', return: 'var(--agility-column, 51ch)',
+  choice: '48ch', compare: '51ch', reach: '49ch', prepare: '', repeated: '47ch',
+};
+
+test('the plain measure matches main on all eight samples', () => {
+  const widths = paragraphs.map(({ id, text }) => [id, measureWidth(text, 'plain')]);
+  assert.deepEqual(Object.fromEntries(widths), original);
+});
+
+test('paragraph and eyebrow widths follow section mode on the canvas and every reader', () => {
   const section = startPage();
-  section.blocks = paragraphs;
+  const eyebrow = { id: 'eyebrow', type: 'eyebrow', text: walk.blocks[1].text };
+  section.blocks = [...paragraphs, eyebrow];
   for (const frame of Object.values(section.layout.frames)) frame.places = {};
   const canvas = doc('').createElement('div');
   for (const article of [true, false]) {
     if (!article) delete section.layout.article;
     renderCanvas(canvas, section, 'wide', state);
     const published = renderPageShape({ id: 'sample', draft: false, rev: '1', updatedAt: '2026-12-01T10:00:00Z',
-      sections: [section], fields: [], readingOrder: paragraphs.map(b => b.id) });
+      sections: [section], fields: [], readingOrder: section.blocks.map(b => b.id) });
     assert.equal(published.status, 200);
     const parts = [{ slot: 'main', section }];
     const pages = {
@@ -49,6 +57,13 @@ test('the walk and phone paragraphs use the original widths unless the section i
         assert.equal(style, expected, id + ' ' + name);
       }
     }
+    const checkEyebrow = node => {
+      const style = node.getAttribute('style');
+      assert.ok(style.includes('--agility-column: calc(61ch'));
+      assert.equal(style.includes('+ 13ch * max(0, sign(0.001em - abs(1ch - 0.59424em)))'), article);
+    };
+    checkEyebrow(canvas.querySelector('[data-block-id="eyebrow"] p'));
+    for (const page of Object.values(pages)) checkEyebrow(page.querySelector('[data-block="eyebrow"]'));
   }
 });
 

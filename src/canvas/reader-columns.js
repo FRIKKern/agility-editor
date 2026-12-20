@@ -14,8 +14,6 @@ const rows = [
   [0.6958, 0, 54.5, 54.5, 0, 65.5],
   [0.55615, 52.5, 56.5, 56.5, 52.5, 74], // Liberation Sans, Arial, Helvetica
   [0.5, 53, 56.5, 56.5, 53, 82.5], // Liberation Serif
-  // CoreText Iowan Old Style Bold: the uppercase calibration text averages 1.0593ch before tracking.
-  [0.59424, 0, 0, 0, 0, 74],
   [0.572, 54, 58, 58, 0, 68.5], // Noto Sans
   [0.551, 0, 0, 0, 53, 0],
   [0.559, 56, 60, 60, 54.5, 75], // Noto Serif
@@ -36,9 +34,9 @@ const index = Object.fromEntries(styles.map((style, i) => [style, i + 1]));
 
 // Match the zero on the element painting the text. Each disjoint interval adds one delta to the fallback.
 // CSS sign converts the difference of two lengths to a number. Keep the two adjacent regular zeros apart.
-function rule(style) {
+function rule(style, faces = rows) {
   const fallback = style === 'eyebrow' ? 61 : 51;
-  const cases = rows.flatMap(row => {
+  const cases = faces.flatMap(row => {
     // Strong can resolve to either 600 or 700. SF has a different zero for each weight.
     const ch = row[index[style]] || (style === 'semibold' ? row[index.bold] : 0);
     if (!ch) return [];
@@ -50,5 +48,9 @@ function rule(style) {
 
 const columns = Object.fromEntries(styles.map(style => [style, rule(style)]));
 
+// Iowan Old Style Bold uppercase averages 1.0593ch before tracking in the article typeface.
+const articleEyebrow = rule('eyebrow', [...rows, [0.59424, 0, 0, 0, 0, 74]]);
+
 /** @param {Face} style */
-export const preferredColumn = (style) => columns[style];
+export const preferredColumn = (style, article = false) =>
+  article && style === 'eyebrow' ? articleEyebrow : columns[style];
