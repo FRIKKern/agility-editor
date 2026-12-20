@@ -10,6 +10,7 @@ const DATA = /^data:(image\/png);base64,([a-z\d+/]+={0,2})$/i;
 /** The starting section, its figure pointing at START_IMAGE. */
 export function startPage() {
   const section = createM1Page();
+  section.layout.article = true;
   // Preserve the pinned compact frame and the figure's focal point. The wide page starts with one
   // centred column, the same width as a new paragraph. A tall picture gets its own rows.
   const { h1, p1, img, a1 } = section.layout.frames.wide.places;

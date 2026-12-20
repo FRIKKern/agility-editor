@@ -33,6 +33,7 @@ export class BpAgility extends ReflectedAttrs {
   constructor() {
     super();
     this.#ctrl = fenceReviews(this, createController({
+      getDocument: () => this.ownerDocument,
       getFrame: () => this.frame, getFields: () => this.fields,
       isReadOnly: () => this.readOnly,
       getContract: () => this.contract,
@@ -101,7 +102,7 @@ export class BpAgility extends ReflectedAttrs {
 
   disconnectedCallback() {
     this.#pointer?.cancel();
-    this.#ctrl.cancelKeyRun();
+    this.#ctrl.disconnectKeys();
     super.disconnectedCallback();
   }
 
@@ -243,6 +244,7 @@ export class BpAgility extends ReflectedAttrs {
 
   #onFocusOut = (/** @type {FocusEvent} */ ev) => {
     if (this.#renderDepth || !this.#inCanvas(ev.target) || this.#inCanvas(ev.relatedTarget)) return;
+    this.#ctrl.endKeys();
     this.#ctrl.dropLift(false);
   };
 
@@ -253,6 +255,7 @@ export class BpAgility extends ReflectedAttrs {
       return;
     }
     if (isTextInput(ev)) return;
+    this.#ctrl.endKeys();
     const ctrl = this.#ctrl, target = this.#liveBlockId(ev.target);
     const beforeActive = deepActiveElement(this.#canvas);
     const beforeEpoch = ctrl.epoch, beforeSel = ctrl.selGen, beforeFocus = this.#focusGen;

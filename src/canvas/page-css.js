@@ -4,7 +4,7 @@ import { SITE_BREAKPOINT } from '../geometry/breakpoints.js';
 import { EMPTY_BOX_STYLE } from './empty-page.js';
 import { failedAltCss, UNSHOWN } from './figure.js';
 import { DIVIDER_STYLE } from './grid.js';
-import { FIT_WORDS, PAPER } from './prose.js';
+import { ARTICLE_WORDS, FIT_WORDS, PAPER } from './prose.js';
 import { readerType, TYPE_TOKENS } from './reader-type.js';
 
 export { SITE_BREAKPOINT };
@@ -15,7 +15,6 @@ export const PAGE = '[data-agility-page]';
 export const SITE_CSS = `${readerType(PAGE)}
 ${PAGE} {
   ${TYPE_TOKENS}
-  background: ${PAPER};
   font-family: var(--ui-font-sans, system-ui, sans-serif);
   line-height: 1.5;
   --agility-unit: min(1.25vw, var(--ui-spacing, 0.25rem));
@@ -23,6 +22,10 @@ ${PAGE} {
   --agility-gap-m: calc(var(--agility-unit) * 4);
   --agility-gap-l: calc(var(--agility-unit) * 6);
   padding: calc(var(--agility-unit) * 3) min(2.5vw, var(--agility-unit) * 3);
+}
+${PAGE}:not(:has(> [data-article])) { --agility-type-body: 1rem; }
+${PAGE}:has(> [data-article]) {
+  background: ${PAPER};
   padding-block-start: clamp(2rem, 5vw, 5rem);
 }
 ${PAGE} footer > small { font-size: 0.8125rem; }
@@ -41,22 +44,23 @@ ${PAGE} [data-slot=agility-canvas] {
   --pad: calc(var(--agility-unit) * 3);
   ${FIT_WORDS}
 }
+${PAGE} [data-article] { ${ARTICLE_WORDS} }
 ${PAGE} [data-slot=agility-block] {
   min-width: 0;
   padding-inline: var(--pad);
   overflow-wrap: anywhere;
 }
-${PAGE} [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
+${PAGE} [data-article] [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
   margin-inline: auto; max-inline-size: var(--agility-column);
 }
-${PAGE} [data-slot=agility-block]:has(> :is(a,h1)) {
+${PAGE} [data-article] [data-slot=agility-block]:has(> :is(a,h1)) {
   padding-inline: var(--inset);
 }
 ${PAGE} [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }
 ${PAGE} [data-slot=agility-block] > :first-child { margin-block: 0; }
-${PAGE} figcaption { padding-top: var(--agility-gap-s); font: var(--cap); color: var(--ink); }
+${PAGE} [data-article] figcaption { padding-top: var(--agility-gap-s); font: var(--cap); color: var(--ink); }
 ${PAGE} [data-slot=agility-eyebrow] { color: inherit !important; }
 ${PAGE} a:is([data-slot=agility-link], [data-slot=agility-action]) {
   display: block; width: fit-content; max-width: 100%;

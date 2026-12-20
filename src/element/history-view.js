@@ -20,11 +20,12 @@ export function publishBlock(host, ctrl) {
 
 /** The bar's state. @param {Host} host @param {Controller} ctrl */
 export function chromeState(host, ctrl) {
+  const moveUndo = ctrl.moveUndo();
   return {
     frame: ctrl.activeFrame(),
     frames: ctrl.availableFrames(),
-    canUndo: ctrl.canUndo(),
-    undoTitle: ctrl.undoTitle(), canRedo: host.canRedo(), redoTitle: host.redoTitle(),
+    canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
+    undoTitle: moveUndo || ctrl.undoTitle(), canRedo: host.canRedo(), redoTitle: host.redoTitle(),
     proofBlock: publishBlock(host, ctrl),
     readOnly: host.readOnly,
   };
