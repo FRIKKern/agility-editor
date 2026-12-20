@@ -66,6 +66,28 @@ for (const host of ['Core', 'standalone']) {
   });
 }
 
+test('a standalone resize keeps its step title through local acceptance and the pending PUT', async t => {
+  const keys = await saving(t);
+  const { el, puts } = keys;
+  const button = /** @type {HTMLElement} */ (el.querySelector('[aria-label="Undo"]').childNodes[0]);
+  const step = 'Undo: resize Heading “Welcome”';
+  assert.ok(keys.key('ArrowLeft', { altKey: true, shiftKey: true }));
+  keys.release();
+  assert.equal(puts.length, 1);
+  assert.ok(el.readOnly, 'the ops listener has locked the standalone host');
+  assert.equal(button.title, step);
+  assert.equal(button.hasAttribute('data-disabled'), false, 'Undo can still queue behind the resize');
+  dispatchFrom(button, 'click');
+  assert.equal(button.title, 'Undo: after saving');
+  assert.ok(keys.key('Escape'));
+  assert.equal(button.title, step, 'cancelling the queued Undo restores the label before unlock');
+  keys.finish();
+  await setImmediate();
+  assert.equal(el.readOnly, false);
+  assert.equal(puts.length, 1);
+  assert.equal(button.title, step);
+});
+
 test('Core announces the accepted move even after selection changed during the write', async () => {
   const keys = core();
   move(keys, 'Down');
