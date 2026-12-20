@@ -6,9 +6,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { contrastRatio } from '../judge/lib/colour.mjs';
 import { createMailPreviewPanel } from '../src/chrome/mail-preview-panel.js';
-import { buildSurfaceExport } from '../src/core/surface-export.js';
-import { createM1Page } from '../src/model/m1-page.js';
-import { cardPage, exportedCards } from '../test-support/mail-card-export.mjs';
+import { cardPage, exportedCards, papers, plainColours } from '../test-support/mail-card-export.mjs';
 import { validateMailHtml } from '../src/ops/mail-render.js';
 import { mailCardTokens, output } from './mail-card-tokens.mjs';
 
@@ -109,18 +107,47 @@ for (const shade of [10, 16, 41]) {
   });
 }
 
-test('the article paper, text and caption keep AAA contrast with and without scheme support', () => {
-  const { email } = buildSurfaceExport(createM1Page(), {
-    emailTheme: { ink: [242, 242, 242], paper: [10, 10, 10] },
-  });
-  ok(email.html);
-  const { document } = new JSDOM(email.html).window;
-  const paper = pair(document.body, 'background-color');
-  deepEqual(pair(document.querySelector('table'), 'background-color'), paper);
-  const ink = pair(document.querySelector('table'), 'color');
-  const caption = pair(document.querySelector('img + p'), 'color');
-  for (const i of [0, 1]) {
-    const text = contrastRatio(ink[i], paper[i]), quiet = contrastRatio(caption[i], paper[i]);
-    ok(text > quiet && quiet >= 7, `body ${text}, caption ${quiet} on ${paper[i]}`);
+function credits(table) {
+  const caption = table.querySelector('img + p');
+  const attribution = table.querySelector('td[data-block-type=quote] > p + p');
+  equal(caption.textContent, 'A study in simple shapes.');
+  equal(attribution.textContent, '— Editor');
+  return [caption, attribution];
+}
+
+test('without the theme rule the inline paper, text and both credits keep AAA contrast in either scheme', () => {
+  const { document } = new JSDOM(exportedCards(10)).window;
+  const table = document.querySelector('body > table');
+  const paper = pair(table, 'background-color');
+  deepEqual(pair(document.body, 'background-color'), paper);
+  const ink = pair(table, 'color');
+  for (const credit of credits(table)) {
+    const muted = pair(credit, 'color');
+    for (const i of [0, 1]) {
+      const text = contrastRatio(ink[i], paper[i]), quiet = contrastRatio(muted[i], paper[i]);
+      ok(text > quiet && quiet >= 7, `body ${text}, credit ${quiet} on ${paper[i]}`);
+    }
   }
 });
+
+for (const shade of papers) {
+  for (const plain of [false, true]) {
+    const mode = plain ? 'plain fallback' : 'light-dark()';
+    test(`dark media rule keeps caption and attribution readable on ${shade} paper with ${mode}`, () => {
+      const html = exportedCards(shade);
+      const { document } = new JSDOM(plain ? plainColours(html) : html).window;
+      const table = document.querySelector('body > table');
+      const paint = darkPaint(document);
+      const paper = paint(table)['background-color'];
+      equal(paper, shade === 'light' ? '#fdfcfb' : '#' + shade.toString(16).padStart(2, '0').repeat(3));
+      for (const credit of credits(table)) {
+        const style = credit.getAttribute('style');
+        equal(style.includes('light-dark('), !plain);
+        const inline = plain ? style.match(/ color: (#[\da-f]{6});/)[1] : pair(credit, 'color')[1];
+        const ink = paint(credit).color ?? inline;
+        ok(contrastRatio(ink, paper) >= 7, `${credit.textContent} uses ${ink} on ${paper}`);
+        equal(ink, paint(table).color);
+      }
+    });
+  }
+}
