@@ -238,3 +238,25 @@ for (const legacy of [true, false]) {
     assert.deepEqual(details('error'), []);
   });
 }
+
+for (const frame of ['compact', 'wide']) {
+  for (const [missing, id, down] of [['p1', 'img', 'h1,p1,a1,img'], ['img', 'h1', 'p1,h1,img,a1']]) {
+    test(frame + ': an automatic ' + missing + ' keeps the next move of ' + id + ' reversible', () => {
+      for (const legacy of [true, false]) {
+        const page = startPage();
+        if (legacy) delete page.layout.compactOrder;
+        delete page.layout.frames.compact.places[missing];
+        const { el, details } = mount({ frame }, page);
+        press(el, id, 'ArrowDown');
+        assert.equal(ids(el).join(), down);
+        assert.equal(el.section.layout.compactOrder, page.layout.compactOrder);
+        assert.ok(!Object.hasOwn(places(el), missing));
+        assert.ok(el.querySelector(notice));
+        press(el, id, 'ArrowUp');
+        assert.deepEqual(el.section, page);
+        assert.equal(details('ops').length, 2);
+        assert.deepEqual(details('error'), []);
+      }
+    });
+  }
+}

@@ -35,15 +35,15 @@ function compactStack(section, includeDerived = false) {
   slots.sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1]);
   const different = slots.some(([id], i) => id !== section.blocks[i].id);
   const kind = composition(slots);
-  // Automatic rows always come last. Crossing one may change the notice without changing the
-  // relative order of the saved boxes. Only a different order among those boxes is a hand edit.
+  // Fallback rows draw after the last saved box. Include them in the notice, but compare only
+  // the saved subsequences when deciding whether someone composed a different Compact order.
   const places = compact.places;
-  const handOrdered = places && kind === 'stack' && different && section.blocks
-    .filter(({ id }) => Object.hasOwn(places, id))
-    .some(({ id }, i) => slots[i][0] !== id);
-  // Older articles default to following until their saved boxes show a separate reading order.
+  const saved = id => places && Object.hasOwn(places, id);
+  const boxes = slots.filter(([id]) => saved(id));
+  const handOrdered = kind === 'stack' && different && section.blocks.filter(b => saved(b.id))
+    .some(({ id }, i) => boxes[i][0] !== id);
   const order = places && (handOrdered || section.layout.compactOrder === 'separate') ? 'separate' : 'article';
-  const follows = order === 'article' && kind === 'stack' && !different;
+  const follows = order === 'article' && kind === 'stack';
   return { slots, different, kind, order, follows };
 }
 
@@ -141,10 +141,15 @@ export function articlePlaces(section, order, from, to) {
   // intent in the same undo step as the move, before a matching document order can hide it.
   if (compact?.order === 'separate' && section.layout.compactOrder !== 'separate')
     return [...ops, { op: 'set-compact-order', section: section.id, order: 'separate' }];
-  // A saved block cannot trade places with an automatic row reversibly. Only Follow may turn
-  // that row into a saved place. A range of automatic rows already follows document order.
-  if (compact?.follows && moved.every(id => Object.hasOwn(section.layout.frames.compact.places, id))) {
-    ops.push(...stack(section, 'compact', compact.slots.slice(first, end), moved));
+  // Project the crossed range onto the saved Compact boxes. A fallback row has no slot to
+  // exchange and never acquires one here. Keep each saved slot's gap even across a missing row.
+  if (compact?.follows) {
+    const saved = moved.filter(id => Object.hasOwn(section.layout.frames.compact.places, id));
+    if (saved.length > 1) {
+      const crossed = new Set(saved);
+      const slots = compact.slots.filter(([id]) => crossed.has(id));
+      ops.push(...stack(section, 'compact', slots, saved));
+    }
   }
   return ops;
 }

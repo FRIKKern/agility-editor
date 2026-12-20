@@ -18,7 +18,7 @@ import { storeImplied, takeOutImplied } from './implied-frame.js';
  * @typedef {{ op: 'relate', section?: string, relation: any, at?: number }} RelateOp
  * @typedef {{ op: 'unrelate', section?: string, index: number }} UnrelateOp
  * @typedef {{ op: 'pin-frame', section?: string, frame: string, pin: { by: string, reason: string } | null,
- *   places?: Record<string, Place> | null, implied?: true }} PinFrameOp
+ *   places?: Record<string, Place> | null, implied?: true, compactOrder?: CompactOrderOp['order'] }} PinFrameOp
  * @typedef {{ op: 'set-section-variant', section?: string, variant: Section['variant'] | null }} SectionVariantOp
  * @typedef {{ op: 'set-site-styles', section?: string, siteStyles: Section['siteStyles'] | null }} SiteStylesOp
  * @typedef {{ op: 'restore-site-styles', section?: string, siteStyles: unknown }} RestoreSiteStylesOp
@@ -93,22 +93,25 @@ function frameOf(section, /** @type {unknown} */ name) {
   return { implied: storeImplied(section, name), f: storedFrame(section, name) };
 }
 
+/** @param {Section} section @param {CompactOrderOp} op */
+function setCompactOrder(section, op) {
+  const { layout } = section;
+  const order = op.order, old = Object.hasOwn(layout, 'compactOrder') ? layout.compactOrder : null;
+  for (const value of [old, order]) {
+    if (value !== null && value !== 'article' && value !== 'separate')
+      throw new OpRefused('compact-order', 'Compact order must be article or separate');
+  }
+  if (order === null) delete layout.compactOrder;
+  else layout.compactOrder = order;
+  return { op: 'set-compact-order', order: old };
+}
+
 /** Whether `name` is an arrangement verb applyOp takes. @param {unknown} name */
 export const isArrangeVerb = (name) => typeof name === 'string' && Object.hasOwn(VERBS, name);
 
 /** @type {Record<string, (section: Section, op: any) => object>} */
 const VERBS = {
-  /** @param {CompactOrderOp} op */
-  'set-compact-order'({ layout }, op) {
-    const order = op.order, old = Object.hasOwn(layout, 'compactOrder') ? layout.compactOrder : null;
-    for (const value of [old, order]) {
-      if (value !== null && value !== 'article' && value !== 'separate')
-        throw new OpRefused('compact-order', 'Compact order must be article or separate');
-    }
-    if (order === null) delete layout.compactOrder;
-    else layout.compactOrder = order;
-    return { op: 'set-compact-order', order: old };
-  },
+  'set-compact-order': setCompactOrder,
 
   /** Null restores omission, distinguishing the default from an explicit wide section. @param {SectionVariantOp} op */
   'set-section-variant'(section, op) {
@@ -120,10 +123,7 @@ const VERBS = {
     return inverse;
   },
 
-  /** Site styles refuse failing pairs: a declaration with a pair under its floor, or one that cannot be checked, is
-   * refused whole with its findings, and null takes the declaration out. `siteStyles` is read once, as an own data
-   * property, and the copy that was checked is the one stored. A stored declaration that is refused can be repaired
-   * or taken out; Undo puts it back exactly with restore-site-styles. @param {SiteStylesOp} op */
+  /** Check and store the same copy. Null removes the declaration. @param {SiteStylesOp} op */
   'set-site-styles'(section, op) {
     const value = siteStylesOf(op), inverse = siteStylesInverse(section);
     if (value === null) {
@@ -139,9 +139,7 @@ const VERBS = {
     return inverse;
   },
 
-  /** The Undo of repairing or taking out a refused declaration: puts that declaration back exactly, over a passing
-   * one or none. Only history makes it; a host (core-ops.js) or a session user op cannot send it, so the only refused
-   * declaration it can store is one the section already had. @param {RestoreSiteStylesOp} op */
+  /** Only Undo can put back a previously refused declaration. @param {RestoreSiteStylesOp} op */
   'restore-site-styles'(section, op) {
     const value = siteStylesOf(op);
     if (siteStylesFindings(section).length || auditSiteStyles(value).ok)
@@ -216,6 +214,14 @@ const VERBS = {
     delete f.places;
     if (op.pin !== null) f.pin = structuredClone(op.pin);
     if (places !== null) f.places = structuredClone(places);
+    if (op.frame === 'compact' && section.layout.article === true) {
+      const reset = places === null && section.layout.compactOrder === 'separate';
+      const order = reset ? 'article' : Object.hasOwn(op, 'compactOrder') ? op.compactOrder : undefined;
+      if (order !== undefined) {
+        const back = setCompactOrder(section, { op: 'set-compact-order', order });
+        return { ...inverse, compactOrder: back.order };
+      }
+    }
     return inverse;
   },
 };

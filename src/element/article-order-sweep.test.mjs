@@ -56,6 +56,8 @@ function sample(draw, mode) {
     compact.places[id] = { area: [row, 1 + draw(4), bottom, 6 + draw(4)], z: draw(3) };
     row = bottom + (i + 1 === join ? 0 : draw(4));
   }
+  if (mode === 'middle' || mode === 'both') delete compact.places[page.blocks[1 + draw(count - 2)].id];
+  if (mode === 'tail' || mode === 'both') delete compact.places[page.blocks[count - 1].id];
   return page;
 }
 
@@ -151,4 +153,53 @@ test('the saved Compact order is reversible and concurrent choices restore witho
   assert.deepEqual(result.restores.map(entry => entry.restoreOp), [separate]);
   assert.ok(session.applyUserOp(separate, { ifRev: 'merged', rev: 'restored' }).ok);
   assert.deepEqual(session.getSnapshot().doc.sections[0], saved.section);
+});
+
+test('automatic rows keep saved boxes in article order across moves from either frame and back', () => {
+  const draw = random(2937);
+  for (const mode of ['middle', 'tail', 'both']) {
+    for (let run = 0; run < 40; run++) {
+      const page = sample(draw, mode);
+      if (run % 2) delete page.layout.compactOrder;
+      const saved = Object.keys(page.layout.frames.compact.places).sort();
+      const count = page.blocks.length;
+      const steps = Array.from({ length: 3 }, () => {
+        const from = draw(count);
+        return { from, to: (from + 1 + draw(count - 1)) % count };
+      });
+      const back = steps.map(({ from, to }) => ({ from: to, to: from })).reverse();
+      for (const frame of ['compact', 'wide']) {
+        let current = structuredClone(page);
+        for (const { from, to } of [...steps, ...back]) {
+          const label = [mode, run, frame, from, to].join(' ');
+          const next = move(current, current.blocks[from].id, to, frame, label);
+          current = JSON.parse(JSON.stringify(next));
+          const places = current.layout.frames.compact.places;
+          assert.deepEqual(Object.keys(places).sort(), saved, label);
+          const state = compactOrder(current);
+          const ids = current.blocks.map(b => b.id);
+          const boxes = ids.filter(id => Object.hasOwn(places, id));
+          const drawn = [...saved].sort((a, b) => places[a].area[0] - places[b].area[0]);
+          assert.deepEqual(drawn, boxes, label);
+          assert.equal(state.different, boxes.some((id, i) => ids[i] !== id), label);
+          assert.equal(state.follows, true, label);
+          assert.equal(current.layout.compactOrder, page.layout.compactOrder, label);
+        }
+        assert.deepEqual(current, page);
+      }
+    }
+  }
+});
+
+test('an automatic row does not hide a real difference between two saved boxes', () => {
+  const page = startPage();
+  delete page.layout.compactOrder;
+  const compact = page.layout.frames.compact;
+  delete compact.places.p1;
+  compact.places.a1.area = [6, 1, 8, 9];
+  compact.places.img.area = [8, 1, 14, 9];
+  const match = move(page, 'img', 3, 'wide', 'agree on the saved boxes');
+  assert.equal(match.layout.compactOrder, 'separate');
+  const back = move(match, 'img', 2, 'wide', 'keep the separate stack');
+  assert.deepEqual(back.layout.frames.compact, compact);
 });
