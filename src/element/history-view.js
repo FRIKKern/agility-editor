@@ -39,13 +39,14 @@ function orderNotice(ctrl) {
 
 /** The bar's state. @param {Host} host @param {Controller} ctrl */
 export function chromeState(host, ctrl) {
-  const moveUndo = ctrl.moveUndo(), moveRedo = ctrl.moveRedo();
+  const undoTitle = ctrl.undoTitle(), redoTitle = host.redoTitle();
+  const moveUndo = ctrl.moveUndo(undoTitle), moveRedo = ctrl.moveRedo(redoTitle);
   return {
     frame: ctrl.activeFrame(), orderNotice: orderNotice(ctrl),
     frames: ctrl.availableFrames(),
     canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
-    undoTitle: moveUndo || ctrl.undoTitle(),
-    canRedo: !!moveRedo || host.canRedo(), moveRedo, redoTitle: moveRedo || host.redoTitle(),
+    undoTitle: moveUndo || undoTitle,
+    canRedo: !!moveRedo || host.canRedo(), moveRedo, redoTitle: moveRedo || redoTitle,
     proofBlock: publishBlock(host, ctrl),
     readOnly: host.readOnly,
   };
