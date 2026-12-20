@@ -12,8 +12,8 @@ export { articleColumn, frameAt };
 const { apply } = saved;
 
 /** Resolve seam 1 fallback rows once, before measuring and drawing. Never save them or add resize handles.
- * @param {Section} section @param {string} name @param {number} cols @param {boolean} fit */
-export function canvasRows(section, name, cols, fit) {
+ * @param {Section} section @param {string} name @param {number} cols */
+export function canvasRows(section, name, cols) {
   const places = resolvePlaces(section, name);
   const placed = apply(saved.valuesOf, undefined, [places]);
   let next = 1;
@@ -28,7 +28,14 @@ export function canvasRows(section, name, cols, fit) {
     const place = id && placeOf(places, id);
     put(rows, i, place && field(place, 'area') ? place : { area: [next, 1, ++next, cols + 1] });
   }
-  return { places, rows, article: fit && articleColumn(section) };
+  return { places, rows, article: count > 0 && articleColumn(section) };
+}
+
+/** Keep a tall compact box at its authored minimum without expanding other article rows.
+ * @param {HTMLElement} node @param {number[]} area @param {string} row */
+export function keepTallBox(node, area, row) {
+  const span = area[2] - area[0];
+  if (span > 8) node.style.minBlockSize = `calc(${span} * ${row} + ${span - 1} * var(--agility-gap))`;
 }
 
 const TOKEN_RE = /^token:([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)$/;

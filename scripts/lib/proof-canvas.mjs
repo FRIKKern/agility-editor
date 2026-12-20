@@ -41,7 +41,8 @@ async function captureCanvases(origin, port, { section, fields }) {
   for (const frame of ['compact', 'wide']) {
     el.frame = frame;
     const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(false);
-    // Take content and placement from the canvas renderer. Measure it with the published stylesheet.
+    // Take content, placement and the article marker from the renderer. Discard editor viewport and type overrides.
+    canvas.removeAttribute('style');
     renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false, fields });
     for (const chrome of canvas.querySelectorAll('[data-resize]')) chrome.remove();
     // The live page draws a refused picture's frame with words for readers, not the canvas's fix.

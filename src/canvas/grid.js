@@ -8,7 +8,7 @@ import { canvasType, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
-import { canvasRows, effectiveFrame, frameAt, placeOf, tokenVar } from './frames.js';
+import { canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, tokenVar } from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
@@ -118,13 +118,16 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   if (!section || !cols) {
     if (!clearOld(canvas, gen)) return false;
     canvas.style.setProperty('--agility-inset', '');
+    delete canvas.dataset.article;
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
     if (section) canvas.dataset.section = textOf(field(section, 'id'));
     else delete canvas.dataset.section;
     return true;
   }
-  const { places, rows, article } = canvasRows(section, active, cols, field(copiedState, 'fitContent') === true);
+  const { places, rows, article } = canvasRows(section, active, cols);
+  const fit = field(copiedState, 'fitContent') === true;
+  const fitted = fit && article;
   const grid = field(field(section, 'layout'), 'grid');
   const row = tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m');
   const doc = canvas.ownerDocument;
@@ -149,6 +152,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
     paintArea(node, area);
+    if (fitted && cols === 8) keepTallBox(node, area, row);
     const z = field(place, 'z');
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);
     applyBlockState(node, sel[id] === true, isLifted(lifted, active, id));
@@ -167,14 +171,17 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   }
   if (!nodes.length) put(nodes, 0, emptyPage(doc));
   if (!clearOld(canvas, gen)) return false;
-  if (field(copiedState, 'fitContent') === true) canvasType(canvas, article);
+  // Proof renders a bare grid with reader CSS. Only the editor also needs fitted tracks.
+  if (article) canvas.dataset.article = '';
+  else delete canvas.dataset.article;
+  if (fit) canvasType(canvas, article);
   canvas.dataset.section = sectionId;
   canvas.style.setProperty('--agility-inset', sectionPadding(section));
   canvas.dataset.frame = active;
   canvas.dataset.cols = toText(cols);
   canvas.style.setProperty('--agility-cols', toText(cols));
-  canvas.style.setProperty('--agility-row', article ? 'calc(' + row + ' / 8)' : row);
-  canvas.style.setProperty('row-gap', article ? '0px' : '');
+  canvas.style.setProperty('--agility-row', fitted ? 'calc(' + row + ' / 8)' : row);
+  canvas.style.setProperty('row-gap', fitted ? '0px' : '');
   canvas.style.setProperty('--agility-gap', tokenVar(/** @type {string} */ (field(grid, 'gap')), 'gap-m'));
   for (let i = 0; i < nodes.length; i++) canvas.append(nodes[i]);
   return genOf(canvas) === gen;
