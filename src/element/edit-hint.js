@@ -2,19 +2,26 @@
 import { sayKey } from './key-note.js';
 
 const NOTE = 'agility-key-note';
+const apple = (/** @type {string} */ platform) => /mac|iphone|ipad/i.test(platform);
+
+export function backspaceHint(/** @type {string} */ platform) {
+  return `Block kept. Press ${apple(platform) ? 'Fn+Delete' : 'Delete'} to remove it.`;
+}
 
 /** @param {boolean} multiline @param {string} platform */
-export function editHintText(multiline, platform, paragraph = false) {
+export function editHintText(multiline, platform, paragraph = false, title = false) {
+  if (title) return 'Enter saves and goes to the first paragraph below. Esc saves here.';
   if (!multiline) return 'Enter or Esc saves your words.';
-  const mod = /mac|iphone|ipad/i.test(platform) ? '⌘' : 'Ctrl+';
-  if (paragraph) return `Esc or ${mod}Enter saves. Enter at the end adds a paragraph. Shift+Enter adds a line.`;
+  const mod = apple(platform) ? '⌘' : 'Ctrl+';
+  if (paragraph) return `Esc or ${mod}Enter saves. Enter splits or adds a paragraph. Shift+Enter adds a line.`;
   return `${mod}Enter saves your words. Esc saves too. Enter adds a line.`;
 }
 
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
  * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline */
-export function showEditHint(canvas, box, multiline, paragraph = false) {
-  const text = editHintText(multiline, canvas.ownerDocument.defaultView?.navigator?.platform ?? '', paragraph);
+export function showEditHint(canvas, box, multiline, paragraph = false, title = false, quoteAdded = false) {
+  const platform = canvas.ownerDocument.defaultView?.navigator?.platform ?? '';
+  const text = (quoteAdded ? 'Added Quote. ' : '') + editHintText(multiline, platform, paragraph, title);
   box.setAttribute('aria-description', text);
   sayKey(canvas, text);
   const done = (/** @type {Event} */ ev) => {

@@ -124,17 +124,16 @@ for (const width of [390, 1280]) {
         await tabTo(INSERT_QUOTE);
         await press('Enter');
         await ready();
-        assert.equal(await evaluate(active(QUOTE + '[aria-selected=true]')), true);
         const afterAdd = { ...counts };
-        const inline = QUOTE + ' [data-slot=agility-text]';
-        await press('Enter');
-        assert.deepEqual(await evaluate(focusState(inline)), [true, true, true, true], 'Enter edits the quote');
+        const inline = QUOTE + '[aria-selected=true] [data-slot=agility-text]';
+        assert.deepEqual(await evaluate(focusState(inline)), [true, true, true, true], 'adding opens the quote');
         const { result: { objectId } } = await send('Runtime.evaluate', { expression: 'document.activeElement' });
         const [box] = (await send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false })).nodes;
         assert.match(box.name.value, /Quote.*text/i);
         assert.match(box.description.value, /Esc saves/);
         await shot('enter-quote');
-        await press('a', process.platform === 'darwin' ? 4 : 2);
+        assert.equal(await evaluate('document.activeElement.selectionStart'), 0);
+        assert.equal(await evaluate('document.activeElement.selectionEnd'), 'Add a quotation'.length);
         for (const key of 'Go.') await press(key, key === 'G' ? 8 : 0);
         await press('Escape');
         await ready();
@@ -201,4 +200,33 @@ test('editing keys preserve inline editing and explain when a bound inspector re
     assert.equal(await evaluate(active('[data-block-id=a1][aria-selected=true]')), true);
     assert.match(await evaluate(`document.querySelector('${STATUS}[role=alert]').textContent`), /Filled from signup/);
     await shot('bound-refusal');
+  });
+
+test('Enter continues the title, splits the paragraph, then one shortcut restores the saved page',
+  { timeout: 90000 }, async t => {
+    const tab = await openEditor(t, 1280, 'light');
+    const { press } = keyboard(tab);
+    const { evaluate, ready, draft } = tab;
+    const { section } = await draft();
+    const text = section.blocks[1].text, at = text.indexOf(' ');
+    const caret = () => evaluate(`(() => {
+      const box = document.activeElement;
+      return [box.closest('[data-block-id]')?.dataset.blockId, box.value, box.selectionStart, box.selectionEnd];
+    })()`);
+    assert.ok(await evaluate(`${EDITOR}.focusBlock('h1')`));
+    await press('Enter');
+    await press('Enter');
+    assert.deepEqual(await caret(), ['p1', text, 0, 0]);
+    assert.ok(at > 0);
+    await evaluate(`document.activeElement.setSelectionRange(${at}, ${at})`);
+    await press('Enter');
+    await ready();
+    const { blocks } = (await draft()).section;
+    assert.equal(blocks[1].text, text.slice(0, at));
+    assert.equal(blocks[2].text, text.slice(at + 1));
+    assert.deepEqual(await caret(), [blocks[2].id, blocks[2].text, 0, 0]);
+    await press('z', process.platform === 'darwin' ? 4 : 2);
+    await ready();
+    assert.deepEqual((await draft()).section, section);
+    assert.equal(await evaluate(active('[data-block-id=p1]')), true);
   });

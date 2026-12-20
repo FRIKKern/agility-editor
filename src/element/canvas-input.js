@@ -1,5 +1,5 @@
 import {
-  liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
+  deepActiveElement, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { canvasRows } from '../canvas/frames.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
@@ -7,8 +7,9 @@ import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
+import { backspaceHint } from './edit-hint.js';
 import { canvasWriter } from './canvas-writing.js';
-import { syncKeyNote } from './key-note.js';
+import { sayKey, syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -46,7 +47,7 @@ function announce(canvas, text) {
 }
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl */
-export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
+function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = false) {
   const [id, other] = ctrl.selected;
   if (!id) return false;
   if (other) {
@@ -60,6 +61,10 @@ export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
   const reason = lock || (ctrl.busy() ? 'Wait for the save to finish before deleting this block.' : '')
     || (ctrl.lifted() ? 'Finish moving this block before deleting it.' : '');
   if (reason) { announce(canvas, reason); return true; }
+  if (backspace) {
+    sayKey(canvas, backspaceHint(canvas.ownerDocument.defaultView?.navigator?.platform ?? ''));
+    return true;
+  }
   const neighbor = blocks[index + 1] ?? blocks[index - 1];
   ctrl.apply({ op: 'remove-block', id }, `Deleted ${stepName(blocks[index])}`, {
     after: [neighbor.id],
@@ -115,7 +120,30 @@ export function createCanvas(doc, ctrl) {
     const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
     if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
   });
-  return canvas;
+  // Like Enter, a palette quote needs its caret before the host hears the new batch and locks the canvas.
+  /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
+   * @param {string} label @param {string} id @param {HTMLElement} [trigger] */
+  function insertQuote(ops, label, id, trigger) {
+    const from = deepActiveElement(canvas);
+    const result = ctrl.applyText(ops, label, {
+      after: [id],
+      // A slow host can accept after the palette closes. Respect focus that has left the palette.
+      get focus() {
+        const active = deepActiveElement(canvas);
+        return active === from || active === trigger;
+      },
+      report(error) {
+        if (error) { say(`Could not add Quote. ${error.message}`); return; }
+        const target = selectionFocusTarget(canvas, id, null);
+        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) open(target, '', 'quote');
+        else say('Added Quote.');
+      },
+    });
+    return typeof result !== 'string' || !result;
+  }
+  return Object.assign(canvas, {
+    insertQuote, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
+  });
 }
 
 const counts = new WeakMap();
@@ -188,22 +216,21 @@ function rove(canvas, ev) {
   return true;
 }
 
-/** @param {KeyboardEvent} ev
- * @param {{ undo: () => boolean, redo: () => boolean, deleteBlock: (focusFromPanel?: boolean) => boolean }} editor
- * @param {(ev: KeyboardEvent) => boolean} handleKey */
-export function handleCanvasKey(ev, editor, handleKey) {
+/** @param {KeyboardEvent} ev @param {Controller} ctrl @param {HTMLElement} canvas */
+function handleCanvasKey(ev, ctrl, canvas) {
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-    if (ev.repeat || (ev.shiftKey ? editor.redo() : editor.undo())) ev.preventDefault();
+    if (ev.repeat || (ev.shiftKey ? ctrl.redo() : ctrl.undo())) ev.preventDefault();
     return;
   }
   const target = /** @type {Element} */ (ev.target);
   if (ev.key === ' ' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey
     && target.closest?.('[data-resize]')) { ev.preventDefault(); return; }
   if (isDeleteKey(ev)) {
-    if (!ev.repeat && !ev.isComposing && ev.keyCode !== 229 && editor.deleteBlock()) ev.preventDefault();
+    if (ev.repeat || ev.isComposing || ev.keyCode === 229) return;
+    if (deleteFromCanvas(canvas, ctrl, false, ev.key === 'Backspace')) ev.preventDefault();
     return;
   }
-  if (handleKey(ev)) ev.preventDefault();
+  if (ctrl.handleKey(ev)) ev.preventDefault();
 }
 
 /** @param {import('./bp-agility.js').BpAgility} editor @param {HTMLElement} canvas @param {Controller} ctrl
@@ -214,6 +241,6 @@ export function bindCanvasKeys(editor, canvas, ctrl, cancelPointer) {
     if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !editor.contains(ev.target)) return;
     if (isTextInput(ev)) return;
     if (ev.key === 'Escape' && (cancelPointer() || ctrl.cancelWaiting())) { ev.preventDefault(); return; }
-    if (ev.target === editor || canvas.contains(ev.target)) handleCanvasKey(ev, editor, ctrl.handleKey);
+    if (ev.target === editor || canvas.contains(ev.target)) handleCanvasKey(ev, ctrl, canvas);
   });
 }

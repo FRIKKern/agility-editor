@@ -140,16 +140,16 @@ test('keyboard journey: add a Quote, edit it, return, move it with Alt+ArrowUp, 
     await tabTo(INSERT_QUOTE);
     await press('Enter');
     await tab.ready();
-    const quote = (await state()).active;
+    assert.equal(await active('[data-slot=agility-text]'), true);
+    const quote = await evaluate("document.activeElement.closest('[data-block-id]').dataset.blockId");
     assert.match(quote ?? '', /^quote/);
-    const keys = await evaluate('document.activeElement.getAttribute("aria-keyshortcuts").split(" ")');
+    const keys = await evaluate(`document.activeElement.closest('[data-block-id]')
+      .getAttribute('aria-keyshortcuts').split(' ')`);
     for (const key of ['Enter', 'F2', 'Space', 'Alt+ArrowUp', 'Alt+ArrowDown', 'Shift+ArrowRight']) {
       assert.ok(keys.includes(key), key);
     }
     assert.match(await evaluate(`document.querySelector('${CANVAS}').ariaDescription`), /Alt with an arrow key/);
-    await press('Enter');
-    assert.equal(await active('[data-slot=agility-text]'), true);
-    await press('a', process.platform === 'darwin' ? 4 : 2);
+    assert.deepEqual((await state()).selected, [quote]);
     for (const key of 'Go.') await press(key, key === 'G' ? 8 : 0);
     await press('Escape');
     assert.equal((await state()).active, quote);

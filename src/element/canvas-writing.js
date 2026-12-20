@@ -4,6 +4,7 @@ import { boundNote, cleanText, editText, textField, textHost } from '../canvas/t
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
+import { articleColumn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -12,10 +13,14 @@ import { showEditHint } from './edit-hint.js';
 
 /** Open a row at the paragraph's own column and width. Derived frames stay derived, and unplaced prose still
  * flows in reading order. In a free row we needn't disturb a neighbouring column or any block below it.
- * @param {Section} section @param {string} afterId @param {string} text @param {EditorOp[]} ops */
-function insertParagraph(section, afterId, text, ops) {
-  const id = mint(reservedNames({ section, doc: {}, schema: { type: 'page', fields: [] } }), 'paragraph');
-  ops.push({ op: 'insert-after', afterId, block: { type: 'paragraph', id, text } });
+ * @param {Section} section @param {string} afterId @param {string[]} texts @param {EditorOp[]} ops */
+function insertParagraphs(section, afterId, texts, ops) {
+  const used = reservedNames({ section, doc: {}, schema: { type: 'page', fields: [] } });
+  const ids = texts.map(() => mint(used, 'paragraph'));
+  // A split in the unwritten draft inserts both halves. Chain them in the same history step.
+  texts.forEach((text, i) => ops.push({
+    op: 'insert-after', afterId: i ? ids[i - 1] : afterId, block: { type: 'paragraph', id: ids[i], text },
+  }));
   for (const [frame, { places }] of Object.entries(section.layout.frames)) {
     if (!places || !Object.hasOwn(places, afterId)) continue;
     const [, left, end, right] = places[afterId].area;
@@ -25,22 +30,25 @@ function insertParagraph(section, afterId, text, ops) {
     for (const [, { area: [top, x, bottom, y] }] of entries.sort((a, b) => a[1].area[0] - b[1].area[0])) {
       if (top < row && row < bottom && x < right && left < y) row = bottom;
     }
-    if (entries.some(([, { area: [top, x, , y] }]) => top === row && x < right && left < y)) {
+    const next = entries.find(([, { area: [top, x, , y] }]) => top >= row && x < right && left < y);
+    const shift = next ? row + ids.length - next[1].area[0] : 0;
+    if (shift > 0) {
       for (const [other, { area: [top, x, bottom, y] }] of entries) {
-        if (top >= row) ops.push({ op: 'place', frame, id: other, area: [top + 1, x, bottom + 1, y] });
+        if (top >= row) ops.push({ op: 'place', frame, id: other, area: [top + shift, x, bottom + shift, y] });
       }
     }
-    ops.push({ op: 'place', frame, id, area: [row, left, row + 1, right] });
+    ids.forEach((id, i) => ops.push({ op: 'place', frame, id, area: [row + i, left, row + i + 1, right] }));
   }
-  return id;
+  return ids[ids.length - 1];
 }
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl @param {(text: string) => string} say
  * @param {(run: () => void) => boolean} wait */
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
-  /** @param {HTMLElement} node @param {string} [key] */
-  function open(node, key = '', continuation = false) {
+  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'} [mode] */
+  function open(node, key = '', mode = 'edit', undoable = mode === 'quote') {
+    const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
     if (!continuation && node.querySelector('[data-slot="agility-text"]')) return false;
@@ -58,49 +66,66 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       say(boundNote(block, context.fields) || 'This block has no content editor here.');
       return true;
     }
-    const epoch = ctrl.epoch, multiline = field !== 'heading';
+    const epoch = ctrl.epoch, multiline = continuation || field !== 'heading';
+    // Free-grid headings keep Enter-to-save. Only the article's first H1 leads into the body.
+    const title = !multiline && block.level === 1 && articleColumn(context.section)
+      && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
     const label = continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
-    const paragraph = block.type === 'paragraph';
+    const paragraph = continuation || block.type === 'paragraph';
     const words = continuation ? '' : field === 'quote' ? fieldSource(block, field)
       : typeof block[field] === 'string' ? block[field] : '';
     const current = (target = id) => epoch === ctrl.epoch ? selectionFocusTarget(canvas, target, null) : null;
-    /** @param {string} value @returns {string | Promise<string>} */
-    const commit = (value, insert = false) => {
+    /** @param {string} value @param {boolean} [advance] @param {string} [tail] @returns {string | Promise<string>} */
+    const commit = (value, advance = false, tail = '') => {
       if (!value) return '';
       const changed = value !== cleanText(words, multiline);
-      if (!changed && !insert) return '';
+      if (!changed && !advance) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
       const section = ctrl.rawSection;
       if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
       if (ctrl.isReadOnly() && ctrl.writing) {
         return ctrl.writing.then(ok => ok && section === ctrl.rawSection
-          ? commit(value, insert) : 'the previous save did not complete');
+          ? commit(value, advance, tail) : 'the previous save did not complete');
       }
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
       /** @type {EditorOp[]} */ const ops = [];
       const set = field === 'quote' ? patchSet(block, field, value) : { [field]: value };
-      const next = continuation ? insertParagraph(section, id, value, ops) : id;
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
-      const title = continuation ? 'Added paragraph' : blockEditLabel(block, set);
-      if (!insert && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, title);
+      const paragraphs = continuation ? [value] : [];
+      if (tail) paragraphs.push(tail);
+      const first = title && advance ? section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1)
+        .find(b => b.type === 'paragraph') : null;
+      const next = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : first?.id ?? id;
+      const step = tail ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(block, set);
+      if (!advance && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, step);
 
-      // A standalone host locks the canvas as soon as it hears the ops. Place the caret before that event.
+      // Place the caret before the standalone host hears the ops and locks the canvas.
+      const enter = (/** @type {HTMLElement} */ target) => {
+        if (open(target, '', first || tail ? 'start' : 'draft', ops.length > 0)) {
+          if (tail) say('Paragraph split.');
+        } else if (first) say(boundNote(first, context.fields) || 'This paragraph cannot be edited here.');
+      };
       if (!ops.length) {
-        return open(node, '', true) ? '' : 'the paragraph is no longer selected';
+        if (!ctrl.selected.includes(id)) return 'the block is no longer selected';
+        if (first) ctrl.focusBlock(next);
+        const target = current(next);
+        if (target && (!first || deepActiveElement(canvas) === target)) enter(target);
+        return '';
       }
-      return ctrl.applyText(ops, title, {
+      return ctrl.applyText(ops, step, {
         after: [next], focus: false,
         report(error) {
           const target = current(next);
-          if (insert && !error && target && deepActiveElement(canvas) === target) open(target, '', true);
+          if (advance && !error && target && deepActiveElement(canvas) === target) enter(target);
         },
       });
     };
     const starter = starterWords(block).has(words.trim());
     return !!editText(node, {
-      multiline, paragraph, continuation, label, words, starter, say, commit, wait, current,
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph),
+      multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
+      atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
+      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote'),
     });
   }
   return open;
