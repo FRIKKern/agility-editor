@@ -21,12 +21,12 @@ ${scope} [data-article] a[data-slot=agility-action] {
   color: var(--ui-background);
 }`;
 
-// A prose block already leaves one gap below it. Add one on each side of a quote,
-// sharing the extra gap between consecutive quotes. The editor supplies its own padding.
+// A reader block already leaves one gap below it. Add one on each side of a quote on every reader page, article or
+// not; an article's stacked quotes share the extra gap. The editor supplies its own padding.
 /** @param {string} scope */
-export function articleQuoteCss(scope) {
+export function quoteAirCss(scope) {
   const quote = '[data-slot=agility-block]:has(> blockquote)';
-  return `${scope} [data-article] ${quote} { padding-block: var(--agility-gap-m); }
+  return `${scope} ${quote} { padding-block: var(--agility-gap-m); }
 ${scope} [data-article] ${quote} + ${quote} { padding-block-start: 0; }`;
 }
 
@@ -92,7 +92,7 @@ ${PAGE} a:is([data-slot=agility-link], [data-slot=agility-action]) {
 }
 ${PAGE} a[data-slot=agility-link] { color: var(--ui-foreground); text-decoration: underline; }
 ${PAGE} hr { ${DIVIDER_STYLE} }
-${articleQuoteCss(PAGE)}
+${quoteAirCss(PAGE)}
 ${actionCss(PAGE)}
 /* A picture that fails takes its alt line's height and says so in words, not the browser's broken icon. */
 ${PAGE} [data-slot=agility-block] img {

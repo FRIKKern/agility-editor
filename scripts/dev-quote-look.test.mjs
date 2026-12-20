@@ -114,8 +114,10 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
     }
   });
 
-test('at 1440px the title shares the text edge and only the reader gives quotes extra space',
-  { timeout: 90000, skip: !findChrome() }, async t => {
+// The reader's quote keeps one extra gap above and below (32px against 16px between other blocks) at every width,
+// in an article and on a plain grid. The editor already pads every block, so only /live adds it.
+test('at 1440px the title shares the text edge, and /live gives quotes extra space at 1440, 768 and 390',
+  { timeout: 240000, skip: !findChrome() }, async t => {
     const blocks = [
       { id: 'title', type: 'heading', level: 1, heading: 'At the shore' },
       { id: 'first', type: 'paragraph', text: 'The first morning was quiet.' },
@@ -124,29 +126,39 @@ test('at 1440px the title shares the text edge and only the reader gives quotes 
       { id: 'photo', type: 'figure', src: '/media/start-shape.png', alt: 'The shore' },
     ].map((block, i) => ({ ...block, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
     const { view, open, click, evaluate } = await lookTab(t, blocks);
-    for (const theme of ['light', 'dark']) {
-      await view(1440, theme);
-      for (const path of ['/', '/live']) {
-        const editor = path === '/';
-        await open(path, editor ? "document.querySelector('bp-agility')?.readOnly === false"
-          : "!!document.querySelector('[data-block=photo]')", theme);
-        if (editor) {
-          await click('[data-slot=agility-viewport-bar] ui-segmented-control-item[value="1440"]');
-          await until(() => evaluate('!!document.querySelector(\'[data-viewport="1440"]:not([hidden])\')'), Boolean);
+    // Same origin as the page: turn the saved article choice off, so /live draws a plain grid.
+    const plain = `fetch('/api/draft').then(r => r.json()).then(d => { d.section.layout.article = false;
+      return fetch('/api/draft', { method: 'PUT', body: JSON.stringify(d) }).then(r => r.status); })`;
+    for (const article of [true, false]) {
+      if (!article) equal(await evaluate(plain), 200);
+      for (const width of [1440, 768, 390]) {
+        for (const theme of ['light', 'dark']) {
+          await view(width, theme);
+          for (const path of article && width === 1440 ? ['/', '/live'] : ['/live']) {
+            const editor = path === '/';
+            await open(path, editor ? "document.querySelector('bp-agility')?.readOnly === false"
+              : "!!document.querySelector('[data-block=photo]')", theme);
+            if (editor) {
+              await click('[data-slot=agility-viewport-bar] ui-segmented-control-item[value="1440"]');
+              const shown = '!!document.querySelector(\'[data-viewport="1440"]:not([hidden])\')';
+              await until(() => evaluate(shown), Boolean);
+            }
+            const result = await evaluate(`(async () => {
+              await document.fonts.ready;
+              const grid = document.querySelector('[data-slot=agility-canvas]:not([hidden])');
+              const boxes = [...grid.querySelectorAll(':scope > [data-slot=agility-block] > :first-child')]
+                .map(node => node.getBoundingClientRect());
+              return { article: grid.hasAttribute('data-article'), offset: boxes[0].left - boxes[1].left,
+                gaps: boxes.slice(1).map((box, i) => box.top - boxes[i].bottom) };
+            })()`);
+            const label = [width, theme, path, JSON.stringify(result)].join(' ');
+            if (article && width === 1440) ok(Math.abs(result.offset) < 1, label);
+            if (!editor) equal(result.article, article, label);
+            equal(result.gaps.length, 4);
+            const expected = editor ? [16, 16, 16, 16] : [16, 32, 32, 16];
+            ok(result.gaps.every((gap, i) => Math.abs(gap - expected[i]) < 1), label);
+          }
         }
-        const result = await evaluate(`(async () => {
-          await document.fonts.ready;
-          const grid = document.querySelector('[data-slot=agility-canvas]:not([hidden])');
-          const boxes = [...grid.querySelectorAll(':scope > [data-slot=agility-block] > :first-child')]
-            .map(node => node.getBoundingClientRect());
-          return { offset: boxes[0].left - boxes[1].left,
-            gaps: boxes.slice(1).map((box, i) => box.top - boxes[i].bottom) };
-        })()`);
-        const label = [theme, path, JSON.stringify(result)].join(' ');
-        ok(Math.abs(result.offset) < 1, label);
-        equal(result.gaps.length, 4);
-        const expected = editor ? [16, 16, 16, 16] : [16, 32, 32, 16];
-        ok(result.gaps.every((gap, i) => Math.abs(gap - expected[i]) < 1), label);
       }
     }
   });
