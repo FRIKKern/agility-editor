@@ -5,7 +5,7 @@
 //   inert        the copy is hidden, inert and aria-hidden: it takes no pointer, no focus and no screen reader.
 //   runs nothing the HTML passed validateMailHtml (fixed tables, text, links and images, inline styles of its own),
 //                and is parsed by DOMParser, which loads and runs nothing.
-//   images       with images blocked the copy's images have no src, so it asks the network for nothing. With "Load
+//   images       when blocked only the local attachments have a src, so no requests are made. With "Load
 //                images" it loads only what the frame's policy lets the frame load (https: and the editor's own
 //                origin), with no referrer, so it learns each image's height. Until each has loaded or failed,
 //                the frame keeps its height and then changes it once. A load or error event stays in the shadow root.
@@ -68,7 +68,9 @@ export function createMailMeasure(doc, bodyStyle, onHeight) {
       const origin = /^https?:/.test(View?.location?.protocol ?? '') ? View?.location?.origin ?? '' : '';
       for (const img of parsed.querySelectorAll('img')) {
         const src = img.getAttribute('src') ?? '';
-        if (!images || !allowed(src, doc.baseURI, origin)) img.removeAttribute('src');
+        if (!src.startsWith('data:image/') && (!images || !allowed(src, doc.baseURI, origin))) {
+          img.removeAttribute('src');
+        }
         img.setAttribute('referrerpolicy', 'no-referrer');
       }
       body.replaceChildren(...[...parsed.body.childNodes].map((node) => doc.importNode(node, true)));

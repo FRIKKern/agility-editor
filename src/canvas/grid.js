@@ -183,6 +183,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   canvas.style.setProperty('--agility-cols', toText(cols));
   canvas.style.setProperty('--agility-row', fitted ? 'calc(' + row + ' / 8)' : row);
   canvas.style.setProperty('row-gap', fitted ? '0px' : '');
+  canvas.style.setProperty('--block-pad', fitted ? 'calc(var(--agility-gap) / 2 - 1px)' : '');
   canvas.style.setProperty('--agility-gap', tokenVar(/** @type {string} */ (field(grid, 'gap')), 'gap-m'));
   for (let i = 0; i < nodes.length; i++) canvas.append(nodes[i]);
   return genOf(canvas) === gen;

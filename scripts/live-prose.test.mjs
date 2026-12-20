@@ -18,7 +18,7 @@ const QUIET = ' style="color: inherit;"';
 const CARDED = `${MARK} style="${CARD}"`;
 // A quote is set in from a muted rule, its words slanted.
 const QUOTED = `${MARK} style="${RULED}"`;
-const SLANT = ' style="font-style: italic;"';
+const SLANT = ' style="margin: 0; font-style: italic;"';
 
 /** The block as the live page writes it, and as the canvas draws it, from the same shown block. */
 function both(/** @type {any} */ block, fields = []) {

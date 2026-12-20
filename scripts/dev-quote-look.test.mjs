@@ -1,5 +1,5 @@
-// Web sets a quote in large centred italics with its attribution below. Email and Terminal retain
-// their rules. An omitted attribution must leave no dash or placeholder on any surface.
+// Web and Email center large italic quotes. Terminal sets a rule beside them.
+// An omitted attribution must leave no dash or placeholder on any surface.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
@@ -29,14 +29,14 @@ const quoteRead = (selector) => `(() => {
     fits: rect.left >= box.left && rect.right <= box.right + 0.5 };
 })()`;
 
-/** The email's quote cells: rule, indent, slant and lines, from a same-origin copy of the frame's document. */
+/** The email's quote cells, alignment, slant and lines, from a same-origin copy of the frame's document. */
 const emailRead = `(async () => {
   const doc = await ${mailCopyIn()};
   const read = (id) => {
     const cell = doc?.querySelector('td[data-block-id="' + id + '"]');
     if (!cell) return null;
     const style = doc.defaultView.getComputedStyle(cell), lines = [...cell.querySelectorAll('p')];
-    return { rule: style.borderLeftWidth, followsText: style.borderLeftColor === style.color,
+    return { rule: style.borderLeftWidth, align: style.textAlign, size: style.fontSize,
       indent: style.paddingLeft, slant: doc.defaultView.getComputedStyle(lines[0]).fontStyle,
       lines: lines.map((line) => line.textContent) };
   };
@@ -101,8 +101,8 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
       deepEqual([alone.rule, alone.indent, alone.slant, alone.words, alone.by], ['0px', '0px', 'italic', ALONE, null],
         `${label}: the quote with no attribution draws no rule or dash line`);
       for (const [mode, read] of Object.entries(email)) {
-        ok(read.gap >= 12, `${label} ${mode}: two quotes in a row keep their rules apart (${read.gap}px)`);
-        const cell = { rule: '4px', followsText: true, indent: '16px', slant: 'italic' };
+        ok(read.gap >= 12, `${label} ${mode}: two consecutive quotes keep their gap (${read.gap}px)`);
+        const cell = { rule: '0px', align: 'center', size: '30px', indent: '8px', slant: 'italic' };
         deepEqual(read.with, { ...cell, lines: [WORDS, `— ${BY}`] }, `${label} ${mode}: the email quote`);
         deepEqual(read.without, { ...cell, lines: [ALONE] }, `${label} ${mode}: the email quote, no attribution`);
       }
@@ -111,5 +111,41 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
       ok(rows.includes('▎') && rows.every((row) => row === '▎' || row.startsWith('▎ ')), `${label}: ${rows}`);
       equal(rows.filter((row) => row !== '▎').map((row) => row.slice(2)).join(' '), `${WORDS} — ${BY} ${ALONE}`,
         `${label}: the terminal panes`);
+    }
+  });
+
+test('at 1440px the title shares the text edge and the quote adds no extra gap in either scheme',
+  { timeout: 90000, skip: !findChrome() }, async t => {
+    const blocks = [
+      { id: 'title', type: 'heading', level: 1, heading: 'At the shore' },
+      { id: 'first', type: 'paragraph', text: 'The first morning was quiet.' },
+      { id: 'quote', type: 'quote', text: 'It was still dark.', attribution: 'A reader' },
+      { id: 'last', type: 'paragraph', text: 'We waited for the light.' },
+      { id: 'photo', type: 'figure', src: '/media/start-shape.png', alt: 'The shore' },
+    ].map((block, i) => ({ ...block, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
+    const { view, open, click, evaluate } = await lookTab(t, blocks);
+    for (const theme of ['light', 'dark']) {
+      await view(1440, theme);
+      for (const path of ['/', '/live']) {
+        const editor = path === '/';
+        await open(path, editor ? "document.querySelector('bp-agility')?.readOnly === false"
+          : "!!document.querySelector('[data-block=photo]')", theme);
+        if (editor) {
+          await click('[data-slot=agility-viewport-bar] ui-segmented-control-item[value="1440"]');
+          await until(() => evaluate('!!document.querySelector(\'[data-viewport="1440"]:not([hidden])\')'), Boolean);
+        }
+        const result = await evaluate(`(async () => {
+          await document.fonts.ready;
+          const grid = document.querySelector('[data-slot=agility-canvas]:not([hidden])');
+          const boxes = [...grid.querySelectorAll(':scope > [data-slot=agility-block] > :first-child')]
+            .map(node => node.getBoundingClientRect());
+          return { offset: boxes[0].left - boxes[1].left,
+            gaps: boxes.slice(1).map((box, i) => box.top - boxes[i].bottom) };
+        })()`);
+        const label = [theme, path, JSON.stringify(result)].join(' ');
+        ok(Math.abs(result.offset) < 1, label);
+        equal(result.gaps.length, 4);
+        ok(result.gaps.every(gap => Math.abs(gap - 16) < 1), label);
+      }
     }
   });

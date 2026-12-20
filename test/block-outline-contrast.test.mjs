@@ -51,7 +51,7 @@ test('the article uses the same paper, serif, body scale, text inset and caption
     ok(css.includes('padding-block-start: clamp(2rem, 5vw, 5rem)'));
   }
   for (const css of [LAYOUT, LIVE_CSS, SITE_CSS]) {
-    ok(/:has\(> a\) \{\s*padding-inline:\s*var\(--inset\)/.test(css));
+    ok(/:has\(> :is\(a,h1\)\) \{\s*padding-inline:\s*var\(--inset\)/.test(css));
     ok(/figcaption \{[^}]*font:\s*var\(--cap\); color:\s*var\(--ink\)/.test(css));
   }
 });

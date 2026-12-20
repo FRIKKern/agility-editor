@@ -76,13 +76,13 @@ test('the editor page says next to the surface switch how the saved page transla
     const list = (id) => evaluate(`[...document.querySelectorAll('#${id} [data-slot=agility-surface-differences] li')]
       .map((li) => [li.querySelector(':scope > span')?.textContent ?? null,
         li.querySelector('ui-button')?.getAttribute('aria-label')])`);
-    const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
+    const TOP = 'Return to the top — Links to the top of this email. Some mail apps ignore links within a message.';
     deepEqual(await until(() => list('mail-preview'), (rows) => rows.length > 0), [
       [TOP, SHOW('Return to the top')],
     ]);
     const readings = async (text) => (await send('Accessibility.getFullAXTree')).nodes
       .filter((node) => !node.ignored && node.role?.value === 'StaticText' && node.name?.value.includes(text)).length;
-    await until(() => readings('Link to the top of the page left out'), (count) => count > 0);
+    await until(() => readings('Links to the top of this email'), (count) => count > 0);
     deepEqual([await readings('Image shown as its description'),
       await readings(TOP),
       await readings('single-column stack')], [0, 1, 0]);

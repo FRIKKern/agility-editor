@@ -1,9 +1,9 @@
 // The email as a reader's mail app draws it: the HTML that validateMailHtml passed (the hidden preheader, then
-// what renderMailHtml returned), in a frame that can run, send or load nothing of its own.
+// the article table). Only a checked attached raster can load locally before remote images are allowed.
 //   sandbox=""   no scripts, no forms, no popups, no top navigation, and an opaque origin with no access to the
 //                editor's page, storage or cookies.
 //   CSP meta     default-src 'none': no fonts, frames, media or fetches. Inline styles only (mail and link focus).
-//                Images are blocked until the author asks, as most mail apps do: a remote image tells its host who
+//                Remote files wait for permission, as most mail apps do: a remote image tells its host who
 //                opened the message and when. "Load images" allows https: and the editor's own origin (where a
 //                relative src resolves, as on the Web canvas), and nothing else.
 //   referrer     no-referrer on the frame and in it, so a loaded image never learns the editor's address.
@@ -11,11 +11,12 @@
 // The frame lays out at the sheet's real width (600 or 375 px) and is scaled down whole when the panel is narrower.
 // It is as tall as its email (mail-frame-height.js).
 
+import { MAIL_BODY } from '../ops/mail-article.js';
+import { previewPictures } from '../ops/mail-attachments.js';
 import { validateMailHtml } from '../ops/mail-markup.js';
 import { createMailMeasure, MIN_HEIGHT } from './mail-frame-height.js';
 
-// A mail app's reading pane around the message: a margin and a plain sans-serif face, no colors.
-const BODY_STYLE = 'margin: 16px; font-family: system-ui, sans-serif; line-height: 1.4;';
+/** @import { Attachment } from '../ops/mail-attachments.js' */
 const LINK_TAG = /<a(?=[\t\n\f\r />]|$)/gi;
 const ATTR_NAME = /[\t\n\f\r /]*(=?[^\t\n\f\r /=>]+|=)/y;
 const ATTR_VALUE = /[\t\n\f\r ]*=[\t\n\f\r ]*(?:\x22[^\x22]*(?:\x22|$)|\x27[^\x27]*(?:\x27|$)|[^\t\n\f\r >]+)/y;
@@ -45,10 +46,14 @@ export const mailFrameCsp = (images) =>
 
 /** The document the frame shows: a client-like head, then the checked mail HTML, then the end tags.
  * The frame's scheme selects the same inline card colours as the exported message.
- * @param {string} html @param {{ dark?: boolean, images?: string }} [options] */
-export function mailFrameDoc(html, { dark = false, images = '' } = {}) {
+ * @param {string} html @param {{ dark?: boolean, images?: string, attachments?: Attachment[] }} [options] */
+export function mailFrameDoc(html, { dark = false, images = '', attachments = [] } = {}) {
   // Foreign elements can have their own link behavior. Admit only the checked mail table.
   if (/<(?:svg|math)/i.test(html) || !validateMailHtml(html).ok) return '';
+  if (attachments.length) {
+    html = previewPictures(html, attachments);
+    images = images ? 'data: ' + images : 'data:';
+  }
   const scheme = dark ? 'dark' : 'light';
   // Keep the sandbox's popup restriction in force if the mail allowlist ever admits link targets.
   // Leave outline-style to :focus-visible. Only filled chips and buttons have a style in checked mail.
@@ -62,7 +67,7 @@ export function mailFrameDoc(html, { dark = false, images = '' } = {}) {
   return '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${mailFrameCsp(images)}">` +
     `<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="${scheme}">` +
-    `<base target="_blank"></head><body style="${BODY_STYLE}">${body}</body></html>`;
+    `<base target="_blank"></head><body style="${MAIL_BODY}">${body}</body></html>`;
 }
 
 /** The img-src sources "Load images" allows: https: and the editor's own http(s) origin. @param {Document} doc */
@@ -77,6 +82,8 @@ const RING_ROOM = 8;
 
 /** @param {Document} doc @param {HTMLElement} region the named region the email is drawn in */
 export function createMailFrame(doc, region) {
+  // Scrolling to links rounds to integer pixels even when the sandbox's bounds are fractional.
+  region.style.scrollPaddingBlock = `${RING_ROOM}px`;
   const stage = doc.createElement('div');
   stage.dataset.slot = 'agility-mail-stage';
   stage.setAttribute('style', 'position: relative; width: 100%; overflow: hidden; contain: paint;' +
@@ -93,7 +100,7 @@ export function createMailFrame(doc, region) {
     // Reserve the scaled height in layout before the observer runs, using the stage's fractional width.
     stage.style.aspectRatio = width ? `${width} / ${height}` : '';
   };
-  const copy = createMailMeasure(doc, BODY_STYLE, setHeight);
+  const copy = createMailMeasure(doc, MAIL_BODY, setHeight);
   stage.append(frame, copy.element);
   region.append(stage);
   // A frame is no Tab stop of its own: Chrome takes Tab into the email's links, and past an email without one. So
@@ -157,9 +164,10 @@ export function createMailFrame(doc, region) {
   observer?.observe(stage);
 
   /** @param {string} html the checked mail HTML, or '' when the email was refused
-   * @param {{ width: number, label: string, dark: boolean, images: boolean }} view */
-  function show(html, view) {
-    const srcdoc = mailFrameDoc(html, { dark: view.dark, images: view.images ? imageSources(doc) : '' });
+   * @param {{ width: number, label: string, dark: boolean, images: boolean }} view
+   * @param {Attachment[]} [attachments] */
+  function show(html, view, attachments) {
+    const srcdoc = mailFrameDoc(html, { attachments, dark: view.dark, images: view.images ? imageSources(doc) : '' });
     stage.hidden = !srcdoc;
     // No email, or a refused one: nothing to read, so no Tab stop. Focus already there stays until it moves on.
     region.tabIndex = srcdoc ? 0 : -1;

@@ -1,7 +1,7 @@
 // Resolve the pinned BarkUI token pairs in Node. Assumes opaque HSL and the skin selectors in tokens.css.
 // Component overrides and actual browser paint belong to the browser suite.
-import { ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { hslChannels } from '../scripts/lib/barkui-neutral.mjs';
 
 const TOKENS = readFileSync(new URL('../node_modules/@barkpark/barkui/tokens.css', import.meta.url), 'utf8');
 export const SKINS = [...new Set([...TOKENS.matchAll(/\[data-skin="([\w-]+)"\]/g)].map((m) => m[1]))];
@@ -33,14 +33,7 @@ export function colour(name, skin, scheme) {
     else if (ld) value = pair(ld[1])[scheme === 'light' ? 0 : 1];
     else break;
   }
-  const hsl = value.match(/^hsl\(([\d.]+) ([\d.]+)% ([\d.]+)%\)$/);
-  ok(hsl, `${skin} ${scheme} ${name}: an opaque hsl(), not ${value}`);
-  const [h, s, l] = [Number(hsl[1]), Number(hsl[2]) / 100, Number(hsl[3]) / 100];
-  const f = (n) => {
-    const k = (n + h / 30) % 12;
-    return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-  };
-  return [f(0), f(8), f(4)];
+  return hslChannels(value);
 }
 
 const luminance = (rgb) => {

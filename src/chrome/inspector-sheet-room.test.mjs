@@ -180,3 +180,21 @@ test('the last delete makes room for the whole form and its refusal without cove
   await frame();
   assert.equal(aside.scrollTop, 85, 'manual scrolling after the selection leaves the form alone');
 });
+
+test('a short article fits above the phone sheet right through its bottom padding', t => {
+  const { window, editor, aside, doc } = mount();
+  t.after(() => window.close());
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  const block = canvas.appendChild(doc.createElement('div'));
+  Object.assign(block.dataset, { slot: 'agility-block', blockId: 'a1' });
+  const end = window.innerHeight - 321;
+  let y = 0;
+  aside.getBoundingClientRect = () => new window.DOMRect(0, end, 390, 321);
+  canvas.getBoundingClientRect = () => new window.DOMRect(0, 463 - y, 390, 390);
+  block.getBoundingClientRect = () => new window.DOMRect(0, 792 - y, 390, 52);
+  block.scrollIntoView = () => { y = 844 - end; };
+  window.scrollBy = ({ top }) => { y += top; };
+  editor.dispatchEvent(new window.CustomEvent('bp-agility:select', { bubbles: true }));
+  const box = canvas.getBoundingClientRect();
+  assert.ok(box.bottom <= end && box.top >= 0, 'visible canvas ' + (end - box.top) + ' of ' + box.height);
+});

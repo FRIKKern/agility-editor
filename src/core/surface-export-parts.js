@@ -112,19 +112,20 @@ export function emailMessage(stack, theme) {
   let head = '';
   if (theme !== undefined) {
     const ink = swatch(own(theme, 'ink'), 'emailTheme.ink');
-    const paper = swatch(own(theme, 'paper'), 'emailTheme.paper');
-    // A custom dark paper may coincide with the default tile. Switch to the darker muted token in that case.
+    const tablePaper = swatch(own(theme, 'paper'), 'emailTheme.paper');
+    // The outer table paints the paper under every card. Keep nested button and column tables independent.
     const cards = apply(exec, / data-block-type="callout"/, [stack]);
-    const base = luminance(paper) + 0.05, tint = luminance(NIGHT_FILL) + 0.05;
+    const base = luminance(tablePaper) + 0.05, tint = luminance(NIGHT_FILL) + 0.05;
     const face = base / tint < 1.08 && tint / base < 1.08 ? NIGHT_MUTED : NIGHT_FILL;
     const pair = cards ? ` --ui-mail-card: ${face}; --ui-mail-ink: ${NIGHT_INK};` : '';
     const rule = cards ? ' td[data-block-type=callout] { background-color: var(--ui-mail-card) !important;'
       + ' color: var(--ui-mail-ink) !important; }' : '';
     const tag = 'style';
     head = '<meta name="color-scheme" content="light dark">' +
-      `<${tag}>:root { --bark-mail-ink: ${ink}; --bark-mail-paper: ${paper};${pair} }` +
+      `<${tag}>:root { --bark-mail-ink: ${ink}; --bark-mail-paper: ${tablePaper};${pair} }` +
       '@media (prefers-color-scheme: dark) {' +
-      ` body { color: var(--bark-mail-ink); background-color: var(--bark-mail-paper); }${rule} }</${tag}>`;
+      ' body, body > table, .mail-credit { color: var(--bark-mail-ink) !important; ' +
+      `background-color: var(--bark-mail-paper) !important; }${rule} }</${tag}>`;
   }
   return mailMessage(stack, head);
 }

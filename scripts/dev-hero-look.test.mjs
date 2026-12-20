@@ -107,7 +107,7 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
       ok(onPage >= 7, `${label}: the intro reads at AAA (${onPage.toFixed(2)}:1)`);
       ok(onFill >= 7, `${label}: the primary button's words read on its fill at AAA (${onFill.toFixed(2)}:1)`);
       for (const [mode, read] of Object.entries(email)) {
-        deepEqual(read, { title: ['h1', '32px'], intro: '18px', button: true, words: 'Name this link' },
+        deepEqual(read, { title: ['h1', '40px'], intro: '25px', button: true, words: 'Name this link' },
           `${label} ${mode}: the email Hero`);
       }
       const rows = terminal.split('\n').map((line) => line.slice(4, -2).trimEnd());

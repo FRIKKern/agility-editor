@@ -7,11 +7,12 @@ import { clientSupport, compatibilityCopy, inspectSection } from './mail-preview
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
-const TOP = 'Link to the top of the page left out: an email has no page top.';
+const TOP = 'Links to the top of this email. Some mail apps ignore links within a message.';
 const section = { id: 'story', type: 'section', blocks: [
   { id: 'intro', type: 'paragraph', text: 'Plain words.' }, { id: 'top', type: 'action', label: 'Up', href: '#story' },
 ] };
-const { html } = inspectSection(section, undefined, section.blocks);
+const words = { ...section, blocks: section.blocks.slice(0, 1) };
+const { html } = inspectSection(words, undefined, words.blocks);
 const DARK = ['dark-mode-token-switching'];
 const STRETCH = 'Outlook desktop: The email may stretch across the whole window instead of keeping its width.';
 const DARK_FALLBACK = "In dark mode, the app ignores this email's dark colors and may pick its own.";
@@ -72,8 +73,9 @@ test('beside a Differences from Web list, the panel lists only what mail apps do
       item.querySelector('details > summary')?.textContent ?? null]);
   };
   // Client support ends with its mail apps: no stray row pointing back to the list above.
-  deepEqual(rows(false), []);
-  deepEqual(rows(true), [[`Up — ${TOP}`, null]]);
+  const client = ['Gmail and Outlook desktop: Uses a fallback for filled buttons.', 'Details'];
+  deepEqual(rows(false), [client]);
+  deepEqual(rows(true), [[`Up — ${TOP}`, null], client]);
 });
 
 test('mail apps are checked against the email as sent, so a plain page asks nothing of Outlook desktop', () => {
