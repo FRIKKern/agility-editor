@@ -34,7 +34,7 @@ test('match the calibrated column in each style, without a second ceiling', () =
   }
 });
 
-test('the six title paths use their own face and leave the words intact', () => {
+test('the seven title paths use their own face and leave the words intact', () => {
   const { section } = matrix(ordinary);
   const found = [];
   for (const block of section.blocks) {
@@ -52,8 +52,8 @@ test('the six title paths use their own face and leave the words intact', () => 
       found.push(block.type + '/' + el.localName);
     }
   }
-  deepEqual(found.sort(), ['callout/strong', 'expandable/summary', 'form/strong', 'heading/h2', 'steps/strong',
-    'tabs/summary']);
+  deepEqual(found.sort(), ['callout/strong', 'card/strong', 'expandable/summary', 'form/strong', 'heading/h2',
+    'steps/strong', 'tabs/summary']);
 });
 
 test('missing, duplicate or switched metric rules cannot be silently accepted', () => {

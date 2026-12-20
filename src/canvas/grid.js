@@ -1,7 +1,7 @@
 import { canvasLabel } from '../model/block-name.js';
 import { BLOCK_ROLE, blockSaid } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
-import { appendActionHint, buildBlockContent } from './block-content.js';
+import { appendActionHint, buildBlockContent, contentSummary } from './block-content.js';
 import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
 import { proseHtml } from './prose.js';
@@ -159,7 +159,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
     const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id]);
     // Roving adds the visible summary to the block's position and selection, including when collapsed.
-    const summary = content?.localName === 'details' && content.firstElementChild?.textContent;
+    const summary = contentSummary(shown, content);
     if (summary) {
       const note = node.getAttribute('aria-description');
       node.setAttribute('aria-description', note ? `${summary}. ${note}` : summary);

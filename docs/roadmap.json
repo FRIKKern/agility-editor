@@ -39,7 +39,7 @@
       { "text": "Contracts exist for the 30 most-used types with signed loss ledgers", "met": false },
       { "text": "The heatmap has no host-paint pass and no by-construction row", "met": false },
       { "text": "Every stored version of every golden migrates", "met": true, "proof": "judge/m5-golden-migration.test.mjs" },
-      { "text": "The 3 look-alike readers are deleted", "met": false }
+      { "text": "The 3 look-alike readers are deleted", "met": true, "proof": "docs/M5-READERS.md" }
     ] },
     { "id": "M6", "name": "Many hands", "criteria": [
       { "text": "Two-client traces converge", "met": true, "proof": "judge/m6-two-client-merge.test.mjs" },
