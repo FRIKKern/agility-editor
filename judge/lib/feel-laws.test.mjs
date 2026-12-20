@@ -1,3 +1,6 @@
+// Use synthetic frame pairs and literal law lists to check per-gesture ranks, then exercise the M1
+// sample loop with a fake frame clock. Only the hosted Chrome test measures real presentation times.
+import { dragSamples } from '../browser/m1-feel.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { judge, loadSnapshot } from '../judge.mjs';
@@ -105,6 +108,59 @@ test('LAT-1 computes percentiles per gesture and uses the provided budgets and C
   assert.equal(verifyFeelLaws(bundle, adjusted)[0].status, 'pass');
   latency.cpu_throttle++;
   assert.equal(verifyFeelLaws(bundle, adjusted)[0].failures[0].metric, 'cpu_throttle');
+});
+
+const failedIds = bundle => verifyFeelLaws(bundle, laws).filter(v => v.status === 'fail').map(v => v.id);
+
+test('one late resize in twenty passes, three fail LAT-1 alone', () => {
+  const bundle = cleanBundle(), events = bundle.trace.events;
+  const index = events.findIndex(gesture('pointer', 'resize'));
+  const moves = events.filter(e => e.type === 'pointer-move' && e.gesture_index === index);
+  assert.equal(moves.length, 20);
+  assert.deepEqual(threshold('LAT-1'), { p95: 0, p99: 1 });
+  moves[0].present_frame++;
+  assert.deepEqual(failedIds(bundle), []);
+  assert.deepEqual(verifyFeelLaws(bundle, laws)[0].measured, { p95: 0, p99: 1 });
+  moves[1].present_frame++;
+  moves[2].present_frame++;
+  assert.deepEqual(failedIds(bundle), ['LAT-1']);
+  assert.deepEqual(verifyFeelLaws(bundle, laws)[0].measured, { p95: 1, p99: 1 });
+});
+
+test('M1 records both drags at full length and the larger trace still detects each plant', () => {
+  const bundle = cleanBundle(), events = [];
+  for (const event of bundle.trace.events) {
+    if (event.type === 'pointer-move') continue;
+    if (event.type === 'gesture' && event.input === 'pointer') {
+      const start = events.length, tracks = [];
+      for (const sample of dragSamples(start)) {
+        tracks.push(sample.tracks);
+        const input_frame = events.length, gesture_index = sample.gesture_index;
+        events.push({ type: 'pointer-move', gesture_index, input_frame, present_frame: input_frame + 1 });
+      }
+      assert.equal(tracks.length, 51, event.action);
+      assert.deepEqual(tracks, [...Array(25).fill([1, 0]).flat(), 1]);
+      assert.deepEqual(events.slice(start).map(e => e.gesture_index), Array(51).fill(start + 51));
+    }
+    events.push(event);
+  }
+  bundle.trace.events = events;
+  assert.deepEqual(failedIds(bundle), []);
+  const split = structuredClone(bundle), drift = structuredClone(bundle);
+  split.trace.events.find(gesture('pointer', 'resize')).undo_steps = 2;
+  drift.trace.events.find(is('text-edit')).editing[0].y++;
+  assert.deepEqual(failedIds(split), ['UNDO-1']);
+  assert.deepEqual(failedIds(drift), ['SEAM-1']);
+  const resize = events.findIndex(gesture('pointer', 'resize'));
+  const moves = events.filter(e => e.type === 'pointer-move' && e.gesture_index === resize);
+  moves[0].present_frame += 2;
+  assert.deepEqual(failedIds(bundle), ['LAT-1']);
+  assert.deepEqual(verifyFeelLaws(bundle, laws)[0].measured, { p95: 0, p99: 2 });
+  moves[0].present_frame--;
+  moves[1].present_frame++;
+  assert.deepEqual(failedIds(bundle), []);
+  moves[2].present_frame++;
+  assert.deepEqual(failedIds(bundle), ['LAT-1']);
 });
 
 test('LAT-1 rejects an early or unpaired presentation', () => {
