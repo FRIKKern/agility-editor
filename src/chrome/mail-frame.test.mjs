@@ -24,9 +24,9 @@ const section = {
 };
 const PIXEL = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>').toString('base64');
 
-test('mail without fragment links is framed untouched under a fixed head', () => {
+test('only link focus changes under the fixed head without fragments', () => {
   const html = inspectSection(section, undefined, section.blocks).html;
-  const doc = mailFrameDoc(html);
+  const doc = mailFrameDoc(html).replace('outline-color: Canvas; outline-width: 3px; outline-offset: -4px; ', '');
   const [head, tail] = doc.split(html);
   assert.equal(doc, head + html + tail, 'the mail HTML appears once, whole');
   assert.equal(tail, '</body></html>');
@@ -55,7 +55,7 @@ test('the Email frame loads only allowed images and follows only links within th
       window.frame = q('iframe');
     })()`);
 
-    // Every request the page or any frame makes, wherever it runs (a sandboxed frame may get its own process).
+    // Include sandboxed frames in their own process.
     const { frameTree: { frame: top } } = await send('Page.getFrameTree');
     /** @type {{ url: string, frameId: string }[]} */ const requests = [];
     /** @type {string | undefined} */ let frameSession;
@@ -90,8 +90,7 @@ test('the Email frame loads only allowed images and follows only links within th
       for (let i = 0; i < 40 && !(await frameUrls()).length; i++) await wait(50);
     };
 
-    // A first email with no images gives the frame its document (and its process, if it gets one), so interception
-    // is on in that frame before the email under test arrives. Without it, the first loads would go unseen.
+    // Prime interception in the frame with a message without images. Without it, the first loads would go unseen.
     const plain = { ...section, blocks: section.blocks.slice(0, 1) };
     await evaluate(`panel.sync(${JSON.stringify({ section: plain })})`);
     await settle();
