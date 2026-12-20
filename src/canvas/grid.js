@@ -115,8 +115,10 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   const fields = /** @type {FieldTitles | undefined} */ (field(copiedState, 'fields'));
   const active = effectiveFrame(section, frameName);
   const frame = frameAt(section, active), cols = colsOf(frame);
+  const fit = field(copiedState, 'fitContent') === true;
   if (!section || !cols) {
     if (!clearOld(canvas, gen)) return false;
+    if (fit) canvasType(canvas, false);
     canvas.style.setProperty('--agility-inset', '');
     delete canvas.dataset.article;
     delete canvas.dataset.frame;
@@ -126,7 +128,6 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     return true;
   }
   const { places, rows, article } = canvasRows(section, active, cols);
-  const fit = field(copiedState, 'fitContent') === true;
   const fitted = fit && article;
   const grid = field(field(section, 'layout'), 'grid');
   const row = tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m');
@@ -157,7 +158,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);
     applyBlockState(node, sel[id] === true, isLifted(lifted, active, id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
-    const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id]);
+    const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id], article);
     // Roving adds the visible summary to the block's position and selection, including when collapsed.
     const summary = contentSummary(shown, content);
     if (summary) {
