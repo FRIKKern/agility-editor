@@ -153,7 +153,7 @@ test('a deliberate host read-only lock never opens an article queue', () => {
 });
 
 test('a failed standalone PUT never replays waiting keys or silently discards a requested Undo', async t => {
-  const { el, puts, press, release, finish, message } = await saving(t, true);
+  const { el, puts, press, release, finish, message } = await saving(t, 1);
   press('Right');
   release();
   assert.ok(press('Down'));

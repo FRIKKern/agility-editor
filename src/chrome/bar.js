@@ -44,6 +44,7 @@ const FRAMES = [
  * @property {boolean} canUndo
  * @property {string} undoTitle
  * @property {string} [moveUndo]
+ * @property {string} [moveRedo]
  * @property {boolean} readOnly
  * @property {boolean} [canRedo]
  * @property {string} [redoTitle]
@@ -132,7 +133,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
 
     undo.setDisabled((readOnly && !state.moveUndo) || !(canUndo || borrow));
     say(undo.slot, sayTitle(borrow?.title || undoTitle || 'Undo'));
-    redo.setDisabled(readOnly || !onRedo || !(canRedo || again));
+    redo.setDisabled((readOnly && !state.moveRedo) || !onRedo || !(canRedo || again));
     say(redo.slot, sayTitle(again?.title || redoTitle || 'Redo'));
     const { besideCheck } = publishGroup.dataset;
     const block = proofBlock === NOT_CHECKED && besideCheck !== undefined
@@ -191,7 +192,7 @@ export function mountUndoKeys(target, undo, redo) {
       return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
     })) return;
     ev.preventDefault();
-    run();
+    if (!ev.repeat) run();
   });
 }
 
