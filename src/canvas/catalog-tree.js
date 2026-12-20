@@ -1,0 +1,52 @@
+// Constructors for the shared content tree. Only draw can insert an already rendered child.
+import { hasText } from '../model/block-words.js';
+import { apply, construct, copy, put, SavedArray } from './page-render-catalog-read.js';
+
+/** @typedef {Record<string, unknown>} Data */
+/** @typedef {{ read: import('./page-render-catalog-read.js').Reader, at: string[],
+ *   child: (block: Data, at: string[]) => string | HTMLElement | undefined }} Ctx */
+/** @typedef {[string, string]} Attr */
+/** @typedef {{ tag: string, attrs: Attr[], text: string, children: Part[], child?: string | HTMLElement }} Part */
+export const MAX_DEPTH = 6;
+
+/** @param {string} tag @param {Attr[]} [attrs] @param {string} [text] @returns {Part} */
+export const part = (tag, attrs = [], text = '') => ({ tag, attrs, text, children: [], child: undefined });
+
+/** @param {Part} parent @param {Part} node */
+export function add(parent, node) {
+  put(parent.children, parent.children.length, node);
+  return node;
+}
+
+/** @param {string} tag @param {string} text @param {string} [style] @param {string} [inner] */
+export function line(tag, text, style = '', inner = '') {
+  const node = part(tag, [['dir', 'auto']], inner ? '' : text);
+  if (style) put(node.attrs, 1, ['style', style]);
+  if (inner) add(node, part(inner, [], text));
+  return node;
+}
+
+/** @param {Ctx} c @param {Data} block @param {string} last */
+export function draw(c, block, last) {
+  if (c.at.length - 1 >= MAX_DEPTH) return;
+  const place = /** @type {string[]} */ (construct(SavedArray, [c.at.length + 1]));
+  for (let i = 0; i < c.at.length; i++) put(place, i, c.at[i]);
+  put(place, c.at.length, last);
+  const node = part('');
+  try {
+    node.child = apply(c.child, undefined, [block, place]);
+    if (node.child) return node;
+  } catch { /* A refused child leaves no words. */ }
+}
+
+/** @param {Part} parent @param {Data} data @param {Ctx} c @param {number} [n] */
+export function nested(parent, data, c, n = 0) {
+  if (c.at.length - 1 >= MAX_DEPTH) return;
+  const blocks = c.read(data.blocks), list = blocks.kind === 2 ? blocks.items : c.read(data.children).items;
+  for (let i = 0; i < list.length; i++) {
+    const own = c.read(list[i]);
+    if (own.kind !== 1 || !hasText(own.data.type)) continue;
+    const child = draw(c, copy(own.data), `${n}.${i}`);
+    if (child) add(parent, child);
+  }
+}
