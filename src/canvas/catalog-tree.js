@@ -1,4 +1,5 @@
 // Constructors for the shared content tree. Only draw can insert an already rendered child.
+import { measuredStyle, needsMeasure } from './reader-type.js';
 import { hasText } from '../model/block-words.js';
 import { apply, construct, copy, put, SavedArray } from './page-render-catalog-read.js';
 
@@ -18,11 +19,26 @@ export function add(parent, node) {
   return node;
 }
 
-/** @param {string} tag @param {string} text @param {string} [style] @param {string} [inner] */
-export function line(tag, text, style = '', inner = '') {
+const MUTED = 'var(--ui-muted-foreground)';
+export const EYEBROW = `margin: 0; font-size: 0.875em; font-weight: 600; letter-spacing: 0.08em; `
+  + `text-transform: uppercase; color: ${MUTED};`;
+
+/** @param {string} tag @param {string} text @param {string} [style] @param {string} [inner]
+ * @param {boolean} [italic] */
+export function line(tag, text, style = '', inner = '', italic = false) {
+  // A fixed-layout table sizes the cell. Constrain the words inside it, leaving short cells unchanged.
+  const cell = tag === 'th' || tag === 'td';
+  if (cell && needsMeasure(text)) inner = 'span';
+  const face = tag === 'summary' ? 'semibold' : italic ? 'italic' : 'regular';
+  const css = inner ? style : measuredStyle(text, style, style === EYEBROW ? 'eyebrow' : 'plain', face);
   const node = part(tag, [['dir', 'auto']], inner ? '' : text);
-  if (style) put(node.attrs, 1, ['style', style]);
-  if (inner) add(node, part(inner, [], text));
+  if (css) put(node.attrs, 1, ['style', css]);
+  if (inner) {
+    const child = add(node, part(inner, [], text));
+    const weight = tag === 'th' ? 'bold' : inner === 'strong' ? 'semibold' : 'regular';
+    const size = measuredStyle(text, '', 'inline', weight);
+    if (size) put(child.attrs, 0, ['style', size]);
+  }
   return node;
 }
 

@@ -7,19 +7,19 @@ import { canvasFit } from './canvas-fit.js';
 /** An editor and a canvas whose text size is `text.size`, with a ResizeObserver the test calls. */
 function room(size = '16px') {
   const text = { size };
-  /** @type {(() => void)[]} */ const observers = [];
+  /** @type {((entries: []) => void)[]} */ const observers = [];
   const view = {
     getComputedStyle: () => ({ fontSize: text.size }),
     ResizeObserver: class {
-      /** @param {() => void} cb */ constructor(cb) { observers.push(cb); }
+      /** @param {(entries: []) => void} cb */ constructor(cb) { observers.push(cb); }
       observe() {} disconnect() {}
     },
   };
   const node = () => ({ ownerDocument: { defaultView: view }, hidden: false, dataset: { viewport: '1440' },
-    getBoundingClientRect: () => ({ width: 1440 }) });
+    style: { setProperty() {} }, getBoundingClientRect: () => ({ width: 1440 }) });
   const [editor, canvas, preview] = [node(), node(), node()];
   preview.hidden = true;
-  const resize = () => { for (const cb of observers) cb(); };
+  const resize = () => { for (const cb of observers) cb([]); };
   return { text, resize, nodes: /** @type {HTMLElement[]} */ (/** @type {unknown} */ ([editor, canvas, preview])) };
 }
 

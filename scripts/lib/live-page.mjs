@@ -1,7 +1,11 @@
-import { figureBoxStyle, figureCropStyle, figureSizeAttributes } from '../../src/canvas/figure.js';
+import {
+  failedAltCss, figureBoxStyle, figureCropStyle, figureSizeAttributes, imageStyle,
+} from '../../src/canvas/figure.js';
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
+import { blockHtml, imageFallback } from '../../src/canvas/page-render.js';
+import { measureStyle, needsMeasure, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
@@ -46,21 +50,25 @@ function renderBlock(block) {
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
     const tag = `h${Math.min(6, Math.max(1, Math.round(level)))}`;
-    return `<${tag}${marker} dir="auto">${escapeHtml(headingWords(block) ?? canvasLabel(block, ''))}</${tag}>`;
+    const words = headingWords(block) ?? canvasLabel(block, '');
+    return `<${tag}${marker} dir="auto"${measureStyle(words, '', 'cell', 'bold')}>${escapeHtml(words)}</${tag}>`;
   }
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));
     const alt = escapeHtml(typeof block.alt === 'string' ? block.alt : '');
     // Both images keep the figure's box before the picture loads: its size, and its lock (figure.js). An image with
     // no address has no box to keep.
+    if (!src && needsMeasure(block.alt)) {
+      return `<div>${imageFallback(block, marker.trim())}</div>`;
+    }
     const box = src ? figureBoxStyle(block) : '';
     const shape = (src ? figureSizeAttributes(block) : []).map(([name, value]) => ` ${name}="${value}"`).join('')
-      + (box ? ` style="${box}"` : '');
+      + imageStyle(block.alt, box);
     const image = `<img${marker}${src} alt="${alt}"${shape}>`;
     const sizer = src ? `<img class="live-image-size"${src} alt="${alt}" aria-hidden="true"${shape}>` : '';
     const caption = block.caption ?? block.text;
     const words = canvasLabel(block, '');
-    const foot = caption != null ? `<figcaption>${escapeHtml(caption)}</figcaption>`
+    const foot = caption != null ? `<figcaption${measureStyle(caption)}>${escapeHtml(caption)}</figcaption>`
       : words ? `<span class="live-image-size" aria-hidden="true">${escapeHtml(words)}</span>` : '';
     return `<figure>${image}${sizer}${foot}</figure>`;
   }
@@ -70,15 +78,16 @@ function renderBlock(block) {
     const words = actionWords(block);
     const label = typeof words === 'string' ? words : text;
     const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
-    return `<a${marker} dir="auto"${href}>${escapeHtml(label)}</a>`;
+    return `<a${marker} dir="auto"${href}${measureStyle(label, '', 'cell')}>${escapeHtml(label)}</a>`;
   }
-  return `<p${marker} dir="auto">${escapeHtml(text)}</p>`;
+  return `<div>${blockHtml(block, undefined, new Set())}</div>`;
 }
 
-const BASE_CSS = `body {
+const BASE_CSS = `:root[data-skin="neutral"] { ${TYPE_TOKENS} }
+body {
   margin: 0;
   font-family: var(--ui-font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
-  font-size: 1rem;
+  font-size: var(--agility-type-body);
   line-height: 1.5;
   color: var(--ui-foreground);
   background-color: var(--ui-background);
@@ -90,7 +99,8 @@ const BASE_CSS = `body {
   background-color: var(--ui-background);
 }
 [data-section] {
-  --agility-unit: var(--ui-spacing, 0.25rem);
+  --ui-spacing: min(2.5vw, 0.25rem);
+  --agility-unit: min(1.25vw, var(--ui-spacing, 0.25rem));
   --agility-row-s: calc(var(--agility-unit) * 8);
   --agility-row-m: calc(var(--agility-unit) * 12);
   --agility-row-l: calc(var(--agility-unit) * 16);
@@ -102,7 +112,8 @@ const BASE_CSS = `body {
   display: grid;
   grid-template-columns: repeat(var(--agility-cols), minmax(0, 1fr));
   grid-auto-rows: minmax(var(--agility-row, var(--agility-row-m)), auto);
-  gap: var(--agility-gap, var(--agility-gap-m));
+  row-gap: var(--agility-gap, var(--agility-gap-m));
+  column-gap: min(var(--agility-gap, var(--agility-gap-m)), 100% / var(--agility-cols));
   padding: var(--agility-gap-s);
   ${FIT_WORDS}
 }
@@ -113,17 +124,22 @@ const BASE_CSS = `body {
   color: var(--ui-foreground);
   overflow-wrap: anywhere;
 }
-[data-section] > h1 { font-size: 2em; }
+[data-section] :is(ul, ol) { padding-inline-start: min(1em, 15vw); }
+[data-section] > div > :first-child { margin-block: 0; }
+[data-section] div a[data-slot] { display: block; width: fit-content; }
+[data-section] img[data-agility-child] { display: block; height: auto; max-width: 100%; }
 ${headingFitCss('[data-section]')}
 [data-section] > a { text-wrap: pretty; }
+${failedAltCss('[data-section]')}
+[data-section] img[data-measured-alt] { position: relative; }
+[data-section] > figure > img[data-measured-alt]::after { inset: var(--live-cell-padding); }
 [data-section] > figure { display: flex; flex-direction: column; }
 [data-section] > figure > img[data-block] {
   box-sizing: content-box;
   position: absolute;
-  inset: -1px auto auto -1px;
+  inset: 0 auto auto 0;
   width: calc(100% - 2 * var(--live-cell-padding));
   height: auto;
-  border: 1px solid transparent;
   padding: var(--live-cell-padding);
 }
 [data-section] > figure > .live-image-size { visibility: hidden; flex: none; }

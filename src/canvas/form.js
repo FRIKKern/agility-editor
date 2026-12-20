@@ -10,6 +10,7 @@
 // no options. Parts have no prototype and lists are built as data with built-ins taken at load, so no planted
 // Object.prototype or Array.prototype member adds an attribute, slot or child, and no replaced built-in runs. Words a
 // throwing escaper refuses, or answers with no string, are left out.
+import { measuredStyle } from './reader-type.js';
 import { formWords } from '../model/form-words.js';
 
 /** The line under a live form's Submit. */
@@ -49,6 +50,11 @@ function put(list, index, value) {
  * @param {string | undefined} text @param {string | undefined} attrs @param {Part[] | undefined} children
  * @returns {Part} */
 function part(tag, slot, style, text, attrs, children) {
+  if (text) {
+    const padded = tag === 'dd' || slot === 'agility-form-submit';
+    const kind = tag === 'strong' ? 'inline' : padded ? 'padded' : 'plain';
+    style = measuredStyle(text, style, kind, tag === 'strong' ? 'semibold' : 'regular');
+  }
   const out = { __proto__: null, tag, slot, style, text, attrs, children };
   return /** @type {Part} */ (/** @type {unknown} */ (out));
 }

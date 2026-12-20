@@ -59,17 +59,18 @@ test('a Hero below another heading takes level 2, and the outline checks stay tr
   assert.deepEqual(outline([peer, { ...under, level: 1 }]), [['misplaced-h1', under.id]]);
 });
 
-test('below another heading a Hero title keeps its level size on Web and Email: only the page lead is larger', () => {
+test('below another heading a Hero title keeps its level size on Web and Email: the page lead takes h1', () => {
   const above = { id: 'above', type: 'heading', heading: 'Welcome', level: 1 };
   const [title, intro, action] = hero([above]);
   const { document } = new JSDOM('').window;
   const heading = buildHeading(document, title, '');
   assert.equal(heading.localName, 'h2');
   // Its level's size; only at large text does it step down toward the body's on a narrow canvas (lead.js).
-  assert.match(heading.getAttribute('style'), /font-size: if\(style\(1rem > 16px\): clamp\(1em, 15cqi, 1\.5em\); /);
-  assert.match(heading.getAttribute('style'), / else: 1\.5em\);$/);
+  assert.match(heading.getAttribute('style'), /clamp\(1\.36125rem, 15cqi, var\(--agility-type-h2,/);
+  const size = 'clamp(1.5rem, 1.375rem + 0.625 * var(--agility-vw, 1vw), 1.875rem)';
+  assert.ok(heading.getAttribute('style').includes(size));
   assert.match(heading.getAttribute('style'), /padding-block-start/);
-  assert.match(leadStyle(intro), /font-size: 1\.25rem/);
+  assert.match(leadStyle(intro), /font-size: 1\.25em/);
   assert.match(leadStyle(action), /font-size: 1\.125rem/);
   const mail = transformWebToMail(state([above, title, intro, action]).section);
   const html = renderMailHtml(mail.chunks.flatMap(({ nodes }) => nodes));
@@ -83,7 +84,7 @@ test('the canvas and /live draw a Hero from one style, with no colour value and 
   const { document } = new JSDOM('').window;
   const heading = buildHeading(document, title, '');
   assert.equal(heading.localName, 'h1');
-  assert.match(leadStyle(title), /font-size: 2\.5rem/);
+  assert.match(leadStyle(title), /font-size: var\(--agility-type-h1,/);
   assert.equal(proseHtml(intro, { mark: 'data-block="i"', escape: String }),
     `<p data-block="i" dir="auto" style="${leadStyle(intro)}">${intro.text}</p>`);
   const button = buildAction(document, action, '');
@@ -98,11 +99,10 @@ test('the canvas and /live draw a Hero from one style, with no colour value and 
   for (const block of [title, intro, action]) {
     assert.doesNotMatch(leadStyle(block), /#[\da-f]{3}|rgb|hsl|background|border|image/i);
   }
-  // Other blocks keep their own look.
-  assert.equal(leadStyle({ id: 'h', type: 'heading', heading: 'Plain', level: 1 }),
-    'font-size: if(style(1rem > 16px): clamp(1em, 15cqi, 2em); else: 2em);');
-  assert.equal(buildHeading(document, { id: 'h', type: 'heading', heading: 'Plain' }, '').getAttribute('style'),
-    'font-size: if(style(1rem > 16px): clamp(1em, 15cqi, 1.5em); else: 1.5em);');
+  // Plain headings use the same tokens as Hero headings, including the default level.
+  assert.match(leadStyle({ id: 'h', type: 'heading', heading: 'Plain', level: 1 }), /--agility-type-h1,/);
+  assert.match(buildHeading(document, { id: 'h', type: 'heading', heading: 'Plain' }, '').getAttribute('style'),
+    /--agility-type-h2,/);
 });
 
 test('Email draws a Hero larger in pixels with its filled button, and reads it back as valid mail', () => {

@@ -5,19 +5,16 @@ import {
   anchorHref, figureOf, isLayout, level, placeName, put, trimmed, words,
 } from './page-render-catalog-read.js';
 import { QUOTE } from './prose.js';
-import { add, draw, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
+import { add, draw, EYEBROW, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
 import { structuredParts } from './catalog-structured.js';
 
 /** @typedef {import('./catalog-tree.js').Data} Data */
 /** @typedef {import('./catalog-tree.js').Ctx} Ctx */
 /** @typedef {import('./catalog-tree.js').Part} Part */
-const MUTED = 'var(--ui-muted-foreground)';
-const EYEBROW = `margin: 0; font-size: 0.875em; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; `
-  + `color: ${MUTED};`;
 const PULL = `${QUOTE} margin: 0; font-size: 1.5em; line-height: 1.3; font-style: italic;`;
 const LIST = 'margin: 0; padding-inline-start: 1.5em;';
 const STICKY = 'position: sticky; inset-block-start: 0;';
-const GRID = 'display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); '
+const GRID = 'display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); '
   + 'gap: var(--agility-gap-s, 0.5rem); margin: 0; padding: 0; list-style: none;';
 const SUMMARY = 'cursor: pointer; font-weight: 600;';
 
@@ -41,7 +38,7 @@ function toc(block, c) {
     const anchor = item.anchor, href = hasText(anchor) ? anchorHref(trimmed(/** @type {string} */ (anchor))) : '';
     while (depth && at < open[depth - 1].level) depth--;
     const li = line('li', text, '', href ? 'a' : '');
-    if (href) put(li.children[0].attrs, 0, ['href', href]);
+    if (href) put(li.children[0].attrs, li.children[0].attrs.length, ['href', href]);
     if (!depth || at !== open[depth - 1].level) {
       const sub = add(depth ? open[depth - 1].item : nav, part(tag, [['style', LIST]]));
       put(open, depth++, { level: at, list: sub, item: li });
@@ -115,7 +112,7 @@ export function catalogParts(data, c) {
     }
     case 'pullquote': {
       const text = ownWords(data), root = part('blockquote', [['style', PULL]]);
-      if (text) add(root, line('p', text));
+      if (text) add(root, line('p', text, '', '', true));
       return text ? root : undefined;
     }
     case 'expandable': return details(data, c, words(data.summary), 0, -1);

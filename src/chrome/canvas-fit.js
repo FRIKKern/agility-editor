@@ -5,7 +5,7 @@
 import { selectFrame } from '../geometry/breakpoints.js';
 
 /** The editor's content box plus the two gutters the canvas bleeds into: the whole room it has. */
-const ROOM = 'calc(100% + var(--agility-unit, var(--ui-spacing, 0.25rem))*6)';
+const ROOM = 'calc(100% + var(--editor-unit, var(--ui-spacing, 0.25rem))*6)';
 
 /** The canvas's own text size in px, whether the browser's text size or a page style set it; 16 unmeasured. */
 const textOf = (/** @type {Element | undefined} */ node) =>
@@ -34,10 +34,21 @@ export function canvasFit(editor, nodes, onChange) {
   const measure = () => {
     const shown = nodes.find((node) => !node.hidden);
     const drawn = shown?.getBoundingClientRect?.().width ?? 0;
+    // Recompute the preview's grid and type from its border box. ROOM and the negative margins
+    // keep the editor's own padding so a change in the inner gutters cannot resize that box.
+    if (shown && drawn > 0) shown.style.setProperty('--agility-vw', drawn / 100 + 'px');
     return (last = drawn > 0 && drawn < Number(shown?.dataset.viewport) - 0.5);
   };
   const Observer = editor.ownerDocument?.defaultView?.ResizeObserver;
-  const observer = Observer ? new Observer(() => {
+  const observer = Observer ? new Observer((entries) => {
+    // Match the reader's min(gap, 100% / columns). Use the actual content box after insets
+    // so the computed column-gap is a pixel length for pointer, resize and guide geometry.
+    for (const { target, contentRect } of entries) {
+      if (target === editor) continue;
+      const node = /** @type {HTMLElement} */ (target);
+      const cap = `${contentRect.width}px / var(--agility-cols)`;
+      node.style.columnGap = `min(var(--agility-gap, var(--agility-gap-m)), ${cap})`;
+    }
     if ((last !== measure()) || text !== (text = textOf(nodes[0]))) onChange();
   }) : null;
   for (const node of [editor, ...nodes]) observer?.observe(node);

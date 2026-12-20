@@ -2,6 +2,7 @@
 export const BARKUI = `:root {
   color-scheme: light dark;
   --ui-background: light-dark(#ffffff, #0a0a0a);
+  --ui-font-sans: system-ui, sans-serif;
   --ui-foreground: light-dark(#0a0a0a, #f2f2f2);
   --ui-input: light-dark(#717171, #828282);
   --ui-muted: light-dark(#f4f4f4, #0e0e0e);

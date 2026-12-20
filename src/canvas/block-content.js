@@ -24,9 +24,8 @@ export function buildBlockContent(
   /** @type {FieldTitles | undefined} */ fields,
   /** @type {string[]} */ at,
 ) {
-  // Keep a top-level eyebrow in the editor's existing style. Nested blocks follow the reader.
   const nested = at.length > 2;
-  if ((nested || block.type !== 'eyebrow') && usesCatalog(block)) {
+  if (usesCatalog(block)) {
     const node = buildCatalog(doc, block, at, (inner, place) => {
       const shown = liveReaderBlock(/** @type {Block} */ (inner), fields);
       if (shown) return buildBlockContent(doc, shown, undefined, canvasLabel(shown, ''), fields, place);
