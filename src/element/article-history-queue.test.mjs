@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { startPage } from '../../scripts/lib/start-page.mjs';
-import { core, saving } from './article-key-harness.mjs';
-import { dispatchFrom } from './embed-harness.mjs';
+import { core, keyboard, saving } from './article-key-harness.mjs';
+import { dispatchFrom, mount } from './embed-harness.mjs';
 
 const undo = keys => assert.ok(keys.key('z', { metaKey: true }));
 const redo = keys => assert.ok(keys.key('Z', { metaKey: true, shiftKey: true }));
@@ -180,4 +180,17 @@ test('a failed Redo PUT leaves the action in the unsaved draft and reports it', 
   assert.ok(keys.el.hasAttribute('draft-unsaved'));
   assert.equal(order(keys), 'p1,h1,img,a1');
   assert.match(keys.message(), /redo was not saved/i);
+});
+
+test('a nested Undo during local acceptance publishes both batches before returning', () => {
+  const page = startPage();
+  const { el, details } = mount({ frame: 'wide' }, page);
+  const keys = keyboard(el);
+  move(keys);
+  move(keys);
+  el.addEventListener('bp-agility:ops', () => el.undo(), { once: true });
+  assert.ok(el.undo());
+  assert.deepEqual(details('ops').map(batch => batch.history ?? 'move'), ['move', 'move', 'undo', 'undo']);
+  assert.deepEqual(el.section, page);
+  assert.doesNotMatch(keys.message(), /after saving/i);
 });
