@@ -69,8 +69,8 @@ for (const scheme of ['light', 'dark']) {
     }
   });
   test(`the article ink and caption keep 7:1 in ${scheme}`, () => {
-    const hex = colour('--ui-background', 'ember', 'light').map(c => Math.round(c * 255).toString(16)).join('');
-    ok(PAPER.includes('--agility-paper') && PAPER.includes('#' + hex) && PAPER.includes('var(--ui-background)'));
+    ok(PAPER.includes('var(--agility-paper-light, var(--ui-background))'));
+    ok(PAPER.endsWith(', var(--ui-background)))'));
     const ink = /--ink: var\((--[\w-]+)/.exec(ARTICLE_WORDS)[1];
     for (const skin of SKINS) {
       for (const name of ['--ui-foreground', ink]) {
@@ -91,14 +91,27 @@ for (const scheme of ['light', 'dark']) {
   });
 }
 
-for (const scheme of ['light', 'dark']) {
-  test('action text reaches 7:1 against its fill on every surface and skin in ' + scheme, () => {
-    for (const css of [LAYOUT, LIVE_CSS, SITE_CSS]) {
-      const face = token(css, 'a[data-slot=agility-action] {', /background:\s*var\((--[\w-]+)\)/);
-      const words = token(css, 'a[data-slot=agility-action] {', /color:\s*var\((--[\w-]+)\)/);
+const BUTTON = 'a[data-slot=agility-action]';
+const surfaces = [
+  ['canvas', LAYOUT, 'bp-agility'],
+  ['live', LIVE_CSS, 'main[data-live]'],
+  ['site', SITE_CSS, '[data-agility-page]'],
+];
+
+for (const [name, css, scope] of surfaces) {
+  test(name + ' keeps the skin primary pair on pages without article mode', () => {
+    const ordinary = scope + ' ' + BUTTON + ' {';
+    equal(token(css, ordinary, /background:\s*var\((--[\w-]+)\)/), '--ui-primary');
+    equal(token(css, ordinary, /color:\s*var\((--[\w-]+)\)/), '--ui-primary-foreground');
+  });
+  test(name + ' article buttons keep 7:1 in every skin and scheme', () => {
+    const article = scope + ' [data-article] ' + BUTTON;
+    const face = token(css, article, /background:\s*var\((--[\w-]+)\)/);
+    const words = token(css, article, /color:\s*var\((--[\w-]+)\)/);
+    for (const scheme of ['light', 'dark']) {
       for (const skin of SKINS) {
         const contrast = ratio(colour(face, skin, scheme), colour(words, skin, scheme));
-        ok(contrast >= 7, skin + ' ' + contrast.toFixed(2));
+        ok(contrast >= 7, skin + ' ' + scheme + ' ' + contrast.toFixed(2));
       }
     }
   });
@@ -106,7 +119,8 @@ for (const scheme of ['light', 'dark']) {
 
 test('an embed with only page tokens inherits ink on paper until a button palette is available', () => {
   const page = new Map([['--ui-background', 'white'], ['--ui-foreground', 'ink']]);
-  const colourOf = (pattern, fallback) => page.get(token(LAYOUT, 'a[data-slot=agility-action] {', pattern)) ?? fallback;
+  const rule = 'bp-agility [data-article] ' + BUTTON;
+  const colourOf = (pattern, fallback) => page.get(token(LAYOUT, rule, pattern)) ?? fallback;
   const words = colourOf(/color:\s*var\((--[\w-]+)\)/, 'ink');
   const fill = colourOf(/background:\s*var\((--[\w-]+)\)/, 'transparent');
   equal(words, 'ink');

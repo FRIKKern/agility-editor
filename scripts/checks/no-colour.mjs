@@ -3,14 +3,16 @@
 // anywhere in CSS, and in JS anywhere for hex and functions, inside any string or template literal (across lines too)
 // for named colours (comments are read for hex and functions; a value in a comment gets copied).
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CANVAS_WORDS } from '../../src/canvas/prose.js';
+import { SITE_CSS } from '../../src/canvas/page-css.js';
+import { LIVE_CSS } from '../lib/dev-live-page.mjs';
 import { files } from '../lib/files.mjs';
 import { srcEmpty } from '../lib/ratchet.mjs';
-import { CSS_COLOURS } from '../lib/css-colours.mjs';
+import { CSS_COLOURS, colourValues } from '../lib/css-colours.mjs';
 import ts from 'typescript';
 
-const FUNCS = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i;
-const HEX = /(?<![\w&])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i;
 const named = (text) => (text.toLowerCase().match(/[a-z][a-z-]*/g) ?? []).find((w) => CSS_COLOURS.has(w));
 
 /** @param {string} file @param {string} text */
@@ -38,13 +40,17 @@ export default {
     const failures = [];
     for (const f of list) {
       const text = readFileSync(join(root, f), 'utf8');
-      text.split('\n').forEach((l, i) => {
-        if (FUNCS.test(l)) failures.push(`${f}:${i + 1}: a colour function`);
-        if (HEX.test(l)) failures.push(`${f}:${i + 1}: a hex colour`);
-      });
+      failures.push(...colourValues(f, text));
       const scope = /\.css$/.test(f) ? text.replace(/var\([^)]*\)/g, '') : literals(f, text);
       const hit = named(scope);
       if (hit) failures.push(`${f}: a named colour (${hit})`);
+    }
+    // A source scan cannot see a colour assembled at runtime. Check the current renderer outputs only
+    // for their own source tree, never as part of a synthetic plant or a separate checkout.
+    if (resolve(root, 'scripts/checks/no-colour.mjs') === fileURLToPath(import.meta.url)) {
+      for (const [name, css] of Object.entries({ CANVAS_WORDS, SITE_CSS, LIVE_CSS })) {
+        failures.push(...colourValues(name, css));
+      }
     }
     failures.push(...srcEmpty(root, list));
     return { inputs: list.length, failures };

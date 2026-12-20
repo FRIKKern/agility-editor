@@ -2,8 +2,18 @@
 // Both starter documents and standalone mail use these sRGB channels without a runtime dependency on BarkUI.
 import { readFileSync } from 'node:fs';
 
+const pinned = () => readFileSync(new URL('../../node_modules/@barkpark/barkui/tokens.css', import.meta.url), 'utf8');
+
+// Use the pinned light Ember surface without switching the skin of the controls or the dark page.
+export function paperToken(css = pinned()) {
+  const ember = css.match(/\[data-skin="ember"\][^{]*\{([^}]*)\}/)?.[1];
+  const light = ember?.match(/--bark-base-background:\s*light-dark\((hsl\([\d.]+ [\d.]+% [\d.]+%\)),/)?.[1];
+  if (!light) throw new Error('Missing the light Ember background in BarkUI tokens');
+  return `--agility-paper-light: ${light};`;
+}
+
 export function neutralChannel() {
-  const css = readFileSync(new URL('../../node_modules/@barkpark/barkui/tokens.css', import.meta.url), 'utf8');
+  const css = pinned();
   const tokens = new Map();
   for (const [, selectors, block] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!selectors.split(',').some(s => s.trim() === ':root' || s.trim().endsWith('[data-skin="neutral"]'))) continue;
