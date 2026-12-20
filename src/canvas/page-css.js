@@ -1,13 +1,13 @@
 // A drawn page's stylesheet (page-render.js): the /live look scoped to one page element, BarkUI colours, and the
 // switch between a section's compact and wide frames by page text width. No stored value is ever part of it.
+import { SITE_BREAKPOINT } from '../geometry/breakpoints.js';
 import { EMPTY_BOX_STYLE } from './empty-page.js';
 import { failedAltCss, UNSHOWN } from './figure.js';
 import { DIVIDER_STYLE } from './grid.js';
 import { FIT_WORDS, PAPER } from './prose.js';
 import { readerType, TYPE_TOKENS } from './reader-type.js';
 
-/** Where the frames switch: 48em of page text, 768 px where container queries are missing (as /live). */
-export const SITE_BREAKPOINT = Object.freeze({ em: 48, px: 768 });
+export { SITE_BREAKPOINT };
 
 /** The page element every site rule is scoped to. */
 export const PAGE = '[data-agility-page]';

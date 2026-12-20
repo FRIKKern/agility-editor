@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { renderLive } from '../scripts/lib/dev-live-page.mjs';
+import { startPage } from '../scripts/lib/start-page.mjs';
+import { articleColumn } from '../src/canvas/frames.js';
+import { renderCanvas } from '../src/canvas/grid.js';
+import { frameAt } from '../src/chrome/canvas-fit.js';
+import { createM1Page } from '../src/model/m1-page.js';
+import { validateSection } from '../src/model/place.js';
+
+function canvas() {
+  return new JSDOM('<body><div></div></body>').window.document.querySelector('div');
+}
+
+test('at 768px a 19px body on a 16px root gives the canvas and reader eight columns until 912px', () => {
+  const grid = canvas(), page = startPage();
+  const { body, documentElement } = grid.ownerDocument;
+  documentElement.style.fontSize = '16px';
+  body.style.fontSize = '19px';
+  const html = renderLive({ section: page }, null);
+  const rules = [...html.matchAll(/@container page \(width (?:<|>=) (\d+)em\) \{\s*\.canvas\{--agility-cols:(\d+)/g)];
+  assert.deepEqual(rules.map(m => m.slice(1)), [['48', '8'], ['48', '24']]);
+  for (const width of [768, 911, 912]) {
+    const frame = frameAt(width, grid);
+    renderCanvas(grid, page, frame, { selected: [], lifted: null });
+    assert.equal(grid.dataset.cols, rules[width < 19 * Number(rules[0][1]) ? 0 : 1][2], width + 'px');
+  }
+});
+
+test('a 19px article skin also overrides the default 16px at 768px', () => {
+  const grid = canvas();
+  grid.ownerDocument.documentElement.style.fontSize = '16px';
+  grid.style.setProperty('--agility-type-body', '19px');
+  grid.style.fontSize = '19px'; // jsdom does not resolve var() in computed font sizes.
+  assert.equal(frameAt(768, grid), 'compact');
+  assert.equal(frameAt(912, grid), 'wide');
+});
+
+function rhythm(grid, page, frame) {
+  renderCanvas(grid, page, frame, { selected: [], lifted: null });
+  return [grid.style.getPropertyValue('--agility-row'), grid.style.rowGap];
+}
+
+for (const frame of ['wide', 'compact']) {
+  test('centering only the heading leaves the two-column grid rhythm intact in ' + frame, () => {
+    const grid = canvas(), page = createM1Page();
+    const heading = page.layout.frames.wide.places.h1;
+    heading.area = [1, 5, 4, 20];
+    const before = rhythm(grid, page, frame);
+    heading.area = [1, 5, 4, 21];
+    assert.deepEqual(validateSection(page), []);
+    assert.deepEqual(rhythm(grid, page, frame), before);
+    assert.equal(articleColumn(page), false);
+  });
+}
+
+test('the article column requires every block in a single nonoverlapping stack in reading order', () => {
+  const page = startPage(), { places } = page.layout.frames.wide;
+  assert.equal(articleColumn(page), true);
+  for (const area of [[4, 4, 6, 20], [4, 5, 6, 20], [3, 5, 6, 21], [10, 5, 12, 21]]) {
+    places.p1.area = area;
+    assert.equal(articleColumn(page), false, area.join('/'));
+  }
+  delete places.p1;
+  assert.equal(articleColumn(page), false);
+});
+
+test('a pinned mobile composition keeps its own rhythm even when wide becomes a complete article', () => {
+  const grid = canvas(), page = startPage();
+  const mobile = structuredClone(page.layout.frames.compact);
+  const heading = page.layout.frames.wide.places.h1;
+  heading.area = [1, 5, 4, 20];
+  const before = rhythm(grid, page, 'compact');
+  heading.area = [1, 5, 4, 21];
+  assert.deepEqual(rhythm(grid, page, 'compact'), before);
+  assert.deepEqual(page.layout.frames.compact, mobile);
+  assert.deepEqual(before, ['var(--bark-grid-row-m, var(--agility-row-m))', '']);
+});
