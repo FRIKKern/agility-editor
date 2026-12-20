@@ -233,8 +233,9 @@ for (const leave of [false, true]) {
     const { el, doc, details } = mount({ contract: '0.2', frame: 'wide' }, startPage());
     el.accept = async () => ({ rev: '2', field_revs: {} });
     el.focusBlock('p1');
-    const trigger = doc.createElement('button'), choice = doc.createElement('button');
-    const outside = doc.createElement('input');
+    const trigger = doc.createElement('ui-button'), choice = doc.createElement('ui-button');
+    const outside = doc.createElement('div');
+    outside.setAttribute('tabindex', '0');
     doc.body.append(trigger, choice, outside);
     choice.focus();
     assert.ok(el.apply({
@@ -242,6 +243,7 @@ for (const leave of [false, true]) {
     }, 'Insert Quote', 'q', trigger));
     trigger.focus();
     if (leave) outside.focus();
+    assert.equal(doc.activeElement, leave ? outside : trigger);
     assert.equal(details('ops').length, 0);
     await flush();
     assert.equal(details('ops').length, 1);
