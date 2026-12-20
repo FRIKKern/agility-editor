@@ -51,7 +51,7 @@ test('HTTP serves the editor, assets and script-free live page', async () => {
   doesNotMatch(html, /<script\b|text-wrap:\s*pretty/i);
   for (const s of ['data-skin="neutral" data-color-scheme="system"',
     '<section data-section="s1" data-slot="agility-canvas"', '<h1 data-block="h1" dir="auto" style="font-size: var(',
-    '15cqi, var(--agility-type-h1));">Welcome</h1>',
+    '17cqi, var(--agility-type-h1));">Welcome</h1>',
     '<p data-block="p1" dir="auto">Start with a shape.', '<figcaption>A study in simple shapes.</figcaption>',
     '<a data-block="a1" data-slot="agility-action" dir="auto" href="#">Return to the top</a>',
     '@container page (width >= 48em)']) {

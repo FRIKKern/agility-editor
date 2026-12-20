@@ -16,23 +16,29 @@ const INTRO = `font-size: 1.25em; line-height: 1.5; padding-block-end: calc(${UN
 const WORDS = 'font-size: 1.125rem; font-weight: 600;';
 const BUTTON = `${WORDS} padding: calc(${UNIT}*3) calc(${UNIT}*6);`;
 
-// At large text FIT_WORDS makes the canvas the container, so a heading steps down towards the
-// body's size on a narrow page. At default text the page itself supplies the width (15cqi is
-// already 48px at 320), leaving the skin in control. Keep an explicit size where cqi is unavailable.
+// At large text FIT_WORDS sizes headings against the canvas content box. The floors, container
+// rates and neutral skin sizes each step by at least 1.1, so clamping preserves the hierarchy.
+// Keep the skin declaration first for browsers without container units.
 const LEVELS = /** @type {const} */ (['h1', 'h2', 'h3', 'h4']);
-const fit = (size) => `font-size: ${size}; font-size: clamp(1em, 15cqi, ${size});`;
+const FIT = {
+  h1: '1.55rem, 17cqi',
+  h2: '1.4rem, 15cqi',
+  h3: '1.25rem, 13.5cqi',
+  h4: '1.125rem, 12cqi',
+};
+const fit = (name, size) => `font-size: ${size}; font-size: clamp(${FIT[name]}, ${size});`;
 
 /** The same sizes as rules for the published page, whose headings are its section's children (live-page.mjs).
  * @param {string} scope the section's selector */
 export const headingFitCss = (scope) => LEVELS.map((name) =>
-  `${scope} > ${name} { ${fit(`var(--agility-type-${name})`)} }`).join('\n');
+  `${scope} > ${name} { ${fit(name, `var(--agility-type-${name})`)} }`).join('\n');
 
 /** @param {Block} block @param {number} level 1 to 6 @param {boolean} [embedded] */
 export function headingStyle(block, level, embedded = false) {
   const lead = leadStyle(block), name = LEVELS[level - 1];
   if (!name) return lead;
   const fallback = embedded ? `, ${NEUTRAL_TYPE[name]}` : '';
-  return `${lead} ${fit(`var(--agility-type-${name}${fallback})`)}`.trim();
+  return `${lead} ${fit(name, `var(--agility-type-${name}${fallback})`)}`.trim();
 }
 
 /** A Hero part's inline style, '' for any other block. `linked`: whether an action draws as a link (a button).

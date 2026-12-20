@@ -55,6 +55,9 @@ for (const name of renderers) {
         deepEqual(row.boxes.map(([id]) => id), ids);
         deepEqual(row.headingCount, [1, 1, 2, 1]);
         ok(row.sizes.every((px) => px >= font));
+        for (let j = 1; j < LEVELS.length; j++) {
+          ok(row.sizes[j] * 10 >= row.sizes[j - 1] * 11, [name, width, font, LEVELS[j], row.sizes].join(' '));
+        }
         ok(row.longest > 0 && row.longest <= 80);
         if (font === 16) rows.push(row);
         else rows[i].large = row;

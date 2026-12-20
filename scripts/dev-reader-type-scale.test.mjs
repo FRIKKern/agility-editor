@@ -1,5 +1,5 @@
 // Regression test for the served reader's fluid type scale and large-text heading clamp.
-// At 200% text, headings grow with the canvas between body size and their level's full size.
+// At 200% text, headings grow with the canvas between level-specific floors and their full sizes.
 // Measure the words on the served pages. Expectations are independent of the CSS builders in src/canvas/.
 import { deepEqual, equal, ok, throws } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -84,7 +84,9 @@ function expected({ id, tag, room }, root, continuation, width) {
     equal(tag, sub ? 'h2' : 'h1', id);
     const full = FULL[root][tag][WIDTHS.indexOf(width)];
     ok(room > 0, id);
-    return root === 16 ? full : Math.min(full, Math.max(root, room * 0.15));
+    if (root === 16) return full;
+    const fitted = sub ? Math.max(44.8, room * 0.15) : Math.max(49.6, room * 0.17);
+    return Math.min(full, fitted);
   }
   if (id === 'intro') return root * 1.25;
   if (id === 'read') return root * 1.125;
