@@ -99,6 +99,20 @@ for (const saving of [false, true]) {
     assert.equal(field('text').value, 'Typed in place', 'after Redo');
   });
 
+  test('a tap from the canvas box into the form saves the words and the form shows them' + when, async () => {
+    const { host, field, box, type } = page(startPage(), { saving });
+    const doc = window.document;
+    // The window keeps focus: a blur from leaving the window would keep the box open.
+    doc.hasFocus = () => true;
+    type('p1', 'Tapped away');
+    field('text').focus();
+    await flush();
+    assert.equal(box(), null);
+    assert.equal(host.section.blocks[1].text, 'Tapped away');
+    assert.equal(doc.activeElement, field('text'));
+    assert.equal(field('text').value, 'Tapped away', 'the focused field after the blur commit');
+  });
+
   test('a pull quote typed in place shows in its form, and Undo and Redo bring the form along' + when, async () => {
     const { host, field, press, type } = page(quotePage(), { saving });
     host.focusBlock('p1');
