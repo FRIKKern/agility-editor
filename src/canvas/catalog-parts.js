@@ -11,7 +11,7 @@ import { structuredParts } from './catalog-structured.js';
 /** @typedef {import('./catalog-tree.js').Data} Data */
 /** @typedef {import('./catalog-tree.js').Ctx} Ctx */
 /** @typedef {import('./catalog-tree.js').Part} Part */
-const PULL = `${QUOTE} margin: 0; font-size: 1.5em; line-height: 1.3; font-style: italic;`;
+const PULL = `${QUOTE} font-style: italic;`;
 const LIST = 'margin: 0; padding-inline-start: 1.5em;';
 const STICKY = 'position: sticky; inset-block-start: 0;';
 const GRID = 'display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); '

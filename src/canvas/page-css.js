@@ -47,6 +47,7 @@ ${PAGE} [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }
 ${PAGE} [data-slot=agility-block] > :first-child { margin-block: 0; }
+${PAGE} figcaption { padding-top: var(--agility-gap-s); font: var(--article-caption); }
 ${PAGE} [data-slot=agility-eyebrow] { color: inherit !important; }
 ${PAGE} a:is([data-slot=agility-link], [data-slot=agility-action]) {
   display: block; width: fit-content; max-width: 100%;

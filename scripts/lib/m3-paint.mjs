@@ -99,7 +99,11 @@ function paint(view, selector, cornerPaint) {
     if (!visible(el)) continue;
     const style = css(el), name = el.ariaLabel || el.textContent.trim().slice(0, 25) || el.dataset.slot;
     const outside = background(el.parentElement);
-    if (el.dataset.slot === 'agility-text') {
+    if (el.dataset.slot === 'agility-block' && !el.matches(':hover, [aria-selected=true]')) {
+      for (const side of ['Top', 'Bottom', 'Left', 'Right']) {
+        if (style['border' + side + 'Color'] !== clear) throw Error('resting block has a visible edge');
+      }
+    } else if (el.dataset.slot === 'agility-text') {
       // This transparent, borderless editor exists only while editing. Its painted ring is its boundary.
       if (inline || el !== doc.activeElement) throw Error('unfocused inline editor');
       inline = true;

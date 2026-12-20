@@ -1,7 +1,7 @@
 // Every block outline an author sees keeps at least 3:1 (WCAG 1.4.11) against the ground it sits on, in every BarkUI
 // skin, light and dark. Read from the sources: the block border and the selected edge in layout.css, the focus ring in
 // BarkUI's base.css, each token resolved through the pinned tokens.css as light-dark() resolves it in that scheme.
-// A block has no hover style, so a hovered block shows its resting border. Block and canvas both fill --ui-background.
+// A resting block reserves a transparent edge. Block and canvas both fill --ui-background.
 import { equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -21,11 +21,15 @@ function token(css, head, pattern) {
 }
 
 const OUTLINES = {
-  'resting and hovered border': token(LAYOUT, 'bp-agility :is([data-slot$=canvas], [data-slot=agility-block]) {',
-    /border: 1px solid var\((--[\w-]+)\)/),
+  'hovered edge': token(LAYOUT, '&:hover {', /border-color: var\((--[\w-]+)\)/),
   'selected edge': token(LAYOUT, '[data-slot=agility-block][aria-selected=true] {', /border-color: var\((--[\w-]+)\)/),
   'keyboard focus ring': token(BASE, '[data-slot]:focus-visible,', /0 0 0 4px var\((--[\w-]+)\)/),
 };
+
+test('resting canvas and blocks reserve a transparent edge', () => {
+  equal(token(LAYOUT, 'bp-agility :is([data-slot$=canvas], [data-slot=agility-block]) {',
+    /border: 1px solid (\w+);/), 'transparent');
+});
 
 test('every skin is read, neutral first', () => {
   equal(SKINS[0], 'neutral');

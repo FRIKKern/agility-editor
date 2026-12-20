@@ -8,6 +8,7 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { startDevServer } from './dev.mjs';
+import { startPage } from './lib/start-page.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const TOLERANCE = 1; // CSS px, including subpixel rounding.
@@ -63,19 +64,28 @@ test('/live keeps Web placement and fits its blocks to their content without edi
   const placed = ({ cols, blocks }, gone = new Set()) =>
     [cols, blocks.map(({ id, area, z }) => [gone.has(id) ? null : id, area, z])];
   /** @type {[string, { section: any, fields: any[] }][]} */
-  const drafts = [['start', { section: createM1Page(), fields: [] }], ['every-block', everyBlockPage()]];
+  const drafts = [
+    ['start', { section: startPage(), fields: [] }],
+    ['columns', { section: createM1Page(), fields: [] }],
+    ['every-block', everyBlockPage()],
+  ];
   for (const [name, draft] of drafts) {
     const saved = await fetch(new URL('/api/draft', server.url), { method: 'PUT', body: JSON.stringify(draft) });
     equal(saved.status, 200);
     const gone = new Set(draft.section.blocks.filter((block) => readerGap(block, {}, draft.fields).message)
       .map(({ id }) => id));
-    equal(gone.size, name === 'start' ? 0 : 3, `${name}: the blocks readers miss`);
+    equal(gone.size, name === 'every-block' ? 3 : 0, `${name}: the blocks readers miss`);
     for (const [width, frame] of [[375, 'compact'], [1280, 'wide']]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       await open('/', "document.querySelector('bp-agility')?.readOnly === false");
       await evaluate(`document.querySelector('bp-agility').frame = '${frame}'`);
       const canvas = await evaluate(layout(`bp-agility ${GRID}`));
-      equal(canvas.blocks[0].frame.border[0], 'solid', `${name} ${width}: canvas keeps the editor frame`);
+      equal(canvas.blocks[0].frame.border[0], 'solid', `${name} ${width}: canvas reserves its hover edge`);
+      if (name === 'start') {
+        for (const block of canvas.blocks) {
+          ok(block.excess <= 24, `${width} ${block.id}: ${block.excess}px around the canvas content`);
+        }
+      }
       for (const theme of ['light', 'dark']) {
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
         await open('/live', `!!document.querySelector('${LIVE} [data-block]')`);
@@ -89,7 +99,7 @@ test('/live keeps Web placement and fits its blocks to their content without edi
           ok(block.excess <= TOLERANCE, `${label} ${block.id}: ${block.excess}px over content`);
         }
         equal(await evaluate(`document.querySelector('${LIVE} [data-resize], ${LIVE} [aria-selected]')`), null);
-        if (name === 'start' && frame === 'compact') {
+        if (name === 'start' || (name === 'columns' && frame === 'compact')) {
           for (const [index, block] of live.blocks.slice(1).entries()) {
             const gap = block.top - live.blocks[index].bottom;
             ok(gap >= 0 && gap <= 24, `${label} ${block.id}: ${gap}px from the previous block`);

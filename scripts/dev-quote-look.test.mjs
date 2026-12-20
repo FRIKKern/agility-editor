@@ -1,6 +1,5 @@
-// A Quote reads as a quote, not one more paragraph, on Web (the canvas and /live), Email and Terminal: its words set
-// in from a rule and slanted, its attribution under them after the same dash on every surface. With no attribution
-// (its empty state) the quote keeps its rule and draws no dash line.
+// Web sets a quote in large centred italics with its attribution below. Email and Terminal retain
+// their rules. An omitted attribution must leave no dash or placeholder on any surface.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
@@ -23,7 +22,8 @@ const quoteRead = (selector) => `(() => {
   const style = getComputedStyle(quote), words = quote.querySelector('p'), by = quote.querySelector('footer');
   const rect = quote.getBoundingClientRect(), box = quote.parentElement.getBoundingClientRect();
   return { tag: quote.localName, rule: style.borderInlineStartWidth, ruleStyle: style.borderInlineStartStyle,
-    ruleColour: style.borderInlineStartColor, backdrop: (${BACKDROP})(quote), indent: style.paddingInlineStart,
+    ink: style.color, size: style.fontSize, align: style.textAlign,
+    backdrop: (${BACKDROP})(quote), indent: style.paddingInlineStart,
     slant: getComputedStyle(words).fontStyle, words: words.textContent, by: by?.textContent ?? null,
     byColour: by ? getComputedStyle(by).color : null, byStyle: by ? getComputedStyle(by).fontStyle : null,
     fits: rect.left >= box.left && rect.right <= box.right + 0.5 };
@@ -89,16 +89,17 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
       const own = ({ backdrop: _, ...quote }) => quote;
       deepEqual(canvas.map(own), live.map(own), `${label}: the canvas and /live draw the same quotes`);
       const [said, alone] = canvas;
-      deepEqual({ ...said, ruleColour: undefined, backdrop: undefined, byColour: undefined }, {
-        tag: 'blockquote', rule: '4px', ruleStyle: 'solid', ruleColour: undefined, backdrop: undefined,
-        indent: '16px', slant: 'italic', words: WORDS, by: `— ${BY}`, byColour: undefined, byStyle: 'normal',
+      deepEqual({ ...said, ink: undefined, backdrop: undefined, byColour: undefined }, {
+        tag: 'blockquote', rule: '0px', ruleStyle: 'none', ink: undefined, backdrop: undefined,
+        size: '24px', align: 'center',
+        indent: '0px', slant: 'italic', words: WORDS, by: `— ${BY}`, byColour: undefined, byStyle: 'normal',
         fits: true }, `${label}: the quote with its attribution`);
       const by = contrast(said.byColour, said.backdrop);
       ok(by >= 7, `${label}: the attribution meets AAA (${by.toFixed(2)}:1)`);
-      const edge = contrast(said.ruleColour, said.backdrop);
-      ok(edge >= 3, `${label}: the rule stands off the page (${edge.toFixed(2)}:1)`);
-      deepEqual([alone.rule, alone.indent, alone.slant, alone.words, alone.by], ['4px', '16px', 'italic', ALONE, null],
-        `${label}: the quote with no attribution keeps its rule and draws no dash line`);
+      const ink = contrast(said.ink, said.backdrop);
+      ok(ink >= 7, `${label}: quote text meets AAA (${ink.toFixed(2)}:1)`);
+      deepEqual([alone.rule, alone.indent, alone.slant, alone.words, alone.by], ['0px', '0px', 'italic', ALONE, null],
+        `${label}: the quote with no attribution draws no rule or dash line`);
       for (const [mode, read] of Object.entries(email)) {
         ok(read.gap >= 12, `${label} ${mode}: two quotes in a row keep their rules apart (${read.gap}px)`);
         const cell = { rule: '4px', followsText: true, indent: '16px', slant: 'italic' };

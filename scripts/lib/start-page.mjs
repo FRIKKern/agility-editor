@@ -1,4 +1,4 @@
-// The starting page the dev server opens with: the canonical M1 section (src/model/m1-page.js), whose figure the
+// The starting page the dev server opens with: a single-column M1 section (src/model/m1-page.js), whose figure the
 // server ships as a real image at START_IMAGE rather than inside the page. Web, /live and the Terminal draw it either
 // way; an email can only show an image it can fetch, so Email shows it once "Load images" is on (alt text before).
 // The bytes are the model's own, decoded once: there is one picture, not a copy to keep in step.
@@ -10,6 +10,13 @@ const DATA = /^data:(image\/png);base64,([a-z\d+/]+={0,2})$/i;
 /** The starting section, its figure pointing at START_IMAGE. */
 export function startPage() {
   const section = createM1Page();
+  // Preserve the pinned compact frame and the figure's focal point. The wide page starts with one
+  // centred column, the same width as a new paragraph. A tall picture gets its own rows.
+  const { h1, p1, img, a1 } = section.layout.frames.wide.places;
+  h1.area = [1, 5, 4, 21];
+  p1.area = [4, 5, 6, 21];
+  img.area = [6, 5, 9, 21];
+  a1.area = [9, 5, 10, 21];
   const figure = section.blocks.find((block) => block.type === 'figure');
   figure.src = START_IMAGE;
   // Without an explicit block label, the canvas names the heading by its words and the image by its alt text.

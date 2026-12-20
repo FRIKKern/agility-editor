@@ -1,7 +1,7 @@
 // How Web draws a block's words, on the canvas (DOM) and on the live page (markup) side by side so the two cannot
 // drift, as figure.js does for a figure: a callout's title (strong) above its body on a card (the muted tint, an
 // accent rule in the primary token at its start), a metric's figure large over its label on a tile, a quote's
-// slanted text above its attribution (small) set in from a muted rule, a list block as
+// large italic text above a small attribution, a list block as
 // list.js draws it, and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
 // inline styles, so they add no layout.css and follow light and dark alike.
 import { measureNode, measureStyle, needsMeasure } from './reader-type.js';
@@ -20,9 +20,9 @@ import { buildList, listHtml } from './list.js';
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {[tag: string, inner: string, words: string, style: string]} Line */
 
-const MUTED = 'var(--ui-muted-foreground)';
-// Quiet text inherits the page ink for AAA contrast. Only the quote rule uses the muted token.
+// Quiet text inherits the page ink for AAA contrast.
 const QUIET = 'color: inherit;';
+const SERIF = 'Noto Serif, Liberation Serif, Times New Roman, serif';
 const WRAP = 'overflow-wrap: anywhere;';
 /**
  * Words fit their block at large text, set on the canvas so all its words inherit it: hyphenated in the page's
@@ -30,7 +30,9 @@ const WRAP = 'overflow-wrap: anywhere;';
  * root text: hyphenation would also move line breaks at 100 %, so there nothing applies and the parent's value stands.
  * The canvas is then also the container a heading's size is fitted to (lead.js).
  */
-export const FIT_WORDS = 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '
+export const FIT_WORDS = `font-family: ${SERIF}; line-height: 1.65; `
+  + '--article-caption: 1rem/1.45 var(--ui-font-sans, system-ui, sans-serif); '
+  + 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '
   + 'container-type: if(style(1rem > 16px): inline-size);';
 export const CANVAS_WORDS = `${FIT_WORDS} font-size: var(--agility-type-body, 1rem);`;
 const UNIT = 'var(--ui-spacing, 0.25rem)';
@@ -46,11 +48,9 @@ export const CARD = `background: light-dark(var(--ui-muted), var(--ui-muted-hove
 export const METRIC = 'background: light-dark(var(--ui-muted), var(--ui-muted-hover)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
 const FIGURE = 'font-size: 2rem; line-height: 1.25; font-variant-numeric: tabular-nums;';
-/**
- * A quote's rule and indent: words set in from a rule in the muted foreground token, quieter than a callout's
- * primary accent and with no tint, so it reads as someone's words, not a note. Its words are slanted.
- */
-export const QUOTE = `border-inline-start: calc(${UNIT}*1) solid ${MUTED}; padding-inline-start: calc(${UNIT}*4);`;
+// Space belongs to the quotation, so the same rhythm survives a missing attribution and a frame change.
+export const QUOTE = 'display: grid; justify-items: center; text-align: center; margin: 0; '
+  + `padding-block: calc(${UNIT}*4); gap: calc(${UNIT}*2); font-size: 1.5em; line-height: 1.3;`;
 const SLANT = 'font-style: italic;';
 
 /**

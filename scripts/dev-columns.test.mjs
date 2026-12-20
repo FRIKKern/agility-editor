@@ -7,6 +7,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { readBands } from '../src/ops/tui-bands.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
+import { columnDraft } from '../test-support/column-draft.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -48,6 +49,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
+  await columnDraft(server);
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
@@ -76,7 +78,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
   await theme('light');
   await open();
 
-  // The untouched starting page wraps its paragraph without splitting a word or carrying a space onto a new row.
+  // The two-column fixture wraps its paragraph without splitting a word or carrying a space onto a new row.
   const intro = '  Start with a shape. See how it fits on a wide or';
   const introRows = [[intro + ' compact page.'], [intro, '  compact page.'], [intro + ' compact', '  page.']];
   await choose('tui');

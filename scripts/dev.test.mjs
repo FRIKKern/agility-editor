@@ -87,7 +87,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     return value;
   };
 
-  const moved = await saved((value) => at(value) === '1,3,4,13');
+  const moved = await saved((value) => at(value) === '1,6,4,22');
   await fill('heading', '');
   await apply();
   equal(await text('[data-slot=agility-block-errors]'), 'Fix the marked field before applying.');
@@ -96,13 +96,13 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
   await fill('level', 2);
   await apply();
   const edited = await saved((value) => heading(value) === 'Edited welcome');
-  equal(at(edited), '1,3,4,13');
+  equal(at(edited), '1,6,4,22');
   match(await readHtml(), /<h2 data-block="h1" dir="auto" style="[^"]*--agility-type-h2\)\);">Edited welcome<\/h2>/);
   await click(UNDO);
   const undone = await saved((value) => heading(value) === 'Welcome');
-  equal(at(undone), '1,3,4,13');
+  equal(at(undone), '1,6,4,22');
   await click(UNDO);
-  equal(heading(await saved((value) => at(value) === '1,2,4,12')), 'Welcome');
+  equal(heading(await saved((value) => at(value) === '1,5,4,21')), 'Welcome');
 
   await click('[data-block-id=a1]');
   const beforeLink = await draft();

@@ -61,7 +61,7 @@ async function measure(view) {
         throw new Error(id + ': invisible text');
       }
       runs.push({ id, tag: node.localName, room, size: parseFloat(style.fontSize), line: parseFloat(style.lineHeight),
-        sameFamily: style.fontFamily === family });
+        family: style.fontFamily, captionFace: style.fontFamily === family });
     }
   }
   return {
@@ -93,7 +93,7 @@ function expected({ id, tag, room }, root, continuation, width) {
   if (id === 'intro') return root * 1.25;
   if (id === 'read') return root * 1.125;
   if (!continuation && ['m1', 'm2', 'm3'].includes(id)) return root * 2;
-  if (continuation && id === 'quote') return root * 0.8125;
+  if (id === 'quote') return root * (continuation ? 0.8125 : 1.5);
   return root;
 }
 
@@ -101,12 +101,14 @@ function checkRuns(runs, ids, root, label, width) {
   ok(runs.length, label + ': no text measured');
   deepEqual(runs.map(({ id }) => id), ids.split(' '), label);
   for (const [index, run] of runs.entries()) {
-    const { id, size, line, sameFamily } = run;
+    const { id, size, line, family } = run;
     const want = expected(run, root, runs[index - 1]?.id === id, width);
     const at = label + ' ' + id;
-    ok(sameFamily, at + ': unexpected font family');
+    if (run.tag === 'figcaption') ok(run.captionFace, at + ': caption uses the UI face');
+    else equal(family.replaceAll('"', ''), 'Noto Serif, Liberation Serif, Times New Roman, serif', at);
     ok(Math.abs(size - want) < 0.01, at + ': ' + size + 'px, expected ' + want + 'px');
-    if (run.tag === 'p') ok(Math.abs(line - want * 1.5) < 0.01, at + ': line height ' + line);
+    const leading = id === 'quote' ? 1.3 : id === 'intro' ? 1.5 : 1.65;
+    if (run.tag === 'p') ok(Math.abs(line - want * leading) < 0.01, at + ': line height ' + line);
   }
 }
 

@@ -162,7 +162,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       { picture: ALT, cells: 24 * 8, painted: true });
     await until(() => reads(`${NAME} — Drawn as block art, coarser than on Web.`), (count) => count === 1);
     ok(!wide.text.includes('[image: '), 'the art takes the stand-in\'s place');
-    match(wide.text, /▀{24} +[│┃]\n[│┃] [^\n]*[│┃]  [│┃] {3}A study in simple shapes\./u, 'caption, right column');
+    match(wide.text, /▀{24} +[│┃]\n[│┃] {3}A study in simple shapes\./u, 'caption below full-width art');
     await until(terminal, (view) => view?.status === 'Keyboard order looks good. ' + (view?.scrolls
       ? 'Scroll sideways to see all 120 characters.' : 'Terminal layout looks good.'), '120-column layout status');
     await evaluate(`${query('#tui-preview pre')}.style.maxBlockSize = 'none'`);

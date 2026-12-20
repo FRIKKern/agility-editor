@@ -34,7 +34,7 @@ const basic = (id, title, block, cols) =>
 export const COMPOSITIONS = [
   basic('heading', 'Heading', { type: 'heading', heading: 'Write a heading', level: 2 }, 20),
   basic('paragraph', 'Paragraph', { type: 'paragraph', text: 'Write a paragraph.' }, 16),
-  basic('image', 'Image', { type: 'figure', caption: '' }, 11),
+  basic('image', 'Image', { type: 'figure', caption: '' }, 16),
   basic('quote', 'Quote', { type: 'quote', text: 'Add a quotation', attribution: '' }, 16),
   basic('action', 'Action', { type: 'action', label: 'Name this link', href: 'https://example.com/' }, 8),
   // A Hero is the page's lead: its parts' tone draws them so (block-words.js). Its title is the level-1 heading when
