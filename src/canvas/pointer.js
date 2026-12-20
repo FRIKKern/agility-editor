@@ -94,7 +94,7 @@ function widthKey(ev, { section, frame, fields }, block, commit) {
 /** @typedef {{ offset: Box, ghost: HTMLElement | null }} Preview */
 /**
  * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State | null,
- *   flow: boolean, slot?: ReturnType<typeof articleTarget>, axis?: 'rows' | 'cols' | null,
+ *   flow: boolean, slot?: ReturnType<typeof articleTarget>,
  *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean }} Press
  * @param {HTMLElement} canvas
  * @param {{ context: (id: string) => Context | null, commit: Commit, click?: (id: string) => void }} host
@@ -155,7 +155,7 @@ export function createPointer(canvas, host) {
     const origin = state ? { x: state.x0, y: state.y0 } : { x: ev.clientX, y: ev.clientY };
     try { canvas.setPointerCapture(ev.pointerId); } catch { return; }
     if (!canvas.hasPointerCapture(ev.pointerId)) return;
-    const flow = context.flow !== false && !dir && !group && !ev.altKey && articleFlow(section, frame);
+    const flow = context.flow !== false && !dir && !group && !ev.altKey && articleFlow(section, frame, id);
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
       dragged: false };
     ev.preventDefault();
@@ -165,6 +165,8 @@ export function createPointer(canvas, host) {
   function track(/** @type {PointerEvent} */ ev) {
     const active = current();
     if (!active || ev.pointerId !== active.id) return null;
+    // A release may land past the last painted slot. Commit the outline the author saw.
+    if (ev.type === 'pointerup' && active.flow && active.dragged) return active;
     const { state, measurement, origin } = active;
     const point = state ? measurement.point(ev) : { x: ev.clientX, y: ev.clientY };
     active.dragged ||= Math.hypot(point.x - origin.x, point.y - origin.y) >= THRESHOLD;
@@ -207,7 +209,7 @@ export function createPointer(canvas, host) {
     }
     if (!state) return;
     if (active.slot) {
-      const ops = reorderArticle(section, blockId, active.slot.index);
+      const ops = reorderArticle(section, blockId, active.slot.index, active.context.frame);
       const name = stepName(section.blocks.find(b => b.id === blockId), undefined, fields);
       if (ops.length) host.commit(ops, `Moved ${name}`);
       return;
