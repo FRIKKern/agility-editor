@@ -106,6 +106,42 @@ test('mixed card bodies keep each text, picture and paragraph in place', t => {
   }
 });
 
+const bound = [
+  { ...paragraph('Omitted'), binding: { field: 'private', mode: 'text' } },
+  { ...paragraph('Stale'), binding: { field: 'public', mode: 'text', fallback: 'Fresh' } },
+];
+const expandable = { type: 'expandable', summary: 'Show info', open: true, blocks: bound };
+
+for (const [example, data, expected] of [
+  ['wrapped card body', card({ body: { blocks: bound } }), 'Fresh'],
+  ['column with expandable', { type: 'columns', columns: [{ blocks: [expandable] }] }, 'Show infoFresh'],
+  ['wrapped card body with expandable', card({ body: { blocks: [expandable] } }), 'Show infoFresh'],
+]) {
+  test(example + ' exposes only projected descendants', t => {
+    const before = structuredClone(data);
+    const { roots, note } = surfaces(t, data);
+    for (const root of roots) {
+      assert.equal(root.textContent, expected);
+      assert.deepEqual([...root.querySelectorAll('p')].map(p => p.textContent), ['Fresh']);
+      assert.doesNotMatch(root.outerHTML, /Omitted|Stale/);
+      assert.equal(root.getAttribute('aria-label'), 'Fresh');
+      if (expected !== 'Fresh') assert.equal(root.querySelector('details[open] summary')?.textContent, 'Show info');
+    }
+    assert.equal(note, '1 of 1. Fresh');
+    assert.deepEqual(data, before);
+  });
+}
+
+test('table cells use the same projection without shifting columns on omission', t => {
+  const { roots, note } = surfaces(t, { type: 'table', rows: [[...bound, { blocks: bound }]] });
+  for (const root of roots) {
+    assert.deepEqual([...root.querySelectorAll('td')].map(cell => cell.textContent), ['', 'Fresh', 'Fresh']);
+    assert.equal(root.getAttribute('aria-label'), 'Fresh');
+    assert.doesNotMatch(root.outerHTML, /Omitted|Stale/);
+  }
+  assert.equal(note, '1 of 1. Fresh');
+});
+
 // Literal bytes from the original prose path at b6e2a195, including its attribute order and escaping.
 for (const [data, label] of [
   [{ type: 'card', title: 'Title only' }, 'Title only'],
@@ -113,7 +149,7 @@ for (const [data, label] of [
   [{ type: 'table', title: 'Schedule', rows: [['Noon']] }, 'Schedule'],
   [{ type: 'card', label: 'Visit us', body: 'Directions' }, 'Visit us'],
   [{ type: 'columns', name: 'A & B', columns: [[paragraph('Left')]] }, 'A &amp; B'],
-  [{ type: 'media', ...picture, content: 'Original' }, 'Original'],
+  [{ type: 'media', ...picture, label: 'Original' }, 'Original'],
 ]) {
   test('keeps published bytes for ' + label, t => {
     const { block, html, roots } = surfaces(t, data);

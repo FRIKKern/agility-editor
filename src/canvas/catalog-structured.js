@@ -3,8 +3,8 @@
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { shortLabel } from '../model/short-label.js';
-import { copy, figureOf, put, words } from './page-render-catalog-read.js';
-import { add, draw, line, nested, part } from './catalog-tree.js';
+import { apply, copy, figureOf, put, words } from './page-render-catalog-read.js';
+import { add, draw, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
 
 /** @typedef {import('./catalog-tree.js').Data} Data */
 /** @typedef {import('./catalog-tree.js').Ctx} Ctx */
@@ -33,15 +33,47 @@ function many(value, c) {
   return own.kind === 2 ? own.items : [value];
 }
 
-// A slot may be an untyped value or a bound block. Apply the reader's omission and fallback
-// rules before extracting its label or destination. Nested blocks also pass through draw as usual.
-/** @param {Data} data @param {string} type @param {Ctx} c */
-function projected(data, type, c) {
-  if (!data.binding) return data;
-  const block = copy(data);
-  if (!block.type) put(block, 'type', type);
-  const shown = liveReaderBlock(/** @type {import('../model/types.js').Block} */ (block), undefined);
-  return shown && c.read(shown).data;
+const keysOf = Object.keys, create = Object.create;
+const SavedMap = Map, get = Map.prototype.get, set = Map.prototype.set;
+
+/** Project the entire subtree before a writer or a label can flatten any of its words. The root
+ * already went through the outer renderer. Preserve table positions, shared values and stored input.
+ * @param {Data} data @param {Ctx} c */
+function projected(data, c) {
+  const seen = new SavedMap();
+  /** @param {unknown} value @param {string} slot @param {number} depth @returns {unknown} */
+  function visit(value, slot, depth) {
+    if (!value || typeof value !== 'object') return value;
+    // A block can sit behind slots, a wrapper and a list at each level. Bound malformed containers too.
+    if (depth > 4 * MAX_DEPTH) return;
+    const prior = apply(get, seen, [value]);
+    if (prior) return prior;
+    const own = c.read(value);
+    if (own.kind === 2) {
+      const list = [];
+      apply(set, seen, [value, list]);
+      for (let i = 0; i < own.items.length; i++) put(list, i, visit(own.items[i], slot, depth + 1));
+      return list;
+    }
+    if (own.kind !== 1) return;
+    let record = own.data;
+    if (depth && (record.type || record.binding)) {
+      const block = copy(record);
+      if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
+        : slot === 'action' ? 'action' : 'paragraph');
+      const shown = liveReaderBlock(/** @type {import('../model/types.js').Block} */ (block), undefined);
+      if (!shown) return;
+      record = c.read(shown).data;
+    }
+    const output = create(null), keys = keysOf(record);
+    apply(set, seen, [value, output]);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      if (key !== 'binding') put(output, key, visit(record[key], key, depth + 1));
+    }
+    return output;
+  }
+  return /** @type {Data} */ (visit(data, '', 0));
 }
 
 /** @param {Part} root @param {unknown} value @param {Ctx} c */
@@ -49,8 +81,7 @@ function pictures(root, value, c) {
   const list = many(value, c);
   let label = '';
   for (let i = 0; i < list.length; i++) {
-    const item = list[i], data = projected(c.read(item).data, 'figure', c);
-    if (!data) continue;
+    const item = list[i], data = c.read(item).data;
     const child = c.read(data.child).data, content = c.read(data.content).data;
     const alt = data.alt ?? child.alt ?? content.alt;
     const caption = words(data.caption ?? child.caption ?? content.caption);
@@ -71,7 +102,8 @@ function pictures(root, value, c) {
  * Only a visible item may name the card. Never flatten the stored list into a description.
  * @param {Part} root @param {unknown} value @param {Ctx} c @param {boolean} [title] */
 function cardLines(root, value, c, title = false) {
-  const list = many(value, c);
+  const wrapper = c.read(value).data;
+  const list = many(!wrapper.type ? wrapper.blocks ?? wrapper.children ?? value : value, c);
   /** @type {unknown[]} */ let runs = [];
   let label = '';
   function flush() {
@@ -81,18 +113,17 @@ function cardLines(root, value, c, title = false) {
     runs = [];
   }
   for (let i = 0; i < list.length; i++) {
-    const item = list[i], own = c.read(item);
-    const shown = projected(own.data, title ? 'heading' : 'paragraph', c);
-    if (!shown) continue;
+    const item = list[i], own = c.read(item), shown = own.data;
+    if (item == null) continue;
     if (title || !shown.type || shown.type === 'text') {
       put(runs, runs.length, own.kind === 1 ? shown : item);
       continue;
     }
     flush();
-    const child = draw(c, copy(own.data), `body.${i}`);
+    const child = draw(c, copy(shown), `body.${i}`);
     if (!child) continue;
     add(root, child);
-    label ||= words(shown.heading) || words(shown.text) || words(shown.content) || words(shown.alt);
+    label ||= words(shown) || words(shown.alt);
   }
   flush();
   return label;
@@ -108,8 +139,7 @@ function card(data, c) {
   const actions = many(data.action ?? slots.action, c);
   let name = title || body || alt;
   for (let i = 0; i < actions.length; i++) {
-    const item = actions[i], action = projected(c.read(item).data, 'action', c);
-    if (!action) continue;
+    const item = actions[i], action = c.read(item).data;
     const href = safeActionUrl(action.href);
     const label = words(action.text) || words(action.label) || words(typeof item === 'string' ? item : action);
     if (!label) continue;
@@ -131,8 +161,8 @@ function columns(data, c) {
     nested(box, { blocks }, c, i);
     if (!box.children.length) continue;
     add(root, box);
-    const first = c.read(c.read(blocks).items[0]).data;
-    if (!first.binding) label ||= words(first);
+    const items = c.read(blocks).items;
+    for (let j = 0; !label && j < items.length; j++) label = words(items[j]);
   }
   return named(root, label || 'Columns');
 }
@@ -190,8 +220,9 @@ function content(data, c) {
 }
 
 /** Retain plain labels on legacy blocks that have no structured children.
- * @param {Data} data @param {Ctx} c */
-export function structuredParts(data, c) {
+ * @param {Data} stored @param {Ctx} c */
+export function structuredParts(stored, c) {
+  const data = projected(stored, c);
   const tree = content(data, c);
   if (tree) return tree;
   const label = words(data.label) || words(data.title) || words(data.name);
