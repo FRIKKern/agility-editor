@@ -48,6 +48,9 @@ function appendResizeHandles(node, label, place, cols) {
     const handle = node.ownerDocument.createElement('span');
     handle.dataset.resize = edge;
     if (edge === 'e') {
+      // The 24px target reaches 7px below the centre. Raise it 10px on narrow blocks so
+      // the centre still starts a move. Vertical margin percentages follow the block's width.
+      handle.style.cssText = 'top:max(10px,50% - 17px);margin-top:clamp(0px,100% - 54px,10px)';
       handle.tabIndex = -1;
       handle.setAttribute('role', 'slider');
       handle.setAttribute('aria-label', `${label} width`);
