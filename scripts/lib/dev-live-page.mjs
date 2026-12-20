@@ -3,7 +3,7 @@ import {
   DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
-import { FIT_WORDS } from '../../src/canvas/prose.js';
+import { FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
 import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
 import { boundField, readerGap } from '../../src/model/bound-display.js';
@@ -19,7 +19,7 @@ export const BREAKPOINT = 768;
 // The published grid keeps its lines. Margins space the blocks while empty tracks collapse.
 export const LIVE_CSS = `
 :root[data-skin="neutral"] { ${TYPE_TOKENS} }
-body { font-size: var(--agility-type-body); }
+body { font-size: var(--agility-type-body); background: ${PAPER}; }
 ${readerType('main[data-live]')}
 main[data-live] {
   --agility-unit: min(1.25vw, var(--ui-spacing, 0.25rem));
@@ -27,6 +27,7 @@ main[data-live] {
   --agility-gap-m: calc(var(--agility-unit) * 4);
   --agility-gap-l: calc(var(--agility-unit) * 6);
   padding: calc(var(--agility-unit) * 3);
+  padding-block-start: clamp(2rem, 5vw, 5rem);
 }
 main[data-live] [data-live-empty] {
   padding: var(--agility-gap-s);
@@ -43,18 +44,22 @@ main[data-live] [data-slot=agility-canvas] {
   /* Text enlarged by a page style isn't counted by the breakpoint: the gaps then never outgrow the canvas. */
   column-gap: min(var(--agility-gap, var(--agility-gap-m)), 100% / var(--agility-cols));
   padding: var(--agility-gap-s);
+  --pad: calc(var(--agility-unit) * 3);
   ${FIT_WORDS}
 }
 main[data-live] [data-slot=agility-block] {
   min-width: 0;
-  padding-inline: calc(var(--agility-unit) * 3);
+  padding-inline: var(--pad);
   overflow-wrap: anywhere;
+}
+main[data-live] [data-slot=agility-block]:has(> :is(p,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,a)) {
+  padding-inline: var(--inset);
 }
 main[data-live] [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }
 main[data-live] [data-slot=agility-block] > :first-child { margin-block: 0; }
-main[data-live] figcaption { padding-top: var(--agility-gap-s); font: var(--article-caption); }
+main[data-live] figcaption { padding-top: var(--agility-gap-s); font: var(--cap); color: var(--ink); }
 main[data-live] [data-slot=agility-eyebrow] { color: inherit !important; }
 main[data-live] a:is([data-slot=agility-link], [data-slot=agility-action]) {
   display: block;

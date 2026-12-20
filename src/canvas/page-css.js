@@ -3,7 +3,7 @@
 import { EMPTY_BOX_STYLE } from './empty-page.js';
 import { failedAltCss, UNSHOWN } from './figure.js';
 import { DIVIDER_STYLE } from './grid.js';
-import { FIT_WORDS } from './prose.js';
+import { FIT_WORDS, PAPER } from './prose.js';
 import { readerType, TYPE_TOKENS } from './reader-type.js';
 
 /** Where the frames switch: 48em of page text, 768 px where container queries are missing (as /live). */
@@ -15,6 +15,7 @@ export const PAGE = '[data-agility-page]';
 export const SITE_CSS = `${readerType(PAGE)}
 ${PAGE} {
   ${TYPE_TOKENS}
+  background: ${PAPER};
   font-family: var(--ui-font-sans, system-ui, sans-serif);
   line-height: 1.5;
   --agility-unit: min(1.25vw, var(--ui-spacing, 0.25rem));
@@ -22,6 +23,7 @@ ${PAGE} {
   --agility-gap-m: calc(var(--agility-unit) * 4);
   --agility-gap-l: calc(var(--agility-unit) * 6);
   padding: calc(var(--agility-unit) * 3) min(2.5vw, var(--agility-unit) * 3);
+  padding-block-start: clamp(2rem, 5vw, 5rem);
 }
 ${PAGE} footer > small { font-size: 0.8125rem; }
 ${PAGE} :is(figure, blockquote) { margin-inline: 0; }
@@ -36,18 +38,22 @@ ${PAGE} [data-slot=agility-canvas] {
   align-items: start;
   column-gap: min(var(--agility-gap, var(--agility-gap-m)), 100% / var(--agility-cols));
   padding: var(--agility-gap-s);
+  --pad: calc(var(--agility-unit) * 3);
   ${FIT_WORDS}
 }
 ${PAGE} [data-slot=agility-block] {
   min-width: 0;
-  padding-inline: calc(var(--agility-unit) * 3);
+  padding-inline: var(--pad);
   overflow-wrap: anywhere;
+}
+${PAGE} [data-slot=agility-block]:has(> :is(p,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,a)) {
+  padding-inline: var(--inset);
 }
 ${PAGE} [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }
 ${PAGE} [data-slot=agility-block] > :first-child { margin-block: 0; }
-${PAGE} figcaption { padding-top: var(--agility-gap-s); font: var(--article-caption); }
+${PAGE} figcaption { padding-top: var(--agility-gap-s); font: var(--cap); color: var(--ink); }
 ${PAGE} [data-slot=agility-eyebrow] { color: inherit !important; }
 ${PAGE} a:is([data-slot=agility-link], [data-slot=agility-action]) {
   display: block; width: fit-content; max-width: 100%;

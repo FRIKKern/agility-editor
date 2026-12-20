@@ -1,10 +1,13 @@
 // Every block outline an author sees keeps at least 3:1 (WCAG 1.4.11) against the ground it sits on, in every BarkUI
 // skin, light and dark. Read from the sources: the block border and the selected edge in layout.css, the focus ring in
 // BarkUI's base.css, each token resolved through the pinned tokens.css as light-dark() resolves it in that scheme.
-// A resting block reserves a transparent edge. Block and canvas both fill --ui-background.
+// A resting block reserves a transparent edge. The article paper supplies the ground on both surfaces.
 import { equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { LIVE_CSS } from '../scripts/lib/dev-live-page.mjs';
+import { SITE_CSS } from '../src/canvas/page-css.js';
+import { CANVAS_WORDS, FIT_WORDS, PAPER } from '../src/canvas/prose.js';
 import { colour, ratio, SKINS } from './bark-colour.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -36,11 +39,36 @@ test('every skin is read, neutral first', () => {
   ok(SKINS.length >= 2, `skins: ${SKINS}`);
 });
 
+test('the article uses the same paper, serif, body scale, text inset and captions on both surfaces', () => {
+  ok(CANVAS_WORDS.includes(FIT_WORDS) && CANVAS_WORDS.includes(PAPER));
+  ok(FIT_WORDS.includes('font-family: Iowan Old Style, Charter, Georgia,'));
+  ok(FIT_WORDS.includes('font-size: clamp(1rem, 3 * var(--agility-vw, 1vw) - 0.5rem, 1.25rem)'));
+  ok(FIT_WORDS.includes('--cap: 0.85em/1.45 Iowan Old Style, Charter, Georgia,'));
+  for (const css of [LIVE_CSS, SITE_CSS]) {
+    ok(css.includes(FIT_WORDS) && css.includes(PAPER));
+    ok(css.includes('padding-block-start: clamp(2rem, 5vw, 5rem)'));
+  }
+  for (const css of [LAYOUT, LIVE_CSS, SITE_CSS]) {
+    ok(/:has\(> :is\(p,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,a\)\) \{\s*padding-inline:\s*var\(--inset\)/.test(css));
+    ok(/figcaption \{[^}]*font:\s*var\(--cap\); color:\s*var\(--ink\)/.test(css));
+  }
+});
+
 for (const scheme of ['light', 'dark']) {
+  const paper = scheme === 'light' ? '--bark-base-warning-soft' : '--ui-background';
+  test(`the article ink and caption keep 7:1 in ${scheme}`, () => {
+    ok(PAPER.includes(paper));
+    const ink = /--ink: var\((--[\w-]+)/.exec(FIT_WORDS)[1];
+    for (const skin of SKINS) {
+      for (const name of ['--ui-foreground', ink]) {
+        ok(ratio(colour(name, skin, scheme), colour(paper, skin, scheme)) >= 7, skin + ' ' + name);
+      }
+    }
+  });
   test(`block outlines keep 3:1 against the ground in ${scheme}`, () => {
     const low = [];
     for (const skin of SKINS) {
-      const ground = colour('--ui-background', skin, scheme);
+      const ground = colour(paper, skin, scheme);
       for (const [what, name] of Object.entries(OUTLINES)) {
         const r = ratio(colour(name, skin, scheme), ground);
         if (r < 3) low.push(`${skin} ${what} (${name}): ${r.toFixed(2)}:1`);

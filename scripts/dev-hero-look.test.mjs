@@ -97,7 +97,8 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
       deepEqual(canvas.map(own), live.map(own), `${label}: the canvas and /live draw the same Hero`);
       const [head, lede, button] = live;
       deepEqual([head.tag, head.size, head.weight, lede.tag, lede.size, button.tag, button.size, button.weight],
-        ['h1', label.startsWith('390-') ? '32px' : '40px', '700', 'p', '20px', 'a', '18px', '600'],
+        ['h1', label.startsWith('390-') ? '32px' : '40px', '700',
+          'p', label.startsWith('390-') ? '20px' : '25px', 'a', '18px', '600'],
         `${label}: the lead sizes`);
       deepEqual([head.padding, lede.padding, button.padding],
         ['16px 0px 0px 0px', '0px 0px 8px 0px', '12px 24px 12px 24px'], `${label}: the room in the group`);

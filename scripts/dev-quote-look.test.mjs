@@ -91,7 +91,7 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
       const [said, alone] = canvas;
       deepEqual({ ...said, ink: undefined, backdrop: undefined, byColour: undefined }, {
         tag: 'blockquote', rule: '0px', ruleStyle: 'none', ink: undefined, backdrop: undefined,
-        size: '24px', align: 'center',
+        size: label.startsWith('390-') ? '24px' : '30px', align: 'center',
         indent: '0px', slant: 'italic', words: WORDS, by: `— ${BY}`, byColour: undefined, byStyle: 'normal',
         fits: true }, `${label}: the quote with its attribution`);
       const by = contrast(said.byColour, said.backdrop);

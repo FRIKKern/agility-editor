@@ -1,5 +1,5 @@
-// Resolve the two renderers' emitted heading clamps against a literal neutral scale. The parent and root
-// are the same size here. Hosted browser tests own the actual container dimensions, cascade and wrapping.
+// Resolve the two renderers' emitted heading clamps against a literal neutral scale. The parent grows with
+// the article body. Hosted browser tests own the actual container dimensions, cascade and wrapping.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -23,7 +23,7 @@ function clamps(surface) {
     const block = { id: 'title', type: 'heading', heading: 'Welcome', level };
     const css = surface === 'canvas' ? buildHeading(document, block, '').getAttribute('style')
       : blockHtml(block, undefined, new Set());
-    const fit = /font-size: clamp\(([\d.]+)r?em, ([\d.]+)cqi, var\(--agility-type-h(\d)/.exec(css);
+    const fit = /font-size: clamp\(([\d.]+)em, ([\d.]+)cqi, var\(--agility-type-h(\d)/.exec(css);
     ok(fit, css);
     equal(Number(fit[3]), level);
     return [Number(fit[1]), Number(fit[2])];
@@ -38,7 +38,8 @@ function sizes(fit, root, width, room) {
     bounded(1.25 * root, 1.125 * root + width / 200, 1.5 * root),
     1.125 * root,
   ];
-  return [...fit.map(([min, rate], i) => bounded(min * root, room * rate / 100, full[i])), root];
+  const body = bounded(root, 0.03 * width - 0.5 * root, 1.25 * root);
+  return [...fit.map(([min, rate], i) => bounded(min * body, room * rate / 100, full[i])), body];
 }
 
 test('the neutral heading ceilings used by the reference still match the skin', () => {
@@ -59,7 +60,7 @@ for (const surface of ['canvas', '/live']) {
       ok(px.every((n, i) => !i || px[i - 1] * 10 >= n * 11), width + 'px: ' + px);
     }
     deepEqual(sizes(fit, 32, 390, 310), [52.7, 46.5, 40, 36, 32]);
-    deepEqual(sizes(fit, 32, 320, 240), [47.91616, 43.56, 39.6, 36, 32]);
+    deepEqual(sizes(fit, 32, 320, 240), [48.64, 44.16, 40, 36, 32]);
     deepEqual(sizes(fit, 32, 1440, 1360), [70.4, 53, 43.2, 36, 32]);
     for (const root of [16, 32]) {
       for (let width = 320; width <= 1440; width++) {
@@ -95,7 +96,7 @@ test('at 320px and 200% text the smallest stepped H1 fits Welcome in every refer
     const px = sizes(clamps(name), 32, 320, room);
     if (name === 'canvas' || name === 'live') {
       equal(content, 256);
-      deepEqual(px, [47.91616, 43.56, 39.6, 36, 32]);
+      deepEqual(px, [48.64, 44.16, 40, 36, 32]);
       const unit375 = Math.min(8, Number(cap[1]) * 375 / 100);
       const [h1] = sizes(clamps(name), 32, 375, 375 - 10 * unit375);
       equal(h1, 55.78125);

@@ -4,6 +4,7 @@
 // large italic text above a small attribution, a list block as
 // list.js draws it, and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
 // inline styles, so they add no layout.css and follow light and dark alike.
+import { preferredColumn } from './reader-columns.js';
 import { measureNode, measureStyle, needsMeasure } from './reader-type.js';
 import { canvasLabel } from '../model/block-name.js';
 import {
@@ -22,7 +23,8 @@ import { buildList, listHtml } from './list.js';
 
 // Quiet text inherits the page ink for AAA contrast.
 const QUIET = 'color: inherit;';
-const SERIF = 'Noto Serif, Liberation Serif, Times New Roman, serif';
+export const PAPER = 'light-dark(var(--bark-base-warning-soft, var(--ui-background)), var(--ui-background))';
+const SERIF = 'Iowan Old Style, Charter, Georgia, Noto Serif, Liberation Serif, Times New Roman, serif';
 const WRAP = 'overflow-wrap: anywhere;';
 /**
  * Words fit their block at large text, set on the canvas so all its words inherit it: hyphenated in the page's
@@ -31,10 +33,14 @@ const WRAP = 'overflow-wrap: anywhere;';
  * The canvas is then also the container a heading's size is fitted to (lead.js).
  */
 export const FIT_WORDS = `font-family: ${SERIF}; line-height: 1.65; `
-  + '--article-caption: 1rem/1.45 var(--ui-font-sans, system-ui, sans-serif); '
+  + 'font-size: clamp(1rem, 3 * var(--agility-vw, 1vw) - 0.5rem, 1.25rem); '
+  + `--cap: 0.85em/1.45 ${SERIF}; --ink: var(--bark-inverse-muted-pressed, var(--ui-foreground)); `
+  // Resolve ch on the block, before headings, quotes and short paragraphs diverge in size.
+  + preferredColumn('regular')
+  + '--inset: calc(var(--agility-gutter, var(--pad)) + max(0px, 50% - var(--pad) - var(--agility-column) / 2)); '
   + 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '
   + 'container-type: if(style(1rem > 16px): inline-size);';
-export const CANVAS_WORDS = `${FIT_WORDS} font-size: var(--agility-type-body, 1rem);`;
+export const CANVAS_WORDS = `${FIT_WORDS} background: ${PAPER};`;
 const UNIT = 'var(--ui-spacing, 0.25rem)';
 /**
  * A callout's card: it reads as a note set apart from the paragraphs around it, not as one more paragraph. A dark
