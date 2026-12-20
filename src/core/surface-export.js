@@ -5,7 +5,7 @@
 import { projectBlock, projectSectionWithDoc, validateBindings } from '../model/binding.js';
 import { isDataRecord } from '../model/intent.js';
 import { analyzeMailCompatibility } from '../ops/mail-compat.js';
-import { renderMailHtml } from '../ops/mail-render.js';
+import { renderMailArticle } from '../ops/mail-render.js';
 import { verifyMailIntegrity } from '../ops/mail-transform.js';
 import { mediaStandIn, paneDetail, paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transform.js';
@@ -35,7 +35,7 @@ import { add, each, emailMessage, failure, has, holds, keep, keyed, listed, look
  *   emailTheme?: EmailTheme, tui?: TerminalOptions }} ExportOptions */
 /** @typedef {{ snapshot: Snapshot | null, findings: Finding[] }} WebExport */
 /** @typedef {{ ir: Mail | null, html: string | null, compatibility: ReturnType<typeof analyzeMailCompatibility> | null,
- *   findings: Finding[] }} EmailExport */
+ *   attachments?: import('../ops/mail-attachments.js').Attachment[], findings: Finding[] }} EmailExport */
 /** @typedef {{ ir: Terminal | null, frame: string | null,
  *   art: { id: string, result: ReturnType<typeof renderTuiArt> }[], findings: Finding[] }} TuiExport */
 
@@ -105,13 +105,14 @@ export function buildSurfaceExport(input, options = {}) {
       }
     }
     if (parity.email?.ok && !email.findings.length) {
-      const stack = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands,
+      const article = renderMailArticle(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands,
         degradeAnchors: true, pageUrl: section.pageUrl });
-      const html = emailMessage(envelope.preheader.html + stack, emailTheme);
+      const html = emailMessage(envelope.preheader.html + article.html, emailTheme);
       email.compatibility = analyzeMailCompatibility(html);
       if (email.compatibility.ok) {
         email.ir = ir;
         email.html = html;
+        if (article.attachments.length) email.attachments = article.attachments;
       }
     }
   } catch (error) {

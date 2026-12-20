@@ -11,7 +11,7 @@ export function neutralChannel() {
   }
   return (name, scheme) => {
     const alias = tokens.get(name)?.match(/^var\((--[\w-]+)\)$/)?.[1];
-    const pair = tokens.get(alias)?.match(/^light-dark\(hsl\(0 0% ([\d.]+)%\), hsl\(0 0% ([\d.]+)%\)\)$/);
+    const pair = tokens.get(alias ?? name)?.match(/^light-dark\(hsl\(0 0% ([\d.]+)%\), hsl\(0 0% ([\d.]+)%\)\)$/);
     if (!pair) throw new Error('Expected a neutral light and dark pair for ' + name);
     return Math.round(Number(pair[scheme === 'light' ? 1 : 2]) / 100 * 255);
   };

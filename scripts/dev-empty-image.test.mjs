@@ -132,7 +132,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       // The text and figure pairs stay side by side as email columns, and the start image shows, so neither is listed.
       deepEqual(mailRows.slice(0, 2), [
         `${ROW} — ${GAP}`,
-        'Return to the top — Link to the top of the page left out: an email has no page top.',
+        'Return to the top — Links to the top of this email. Some mail apps ignore links within a message.',
       ]);
       equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${ROW}`,
         'the Email figure has a Show button named for its canvas label');

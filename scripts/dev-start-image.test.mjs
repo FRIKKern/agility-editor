@@ -18,8 +18,6 @@ const NAME = ALT.slice(0, -1);
 const LOAD_IMAGES = '#mail-preview ui-button[aria-label="Load images"] [data-slot=button]';
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const CAPTURES = process.env.AGILITY_START_IMAGE_CAPTURES;
-const DESCRIBED = `${NAME} — Image shown as its description: an email cannot carry an image saved inside `
-  + 'the page. Give the image a web address to show it.';
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 test('the starting image shows on Web, /live, Email after Load images and a wide Terminal',
@@ -176,7 +174,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await size(375);
     await capture('live-375', 'main');
 
-    // An embedded image has an Email description and Terminal art.
+    // A saved picture travels with the email and also supplies Terminal art.
     const url = new URL('/api/draft', server.url);
     const saveFigure = async (src) => {
       const draft = await (await fetch(url)).json();
@@ -188,7 +186,9 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await size(1280);
     await editor();
     await choose('email');
-    await until(() => reads(DESCRIBED), (count) => count > 0, 'why Email describes it');
+    await until(() => inMailFrame(port, frameImage), (v) => v?.[0]?.[2] === 360, 'attached email image');
+    deepEqual(await inMailFrame(port, frameImage), [[saved, ALT, 360]]);
+    equal(await reads('Image shown as its description'), 0);
     await capture('email-1280-saved-image', '#mail-preview');
     await choose('tui');
     await widen();

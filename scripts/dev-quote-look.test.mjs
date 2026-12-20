@@ -1,5 +1,5 @@
-// Web sets a quote in large centred italics with its attribution below. Email and Terminal retain
-// their rules. An omitted attribution must leave no dash or placeholder on any surface.
+// Web and Email center large italic quotes. Terminal sets a rule beside them.
+// An omitted attribution must leave no dash or placeholder on any surface.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
@@ -29,14 +29,14 @@ const quoteRead = (selector) => `(() => {
     fits: rect.left >= box.left && rect.right <= box.right + 0.5 };
 })()`;
 
-/** The email's quote cells: rule, indent, slant and lines, from a same-origin copy of the frame's document. */
+/** The email's quote cells, alignment, slant and lines, from a same-origin copy of the frame's document. */
 const emailRead = `(async () => {
   const doc = await ${mailCopyIn()};
   const read = (id) => {
     const cell = doc?.querySelector('td[data-block-id="' + id + '"]');
     if (!cell) return null;
     const style = doc.defaultView.getComputedStyle(cell), lines = [...cell.querySelectorAll('p')];
-    return { rule: style.borderLeftWidth, followsText: style.borderLeftColor === style.color,
+    return { rule: style.borderLeftWidth, align: style.textAlign, size: style.fontSize,
       indent: style.paddingLeft, slant: doc.defaultView.getComputedStyle(lines[0]).fontStyle,
       lines: lines.map((line) => line.textContent) };
   };
@@ -101,8 +101,8 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
       deepEqual([alone.rule, alone.indent, alone.slant, alone.words, alone.by], ['0px', '0px', 'italic', ALONE, null],
         `${label}: the quote with no attribution draws no rule or dash line`);
       for (const [mode, read] of Object.entries(email)) {
-        ok(read.gap >= 12, `${label} ${mode}: two quotes in a row keep their rules apart (${read.gap}px)`);
-        const cell = { rule: '4px', followsText: true, indent: '16px', slant: 'italic' };
+        ok(read.gap >= 12, `${label} ${mode}: two consecutive quotes keep their gap (${read.gap}px)`);
+        const cell = { rule: '0px', align: 'center', size: '30px', indent: '8px', slant: 'italic' };
         deepEqual(read.with, { ...cell, lines: [WORDS, `— ${BY}`] }, `${label} ${mode}: the email quote`);
         deepEqual(read.without, { ...cell, lines: [ALONE] }, `${label} ${mode}: the email quote, no attribution`);
       }

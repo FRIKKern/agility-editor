@@ -4,6 +4,8 @@
 // built-in taken at module load: no getter, setter or prototype member runs or supplies a value, and a hostile or
 // revoked proxy is no data. The caption goes to the text helpers as one snapshot, so they describe nothing again.
 import { safePageUrl } from '../model/page-url.js';
+import { CREDIT, PHOTO } from './mail-article.js';
+import { attachPicture } from './mail-attachments.js';
 import { pageAddress, urlAttribute } from './mail-links.js';
 import { DESCRIPTION_STYLE, escape, IMAGE_STYLE, relativeMailUrl, visible } from './mail-markup.js';
 import { optionalParagraph, paragraph, plain } from './mail-text.js';
@@ -125,8 +127,8 @@ function snapshot(read, value) {
   return take(value, 0);
 }
 
-/** @param {Data} media @param {Row} row */
-export function mailImage(media, row) {
+/** @param {Data} media @param {Row} row @param {import('./mail-attachments.js').Attachment[]} [pictures] */
+export function mailImage(media, row, pictures) {
   const read = reader(), picture = recordOf(read, media), line = recordOf(read, row);
   const { src, alt, decorative } = picture, { note: noteOf, pageUrl } = line;
   const caption = snapshot(read, picture.caption);
@@ -150,13 +152,18 @@ export function mailImage(media, row) {
     note({ kind: 'image-no-alt', label: plain(caption) });
     return optionalParagraph(caption) || '<p></p>';
   }
-  // Mail never carries a data: URL. An image Web can show inline reads as its description (Stage 1, ADR 0008).
+  // The HTML never carries a data URL. Fall back to the description if there is no usable inline part.
   const words = bare || !visible(alt) ? '' : alt, inline = apply(regExpTest, DATA_URL, [safePageUrl(src, true)]);
-  if (inline && words) note('image-description');
+  const attached = inline && pictures && attachPicture(pictures, src);
+  if (inline && !attached && words) note('image-description');
   // A site path goes out at an https page address; another address lists it.
   const local = !inline && relativeMailUrl(src), full = local && pageAddress(local, pageUrl);
   if (local && !full && pageUrl) note({ kind: 'relative-image', href: apply(toWellFormed, local, []), label: words });
-  const shown = inline ? words && paragraph(`Image: ${words}`, DESCRIPTION_STYLE)
-    : `<img src="${urlAttribute(full || src)}" alt="${escape(words)}"${IMAGE_STYLE}>`;
-  return shown + optionalParagraph(caption) || '<p></p>';
+  const style = pictures ? PHOTO : IMAGE_STYLE;
+  // Only this writer assigns Content-IDs. A supplied cid: is never an authored URL.
+  const authored = typeof src === 'string' && apply(regExpTest, /^cid:/i, [src]) ? '' : src;
+  const shown = inline && !attached ? words && paragraph(`Image: ${words}`, DESCRIPTION_STYLE)
+    : `<img src="${urlAttribute(attached || full || authored)}" alt="${escape(words)}"${style}>`;
+  const credit = pictures && shown && caption != null ? paragraph(caption, CREDIT) : optionalParagraph(caption);
+  return shown + credit || '<p></p>';
 }

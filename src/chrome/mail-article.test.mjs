@@ -1,0 +1,95 @@
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { createRequire } from 'node:module';
+import { createM1Page } from '../model/m1-page.js';
+import { LIGHT_PAPER, SERIF } from '../model/article.js';
+import { validateMailHtml } from '../ops/mail-markup.js';
+import { buildSurfaceExport } from '../core/surface-export.js';
+import { inspectSection } from './mail-preview-view.js';
+import { createMailPreviewPanel } from './mail-preview-panel.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+const read = html => new JSDOM(html).window.document;
+const inspect = section => inspectSection(section, undefined, section.blocks);
+const exported = section => buildSurfaceExport(section, {
+  emailTheme: { ink: [242, 242, 242], paper: [10, 10, 10] },
+}).email;
+
+function article() {
+  const page = createM1Page();
+  for (const frame of Object.values(page.layout.frames)) frame.places = {};
+  page.blocks.splice(2, 0, { type: 'quote', id: 'q', text: 'Slow down & read.', attribution: 'Editor' });
+  return page;
+}
+
+test('the checked preview and exported email share one inline article and real attachment', () => {
+  const page = article(), preview = inspect(page), email = exported(page);
+  ok(preview.html && email.html, JSON.stringify([preview.findings, email.findings, email.compatibility]));
+  ok(email.html.includes(preview.html));
+  deepEqual(email.attachments, preview.attachments);
+  equal(validateMailHtml(preview.html).ok, true);
+  const doc = read(email.html), table = doc.querySelector('table');
+  const style = table.getAttribute('style');
+  ok(style.includes(SERIF) && style.includes(LIGHT_PAPER));
+  match(style, /font-size: 20px; font-size: 1.25rem; line-height: 1.65;/);
+  match(style, /background-color: light-dark\(.+\); color: light-dark\(.+\);/);
+  equal(doc.querySelector('h1').style.fontSize, '2.5rem');
+  const quote = doc.querySelector('[data-block-id=q]');
+  equal(quote.style.textAlign, 'center');
+  equal(quote.style.fontSize, '1.875rem');
+  equal(quote.querySelector('p').style.fontStyle, 'italic');
+  equal(quote.querySelector('p').textContent, 'Slow down & read.');
+  const image = doc.querySelector('img');
+  equal(image.alt, page.blocks[3].alt);
+  equal(image.style.width, '100%');
+  const caption = image.nextElementSibling;
+  equal(caption.style.fontSize, '1.0625rem');
+  equal(caption.textContent, page.blocks[3].caption);
+  match(caption.getAttribute('style'), /color: light-dark\(/);
+  equal(email.attachments.length, 1);
+  const [part] = email.attachments;
+  equal(image.getAttribute('src'), 'cid:' + part.cid);
+  equal(part.contentDisposition, 'inline');
+  equal(part.encoding, 'base64');
+  equal(`data:${part.contentType};base64,${part.content}`, page.blocks[3].src);
+  ok(!email.html.includes('data:image/'));
+  match(preview.envelope.multipart.plainText.body, /Return to the top/);
+  match(doc.querySelector('h1').getAttribute('style'), /font-size: 40px;/);
+  equal(doc.querySelector('a').textContent, 'Return to the top');
+  equal(doc.querySelector('a').getAttribute('href'), '#');
+  ok(!validateMailHtml(preview.html.replace('font-size: 40px', 'font-size: 3px')).ok);
+  ok(!validateMailHtml(preview.html.replace('cid:' + part.cid, 'cid:unlisted')).ok);
+});
+
+test('local pictures paint without unlocking network images and the export callback gets the exact bytes', () => {
+  const section = createM1Page(), doc = read('');
+  const received = [];
+  section.blocks.push({ type: 'figure', id: 'net', src: 'https://example.test/image', alt: 'Hosted' });
+  const panel = createMailPreviewPanel(doc, { onExportHtml: result => received.push(result) });
+  doc.body.append(panel.element);
+  panel.sync({ section });
+  const frame = panel.element.querySelector('iframe');
+  const parsed = read(frame.getAttribute('srcdoc'));
+  equal(parsed.querySelector('img').getAttribute('src'), section.blocks[2].src);
+  const policy = parsed.querySelector('meta[http-equiv]').content;
+  match(policy, /img-src data:;/);
+  ok(!policy.includes('https:'));
+  equal(parsed.querySelectorAll('img')[1].alt, 'Hosted');
+  const button = panel.element.querySelector('[aria-label="Export email HTML"] [data-slot=button]');
+  button.dispatchEvent(new doc.defaultView.MouseEvent('click', { bubbles: true }));
+  equal(received.length, 1);
+  deepEqual(received[0].attachments, inspect(section).attachments);
+  ok(received[0].html.includes('cid:' + received[0].attachments[0].cid));
+});
+
+test('the article keeps valid external actions and escapes labels even alongside a blocked picture', () => {
+  const page = article();
+  Object.assign(page.blocks.at(-1), { href: 'https://example.test/start?a=1&b=2', label: 'Open <now>' });
+  const { html } = inspect(page);
+  const link = read(html).querySelector('a');
+  equal(link.getAttribute('href'), page.blocks.at(-1).href);
+  equal(link.textContent, 'Open <now>');
+  equal(link.childElementCount, 0);
+  page.blocks[3].src = 'cid:agility-1@article.invalid';
+  equal(inspect(page).html, '');
+});
