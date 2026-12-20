@@ -1,13 +1,12 @@
 import { failedAltCss, figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
-  DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
+  DIVIDER_STYLE, EMPTY_BOX_STYLE, articleColumn, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionCss } from '../../src/canvas/page-css.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
 import { ARTICLE_WORDS, FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
 import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
-import { articleColumn } from '../../src/model/article.js';
 import { boundField, readerGap } from '../../src/model/bound-display.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
 import {

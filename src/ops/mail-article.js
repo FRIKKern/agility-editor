@@ -1,9 +1,11 @@
 // A mail client may drop the head or custom properties. Keep an opaque fallback pair followed by
 // the scheme-aware pair, and carry the article's type directly on the presentation table.
-import { LIGHT_PAPER, SERIF } from '../model/article.js';
-import { darkCaption, darkInk, darkPaper, lightCaption, lightInk } from './mail-card-tokens.js';
+import { SERIF } from '../model/article.js';
+import { darkCaption, darkInk, darkPaper, lightCaption, lightInk, lightPaper } from './mail-card-tokens.js';
 
-const neutral = channel => '#' + channel.toString(16).padStart(2, '0').repeat(3);
+const swatch = channels => '#' + channels.map(c => c.toString(16).padStart(2, '0')).join('');
+const neutral = channel => swatch([channel, channel, channel]);
+export const LIGHT_PAPER = swatch(lightPaper);
 const day = neutral(lightInk), night = neutral(darkInk);
 const caption = neutral(lightCaption);
 export const MAIL_PAPER = `background-color: ${LIGHT_PAPER}; color: ${day}; `

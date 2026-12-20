@@ -5,11 +5,27 @@ import { readFileSync } from 'node:fs';
 const pinned = () => readFileSync(new URL('../../node_modules/@barkpark/barkui/tokens.css', import.meta.url), 'utf8');
 
 // Use the pinned light Ember surface without switching the skin of the controls or the dark page.
-export function paperToken(css = pinned()) {
+export function lightPaperHsl(css = pinned()) {
   const ember = css.match(/\[data-skin="ember"\][^{]*\{([^}]*)\}/)?.[1];
   const light = ember?.match(/--bark-base-background:\s*light-dark\((hsl\([\d.]+ [\d.]+% [\d.]+%\)),/)?.[1];
   if (!light) throw new Error('Missing the light Ember background in BarkUI tokens');
-  return `--agility-paper-light: ${light};`;
+  return light;
+}
+
+export function paperToken(css) {
+  return `--agility-paper-light: ${lightPaperHsl(css)};`;
+}
+
+// Opaque HSL from tokens.css to sRGB channels in the range 0–1.
+export function hslChannels(value) {
+  const hsl = value.match(/^hsl\(([\d.]+) ([\d.]+)% ([\d.]+)%\)$/);
+  if (!hsl) throw new Error('Expected an opaque HSL token, received ' + value);
+  const [h, s, l] = [Number(hsl[1]), Number(hsl[2]) / 100, Number(hsl[3]) / 100];
+  const f = (n) => {
+    const k = (n + h / 30) % 12;
+    return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return [f(0), f(8), f(4)];
 }
 
 export function neutralChannel() {
