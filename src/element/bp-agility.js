@@ -6,7 +6,7 @@ import { CANVAS_WORDS } from '../canvas/prose.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createChromeBar } from '../chrome/bar.js';
 import {
-  bindCanvasKeys, createCanvas, deleteFromCanvas, isNode, isTextInput, previewPlaces, syncSelection,
+  bindCanvasKeys, createCanvas, isNode, isTextInput, previewPlaces, syncSelection,
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
@@ -145,10 +145,11 @@ export class BpAgility extends ReflectedAttrs {
   setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
   isProofClean() { return !publishBlock(this, this.#ctrl); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
-  apply(/** @type {EditorOp | EditorOp[]} */ ops, label) { return this.#ctrl.apply(ops, label); }
-  deleteBlock(focusFromPanel = false) {
-    return !!this.#canvas && deleteFromCanvas(this.#canvas, this.#ctrl, focusFromPanel);
+  apply(/** @type {EditorOp | EditorOp[]} */ ops, label, quote = '') {
+    if (quote && this.#canvas) return this.#canvas.insertQuote(ops, label, quote);
+    return this.#ctrl.apply(ops, label);
   }
+  deleteBlock(panel = false) { return this.#canvas?.deleteBlock(panel) ?? false; }
   undo() { return this.#ctrl.undo(); }
   redo() { return this.#ctrl.redo(); }
   canRedo() { return this.#ctrl.canRedo(); }

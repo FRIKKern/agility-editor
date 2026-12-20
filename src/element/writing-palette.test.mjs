@@ -62,7 +62,12 @@ test('+ Block accepts a choice while the open paragraph saves, then saves the in
   assert.deepEqual(el.section, typed);
   await finish();
   assert.equal(el.section.blocks[2].type, 'quote');
-  assert.equal(doc.activeElement.getAttribute('data-block-id'), el.section.blocks[2].id);
+  const quote = draftBox(el);
+  assert.ok(quote);
+  assert.equal(doc.activeElement, quote);
+  assert.equal(quote.closest('[data-block-id]').dataset.blockId, el.section.blocks[2].id);
+  assert.equal(quote.value, 'Add a quotation');
+  assert.deepEqual([quote.selectionStart, quote.selectionEnd], [0, quote.value.length]);
   assert.equal(details('ops').length, 2);
   const writes = fetch.mock.calls.slice(1).map(call => JSON.parse(call.arguments[1].body));
   assert.deepEqual(writes.map(write => write.rev), ['1', '2']);
@@ -185,6 +190,35 @@ test('+ Block after Enter saves only the edited words and the chosen block', asy
     assert.deepEqual(section.blocks.filter(b => b.type === 'paragraph').map(b => b.text), ['Edited before adding']);
   }
   assert.equal(details('ops').length, 2);
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, typed);
+});
+
+test('the new quote accepts typing before its own PUT finishes and saves those words once', async t => {
+  const { el, doc, details, palette, finish, typed, fetch } = await writing(t, false, startPage());
+  await finish();
+  let complete;
+  const pending = new Promise(resolve => { complete = resolve; });
+  fetch.mock.mockImplementationOnce(() => pending);
+  palette.click();
+  palette.press('quote');
+  const added = el.section, draft = draftBox(el);
+  assert.equal(el.readOnly, true);
+  assert.ok(draft);
+  assert.equal(doc.activeElement, draft);
+  assert.match(draft.getAttribute('aria-description'), /Added Quote.*Esc saves/);
+  draft.value = 'A quotation of my own';
+  key(draft, 'Escape');
+  assert.equal(details('ops').length, 2);
+  complete(Response.json({ section: added, rev: '3' }));
+  await setImmediate();
+  await setImmediate();
+  assert.equal(details('ops').length, 3);
+  assert.equal(el.section.blocks[2].text, draft.value);
+  assert.equal(doc.activeElement.getAttribute('data-block-id'), added.blocks[2].id);
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, added);
+  await setImmediate();
   assert.ok(el.undo());
   assert.deepEqual(el.section, typed);
 });

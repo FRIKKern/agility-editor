@@ -2,7 +2,7 @@
 // interim until <bp-paper-editor> mounts here: decision 0009) replaces the words inside the block's own h1-h6 or p
 // and inherits their type, so the words keep their place. Typing touches only that box, never the section, so a
 // keystroke costs no render (LAT-2). Esc, blur and the save shortcut keep the words in one undo step.
-// At the end of a paragraph, Enter also opens the next one. A refusal keeps the draft in the box.
+// Enter continues from the article title or splits a paragraph at the caret. Refusals keep the full draft.
 
 import { shortLabel } from '../model/block-name.js';
 import { isRichBody, isRichParagraph } from '../model/block-words.js';
@@ -13,9 +13,10 @@ import { deepActiveElement } from './canvas-focus.js';
 /** @typedef {import('../model/types.js').Block} Block */
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
+ *   title?: boolean, atStart?: boolean, undo?: () => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
- *   commit: (value: string, insert?: boolean) => string | Promise<string>,
+ *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
  *   wait: (run: () => void) => boolean }} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
@@ -120,14 +121,15 @@ export function editText(node, edit, draft) {
   error.id = `${SLOT}-error-${++errors}`;
   error.dir = 'ltr';
   error.style.cssText = ERROR;
-  let open = true;
+  let open = true, typed = draft !== undefined;
   /** @param {boolean} refocus */
-  const finish = async (refocus, insert = false) => {
+  const finish = async (refocus, advance = false, split = 0) => {
     if (!open) return;
     // Save the exact input before calling the host, which can replace the canvas even before returning.
-    const raw = box.value, value = cleanText(raw, multiline);
+    const raw = box.value, value = cleanText(split ? raw.slice(0, split) : raw, multiline);
+    const tail = split ? cleanText(raw.slice(split), true) : '';
     open = false; // a commit renders, and the render's blur must not end the box a second time
-    let why = value ? commit(value, insert) : '';
+    let why = value ? commit(value, advance, tail) : '';
     if (typeof why !== 'string') {
       box.readOnly = true;
       why = await why;
@@ -141,20 +143,27 @@ export function editText(node, edit, draft) {
       }
       if (retry) {
         retry.readOnly = false;
+        if (split) retry.setSelectionRange(split, split);
         retry.title = `${label} not saved: ${why}`;
         say(`${retry.title}. The words stay in the box. Press Esc to retry.`);
         return;
       }
-      say(`${label} not saved: ${why}. Dropped: ${value}`);
+      say(`${label} not saved: ${why}. Dropped: ${cleanText(raw, multiline)}`);
     }
     box.remove();
     if (edit.continuation) host.remove();
     else host.textContent = shown;
-    if (refocus && !insert && node.isConnected) node.focus({ preventScroll: true });
+    if (refocus && !advance && node.isConnected) node.focus({ preventScroll: true });
   };
   const focused = () => deepActiveElement(box) === box;
   box.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: an IME is still composing (Safari)
+    // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
+    if (edit.undo && !typed && box.value === words && (ev.metaKey || ev.ctrlKey)
+      && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 'z') {
+      if (ev.repeat || edit.undo()) ev.preventDefault();
+      return;
+    }
     if (ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
@@ -163,11 +172,21 @@ export function editText(node, edit, draft) {
     }
     if (ev.key !== 'Enter' || ev.altKey) return;
     if (ev.repeat) { ev.preventDefault(); return; }
-    const insert = multiline && !ev.metaKey && !ev.ctrlKey;
-    if (insert && (!edit.paragraph || ev.shiftKey || box.selectionStart !== box.value.length
-      || box.selectionStart !== box.selectionEnd)) return;
+    const advance = !ev.metaKey && !ev.ctrlKey && !ev.shiftKey;
+    const { selectionStart: at, selectionEnd, value } = box;
+    let split = 0;
+    if (multiline && !ev.metaKey && !ev.ctrlKey) {
+      if (!edit.paragraph || ev.shiftKey || at !== selectionEnd) return;
+      if (at < value.length) {
+        if (!value.slice(0, at).trim() || !value.slice(at).trim()) return;
+        split = at;
+      }
+    }
     ev.preventDefault();
-    if (cleanText(box.value, multiline)) { finish(true, insert); return; }
+    if (cleanText(value, multiline)) {
+      finish(true, advance && (multiline || !!edit.title), split);
+      return;
+    }
     const reason = ' cannot be empty';
     const instruction = `${reason}: type words, or Esc to cancel.`;
     box.title = label + reason;
@@ -181,6 +200,7 @@ export function editText(node, edit, draft) {
     box.setAttribute('aria-errormessage', error.id);
   });
   box.addEventListener('input', () => {
+    typed = true;
     if (!box.hasAttribute('aria-invalid')) return;
     for (const name of ['aria-invalid', 'aria-errormessage', 'title']) box.removeAttribute(name);
     error.remove();
@@ -203,8 +223,9 @@ export function editText(node, edit, draft) {
   if (draft === undefined || deepActiveElement(node) === node) {
     box.focus({ preventScroll: true });
     edit.hint(box);
-    if (edit.continuation) box.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (edit.undo) box.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }
-  box.setSelectionRange(starter && draft === undefined ? 0 : box.value.length, box.value.length);
+  const end = edit.atStart && draft === undefined ? 0 : box.value.length;
+  box.setSelectionRange(starter && draft === undefined ? 0 : end, end);
   return box;
 }

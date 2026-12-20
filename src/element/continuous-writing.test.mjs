@@ -145,13 +145,13 @@ test('Shift+Enter inserts a native line break, preserved by Escape, repaint and 
   }
 });
 
-test('IME, a range and a mid-paragraph caret do not create a new block', () => {
+test('IME, a range and a caret at the start do not create a new block', () => {
   const { area, details } = editing('p1');
   end(area, 'Words');
   for (const props of [{ isComposing: true }, { keyCode: 229 }, { altKey: true }]) {
     assert.equal(key(area, 'Enter', props).defaultPrevented, false);
   }
-  for (const [from, to] of [[0, 5], [3, 3]]) {
+  for (const [from, to] of [[0, 5], [0, 0]]) {
     area.setSelectionRange(from, to);
     assert.equal(key(area, 'Enter').defaultPrevented, false);
   }

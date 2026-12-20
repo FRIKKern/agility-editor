@@ -18,7 +18,8 @@ import { insertionOps } from './palette-insertion.js';
  *   hasAttribute?: (name: string) => boolean,
  *   fields?: import('../model/bound-display.js').FieldTitles, doc?: Record<string, unknown>,
  *   schema?: { type: string, fields: any[] },
- *   apply: (ops: Op[], label?: string) => boolean, focusBlock: (id: string) => boolean }} PaletteEditor
+ *   apply: (ops: Op[], label?: string, quote?: string) => boolean,
+ *   focusBlock: (id: string) => boolean }} PaletteEditor
  * `say` speaks where the editor's moves and Undo do (its canvas's key note); `quiet` says without showing.
  * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, say?: (text: string, quiet?: boolean) => void,
  *   getDraft?: () => unknown, isBusy?: () => boolean, onBusy?: (cb: (busy: boolean) => void) => unknown }} MountContext
@@ -150,14 +151,21 @@ export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
       return refuse('Adding the block when the save finishes.');
     }
     const selected = now.selected.length === 1 ? now.selected[0] : undefined;
+    const [id] = insertion.blockIds;
+    const quote = insertion.blockIds.length === 1 && insertion.state.section.blocks
+      .some(block => block.id === id && block.type === 'quote');
     let ok = false;
-    try { ok = editor.apply(insertionOps(now.section, insertion, selected), insertion.label); } catch { ok = false; }
+    try {
+      const ops = insertionOps(now.section, insertion, selected);
+      ok = quote ? editor.apply(ops, insertion.label, id) : editor.apply(ops, insertion.label);
+    } catch { ok = false; }
     if (!ok) return refuse('Could not add the block. The page is unchanged.');
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
-    const shown = editor.focusBlock(insertion.blockIds[0]);
+    const writing = quote && editor.selected[0] === id;
+    const shown = writing || editor.focusBlock(id);
     close();
     if (!shown) button.focus();
-    say?.(addedSaid(insertion), !shown);
+    if (!writing) say?.(addedSaid(insertion), !shown);
   }
 
   // the palette plans against the page as it is when it opens, however it was opened
