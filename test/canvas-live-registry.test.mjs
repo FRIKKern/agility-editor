@@ -1,11 +1,13 @@
 // One synthetic section, one example per registered kind. In jsdom compare the wide proof canvas and /live
 // with each other and with literal reading-order runs, including alt text. Pin the six catalog trees as well.
-// This checks DOM content, not pixel layout, visibility, keyboard interaction or every possible field combination.
+// Also check focus descriptions and exposed DOM in jsdom. Browser focus, screen reader speech, pixel layout
+// and field combinations outside these fixtures are not covered.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import { JSDOM } from 'jsdom';
 import { renderCanvas } from '../src/canvas/grid.js';
+import { syncRoving } from '../src/canvas/roving.js';
 import { TYPE_CONTRACTS } from '../src/model/type-contracts.js';
 import { validateSection } from '../src/model/place.js';
 import { renderLive } from '../scripts/lib/dev-live-page.mjs';
@@ -121,4 +123,79 @@ test('canvas and /live keep the same block order, structure and reader words acr
     }
   }
   assert.deepEqual(mismatches, []);
+});
+
+function editorCanvas(t) {
+  const { window } = new JSDOM('<main></main>');
+  t.after(() => window.close());
+  const canvas = window.document.querySelector('main');
+  const section = {
+    id: 'story', type: 'section', blocks: [
+      { id: 'first', type: 'expandable', ...examples.expandable },
+      { id: 'second', type: 'expandable', summary: 'Returns', blocks: [child('return')] },
+      { id: 'quote', type: 'pullquote', text: 'Walk slowly' },
+      { id: 'photos', type: 'gallery', ...examples.gallery },
+      { id: 'tabs', type: 'tabs', ...examples.tabs },
+      { id: 'toc', type: 'toc', ...examples.toc },
+    ],
+    layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' },
+      frames: { wide: { cols: 24, ref: true } }, relations: [] },
+  };
+  assert.deepEqual(validateSection(section), []);
+  renderCanvas(canvas, section, 'wide', { selected: ['first'], lifted: null });
+  syncRoving(canvas);
+  return canvas;
+}
+
+// jsdom may keep inert as a property only. Check the entire path as well as reflected attributes.
+function exposed(node) {
+  assert.ok(node?.isConnected);
+  assert.equal(node.closest('[hidden], [inert], [aria-hidden="true"]'), null);
+  for (let el = node; el; el = el.parentElement) {
+    assert.ok(!el.inert, el.localName + ' is inert');
+    assert.notEqual(el.style.display, 'none');
+    assert.notEqual(el.style.visibility, 'hidden');
+  }
+}
+
+test('expandables describe their own summary alongside position and selection', t => {
+  const [first, second] = editorCanvas(t).children;
+  const descriptions = [first, second].map(group => {
+    exposed(group);
+    assert.equal(group.getAttribute('aria-label'), 'Expandable');
+    const id = group.getAttribute('aria-describedby');
+    return group.ownerDocument.getElementById(id)?.textContent;
+  });
+  assert.deepEqual(descriptions, ['1 of 6, selected. Shipping', '2 of 6. Returns']);
+});
+
+test('the plain pullquote keeps its paragraph and accessible name', t => {
+  const group = editorCanvas(t).querySelector('[data-block-id=quote]');
+  const words = group.querySelector('blockquote p');
+  exposed(words);
+  assert.equal(words.textContent, 'Walk slowly');
+  assert.equal(group.getAttribute('aria-label'), 'Pullquote: Walk slowly');
+});
+
+test('gallery images expose the authored alt as their native accessible name', t => {
+  const photo = editorCanvas(t).querySelector('[data-block-id=photos] img');
+  exposed(photo);
+  assert.ok(!photo.matches('[aria-label], [aria-labelledby], [role]'));
+  assert.equal(photo.alt, 'Shore');
+});
+
+test('catalog summaries and links leave the Tab stop and activation with the block', t => {
+  const canvas = editorCanvas(t);
+  const previews = [...canvas.querySelectorAll('summary, a')];
+  assert.deepEqual(previews.map(node => node.textContent), ['Shipping', 'Returns', 'Arrival', 'Overview']);
+  assert.deepEqual([...canvas.querySelectorAll('[tabindex="0"]')], [canvas.firstElementChild]);
+  for (const node of previews) {
+    exposed(node);
+    assert.equal(node.tabIndex, -1);
+    assert.equal(node.getAttribute('aria-disabled'), 'true');
+    const { MouseEvent } = node.ownerDocument.defaultView;
+    for (const type of ['mousedown', 'click', 'auxclick']) {
+      assert.equal(node.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true })), false, type);
+    }
+  }
 });

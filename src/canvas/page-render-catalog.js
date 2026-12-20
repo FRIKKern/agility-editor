@@ -54,11 +54,23 @@ export function catalogHtml(block, opts) {
   }
 }
 
+/** @param {Event} event */
+const stay = (event) => event.preventDefault();
+
 /** @param {Document} doc @param {Part} part @returns {HTMLElement} */
 function build(doc, part) {
   if (part.child && typeof part.child !== 'string') return part.child;
   const node = doc.createElement(part.tag);
   for (let i = 0; i < part.attrs.length; i++) node.setAttribute(part.attrs[i][0], part.attrs[i][1]);
+  // Keep the preview readable. Only the outer block takes focus and handles selection.
+  if (part.tag === 'summary' || part.tag === 'a') {
+    node.tabIndex = -1;
+    node.draggable = false;
+    node.setAttribute('aria-disabled', 'true');
+    node.addEventListener('mousedown', stay);
+    node.addEventListener('click', stay);
+    node.addEventListener('auxclick', stay);
+  }
   if (part.text) node.textContent = part.text;
   for (let i = 0; i < part.children.length; i++) node.append(build(doc, part.children[i]));
   return node;
@@ -70,7 +82,5 @@ export function buildCatalog(doc, block, at, child) {
   if (!tree) return;
   const root = build(doc, tree);
   root.dataset.slot = 'agility-' + block.type;
-  // The block group owns keyboard selection. Nested links and summaries are previews.
-  root.inert = true;
   return root;
 }

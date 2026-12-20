@@ -155,6 +155,12 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     applyBlockState(node, sel[id] === true, isLifted(lifted, active, id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
     const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id]);
+    // Roving adds the visible summary to the block's position and selection, including when collapsed.
+    const summary = content?.localName === 'details' && content.firstElementChild?.textContent;
+    if (summary) {
+      const note = node.getAttribute('aria-description');
+      node.setAttribute('aria-description', note ? `${summary}. ${note}` : summary);
+    }
     if (content) node.append(content);
     appendActionHint(node, shown);
     if (place) appendResizeHandles(node, label, place, cols);
