@@ -1,8 +1,9 @@
 // Structured alternatives to plain prose. Both writers consume these nodes, including native figures
 // and the same depth-limited nested blocks used by galleries and steps.
+import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { shortLabel } from '../model/short-label.js';
-import { figureOf, put, words } from './page-render-catalog-read.js';
+import { copy, figureOf, put, words } from './page-render-catalog-read.js';
 import { add, draw, line, nested, part } from './catalog-tree.js';
 
 /** @typedef {import('./catalog-tree.js').Data} Data */
@@ -32,36 +33,85 @@ function many(value, c) {
   return own.kind === 2 ? own.items : [value];
 }
 
+// A slot may be an untyped value or a bound block. Apply the reader's omission and fallback
+// rules before extracting its label or destination. Nested blocks also pass through draw as usual.
+/** @param {Data} data @param {string} type @param {Ctx} c */
+function projected(data, type, c) {
+  if (!data.binding) return data;
+  const block = copy(data);
+  if (!block.type) put(block, 'type', type);
+  const shown = liveReaderBlock(/** @type {import('../model/types.js').Block} */ (block), undefined);
+  return shown && c.read(shown).data;
+}
+
 /** @param {Part} root @param {unknown} value @param {Ctx} c */
 function pictures(root, value, c) {
   const list = many(value, c);
   let label = '';
   for (let i = 0; i < list.length; i++) {
-    const data = c.read(list[i]).data, caption = words(data.caption);
-    const figure = figureOf(list[i], c.read), child = figure && draw(c, figure, `media.${i}`);
-    if (child) add(root, child);
+    const item = list[i], data = projected(c.read(item).data, 'figure', c);
+    if (!data) continue;
+    const child = c.read(data.child).data, content = c.read(data.content).data;
+    const alt = data.alt ?? child.alt ?? content.alt;
+    const caption = words(data.caption ?? child.caption ?? content.caption);
+    const figure = figureOf(typeof item === 'string' ? item : data, c.read);
+    if (figure) {
+      put(figure, 'alt', alt);
+      if (caption) put(figure, 'caption', caption);
+    }
+    const picture = figure && draw(c, figure, `media.${i}`);
+    if (picture) add(root, picture);
     else if (caption) add(root, line('p', caption));
-    label ||= words(data.alt) || caption;
+    label ||= words(alt) || caption;
   }
+  return label;
+}
+
+/** Adjacent text runs share a line. Each intervening block keeps its own place and renderer.
+ * Only a visible item may name the card. Never flatten the stored list into a description.
+ * @param {Part} root @param {unknown} value @param {Ctx} c @param {boolean} [title] */
+function cardLines(root, value, c, title = false) {
+  const list = many(value, c);
+  /** @type {unknown[]} */ let runs = [];
+  let label = '';
+  function flush() {
+    const text = words(runs);
+    if (text) add(root, line('p', text, '', title ? 'strong' : ''));
+    label ||= text;
+    runs = [];
+  }
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i], own = c.read(item);
+    const shown = projected(own.data, title ? 'heading' : 'paragraph', c);
+    if (!shown) continue;
+    if (title || !shown.type || shown.type === 'text') {
+      put(runs, runs.length, own.kind === 1 ? shown : item);
+      continue;
+    }
+    flush();
+    const child = draw(c, copy(own.data), `body.${i}`);
+    if (!child) continue;
+    add(root, child);
+    label ||= words(shown.heading) || words(shown.text) || words(shown.content) || words(shown.alt);
+  }
+  flush();
   return label;
 }
 
 /** @param {Data} data @param {Ctx} c */
 function card(data, c) {
   const slots = c.read(data.slots).data;
-  const title = words(data.title) || words(slots.title), body = data.body ?? slots.body;
   const root = part('article', [['style', INK + CARD]]);
-  if (title) add(root, line('p', title, '', 'strong'));
-  const blocks = many(body, c), first = c.read(blocks[0]).data;
-  const text = first.binding ? '' : words(body);
-  if (first.type && first.type !== 'text') nested(root, { blocks }, c);
-  else if (text) add(root, line('p', text));
+  const title = cardLines(root, data.title ?? slots.title, c, true);
+  const body = cardLines(root, data.body ?? slots.body, c);
   const alt = pictures(root, data.media ?? slots.media, c);
   const actions = many(data.action ?? slots.action, c);
-  let name = title || text || alt;
+  let name = title || body || alt;
   for (let i = 0; i < actions.length; i++) {
-    const action = c.read(actions[i]).data, href = safeActionUrl(action.href);
-    const label = words(action.label) || words(actions[i]);
+    const item = actions[i], action = projected(c.read(item).data, 'action', c);
+    if (!action) continue;
+    const href = safeActionUrl(action.href);
+    const label = words(action.text) || words(action.label) || words(typeof item === 'string' ? item : action);
     if (!label) continue;
     name ||= label;
     if (href) add(root, part('a', [['href', href], ['style', 'color: inherit; text-decoration: underline;']], label));

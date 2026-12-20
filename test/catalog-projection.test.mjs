@@ -1,0 +1,125 @@
+// Mount a valid section and parse /live independently. Compare with literal reading order, names,
+// links and pre-catalog HTML. The cases cover binding fallbacks and omissions, not live data fetch,
+// arbitrary field types, browser paint or assistive speech.
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { blockHtml } from '../src/canvas/page-render.js';
+import { validateSection } from '../src/model/place.js';
+import { renderLive } from '../scripts/lib/dev-live-page.mjs';
+
+const { window } = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true });
+for (const key of ['HTMLElement', 'customElements', 'document', 'window', 'CustomEvent', 'Node', 'Element', 'Event']) {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, key);
+  globalThis[key] = window[key];
+  after(() => saved ? Object.defineProperty(globalThis, key, saved) : delete globalThis[key]);
+}
+await import('../src/element/bp-agility.js');
+after(() => window.close());
+
+function surfaces(t, data) {
+  const block = { id: 'example', ...data };
+  const section = { id: 'story', type: 'section', blocks: [block], layout: { mode: 'place',
+    grid: { row: 'token:row.m', gap: 'token:gap.m' }, frames: { wide: { cols: 24, ref: true } }, relations: [] } };
+  assert.deepEqual(validateSection(section), []);
+  const host = document.createElement('bp-agility');
+  document.body.append(host);
+  host.section = section;
+  const html = renderLive({ section }, 'wide');
+  const live = new JSDOM(html).window;
+  t.after(() => { host.remove(); live.close(); });
+  const tile = host.querySelector('[data-block-id=example]');
+  const note = document.getElementById(tile.getAttribute('aria-describedby'))?.textContent;
+  const roots = [tile.firstElementChild, live.document.querySelector('[data-block=example]')];
+  return { roots, note, html, block };
+}
+
+const picture = { src: '/coast.png', alt: 'Coast at dawn', caption: 'First tide' };
+const text = value => ({ type: 'text', value });
+const paragraph = words => ({ type: 'paragraph', text: words });
+const card = slots => ({ type: 'card', slots });
+
+for (const [block, selector, expected] of [
+  [card({ body: 'Directions' }), 'article p', 'Directions'],
+  [{ type: 'columns', columns: [[paragraph('Left')]] }, 'div p', 'Left'],
+  [{ type: 'media', ...picture }, 'figure figcaption', 'First tide'],
+  [{ type: 'table', rows: [['Row']] }, 'tbody td', 'Row'],
+]) {
+  test(block.type + ' keeps its structured fields next to rich content', t => {
+    const { roots } = surfaces(t, { ...block, content: [text('Rich words')] });
+    for (const root of roots) assert.equal(root?.querySelector(selector)?.textContent, expected);
+  });
+}
+
+test('a bound action uses the reader destination and an omitted action has no link', t => {
+  const action = { type: 'action', href: '/old', label: 'Go',
+    binding: { field: 'url', mode: 'link', fallback: '/new' } };
+  const missing = { ...action, label: 'Private', binding: { field: 'absent', mode: 'link' } };
+  const { roots } = surfaces(t, card({ action: [action, missing] }));
+  for (const root of roots) {
+    assert.deepEqual([...root.querySelectorAll('a')].map(a => a.getAttribute('href')), ['/new']);
+    assert.doesNotMatch(root.outerHTML, /Private|\/old/);
+  }
+});
+
+test('a bound heading supplies the reader title and description', t => {
+  const title = { type: 'heading', heading: 'Stale', binding: { field: 'title', mode: 'text', fallback: 'Plan' } };
+  const { roots, note } = surfaces(t, card({ title: [title] }));
+  for (const root of roots) {
+    assert.equal(root.querySelector('strong').textContent, 'Plan');
+    assert.equal(root.getAttribute('aria-label'), 'Plan');
+    assert.doesNotMatch(root.outerHTML, /Stale/);
+  }
+  assert.equal(note, '1 of 1. Plan');
+});
+
+test('omitted card paragraphs supply no visible or accessible words', t => {
+  const body = [paragraph('Public'), { ...paragraph('Omitted'), binding: { field: 'hidden', mode: 'text' } }];
+  const { roots, note } = surfaces(t, card({ body }));
+  for (const root of roots) {
+    assert.equal(root.textContent, 'Public');
+    assert.equal(root.getAttribute('aria-label'), 'Public');
+    assert.doesNotMatch(root.outerHTML, /Omitted/);
+  }
+  assert.equal(note, '1 of 1. Public');
+});
+
+for (const key of ['content', 'child']) {
+  test('media reads the alt and caption from ' + key, t => {
+    const { roots, note } = surfaces(t, { type: 'media', [key]: picture });
+    for (const root of roots) {
+      assert.equal(root.querySelector('img').getAttribute('src'), '/coast.png');
+      assert.equal(root.querySelector('img').alt, 'Coast at dawn');
+      assert.equal(root.querySelector('figcaption').textContent, 'First tide');
+    }
+    assert.equal(note, '1 of 1. Coast at dawn');
+  });
+}
+
+test('mixed card bodies keep each text, picture and paragraph in place', t => {
+  const body = [text('First'), { type: 'image', ...picture }, paragraph('Last')];
+  const { roots } = surfaces(t, card({ body }));
+  for (const root of roots) {
+    assert.deepEqual([...root.children].map(el => [el.localName, el.textContent]),
+      [['p', 'First'], ['figure', 'First tide'], ['p', 'Last']]);
+    assert.equal(root.querySelector('img').alt, 'Coast at dawn');
+  }
+});
+
+// Literal bytes from the original prose path at b6e2a195, including its attribute order and escaping.
+for (const [data, label] of [
+  [{ type: 'card', title: 'Title only' }, 'Title only'],
+  [{ type: 'card', title: 'Top level', body: 'Other', media: picture }, 'Top level'],
+  [{ type: 'table', title: 'Schedule', rows: [['Noon']] }, 'Schedule'],
+  [{ type: 'card', label: 'Visit us', body: 'Directions' }, 'Visit us'],
+  [{ type: 'columns', name: 'A & B', columns: [[paragraph('Left')]] }, 'A &amp; B'],
+  [{ type: 'media', ...picture, content: 'Original' }, 'Original'],
+]) {
+  test('keeps published bytes for ' + label, t => {
+    const { block, html, roots } = surfaces(t, data);
+    const expected = '<p data-block="example" dir="auto">' + label + '</p>';
+    assert.equal(blockHtml(block, undefined, new Set()), expected);
+    assert.ok(html.includes(expected));
+    assert.equal(roots[0].outerHTML, expected.replace(' data-block="example"', ''));
+  });
+}

@@ -53,7 +53,8 @@ M1 fields unchanged.
 
 `src/canvas/page-render-catalog.js` draws them for `blockHtml` (page-render.js), which stays the one block renderer.
 The seven dedicated types and the structured alternatives below share the same tree on the canvas and on the page.
-For card, columns, media and table, an authored plain text fallback still takes precedence.
+For card, columns, media and table, existing reader text (including titles and labels) takes precedence.
+The structured form replaces only an empty paragraph. Card slots use the same reader bindings as nested blocks.
 
 | Type | Markup |
 |---|---|
