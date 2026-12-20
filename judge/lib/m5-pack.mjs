@@ -1,5 +1,6 @@
 // Public Portable Doc pack only. Pin both the revision and the golden manifest. Read data, never execute it.
 // The upstream reports are CI observations at that pin. This does not rerun Barkpark's six renderer toolchains.
+import { inlinePainted } from './m5-host-paint.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -71,5 +72,7 @@ export async function loadPack() {
   }));
   const types = goldens.map((g) => g.type);
   checkReports(reports, types);
-  return { reports, goldens, types };
+  const canvas = reports.find(r => r.renderer === 'editor-canvas');
+  assert.equal(canvas.ran_at_sha, '7aa7c7007e9e99e46611e0a6e076b3f7ca11eff8', 'review canvas wiring at this revision');
+  return { reports, goldens, types, painted: await inlinePainted(read, types) };
 }

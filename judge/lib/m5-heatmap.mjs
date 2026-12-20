@@ -24,12 +24,17 @@ function tree(root) {
   });
 }
 
-export function renderChecks(goldens) {
+function compare(type, actual, expected) {
+  assert.notEqual(actual, expected, `${type} compared with itself`);
+  return isDeepStrictEqual(actual, expected);
+}
+
+export function renderChecks(goldens, matches = compare) {
   const canvas = [], reader = [];
   for (const { type, input, expectedHtml } of goldens) {
     const expected = tree(parse(expectedHtml));
     assert.ok(expected.length, `${type} has no reference tree`);
-    const check = (root) => ({ type, status: isDeepStrictEqual(tree(root), expected) ? 'pass' : 'fail' });
+    const check = (root) => ({ type, status: matches(type, tree(root), expected) ? 'pass' : 'fail' });
     const block = { ...structuredClone(input), id: 'sample' };
     const shown = displayBlock(block, {});
     const node = buildBlockContent(doc, shown, undefined, canvasLabel(shown, ''), undefined, ['s', block.id]);
@@ -44,24 +49,25 @@ export function renderChecks(goldens) {
 
 const VERIFIED = '🟩 ✓', FAILED = '🟥 ×', UNKNOWN = '⬜ ?', HOST = '⬜ H';
 
-function mark({ via, status }) {
-  if (via === 'host-paint') return HOST;
+function mark({ via, status, type }, renderer, painted) {
+  if (via === 'host-paint' || (renderer === 'editor-canvas' && painted.includes(type))) return HOST;
   if (status === 'pass') return VERIFIED;
   if (status === 'fail' || status === 'missing') return FAILED;
   return UNKNOWN;
 }
 
-export function heatmap({ reports, types, goldens }) {
+export function heatmap({ reports, types, goldens, painted }) {
   checkReports(reports, types);
   assert.deepEqual(goldens.map((g) => g.type), types, 'golden inventory');
   const fresh = renderChecks(goldens);
   const upstream = reports.filter((r) => !r.reference);
   const columns = [...fresh, ...upstream].map(({ renderer, rows }) =>
-    ({ renderer, cells: new Map(rows.map((row) => [row.type, mark(row)])) }));
+    ({ renderer, cells: new Map(rows.map((row) => [row.type, mark(row, renderer, painted)])) }));
   const table = [
     '## M5 · Public block conformance', '',
     `Agility ran canvas and reader here. The other columns use [Portable Doc CI reports](`
       + `https://github.com/FRIKKern/portable-doc/tree/${PIN}/conformance) at \`${PIN.slice(0, 8)}\`.`,
+    'Host paint includes cancelled events whose inline editor inserts the server HTML.',
     'Elixir supplied the goldens and is excluded from scoring.', '',
     'Agility compares tags, text and selected attributes. Upstream editor-canvas and react compare DOM.',
     'Upstream mobile and pdrender variants compare words or native structure.', '',

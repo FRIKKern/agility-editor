@@ -4,12 +4,16 @@
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { heatmap } from './lib/m5-heatmap.mjs';
+import { randomInt } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { heatmap, renderChecks } from './lib/m5-heatmap.mjs';
 import { loadPack } from './lib/m5-pack.mjs';
 
 const pack = await loadPack();
 const output = heatmap(pack);
-const host = ['api-endpoint', 'asciicast', 'bar-chart', 'code-tabs', 'figure', 'gauge-list'];
+const inline = ['cards', 'chart', 'diff', 'duel', 'filetree', 'heatmap', 'lineage', 'notes', 'pipeline',
+  'stat-grid', 'stat', 'stats'];
+const host = ['api-endpoint', 'asciicast', 'bar-chart', 'code-tabs', 'figure', 'gauge-list', ...inline];
 const names = ['canvas', 'reader', 'editor-canvas', 'react', 'mobile', 'pdrender', 'pdrender-wasm'];
 
 function audit(text) {
@@ -27,12 +31,13 @@ function audit(text) {
     for (const renderer of names.slice(2)) {
       const report = pack.reports.find((r) => r.renderer === renderer);
       const row = report.rows.find((r) => r.type === type);
-      const expected = row.via === 'host-paint' ? '⬜ H' : row.status === 'unchecked' ? '⬜ ?'
+      const server = row.via === 'host-paint' || (renderer === 'editor-canvas' && inline.includes(type));
+      const expected = server ? '⬜ H' : row.status === 'unchecked' ? '⬜ ?'
         : row.status === 'pass' ? '🟩 ✓' : '🟥 ×';
       assert.equal(marks[names.indexOf(renderer)], expected, `${renderer}/${type} must be ${expected}`);
     }
   }
-  assert.deepEqual(rows.filter((row) => row.includes('⬜ H')).map(([type]) => type), host);
+  assert.deepEqual(rows.filter((row) => row.includes('⬜ H')).map(([type]) => type).sort(), [...host].sort());
   for (const type of ['action', 'heading', 'eyebrow']) {
     assert.deepEqual(cells.get(type).slice(0, 2), ['🟩 ✓', '🟩 ✓'], `${type} drew its words and markup`);
   }
@@ -64,6 +69,45 @@ test('plant a green host-painted cell or add the self-scoring renderer to the ta
   const inflated = output.replace(/^\| .*$/gm, (line) => line + (line.startsWith('| Block') ? ' elixir |' : ' 🟩 ✓ |'));
   assert.throws(() => audit(inflated), /independently scored/);
 });
+
+test('a cancelled paint that consumes server HTML is unverified even without via', () => {
+  assert.deepEqual(pack.painted, inline);
+  const canvas = pack.reports.find(r => r.renderer === 'editor-canvas');
+  for (const type of inline) {
+    const row = canvas.rows.find(r => r.type === type);
+    assert.deepEqual([row.status, row.via], ['pass', undefined]);
+    const line = output.split('\n').find(s => s.startsWith(`| ${type} |`));
+    assert.ok(line.includes('⬜ H'));
+    assert.throws(() => audit(output.replace(line, line.replace('⬜ H', '🟩 ✓'))), /must be ⬜ H/);
+  }
+});
+
+// A deliberately impossible reference must fail for every block, even where the original already failed.
+// Check both fresh paths in the published table as well as the actual comparator with one fault at a time.
+const wrong = pack.goldens.map(g => ({ ...g, expectedHtml: `<m5-wrong>${g.type}</m5-wrong>` }));
+
+function independent(results) {
+  assert.deepEqual(results.map(r => r.renderer), ['canvas', 'reader']);
+  for (const { renderer, rows } of results) {
+    assert.deepEqual(rows.map(r => r.type), pack.types);
+    for (const { type, status } of rows) assert.equal(status, 'fail', `${renderer}/${type} accepted its own reference`);
+  }
+}
+
+test('each of the 92 comparisons rejects a foreign reference', () => {
+  independent(renderChecks(wrong));
+  const table = heatmap({ ...pack, goldens: wrong });
+  for (const type of pack.types) assert.ok(table.includes(`| ${type} | 🟥 × | 🟥 × |`), type);
+});
+
+const others = pack.types.filter(type => type !== 'cards');
+for (const target of ['cards', others[randomInt(others.length)]]) {
+  test(`plant a self-comparison for ${target} alone`, () => {
+    const mutant = renderChecks(wrong, (type, actual, expected) =>
+      isDeepStrictEqual(type === target ? expected : actual, expected));
+    assert.throws(() => independent(mutant), new RegExp(`canvas/${target} accepted its own reference`));
+  });
+}
 
 test('the judge reads both the actual block and the independent reference', () => {
   for (const which of ['input', 'expectedHtml']) {
