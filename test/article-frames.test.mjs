@@ -100,3 +100,24 @@ test('the script-free starter heading keeps the same wrapping as its measured li
   const html = renderLive({ section: startPage() }, null);
   assert.equal(/<script\b|text-wrap:\s*pretty/i.test(html), false);
 });
+
+test('compact boxes tall enough to need a full row at article scale keep their authored grid', () => {
+  const grid = canvas(), page = createM1Page();
+  const places = page.layout.frames.compact.places;
+  for (const bottom of [16, 18]) {
+    places.img.area = [6, 1, bottom, 9];
+    places.a1.area = [bottom, 1, bottom + 2, 9];
+    assert.deepEqual(validateSection(page), []);
+    assert.deepEqual(rhythm(grid, page, 'compact'), ['var(--bark-grid-row-m, var(--agility-row-m))', '']);
+  }
+});
+
+test('a single remaining compact action keeps its own authored height above the inspector', () => {
+  const page = startPage();
+  page.blocks = page.blocks.filter(block => block.type === 'action');
+  for (const frame of Object.values(page.layout.frames)) {
+    const { a1 } = frame.places;
+    frame.places = { a1: { area: [1, a1.area[1], 1 + a1.area[2] - a1.area[0], a1.area[3]] } };
+  }
+  assert.deepEqual(rhythm(canvas(), page, 'compact'), ['var(--bark-grid-row-m, var(--agility-row-m))', '']);
+});

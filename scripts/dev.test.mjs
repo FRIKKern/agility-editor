@@ -116,6 +116,8 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
   const linked = await saved(({ section }) => section.blocks[3].href === '/two%20words');
 
   const check = async () => {
+    // Applying the link reveals its canvas block. Bring the header back before the coordinate click.
+    await evaluate(`${query('#check button')}.scrollIntoView({ block: 'nearest', behavior: 'instant' })`);
     await click('#check button');
     equal(await evaluate(`${query('#check button')}.hasAttribute('data-pending')`), true);
     return until(() => text('#proof-summary'), (s) => s && !s.startsWith('Checking'));

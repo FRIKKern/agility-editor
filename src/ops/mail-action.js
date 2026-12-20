@@ -1,4 +1,5 @@
 import { anchorFallback, isPageTopLink, urlAttribute } from './mail-links.js';
+import { FALLBACK_ACTION } from './mail-article.js';
 import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, chip } from './mail-cells.js';
 import { ABSOLUTE, escape, LEAD_ACTION, relativeMailUrl, safeUrl, visible } from './mail-markup.js';
 import { matches, opens, paragraph, plain, wellFormed } from './mail-render-read.js';
@@ -23,7 +24,7 @@ export function action(href, label, row, lead) {
   const relative = relativeMailUrl(href);
   if (relative) {
     row.note({ kind: 'relative-action', href: wellFormed(relative), label: words });
-    return paragraph(words, lead ? LEAD_ACTION : '');
+    return paragraph(words, lead ? (row.pictures ? FALLBACK_ACTION : LEAD_ACTION) : '');
   }
   const outside = typeof href === 'string' && matches(ABSOLUTE, href);
   // A Hero's action is the filled button; any other is Web's smaller chip, also for a fragment inside the message.

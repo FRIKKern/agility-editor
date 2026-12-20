@@ -71,6 +71,9 @@ test('local pictures paint without unlocking network images and the export callb
   doc.body.append(panel.element);
   panel.sync({ section });
   const frame = panel.element.querySelector('iframe');
+  const region = /** @type {HTMLElement} */ (frame.closest('[data-slot=agility-mail-content]'));
+  ok(region instanceof doc.defaultView.HTMLElement);
+  ok(parseFloat(region.style.scrollPaddingBlock) >= 4, 'rounding leaves the whole focused link inside its scroller');
   const parsed = read(frame.getAttribute('srcdoc'));
   equal(parsed.querySelector('img').getAttribute('src'), section.blocks[2].src);
   const policy = parsed.querySelector('meta[http-equiv]').content;
@@ -135,4 +138,28 @@ test('filled actions lose the underline for top links and external destinations'
       equal(link.style.textDecoration, 'none');
     }
   }
+});
+
+test('the text and figure stay side by side inside the desktop reader gutters', () => {
+  const { html } = inspect(createM1Page());
+  const doc = read(mailFrameDoc(html));
+  const band = doc.querySelector('[data-columns="2"] > div');
+  const widths = [...band.children].map(child => parseFloat(child.style.maxWidth));
+  equal(widths.length, 2);
+  const total = widths[0] + widths[1];
+  equal(parseFloat(band.style.maxWidth), total);
+  const gutter = parseFloat(doc.body.style.marginLeft);
+  equal((600 - 2 * gutter - total) / 2, 8);
+  ok(total > 375 - 2 * gutter, 'phone columns wrap');
+});
+
+test('a site-only lead action stays larger than body type in an article', () => {
+  const page = article();
+  Object.assign(page.blocks.at(-1), { tone: 'lead', href: '/guide', label: 'Read the guide' });
+  const doc = read(inspect(page).html);
+  const lead = doc.querySelector('[data-block-id=a1] p');
+  equal(lead.textContent, 'Read the guide');
+  equal(lead.style.fontWeight, 'bold');
+  match(lead.style.fontSize, /rem$/);
+  ok(parseFloat(lead.style.fontSize) > parseFloat(doc.querySelector('table').style.fontSize));
 });
