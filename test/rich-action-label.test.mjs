@@ -35,6 +35,14 @@ test('a typed action keeps a nested rich label on the canvas and /live', t => {
   assert.deepEqual(auditUniversalA11y({ blocks: [action] }).issues, []);
 });
 
+test('legacy action text wins over a rich label in all names as well as both links', t => {
+  const earlier = { ...action, text: 'Earlier' };
+  const [canvas, live] = surfaces(t, [earlier]);
+  for (const root of [canvas, live]) assert.deepEqual(links(root), [['Earlier', '/trail']]);
+  assert.deepEqual([canvas.querySelector('[data-block-id=go]').getAttribute('aria-label'),
+    blockLabel(earlier), live.ownerDocument.title], ['Action: Earlier', 'Earlier', 'Earlier']);
+});
+
 test('a typed action can be named solely by a fallback inside a paragraph inside its label', t => {
   const content = [{ ...run(''), binding: { field: 'public', mode: 'text', fallback: 'Fresh' } }];
   const label = { blocks: [{ type: 'paragraph', content }] };
