@@ -4,6 +4,7 @@
 // slanted text above its attribution (small) set in from a muted rule, a list block as
 // list.js draws it, and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
 // inline styles, so they add no layout.css and follow light and dark alike.
+import { measureNode, measureStyle, needsMeasure } from './reader-type.js';
 import { canvasLabel } from '../model/block-name.js';
 import {
   attributionLine, blockWords, cardWords, hasWordSource, headingWords, isMetric, paragraphWords,
@@ -11,6 +12,7 @@ import {
 import { boundField, noValueText } from '../model/bound-display.js';
 import { goneText } from '../model/missing-field.js';
 import { listOf } from '../model/list-items.js';
+import { extraLines } from './prose-lines.js';
 import { headingStyle, leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
 
@@ -30,6 +32,7 @@ const WRAP = 'overflow-wrap: anywhere;';
  */
 export const FIT_WORDS = 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '
   + 'container-type: if(style(1rem > 16px): inline-size);';
+export const CANVAS_WORDS = `${FIT_WORDS} font-size: var(--agility-type-body, 1rem);`;
 const UNIT = 'var(--ui-spacing, 0.25rem)';
 /**
  * A callout's card: it reads as a note set apart from the paragraphs around it, not as one more paragraph. A dark
@@ -42,7 +45,7 @@ export const CARD = `background: light-dark(var(--ui-muted), var(--ui-muted-hove
 /** A metric's tile: the card's tint and corners with no accent rule, its figure large over a label. */
 export const METRIC = 'background: light-dark(var(--ui-muted), var(--ui-muted-hover)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
-const FIGURE = 'font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;';
+const FIGURE = 'font-size: 2rem; line-height: 1.25; font-variant-numeric: tabular-nums;';
 /**
  * A quote's rule and indent: words set in from a rule in the muted foreground token, quieter than a callout's
  * primary accent and with no tint, so it reads as someone's words, not a note. Its words are slanted.
@@ -56,7 +59,7 @@ const SLANT = 'font-style: italic;';
  * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string, style: string }}
  */
 export function proseParts(block, label, fields) {
-  const cards = cardWords(block);
+  const cards = block.type === 'cards' ? cardWords(block) : extraLines(block);
   if (cards.length) return { tag: 'div', lines: cards.map((words) => ['p', '', words, '']) };
   const parts = blockWords(block);
   if (!parts) {
@@ -71,7 +74,10 @@ export function proseParts(block, label, fields) {
   if (block.type === 'quote') {
     /** @type {Line[]} */ const lines = [];
     if (text || none) lines.push(['p', '', text || none, SLANT]);
-    if (attribution) lines.push(['footer', 'small', attributionLine(attribution), QUIET]);
+    if (attribution) {
+      const by = attributionLine(attribution);
+      lines.push(['footer', 'small', by, needsMeasure(by) ? `${QUIET} font-size: 0.8125rem;` : QUIET]);
+    }
     return { tag: 'blockquote', lines, style: QUOTE };
   }
   const metric = isMetric(block);
@@ -91,8 +97,8 @@ export function buildHeading(doc, block, label) {
   const heading = doc.createElement(`h${level}`);
   heading.dir = 'auto';
   heading.textContent = String(headingWords(block) ?? label);
-  const style = headingStyle(block, level);
-  if (style) heading.setAttribute('style', style);
+  const style = headingStyle(block, level, true);
+  measureNode(heading, heading.textContent, style, 'plain', 'bold');
   return heading;
 }
 
@@ -103,16 +109,20 @@ export function buildProse(doc, block, label, fields) {
   const parts = proseParts(block, label, fields);
   const root = doc.createElement(parts.tag);
   if ('words' in parts) root.dir = 'auto';
-  if (parts.style) root.setAttribute('style', parts.style);
   if ('words' in parts) {
+    measureNode(root, parts.words, parts.style);
     root.textContent = parts.words;
     return root;
   }
+  if (parts.style) root.setAttribute('style', parts.style);
   for (const [tag, inner, words, style] of parts.lines) {
     const line = doc.createElement(tag);
     line.dir = 'auto';
-    (inner ? line.appendChild(doc.createElement(inner)) : line).textContent = words;
-    if (style) line.setAttribute('style', style);
+    const content = inner ? line.appendChild(doc.createElement(inner)) : line;
+    content.textContent = words;
+    if (inner && style) line.setAttribute('style', style);
+    const face = inner === 'strong' ? 'semibold' : style === SLANT ? 'italic' : 'regular';
+    measureNode(content, words, inner ? '' : style, inner ? 'inline' : 'plain', face);
     root.append(line);
   }
   return root;
@@ -128,10 +138,16 @@ export function proseHtml(block, { mark, escape, fields }) {
   if (list) return listHtml(list, { mark, escape });
   const label = canvasLabel(block, ''), parts = proseParts(block, label, fields);
   const style = parts.style ? ` style="${parts.style}"` : '';
-  if ('words' in parts) return `<${parts.tag} ${mark} dir="auto"${style}>${escape(parts.words)}</${parts.tag}>`;
+  if ('words' in parts) {
+    const size = measureStyle(parts.words, parts.style);
+    return `<${parts.tag} ${mark} dir="auto"${size}>${escape(parts.words)}</${parts.tag}>`;
+  }
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
-    const text = wrap ? `<${wrap}>${escape(words)}</${wrap}>` : escape(words);
-    return `<${tag} dir="auto"${style ? ` style="${style}"` : ''}>${text}</${tag}>`;
+    const inline = wrap ? measureStyle(words, '', 'inline', wrap === 'strong' ? 'semibold' : 'regular') : '';
+    const text = wrap ? `<${wrap}${inline}>${escape(words)}</${wrap}>` : escape(words);
+    const face = style === SLANT ? 'italic' : 'regular';
+    const size = wrap ? (style ? ` style="${style}"` : '') : measureStyle(words, style, 'plain', face);
+    return `<${tag} dir="auto"${size}>${text}</${tag}>`;
   }).join('');
   return `<${parts.tag} ${mark}${style}>${inner}</${parts.tag}>`;
 }

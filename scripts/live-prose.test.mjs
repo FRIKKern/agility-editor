@@ -121,7 +121,7 @@ test('a metric draws as a tile, with only its visible figure and label read on t
   const metric = { ...CALLOUT, tone: 'metric', title: '48%', text: 'Readers who finish the page' };
   const { live, canvas } = both(metric);
   equal(live, `<div ${MARK} style="${METRIC}">`
-    + '<p dir="auto" style="font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;">'
+    + '<p dir="auto" style="font-size: 2rem; line-height: 1.25; font-variant-numeric: tabular-nums;">'
     + '<strong>48%</strong></p>'
     + `<p dir="auto"${QUIET}>Readers who finish the page</p></div>`);
   equal(canvas, live.replace(` ${MARK}`, ''));

@@ -6,6 +6,7 @@ import { actionWords } from '../model/block-words.js';
 import { boundField } from '../model/bound-display.js';
 import { ownRecord } from '../model/own-data.js';
 import { actionUrlIssue, safeActionUrl } from '../model/page-url.js';
+import { measuredStyle } from './reader-type.js';
 import { leadStyle } from './lead.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -58,14 +59,17 @@ export function buildAction(doc, block, label) {
   const words = actionWords({ __proto__: null, text: b.text, label });
   node.textContent = typeof words === 'string' ? words : '';
   const lead = leadStyle(/** @type {Block} */ (/** @type {unknown} */ (b)), !!link);
-  if (lead) node.style.cssText = lead;
   if (link) {
     link.href = href;
-    if (b.type === 'link') link.style.cssText = 'color: inherit; text-decoration: underline;';
     link.tabIndex = -1;
     link.draggable = false;
     link.addEventListener('click', stay);
     link.addEventListener('auxclick', stay);
   }
+  // The same fit-content box as the reader, including a short or unbound link.
+  const style = b.type === 'link'
+    ? 'color: inherit; text-decoration: underline; display: block; width: fit-content;' : lead;
+  const run = b.type === 'link' ? 'plain' : link || showButton ? 'padded' : 'inline';
+  node.style.cssText = measuredStyle(node.textContent, style, run);
   return node;
 }

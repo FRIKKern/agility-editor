@@ -98,7 +98,8 @@ export function mountViewport(editor, { width, parent } = {}) {
   preview.setAttribute('aria-label', 'Preview with test text');
   preview.setAttribute('aria-description', 'Read-only');
   const restoreCanvasStyles = saveStyles(canvas,
-    ['display', 'inline-size', 'max-inline-size', 'box-sizing', 'align-self', 'margin-inline']);
+    ['display', 'inline-size', 'max-inline-size', 'box-sizing', 'align-self', 'margin-inline',
+      '--agility-vw', '--agility-gutter', 'column-gap']);
   const restoreHostStyles = saveStyles(editor, ['overflow-x']);
   const editorBar = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-bar"]'));
   const restoreBarStyles = editorBar ? saveStyles(editorBar,
@@ -159,6 +160,9 @@ export function mountViewport(editor, { width, parent } = {}) {
       activeFrame(), { selected: [], lifted: null });
     stripInteraction(preview);
     for (const node of [canvas, preview]) {
+      // Match the live gutter (less the border) only for a populated grid. Empty help spans the canvas.
+      const populated = node.querySelector('[data-slot="agility-block"]');
+      node.style.setProperty('--agility-gutter', populated ? 'calc(var(--pad) - 1px)' : '');
       renderCanvasGuides(node, { cols: Number(node.dataset.cols), showGrid: state.showGuides && !node.hidden });
     }
     show();

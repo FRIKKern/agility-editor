@@ -1,9 +1,10 @@
-import { figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
+import { failedAltCss, figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
   DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
 import { FIT_WORDS } from '../../src/canvas/prose.js';
+import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
 import { boundField, readerGap } from '../../src/model/bound-display.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
@@ -17,6 +18,9 @@ export const BREAKPOINT = 768;
 
 // The published grid keeps its lines. Margins space the blocks while empty tracks collapse.
 export const LIVE_CSS = `
+:root[data-skin="neutral"] { ${TYPE_TOKENS} }
+body { font-size: var(--agility-type-body); }
+${readerType('main[data-live]')}
 main[data-live] {
   --agility-unit: var(--ui-spacing, 0.25rem);
   --agility-gap-s: calc(var(--agility-unit) * 2);
@@ -87,6 +91,7 @@ main[data-live] [data-slot=agility-block] img::after {
   background: var(--ui-background);
   color: var(--ui-foreground);
 }
+${failedAltCss('main[data-live] [data-slot=agility-block]')}
 /* Empty alt has no line to hold the failure message. Let the message size the row above the caption. */
 main[data-live] [data-slot=agility-block] img[alt=""]::after { position: static; }
 /* On paper the page is light and a button's fill is left out, so its words take the text colour and an outline.
@@ -155,7 +160,7 @@ export function frameCss(section, frameName, scope = '.canvas') {
 export function liveEmptySection(section) {
   const id = escapeHtml(section.id);
   const title = readerSectionTitle(section);
-  const heading = title ? `<h1 dir="auto">${escapeHtml(title)}</h1>` : '';
+  const heading = title ? `<h1 dir="auto"${measureStyle(title, '', 'plain', 'bold')}>${escapeHtml(title)}</h1>` : '';
   return `<section data-section="${id}" id="${id}" data-live-empty>`
     + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>`;
 }

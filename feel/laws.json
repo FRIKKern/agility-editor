@@ -24,5 +24,16 @@
     "plant": "the newsletter's second heading skips from H1 to H3"
   },
   {"id": "STRESS-1", "source": "agility", "check": "stress-holds", "signer": "unsigned", "statement": "At 320 px under +40% text, a 3x heading, right-to-left, 200% zoom and a missing image: nothing clips, nothing unpinned overlaps, nothing scrolls sideways.", "metric": "stress cases with a clipped box, an unpinned overlap or sideways scroll", "threshold": 0, "plant": "a heading clipped by 12 px under the 3x heading case"},
-  {"id": "MOTION-1", "source": "agility", "check": "reduced-motion-still", "signer": "unsigned", "statement": "Under reduced motion nothing animates: every sampled frame shows the start or the end, never a value between.", "metric": "frames in motion under reduced motion", "threshold": 0, "plant": "a fade that still runs under reduced motion"}
+  {"id": "MOTION-1", "source": "agility", "check": "reduced-motion-still", "signer": "unsigned", "statement": "Under reduced motion nothing animates: every sampled frame shows the start or the end, never a value between.", "metric": "frames in motion under reduced motion", "threshold": 0, "plant": "a fade that still runs under reduced motion"},
+  {
+    "id": "TYPE-1", "source": "agility", "check": "fluid-type", "signer": "unsigned",
+    "statement": "The served reader's type scale is fluid and comes from the skin.",
+    "metric": "Violations across the served reader's body and h1–h4 at default and 200% text size",
+    "threshold": {
+      "violations": 0, "named_skin_tokens": ["body", "h1", "h2", "h3", "h4"],
+      "widths_px": [320, 390, 768, 1280, 1440], "non_decreasing": true, "min_growth_percent": {"h1": 10, "h2": 10},
+      "min_step": 1.1, "min_body_px": 16, "max_line_characters": 80, "stress_at_200_percent": "STRESS-1"
+    },
+    "plant": "The skin fixes h1 at 36px across the full width range."
+  }
 ]

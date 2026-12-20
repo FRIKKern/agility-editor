@@ -34,10 +34,20 @@ export function canvasFit(editor, nodes, onChange) {
   const measure = () => {
     const shown = nodes.find((node) => !node.hidden);
     const drawn = shown?.getBoundingClientRect?.().width ?? 0;
+    // Use the rendered border box even when resizing between two capped widths.
+    if (shown && drawn > 0) shown.style.setProperty('--agility-vw', drawn / 100 + 'px');
     return (last = drawn > 0 && drawn < Number(shown?.dataset.viewport) - 0.5);
   };
   const Observer = editor.ownerDocument?.defaultView?.ResizeObserver;
-  const observer = Observer ? new Observer(() => {
+  const observer = Observer ? new Observer((entries) => {
+    // Match the reader's min(gap, 100% / columns). Use the actual content box after insets
+    // so the computed column-gap is a pixel length for pointer, resize and guide geometry.
+    for (const { target, contentRect } of entries) {
+      if (target === editor) continue;
+      const node = /** @type {HTMLElement} */ (target);
+      const cap = `${contentRect.width}px / var(--agility-cols)`;
+      node.style.columnGap = `min(var(--agility-gap, var(--agility-gap-m)), ${cap})`;
+    }
     if ((last !== measure()) || text !== (text = textOf(nodes[0]))) onChange();
   }) : null;
   for (const node of [editor, ...nodes]) observer?.observe(node);

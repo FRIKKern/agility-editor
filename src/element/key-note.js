@@ -84,8 +84,11 @@ function place(note, canvas) {
   const clearOfFocus = (/** @type {number} */ top) => !f || !meets(box(top), f);
   const clearOfControls = (/** @type {number} */ top) => clearOfFocus(top) && !controls.some((r) => meets(box(top), r));
   const sheet = [win.innerHeight - GAP - h].filter((top) => top > floor - h && top >= GAP && clearOfFocus(top));
+  // An edit error can fill every remaining gap. The hint ends on blur, so it can use the sheet
+  // below the box before it hides the error. Other notes must keep the sheet controls clear.
+  const below = focus?.localName === 'textarea' && sheet[0] >= floor + GAP ? sheet[0] : undefined;
   const best = spots.find((top) => clearOfControls(top) && !words.some((r) => meets(box(top), r)))
-    ?? spots.find(clearOfControls) ?? spots.find(clearOfFocus) ?? sheet[0] ?? spots[0];
+    ?? below ?? spots.find(clearOfControls) ?? spots.find(clearOfFocus) ?? sheet[0] ?? spots[0];
   if (best !== undefined) Object.assign(note.style, { top: `${best}px`, bottom: 'auto' });
 }
 
@@ -104,6 +107,9 @@ function watch(note, canvas) {
     const again = () => { if (note.textContent) place(note, canvas); };
     const sized = win.ResizeObserver ? new win.ResizeObserver(again) : undefined;
     sized?.observe(note.ownerDocument.documentElement);
+    // An inline error changes the paragraph even if its grid row stays the same height.
+    const box = note.ownerDocument.activeElement;
+    if (box?.localName === 'textarea' && canvas.contains(box) && box.parentElement) sized?.observe(box.parentElement);
     watching.set(note, { again, sized });
     win.addEventListener('scroll', again, { capture: true, passive: true });
     win.addEventListener('resize', again);

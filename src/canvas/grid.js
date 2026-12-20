@@ -48,6 +48,9 @@ function appendResizeHandles(node, label, place, cols) {
     const handle = node.ownerDocument.createElement('span');
     handle.dataset.resize = edge;
     if (edge === 'e') {
+      // The 24px target reaches 7px below the centre. Raise it 10px on narrow blocks so
+      // the centre still starts a move. Vertical margin percentages follow the block's width.
+      handle.style.cssText = 'top:max(10px,50% - 17px);margin-top:clamp(0px,100% - 54px,10px)';
       handle.tabIndex = -1;
       handle.setAttribute('role', 'slider');
       handle.setAttribute('aria-label', `${label} width`);
@@ -114,7 +117,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   const frame = frameAt(section, active), cols = colsOf(frame);
   if (!section || !cols) {
     if (!clearOld(canvas, gen)) return false;
-    canvas.style.paddingInline = '';
+    canvas.style.setProperty('--agility-inset', '');
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
     if (section) canvas.dataset.section = textOf(field(section, 'id'));
@@ -169,7 +172,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   if (!nodes.length) put(nodes, 0, emptyPage(doc));
   if (!clearOld(canvas, gen)) return false;
   canvas.dataset.section = sectionId;
-  canvas.style.paddingInline = sectionPadding(section);
+  canvas.style.setProperty('--agility-inset', sectionPadding(section));
   canvas.dataset.frame = active;
   canvas.dataset.cols = toText(cols);
   canvas.style.setProperty('--agility-cols', toText(cols));

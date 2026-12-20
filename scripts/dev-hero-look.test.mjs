@@ -1,7 +1,5 @@
-// A Hero from + Block reads as the page's lead on Web (the canvas and /live alike), Email and Terminal, light and dark,
-// at 390 and 1280: a level-1 title drawn larger, a larger intro, a larger primary button. Check page keeps the 1px
-// parity proof clean. With no link, the canvas flags the action and readers miss it. Below another heading its
-// title is level 2 at its own size, and the proof is clean. The /live button shows the focus ring.
+// A Hero from + Block on Web, /live, Email and Terminal at 390 and 1280 in light and dark.
+// Check the skin's heading level, larger intro and primary button, focus, parity, and missing link.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { instantiateTemplate } from '../src/core/block-templates.js';
@@ -99,7 +97,8 @@ test('a Hero reads as the page lead on Web, /live, Email and Terminal, light and
       deepEqual(canvas.map(own), live.map(own), `${label}: the canvas and /live draw the same Hero`);
       const [head, lede, button] = live;
       deepEqual([head.tag, head.size, head.weight, lede.tag, lede.size, button.tag, button.size, button.weight],
-        ['h1', '40px', '700', 'p', '20px', 'a', '18px', '600'], `${label}: the lead sizes`);
+        ['h1', label.startsWith('390-') ? '32px' : '40px', '700', 'p', '20px', 'a', '18px', '600'],
+        `${label}: the lead sizes`);
       deepEqual([head.padding, lede.padding, button.padding],
         ['16px 0px 0px 0px', '0px 0px 8px 0px', '12px 24px 12px 24px'], `${label}: the room in the group`);
       // The proof's bar is AAA (judge.mjs): 7:1 for text under 18pt, which the intro and the button's words are.

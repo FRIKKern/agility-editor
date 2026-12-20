@@ -5,6 +5,7 @@ import {
   anchorHref, apply, construct, copy, figureOf, isLayout, level, placeName, put, SavedArray, trimmed, words,
 } from './page-render-catalog-read.js';
 import { QUOTE } from './prose.js';
+import { measuredStyle } from './reader-type.js';
 
 /** @typedef {Record<string, unknown>} Data */
 /** @typedef {{ read: import('./page-render-catalog-read.js').Reader, at: string[],
@@ -18,7 +19,7 @@ const EYEBROW = `margin: 0; font-size: 0.875em; font-weight: 600; letter-spacing
 const PULL = `${QUOTE} margin: 0; font-size: 1.5em; line-height: 1.3; font-style: italic;`;
 const LIST = 'margin: 0; padding-inline-start: 1.5em;';
 const STICKY = 'position: sticky; inset-block-start: 0;';
-const GRID = 'display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); '
+const GRID = 'display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); '
   + 'gap: var(--agility-gap-s, 0.5rem); margin: 0; padding: 0; list-style: none;';
 const SUMMARY = 'cursor: pointer; font-weight: 600;';
 
@@ -31,11 +32,18 @@ function add(parent, node) {
   return node;
 }
 
-/** @param {string} tag @param {string} text @param {string} [style] @param {string} [inner] */
-function line(tag, text, style = '', inner = '') {
+/** @param {string} tag @param {string} text @param {string} [style] @param {string} [inner]
+ * @param {boolean} [italic] */
+function line(tag, text, style = '', inner = '', italic = false) {
+  const face = tag === 'summary' ? 'semibold' : italic ? 'italic' : 'regular';
+  const css = inner ? style : measuredStyle(text, style, style === EYEBROW ? 'eyebrow' : 'plain', face);
   const node = part(tag, [['dir', 'auto']], inner ? '' : text);
-  if (style) put(node.attrs, 1, ['style', style]);
-  if (inner) add(node, part(inner, [], text));
+  if (css) put(node.attrs, 1, ['style', css]);
+  if (inner) {
+    const child = add(node, part(inner, [], text));
+    const size = measuredStyle(text, '', 'inline', inner === 'strong' ? 'semibold' : 'regular');
+    if (size) put(child.attrs, 0, ['style', size]);
+  }
   return node;
 }
 
@@ -84,7 +92,7 @@ function toc(block, c) {
     const anchor = item.anchor, href = hasText(anchor) ? anchorHref(trimmed(/** @type {string} */ (anchor))) : '';
     while (depth && at < open[depth - 1].level) depth--;
     const li = line('li', text, '', href ? 'a' : '');
-    if (href) put(li.children[0].attrs, 0, ['href', href]);
+    if (href) put(li.children[0].attrs, li.children[0].attrs.length, ['href', href]);
     if (!depth || at !== open[depth - 1].level) {
       const sub = add(depth ? open[depth - 1].item : nav, part(tag, [['style', LIST]]));
       put(open, depth++, { level: at, list: sub, item: li });
@@ -158,7 +166,7 @@ export function catalogParts(data, c) {
     }
     case 'pullquote': {
       const text = ownWords(data), root = part('blockquote', [['style', PULL]]);
-      if (text) add(root, line('p', text));
+      if (text) add(root, line('p', text, '', '', true));
       return text ? root : undefined;
     }
     case 'expandable': return details(data, c, words(data.summary), 0, -1);

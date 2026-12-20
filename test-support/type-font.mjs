@@ -1,0 +1,96 @@
+// Independent OpenType reference for trusted local fonts. Read BMP cmap 4, horizontal hmtx and format 0 kern
+// in sfnt/TTC files. For SF, use HVAR at optical sizes 17 and 28 (axis minimum and default, so avar is
+// identity there) and a linear weight axis. No GSUB, GPOS, hinting, font fallback or browser line breaking.
+import { readFileSync } from 'node:fs';
+import { equal, ok } from 'node:assert/strict';
+
+function variation(data, location) {
+  const u16 = at => data.readUInt16BE(at), u32 = at => data.readUInt32BE(at);
+  const store = u32(4), map = u32(8);
+  equal(u16(store), 1);
+  equal(data[map], 0);
+  const entry = data[map + 1], bits = (entry & 15) + 1, bytes = (entry >> 4) + 1;
+  const regions = store + u32(store + 2), axes = u16(regions);
+  equal(axes, location.length);
+  const factors = Array.from({ length: u16(regions + 2) }, (_, i) => {
+    let factor = 1;
+    for (let j = 0; j < axes; j++) {
+      const at = regions + 4 + 6 * (i * axes + j);
+      const [a, peak, b] = [0, 2, 4].map(n => data.readInt16BE(at + n) / 16384);
+      const x = location[j];
+      if (!peak || x === peak) continue;
+      if (x <= a || x >= b) return 0;
+      factor *= x < peak ? (x - a) / (peak - a) : (b - x) / (b - peak);
+    }
+    return factor;
+  });
+  return glyph => {
+    const code = data.readUIntBE(map + 4 + bytes * Math.min(glyph, u16(map + 2) - 1), bytes);
+    const outer = code >>> bits, inner = code % (2 ** bits);
+    const block = store + u32(store + 8 + outer * 4);
+    const shorts = u16(block + 2), count = u16(block + 4);
+    ok(shorts <= count && inner < u16(block));
+    let at = block + 6 + 2 * count + inner * (shorts + count), delta = 0;
+    for (let j = 0; j < count; j++) {
+      delta += factors[u16(block + 6 + 2 * j)] * (j < shorts ? data.readInt16BE(at) : data.readInt8(at));
+      at += j < shorts ? 2 : 1;
+    }
+    return Math.round(delta);
+  };
+}
+
+function mapping(data) {
+  const u16 = at => data.readUInt16BE(at);
+  for (let i = 0; i < u16(2); i++) {
+    const record = 4 + i * 8, at = data.readUInt32BE(record + 4);
+    if (u16(at) !== 4 || !(u16(record) === 0 || u16(record) === 3)) continue;
+    const bytes = u16(at + 6);
+    return char => {
+      const code = char.codePointAt(0);
+      ok(code < 65536);
+      let end = at + 14;
+      while (u16(end) < code) end += 2;
+      const start = end + bytes + 2, delta = start + bytes, range = delta + bytes;
+      ok(code >= u16(start), 'missing ' + char);
+      const base = u16(range) ? u16(range + u16(range) + 2 * (code - u16(start))) : code;
+      const id = (base + u16(delta)) & 65535;
+      ok(base && id, 'missing ' + char);
+      return id;
+    };
+  }
+  throw new Error('missing Unicode cmap 4');
+}
+
+function kerning(data) {
+  const pairs = new Map();
+  if (!data) return pairs;
+  const apple = data.readUInt16BE(0) === 1;
+  equal(apple ? data.readUInt32BE(4) : data.readUInt16BE(2), 1);
+  equal(apple ? data[13] : data[8], 0);
+  const at = apple ? 16 : 10;
+  for (let i = 0; i < data.readUInt16BE(at); i++) {
+    const key = at + 8 + 6 * i;
+    pairs.set(data.readUInt32BE(key), data.readInt16BE(key + 4));
+  }
+  return pairs;
+}
+
+/** @param {string} path @param {number} [index] @param {number[]} [location] */
+export function fontFile(path, index = 0, location = []) {
+  const file = readFileSync(path);
+  const ttc = file.toString('ascii', 0, 4) === 'ttcf';
+  if (!ttc) equal(index, 0);
+  const start = ttc ? file.readUInt32BE(12 + index * 4) : 0;
+  const tables = new Map();
+  for (let i = 0; i < file.readUInt16BE(start + 4); i++) {
+    const at = start + 12 + i * 16, offset = file.readUInt32BE(at + 8);
+    tables.set(file.toString('ascii', at, at + 4), file.subarray(offset, offset + file.readUInt32BE(at + 12)));
+  }
+  const glyph = mapping(tables.get('cmap')), pairs = kerning(tables.get('kern'));
+  const last = tables.get('hhea').readUInt16BE(34) - 1, metrics = tables.get('hmtx');
+  const delta = location.length ? variation(tables.get('HVAR'), location) : () => 0;
+  const advance = id => metrics.readUInt16BE(4 * Math.min(id, last)) + delta(id);
+  const width = char => advance(glyph(char));
+  const kern = (a, b) => pairs.get(65536 * glyph(a) + glyph(b)) ?? 0;
+  return { em: tables.get('head').readUInt16BE(18), zero: width('0'), width, kern };
+}

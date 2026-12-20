@@ -50,8 +50,8 @@ test('HTTP serves the editor, assets and script-free live page', async () => {
   const html = await live.text();
   doesNotMatch(html, /<script\b|text-wrap:\s*pretty/i);
   for (const s of ['data-skin="neutral" data-color-scheme="system"',
-    '<section data-section="s1" data-slot="agility-canvas"', '<h1 data-block="h1" dir="auto" style="font-size: if(',
-    'else: 2em);">Welcome</h1>',
+    '<section data-section="s1" data-slot="agility-canvas"', '<h1 data-block="h1" dir="auto" style="font-size: var(',
+    '15cqi, var(--agility-type-h1));">Welcome</h1>',
     '<p data-block="p1" dir="auto">Start with a shape.', '<figcaption>A study in simple shapes.</figcaption>',
     '<a data-block="a1" data-slot="agility-action" dir="auto" href="#">Return to the top</a>',
     '@container page (width >= 48em)']) {
@@ -93,7 +93,7 @@ test('draft validation, escaping, revision fencing and reset', async () => {
   equal((await draft()).rev, '2');
   deepEqual(await (await reset(JSON.stringify({ rev: '2' }))).json(), { ...initial, rev: '3' });
   deepEqual(await (await post('/api/reset')).json(), { ...initial, rev: '4' });
-  match(await readHtml(), /<h1 data-block="h1" dir="auto" style="[^"]*else: 2em\);">Welcome<\/h1>/);
+  match(await readHtml(), /<h1 data-block="h1" dir="auto" style="[^"]*--agility-type-h1\)\);">Welcome<\/h1>/);
 });
 
 // Another site open in the developer's browser must not reset or save the draft: a browser write (it always sends
