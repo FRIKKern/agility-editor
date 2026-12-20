@@ -36,6 +36,7 @@ export function createController(host) {
     run.clear();
   }
 
+  const locked = () => host.isReadOnly() || busy();
   const activeFrame = () => effectiveFrame(section, host.getFrame());
   const selObj = (ids = selected) => (section && ids.length ? { section: section.id, ids: [...ids] } : null);
   const postSelect = (post, at, compare = true) => {
@@ -75,7 +76,7 @@ export function createController(host) {
   }
 
   /** @param {Section} base @param {string} label @param {EditorOp[]} rawOps */
-  function commitForward(base, label, rawOps, refocus, arrange, deletion = null, rollback = null) {
+  function commit(base, label, rawOps, refocus, arrange, deletion = null, rollback = null) {
     if (busy()) return false;
     let plan, ops;
     const reject = (emit, err, code) => {
@@ -124,7 +125,7 @@ export function createController(host) {
     const { base, ops, label } = keys.finish(section, writable);
     section = base;
     if (!ops.length) { syncView(at, focus && 'key'); return; }
-    commitForward(base, label, ops, focus && 'key', true);
+    commit(base, label, ops, focus && 'key', true);
   }
 
   function finishKeyRun() {
@@ -132,14 +133,14 @@ export function createController(host) {
     if (!batch) return;
     if (!batch.ops.length) { host.onSyncChrome(); return; }
     if (host.isReadOnly()) host.onRender();
-    else commitForward(section, batch.label, batch.ops, 'key', true, null, () => host.onRender());
+    else commit(section, batch.label, batch.ops, 'key', true, null, () => host.onRender());
   }
 
   function takeHistory(/** @type {'undo' | 'redo'} */ side) {
-    if (!section || host.isReadOnly() || busy()) return false;
+    if (!section || locked()) return false;
     const at = epoch;
     dropLift();
-    if (busy() || !section || epoch !== at || host.isReadOnly()) return false;
+    if (!section || epoch !== at || locked()) return false;
     let res;
     try { res = history.preview(side, section); } catch (err) {
       host.onEmit('error', error(err, 'apply-failed'));
@@ -168,7 +169,7 @@ export function createController(host) {
 
   // Already accepted on the server. Record its inverse without emitting a second write.
   function receive({ prevRev, rev: next, actor, patch }) {
-    if (!request.local() || busy() || host.isReadOnly() || !section || rev !== prevRev) return false;
+    if (!request.local() || locked() || !section || rev !== prevRev) return false;
     run.clear();
     cancelLift();
     section = history.gesture(section, actor, [patch], { actor }).section;
@@ -192,10 +193,9 @@ export function createController(host) {
     get rawSection() { return section; },
     history: () => ({ ...history, receive }),
     pointerContext(/** @type {string} */ id) {
-      if (!section || !selected.includes(id) || busy() || keys.lifted() || host.isReadOnly()) {
-        return null;
-      }
-      return { section, frame: activeFrame(), epoch, ids: selected, selGen, fields: host.getFields?.() };
+      if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
+      return { section, frame: activeFrame(), epoch, ids: selected, selGen,
+        fields: host.getFields?.(), flow: history.canReorder() };
     },
     get selected() { return [...selected]; },
     get rev() { return rev; },
@@ -254,7 +254,7 @@ export function createController(host) {
       dropLift();
       if (busy() || !section || epoch !== at) return false;
       if (host.isReadOnly()) return refuseRo();
-      return commitForward(section, stepLabel(label), list, !!deletion, arrange, deletion);
+      return commit(section, stepLabel(label), list, !!deletion, arrange, deletion);
     },
     applyText(op, label) {
       return this.apply(op, label) ? request.textResult() : 'the editor refused the edit';
@@ -271,10 +271,11 @@ export function createController(host) {
       return true;
     },
     handleKey(/** @type {import('./keyboard.js').Key} */ ev) {
-      if (!section || host.isReadOnly() || busy() || !selected.length) return false;
+      if (!section || locked() || !selected.length) return false;
       const at = epoch, gen = selGen;
       if (run.interrupts(ev)) finishKeyRun();
-      if (epoch !== at || selGen !== gen || host.isReadOnly() || busy()) return false;
+      if (epoch !== at || selGen !== gen || locked()) return false;
+      if (!run.preview && history.canReorder() && keys.reorder(section, selected, ev, commit)) return true;
       return handleMoveKey(keys, ev, {
         section: run.preview ?? section, ids: selected, frame: activeFrame, fields: host.getFields,
         drop: () => dropLift(true),
@@ -282,7 +283,7 @@ export function createController(host) {
         nudge: (next) => { section = next; syncView(epoch, 'key'); },
         move(ops, label) {
           const chord = keyChord(ev);
-          if (!chord) { commitForward(section, label, ops, 'key', true); return; }
+          if (!chord) { commit(section, label, ops, 'key', true); return; }
           try { run.push(section, ops, label, chord); }
           catch (err) { host.onEmit('error', error(err, 'apply-failed')); return; }
           if (ops.length) host.onPreview?.(run.preview, activeFrame(), selected);
