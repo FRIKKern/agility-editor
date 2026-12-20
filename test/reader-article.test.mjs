@@ -129,5 +129,8 @@ test('an article splits its gap across neighbouring canvas blocks, including the
   equal(grid.style.getPropertyValue('--block-pad'), 'calc(var(--agility-gap) / 2 - 1px)');
   ok(layout.includes('padding:var(--block-pad,var(--agility-gap-m))'));
   renderCanvas(grid, section, 'compact', { selected: [], lifted: null });
-  equal(grid.style.getPropertyValue('--block-pad'), '', 'a saved composition keeps its grid spacing');
+  equal(grid.style.getPropertyValue('--block-pad'), 'calc(var(--agility-gap) / 2 - 1px)');
+  section.layout.frames.compact.places.p1.area[3] = 8;
+  renderCanvas(grid, section, 'compact', { selected: [], lifted: null });
+  equal(grid.style.getPropertyValue('--block-pad'), '', 'a custom composition keeps its grid spacing');
 });

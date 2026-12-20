@@ -1,4 +1,3 @@
-import { articleFlow, reorderArticle } from '../canvas/article-flow.js';
 import { resolvePlaces } from '../canvas/grid.js';
 import { createGroupKeyLift, groupPlaceOps } from '../core/keys/group-lift.js';
 import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
@@ -70,26 +69,6 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
   return {
     lifted: () => group.lifted() ?? single.lifted(),
     tell,
-    /** @param {Section} section @param {string[]} ids @param {Key} ev
-     * @param {(base: Section, label: string, ops: import('../canvas/article-flow.js').FlowOp[],
-     *   focus: string, arrange: boolean, target: import('./commit.js').FocusPlan) => boolean} commit
-     * @param {ReturnType<typeof createKeyRun>} run @param {string} frame */
-    reorder(section, ids, ev, commit, run, frame) {
-      const step = ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0;
-      if (!step || keyChord(ev) !== 'move' || ids.length !== 1 || before || !articleFlow(section, frame)) return false;
-      const id = ids[0], from = section.blocks.findIndex(block => block.id === id), to = from + step;
-      const ops = reorderArticle(section, id, to, run.preview ?? section);
-      if (!ops.length) say(stuckSaid(section, ids, ev, getFields?.()));
-      else {
-        const label = `Moved ${stepName(section.blocks[from], undefined, getFields?.())}`;
-        // One submission, before a standalone save can lock the editor between the two directions.
-        const batch = run.take(section);
-        commit(section, label, [...(batch?.ops ?? []), ...ops], 'key', true, {
-          report: err => say(err ? err.message : `${label}. Block ${to + 1} of ${section.blocks.length}.`),
-        });
-      }
-      return true;
-    },
     /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev */
     begin(section, frame, ids, ev) {
       const result = ids.length > 1 ? group.press(section, { frame, ids }, ev)

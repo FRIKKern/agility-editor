@@ -212,3 +212,41 @@ test('an attached 0.1 acceptor keeps the grid protocol and never receives a loca
   assert.equal(calls.length, 1);
   assert.ok(calls[0].length && calls[0].every(op => op.op === 'place'));
 });
+
+test('Shift holds the horizontal axis across the next slot near the bottom of a quote', () => {
+  const { el, block, before } = setup();
+  const canvas = el.querySelector('[data-slot="agility-canvas"]');
+  assert.ok(canvas instanceof HTMLElement);
+  const drag = (event, x, y) => dispatchFrom(event === 'pointerdown' ? block(quote) : canvas, event, {
+    isPrimary: true, button: 0, pointerId: 7, clientX: x, clientY: 31 + y, shiftKey: event !== 'pointerdown',
+  });
+  drag('pointerdown', 180, 260);
+  drag('pointermove', 270, 272);
+  drag('pointerup', 270, 272);
+  assert.deepEqual(el.section.blocks, before.blocks);
+  assert.deepEqual(el.section.layout.frames.wide.places[quote].area, [6, 8, 7, 24]);
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, before);
+});
+
+test('KEY-1 and UNDO-1: every held Alt move takes one undo, like a drag to the same slot', () => {
+  for (const frame of ['wide', 'compact']) {
+    for (const [from, id] of initial.entries()) {
+      for (const to of initial.keys()) {
+        if (from === to) continue;
+        const { el, key, before, block } = setup(frame, id);
+        for (let i = 0; i < Math.abs(to - from); i++) {
+          assert.ok(key(from < to ? 'ArrowDown' : 'ArrowUp', { altKey: true }).defaultPrevented);
+        }
+        dispatchFrom(block(id), 'keyup', { key: 'Alt', altKey: false });
+        assert.equal(el.section.blocks[to].id, id);
+        const moved = el.section;
+        assert.ok(key('z', { metaKey: true }).defaultPrevented);
+        assert.deepEqual(el.section, before, frame + ' ' + from + ' to ' + to);
+        assert.equal(el.undo(), false);
+        assert.ok(el.redo());
+        assert.deepEqual(el.section, moved);
+      }
+    }
+  }
+});

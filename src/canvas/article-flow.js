@@ -9,9 +9,10 @@ export { articleFlow };
 /** Take the destination's ordinal position. Keep each block's height, columns, focal point and z,
  * and each slot's preceding gap. Derived frames follow the changed order without becoming pinned.
  * Test the committed layout, then carry any horizontal nudge in the same held chord into the move.
- * @param {Section} section @param {string} id @param {number} to @param {Section} [preview] @returns {FlowOp[]} */
-export function reorderArticle(section, id, to, preview = section) {
-  if (!articleFlow(section)) return [];
+ * @param {Section} section @param {string} id @param {number} to @param {Section} [preview]
+ * @param {Section} [origin] the checked column as it was when Alt went down @returns {FlowOp[]} */
+export function reorderArticle(section, id, to, preview = section, origin = section) {
+  if (!articleFlow(origin)) return [];
   const order = section.blocks.map(block => block.id);
   const from = order.indexOf(id);
   if (from < 0 || to === from || to < 0 || to >= order.length) return [];

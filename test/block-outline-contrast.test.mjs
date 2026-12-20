@@ -89,3 +89,16 @@ for (const scheme of ['light', 'dark']) {
     equal(low.join('\n'), '', `under 3:1 in ${scheme}`);
   });
 }
+
+for (const scheme of ['light', 'dark']) {
+  test('action text reaches 7:1 against its fill on every surface and skin in ' + scheme, () => {
+    for (const css of [LAYOUT, LIVE_CSS, SITE_CSS]) {
+      const face = token(css, 'a[data-slot=agility-action] {', /background:\s*var\((--[\w-]+)\)/);
+      const words = token(css, 'a[data-slot=agility-action] {', /color:\s*var\((--[\w-]+)\)/);
+      for (const skin of SKINS) {
+        const contrast = ratio(colour(face, skin, scheme), colour(words, skin, scheme));
+        ok(contrast >= 7, skin + ' ' + contrast.toFixed(2));
+      }
+    }
+  });
+}
