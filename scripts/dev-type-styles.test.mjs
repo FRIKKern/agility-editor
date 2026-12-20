@@ -93,3 +93,31 @@ test('TYPE-1 limits every painted style in its own font after transformation', {
   t.diagnostic(`${checked} painted runs, ${bounded} over 80 before wrapping, maximum canvas difference ${maxDelta}px`);
   deepEqual(issues, []);
 });
+
+test('an authored heading stays measured when its section has no blocks', async (t) => {
+  const tab = await journeyTab(t), { section } = matrix('unused');
+  section.blocks = [];
+  section.title = 'il'.repeat(41);
+  const results = [];
+  for (const renderer of ['/live', 'site']) {
+    await show(tab, renderer, section, 16, 1440);
+    const result = await tab.evaluate(`(() => {
+      const title = document.querySelector('[data-live-empty] :is(h1,h2)');
+      title.style.font = 'bold 40px Arial';
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      const lines = () => range.getClientRects().length;
+      const cap = title.style.maxInlineSize, measured = lines();
+      title.style.removeProperty('max-inline-size');
+      return { renderer: '${renderer}', text: title.textContent, cap, measured, uncapped: lines() };
+    })()`);
+    t.diagnostic(JSON.stringify(result));
+    results.push(result);
+  }
+  for (const { renderer, text, cap, measured, uncapped } of results) {
+    equal(text, section.title, renderer);
+    equal(uncapped, 1, renderer + ' insensitive to bypass');
+    equal(cap, '25ch', renderer);
+    ok(measured > 1, renderer);
+  }
+});

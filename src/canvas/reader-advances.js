@@ -121,5 +121,6 @@ const rows = {
 export function extraAdvance(grapheme) {
   const point = apply(codePoint, grapheme, [0]);
   const row = rows[point - point % 64];
-  return row ? +row[point % 64] * 100 : 0;
+  // Distinguish an unlisted block from a listed glyph calibrated down to zero.
+  return row ? +row[point % 64] * 100 : undefined;
 }

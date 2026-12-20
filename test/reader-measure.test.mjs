@@ -112,15 +112,19 @@ test('standalone zero-width characters neither fill the window nor change the wi
   equal(measureWidth('👩‍💻'.repeat(80)), '');
 });
 
-test('empty-state headings never get a prose measure, including long section names', () => {
-  const section = { ...readerDocuments()[0], blocks: [], title: narrow };
+test('the empty message stays unmeasured but its authored heading gets the full prose cap', () => {
+  const title = 'il'.repeat(41);
+  const section = { ...readerDocuments()[0], blocks: [], title };
   for (const frame of Object.values(section.layout.frames)) frame.places = {};
   const page = renderPageShape({ id: 'home', draft: false, rev: 'r1', updatedAt: null,
     sections: [section], fields: [], readingOrder: [] });
   ok('html' in page);
   for (const html of [liveEmptySection(section), page.html]) {
-    ok(html.includes('data-live-empty') && html.includes(narrow));
-    ok(!html.includes('max-inline-size'));
+    const { document } = new JSDOM(html).window;
+    const heading = document.querySelector('[data-live-empty] :is(h1,h2)');
+    equal(heading.textContent, title);
+    equal(heading.style.maxInlineSize, '25ch');
+    equal(document.querySelector('[data-live-empty] p').style.maxInlineSize, '');
   }
 });
 
@@ -149,11 +153,15 @@ test('the DejaVu Sans floor includes negative kerning on both sides of a hyphen'
   }
 });
 
-test('a narrow zero leaves room for words only when every window supports it', () => {
+test('the ordinary cap never grows for a narrow zero, even between dense passages', () => {
   const passage = readerDocuments()[2].blocks[1].text;
-  // At 16px the Noto Serif and Sans zeros are 0.559em and 0.572em. Both can fit
-  // the passage at 30em. In DejaVu Sans 30em is below 50ch, preserving its cap.
-  match(measureWidth(passage), /^max\(50\.5ch, min\(54ch, 30em\)\)$/);
+  equal(measureWidth(passage), '50.5ch');
   equal(measureWidth(passage + narrow), measureWidth(narrow));
   equal(measureWidth(narrow + passage), measureWidth(narrow));
+});
+
+test('crossing the tracking threshold cannot widen the old 4ch minimum', () => {
+  const mixed = '𐐀'.repeat(75) + '⃀'.repeat(6);
+  equal(measureWidth(mixed), 'min(4ch, 5em)');
+  match(measuredStyle(mixed), /letter-spacing: 0.125em/);
 });
