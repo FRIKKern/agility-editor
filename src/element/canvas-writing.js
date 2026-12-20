@@ -1,4 +1,4 @@
-// One inline edit commits as a single history gesture, including the reading order, places and next selection.
+// Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { boundNote, cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
@@ -12,10 +12,10 @@ import { showEditHint } from './edit-hint.js';
 
 /** Open a row at the paragraph's own column and width. Derived frames stay derived, and unplaced prose still
  * flows in reading order. In a free row we needn't disturb a neighbouring column or any block below it.
- * @param {Section} section @param {string} afterId @param {EditorOp[]} ops */
-function insertParagraph(section, afterId, ops) {
+ * @param {Section} section @param {string} afterId @param {string} text @param {EditorOp[]} ops */
+function insertParagraph(section, afterId, text, ops) {
   const id = mint(reservedNames({ section, doc: {}, schema: { type: 'page', fields: [] } }), 'paragraph');
-  ops.push({ op: 'insert-after', afterId, block: { type: 'paragraph', id, text: '' } });
+  ops.push({ op: 'insert-after', afterId, block: { type: 'paragraph', id, text } });
   for (const [frame, { places }] of Object.entries(section.layout.frames)) {
     if (!places || !Object.hasOwn(places, afterId)) continue;
     const [, left, end, right] = places[afterId].area;
@@ -40,9 +40,10 @@ function insertParagraph(section, afterId, ops) {
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
   /** @param {HTMLElement} node @param {string} [key] */
-  function open(node, key = '') {
+  function open(node, key = '', continuation = false) {
     const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
-    if (context?.ids.length !== 1 || node.querySelector('[data-slot="agility-text"]')) return false;
+    if (context?.ids.length !== 1) return false;
+    if (!continuation && node.querySelector('[data-slot="agility-text"]')) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
     if (!block) return false;
     if (!field || block.binding != null || !textHost(node)) {
@@ -58,13 +59,15 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       return true;
     }
     const epoch = ctrl.epoch, multiline = field !== 'heading';
-    const label = field === 'quote' ? 'Quote' : canvasLabel(block);
+    const label = continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
     const paragraph = block.type === 'paragraph';
-    const words = field === 'quote' ? fieldSource(block, field) : typeof block[field] === 'string' ? block[field] : '';
+    const words = continuation ? '' : field === 'quote' ? fieldSource(block, field)
+      : typeof block[field] === 'string' ? block[field] : '';
     const current = (target = id) => epoch === ctrl.epoch ? selectionFocusTarget(canvas, target, null) : null;
     /** @param {string} value @returns {string | Promise<string>} */
     const commit = (value, insert = false) => {
-      const changed = value && value !== cleanText(words, multiline);
+      if (!value) return '';
+      const changed = value !== cleanText(words, multiline);
       if (!changed && !insert) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
       const section = ctrl.rawSection;
@@ -77,23 +80,26 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (ctrl.busy()) return 'a save is still in progress';
       /** @type {EditorOp[]} */ const ops = [];
       const set = field === 'quote' ? patchSet(block, field, value) : { [field]: value };
-      if (changed) ops.push({ op: 'patch-block', id, set });
+      const next = continuation ? insertParagraph(section, id, value, ops) : id;
+      if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
+      const title = continuation ? 'Added paragraph' : blockEditLabel(block, set);
+      if (!insert && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, title);
+
       // A standalone host locks the canvas as soon as it hears the ops. Place the caret before that event.
-      if (!insert) return ctrl.applyText(ops, blockEditLabel(block, set));
-      const next = insertParagraph(section, id, ops);
-      return ctrl.applyText(ops, 'Added paragraph', {
+      if (!ops.length) {
+        return open(node, '', true) ? '' : 'the paragraph is no longer selected';
+      }
+      return ctrl.applyText(ops, title, {
         after: [next], focus: false,
         report(error) {
           const target = current(next);
-          if (error || !target || deepActiveElement(canvas) !== target) return;
-          open(target);
-          target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          if (insert && !error && target && deepActiveElement(canvas) === target) open(target, '', true);
         },
       });
     };
     const starter = starterWords(block).has(words.trim());
     return !!editText(node, {
-      multiline, paragraph, label, words, starter, say, commit, wait, current,
+      multiline, paragraph, continuation, label, words, starter, say, commit, wait, current,
       hint: (box) => showEditHint(canvas, box, multiline, paragraph),
     });
   }

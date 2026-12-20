@@ -78,7 +78,9 @@ function end(area, text) {
   area.setSelectionRange(text.length, text.length);
 }
 
-test('UNDO-1: Enter at the end adds a paragraph and focuses it in the same gesture as the words', () => {
+const draft = el => el.querySelector('[data-slot="agility-text"]');
+
+test('UNDO-1: each paragraph enters history with its words and placements, never as a blank', () => {
   for (const mode of ['saved', 'derived', 'implied']) {
     const page = startPage();
     if (mode === 'derived') page.layout.frames.compact = { cols: 8 };
@@ -86,16 +88,26 @@ test('UNDO-1: Enter at the end adds a paragraph and focuses it in the same gestu
     const { el, area, doc, details } = editing('p1', page);
     end(area, 'First');
     assert.ok(key(area, 'Enter').defaultPrevented);
+    const first = el.section;
+    assert.equal(first.blocks[1].text, 'First');
+    assert.equal(first.blocks[2].id, 'img');
+    assert.deepEqual(first.layout, page.layout);
+    const nextBox = draft(el);
+    assert.equal(doc.activeElement, nextBox);
+    assert.equal(nextBox.value, '');
+    assert.equal(nextBox.selectionStart, 0);
+    assert.equal(details('ops').length, 1);
+    end(nextBox, 'Second');
+    key(nextBox, 'Escape');
     const { blocks, layout } = el.section;
     const next = blocks[2];
-    assert.equal(blocks[1].text, 'First');
     assert.equal(next.type, 'paragraph');
-    assert.equal(next.text, '');
+    assert.equal(next.text, 'Second');
     assert.equal(blocks[3].id, 'img');
     assert.deepEqual(el.selected, [next.id]);
-    assert.equal(doc.activeElement, box(el, next.id));
-    assert.equal(box(el, next.id).selectionStart, 0);
-    assert.equal(details('ops').length, 1);
+    assert.equal(doc.activeElement, node(el, next.id));
+    assert.equal(details('ops').length, 2);
+    assert.equal(details('ops')[1].ops[0].block.text, 'Second');
     for (const frame of Object.values(layout.frames)) {
       if (!frame.places) continue;
       const [, left, bottom, right] = frame.places.p1.area;
@@ -103,11 +115,14 @@ test('UNDO-1: Enter at the end adds a paragraph and focuses it in the same gestu
       assert.ok(frame.places.img.area[0] > bottom);
     }
     if (mode !== 'saved') assert.deepEqual(layout.frames.compact, page.layout.frames.compact);
-    key(doc.activeElement, 'Escape');
     const after = el.section;
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, first);
     assert.ok(el.undo());
     assert.deepEqual(el.section, page);
     assert.equal(el.undo(), false);
+    assert.ok(el.redo());
+    assert.deepEqual(el.section, first);
     assert.ok(el.redo());
     assert.deepEqual(el.section, after);
   }
@@ -143,7 +158,7 @@ test('IME, a range and a mid-paragraph caret do not create a new block', () => {
   assert.deepEqual(details('ops'), []);
 });
 
-test('a declined paragraph insertion keeps the draft available for retry and adds no undo step', async () => {
+test('a declined first edit keeps the draft available for retry and adds no undo step', async () => {
   const { el, area, doc } = editing('p1');
   const before = el.section;
   el.accept = () => Promise.reject(new Error('Try again'));
@@ -174,9 +189,9 @@ test('Core 0.2 waits for acceptance before showing a new paragraph and keeps one
   assert.ok(pending.accept);
   pending.accept({ rev: '2', field_revs: {} });
   await flush();
-  const added = el.section.blocks[2];
-  assert.equal(added.type, 'paragraph');
-  assert.equal(doc.activeElement, box(el, added.id));
+  assert.equal(el.section.blocks[2].id, 'img');
+  assert.equal(doc.activeElement, draft(el));
+  assert.equal(draft(el).value, '');
   assert.equal(el.section.blocks[1].text, 'A first line');
   assert.equal(details('ops').length, 1);
   key(doc.activeElement, 'Escape');
@@ -185,4 +200,99 @@ test('Core 0.2 waits for acceptance before showing a new paragraph and keeps one
   await flush();
   assert.deepEqual(el.section, page);
   assert.equal(el.undo(), false);
+});
+
+for (const close of ['Escape', 'blur']) {
+  test('an untouched paragraph leaves no op, placement or undo on ' + close, async () => {
+    const page = startPage();
+    const { area, el, doc, details } = editing('p1', page);
+    end(area, area.value);
+    const rev = el.rev;
+    key(area, 'Enter');
+    const next = draft(el);
+    assert.ok(next && next !== area);
+    assert.equal(doc.activeElement, next);
+    assert.equal(next.value, '');
+    assert.deepEqual(el.section, page);
+    for (const repeat of [true, true, false, false]) {
+      assert.ok(key(next, 'Enter', { repeat }).defaultPrevented);
+      assert.equal(doc.activeElement, next);
+    }
+    if (close === 'Escape') key(next, 'Escape');
+    else next.blur();
+    await flush();
+    assert.equal(draft(el), null);
+    assert.deepEqual(el.section, page);
+    assert.equal(el.rev, rev);
+    assert.deepEqual(details('ops'), []);
+    assert.equal(el.undo(), false);
+  });
+}
+
+test('held Enter cannot commit words, and clearing a paragraph stays editable on Enter', () => {
+  const { area, el, doc, details } = editing('p1');
+  const page = el.section;
+  end(area, 'Draft');
+  assert.ok(key(area, 'Enter', { repeat: true }).defaultPrevented);
+  assert.equal(doc.activeElement, area);
+  for (const text of ['', '  \n']) {
+    end(area, text);
+    assert.ok(key(area, 'Enter').defaultPrevented);
+    assert.equal(doc.activeElement, area);
+    assert.equal(area.value, text);
+    assert.equal(area.getAttribute('aria-invalid'), 'true');
+  }
+  assert.deepEqual(details('ops'), []);
+  key(area, 'Escape');
+  assert.deepEqual(el.section, page);
+  assert.equal(el.undo(), false);
+});
+
+test('Enter continues from a newly written paragraph and Escape discards only the empty tail', () => {
+  const page = startPage();
+  const { el, area, details } = editing('p1', page);
+  end(area, area.value);
+  key(area, 'Enter');
+  for (const text of ['Second', 'Third']) {
+    const next = draft(el);
+    end(next, text);
+    key(next, 'Enter');
+    assert.equal(draft(el).value, '');
+  }
+  key(draft(el), 'Escape');
+  assert.deepEqual(el.section.blocks.slice(2, 4).map(b => b.text), ['Second', 'Third']);
+  assert.equal(el.section.blocks[4].id, 'img');
+  assert.equal(details('ops').length, 2);
+  assert.ok(el.undo());
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, page);
+});
+
+test('Core receives only a nonempty insertion, and a refused insertion keeps the draft for retry', async () => {
+  const page = startPage();
+  const { el, doc, details } = mount({ contract: '0.2', frame: 'wide' }, page);
+  const batches = [];
+  el.accept = async ops => {
+    batches.push(ops);
+    if (batches.length === 1) throw new Error('Retry');
+    return { rev: '2', field_revs: {} };
+  };
+  el.focusBlock('p1');
+  key(doc.activeElement, 'Enter');
+  const area = box(el, 'p1');
+  end(area, area.value);
+  key(area, 'Enter');
+  assert.deepEqual(batches, []);
+  end(draft(el), 'Save these words');
+  key(draft(el), 'Escape');
+  await flush();
+  assert.deepEqual(el.section, page);
+  assert.equal(draft(el).value, 'Save these words');
+  assert.equal(doc.activeElement, draft(el));
+  assert.equal(details('ops').length, 0);
+  key(draft(el), 'Escape');
+  await flush();
+  assert.equal(el.section.blocks[2].text, 'Save these words');
+  assert.equal(details('ops').length, 1);
+  assert.deepEqual(batches.map(ops => ops[0].block.text), ['Save these words', 'Save these words']);
 });

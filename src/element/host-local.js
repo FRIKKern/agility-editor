@@ -14,8 +14,8 @@ export function createSubmission(host, epoch, emit, settled) {
   /** @typedef {{ abort?: () => void, text?: (reason: string) => void }} Pending */
   /** @type {Pending | null} */ let pending = null;
   /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
-  // A newly inserted paragraph can be typed in immediately. Only the synchronous write lock
-  // following that insertion lets its next commit wait for the saved revision.
+  // Enter opens the next draft immediately. Its commit can wait for the standalone write
+  // that saved the preceding words, using that write's new revision.
   /** @type {{ promise: Promise<boolean>, finish: (ok: boolean) => void } | null} */
   let writing = null;
   function finishWriting(failed) {

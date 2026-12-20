@@ -8,6 +8,8 @@ import { mount as mountPalette } from '../chrome/palette-mount.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { box, flush, key, mount } from './text-edit-harness.mjs';
 
+const draftBox = el => el.querySelector('[data-slot="agility-text"]');
+
 async function writing(t, enter = false, section = null) {
   const { editor, initial, fetch } = standaloneFixture(t);
   if (section) initial.section = section;
@@ -116,9 +118,8 @@ for (const cancelled of [false, true]) {
 
 test('standalone Enter leaves a writable caret even before the first PUT completes', async t => {
   const { el, doc, typed, finish, details } = await writing(t, true);
-  const next = typed.blocks[2];
-  assert.equal(next.type, 'paragraph');
-  const draft = box(el, next.id);
+  assert.equal(typed.blocks[2].id, 'img');
+  const draft = draftBox(el);
   assert.ok(draft);
   assert.equal(doc.activeElement, draft);
   draft.value = 'The next thought';
@@ -134,14 +135,13 @@ test('standalone Enter leaves a writable caret even before the first PUT complet
 
 test('Escape saves words typed into the next paragraph while the first PUT is pending', async t => {
   const { el, doc, typed, finish, details } = await writing(t, true);
-  const next = typed.blocks[2];
-  const draft = box(el, next.id);
+  const draft = draftBox(el);
   draft.value = 'Keep this too';
   key(draft, 'Escape');
   assert.equal(details('ops').length, 1);
   await finish();
   assert.equal(el.section.blocks[2].text, 'Keep this too');
-  assert.equal(doc.activeElement.getAttribute('data-block-id'), next.id);
+  assert.equal(doc.activeElement.getAttribute('data-block-id'), el.section.blocks[2].id);
   assert.equal(details('ops').length, 2);
   assert.ok(el.undo());
   assert.deepEqual(el.section, typed);
@@ -160,7 +160,7 @@ test('a queued + Block choice does not follow the selection to another block', a
 
 test('a failed first PUT keeps the second paragraph open without a second write', async t => {
   const { el, doc, typed, finish, details } = await writing(t, true);
-  const draft = box(el, typed.blocks[2].id);
+  const draft = draftBox(el);
   draft.value = 'Still here';
   key(draft, 'Escape');
   await finish(false);
@@ -168,5 +168,23 @@ test('a failed first PUT keeps the second paragraph open without a second write'
   assert.equal(draft.readOnly, false);
   assert.equal(draft.value, 'Still here');
   assert.equal(details('ops').length, 1);
+  assert.deepEqual(el.section, typed);
+});
+
+test('+ Block after Enter saves only the edited words and the chosen block', async t => {
+  const { el, doc, palette, finish, typed, details, fetch } = await writing(t, true, startPage());
+  doc.activeElement.blur();
+  await flush();
+  palette.click();
+  palette.press('quote');
+  await finish();
+  assert.deepEqual(el.section.blocks.map(b => b.type), ['heading', 'paragraph', 'quote', 'figure', 'action']);
+  const writes = fetch.mock.calls.slice(1).map(call => JSON.parse(call.arguments[1].body));
+  assert.equal(writes.length, 2);
+  for (const { section } of writes) {
+    assert.deepEqual(section.blocks.filter(b => b.type === 'paragraph').map(b => b.text), ['Edited before adding']);
+  }
+  assert.equal(details('ops').length, 2);
+  assert.ok(el.undo());
   assert.deepEqual(el.section, typed);
 });

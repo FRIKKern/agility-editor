@@ -162,3 +162,13 @@ test('the canvas and live page only render a link element for actions with a dis
     }
   }
 });
+
+test('Shift+Enter in quote text stays visible on the canvas and in the reader', () => {
+  const { live, canvas } = both({ ...QUOTE, text: 'First\nSecond' });
+  for (const html of [live, canvas]) {
+    equal(html.includes('white-space: pre-line;'), true);
+    equal(html.includes('First\nSecond</p>'), true);
+    equal(html.includes('font-style: italic;'), true);
+    equal(html.includes('— A designer'), true);
+  }
+});
