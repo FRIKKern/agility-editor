@@ -92,7 +92,9 @@ export function proseParts(block, label, fields) {
     // Other prose blocks still accept plain strings only.
     const words = paragraphWords(block) ?? (typeof text === 'string' ? text
       : typeof content === 'string' ? content : label);
-    return { tag: 'p', words, style: leadStyle(block) };
+    let style = leadStyle(block);
+    if (block.type === 'paragraph' && words.includes('\n')) style += 'white-space: pre-line;';
+    return { tag: 'p', words, style };
   }
   const { title, text, attribution } = parts;
   const none = hasWordSource(block.text) || hasWordSource(block.content) ? '' : label;

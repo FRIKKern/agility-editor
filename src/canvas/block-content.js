@@ -30,7 +30,7 @@ export function buildBlockContent(
     const node = buildCatalog(doc, block, at, (inner, place) => {
       const shown = liveReaderBlock(/** @type {Block} */ (inner), fields);
       if (shown) return buildBlockContent(doc, shown, undefined, canvasLabel(shown, ''), fields, place, article);
-    });
+    }, article);
     if (node || nested) return node;
   }
   if (isAction(block)) return buildAction(doc, block, label);

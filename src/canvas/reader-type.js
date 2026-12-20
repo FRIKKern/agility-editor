@@ -151,8 +151,7 @@ export const measureWidth = (words, run = 'plain') => measureRun(words, run)?.si
 export const needsMeasure = (words) => measureWidth(words) !== '';
 
 /** @param {unknown} words @param {string} [style] @param {Run} [run] @param {Face} [face] */
-export function measuredStyle(words, style = '', run = 'plain', face = 'regular') {
-  if (run === 'body' && typeof words === 'string' && words.includes('\n')) style += 'white-space: pre-line;';
+export function measuredStyle(words, style = '', run = 'plain', face = 'regular', article = false) {
   const measure = measureRun(words, run);
   if (!measure) return style;
   const { size, prose, hair, fallback } = measure;
@@ -162,7 +161,7 @@ export function measuredStyle(words, style = '', run = 'plain', face = 'regular'
   // 81 SF Display Italic hair spaces span only 81 × 28 / 1285 ch. Keep the cell's chrome outside.
   const thin = run === 'cell' ? '1.5ch + 2 * var(--live-cell-padding) + 2px' : '1.5ch';
   const column = hair && run !== 'eyebrow' ? `inline-size: min(100%, ${thin}); `
-    : prose ? preferredColumn(preferred) : '';
+    : prose ? preferredColumn(preferred, article) : '';
   return (style ? style + ' ' : '') + box + family + column + `max-inline-size: ${size}; overflow-wrap: anywhere;`;
 }
 

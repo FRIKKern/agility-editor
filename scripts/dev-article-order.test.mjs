@@ -16,44 +16,63 @@ const blocks = [
 const order = ['title', 'p1', 'quote', 'p2', 'photo'];
 const editor = query('bp-agility');
 const ready = `${editor}?.readOnly === false && !!${editor}.section`;
-const saved = `fetch('/api/draft').then(r => r.json()).then(d => d.section.blocks.map(b => b.id))`;
+const canvas = '[data-slot=agility-canvas]';
+const quote = query(canvas + ' [data-block-id=quote]');
+const second = query(canvas + ' [data-block-id=p2]');
+const saved = `fetch('/api/draft', { cache: 'no-store' }).then(r => r.json()).then(d => ({
+  order: d.section.blocks.map(b => b.id), rev: d.rev, editor: ${editor}.rev, error: ${query('#draft-error')}.textContent
+}))`;
 
 async function drag({ evaluate, send }) {
-  const { x, y, end } = await evaluate(`(async () => {
-    await document.fonts.ready;
-    const quote = document.querySelector('bp-agility [data-block-id=quote]');
-    quote.scrollIntoView({ block: 'center', behavior: 'instant' });
+  const { x, y, end, hit } = await evaluate(`(async () => {
+    const node = ${quote};
+    node.scrollIntoView({ block: 'center', behavior: 'instant' });
     await new Promise(requestAnimationFrame);
-    const from = quote.getBoundingClientRect();
-    const to = document.querySelector('bp-agility [data-block-id=p2]').getBoundingClientRect();
-    return { x: from.left + from.width / 2, y: from.top + from.height / 2, end: to.top + to.height / 2 };
+    const from = node.getBoundingClientRect(), to = ${second}.getBoundingClientRect();
+    const x = from.left + from.width / 3, y = from.top + from.height / 2;
+    const target = document.elementFromPoint(x, y);
+    return { x, y, end: to.top + to.height / 2, hit: node.contains(target) && !target.closest('[data-resize]') };
   })()`);
+  ok(hit, 'the press reaches the quote body');
   const mouse = (type, y, buttons) => send('Input.dispatchMouseEvent', {
     type, x, y, button: 'left', buttons, clickCount: 1,
   });
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   await mouse('mousePressed', y, 1);
-  await mouse('mouseMoved', end, 1);
-  await mouse('mouseReleased', end, 0);
+  try {
+    await mouse('mouseMoved', y - 8, 1);
+    await mouse('mouseMoved', end, 1);
+    // Pointerup commits the painted slot. Wait for the outline on paragraph two before releasing.
+    await until(() => evaluate(`(() => {
+      const ghost = ${query(canvas + ' [data-slot=agility-ghost]')};
+      return ghost && ghost.getBoundingClientRect().top - ${second}.getBoundingClientRect().top;
+    })()`), dy => typeof dy === 'number' && Math.abs(dy) <= 1);
+  } finally { await mouse('mouseReleased', end, 0); }
 }
 
 test('a quote moved up with Alt or drag stays above paragraph two at 1440, 768, 390, in Email and Terminal',
   { timeout: 180000, skip: !findChrome() }, async t => {
     const tab = await lookTab(t, blocks);
     const { seed, open, view, click, key, evaluate, choose } = tab;
-    for (const method of ['Wide keys', 'Wide drag', 'Compact keys', 'Compact drag']) {
+    const methods = ['Wide keys', 'Wide drag', 'Compact keys', 'Compact drag'];
+    for (const method of methods) await t.test(method, async () => {
       if (method !== 'Wide keys') await seed(blocks);
-      await view(1600, 'light', 1300);
+      // Give the inspector its own column so the sheet cannot scroll the target during the gesture.
+      await view(1920, 'light', 1300);
       await open('/', ready, 'light');
       const width = method.startsWith('Wide') ? 1440 : 430;
       await click(`[data-slot=agility-viewport-bar] ui-segmented-control-item[value="${width}"]`);
       await until(() => evaluate(`!!document.querySelector('[data-viewport="${width}"]:not([hidden])')`), Boolean);
       equal(await evaluate(`${editor}.frame`), width === 1440 ? 'wide' : 'compact');
+      await evaluate('document.fonts.ready.then(() => new Promise(requestAnimationFrame))');
       ok(await evaluate(`${editor}.focusBlock('quote')`));
       await until(() => evaluate(`${query('[data-slot=agility-place-status]')}?.textContent`),
         words => words === 'Moves the block in the article.');
+      equal(await evaluate(`document.activeElement === ${quote}`), true, 'quote has focus before moving');
       if (method.endsWith('keys')) await key('ArrowUp', 'ArrowUp', 1);
       else await drag(tab);
-      await until(() => evaluate(saved), ids => ids?.join() === order.join());
+      deepEqual(await evaluate(`${editor}.section.blocks.map(b => b.id)`), order, method + ' document order');
+      await until(() => evaluate(saved), d => d?.order.join() === order.join() && String(d.rev) === d.editor);
       equal(await evaluate('document.activeElement?.dataset.blockId'), 'quote', method);
       await choose('email');
       const email = await until(() => evaluate(`(async () => {
@@ -78,5 +97,5 @@ test('a quote moved up with Alt or drag stays above paragraph two at 1440, 768, 
         })()`);
         deepEqual(result, { dom: order, visual: order }, method + ' at ' + reader);
       }
-    }
+    });
   });
