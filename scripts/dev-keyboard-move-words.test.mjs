@@ -81,6 +81,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
         await openPage(width, frame, theme);
         await evaluate(`document.querySelector('${PARAGRAPH}').scrollIntoView({ block: 'center' }); true`);
         await click(PARAGRAPH);
+        await key('Escape');
         assert.equal(await evaluate('document.activeElement?.dataset.blockId'), 'p1');
         assert.equal(await note(), '', 'the status is there, empty, before it first speaks');
         assert.equal(await evaluate(`document.querySelector('${NOTE}').getAttribute('role')`), 'status');
@@ -161,6 +162,7 @@ test('a Space lift, its arrows and drop, and an Alt+Down onto another block are 
 
         // Another block selected: the words go, so they never describe a block the author has left.
         await click('bp-agility [data-slot=agility-canvas] [data-block-id=h1]');
+        await key('Escape');
         await wait(`document.querySelector('${NOTE}').textContent === ''`);
       });
       await t.test(`eight moves at ${width} ${theme}`, async (look) => {

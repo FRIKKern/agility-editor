@@ -33,24 +33,26 @@ test('Enter on a selected heading edits it in place and Enter commits one undoab
   assert.equal(field(el, 'h1', 'heading'), 'Hello');
 });
 
-test('Esc cancels: the words come back, nothing is applied and focus returns to the block', async () => {
+test('Esc keeps the words once and returns focus to the block', async () => {
   const { el, doc, details, area } = editing('h1');
-  area.value = 'Thrown away';
+  area.value = 'Kept';
   assert.equal(key(area, 'Escape').defaultPrevented, true);
   dispatchFrom(area, 'blur');
   await flush();
-  assert.equal(words(el, 'h1'), 'Welcome');
+  assert.equal(words(el, 'h1'), 'Kept');
   assert.equal(box(el, 'h1'), undefined);
   assert.equal(doc.activeElement, node(el, 'h1'));
-  assert.deepEqual(details('ops'), []);
+  assert.equal(details('ops').length, 1);
+  assert.equal(el.undo(), true);
+  assert.equal(words(el, 'h1'), 'Welcome');
   assert.equal(el.undo(), false);
 });
 
-test('a paragraph keeps Enter for new lines and commits on Cmd+Enter, Ctrl+Enter or blur', async () => {
+test('a paragraph keeps Shift+Enter for new lines and commits on Cmd+Enter, Ctrl+Enter or blur', async () => {
   const one = editing('p1');
   one.area.value = 'First line';
-  assert.equal(key(one.area, 'Enter').defaultPrevented, false);
-  assert.equal(box(one.el, 'p1'), one.area, 'still editing after a plain Enter');
+  assert.equal(key(one.area, 'Enter', { shiftKey: true }).defaultPrevented, false);
+  assert.equal(box(one.el, 'p1'), one.area, 'still editing after Shift+Enter');
   assert.equal(key(one.area, 'Enter', { metaKey: true }).defaultPrevented, true);
   assert.equal(field(one.el, 'p1', 'text'), 'First line');
 
@@ -126,12 +128,13 @@ test('a bound block says why it is read-only and never opens a text box', () => 
   assert.equal(words(el, 'h1'), '[title: no value yet]');
 });
 
-test('no text box when readonly, for a figure or action, while lifted, or with several blocks selected', () => {
+test('no text box when readonly, for an action, while lifted, or with several blocks selected', () => {
   const readonly = mount({ readonly: '' });
   readonly.el.focusBlock('h1');
   key(readonly.doc.activeElement, 'Enter');
   assert.equal(box(readonly.el, 'h1'), undefined);
-  for (const id of ['img', 'a1']) {
+  {
+    const id = 'a1';
     const { el, doc } = mount();
     el.focusBlock(id);
     assert.equal(key(doc.activeElement, 'Enter').defaultPrevented, true);
@@ -150,7 +153,7 @@ test('no text box when readonly, for a figure or action, while lifted, or with s
   assert.equal(box(many.el, 'h1'), undefined);
 });
 
-test('the field rules: headings and paragraphs only, bound blocks noted, words cleaned', () => {
+test('the field rules protect structured words and bindings', () => {
   assert.equal(textField({ type: 'heading', id: 'h' }), 'heading');
   assert.equal(textField({ type: 'paragraph', id: 'p' }), 'text');
   assert.equal(textField({ type: 'paragraph', id: 'p', heading: 'Drawn as a heading' }), null);

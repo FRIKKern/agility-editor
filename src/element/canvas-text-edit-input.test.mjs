@@ -11,11 +11,10 @@ test('the box opens on the stored words: never the label or the content it shows
   delete section.blocks[1].text;
   section.blocks[1].content = 'Shown from content';
   const shown = editing('p1', section);
-  assert.equal(shown.area.value, '', 'the stored text is empty, so the box is');
-  assert.equal(shown.area.placeholder, 'Shown from content');
+  assert.equal(shown.area.value, 'Shown from content', 'the author can edit the visible legacy words');
   dispatchFrom(shown.area, 'blur');
   await flush();
-  assert.deepEqual(shown.details('ops'), [], 'leaving the empty box writes nothing');
+  assert.deepEqual(shown.details('ops'), [], 'leaving the unchanged box writes nothing');
   assert.equal(words(shown.el, 'p1'), 'Shown from content');
   const typed = editing('p1', section);
   typed.area.value = 'Mine';

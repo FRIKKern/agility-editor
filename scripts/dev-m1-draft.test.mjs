@@ -63,7 +63,9 @@ test('the M1 draft is editable through the standalone page, all four blocks, pin
 
   // Wide: drag the heading one column to the right.
   const at = await evaluate(`(() => {
-    const { x, y, width, height } = document.querySelector('bp-agility [data-block-id=h1]').getBoundingClientRect();
+    ${EDITOR}.focusBlock('h1');
+    const grip = document.querySelector('bp-agility [data-block-id=h1] [data-move]');
+    const { x, y, width, height } = grip.getBoundingClientRect();
     const style = getComputedStyle(document.querySelector('[data-slot=agility-canvas]'));
     return { x: x + width / 2, y: y + height / 2,
       track: parseFloat(style.gridTemplateColumns) + parseFloat(style.columnGap) };

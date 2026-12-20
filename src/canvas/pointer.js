@@ -133,6 +133,9 @@ export function createPointer(canvas, host) {
     const { section, frame, ids } = context;
     const group = ids.length > 1;
     if (dir && group) return;
+    // Keep even a jittery click in the text block out of the drag state machine.
+    if (!dir && !group && !ev.altKey && source.closest('[data-writing]')
+      && !source.closest('[data-move]')) return;
     const measurement = block.hasAttribute('data-arrangeable') ? measureGrid(canvas) : null;
     /** @type {State | null} */ let state = null;
     if (measurement) {

@@ -23,6 +23,7 @@ export async function moveFocus(t, { evaluate, send, click, wait, shot }, at) {
   const focus = async () => {
     await evaluate(`document.querySelector('${BLOCK}').scrollIntoView({ block: 'center' })`);
     await click(BLOCK);
+    await press('Escape');
     equal(await evaluate('document.activeElement.dataset.blockId'), MOVING);
   };
   const reads = [];

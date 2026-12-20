@@ -41,7 +41,7 @@ export function createSubmission(host, epoch, emit) {
     // A pending inline edit keeps its box until the server decides. Rejection leaves the draft editable.
     textResult() {
       const req = pending;
-      if (!core() || !req) return '';
+      if (!req) return '';
       return new Promise(/** @param {(reason: string) => void} resolve */ (resolve) => { req.text = resolve; });
     },
     clear(abort = false) {

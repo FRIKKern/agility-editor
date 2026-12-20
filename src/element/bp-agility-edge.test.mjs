@@ -177,6 +177,7 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
   test('doc-id + dataset without acceptor refuses instead of fabricating server rev', async () => {
     await mount({ 'doc-id': 'page-home', dataset: 'production', frame: 'wide' }, S1);
     await tab.click('[data-block-id="h1"]');
+    await tab.key('Escape');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
 
     const beforeAcceptor = await tab.evaluate(`(() => {
@@ -237,6 +238,7 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
     for (const mode of ['undo', 'redo']) {
       await mount({ frame: 'wide' }, { ...S1, _rev: '0' });
       await tab.click('[data-block-id="h1"]');
+      await tab.key('Escape');
       await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
       if (mode === 'redo') await tab.evaluate(`window.__edge.el.undo()`);
       await tab.click('[data-block-id="img"]');

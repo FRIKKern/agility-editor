@@ -100,7 +100,8 @@ test('canvas and /live keep the same block order, structure and reader words acr
   const { document } = window;
   const canvas = document.createElement('div');
   renderCanvas(canvas, section, 'wide', { selected: [], lifted: null, showTypeNames: false });
-  for (const handle of canvas.querySelectorAll('[data-resize]')) handle.remove();
+  assert.equal(document.querySelector('main[data-live] [data-grip]'), null);
+  for (const handle of canvas.querySelectorAll('[data-grip]')) handle.remove();
   const live = [...document.querySelectorAll('main[data-live] [data-slot="agility-block"]')];
   assert.deepEqual([...canvas.children].map(tile => tile.dataset.blockId), types);
   // The live reader intentionally leaves video cells empty (reader-words.js).

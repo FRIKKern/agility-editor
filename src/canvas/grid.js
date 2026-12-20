@@ -5,7 +5,7 @@ import { appendActionHint, buildBlockContent, contentSummary } from './block-con
 import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
 import { proseHtml } from './prose.js';
-import { applyBoundNote, flushText } from './text-edit.js';
+import { applyBoundNote, flushText, markWriting } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import { articleColumn, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
@@ -47,6 +47,7 @@ function appendResizeHandles(node, label, place, cols) {
     const edge = edges[e];
     const handle = node.ownerDocument.createElement('span');
     handle.dataset.resize = edge;
+    handle.dataset.grip = '';
     if (edge === 'e') {
       // The 24px target reaches 7px below the centre. Raise it 10px on narrow blocks so
       // the centre still starts a move. Vertical margin percentages follow the block's width.
@@ -164,7 +165,10 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
       const note = node.getAttribute('aria-description');
       node.setAttribute('aria-description', note ? `${summary}. ${note}` : summary);
     }
-    if (content) node.append(content);
+    if (content) {
+      node.append(content);
+      markWriting(node, block, !!place);
+    }
     appendActionHint(node, shown);
     if (place) appendResizeHandles(node, label, place, cols);
     put(nodes, nodes.length, node);

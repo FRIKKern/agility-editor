@@ -87,7 +87,7 @@ test('drag and keyboard move only the moved block, resize closes the row it leav
   const focus = () => evaluate('document.activeElement?.dataset.blockId');
 
   async function drag(kind, name, before) {
-    const node = kind === 'resize' ? `${HERO} [data-resize=s]` : HERO;
+    const node = kind === 'resize' ? `${HERO} [data-resize=s]` : `${HERO} [data-move]`;
     const { x, y, pitch } = await evaluate(`(async () => {
       const { measureGrid } = await import('/src/canvas/pointer.js');
       const box = document.querySelector('${node}').getBoundingClientRect();

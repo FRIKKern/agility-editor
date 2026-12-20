@@ -152,6 +152,7 @@ export const needsMeasure = (words) => measureWidth(words) !== '';
 
 /** @param {unknown} words @param {string} [style] @param {Run} [run] @param {Face} [face] */
 export function measuredStyle(words, style = '', run = 'plain', face = 'regular') {
+  if (typeof words === 'string' && words.includes('\n')) style += 'white-space: pre-line;';
   const measure = measureRun(words, run);
   if (!measure) return style;
   const { size, prose, hair, fallback } = measure;

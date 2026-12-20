@@ -62,7 +62,8 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
 
   const position = await evaluate(`(() => {
     scrollTo(0, 0);
-    const { x, y, width, height } = ${query('[data-block-id=h1]')}.getBoundingClientRect();
+    document.querySelector('bp-agility').focusBlock('h1');
+    const { x, y, width, height } = ${query('[data-block-id=h1] [data-move]')}.getBoundingClientRect();
     const style = getComputedStyle(${query('[data-slot=agility-canvas]')});
     return { x: x + width / 2, y: y + height / 2,
       track: parseFloat(style.gridTemplateColumns) + parseFloat(style.columnGap) };

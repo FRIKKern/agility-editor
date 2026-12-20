@@ -172,7 +172,7 @@ for (const width of [1280, 1700]) {
     assert.equal(before.position, 'sticky');
     assert.equal(before.scroll, 0);
     const start = await tab.evaluate(`(() => {
-      const r = document.querySelector(${JSON.stringify(block('h1'))}).getBoundingClientRect();
+      const r = document.querySelector(${JSON.stringify(block('h1') + ' [data-move]')}).getBoundingClientRect();
       return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
     })()`);
     const end = { x: start.x, y: (before.sheetTop + HEIGHT) / 2 };

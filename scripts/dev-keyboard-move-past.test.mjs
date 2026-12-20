@@ -85,6 +85,7 @@ test('a heading held past three blocks says the overlap once as it begins and on
         await wait(`${EDITOR}.frame === '${frame}'`);
         await evaluate('document.fonts.ready.then(() => true)');
         await click(BLOCK('p1'));
+        await key('Escape');
         await key('ArrowUp');
         assert.equal(await focused(), 'h1');
 

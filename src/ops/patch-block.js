@@ -100,6 +100,9 @@ function bodySlots(value, block) {
 
 /** @type {Record<string, Record<string, (value: any, block: any) => boolean>>} */
 const FIELDS = {
+  text: { text: nonblank, content: nonblank },
+  eyebrow: { text: nonblank, content: nonblank },
+  pullquote: { text: nonblank, content: nonblank },
   ...COLLECTION_FIELDS,
   heading: {
     heading: nonblank, level: (v) => Number.isInteger(v) && v >= 1 && v <= 6, label: nonblank,
@@ -113,7 +116,6 @@ const FIELDS = {
     label: nonblank,
   },
   action: { label: nonblank, text: nonblank, href: isActionHref },
-  // A callout's or a quote's body is written where block-words.js reads it from; a title or attribution may be ''.
   callout: {
     title: optional, text: nonblank, content: nonblank, slots: bodySlots,
   },
@@ -168,7 +170,7 @@ export function applyBlockPatch(section, op) {
     throw new OpRefused('type', 'patch-block does not support this block type');
 
   // The inspector locks alternate body storage with the same binding slot as text.
-  const prose = kind === 'callout' || kind === 'quote';
+  const prose = Object.hasOwn(FIELDS[kind], 'content');
   const changedKeys = changes.map(([field]) => prose && (field === 'content' || field === 'slots') ? 'text' : field);
   const editable = /** @type {Block} */ (block);
   if (boundSlots(editable, changedKeys).size || boundCollectionEdit(editable, changedKeys))

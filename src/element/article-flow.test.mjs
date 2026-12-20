@@ -76,7 +76,8 @@ function setup(frame = 'wide', id = quote) {
   initial.forEach((item, i) => Object.assign(block(item), {
     getBoundingClientRect: () => ({ left: 141, top: 31 + tops[i], width: 480, height: tops[i + 1] - tops[i] }),
   }));
-  const pointer = (type, y) => dispatchFrom(type === 'pointerdown' ? block(id) : canvas, type, {
+  const handle = /** @type {HTMLElement} */ (block(id).querySelector('[data-move]') ?? block(id));
+  const pointer = (type, y) => dispatchFrom(type === 'pointerdown' ? handle : canvas, type, {
     isPrimary: true, button: 0, pointerId: 7, clientX: 180, clientY: 31 + y,
   });
   const ghost = () => /** @type {HTMLElement} */ (canvas.querySelector('[data-slot="agility-ghost"]'));

@@ -105,8 +105,9 @@ test('M1 editor in headless Chrome', { skip: !findChrome() }, async (t) => {
     await evaluate('mount()');
     assert.equal(await disabled(undo), true);
     assert.equal(await disabled(redo), true);
+    await evaluate("el.focusBlock('h1')");
     const { x, y, pitch } = await evaluate(`(() => {
-      const rect = ${q(HERO)}.getBoundingClientRect(), css = getComputedStyle(${q(CANVAS)});
+      const rect = ${q(HERO + ' [data-move]')}.getBoundingClientRect(), css = getComputedStyle(${q(CANVAS)});
       return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
         pitch: parseFloat(css.gridTemplateColumns) + parseFloat(css.columnGap) };
     })()`);

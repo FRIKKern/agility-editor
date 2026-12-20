@@ -64,6 +64,7 @@ test('standalone deletion by key and button preserves the only block and Undo re
     };
 
     await clickInView(BLOCK('h1'));
+    await key('Escape');
     assert.equal(await focus(), 'h1');
 
     // Delete in the inspector and Backspace in the inline editor stay text-editing keys.
@@ -71,8 +72,8 @@ test('standalone deletion by key and button preserves the only block and Undo re
     await key('Delete');
     assert.equal((await draft()).rev, '1');
     await clickInView(BLOCK('h1'));
-    await key('Enter');
     await wait("document.activeElement.dataset.slot === 'agility-text'");
+    await evaluate('document.activeElement.setSelectionRange(0, 0)');
     await key('Backspace');
     assert.equal(await evaluate('editor.section.blocks[0].id'), 'h1');
     await key('Escape');
@@ -114,6 +115,7 @@ test('standalone deletion by key and button preserves the only block and Undo re
     assert.deepEqual((await draft()).section, section);
 
     await clickInView(BLOCK('p1'));
+    await key('Escape');
     await key('Delete');
     await settled(6);
     assert.equal(await focus(), 'img');

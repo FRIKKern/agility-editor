@@ -120,7 +120,7 @@ test('the top heading moves down by keys, Layout and a drag, says what it covers
         const { measureGrid } = await import('/src/canvas/pointer.js');
         const node = ${q(`${CANVAS} [data-block-id=h1]`)};
         node.scrollIntoView({ block: 'center', behavior: 'instant' });
-        const box = node.getBoundingClientRect();
+        const box = node.querySelector('[data-move]').getBoundingClientRect();
         return { x: box.left + box.width / 2, y: box.top + box.height / 2,
           pitch: measureGrid(${q(CANVAS)}).grid.pitch };
       })()`);

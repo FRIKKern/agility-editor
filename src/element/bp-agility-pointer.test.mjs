@@ -68,13 +68,14 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     const canvas = document.querySelector('[data-slot="agility-canvas"]');
     const css = getComputedStyle(canvas);
     const pitch = parseFloat(css.gridTemplateColumns) + parseFloat(css.columnGap);
-    if (!rect.width || !rect.height) throw new Error('pointer target is hidden');
-    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, pitch, rect: rect.toJSON() };
+    if (!rect.width || !rect.height) throw Error('hidden target');
+    const move = ${selector === HERO};
+    return { x: rect.x + (move ? 10 : rect.width / 2), y: rect.y + (move ? 5 : rect.height / 2),
+      pitch, rect: rect.toJSON() };
   })()`);
 
   const mouse = (type, p, tracks = 0, modifiers = 0, buttons = 1) => tab.send('Input.dispatchMouseEvent', {
     type, x: p.x + p.pitch * tracks, y: p.y, modifiers, buttons: type === 'mouseReleased' ? 0 : buttons,
-    // Chromium uses the move's button field to decide when to release capture.
     button: type === 'mouseMoved' && !buttons ? 'none' : 'left',
     ...(type === 'mouseMoved' ? {} : { clickCount: 1 }),
   });

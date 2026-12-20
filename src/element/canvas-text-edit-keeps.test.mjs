@@ -88,7 +88,7 @@ test('pressing another block commits after the press, so that block still drags'
     isPrimary: true, button: 0, pointerId: 1, clientX: 50 + dx, clientY: 120,
   });
   area.value = 'Hello';
-  send('pointerdown', 0, other);
+  send('pointerdown', 0, other.querySelector('[data-move]'));
   await Promise.resolve();
   assert.deepEqual(el.selected, ['p1']);
   assert.equal(captured, 1, 'the press on the other block is a drag');
