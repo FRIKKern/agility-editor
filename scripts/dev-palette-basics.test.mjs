@@ -1,6 +1,6 @@
 // "+ Block" Basics in headless Chrome against the dev server: the one-block buttons sit above the Layouts, in the
 // keyboard order they are drawn, inside a 375 px window in light and dark and a 320 px one at 200 % text; the filter
-// hides a group with no match; and Enter on a basic saves one block at the page's left edge with focus on it.
+// hides a group with no match; and Enter on a basic saves one block at the article’s left edge with focus on it.
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -27,7 +27,7 @@ async function until(read, matches, what) {
   }
 }
 
-test('Basics: one-block buttons first, in keyboard order, filtered by group, and inserted at the left edge', {
+test('Basics: one-block buttons first, in keyboard order, filtered by group, and aligned with the article', {
   timeout: 120000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -143,7 +143,7 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
     [{ type: 'paragraph', id: 'paragraph-block-1', text: 'Write a paragraph.' }]);
   const { wide, compact } = saved.section.layout.frames;
   deepEqual([wide.places['paragraph-block-1'].area, compact.places['paragraph-block-1'].area],
-    [[10, 2, 11, 18], [14, 1, 15, 9]], 'one row under the page, from its left edge');
+    [[10, 5, 11, 21], [14, 1, 15, 9]], 'one row under the page, aligned with the article');
   await until(() => evaluate(`document.activeElement?.dataset.blockId`), (id) => id === 'paragraph-block-1',
     'focus did not land on the new paragraph');
   equal(await evaluate(`${q(TRIGGER)}.getAttribute('aria-expanded')`), 'false');
