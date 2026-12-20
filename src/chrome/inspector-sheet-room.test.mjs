@@ -18,7 +18,7 @@ function mount(bar = '') {
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
   window.requestAnimationFrame = (/** @type {() => void} */ run) => setTimeout(run);
   const editor = Object.assign(/** @type {any} */ (doc.querySelector('bp-agility')), {
-    section: createM1Page(), selected: ['a1'], fields: [], readOnly: false,
+    section: createM1Page(), selected: ['a1'], fields: [], readOnly: false, deleteBlock() {},
   });
   const at = { canvasBottom: 288, pinned: true };
   editor.getBoundingClientRect = () => ({ top: 0, bottom: at.canvasBottom });
@@ -151,4 +151,50 @@ test('saving a new paragraph rechecks fractional overflow and leaves the focus r
   block.blur();
   onSaved();
   assert.equal(margins.length, 1, 'a later save leaves focus elsewhere alone');
+});
+
+test('the last delete makes room for the whole form and its refusal without covering the selected block', async t => {
+  const { window, editor, doc, aside, at } = mount();
+  t.after(() => window.close());
+  await frame();
+  at.canvasBottom = 510;
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  const block = canvas.appendChild(doc.createElement('div'));
+  block.dataset.slot = 'agility-block';
+  block.setAttribute('aria-selected', 'true');
+  block.getBoundingClientRect = () => new window.DOMRect(0, at.canvasBottom - 130, 320, 112);
+  const panel = aside.querySelector('[data-slot=agility-block-inspector]');
+  panel.getBoundingClientRect = () => new window.DOMRect(0, 510, 360, 470);
+  aside.getBoundingClientRect = () => new window.DOMRect(0, at.canvasBottom, 390, 844 - at.canvasBottom);
+  aside.scrollTop = 88;
+  window.scrollBy = ({ top }) => { at.canvasBottom -= top; };
+  editor.section.blocks = editor.section.blocks.filter(block => block.id === 'a1');
+  editor.dispatchEvent(new window.CustomEvent('bp-agility:select', { bubbles: true }));
+  await frame();
+  assert.ok(aside.querySelector('[id^=agility-delete-note-]:not([hidden])'));
+  assert.ok(parseFloat(aside.style.maxHeight) >= 470, 'all fields above the pinned actions');
+  assert.ok(at.canvasBottom <= 374 && block.getBoundingClientRect().top >= 0);
+  assert.equal(aside.scrollTop, 0);
+  aside.scrollTop = 85;
+  window.dispatchEvent(new window.Event('scroll'));
+  await frame();
+  assert.equal(aside.scrollTop, 85, 'manual scrolling after the selection leaves the form alone');
+});
+
+test('a short article fits above the phone sheet right through its bottom padding', t => {
+  const { window, editor, aside, doc } = mount();
+  t.after(() => window.close());
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  const block = canvas.appendChild(doc.createElement('div'));
+  Object.assign(block.dataset, { slot: 'agility-block', blockId: 'a1' });
+  const end = window.innerHeight - 321;
+  let y = 0;
+  aside.getBoundingClientRect = () => new window.DOMRect(0, end, 390, 321);
+  canvas.getBoundingClientRect = () => new window.DOMRect(0, 463 - y, 390, 390);
+  block.getBoundingClientRect = () => new window.DOMRect(0, 792 - y, 390, 52);
+  block.scrollIntoView = () => { y = 844 - end; };
+  window.scrollBy = ({ top }) => { y += top; };
+  editor.dispatchEvent(new window.CustomEvent('bp-agility:select', { bubbles: true }));
+  const box = canvas.getBoundingClientRect();
+  assert.ok(box.bottom <= end && box.top >= 0, 'visible canvas ' + (end - box.top) + ' of ' + box.height);
 });

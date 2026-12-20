@@ -4,6 +4,17 @@ const words = (value) => typeof value === 'string' && !!value.trim();
 const list = (values) => Array.isArray(values) && values.length > 0;
 const looks = ['390 light', '390 dark', '1280 light', '1280 dark'];
 
+// The original recordings predate pixel samples and the two message-top links.
+// Fresh walks must cover both of those links too, in keyboard order.
+const originalLinks = ['Read the full issue', 'Add to calendar', 'See the plots'];
+export const NEWSLETTER_LINKS = Object.freeze([...originalLinks, 'Back to the top', 'Directions']);
+function newsletterLinks(row) {
+  const expected = row.mailPixels === undefined ? originalLinks : NEWSLETTER_LINKS;
+  if (expected === NEWSLETTER_LINKS && (!Array.isArray(row.mailPixels) || row.mailPixels.length !== expected.length
+    || !expected.every((name, i) => row.mailPixels[i]?.label === name))) return false;
+  return row.mailLinks?.length === expected.length && expected.every((name, i) => row.mailLinks[i] === name);
+}
+
 // Repeated strings share a dictionary on disk. Each occurrence still owns a separate keyboard index.
 export function controlNames(data, row) {
   return row.controls.map((v) => Number.isInteger(v) ? data.labels?.[v] : v);
@@ -49,7 +60,7 @@ export function accessibility(data, law) {
         }
         if (row.sliders && (!used.includes('Undo') || !used.includes('Redo'))) fail('no history operations');
         if (!Array.isArray(row.mailLinks) || !row.mailLinks.every(words)) fail('invalid mail link names');
-        if (data.key === 'head' && row.mailLinks?.length !== 3) fail('missing newsletter links');
+        if (data.key === 'head' && !newsletterLinks(row)) fail('missing newsletter links');
       }
       if (data.key === 'rsvp') {
         measures.push('value', 'note');

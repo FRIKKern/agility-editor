@@ -39,6 +39,15 @@ function keepSelectedClear(doc, editor, aside) {
     const { top, bottom } = node.getBoundingClientRect();
     const sheet = style.position === 'sticky' && style.bottom !== 'auto';
     const end = sheet ? aside.getBoundingClientRect().top : win.innerHeight;
+    // A short canvas fits above the sheet as a whole. Aligning the last block alone
+    // leaves the bottom gutter and the edge of its selection behind the sheet.
+    if (sheet && bottom > end) {
+      const canvas = node.closest(CANVAS)?.getBoundingClientRect();
+      if (canvas && canvas.height > 0 && Math.ceil(canvas.height) < end) {
+        win.scrollBy({ top: Math.ceil(canvas.bottom - end), behavior: 'instant' });
+        return;
+      }
+    }
     if (top >= 0 && bottom <= end) return;
     // A block taller than the room (an image at phone width and 200 % text) shows its top, with room for its ring:
     // its name, words and picture start there. Aligned by its bottom, only an empty box and its handles showed.

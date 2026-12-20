@@ -2,7 +2,7 @@
 // text run or image back to the block by backend DOM id. A caption belongs to its picture's block.
 import { deepEqual, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { accessibility, controlNames } from '../../feel/checks/accessibility.mjs';
+import { accessibility, controlNames, NEWSLETTER_LINKS } from '../../feel/checks/accessibility.mjs';
 import { axProperty } from '../../judge/browser/ax-said.mjs';
 import { instantiateTemplate } from '../../src/core/block-templates.js';
 import { productBlocks } from '../../test-support/heading-anchor-page.mjs';
@@ -136,7 +136,7 @@ export function saveReadings(editor, news) {
 // Fresh walks include the links back to the top of the message. The lamp has no placed width sliders.
 export function walkReadings(key, row) {
   const expected = key === 'head'
-    ? ['Read the full issue', 'Add to calendar', 'See the plots', 'Back to the top', 'Directions']
+    ? NEWSLETTER_LINKS
     : key === 'h1' || key === 'rsvp' ? ['Return to the top'] : [];
   deepEqual(row.mailPixels?.map(link => link.label), expected, 'email pixel samples');
   deepEqual(row.mailLinks, expected, 'email link order');
