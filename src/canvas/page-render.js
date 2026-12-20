@@ -43,18 +43,17 @@ export function headingLevel(block) {
 /** Standalone already refused the address. @param {Block} block @param {string} mark */
 export const imageFallback = (block, mark) => figureHtml(block, { mark, src: '', escape: escapeHtml });
 
-/** Shared by /live and site pages. Hidden blocks leave an empty cell. `at` is the section id
- * or the nested block's path. Only headings in `anchors` get link targets.
+/** Shared by /live and site pages. `at` is the section id or the nested block's path.
  * @param {Block | undefined} block @param {FieldTitles | undefined} fields @param {ReadonlySet<string>} anchors
  * @param {unknown} [pageUrl] @param {string | string[]} [at] */
-export function blockHtml(block, fields, anchors, pageUrl, at = '') {
+export function blockHtml(block, fields, anchors, pageUrl, at = '', article = false) {
   if (!block) return '';
   const kid = Array.isArray(at);
   const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
   if (usesCatalog(block)) return catalogHtml(block, { mark, escape: escapeHtml,
     at: kid ? at : [at, String(block.id)],
-    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place) });
+    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place, article) });
   if (isAction(block)) {
     const label = actionWords(block), href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
@@ -75,7 +74,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '') {
   if (block.type === 'figure' || block.type === 'image') return figureHtml(block, { mark, escape: escapeHtml });
   if (block.type === 'form')
     return formHtml(block, { mark, escape: escapeHtml, note: escapeHtml(`${block.id}-preview-note`) });
-  return proseHtml(block, { mark, escape: escapeHtml, fields });
+  return proseHtml(block, { mark, escape: escapeHtml, fields, article });
 }
 
 /** A whole grid line, 1 or more, so nothing a page stores reaches the stylesheet but numbers. @param {unknown} n */
@@ -104,7 +103,8 @@ function frameCss(section, scope, frameName) {
  * @param {Section} section @param {number} at @param {(Block | undefined)[]} shown the blocks readers see
  * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: unknown }} page */
 function sectionParts(section, at, shown, { anchors, fields, frame }) {
-  const content = shown.map((block) => blockHtml(block, fields, anchors, section.pageUrl, section.id));
+  const article = articleColumn(section);
+  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, article));
   const id = escapeHtml(section.id);
   if (!content.some(Boolean)) {
     const title = readerSectionTitle(section);
@@ -120,7 +120,7 @@ function sectionParts(section, at, shown, { anchors, fields, frame }) {
   const grid = frame === 'compact' || frame === 'wide' ? pick(frame) : byText(pick('compact'), pick('wide'));
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`).join('\n');
   return { css: `${gap}\n${grid}`, html: `<section data-section="${id}" data-agility-at="${at}" `
-    + `data-slot="agility-canvas" id="${id}"${articleColumn(section) ? ' data-article' : ''}>\n${blocks}\n</section>` };
+    + `data-slot="agility-canvas" id="${id}"${article ? ' data-article' : ''}>\n${blocks}\n</section>` };
 }
 
 /** A page's landmarks in drawing order; a section in no other is in the main. */

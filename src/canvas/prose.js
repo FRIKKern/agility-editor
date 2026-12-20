@@ -127,15 +127,18 @@ export function buildHeading(doc, block, label) {
   return heading;
 }
 
+/** @param {Block} block @param {boolean} article */
+const paragraphRun = (block, article) => article && block.type === 'paragraph' ? 'body' : 'plain';
+
 /** @param {Document} doc @param {Block} block @param {string} label @param {FieldTitles} [fields] */
-export function buildProse(doc, block, label, fields) {
+export function buildProse(doc, block, label, fields, article = false) {
   const list = listOf(block);
   if (list) return buildList(doc, list);
   const parts = proseParts(block, label, fields);
   const root = doc.createElement(parts.tag);
   if ('words' in parts) root.dir = 'auto';
   if ('words' in parts) {
-    measureNode(root, parts.words, parts.style, block.type === 'paragraph' ? 'body' : 'plain');
+    measureNode(root, parts.words, parts.style, paragraphRun(block, article));
     root.textContent = parts.words;
     return root;
   }
@@ -156,15 +159,16 @@ export function buildProse(doc, block, label, fields) {
 /**
  * The live page's block content, the same parts as markup. `mark` is the block's data attribute, `escape` the page's
  * escaper. Only the editor supplies a type name for a block with no authored words.
- * @param {Block} block @param {{ mark: string, escape: (text: unknown) => string, fields?: FieldTitles }} opts
+ * @param {Block} block
+ * @param {{ mark: string, escape: (text: unknown) => string, fields?: FieldTitles, article?: boolean }} opts
  */
-export function proseHtml(block, { mark, escape, fields }) {
+export function proseHtml(block, { mark, escape, fields, article = false }) {
   const list = listOf(block);
   if (list) return listHtml(list, { mark, escape });
   const label = canvasLabel(block, ''), parts = proseParts(block, label, fields);
   const style = parts.style ? ` style="${parts.style}"` : '';
   if ('words' in parts) {
-    const size = measureStyle(parts.words, parts.style, block.type === 'paragraph' ? 'body' : 'plain');
+    const size = measureStyle(parts.words, parts.style, paragraphRun(block, article));
     return `<${parts.tag} ${mark} dir="auto"${size}>${escape(parts.words)}</${parts.tag}>`;
   }
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
