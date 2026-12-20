@@ -1,7 +1,7 @@
 // Typing replaces words that do not belong to what the author is writing now, in headless Chrome against the dev
 // server at 1440×900 and 390×844 in light and dark. Choose image… hands focus to Alt text with the old image's
 // description selected. Enter on a block that still holds its template's words opens them selected: the canvas box
-// for a heading or paragraph, the inspector field for the rest. Typing replaces them, Cmd+Enter saves, and one undo
+// for headings, paragraphs and quotes, the inspector for the rest. Typing replaces them, Cmd+Enter saves and Undo
 // brings them back. Blocks with the author's own words still open with the caret at the end.
 // Set AGILITY_REPLACE_WORDS_CAPTURES to a folder to save each look there as <what>-<width>-<scheme>.png.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -25,7 +25,7 @@ const TEMPLATES = ['heading', 'paragraph', 'quote', 'action', 'metric-strip', 'l
 const STARTERS = [
   { id: 'heading-block-1', words: 'Write a heading', read: (b) => b.heading, field: 'textarea' },
   { id: 'paragraph-block-1', words: 'Write a paragraph.', read: (b) => b.text, field: 'textarea' },
-  { id: 'quote-block-1', words: 'Add a quotation', read: (b) => b.text, field: '[name=quote]' },
+  { id: 'quote-block-1', words: 'Add a quotation', read: (b) => b.text, field: 'textarea' },
   { id: 'action-block-1', words: 'Name this link', read: (b) => b.label, field: '[name=label]' },
   { id: 'metric-strip-first-1', words: '00%', read: (b) => b.title, field: '[name=metricFigure]' },
   { id: 'list-items-1', words: 'First point', read: (b) => b.items[0], field: '[name=list-item]' },

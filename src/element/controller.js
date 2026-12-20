@@ -234,7 +234,9 @@ export function createController(host) {
     lifted: () => keys.lifted(),
     ...historyControls(() => history, busy),
     proofBlock: () => proof.blocker(rev, !busy() && !keys.lifted() && !run.preview, section),
-    keyRunActive: () => !!run.preview, releaseKey: input.release, resumeKeys: input.resume,
+    keyRunActive: () => !!run.preview, releaseKey: input.release,
+    get writing() { return request.writing; },
+    resumeKeys(failed) { request.finishWriting(failed); input.resume(failed); },
     finishKeyRun, cancelKeyRun: run.clear,
     proof,
     setSelection,
@@ -271,8 +273,8 @@ export function createController(host) {
       if (host.isReadOnly()) return refuseRo();
       return commit(section, stepLabel(label), list, !!target, arrange, target);
     },
-    applyText(op, label) {
-      return this.apply(op, label) ? request.textResult() : 'the editor refused the edit';
+    applyText(op, label, follow = null) {
+      return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
     },
     undo: () => takeHistory('undo'),
     redo: () => takeHistory('redo'),

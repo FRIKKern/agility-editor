@@ -102,7 +102,8 @@ function focusState(selector) {
     const css = getComputedStyle(el);
     const sheet = document.querySelector('.inspector').getBoundingClientRect();
     const inInspector = el.closest('.inspector');
-    const ring = inInspector ? css.boxShadow !== 'none' : css.outlineOffset === '-6px';
+    const ring = inInspector || el.matches('[data-slot=agility-text]')
+      ? css.boxShadow !== 'none' || css.outlineStyle !== 'none' : css.outlineOffset === '-6px';
     const limit = inInspector ? Math.min(innerHeight, sheet.bottom) : sheet.top;
     return [el.matches(${JSON.stringify(selector)}), el.matches(':focus-visible'), ring,
       top >= (inInspector ? Math.max(0, sheet.top) : 0) && bottom <= limit];
@@ -125,22 +126,19 @@ for (const width of [390, 1280]) {
         await ready();
         assert.equal(await evaluate(active(QUOTE + '[aria-selected=true]')), true);
         const afterAdd = { ...counts };
-        const text = FIELD + ' textarea[name=quote]';
-        const byline = FIELD + ' input[name=attribution]';
+        const inline = QUOTE + ' [data-slot=agility-text]';
         await press('Enter');
-        assert.deepEqual(await evaluate(focusState(text)), [true, true, true, true], 'Enter focuses visible Text');
+        assert.deepEqual(await evaluate(focusState(inline)), [true, true, true, true], 'Enter edits the quote');
         const { result: { objectId } } = await send('Runtime.evaluate', { expression: 'document.activeElement' });
         const [box] = (await send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false })).nodes;
-        assert.equal(box.name.value, 'Text');
-        assert.match(box.description.value, /Add a quotation/);
-        await shot('enter-inspector');
+        assert.match(box.name.value, /Quote.*text/i);
+        assert.match(box.description.value, /Esc saves/);
+        await shot('enter-quote');
         await press('a', process.platform === 'darwin' ? 4 : 2);
         for (const key of 'Go.') await press(key, key === 'G' ? 8 : 0);
-        await press('Tab');
-        assert.equal(await evaluate(active(byline)), true);
+        await press('Escape');
         await ready();
         assert.equal((await draft()).section.blocks.find(({ id }) => id === 'quote-block-1').text, 'Go.');
-        await press('Escape');
         assert.deepEqual(await evaluate(focusState(QUOTE + '[aria-selected=true]')), [true, true, true, true]);
         await shot('escape-canvas');
         t.diagnostic(`add: ${afterAdd.tabs} Tabs / ${afterAdd.total} keypresses; edit and return: `
@@ -148,14 +146,16 @@ for (const width of [390, 1280]) {
 
         const saved = await draft();
         await press('F2');
-        assert.equal(await evaluate(active(text)), true);
+        assert.equal(await evaluate(active(inline)), true);
         await press('a', process.platform === 'darwin' ? 4 : 2);
         for (const key of 'skip') await press(key);
         assert.equal(await evaluate('document.activeElement.value'), 'skip');
         await press('Escape');
         assert.equal(await evaluate(active(QUOTE + '[aria-selected=true]')), true);
-        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(text)}).value`), 'Go.');
-        assert.equal((await draft()).rev, saved.rev, 'Escape did not save before returning focus');
+        await ready();
+        const edited = await draft();
+        assert.notEqual(edited.rev, saved.rev);
+        assert.equal(edited.section.blocks.find(({ id }) => id === 'quote-block-1').text, 'skip');
       });
   }
 }

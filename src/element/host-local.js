@@ -12,6 +12,14 @@ export function createSubmission(host, epoch, emit) {
   /** @typedef {{ abort?: () => void, text?: (reason: string) => void }} Pending */
   /** @type {Pending | null} */ let pending = null;
   /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
+  // A newly inserted paragraph can be typed in immediately. Only the synchronous write lock
+  // following that insertion lets its next commit wait for the saved revision.
+  /** @type {{ promise: Promise<boolean>, finish: (ok: boolean) => void } | null} */
+  let writing = null;
+  function finishWriting(failed) {
+    writing?.finish(!failed);
+    writing = null;
+  }
   const settle = createOutbox(emit, epoch);
   const core = () => host.getContract?.() === '0.2';
   let fields = copyFieldRevs({});
@@ -39,12 +47,20 @@ export function createSubmission(host, epoch, emit) {
       return true;
     },
     // A pending inline edit keeps its box until the server decides. Rejection leaves the draft editable.
-    textResult() {
+    finishWriting,
+    get writing() { return writing?.promise; },
+    textResult(insert = false) {
       const req = pending;
-      if (!core() || !req) return '';
+      if (!req && insert && this.local() && host.isReadOnly()) {
+        let finish;
+        const promise = new Promise(resolve => { finish = resolve; });
+        writing = { promise, finish };
+      }
+      if (!req) return '';
       return new Promise(/** @param {(reason: string) => void} resolve */ (resolve) => { req.text = resolve; });
     },
     clear(abort = false) {
+      finishWriting(true);
       const req = pending;
       pending = null;
       fields = {};

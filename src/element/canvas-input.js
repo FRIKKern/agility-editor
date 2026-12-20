@@ -1,14 +1,12 @@
 import {
-  canvasLabel, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
+  liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
-import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
-import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
-import { starterWords } from '../core/starter-words.js';
+import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
-import { showEditHint } from './edit-hint.js';
+import { canvasWriter } from './canvas-writing.js';
 import { syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
@@ -73,7 +71,7 @@ export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
 }
 
 /**
- * Enter or F2 opens the selected block's editor. Plain headings and paragraphs also edit inline on double-click.
+ * Enter or F2 opens the selected block's editor. Double-click edits plain headings, paragraphs and quotes.
  * @param {Document} doc @param {Controller} ctrl
  */
 export function createCanvas(doc, ctrl) {
@@ -96,44 +94,10 @@ export function createCanvas(doc, ctrl) {
   });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
+  const open = canvasWriter(canvas, ctrl, say, run => pressing && Boolean(held = run));
   const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
-    const node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
-    const context = ctrl.pointerContext(id);
-    if (!node || (key && ev.target !== node) || context?.ids.length !== 1) return false;
-    const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
-    const bound = block?.binding != null;
-    if (!block) return false;
-    if (!field || bound) {
-      if (!key) return false;
-      const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
-      const label = node.getAttribute('aria-label') ?? canvasLabel(block);
-      const request = new EventCtor('bp-agility:edit-block', {
-        bubbles: true, cancelable: true, detail: { id, label },
-      });
-      if (!node.dispatchEvent(request)) return true;
-      // Embeds without an inspector still use F2 to reach the width slider.
-      if (key === 'F2' && node.querySelector('[data-resize="e"]')) return false;
-      say(boundNote(block, context.fields) || 'This block has no content editor here.');
-      return true;
-    }
-    const epoch = ctrl.epoch, label = canvasLabel(block), multiline = field === 'text';
-    const words = typeof block[field] === 'string' ? block[field] : '';
-    const commit = (/** @type {string} */ value) => {
-      if (value === words || value === cleanText(words, multiline)) return '';
-      if (epoch !== ctrl.epoch) return 'the document was replaced';
-      if (!ctrl.hasBlock(id)) return 'the block was removed';
-      if (ctrl.isReadOnly()) return 'the editor is read-only';
-      if (ctrl.busy()) return 'a save is still in progress';
-      const set = { [field]: value };
-      return ctrl.applyText({ op: 'patch-block', id, set }, blockEditLabel(block, set));
-    };
-    const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
-    const starter = starterWords(block).has(words.trim());
-    return !!editText(node, {
-      multiline, label, words, starter, say, commit, wait,
-      current: () => epoch === ctrl.epoch ? selectionFocusTarget(canvas, id, null) : null,
-      hint: (box) => showEditHint(canvas, box, multiline),
-    });
+    const node = liveBlock(canvas, at);
+    return !!node && (!key || ev.target === node) && open(node, key);
   };
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {

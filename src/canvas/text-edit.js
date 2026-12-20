@@ -1,20 +1,22 @@
-// Edits a heading's or a paragraph's words in place: a native text box (the canvas's one text-box allowance, an
+// Edits headings, paragraphs and quotes in place. A native text box (the canvas's one text-box allowance, an
 // interim until <bp-paper-editor> mounts here: decision 0009) replaces the words inside the block's own h1-h6 or p
 // and inherits their type, so the words keep their place. Typing touches only that box, never the section, so a
-// keystroke costs no render (LAT-2). The words leave once, when the edit ends: Enter (a heading), Cmd/Ctrl+Enter
-// (a paragraph) or blur commits, Esc cancels. A commit the editor refuses keeps the box open with its words.
+// keystroke costs no render (LAT-2). Esc, blur and the save shortcut keep the words in one undo step.
+// At the end of a paragraph, Enter also opens the next one. A refusal keeps the draft in the box.
 
 import { shortLabel } from '../model/block-name.js';
-import { isRichParagraph } from '../model/block-words.js';
+import { isRichBody, isRichParagraph } from '../model/block-words.js';
 import { fieldTitle } from '../model/bound-display.js';
 import { fieldGone, NO_LONGER } from '../model/missing-field.js';
 import { deepActiveElement } from './canvas-focus.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /**
- * @typedef {{ multiline: boolean, label: string, words: string, starter?: boolean, say: (text: string) => string,
+ * @typedef {{ multiline: boolean, paragraph?: boolean, label: string, words: string, starter?: boolean,
+ *   say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
- *   commit: (value: string) => string | Promise<string>, wait: (run: () => void) => boolean }} TextEdit
+ *   commit: (value: string, insert?: boolean) => string | Promise<string>,
+ *   wait: (run: () => void) => boolean }} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
  * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
@@ -31,11 +33,12 @@ const ERROR = 'display:block;margin:calc(var(--ui-spacing, 0.25rem)*1.5) 0 0;fon
 let errors = 0;
 
 /**
- * The field the canvas edits on `block`: `heading` on a heading, `text` on a paragraph, else null. A field that holds
+ * Inline editing supports plain headings, paragraphs and quote bodies. A field that holds
  * anything but a plain string (rich text) waits for <bp-paper-editor>: a plain box would flatten it (decision 0009).
  */
 export function textField(/** @type {Block | undefined} */ block) {
   if (isRichParagraph(block)) return null;
+  if (block?.type === 'quote') return isRichBody(block) || typeof block.heading === 'string' ? null : 'quote';
   const field = block?.type === 'heading' ? 'heading'
     : block?.type === 'paragraph' && typeof block.heading !== 'string' ? 'text' : null;
   const value = field ? block?.[field] : undefined;
@@ -77,6 +80,15 @@ export function flushText(/** @type {HTMLElement} */ canvas) {
   for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) box.dispatchEvent(new Event('blur'));
 }
 
+/** Only the quote's paragraph is editable here. Its attribution stays in the footer.
+ * @param {HTMLElement} node */
+export function textHost(node) {
+  const root = /** @type {HTMLElement | null} */ (node.firstElementChild);
+  if (root?.localName !== 'blockquote') return root;
+  const body = root.firstElementChild;
+  return body?.localName === 'p' ? /** @type {HTMLElement} */ (body) : null;
+}
+
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
  * words selected. A blank Enter stays open, marked invalid, announced and said under the box; a blank blur cancels.
@@ -86,7 +98,7 @@ export function flushText(/** @type {HTMLElement} */ canvas) {
  */
 export function editText(node, edit, draft) {
   const { multiline, label, words, starter, say, commit, wait } = edit;
-  const host = /** @type {HTMLElement | null} */ (node.firstElementChild);
+  const host = textHost(node);
   if (!host) return null;
   const shown = host.textContent ?? '', doc = node.ownerDocument;
   const box = /** @type {HTMLTextAreaElement} */ (doc.createElement('textarea'));
@@ -97,7 +109,8 @@ export function editText(node, edit, draft) {
   box.rows = multiline ? 2 : 1;
   box.spellcheck = true;
   box.setAttribute('aria-label', `${label} text`);
-  box.setAttribute('aria-keyshortcuts', multiline ? 'Meta+Enter Control+Enter Escape' : 'Enter Escape');
+  const shortcuts = multiline ? 'Meta+Enter Control+Enter Escape' : 'Enter Escape';
+  box.setAttribute('aria-keyshortcuts', (edit.paragraph ? 'Enter Shift+Enter ' : '') + shortcuts);
   box.style.cssText = BOX;
   // A blank Enter's error shows under the box, in the inspector's field-error style; the block grows to hold it.
   const error = doc.createElement('span');
@@ -106,13 +119,13 @@ export function editText(node, edit, draft) {
   error.dir = 'ltr';
   error.style.cssText = ERROR;
   let open = true;
-  /** @param {boolean} save @param {boolean} refocus */
-  const finish = async (save, refocus) => {
+  /** @param {boolean} refocus */
+  const finish = async (refocus, insert = false) => {
     if (!open) return;
     // Save the exact input before calling the host, which can replace the canvas even before returning.
     const raw = box.value, value = cleanText(raw, multiline);
     open = false; // a commit renders, and the render's blur must not end the box a second time
-    let why = save && value ? commit(value) : '';
+    let why = value || insert ? commit(value, insert) : '';
     if (typeof why !== 'string') {
       box.readOnly = true;
       why = await why;
@@ -127,7 +140,7 @@ export function editText(node, edit, draft) {
       if (retry) {
         retry.readOnly = false;
         retry.title = `${label} not saved: ${why}`;
-        say(`${retry.title}. The words stay in the box; Esc drops them.`);
+        say(`${retry.title}. The words stay in the box. Press Esc to retry.`);
         return;
       }
       say(`${label} not saved: ${why}. Dropped: ${value}`);
@@ -142,12 +155,19 @@ export function editText(node, edit, draft) {
     if (ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
-      finish(false, true);
+      finish(true);
       return;
     }
-    if (ev.key !== 'Enter' || ev.altKey || (multiline && !ev.metaKey && !ev.ctrlKey)) return;
+    if (ev.key !== 'Enter' || ev.altKey) return;
+    if (multiline && !ev.metaKey && !ev.ctrlKey) {
+      if (!edit.paragraph || ev.shiftKey || box.selectionStart !== box.value.length
+        || box.selectionStart !== box.selectionEnd) return;
+      ev.preventDefault();
+      finish(true, true);
+      return;
+    }
     ev.preventDefault();
-    if (cleanText(box.value, multiline)) { finish(true, true); return; }
+    if (cleanText(box.value, multiline)) { finish(true); return; }
     const reason = ' cannot be empty';
     const instruction = `${reason}: type words, or Esc to cancel.`;
     box.title = label + reason;
@@ -168,11 +188,11 @@ export function editText(node, edit, draft) {
   // A blur can come from a render that is clearing the canvas: commit after it, never inside it. A blur from
   // leaving the window keeps the box; a blur from a press on the canvas commits once the press ends, so the
   // press's own drag is never cut short.
-  const held = () => { if (!focused()) finish(true, false); }; // a press back into the box keeps it open
+  const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
   box.addEventListener('blur', () => {
     if (open) queueMicrotask(() => {
       if (!open || (box.isConnected && doc.hasFocus?.() === false)) return;
-      if (!wait(held)) finish(true, false);
+      if (!wait(held)) finish(false);
     });
   });
   host.replaceChildren(box);

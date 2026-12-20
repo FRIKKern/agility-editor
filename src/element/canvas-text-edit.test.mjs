@@ -33,24 +33,26 @@ test('Enter on a selected heading edits it in place and Enter commits one undoab
   assert.equal(field(el, 'h1', 'heading'), 'Hello');
 });
 
-test('Esc cancels: the words come back, nothing is applied and focus returns to the block', async () => {
+test('Esc keeps the words once and returns focus to the block', async () => {
   const { el, doc, details, area } = editing('h1');
-  area.value = 'Thrown away';
+  area.value = 'Kept';
   assert.equal(key(area, 'Escape').defaultPrevented, true);
   dispatchFrom(area, 'blur');
   await flush();
-  assert.equal(words(el, 'h1'), 'Welcome');
+  assert.equal(words(el, 'h1'), 'Kept');
   assert.equal(box(el, 'h1'), undefined);
   assert.equal(doc.activeElement, node(el, 'h1'));
-  assert.deepEqual(details('ops'), []);
+  assert.equal(details('ops').length, 1);
+  assert.equal(el.undo(), true);
+  assert.equal(words(el, 'h1'), 'Welcome');
   assert.equal(el.undo(), false);
 });
 
-test('a paragraph keeps Enter for new lines and commits on Cmd+Enter, Ctrl+Enter or blur', async () => {
+test('a paragraph keeps Shift+Enter for new lines and commits on Cmd+Enter, Ctrl+Enter or blur', async () => {
   const one = editing('p1');
   one.area.value = 'First line';
-  assert.equal(key(one.area, 'Enter').defaultPrevented, false);
-  assert.equal(box(one.el, 'p1'), one.area, 'still editing after a plain Enter');
+  assert.equal(key(one.area, 'Enter', { shiftKey: true }).defaultPrevented, false);
+  assert.equal(box(one.el, 'p1'), one.area, 'still editing after Shift+Enter');
   assert.equal(key(one.area, 'Enter', { metaKey: true }).defaultPrevented, true);
   assert.equal(field(one.el, 'p1', 'text'), 'First line');
 
