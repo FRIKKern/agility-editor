@@ -178,7 +178,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   canvas.style.setProperty('--agility-cols', toText(cols));
   const grid = field(field(section, 'layout'), 'grid');
   const row = tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m');
-  const article = articleColumn(section);
+  const article = articleColumn(section, active);
   canvas.style.setProperty('--agility-row', article ? 'calc(' + row + ' / 8)' : row);
   canvas.style.setProperty('row-gap', article ? '0px' : '');
   canvas.style.setProperty('--agility-gap', tokenVar(/** @type {string} */ (field(grid, 'gap')), 'gap-m'));

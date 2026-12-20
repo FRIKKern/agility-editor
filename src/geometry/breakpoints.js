@@ -10,7 +10,9 @@ import { snapColumn, snapRow } from './snap.js';
 /** @typedef {'compact' | 'wide'} FrameName */
 
 export const BREAKPOINT_WIDTHS = Object.freeze([360, 768, 1024, 1280, 1440]);
-const WIDE_MIN_WIDTH = 768;
+// The reader measures the page in body em. The fixed fallback assumes 16px text.
+const WIDE_EM = 48;
+export const SITE_BREAKPOINT = Object.freeze({ em: WIDE_EM, px: WIDE_EM * 16 });
 
 /** Puts `value` at `index` as data: no setter on a prototype runs, Object.prototype.get cannot make it an accessor.
  * @template T @param {T[]} list @param {number} index @param {T} value */
@@ -97,7 +99,7 @@ const frameName = (value) => value === 'compact' || value === 'wide' ? value : u
 export function selectFrame(width, options) {
   const choice = frameName(own(options, 'override')) ?? frameName(own(options, 'pin'));
   if (choice !== undefined) return choice;
-  return typeof width === 'number' && width < WIDE_MIN_WIDTH ? 'compact' : 'wide';
+  return typeof width === 'number' && width < SITE_BREAKPOINT.px ? 'compact' : 'wide';
 }
 
 /**

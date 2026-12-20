@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { startPage } from '../../scripts/lib/start-page.mjs';
+import { articleFlow, reorderArticle } from '../canvas/article-flow.js';
+import { dispatchFrom, mount } from './embed-harness.mjs';
+
+function keys(el, id) {
+  el.focusBlock(id);
+  const block = () => el.querySelector(`[data-block-id="${id}"]`);
+  return {
+    press: key => dispatchFrom(block(), 'keydown', { key, altKey: true }),
+    release: () => dispatchFrom(block(), 'keyup', { key: 'Alt', altKey: false }),
+  };
+}
+
+test('one centred heading cannot opt a custom grid into article reorder', () => {
+  const page = startPage();
+  const wide = page.layout.frames.wide.places;
+  wide.p1.area = [4, 1, 6, 9];
+  wide.img.area = [6, 16, 9, 25];
+  const mobile = page.layout.frames.compact.places;
+  mobile.p1.area = [3, 1, 9, 9];
+  mobile.img.area = [9, 1, 12, 9];
+  const { el, details } = mount({ frame: 'wide' }, page);
+  const { press, release } = keys(el, 'p1');
+  press('ArrowDown');
+  release();
+  assert.equal(el.section.layout.frames.compact.places.img.area[0], 9);
+  assert.deepEqual(el.section.blocks, page.blocks);
+  assert.deepEqual(el.section.layout.frames.compact, page.layout.frames.compact);
+  const ops = details('ops').flatMap(batch => batch.ops);
+  assert.ok(ops.length && ops.every(op => op.op === 'place' && op.frame === 'wide'));
+  assert.equal(articleFlow(page), false);
+  assert.deepEqual(reorderArticle(page, 'p1', 2), []);
+});
+
+test('a single displaced block or overlapping rows keep a grid out of article flow', () => {
+  const page = startPage();
+  page.layout.frames.wide.places.p1.area = [4, 4, 6, 20];
+  assert.equal(articleFlow(page), false);
+  page.layout.frames.wide.places.p1.area = [3, 5, 6, 21];
+  assert.equal(articleFlow(page), false);
+});
+
+test('an independently pinned compact composition survives a wide move byte for byte', () => {
+  const page = startPage();
+  page.layout.frames.compact.pin = { by: 'owner', reason: 'Hand-set mobile sizes' };
+  const { el } = mount({ frame: 'wide' }, page);
+  const { press, release } = keys(el, 'h1');
+  press('ArrowDown');
+  release();
+  assert.equal(el.section.blocks[1].id, 'h1');
+  assert.deepEqual(el.section.layout.frames.compact, page.layout.frames.compact);
+  assert.equal(articleFlow(page, 'compact'), false);
+});
+
+test('wide moves never rewrite a saved compact layout, with or without a pin note', () => {
+  for (const note of [true, false]) {
+    const page = startPage();
+    if (!note) delete page.layout.frames.compact.pin;
+    const { el, details } = mount({ frame: 'wide' }, page);
+    keys(el, 'p1').press('ArrowDown');
+    assert.equal(el.section.blocks[2].id, 'p1');
+    assert.deepEqual(el.section.layout.frames.compact, page.layout.frames.compact);
+    assert.ok(details('ops').flatMap(batch => batch.ops).every(op => op.frame !== 'compact'));
+    keys(el, 'p1').press('ArrowUp');
+    assert.deepEqual(el.section, page);
+  }
+});
+
+test('reordering a derived view never pins it', () => {
+  const page = startPage();
+  page.layout.frames.compact = { cols: 8 };
+  const { el } = mount({ frame: 'compact' }, page);
+  keys(el, 'h1').press('ArrowDown');
+  assert.deepEqual(el.section.layout.frames.compact, { cols: 8 });
+  assert.equal(el.section.blocks[1].id, 'h1');
+  assert.ok(el.undo());
+  assert.deepEqual(el.section, page);
+});

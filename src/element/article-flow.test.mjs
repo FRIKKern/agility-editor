@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderLive } from '../../scripts/lib/dev-live-page.mjs';
 import { startPage } from '../../scripts/lib/start-page.mjs';
+import { resolvePlaces } from '../canvas/frames.js';
 import { insertionOps } from '../chrome/palette-insertion.js';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { dispatchFrom, mount } from './embed-harness.mjs';
@@ -22,7 +23,9 @@ const down = ['h1', 'p1', second, quote, 'img', 'a1'];
 const up = ['h1', quote, 'p1', second, 'img', 'a1'];
 
 function setup(frame = 'wide', id = quote) {
-  const { el, doc, details } = mount({ frame }, article());
+  const page = article();
+  if (frame === 'compact') page.layout.frames.compact = { cols: 8 };
+  const { el, doc, details } = mount({ frame }, page);
   const before = el.section;
   const block = (id) => /** @type {HTMLElement} */ (el.querySelector(`[data-block-id="${id}"]`));
   const canvas = /** @type {HTMLElement} */ (el.querySelector('[data-slot="agility-canvas"]'));
@@ -35,15 +38,19 @@ function setup(frame = 'wide', id = quote) {
     assert.deepEqual(el.selected, [id]);
     assert.deepEqual(el.section.blocks.map(b => b.id), order);
     assert.deepEqual([...canvas.querySelectorAll('[data-block-id]')].map(n => n.getAttribute('data-block-id')), order);
-    for (const [name, { places }] of Object.entries(el.section.layout.frames)) {
+    assert.deepEqual(el.section.layout.frames.compact, before.layout.frames.compact);
+    for (const name of ['wide', 'compact']) {
+      const places = resolvePlaces(el.section, name), originals = resolvePlaces(before, name);
+      const pinned = name === 'compact' && before.layout.frames.compact.places;
       const html = renderLive({ section: el.section }, name);
       assert.deepEqual([...html.matchAll(/data-block="([^"]+)"/g)].map(m => m[1]), order);
       const areas = [...html.matchAll(/\{grid-area:([\d/]+);/g)].map(m => m[1].split('/').map(Number));
       let row = 1;
       for (const [i, item] of order.entries()) {
-        const area = places[item].area, old = before.layout.frames[name].places[item];
+        const area = places[item].area, old = originals[item];
         assert.deepEqual(areas[i], area, name + ' live ' + item);
         if (name === frame) assert.equal(block(item).getAttribute('data-area'), area.join(','));
+        if (pinned) continue;
         assert.equal(area[0], row, name + ' no gaps or overlaps at ' + item);
         row += old.area[2] - old.area[0];
         assert.deepEqual(places[item], { ...old, area: [area[0], old.area[1], row, old.area[3]] });
@@ -96,7 +103,7 @@ test('a 100px quote drag outlines paragraph two and takes that slot above the pi
   undo(down);
 });
 
-test('dragging a tall picture past multiple paragraphs shifts every intervening sibling in both frames', () => {
+test('dragging a tall picture past multiple paragraphs shifts wide siblings and preserves pinned mobile', () => {
   const { pointer, check, undo } = setup('wide', 'img');
   pointer('pointerdown', 530);
   pointer('pointermove', 109);
@@ -158,7 +165,7 @@ test('every source and destination in both frames keeps all row spans and the sa
   }
 });
 
-test('a remote 0.2 host receives one anchored move with both frames and can refuse the whole change', async () => {
+test('a remote 0.2 host can refuse one anchored move with only reference places', async () => {
   const { el, details } = mount({ frame: 'wide', contract: '0.2' }, article());
   const before = el.section;
   const calls = [];
@@ -174,7 +181,7 @@ test('a remote 0.2 host receives one anchored move with both frames and can refu
   assert.equal(calls.length, 1);
   const [move, ...places] = calls[0];
   assert.deepEqual(move, { op: 'move-block', section: 's1', id: quote, after: second, ifRev: '0' });
-  assert.deepEqual(places.map(op => op.frame), ['wide', 'wide', 'compact', 'compact']);
+  assert.deepEqual(places.map(op => op.frame), ['wide', 'wide']);
   assert.deepEqual(el.section, before);
   assert.equal(details('error').length, 1);
   assert.deepEqual(details('ops'), []);
@@ -191,7 +198,8 @@ test('an Alt+Down after a horizontal nudge still swaps rows while Alt stays held
   assert.equal(block(second).getAttribute('data-area'), '6,5,7,21');
   assert.ok(el.undo());
   assert.deepEqual(el.section.blocks.map(b => b.id), initial);
-  assert.equal(block(quote).getAttribute('data-area'), '6,6,7,22');
+  assert.equal(block(quote).getAttribute('data-area'), '6,5,7,21');
+  assert.equal(el.undo(), false, 'one held chord submits a single gesture');
 });
 
 test('an attached 0.1 acceptor keeps the grid protocol and never receives a local move verb', () => {

@@ -160,12 +160,12 @@ export function acceptBatch(accept, ops, ifRev, { requireAccept = false, ifField
   return { pending: true, ok: true };
 }
 
-/** @typedef {{ after: string[], focus: boolean, report: (error?: ReturnType<typeof errorDetail>) => void }} Deletion */
+/** @typedef {{ after?: string[], focus?: boolean, report: (e?: ReturnType<typeof errorDetail>) => void }} FocusPlan */
 
-/** Only pointer arrangements that insert copies should transfer selection to the new blocks.
- * @param {import('./proof.js').EditorOp[]} ops @param {boolean} arrange @param {Deletion | null} deletion */
-export function selectionAfter(ops, arrange, deletion) {
-  if (deletion) return deletion.after;
+/** An explicit focus plan wins. A pointer copy selects the blocks it inserted.
+ * @param {import('./proof.js').EditorOp[]} ops @param {boolean} arrange @param {FocusPlan | null} target */
+export function selectionAfter(ops, arrange, target) {
+  if (target?.after) return target.after;
   if (!arrange) return null;
   const ids = ops.flatMap(op => op.op === 'insert-after' ? [op.block.id] : []);
   return ids.length ? ids : null;

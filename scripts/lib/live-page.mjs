@@ -1,3 +1,4 @@
+import { SITE_BREAKPOINT } from '../../src/geometry/breakpoints.js';
 import {
   failedAltCss, figureBoxStyle, figureCropStyle, figureSizeAttributes, imageStyle,
 } from '../../src/canvas/figure.js';
@@ -191,9 +192,11 @@ function frameCss(section, name) {
  * @param {string} compact @param {string} wide the two frames' rules
  */
 export const framesByText = (compact, wide) => ['body { container-type: inline-size; container-name: page; }',
-  `@container page (width < 48em) {\n${compact}\n}`, `@container page (width >= 48em) {\n${wide}\n}`,
-  '@supports not (container-type: inline-size) {', `@media not all and (min-width: 768px) {\n${compact}\n}`,
-  `@media (min-width: 768px) {\n${wide}\n}`, '}'].join('\n');
+  `@container page (width < ${SITE_BREAKPOINT.em}em) {\n${compact}\n}`,
+  `@container page (width >= ${SITE_BREAKPOINT.em}em) {\n${wide}\n}`,
+  '@supports not (container-type: inline-size) {',
+  `@media not all and (min-width: ${SITE_BREAKPOINT.px}px) {\n${compact}\n}`,
+  `@media (min-width: ${SITE_BREAKPOINT.px}px) {\n${wide}\n}`, '}'].join('\n');
 
 /**
  * Geometry matches the canvas border box at the same width and origin, with matching BarkUI tokens and frame.
