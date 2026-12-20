@@ -88,7 +88,11 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   function pinFrame(op) {
     const size = `${op.frame[0].toUpperCase()}${op.frame.slice(1)}`;
     say('');
-    if (!editor.apply(/** @type {any} */ ([op]), `${op.pin ? 'Pinned' : 'Reset'} the ${size} layout`)) return;
+    const section = editor.section;
+    const resetOrder = op.frame === 'compact' && !op.pin && section?.layout.article
+      && section.layout.compactOrder === 'separate';
+    const ops = resetOrder ? [op, { op: 'set-compact-order', section: section.id, order: 'article' }] : [op];
+    if (!editor.apply(/** @type {any} */ (ops), `${op.pin ? 'Pinned' : 'Reset'} the ${size} layout`)) return;
     sync();
     place.discard();
     const other = [...region.querySelectorAll('[data-slot=agility-place-pin], [data-slot=agility-place-reset]')]

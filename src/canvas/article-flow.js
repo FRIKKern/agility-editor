@@ -5,7 +5,7 @@ import { canvasBlocks } from './roving.js';
 export { articleFlow };
 
 /** @import { Section } from '../model/types.js' */
-/** @typedef {import('../ops/place.js').PlaceOp | import('../ops/move-block.js').MoveBlockOp} FlowOp */
+/** @typedef {import('./article-order.js').OrderOp | import('../ops/move-block.js').MoveBlockOp} FlowOp */
 
 /** Take the destination's ordinal position. Keep each block's height, columns, focal point and z,
  * and each slot's preceding gap. Derived frames follow the changed order without becoming pinned.

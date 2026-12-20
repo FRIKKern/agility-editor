@@ -1,9 +1,10 @@
-// A saved grid can describe a resize or crop. Decide by drawn order and composition, never the pin note.
+// The notice reports the drawn order. A separate order stays separate even while the two views agree.
 import { canvasRows, frameAt, wideFlow } from './frames.js';
 
 /** @import { Section, Area } from '../model/types.js' */
 /** @typedef {[string, Area]} Slot */
-/** @typedef {import('../ops/place.js').PlaceOp} PlaceOp */
+/** @import { PlaceOp, CompactOrderOp } from '../ops/place.js' */
+/** @typedef {PlaceOp | CompactOrderOp} OrderOp */
 
 // Row ends are exclusive. A shared row belongs to a composition even if both layers are the same.
 // Keep side-by-side grids on the grid controls. In an overlay, a vertical article move can still
@@ -34,8 +35,16 @@ function compactStack(section, includeDerived = false) {
   slots.sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1]);
   const different = slots.some(([id], i) => id !== section.blocks[i].id);
   const kind = composition(slots);
-  const automatic = compact.places && slots.some(([id]) => !Object.hasOwn(compact.places, id));
-  return { slots, different, kind, automatic, follows: !different && kind === 'stack' };
+  // Automatic rows always come last. Crossing one may change the notice without changing the
+  // relative order of the saved boxes. Only a different order among those boxes is a hand edit.
+  const places = compact.places;
+  const handOrdered = places && kind === 'stack' && different && section.blocks
+    .filter(({ id }) => Object.hasOwn(places, id))
+    .some(({ id }, i) => slots[i][0] !== id);
+  // Older articles default to following until their saved boxes show a separate reading order.
+  const order = places && (handOrdered || section.layout.compactOrder === 'separate') ? 'separate' : 'article';
+  const follows = order === 'article' && kind === 'stack' && !different;
+  return { slots, different, kind, order, follows };
 }
 
 /** Only an article with ordered Wide slots can offer Follow or change keyboard order.
@@ -50,7 +59,7 @@ export function articleFlow(section, frameName = 'wide', moving = '') {
   if (!wideFlow(section, moving)) return false;
   if (frameName !== 'compact') return frameName === 'wide';
   const compact = compactStack(section);
-  return !compact || compact.follows || compact.kind === 'overlay' || (compact.kind === 'stack' && compact.automatic);
+  return !compact || compact.kind === 'overlay' || (compact.kind === 'stack' && compact.order === 'article');
 }
 
 /** Reserve the extra rows at resize time, while the stack is still unambiguous. Closing a negative
@@ -108,15 +117,19 @@ function stack(section, frame, slots, order) {
 }
 
 /** Only the explicit button may restack a different Compact composition. The document stays put.
- * @param {Section} section */
+ * @param {Section} section @returns {OrderOp[]} */
 export function followArticle(section) {
   const compact = compactOrder(section);
-  return compact?.different ? stack(section, 'compact', compact.slots, section.blocks.map(b => b.id)) : [];
+  if (!compact?.different) return [];
+  const ops = stack(section, 'compact', compact.slots, section.blocks.map(b => b.id));
+  if (section.layout.compactOrder === 'article') return ops;
+  return [...ops, { op: 'set-compact-order', section: section.id, order: 'article' }];
 }
 
 /** In an ordered stack the sum of the crossed heights and gaps is invariant. The last bottom
  * therefore stays fixed in either direction. Never unpack an overlay as part of this operation.
- * @param {Section} section @param {string[]} order @param {number} from @param {number} to */
+ * @param {Section} section @param {string[]} order @param {number} from @param {number} to
+ * @returns {OrderOp[]} */
 export function articlePlaces(section, order, from, to) {
   const first = Math.min(from, to), end = Math.max(from, to) + 1;
   const moved = order.slice(first, end);
@@ -124,6 +137,10 @@ export function articlePlaces(section, order, from, to) {
   const wide = section.blocks.slice(first, end);
   const ops = stack(section, 'wide', wide.map(({ id }) => [id, places[id].area]), moved);
   const compact = compactStack(section);
+  // A manual stack can predate the order setting or come from a direct placement. Remember its
+  // intent in the same undo step as the move, before a matching document order can hide it.
+  if (compact?.order === 'separate' && section.layout.compactOrder !== 'separate')
+    return [...ops, { op: 'set-compact-order', section: section.id, order: 'separate' }];
   // A saved block cannot trade places with an automatic row reversibly. Only Follow may turn
   // that row into a saved place. A range of automatic rows already follows document order.
   if (compact?.follows && moved.every(id => Object.hasOwn(section.layout.frames.compact.places, id))) {

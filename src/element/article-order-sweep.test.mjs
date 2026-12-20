@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { startPage } from '../../scripts/lib/start-page.mjs';
 import { reorderArticle } from '../canvas/article-flow.js';
 import { compactOrder } from '../canvas/article-order.js';
+import { createSession } from '../core/session.js';
 import { applyMoveBlock } from '../ops/move-block.js';
 import { applyOp } from '../ops/place.js';
 
@@ -58,12 +59,15 @@ function sample(draw, mode) {
   return page;
 }
 
-test('random article moves preserve overlapping pairs and reverse exactly from either frame', () => {
-  let seed = 937;
-  const draw = limit => {
+function random(seed) {
+  return limit => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
     return Math.floor(seed / 4294967296 * limit);
   };
+}
+
+test('random article moves preserve overlapping pairs and reverse exactly from either frame', () => {
+  const draw = random(937);
   for (const mode of ['clear', 'overlap', 'scattered']) {
     for (let run = 0; run < 80; run++) {
       const page = sample(draw, mode);
@@ -84,4 +88,67 @@ test('random article moves preserve overlapping pairs and reverse exactly from e
       }
     }
   }
+});
+
+test('independent stacks stay independent through matching, reopening and reversing several Wide moves', () => {
+  const draw = random(1937);
+  for (let run = 0; run < 80; run++) {
+    const page = sample(draw, 'clear');
+    const compact = page.layout.frames.compact;
+    const ids = page.blocks.map(block => block.id);
+    const count = ids.length;
+    const step = () => {
+      const from = draw(count);
+      return { from, to: (from + 1 + draw(count - 1)) % count };
+    };
+    const first = step();
+    const visual = [...ids];
+    visual.splice(first.to, 0, ...visual.splice(first.from, 1));
+    const boxes = ids.map(id => compact.places[id]);
+    visual.forEach((id, i) => { compact.places[id] = boxes[i]; });
+    if (run % 2) page.layout.compactOrder = 'separate';
+    else delete page.layout.compactOrder;
+    assert.deepEqual(overlaps(page, 'compact'), []);
+    assert.ok(compactOrder(page).different);
+
+    const steps = [first, step(), step(), step()];
+    const back = steps.map(({ from, to }) => ({ from: to, to: from })).reverse();
+    const sequence = [...steps, ...back];
+    let current = page;
+    for (const [i, { from, to }] of sequence.entries()) {
+      const label = 'separate #' + run + ' step ' + i + ', ' + from + ' to ' + to;
+      const next = move(current, current.blocks[from].id, to, 'wide', label);
+      current = JSON.parse(JSON.stringify(next));
+      assert.deepEqual(current.layout.frames.compact, compact, label);
+      const state = compactOrder(current);
+      assert.equal(state.follows, false, label);
+      assert.equal(state.different, visual.some((id, j) => current.blocks[j].id !== id), label);
+      if (i === 0 || i === sequence.length - 2) assert.equal(state.different, false, label);
+    }
+    assert.deepEqual(current.blocks, page.blocks);
+    assert.deepEqual(current.layout.frames, page.layout.frames);
+    if (run % 2) assert.deepEqual(current, page);
+  }
+});
+
+test('the saved Compact order is reversible and concurrent choices restore without touching the frames', () => {
+  const page = startPage();
+  delete page.layout.compactOrder;
+  const section = page.id;
+  const separate = /** @type {const} */ ({ op: 'set-compact-order', section, order: 'separate' });
+  const follow = /** @type {const} */ ({ op: 'set-compact-order', section, order: 'article' });
+  const saved = applyOp(page, separate);
+  assert.equal(compactOrder(saved.section).follows, false);
+  assert.deepEqual(applyOp(saved.section, saved.inverse).section, page);
+  const session = createSession({ _rev: 'r0', type: 'page', sections: [page] }, { type: 'page', fields: [] });
+  const result = session.mergeTraces([
+    [{ clientId: 'first', seq: 1, lamport: 1, op: separate }],
+    [{ clientId: 'second', seq: 1, lamport: 2, op: follow }],
+  ], { baseRev: 'r0', ifRev: 'r0', rev: 'merged' });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.rejected, []);
+  assert.equal(session.getSnapshot().doc.sections[0].layout.compactOrder, 'article');
+  assert.deepEqual(result.restores.map(entry => entry.restoreOp), [separate]);
+  assert.ok(session.applyUserOp(separate, { ifRev: 'merged', rev: 'restored' }).ok);
+  assert.deepEqual(session.getSnapshot().doc.sections[0], saved.section);
 });

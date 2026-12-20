@@ -148,6 +148,7 @@ test('held Compact resize previews the following rows and commits them with the 
   const { el, details } = mount({ frame: 'compact' }, page);
   el.focusBlock('img');
   const picture = el.querySelector('[data-block-id="img"]');
+  assert.ok(picture instanceof HTMLElement);
   const action = el.querySelector('[data-block-id="a1"]');
   for (const row of [13, 14]) {
     dispatchFrom(picture, 'keydown', { key: 'ArrowDown', altKey: true, shiftKey: true });
@@ -186,5 +187,54 @@ for (const frame of ['wide', 'compact']) {
     press(el, 'img', 'ArrowUp');
     assert.deepEqual(el.section, page);
     assert.equal(el.querySelector(notice), null);
+  });
+}
+
+for (const legacy of [true, false]) {
+  test('matching Compact by moving the picture does not opt it into following, legacy = ' + legacy, () => {
+    const page = startPage();
+    if (legacy) delete page.layout.compactOrder;
+    const compact = page.layout.frames.compact;
+    compact.places.a1.area = [6, 1, 8, 9];
+    compact.places.img.area = [8, 1, 14, 9];
+    const first = mount({ frame: 'wide' }, page);
+    assert.ok(first.el.querySelector(notice));
+    press(first.el, 'img', 'ArrowDown');
+    const matched = first.el.section;
+    assert.deepEqual(ids(first.el), ['h1', 'p1', 'a1', 'img']);
+    assert.deepEqual(matched.layout.frames.compact, compact);
+    assert.equal(first.el.querySelector(notice), null);
+    assert.equal(first.details('ops').length, 1);
+    assert.ok(first.el.undo());
+    assert.deepEqual(first.el.section, page);
+    assert.ok(first.el.redo());
+    assert.deepEqual(first.el.section, matched);
+
+    const { el, details } = mount({ frame: 'wide' }, JSON.parse(JSON.stringify(matched)));
+    press(el, 'img', 'ArrowUp');
+    assert.deepEqual(ids(el), ['h1', 'p1', 'img', 'a1']);
+    assert.deepEqual(el.section.layout.frames, page.layout.frames);
+    assert.ok(el.querySelector(notice));
+    const separate = el.section;
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, matched);
+    assert.ok(el.redo());
+    assert.deepEqual(el.section, separate);
+
+    const follow = el.querySelector('[aria-label="Follow article order"]');
+    dispatchFrom(/** @type {HTMLElement} */ (follow.childNodes[0]), 'click');
+    assert.equal(el.querySelector(notice), null);
+    assert.deepEqual(places(el).img.area, [6, 1, 12, 9]);
+    const followed = el.section;
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, separate);
+    assert.ok(el.redo());
+    assert.deepEqual(el.section, followed);
+    const reopened = mount({ frame: 'compact' }, JSON.parse(JSON.stringify(followed))).el;
+    press(reopened, 'img', 'ArrowDown');
+    assert.deepEqual(ids(reopened), ['h1', 'p1', 'a1', 'img']);
+    assert.deepEqual(places(reopened).img.area, [8, 1, 14, 9]);
+    assert.equal(reopened.querySelector(notice), null);
+    assert.deepEqual(details('error'), []);
   });
 }

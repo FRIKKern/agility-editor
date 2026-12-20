@@ -28,7 +28,7 @@ function orderNotice(ctrl) {
     follow() {
       if (ctrl.rawSection !== section || ctrl.busy() || ctrl.isReadOnly()) return;
       const ops = followArticle(section);
-      if (!ops.length) return;
+      if (ops[0]?.op !== 'place') return;
       const ids = ctrl.selected;
       ctrl.apply(ops, 'Followed article order', {
         after: ids.length ? ids : [ops[0].id], focus: true, report() {},

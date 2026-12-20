@@ -1,6 +1,4 @@
-// The arrangement verbs of docs/SEAMS.md seam 2 (v1, signed) as pure functions on a section: place, relate, unrelate
-// and pin-frame, plus the section width edit. Each returns a new section and its exact inverse.
-// An op the seam 1 validator (src/model/place.js) would find a new fault in is refused with an OpRefused error.
+// Seam 2 arrangement ops return a new section and its exact inverse. New seam 1 faults are refused.
 
 import { isPinned, isPlaceId, isSectionVariant, putPlace, validateSection } from '../model/place.js';
 import { auditSiteStyles, declaresSiteStyles, siteStylesFindings } from '../model/site-styles.js';
@@ -11,14 +9,10 @@ import { storeImplied, takeOutImplied } from './implied-frame.js';
 /** @typedef {import('../model/types.js').Place} Place */
 
 /**
- * The arrangement ops. Fields beyond the seam's are the ones an inverse needs to restore a section exactly:
- * - place: `derived` holds the derived boxes, written as places first when the frame is derived (seam 2 rule 1);
- *   `z` and `focal` left out keep their old values, and `null` takes them out.
- *   `area: null` takes the place out (an inverse only).
- * - relate: `at` is where the relation goes in the list (default: the end).
- * - pin-frame: `pin: null` unpins and takes the places out (rule 2); `places`, when given, are written as the
- *   frame's places (`null`: none). Pinning a derived frame needs `places`, the derived boxes, so nothing jumps.
- *   `implied: true` takes out a compact frame an edit stored (implied-frame.js; an inverse only).
+ * A derived frame needs its boxes to pin without jumping (seam 2). For place, omitted z/focal keep
+ * their values, null removes them. An inverse can remove a place (area: null), unpin (pin: null),
+ * remove an implied frame, or put a relation back at its old index.
+ * @typedef {{ op: 'set-compact-order', section?: string, order: 'article' | 'separate' | null }} CompactOrderOp
  * @typedef {{ op: 'place', section?: string, frame: string, id: string, area: number[] | null, z?: number | null,
  *   focal?: [number, number] | null, derived?: Record<string, Place> }} PlaceOp
  * @typedef {{ op: 'relate', section?: string, relation: any, at?: number }} RelateOp
@@ -29,7 +23,7 @@ import { storeImplied, takeOutImplied } from './implied-frame.js';
  * @typedef {{ op: 'set-site-styles', section?: string, siteStyles: Section['siteStyles'] | null }} SiteStylesOp
  * @typedef {{ op: 'restore-site-styles', section?: string, siteStyles: unknown }} RestoreSiteStylesOp
  * @typedef {PlaceOp | RelateOp | UnrelateOp | PinFrameOp | SectionVariantOp | SiteStylesOp | RestoreSiteStylesOp
- *   } ArrangeOp
+ *   | CompactOrderOp} ArrangeOp
  */
 
 /** An op that is refused: `code` says why, `findings` holds the seam 1 faults it would have made. */
@@ -104,6 +98,18 @@ export const isArrangeVerb = (name) => typeof name === 'string' && Object.hasOwn
 
 /** @type {Record<string, (section: Section, op: any) => object>} */
 const VERBS = {
+  /** @param {CompactOrderOp} op */
+  'set-compact-order'({ layout }, op) {
+    const order = op.order, old = Object.hasOwn(layout, 'compactOrder') ? layout.compactOrder : null;
+    for (const value of [old, order]) {
+      if (value !== null && value !== 'article' && value !== 'separate')
+        throw new OpRefused('compact-order', 'Compact order must be article or separate');
+    }
+    if (order === null) delete layout.compactOrder;
+    else layout.compactOrder = order;
+    return { op: 'set-compact-order', order: old };
+  },
+
   /** Null restores omission, distinguishing the default from an explicit wide section. @param {SectionVariantOp} op */
   'set-section-variant'(section, op) {
     if ('variant' in section && !isSectionVariant(section.variant))
