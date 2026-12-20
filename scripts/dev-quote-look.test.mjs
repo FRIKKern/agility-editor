@@ -93,7 +93,8 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
         tag: 'blockquote', rule: '4px', ruleStyle: 'solid', ruleColour: undefined, backdrop: undefined,
         indent: '16px', slant: 'italic', words: WORDS, by: `— ${BY}`, byColour: undefined, byStyle: 'normal',
         fits: true }, `${label}: the quote with its attribution`);
-      equal(said.ruleColour, said.byColour, `${label}: the rule takes the attribution's muted token`);
+      const by = contrast(said.byColour, said.backdrop);
+      ok(by >= 7, `${label}: the attribution meets AAA (${by.toFixed(2)}:1)`);
       const edge = contrast(said.ruleColour, said.backdrop);
       ok(edge >= 3, `${label}: the rule stands off the page (${edge.toFixed(2)}:1)`);
       deepEqual([alone.rule, alone.indent, alone.slant, alone.words, alone.by], ['4px', '16px', 'italic', ALONE, null],

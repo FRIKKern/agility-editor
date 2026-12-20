@@ -5,6 +5,8 @@
 
 import { IntentError, isDataRecord } from '../model/intent.js';
 import { MailTransformError } from '../ops/mail-transform.js';
+import { NIGHT_FILL, NIGHT_INK, NIGHT_MUTED } from '../ops/mail-metric.js';
+import { luminance } from './proof-findings.js';
 import { mailMessage } from '../ops/mail-compat.js';
 import { headingWords } from '../model/block-words.js';
 import { renderTuiArt } from '../ops/tui-art.js';
@@ -111,11 +113,18 @@ export function emailMessage(stack, theme) {
   if (theme !== undefined) {
     const ink = swatch(own(theme, 'ink'), 'emailTheme.ink');
     const paper = swatch(own(theme, 'paper'), 'emailTheme.paper');
+    // A custom dark paper may coincide with the default tile. Switch to the darker muted token in that case.
+    const cards = apply(exec, / data-block-type="callout"/, [stack]);
+    const base = luminance(paper) + 0.05, tint = luminance(NIGHT_FILL) + 0.05;
+    const face = base / tint < 1.08 && tint / base < 1.08 ? NIGHT_MUTED : NIGHT_FILL;
+    const pair = cards ? ` --ui-mail-card: ${face}; --ui-mail-ink: ${NIGHT_INK};` : '';
+    const rule = cards ? ' td[data-block-type=callout] { background-color: var(--ui-mail-card) !important;'
+      + ' color: var(--ui-mail-ink) !important; }' : '';
     const tag = 'style';
     head = '<meta name="color-scheme" content="light dark">' +
-      `<${tag}>:root { --bark-mail-ink: ${ink}; --bark-mail-paper: ${paper}; }` +
+      `<${tag}>:root { --bark-mail-ink: ${ink}; --bark-mail-paper: ${paper};${pair} }` +
       '@media (prefers-color-scheme: dark) {' +
-      ' body { color: var(--bark-mail-ink); background-color: var(--bark-mail-paper); } }' + `</${tag}>`;
+      ` body { color: var(--bark-mail-ink); background-color: var(--bark-mail-paper); }${rule} }</${tag}>`;
   }
   return mailMessage(stack, head);
 }

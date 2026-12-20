@@ -136,7 +136,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   note.setAttribute('role', 'alert');
   note.hidden = true;
   // Inline, as the delete note's rule is: index.html and layout.css are at their byte budgets.
-  note.style.cssText = 'flex-basis: 100%; margin: 0; color: var(--bark-danger-text)';
+  note.style.cssText = 'flex-basis: 100%; margin: 0; color: var(--ui-foreground)';
   panel.querySelector('[data-slot=agility-block-actions]')?.append(note);
   const say = (/** @type {string} */ words = '') => { note.textContent = words; note.hidden = !words; };
   editor.addEventListener('bp-agility:select', () => { say(); sync(true); });

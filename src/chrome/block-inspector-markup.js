@@ -169,5 +169,5 @@ export const MARKUP = `
       <ui-field-description data-slot="field-description">Optional.</ui-field-description>
     </ui-field>
   </div>
-  <p data-slot="agility-block-errors" aria-live="polite"></p>
+  <p data-slot="agility-block-errors" style="color: var(--ui-foreground)" aria-live="polite"></p>
 </section>`;

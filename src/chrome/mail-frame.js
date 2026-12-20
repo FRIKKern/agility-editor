@@ -44,7 +44,7 @@ export const mailFrameCsp = (images) =>
   `default-src 'none'; style-src 'unsafe-inline'; img-src ${images || "'none'"}; base-uri 'none'; form-action 'none'`;
 
 /** The document the frame shows: a client-like head, then the checked mail HTML, then the end tags.
- * Dark sets the frame's color scheme to dark, as a mail app does for a message that sets no colors of its own.
+ * The frame's scheme selects the same inline card colours as the exported message.
  * @param {string} html @param {{ dark?: boolean, images?: string }} [options] */
 export function mailFrameDoc(html, { dark = false, images = '' } = {}) {
   // Foreign elements can have their own link behavior. Admit only the checked mail table.

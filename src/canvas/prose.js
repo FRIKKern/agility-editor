@@ -1,7 +1,7 @@
 // How Web draws a block's words, on the canvas (DOM) and on the live page (markup) side by side so the two cannot
 // drift, as figure.js does for a figure: a callout's title (strong) above its body on a card (the muted tint, an
-// accent rule in the primary token at its start), a metric's figure large over its muted label on a tile, a quote's
-// slanted text above its attribution (small, in the muted foreground token) set in from a muted rule, a list block as
+// accent rule in the primary token at its start), a metric's figure large over its label on a tile, a quote's
+// slanted text above its attribution (small) set in from a muted rule, a list block as
 // list.js draws it, and any other block as one paragraph. The parts take BarkUI's element defaults and tokens, as
 // inline styles, so they add no layout.css and follow light and dark alike.
 import { canvasLabel } from '../model/block-name.js';
@@ -19,7 +19,8 @@ import { buildList, listHtml } from './list.js';
 /** @typedef {[tag: string, inner: string, words: string, style: string]} Line */
 
 const MUTED = 'var(--ui-muted-foreground)';
-const QUIET = `color: ${MUTED};`;
+// Quiet text inherits the page ink for AAA contrast. Only the quote rule uses the muted token.
+const QUIET = 'color: inherit;';
 const WRAP = 'overflow-wrap: anywhere;';
 /**
  * Words fit their block at large text, set on the canvas so all its words inherit it: hyphenated in the page's
@@ -38,7 +39,7 @@ export const CARD = `background: light-dark(var(--ui-muted), var(--ui-muted-hove
   `border-inline-start: calc(${UNIT}*1) solid var(--ui-primary); ` +
   `border-radius: var(--ui-radius, 0.375rem); border-start-start-radius: 0; border-end-start-radius: 0; ` +
   `padding: calc(${UNIT}*3) calc(${UNIT}*4);`;
-/** A metric's tile: the card's tint and corners with no accent rule, its figure large over a muted label. */
+/** A metric's tile: the card's tint and corners with no accent rule, its figure large over a label. */
 export const METRIC = 'background: light-dark(var(--ui-muted), var(--ui-muted-hover)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
 const FIGURE = 'font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums;';

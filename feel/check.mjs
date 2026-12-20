@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
+import { accessibility } from "./checks/accessibility.mjs";
 import { GEOMETRY } from "./checks/geometry.mjs";
 import { PAGE } from "./checks/page.mjs";
 
@@ -25,6 +26,7 @@ function list(data, key) {
 
 // Each check returns the defects it found; [] means the data holds the law.
 export const CHECKS = {
+  accessibility,
   "frames-missed"(data, law) {
     if (!Number.isInteger(law.cpu_throttle) || law.cpu_throttle < 4) {
       throw new Error("the law has no cpu_throttle of 4 or more");

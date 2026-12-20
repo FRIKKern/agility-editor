@@ -31,8 +31,9 @@ const ANCHOR_TARGET = `(?:${ID}${NAME}?|${NAME}${ID}?)`;
 // Parse stray names so links to them can receive a broken-anchor finding.
 const STRAY_NAME = `(?: name="(?:${ESCAPED_CHAR}|${ATTRIBUTE_REFERENCE})*")`;
 const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
+const cards = `${CALLOUT_CELL}|${METRIC_CELL}`.replace(/[()]/g, '\\$&');
 const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}`
-  + `(?:(${CALLOUT_CELL}|${METRIC_CELL})|${QUOTE_CELL})?>`, 'y');
+  + `(?:(${cards})|${QUOTE_CELL})?>`, 'y');
 const CALLOUT = new RegExp(`(?:${TITLE}(${ESCAPED})</strong></p>)?<p${AUTO_DIR}>${ESCAPED}</p>${END_ROW}`, 'y');
 const P_STYLE = [DESCRIPTION_STYLE, LEAD_STYLE].join('|');
 const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;

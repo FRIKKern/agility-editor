@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
+import { createChromeBar } from './bar.js';
 import { mountBlockInspector } from './block-inspector-row.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -26,7 +27,7 @@ function mount(bar = '') {
   const style = window.getComputedStyle.bind(window);
   const flow = { position: 'static', bottom: 'auto', maxHeight: 'none' };
   window.getComputedStyle = /** @type {any} */ ((/** @type {Element} */ node, /** @type {string} */ pseudo) =>
-    node === aside ? (at.pinned ? sheet : flow) : style(node, pseudo));
+    node === aside ? (at.pinned ? sheet : flow) : pseudo ? { height: '0px' } : style(node));
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
   try {
     mountBlockInspector(/** @type {any} */ ({ doc, editor, inspector: aside, getDraft: () => undefined }));
@@ -84,4 +85,45 @@ test('a lift above the sheet measures the sheet as the scroll leaves it, not as 
   await frame();
   assert.equal(aside.style.maxHeight, '', 'back at its cap');
   assert.deepEqual(scrolls, [], 'clear of the sheet that stays: the page is not lifted against the grown one');
+});
+
+test('returning from resize keeps both history rings between the window edge and the inspector', async (t) => {
+  const { window, doc, aside, at } = mount();
+  t.after(() => window.close());
+  const { bar, undoSlot, toolbar, sync } = createChromeBar(doc, {
+    frame: 'wide', onFrame() {}, onUndo() {}, onRedo() {},
+  });
+  doc.querySelector('bp-agility').prepend(bar);
+  sync({ frame: 'wide', canUndo: true, canRedo: true, undoTitle: 'Resize', readOnly: false });
+  const redo = /** @type {HTMLElement} */ (toolbar.querySelector('[aria-label=Redo] [data-slot=button]'));
+  undoSlot.tabIndex = redo.tabIndex = 0;
+  at.canvasBottom = 900;
+  aside.getBoundingClientRect = () => new window.DOMRect(0, 523, window.innerWidth, 321);
+  let y = 0;
+  window.scrollBy = ({ top }) => { y += top; };
+  const rect = () => new window.DOMRect(100, -y, 80, 36);
+  undoSlot.getBoundingClientRect = redo.getBoundingClientRect = rect;
+  for (const width of [1280, 390, 1800]) {
+    window.innerWidth = width;
+    at.pinned = width < 1660;
+    // Chrome can leave Undo's centre visible with its first six pixels above the window.
+    y = 6;
+    undoSlot.focus();
+    await frame();
+    assert.ok(rect().top >= 8, 'Undo ring clipped at ' + width);
+    const end = at.pinned ? 523 : window.innerHeight;
+    y = 36 + 2 - end;
+    redo.focus();
+    await frame();
+    assert.ok(rect().bottom <= end - 8, 'Redo ring clipped at ' + width);
+  }
+  y = 6;
+  undoSlot.focus();
+  undoSlot.blur();
+  await frame();
+  assert.equal(y, 6, 'a stale focus callback must leave the page alone');
+  window.dispatchEvent(new window.Event('pointerdown'));
+  undoSlot.focus();
+  await frame();
+  assert.equal(y, 6, 'do not move a pressed button');
 });
