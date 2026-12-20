@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { judge, loadSnapshot } from '../judge.mjs';
 import { loadFeelLaws, verifyFeelLaws } from './feel-laws.mjs';
+import { verifyUndoPlants } from './undo-plants.mjs';
 
 const laws = loadFeelLaws();
 const threshold = (id) => laws.find((law) => law.id === id).threshold;
@@ -166,6 +167,26 @@ test('M1 records both drags at full length and the larger trace still detects ea
 test('LAT-1 rejects an early or unpaired presentation', () => {
   plant('LAT-1', is('pointer-move'), (e) => { e.present_frame = e.input_frame; }, 'present_frame');
   plant('LAT-1', is('pointer-move'), (e) => { e.gesture_index = 21; }, 'pointer-gesture-reference');
+});
+
+test('UNDO-1 checks every gesture independently, including zero steps', () => {
+  verifyUndoPlants(cleanBundle(), laws);
+});
+
+test('UNDO-1 rejects an unchanged batch even when its snapshots are separate objects', () => {
+  const bundle = cleanBundle();
+  const batch = bundle.trace.events[44];
+  assert.equal(batch.input, 'batch');
+  // Keep undo and redo exact. An identity check (before === after) would accept this no-op.
+  batch.after = structuredClone(batch.before);
+  batch.redo = structuredClone(batch.before);
+  assert.equal(new Set([batch.before, batch.after, batch.undo, batch.redo]).size, 4);
+  const failed = verifyFeelLaws(bundle, laws).filter(v => v.status === 'fail');
+  assert.deepEqual(failed, [{
+    // Missing evidence fails the law without adding a measured violation.
+    id: 'UNDO-1', status: 'fail', measured: 0, threshold: 0,
+    failures: [{ event_index: 44, metric: 'committed-change', measured: null, threshold: null }],
+  }]);
 });
 
 test('UNDO-1 catches an intermediate undo, inexact redo, and a split gesture or batch', () => {
