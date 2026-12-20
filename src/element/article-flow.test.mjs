@@ -83,9 +83,12 @@ function setup(frame = 'wide', id = quote) {
   initial.forEach((item, i) => Object.assign(block(item), {
     getBoundingClientRect: () => ({ left: 141, top: 31 + tops[i], width: 480, height: tops[i + 1] - tops[i] }),
   }));
-  const pointer = (type, y) => dispatchFrom(type === 'pointerdown' ? block(id) : canvas, type, {
-    isPrimary: true, button: 0, pointerId: 7, clientX: 180, clientY: 31 + y,
-  });
+  const pointer = (type, y, x = 180, shiftKey = false) => {
+    const target = type === 'pointerdown' ? block(id) : canvas;
+    return dispatchFrom(target, type, {
+      isPrimary: true, button: 0, pointerId: 7, clientX: x, clientY: 31 + y, shiftKey,
+    });
+  };
   const ghost = () => /** @type {HTMLElement} */ (canvas.querySelector('[data-slot="agility-ghost"]'));
   return { key, check, undo, block, pointer, ghost, before, el, doc, details };
 }
@@ -213,20 +216,30 @@ test('an attached 0.1 acceptor keeps the grid protocol and never receives a loca
   assert.ok(calls[0].length && calls[0].every(op => op.op === 'place'));
 });
 
-test('Shift holds the horizontal axis across the next slot near the bottom of a quote', () => {
-  const { el, block, before } = setup();
-  const canvas = el.querySelector('[data-slot="agility-canvas"]');
-  assert.ok(canvas instanceof HTMLElement);
-  const drag = (event, x, y) => dispatchFrom(event === 'pointerdown' ? block(quote) : canvas, event, {
-    isPrimary: true, button: 0, pointerId: 7, clientX: x, clientY: 31 + y, shiftKey: event !== 'pointerdown',
+for (const held of [true, false]) {
+  test('a Shift drag holds the rows through drop with Shift ' + (held ? 'down' : 'released'), () => {
+    const { el, pointer, ghost, before } = setup();
+    pointer('pointerdown', 260);
+    pointer('pointermove', 272, 270, true);
+    assert.deepEqual([ghost().style.top, ghost().style.left], ['166px', '210px']);
+    pointer('pointerup', 272, 270, held);
+    assert.deepEqual(el.section.blocks, before.blocks);
+    assert.deepEqual(el.section.layout.frames.wide.places[quote].area, [6, 8, 7, 24]);
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, before);
   });
-  drag('pointerdown', 180, 260);
-  drag('pointermove', 270, 272);
-  drag('pointerup', 270, 272);
-  assert.deepEqual(el.section.blocks, before.blocks);
-  assert.deepEqual(el.section.layout.frames.wide.places[quote].area, [6, 8, 7, 24]);
-  assert.ok(el.undo());
-  assert.deepEqual(el.section, before);
+}
+
+test('an unlocked sideways preview can still become a vertical slot before drop', () => {
+  const { pointer, ghost, el, check } = setup();
+  pointer('pointerdown', 200);
+  pointer('pointermove', 202, 270);
+  assert.equal(ghost().style.left, '210px');
+  pointer('pointermove', 292, 270);
+  assert.deepEqual([ghost().style.top, ghost().style.left], ['266px', '120px']);
+  pointer('pointerup', 292, 270);
+  check(down);
+  assert.deepEqual(el.section.layout.frames.wide.places[quote].area, [7, 5, 8, 21]);
 });
 
 test('KEY-1 and UNDO-1: every held Alt move takes one undo, like a drag to the same slot', () => {

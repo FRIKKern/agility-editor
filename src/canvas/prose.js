@@ -32,15 +32,32 @@ const WRAP = 'overflow-wrap: anywhere;';
  * root text: hyphenation would also move line breaks at 100 %, so there nothing applies and the parent's value stands.
  * The canvas is then also the container a heading's size is fitted to (lead.js).
  */
-export const FIT_WORDS = `font-family: ${SERIF}; line-height: 1.65; `
+export const ARTICLE_WORDS = `font-family: ${SERIF}; line-height: 1.65; `
   + `font-size: var(--agility-type-body, ${NEUTRAL_TYPE.body}); `
   + `--cap: 0.85em/1.45 ${SERIF}; --ink: var(--bark-inverse-muted-pressed, var(--ui-foreground)); `
   // Short prose inherits a column. Longer runs override it in their own face, and titles share the action inset.
   + preferredColumn('regular')
-  + '--inset: calc(var(--agility-gutter, var(--pad)) + max(0px, 50% - var(--pad) - var(--agility-column) / 2)); '
-  + 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '
+  + '--inset: calc(var(--agility-gutter, var(--pad)) + max(0px, 50% - var(--pad) - var(--agility-column) / 2)); ';
+export const FIT_WORDS = 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '
   + 'container-type: if(style(1rem > 16px): inline-size);';
-export const CANVAS_WORDS = `${FIT_WORDS} background: ${PAPER};`;
+export const CANVAS_WORDS = `${FIT_WORDS} ${ARTICLE_WORDS} background: ${PAPER};`;
+const articleStyles = `${ARTICLE_WORDS} background: ${PAPER};`.split(';').filter(Boolean).map(declaration => {
+  const at = declaration.indexOf(':');
+  return [declaration.slice(0, at).trim(), declaration.slice(at + 1).trim()];
+});
+
+/** Preserve viewport, theme and host properties on a reused editor canvas.
+ * @param {HTMLElement} node @param {boolean} article */
+export function canvasType(node, article) {
+  for (let i = 0; i < articleStyles.length; i++) {
+    const [key, value] = articleStyles[i];
+    node.style.setProperty(key, article ? value : '');
+  }
+  if (!article) {
+    node.style.setProperty('font-size', 'var(--agility-type-body, 1rem)');
+    node.style.setProperty('--inset', 'var(--agility-gutter, var(--pad))');
+  }
+}
 const UNIT = 'var(--ui-spacing, 0.25rem)';
 /**
  * Use the next neutral tint for notes and metrics. The muted step alone is too close to the cream paper

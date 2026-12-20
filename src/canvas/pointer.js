@@ -1,5 +1,4 @@
-import { articleFlow, articleSlot, reorderArticle } from './article-flow.js';
-import { dragAxis } from '../core/gesture/drag-axis.js';
+import { articleFlow, articleTarget, reorderArticle } from './article-flow.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { snapshot } from '../geometry/snapshot.js';
@@ -95,7 +94,7 @@ function widthKey(ev, { section, frame, fields }, block, commit) {
 /** @typedef {{ offset: Box, ghost: HTMLElement | null }} Preview */
 /**
  * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State | null,
- *   flow: boolean, slot?: ReturnType<typeof articleSlot>,
+ *   flow: boolean, slot?: ReturnType<typeof articleTarget>, axis?: 'rows' | 'cols' | null,
  *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean }} Press
  * @param {HTMLElement} canvas
  * @param {{ context: (id: string) => Context | null, commit: Commit, click?: (id: string) => void }} host
@@ -171,11 +170,7 @@ export function createPointer(canvas, host) {
     active.dragged ||= Math.hypot(point.x - origin.x, point.y - origin.y) >= THRESHOLD;
     if (state && active.dragged) {
       if (active.flow) {
-        const slot = articleSlot(canvas, ev.clientY);
-        const dx = point.x - origin.x, dy = point.y - origin.y;
-        const lock = dragAxis(dx, dy, ev.shiftKey);
-        const swap = Math.abs(dy) >= Math.abs(dx) || slot.node !== active.block;
-        active.slot = lock !== 'rows' && swap ? slot : undefined;
+        active.slot = articleTarget(canvas, active, ev, point);
         if (active.slot) return active;
         point.y = origin.y;
       }

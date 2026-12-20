@@ -55,17 +55,17 @@ for (const frame of ['wide', 'compact']) {
   });
 }
 
-test('the article column requires every block in a single nonoverlapping stack in reading order', () => {
+test('a shifted, overlapping or missing place does not change the saved mode', () => {
   const page = startPage(), { places } = page.layout.frames.wide;
   assert.equal(articleColumn(page), true);
   places.p1.area = [4, 5, 6, 20];
   assert.equal(articleColumn(page), true);
   for (const area of [[4, 4, 6, 20], [3, 5, 6, 21], [10, 5, 12, 21]]) {
     places.p1.area = area;
-    assert.equal(articleColumn(page), false, area.join('/'));
+    assert.equal(articleColumn(page), true, area.join('/'));
   }
   delete places.p1;
-  assert.equal(articleColumn(page), false);
+  assert.equal(articleColumn(page), true);
 });
 
 test('a pinned mobile composition keeps its own rhythm even when wide becomes a complete article', () => {
@@ -88,7 +88,7 @@ test('a horizontal group move preserves the heights of every row in the starter'
     area[1] += 2;
     area[3] += 2;
   }
-  assert.equal(articleColumn(page), false);
+  assert.equal(articleColumn(page), true);
   assert.deepEqual(rhythm(grid, page, 'wide'), before);
 });
 
@@ -103,29 +103,29 @@ test('the script-free starter heading keeps the same wrapping as its measured li
   assert.equal(/<script\b|text-wrap:\s*pretty/i.test(html), false);
 });
 
-test('tall compact boxes keep their authored minimum without enlarging every other row', () => {
-  const grid = canvas(), page = createM1Page();
+test('compact article boxes keep the same track size past eight rows', () => {
+  const grid = canvas(), page = startPage();
   const places = page.layout.frames.compact.places;
-  for (const bottom of [16, 18]) {
+  for (const bottom of [14, 15, 16, 18]) {
     places.img.area = [6, 1, bottom, 9];
     places.a1.area = [bottom, 1, bottom + 2, 9];
     assert.deepEqual(validateSection(page), []);
     assert.deepEqual(rhythm(grid, page, 'compact'), rhythm(canvas(), startPage(), 'compact'));
     const image = grid.querySelector('[data-block-id=img]');
-    assert.equal(image.style.minBlockSize,
-      `calc(${bottom - 6} * var(--bark-grid-row-m, var(--agility-row-m)) + ${bottom - 7} * var(--agility-gap))`);
+    assert.equal(image.style.minBlockSize, '');
+    assert.equal(image.dataset.area, [6, 1, bottom, 9].join(','));
     assert.equal(grid.querySelector('[data-block-id=h1]').style.minBlockSize, '');
   }
 });
 
-test('a single remaining compact action keeps its own authored height above the inspector', () => {
+test('a single remaining compact action keeps fitted tracks', () => {
   const page = startPage();
   page.blocks = page.blocks.filter(block => block.type === 'action');
   for (const frame of Object.values(page.layout.frames)) {
     const { a1 } = frame.places;
     frame.places = { a1: { area: [1, a1.area[1], 1 + a1.area[2] - a1.area[0], a1.area[3]] } };
   }
-  assert.deepEqual(rhythm(canvas(), page, 'compact'), ['var(--bark-grid-row-m, var(--agility-row-m))', '']);
+  assert.deepEqual(rhythm(canvas(), page, 'compact'), rhythm(canvas(), startPage(), 'compact'));
 });
 
 test('a bare grid keeps the authored cover box for a host that stretches the image to its cell', () => {

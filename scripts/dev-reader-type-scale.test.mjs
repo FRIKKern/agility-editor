@@ -81,7 +81,7 @@ const FULL = {
 };
 
 // The heading container is the canvas content box, not the viewport or the heading's own grid cell.
-function expected({ id, tag, room }, root, continuation, width) {
+function expected({ id, tag, room }, root, continuation, width, article) {
   if (['h1', 'head', 'plots', 'p-title', 'p-specs', 'soon-title'].includes(id)) {
     const sub = id === 'plots' || id === 'p-specs';
     equal(tag, sub ? 'h2' : 'h1', id);
@@ -91,8 +91,8 @@ function expected({ id, tag, room }, root, continuation, width) {
     const fitted = sub ? Math.max(44.16, room * 0.15) : Math.max(48.64, room * 0.17);
     return Math.min(full, fitted);
   }
-  const body = root === 16 && width >= 1280 ? 20 : root;
-  if (tag === 'figcaption') return body * 0.85;
+  const body = article && root === 16 && width >= 1280 ? 20 : root;
+  if (article && tag === 'figcaption') return body * 0.85;
   if (id === 'intro') return body * 1.25;
   if (id === 'read') return root * 1.125;
   if (!continuation && ['m1', 'm2', 'm3'].includes(id)) return root * 2;
@@ -100,17 +100,18 @@ function expected({ id, tag, room }, root, continuation, width) {
   return body;
 }
 
-function checkRuns(runs, ids, root, label, width) {
+function checkRuns(runs, ids, root, label, width, article = false, sans = '') {
   ok(runs.length, label + ': no text measured');
   deepEqual(runs.map(({ id }) => id), ids.split(' '), label);
   for (const [index, run] of runs.entries()) {
     const { id, size, line, family } = run;
-    const want = expected(run, root, runs[index - 1]?.id === id, width);
+    const want = expected(run, root, runs[index - 1]?.id === id, width, article);
     const at = label + ' ' + id;
     const stack = 'Iowan Old Style, Charter, Georgia, Noto Serif, Liberation Serif, Times New Roman, serif';
-    equal(family.replaceAll('"', ''), stack, at);
+    if (article) equal(family.replaceAll('"', ''), stack, at);
+    else equal(family, sans, at);
     ok(Math.abs(size - want) < 0.01, at + ': ' + size + 'px, expected ' + want + 'px');
-    const leading = id === 'quote' ? 1.3 : id === 'intro' ? 1.5 : 1.65;
+    const leading = id === 'quote' ? 1.3 : article && id !== 'intro' ? 1.65 : 1.5;
     if (run.tag === 'p') ok(Math.abs(line - want * leading) < 0.01, at + ': line height ' + line);
   }
 }
@@ -138,6 +139,7 @@ test('the served reader keeps its fluid type scale and large-text heading clamp'
   const { origin } = new URL(tab.server.url);
   await tab.send('Page.enable');
   for (const { name, section, path, ids } of pages) {
+    const article = name === 'starter' || name === 'product';
     let route = path;
     if (section) {
       const saved = await fetch(origin + '/api/draft', { method: 'PUT', body: JSON.stringify({ section }) });
@@ -159,14 +161,14 @@ test('the served reader keeps its fluid type scale and large-text heading clamp'
           const label = [name, root, width, scheme].join(' ');
           const row = await tab.evaluate(`(${measure})(window)`);
           equal(row.skin, 'neutral', label + ': served skin');
-          const body = root === 16 && width >= 1280 ? 20 : root;
+          const body = article && root === 16 && width >= 1280 ? 20 : root;
           deepEqual([row.width, row.root, row.body, row.dark], [width, root, body, scheme === 'dark'], label);
           ok(row.token, label + ': BarkUI sans token');
           equal(row.family, row.token, label + ': BarkUI sans');
-          equal(row.paper, row.ground, label + ': same paper below a short article');
+          if (article) equal(row.paper, row.ground, label + ': same paper below a short article');
           if (scheme === 'light') lightGround = row.ground;
           else ok(lightGround !== row.ground, label + ': light and dark look identical');
-          checkRuns(row.runs, ids, root, label, width);
+          checkRuns(row.runs, ids, root, label, width, article, row.family);
           count += row.runs.length;
           if (root === 32 && scheme === 'light') sizes.push(row.runs.find((r) => r.tag === 'h1').size);
           if (width === 390) await saveEvidence(tab, 'type-' + label.replaceAll(' ', '-'));

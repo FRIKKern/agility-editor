@@ -63,7 +63,7 @@ for (const [name, css] of Object.entries({ canvas: layout, live: LIVE_CSS, site:
 }
 
 test('the paper covers the whole live viewport even when the article ends early', () => {
-  ok(LIVE_CSS.includes(`html, body { background: ${PAPER}; }`));
+  ok(LIVE_CSS.includes(`:is(html, body):has([data-article]) { background: ${PAPER}; }`));
 });
 
 test('ordinary paragraphs use one body column, including the walk, phone and newly inserted copy', () => {
@@ -138,5 +138,13 @@ test('an article splits its gap across neighbouring canvas blocks, including the
   p1.area = [3, 1, 6, 5];
   img.area = [3, 5, 12, 9];
   renderCanvas(grid, section, 'compact', { selected: [], lifted: null, fitContent: true });
-  equal(grid.style.getPropertyValue('--block-pad'), '', 'side-by-side boxes keep their own grid spacing');
+  equal(grid.style.getPropertyValue('--block-pad'), 'calc(var(--agility-gap) / 2 - 1px)',
+    'a secondary frame cannot change the page mode');
+  const wide = section.layout.frames.wide.places;
+  wide.p1.area = [4, 5, 7, 13];
+  wide.img.area = [4, 13, 7, 21];
+  for (const frame of ['wide', 'compact']) {
+    renderCanvas(grid, section, frame, { selected: [], lifted: null, fitContent: true });
+    equal(grid.style.getPropertyValue('--block-pad'), '', 'a wide split restores grid spacing on ' + frame);
+  }
 });

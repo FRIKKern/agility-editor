@@ -10,7 +10,7 @@ import { frameAt } from '../src/chrome/canvas-fit.js';
 import { mountViewport } from '../src/chrome/viewport-mount.js';
 
 /** @typedef {{target: HTMLElement, contentRect: {width: number}}} Box */
-function setup(drawn) {
+function setup(drawn, section = createM1Page()) {
   const { window } = new JSDOM('<body><bp-agility><div data-slot="agility-canvas"></div></bp-agility></body>');
   /** @type {((entries: Box[]) => void)[]} */ const resizes = [];
   Object.assign(window, { ResizeObserver: class {
@@ -19,9 +19,9 @@ function setup(drawn) {
   } });
   const editor = /** @type {any} */ (window.document.querySelector('bp-agility'));
   const canvas = editor.querySelector('[data-slot=agility-canvas]');
-  Object.assign(editor, { section: createM1Page(), frame: 'compact' });
+  Object.assign(editor, { section, frame: 'compact' });
   canvas.setAttribute('style', CANVAS_WORDS);
-  renderCanvas(canvas, editor.section, 'compact', { selected: [], lifted: null });
+  renderCanvas(canvas, editor.section, 'compact', { selected: [], lifted: null, fitContent: true });
   // jsdom draws nothing: the canvas is as wide as `drawn.width`, the room the window leaves it.
   canvas.getBoundingClientRect = () => ({ width: Math.min(drawn.width, Number(canvas.dataset.viewport)) });
   const view = mountViewport(editor, { width: 375 });
@@ -103,7 +103,7 @@ test('the preview gutter follows actual blocks through clear, reset and unmount'
 });
 
 test('copy stress keeps the article type, paper and reading column when it replaces the canvas', () => {
-  const { canvas, view } = setup({ width: 1440 });
+  const { canvas, view } = setup({ width: 1440 }, startPage());
   for (const width of [375, 1440]) {
     view.setWidth(width);
     view.setStress('text+40%');
@@ -137,12 +137,14 @@ test('the article compacts spare rows without collapsing a custom grid on the sa
     const starter = startPage();
     starter.layout.frames.compact = { cols: 8 };
     for (const section of [starter, createM1Page()]) {
-      // Both compact views are full-width stacks. The custom wide grid has blocks side by side.
-      const article = frame === 'compact' || section === starter;
+      // A full-width compact stack alone never selects the article presentation.
+      const article = section === starter;
       renderCanvas(canvas, section, frame, { selected: [], lifted: null, fitContent: true });
       const row = 'var(--bark-grid-row-m, var(--agility-row-m))';
       assert.equal(canvas.style.getPropertyValue('--agility-row'), article ? 'calc(' + row + ' / 8)' : row);
       assert.equal(canvas.style.rowGap, article ? '0px' : '');
+      assert.equal(Boolean(canvas.style.fontFamily), article);
+      assert.equal(Boolean(canvas.style.getPropertyValue('--agility-column')), article);
     }
   }
   view.destroy();

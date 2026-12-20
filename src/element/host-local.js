@@ -1,6 +1,7 @@
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 
 /** @typedef {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
+ *   getDocument?: () => Document,
  *   getContract?: () => string, getFields?: () => import('../model/bound-display.js').FieldTitles,
  *   onPreview?: (section: import('../model/types.js').Section, frame: string, ids: string[]) => void,
  *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,

@@ -4,16 +4,16 @@ import { displayBlock } from '../model/bound-display.js';
 import { appendActionHint, buildBlockContent, contentSummary } from './block-content.js';
 import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
-import { proseHtml } from './prose.js';
+import { canvasType, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
-import { canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, tokenVar } from './frames.js';
+import { canvasRows, effectiveFrame, frameAt, placeOf, tokenVar } from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
 export { EMPTY_BOX_STYLE } from './empty-page.js';
-export { availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
+export { articleColumn, availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
@@ -149,7 +149,6 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
     paintArea(node, area);
-    if (article && cols === 8) keepTallBox(node, area, row);
     const z = field(place, 'z');
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);
     applyBlockState(node, sel[id] === true, isLifted(lifted, active, id));
@@ -168,6 +167,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   }
   if (!nodes.length) put(nodes, 0, emptyPage(doc));
   if (!clearOld(canvas, gen)) return false;
+  if (field(copiedState, 'fitContent') === true) canvasType(canvas, article);
   canvas.dataset.section = sectionId;
   canvas.style.setProperty('--agility-inset', sectionPadding(section));
   canvas.dataset.frame = active;
