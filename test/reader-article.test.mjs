@@ -8,7 +8,7 @@ import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { readerDocuments } from '../test-support/reader-documents.mjs';
-import { measuredStyle } from '../src/canvas/reader-type.js';
+import { measuredStyle, measureWidth } from '../src/canvas/reader-type.js';
 import { PAPER, QUOTE } from '../src/canvas/prose.js';
 import { labels } from '../test-support/type-law.mjs';
 import { matrix, ordinary } from '../test-support/type-matrix.mjs';
@@ -68,7 +68,8 @@ test('the paper covers the whole live viewport even when the article ends early'
 
 test('ordinary paragraphs use one body column, including the walk, phone and newly inserted copy', () => {
   const section = startPage();
-  const paragraphs = readerDocuments().flatMap(s => s.blocks).filter(b => b.type === 'paragraph' && b.text?.length > 80);
+  const paragraphs = readerDocuments().flatMap(s => s.blocks)
+    .filter(b => b.type === 'paragraph' && b.text?.length > 80);
   section.blocks.push(...paragraphs, { id: 'dense', type: 'paragraph', text: 'il'.repeat(81) });
   const live = new JSDOM(renderLive({ section }, 'wide')).window.document;
   const grid = live.createElement('div');
@@ -87,5 +88,19 @@ test('ordinary paragraphs use one body column, including the walk, phone and new
         equal(resolve(style, zero, false), resolve(measuredStyle(ordinary), zero, false));
       }
     }
+  }
+});
+
+test('a nested paragraph keeps the body measure while preceding labels use plain text widths', () => {
+  const text = 'p '.repeat(80) + 'p';
+  const { section } = matrix(text);
+  const doc = new JSDOM(renderLive({ section }, 'wide')).window.document;
+  const body = measureWidth(text, 'body'), plain = measureWidth(text);
+  ok(body && plain && body !== plain);
+  for (const name of ['columns', 'expandable', 'steps', 'tabs', 'paragraph']) {
+    const block = doc.querySelector(`[data-block="kind-${name}"]`);
+    const runs = [block, ...block.querySelectorAll('*')].filter(node => !node.childElementCount);
+    equal(runs.at(-1).style.maxInlineSize, body, name);
+    for (const node of runs.slice(0, -1)) equal(node.style.maxInlineSize, plain, name);
   }
 });

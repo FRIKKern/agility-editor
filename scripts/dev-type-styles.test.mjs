@@ -73,7 +73,10 @@ test('TYPE-1 limits every painted style in its own font after transformation', {
           equal(font.endsWith('/uppercase'), upper, at);
           const direct = tag.startsWith('h') || name === 'action' || name === 'lead-action';
           const cell = renderer === 'standalone' && direct;
-          const role = upper ? 'eyebrow' : cell ? 'cell' : 'plain';
+          // Each of these composite fixtures ends in a nested paragraph. Earlier labels are plain runs.
+          const nested = ['columns', 'expandable', 'steps', 'tabs'].includes(name) && i === expected[name] - 1;
+          const body = name === 'paragraph' || name === 'lead-intro' || nested;
+          const role = upper ? 'eyebrow' : cell ? 'cell' : body ? 'body' : 'plain';
           // Count emitted text, including the dash added to a quote attribution.
           const limit = measureWidth(run.words, role);
           const painted = upper ? run.words.toUpperCase() : run.words;
