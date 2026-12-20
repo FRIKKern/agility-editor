@@ -41,6 +41,9 @@ function paint(view, selector, cornerPaint) {
     return bg;
   };
   const text = [], boundary = [];
+  const history = doc.activeElement?.matches('[role=toolbar] :is(button, [role=button])')
+    && ['Undo', 'Redo'].includes(doc.activeElement.textContent.trim()) ? doc.activeElement : null;
+  const historyText = [], historyEdges = [];
   const walker = doc.createTreeWalker(root, view.NodeFilter.SHOW_TEXT);
   const range = doc.createRange();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -62,6 +65,7 @@ function paint(view, selector, cornerPaint) {
         : el.closest('pre[data-slot=agility-tui-frame]') ? 'terminal'
         : el.matches('[data-slot=agility-form] > p:last-child') ? 'note' : '';
       text.push([words.slice(0, 60), css(el).color, background(el), !!el.closest('bp-agility [data-block-id]'), kind]);
+      if (history?.contains(el)) historyText.push(text.at(-1));
     }
   }
   for (const el of root.querySelectorAll('input, textarea')) {
@@ -107,6 +111,7 @@ function paint(view, selector, cornerPaint) {
         const border = parseFloat(style['border' + side + 'Width']) > 0 && style['border' + side + 'Color'];
         const fill = background(el);
         boundary.push([name, border && border !== clear ? border : fill, outside]);
+        if (el === history) historyEdges.push(boundary.at(-1));
       }
     }
   }
@@ -123,7 +128,7 @@ function paint(view, selector, cornerPaint) {
       pair[i] = 'rgb(' + [r, g, b].join(', ') + ')';
     }
   }
-  return { text, boundary, inline };
+  return { text, boundary, inline, historyText, historyEdges };
 }
 
 export function ratio(ink, bg, label) {
@@ -138,7 +143,7 @@ export async function readPaint(tab, selector) {
     Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition)
     .map(a => a.finished)).then(() => true)`);
   const inspect = `(${paint})(window, ${JSON.stringify(selector)}, ${cornerPaint})`;
-  const { text, boundary, inline } = await tab.evaluate(inspect);
+  const { text, boundary, inline, historyText, historyEdges } = await tab.evaluate(inspect);
   ok(text.length && boundary.length, 'no visible text or boundaries in ' + selector);
   if (selector === 'body') {
     ok(text.some((r) => r[3]) && text.some((r) => !r[3] && r[0] === 'Check page'), 'canvas and chrome text');
@@ -158,7 +163,10 @@ export async function readPaint(tab, selector) {
     if (runs.length) specific[key] = minimum(runs, law.threshold.text);
   }
   const inlineFocus = inline ? await ring(tab, 'inline Heading') : undefined;
-  return { ...specific, inlineFocus, samples: text.length, text: minimum(text, law.threshold.text),
+  const historyPaint = historyText.length && historyEdges.length === 4 ? {
+    text: minimum(historyText, law.threshold.text), boundary: minimum(historyEdges, law.threshold.nonText),
+  } : undefined;
+  return { ...specific, historyPaint, inlineFocus, samples: text.length, text: minimum(text, law.threshold.text),
     boundary: Math.min(inlineFocus ?? Infinity, minimum(boundary, law.threshold.nonText)) };
 }
 

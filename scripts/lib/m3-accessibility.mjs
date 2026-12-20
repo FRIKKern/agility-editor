@@ -1,6 +1,6 @@
 // Read /live in AX child order, not the order Chrome happens to return its nodes. Match each spoken
 // text run or image back to the block by backend DOM id. A caption belongs to its picture's block.
-import { ok } from 'node:assert/strict';
+import { deepEqual, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { accessibility, controlNames } from '../../feel/checks/accessibility.mjs';
 import { axProperty } from '../../judge/browser/ax-said.mjs';
@@ -131,4 +131,17 @@ export function saveReadings(editor, news) {
     ok(Number.isFinite(value) && value >= law.threshold.text && value <= 21, key + ' contrast missing or low');
     return key + ' ' + value.toFixed(2);
   }).join(', ');
+}
+
+// Fresh walks only. The old corpus predates these per-control readings. Only the newsletter
+// has linked email actions. The lamp has no placed blocks with width sliders.
+export function walkReadings(key, row) {
+  const expected = key === 'head' ? ['Read the full issue', 'Add to calendar', 'See the plots'] : [];
+  deepEqual(row.mailPixels?.map(link => link.label), expected, 'email pixel samples');
+  deepEqual(row.mailLinks, expected, 'email link order');
+  const history = row.history ?? {};
+  if (key !== 'p-title' || row.sliders) {
+    deepEqual(Object.keys(history), ['Undo', 'Redo'], 'keyboard history readings');
+  }
+  return 'Enter ' + JSON.stringify(history) + ', email link pixels ' + JSON.stringify(row.mailPixels);
 }
