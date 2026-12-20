@@ -35,9 +35,13 @@ const sort = Array.prototype.sort, apply = Reflect.apply;
 export function fitRows(placed, count, cols) {
   const span = cols === 24 ? 16 : cols === 8 ? 8 : 0;
   if (!span || !count || placed.length !== count) return false;
+  // Compact grids are full-width by default. A lone box has no inter-block rhythm to fit.
+  // Eight short tracks already make a full grid row. Keep those explicitly tall boxes at their own scale.
+  if (cols === 8 && count < 2) return false;
   for (let i = 0; i < count; i++) {
     const area = placed[i]?.area;
     if (!area || area[3] - area[1] !== span || !(area[2] > area[0])) return false;
+    if (cols === 8 && area[2] - area[0] >= 8) return false;
   }
   apply(sort, placed, [(a, b) => a.area[0] - b.area[0]]);
   for (let i = 1; i < count; i++) {
