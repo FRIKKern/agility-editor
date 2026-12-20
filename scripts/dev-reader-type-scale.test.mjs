@@ -69,6 +69,7 @@ async function measure(view) {
     root: parseFloat(view.getComputedStyle(root).fontSize), body: parseFloat(body.fontSize), family,
     skin: root.dataset.skin,
     token: body.getPropertyValue('--ui-font-sans').trim(), ground: body.backgroundColor, runs,
+    paper: view.getComputedStyle(root).backgroundColor,
   };
 }
 
@@ -162,6 +163,7 @@ test('the served reader keeps its fluid type scale and large-text heading clamp'
           deepEqual([row.width, row.root, row.body, row.dark], [width, root, body, scheme === 'dark'], label);
           ok(row.token, label + ': BarkUI sans token');
           equal(row.family, row.token, label + ': BarkUI sans');
+          equal(row.paper, row.ground, label + ': same paper below a short article');
           if (scheme === 'light') lightGround = row.ground;
           else ok(lightGround !== row.ground, label + ': light and dark look identical');
           checkRuns(row.runs, ids, root, label, width);

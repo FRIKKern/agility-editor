@@ -6,6 +6,7 @@
 // inline styles, so they add no layout.css and follow light and dark alike.
 import { preferredColumn } from './reader-columns.js';
 import { measureNode, measureStyle, needsMeasure, NEUTRAL_TYPE } from './reader-type.js';
+import { LIGHT_PAPER, SERIF } from '../model/article.js';
 import { canvasLabel } from '../model/block-name.js';
 import {
   attributionLine, blockWords, cardWords, hasWordSource, headingWords, isMetric, paragraphWords,
@@ -23,8 +24,7 @@ import { buildList, listHtml } from './list.js';
 
 // Quiet text inherits the page ink for AAA contrast.
 const QUIET = 'color: inherit;';
-export const PAPER = 'light-dark(var(--bark-base-warning-soft, var(--ui-background)), var(--ui-background))';
-const SERIF = 'Iowan Old Style, Charter, Georgia, Noto Serif, Liberation Serif, Times New Roman, serif';
+export const PAPER = `var(--agility-paper, light-dark(${LIGHT_PAPER}, var(--ui-background)))`;
 const WRAP = 'overflow-wrap: anywhere;';
 /**
  * Words fit their block at large text, set on the canvas so all its words inherit it: hyphenated in the page's
@@ -116,7 +116,7 @@ export function buildProse(doc, block, label, fields) {
   const root = doc.createElement(parts.tag);
   if ('words' in parts) root.dir = 'auto';
   if ('words' in parts) {
-    measureNode(root, parts.words, parts.style);
+    measureNode(root, parts.words, parts.style, block.type === 'paragraph' ? 'body' : 'plain');
     root.textContent = parts.words;
     return root;
   }
@@ -145,7 +145,7 @@ export function proseHtml(block, { mark, escape, fields }) {
   const label = canvasLabel(block, ''), parts = proseParts(block, label, fields);
   const style = parts.style ? ` style="${parts.style}"` : '';
   if ('words' in parts) {
-    const size = measureStyle(parts.words, parts.style);
+    const size = measureStyle(parts.words, parts.style, block.type === 'paragraph' ? 'body' : 'plain');
     return `<${parts.tag} ${mark} dir="auto"${size}>${escape(parts.words)}</${parts.tag}>`;
   }
   const inner = parts.lines.map(([tag, wrap, words, style]) => {

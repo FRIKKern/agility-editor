@@ -19,7 +19,8 @@ export const BREAKPOINT = 768;
 // The published grid keeps its lines. Margins space the blocks while empty tracks collapse.
 export const LIVE_CSS = `
 :root[data-skin="neutral"] { ${TYPE_TOKENS} }
-body { font-size: var(--agility-type-body); background: ${PAPER}; }
+html, body { background: ${PAPER}; }
+body { font-size: var(--agility-type-body); }
 ${readerType('main[data-live]')}
 main[data-live] {
   --agility-unit: min(1.25vw, var(--ui-spacing, 0.25rem));
