@@ -148,10 +148,9 @@ test('keyboard journey: add a Quote, edit it, return, move it with Alt+ArrowUp, 
     }
     assert.match(await evaluate(`document.querySelector('${CANVAS}').ariaDescription`), /Alt with an arrow key/);
     await press('Enter');
-    assert.equal(await active(`${FIELD} textarea[name=quote]`), true);
+    assert.equal(await active('[data-slot=agility-text]'), true);
     await press('a', process.platform === 'darwin' ? 4 : 2);
     for (const key of 'Go.') await press(key, key === 'G' ? 8 : 0);
-    await press('Tab');
     await press('Escape');
     assert.equal((await state()).active, quote);
     const areaOf = async () => {

@@ -7,9 +7,13 @@ import { editHintText, showEditHint } from './edit-hint.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 test('a heading ends on Enter; a paragraph on Cmd+Enter on a Mac and Ctrl+Enter elsewhere', () => {
-  equal(editHintText(false, 'MacIntel'), 'Enter saves your words, Esc cancels.');
-  equal(editHintText(true, 'MacIntel'), '⌘Enter saves your words, Enter starts a new line, Esc cancels.');
-  equal(editHintText(true, 'Win32'), 'Ctrl+Enter saves your words, Enter starts a new line, Esc cancels.');
+  equal(editHintText(false, 'MacIntel'), 'Enter or Esc saves your words.');
+  equal(editHintText(true, 'MacIntel'), '⌘Enter saves your words. Esc saves too. Enter adds a line.');
+  for (const [platform, key] of [['MacIntel', '⌘'], ['Win32', 'Ctrl+']]) {
+    equal(editHintText(true, platform, true), `Esc or ${key}Enter saves. Enter at the end adds a paragraph. `
+      + 'Shift+Enter adds a line.');
+  }
+  equal(editHintText(true, 'Win32'), 'Ctrl+Enter saves your words. Esc saves too. Enter adds a line.');
 });
 
 test('the key note says how the open box ends, and empties once focus leaves the box', () => {

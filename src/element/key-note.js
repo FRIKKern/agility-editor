@@ -83,10 +83,14 @@ function place(note, canvas) {
   const box = (/** @type {number} */ top) => /** @type {DOMRect} */ ({ left, right, top, bottom: top + h });
   const clearOfFocus = (/** @type {number} */ top) => !f || !meets(box(top), f);
   const clearOfControls = (/** @type {number} */ top) => clearOfFocus(top) && !controls.some((r) => meets(box(top), r));
-  const sheet = [win.innerHeight - GAP - h].filter((top) => top > floor - h && top >= GAP && clearOfFocus(top));
+  // A large edit hint may fit over the sheet only if we give up some of the bottom margin.
+  const editing = focus?.localName === 'textarea';
+  const spare = win.innerHeight - (floor + GAP) - h;
+  const margin = editing ? Math.min(GAP, Math.max(0, spare)) : GAP;
+  const sheet = [win.innerHeight - margin - h].filter((top) => top > floor - h && top >= GAP && clearOfFocus(top));
   // An edit error can fill every remaining gap. The hint ends on blur, so it can use the sheet
   // below the box before it hides the error. Other notes must keep the sheet controls clear.
-  const below = focus?.localName === 'textarea' && sheet[0] >= floor + GAP ? sheet[0] : undefined;
+  const below = editing && sheet[0] >= floor + GAP ? sheet[0] : undefined;
   const best = spots.find((top) => clearOfControls(top) && !words.some((r) => meets(box(top), r)))
     ?? below ?? spots.find(clearOfControls) ?? spots.find(clearOfFocus) ?? sheet[0] ?? spots[0];
   if (best !== undefined) Object.assign(note.style, { top: `${best}px`, bottom: 'auto' });

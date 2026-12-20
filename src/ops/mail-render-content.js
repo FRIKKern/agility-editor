@@ -84,7 +84,7 @@ export function renderContent(node, value, row, pageUrl) {
     case 'list': return mailList(content) ?? paragraph(value ?? content.text ?? content.content);
     case 'quote': {
       const by = plain(content.attribution);
-      return paragraph(value ?? content.text ?? content.content, DESCRIPTION_STYLE)
+      return paragraph(value ?? content.text ?? content.content, DESCRIPTION_STYLE, true)
         + (visible(by) ? paragraph(attributionLine(by), row.pictures ? CREDIT : '') : '');
     }
     case 'callout': {
@@ -98,7 +98,7 @@ export function renderContent(node, value, row, pageUrl) {
     case 'rich-text':
       return optionalParagraph(content.title) +
         paragraph(value ?? content.text ?? content.content ?? record(content.slots).body,
-          lead ? (row.pictures ? INTRO : LEAD_INTRO) : '');
+          lead ? (row.pictures ? INTRO : LEAD_INTRO) : '', typeOf(node) === 'paragraph');
     default: return refuse('mail-node', 'unsupported mail node type');
   }
 }

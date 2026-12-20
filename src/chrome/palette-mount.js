@@ -15,12 +15,13 @@ import { insertionOps } from './palette-insertion.js';
  * The editor this mounts beside: <bp-agility>, or anything shaped like it.
  * `doc` and `schema` are the document's values and fields, when the editor has a store for them.
  * @typedef {{ section: Section | null, selected: string[], frame: string, readOnly: boolean, rev?: string,
+ *   hasAttribute?: (name: string) => boolean,
  *   fields?: import('../model/bound-display.js').FieldTitles, doc?: Record<string, unknown>,
  *   schema?: { type: string, fields: any[] },
  *   apply: (ops: Op[], label?: string) => boolean, focusBlock: (id: string) => boolean }} PaletteEditor
  * `say` speaks where the editor's moves and Undo do (its canvas's key note); `quiet` says without showing.
- * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, say?: (text: string, quiet?: boolean) => void }}
- *   MountContext
+ * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, say?: (text: string, quiet?: boolean) => void,
+ *   getDraft?: () => unknown, isBusy?: () => boolean, onBusy?: (cb: (busy: boolean) => void) => unknown }} MountContext
  */
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -82,7 +83,7 @@ function compact(panel) {
  * it yet, and the canvas's key note, where moves and Undo speak, says what was added.
  * @param {MountContext} ctx
  */
-export function mount({ doc, editor, nav, say }) {
+export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
   const palette = createBlockPalette(doc, { onInsert });
   const { panel } = palette;
   const status = panel.querySelector('[role="status"]');
@@ -110,6 +111,9 @@ export function mount({ doc, editor, nav, say }) {
 
   /** What the palette planned against: the section, the frame and the revision, as JSON. */
   let planned = '';
+  const saving = () => Boolean(isBusy?.() && getDraft?.());
+  /** @type {{ insertion: Insertion, page: string } | null} */ let waiting = null;
+  const page = () => JSON.stringify([editor.frame, editor.selected, editor.section]);
   const draft = () => {
     const { section, selected, frame, readOnly, rev } = editor;
     return { section, selected, frame, readOnly, rev, key: JSON.stringify([frame, rev ?? null, section]) };
@@ -119,7 +123,7 @@ export function mount({ doc, editor, nav, say }) {
     const { section, frame, readOnly, key } = draft();
     planned = key;
     palette.sync({
-      section, frame: frame === 'compact' ? 'compact' : 'wide', readOnly: Boolean(readOnly),
+      section, frame: frame === 'compact' ? 'compact' : 'wide', readOnly: Boolean(readOnly && !saving()),
       unavailableReason: section?.blocks.length === 0 ? EMPTY_SECTION : '',
       ...(editor.doc && { doc: editor.doc }), ...(editor.schema && { schema: editor.schema }),
     });
@@ -127,7 +131,7 @@ export function mount({ doc, editor, nav, say }) {
 
   const isOpen = () => Boolean(popover.open);
   const open = () => { sync(); popover.open = true; };
-  const close = () => { popover.open = false; };
+  const close = () => { waiting = null; popover.open = false; };
 
   /** @param {string} message */
   const refuse = (message) => { if (status) status.textContent = message; };
@@ -135,11 +139,15 @@ export function mount({ doc, editor, nav, say }) {
   /** @param {Insertion} insertion */
   function onInsert(insertion) {
     const now = draft();
-    if (!now.section || now.readOnly) return refuse('Read-only. Blocks cannot be added.');
+    if (!now.section || (now.readOnly && !saving())) return refuse('Read-only. Blocks cannot be added.');
     if (now.key !== planned) {
       sync();
       if (now.section.blocks.length) refuse('The page changed. Choose the block again.');
       return;
+    }
+    if (saving()) {
+      waiting ??= { insertion, page: page() };
+      return refuse('Adding the block when the save finishes.');
     }
     const selected = now.selected.length === 1 ? now.selected[0] : undefined;
     let ok = false;
@@ -155,6 +163,22 @@ export function mount({ doc, editor, nav, say }) {
   // the palette plans against the page as it is when it opens, however it was opened
   popover.addEventListener('openchange', (/** @type {Event} */ event) => {
     if (/** @type {CustomEvent} */ (event).detail?.value) sync();
+    else waiting = null;
+  });
+  // Leaving an inline editor to open the palette starts a PUT. The page stays usable through
+  // that temporary lock. Recheck the selection and contents before using the new revision.
+  onBusy?.(busy => {
+    if (!isOpen()) return;
+    sync();
+    if (busy || !waiting) return;
+    const choice = waiting;
+    queueMicrotask(() => {
+      if (waiting !== choice || !isOpen() || saving()) return;
+      waiting = null;
+      if (editor.hasAttribute?.('draft-unsaved')) return refuse('Retry the save before adding a block.');
+      if (page() !== choice.page) return refuse('The page changed. Choose the block again.');
+      onInsert(choice.insertion);
+    });
   });
   nav.append(popover);
   return { trigger: button, popover, panel, open, close, isOpen };
