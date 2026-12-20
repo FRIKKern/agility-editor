@@ -1,8 +1,8 @@
-// The email as a reader's mail app draws it: the exact HTML that validateMailHtml passed (the hidden preheader, then
+// The email as a reader's mail app draws it: the HTML that validateMailHtml passed (the hidden preheader, then
 // what renderMailHtml returned), in a frame that can run, send or load nothing of its own.
 //   sandbox=""   no scripts, no forms, no popups, no top navigation, and an opaque origin with no access to the
 //                editor's page, storage or cookies.
-//   CSP meta     default-src 'none': no fonts, frames, media or fetches. Inline styles only (the mail's own).
+//   CSP meta     default-src 'none': no fonts, frames, media or fetches. Inline styles only (mail and link focus).
 //                Images are blocked until the author asks, as most mail apps do: a remote image tells its host who
 //                opened the message and when. "Load images" allows https: and the editor's own origin (where a
 //                relative src resolves, as on the Web canvas), and nothing else.
@@ -51,7 +51,11 @@ export function mailFrameDoc(html, { dark = false, images = '' } = {}) {
   if (/<(?:svg|math)/i.test(html) || !validateMailHtml(html).ok) return '';
   const scheme = dark ? 'dark' : 'light';
   // Keep the sandbox's popup restriction in force if the mail allowlist ever admits link targets.
-  const links = stripLinkTargets(html);
+  // Leave outline-style to :focus-visible. Only filled chips and buttons have a style in checked mail.
+  // Inset their ring inside the CanvasText fill, away from the opposite colour beyond the cell.
+  const links = stripLinkTargets(html).replace(/(<a href="[^"]*")( style=")?/g, (_, link, styled) => styled
+    ? link + styled + 'outline-color: Canvas; outline-width: 3px; outline-offset: -4px; '
+    : link + ' style="outline-color: CanvasText; outline-width: 3px; outline-offset: 2px;"');
   // The renderer emits quoted hrefs and escapes angle brackets in text. In srcdoc, a bare fragment resolves
   // against the embedding page's URL, so spell out the frame URL as well as overriding the default target.
   const body = links.replace(/<a href=\x22(#[^\x22]*)\x22/g, '<a href="about:srcdoc$1" target="_self"');
