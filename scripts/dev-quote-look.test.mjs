@@ -125,12 +125,10 @@ test('at 1440px the title shares the text edge, and /live gives quotes extra spa
       { id: 'last', type: 'paragraph', text: 'We waited for the light.' },
       { id: 'photo', type: 'figure', src: '/media/start-shape.png', alt: 'The shore' },
     ].map((block, i) => ({ ...block, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
-    const { view, open, click, evaluate } = await lookTab(t, blocks);
-    // Same origin as the page: turn the saved article choice off, so /live draws a plain grid.
-    const plain = `fetch('/api/draft').then(r => r.json()).then(d => { d.section.layout.article = false;
-      return fetch('/api/draft', { method: 'PUT', body: JSON.stringify(d) }).then(r => r.status); })`;
+    const { view, open, click, evaluate, seed } = await lookTab(t, blocks);
     for (const article of [true, false]) {
-      if (!article) equal(await evaluate(plain), 200);
+      // Turn the saved article choice off, so /live draws a plain grid.
+      if (!article) await seed(blocks, (section) => { section.layout.article = false; });
       for (const width of [1440, 768, 390]) {
         for (const theme of ['light', 'dark']) {
           await view(width, theme);
