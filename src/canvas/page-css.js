@@ -9,6 +9,18 @@ import { readerType, TYPE_TOKENS } from './reader-type.js';
 
 export { SITE_BREAKPOINT };
 
+// Keep the host brand unless this section is actually presented as an article.
+/** @param {string} scope */
+export const actionCss = scope => `${scope} a[data-slot=agility-action] {
+  padding: var(--agility-unit) calc(var(--agility-unit) * 2);
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+}
+${scope} [data-article] a[data-slot=agility-action] {
+  background: var(--ui-foreground);
+  color: var(--ui-background);
+}`;
+
 /** The page element every site rule is scoped to. */
 export const PAGE = '[data-agility-page]';
 // The /live look (scripts/lib/dev-live-page.mjs), scoped to a site page: BarkUI colours, no colour values.
@@ -71,11 +83,7 @@ ${PAGE} a:is([data-slot=agility-link], [data-slot=agility-action]) {
 }
 ${PAGE} a[data-slot=agility-link] { color: var(--ui-foreground); text-decoration: underline; }
 ${PAGE} hr { ${DIVIDER_STYLE} }
-${PAGE} a[data-slot=agility-action] {
-  padding: var(--agility-unit) calc(var(--agility-unit) * 2);
-  background: var(--ui-foreground);
-  color: var(--ui-background);
-}
+${actionCss(PAGE)}
 /* A picture that fails takes its alt line's height and says so in words, not the browser's broken icon. */
 ${PAGE} [data-slot=agility-block] img {
   display: block; max-width: 100%; height: auto; position: relative; line-height: 6rem;

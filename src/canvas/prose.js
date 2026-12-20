@@ -6,7 +6,7 @@
 // inline styles, so they add no layout.css and follow light and dark alike.
 import { preferredColumn } from './reader-columns.js';
 import { measureNode, measureStyle, needsMeasure, NEUTRAL_TYPE } from './reader-type.js';
-import { LIGHT_PAPER, SERIF } from '../model/article.js';
+import { SERIF } from '../model/article.js';
 import { canvasLabel } from '../model/block-name.js';
 import {
   attributionLine, blockWords, cardWords, hasWordSource, headingWords, isMetric, paragraphWords,
@@ -24,7 +24,9 @@ import { buildList, listHtml } from './list.js';
 
 // Quiet text inherits the page ink for AAA contrast.
 const QUIET = 'color: inherit;';
-export const PAPER = `var(--agility-paper, light-dark(${LIGHT_PAPER}, var(--ui-background)))`;
+// The served and starter palettes supply the light paper. Embeds can use their own skin or override both schemes.
+const LIGHT = 'var(--agility-paper-light, var(--ui-background))';
+export const PAPER = `var(--agility-paper, light-dark(${LIGHT}, var(--ui-background)))`;
 const WRAP = 'overflow-wrap: anywhere;';
 /**
  * Words fit their block at large text, set on the canvas so all its words inherit it: hyphenated in the page's
