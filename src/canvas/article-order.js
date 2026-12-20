@@ -1,27 +1,36 @@
-// Saved boxes describe sizes and crops as well as position. Only a stack already in document
-// order can safely follow a move. Neither the presence of a pin nor its free-text reason decides.
-import { readingOrder } from '../geometry/derive.js';
-import { articleColumn } from '../model/article.js';
-import { canvasRows } from './frames.js';
+// A saved grid can describe a resize or crop. Decide by drawn order and composition, never the pin note.
+import { oneColumn } from '../model/article.js';
+import { canvasRows, wideFlow } from './frames.js';
 
 /** @import { Section, Area } from '../model/types.js' */
 /** @typedef {[string, Area]} Slot */
 /** @typedef {import('../ops/place.js').PlaceOp} PlaceOp */
 
-/** Read the same fallback rows as the canvas for missing placements. Derived frames need no writes.
+/** Same fallback boxes and row/column ordering as drawnBlocks. A tie keeps document order.
+ * Unlike a side-by-side composition, overlapping heights alone do not break a stack.
  * @param {Section} section */
-export function compactOrder(section) {
-  const compact = section.layout?.frames?.compact;
-  if (!compact?.places || !articleColumn(section)) return null;
+function compactStack(section) {
+  const compact = section.layout.frames.compact;
+  if (!compact?.places) return null;
   const { rows } = canvasRows(section, 'compact', compact.cols);
   /** @type {Slot[]} */
-  const source = section.blocks.map(({ id }, i) => [id, rows[i].area]);
-  const slots = readingOrder(source);
-  if (slots.length !== source.length) return { slots, different: false, follows: false };
-  const different = slots.some(([id], i) => id !== source[i][0]);
-  const follows = !different &&
-    slots.every(([, area], i) => !i || area[0] >= slots[i - 1][1][2]);
-  return { slots, different, follows };
+  const slots = section.blocks.map(({ id }, i) => [id, rows[i].area]);
+  slots.sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1]);
+  const different = slots.some(([id], i) => id !== section.blocks[i].id);
+  return { slots, different, follows: !different && oneColumn(rows) };
+}
+
+/** Only an article with ordered Wide slots can offer Follow or change keyboard order.
+ * @param {Section} section */
+export function compactOrder(section) {
+  return wideFlow(section) ? compactStack(section) : null;
+}
+
+/** The reference may move while a separate Compact composition stays in place.
+ * @param {Section} section */
+export function articleFlow(section, frameName = 'wide', moving = '') {
+  return wideFlow(section, moving) &&
+    (frameName === 'wide' || (frameName === 'compact' && compactStack(section)?.follows !== false));
 }
 
 /** Re-use each slot's leading gap and each block's own height and columns. A place op that only
@@ -32,8 +41,12 @@ function stack(section, frame, slots, order) {
   const areas = new Map(slots);
   const places = section.layout.frames[frame].places;
   /** @type {PlaceOp[]} */ const ops = [];
+  // Trailing unplaced blocks already draw after the last saved row, in the new document order.
+  let last = order.length - 1;
+  while (last >= 0 && !Object.hasOwn(places, order[last])) last--;
   let edge = 1, row = 1;
-  for (const [i, id] of order.entries()) {
+  for (let i = 0; i <= last; i++) {
+    const id = order[i];
     const [start, , end] = slots[i][1];
     row += Math.max(0, start - edge);
     edge = Math.max(edge, end);
@@ -57,7 +70,7 @@ export function followArticle(section) {
 export function articlePlaces(section, order) {
   const { places } = section.layout.frames.wide;
   const ops = stack(section, 'wide', section.blocks.map(({ id }) => [id, places[id].area]), order);
-  const compact = compactOrder(section);
+  const compact = compactStack(section);
   if (compact?.follows) ops.push(...stack(section, 'compact', compact.slots, order));
   return ops;
 }

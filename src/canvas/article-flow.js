@@ -1,37 +1,11 @@
 import { dragAxis } from '../core/gesture/drag-axis.js';
-import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn } from '../model/article.js';
-import { articlePlaces, compactOrder } from './article-order.js';
-import { placeOf } from './frames.js';
+import { articleFlow, articlePlaces } from './article-order.js';
 import { canvasBlocks } from './roving.js';
+
+export { articleFlow };
 
 /** @import { Section } from '../model/types.js' */
 /** @typedef {import('../ops/place.js').PlaceOp | import('../ops/move-block.js').MoveBlockOp} FlowOp */
-
-/** Reordering writes the reference in reading order. Require actual, ordered slots before doing that.
- * A composed Compact frame keeps ordinary placement controls until its owner chooses Follow.
- * Wide can still change the document order without rewriting that composition.
- * @param {Section} section @param {string} [frameName] @param {string} [moving] */
-export function articleFlow(section, frameName = 'wide', moving = '') {
-  if (!articleColumn(section)) return false;
-  const { frames, relations } = section.layout;
-  const { wide } = frames;
-  if (!wide?.ref || wide.cols !== 24 || !wide.places || wide.pin || relations?.length) return false;
-  if (frameName !== 'wide' && (frameName !== 'compact' || compactOrder(section)?.follows === false)) return false;
-  let end = 1;
-  for (const { id } of section.blocks) {
-    const area = placeOf(wide.places, id)?.area;
-    if (!area || area[0] < end) return false;
-    if (area[1] < ARTICLE_LEFT || area[3] > ARTICLE_RIGHT) {
-      // A sideways nudge may offset the moving block. It must still straddle the article's
-      // centre line and fit the column width. Every other slot stays inside the column.
-      const middle = (ARTICLE_LEFT + ARTICLE_RIGHT) / 2;
-      if (id !== moving || area[1] >= middle || area[3] <= middle ||
-        area[3] - area[1] > ARTICLE_RIGHT - ARTICLE_LEFT) return false;
-    }
-    end = area[2];
-  }
-  return section.blocks.length > 0;
-}
 
 /** Take the destination's ordinal position. Keep each block's height, columns, focal point and z,
  * and each slot's preceding gap. Derived frames follow the changed order without becoming pinned.

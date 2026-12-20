@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
+import { startPage } from './lib/start-page.mjs';
 
 const blocks = [
   { id: 'title', type: 'heading', level: 1, heading: 'A day at the river' },
@@ -22,6 +23,31 @@ const second = query(canvas + ' [data-block-id=p2]');
 const saved = `fetch('/api/draft', { cache: 'no-store' }).then(r => r.json()).then(d => ({
   order: d.section.blocks.map(b => b.id), rev: d.rev, editor: ${editor}.rev, error: ${query('#draft-error')}.textContent
 }))`;
+
+async function pickFrame({ click, evaluate }, width, id) {
+  const picker = `[data-slot=agility-viewport-bar] ui-segmented-control-item[value="${width}"]`;
+  await evaluate(`${query(picker)}.scrollIntoView({ block: 'nearest', behavior: 'instant' })`);
+  await click(picker);
+  const selected = query(`${canvas}[data-viewport="${width}"]:not([hidden])`);
+  await until(() => evaluate(`!!${selected}`), Boolean);
+  equal(await evaluate(`${editor}.frame`), width === 1440 ? 'wide' : 'compact');
+  await evaluate('document.fonts.ready.then(() => new Promise(requestAnimationFrame))');
+  ok(await evaluate(`${editor}.focusBlock(${JSON.stringify(id)})`));
+  await until(() => evaluate(`${query('[data-slot=agility-place-status]')}?.textContent`),
+    words => words === 'Moves the block in the article.');
+  equal(await evaluate('document.activeElement?.dataset.blockId'), id, 'focus before moving');
+}
+
+async function readerOrder({ evaluate, view }, width) {
+  await view(width, 'light');
+  return evaluate(`(async () => {
+    await document.fonts.ready;
+    const nodes = [...document.querySelectorAll('[data-article] [data-block]')];
+    const box = n => n.getBoundingClientRect();
+    return { dom: nodes.map(n => n.dataset.block), visual: nodes.sort((a,b) =>
+      box(a).top - box(b).top || box(a).left - box(b).left).map(n => n.dataset.block) };
+  })()`);
+}
 
 async function drag({ evaluate, send }) {
   const { x, y, end, hit } = await evaluate(`(async () => {
@@ -53,22 +79,14 @@ async function drag({ evaluate, send }) {
 test('a quote moved up with Alt or drag stays above paragraph two at 1440, 768, 390, in Email and Terminal',
   { timeout: 180000, skip: !findChrome() }, async t => {
     const tab = await lookTab(t, blocks);
-    const { seed, open, view, click, key, evaluate, choose } = tab;
+    const { seed, open, view, key, evaluate, choose } = tab;
     const methods = ['Wide keys', 'Wide drag', 'Compact keys', 'Compact drag'];
     for (const method of methods) await t.test(method, async () => {
       if (method !== 'Wide keys') await seed(blocks);
       // Give the inspector its own column so the sheet cannot scroll the target during the gesture.
       await view(1920, 'light', 1300);
-      await open('/', ready, 'light');
-      const width = method.startsWith('Wide') ? 1440 : 430;
-      await click(`[data-slot=agility-viewport-bar] ui-segmented-control-item[value="${width}"]`);
-      await until(() => evaluate(`!!document.querySelector('[data-viewport="${width}"]:not([hidden])')`), Boolean);
-      equal(await evaluate(`${editor}.frame`), width === 1440 ? 'wide' : 'compact');
-      await evaluate('document.fonts.ready.then(() => new Promise(requestAnimationFrame))');
-      ok(await evaluate(`${editor}.focusBlock('quote')`));
-      await until(() => evaluate(`${query('[data-slot=agility-place-status]')}?.textContent`),
-        words => words === 'Moves the block in the article.');
-      equal(await evaluate(`document.activeElement === ${quote}`), true, 'quote has focus before moving');
+      await open('/?case=' + encodeURIComponent(method), ready, 'light');
+      await pickFrame(tab, method.startsWith('Wide') ? 1440 : 430, 'quote');
       if (method.endsWith('keys')) await key('ArrowUp', 'ArrowUp', 1);
       else await drag(tab);
       deepEqual(await evaluate(`${editor}.section.blocks.map(b => b.id)`), order, method + ' document order');
@@ -87,15 +105,32 @@ test('a quote moved up with Alt or drag stays above paragraph two at 1440, 768, 
       ok(at >= 0 && at < text.indexOf('That third Tuesday'), method);
       await open('/live', `!!${query('[data-block=photo]')}`, 'light');
       for (const reader of [1440, 768, 390]) {
-        await view(reader, 'light');
-        const result = await evaluate(`(async () => {
-          await document.fonts.ready;
-          const nodes = [...document.querySelectorAll('[data-article] [data-block]')];
-          const top = n => n.getBoundingClientRect().top;
-          return { dom: nodes.map(n => n.dataset.block), visual: nodes.sort((a,b) => top(a)-top(b))
-            .map(n => n.dataset.block) };
-        })()`);
+        const result = await readerOrder(tab, reader);
         deepEqual(result, { dom: order, visual: order }, method + ' at ' + reader);
       }
     });
   });
+
+test('a Compact picture resized into the action follows a Wide move at 390px', {
+  timeout: 90000, skip: !findChrome(),
+}, async t => {
+  const page = startPage(), { wide, compact } = page.layout.frames;
+  const tab = await lookTab(t, page.blocks.map(b => ({
+    ...b, wide: wide.places[b.id].area, compact: compact.places[b.id].area,
+  })));
+  const { view, open, key, evaluate } = tab;
+  await view(1920, 'light', 1300);
+  await open('/', ready, 'light');
+  await pickFrame(tab, 430, 'img');
+  const before = await evaluate(`${editor}.rev`);
+  await key('ArrowDown', 'ArrowDown', 8);
+  await until(() => evaluate(`${ready} && ${editor}.rev`), rev => !!rev && rev !== before);
+  deepEqual(await evaluate(`${editor}.section.layout.frames.compact.places.img.area`), [6, 1, 13, 9]);
+  await pickFrame(tab, 1440, 'img');
+  await key('ArrowDown', 'ArrowDown', 1);
+  const expected = ['h1', 'p1', 'a1', 'img'];
+  await until(() => evaluate(saved), d => d?.order.join() === expected.join() && String(d.rev) === d.editor);
+  equal(await evaluate(`${query('[data-slot=agility-compact-order]')} === null`), true);
+  await open('/live', `!!${query('[data-block=img]')}`, 'light');
+  deepEqual(await readerOrder(tab, 390), { dom: expected, visual: expected });
+});

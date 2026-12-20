@@ -12,7 +12,13 @@ const { values } = Object, { sort } = Array.prototype, { isArray } = Array, { ap
  */
 export function articleColumn(section) {
   if (section.layout?.article !== true) return false;
-  const boxes = values(section.layout.frames?.wide?.places ?? {});
+  return oneColumn(values(section.layout.frames?.wide?.places ?? {}));
+}
+
+/** A taller image may reach into the next row without forming another column.
+ * Sort a temporary list of boxes, never the document or its places.
+ * @param {import('./types.js').Place[]} boxes */
+export function oneColumn(boxes) {
   for (let i = 0; i < boxes.length; i++) {
     const area = boxes[i]?.area;
     if (!isArray(area) || area.length !== 4) return false;

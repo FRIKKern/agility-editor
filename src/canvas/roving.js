@@ -1,4 +1,4 @@
-// The canvas is one Tab stop. Navigation and position counts follow document order in an article,
+// The canvas is one Tab stop. Navigation and position counts follow document order in article flow,
 // even when Compact has its own composition. In a free grid, use drawn order (row then column).
 // The focused block, first selected block or first block holds tabindex 0. All others hold -1.
 // Up and Down visit neighbours, Home and End the extremes. Left and Right visit blocks beside
@@ -46,7 +46,7 @@ export function drawnBlocks(canvas) {
 }
 
 /** @param {HTMLElement} canvas */
-const navigation = canvas => canvas.dataset?.article !== undefined ? canvasBlocks(canvas) : drawnBlocks(canvas);
+const navigation = canvas => canvas.dataset?.articleFlow !== undefined ? canvasBlocks(canvas) : drawnBlocks(canvas);
 
 /** The nearest block beside `from` on side `dir` (1 right, -1 left) whose rows overlap it; the earlier in drawn
  * order on a tie. @param {HTMLElement[]} blocks @param {HTMLElement} from @param {1 | -1} dir */
