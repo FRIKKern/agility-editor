@@ -10,7 +10,7 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
-import { afterStep, chromeState, publishBlock, titlesChanged } from './history-view.js';
+import { afterStep, chromeState, revealBlock, publishBlock, titlesChanged } from './history-view.js';
 import { sayKey } from './key-note.js';
 import { fenceReviews, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
@@ -33,6 +33,7 @@ export class BpAgility extends ReflectedAttrs {
   constructor() {
     super();
     this.#ctrl = fenceReviews(this, createController({
+      getDocument: () => this.ownerDocument,
       getFrame: () => this.frame, getFields: () => this.fields,
       isReadOnly: () => this.readOnly,
       getContract: () => this.contract,
@@ -44,19 +45,19 @@ export class BpAgility extends ReflectedAttrs {
         this.#pointer?.cancel();
         previewPlaces(this.#canvas, section, frame, ids);
         if (this.#ctrl.proof.isClean(this.rev)) this.#syncChrome();
-        this.#revealFocusedBlock();
+        revealBlock(this.#canvas);
       },
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
       onSyncSelection: () => this.#syncSelection(),
       onFocusSelected: (reveal) => {
         this.#focusSelected();
-        if (reveal) this.#revealFocusedBlock();
+        if (reveal) revealBlock(this.#canvas);
       },
       onSay: (text) => sayKey(this.#canvas, text),
       onEmit: (name, detail) => {
         this.emit(name, detail);
         const side = name === 'ops' && /** @type {{ history?: 'undo' | 'redo' }} */ (detail).history;
-        if (side) afterStep(this.#canvas, this.#ctrl, side, () => this.#revealFocusedBlock());
+        if (side) afterStep(this.#canvas, this.#ctrl, side, () => revealBlock(this.#canvas));
       },
     }));
   }
@@ -101,7 +102,7 @@ export class BpAgility extends ReflectedAttrs {
 
   disconnectedCallback() {
     this.#pointer?.cancel();
-    this.#ctrl.cancelKeyRun();
+    this.#ctrl.disconnectKeys();
     super.disconnectedCallback();
   }
 
@@ -118,6 +119,7 @@ export class BpAgility extends ReflectedAttrs {
     syncHostAttrs(this);
     if (this.#mounted) rerender ? this.#render() : this.#syncChrome();
     if (name === 'contract') this.announceContract();
+    if (name === 'readonly' && !this.readOnly) this.#ctrl.resumeKeys(this.hasAttribute('draft-unsaved'));
   }
   get frame() { return this.getAttribute('frame') || this.#fit.frame; }
   set frame(v) { this.setAttribute('frame', v || 'wide'); }
@@ -200,12 +202,6 @@ export class BpAgility extends ReflectedAttrs {
 
   #canFocus() { return canFocusCanvas(this.#canvas); }
 
-  #revealFocusedBlock() {
-    if (!this.#canvas) return;
-    liveBlock(this.#canvas, deepActiveElement(this.#canvas))
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-  }
-
   #focusSelected(/** @type {Element | null} */ prev = null) {
     const ids = this.#ctrl.selected;
     if (!this.#canvas) return;
@@ -248,6 +244,7 @@ export class BpAgility extends ReflectedAttrs {
 
   #onFocusOut = (/** @type {FocusEvent} */ ev) => {
     if (this.#renderDepth || !this.#inCanvas(ev.target) || this.#inCanvas(ev.relatedTarget)) return;
+    this.#ctrl.endKeys();
     this.#ctrl.dropLift(false);
   };
 
@@ -258,6 +255,7 @@ export class BpAgility extends ReflectedAttrs {
       return;
     }
     if (isTextInput(ev)) return;
+    this.#ctrl.endKeys();
     const ctrl = this.#ctrl, target = this.#liveBlockId(ev.target);
     const beforeActive = deepActiveElement(this.#canvas);
     const beforeEpoch = ctrl.epoch, beforeSel = ctrl.selGen, beforeFocus = this.#focusGen;

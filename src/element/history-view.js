@@ -1,6 +1,6 @@
 // What the bar shows of the history and the page's status: Undo and Redo with their titles, the frames, and what
 // holds Publish request back. After an Undo or Redo, the canvas says what it did and shows the block with focus.
-import { hasCanvasFocus } from '../canvas/grid.js';
+import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
 import { isStepVerb } from '../history/step-said.js';
 import { sayKey } from './key-note.js';
 
@@ -20,11 +20,14 @@ export function publishBlock(host, ctrl) {
 
 /** The bar's state. @param {Host} host @param {Controller} ctrl */
 export function chromeState(host, ctrl) {
+  const undoTitle = ctrl.undoTitle(), redoTitle = host.redoTitle();
+  const moveUndo = ctrl.moveUndo(undoTitle), moveRedo = ctrl.moveRedo(redoTitle);
   return {
     frame: ctrl.activeFrame(),
     frames: ctrl.availableFrames(),
-    canUndo: ctrl.canUndo(),
-    undoTitle: ctrl.undoTitle(), canRedo: host.canRedo(), redoTitle: host.redoTitle(),
+    canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
+    undoTitle: moveUndo || undoTitle,
+    canRedo: !!moveRedo || host.canRedo(), moveRedo, redoTitle: moveRedo || redoTitle,
     proofBlock: publishBlock(host, ctrl),
     readOnly: host.readOnly,
   };
@@ -63,3 +66,10 @@ export function afterStep(canvas, ctrl, side, reveal) {
  * @param {FieldTitles | undefined} list @param {FieldTitles | undefined} was */
 export const titlesChanged = (list, was) => list !== was && (!list || !was || list.length !== was.length
   || list.some(({ name, title }, i) => name !== was[i].name || title !== was[i].title));
+
+/** @param {HTMLElement | null} canvas */
+export function revealBlock(canvas) {
+  if (!canvas) return;
+  liveBlock(canvas, deepActiveElement(canvas))
+    ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+}

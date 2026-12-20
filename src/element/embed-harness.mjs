@@ -78,7 +78,9 @@ class StubElement extends EventTarget {
 class StubDocument {
   body = new StubElement(this);
   /** @type {StubElement | null} */ activeElement = null;
-  defaultView = { getComputedStyle: () => ({ gridTemplateColumns: '', gridTemplateRows: '' }) };
+  defaultView = Object.assign(new EventTarget(), {
+    getComputedStyle: () => ({ gridTemplateColumns: '', gridTemplateRows: '' }),
+  });
   createElement(localName) { return new StubElement(this, localName); }
 }
 

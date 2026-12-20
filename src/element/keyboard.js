@@ -159,7 +159,7 @@ export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, can
 }
 
 // A direct keyboard gesture previews the open grid, like a Space lift, until the chord ends.
-const KEY_IDLE_MS = 600;
+export const KEY_IDLE_MS = 600;
 
 /** @param {Key} ev */
 export function keyChord(ev) {
@@ -218,7 +218,7 @@ export function createKeyRun(finish) {
       const start = resolvePlaces(base, plan.values().next().value.frame);
       const ops = [...plan.values()].filter(({ id, area }) => area.some((edge, i) => edge !== start[id]?.area[i]));
       clear();
-      return { ops, label };
+      return { ops, label, chord };
     },
   };
 }
