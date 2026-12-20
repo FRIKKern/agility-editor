@@ -16,6 +16,11 @@ for (const key of GLOBALS) {
   scope[key] = window[key];
   after(() => saved ? Object.defineProperty(scope, key, saved) : delete scope[key]);
 }
+// jsdom has no CSS namespace; the canvas only escapes block ids, which here are plain words.
+if (!scope.CSS) {
+  scope.CSS = { escape: (/** @type {string} */ id) => id };
+  after(() => { delete scope.CSS; });
+}
 await import('./bp-agility.js');
 const { mountBlockInspector } = await import('../chrome/block-inspector-row.js');
 after(() => window.close());
