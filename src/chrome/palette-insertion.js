@@ -8,6 +8,7 @@
 // A new group starts at the page's left edge, the leftmost column a saved box starts at (leftEdge), as the planner
 // in block-templates.js starts it, so the two agree even where full-width fallback rows are planned.
 
+import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn } from '../canvas/frames.js';
 import { leftEdge, outlineLevel, templateGroupAt } from '../core/block-templates.js';
 import { frameAt, isPinned } from '../model/place.js';
 
@@ -71,6 +72,7 @@ export function insertionOps(base, { state, blockIds }, after) {
   if (blocks.length === 1 && blocks[0].type === 'heading') {
     blocks[0] = { ...blocks[0], level: outlineLevel(base.blocks, base.blocks.findIndex(({ id }) => id === last)) };
   }
+  const fillColumn = blocks.length === 1 && ['heading', 'action'].includes(blocks[0].type) && articleColumn(base);
   /** @type {Op[]} */ const inserts = blocks.map((block, i) => ({
     op: 'insert-after', afterId: i ? blocks[i - 1].id : last, block,
   }));
@@ -84,8 +86,12 @@ export function insertionOps(base, { state, blockIds }, after) {
       : Object.fromEntries(Object.entries(planned).filter(([id]) => !fresh.has(id)));
     if (!isPinned(old)) derived.set(frame, boxes);
     for (const [id, place] of Object.entries(openRows(planned, fresh, anchors, boxes, cols))) {
-      if (fresh.has(id)) added.push({ op: 'place', frame, id, area: place.area });
-      else if (!sameArea(boxes[id], place)) moved.push({ op: 'place', frame, id, area: place.area });
+      if (fresh.has(id)) {
+        const [top, , bottom] = place.area;
+        /** @type {Place['area']} */
+        const area = fillColumn && frame === 'wide' ? [top, ARTICLE_LEFT, bottom, ARTICLE_RIGHT] : place.area;
+        added.push({ op: 'place', frame, id, area });
+      } else if (!sameArea(boxes[id], place)) moved.push({ op: 'place', frame, id, area: place.area });
     }
   }
   const places = [...moved, ...added];
