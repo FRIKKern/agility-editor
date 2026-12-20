@@ -23,19 +23,19 @@ export function rendererSources() {
 
 export function starterTokens(sources = rendererSources()) {
   const channel = neutralChannel();
-  const names = new Set(), lengths = new Map();
-  const refs = /var\(\s*(--ui-[\w-]+)\s*(?:,\s*([\d.]+rem)\s*\))?/g;
+  const names = new Set(), fallbacks = new Map();
+  const refs = /var\(\s*(--ui-[\w-]+)\s*(?:,\s*([\d.]+rem|[a-z-]+(?:,\s*[a-z-]+)+)\s*\))?/g;
   for (const source of sources.values()) {
-    for (const [, key, length] of source.matchAll(refs)) {
+    for (const [, key, fallback] of source.matchAll(refs)) {
       names.add(key);
-      // Preserve the exact sizing fallbacks used when the editor stylesheet is absent.
-      if (!length) continue;
-      if (lengths.has(key) && lengths.get(key) !== length) throw new Error('Conflicting fallbacks for ' + key);
-      lengths.set(key, length);
+      // Preserve the lengths and font stacks used when the editor stylesheet is absent.
+      if (!fallback) continue;
+      if (fallbacks.has(key) && fallbacks.get(key) !== fallback) throw new Error('Conflicting fallbacks for ' + key);
+      fallbacks.set(key, fallback);
     }
   }
   const declarations = [...names].sort().map(key => {
-    if (lengths.has(key)) return '  ' + key + ': ' + lengths.get(key) + ';';
+    if (fallbacks.has(key)) return '  ' + key + ': ' + fallbacks.get(key) + ';';
     const hex = scheme => '#' + channel(key, scheme).toString(16).padStart(2, '0').repeat(3);
     return `  ${key}: light-dark(${hex('light')}, ${hex('dark')});`;
   });

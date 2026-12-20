@@ -100,7 +100,7 @@ body {
 }
 [data-section] {
   --ui-spacing: min(2.5vw, 0.25rem);
-  --agility-unit: var(--ui-spacing, 0.25rem);
+  --agility-unit: min(1.25vw, var(--ui-spacing, 0.25rem));
   --agility-row-s: calc(var(--agility-unit) * 8);
   --agility-row-m: calc(var(--agility-unit) * 12);
   --agility-row-l: calc(var(--agility-unit) * 16);

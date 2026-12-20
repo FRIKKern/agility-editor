@@ -18,12 +18,14 @@ const BUTTON = `${WORDS} padding: calc(${UNIT}*3) calc(${UNIT}*6);`;
 
 // At large text FIT_WORDS sizes headings against the canvas content box. The floors, container
 // rates and neutral skin sizes each step by at least 1.1, so clamping preserves the hierarchy.
+// Start at H4 and multiply by 1.1, rounding H1 up to five decimals so its serialized size
+// still clears the ratio. At 320px the grid unit is capped at 1.25vw to leave 256px for Welcome.
 // Keep the skin declaration first for browsers without container units.
 const LEVELS = /** @type {const} */ (['h1', 'h2', 'h3', 'h4']);
 const FIT = {
-  h1: '1.55rem, 17cqi',
-  h2: '1.4rem, 15cqi',
-  h3: '1.25rem, 13.5cqi',
+  h1: '1.49738rem, 17cqi',
+  h2: '1.36125rem, 15cqi',
+  h3: '1.2375rem, 13.5cqi',
   h4: '1.125rem, 12cqi',
 };
 const fit = (name, size) => `font-size: ${size}; font-size: clamp(${FIT[name]}, ${size});`;

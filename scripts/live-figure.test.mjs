@@ -60,7 +60,7 @@ test('the canvas and the live page draw every figure alike', () => {
 test('a source the page refuses: both draw a frame in the image slot, the canvas says why, the live page that the '
   + 'picture can’t be shown with its alt text, then the caption', () => {
   const note = `<div role="img" aria-label="${REFUSED}" ${FRAME_STYLE} data-slot="agility-refused-image">`
-    + `<span style="max-inline-size: 49ch; overflow-wrap: anywhere;">${REFUSED}</span></div>`;
+    + `<span style="max-inline-size: 48ch; overflow-wrap: anywhere;">${REFUSED}</span></div>`;
   const unshown = `<div role="img" aria-label="${UNSHOWN} ${ALT}" ${FRAME_STYLE}><span>${UNSHOWN} `
     + `<span style="display: block">${ALT}</span></span></div>`;
   for (const src of ['hero.jpg', ' favicon.svg ', 'data:image/svg+xml;base64,PHN2Zy8+', '//cdn.example/a.png',

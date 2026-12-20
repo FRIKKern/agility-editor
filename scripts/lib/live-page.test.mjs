@@ -128,7 +128,9 @@ test('words fit at large text and headings use the reader skin as on the canvas 
   const css = renderLiveCss(createM1Page());
   assert.ok(css.includes(FIT_WORDS), 'the section carries FIT_WORDS');
   assert.ok(css.includes(headingFitCss('[data-section]')));
-  const fits = { h1: '1.55rem, 17cqi', h2: '1.4rem, 15cqi', h3: '1.25rem, 13.5cqi', h4: '1.125rem, 12cqi' };
+  const fits = {
+    h1: '1.49738rem, 17cqi', h2: '1.36125rem, 15cqi', h3: '1.2375rem, 13.5cqi', h4: '1.125rem, 12cqi',
+  };
   for (const [level, fit] of Object.entries(fits)) {
     assert.ok(css.includes('[data-section] > ' + level + ' { font-size: var(--agility-type-' + level + ');'));
     assert.ok(css.includes('clamp(' + fit + ', var(--agility-type-' + level + '))'));

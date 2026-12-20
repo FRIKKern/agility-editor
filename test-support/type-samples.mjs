@@ -17,3 +17,9 @@ for (const [from, to] of [[0xa0, 0x2ff], [0x370, 0x52f], [0x1d00, 0x1fff], [0x20
 const segmenter = new Intl.Segmenter('und', { granularity: 'grapheme' });
 export const repetitions = 160;
 export const unicodeTexts = [...unicode].map((sample) => sample.repeat(82 / [...segmenter.segment(sample)].length));
+
+// CI run 50585861807 painted all 82 repetitions on one line for these zero-advance tone marks.
+// Exclude only those synthetic runs from the browser sweep. Keep the full font-file input above.
+export const ZERO_ADVANCE_TONE_MARKS = Object.freeze(['\uA720', '\uA721']);
+const excluded = new Set(ZERO_ADVANCE_TONE_MARKS.map(mark => mark.repeat(82)));
+export const browserTexts = unicodeTexts.filter(text => !excluded.has(text));

@@ -18,7 +18,8 @@ export function cardContrast(html, where) {
   const inline = [...doc.querySelectorAll('[style]')].map(el => el.getAttribute('style')).join('\n');
   const lengths = new Set([...root.matchAll(/(--ui-[\w-]+):\s*[\d.]+rem;/g)].map(m => m[1]));
   const refs = [...new Set([...(css + inline).matchAll(/var\(\s*(--ui-[\w-]+)/g)].map(m => m[1]))];
-  const missing = refs.filter(key => !tokens.has(key) && !lengths.has(key));
+  const sans = /--ui-font-sans:\s*system-ui,\s*sans-serif;/.test(root);
+  const missing = refs.filter(key => key === '--ui-font-sans' ? !sans : !tokens.has(key) && !lengths.has(key));
   ok(!missing.length, where + ' missing ' + missing.join(', '));
   match(root, /color-scheme:\s*light dark;/, where + ' color-scheme');
   const body = css.match(/\bbody\s*\{([^}]*)\}/)?.[1] ?? '';
@@ -54,6 +55,8 @@ export function cardContrast(html, where) {
 export function checkStarterCards(html, where) {
   const ratios = cardContrast(html, where);
   const plant = (from, to, failure) => throws(() => cardContrast(html.replace(from, to), where), failure);
+  plant(/--ui-font-sans:[^;]+;/, '', /missing --ui-font-sans/);
+  plant(/--ui-font-sans:[^;]+;/, '--ui-font-sans: 0rem;', /missing --ui-font-sans/);
   plant(/--ui-muted-hover:[^;]+;/, '', /missing --ui-muted-hover/);
   // Each altered channel gives just under 7:1 on its card. Rounding before the comparison must fail.
   plant(/--ui-foreground:[^;]+;/, '--ui-foreground: light-dark(#535353, #ffffff);', /light contrast/);

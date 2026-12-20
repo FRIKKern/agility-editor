@@ -6,9 +6,9 @@ import { measuredStyle } from '../src/canvas/reader-type.js';
 import { journeyTab } from '../test-support/journey-tab.mjs';
 import { show } from '../test-support/published-reader.mjs';
 import { matrix, ordinary } from '../test-support/type-matrix.mjs';
-import { modifiers, pairs, repetitions, unicodeTexts } from '../test-support/type-samples.mjs';
+import { modifiers, pairs, repetitions, browserTexts } from '../test-support/type-samples.mjs';
 
-const unicodeSamples = unicodeTexts.map((text) => [text, measuredStyle(text)]);
+const unicodeSamples = browserTexts.map((text) => [text, measuredStyle(text)]);
 const samples = pairs.map((pair) => [pair, measuredStyle(pair.repeat(repetitions))]);
 
 // This function is serialized into Chrome. Use the live paragraph's own font, shaping and wrap rules.
@@ -117,7 +117,8 @@ test('TYPE-1 sweeps ASCII and narrow space pairs and Unicode graphemes', { timeo
   equal(new Set(pairs).size, 98 ** 2);
   const tab = await journeyTab(t), { section } = matrix(ordinary);
   section.blocks = section.blocks.filter((block) => block.type === 'paragraph');
-  ok(unicodeTexts.length >= 6000);
+  t.diagnostic('Zero-advance exclusions: U+A720 and U+A721 repeated 82 times each (docs/TYPE-1.md)');
+  ok(browserTexts.length >= 6000);
   equal(unicodeSamples[0][0], modifiers);
   const failures = [];
   await tab.send('DOM.enable');
@@ -133,7 +134,7 @@ test('TYPE-1 sweeps ASCII and narrow space pairs and Unicode graphemes', { timeo
           const fonts = await painted(tab, '#overflow-example');
           t.diagnostic(`Worst overflow ${JSON.stringify(row.worst)} painted by ${fonts}`);
         }
-        equal(row.total, repeat === 1 ? unicodeTexts.length : pairs.length);
+        equal(row.total, repeat === 1 ? browserTexts.length : pairs.length);
         equal(row.size, size);
         if (font) ok(row.family.includes(font), 'requested CSS family');
         ok(row.max > 0 && row.longest > 0);

@@ -44,7 +44,9 @@ async function measure(view) {
   const runs = [];
   for (const canvas of document.querySelectorAll('[data-live] [data-slot=agility-canvas]')) {
     const css = view.getComputedStyle(canvas);
-    const room = canvas.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    // At 390px the enlarged grid has fractional gutters. clientWidth rounds before we apply cqi.
+    const room = canvas.getBoundingClientRect().width - parseFloat(css.borderLeftWidth)
+      - parseFloat(css.borderRightWidth) - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
     const walker = document.createTreeWalker(canvas, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const text = walker.currentNode;
@@ -85,7 +87,7 @@ function expected({ id, tag, room }, root, continuation, width) {
     const full = FULL[root][tag][WIDTHS.indexOf(width)];
     ok(room > 0, id);
     if (root === 16) return full;
-    const fitted = sub ? Math.max(44.8, room * 0.15) : Math.max(49.6, room * 0.17);
+    const fitted = sub ? Math.max(43.56, room * 0.15) : Math.max(47.91616, room * 0.17);
     return Math.min(full, fitted);
   }
   if (id === 'intro') return root * 1.25;

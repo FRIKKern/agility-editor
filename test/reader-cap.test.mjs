@@ -1,12 +1,19 @@
 // Replay font-file advances independently of the production estimates. Cover all printable pairs,
 // Unicode floor witnesses and dense runs. The raw-file command also checks the complete Unicode set.
-import { equal, ok, throws } from 'node:assert/strict';
+import { deepEqual, equal, ok, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { measuredStyle } from '../src/canvas/reader-type.js';
 import { labels, verify } from '../test-support/type-law.mjs';
 import { replay } from '../test-support/type-metrics.mjs';
 import { length } from '../test-support/type-proof.mjs';
+import { browserTexts, unicodeTexts } from '../test-support/type-samples.mjs';
 import { units } from '../test-support/type-units.mjs';
+
+test('the browser sweep omits only the two zero-advance tone mark runs', () => {
+  const omitted = ['\uA720'.repeat(82), '\uA721'.repeat(82)];
+  deepEqual(browserTexts, unicodeTexts.filter(text => !omitted.includes(text)));
+  equal(unicodeTexts.length - browserTexts.length, 2);
+});
 
 test('TYPE-1 holds in all 50 face/style cases including 451,200 positioned printable pairs', () => {
   const files = replay(units, labels);

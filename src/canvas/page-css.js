@@ -17,7 +17,7 @@ ${PAGE} {
   ${TYPE_TOKENS}
   font-family: var(--ui-font-sans, system-ui, sans-serif);
   line-height: 1.5;
-  --agility-unit: var(--ui-spacing, 0.25rem);
+  --agility-unit: min(1.25vw, var(--ui-spacing, 0.25rem));
   --agility-gap-s: calc(var(--agility-unit) * 2);
   --agility-gap-m: calc(var(--agility-unit) * 4);
   --agility-gap-l: calc(var(--agility-unit) * 6);

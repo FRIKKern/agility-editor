@@ -1,11 +1,19 @@
 // Resolve the two renderers' emitted heading clamps against a literal neutral scale. The parent and root
 // are the same size here. Hosted browser tests own the actual container dimensions, cascade and wrapping.
 import { deepEqual, equal, ok } from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
+import { LIVE_CSS } from '../scripts/lib/dev-live-page.mjs';
+import { renderLiveCss } from '../scripts/lib/live-page.mjs';
+import { SITE_CSS } from '../src/canvas/page-css.js';
 import { blockHtml } from '../src/canvas/page-render.js';
 import { buildHeading } from '../src/canvas/prose.js';
 import { NEUTRAL_TYPE } from '../src/canvas/reader-type.js';
+import { createM1Page } from '../src/model/m1-page.js';
+import { labels } from '../test-support/type-law.mjs';
+import { replay } from '../test-support/type-metrics.mjs';
+import { units } from '../test-support/type-units.mjs';
 
 const { document } = new JSDOM('').window;
 const levels = [1, 2, 3, 4];
@@ -51,7 +59,7 @@ for (const surface of ['canvas', '/live']) {
       ok(px.every((n, i) => !i || px[i - 1] * 10 >= n * 11), width + 'px: ' + px);
     }
     deepEqual(sizes(fit, 32, 390, 310), [52.7, 46.5, 40, 36, 32]);
-    deepEqual(sizes(fit, 32, 320, 240), [49.6, 44.8, 40, 36, 32]);
+    deepEqual(sizes(fit, 32, 320, 240), [47.91616, 43.56, 39.6, 36, 32]);
     deepEqual(sizes(fit, 32, 1440, 1360), [70.4, 53, 43.2, 36, 32]);
     for (const root of [16, 32]) {
       for (let width = 320; width <= 1440; width++) {
@@ -63,3 +71,32 @@ for (const surface of ['canvas', '/live']) {
     }
   });
 }
+
+// Full-width start-page heading. A canvas border replaces one pixel of gutter on each side.
+// The published grid has no outer gutter and its two borders consume four pixels in total.
+test('at 320px and 200% text the smallest stepped H1 fits Welcome in every reference bold face', () => {
+  const canvas = readFileSync(new URL('../src/chrome/layout.css', import.meta.url), 'utf8');
+  const published = renderLiveCss(createM1Page());
+  const text = 'Welcome';
+  const advances = replay(units, labels).filter(f => f.style === 'bold').map(({ font }) =>
+    [...text].reduce((sum, c, i) => sum + font.width(c) + (i ? font.kern(text[i - 1], c) : 0), 0) / font.em);
+  equal(advances.length, 10);
+  equal(Math.max(...advances), 5.13134765625);
+  for (const [name, css] of Object.entries({ canvas, live: LIVE_CSS, site: SITE_CSS, published })) {
+    const cap = /--agility-unit: min\(([\d.]+)vw, var\(--ui-spacing, 0.25rem\)\);/.exec(css);
+    ok(cap, name);
+    const unit = Math.min(32 / 4, Number(cap[1]) * 320 / 100);
+    const outer = name === 'published' ? 1 : name === 'site' ? Math.min(8, unit * 3) : unit * 3;
+    const room = 320 - 2 * (outer + 2 * unit);
+    const content = room - 2 * (3 * unit + (name === 'published' ? 1 : 0));
+    const px = sizes(clamps(name), 32, 320, room);
+    if (name === 'canvas' || name === 'live') {
+      equal(content, 256);
+      deepEqual(px, [47.91616, 43.56, 39.6, 36, 32]);
+      const gutter = Number(cap[1]) * 390 / 100;
+      deepEqual(sizes(clamps(name), 32, 390, 390 - 10 * gutter), [58.0125, 48, 40, 36, 32]);
+    }
+    ok(px.every((n, i) => !i || px[i - 1] * 10 >= n * 11), name);
+    ok(advances.every(em => em * px[0] <= content), name + ' ' + content + 'px');
+  }
+});

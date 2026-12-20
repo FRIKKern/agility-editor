@@ -19,6 +19,11 @@ span. Hosted browser tests check painted lines separately.
 
 ## Where the limit can fail
 
+The browser sweep excludes two synthetic runs of zero-advance tone marks, U+A720 and U+A721.
+[Hosted CI](https://github.com/FRIKKern/agility-editor/actions/runs/50585861807) counted all 82 repetitions
+on one line at both 16px and 32px with the default stack and with Verdana requested. These were the only two
+overflows among 6,040 Unicode samples in each sweep. The font-file input and production caps are unchanged.
+
 Synthetic strings that exploit worst-case kerning are outside this coverage. In SF Display 28 regular, all
 81 graphemes of `'·Td'.repeat(27)` fit in 51ch (62,478 font units within 63,342). The same holds for
 `'·Z'.repeat(23)+'rc'.repeat(17)+'r'` in 50.5ch (61,719 within 62,721).

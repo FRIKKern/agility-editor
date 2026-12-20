@@ -4,6 +4,10 @@
 import { equal, match, notEqual, ok, throws } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { SITE_CSS } from '../src/canvas/page-css.js';
+import { blockHtml } from '../src/canvas/page-render.js';
+import { BARKUI } from '../starters/barkui.mjs';
+import { checkStarterCards } from './lib/starter-cards.mjs';
 import { output, rendererSources, starterTokens } from './starter-tokens.mjs';
 
 const palette = readFileSync(output, 'utf8');
@@ -22,6 +26,13 @@ function covered(files) {
 test('both starters define every renderer token and match the pinned neutral palette', () => {
   covered(sources);
   equal(palette, starterTokens());
+});
+
+test('the starter ships the reader font stack and the built-card check rejects a missing or mistyped stack', () => {
+  match(palette, /--ui-font-sans: system-ui, sans-serif;/);
+  const card = (title, text) => blockHtml({ id: 'p1', type: 'callout', title, text }, undefined, new Set());
+  const body = `<main>${card('Note', 'Doors open at noon.')}</main><footer>${card('42', 'Seats left')}</footer>`;
+  checkStarterCards(`<head><style>${BARKUI}${SITE_CSS}</style></head><body>${body}</body>`, 'starter');
 });
 
 test('a new quote border reference fails until the shared palette is regenerated', () => {

@@ -1,7 +1,7 @@
 @media (10em > width) { bp-agility { --ui-spacing: 1.25vw; } }
 
 bp-agility {
-  --agility-unit: var(--ui-spacing, 0.25rem);
+  --agility-unit: min(1.25vw, var(--ui-spacing, 0.25rem));
   --pad: calc(var(--agility-unit)*3);
   --agility-row-s: calc(var(--agility-unit)*8);
   --agility-row-m: calc(var(--agility-unit)*12);
