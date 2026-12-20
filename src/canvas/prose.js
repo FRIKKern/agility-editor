@@ -35,7 +35,7 @@ const WRAP = 'overflow-wrap: anywhere;';
 export const FIT_WORDS = `font-family: ${SERIF}; line-height: 1.65; `
   + `font-size: var(--agility-type-body, ${NEUTRAL_TYPE.body}); `
   + `--cap: 0.85em/1.45 ${SERIF}; --ink: var(--bark-inverse-muted-pressed, var(--ui-foreground)); `
-  // Short prose inherits a column. Longer runs override it in their own face, and controls use the body inset.
+  // Short prose inherits a column. Longer runs override it in their own face, and titles share the action inset.
   + preferredColumn('regular')
   + '--inset: calc(var(--agility-gutter, var(--pad)) + max(0px, 50% - var(--pad) - var(--agility-column) / 2)); '
   + 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '
@@ -54,10 +54,10 @@ export const CARD = `background: var(--ui-muted-hover, var(--ui-muted)); ` +
 export const METRIC = 'background: var(--ui-muted-hover, var(--ui-muted)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
 const FIGURE = 'font-size: 2rem; line-height: 1.25; font-variant-numeric: tabular-nums;';
-// Space belongs to the quotation, so the same rhythm survives a missing attribution and a frame change.
+// The block supplies the outer gap. Only the attribution needs space inside the quote.
 export const QUOTE = 'display: grid; justify-items: center; text-align: center; margin: 0; '
-  + `padding-block: calc(${UNIT}*4); gap: calc(${UNIT}*2); font-size: 1.5em; line-height: 1.3;`;
-const SLANT = 'font-style: italic;';
+  + `gap: calc(${UNIT}*2); font-size: 1.5em; line-height: 1.3;`;
+const SLANT = 'margin: 0; font-style: italic;';
 
 /**
  * What to draw: a wrapper tag and its lines, or a paragraph's words. `label` stands in for a block with no words.

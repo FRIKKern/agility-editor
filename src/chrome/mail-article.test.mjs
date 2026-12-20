@@ -114,3 +114,25 @@ test('only matching inline parts travel to the frame, including in dark mode', (
   equal(safe.querySelectorAll('img[src^="data:"]').length, 0);
   ok(!validateMailHtml(html.replace('cid:' + first.cid, 'cid:' + second.cid)).ok);
 });
+
+test('export and both preview schemes keep the reader’s 32px side gutters', () => {
+  const page = article(), { html, attachments } = inspect(page);
+  const frames = [false, true].map(dark => mailFrameDoc(html, { dark, attachments }));
+  for (const source of [exported(page).html, ...frames]) {
+    const { style } = read(source).body;
+    deepEqual([style.marginLeft, style.marginRight], ['32px', '32px']);
+  }
+});
+
+test('filled actions lose the underline for top links and external destinations', () => {
+  for (const href of ['#', 'https://example.test/visit']) {
+    const page = article();
+    page.blocks.at(-1).href = href;
+    const { html } = inspect(page);
+    for (const source of [exported(page).html, mailFrameDoc(html)]) {
+      const link = read(source).querySelector('a');
+      ok(link.style.backgroundColor);
+      equal(link.style.textDecoration, 'none');
+    }
+  }
+});

@@ -29,7 +29,7 @@ const layout = readFileSync(new URL('../src/chrome/layout.css', import.meta.url)
 const faces = replay(units, labels);
 
 for (const [name, css] of Object.entries({ canvas: layout, live: LIVE_CSS, site: site.css })) {
-  test(name + ' centers the heading and quote at their own measure outside the action inset', () => {
+  test(name + ' keeps the measured subheading and quote outside the title inset', () => {
     const selector = /:has\(> (.*)\) \{\s*padding-inline:\s*var\(--inset\)/.exec(css)?.[1];
     ok(selector);
     const cell = type => name === 'canvas' ? canvas.querySelector(`[data-block-id="kind-${type}"]`).firstElementChild
@@ -103,4 +103,31 @@ test('a nested paragraph keeps the body measure while preceding labels use plain
     equal(runs.at(-1).style.maxInlineSize, body, name);
     for (const node of runs.slice(0, -1)) equal(node.style.maxInlineSize, plain, name);
   }
+});
+
+test('the title takes its inset from the regular body font on every surface', () => {
+  for (const css of [layout, LIVE_CSS, site.css]) {
+    const selector = /:has\(> (.*)\) \{\s*padding-inline:\s*var\(--inset\)/.exec(css)?.[1];
+    ok(selector);
+    ok(document.createElement('h1').matches(selector), 'H1 must use the body inset before its font doubles');
+    ok(!document.createElement('p').matches(selector));
+  }
+});
+
+test('a quote inherits the normal block gap and only spaces its attribution internally', () => {
+  const quote = document.querySelector('[data-block="kind-quote"]');
+  equal(quote.style.margin, '0px');
+  equal(quote.style.paddingBlock, '');
+  equal(quote.querySelector('p').style.margin, '0px');
+  ok(quote.style.gap);
+});
+
+test('an article splits its gap across neighbouring canvas blocks, including the two borders', () => {
+  const grid = document.createElement('div');
+  const section = startPage();
+  renderCanvas(grid, section, 'wide', { selected: [], lifted: null });
+  equal(grid.style.getPropertyValue('--block-pad'), 'calc(var(--agility-gap) / 2 - 1px)');
+  ok(layout.includes('padding:var(--block-pad,var(--agility-gap-m))'));
+  renderCanvas(grid, section, 'compact', { selected: [], lifted: null });
+  equal(grid.style.getPropertyValue('--block-pad'), '', 'a saved composition keeps its grid spacing');
 });

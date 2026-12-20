@@ -48,11 +48,12 @@ export const BUTTON_OPEN = '<table role="presentation" cellpadding="0" cellspaci
   ` style="margin: 16px 0;"><tr><td style="${BUTTON_FRAME} mso-padding-alt: 12px 24px; ${BUTTON_FILL}">`;
 export const BUTTON_LINK = ` style="${BUTTON_TEXT} ${BUTTON_FILL} color: Canvas; text-decoration: none;"`;
 export const BUTTON_CLOSE = '</a></td></tr></table>';
-// Any other Action is Web's smaller chip: the same fill with less padding, regular words and its link underline. A 1px
+// Any other Action is Web's smaller chip: the same fill with less padding and regular words. A 1px
 // frame in the text colour is the chip's outline where an app drops the fill. A Hero's action stays the button above.
 export const CHIP_OPEN = '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' +
   ` style="margin: 12px 0;"><tr><td style="border: 1px solid; mso-padding-alt: 4px 8px; ${BUTTON_FILL}">`;
-export const CHIP_LINK = ` style="display: inline-block; padding: 4px 8px; ${BUTTON_FILL} color: Canvas;"`;
+export const CHIP_LINK = ` style="display: inline-block; padding: 4px 8px; ${BUTTON_FILL} `
+  + 'color: Canvas; text-decoration: none;"';
 /** A chip around a link's address and words, also used as a pattern by mail-markup.js. Each part is a string, or the
  * chip is refused with a TypeError. @param {string} href @param {string} words @param {string} [dir] */
 export function chip(href, words, dir = ' dir="auto"') {

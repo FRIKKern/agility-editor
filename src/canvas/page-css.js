@@ -49,7 +49,7 @@ ${PAGE} [data-slot=agility-block] {
 ${PAGE} [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
   margin-inline: auto; max-inline-size: var(--agility-column);
 }
-${PAGE} [data-slot=agility-block]:has(> a) {
+${PAGE} [data-slot=agility-block]:has(> :is(a,h1)) {
   padding-inline: var(--inset);
 }
 ${PAGE} [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {

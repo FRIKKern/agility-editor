@@ -113,3 +113,39 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
         `${label}: the terminal panes`);
     }
   });
+
+test('at 1440px the title shares the text edge and the quote adds no extra gap in either scheme',
+  { timeout: 90000, skip: !findChrome() }, async t => {
+    const blocks = [
+      { id: 'title', type: 'heading', level: 1, heading: 'At the shore' },
+      { id: 'first', type: 'paragraph', text: 'The first morning was quiet.' },
+      { id: 'quote', type: 'quote', text: 'It was still dark.', attribution: 'A reader' },
+      { id: 'last', type: 'paragraph', text: 'We waited for the light.' },
+      { id: 'photo', type: 'figure', src: '/media/start-shape.png', alt: 'The shore' },
+    ].map((block, i) => ({ ...block, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
+    const { view, open, click, evaluate } = await lookTab(t, blocks);
+    for (const theme of ['light', 'dark']) {
+      await view(1440, theme);
+      for (const path of ['/', '/live']) {
+        const editor = path === '/';
+        await open(path, editor ? "document.querySelector('bp-agility')?.readOnly === false"
+          : "!!document.querySelector('[data-block=photo]')", theme);
+        if (editor) {
+          await click('[data-slot=agility-viewport-bar] ui-segmented-control-item[value="1440"]');
+          await until(() => evaluate('!!document.querySelector(\'[data-viewport="1440"]:not([hidden])\')'), Boolean);
+        }
+        const result = await evaluate(`(async () => {
+          await document.fonts.ready;
+          const grid = document.querySelector('[data-slot=agility-canvas]:not([hidden])');
+          const boxes = [...grid.querySelectorAll(':scope > [data-slot=agility-block] > :first-child')]
+            .map(node => node.getBoundingClientRect());
+          return { offset: boxes[0].left - boxes[1].left,
+            gaps: boxes.slice(1).map((box, i) => box.top - boxes[i].bottom) };
+        })()`);
+        const label = [theme, path, JSON.stringify(result)].join(' ');
+        ok(Math.abs(result.offset) < 1, label);
+        equal(result.gaps.length, 4);
+        ok(result.gaps.every(gap => Math.abs(gap - 16) < 1), label);
+      }
+    }
+  });

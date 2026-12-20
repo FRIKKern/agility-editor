@@ -27,8 +27,7 @@ export { DIVIDER_STYLE } from './block-content.js';
 /** @typedef {import('../model/types.js').Place} Place */
 /** @typedef {{ frame: string } & ({ id: string } | { ids: string[] })} Lifted */
 
-// The section and the state are copied once per call as own data (grid-read.js): no getter, prototype member or trap
-// decides what is drawn, and the built-ins used here are taken at load.
+// grid-read.js copies own data once, using built-ins captured at load.
 const { apply, valuesOf, isInteger, toText, truthy, setHas, setAdd, weakGet, weakSet } = saved;
 
 /** Inset narrows the content with the large spacing token on both sides. Keep the viewport and grid lines intact.
@@ -181,6 +180,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   const article = articleColumn(section, active);
   canvas.style.setProperty('--agility-row', article ? 'calc(' + row + ' / 8)' : row);
   canvas.style.setProperty('row-gap', article ? '0px' : '');
+  canvas.style.setProperty('--block-pad', article ? 'calc(var(--agility-gap) / 2 - 1px)' : '');
   canvas.style.setProperty('--agility-gap', tokenVar(/** @type {string} */ (field(grid, 'gap')), 'gap-m'));
   for (let i = 0; i < nodes.length; i++) canvas.append(nodes[i]);
   return genOf(canvas) === gen;
