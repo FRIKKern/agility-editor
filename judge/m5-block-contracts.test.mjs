@@ -5,7 +5,7 @@
 // Each planted fault, made in a throwaway copy of src/, must turn the proof red.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -123,22 +123,56 @@ const PLANTS = [
   { name: 'code signs a ledger for the owner', audit: 'signoff', edits: [['model/loss-ledger.js',
     "Object.freeze({ status: 'unsigned', signer: 'owner' })",
     "Object.freeze({ status: 'signed', signer: 'owner' })"]] },
-  { name: 'an eyebrow draws its words unescaped', audit: 'catalog', edits: [['canvas/page-render-catalog.js',
-    'style="${EYEBROW}">${opts.escape(text)}</p>', 'style="${EYEBROW}">${text}</p>']] },
-  { name: 'every tab opens at once', audit: 'catalog', edits: [['canvas/page-render-catalog.js',
-    '`${group}${i ? \'\' : \' open\'}`', '`${group} open`']] },
+  { name: 'an eyebrow draws its words unescaped', audit: 'catalog',
+    failure: 'eyebrow: stored words became an element', variants: [
+      ['style="${EYEBROW}">${opts.escape(text)}</p>', 'style="${EYEBROW}">${text}</p>'],
+      ['part.text ? say(part.text)',
+        `part.text ? (mark.endsWith('data-slot="agility-eyebrow"') ? part.text : say(part.text))`],
+    ] },
+  { name: 'every tab opens at once', audit: 'catalog',
+    failure: 'tabs: the first tab is not the open one', variants: [
+      ["`${group}${i ? '' : ' open'}`", '`${group} open`'],
+      ['tabs ? !count : data.open === true', 'tabs || data.open === true'],
+    ] },
 ];
+
+// Inline markup and the shared catalog tree express the same decisions differently. Count all original
+// sites across both files before replacing, so a missing plant or a partial edit fails even during a move.
+/** @param {string} dir @param {string[][]} variants */
+function plantCatalog(dir, variants) {
+  let expected = 0, applied = 0;
+  for (const file of ['page-render-catalog.js', 'catalog-parts.js']) {
+    const path = join(dir, 'src/canvas', file);
+    if (!existsSync(path)) continue;
+    const source = readFileSync(path, 'utf8');
+    let changed = source;
+    for (const [find, replace] of variants) {
+      expected += source.split(find).length - 1;
+      changed = changed.replaceAll(find, () => {
+        applied++;
+        return replace;
+      });
+    }
+    if (changed !== source) writeFileSync(path, changed);
+  }
+  assert.ok(expected > 0, 'no catalog plant site found in either renderer file');
+  assert.equal(applied, expected, 'every catalog plant site must be edited');
+}
 
 /** @type {string[]} */ const copies = [];
 after(() => copies.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
-/** A copy of src/ with each edit made exactly once. @param {string[][]} edits */
-function planted(edits) {
+/** A copy of src/ with the fault planted. @param {(typeof PLANTS)[number]} plant */
+function planted(plant) {
   const dir = mkdtempSync(join(tmpdir(), 'm5-block-contracts-'));
   copies.push(dir);
   cpSync(join(ROOT, 'src'), join(dir, 'src'), { recursive: true, filter: (f) => !f.endsWith('.test.mjs') });
   writeFileSync(join(dir, 'package.json'), readFileSync(join(ROOT, 'package.json')));
-  for (const [file, find, replace] of edits) {
+  if (plant.variants) {
+    plantCatalog(dir, plant.variants);
+    return dir;
+  }
+  for (const [file, find, replace] of plant.edits) {
     const path = join(dir, 'src', file), text = readFileSync(path, 'utf8');
     assert.equal(text.split(find).length, 2, `the plant's text is in ${file} once: ${find}`);
     writeFileSync(path, text.replace(find, () => replace));
@@ -148,7 +182,9 @@ function planted(edits) {
 
 for (const plant of PLANTS) {
   test(`planted fault fails the proof: ${plant.name}`, async () => {
-    const result = audits(await editor(planted(plant.edits)), criterion().met);
-    assert.ok(result[plant.audit].failures.length > 0, 'the planted fault went unnoticed');
+    const result = audits(await editor(planted(plant)), criterion().met);
+    const { failures } = result[plant.audit];
+    assert.ok(failures.length > 0, 'the planted fault went unnoticed');
+    if (plant.failure) assert.ok(failures.includes(plant.failure), JSON.stringify(failures));
   });
 }
