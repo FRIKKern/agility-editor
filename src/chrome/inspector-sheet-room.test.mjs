@@ -18,7 +18,7 @@ function mount(bar = '') {
   Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
   window.requestAnimationFrame = (/** @type {() => void} */ run) => setTimeout(run);
   const editor = Object.assign(/** @type {any} */ (doc.querySelector('bp-agility')), {
-    section: createM1Page(), selected: ['a1'], fields: [], readOnly: false,
+    section: createM1Page(), selected: ['a1'], fields: [], readOnly: false, deleteBlock() {},
   });
   const at = { canvasBottom: 288, pinned: true };
   editor.getBoundingClientRect = () => ({ top: 0, bottom: at.canvasBottom });
@@ -29,12 +29,13 @@ function mount(bar = '') {
   window.getComputedStyle = /** @type {any} */ ((/** @type {Element} */ node, /** @type {string} */ pseudo) =>
     node === aside ? (at.pinned ? sheet : flow) : pseudo ? { height: '0px' } : style(node));
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
+  let onSaved;
   try {
-    mountBlockInspector(/** @type {any} */ ({ doc, editor, inspector: aside, getDraft: () => undefined }));
+    onSaved = mountBlockInspector(/** @type {any} */ ({ doc, editor, inspector: aside, getDraft: () => undefined }));
   } finally {
     Reflect.deleteProperty(globalThis, 'DOMParser');
   }
-  return { window, doc, aside, at };
+  return { window, doc, aside, at, editor, onSaved };
 }
 
 test('the sheet takes the room under the canvas, never less than its cap, and never grows on a scroll', async (t) => {
@@ -126,4 +127,56 @@ test('returning from resize keeps both history rings between the window edge and
   undoSlot.focus();
   await frame();
   assert.equal(y, 6, 'do not move a pressed button');
+});
+
+test('saving a new paragraph rechecks fractional overflow and leaves the focus ring in view', () => {
+  const { editor, window, at, onSaved } = mount();
+  at.pinned = false;
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  const block = canvas.appendChild(window.document.createElement('div'));
+  Object.assign(block.dataset, { slot: 'agility-block', blockId: 'p1' });
+  block.tabIndex = 0;
+  let bottom = window.innerHeight - 32;
+  block.getBoundingClientRect = () => ({ top: bottom - 76, bottom });
+  /** @type {string[]} */ const margins = [];
+  block.scrollIntoView = () => margins.push(block.style.scrollMarginBlock);
+  editor.selected = ['p1'];
+  block.focus();
+  assert.equal(margins.length, 0);
+  bottom = window.innerHeight + 0.25;
+  onSaved();
+  assert.equal(margins.length, 1);
+  assert.ok(parseFloat(margins[0]) >= 4);
+  assert.equal(block.style.scrollMarginBlock, '');
+  block.blur();
+  onSaved();
+  assert.equal(margins.length, 1, 'a later save leaves focus elsewhere alone');
+});
+
+test('the last delete makes room for the whole form and its refusal without covering the selected block', async t => {
+  const { window, editor, doc, aside, at } = mount();
+  t.after(() => window.close());
+  await frame();
+  at.canvasBottom = 510;
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  const block = canvas.appendChild(doc.createElement('div'));
+  block.dataset.slot = 'agility-block';
+  block.setAttribute('aria-selected', 'true');
+  block.getBoundingClientRect = () => new window.DOMRect(0, at.canvasBottom - 130, 320, 112);
+  const panel = aside.querySelector('[data-slot=agility-block-inspector]');
+  panel.getBoundingClientRect = () => new window.DOMRect(0, 510, 360, 470);
+  aside.getBoundingClientRect = () => new window.DOMRect(0, at.canvasBottom, 390, 844 - at.canvasBottom);
+  aside.scrollTop = 88;
+  window.scrollBy = ({ top }) => { at.canvasBottom -= top; };
+  editor.section.blocks = editor.section.blocks.filter(block => block.id === 'a1');
+  editor.dispatchEvent(new window.CustomEvent('bp-agility:select', { bubbles: true }));
+  await frame();
+  assert.ok(aside.querySelector('[id^=agility-delete-note-]:not([hidden])'));
+  assert.ok(parseFloat(aside.style.maxHeight) >= 470, 'all fields above the pinned actions');
+  assert.ok(at.canvasBottom <= 374 && block.getBoundingClientRect().top >= 0);
+  assert.equal(aside.scrollTop, 0);
+  aside.scrollTop = 85;
+  window.dispatchEvent(new window.Event('scroll'));
+  await frame();
+  assert.equal(aside.scrollTop, 85, 'manual scrolling after the selection leaves the form alone');
 });

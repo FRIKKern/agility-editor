@@ -2,6 +2,8 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 
+import { paperToken } from './barkui-neutral.mjs';
+
 export { PARTS } from './barkui-parts.mjs';
 export { safePageUrl } from '../../src/model/page-url.js';
 
@@ -137,5 +139,10 @@ export function resolveAsset(assets, pathname) {
   if (path === '/barkui/boot.js') return { type: mimeType(path), body: assets.boot };
   if (path === '/favicon.svg') return readAsset(dirname(assets.favicon), 'favicon.svg');
   const mount = [...assets.mounts.keys()].reverse().find((prefix) => path.startsWith(prefix));
-  return mount ? readAsset(assets.mounts.get(mount), path.slice(mount.length)) : null;
+  const asset = mount ? readAsset(assets.mounts.get(mount), path.slice(mount.length)) : null;
+  if (asset && path === '/barkui/tokens.css') {
+    const paper = paperToken(asset.body.toString('utf8'));
+    asset.body = Buffer.concat([asset.body, Buffer.from(`\n:root { ${paper} }\n`)]);
+  }
+  return asset;
 }

@@ -5,13 +5,13 @@ import {
   anchorHref, figureOf, isLayout, level, placeName, put, trimmed, words,
 } from './page-render-catalog-read.js';
 import { QUOTE } from './prose.js';
-import { add, draw, EYEBROW, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
+import { add, draw, eyebrow, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
 import { structuredParts } from './catalog-structured.js';
 
 /** @typedef {import('./catalog-tree.js').Data} Data */
 /** @typedef {import('./catalog-tree.js').Ctx} Ctx */
 /** @typedef {import('./catalog-tree.js').Part} Part */
-const PULL = `${QUOTE} margin: 0; font-size: 1.5em; line-height: 1.3; font-style: italic;`;
+const PULL = `${QUOTE} font-style: italic;`;
 const LIST = 'margin: 0; padding-inline-start: 1.5em;';
 const STICKY = 'position: sticky; inset-block-start: 0;';
 const GRID = 'display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); '
@@ -108,7 +108,7 @@ export function catalogParts(data, c) {
   switch (data.type) {
     case 'eyebrow': {
       const text = ownWords(data);
-      return text ? line('p', text, EYEBROW) : undefined;
+      return text ? eyebrow(text, c.article) : undefined;
     }
     case 'pullquote': {
       const text = ownWords(data), root = part('blockquote', [['style', PULL]]);

@@ -62,7 +62,6 @@ export class BpAgility extends ReflectedAttrs {
   }
 
   get fields() { return this.#fields; }
-  /** New titles repaint at once (history-view.js). */
   set fields(list) {
     const was = this.#fields;
     this.#fields = list;
@@ -70,7 +69,6 @@ export class BpAgility extends ReflectedAttrs {
   }
 
   connectedCallback() {
-    this.#fit.observe();
     if (!this.#mounted) {
       const doc = this.ownerDocument;
       this.#canvas = createCanvas(doc, this.#ctrl);
@@ -95,6 +93,7 @@ export class BpAgility extends ReflectedAttrs {
       this.append(this.#chrome.bar, this.#canvas);
       this.#mounted = true;
     }
+    this.#fit.observe();
     syncHostAttrs(this);
     this.#render();
     super.connectedCallback();
@@ -184,7 +183,7 @@ export class BpAgility extends ReflectedAttrs {
     try {
       const painted = renderCanvas(canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
         selected: this.#ctrl.selected,
-        lifted: this.#ctrl.lifted(), fields: this.fields,
+        lifted: this.#ctrl.lifted(), fields: this.fields, fitContent: true,
       });
       if (!painted || gen !== this.#renderGen) return;
       this.#syncSelection();

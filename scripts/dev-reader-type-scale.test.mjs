@@ -61,7 +61,7 @@ async function measure(view) {
         throw new Error(id + ': invisible text');
       }
       runs.push({ id, tag: node.localName, room, size: parseFloat(style.fontSize), line: parseFloat(style.lineHeight),
-        sameFamily: style.fontFamily === family });
+        family: style.fontFamily });
     }
   }
   return {
@@ -69,6 +69,7 @@ async function measure(view) {
     root: parseFloat(view.getComputedStyle(root).fontSize), body: parseFloat(body.fontSize), family,
     skin: root.dataset.skin,
     token: body.getPropertyValue('--ui-font-sans').trim(), ground: body.backgroundColor, runs,
+    paper: view.getComputedStyle(root).backgroundColor,
   };
 }
 
@@ -80,33 +81,38 @@ const FULL = {
 };
 
 // The heading container is the canvas content box, not the viewport or the heading's own grid cell.
-function expected({ id, tag, room }, root, continuation, width) {
+function expected({ id, tag, room }, root, continuation, width, article) {
   if (['h1', 'head', 'plots', 'p-title', 'p-specs', 'soon-title'].includes(id)) {
     const sub = id === 'plots' || id === 'p-specs';
     equal(tag, sub ? 'h2' : 'h1', id);
     const full = FULL[root][tag][WIDTHS.indexOf(width)];
     ok(room > 0, id);
     if (root === 16) return full;
-    const fitted = sub ? Math.max(43.56, room * 0.15) : Math.max(47.91616, room * 0.17);
+    const fitted = sub ? Math.max(44.16, room * 0.15) : Math.max(48.64, room * 0.17);
     return Math.min(full, fitted);
   }
-  if (id === 'intro') return root * 1.25;
+  const body = article && root === 16 && width >= 1280 ? 20 : root;
+  if (article && tag === 'figcaption') return body * 0.85;
+  if (id === 'intro') return body * 1.25;
   if (id === 'read') return root * 1.125;
   if (!continuation && ['m1', 'm2', 'm3'].includes(id)) return root * 2;
-  if (continuation && id === 'quote') return root * 0.8125;
-  return root;
+  if (id === 'quote') return continuation ? root * 0.8125 : body * 1.5;
+  return body;
 }
 
-function checkRuns(runs, ids, root, label, width) {
+function checkRuns(runs, ids, root, label, width, article = false, sans = '') {
   ok(runs.length, label + ': no text measured');
   deepEqual(runs.map(({ id }) => id), ids.split(' '), label);
   for (const [index, run] of runs.entries()) {
-    const { id, size, line, sameFamily } = run;
-    const want = expected(run, root, runs[index - 1]?.id === id, width);
+    const { id, size, line, family } = run;
+    const want = expected(run, root, runs[index - 1]?.id === id, width, article);
     const at = label + ' ' + id;
-    ok(sameFamily, at + ': unexpected font family');
+    const stack = 'Iowan Old Style, Charter, Georgia, Noto Serif, Liberation Serif, Times New Roman, serif';
+    if (article) equal(family.replaceAll('"', ''), stack, at);
+    else equal(family, sans, at);
     ok(Math.abs(size - want) < 0.01, at + ': ' + size + 'px, expected ' + want + 'px');
-    if (run.tag === 'p') ok(Math.abs(line - want * 1.5) < 0.01, at + ': line height ' + line);
+    const leading = id === 'quote' ? 1.3 : article && id !== 'intro' ? 1.65 : 1.5;
+    if (run.tag === 'p') ok(Math.abs(line - want * leading) < 0.01, at + ': line height ' + line);
   }
 }
 
@@ -133,6 +139,7 @@ test('the served reader keeps its fluid type scale and large-text heading clamp'
   const { origin } = new URL(tab.server.url);
   await tab.send('Page.enable');
   for (const { name, section, path, ids } of pages) {
+    const article = name === 'starter' || name === 'product';
     let route = path;
     if (section) {
       const saved = await fetch(origin + '/api/draft', { method: 'PUT', body: JSON.stringify({ section }) });
@@ -154,12 +161,14 @@ test('the served reader keeps its fluid type scale and large-text heading clamp'
           const label = [name, root, width, scheme].join(' ');
           const row = await tab.evaluate(`(${measure})(window)`);
           equal(row.skin, 'neutral', label + ': served skin');
-          deepEqual([row.width, row.root, row.body, row.dark], [width, root, root, scheme === 'dark'], label);
+          const body = article && root === 16 && width >= 1280 ? 20 : root;
+          deepEqual([row.width, row.root, row.body, row.dark], [width, root, body, scheme === 'dark'], label);
           ok(row.token, label + ': BarkUI sans token');
           equal(row.family, row.token, label + ': BarkUI sans');
+          if (article) equal(row.paper, row.ground, label + ': same paper below a short article');
           if (scheme === 'light') lightGround = row.ground;
           else ok(lightGround !== row.ground, label + ': light and dark look identical');
-          checkRuns(row.runs, ids, root, label, width);
+          checkRuns(row.runs, ids, root, label, width, article, row.family);
           count += row.runs.length;
           if (root === 32 && scheme === 'light') sizes.push(row.runs.find((r) => r.tag === 'h1').size);
           if (width === 390) await saveEvidence(tab, 'type-' + label.replaceAll(' ', '-'));

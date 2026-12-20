@@ -4,7 +4,7 @@ import { hasText } from '../model/block-words.js';
 import { apply, construct, copy, put, SavedArray } from './page-render-catalog-read.js';
 
 /** @typedef {Record<string, unknown>} Data */
-/** @typedef {{ read: import('./page-render-catalog-read.js').Reader, at: string[],
+/** @typedef {{ read: import('./page-render-catalog-read.js').Reader, at: string[], article?: boolean,
  *   child: (block: Data, at: string[]) => string | HTMLElement | undefined }} Ctx */
 /** @typedef {[string, string]} Attr */
 /** @typedef {{ tag: string, attrs: Attr[], text: string, children: Part[], child?: string | HTMLElement }} Part */
@@ -20,8 +20,14 @@ export function add(parent, node) {
 }
 
 const MUTED = 'var(--ui-muted-foreground)';
-export const EYEBROW = `margin: 0; font-size: 0.875em; font-weight: 600; letter-spacing: 0.08em; `
+const EYEBROW = `margin: 0; font-size: 0.875em; font-weight: 600; letter-spacing: 0.08em; `
   + `text-transform: uppercase; color: ${MUTED};`;
+
+/** @param {string} text */
+export function eyebrow(text, article = false) {
+  const css = measuredStyle(text, EYEBROW, 'eyebrow', 'regular', article);
+  return part('p', [['dir', 'auto'], ['style', css]], text);
+}
 
 /** @param {string} tag @param {string} text @param {string} [style] @param {string} [inner]
  * @param {boolean} [italic] */
@@ -30,7 +36,7 @@ export function line(tag, text, style = '', inner = '', italic = false) {
   const cell = tag === 'th' || tag === 'td';
   if (cell && needsMeasure(text)) inner = 'span';
   const face = tag === 'summary' ? 'semibold' : italic ? 'italic' : 'regular';
-  const css = inner ? style : measuredStyle(text, style, style === EYEBROW ? 'eyebrow' : 'plain', face);
+  const css = inner ? style : measuredStyle(text, style, 'plain', face);
   const node = part(tag, [['dir', 'auto']], inner ? '' : text);
   if (css) put(node.attrs, 1, ['style', css]);
   if (inner) {

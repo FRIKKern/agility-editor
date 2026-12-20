@@ -1,9 +1,10 @@
 import { failedAltCss, figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
-  DIVIDER_STYLE, EMPTY_BOX_STYLE, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
+  DIVIDER_STYLE, EMPTY_BOX_STYLE, articleColumn, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
+import { actionCss } from '../../src/canvas/page-css.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
-import { FIT_WORDS } from '../../src/canvas/prose.js';
+import { ARTICLE_WORDS, FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
 import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
 import { boundField, readerGap } from '../../src/model/bound-display.js';
@@ -19,6 +20,12 @@ export const BREAKPOINT = 768;
 // The published grid keeps its lines. Margins space the blocks while empty tracks collapse.
 export const LIVE_CSS = `
 :root[data-skin="neutral"] { ${TYPE_TOKENS} }
+:root[data-skin="neutral"]:not(:has([data-article])) { --agility-type-body: 1rem; }
+:root[data-skin="neutral"] main[data-live] > [data-section]:not([data-article]) {
+  --agility-type-body: 1rem;
+  font-size: var(--agility-type-body);
+}
+:is(html, body):has([data-article]) { background: ${PAPER}; }
 body { font-size: var(--agility-type-body); }
 ${readerType('main[data-live]')}
 main[data-live] {
@@ -27,6 +34,10 @@ main[data-live] {
   --agility-gap-m: calc(var(--agility-unit) * 4);
   --agility-gap-l: calc(var(--agility-unit) * 6);
   padding: calc(var(--agility-unit) * 3);
+}
+main[data-live]:has(> [data-article]) {
+  background: ${PAPER};
+  padding-block-start: clamp(2rem, 5vw, 5rem);
 }
 main[data-live] [data-live-empty] {
   padding: var(--agility-gap-s);
@@ -43,17 +54,26 @@ main[data-live] [data-slot=agility-canvas] {
   /* Text enlarged by a page style isn't counted by the breakpoint: the gaps then never outgrow the canvas. */
   column-gap: min(var(--agility-gap, var(--agility-gap-m)), 100% / var(--agility-cols));
   padding: var(--agility-gap-s);
+  --pad: calc(var(--agility-unit) * 3);
   ${FIT_WORDS}
 }
+main[data-live] [data-article] { ${ARTICLE_WORDS} }
 main[data-live] [data-slot=agility-block] {
   min-width: 0;
-  padding-inline: calc(var(--agility-unit) * 3);
+  padding-inline: var(--pad);
   overflow-wrap: anywhere;
+}
+main[data-live] [data-article] [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
+  margin-inline: auto; max-inline-size: var(--agility-column);
+}
+main[data-live] [data-article] [data-slot=agility-block]:has(> a) {
+  padding-inline: var(--inset);
 }
 main[data-live] [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }
 main[data-live] [data-slot=agility-block] > :first-child { margin-block: 0; }
+main[data-live] [data-article] figcaption { padding-top: var(--agility-gap-s); font: var(--cap); color: var(--ink); }
 main[data-live] [data-slot=agility-eyebrow] { color: inherit !important; }
 main[data-live] a:is([data-slot=agility-link], [data-slot=agility-action]) {
   display: block;
@@ -62,11 +82,7 @@ main[data-live] a:is([data-slot=agility-link], [data-slot=agility-action]) {
 }
 main[data-live] a[data-slot=agility-link] { color: var(--ui-foreground); text-decoration: underline; }
 main[data-live] hr { ${DIVIDER_STYLE} }
-main[data-live] a[data-slot=agility-action] {
-  padding: var(--agility-unit) calc(var(--agility-unit) * 2);
-  background: var(--ui-primary);
-  color: var(--ui-primary-foreground);
-}
+${actionCss('main[data-live]')}
 main[data-live] [data-slot=agility-block] img { display: block; max-width: 100%; height: auto; }
 main[data-live] [role=img] { display: grid; place-items: center; aspect-ratio: 2; border: 1px dashed; }
 /* A picture that doesn't load says so in a refused one's words, not with the browser's broken icon. An image draws
@@ -174,7 +190,8 @@ export function renderLive({ section, fields }, frame, links) {
   // Blocks and the tab's name as a site page draws them (src/canvas/page-render.js): one copy of the markup.
   const title = pageTitle(shown, [section]) || undefined;
   const anchors = uniqueAnchors(shown.filter(Boolean), section.id);
-  const content = shown.map((block) => blockHtml(block, fields, anchors, section.pageUrl, section.id));
+  const inArticle = articleColumn(section);
+  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, inArticle));
   const padding = sectionPadding(section);
   const css = LIVE_CSS + (padding ? `main[data-live] [data-section] { padding-inline: ${padding}; }` : '');
   if (!content.some(Boolean)) return assetDocument(liveSurface(liveEmptySection(section)), { css, links, title });
@@ -187,7 +204,8 @@ ${layout}`;
   const id = escapeHtml(section.id);
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`)
     .join('\n');
-  const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas">
+  const article = inArticle ? ' data-article' : '';
+  const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas"${article}>
 ${blocks}
 </section>`;
   return assetDocument(liveSurface(body), { css: style, links, title });

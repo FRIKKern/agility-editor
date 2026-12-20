@@ -1,4 +1,4 @@
-// A page in reading order (docs/PAGE-SHAPE.md). /live and both starters use the same block markup.
+// Shared reader markup (docs/PAGE-SHAPE.md).
 import { fetchPage, ownItems, ownValue } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
 import { cleanWords } from '../model/block-words.js';
@@ -9,7 +9,9 @@ import {
 } from '../model/reader-words.js';
 import { actionHref } from './action.js';
 import { figureCropStyle } from './figure.js';
-import { effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding, tokenVar } from './grid.js';
+import {
+  articleColumn, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding, tokenVar,
+} from './grid.js';
 import { measureStyle } from './reader-type.js';
 import { headingStyle, leadStyle } from './lead.js';
 import { byText, PAGE, SITE_CSS } from './page-css.js';
@@ -41,18 +43,17 @@ export function headingLevel(block) {
 /** Standalone already refused the address. @param {Block} block @param {string} mark */
 export const imageFallback = (block, mark) => figureHtml(block, { mark, src: '', escape: escapeHtml });
 
-/** Shared by /live and site pages. Hidden blocks leave an empty cell. `at` is the section id
- * or the nested block's path. Only headings in `anchors` get link targets.
+/** Shared by /live and site pages. `at` is the section id or the nested block's path.
  * @param {Block | undefined} block @param {FieldTitles | undefined} fields @param {ReadonlySet<string>} anchors
  * @param {unknown} [pageUrl] @param {string | string[]} [at] */
-export function blockHtml(block, fields, anchors, pageUrl, at = '') {
+export function blockHtml(block, fields, anchors, pageUrl, at = '', article = false) {
   if (!block) return '';
   const kid = Array.isArray(at);
   const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
-  if (usesCatalog(block)) return catalogHtml(block, { mark, escape: escapeHtml,
+  if (usesCatalog(block)) return catalogHtml(block, { mark, article, escape: escapeHtml,
     at: kid ? at : [at, String(block.id)],
-    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place) });
+    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, new Set(), pageUrl, place, article) });
   if (isAction(block)) {
     const label = actionWords(block), href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
@@ -73,7 +74,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '') {
   if (block.type === 'figure' || block.type === 'image') return figureHtml(block, { mark, escape: escapeHtml });
   if (block.type === 'form')
     return formHtml(block, { mark, escape: escapeHtml, note: escapeHtml(`${block.id}-preview-note`) });
-  return proseHtml(block, { mark, escape: escapeHtml, fields });
+  return proseHtml(block, { mark, escape: escapeHtml, fields, article });
 }
 
 /** A whole grid line, 1 or more, so nothing a page stores reaches the stylesheet but numbers. @param {unknown} n */
@@ -98,11 +99,12 @@ function frameCss(section, scope, frameName) {
   return [`${scope}{--agility-cols:${cols}}`, ...rules].join('\n');
 }
 
-/** One section's markup and rules; `at` is its place on the page, so no stored id reaches the stylesheet.
+/** Section rules use a numeric index, never a stored id.
  * @param {Section} section @param {number} at @param {(Block | undefined)[]} shown the blocks readers see
  * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: unknown }} page */
 function sectionParts(section, at, shown, { anchors, fields, frame }) {
-  const content = shown.map((block) => blockHtml(block, fields, anchors, section.pageUrl, section.id));
+  const article = articleColumn(section);
+  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, article));
   const id = escapeHtml(section.id);
   if (!content.some(Boolean)) {
     const title = readerSectionTitle(section);
@@ -118,7 +120,7 @@ function sectionParts(section, at, shown, { anchors, fields, frame }) {
   const grid = frame === 'compact' || frame === 'wide' ? pick(frame) : byText(pick('compact'), pick('wide'));
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`).join('\n');
   return { css: `${gap}\n${grid}`, html: `<section data-section="${id}" data-agility-at="${at}" `
-    + `data-slot="agility-canvas" id="${id}">\n${blocks}\n</section>` };
+    + `data-slot="agility-canvas" id="${id}"${article ? ' data-article' : ''}>\n${blocks}\n</section>` };
 }
 
 /** A page's landmarks in drawing order; a section in no other is in the main. */

@@ -2,6 +2,7 @@
 // many CSS pixels (1:1 with the live page); the guides toggle paints the column overlay; copy stress shows a read-only,
 // stressed copy of the section in place of the canvas. The caller loads the BarkUI parts the bar uses.
 import { availableFrames, effectiveFrame, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
+import { CANVAS_WORDS } from '../canvas/prose.js';
 import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
 import { canvasFit, frameAt } from './canvas-fit.js';
@@ -20,7 +21,7 @@ const EMPTY = /** @type {Parameters<typeof synthesizeCopyStressVariants>[0]} */ 
   /** @type {unknown} */ ({ type: 'section', id: 'viewport', blocks: [] }));
 const STRESS_MODES = /** @type {readonly StressMode[]} */ (
   ['off', ...synthesizeCopyStressVariants(EMPTY).map(({ name }) => name)]);
-// The copy keeps only what draws it: its look, its words and what they mean. Every other attribute goes, so whatever
+// Keep appearance, words and semantics. Strip whatever
 // makes an element reachable (a Tab stop, a link, editable text, drag, media controls, a handler) goes with it, even
 // one the canvas only starts drawing later.
 const KEPT = new Set(['class', 'style', 'role', 'dir', 'lang', 'id', 'title', 'hidden', 'alt', 'src', 'srcset',
@@ -94,6 +95,7 @@ export function mountViewport(editor, { width, parent } = {}) {
 
   const preview = doc.createElement('div');
   preview.dataset.slot = 'agility-stress-canvas';
+  preview.setAttribute('style', CANVAS_WORDS);
   preview.setAttribute('role', 'region');
   preview.setAttribute('aria-label', 'Preview with test text');
   preview.setAttribute('aria-description', 'Read-only');
@@ -157,7 +159,7 @@ export function mountViewport(editor, { width, parent } = {}) {
       : undefined;
     preview.dir = variant?.direction ?? '';
     renderCanvas(preview, /** @type {Section | null} */ (/** @type {unknown} */ (variant?.section ?? null)),
-      activeFrame(), { selected: [], lifted: null });
+      activeFrame(), { selected: [], lifted: null, fitContent: true });
     stripInteraction(preview);
     for (const node of [canvas, preview]) {
       // Match the live gutter (less the border) only for a populated grid. Empty help spans the canvas.

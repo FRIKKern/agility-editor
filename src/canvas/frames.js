@@ -1,11 +1,42 @@
 // Which frame a section draws and where its blocks go (seam 1): grid.js re-exports these, so callers keep one import.
 import { compactSuggestion } from '../geometry/compact-policy.js';
+import { articleColumn } from '../model/article.js';
 import { frameAt, frameNames, isImpliedFrame, isPinned } from '../model/place.js';
+import { field, larger, lengthOf, put, saved, textOf } from './grid-read.js';
 
-export { frameAt };
+export { articleColumn, frameAt };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
+
+const { apply } = saved;
+
+/** Resolve seam 1 fallback rows once, before measuring and drawing. Never save them or add resize handles.
+ * @param {Section} section @param {string} name @param {number} cols */
+export function canvasRows(section, name, cols) {
+  const places = resolvePlaces(section, name);
+  const placed = apply(saved.valuesOf, undefined, [places]);
+  let next = 1;
+  for (let i = 0; i < placed.length; i++) {
+    const area = field(placed[i], 'area');
+    if (lengthOf(area) >= 0) next = larger(next, /** @type {number} */ (field(area, '2')));
+  }
+  /** @type {Place[]} */ const rows = [];
+  const blocks = field(section, 'blocks'), count = lengthOf(blocks);
+  for (let i = 0; i < count; i++) {
+    const id = textOf(field(field(blocks, `${i}`), 'id'));
+    const place = id && placeOf(places, id);
+    put(rows, i, place && field(place, 'area') ? place : { area: [next, 1, ++next, cols + 1] });
+  }
+  return { places, rows, article: count > 0 && articleColumn(section) };
+}
+
+/** Keep a tall compact box at its authored minimum without expanding other article rows.
+ * @param {HTMLElement} node @param {number[]} area @param {string} row */
+export function keepTallBox(node, area, row) {
+  const span = area[2] - area[0];
+  if (span > 8) node.style.minBlockSize = `calc(${span} * ${row} + ${span - 1} * var(--agility-gap))`;
+}
 
 const TOKEN_RE = /^token:([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)$/;
 

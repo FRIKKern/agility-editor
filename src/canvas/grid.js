@@ -4,16 +4,16 @@ import { displayBlock } from '../model/bound-display.js';
 import { appendActionHint, buildBlockContent, contentSummary } from './block-content.js';
 import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
-import { proseHtml } from './prose.js';
+import { canvasType, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
-import { effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
+import { canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, tokenVar } from './frames.js';
 import {
-  colsOf, copyOf, field, idsOf, larger, lengthOf, listHas, put, saved, textOf,
+  colsOf, copyOf, field, idsOf, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
 export { EMPTY_BOX_STYLE } from './empty-page.js';
-export { availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
+export { articleColumn, availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
@@ -27,9 +27,8 @@ export { DIVIDER_STYLE } from './block-content.js';
 /** @typedef {import('../model/types.js').Place} Place */
 /** @typedef {{ frame: string } & ({ id: string } | { ids: string[] })} Lifted */
 
-// The section and the state are copied once per call as own data (grid-read.js): no getter, prototype member or trap
-// decides what is drawn, and the built-ins used here are taken at load.
-const { apply, valuesOf, isInteger, toText, truthy, setHas, setAdd, weakGet, weakSet } = saved;
+// grid-read.js copies own data once, using built-ins captured at load.
+const { apply, isInteger, toText, truthy, setHas, setAdd, weakGet, weakSet } = saved;
 
 /** Inset narrows the content with the large spacing token on both sides. Keep the viewport and grid lines intact.
  * @param {Section | null} section */
@@ -86,11 +85,12 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) 
 }
 
 /**
- * Renders in reading order and stacks unplaced blocks after placed ones (seam 1).
+ * Bare grids preserve authored track heights. The editor and its preview fit article rows to their content.
  *
  * Blurs focused descendants and removes old children, stopping if a nested render takes over.
  * @param {HTMLElement} canvas @param {Section | null} rawSection @param {string} frameName
- * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean, fields?: FieldTitles }} state
+ * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean,
+ *   fitContent?: boolean, fields?: FieldTitles }} state
  * @returns {boolean} true when this render committed, false when a nested render superseded it
  */
 export function renderCanvas(canvas, rawSection, frameName, state) {
@@ -115,21 +115,22 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   const fields = /** @type {FieldTitles | undefined} */ (field(copiedState, 'fields'));
   const active = effectiveFrame(section, frameName);
   const frame = frameAt(section, active), cols = colsOf(frame);
+  const fit = field(copiedState, 'fitContent') === true;
   if (!section || !cols) {
     if (!clearOld(canvas, gen)) return false;
+    if (fit) canvasType(canvas, false);
     canvas.style.setProperty('--agility-inset', '');
+    delete canvas.dataset.article;
     delete canvas.dataset.frame;
     delete canvas.dataset.cols;
     if (section) canvas.dataset.section = textOf(field(section, 'id'));
     else delete canvas.dataset.section;
     return true;
   }
-  const places = resolvePlaces(section, active), placed = apply(valuesOf, undefined, [places]);
-  let nextRow = 1;
-  for (let i = 0; i < placed.length; i++) {
-    const area = field(placed[i], 'area');
-    if (lengthOf(area) >= 0) nextRow = larger(nextRow, /** @type {number} */ (field(area, '2')));
-  }
+  const { places, rows, article } = canvasRows(section, active, cols);
+  const fitted = fit && article;
+  const grid = field(field(section, 'layout'), 'grid');
+  const row = tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m');
   const doc = canvas.ownerDocument;
   const sel = idsOf(field(copiedState, 'selected'));
   /** @type {HTMLElement[]} */ const nodes = [];
@@ -140,8 +141,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     if (block === null || typeof block !== 'object') continue;
     const id = textOf(field(block, 'id'));
     const place = id ? placeOf(places, id) : undefined;
-    const area = /** @type {number[]} */ (field(place, 'area') ?? [nextRow, 1, nextRow + 1, cols + 1]);
-    if (!place) nextRow += 1;
+    const area = rows[b].area;
     const node = doc.createElement('div');
     node.dataset.slot = 'agility-block';
     node.dataset.blockId = id;
@@ -153,11 +153,12 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
     paintArea(node, area);
+    if (fitted && cols === 8) keepTallBox(node, area, row);
     const z = field(place, 'z');
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);
     applyBlockState(node, sel[id] === true, isLifted(lifted, active, id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
-    const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id]);
+    const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id], article);
     // Roving adds the visible summary to the block's position and selection, including when collapsed.
     const summary = contentSummary(shown, content);
     if (summary) {
@@ -171,13 +172,17 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   }
   if (!nodes.length) put(nodes, 0, emptyPage(doc));
   if (!clearOld(canvas, gen)) return false;
+  // Proof renders a bare grid with reader CSS. Only the editor also needs fitted tracks.
+  if (article) canvas.dataset.article = '';
+  else delete canvas.dataset.article;
+  if (fit) canvasType(canvas, article);
   canvas.dataset.section = sectionId;
   canvas.style.setProperty('--agility-inset', sectionPadding(section));
   canvas.dataset.frame = active;
   canvas.dataset.cols = toText(cols);
   canvas.style.setProperty('--agility-cols', toText(cols));
-  const grid = field(field(section, 'layout'), 'grid');
-  canvas.style.setProperty('--agility-row', tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m'));
+  canvas.style.setProperty('--agility-row', fitted ? 'calc(' + row + ' / 8)' : row);
+  canvas.style.setProperty('row-gap', fitted ? '0px' : '');
   canvas.style.setProperty('--agility-gap', tokenVar(/** @type {string} */ (field(grid, 'gap')), 'gap-m'));
   for (let i = 0; i < nodes.length; i++) canvas.append(nodes[i]);
   return genOf(canvas) === gen;

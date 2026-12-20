@@ -1,13 +1,25 @@
 // A drawn page's stylesheet (page-render.js): the /live look scoped to one page element, BarkUI colours, and the
 // switch between a section's compact and wide frames by page text width. No stored value is ever part of it.
+import { SITE_BREAKPOINT } from '../geometry/breakpoints.js';
 import { EMPTY_BOX_STYLE } from './empty-page.js';
 import { failedAltCss, UNSHOWN } from './figure.js';
 import { DIVIDER_STYLE } from './grid.js';
-import { FIT_WORDS } from './prose.js';
+import { ARTICLE_WORDS, FIT_WORDS, PAPER } from './prose.js';
 import { readerType, TYPE_TOKENS } from './reader-type.js';
 
-/** Where the frames switch: 48em of page text, 768 px where container queries are missing (as /live). */
-export const SITE_BREAKPOINT = Object.freeze({ em: 48, px: 768 });
+export { SITE_BREAKPOINT };
+
+// Keep the host brand unless this section is actually presented as an article.
+/** @param {string} scope */
+export const actionCss = scope => `${scope} a[data-slot=agility-action] {
+  padding: var(--agility-unit) calc(var(--agility-unit) * 2);
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+}
+${scope} [data-article] a[data-slot=agility-action] {
+  background: var(--ui-foreground);
+  color: var(--ui-background);
+}`;
 
 /** The page element every site rule is scoped to. */
 export const PAGE = '[data-agility-page]';
@@ -23,6 +35,15 @@ ${PAGE} {
   --agility-gap-l: calc(var(--agility-unit) * 6);
   padding: calc(var(--agility-unit) * 3) min(2.5vw, var(--agility-unit) * 3);
 }
+${PAGE}:not(:has(> [data-article])) { --agility-type-body: 1rem; }
+${PAGE} > [data-section]:not([data-article]) {
+  --agility-type-body: 1rem;
+  font-size: var(--agility-type-body);
+}
+${PAGE}:has(> [data-article]) {
+  background: ${PAPER};
+  padding-block-start: clamp(2rem, 5vw, 5rem);
+}
 ${PAGE} footer > small { font-size: 0.8125rem; }
 ${PAGE} :is(figure, blockquote) { margin-inline: 0; }
 ${PAGE} [data-live-empty] { padding: var(--agility-gap-s); overflow-wrap: anywhere; }
@@ -36,28 +57,33 @@ ${PAGE} [data-slot=agility-canvas] {
   align-items: start;
   column-gap: min(var(--agility-gap, var(--agility-gap-m)), 100% / var(--agility-cols));
   padding: var(--agility-gap-s);
+  --pad: calc(var(--agility-unit) * 3);
   ${FIT_WORDS}
 }
+${PAGE} [data-article] { ${ARTICLE_WORDS} }
 ${PAGE} [data-slot=agility-block] {
   min-width: 0;
-  padding-inline: calc(var(--agility-unit) * 3);
+  padding-inline: var(--pad);
   overflow-wrap: anywhere;
+}
+${PAGE} [data-article] [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
+  margin-inline: auto; max-inline-size: var(--agility-column);
+}
+${PAGE} [data-article] [data-slot=agility-block]:has(> a) {
+  padding-inline: var(--inset);
 }
 ${PAGE} [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }
 ${PAGE} [data-slot=agility-block] > :first-child { margin-block: 0; }
+${PAGE} [data-article] figcaption { padding-top: var(--agility-gap-s); font: var(--cap); color: var(--ink); }
 ${PAGE} [data-slot=agility-eyebrow] { color: inherit !important; }
 ${PAGE} a:is([data-slot=agility-link], [data-slot=agility-action]) {
   display: block; width: fit-content; max-width: 100%;
 }
 ${PAGE} a[data-slot=agility-link] { color: var(--ui-foreground); text-decoration: underline; }
 ${PAGE} hr { ${DIVIDER_STYLE} }
-${PAGE} a[data-slot=agility-action] {
-  padding: var(--agility-unit) calc(var(--agility-unit) * 2);
-  background: var(--ui-primary);
-  color: var(--ui-primary-foreground);
-}
+${actionCss(PAGE)}
 /* A picture that fails takes its alt line's height and says so in words, not the browser's broken icon. */
 ${PAGE} [data-slot=agility-block] img {
   display: block; max-width: 100%; height: auto; position: relative; line-height: 6rem;

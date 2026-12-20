@@ -40,7 +40,7 @@ test('a new quote border reference fails until the shared palette is regenerated
   const file = new URL('../src/canvas/prose.js', import.meta.url).href;
   const original = changed.get(file);
   ok(original, 'the renderer graph must include prose');
-  const quote = original.replace(/(export const QUOTE = .+?solid )\$\{MUTED\}/, '$1var(--ui-border)');
+  const quote = original.replace("export const QUOTE = '", "$&border: 1px solid var(--ui-border); ");
   notEqual(quote, original);
   changed.set(file, quote);
   throws(() => covered(changed), /missing --ui-border/);

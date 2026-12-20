@@ -1,0 +1,106 @@
+// Replay the ordinary matrix runs with the outer article column included. Painted lines belong to browser CI.
+import { equal, ok } from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { LIVE_CSS, renderLive } from '../scripts/lib/dev-live-page.mjs';
+import { renderCanvas } from '../src/canvas/grid.js';
+import { renderPageShape } from '../src/canvas/page-render.js';
+import { startPage } from '../scripts/lib/start-page.mjs';
+import { readerDocuments } from '../test-support/reader-documents.mjs';
+import { measuredStyle, measureWidth } from '../src/canvas/reader-type.js';
+import { PAPER, QUOTE } from '../src/canvas/prose.js';
+import { labels } from '../test-support/type-law.mjs';
+import { matrix, ordinary } from '../test-support/type-matrix.mjs';
+import { replay } from '../test-support/type-metrics.mjs';
+import { resolve } from '../test-support/type-proof.mjs';
+import { units } from '../test-support/type-units.mjs';
+import { reference } from '../test-support/type-wrap.mjs';
+
+const { section } = matrix(ordinary);
+const { document } = new JSDOM(renderLive({ section }, 'wide')).window;
+const site = renderPageShape({ id: 'article', draft: false, rev: 'test', updatedAt: '2026-12-01T10:00:00Z',
+  sections: [section], fields: [], readingOrder: section.blocks.map(block => block.id) }, { frame: 'wide' });
+equal(site.status, 200);
+const page = new JSDOM(site.html).window.document;
+const canvas = document.createElement('div');
+renderCanvas(canvas, section, 'wide', { selected: [], lifted: null, showTypeNames: false });
+const layout = readFileSync(new URL('../src/chrome/layout.css', import.meta.url), 'utf8');
+const faces = replay(units, labels);
+
+for (const [name, css] of Object.entries({ canvas: layout, live: LIVE_CSS, site: site.css })) {
+  test(name + ' centers the heading and quote at their own measure outside the action inset', () => {
+    const selector = /:has\(> (.*)\) \{\s*padding-inline:\s*var\(--inset\)/.exec(css)?.[1];
+    ok(selector);
+    const cell = type => name === 'canvas' ? canvas.querySelector(`[data-block-id="kind-${type}"]`).firstElementChild
+      : (name === 'site' ? page : document).querySelector(`[data-block="kind-${type}"]`);
+    ok(cell('action').matches(selector));
+    for (const kind of ['paragraph', 'eyebrow', 'list', 'steps']) equal(cell(kind).matches(selector), false, kind);
+    const center = /> :is\((.+)\) \{\s*margin-inline:\s*auto;\s*max-inline-size:\s*var\(--agility-column\)/;
+    const centered = center.exec(css)?.[1];
+    ok(centered);
+    for (const kind of ['paragraph', 'heading']) ok(cell(kind).matches(centered));
+    equal(cell('eyebrow').matches(centered), false, 'eyebrows have tracking and a separate measured cap');
+    const tracked = cell('eyebrow').getAttribute('style');
+    const column = tracked.slice(tracked.indexOf('--agility-column:'));
+    equal(resolve(column, 0.5942383, true), 74, 'Iowan Old Style Bold uppercase at 0.08em tracking');
+    ok(QUOTE.includes('justify-items: center'));
+    for (const kind of ['heading', 'quote', 'pullquote']) {
+      const root = cell(kind);
+      equal(root.matches(selector), false, kind + ' capped at body size');
+      const heading = kind === 'heading';
+      const node = heading ? root : root.querySelector('p');
+      const style = node.getAttribute('style');
+      if (heading) ok(!style.includes('text-wrap: balance'));
+      const face = heading ? 'bold' : 'italic';
+      for (const { font, name } of faces.filter(f => f.style === face)) {
+        const ch = resolve(style, font.zero / font.em, false);
+        const { typical, max } = reference(font, ordinary, false)(ch);
+        ok(typical >= 60 && typical <= 75 && max <= 80, [name, kind, typical, max].join(' '));
+      }
+    }
+  });
+}
+
+test('the paper covers the whole live viewport even when the article ends early', () => {
+  ok(LIVE_CSS.includes(`:is(html, body):has([data-article]) { background: ${PAPER}; }`));
+});
+
+test('ordinary paragraphs use one body column, including the walk, phone and newly inserted copy', () => {
+  const section = startPage();
+  const paragraphs = readerDocuments().flatMap(s => s.blocks)
+    .filter(b => b.type === 'paragraph' && b.text?.length > 80);
+  section.blocks.push(...paragraphs, { id: 'dense', type: 'paragraph', text: 'il'.repeat(81) });
+  const live = new JSDOM(renderLive({ section }, 'wide')).window.document;
+  const grid = live.createElement('div');
+  renderCanvas(grid, section, 'wide', { selected: [], lifted: null, showTypeNames: false });
+  const regular = faces.filter(f => f.style === 'regular');
+  for (const id of ['p1', ...paragraphs.map(p => p.id), 'dense']) {
+    const p = live.querySelector(`[data-block="${id}"]`);
+    const style = p.getAttribute('style') ?? '';
+    equal(grid.querySelector(`[data-block-id="${id}"] p`).getAttribute('style') ?? '', style);
+    if (id === 'dense') ok(style.includes('max-inline-size: 25ch'));
+    else if (id === 'p1') equal(style, '', 'inherits the regular column');
+    else {
+      ok(style.includes('max-inline-size: var(--agility-column,'), id);
+      for (const { font } of regular) {
+        const zero = font.zero / font.em;
+        equal(resolve(style, zero, false), resolve(measuredStyle(ordinary), zero, false));
+      }
+    }
+  }
+});
+
+test('a nested paragraph keeps the body measure while preceding labels use plain text widths', () => {
+  const text = 'p '.repeat(80) + 'p';
+  const { section } = matrix(text);
+  const doc = new JSDOM(renderLive({ section }, 'wide')).window.document;
+  const body = measureWidth(text, 'body'), plain = measureWidth(text);
+  ok(body && plain && body !== plain);
+  for (const name of ['columns', 'expandable', 'steps', 'tabs', 'paragraph']) {
+    const block = doc.querySelector(`[data-block="kind-${name}"]`);
+    const runs = [block, ...block.querySelectorAll('*')].filter(node => !node.childElementCount);
+    equal(runs.at(-1).style.maxInlineSize, body, name);
+    for (const node of runs.slice(0, -1)) equal(node.style.maxInlineSize, plain, name);
+  }
+});

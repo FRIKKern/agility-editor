@@ -182,8 +182,8 @@ test('Placement fields move and resize the heading with clicks and typing, and U
     await click(`${APPLY} [data-slot=button]`);
     await wait(`${area}[1] !== ${JSON.stringify(steps[0])}`);
     steps.push((await evaluate(area))[1]);
-    const [r0, , r1] = JSON.parse(start);
-    assert.deepEqual(steps.map((s) => JSON.parse(s)), [[r0, frame === 'wide' ? 2 : 1, r1, frame === 'wide' ? 6 : 5],
+    const [r0, c0, r1] = JSON.parse(start);
+    assert.deepEqual(steps.map((s) => JSON.parse(s)), [[r0, c0, r1, c0 + 4],
       [r0, 3, r1, 7]]);
     await saveEvidence(tab, `place-fields-${c.name}-moved`);
     // One Undo a step: the move, then the resize.

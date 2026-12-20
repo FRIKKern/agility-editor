@@ -1,4 +1,5 @@
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
+import { createM1Page } from '../src/model/m1-page.js';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
@@ -32,6 +33,7 @@ test('changing the terminal width or saving never moves the width control', { ti
   });
   const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
   const start = await api('/api/draft');
+  start.section.layout = createM1Page().layout;
   // Each fallback fills its field, so readers see the note (with no value they would miss it).
   start.section.blocks.push(...NOTES.map((id) => ({ id, type: 'paragraph', label: `Note ${id}`, text: 'A note.',
     binding: { field: field(id), fallback: 'A note.' } })));

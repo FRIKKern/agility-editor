@@ -1,12 +1,14 @@
+import { SITE_BREAKPOINT } from '../../src/geometry/breakpoints.js';
 import {
   failedAltCss, figureBoxStyle, figureCropStyle, figureSizeAttributes, imageStyle,
 } from '../../src/canvas/figure.js';
+import { articleColumn } from '../../src/model/article.js';
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
 import { blockHtml, imageFallback } from '../../src/canvas/page-render.js';
 import { measureStyle, needsMeasure, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
-import { FIT_WORDS } from '../../src/canvas/prose.js';
+import { ARTICLE_WORDS, FIT_WORDS } from '../../src/canvas/prose.js';
 
 /** @typedef {import('../../src/model/types.js').Block} Block */
 /** @typedef {import('../../src/model/types.js').Section} Section */
@@ -45,7 +47,7 @@ function urlAttribute(name, value) {
 }
 
 /** @param {Block} block */
-function renderBlock(block) {
+function renderBlock(block, article) {
   const marker = ` data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'heading' || typeof block.heading === 'string') {
     const level = typeof block.level === 'number' && !Number.isNaN(block.level) ? block.level : 2;
@@ -56,8 +58,7 @@ function renderBlock(block) {
   if (block.type === 'figure' || block.type === 'image') {
     const src = urlAttribute('src', sanitizeSrc(block.src));
     const alt = escapeHtml(typeof block.alt === 'string' ? block.alt : '');
-    // Both images keep the figure's box before the picture loads: its size, and its lock (figure.js). An image with
-    // no address has no box to keep.
+    // Both images reserve the same box before loading (figure.js).
     if (!src && needsMeasure(block.alt)) {
       return `<div>${imageFallback(block, marker.trim())}</div>`;
     }
@@ -80,7 +81,7 @@ function renderBlock(block) {
     const href = label ? urlAttribute('href', sanitizeHref(block.href)) : '';
     return `<a${marker} dir="auto"${href}${measureStyle(label, '', 'cell')}>${escapeHtml(label)}</a>`;
   }
-  return `<div>${blockHtml(block, undefined, new Set())}</div>`;
+  return `<div>${blockHtml(block, undefined, new Set(), undefined, undefined, article)}</div>`;
 }
 
 const BASE_CSS = `:root[data-skin="neutral"] { ${TYPE_TOKENS} }
@@ -191,9 +192,11 @@ function frameCss(section, name) {
  * @param {string} compact @param {string} wide the two frames' rules
  */
 export const framesByText = (compact, wide) => ['body { container-type: inline-size; container-name: page; }',
-  `@container page (width < 48em) {\n${compact}\n}`, `@container page (width >= 48em) {\n${wide}\n}`,
-  '@supports not (container-type: inline-size) {', `@media not all and (min-width: 768px) {\n${compact}\n}`,
-  `@media (min-width: 768px) {\n${wide}\n}`, '}'].join('\n');
+  `@container page (width < ${SITE_BREAKPOINT.em}em) {\n${compact}\n}`,
+  `@container page (width >= ${SITE_BREAKPOINT.em}em) {\n${wide}\n}`,
+  '@supports not (container-type: inline-size) {',
+  `@media not all and (min-width: ${SITE_BREAKPOINT.px}px) {\n${compact}\n}`,
+  `@media (min-width: ${SITE_BREAKPOINT.px}px) {\n${wide}\n}`, '}'].join('\n');
 
 /**
  * Geometry matches the canvas border box at the same width and origin, with matching BarkUI tokens and frame.
@@ -206,10 +209,13 @@ export function renderLiveCss(section, { frame } = {}) {
   const gap = tokenVar(section.layout.grid.gap, 'gap-m');
   const padding = sectionPadding(section);
   const inset = padding ? ` padding-inline: ${padding};` : '';
-  const tokens = `[data-section] { --agility-row: ${row}; --agility-gap: ${gap};${inset} }`;
+  const article = articleColumn(section);
+  const body = article ? '' : ':root[data-skin="neutral"] { --agility-type-body: 1rem; }';
+  const tracks = article ? `calc(${row} / 8); row-gap: 0px; ${ARTICLE_WORDS}` : `${row};`;
+  const tokens = `[data-section] { --agility-row: ${tracks} --agility-gap: ${gap};${inset} }`;
   const frames = frame ? frameCss(section, frame)
     : framesByText(frameCss(section, 'compact').replace(/^/gm, '  '), frameCss(section, 'wide').replace(/^/gm, '  '));
-  return [BASE_CSS, tokens, frames, ''].join('\n');
+  return [BASE_CSS, body, tokens, frames, ''].join('\n');
 }
 
 /**
@@ -219,6 +225,7 @@ export function renderLiveCss(section, { frame } = {}) {
  */
 export function renderLiveHtml(section, { cssHrefs = DEFAULT_CSS, title, lang = 'en' } = {}) {
   const id = escapeHtml(section.id);
+  const article = articleColumn(section);
   const heading = section.blocks.find((block) => block.type === 'heading');
   const pageTitle = escapeHtml(title ?? section.title ?? (heading && headingWords(heading)) ?? section.id);
   const sheets = cssHrefs.map((href) => safeUrl(href, /^https?:\/\//i)).filter(Boolean);
@@ -235,7 +242,7 @@ export function renderLiveHtml(section, { cssHrefs = DEFAULT_CSS, title, lang = 
     '<body>',
     '<main>',
     `<section id="${id}" data-section="${id}">`,
-    ...section.blocks.map(renderBlock),
+    ...section.blocks.map(b => renderBlock(b, article)),
     '</section>',
     '</main>',
     '</body>',

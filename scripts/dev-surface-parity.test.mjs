@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { until } from '../test-support/look-tab.mjs';
 import { resetPage } from '../test-support/reset.mjs';
+import { columnDraft } from '../test-support/column-draft.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -28,6 +29,7 @@ test('the editor page says next to the surface switch how the saved page transla
     });
     const api = (path, init) => fetch(new URL(path, server.url), init).then((res) => res.json());
 
+    await columnDraft(server);
     pid = await startTestChrome(t, PORT);
     tab = await openTab(PORT);
     const { send, evaluate, click, key } = tab;
@@ -54,7 +56,6 @@ test('the editor page says next to the surface switch how the saved page transla
         .filter(([name]) => ['Web', 'Email', 'Terminal'].includes(name));
     };
 
-    // Email keeps the pair as columns and leaves out the page-top link.
     await load(1280);
     const START = 'Email: 1 difference from Web · Terminal: 2';
     equal(await until(line, (text) => !text.includes('not checked')), START);
@@ -118,7 +119,7 @@ test('the editor page says next to the surface switch how the saved page transla
     // A block Terminal cannot draw: its Show button selects it on the Web canvas.
     const draft = await api('/api/draft');
     draft.section.blocks.push({ id: LONG, type: 'paragraph', label: NOTE, binding: { field: FIELD, fallback: NOTE } });
-    equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '2');
+    equal((await api('/api/draft', { method: 'PUT', body: JSON.stringify(draft) })).rev, '3');
     for (const width of [375, 1280]) {
       await load(width);
       equal(await until(line, (text) => !text.includes('not checked')), START.replace(/Terminal: 2$/, 'Terminal: 3'));
@@ -162,7 +163,6 @@ test('the editor page says next to the surface switch how the saved page transla
     }
     await showOnWeb('tui-preview', LONG, SHORT_NOTE);
 
-    // Return from the selected note to More in the header. Hold the check while Reset saves.
     await evaluate('scrollTo(0, 0)');
     await evaluate(`window.requestIdleCallback = (run) => { window.finishParityCheck = run; }`);
     const buttons = () => evaluate(`[...document.querySelectorAll('[data-slot=agility-surface-differences] ui-button')]
@@ -172,7 +172,8 @@ test('the editor page says next to the surface switch how the saved page transla
     await until(() => evaluate(`typeof window.finishParityCheck === 'function'`), Boolean);
     deepEqual(await buttons(), Array(3).fill([true, true]));
     await evaluate('window.finishParityCheck()');
-    equal(await until(line, (text) => text === START), START);
+    const reset = START.replace(/2$/, '1');
+    equal(await until(line, (text) => text === reset), reset);
     deepEqual(await buttons(), Array(2).fill([false, false]));
 
     await click(SURFACE('email'));

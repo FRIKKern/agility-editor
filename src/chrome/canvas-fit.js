@@ -2,21 +2,31 @@
 // than the editor: the canvas was cut off at the right and scrolled sideways inside the editor while the page scrolled
 // down (WCAG 1.4.10). A Compact page reflows at any width under 768 px, so the canvas takes the room there is, and the
 // width line says so. A Wide width still shows at 1:1 and scrolls, as the author picked it to.
-import { selectFrame } from '../geometry/breakpoints.js';
+import { selectFrame, SITE_BREAKPOINT } from '../geometry/breakpoints.js';
 
 /** The editor's content box plus the two gutters the canvas bleeds into: the whole room it has. */
 const ROOM = 'calc(100% + var(--editor-unit, var(--ui-spacing, 0.25rem))*6)';
 
-/** The canvas's own text size in px, whether the browser's text size or a page style set it; 16 unmeasured. */
-const textOf = (/** @type {Element | undefined} */ node) =>
-  parseFloat(node?.ownerDocument?.defaultView?.getComputedStyle?.(node).fontSize ?? '') || 16;
+// The live container is the page body. A skin can supply that body size on the canvas itself.
+// Without a token the canvas's fluid text reflects the previous preset, not the target width.
+const textOf = (/** @type {Element | undefined} */ node) => {
+  const doc = node?.ownerDocument;
+  if (!doc) return 16;
+  const style = (/** @type {Element} */ el) => doc.defaultView?.getComputedStyle?.(el);
+  const canvas = style(node);
+  const token = canvas?.getPropertyValue?.('--agility-type-body')?.trim();
+  if (token && /^[\d.]+px$/.test(token)) return parseFloat(token) || 16;
+  if (token) return parseFloat(canvas.fontSize) || 16;
+  return parseFloat(doc.body && style(doc.body)?.fontSize || '')
+    || parseFloat(style(doc.documentElement ?? node)?.fontSize ?? '') || 16;
+};
 
 /**
- * The frame a canvas `width` px wide shows. Wide needs 48em in the canvas's own text: 768 px at 16 px text, 1536 px
+ * The frame a canvas `width` px wide shows. Wide needs 48em in the page's body text: 768 px at 16 px text, 1536 px
  * at 32 px, so large text gets Compact before its words break inside a narrow column. /live has the same rule.
- * @param {number} width @param {Element} [node] the canvas, whose text size counts
+ * @param {number} width @param {Element} [node] a canvas in the page
  */
-export const frameAt = (width, node) => selectFrame(width * 16 / textOf(node));
+export const frameAt = (width, node) => width < SITE_BREAKPOINT.em * textOf(node) ? 'compact' : 'wide';
 
 /** The canvas's widest size at `width`: the room there is for a Compact width, none for a Wide one. */
 export const fitCap = (/** @type {number} */ width, /** @type {Element} */ node) =>
@@ -61,7 +71,7 @@ export function canvasFit(editor, nodes, onChange) {
     frame,
     cap: (/** @type {number} */ width) => frame(width) === 'compact' ? ROOM : '',
     /** The choice, offered where the canvas's text makes a Wide width Compact; undefined at the usual text size. */
-    get offered() { return frameAt(768, nodes[0]) === 'compact' ? fit.wide : undefined; },
+    get offered() { return frameAt(SITE_BREAKPOINT.px, nodes[0]) === 'compact' ? fit.wide : undefined; },
     get narrowed() { return measure(); },
     disconnect() { observer?.disconnect(); },
   };
