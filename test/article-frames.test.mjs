@@ -112,7 +112,9 @@ test('compact article boxes keep the same track size past eight rows', () => {
     assert.deepEqual(validateSection(page), []);
     assert.deepEqual(rhythm(grid, page, 'compact'), rhythm(canvas(), startPage(), 'compact'));
     const image = grid.querySelector('[data-block-id=img]');
-    assert.equal(image.style.minBlockSize, '');
+    const span = bottom - 6;
+    const min = `calc(${span} * var(--bark-grid-row-m, var(--agility-row-m)) + ${span - 1} * var(--agility-gap))`;
+    assert.equal(image.style.minBlockSize, span > 8 ? min : '');
     assert.equal(image.dataset.area, [6, 1, bottom, 9].join(','));
     assert.equal(grid.querySelector('[data-block-id=h1]').style.minBlockSize, '');
   }

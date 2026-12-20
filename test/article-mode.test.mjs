@@ -238,3 +238,27 @@ test('the full-width, offset and spaced stacks in the review table retain their 
     check(ctrl.section);
   }
 });
+
+test('editor and proof grids carry the reader marker through redraws, clones and empty states', () => {
+  const page = startPage();
+  for (const frame of frames) {
+    const state = { selected: [], lifted: null };
+    for (const active of [true, false, true]) {
+      if (active) page.layout.article = true;
+      else delete page.layout.article;
+      renderCanvas(grid, page, frame, { ...state, fitContent: true });
+      assert.equal(grid.hasAttribute('data-article'), active);
+      const copy = grid.cloneNode(false);
+      copy.removeAttribute('style');
+      copy.toggleAttribute('data-article', !active);
+      renderCanvas(copy, page, frame, { ...state, showTypeNames: false });
+      assert.equal(copy.hasAttribute('data-article'), active);
+      assert.equal(copy.style.rowGap, '');
+      assert.equal(/<section [^>]*data-article\b/.test(renderLive({ section: page }, frame)), active);
+      renderCanvas(copy, { ...page, blocks: [] }, frame, state);
+      assert.equal(copy.hasAttribute('data-article'), false);
+      renderCanvas(grid, null, frame, { ...state, fitContent: true });
+      assert.equal(grid.hasAttribute('data-article'), false);
+    }
+  }
+});
