@@ -159,7 +159,7 @@ export function mountViewport(editor, { width, parent } = {}) {
       : undefined;
     preview.dir = variant?.direction ?? '';
     renderCanvas(preview, /** @type {Section | null} */ (/** @type {unknown} */ (variant?.section ?? null)),
-      activeFrame(), { selected: [], lifted: null });
+      activeFrame(), { selected: [], lifted: null, fitContent: true });
     stripInteraction(preview);
     for (const node of [canvas, preview]) {
       // Match the live gutter (less the border) only for a populated grid. Empty help spans the canvas.

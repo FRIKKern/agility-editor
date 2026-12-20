@@ -27,8 +27,7 @@ export { DIVIDER_STYLE } from './block-content.js';
 /** @typedef {import('../model/types.js').Place} Place */
 /** @typedef {{ frame: string } & ({ id: string } | { ids: string[] })} Lifted */
 
-// The section and the state are copied once per call as own data (grid-read.js): no getter, prototype member or trap
-// decides what is drawn, and the built-ins used here are taken at load.
+// grid-read.js copies own data once, using built-ins captured at load.
 const { apply, valuesOf, isInteger, toText, truthy, setHas, setAdd, weakGet, weakSet } = saved;
 
 /** Inset narrows the content with the large spacing token on both sides. Keep the viewport and grid lines intact.
@@ -86,11 +85,12 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) 
 }
 
 /**
- * Renders in reading order and stacks unplaced blocks after placed ones (seam 1).
+ * Bare grids preserve authored track heights. The editor and its preview fit article rows to their content.
  *
  * Blurs focused descendants and removes old children, stopping if a nested render takes over.
  * @param {HTMLElement} canvas @param {Section | null} rawSection @param {string} frameName
- * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean, fields?: FieldTitles }} state
+ * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean,
+ *   fitContent?: boolean, fields?: FieldTitles }} state
  * @returns {boolean} true when this render committed, false when a nested render superseded it
  */
 export function renderCanvas(canvas, rawSection, frameName, state) {
@@ -178,7 +178,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   canvas.style.setProperty('--agility-cols', toText(cols));
   const grid = field(field(section, 'layout'), 'grid');
   const row = tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m');
-  const article = fitRows(placed, count, cols);
+  const article = field(copiedState, 'fitContent') === true && fitRows(placed, count, cols);
   canvas.style.setProperty('--agility-row', article ? 'calc(' + row + ' / 8)' : row);
   canvas.style.setProperty('row-gap', article ? '0px' : '');
   canvas.style.setProperty('--agility-gap', tokenVar(/** @type {string} */ (field(grid, 'gap')), 'gap-m'));
