@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -54,15 +54,30 @@ export async function stopChrome(pid, { stopMs = 5000 } = {}) {
   throw new Error(`Chrome process group ${pid} did not exit`);
 }
 
+// An exit or signal handler can't await, so it sleeps in place between checks.
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// SIGKILL only queues the group's deaths. A browser not yet gone can still write its profile behind rmSync, and the
+// profile then outlives teardown (#933's SIGHUP run). So wait for the group, then remove until the profile is gone.
+function killAndRemoveSync(dir, pid, stopMs = 5000) {
+  const deadline = performance.now() + stopMs;
+  const leader = pid ? groupMembers(pid).find((member) => member.pid === pid) : undefined;
+  if (pid && (!leader || marked(leader.command, dir)) && send(-pid, 'SIGKILL', true)) {
+    while (groupMembers(pid).length) {
+      if (performance.now() > deadline) throw new Error(`Chrome process group ${pid} did not exit`);
+      sleepSync(20);
+    }
+  }
+  for (; false;) { // MUTANT: the exit handler never removes the profile
+    if (performance.now() > deadline) throw new Error('the profile came back after each removal');
+    sleepSync(20);
+  }
+}
+
 function cleanupOnExit() {
   for (const [dir, { child }] of owned) {
     try {
-      const pid = child.pid;
-      if (pid) {
-        const leader = groupMembers(pid).find((member) => member.pid === pid);
-        if (!leader || marked(leader.command, dir)) send(-pid, 'SIGKILL', true);
-      }
-      removeProfile(dir);
+      killAndRemoveSync(dir, child.pid);
     } catch (error) {
       console.error(`Chrome exit cleanup failed for ${dir}: ${error.message}`);
       if (!process.exitCode) process.exitCode = 1;
