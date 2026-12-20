@@ -1,9 +1,10 @@
 // Synthetic snapshots and RGB pixels exercise the same assertions as the CDP walk. The actual
 // keyboard events, frame scaling, clipping and Chrome's rasterization are covered only by the walk.
-import { deepEqual, equal, match, throws } from 'node:assert/strict';
+import { deepEqual, equal, match, rejects, throws } from 'node:assert/strict';
 import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { walkReadings } from './lib/m3-accessibility.mjs';
-import { edgeSamples, linkContrast, stableGeometry } from './lib/m3-mail-pixels.mjs';
+import { edgeSamples, linkContrast, mailClip, mailPixels, stableGeometry } from './lib/m3-mail-pixels.mjs';
 import { historyChange, historyReading } from './lib/m3-slider.mjs';
 
 const bar = { text: 7, boundary: 3, focus: 3, above: 4, below: 4 };
@@ -80,4 +81,55 @@ test('A11Y-1 logs all four mail edge cuts from outside in', { timeout: 1000 }, (
     ['#120000', '#120900'], ['#230d00', '#1a0d00'], ['#121900', '#121000'], ['#000d00', '#090d00'],
   ]);
   throws(() => edgeSamples([]), /missing mail edge/);
+});
+
+// Execute the actual geometry reads on synthetic frame and page objects. Tab reached the right
+// link, but its top is at 150px and the pane ends at 120px. A scripted scroll could hide this fault.
+test('A11Y-1 rejects an off-screen Tab stop before any scroll or capture', { timeout: 3000 }, async () => {
+  const link = {
+    matches: selector => selector === ':focus-visible', getAttribute: () => null,
+    getBoundingClientRect: () => ({ left: 40, top: 220, right: 160, bottom: 240 }),
+  };
+  const readFrame = async (_, code) => runInNewContext(code, {
+    document: { activeElement: link, links: [link], documentElement: { clientWidth: 600, clientHeight: 800 } },
+    getComputedStyle: () => ({ outlineWidth: '3px', outlineOffset: '-4px' }),
+  });
+  let scrolls = 0, captures = 0, top = 40;
+  const pane = {
+    clientLeft: 0, clientTop: 0, clientWidth: 300, clientHeight: 80,
+    getBoundingClientRect: () => ({ left: 0, top: 40, bottom: 120 }),
+    scrollBy(delta) { scrolls++; top -= delta.top; },
+  };
+  const frame = {
+    parentElement: pane, closest: () => pane, offsetWidth: 600,
+    getBoundingClientRect: () => ({ left: 0, top, width: 300, right: 300, bottom: top + 400 }),
+  };
+  const page = {
+    document: { activeElement: frame, querySelector: () => frame,
+      documentElement: { clientWidth: 320, clientHeight: 600 } },
+    innerWidth: 320, innerHeight: 600, devicePixelRatio: 1, scrollX: 0, scrollY: 0,
+    getComputedStyle: () => ({ overflowX: 'auto', overflowY: 'auto' }),
+    matchMedia: () => ({ matches: false }), requestAnimationFrame: done => done(),
+  };
+  const tab = {
+    evaluate: async code => structuredClone(await runInNewContext(code, page)),
+    send() { captures++; throw Error('unexpected screenshot'); },
+  };
+  await rejects(mailPixels(tab, 0, 'Read', readFrame), /Read clipped mail link or focus ring/);
+  deepEqual([scrolls, captures], [0, 0]);
+});
+
+test('A11Y-1 requires the entire scaled link and its outside ring inside every visible edge', () => {
+  const visible = { left: 10, top: 20, right: 110, bottom: 60 };
+  const box = { left: 12.5, top: 22.5, right: 107.5, bottom: 57.5, visible, viewport: [320, 600],
+    frameScale: 0.5, deviceScale: 1, scrollX: 0, scrollY: 0 };
+  const outside = { width: 3, offset: 2 }, inset = { width: 3, offset: -4 };
+  deepEqual(mailClip(box, outside, 'Fit'), { x: 7, y: 17, width: 106, height: 46, scale: 1 });
+  for (const [side, delta] of [['left', -0.5], ['top', -0.5], ['right', 0.5], ['bottom', 0.5]]) {
+    const near = { ...box, [side]: box[side] + delta };
+    throws(() => mailClip(near, outside, 'Ring'), /Ring clipped mail link or focus ring/);
+    mailClip(near, inset, 'Inset');
+    const clipped = { ...box, [side]: visible[side] + delta };
+    throws(() => mailClip(clipped, inset, 'Box'), /Box clipped mail link or focus ring/);
+  }
 });

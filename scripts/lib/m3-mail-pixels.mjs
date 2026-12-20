@@ -54,33 +54,65 @@ export function stableGeometry() {
   };
 }
 
-// The iframe has no border and scales from its top left. CDP clips in top-level document coordinates.
-async function location(tab, index, reveal = false) {
-  const rect = await inMailFrame(tab.port, `(() => {
+// Read only. Tab and the editor must reveal the link themselves. The borderless iframe
+// scales from its top left. Intersect its inner viewport with the editor and every clipping pane.
+async function location(tab, index, readFrame) {
+  const rect = await readFrame(tab.port, `(() => {
     const a = document.links[${index}];
-    if (a !== document.activeElement || !a.matches(':focus-visible')) return null;
+    if (!a || a !== document.activeElement || !a.matches(':focus-visible')) return null;
     const { left, top, right, bottom } = a.getBoundingClientRect();
-    return { left, top, right, bottom };
+    const { clientWidth, clientHeight } = document.documentElement;
+    return { left, top, right, bottom, clientWidth, clientHeight };
   })()`);
   ok(rect, 'lost mail link focus');
-  return tab.evaluate(`(() => {
+  const geometry = await tab.evaluate(`(() => {
     const frame = document.querySelector('#mail-preview iframe'), box = frame.getBoundingClientRect();
     if (document.activeElement !== frame) return null;
-    const region = frame.closest('[data-slot=agility-mail-content]'), pane = region.getBoundingClientRect();
+    const region = frame.closest('[data-slot=agility-mail-content]');
     const r = ${JSON.stringify(rect)}, scale = box.width / frame.offsetWidth;
     const left = box.left + r.left * scale, top = box.top + r.top * scale;
     const right = box.left + r.right * scale, bottom = box.top + r.bottom * scale;
-    if (${reveal}) {
-      region.scrollBy({ top: (top + bottom - pane.top - pane.bottom) / 2, behavior: 'instant' });
-      return null;
+    const { clientWidth, clientHeight } = document.documentElement;
+    const visible = {
+      left: Math.max(0, box.left), top: Math.max(0, box.top),
+      right: Math.min(clientWidth, box.right, box.left + r.clientWidth * scale),
+      bottom: Math.min(clientHeight, box.bottom, box.top + r.clientHeight * scale),
+    };
+    for (let el = frame.parentElement; el; el = el.parentElement) {
+      const s = getComputedStyle(el), bounds = el.getBoundingClientRect();
+      if (el === region || s.overflowX !== 'visible') {
+        const x = bounds.left + el.clientLeft;
+        visible.left = Math.max(visible.left, x);
+        visible.right = Math.min(visible.right, x + el.clientWidth);
+      }
+      if (el === region || s.overflowY !== 'visible') {
+        const y = bounds.top + el.clientTop;
+        visible.top = Math.max(visible.top, y);
+        visible.bottom = Math.min(visible.bottom, y + el.clientHeight);
+      }
     }
-    const x = Math.floor(left) - 5, y = Math.floor(top) - 5;
-    const width = Math.ceil(right) + 5 - x, height = Math.ceil(bottom) + 5 - y;
-    const clip = { x: scrollX + x, y: scrollY + y, width, height, scale: 1 };
-    return { clip, left, top, right, bottom, paneTop: pane.top, paneBottom: pane.bottom,
-      viewport: [innerWidth, innerHeight], dark: matchMedia('(prefers-color-scheme: dark)').matches,
+    return { left, top, right, bottom, visible, scrollX, scrollY,
+      viewport: [clientWidth, clientHeight], dark: matchMedia('(prefers-color-scheme: dark)').matches,
       frameScale: scale, deviceScale: devicePixelRatio };
   })()`);
+  ok(geometry, 'lost mail frame focus');
+  return geometry;
+}
+
+// Filled links have inset rings. Plain links need the offset and stroke outside their bounds.
+// The extra screenshot margin is sampling space, not a minimum clearance for the link.
+export function mailClip(geometry, outline, label) {
+  const { left, top, right, bottom, visible, viewport, frameScale, deviceScale, scrollX, scrollY } = geometry;
+  const extra = Math.max(0, outline.width + outline.offset) * frameScale;
+  ok(deviceScale === 1 && frameScale > 0 && outline.width > 0 && right > left && bottom > top &&
+    left - extra >= visible.left && top - extra >= visible.top &&
+    right + extra <= visible.right && bottom + extra <= visible.bottom,
+    label + ' clipped mail link or focus ring ' + JSON.stringify({ geometry, outline }));
+  const margin = Math.max(5, Math.ceil(extra));
+  const x = Math.max(0, Math.floor(left) - margin), y = Math.max(0, Math.floor(top) - margin);
+  const width = Math.min(viewport[0], Math.ceil(right) + margin) - x;
+  const height = Math.min(viewport[1], Math.ceil(bottom) + margin) - y;
+  return { x: scrollX + x, y: scrollY + y, width, height, scale: 1 };
 }
 
 // Straight centre cuts through all four edges, outside to inside. Include the same coordinates
@@ -94,43 +126,43 @@ export function edgeSamples(pixels) {
     bottom: start(vertical.toReversed()), left: start(horizontal) };
 }
 
-export async function mailPixels(tab, index, label) {
+export async function mailPixels(tab, index, label, readFrame = inMailFrame) {
   const link = 'document.links[' + index + ']';
   await settle(tab.evaluate);
-  await location(tab, index, true);
   const stable = stableGeometry();
-  let geometry = await location(tab, index);
+  let geometry = await location(tab, index, readFrame);
   stable(geometry, performance.now());
   await until(async () => {
     await settle(tab.evaluate);
-    geometry = await location(tab, index);
+    geometry = await location(tab, index, readFrame);
     return stable(geometry, performance.now());
   }, label + ' stable mail link geometry', 5000);
-  const { clip, left, top, right, bottom, paneTop, paneBottom, viewport, deviceScale } = geometry;
-  ok(deviceScale === 1 && left >= 5 && right <= viewport[0] - 5 &&
-    top >= Math.max(0, paneTop) + 5 && bottom <= Math.min(viewport[1], paneBottom) - 5,
-    label + ' clipped mail link ' + JSON.stringify(geometry));
-  const outline = await inMailFrame(tab.port, `getComputedStyle(${link}).outline`);
-  const original = await inMailFrame(tab.port, link + ".getAttribute('style')");
+  // Score the first settled position once, before changing anything for pixel isolation.
+  const outline = await readFrame(tab.port, `(() => {
+    const s = getComputedStyle(${link});
+    return { css: s.outline, width: parseFloat(s.outlineWidth), offset: parseFloat(s.outlineOffset) };
+  })()`);
+  const clip = mailClip(geometry, outline, label);
+  const original = await readFrame(tab.port, link + ".getAttribute('style')");
   async function capture(css = '') {
     try {
-      if (css) await inMailFrame(tab.port, link + '.style.cssText += ' + JSON.stringify('; ' + css));
+      if (css) await readFrame(tab.port, link + '.style.cssText += ' + JSON.stringify('; ' + css));
       await settle(tab.evaluate);
-      deepEqual(await location(tab, index), geometry, label + ' moved during mail capture');
+      deepEqual(await location(tab, index, readFrame), geometry, label + ' moved during mail capture');
       const { data } = await tab.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: false });
-      deepEqual(await location(tab, index), geometry, label + ' moved during screenshot');
+      deepEqual(await location(tab, index, readFrame), geometry, label + ' moved during screenshot');
       const pixels = pngPixels(Buffer.from(data, 'base64'));
       deepEqual([pixels[0]?.length, pixels.length], [clip.width, clip.height], label + ' capture dimensions');
       return pixels;
     } finally {
-      if (css) await inMailFrame(tab.port, original === null ? link + ".removeAttribute('style')"
+      if (css) await readFrame(tab.port, original === null ? link + ".removeAttribute('style')"
         : link + ".setAttribute('style', " + JSON.stringify(original) + ')');
     }
   }
   const shown = await capture();
   const textGround = await capture('-webkit-text-fill-color: transparent !important');
   const focusGround = await capture('outline: none !important');
-  console.log('A11Y-1 mail edges ' + JSON.stringify({ label, geometry, outline,
+  console.log('A11Y-1 mail edges ' + JSON.stringify({ label, geometry, clip, outline,
     focused: edgeSamples(shown), outlineOff: edgeSamples(focusGround) }));
   // A shifted or animated background could otherwise pass as ink in both comparisons.
   ok(isDeepStrictEqual(await capture(), shown), label + ' changed after restoring link paint');
