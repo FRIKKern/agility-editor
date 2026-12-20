@@ -80,7 +80,7 @@ test('Core applies a move for the new selection on top of the pending move', asy
   const keys = core();
   move(keys, 'Down');
   keys.el.focusBlock('p1');
-  const p = keys.el.querySelector('[data-block-id="p1"]');
+  const p = /** @type {HTMLElement} */ (keys.el.querySelector('[data-block-id="p1"]'));
   assert.ok(dispatchFrom(p, 'keydown', { key: 'ArrowDown', altKey: true }).defaultPrevented);
   dispatchFrom(p, 'keyup', { key: 'Alt' });
   keys.finish();
@@ -94,7 +94,7 @@ test('a move during the delete PUT applies to the remaining selection', async t 
   keys.el.focusBlock('img');
   assert.ok(keys.el.deleteBlock());
   assert.deepEqual(keys.el.selected, ['a1']);
-  const a = keys.el.querySelector('[data-block-id="a1"]');
+  const a = /** @type {HTMLElement} */ (keys.el.querySelector('[data-block-id="a1"]'));
   assert.ok(dispatchFrom(a, 'keydown', { key: 'ArrowUp', altKey: true }).defaultPrevented);
   dispatchFrom(a, 'keyup', { key: 'Alt' });
   keys.finish();
