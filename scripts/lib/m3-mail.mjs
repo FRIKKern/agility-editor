@@ -3,6 +3,7 @@ import { ok } from 'node:assert/strict';
 import { keyboard, until } from '../../test-support/dev-editor-tab.mjs';
 import { inMailFrame } from '../../test-support/mail-frame.mjs';
 import { law } from './m3-accessibility.mjs';
+import { mailPixels } from './m3-mail-pixels.mjs';
 import { ratio } from './m3-paint.mjs';
 
 const inspect = `(() => {
@@ -51,18 +52,26 @@ export async function mailText(tab, row) {
 export async function mailContent(tab, row) {
   const links = await mailText(tab, row);
   const { press } = keyboard(tab);
+  row.mailPixels = [];
   for (let i = 0; i < links.length; i++) {
     await press('Tab');
     const focused = await inMailFrame(tab.port, `(() => {
       const a = document.activeElement, s = getComputedStyle(a);
+      return [a === document.links[${i}], a.matches(':focus-visible'), parseFloat(s.outlineWidth)];
+    })()`);
+    ok(focused[0] && focused[1] && focused[2] > 0, links[i] + ' email focus');
+    const reading = await mailPixels(tab, i, links[i]);
+    row.mailPixels.push(reading);
+    row.text = Math.min(row.text, reading.text);
+    row.focus = Math.min(row.focus, reading.focus);
+    await inMailFrame(tab.port, `(() => {
+      const a = document.links[${i}];
       // The sandbox forbids event handlers and popups. Use a same-document destination on the
       // already focused link, so only native activation can produce the expected :target.
       a.id = 'mail-stop-${i}';
       a.href = 'about:srcdoc#' + a.id;
       a.target = '_self';
-      return [a === document.links[${i}], a.matches(':focus-visible'), parseFloat(s.outlineWidth)];
     })()`);
-    ok(focused[0] && focused[1] && focused[2] > 0, links[i] + ' email focus');
     await press('Enter');
     await until(() => inMailFrame(tab.port, "document.links[" + i + "].matches(':target')"),
       links[i] + ' Enter', 1500);
