@@ -56,20 +56,22 @@ test('the article uses the same paper, serif, body scale, text inset and caption
 });
 
 for (const scheme of ['light', 'dark']) {
-  const paper = scheme === 'light' ? '--bark-base-warning-soft' : '--ui-background';
+  const paper = skin => scheme === 'light' ? colour('--ui-background', 'ember', 'light')
+    .map(c => Math.round(c * 255) / 255) : colour('--ui-background', skin, 'dark');
   test(`the article ink and caption keep 7:1 in ${scheme}`, () => {
-    ok(PAPER.includes(paper));
+    const hex = colour('--ui-background', 'ember', 'light').map(c => Math.round(c * 255).toString(16)).join('');
+    ok(PAPER.includes('--agility-paper') && PAPER.includes('#' + hex) && PAPER.includes('var(--ui-background)'));
     const ink = /--ink: var\((--[\w-]+)/.exec(FIT_WORDS)[1];
     for (const skin of SKINS) {
       for (const name of ['--ui-foreground', ink]) {
-        ok(ratio(colour(name, skin, scheme), colour(paper, skin, scheme)) >= 7, skin + ' ' + name);
+        ok(ratio(colour(name, skin, scheme), paper(skin)) >= 7, skin + ' ' + name);
       }
     }
   });
   test(`block outlines keep 3:1 against the ground in ${scheme}`, () => {
     const low = [];
     for (const skin of SKINS) {
-      const ground = colour(paper, skin, scheme);
+      const ground = paper(skin);
       for (const [what, name] of Object.entries(OUTLINES)) {
         const r = ratio(colour(name, skin, scheme), ground);
         if (r < 3) low.push(`${skin} ${what} (${name}): ${r.toFixed(2)}:1`);

@@ -6,7 +6,10 @@ import { JSDOM } from 'jsdom';
 import { LIVE_CSS, renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
-import { QUOTE } from '../src/canvas/prose.js';
+import { startPage } from '../scripts/lib/start-page.mjs';
+import { readerDocuments } from '../test-support/reader-documents.mjs';
+import { measuredStyle } from '../src/canvas/reader-type.js';
+import { PAPER, QUOTE } from '../src/canvas/prose.js';
 import { labels } from '../test-support/type-law.mjs';
 import { matrix, ordinary } from '../test-support/type-matrix.mjs';
 import { replay } from '../test-support/type-metrics.mjs';
@@ -58,3 +61,31 @@ for (const [name, css] of Object.entries({ canvas: layout, live: LIVE_CSS, site:
     }
   });
 }
+
+test('the paper covers the whole live viewport even when the article ends early', () => {
+  ok(LIVE_CSS.includes(`html, body { background: ${PAPER}; }`));
+});
+
+test('ordinary paragraphs use one body column, including the walk, phone and newly inserted copy', () => {
+  const section = startPage();
+  const paragraphs = readerDocuments().flatMap(s => s.blocks).filter(b => b.type === 'paragraph' && b.text?.length > 80);
+  section.blocks.push(...paragraphs, { id: 'dense', type: 'paragraph', text: 'il'.repeat(81) });
+  const live = new JSDOM(renderLive({ section }, 'wide')).window.document;
+  const grid = live.createElement('div');
+  renderCanvas(grid, section, 'wide', { selected: [], lifted: null, showTypeNames: false });
+  const regular = faces.filter(f => f.style === 'regular');
+  for (const id of ['p1', ...paragraphs.map(p => p.id), 'dense']) {
+    const p = live.querySelector(`[data-block="${id}"]`);
+    const style = p.getAttribute('style') ?? '';
+    equal(grid.querySelector(`[data-block-id="${id}"] p`).getAttribute('style') ?? '', style);
+    if (id === 'dense') ok(style.includes('max-inline-size: 25ch'));
+    else if (id === 'p1') equal(style, '', 'inherits the regular column');
+    else {
+      ok(style.includes('max-inline-size: var(--agility-column,'), id);
+      for (const { font } of regular) {
+        const zero = font.zero / font.em;
+        equal(resolve(style, zero, false), resolve(measuredStyle(ordinary), zero, false));
+      }
+    }
+  }
+});
