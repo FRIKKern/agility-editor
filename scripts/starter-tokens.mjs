@@ -1,17 +1,41 @@
 // A self-contained subset of the neutral reader palette. The starters have no /barkui asset mount.
-// Keep the renderer's spacing and radius fallbacks. Only colour tokens need definitions.
-import { writeFileSync } from 'node:fs';
+// Follow local imports from the shared site renderer. Scan literal var() references, including blocks a
+// particular site never instantiates. Dynamically assembled token names are outside this source check.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
 import { neutralChannel } from './lib/barkui-neutral.mjs';
 
 export const output = new URL('../starters/barkui.mjs', import.meta.url);
 
-export function starterTokens() {
+export function rendererSources() {
+  const sources = new Map();
+  const queue = new Set([new URL('../src/canvas/site-render.js', import.meta.url).href]);
+  for (const url of queue) {
+    const source = readFileSync(new URL(url), 'utf8');
+    sources.set(url, source);
+    for (const { fileName } of ts.preProcessFile(source, true, true).importedFiles) {
+      if (fileName.startsWith('.')) queue.add(new URL(fileName, url).href);
+    }
+  }
+  return sources;
+}
+
+export function starterTokens(sources = rendererSources()) {
   const channel = neutralChannel();
-  const names = ['background', 'foreground', 'primary', 'primary-foreground', 'muted', 'muted-hover',
-    'muted-foreground', 'input'];
-  const declarations = names.map(name => {
-    const key = '--ui-' + name;
+  const names = new Set(), lengths = new Map();
+  const refs = /var\(\s*(--ui-[\w-]+)\s*(?:,\s*([\d.]+rem)\s*\))?/g;
+  for (const source of sources.values()) {
+    for (const [, key, length] of source.matchAll(refs)) {
+      names.add(key);
+      // Preserve the exact sizing fallbacks used when the editor stylesheet is absent.
+      if (!length) continue;
+      if (lengths.has(key) && lengths.get(key) !== length) throw new Error('Conflicting fallbacks for ' + key);
+      lengths.set(key, length);
+    }
+  }
+  const declarations = [...names].sort().map(key => {
+    if (lengths.has(key)) return '  ' + key + ': ' + lengths.get(key) + ';';
     const hex = scheme => '#' + channel(key, scheme).toString(16).padStart(2, '0').repeat(3);
     return `  ${key}: light-dark(${hex('light')}, ${hex('dark')});`;
   });
