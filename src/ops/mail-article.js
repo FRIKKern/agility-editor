@@ -22,7 +22,7 @@ export const CREDIT = ' style="margin: 8px 0 20px; font-size: 17px; font-size: 1
   + `color: ${caption}; color: light-dark(${caption}, ${neutral(darkCaption)});"`;
 export const PULL = ' data-block-type="quote" style="text-align: center; padding: 16px 8px; '
   + 'font-size: 30px; font-size: 1.875rem; line-height: 1.3;"';
-export const PHOTO = ' style="display: block; width: 100%; max-width: 100%; height: auto; border: 0;"';
+export const PHOTO = ' style="display: block; max-width: 100%; height: auto; border: 0;"';
 export const TITLES = Object.freeze([40, 30, 24, 22, 20, 18].map(size =>
   ` style="font-size: ${size}px; font-size: ${size / 16}rem; line-height: 1.18; `
   + 'margin: 24px 0 12px; font-weight: bold;"'));

@@ -44,7 +44,10 @@ test('the checked preview and exported email share one inline article and real a
   equal(quote.querySelector('p').textContent, 'Slow down & read.');
   const image = doc.querySelector('img');
   equal(image.alt, page.blocks[3].alt);
-  equal(image.style.width, '100%');
+  equal(image.hasAttribute('width'), false);
+  equal(image.style.width, '', 'keep the 360px picture at its natural width in a wider column');
+  equal(image.style.maxWidth, '100%', 'shrink to the column on a small screen');
+  equal(image.style.height, 'auto');
   const caption = image.nextElementSibling;
   equal(caption.style.fontSize, '1.0625rem');
   equal(caption.textContent, page.blocks[3].caption);
