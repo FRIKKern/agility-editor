@@ -13,7 +13,7 @@ import { findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
 import { readerStop, enterCanvas, finishChrome, inspectBlock, inventory, named,
   conflict, inlineHeading, widthSlider } from './lib/m3-controls.mjs';
 import { readPaint, ring } from './lib/m3-paint.mjs';
-import { compact, corpus, grade, headingEdits, keyOf, law, readerOrder, summary, saveReadings }
+import { compact, corpus, grade, headingEdits, keyOf, law, readerOrder, summary, saveReadings, walkReadings }
   from './lib/m3-accessibility.mjs';
 
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
@@ -195,6 +195,7 @@ test('A11Y-1 on the published reader and editor', { timeout: 480000 }, async (t)
             Object.assign(view, { news });
             t.diagnostic(at + ' ' + saveReadings(row, news));
           }
+          if (surface === 'editor') t.diagnostic(at + ' ' + walkReadings(key, row));
           view[surface] = row;
           ok(row.samples >= section.blocks.length, 'missing text samples');
           readings++;

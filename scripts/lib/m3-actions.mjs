@@ -14,13 +14,15 @@ export async function current({ send }) {
   return nodes[0];
 }
 
-export async function visit(tab, row) {
+export async function visit(tab, row, reading = undefined) {
   await settle(tab.evaluate);
   const node = await current(tab);
   const name = node.name?.value;
   ok(indexOf(row, node) !== undefined, 'unexpected control ' + name);
   deepEqual(await tab.evaluate(SEEN), [true, true, true], name + ' visible focus');
-  row.focus = Math.min(row.focus, await ring(tab, name));
+  const focus = await ring(tab, name);
+  if (reading) reading.focus = focus;
+  row.focus = Math.min(row.focus, focus);
   return node;
 }
 
