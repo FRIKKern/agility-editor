@@ -63,7 +63,7 @@ for (const [name, css] of Object.entries({ canvas: layout, live: LIVE_CSS, site:
 }
 
 test('the paper covers the whole live viewport even when the article ends early', () => {
-  ok(LIVE_CSS.includes(`html, body { background: ${PAPER}; }`));
+  ok(LIVE_CSS.includes(`:is(html, body):has([data-article]) { background: ${PAPER}; }`));
 });
 
 test('ordinary paragraphs use one body column, including the walk, phone and newly inserted copy', () => {

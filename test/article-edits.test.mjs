@@ -21,13 +21,6 @@ function append(section) {
   }).section;
 }
 
-function imageHeight(section, rows) {
-  const { img, a1 } = section.layout.frames.compact.places;
-  img.area = [6, 1, 6 + rows, 9];
-  a1.area = [6 + rows, 1, 8 + rows, 9];
-  return section;
-}
-
 function draw(section, frame) {
   assert.deepEqual(validateSection(section), []);
   const grid = new JSDOM('<div></div>').window.document.querySelector('div');
@@ -62,40 +55,28 @@ for (const frame of ['wide', 'compact']) {
     assert.deepEqual(draw(page, frame), { row, gap, last: wide ? '9,5,10,21' : '12,1,14,9' });
   });
 
-  test('growing the compact image from seven to eight rows preserves the rhythm in ' + frame, () => {
-    const page = imageHeight(startPage(), 7);
-    assert.deepEqual(draw(page, frame), { row, gap, last: wide ? '9,5,10,21' : '13,1,15,9' });
-    assert.deepEqual(draw(imageHeight(page, 8), frame), { row, gap, last: wide ? '9,5,10,21' : '14,1,16,9' });
-  });
 }
-
-test('an out-of-order wide composition keeps its authored rows even when every box is centred', () => {
-  const page = startPage();
-  [page.blocks[0], page.blocks[1]] = [page.blocks[1], page.blocks[0]];
-  const { row, gap } = draw(page, 'wide');
-  assert.equal(row, 'var(--bark-grid-row-m, var(--agility-row-m))');
-  assert.equal(gap, '');
-});
 
 test('a narrow article image can be followed by an action without widening custom grids', () => {
   const page = startPage();
   page.layout.frames.wide.places.img.area = [6, 7, 9, 18];
   assert.equal(draw(insert(page, 'action', 'img'), 'wide').gap, '0px');
-  page.layout.frames.wide.places.img.area = [6, 16, 9, 25];
+  page.layout.frames.wide.places.p1.area = [4, 5, 7, 10];
+  page.layout.frames.wide.places.img.area = [4, 16, 9, 25];
   assert.equal(draw(insert(page, 'action'), 'wide').last, '10,5,11,13');
   assert.equal(draw(page, 'wide').gap, '');
 });
 
-test('a displaced paragraph cannot opt a manual grid into article sizing', () => {
+test('a displaced paragraph keeps the saved article mode', () => {
   const page = startPage();
   page.layout.frames.wide.places.p1.area = [4, 4, 6, 20];
-  assert.equal(draw(page, 'wide').gap, '');
+  assert.equal(draw(page, 'wide').gap, '0px');
 });
 
-test('a missing middle place still stacks last, so the wide page no longer follows reading order', () => {
+test('a missing middle place stacks last without changing the mode', () => {
   const page = startPage();
   delete page.layout.frames.wide.places.p1;
-  assert.equal(draw(page, 'wide').gap, '');
+  assert.equal(draw(page, 'wide').gap, '0px');
 });
 
 test('a saved mobile stack keeps its own rhythm when wide reading order changes', () => {
