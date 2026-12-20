@@ -1,5 +1,5 @@
 // Pass the Linux TrueType and macOS Fonts roots. Re-read the exact advances, compare the portable
-// reference and extend its Unicode floor to all 6,040 samples. Browser CI owns shaping and STRESS-1.
+// GPOS/kern reference and extend its Unicode floor to all 6,040 samples. Browser CI owns layout and STRESS-1.
 import { equal, ok } from 'node:assert/strict';
 import { brotliCompressSync } from 'node:zlib';
 import { faces, fallbacks } from '../test-support/type-faces.mjs';

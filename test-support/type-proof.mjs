@@ -44,15 +44,18 @@ const cache = new Map();
 function pairMaximum(font, style) {
   const eyebrow = style === 'eyebrow';
   if (!cache.has(eyebrow)) {
-    const rows = pairs.filter(pair => pair !== '  ' && /^[ -~]{2}$/.test(pair))
-      .map(pair => [pair, measuredStyle(pair.repeat(repetitions), '', eyebrow ? 'eyebrow' : 'plain', style)]);
+    const role = eyebrow ? 'eyebrow' : 'plain';
+    const rows = pairs.filter(pair => pair !== '  ' && /^[ -~]{2}$/.test(pair)).map(pair => {
+      const run = pair.repeat(repetitions);
+      return [pair, measuredStyle(run, '', role, style), measuredStyle(run.slice(0, 81), '', role, style)];
+    });
     equal(rows.length, 9024);
     cache.set(eyebrow, rows);
   }
   const alphabet = Array.from({ length: 95 }, (_, i) => String.fromCharCode(i + 32));
   const widths = new Map(alphabet.map(c => [c, font.width(c) + (eyebrow ? 0.08 * font.em : 0)]));
   let max = 0, worst = '';
-  for (const [pair, saved] of cache.get(eyebrow)) {
+  for (const [pair, saved, short] of cache.get(eyebrow)) {
     const css = !eyebrow && saved.includes('--agility-column:')
       ? measuredStyle(pair.repeat(repetitions), '', 'plain', style) : saved;
     const [a, b] = eyebrow ? pair.toUpperCase() : pair;
@@ -60,6 +63,13 @@ function pairMaximum(font, style) {
     const first = widths.get(a), second = widths.get(b), step = first + second + ab + ba;
     ok(step > 0);
     const cap = length(css, font, eyebrow);
+    // A longer run can hide a looser 81-grapheme cap because the last follower changes.
+    // Each ordered pair supplies its own starting phase. A leading space would collapse.
+    if (a !== ' ') {
+      const exact = !eyebrow && short.includes('--agility-column:')
+        ? measuredStyle(pair.repeat(40) + pair[0], '', 'plain', style) : short;
+      ok(length(exact, font, eyebrow) < 40 * step + first, style + ' ' + pair + ' fits 81');
+    }
     const edge = Math.min(a === ' ' ? Infinity : first, b === ' ' ? Infinity : second);
     const odd = 1 + 2 * Math.floor((cap - edge) / step);
     const even = a === ' ' || b === ' ' ? 0 : 2 * Math.floor((cap + Math.max(ab, ba)) / step);

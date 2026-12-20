@@ -97,14 +97,17 @@ test('a dense interior window vetoes widening, including when the old cap reache
   equal(measureWidth(dense), '51ch');
   equal(measureWidth(wide + dense + wide), '51ch');
   for (const role of /** @type {const} */ (['plain', 'inline', 'padded'])) {
-    equal(measureWidth(ordinary, role), 'var(--agility-column, 50.5ch)');
+    equal(measureWidth(ordinary, role), 'var(--agility-column, 50ch)');
     equal(resolve(measuredStyle(ordinary, '', role, 'bold'), 1425 / 2048, false), 54.5);
   }
-  equal(measureWidth(ordinary, 'cell'), 'calc(var(--agility-column, 50.5ch) + 2 * var(--live-cell-padding) + 2px)');
+  equal(measureWidth(ordinary, 'cell'), 'calc(var(--agility-column, 50ch) + 2 * var(--live-cell-padding) + 2px)');
   equal(measureWidth('il'.repeat(81), 'cell'), 'calc(25ch + 2 * var(--live-cell-padding) + 2px)');
 });
 
 test('zero-advance spacing glyphs get a fallback only in dense text', () => {
+  const joined = '👩‍💻'.repeat(81);
+  doesNotMatch(measuredStyle(joined), /font-family:/);
+  match(measuredStyle(joined + '˝'.repeat(100)), /^font-family: Noto Sans, Helvetica, sans-serif;/);
   for (const c of '˝‿⁀⁔꙾꜠꜡꭛') {
     match(measuredStyle(c.repeat(81)), /^font-family: Noto Sans, Helvetica, sans-serif;/);
     doesNotMatch(measuredStyle(ordinary + c), /font-family:/);

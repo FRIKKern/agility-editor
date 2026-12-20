@@ -1,5 +1,5 @@
-// Portable hmtx/kern extract for CI hosts without both font sets. Preserve exact em fractions for each
-// glyph in the printable, floor and dense suites. No outlines, shaping or production calibration tables.
+// Portable hmtx and GPOS/legacy kern extract for CI hosts without both font sets. Preserve exact em
+// fractions for the printable, floor and dense suites. No outlines or production calibration tables.
 // The standalone proof compares the decompressed bytes with a fresh extract from the original font files.
 import { ok } from 'node:assert/strict';
 import { dense, floor } from './type-dense.mjs';

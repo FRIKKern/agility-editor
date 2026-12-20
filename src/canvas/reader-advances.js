@@ -8,8 +8,9 @@
 // Allow 15% for shaping, round down and cap at 9. ASCII and thin spaces use reader-kern.
 // Also floor U+2001, U+2003, U+2007 and U+2012 against Helvetica hmtx (569 or 682 per 1139).
 // The measured minimum was zero (including U+02DD at 16px). Never assume a positive advance
-// for unmeasured characters, gaps in the coverage or bases with no advance.
+// for gaps in these tables or bases with no advance. Other scripts use separate floors below.
 const codePoint = String.prototype.codePointAt, apply = Reflect.apply;
+const letter = /^\p{Lo}/u, match = RegExp.prototype.exec;
 /** @type {Record<number, string> & { __proto__: null }} */
 const rows = {
   __proto__: null,
@@ -118,10 +119,38 @@ const rows = {
   0x1d7c0: '5784366868740066566665667566767777666666666666666666667777777777',
 };
 
+// Fallback scripts use the primary zero, up to 1456/2048 em in the reader matrix. Count only
+// the base of a cluster. Do not assign a script-wide positive width to marks or format controls.
+function scriptAdvance(point, grapheme) {
+  // Full-width Han, kana and precomposed Hangul. Reserve less than 0.9em of a nominal 1em.
+  if ((point >= 0x3400 && point <= 0x4dbf) || (point >= 0x4e00 && point <= 0x9fff) ||
+      (point >= 0x20000 && point <= 0x2a6df) || (point >= 0xac00 && point <= 0xd7a3) ||
+      (point >= 0x3041 && point <= 0x3096) || (point >= 0x30a1 && point <= 0x30fa)) return 1250;
+  // Core Text, 81 repeated bases at 1000pt in the faces in type-paragraphs, with room for
+  // contextual forms. In particular reserve less for both halves of Arabic lam-alef.
+  if (point >= 0x05d0 && point <= 0x05ea) {
+    if (point === 0x05d9 || point === 0x05d5 || point === 0x05df) return 275;
+    if (point === 0x05d2 || point === 0x05d6 || point === 0x05e0) return 375;
+    return 525;
+  }
+  if (point >= 0x0621 && point <= 0x064a) {
+    if (point <= 0x0627 || point === 0x0644 || point === 0x0640) return 225;
+    if ((point >= 0x062c && point <= 0x062e) || (point >= 0x0633 && point <= 0x0638)) return 550;
+    if (point <= 0x062b || point === 0x0646 || point >= 0x0649) return 300;
+    return 375;
+  }
+  if (point >= 0x0905 && point <= 0x0939) return point === 0x0930 || point === 0x0931 ? 425 : 550;
+  // Bengali through Sinhala share these vowel and consonant slots. Exclude unassigned gaps.
+  // Noto Sans (20201225) minima for 81 repeated letters start at 0.445em in Gujarati.
+  if (point >= 0x0980 && point <= 0x0db9 && point % 128 >= 5 && point % 128 <= 57 &&
+      apply(match, letter, [grapheme])) return 450;
+  if (point >= 0x0e01 && point <= 0x0e2f) return 550;
+  if (point === 0x0e30 || point === 0x0e32 || (point >= 0x0e40 && point <= 0x0e44)) return 325;
+}
+
 /** @param {string} grapheme */
 export function extraAdvance(grapheme) {
   const point = apply(codePoint, grapheme, [0]);
   const row = rows[point - point % 64];
-  // Distinguish an unlisted block from a listed glyph calibrated down to zero.
-  return row ? +row[point % 64] * 100 : undefined;
+  return row ? +row[point % 64] * 100 : scriptAdvance(point, grapheme);
 }

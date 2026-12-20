@@ -1,15 +1,25 @@
-// Independent OpenType reference for trusted local fonts. Read cmap 4/12/13, horizontal hmtx and format 0 kern
+// Independent OpenType reference for trusted local fonts. Read cmap 4/12/13, hmtx, GPOS pairs or format 0 kern
 // in sfnt/TTC files. For SF, use HVAR at optical sizes 17 and 28 (axis minimum and default, so avar is
-// identity there) and a linear weight axis. No GSUB, GPOS, hinting, font fallback or browser line breaking.
+// identity there) and a linear weight axis. No GSUB, hinting, font fallback or browser line breaking.
 import { readFileSync } from 'node:fs';
 import { equal, ok } from 'node:assert/strict';
+import { positioning } from './type-gpos.mjs';
 
 function variation(data, location) {
   const u16 = at => data.readUInt16BE(at), u32 = at => data.readUInt32BE(at);
   const store = u32(4), map = u32(8);
-  equal(u16(store), 1);
   equal(data[map], 0);
   const entry = data[map + 1], bits = (entry & 15) + 1, bytes = (entry >> 4) + 1;
+  const delta = variationStore(data, store, location);
+  return glyph => {
+    const code = data.readUIntBE(map + 4 + bytes * Math.min(glyph, u16(map + 2) - 1), bytes);
+    return delta(code >>> bits, code % (2 ** bits));
+  };
+}
+
+function variationStore(data, store, location) {
+  const u16 = at => data.readUInt16BE(at), u32 = at => data.readUInt32BE(at);
+  equal(u16(store), 1);
   const regions = store + u32(store + 2), axes = u16(regions);
   equal(axes, location.length);
   const factors = Array.from({ length: u16(regions + 2) }, (_, i) => {
@@ -24,9 +34,7 @@ function variation(data, location) {
     }
     return factor;
   });
-  return glyph => {
-    const code = data.readUIntBE(map + 4 + bytes * Math.min(glyph, u16(map + 2) - 1), bytes);
-    const outer = code >>> bits, inner = code % (2 ** bits);
+  return (outer, inner) => {
     const block = store + u32(store + 8 + outer * 4);
     const shorts = u16(block + 2), count = u16(block + 4);
     ok(shorts <= count && inner < u16(block));
@@ -99,7 +107,11 @@ export function fontFile(path, index = 0, location = []) {
     const at = start + 12 + i * 16, offset = file.readUInt32BE(at + 8);
     tables.set(file.toString('ascii', at, at + 4), file.subarray(offset, offset + file.readUInt32BE(at + 12)));
   }
-  const lookup = mapping(tables.get('cmap')), pairs = kerning(tables.get('kern'));
+  const lookup = mapping(tables.get('cmap'));
+  // Use legacy kerning only when GPOS has no kern feature. Many faces ship both for the same pairs.
+  const position = positioning(tables.get('GPOS'), tables.get('GDEF'),
+    (data, store) => variationStore(data, store, location));
+  const pairs = position ? new Map() : kerning(tables.get('kern'));
   const ids = new Map(), advances = new Map();
   const glyph = char => {
     if (!ids.has(char)) ids.set(char, lookup(char));
@@ -115,6 +127,10 @@ export function fontFile(path, index = 0, location = []) {
     if (!advances.has(id)) advances.set(id, advance(id));
     return advances.get(id);
   };
-  const kern = (a, b) => pairs.get(65536 * glyph(a) + glyph(b)) ?? 0;
+  const kern = (a, b) => {
+    const left = glyph(a), right = glyph(b), key = 65536 * left + right;
+    if (position && !pairs.has(key)) pairs.set(key, position(left, right));
+    return pairs.get(key) ?? 0;
+  };
   return { em: tables.get('head').readUInt16BE(18), zero: advance(glyph('0')), width, kern, has };
 }

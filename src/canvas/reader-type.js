@@ -65,7 +65,7 @@ const glyphOf = (char) => {
 /** @param {number} width @param {Run} run @param {number} display @param {boolean} prose */
 function column(width, run, display, prose) {
   // Keep extra rounding room for optical sizing and italics in narrow runs.
-  const rounded = width < COLUMN - 0.5 ? floor(width - min(width, COLUMN - width) / 10) : width;
+  const rounded = !prose && width < COLUMN - 0.5 ? floor(width - min(width, COLUMN - width) / 10) : width;
   const safe = min(rounded, display);
   // For unknown advances use the smallest historical positive measure, without changing the type.
   const fallback = run === 'eyebrow' ? '5em' : 'min(4ch, 5em)';
@@ -93,7 +93,7 @@ function measureRun(words, run = 'plain') {
   const display = new Widths(WINDOW), normalized = new Widths(WINDOW);
   let sum = 0, fits = true, zeroRisk = false;
   let total = 0, least = Infinity;
-  let narrowest = Infinity, count = 0, unlisted = 0, space = false;
+  let narrowest = Infinity, count = 0, space = false;
   const iterator = apply(iterate, apply(segment, clusters, [text]), []);
   for (let step = apply(nextSegment, iterator, []); !step.done; step = apply(nextSegment, iterator, [])) {
     const { segment: char, index } = step.value;
@@ -120,11 +120,8 @@ function measureRun(words, run = 'plain') {
     total += advance - display[place];
     display[place] = advance;
     if (count >= WINDOW) least = min(least, total);
-    unlisted = extra === undefined ? unlisted + 1 : 0;
-    if (unlisted === WINDOW) {
-      narrowest = 0;
-      break;
-    }
+    // A zero-width window fixes the cap, but later graphemes can still require a font fallback.
+    if (narrowest === 0) continue;
     // Every renderer must fit the narrowest whole window in any supported face.
     for (let face = 0; face < FACE_COUNT; face++) {
       const at = slot + face;
@@ -138,7 +135,9 @@ function measureRun(words, run = 'plain') {
   // Stay strictly below the width needed to fit 81, with half-ch precision.
   const bound = floor((least - 1) * 2 / 1285) / 2;
   const width = narrowest < 5000 ? 0 : floor((narrowest - 1) / 500) / 2;
-  const prose = fits && width >= COLUMN - 0.5 && among(text, ' ');
+  // Space-adjacent punctuation can lower the common fallback to 50ch. Each preferred column
+  // still needs every window to clear its independent, face-normalized floor.
+  const prose = fits && width >= COLUMN - 1 && among(text, ' ');
   const size = column(width, run, bound < 4 ? 0 : bound, prose);
   return { size, prose, fallback: zeroRisk && !width, hair: bound > 0 && bound < 4 && among(text, '\u200a') };
 }
