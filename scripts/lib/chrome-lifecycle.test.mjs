@@ -115,6 +115,7 @@ for (const mode of ['failure', 'timeout', ...SIGNALS, 'exit', 'stale']) {
     const by = Date.now() + 5000;
     while (running(dir, pid) && Date.now() < by) await pause(50);
     assert.equal(running(dir, pid), false, 'a browser or helper survived teardown');
-    assert.equal(existsSync(dir), false, 'the profile survived teardown');
+    // The runner's output carries the exit handler's own error, the first thing to read when this fails.
+    assert.equal(existsSync(dir), false, 'the profile survived teardown' + (output ? ': ' + output.slice(-600) : ''));
   });
 }
