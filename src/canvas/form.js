@@ -53,7 +53,7 @@ function part(tag, slot, style, text, attrs, children) {
   if (text) {
     const padded = tag === 'dd' || slot === 'agility-form-submit';
     const kind = tag === 'strong' ? 'inline' : padded ? 'padded' : 'plain';
-    style = measuredStyle(text, style, kind);
+    style = measuredStyle(text, style, kind, tag === 'strong');
   }
   const out = { __proto__: null, tag, slot, style, text, attrs, children };
   return /** @type {Part} */ (/** @type {unknown} */ (out));

@@ -67,7 +67,7 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '') {
   if (level) {
     const anchor = anchorOf(block);
     const id = anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
-    const words = headingWords(block), css = measureStyle(words, headingStyle(block, level));
+    const words = headingWords(block), css = measureStyle(words, headingStyle(block, level), 'plain', level === 2);
     return `<h${level} ${mark}${id} dir="auto"${css}>${escapeHtml(words)}</h${level}>`;
   }
   if (block.type === 'figure' || block.type === 'image') return figureHtml(block, { mark, escape: escapeHtml });

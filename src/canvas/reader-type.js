@@ -1,5 +1,6 @@
 import { FACE_COUNT, kerned } from './reader-kern.js';
 import { extraAdvance } from './reader-advances.js';
+import { titleSpacing } from './reader-title.js';
 
 // The neutral skin's editorial scale. These sizes belong to page content, independently of the
 // controls around the canvas. The preview supplies 1% of its drawn width, including when it is
@@ -107,7 +108,7 @@ export function measureRun(words, run = 'plain') {
   // already have 0.08em tracking. Preserve their authored spacing.
   const tracked = narrowest < 5000;
   const size = column(tracked ? 0 : floor((narrowest - 1) / 500) / 2, run, unlisted === WINDOW);
-  return { size, spacing: tracked && run !== 'eyebrow' ? '0.125em' : '' };
+  return { size, spacing: tracked && run !== 'eyebrow' ? '0.125em' : '', full: narrowest > (COLUMN - 0.5) * 1000 };
 }
 
 // Preserve the width-only API for callers that do not need the full run style.
@@ -117,25 +118,27 @@ export const measureWidth = (words, run = 'plain') => measureRun(words, run)?.si
 /** @param {unknown} words */
 export const needsMeasure = (words) => measureWidth(words) !== '';
 
-/** @param {unknown} words @param {string} [style] @param {Run} [run] */
-export function measuredStyle(words, style = '', run = 'plain') {
+/** @param {unknown} words @param {string} [style] @param {Run} [run] @param {boolean} [title] */
+export function measuredStyle(words, style = '', run = 'plain', title = false) {
   const measure = measureRun(words, run);
   if (!measure) return style;
   const { size, spacing } = measure;
   const box = run === 'inline' ? 'display: block; ' : run === 'padded' ? 'box-sizing: content-box; ' : '';
-  const track = spacing ? `letter-spacing: ${spacing}; ` : '';
+  const tracking = title && measure.full ? titleSpacing(words, WINDOW, COLUMN) : '';
+  const track = spacing ? `letter-spacing: ${spacing}; ` : tracking;
   return (style ? style + ' ' : '') + box + track + `max-inline-size: ${size}; overflow-wrap: anywhere;`;
 }
 
-/** @param {unknown} words @param {string} [style] @param {Run} [run] */
-export function measureStyle(words, style = '', run = 'plain') {
-  const css = measuredStyle(words, style, run);
+/** @param {unknown} words @param {string} [style] @param {Run} [run] @param {boolean} [title] */
+export function measureStyle(words, style = '', run = 'plain', title = false) {
+  const css = measuredStyle(words, style, run, title);
   return css ? ` style="${css}"` : '';
 }
 
-/** @param {HTMLElement} node @param {string} words @param {string} [style] @param {Run} [run] */
-export function measureNode(node, words, style = '', run = 'plain') {
-  const css = measuredStyle(words, style, run);
+/** @param {HTMLElement} node @param {string} words @param {string} [style] @param {Run} [run]
+ * @param {boolean} [title] */
+export function measureNode(node, words, style = '', run = 'plain', title = false) {
+  const css = measuredStyle(words, style, run, title);
   if (css) node.setAttribute('style', css);
 }
 

@@ -98,7 +98,7 @@ export function buildHeading(doc, block, label) {
   heading.dir = 'auto';
   heading.textContent = String(headingWords(block) ?? label);
   const style = headingStyle(block, level, true);
-  measureNode(heading, heading.textContent, style);
+  measureNode(heading, heading.textContent, style, 'plain', level === 2);
   return heading;
 }
 
@@ -121,7 +121,7 @@ export function buildProse(doc, block, label, fields) {
     const content = inner ? line.appendChild(doc.createElement(inner)) : line;
     content.textContent = words;
     if (inner && style) line.setAttribute('style', style);
-    measureNode(content, words, inner ? '' : style, inner ? 'inline' : 'plain');
+    measureNode(content, words, inner ? '' : style, inner ? 'inline' : 'plain', inner === 'strong' && !style);
     root.append(line);
   }
   return root;
@@ -142,7 +142,7 @@ export function proseHtml(block, { mark, escape, fields }) {
     return `<${parts.tag} ${mark} dir="auto"${size}>${escape(parts.words)}</${parts.tag}>`;
   }
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
-    const inline = wrap ? measureStyle(words, '', 'inline') : '';
+    const inline = wrap ? measureStyle(words, '', 'inline', wrap === 'strong' && !style) : '';
     const text = wrap ? `<${wrap}${inline}>${escape(words)}</${wrap}>` : escape(words);
     const size = wrap ? (style ? ` style="${style}"` : '') : measureStyle(words, style);
     return `<${tag} dir="auto"${size}>${text}</${tag}>`;

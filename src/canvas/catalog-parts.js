@@ -34,12 +34,13 @@ function add(parent, node) {
 
 /** @param {string} tag @param {string} text @param {string} [style] @param {string} [inner] */
 function line(tag, text, style = '', inner = '') {
-  const css = inner ? style : measuredStyle(text, style, style === EYEBROW ? 'eyebrow' : 'plain');
+  const run = style === EYEBROW ? 'eyebrow' : 'plain';
+  const css = inner ? style : measuredStyle(text, style, run, tag === 'summary');
   const node = part(tag, [['dir', 'auto']], inner ? '' : text);
   if (css) put(node.attrs, 1, ['style', css]);
   if (inner) {
     const child = add(node, part(inner, [], text));
-    const size = measuredStyle(text, '', 'inline');
+    const size = measuredStyle(text, '', 'inline', inner === 'strong');
     if (size) put(child.attrs, 0, ['style', size]);
   }
   return node;
