@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { judge, loadSnapshot } from '../judge.mjs';
 import { loadFeelLaws, verifyFeelLaws } from './feel-laws.mjs';
+import { verifyUndoPlants } from './undo-plants.mjs';
 
 const laws = loadFeelLaws();
 const threshold = (id) => laws.find((law) => law.id === id).threshold;
@@ -110,6 +111,10 @@ test('LAT-1 computes percentiles per gesture and uses the provided budgets and C
 test('LAT-1 rejects an early or unpaired presentation', () => {
   plant('LAT-1', is('pointer-move'), (e) => { e.present_frame = e.input_frame; }, 'present_frame');
   plant('LAT-1', is('pointer-move'), (e) => { e.gesture_index = 21; }, 'pointer-gesture-reference');
+});
+
+test('UNDO-1 checks every gesture independently, including zero steps', () => {
+  verifyUndoPlants(cleanBundle(), laws);
 });
 
 test('UNDO-1 catches an intermediate undo, inexact redo, and a split gesture or batch', () => {
