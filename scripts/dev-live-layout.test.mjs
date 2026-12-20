@@ -33,6 +33,8 @@ const layout = (selector) => `(async () => {
     const content = block.firstElementChild?.getBoundingClientRect() ?? { height: 0 };
     return { id: block.dataset.blockId ?? block.querySelector('[data-block]')?.dataset.block ?? null,
       area: style.gridArea, z: style.zIndex, frame: frame(block), top: box.top, bottom: box.bottom,
+      edges: [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]
+        .reduce((sum, value) => sum + parseFloat(value), 0),
       excess: box.height - content.height };
   });
   return { cols: getComputedStyle(grid).gridTemplateColumns.split(' ').length, frame: frame(grid), blocks };
@@ -83,7 +85,8 @@ test('/live keeps Web placement and fits its blocks to their content without edi
       equal(canvas.blocks[0].frame.border[0], 'solid', `${name} ${width}: canvas reserves its hover edge`);
       if (name === 'start') {
         for (const block of canvas.blocks) {
-          ok(block.excess <= 24, `${width} ${block.id}: ${block.excess}px around the canvas content`);
+          ok(Math.abs(block.excess - block.edges) <= TOLERANCE,
+            `${width} ${block.id}: ${block.excess}px around the canvas content`);
         }
       }
       for (const theme of ['light', 'dark']) {

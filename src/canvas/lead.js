@@ -37,7 +37,7 @@ export const headingFitCss = (scope) => LEVELS.map((name) =>
 
 /** @param {Block} block @param {number} level 1 to 6 @param {boolean} [embedded] */
 export function headingStyle(block, level, embedded = false) {
-  const lead = leadStyle(block) || 'line-height: 1.18; text-wrap: pretty;';
+  const lead = leadStyle(block) || 'line-height: 1.18;';
   const name = LEVELS[level - 1];
   if (!name) return lead;
   const fallback = embedded ? `, ${NEUTRAL_TYPE[name]}` : '';

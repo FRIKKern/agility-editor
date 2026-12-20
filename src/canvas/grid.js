@@ -8,7 +8,7 @@ import { proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
-import { articleColumn, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
+import { fitRows, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, larger, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
@@ -178,7 +178,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   canvas.style.setProperty('--agility-cols', toText(cols));
   const grid = field(field(section, 'layout'), 'grid');
   const row = tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m');
-  const article = articleColumn(section, active);
+  const article = fitRows(placed, count, cols);
   canvas.style.setProperty('--agility-row', article ? 'calc(' + row + ' / 8)' : row);
   canvas.style.setProperty('row-gap', article ? '0px' : '');
   canvas.style.setProperty('--agility-gap', tokenVar(/** @type {string} */ (field(grid, 'gap')), 'gap-m'));

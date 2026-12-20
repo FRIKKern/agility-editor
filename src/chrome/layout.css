@@ -74,7 +74,7 @@ bp-agility [data-slot=agility-block][aria-selected=true] {
 
 bp-agility a[data-slot=agility-action] {
   display:inline-block; padding:var(--u) var(--agility-gap-s); cursor:inherit;
-  background:var(--ui-primary); color:var(--ui-primary-foreground);
+  background:var(--ui-foreground); color:var(--ui-background);
 }
 
 bp-agility [role=img] { display:grid; place-items:center; aspect-ratio:2; border:1px dashed }

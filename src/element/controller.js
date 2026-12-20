@@ -1,10 +1,11 @@
+import { editorKeys } from './article-keys.js';
 import { readStoredSection } from '../model/migrate-section.js';
 import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
 import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
 import { createSubmission } from './host-local.js';
-import { createKeyboardLift, createKeyRun, handleMoveKey, keyChord } from './keyboard.js';
+import { createKeyboardLift, createKeyRun } from './keyboard.js';
 import { createProofState, editorRev } from './proof.js';
 import { stepLabel } from './step-label.js';
 
@@ -27,13 +28,26 @@ export function createController(host) {
   let history = editorHistory(request);
   let keys = createKeyboardLift(host);
   const run = createKeyRun(finishKeyRun);
+  const input = editorKeys(host, run, commit, () => ({
+    section, ids: selected, frame: activeFrame(), gen: selGen, epoch, locked: locked(), keys,
+    allowed: history.canReorder() && !keys.lifted(),
+  }), {
+    drop: () => dropLift(true),
+    cancel: () => { cancelLift(); syncView(epoch, 'key'); },
+    nudge: (next) => { section = next; syncView(epoch, 'key'); },
+    begin: () => {
+      host.onSyncSelection();
+      if (proof.isClean(rev)) host.onSyncChrome();
+    },
+    finishKeyRun, error,
+  });
 
   function reset() {
     epoch += 1; selGen += 1; lastIds = '';
     proof.clear();
     history = editorHistory(request);
     keys = createKeyboardLift(host);
-    run.clear();
+    input.clear(); run.clear();
   }
 
   const locked = () => host.isReadOnly() || busy();
@@ -97,7 +111,7 @@ export function createController(host) {
     return submit(ops, rev, (post, nextRev) => {
       const ids = selectionAfter(plan, arrange, target);
       const after = ids ? selObj(ids) : sel;
-      section = history.gesture(base, label, plan, { before: sel, after }).section;
+      section = history.gesture(base, label, plan, { before: sel, after, group: target?.group }).section;
       const follow = ids && selGen === reqSel;
       if (follow) selected = ids;
       else if (target?.after) selected = selected.filter((id) => section.blocks.some((b) => b.id === id));
@@ -220,7 +234,8 @@ export function createController(host) {
     lifted: () => keys.lifted(),
     ...historyControls(() => history, busy),
     proofBlock: () => proof.blocker(rev, !busy() && !keys.lifted() && !run.preview, section),
-    keyRunActive: () => !!run.preview, releaseKey: run.release, finishKeyRun, cancelKeyRun: run.clear,
+    keyRunActive: () => !!run.preview, releaseKey: input.release, resumeKeys: input.resume,
+    finishKeyRun, cancelKeyRun: run.clear,
     proof,
     setSelection,
     select(/** @type {string[]} */ ids) {
@@ -267,32 +282,9 @@ export function createController(host) {
       if (selected.length !== 1 || selected[0] !== id) dropLift();
       if (epoch !== startEpoch || selGen !== gen) return true;
       setSelection([id]);
-      if (epoch === startEpoch && selected[0] === id) host.onFocusSelected();
+      if (epoch === startEpoch && selected[0] === id) host.onFocusSelected(true);
       return true;
     },
-    handleKey(/** @type {import('./keyboard.js').Key} */ ev) {
-      if (!section || locked() || !selected.length) return false;
-      const at = epoch, gen = selGen;
-      if (run.interrupts(ev)) finishKeyRun();
-      if (epoch !== at || selGen !== gen || locked()) return false;
-      if (history.canReorder() && keys.reorder(section, selected, ev, commit, run, activeFrame())) return true;
-      return handleMoveKey(keys, ev, {
-        section: run.preview ?? section, ids: selected, frame: activeFrame, fields: host.getFields,
-        drop: () => dropLift(true),
-        cancel: () => { cancelLift(); syncView(epoch, 'key'); },
-        nudge: (next) => { section = next; syncView(epoch, 'key'); },
-        move(ops, label) {
-          const chord = keyChord(ev);
-          if (!chord) { commit(section, label, ops, 'key', true); return; }
-          try { run.push(section, ops, label, chord); }
-          catch (err) { host.onEmit('error', error(err, 'apply-failed')); return; }
-          if (ops.length) host.onPreview?.(run.preview, activeFrame(), selected);
-        },
-        begin: () => {
-          host.onSyncSelection();
-          if (proof.isClean(rev)) host.onSyncChrome();
-        },
-      });
-    },
+    handleKey: input.handleKey,
   };
 }

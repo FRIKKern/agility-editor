@@ -14,7 +14,9 @@ const textOf = (/** @type {Element | undefined} */ node) => {
   if (!doc) return 16;
   const style = (/** @type {Element} */ el) => doc.defaultView?.getComputedStyle?.(el);
   const canvas = style(node);
-  if (canvas?.getPropertyValue?.('--agility-type-body')) return parseFloat(canvas.fontSize) || 16;
+  const token = canvas?.getPropertyValue?.('--agility-type-body')?.trim();
+  if (token && /^[\d.]+px$/.test(token)) return parseFloat(token) || 16;
+  if (token) return parseFloat(canvas.fontSize) || 16;
   return parseFloat(doc.body && style(doc.body)?.fontSize || '')
     || parseFloat(style(doc.documentElement ?? node)?.fontSize ?? '') || 16;
 };

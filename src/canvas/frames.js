@@ -7,7 +7,7 @@ export { frameAt };
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
 
-/** Only the reference column and its derived views share article spacing and reading-order moves.
+/** Only the reference column and its derived views allow reading-order moves.
  * A saved secondary layout owns its rows, whether or not it carries a pin note.
  * @param {Section} section @param {string} [frameName] */
 export function articleColumn(section, frameName = 'wide') {
@@ -23,6 +23,25 @@ export function articleColumn(section, frameName = 'wide') {
     const area = typeof id === 'string' && placeOf(wide.places, id)?.area;
     if (!area || area[1] !== 5 || area[3] !== 21 || !(area[0] >= end && area[2] > area[0])) return false;
     end = area[2];
+  }
+  return true;
+}
+
+// Row sizing depends on the drawn frame alone. Horizontal nudges keep the same track heights, as do
+// pinning a suggestion, editing a focal point and reordering the reading list over a saved composition.
+// This does not grant reading-order moves. Those require the exact centred column above.
+const sort = Array.prototype.sort, apply = Reflect.apply;
+/** @param {Place[]} placed @param {number} count @param {number} cols */
+export function fitRows(placed, count, cols) {
+  const span = cols === 24 ? 16 : cols === 8 ? 8 : 0;
+  if (!span || !count || placed.length !== count) return false;
+  for (let i = 0; i < count; i++) {
+    const area = placed[i]?.area;
+    if (!area || area[3] - area[1] !== span || !(area[2] > area[0])) return false;
+  }
+  apply(sort, placed, [(a, b) => a.area[0] - b.area[0]]);
+  for (let i = 1; i < count; i++) {
+    if (placed[i].area[0] < placed[i - 1].area[2]) return false;
   }
   return true;
 }

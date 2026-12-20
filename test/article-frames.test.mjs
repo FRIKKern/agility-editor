@@ -75,5 +75,28 @@ test('a pinned mobile composition keeps its own rhythm even when wide becomes a 
   heading.area = [1, 5, 4, 21];
   assert.deepEqual(rhythm(grid, page, 'compact'), before);
   assert.deepEqual(page.layout.frames.compact, mobile);
-  assert.deepEqual(before, ['var(--bark-grid-row-m, var(--agility-row-m))', '']);
+  assert.deepEqual(before, ['calc(var(--bark-grid-row-m, var(--agility-row-m)) / 8)', '0px']);
+});
+
+test('a horizontal group move preserves the heights of every row in the starter', () => {
+  const grid = canvas(), page = startPage();
+  const before = rhythm(grid, page, 'wide');
+  for (const id of ['h1', 'p1']) {
+    const area = page.layout.frames.wide.places[id].area;
+    area[1] += 2;
+    area[3] += 2;
+  }
+  assert.equal(articleColumn(page), false);
+  assert.deepEqual(rhythm(grid, page, 'wide'), before);
+});
+
+test('the starter compact stack fits its content inside its actual padding and border', () => {
+  const [row, gap] = rhythm(canvas(), startPage(), 'compact');
+  assert.match(row, /\/ 8\)$/);
+  assert.equal(gap, '0px');
+});
+
+test('the script-free starter heading keeps the same wrapping as its measured lines', () => {
+  const html = renderLive({ section: startPage() }, null);
+  assert.equal(/<script\b|text-wrap:\s*pretty/i.test(html), false);
 });

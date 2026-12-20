@@ -1,4 +1,5 @@
 import { articleFlow, articleSlot, reorderArticle } from './article-flow.js';
+import { dragAxis } from '../core/gesture/drag-axis.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { snapshot } from '../geometry/snapshot.js';
@@ -171,8 +172,10 @@ export function createPointer(canvas, host) {
     if (state && active.dragged) {
       if (active.flow) {
         const slot = articleSlot(canvas, ev.clientY);
-        const vertical = Math.abs(point.y - origin.y) >= Math.abs(point.x - origin.x);
-        active.slot = vertical || slot.node !== active.block ? slot : undefined;
+        const dx = point.x - origin.x, dy = point.y - origin.y;
+        const lock = dragAxis(dx, dy, ev.shiftKey);
+        const swap = Math.abs(dy) >= Math.abs(dx) || slot.node !== active.block;
+        active.slot = lock !== 'rows' && swap ? slot : undefined;
         if (active.slot) return active;
         point.y = origin.y;
       }
