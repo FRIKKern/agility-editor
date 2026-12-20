@@ -9,8 +9,10 @@ const caption = neutral(lightCaption);
 export const MAIL_PAPER = `background-color: ${LIGHT_PAPER}; color: ${day}; `
   + `background-color: light-dark(${LIGHT_PAPER}, ${neutral(darkPaper)}); color: light-dark(${day}, ${night});`;
 export const MAIL_TYPE = `font-family: ${SERIF}; font-size: 20px; font-size: 1.25rem; line-height: 1.65;`;
-export const MAIL_BODY = `margin: 16px 32px; ${MAIL_TYPE} ${MAIL_PAPER}`;
+export const MAIL_GUTTER_PX = 32;
+export const MAIL_BODY = `margin: 16px ${MAIL_GUTTER_PX}px; ${MAIL_TYPE} ${MAIL_PAPER}`;
 export const INTRO = ' style="font-size: 25px; font-size: 1.5625rem; line-height: 1.5;"';
+export const FALLBACK_ACTION = ' style="font-size: 25px; font-size: 1.5625rem; line-height: 1.5; font-weight: bold;"';
 export const ARTICLE_OPEN = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"'
   + ' style="width: 100%; max-width: 600px; margin: 0 auto; table-layout: fixed; overflow-wrap: anywhere; '
   + `${MAIL_TYPE} ${MAIL_PAPER}"><tbody>`;
@@ -24,4 +26,5 @@ export const TITLES = Object.freeze([40, 30, 24, 22, 20, 18].map(size =>
   + 'margin: 24px 0 12px; font-weight: bold;"'));
 
 // Only these complete attributes can pass the article validator.
-export const ARTICLE_STYLES = [CREDIT, INTRO, ...TITLES].map(value => value.replace(/[.()]/g, '\\$&')).join('|');
+export const ARTICLE_STYLES = [CREDIT, INTRO, FALLBACK_ACTION, ...TITLES]
+  .map(value => value.replace(/[.()]/g, '\\$&')).join('|');

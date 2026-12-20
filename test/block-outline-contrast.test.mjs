@@ -102,3 +102,12 @@ for (const scheme of ['light', 'dark']) {
     }
   });
 }
+
+test('an embed with only page tokens inherits ink on paper until a button palette is available', () => {
+  const page = new Map([['--ui-background', 'white'], ['--ui-foreground', 'ink']]);
+  const colourOf = (pattern, fallback) => page.get(token(LAYOUT, 'a[data-slot=agility-action] {', pattern)) ?? fallback;
+  const words = colourOf(/color:\s*var\((--[\w-]+)\)/, 'ink');
+  const fill = colourOf(/background:\s*var\((--[\w-]+)\)/, 'transparent');
+  equal(words, 'ink');
+  equal(fill, 'transparent');
+});

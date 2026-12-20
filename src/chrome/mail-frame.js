@@ -82,6 +82,8 @@ const RING_ROOM = 8;
 
 /** @param {Document} doc @param {HTMLElement} region the named region the email is drawn in */
 export function createMailFrame(doc, region) {
+  // Scrolling to links rounds to integer pixels even when the sandbox's bounds are fractional.
+  region.style.scrollPaddingBlock = `${RING_ROOM}px`;
   const stage = doc.createElement('div');
   stage.dataset.slot = 'agility-mail-stage';
   stage.setAttribute('style', 'position: relative; width: 100%; overflow: hidden; contain: paint;' +

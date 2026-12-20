@@ -3,7 +3,9 @@
 import { deepEqual, equal, match, rejects, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { walkReadings } from './lib/m3-accessibility.mjs';
+import { createRequire } from 'node:module';
+import { inspectSection } from '../src/chrome/mail-preview-view.js';
+import { corpus, keyOf, summary, walkReadings } from './lib/m3-accessibility.mjs';
 import { edgeSamples, linkContrast, mailClip, mailPixels, stableGeometry } from './lib/m3-mail-pixels.mjs';
 import { historyChange, historyReading } from './lib/m3-slider.mjs';
 
@@ -31,12 +33,29 @@ for (const name of ['Undo', 'Redo']) {
 
 test('A11Y-1 logs separate button readings and rejects missing controls or links', { timeout: 1000 }, () => {
   const history = { Undo: bar, Redo: { ...bar, above: 17 } };
-  const row = { history, mailPixels: [], mailLinks: [] };
+  const label = 'Return to the top';
+  const row = { history, mailPixels: [{ label }], mailLinks: [label] };
   const log = walkReadings('h1', row);
   match(log, /"Undo":\{[^}]*"above":4/);
   match(log, /"Redo":\{[^}]*"above":17/);
   throws(() => walkReadings('h1', { ...row, history: { Undo: bar } }), /keyboard history/);
   throws(() => walkReadings('head', row), /email pixel samples/);
+  throws(() => walkReadings('h1', { ...row, mailPixels: [] }), /email pixel samples/);
+  throws(() => walkReadings('h1', { ...row, mailLinks: [] }), /email link order/);
+});
+
+test('A11Y-1 samples every rendered email link in order, including message-top actions', () => {
+  const { JSDOM } = createRequire(import.meta.url)('jsdom');
+  for (const section of corpus()) {
+    const fields = keyOf(section.blocks) === 'rsvp' ? summary : [];
+    const context = { doc: {}, schema: { type: 'page', fields } };
+    const { html } = inspectSection(section, context, section.blocks);
+    match(html, /<table/);
+    const { document } = new JSDOM(html).window;
+    const mailLinks = [...document.links].map(link => link.textContent);
+    const mailPixels = mailLinks.map(label => ({ label }));
+    walkReadings(keyOf(section.blocks), { history: { Undo: bar, Redo: bar }, mailPixels, mailLinks });
+  }
 });
 
 const pixels = level => Array.from({ length: 8 }, () => Array.from({ length: 10 }, () => [level, level, level]));

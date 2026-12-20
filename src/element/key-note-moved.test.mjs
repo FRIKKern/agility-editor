@@ -74,3 +74,33 @@ test('an edit hint makes room for a validation error even when the grid row does
     window.close();
   }
 });
+
+test('at 320px a tall edit note uses the bottom margin before covering the next caption', () => {
+  const { window } = new JSDOM('<main><div><ui-textarea aria-label="Paragraph">'
+    + '<textarea data-slot="agility-text"></textarea></ui-textarea>'
+    + '<figcaption>Caption</figcaption></div></main><aside></aside>');
+  try {
+    const { document } = window;
+    const canvas = document.querySelector('div'), box = document.querySelector('textarea');
+    const sheet = document.querySelector('aside');
+    const rect = (top, bottom) => /** @type {DOMRect} */ ({ left: 16, right: 304, width: 288, top, bottom,
+      height: bottom - top });
+    Object.assign(window, { innerWidth: 320, innerHeight: 844 });
+    sheet.style.position = 'sticky';
+    sheet.getBoundingClientRect = () => rect(520, 844);
+    document.elementsFromPoint = (x, y) => y >= 520 ? [sheet] : [canvas];
+    box.getBoundingClientRect = () => rect(20, 130);
+    const caption = document.querySelector('figcaption');
+    caption.getBoundingClientRect = () => rect(175, 215);
+    window.Range.prototype.getClientRects = () => [caption.getBoundingClientRect()];
+    box.focus();
+    syncKeyNote(canvas, ['p1']);
+    const note = /** @type {HTMLElement} */ (canvas.nextElementSibling);
+    note.getBoundingClientRect = () => rect(518, 828);
+    sayKey(canvas, 'Enter at the end adds a paragraph.');
+    const y = parseFloat(note.style.top);
+    assert.ok(y >= 520 && y + 310 <= 844, note.style.top);
+  } finally {
+    window.close();
+  }
+});

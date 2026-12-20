@@ -9,8 +9,10 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 test('a heading ends on Enter; a paragraph on Cmd+Enter on a Mac and Ctrl+Enter elsewhere', () => {
   equal(editHintText(false, 'MacIntel'), 'Enter or Esc saves your words.');
   equal(editHintText(true, 'MacIntel'), '⌘Enter saves your words. Esc saves too. Enter adds a line.');
-  equal(editHintText(true, 'MacIntel', true), '⌘Enter saves your words. Esc saves too. '
-    + 'Enter at the end adds a paragraph. Shift+Enter adds a line.');
+  for (const [platform, key] of [['MacIntel', '⌘'], ['Win32', 'Ctrl+']]) {
+    equal(editHintText(true, platform, true), `Esc or ${key}Enter saves. Enter at the end adds a paragraph. `
+      + 'Shift+Enter adds a line.');
+  }
   equal(editHintText(true, 'Win32'), 'Ctrl+Enter saves your words. Esc saves too. Enter adds a line.');
 });
 

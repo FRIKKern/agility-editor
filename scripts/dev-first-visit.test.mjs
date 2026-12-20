@@ -16,7 +16,7 @@ const NOTE = 'document.querySelector("[data-slot=agility-key-note]")?.textConten
 const PROOF = 'Run Check page to test this page at 5 widths and in Email and Terminal. Its result shows here.';
 const EMPTY = 'Select a block on the canvas to edit its content here. '
   + 'For headings, paragraphs and quotes, double-click the block or press Enter or F2 to type in place.';
-const ENDS = `${process.platform === 'darwin' ? '⌘' : 'Ctrl+'}Enter saves your words. Esc saves too. `
+const ENDS = `Esc or ${process.platform === 'darwin' ? '⌘' : 'Ctrl+'}Enter saves. `
   + 'Enter at the end adds a paragraph. Shift+Enter adds a line.';
 // The controls outside the canvas the note meets, by name: none may be under it.
 const UNDER = `(() => {

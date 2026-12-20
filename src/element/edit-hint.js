@@ -7,8 +7,8 @@ const NOTE = 'agility-key-note';
 export function editHintText(multiline, platform, paragraph = false) {
   if (!multiline) return 'Enter or Esc saves your words.';
   const mod = /mac|iphone|ipad/i.test(platform) ? '⌘' : 'Ctrl+';
-  const line = paragraph ? 'Enter at the end adds a paragraph. Shift+Enter adds a line.' : 'Enter adds a line.';
-  return `${mod}Enter saves your words. Esc saves too. ${line}`;
+  if (paragraph) return `Esc or ${mod}Enter saves. Enter at the end adds a paragraph. Shift+Enter adds a line.`;
+  return `${mod}Enter saves your words. Esc saves too. Enter adds a line.`;
 }
 
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.

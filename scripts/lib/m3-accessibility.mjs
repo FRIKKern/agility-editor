@@ -133,10 +133,11 @@ export function saveReadings(editor, news) {
   }).join(', ');
 }
 
-// Fresh walks only. The old corpus predates these per-control readings. Only the newsletter
-// has linked email actions. The lamp has no placed blocks with width sliders.
+// Fresh walks include the links back to the top of the message. The lamp has no placed width sliders.
 export function walkReadings(key, row) {
-  const expected = key === 'head' ? ['Read the full issue', 'Add to calendar', 'See the plots'] : [];
+  const expected = key === 'head'
+    ? ['Read the full issue', 'Add to calendar', 'See the plots', 'Back to the top', 'Directions']
+    : key === 'h1' || key === 'rsvp' ? ['Return to the top'] : [];
   deepEqual(row.mailPixels?.map(link => link.label), expected, 'email pixel samples');
   deepEqual(row.mailLinks, expected, 'email link order');
   const history = row.history ?? {};
