@@ -17,7 +17,7 @@ export function keyboard(el) {
   };
 }
 
-export async function saving(t, fail = false, hold = 1) {
+export async function saving(t, failAt = 0, hold = 1) {
   const { editor, initial, fetch } = standaloneFixture(t);
   initial.section = startPage();
   const { el, details } = mount({ frame: 'wide' }, initial.section);
@@ -35,19 +35,20 @@ export async function saving(t, fail = false, hold = 1) {
     const body = JSON.parse(options.body);
     puts.push(body);
     if (puts.length === hold) await new Promise(resolve => { finish = resolve; });
-    if (fail && puts.length === 1) return Response.json({ error: 'Failed', message: 'Disk full' }, { status: 500 });
+    if (puts.length === failAt) return Response.json({ error: 'Failed', message: 'Disk full' }, { status: 500 });
     return Response.json({ section: body.section, rev: String(puts.length + 1) });
   });
   return { el, details, page: initial.section, puts, finish: () => finish(), ...keyboard(el) };
 }
 
-export function core(page = startPage(), hold = 1) {
+export function core(page = startPage(), hold = 1, decline = 0) {
   const { el, details } = mount({ frame: 'wide', contract: '0.2' }, page);
   const calls = [];
   let finish;
   el.accept = async (ops, fence) => {
     calls.push({ ops, fence });
     if (calls.length === hold) await new Promise(resolve => { finish = resolve; });
+    if (calls.length === decline) throw { body: { error: { message: 'Declined write ' + decline } } };
     return { rev: String(calls.length + 1), field_revs: {} };
   };
   return { el, details, page, calls, finish: () => finish(), ...keyboard(el) };

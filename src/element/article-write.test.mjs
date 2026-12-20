@@ -8,7 +8,7 @@ import { dispatchFrom, mount } from './embed-harness.mjs';
 const order = el => el.section.blocks.map(b => b.id).join();
 const move = (keys, direction) => { assert.ok(keys.press(direction)); keys.release(); };
 const undo = keys => assert.ok(keys.key('z', { metaKey: true }));
-const held = (host, t, write = 1) => host === 'Core' ? core(startPage(), write) : saving(t, false, write);
+const held = (host, t, write = 1) => host === 'Core' ? core(startPage(), write) : saving(t, 0, write);
 
 for (const host of ['Core', 'standalone']) {
   for (const focus of ['ArrowDown', 'click']) {
