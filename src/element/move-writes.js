@@ -1,30 +1,35 @@
-// The write belongs to the document. Only waiting directions belong to the current selection.
-// The caller supplies the live section and revision when each request reaches the front.
+// History belongs to the document. Only waiting directions belong to the current selection.
+// Each action is planned against the live section and revision when its write can start.
 
 /** @typedef {{ key: string, group: symbol, id: string, frame: string }} Direction */
+/** @typedef {'undo' | 'redo'} Side */
+const title = side => side === 'undo' ? 'Undo' : 'Redo';
+
 /** @param {import('./host-local.js').ControllerHost} host
- * @param {() => boolean} locked @param {() => boolean} undo
+ * @param {() => boolean} locked @param {(side: Side, queued?: boolean) => boolean} take
  * @param {(move: Direction) => void} move @param {() => void} end */
-export function moveWrites(host, locked, undo, move, end) {
+export function moveWrites(host, locked, take, move, end) {
   /** @type {Direction[]} */ const waiting = [];
+  /** @type {Side[]} */ const history = [];
+  /** @type {Side | 'move' | null} */ let active = null;
+  let saving = false;
   const say = text => host.onSay?.(text);
-  let undos = 0, moving = false, undoing = false, saving = false;
+  const pending = () => active !== null || saving || history.length > 0 ||
+    (locked() && !host.isReadOnly() && host.getContract?.() === '0.2');
 
   function clear() {
     end();
-    waiting.length = undos = 0;
-    moving = undoing = saving = false;
+    if (history.length || active === 'undo' || active === 'redo') say('');
+    waiting.length = history.length = 0;
+    active = null;
+    saving = false;
   }
 
   function drain() {
-    if (locked() || saving || moving || undoing) return;
-    if (undos) {
-      undos--;
-      undoing = true;
-      if (!undo()) {
-        clear();
-        say('There is no saved move left to undo.');
-      }
+    if (locked() || saving || active) return;
+    const side = history.shift();
+    if (side) {
+      if (!take(side, true) && history.length) queueMicrotask(drain);
       return;
     }
     const next = waiting.shift();
@@ -40,29 +45,53 @@ export function moveWrites(host, locked, undo, move, end) {
     return true;
   }
 
+  function cancelled() {
+    const names = [...new Set(history.map(title))].join(' and ');
+    const count = history.length;
+    return count ? `Cancelled ${count} queued ${names} ${count === 1 ? 'request' : 'requests'}.` : '';
+  }
+
+  function reject(/** @type {string} */ reason) {
+    const message = [reason, cancelled()].filter(Boolean).join(' ');
+    clear();
+    if (message) say(message);
+  }
+
   function finish(failed) {
     if (failed) {
-      if (undos || undoing) say('Save failed. The move has not been undone.');
-      else if (waiting.length) say('Save failed. Cancelled waiting moves.');
-      clear();
-    } else {
-      moving = undoing = saving = false;
-      if (undos || waiting.length) queueMicrotask(drain);
+      // When saving is set, the standalone draft already includes the active action.
+      if (saving && (active === 'undo' || active === 'redo')) reject(`The ${active} was not saved.`);
+      else if (saving && active === 'move' && history[0] === 'undo')
+        reject('Save failed. The move has not been undone.');
+      else if (waiting.length) reject('Save failed. Cancelled waiting moves.');
+      else reject(history.length ? 'Save failed.' : '');
+      return;
     }
+    active = null;
+    saving = false;
+    if (history.length || waiting.length) queueMicrotask(drain);
   }
 
   return {
-    clear, cancelWaiting, drain,
+    clear, cancelWaiting, drain, reject,
+    cancel() {
+      if (!history.length) return cancelWaiting();
+      const message = cancelled();
+      history.length = 0;
+      host.onSyncChrome();
+      say(message);
+      return true;
+    },
     get saving() { return saving; },
-    get undoing() { return undoing || undos > 0; },
+    get historyPending() { return history.length > 0; },
     get waiting() { return waiting.length > 0; },
-    begin() { moving = true; },
-    // Standalone commits synchronously, then its ops listener locks the editor until the PUT completes.
+    begin(/** @type {Side | 'move'} */ action) { active = action; },
+    // Standalone locks the editor from its ops listener until the PUT completes.
     // Core has already advanced its revision by the time the submission settles.
     settled(/** @type {boolean} */ failed) {
       if (!failed && host.isReadOnly()) {
         saving = true;
-        if (moving || waiting.length) host.onSyncChrome();
+        host.onSyncChrome();
       } else finish(failed);
     },
     resume(/** @type {boolean} */ failed) {
@@ -78,14 +107,25 @@ export function moveWrites(host, locked, undo, move, end) {
     undoTitle() {
       if (!locked()) return '';
       if (waiting.length) return 'Undo cancel waiting moves';
-      return moving || undoing || undos ? 'Undo move after saving' : '';
+      return pending() ? 'Undo after saving' : '';
     },
-    undo() {
-      if (cancelWaiting()) return true;
-      if (!moving && !undoing && !undos) return false;
-      undos++;
+    redoTitle() {
+      return locked() && (active === 'undo' || history.includes('undo')) ? 'Redo after saving' : '';
+    },
+    request(/** @type {Side} */ side) {
+      if (waiting.length) {
+        if (side === 'undo') return cancelWaiting();
+        say('Finish saving the moves before using Redo.');
+        return true;
+      }
+      if (!pending()) {
+        if (locked()) say(`Cannot use ${title(side)} while the editor is locked.`);
+        return take(side);
+      }
+      history.push(side);
       host.onSyncChrome();
-      say('Undo after saving.');
+      const count = history.filter(step => step === side).length;
+      say(`${title(side)}${count > 1 ? ' ' + count : ''} after saving.`);
       return true;
     },
   };

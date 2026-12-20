@@ -84,6 +84,33 @@ for (const host of ['Core', 'standalone']) {
     assert.deepEqual(steps(keys).slice(6), ['undo']);
   });
 
+  test(host + ' also accepts Undo while a resize is being saved', async t => {
+    const keys = await hold(t);
+    assert.ok(keys.key('ArrowLeft', { altKey: true, shiftKey: true }));
+    keys.release();
+    undo(keys);
+    await finish(keys);
+    assert.deepEqual(keys.el.section, keys.page);
+    assert.deepEqual(steps(keys), ['move', 'undo']);
+  });
+
+  test(host + ' Escape on the toolbar leaves the Undo in flight and cancels the next one', async t => {
+    const keys = await hold(t, 3);
+    move(keys);
+    await setImmediate();
+    move(keys);
+    await setImmediate();
+    undo(keys);
+    const button = /** @type {HTMLElement} */ (keys.el.querySelector('[aria-label="Undo"]').childNodes[0]);
+    dispatchFrom(button, 'click');
+    assert.match(keys.message(), /Undo after saving/);
+    assert.ok(dispatchFrom(button, 'keydown', { key: 'Escape' }).defaultPrevented);
+    assert.match(keys.message(), /cancelled.*Undo/i);
+    await finish(keys);
+    assert.deepEqual(steps(keys), ['move', 'move', 'undo']);
+    assert.equal(order(keys), 'p1,h1,img,a1');
+  });
+
   test(host + ' the toolbar queues Redo behind a promised Undo', async t => {
     const keys = await hold(t);
     move(keys);
@@ -141,4 +168,16 @@ test('superseding the revision clears the queued message and never writes to the
   assert.equal(keys.message(), '');
   assert.deepEqual(keys.el.section, keys.page);
   assert.equal(keys.calls.length, 1);
+});
+
+test('a failed Redo PUT leaves the action in the unsaved draft and reports it', async t => {
+  const keys = await saving(t, 3);
+  move(keys);
+  undo(keys);
+  redo(keys);
+  await finish(keys);
+  assert.equal(keys.puts.length, 3);
+  assert.ok(keys.el.hasAttribute('draft-unsaved'));
+  assert.equal(order(keys), 'p1,h1,img,a1');
+  assert.match(keys.message(), /redo was not saved/i);
 });
