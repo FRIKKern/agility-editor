@@ -168,3 +168,39 @@ test('missing law definitions, wrong revisions, and missing evidence fail closed
   const missing = { ...clean, trace: { ...clean.trace, events: clean.trace.events.slice(0, -1) } };
   assert.deepEqual(verifyFeelLaws(missing, laws).filter((v) => v.status === 'fail').map((v) => v.id), ['SEAM-1']);
 });
+
+// Change one property of a synthetic trace and check the exact fault. Browser capture is separate.
+test('LAT-1 counts late frames on resize independently of move', () => {
+  const result = plant('LAT-1', e => e.type === 'pointer-move' && e.gesture_index === 42,
+    e => { e.present_frame += 2; }, 'p99');
+  assert.deepEqual(result.measured, { p95: 0, p99: 2 });
+  assert.deepEqual(result.failures, [
+    { event_index: 22, gesture_index: 42, metric: 'p99', measured: 2, threshold: 1 },
+  ]);
+});
+
+test('KEY-1 needs the same starting state even when both gestures reach the same end', () => {
+  const bundle = cleanBundle();
+  const key = bundle.trace.events[21];
+  assert.equal(key.input, 'keyboard');
+  key.before = state(1, 3, 'Draft');
+  key.undo = state(1, 3, 'Draft');
+  const failed = verifyFeelLaws(bundle, laws).filter(v => v.status === 'fail');
+  assert.deepEqual(failed, [{
+    id: 'KEY-1', status: 'fail', measured: 1, threshold: 0,
+    failures: [{ event_index: 20, metric: 'missing-keyboard-twin', measured: 1, threshold: 0 }],
+  }]);
+});
+
+test('SEAM-1 counts width and height drift separately on entering and leaving text edit', () => {
+  for (const phase of ['editing', 'after']) {
+    for (const axis of ['w', 'h']) {
+      const result = plant('SEAM-1', is('text-edit'), e => {
+        e[phase].find(box => box.id === 'glyph:H')[axis] += 0.25;
+      }, 'box-drift-px');
+      assert.deepEqual(result.failures, [
+        { event_index: 49, metric: 'box-drift-px', measured: 0.25, threshold: 0, phase, block: 'glyph:H' },
+      ]);
+    }
+  }
+});
