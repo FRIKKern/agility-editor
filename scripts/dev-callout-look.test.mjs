@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { BACKDROP } from '../test-support/look-tab.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { checkExportedCards } from '../test-support/mail-card-export.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
@@ -59,7 +60,7 @@ const cardRead = (selector) => `(() => {
   const rect = card.getBoundingClientRect(), copy = card.cloneNode(true);
   copy.removeAttribute('data-block');
   return { html: copy.outerHTML, background: style.backgroundColor, rule: style.borderLeftWidth,
-    ruleColour: style.borderLeftColor, plain: getComputedStyle(document.body).backgroundColor,
+    ruleColour: style.borderLeftColor, plain: (${BACKDROP})(card.parentElement),
     startCorners: [style.borderStartStartRadius, style.borderEndStartRadius],
     endCorners: [style.borderStartEndRadius, style.borderEndEndRadius],
     fits: rect.left >= box.left && rect.right <= box.right + 0.5,
@@ -156,7 +157,7 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
       deepEqual(canvas, live, `${label}: the canvas and /live draw the same card`);
       ok(canvas.background !== canvas.plain && canvas.rule === '4px', `${label}: tinted, with a rule`);
       // Neutral dark's muted token sits under 2 % off its background (1.02:1); the card needs a visible step, as the
-      // light card has (1.10:1).
+      // light card does on warm paper.
       const tint = contrast(canvas.background, canvas.plain);
       ok(tint >= 1.08, `${label}: the tint stands off the page (${tint.toFixed(3)}:1)`);
       ok(canvas.fits && canvas.pageFits, `${label}: ${JSON.stringify(canvas)}`);

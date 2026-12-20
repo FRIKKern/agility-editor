@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { LIVE_CSS } from '../scripts/lib/dev-live-page.mjs';
 import { SITE_CSS } from '../src/canvas/page-css.js';
-import { CANVAS_WORDS, FIT_WORDS, PAPER } from '../src/canvas/prose.js';
+import { CANVAS_WORDS, CARD, FIT_WORDS, METRIC, PAPER } from '../src/canvas/prose.js';
 import { NEUTRAL_TYPE } from '../src/canvas/reader-type.js';
 import { colour, ratio, SKINS } from './bark-colour.mjs';
 
@@ -58,6 +58,15 @@ test('the article uses the same paper, serif, body scale, text inset and caption
 for (const scheme of ['light', 'dark']) {
   const paper = skin => scheme === 'light' ? colour('--ui-background', 'ember', 'light')
     .map(c => Math.round(c * 255) / 255) : colour('--ui-background', skin, 'dark');
+  test(`callouts and metrics stay distinct from the article paper in ${scheme}`, () => {
+    for (const style of [CARD, METRIC]) {
+      const name = /background: var\((--[\w-]+),/.exec(style)?.[1];
+      ok(name);
+      const tint = colour(name, 'neutral', scheme);
+      ok(ratio(tint, paper('neutral')) >= 1.08);
+      ok(ratio(tint, colour('--ui-foreground', 'neutral', scheme)) >= 7);
+    }
+  });
   test(`the article ink and caption keep 7:1 in ${scheme}`, () => {
     const hex = colour('--ui-background', 'ember', 'light').map(c => Math.round(c * 255).toString(16)).join('');
     ok(PAPER.includes('--agility-paper') && PAPER.includes('#' + hex) && PAPER.includes('var(--ui-background)'));
