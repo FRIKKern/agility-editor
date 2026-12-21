@@ -5,101 +5,102 @@
 // carries a declaration that passes, as plain JSON data within the list caps. A declaration that would be refused is
 // refused here, before anything runs an accessor or copies an oversized list.
 //
-// Every built-in a check uses is taken at module load, so a page that replaces Object.getOwnPropertyDescriptor,
-// Object.hasOwn, Array.isArray, a Map member or Array.prototype.map changes no answer. Each (object, key) is described
-// at most once per call, a number keyed as its string, so a list's length is read once, a proxy's get trap never runs,
-// and an op listed twice is read and audited once. An accessor, or a trap that throws, is refused as OpRefused.
+// Every op, list and siteStyles slot is read through one reader per call (incoming-op-read.js): one WeakMap, every
+// own key described once, a failed read remembered, every visit charged to the call's own budget, and a function never
+// read. A proxy's get trap never runs, and an op listed twice is read and audited once. An accessor among an op's own
+// keys, or a trap that throws, is refused as OpRefused; a call past the budget is refused as `op` too.
 import { auditSiteStyles } from '../model/site-styles.js';
 import { OpRefused } from './place.js';
+import { opReader, put } from './incoming-op-read.js';
 
-const apply = Reflect.apply, describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty;
-const hasOwn = Object.hasOwn, isArray = Array.isArray, isSafeInteger = Number.isSafeInteger;
-const SavedMap = Map, mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.prototype.has;
-const MAX_LENGTH = 2 ** 32 - 1;
+const SavedOpRefused = OpRefused, audit = auditSiteStyles;
+const AS_DATA = 'an op names its verb as data', AS_STRING = 'an op names its verb as a string';
+const LIST = 'a list of ops holds data', FIELDS = 'an op holds its fields as data';
+const TOO_BIG = 'a list of ops is too big to read';
 
-/** @typedef {{ ok: boolean, has: boolean, value: unknown }} Slot */
-/** @typedef {(object: object, key: string | number) => Slot} Reader */
+/** @typedef {ReturnType<typeof opReader>} Reader */
 
-/** A reader of own data that describes each (object, key) at most once; `ok` is false for an accessor or a trap's
- * throw, and an absent key reads as undefined, never as a prototype's. @returns {Reader} */
-function ownReader() {
-  const objects = new SavedMap();
-  return (object, key) => {
-    const k = typeof key === 'number' ? '' + key : key;
-    let fields = apply(mapGet, objects, [object]);
-    if (fields === undefined) apply(mapSet, objects, [object, (fields = new SavedMap())]);
-    let slot = apply(mapGet, fields, [k]);
-    if (slot === undefined) {
-      let field, ok = true;
-      try {
-        field = describe(object, k);
-      } catch {
-        ok = false;
-      }
-      ok = ok && (field === undefined || hasOwn(field, 'value'));
-      slot = { __proto__: null, ok, has: field !== undefined, value: ok && field ? field.value : undefined };
-      apply(mapSet, fields, [k, slot]);
-    }
-    return slot;
-  };
-}
+/** @param {string} code @param {string} message @param {import('../model/types.js').Finding[]} [findings] */
+const refuse = (code, message, findings) => (findings === undefined
+  ? new SavedOpRefused(code, message) : new SavedOpRefused(code, message, findings));
 
-/** An own data property of `value`, or a refusal when it is an accessor or cannot be read.
- * @param {Reader} own @param {unknown} value @param {string | number} key @param {string} message */
-function data(own, value, key, message) {
-  if (value === null || typeof value !== 'object') return undefined;
-  const slot = own(value, key);
-  if (!slot.ok) throw new OpRefused('op', message);
-  return slot.value;
-}
-
-/** @param {Reader} own @param {unknown} op */
-function check(own, op) {
-  const verb = data(own, op, 'op', 'an op names its verb as data');
-  if (typeof verb !== 'string') throw new OpRefused('op', 'an op names its verb as a string');
+/** @param {Reader} reader @param {import('./incoming-op-read.js').Entry} entry @param {unknown} op
+ * @param {number} depth */
+function check(reader, entry, op, depth) {
+  if (entry.failed) throw refuse('op', AS_DATA);
+  const named = reader.slot(entry, 'op');
+  if (named !== undefined && !named.ok) throw refuse('op', AS_DATA);
+  const verb = named === undefined ? undefined : named.value;
+  if (typeof verb !== 'string') throw refuse('op', AS_STRING);
   if (verb === 'restore-site-styles')
-    throw new OpRefused('unsupported-op', 'Putting back site styles is only available through Undo.');
+    throw refuse('unsupported-op', 'Putting back site styles is only available through Undo.');
+  const styles = verb === 'set-site-styles' ? reader.slot(entry, 'siteStyles') : undefined;
+  if (entry.bad - (styles !== undefined && !styles.ok ? 1 : 0) > 0) throw refuse('op', FIELDS);
   if (verb !== 'set-site-styles') return;
-  const slot = own(/** @type {object} */ (op), 'siteStyles');
-  if (!slot.ok || !slot.has) throw new OpRefused('site-styles', `${verb} takes siteStyles as data`);
-  if (slot.value === null) return;
-  const { findings } = auditSiteStyles(slot.value);
-  const count = findings.length;
+  if (styles === undefined || !styles.ok || !styles.has)
+    throw refuse('site-styles', `${verb} takes siteStyles as data`);
+  const value = reader.visit(styles.value, depth + 1);
+  if (value === null) return;
+  const findings = audit(value).findings, count = findings.length;
   if (!count) return;
   /** @type {import('../model/types.js').Finding[]} */ const faults = [];
   for (let index = 0; index < count; index++) {
     const finding = findings[index];
-    const fault = { ...finding, path: `siteStyles.${finding.path}` };
-    const slot = { __proto__: null, value: fault, writable: true, enumerable: true, configurable: true };
-    define(faults, index, slot);
+    put(faults, index, { ...finding, path: `siteStyles.${finding.path}` });
   }
-  throw new OpRefused('site-styles', faults[0].message, faults);
+  throw refuse('site-styles', faults[0].message, faults);
+}
+
+/** One op at `depth`: a primitive or a function names no verb, and no trap of a function runs.
+ * @param {Reader} reader @param {unknown} op @param {number} depth */
+function checkOne(reader, op, depth) {
+  const entry = reader.entry(op, depth);
+  if (entry === null) throw refuse('op', AS_STRING);
+  if (entry.checked) {
+    // An op checked before is not audited again, but its siteStyles slot is one visit each time, as at first.
+    const named = reader.slot(entry, 'op'), styles = reader.slot(entry, 'siteStyles');
+    if (named !== undefined && named.value === 'set-site-styles' && styles !== undefined)
+      reader.visit(styles.value, depth + 1);
+    return;
+  }
+  check(reader, entry, op, depth);
+  entry.checked = true;
+}
+
+/** Runs `run` with a fresh reader; the reader's own stop becomes the refusal of a call too big to read.
+ * @param {(reader: Reader) => void} run */
+function guarded(run) {
+  const reader = opReader();
+  try {
+    run(reader);
+  } catch (error) {
+    if (error === reader.stop) throw refuse('op', TOO_BIG);
+    throw error;
+  }
 }
 
 /** Throws OpRefused for an op that cannot be taken from outside; never runs an accessor. @param {unknown} op */
 export function checkIncomingOp(op) {
-  check(ownReader(), op);
+  guarded((reader) => {
+    const entry = reader.entry(op, 0);
+    if (entry === null) throw refuse('op', AS_STRING);
+    check(reader, entry, op, 0);
+  });
 }
 
 /** checkIncomingOp for one op or each op of a list, read by own data properties: the list's length once, each index
  * once, a hole as no op, and an op listed twice checked once. @param {unknown} input */
 export function checkIncomingOps(input) {
-  const own = ownReader();
-  let list;
-  try {
-    list = isArray(input);
-  } catch {
-    throw new OpRefused('op', 'a list of ops holds data');
-  }
-  if (!list) return check(own, input);
-  const length = data(own, input, 'length', 'a list of ops holds data');
-  if (typeof length !== 'number' || !isSafeInteger(length) || length < 0 || length > MAX_LENGTH)
-    throw new OpRefused('op', 'a list of ops holds data');
-  const checked = new SavedMap();
-  for (let index = 0; index < length; index++) {
-    const op = data(own, input, index, 'a list of ops holds data');
-    if (op !== null && typeof op === 'object' && apply(mapHas, checked, [op])) continue;
-    check(own, op);
-    if (op !== null && typeof op === 'object') apply(mapSet, checked, [op, true]);
-  }
+  guarded((reader) => {
+    const list = reader.entry(input, 0);
+    if (list === null) throw refuse('op', AS_STRING);
+    if (!list.list) return check(reader, list, input, 0);
+    if (list.failed) throw refuse('op', LIST);
+    if (list.length < 0 || list.stray) throw refuse('op', LIST);
+    for (let index = 0; index < list.length; index++) {
+      const item = reader.slot(list, '' + index);
+      if (item !== undefined && !item.ok) throw refuse('op', LIST);
+      checkOne(reader, item === undefined ? undefined : item.value, 1);
+    }
+  });
 }

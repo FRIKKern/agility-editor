@@ -41,7 +41,7 @@ export const mailCopyIn = (scope = '#mail-preview') => `(async () => {
  * process of its own, so it is its own DevTools target: what it loaded, and how, can be read there. */
 export async function inMailFrame(/** @type {number} */ port, /** @type {string} */ expression) {
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-  const frames = targets.filter(({ type, url }) => type === 'iframe' && url === 'about:srcdoc');
+  const frames = targets.filter(({ type, url }) => type === 'iframe' && url.split('#')[0] === 'about:srcdoc');
   if (frames.length !== 1) throw new Error(`${frames.length} email frames`);
   const socket = new WebSocket(frames[0].webSocketDebuggerUrl);
   try {

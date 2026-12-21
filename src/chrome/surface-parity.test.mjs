@@ -16,8 +16,8 @@ const CLEAN = page([
 const LONG = 'note';
 // The canvas names the bound note by its fallback words.
 const NOTE = 'A note.';
-const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
-  + 'Give the image a web address to show it.';
+const DESCRIBED = 'Image shown as its description. '
+  + 'Choose a readable image file or give it a web address.';
 const DIFFERENT = page([
   ...CLEAN.blocks,
   { id: 'img', type: 'figure', src: 'data:image/png;base64,AAAA', alt: 'A square' },

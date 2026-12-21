@@ -96,7 +96,7 @@ const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h
 
 const channel = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 /** @param {unknown} value */
-function luminance(value) {
+export function luminance(value) {
   const m = apply(exec, HEX, [str(value)]);
   if (m === null) return null;
   /** @type {string} */ const h = m[1];

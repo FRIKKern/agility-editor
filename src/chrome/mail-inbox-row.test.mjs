@@ -28,8 +28,8 @@ test('a newsletter row: the heading as the subject over the lead, never the titl
   assert.equal(part('snippet').getAttribute('aria-label'), 'Inbox preview');
   assert.equal(part('subject').title, 'The Allotment Letter — March');
   assert.equal(part('preheader').style.fontStyle, '');
-  // Tokens only: the preview text is muted by the editor's own colour token.
-  assert.match(part('preheader').getAttribute('style'), /color: var\(--ui-muted-foreground\)/);
+  // The preheader uses the editor's full foreground contrast, including when the subject is bold.
+  assert.match(part('preheader').getAttribute('style'), /color: var\(--ui-foreground\)/);
   assert.match(part('subject').getAttribute('style'), /font-weight: 600;.*text-overflow: ellipsis/);
 });
 

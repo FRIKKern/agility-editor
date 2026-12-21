@@ -2,6 +2,7 @@
 // leaves; arrows, Home and End move focus between blocks and a key with nowhere to go changes nothing.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { inColumns } from '../test-support/column-draft.mjs';
 import { ALT, EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
 
 const CAPTURES = process.env.AGILITY_ROVING_CAPTURES;
@@ -47,7 +48,7 @@ for (const width of [390, 1280]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     test(`the canvas is one Tab stop and arrows rove between blocks at ${width} px in ${scheme} mode`,
       { timeout: 90000 }, async (t) => {
-        const tab = await openEditor(t, width, scheme, undefined, CAPTURES);
+        const tab = await openEditor(t, width, scheme, inColumns, CAPTURES);
         const { press, counts } = keyboard(tab);
         const { state, enter, go } = driver(tab, press);
         const before = await tab.draft();
@@ -139,18 +140,17 @@ test('keyboard journey: add a Quote, edit it, return, move it with Alt+ArrowUp, 
     await tabTo(INSERT_QUOTE);
     await press('Enter');
     await tab.ready();
-    const quote = (await state()).active;
+    assert.equal(await active('[data-slot=agility-text]'), true);
+    const quote = await evaluate("document.activeElement.closest('[data-block-id]').dataset.blockId");
     assert.match(quote ?? '', /^quote/);
-    const keys = await evaluate('document.activeElement.getAttribute("aria-keyshortcuts").split(" ")');
+    const keys = await evaluate(`document.activeElement.closest('[data-block-id]')
+      .getAttribute('aria-keyshortcuts').split(' ')`);
     for (const key of ['Enter', 'F2', 'Space', 'Alt+ArrowUp', 'Alt+ArrowDown', 'Shift+ArrowRight']) {
       assert.ok(keys.includes(key), key);
     }
     assert.match(await evaluate(`document.querySelector('${CANVAS}').ariaDescription`), /Alt with an arrow key/);
-    await press('Enter');
-    assert.equal(await active(`${FIELD} textarea[name=quote]`), true);
-    await press('a', process.platform === 'darwin' ? 4 : 2);
+    assert.deepEqual((await state()).selected, [quote]);
     for (const key of 'Go.') await press(key, key === 'G' ? 8 : 0);
-    await press('Tab');
     await press('Escape');
     assert.equal((await state()).active, quote);
     const areaOf = async () => {
