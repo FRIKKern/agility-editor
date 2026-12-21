@@ -185,7 +185,7 @@ export function proofIssueList(laws, findings, blocks, fields) {
   const given = records(read, blocks);
   for (let i = 0; i < given.length; i++) {
     const block = /** @type {Block} */ (/** @type {unknown} */ (given[i]));
-    // A type shown as plain words keeps its own name here, and points to no field.
+    // Named as stored.
     const live = liveReaderBlock(block, titles);
     mapPut(byId, given[i].id, live?.type === block.type ? live : block);
   }
