@@ -19,6 +19,8 @@ const site = () => ({
 
 const parts = (answer) => answer.kind === 'page' ? answer.parts.map(({ slot, section: s }) => `${slot}:${s.id}`) : [];
 const MISSING = { kind: 'missing', status: 404 };
+/** @param {string} code @param {string} path @param {string} message */
+const invalid = (code, path, message) => ({ kind: 'invalid', status: 500, findings: [{ code, path, message }] });
 
 /** Run `body` with `fields` set on Object.prototype, and take them off again whatever happens.
  * @param {Record<string, unknown>} fields @param {() => void} body */
@@ -72,12 +74,14 @@ test('a draft flag, page list or page path only Object.prototype holds changes n
   const bare = site();
   delete bare.pages;
   polluted({ pages: [{ id: 'ghost', path: '/', title: 'Ghost' }] }, () => {
-    assert.deepEqual(routeSite(bare, '/'), MISSING);
+    // readSite reads only the site's own pages, so the prototype's list neither adds a page nor makes the site valid.
+    assert.deepEqual(routeSite(bare, '/'), invalid('pages', 'pages', 'a site needs at least one page'));
   });
   const pathless = site();
   delete pathless.pages[1].path;
   polluted({ path: '/ghost' }, () => {
-    assert.deepEqual(routeSite(pathless, '/ghost'), MISSING);
+    assert.deepEqual(routeSite(pathless, '/ghost'),
+      invalid('page-path', 'pages.1.path', 'a page path starts with one / and has no query, fragment or space'));
   });
 });
 
