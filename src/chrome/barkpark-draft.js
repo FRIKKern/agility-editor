@@ -55,23 +55,37 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
       throw new Error('Could not open the requested draft.');
     return { ...page, id: `${writeUrl}/${draftId}`, section: page.sections[0], values: page.values ?? {} };
   }
-  /** @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Draft>} */
-  async function save(draft, signal) {
+  /** @param {Draft} draft */
+  function content(draft) {
     if (!draft.rev || draft.id !== `${writeUrl}/${draftId}`) throw new Error('Load the draft before saving.');
     const { section, fields = [], values = {} } = draft;
     const sections = [section, ...draft.sections.slice(1)];
-    const set = { sections, fields, values };
+    return { sections, fields, values };
+  }
+  async function readBack(set, signal) {
+    const fresh = await load(signal);
+    return sameData(structuredClone(content(fresh)), structuredClone(set)) ? fresh : null;
+  }
+  /** Compare the attempted snapshot without issuing another mutation.
+   * @param {Draft} draft @param {AbortSignal} [signal] */
+  async function reconcile(draft, signal) {
+    const fresh = await readBack(content(draft), signal);
+    const landed = !!fresh && fresh.rev !== draft.rev;
+    return { landed, draft: landed ? fresh : draft };
+  }
+  /** @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Draft>} */
+  async function save(draft, signal) {
+    const set = content(draft);
     const patch = { id: draftId, ifRevisionID: draft.rev, set };
     const receipt = await send(writeUrl, signal, JSON.stringify({ mutations: [{ patch }] }));
     const result = receipt.results?.[0];
     const rev = receipt.rev ?? result?.rev ?? result?.document?._rev;
-    if (typeof rev === 'string' && rev) return { ...draft, sections, rev };
+    if (typeof rev === 'string' && rev) return { ...draft, sections: set.sections, rev };
     // Some mutation receipts carry only an id. Never adopt a later writer's revision for our local content.
-    const fresh = await load(signal);
-    if (!sameData(structuredClone([fresh.sections, fresh.fields, fresh.values]),
-      structuredClone([sections, fields, values])))
+    const fresh = await readBack(set, signal);
+    if (!fresh)
       throw new DraftConflict('The server draft differs from your edit. Your edits are still here.');
     return fresh;
   }
-  return { load, save };
+  return { load, save, reconcile };
 }

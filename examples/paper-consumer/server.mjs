@@ -12,7 +12,10 @@ const script = read('app.js');
 // Never expose the token in client configuration or forward a caller-selected URL or arbitrary mutations.
 export function paperHandler(env, request = fetch) {
   const { BARKPARK_URL: origin, BARKPARK_WORKSPACE: workspace, BARKPARK_PROJECT: project,
-    BARKPARK_DATASET: dataset, BARKPARK_PAGE_ID: id, BARKPARK_TOKEN: token } = env;
+    BARKPARK_DATASET: dataset, BARKPARK_PAGE_ID: pageId, BARKPARK_TOKEN: token } = env;
+  const id = pageId?.replace(/^drafts\./, '');
+  if (pageId !== undefined && !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/.test(id))
+    throw new Error('Invalid page id.');
   const config = { origin, workspace, project, dataset, id };
   const live = [...Object.values(config), token].some(Boolean);
   if (live && ![...Object.values(config), token].every(Boolean)) throw new Error('Incomplete Barkpark settings.');
@@ -21,14 +24,14 @@ export function paperHandler(env, request = fetch) {
   return async (req, res) => {
     const send = (status, body, type = 'application/json') => {
       res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
-      res.end(body);
+      res.end(req.method === 'HEAD' ? undefined : body);
     };
     try {
       const host = local + ':' + req.socket.localPort;
       if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== 'http://' + host))
         return send(403, '{}');
       const path = req.url;
-      if (req.method === 'GET') {
+      if (req.method === 'GET' || req.method === 'HEAD') {
         if (path === '/') return send(200, index, 'text/html; charset=utf-8');
         if (path === '/app.js') return send(200, script, 'text/javascript; charset=utf-8');
         if (path === '/config') {
@@ -49,7 +52,9 @@ export function paperHandler(env, request = fetch) {
           if ((size += chunk.length) > 8 * 1024 * 1024) return send(413, '{}');
           chunks.push(chunk);
         }
-        const { mutations } = JSON.parse(Buffer.concat(chunks).toString());
+        let mutations;
+        try { mutations = JSON.parse(Buffer.concat(chunks).toString())?.mutations; }
+        catch { return send(400, '{}'); }
         const patch = mutations?.[0]?.patch;
         if (mutations?.length !== 1 || patch?.id !== routes.draftId || typeof patch.ifRevisionID !== 'string'
           || !patch.ifRevisionID || !patch.set) return send(400, '{}');

@@ -43,6 +43,12 @@ in one revision-checked mutation. Apply paragraph edits before saving. A failed 
 intact. A conflict exposes the current revision on `error.rev`. Check `app.dirty` before leaving.
 Reopen starts a new history and refuses unsaved changes unless you explicitly call `app.reopen({ discard: true })`.
 
+After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
+`const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.
+This reads once without writing. A newer revision with matching sections, fields and values returns the server draft.
+Otherwise you get the original snapshot and revision. A mismatch cannot rule out a later writer or a pending commit.
+Keep any subsequent local edits separate.
+
 ## Edit rich text alone
 
 This headless entry uses the workspace's paragraph operations and history without a DOM, layout or drag code.
@@ -86,6 +92,8 @@ const viewport = mountViewport(editor);
 From the checkout, run `npm run paper` and open `http://127.0.0.1:4174/` on the test host. Set `PORT` to change
 the port. The server starts with a linked paragraph and a second paragraph in memory. Choose **Ingress** as the
 field title and `ingress` as its name. On the second paragraph, pick that field and keep the existing value.
+
+Paper accepts both `home` and `drafts.home` for `BARKPARK_PAGE_ID`.
 
 Paper autosaves 350 ms after a committed change. Apply or cancel the paragraph preview first.
 Save retries a failed write. At 1440 px the inspectors sit alongside the canvas. At 390 px they stack below it.

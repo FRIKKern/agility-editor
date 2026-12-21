@@ -14,10 +14,10 @@ function local(handler) {
       socket: { localPort: 4174 }, method, url: String(url).slice(origin.length),
       headers: { host, ...Object.fromEntries(new Headers(headers)) },
     });
-    let status, response;
+    let status, response, responseHeaders;
     await handler(req, {
-      writeHead(code) { status = code; },
-      end(data) { response = new Response(data, { status }); },
+      writeHead(code, fields) { status = code; responseHeaders = fields; },
+      end(data) { response = new Response(data, { status, headers: responseHeaders }); },
     });
     return response;
   };
@@ -30,8 +30,13 @@ test('Paper loads the public app and stylesheet without a build or listening soc
   t.after(() => window.close());
   const { document, customElements, DOMParser, HTMLElement, Event, CustomEvent, location } = window;
   const { imports } = JSON.parse(document.querySelector('[type=importmap]').textContent);
-  for (const path of [imports['@agility/editor'], imports['@agility/editor/css'], '/barkui/boot.js']) {
-    assert.equal((await request(origin + path)).status, 200, path);
+  for (const path of ['/', '/app.js', imports['@agility/editor'], imports['@agility/editor/css'], '/barkui/boot.js']) {
+    const get = await request(origin + path);
+    const head = await request(origin + path, { method: 'HEAD' });
+    assert.equal(get.status, 200, path);
+    assert.equal(head.status, 200, path);
+    assert.deepEqual([...head.headers], [...get.headers]);
+    assert.equal(await head.text(), '');
   }
   const app = await (await request(origin + '/app.js')).text();
   assert.deepEqual([...app.matchAll(/from '([^']+)'/g)].map(match => match[1]), ['@agility/editor']);
@@ -102,7 +107,9 @@ test('Paper loads the public app and stylesheet without a build or listening soc
 test('Paper keeps authorization on the server and limits requests to one configured draft', async () => {
   const page = initialPage();
   const env = { BARKPARK_URL: 'https://example.org', BARKPARK_WORKSPACE: 'w', BARKPARK_PROJECT: 'p',
-    BARKPARK_DATASET: 'test', BARKPARK_PAGE_ID: page.id, BARKPARK_TOKEN: 'test-only' };
+    BARKPARK_DATASET: 'test', BARKPARK_PAGE_ID: 'drafts.' + page.id, BARKPARK_TOKEN: 'test-only' };
+  for (const id of ['drafts.', 'drafts.drafts.story', '..', '../story', 'drafts../story', '%2e%2e', 'a..b'])
+    assert.throws(() => paperHandler({ ...env, BARKPARK_PAGE_ID: id }));
   const sent = [];
   const request = local(paperHandler(env, async (url, init) => {
     sent.push({ url, ...init });
@@ -125,6 +132,9 @@ test('Paper keeps authorization on the server and limits requests to one configu
   await assert.rejects(barkparkDraft({ ...options, token: () => 'other' }).save(draft));
   const path = origin + new URL(sent[1].url).pathname;
   const headers = { authorization: 'Bearer paper' };
+  assert.equal((await request(path, { method: 'POST', headers, body: '{' })).status, 400);
+  const upstream = local(paperHandler(env, () => { throw new SyntaxError('Bad upstream response'); }));
+  assert.equal((await upstream(path, { method: 'POST', headers, body: sent[1].body })).status, 502);
   const body = JSON.stringify({ mutations: [{ patch: { id: 'drafts.other', ifRevisionID: 'x', set: {} } }] });
   assert.equal((await request(path, { method: 'POST', headers, body })).status, 400);
   assert.equal((await request(path, { method: 'POST', headers: { ...headers, host: 'example.org' } })).status, 403);
