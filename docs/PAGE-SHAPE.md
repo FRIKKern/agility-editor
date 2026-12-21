@@ -41,7 +41,9 @@ published id. `@sanity/client` and `next-sanity` send it unchanged.
 | `fields` | field[] | The page's own fields, which blocks bind to |
 | `readingOrder` | string[] | Every block id, section by section, in block order (seam 1 rule 8) |
 
-Keys come back in this order. A page that stores no sections or fields gets `[]`, never a missing key.
+The table follows the projection order. Barkpark can serialize object keys in a different order. Read them by
+name. Array order matters, including the order of blocks in `readingOrder`. A page that stores no sections or
+fields gets `[]`, never a missing key.
 
 What each value must be, as `pageShapeFindings` checks it:
 
@@ -122,7 +124,23 @@ which reads a page that lists no sections of its own this way and draws it betwe
 Held by: `test/page-render.test.mjs`, `test/page-fetch.test.mjs`, `test/site-render.test.mjs` and
 `test/website-starters.test.mjs`.
 
-## Not yet proven
+## Run the Barkpark proof
 
-The roadmap's "GROQ returns a documented page shape" stays unmet until `PAGE_QUERY` is run against a Barkpark
-dataset that holds an Agility page, through Barkpark's own query URL, and the answer passes `pageShapeFindings`.
+With Node available and Barkpark's test dependencies and PostgreSQL set up, run this from Barkpark's `api/`
+directory. Set `AGILITY` to the absolute path of the Agility checkout.
+
+```sh
+mix test "$AGILITY/scripts/m4_page_query_test.exs"
+```
+
+[The test](../scripts/m4_page_query_test.exs) uses Barkpark's SQL sandbox. It stores a published page, an edited
+draft and a page without sections or fields in the `verification` dataset. Phoenix dispatches GET requests to
+`/w/agility/p/site/v2025-02-19/data/query/verification` in process, through the router and GROQ controller.
+
+[The Node helper](../scripts/m4-page-query.mjs) supplies `PAGE_QUERY` and the M1 section alongside Barkpark's
+first place golden. It checks the response bodies with `pageShapeFindings`, `readPageShape` and `renderPageShape`.
+The published page and draft have different headings and revisions. The draft overlay and raw draft share a
+revision but have different ids. Both sections draw in reading order. The bare page returns three empty lists.
+
+This cross-repository test runs separately from the Node suite. The Barkpark revision used for M4 is
+`656e82153dae30cc129a7fa7b458aad92ef8cb1c`.
