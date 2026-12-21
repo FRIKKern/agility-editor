@@ -55,3 +55,12 @@ test('text editors and unrelated or already handled shortcuts keep their own key
   equal(press(undo, { key: 'Y', ctrlKey: true, shiftKey: true }), false);
   deepEqual(calls, []);
 });
+
+test('the toolbar consumes shortcut repeats without requesting more history steps', () => {
+  const { calls, press, undo } = fixture();
+  equal(press(undo, { key: 'z', metaKey: true }), true);
+  equal(press(undo, { key: 'z', metaKey: true, repeat: true }), true);
+  equal(press(undo, { key: 'Z', metaKey: true, shiftKey: true, repeat: true }), true);
+  equal(press(undo, { key: 'y', ctrlKey: true, repeat: true }), true);
+  deepEqual(calls, ['undo']);
+});

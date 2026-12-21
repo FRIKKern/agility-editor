@@ -1,7 +1,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { showLabels } from './show-label.js';
+import { backToProof, showLabels } from './show-label.js';
 import { mountSurfaceParity } from './surface-parity.js';
 import { richLetterSection } from '../../test-support/rich-letter-page.mjs';
 
@@ -82,4 +82,19 @@ test('Terminal\'s one stacking note names each group by the words its blocks\' S
   ['The east beds on Monday — Shown as a text stand-in.', 'Show The east beds on Monday.']);
   equal(image?.querySelector('ui-button')?.getAttribute('aria-label'),
     'Show The east beds on Monday on the Web canvas');
+});
+
+test('Back to Proof brings the entire Show button back into the window', () => {
+  const { window } = new JSDOM('<ui-button><button data-slot="button">Show Open map</button></ui-button>');
+  try {
+    const button = /** @type {HTMLElement} */ (window.document.querySelector('button'));
+    const calls = [];
+    button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 750, bottom: 786 });
+    button.scrollIntoView = options => calls.push(options);
+    backToProof(button);
+    equal(window.document.activeElement, button);
+    deepEqual(calls, [{ block: 'center', inline: 'nearest', behavior: 'instant' }]);
+  } finally {
+    window.close();
+  }
 });

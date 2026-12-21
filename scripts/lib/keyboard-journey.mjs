@@ -17,7 +17,9 @@ export const DELETE = `${PANEL} ui-button[aria-label="Delete block"] [data-slot=
 export const KINDS = [['hea', 'heading'], ['par', 'paragraph'], ['quo', 'quote'], ['act', 'action'], ['lis', 'list']];
 export const blockOf = (/** @type {string} */ type) => `${EDITOR}.section.blocks.findLast((b) => b.type === '${type}')`;
 export const MOD = process.platform === 'darwin' ? 4 : 2;
-const CODES = { Home: 36, Tab: 9, Enter: 13, Escape: 27, ' ': 32, ArrowUp: 38, ArrowDown: 40, Delete: 46, '.': 190 };
+const CODES = {
+  Home: 36, Tab: 9, Enter: 13, F2: 113, Escape: 27, ' ': 32, ArrowUp: 38, ArrowDown: 40, Delete: 46, '.': 190,
+};
 
 export const is = (/** @type {string} */ selector) => `!!document.activeElement?.matches(${JSON.stringify(selector)})`;
 // Where focus is: [ring drawn by keyboard, whole height in the window, nothing painted over its centre].
@@ -60,6 +62,37 @@ export function keyboard(send) {
     for (const ch of words) await press(ch, /[A-Z]/.test(ch) ? 8 : 0);
   };
   return { press, type, presses: () => count };
+}
+
+// The painted words reserve the same space before, during and after typing. Compare positions within the
+// canvas so scrolling to focus the editor does not count as a layout change.
+export async function checkInlineBox({ evaluate, press, shot }, id, selector) {
+  const measure = () => evaluate(`(() => {
+    const block = document.querySelector('bp-agility [data-block-id="${id}"]');
+    const canvas = block.parentElement.getBoundingClientRect();
+    const read = el => {
+      const r = el.getBoundingClientRect();
+      return [r.x - canvas.x, r.y - canvas.y, r.width, r.height];
+    };
+    const box = block.querySelector('[data-slot=agility-text]');
+    return { layout: [block, block.querySelector('${selector}'), ...block.parentElement.children].map(read),
+      edit: box && box === document.activeElement ? read(box) : null };
+  })()`);
+  await evaluate('document.fonts.ready.then(() => true)');
+  const { layout } = await measure();
+  await press('Enter');
+  const opened = await measure();
+  assert.deepEqual(opened.layout, layout);
+  assert.ok(opened.edit && opened.edit[2] > 0 && opened.edit[3] > 0);
+  for (const [i, n] of layout[1].entries()) assert.ok(Math.abs(opened.edit[i] - n) <= 1, 'box on the words');
+  await shot('inline-' + id);
+  await press('a', MOD);
+  for (const ch of 'mist') await press(ch);
+  assert.equal(await evaluate('document.activeElement.value'), 'mist');
+  assert.deepEqual((await measure()).layout, layout);
+  await press('Escape');
+  assert.deepEqual(await measure(), { layout, edit: null });
+  assert.equal(await evaluate('document.activeElement.dataset.blockId'), id);
 }
 
 /** Waits up to 15 s for a page condition, and names where focus is if it never holds.

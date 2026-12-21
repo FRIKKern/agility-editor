@@ -1,182 +1,148 @@
-import { acceptsFieldValue, bindingFinding, fieldPath } from '../model/binding.js';
-import { copyData, isDataRecord } from '../model/intent.js';
-import { validateFieldSchema } from './field-schema.js';
+import { alias, checkBinding, checkFields, checkLinks, withType } from './portable-bridge-check.js';
+import { append, assign, BRIDGE, bridgeReader, drop, has, invalid, isList, isRec, keysOf, list, own, put, record, trim }
+  from './portable-bridge-read.js';
 
-/** @typedef {Record<string, any>} Data */
-/** @typedef {import('../model/binding.js').DocSchema} DocSchema */
-/** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
+/** @typedef {Record<string, unknown>} Data */
 
-const BRIDGE = 'agilityBridge';
-const ROOTS = ['sections', 'section', 'binding-state'];
-const ALIASES = new Map([['text', 'paragraph'], ['rich-text', 'paragraph'], ['button', 'action'], ['link', 'action']]);
+const ROOTS = ['sections', 'section', 'binding-state'], BODY_ROOTS = ['blocks', 'sections', 'section'];
 const MEDIA = ['src', 'alt', 'width', 'height'];
-const PROJECTED = new Set(['type', 'text', 'content', 'blocks', 'child', 'caption', 'label', 'href', ...MEDIA]);
-const EMPTY_SCHEMA = { type: 'page', fields: [] };
+const PROJECTED = /** @type {Record<string, true>} */ ({ __proto__: null, type: true, text: true, content: true,
+  blocks: true, child: true, caption: true, label: true, href: true, src: true, alt: true, width: true, height: true });
 
-/** @param {string} path @param {string} message @returns {never} */
-function invalid(path, message) {
-  throw Object.assign(new TypeError(`${path}: ${message}`), { path });
+/** @param {unknown} value @returns {Data} */
+const recordOr = (value) => isRec(value) ? value : record();
+/** @param {...unknown} items */
+function listOf(...items) {
+  const out = list();
+  for (let i = 0; i < items.length; i++) append(out, items[i]);
+  return out;
 }
-
-const record = (value) => isDataRecord(value) ? value : {};
-const read = (values, name) => fieldPath(name).reduce((owner, key) =>
-  isDataRecord(owner) && Object.hasOwn(owner, key) ? owner[key] : undefined, values);
-
-function checkUrl(value, path) {
-  if (!acceptsFieldValue('url', value) || /^(?:\/\/|(?:mailto|tel):$)|[\x00-\x1f\x7f-\x9f]/i.test(value))
-    invalid(path, 'expected a safe link target');
-}
-
-/** Inspect links in nested blocks, inline nodes, and inline mark attributes. */
-function checkLinks(value, path) {
-  if (Array.isArray(value)) {
-    value.forEach((entry, index) => checkLinks(entry, `${path}[${index}]`));
-  } else if (isDataRecord(value)) {
-    const action = value.type === 'action' || (typeof value.type === 'string' && ALIASES.get(value.type) === 'action');
-    if (action && value.href === undefined && value.url === undefined && typeof value.content === 'string')
-      checkUrl(value.content, `${path}.content`);
-    for (const [key, entry] of Object.entries(value)) {
-      const at = `${path}.${key}`;
-      if (key === 'href' || (key === 'url' && action)) checkUrl(entry, at);
-      else if (key !== BRIDGE) checkLinks(entry, at);
-    }
+/** `source`'s slots, in order, without `skip`. @param {Data} source @param {string[]} skip */
+function without(source, skip) {
+  const out = record(), keys = keysOf(source);
+  for (let i = 0; i < keys.length; i++) {
+    let kept = true;
+    for (let j = 0; j < skip.length; j++) if (keys[i] === skip[j]) kept = false;
+    if (kept) put(out, keys[i], source[keys[i]]);
   }
-}
-
-/** @returns {DocSchema} */
-function checkFields(schema, values, path) {
-  if (values !== undefined && !isDataRecord(values)) invalid(path, 'expected a field values record');
-  if (schema === undefined) return EMPTY_SCHEMA;
-  const [issue] = validateFieldSchema(schema);
-  if (issue) invalid(issue.path ? `schema.${issue.path}` : 'schema', issue.message);
-  for (const field of schema.fields) {
-    const value = read(values, field.name);
-    const at = `${path}.${field.name}`;
-    if (value != null && !acceptsFieldValue(field.type, value)) invalid(at, 'value does not fit its field type');
-    if (field.type === 'url' && value != null) checkUrl(value, at);
-    if (field.type === 'url' && Object.hasOwn(field, 'default'))
-      checkUrl(field.default, `schema.${field.name}.default`);
-    if (field.type === 'portableDoc') {
-      checkLinks(value?.blocks, at);
-      checkLinks(field.default?.blocks, `schema.${field.name}.default`);
-    }
-  }
-  return schema;
-}
-
-function checkBinding(block, schema, path) {
-  const { binding } = block;
-  if (!Object.hasOwn(block, 'binding')) return;
-  if (!isDataRecord(binding) || !fieldPath(binding.field)) invalid(path, 'expected a safe field binding');
-  const source = block.type === 'action' ? { ...block, type: 'button' } : block;
-  const issue = bindingFinding(/** @type {BindingBlock} */ (source), schema, path);
-  if (issue) invalid(issue.path, issue.message);
-  const field = schema.fields.find(({ name }) => name === binding.field);
-  if (field.type === 'url' && binding.fallback !== undefined) checkUrl(binding.fallback, `${path}.fallback`);
+  return out;
 }
 
 /** Add reader-facing slots and remember just the overwritten slots for the return trip.
  * @param {Data} block @param {Data} changes
  */
 function project(block, changes) {
-  const restore = Object.fromEntries(Object.keys(changes).map((key) => [key,
-    Object.hasOwn(block, key) ? [block[key]] : [],
-  ]));
-  for (const [key, value] of Object.entries(changes)) {
-    if (value === undefined) delete block[key];
-    else block[key] = value;
+  const restore = record(), keys = keysOf(changes);
+  for (let i = 0; i < keys.length; i++) put(restore, keys[i], has(block, keys[i]) ? listOf(block[keys[i]]) : list());
+  for (let i = 0; i < keys.length; i++) {
+    const value = changes[keys[i]];
+    if (value === undefined) drop(block, keys[i]);
+    else put(block, keys[i], value);
   }
-  if (Object.keys(restore).length) block[BRIDGE] = restore;
+  if (keys.length) put(block, BRIDGE, restore);
   return block;
 }
 
+/** @param {Data} block @param {string} path */
 function unproject(block, path) {
-  if (!Object.hasOwn(block, BRIDGE)) return block;
+  if (!has(block, BRIDGE)) return block;
   const restore = block[BRIDGE];
-  if (!isDataRecord(restore)) invalid(path, 'invalid bridge metadata');
-  for (const [key, before] of Object.entries(restore)) {
-    if (!PROJECTED.has(key) || !Array.isArray(before) || before.length > 1)
-      invalid(`${path}.${key}`, 'invalid bridge slot');
-    if (before.length === 1) block[key] = before[0];
-    else delete block[key];
+  if (!isRec(restore)) invalid(path, 'invalid bridge metadata');
+  const keys = keysOf(restore);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i], before = restore[key];
+    if (!has(PROJECTED, key) || !isList(before) || before.length > 1) invalid(`${path}.${key}`, 'invalid bridge slot');
+    if (before.length === 1) put(block, key, before[0]);
+    else drop(block, key);
   }
-  delete block[BRIDGE];
+  drop(block, BRIDGE);
   return block;
 }
 
+/** @param {Data} block @param {string} type */
 function mediaSlots(block, type) {
-  const child = record(block.child);
-  /** @type {Data} */
-  const content = typeof block.content === 'string' ? { src: block.content } : record(block.content);
-  const media = Object.fromEntries(MEDIA.flatMap((key) => {
-    const value = block[key] ?? content[key];
-    return value === undefined || Object.hasOwn(type === 'figure' ? child : block, key) ? [] : [[key, value]];
-  }));
+  const child = recordOr(block.child);
+  const content = typeof block.content === 'string' ? record() : recordOr(block.content);
+  if (typeof block.content === 'string') put(content, 'src', block.content);
+  const media = record();
+  for (let i = 0; i < MEDIA.length; i++) {
+    const key = MEDIA[i], value = block[key] ?? content[key];
+    if (!(value === undefined || has(type === 'figure' ? child : block, key))) put(media, key, value);
+  }
   const caption = block.caption === undefined ? content.caption ?? child.caption : undefined;
-  if (type === 'image') return { ...media, ...(caption !== undefined && { caption }) };
-  const needsChild = Object.keys(media).length > 0;
-  return {
-    ...(needsChild && { child: { type: 'image', ...child, ...media } }),
-    ...(caption !== undefined && { caption }),
-  };
+  const slots = record();
+  if (type === 'image') assign(slots, media);
+  else if (keysOf(media).length > 0) {
+    const image = record();
+    put(image, 'type', 'image');
+    put(slots, 'child', assign(assign(image, child), media));
+  }
+  if (caption !== undefined) put(slots, 'caption', caption);
+  return slots;
 }
 
 /** @param {Data} block @param {string} type @returns {Data} */
 function readerSlots(block, type) {
-  const next = ALIASES.get(type) ?? type;
-  const changes = next === block.type ? {} : { type: next };
-  if (next === 'figure' || next === 'image') return { ...changes, ...mediaSlots(block, next) };
+  const next = alias(type) ?? type, changes = record();
+  if (next !== block.type) put(changes, 'type', next);
+  if (next === 'figure' || next === 'image') return assign(changes, mediaSlots(block, next));
   if (next === 'action') {
     const href = block.url ?? (typeof block.content === 'string' ? block.content : undefined);
-    if (block.href === undefined && href !== undefined) changes.href = href;
-    if (block.label === undefined && typeof block.text === 'string') changes.label = block.text;
+    if (block.href === undefined && href !== undefined) put(changes, 'href', href);
+    if (block.label === undefined && typeof block.text === 'string') put(changes, 'label', block.text);
   }
   if (next === 'heading' && typeof block.heading === 'string' && block.heading !== block.text)
-    changes.text = block.heading;
+    put(changes, 'text', block.heading);
   if (next === 'heading' || next === 'paragraph') {
     if (typeof block.content === 'string') {
-      changes.content = undefined;
-      if (block.text === undefined && changes.text === undefined) changes.text = block.content;
-    } else if (Array.isArray(block.content?.blocks) && block.blocks === undefined) {
-      Object.assign(changes, { type: 'section', blocks: block.content.blocks, content: undefined });
+      put(changes, 'content', undefined);
+      if (block.text === undefined && changes.text === undefined) put(changes, 'text', block.content);
+    } else if (isList(own(block.content, 'blocks')) && block.blocks === undefined) {
+      put(changes, 'type', 'section');
+      put(changes, 'blocks', own(block.content, 'blocks'));
+      put(changes, 'content', undefined);
     }
   }
   return changes;
 }
 
-/** @typedef {{ portable: boolean, schema: DocSchema }} Context */
+/** @typedef {{ portable: boolean, schema: Data }} Context */
 
-/** @param {unknown} list @param {string} path @param {Context} context @param {string} [expected] */
-function walkList(list, path, context, expected) {
-  if (!Array.isArray(list)) invalid(path, 'expected an ordered block list');
-  return list.map((block, index) => walkBlock(block, `${path}[${index}]`, context, expected));
+/** @param {unknown} items @param {string} path @param {Context} context @param {string} [expected] */
+function walkList(items, path, context, expected) {
+  if (!isList(items)) invalid(path, 'expected an ordered block list');
+  const out = list();
+  for (let index = 0; index < items.length; index++)
+    append(out, walkBlock(items[index], `${path}[${index}]`, context, expected));
+  return out;
 }
 
-/** @param {unknown} input @param {string} path @param {Context} context @param {string} [expected] */
+/** @param {unknown} input @param {string} path @param {Context} context @param {string} [expected] @returns {Data} */
 function walkBlock(input, path, context, expected) {
-  if (!isDataRecord(input)) invalid(path, 'expected a block record');
+  if (!isRec(input)) invalid(path, 'expected a block record');
   const at = `${path}.${BRIDGE}`;
-  if (context.portable && Object.hasOwn(input, BRIDGE)) invalid(at, 'reserved for bridge metadata');
-  const block = /** @type {Data} */ (context.portable ? input : unproject(input, at));
+  if (context.portable && has(input, BRIDGE)) invalid(at, 'reserved for bridge metadata');
+  const block = context.portable ? input : unproject(input, at);
   const type = block.type ?? expected;
-  if (typeof type !== 'string' || !type.trim() || (expected === 'section' && type !== expected))
+  if (typeof type !== 'string' || !trim(type) || (expected === 'section' && type !== expected))
     invalid(`${path}.type`, 'invalid block type');
-  if (Object.hasOwn(block, 'id') && (typeof block.id !== 'string' || !block.id.trim()))
-    invalid(`${path}.id`, 'invalid block id');
-  checkBinding({ ...block, type }, context.schema, `${path}.binding`);
-  if (type === 'section' || Object.hasOwn(block, 'blocks'))
-    block.blocks = walkList(block.blocks, `${path}.blocks`, context);
-  if (isDataRecord(block.child)) block.child = walkBlock(block.child, `${path}.child`, context, 'image');
-  if (Array.isArray(block.content?.blocks))
-    block.content.blocks = walkList(block.content.blocks, `${path}.content.blocks`, context);
+  if (has(block, 'id') && (typeof block.id !== 'string' || !trim(block.id))) invalid(`${path}.id`, 'invalid block id');
+  checkBinding(withType(block, type), context.schema, `${path}.binding`);
+  if (type === 'section' || has(block, 'blocks'))
+    put(block, 'blocks', walkList(block.blocks, `${path}.blocks`, context));
+  if (isRec(block.child)) put(block, 'child', walkBlock(block.child, `${path}.child`, context, 'image'));
+  if (isList(own(block.content, 'blocks')))
+    put(/** @type {Data} */ (block.content), 'blocks',
+      walkList(own(block.content, 'blocks'), `${path}.content.blocks`, context));
   return context.portable ? project(block, readerSlots(block, type)) : block;
 }
 
-/** @param {unknown} input @param {string} path @returns {Data} */
+/** One reader for the call, and its copy of `input`, which must be a record. @param {unknown} input
+ * @param {string} path */
 function snapshot(input, path) {
-  const data = copyData(input, path, invalid);
-  if (!isDataRecord(data)) invalid(path, 'expected a document record');
-  return data;
+  const reader = bridgeReader(), data = reader.read(input, path);
+  if (!isRec(data)) invalid(path, 'expected a document record');
+  return { reader, data };
 }
 
 /** Export an Agility block document, section, section list, or binding state as PortableDoc data.
@@ -184,54 +150,63 @@ function snapshot(input, path) {
  * @param {unknown} source @returns {Data}
  */
 export function toPortableDoc(source) {
-  const input = snapshot(source, 'agility');
-  for (const key of [BRIDGE, 'fields']) {
-    if (Object.hasOwn(input, key)) invalid(key, 'reserved PortableDoc key');
-  }
-  const { doc, schema, surfaces, ...body } = input;
-  const shared = { ...(doc !== undefined && { fields: doc }), ...(schema !== undefined && { schema }),
-    ...(surfaces !== undefined && { surfaces }) };
-  const context = { portable: true, schema: checkFields(schema, doc, 'doc') };
-  let shape;
-  let blocks;
-  let rest = {};
+  const { reader, data: input } = snapshot(source, 'agility');
+  if (has(input, BRIDGE)) invalid(BRIDGE, 'reserved PortableDoc key');
+  if (has(input, 'fields')) invalid('fields', 'reserved PortableDoc key');
+  const doc = input.doc, schema = input.schema, surfaces = input.surfaces;
+  const body = without(input, ['doc', 'schema', 'surfaces']), shared = record();
+  if (doc !== undefined) put(shared, 'fields', doc);
+  if (schema !== undefined) put(shared, 'schema', schema);
+  if (surfaces !== undefined) put(shared, 'surfaces', surfaces);
+  const context = { __proto__: null, portable: true, schema: checkFields(schema, doc, 'doc') };
+  let shape, blocks, rest = record();
   if (body.type === 'section') {
-    if (Object.hasOwn(body, 'sections') || Object.hasOwn(body, 'section')) invalid('agility', 'ambiguous block root');
+    if (has(body, 'sections') || has(body, 'section')) invalid('agility', 'ambiguous block root');
     shape = 'section';
-    blocks = [body];
+    blocks = listOf(body);
   } else {
-    const roots = ['blocks', 'sections', 'section'].filter((key) => Object.hasOwn(body, key));
-    if (roots.length !== 1) invalid('agility', 'expected one block or section root');
-    const [root] = roots;
-    const { [root]: children, ...metadata } = body;
-    rest = metadata;
+    const found = list();
+    for (let i = 0; i < BODY_ROOTS.length; i++) if (has(body, BODY_ROOTS[i])) append(found, BODY_ROOTS[i]);
+    if (found.length !== 1) invalid('agility', 'expected one block or section root');
+    const root = /** @type {string} */ (found[0]), children = body[root];
+    rest = without(body, [root]);
     shape = root === 'section' ? 'binding-state' : root === 'sections' ? root : undefined;
-    blocks = root === 'section' ? [children] : children;
+    blocks = root === 'section' ? listOf(children) : children;
   }
   checkLinks(blocks, 'blocks');
   blocks = walkList(blocks, 'blocks', context, shape ? 'section' : undefined);
   checkLinks(blocks, 'blocks');
-  return { ...rest, blocks, ...shared, ...(shape && { [BRIDGE]: shape }) };
+  const out = assign(record(), rest);
+  put(out, 'blocks', blocks);
+  assign(out, shared);
+  if (shape) put(out, BRIDGE, shape);
+  return reader.plain(out);
 }
 
 /** Import a PortableDoc payload, restoring Agility authoring slots when bridge metadata is present.
  * @param {unknown} payload @returns {Data}
  */
 export function fromPortableDoc(payload) {
-  const input = snapshot(payload, 'portable');
-  const { blocks, fields, schema, [BRIDGE]: shape, ...rest } = input;
-  for (const key of ['doc', 'sections', 'section']) {
-    if (Object.hasOwn(rest, key)) invalid(key, 'reserved Agility key');
-  }
-  if (shape !== undefined && !ROOTS.includes(shape)) invalid(BRIDGE, 'invalid document shape');
-  const context = { portable: false, schema: checkFields(schema, fields, 'fields') };
+  const { reader, data: input } = snapshot(payload, 'portable');
+  const blocks = input.blocks, fields = input.fields, schema = input.schema, shape = input[BRIDGE];
+  const rest = without(input, ['blocks', 'fields', 'schema', BRIDGE]);
+  if (has(rest, 'doc')) invalid('doc', 'reserved Agility key');
+  if (has(rest, 'sections')) invalid('sections', 'reserved Agility key');
+  if (has(rest, 'section')) invalid('section', 'reserved Agility key');
+  if (shape !== undefined && shape !== ROOTS[0] && shape !== ROOTS[1] && shape !== ROOTS[2])
+    invalid(BRIDGE, 'invalid document shape');
+  const context = { __proto__: null, portable: false, schema: checkFields(schema, fields, 'fields') };
   checkLinks(blocks, 'blocks');
   const children = walkList(blocks, 'blocks', context, shape ? 'section' : undefined);
   checkLinks(children, 'blocks');
-  const shared = { ...(fields !== undefined && { doc: fields }), ...(schema !== undefined && { schema }) };
-  if (shape === 'sections') return { ...rest, sections: children, ...shared };
-  if (!shape) return { ...rest, blocks: children, ...shared };
-  if (children.length !== 1) invalid('blocks', 'expected a single root section');
-  if (shape === 'binding-state') return { ...rest, section: children[0], ...shared };
-  return { ...rest, ...children[0], ...shared };
+  const shared = record();
+  if (fields !== undefined) put(shared, 'doc', fields);
+  if (schema !== undefined) put(shared, 'schema', schema);
+  const out = assign(record(), rest);
+  if (shape === 'sections') put(out, 'sections', children);
+  else if (!shape) put(out, 'blocks', children);
+  else if (children.length !== 1) invalid('blocks', 'expected a single root section');
+  else if (shape === 'binding-state') put(out, 'section', children[0]);
+  else assign(out, children[0]);
+  return reader.plain(assign(out, shared));
 }

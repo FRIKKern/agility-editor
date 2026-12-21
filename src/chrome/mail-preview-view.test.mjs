@@ -9,12 +9,12 @@ const intro = { id: 'intro', type: 'heading', heading: 'Intro', anchor: 'chapter
 const jump = { id: 'jump', type: 'action', label: 'Read more', href: '#chapter' };
 const inspect = (blocks) => inspectSection({ id: 'story', type: 'section', blocks }, undefined, blocks);
 
-const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
-  + 'Give the image a web address to show it.';
+const DESCRIBED = 'Image shown as its description. '
+  + 'Choose a readable image file or give it a web address.';
 
 test('a missing anchor preserves the Email message and sends the action words as plain text', () => {
   const { html, findings } = inspect([intro, { ...jump, href: '#visit' }]);
-  assert.match(html, /<h2 dir="auto">Intro<\/h2>/);
+  assert.match(html, /<h2 style="[^"]+" dir="auto">Intro<\/h2>/);
   assert.match(html, /<p dir="auto">Read more<\/p>/);
   assert.doesNotMatch(html, /#visit/);
   assert.deepEqual(findings, [{
@@ -57,7 +57,7 @@ test('duplicate anchors and their ambiguous links fall back without hiding the m
   const targets = [{ ...intro, anchor: 'route-café' }, { ...intro, id: 'second', anchor: { slug: 'route-café' } }];
   const href = '#route-caf%C3%A9';
   const { html, findings } = inspect([...targets, { ...jump, href }]);
-  assert.equal(html.match(/<h2 dir="auto">Intro<\/h2>/g)?.length, 2);
+  assert.equal(html.match(/<h2 style="[^"]+" dir="auto">Intro<\/h2>/g)?.length, 2);
   assert.match(html, /<p dir="auto">Read more<\/p>/);
   assert.doesNotMatch(html, / id="route-café"| href=/);
   assert.deepEqual(findings, [
@@ -71,7 +71,7 @@ test('email preview detects heading anchors that collide in UTF-8', () => {
   const { html, findings } = inspect([
     { ...intro, anchor: '\uD800' }, { ...intro, id: 'second', anchor: '\uFFFD' },
   ]);
-  assert.match(html, /<h2 dir="auto">Intro<\/h2>/);
+  assert.match(html, /<h2 style="[^"]+" dir="auto">Intro<\/h2>/);
   assert.doesNotMatch(html, / id="\uFFFD"/);
   assert.deepEqual(findings, ['intro', 'second'].map((blockId) => ({ blockId, message: shared('\uFFFD') })));
 });
@@ -150,7 +150,7 @@ test('Email parity reports every omission and keeps the rendered preview', () =>
   assert.deepEqual(findings, expected);
   assert.deepEqual(surfaceParity({ id: 'story', type: 'section', blocks }).email,
     { state: 'differs', differences: expected });
-  assert.match(html, /<h2 dir="auto">Intro<\/h2>/);
+  assert.match(html, /<h2 style="[^"]+" dir="auto">Intro<\/h2>/);
 
   const empty = inspect(blocks.slice(1, 3));
   assert.equal(empty.omittedAll, true);

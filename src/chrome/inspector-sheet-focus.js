@@ -19,9 +19,8 @@ const follows = (row, el) => !row.contains(el) && Boolean(row.compareDocumentPos
  * - Tab out of the pinned sheet to the panels below it brings the next control up from the bottom of the window,
  *   under the sheet's own place on the page. The browser centred it, so focus seemed to jump up the page from
  *   Delete block.
- * - Focus on a control above the sheet on the page that the sheet covers rises just clear of it. At large text a
- *   docked Email or Terminal preview puts the editor's bar (Undo, Redo, Width) under the sheet, and Tab landed there
- *   unseen: the browser scrolls only a control outside the window. The canvas lifts its own blocks.
+ * - Controls above the sheet rise clear of it. Keep the history buttons and their rings inside the window
+ *   even without a sheet. The canvas lifts its own blocks.
  * - A sheet with no room above its Apply and Delete row for its tallest field lets the row go with the fields, at
  *   their end: at 200 % text on a phone the row and its fade were taller than the room, so every field sat under it.
  * Each fix runs on the next frame, after the browser's own scroll, and before that frame is painted.
@@ -110,21 +109,22 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
   });
   /** @param {Element} target @param {number} [ring] */
   function riseAboveSheet(target, ring = 0) {
-    // The scroll that brought the control into view may shrink a sheet grown to the room: lift against the sheet
-    // that stays, or the page rose too far and took the control past the window's top.
+    // Measure after the browser's scroll shrinks any sheet grown to the room.
     settle();
-    const sheet = aside.getBoundingClientRect();
     const box = target.getBoundingClientRect();
-    // From 1660 px the pinned inspector is a column beside the canvas: what is beside it is not under it.
-    if (box.bottom + ring <= sheet.top || box.right <= sheet.left || box.left >= sheet.right) return;
-    // As far as its top stays in the window: one taller than the room keeps its start in view.
-    const delta = Math.min(box.bottom + GAP - sheet.top, box.top - GAP);
+    // Shift+Tab after a resize can leave Undo's centre visible but its top outside the window.
+    if (ring && box.top < ring) return win.scrollBy({ top: box.top - GAP, behavior: 'instant' });
+    const sheet = pinned() && aside.getBoundingClientRect();
+    const end = sheet && box.right > sheet.left && box.left < sheet.right
+      ? Math.min(sheet.top, win.innerHeight) : win.innerHeight;
+    if (box.bottom + ring <= end) return;
+    const delta = Math.min(box.bottom + GAP - end, box.top - GAP);
     if (delta > 0.5) win.scrollBy({ top: delta, behavior: 'instant' });
   }
   // With a tall header the sheet can start at main's top and travel with the preview until it sticks. Measure
   // again after the first frame, then only while a lift moved the page. Never chase the author's own scroll.
   /** @param {Element} target */
-  function liftPreview(target) {
+  function fitWhileSettling(target) {
     const controller = new win.AbortController();
     const stop = () => controller.abort();
     const options = { signal: controller.signal, capture: true, passive: true };
@@ -134,7 +134,7 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
     /** @type {number | undefined} */ let expected;
     const lift = () => {
       const before = win.scrollY;
-      if (controller.signal.aborted || target !== doc.activeElement || !pinned()
+      if (controller.signal.aborted || target !== doc.activeElement
         || (expected !== undefined && before !== expected)) return stop();
       riseAboveSheet(target, RING);
       if (--remaining === 0 || (expected !== undefined && win.scrollY === before)) return stop();
@@ -157,7 +157,9 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
   win.addEventListener('blur', release); // the window's own blur: a field's blur reaches only a capture listener
   doc.addEventListener('focusin', (event) => {
     const { target, relatedTarget: from } = event;
-    if (!(target instanceof win.Element) || !pinned()) return;
+    if (!(target instanceof win.Element)) return;
+    if (!pressed && target.closest('[data-slot=agility-bar] ui-toolbar')) return fitWhileSettling(target);
+    if (!pinned()) return;
     if (aside.contains(target)) {
       if (!target.closest(FIELD)) return;
       if (pressed) held = target;
@@ -167,16 +169,29 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
     // Only by keyboard, or by a script after a click, as for a preview heading: a pressed control is in view.
     if (!pressed && aside.compareDocumentPosition(target) & aside.DOCUMENT_POSITION_PRECEDING
       && !target.closest(CANVAS)) {
-      if (target.closest('[data-slot=agility-preview-dock]')) liftPreview(target);
+      if (target.closest('[data-slot=agility-preview-dock]')) fitWhileSettling(target);
       else win.requestAnimationFrame(() => riseAboveSheet(target));
       return;
     }
     // From the sheet to a control after it on the page, which is still below the sheet's top. Only by keyboard: a
     // control a pointer pressed is already where the author is looking.
     const after = aside.compareDocumentPosition(target) & aside.DOCUMENT_POSITION_FOLLOWING;
+    // A Tab after the first lift can land on a partly visible binding button. Chrome leaves it
+    // there if its centre is in view. Make space for its bottom edge and ring as well.
+    if (!pressed && after && target.closest('[data-slot=agility-binding-actions]')) {
+      win.requestAnimationFrame(() => {
+        const { top, bottom } = target.getBoundingClientRect();
+        if (target === doc.activeElement && bottom + RING > win.innerHeight && top > GAP) {
+          win.scrollBy({ top: bottom + GAP - win.innerHeight, behavior: 'instant' });
+        }
+      });
+    }
     if (!pressed && from instanceof win.Element && aside.contains(from) && after
       && target.getBoundingClientRect().top >= aside.getBoundingClientRect().top) {
-      win.requestAnimationFrame(() => riseFromBottom(target));
+      // A second Tab before paint can already have reached the button below this field.
+      win.requestAnimationFrame(() => {
+        if (doc.activeElement === target) riseFromBottom(target);
+      });
     }
   });
 }

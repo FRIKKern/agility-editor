@@ -124,17 +124,17 @@ test('compact is the default and wide starts at 48em of page, 768 px at 16 px te
   assert.match(wide, /:nth-child\(3\) > :is\(img\[data-block\], img\.live-image-size\) \{[^}]+50% 40%/);
 });
 
-test('words fit their block at large text as on the canvas and /live; at 16 px text nothing changes', () => {
+test('words fit at large text and headings use the reader skin as on the canvas and /live', () => {
   const css = renderLiveCss(createM1Page());
-  // One source with the canvas and /live (prose.js, lead.js): hyphens, a fallback break and a heading size by the
-  // section's own width, all behind one gate on the root text.
-  assert.ok(css.includes(`padding: var(--agility-gap-s);\n  ${FIT_WORDS}\n}`), 'the section carries FIT_WORDS');
-  assert.ok(css.includes(`[data-section] > h1 { font-size: 2em; }\n${headingFitCss('[data-section]')}\n`));
-  const gated = [...css.matchAll(/if\(([^:]+):/g)].map((match) => match[1]);
-  assert.ok(gated.length === 6 && gated.every((when) => when === 'style(1rem > 16px)'), gated.join(', '));
-  // At 16 px each heading keeps the browser's level size, and the frames (above) don't depend on the gate at all.
-  assert.deepEqual([...css.matchAll(/> (h\d) \{ font-size: if\([^;]+; else: ([\d.]+em)\); \}/g)]
-    .map((match) => match.slice(1)), [['h1', '2em'], ['h2', '1.5em'], ['h3', '1.17em']]);
+  assert.ok(css.includes(FIT_WORDS), 'the section carries FIT_WORDS');
+  assert.ok(css.includes(headingFitCss('[data-section]')));
+  const fits = {
+    h1: '1.52em, 17cqi', h2: '1.38em, 15cqi', h3: '1.25em, 13.5cqi', h4: '1.125em, 12cqi',
+  };
+  for (const [level, fit] of Object.entries(fits)) {
+    assert.ok(css.includes('[data-section] > ' + level + ' { font-size: var(--agility-type-' + level + ');'));
+    assert.ok(css.includes('clamp(' + fit + ', var(--agility-type-' + level + '))'));
+  }
   assert.doesNotMatch(css.slice(css.indexOf('body { container-type')), /if\(/);
 });
 
