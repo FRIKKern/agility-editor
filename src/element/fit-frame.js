@@ -18,7 +18,8 @@ export function fitFrame(host, frames) {
   // An element that is not laid out (detached, hidden, no layout engine) measures 0 and keeps the layout it has.
   const measure = () => {
     const width = host.getBoundingClientRect?.().width ?? 0;
-    const next = width > 0 ? frameAt(width, host) : fit;
+    const canvas = host.querySelector('[data-slot="agility-canvas"]');
+    const next = width > 0 ? frameAt(width, canvas ?? host) : fit;
     if (next === fit) return;
     fit = next;
     // The same path as a changed `frame` attribute: finish a key run, drop a lift, render.

@@ -75,6 +75,7 @@ export function createStack(options) {
   /** @type {Entry[]} */ const undos = [];
   /** @type {Entry[]} */ const redos = [];
   /** @type {Entry | null} */ let open = null;
+  /** @type {{ key: symbol, entry: Entry } | null} */ let sequence = null;
   /** @type {Selection | null} */ let held = null; // the selection now, as the last step or select() left it
   /** No spread: a long list meets no argument limit. */
   const refill = (/** @type {Entry[]} */ list, /** @type {Entry[]} */ items) => {
@@ -149,18 +150,26 @@ export function createStack(options) {
     },
     /**
      * Closes the gesture as one undo step and empties the redo stack. A gesture that recorded nothing makes no step.
-     * @param {{ selection?: Selection | null }} [options] selection: what is selected after it (default: held)
+     * @param {{ selection?: Selection | null, group?: symbol }} [options] group links writes in a held gesture
      * @returns {Step | null}
      */
     commit(options) {
       if (!open) throw new HistoryError('commit with no gesture open');
-      const { selection } = optionsOf(options, 'a commit');
+      const { selection, group } = optionsOf(options, 'a commit');
       const after = selection === undefined ? held : selectionOf(selection); // read before the gesture closes
       const entry = open;
       open = null; // closed even when it made no step
       entry.after = after;
       held = copySel(after);
       if (!entry.ops.length) return null;
+      // A save may close one batch before the next key arrives. Join only adjacent accepted batches
+      // from that gesture. Replace the entry so a checkpoint taken during the save stays unchanged.
+      if (sequence && sequence.key === group && sequence.entry === undos.at(-1)) {
+        undos.pop();
+        entry.before = sequence.entry.before;
+        entry.ops = sequence.entry.ops.concat(entry.ops);
+      }
+      sequence = typeof group === 'symbol' ? { key: group, entry } : null;
       undos.push(entry);
       redos.length = 0;
       while (undos.length > limit) undos.shift();
@@ -169,10 +178,11 @@ export function createStack(options) {
     /**
      * Applies `ops` to `section` as one gesture: one step with `label`. A refused op throws and records nothing.
      * @param {any} section @param {string} label @param {any[]} ops
-     * @param {{ actor?: string, before?: Selection | null, after?: Selection | null, text?: boolean }} [options]
+     * @param {{ actor?: string, before?: Selection | null, after?: Selection | null, text?: boolean,
+     *   group?: symbol }} [options]
      */
     gesture(section, label, ops, options) {
-      const { actor, before, after, text } = optionsOf(options, 'a gesture');
+      const { actor, before, after, text, group } = optionsOf(options, 'a gesture');
       // Read before begin, so a refusal leaves no gesture open; begin reads `before` itself.
       const list = opsOf(ops), closing = after === undefined ? undefined : selectionOf(after);
       stack.begin(label, { actor, selection: before, text });
@@ -187,7 +197,7 @@ export function createStack(options) {
         open = null;
         throw err;
       }
-      return { section: next, step: stack.commit({ selection: closing }) };
+      return { section: next, step: stack.commit({ selection: closing, group }) };
     },
     /** Tells the history what is selected now. During a gesture this moves only its after (begin kept its before). */
     select(/** @type {Selection | null} */ selection) { held = selectionOf(selection); },

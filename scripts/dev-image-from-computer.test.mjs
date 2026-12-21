@@ -10,6 +10,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { LOAD_ERROR, notAnImage } from '../src/chrome/image-file.js';
 import { DRAFT_IMAGE_TOO_LARGE } from '../src/model/draft-size.js';
 import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const PANEL = '[data-slot=agility-block-inspector]';
@@ -166,6 +167,9 @@ for (const [width, height, scheme] of LOOKS) {
 
     await surface('email');
     await reveal('#mail-preview');
+    const picture = `${mailBodyIn()}.querySelector('[data-block-id=img] img')`;
+    equal(await evaluate(`${picture}?.getAttribute('src')`), `data:image/png;base64,${png(48, 32).toString('base64')}`);
+    equal(await evaluate(`${picture}?.alt`), WORDS);
     await shot('07-email-images-off');
     if (await evaluate(`${query(LOAD_IMAGES)}?.checkVisibility() ?? false`)) await tab.click(LOAD_IMAGES);
     await shot('08-email-images-on');

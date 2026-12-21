@@ -1,11 +1,8 @@
-// The canvas is one Tab stop, a composite with a roving tabindex. One block holds tabindex 0: the focused block, else
-// the first selected block in drawn order, else the first block. Every other block holds -1, so Tab enters the
-// canvas on that block and the next Tab leaves it. Arrows move focus without moving anything: Up and Down go to the
-// block before or after in drawn order (top to bottom, then left to right, by where each block is drawn now, so a
-// keyboard move changes it), Left and Right to the nearest block beside this one whose rows overlap it, Home and End
-// to the first and last drawn block. A key with nowhere to go does nothing.
-// Each block's description says where it sits in drawn order ("3 of 12") and whether it is selected, and with how
-// many others.
+// The canvas is one Tab stop. Navigation and position counts follow document order in article flow,
+// even when Compact has its own composition. In a free grid, use drawn order (row then column).
+// The focused block, first selected block or first block holds tabindex 0. All others hold -1.
+// Up and Down visit neighbours, Home and End the extremes. Left and Right visit blocks beside
+// the current one on overlapping rows. A key with nowhere to go does nothing.
 // The state is in words because a group has no selected state that assistive tech reads (aria-selected is not
 // allowed on it), and the block has to stay a group: it holds its own controls and editable text.
 
@@ -48,6 +45,9 @@ export function drawnBlocks(canvas) {
   return drawn.map(({ node }) => node);
 }
 
+/** @param {HTMLElement} canvas */
+const navigation = canvas => canvas.dataset?.articleFlow !== undefined ? canvasBlocks(canvas) : drawnBlocks(canvas);
+
 /** The nearest block beside `from` on side `dir` (1 right, -1 left) whose rows overlap it; the earlier in drawn
  * order on a tie. @param {HTMLElement[]} blocks @param {HTMLElement} from @param {1 | -1} dir */
 function beside(blocks, from, dir) {
@@ -68,7 +68,7 @@ function beside(blocks, from, dir) {
  */
 export function rovingTarget(canvas, block, key) {
   if (!KEYS.has(key)) return null;
-  const blocks = drawnBlocks(canvas), at = blocks.indexOf(block);
+  const blocks = navigation(canvas), at = blocks.indexOf(block);
   if (at < 0) return null;
   const next = key === 'Home' ? blocks[0] : key === 'End' ? blocks.at(-1)
     : key === 'ArrowUp' ? blocks[at - 1] : key === 'ArrowDown' ? blocks[at + 1]
@@ -109,7 +109,7 @@ function positionNotes(canvas, count) {
  * @param {HTMLElement} canvas
  */
 export function syncRoving(canvas) {
-  const blocks = drawnBlocks(canvas);
+  const blocks = navigation(canvas);
   const active = canvas.ownerDocument.activeElement;
   const stop = blocks.find((node) => node === active || node.contains?.(active))
     ?? blocks.find((node) => node.getAttribute('aria-selected') === 'true') ?? blocks[0];

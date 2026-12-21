@@ -180,8 +180,9 @@ test('successive "+ Block" inserts stay together in the draft and on every surfa
     await choose('email');
     const mailRows = await evaluate(`[...${mailBodyIn()}.querySelectorAll('td[data-block-id]')]
       .map((row) => [row.dataset.blockId, row.textContent, row.querySelector('a')?.getAttribute('href') ?? null])`);
-    deepEqual(mailRows.map(([id]) => id), ids(saved), 'Email: row order, including omitted page-top links');
-    deepEqual(mailRows.find(([id]) => id === 'a1'), ['a1', '', null], 'Email leaves out the page-top link');
+    deepEqual(mailRows.map(([id]) => id), ids(saved), 'Email: row order, including page-top links');
+    deepEqual(mailRows.find(([id]) => id === 'a1'), ['a1', 'Return to the top', 'about:srcdoc#'],
+      'Email keeps the page-top link inside the message');
     deepEqual(mailRows.find(([id]) => id === 'hero-action-1'),
       ['hero-action-1', 'Name this link', LEARN_MORE], 'Email keeps the Hero action');
     const mailMarkers = templates.flatMap((id) => id === 'hero'
