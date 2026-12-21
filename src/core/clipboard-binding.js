@@ -17,8 +17,8 @@ const MODES = { __proto__: null, text: true, rich: true, media: true, link: true
 /** @type {Record<string, string>} */ const FIELD_MODES = { __proto__: null, string: 'text', text: 'text',
   portableDoc: 'rich', image: 'media', url: 'link', boolean: 'value', number: 'value' };
 /** @type {Record<string, readonly string[]>} */ const BLOCK_MODES = { __proto__: null, heading: ['text'],
-  text: ['text', 'rich'], paragraph: ['text', 'rich'], 'rich-text': ['rich'], image: ['media'], figure: ['media'],
-  link: ['link'], button: ['link'] };
+  text: ['text', 'rich'], paragraph: ['text', 'rich'], 'rich-text': ['rich', 'text'], image: ['media'],
+  figure: ['media'], link: ['link'], button: ['link'] };
 
 /** A record built here: an object that is no list. @param {unknown} value @returns {value is Rec} */
 export const isRecord = (value) => value !== null && typeof value === 'object' && !apply(isArray, undefined, [value]);

@@ -25,8 +25,8 @@ const FIELD_MODES = new Map([
 ]);
 const BLOCK_MODES = new Map([
   ['heading', bare(['text'])], ['text', bare(['text', 'rich'])], ['paragraph', bare(['text', 'rich'])],
-  ['rich-text', bare(['rich'])], ['image', bare(['media'])], ['figure', bare(['media'])], ['link', bare(['link'])],
-  ['button', bare(['link'])],
+  ['rich-text', bare(['rich', 'text'])], ['image', bare(['media'])], ['figure', bare(['media'])],
+  ['link', bare(['link'])], ['button', bare(['link'])],
 ]);
 const NO_MODES = bare([]);
 

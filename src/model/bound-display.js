@@ -15,6 +15,7 @@ import { shortLabel } from './short-label.js';
 /** @typedef {import('./binding.js').FieldSchema} FieldSchema */
 /** @typedef {readonly { name: string, title?: string }[]} FieldTitles */
 
+const RICH_TYPES = /** @type {FieldSchema['type'][]} */ (['portableDoc', 'string', 'text']);
 const TYPES = /** @type {FieldSchema['type'][]} */ (['string', 'text', 'portableDoc', 'image', 'url', 'boolean',
   'number']);
 
@@ -105,10 +106,7 @@ export function displaySection(section, doc = {}, fields) {
 }
 
 /**
- * A document schema that names each field the section's blocks are bound to, typed as the first field type the
- * block takes in a binding mode its contract allows (an action binds only a link, so its field is a `url`). A
- * preview that checks bindings against a schema (the email checkpoint) can then read a bound block instead of
- * refusing the whole page; with no values, every field it names is empty.
+ * Infer an empty preview schema from bindings. A mode-less rich-text block still defaults to portableDoc.
  * @param {unknown} section @param {FieldTitles} [titles] @returns {DocSchema}
  */
 export function displaySchema(section, titles) {
@@ -118,7 +116,8 @@ export function displaySchema(section, titles) {
     const name = boundField(block);
     if (!name || fields.has(name)) continue;
     const title = fieldTitle(name, titles);
-    const type = TYPES.find((each) => fits(block, { type: 'document', fields: [{ name, title, type: each }] }));
+    const types = block.type === 'rich-text' ? RICH_TYPES : TYPES;
+    const type = types.find((each) => fits(block, { type: 'document', fields: [{ name, title, type: each }] }));
     if (type) fields.set(name, { name, title, type });
   }
   return { type: 'document', fields: [...fields.values()] };
