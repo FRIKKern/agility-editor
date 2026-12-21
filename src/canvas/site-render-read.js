@@ -7,6 +7,9 @@ const describe = Reflect.getOwnPropertyDescriptor, hasOwn = Object.hasOwn, ListO
 /** A list of `length` holes, each to be defined. @param {number} length @returns {never[]} */
 const listOf = (length) => /** @type {never[]} */ (construct(ListOf, [length]));
 const mapGet = Map.prototype.get, mapHas = Map.prototype.has, mapSet = Map.prototype.set;
+/** The most items one list may hold: a longer one, such as a fake `length: 0xffffffff`, reads as empty, so no call
+ * walks more than this many indexes per list. */
+export const MOST_ITEMS = 1 << 20;
 
 /** `value`'s own data property `key`, described once, or undefined: no getter runs, nothing comes from a prototype,
  * and a trap that throws reads as none without the thrown value being touched. @param {unknown} value
@@ -28,10 +31,11 @@ export function put(target, key, value) {
     configurable: true }]);
 }
 
-/** The own length of a list this module was handed by another one, else 0. @param {unknown} list */
+/** The own length of a list this module was handed by another one, else 0; over MOST_ITEMS reads as 0.
+ * @param {unknown} list */
 export function sizeOf(list) {
   const length = own(list, 'length');
-  return typeof length === 'number' && length >= 0 && length <= 0xffffffff && length % 1 === 0 ? length : 0;
+  return typeof length === 'number' && length >= 0 && length <= MOST_ITEMS && length % 1 === 0 ? length : 0;
 }
 
 /** One dense list of the items of every list in `lists`, each read once by own length and own index.

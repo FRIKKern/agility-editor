@@ -10,7 +10,7 @@ import { readingOrder } from '../model/place.js';
 import { readSite } from '../model/site.js';
 import { requestPath } from '../model/site-paths.js';
 import { refusalMessage, renderPageShape } from './page-render.js';
-import { holds, joined, own, picked, put, savedMap } from './site-render-read.js';
+import { holds, joined, own, picked, savedMap } from './site-render-read.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('../model/types.js').Section} Section */
@@ -123,11 +123,12 @@ async function pageBody(page, parts, config, fetch) {
  */
 export async function loadSitePath(site, path, given) {
   try {
-    const stored = own(given, 'config'), fetch = own(given, 'fetch'), asked = own(given, 'drafts');
-    const frame = own(given, 'frame'), mount = own(given, 'mount') ?? '';
-    const config = stored ? readConfig(stored) : undefined;
-    const drafts = asked ?? previewsDrafts(config);
-    const answer = routeSite(site, typeof path === 'string' ? path : '', { __proto__: null, mount, drafts });
+    const options = { __proto__: null, config: own(given, 'config'), fetch: own(given, 'fetch'),
+      drafts: own(given, 'drafts'), frame: own(given, 'frame'), mount: own(given, 'mount') ?? '' };
+    const config = options.config ? readConfig(options.config) : undefined;
+    const drafts = options.drafts ?? previewsDrafts(config);
+    const answer = routeSite(site, typeof path === 'string' ? path : '',
+      { __proto__: null, mount: options.mount, drafts });
     const kind = own(answer, 'kind'), findings = /** @type {Finding[]} */ (own(answer, 'findings'));
     if (kind === 'invalid') return refused(findings, 422, 'site');
     if (kind === 'missing') return missing();
@@ -138,7 +139,7 @@ export async function loadSitePath(site, path, given) {
       headers: { location: /** @type {string} */ (own(answer, 'location')) }, body: '', findings: [] };
     if (kind !== 'page') return missing();
     const page = /** @type {SitePage} */ (own(answer, 'page')), parts = own(answer, 'parts');
-    const answered = await pageBody(page, /** @type {PagePart[]} */ (parts), config, fetch);
+    const answered = await pageBody(page, /** @type {PagePart[]} */ (parts), config, options.fetch);
     const status = own(answered, 'status');
     if (status === 404) return missing();
     if (status !== 200) return refused(/** @type {Finding[]} */ (own(answered, 'findings')),
@@ -151,14 +152,14 @@ export async function loadSitePath(site, path, given) {
     const draft = own(page, 'draft') === true || own(body, 'draft') === true;
     const drawn = renderPageShape({ id: own(page, 'id'), draft, rev: own(body, 'rev'),
       updatedAt: own(body, 'updatedAt'), sections, fields: own(body, 'fields'), readingOrder: joined(order) },
-    { __proto__: null, frame, slots: picked(placed, (part) => own(part, 'slot')) });
+    { __proto__: null, frame: options.frame, slots: picked(placed, (part) => own(part, 'slot')) });
     if (own(drawn, 'status') !== 200) return refused(/** @type {Finding[]} */ (own(drawn, 'findings')),
       /** @type {number} */ (own(drawn, 'status')), 'page');
     const noindex = draft || own(page, 'noindex') === true;
     /** @type {Record<string, string>} */
     const headers = { 'content-type': PAGE_HEADERS['content-type'],
-      'content-security-policy': PAGE_HEADERS['content-security-policy'] };
-    if (noindex) put(headers, 'x-robots-tag', 'noindex');
+      'content-security-policy': PAGE_HEADERS['content-security-policy'],
+      ...(noindex ? { 'x-robots-tag': 'noindex' } : {}) };
     return { kind: 'page', status: 200, headers, body: /** @type {string} */ (own(drawn, 'html')), findings: [],
       title: /** @type {string} */ (own(page, 'title')), css: /** @type {string} */ (own(drawn, 'css')), noindex };
   } catch {

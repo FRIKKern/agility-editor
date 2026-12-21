@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadSitePath, previewsDrafts, sitePaths } from './site-render.js';
+import { joined, MOST_ITEMS, picked } from './site-render-read.js';
 
 /** @param {string} id */
 const section = (id) => ({ type: 'section', id, blocks: [{ type: 'paragraph', id: `${id}-text`, text: `${id} words` }],
@@ -155,4 +156,26 @@ test('loadSitePath never throws a raw TypeError for a revoked site or options', 
     const drawn = await loadSitePath(given, '/', /** @type {never} */ (options));
     assert.equal(typeof drawn.status, 'number');
   }
+});
+
+test('a noindex page defines its X-Robots-Tag, so no Object.prototype setter runs', async () => {
+  let set = 0;
+  await planted(Object.prototype, 'x-robots-tag', { get: () => undefined, set: () => { set++; } }, async () => {
+    const drawn = await loadSitePath(site(), '/soon', { drafts: true });
+    assert.equal(drawn.status, 200);
+    assert.equal(Object.getOwnPropertyDescriptor(drawn.headers, 'x-robots-tag')?.value, 'noindex');
+  });
+  assert.equal(set, 0, 'no setter ran');
+});
+
+test('a list longer than MOST_ITEMS reads as empty, so a fake length walks no index', () => {
+  let reads = 0;
+  const fake = new Proxy({ length: 0xffffffff }, { getOwnPropertyDescriptor: (target, key) => {
+    reads++;
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+  assert.deepEqual(picked(fake, (item) => item), []);
+  assert.deepEqual(joined([fake, { length: MOST_ITEMS + 1 }, ['a']]), ['a']);
+  assert.equal(reads, 2, 'only length was read');
+  assert.deepEqual(picked({ length: 2, 0: 'a', 1: 'b' }, (item) => item), ['a', 'b']);
 });
