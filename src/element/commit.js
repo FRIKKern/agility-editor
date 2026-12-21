@@ -2,11 +2,17 @@
 // ops fenced with ifRev and emits { ops, rev } only after acceptance (never fabricating a server rev when bound
 // to a doc-id or dataset without an acceptor).
 
+import { growCompact } from '../canvas/article-order.js';
 import { isDataRecord } from '../model/intent.js';
 import { checkRemoteOp } from './core-ops.js';
 import { OpRefused } from '../ops/place.js';
+import { closeGestureRows as closeGridRows } from '../ops/remove-block.js';
 
-export { closeGestureRows } from '../ops/remove-block.js';
+/** Keyboard preview, drop and pointer commit share one plan. Raw place ops keep their exact areas.
+ * @param {import('../model/types.js').Section} base @param {import('../ops/place.js').PlaceOp[]} ops */
+export function closeGestureRows(base, ops) {
+  return growCompact(base, ops) ?? closeGridRows(base, ops);
+}
 
 /** Advances a local revision string in standalone (unbound) mode when no external acceptor is attached. */
 export function nextRev(/** @type {string} */ rev) {
@@ -160,12 +166,13 @@ export function acceptBatch(accept, ops, ifRev, { requireAccept = false, ifField
   return { pending: true, ok: true };
 }
 
-/** @typedef {{ after: string[], focus: boolean, report: (error?: ReturnType<typeof errorDetail>) => void }} Deletion */
+/** @typedef {{ after?: string[], focus?: boolean, group?: symbol,
+ *   report: (e?: ReturnType<typeof errorDetail>) => void }} FocusPlan */
 
-/** Only pointer arrangements that insert copies should transfer selection to the new blocks.
- * @param {import('./proof.js').EditorOp[]} ops @param {boolean} arrange @param {Deletion | null} deletion */
-export function selectionAfter(ops, arrange, deletion) {
-  if (deletion) return deletion.after;
+/** An explicit focus plan wins. A pointer copy selects the blocks it inserted.
+ * @param {import('./proof.js').EditorOp[]} ops @param {boolean} arrange @param {FocusPlan | null} target */
+export function selectionAfter(ops, arrange, target) {
+  if (target?.after) return target.after;
   if (!arrange) return null;
   const ids = ops.flatMap(op => op.op === 'insert-after' ? [op.block.id] : []);
   return ids.length ? ids : null;

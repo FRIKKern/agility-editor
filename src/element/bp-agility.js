@@ -2,15 +2,15 @@ import {
   canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
-import { FIT_WORDS } from '../canvas/prose.js';
+import { CANVAS_WORDS } from '../canvas/prose.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createChromeBar } from '../chrome/bar.js';
 import {
-  bindCanvasKeys, createCanvas, deleteFromCanvas, isNode, isTextInput, previewPlaces, syncSelection,
+  bindCanvasKeys, createCanvas, isNode, isTextInput, previewPlaces, syncSelection,
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
-import { afterStep, chromeState, publishBlock, titlesChanged } from './history-view.js';
+import { afterStep, chromeState, revealBlock, publishBlock, titlesChanged } from './history-view.js';
 import { sayKey } from './key-note.js';
 import { fenceReviews, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
@@ -33,6 +33,7 @@ export class BpAgility extends ReflectedAttrs {
   constructor() {
     super();
     this.#ctrl = fenceReviews(this, createController({
+      getDocument: () => this.ownerDocument,
       getFrame: () => this.frame, getFields: () => this.fields,
       isReadOnly: () => this.readOnly,
       getContract: () => this.contract,
@@ -44,25 +45,24 @@ export class BpAgility extends ReflectedAttrs {
         this.#pointer?.cancel();
         previewPlaces(this.#canvas, section, frame, ids);
         if (this.#ctrl.proof.isClean(this.rev)) this.#syncChrome();
-        this.#revealFocusedBlock();
+        revealBlock(this.#canvas);
       },
       onSyncChrome: () => { if (this.#mounted) this.#syncChrome(); },
       onSyncSelection: () => this.#syncSelection(),
       onFocusSelected: (reveal) => {
         this.#focusSelected();
-        if (reveal) this.#revealFocusedBlock();
+        if (reveal) revealBlock(this.#canvas);
       },
       onSay: (text) => sayKey(this.#canvas, text),
       onEmit: (name, detail) => {
         this.emit(name, detail);
         const side = name === 'ops' && /** @type {{ history?: 'undo' | 'redo' }} */ (detail).history;
-        if (side) afterStep(this.#canvas, this.#ctrl, side, () => this.#revealFocusedBlock());
+        if (side) afterStep(this.#canvas, this.#ctrl, side, () => revealBlock(this.#canvas));
       },
     }));
   }
 
   get fields() { return this.#fields; }
-  /** New titles repaint at once (history-view.js). */
   set fields(list) {
     const was = this.#fields;
     this.#fields = list;
@@ -70,11 +70,10 @@ export class BpAgility extends ReflectedAttrs {
   }
 
   connectedCallback() {
-    this.#fit.observe();
     if (!this.#mounted) {
       const doc = this.ownerDocument;
       this.#canvas = createCanvas(doc, this.#ctrl);
-      this.#canvas.setAttribute('style', FIT_WORDS);
+      this.#canvas.setAttribute('style', CANVAS_WORDS);
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
         commit: (ops, label) => this.#ctrl.apply(ops, label, null, true),
@@ -95,6 +94,7 @@ export class BpAgility extends ReflectedAttrs {
       this.append(this.#chrome.bar, this.#canvas);
       this.#mounted = true;
     }
+    this.#fit.observe();
     syncHostAttrs(this);
     this.#render();
     super.connectedCallback();
@@ -102,7 +102,7 @@ export class BpAgility extends ReflectedAttrs {
 
   disconnectedCallback() {
     this.#pointer?.cancel();
-    this.#ctrl.cancelKeyRun();
+    this.#ctrl.disconnectKeys();
     super.disconnectedCallback();
   }
 
@@ -119,6 +119,7 @@ export class BpAgility extends ReflectedAttrs {
     syncHostAttrs(this);
     if (this.#mounted) rerender ? this.#render() : this.#syncChrome();
     if (name === 'contract') this.announceContract();
+    if (name === 'readonly' && !this.readOnly) this.#ctrl.resumeKeys(this.hasAttribute('draft-unsaved'));
   }
   get frame() { return this.getAttribute('frame') || this.#fit.frame; }
   set frame(v) { this.setAttribute('frame', v || 'wide'); }
@@ -144,10 +145,11 @@ export class BpAgility extends ReflectedAttrs {
   setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
   isProofClean() { return !publishBlock(this, this.#ctrl); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
-  apply(/** @type {EditorOp | EditorOp[]} */ ops, label) { return this.#ctrl.apply(ops, label); }
-  deleteBlock(focusFromPanel = false) {
-    return !!this.#canvas && deleteFromCanvas(this.#canvas, this.#ctrl, focusFromPanel);
+  apply(/** @type {EditorOp | EditorOp[]} */ ops, label, quote = '', from) {
+    if (quote && this.#canvas) return this.#canvas.insertQuote(ops, label, quote, from);
+    return this.#ctrl.apply(ops, label);
   }
+  deleteBlock(panel = false) { return this.#canvas?.deleteBlock(panel) ?? false; }
   undo() { return this.#ctrl.undo(); }
   redo() { return this.#ctrl.redo(); }
   canRedo() { return this.#ctrl.canRedo(); }
@@ -184,7 +186,7 @@ export class BpAgility extends ReflectedAttrs {
     try {
       const painted = renderCanvas(canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
         selected: this.#ctrl.selected,
-        lifted: this.#ctrl.lifted(), fields: this.fields,
+        lifted: this.#ctrl.lifted(), fields: this.fields, fitContent: true,
       });
       if (!painted || gen !== this.#renderGen) return;
       this.#syncSelection();
@@ -200,12 +202,6 @@ export class BpAgility extends ReflectedAttrs {
   }
 
   #canFocus() { return canFocusCanvas(this.#canvas); }
-
-  #revealFocusedBlock() {
-    if (!this.#canvas) return;
-    liveBlock(this.#canvas, deepActiveElement(this.#canvas))
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-  }
 
   #focusSelected(/** @type {Element | null} */ prev = null) {
     const ids = this.#ctrl.selected;
@@ -249,6 +245,7 @@ export class BpAgility extends ReflectedAttrs {
 
   #onFocusOut = (/** @type {FocusEvent} */ ev) => {
     if (this.#renderDepth || !this.#inCanvas(ev.target) || this.#inCanvas(ev.relatedTarget)) return;
+    this.#ctrl.endKeys();
     this.#ctrl.dropLift(false);
   };
 
@@ -259,6 +256,7 @@ export class BpAgility extends ReflectedAttrs {
       return;
     }
     if (isTextInput(ev)) return;
+    this.#ctrl.endKeys();
     const ctrl = this.#ctrl, target = this.#liveBlockId(ev.target);
     const beforeActive = deepActiveElement(this.#canvas);
     const beforeEpoch = ctrl.epoch, beforeSel = ctrl.selGen, beforeFocus = this.#focusGen;

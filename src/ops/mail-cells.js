@@ -1,9 +1,6 @@
-// How Email sets a block's cell apart, as mail-render.js writes it and mail-markup.js reads it back. Mail apps ignore
-// CSS custom properties, so no cell names a token: a rule takes the cell's text colour, and a fill is a system colour
-// pair that follows the reader's light or dark scheme. A button fills with the page's text colour behind words in its
-// background colour, the pair Web's primary button tokens resolve to on the default theme. A card (a callout or a
-// metric) fills with the soft control face behind its text colour, as Web's tinted tiles do; a client that drops
-// system colours keeps a callout's rule and draws a metric on the page itself (mail-matrix.js lists it).
+// How Email sets a block's cell apart, as mail-render.js writes it and mail-markup.js reads it back. A button
+// uses the system text and background colours in reverse. Cards use paired fill and text tokens (mail-metric.js).
+// The callout's rule follows its text colour in either scheme.
 // Built-ins are taken at load and called through apply, so a page that later replaces a Set or Reflect member cannot
 // change which cells are ruled. RULED refuses changes and answers `has` from a private copy, and a chip is made only
 // from strings, so no toString, valueOf or proxy trap runs and a trap's own error is never passed on.
@@ -51,11 +48,12 @@ export const BUTTON_OPEN = '<table role="presentation" cellpadding="0" cellspaci
   ` style="margin: 16px 0;"><tr><td style="${BUTTON_FRAME} mso-padding-alt: 12px 24px; ${BUTTON_FILL}">`;
 export const BUTTON_LINK = ` style="${BUTTON_TEXT} ${BUTTON_FILL} color: Canvas; text-decoration: none;"`;
 export const BUTTON_CLOSE = '</a></td></tr></table>';
-// Any other Action is Web's smaller chip: the same fill with less padding, regular words and its link underline. A 1px
+// Any other Action is Web's smaller chip: the same fill with less padding and regular words. A 1px
 // frame in the text colour is the chip's outline where an app drops the fill. A Hero's action stays the button above.
 export const CHIP_OPEN = '<table role="presentation" cellpadding="0" cellspacing="0" border="0"' +
   ` style="margin: 12px 0;"><tr><td style="border: 1px solid; mso-padding-alt: 4px 8px; ${BUTTON_FILL}">`;
-export const CHIP_LINK = ` style="display: inline-block; padding: 4px 8px; ${BUTTON_FILL} color: Canvas;"`;
+export const CHIP_LINK = ` style="display: inline-block; padding: 4px 8px; ${BUTTON_FILL} `
+  + 'color: Canvas; text-decoration: none;"';
 /** A chip around a link's address and words, also used as a pattern by mail-markup.js. Each part is a string, or the
  * chip is refused with a TypeError. @param {string} href @param {string} words @param {string} [dir] */
 export function chip(href, words, dir = ' dir="auto"') {

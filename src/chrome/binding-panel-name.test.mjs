@@ -89,7 +89,9 @@ test('a taken name names the field, says where Document field offers it, and a b
   equal(error(), '“intro” already exists. Pick Intro from Document field above to fill this block.');
   equal([pick.hidden, pick.textContent, fill.hasAttribute('disabled')].join(), 'false,Pick Intro,true');
   equal(pick.getAttribute('aria-label'), 'Pick Intro from Document field');
-  pick.querySelector('[data-slot=button]').dispatchEvent(new window.MouseEvent('click'));
+  const button = /** @type {HTMLElement} */ (pick.querySelector('[data-slot=button]'));
+  equal(button.style.scrollMarginBlock, '8px', 'nearest scroll must include the keyboard focus ring');
+  button.dispatchEvent(new window.MouseEvent('click'));
   equal(/** @type {any} */ (panel.querySelector('ui-select')).value, 'intro', 'Document field now has it');
   equal(fill.hasAttribute('disabled'), false, 'one press on Fill this block fills the block from it');
   // Picked, the name has done its work: the box empties, and its error and the button go.

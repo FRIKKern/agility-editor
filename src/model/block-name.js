@@ -8,7 +8,7 @@ import { displayBlock } from './bound-display.js';
 import { formName } from './form-words.js';
 import { imageName, isImageBlock } from './image-name.js';
 import { listName, listOf } from './list-items.js';
-import { richText } from './rich-text.js';
+import { labelWords, richText } from './rich-text.js';
 import { shortLabel } from './short-label.js';
 
 export { shortLabel };
@@ -120,6 +120,10 @@ function firstWords(values) {
   return '';
 }
 
+/** A legacy text slot suppresses rich action copy. Plain labels keep their original naming priority.
+ * @param {Record<string, unknown>} data */
+const nameLabel = data => typeof data.text === 'string' ? data.label : labelWords(data.type, data.label);
+
 /** The editor panel label, falling back to the block ID for other block types, '' when the ID is no string.
  * @param {import('./types.js').Block} block @returns {string} */
 export function blockLabel(block) {
@@ -127,7 +131,8 @@ export function blockLabel(block) {
   if (isImageBlock(data)) return blockName(data);
   if (data.type === 'form') return formName(data);
   for (let i = 0; i < NAME_KEYS.length; i += 1) {
-    const val = data[NAME_KEYS[i]];
+    const key = NAME_KEYS[i];
+    const val = key === 'label' ? nameLabel(data) : data[key];
     if (typeof val === 'string' && trimmed(val)) return trimmed(val);
   }
   const paragraph = paragraphWords(/** @type {import('./types.js').Block} */ (data));
@@ -153,7 +158,8 @@ export function canvasLabel(block, fallback) {
   }
   const paragraph = paragraphWords(/** @type {import('./types.js').Block} */ (data));
   if (paragraph !== undefined && !hasText(paragraph)) return firstWords([data.label, data.name]) || named;
-  const name = firstWords([data.label, data.title, data.name, data.heading, data.text, paragraph])
+  const label = nameLabel(data);
+  const name = firstWords([label, data.title, data.name, data.heading, data.text, paragraph])
     || firstWords([blockWords(data)?.text]);
   if (name) return name;
   if (data.type === 'cards') return firstCard(data) || named;
