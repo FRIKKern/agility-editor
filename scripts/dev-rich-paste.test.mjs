@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
-import { TEXT, writing } from '../test-support/rich-writing.mjs';
+import { caret, TEXT, writing } from '../test-support/rich-writing.mjs';
 import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { findChrome } from './lib/chrome.mjs';
 
@@ -32,7 +32,9 @@ for (const [from, html, plain, words] of cases) for (const at of [5, 21]) test(`
   const before = await saved(), ids = before.blocks.map((b) => b.id);
   await open(1);
   await move('Home', 1);
+  assert.deepEqual(await evaluate(caret), [0, ''], 'Home goes to the start of the line');
   await move('ArrowRight', at);
+  assert.deepEqual(await evaluate(caret), [at, '']);
   await evaluate(`(() => { const data = new DataTransfer();
     data.setData('text/html', ${JSON.stringify(html)}); data.setData('text/plain', ${JSON.stringify(plain)});
     ${TEXT}.dispatchEvent(new ClipboardEvent('paste',

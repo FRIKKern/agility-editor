@@ -4,18 +4,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { EDITOR, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
-import { CTRL, TEXT, writing } from '../test-support/rich-writing.mjs';
+import { caret, CTRL, TEXT, writing } from '../test-support/rich-writing.mjs';
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { project } from '../src/chrome/tui-project.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
+import { PAGE_QUERY } from '../src/core/page-shape.js';
 import { portableParagraph } from '../src/model/paragraph-runs.js';
-import { devDocument } from './lib/draft.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const HREF = 'https://example.org/lamps', WORDS = 'A lamp should light the page and not the room.';
-
-const caret = `(() => { const s = getSelection(), r = document.createRange(); r.setStart(${TEXT}, 0);
-  r.setEnd(s.focusNode, s.focusOffset); return [r.toString().length, s.toString()]; })()`;
 
 const looks = /** @type {const} */ ([[1440, 'light'], [390, 'light']]);
 for (const [width, scheme] of looks) test(`italic and a link typed in the paragraph, ${width}`, {
@@ -49,22 +46,28 @@ for (const [width, scheme] of looks) test(`italic and a link typed in the paragr
     await shot('rich-3-link');
     await press('Enter');
     await sleep(100);
+    await type(' now');
   }
   const link = width >= 640;
   await press('Escape');
   await until(async () => (await block()).content, 'the saved paragraph');
   const runs = (await block()).content.blocks[0].content;
-  assert.equal(runs.map((run) => run.text).join(''), 'A lamps should light the page and not the room.');
+  assert.equal(runs.map((run) => run.text).join(''),
+    `A lamps should${link ? ' now' : ''} light the page and not the room.`);
   assert.deepEqual(runs[1], { type: 'text', text: 'lamps', marks: [{ type: 'italic' }] });
   if (link) assert.deepEqual(runs.find((run) => run.marks.some((m) => m.href)),
     { type: 'text', text: 'should', marks: [{ type: 'link', href: HREF }] });
   await shot('rich-4-after');
 
   // The same words and formatting on every surface.
-  const now = await saved(), reader = await devDocument(undefined, now).reader();
-  const live = await (await fetch(new URL('/live', await evaluate('location.href')))).text();
+  const now = await saved(), at = (path) => evaluate('location.origin').then((origin) => new URL(path, origin));
+  const live = await (await fetch(await at('/live'))).text();
+  const { result } = await (await fetch(await at('/v1/data/query/production?perspective=drafts'), { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query: PAGE_QUERY, params: { id: 'm1-page' } }) })).json();
   const mail = inspectSection(now, {}, now.blocks, []);
-  const { html: published } = /** @type {any} */ (renderPageShape(reader));
+  const { html: published } = /** @type {any} */ (renderPageShape(result));
+  assert.ok(published, 'the published page is drawn');
   for (const [name, html] of [['/live', live], ['published', published], ['email', mail.html]]) {
     assert.match(html, /<em>lamps<\/em>/, `${name} shows the italic words`);
     if (link) assert.ok(html.includes(`href="${HREF}"`), `${name} has the link`);
@@ -114,6 +117,7 @@ test('refused, broken or slow, the editor\'s file leaves today\'s text box', {
   t.after(() => { mute.closeAllConnections(); mute.close(); });
   const { port } = /** @type {import('node:net').AddressInfo} */ (mute.address());
   let words = WORDS;
+  await send('Page.enable'); // without it Chrome never runs the script below
   for (const [name, address] of [['refused', '/no-such-file.js'], ['broken', '/barkui/boot.js'],
     ['slow', `http://127.0.0.1:${port}/slow.js`]]) {
     const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: `

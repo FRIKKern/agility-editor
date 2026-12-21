@@ -4,6 +4,9 @@ import { keyboard, openEditor, until } from './dev-editor-tab.mjs';
 import { paperEditorFile } from './paper-editor.mjs';
 
 export const CTRL = 2, TEXT = 'document.querySelector(".ProseMirror")';
+/** Where the caret is, counted in characters, and the selected words. */
+export const caret = `(() => { const s = getSelection(), r = document.createRange(); r.setStart(${TEXT}, 0);
+  r.setEnd(s.focusNode, s.focusOffset); return [r.toString().length, s.toString()]; })()`;
 
 /** The dev page with `words` in its paragraph p1, and a writer's hands on it.
  * @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} scheme

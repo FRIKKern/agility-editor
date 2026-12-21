@@ -48,6 +48,10 @@ export function openLinkField({ box, range, href, save, remove, typed, closed })
   const input = /** @type {HTMLInputElement} */ (parts.querySelector('input'));
   const error = /** @type {HTMLElement} */ (parts.querySelector('ui-field-error'));
   frame.style.width = input.style.width = '100%';
+  // The page draws every placeholder in full ink. Here an example must not look like an address, so it is dimmed.
+  field.style.setProperty('--agility-ink', 'var(--ui-foreground)');
+  input.style.color = 'var(--agility-ink)';
+  input.style.setProperty('--ui-foreground', 'var(--ui-muted-foreground)');
   error.id = `agility-link-error-${++errors}`;
   input.value = href;
   const say = (/** @type {string} */ issue) => {

@@ -43,7 +43,7 @@ async function mount(t, words) {
   return { el, start, field, input, press, write, runs, buttons, error, open };
 }
 
-test('Ctrl+K links the selected words, typing goes on after them, and it is one step', async (t) => {
+test('Ctrl+K links the selected words, the caret goes after them, and it is one step', async (t) => {
   const { el, start, field, input, write, runs, buttons, open } = await mount(t, 'A lamp here');
   await select(2, 6);
   await open();
@@ -55,9 +55,8 @@ test('Ctrl+K links the selected words, typing goes on after them, and it is one 
   assert.equal(field(), null);
   assert.equal(document.activeElement, surface());
   assert.equal(document.getSelection().toString(), '', 'the next keystroke replaces nothing');
-  await type(' now');
   await key('Escape');
-  assert.deepEqual(runs(), [['A '], ['lamp', HREF], [' now here']]);
+  assert.deepEqual(runs(), [['A '], ['lamp', HREF], [' here']]);
   assert.ok(el.undo());
   assert.deepEqual(el.section, start);
   assert.equal(el.undo(), false);
