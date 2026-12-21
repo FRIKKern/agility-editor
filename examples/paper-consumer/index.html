@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en" data-skin="neutral" data-color-scheme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paper · Agility</title>
+  <!-- barkui -->
+  <style>
+    [hidden] { display: none !important }
+    body { margin: auto; max-width: 90rem; padding: 1rem; font-family: var(--ui-font-sans) }
+    header { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem }
+    h1 { margin-right: auto }
+    h2 { font-size: 1.15rem }
+    [data-slot=agility-workspace] { display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem); gap: 1rem }
+    [data-slot=agility-workspace] > *, #status { min-width: 0; overflow-wrap: anywhere }
+    bp-agility { grid-row: span 2 }
+    [data-slot=agility-place-inspector] { display: flex; flex-wrap: wrap; gap: .5rem }
+    [data-slot=agility-place-inspector] input { width: 6rem }
+    @media (width < 66rem) { [data-slot=agility-workspace] { grid-template-columns: minmax(0, 1fr) } }
+    @media (width < 30rem) {
+      body { padding: .375rem }
+      header { gap: .5rem; margin-bottom: 1rem }
+      h1 { margin-block: .25rem }
+      #status { order: 1; flex-basis: 100% }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Paper</h1>
+    <span id="status" role="status">Opening…</span>
+    <button id="save" disabled>Save</button>
+    <button id="reopen" disabled>Reopen</button>
+  </header>
+  <main></main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

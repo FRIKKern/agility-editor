@@ -157,7 +157,12 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   }
   const reveal = () => revealWidth(doc, bar, tools, over, pin, box);
   fold(roomy ? roomy.matches : true);
-  roomy?.addEventListener?.('change', () => { if (chosen) place(); else fold(roomy.matches); });
+  const resize = () => { if (chosen) place(); else fold(roomy.matches); };
+  roomy?.addEventListener?.('change', resize);
+  function destroy() {
+    roomy?.removeEventListener?.('change', resize);
+    if (over) fold(false);
+  }
 
   onCommittedValue(widthControl, (value) => {
     const width = WIDTHS.get(value);
@@ -205,5 +210,5 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   }
 
   sync(current);
-  return { bar, sync };
+  return { bar, sync, destroy };
 }

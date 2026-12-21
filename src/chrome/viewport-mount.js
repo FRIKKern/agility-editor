@@ -122,7 +122,7 @@ export function mountViewport(editor, { width, parent } = {}) {
   let destroyed = false;
   const onWidth = (/** @type {number} */ next) => { if (!setWidth(next) && !destroyed) show(); };
   // A Compact width clears the choice of Wide; choosing Wide at one moves to the Wide frame's width.
-  const { bar, sync } = createViewportBar(doc, {
+  const { bar, sync, destroy: releaseBar } = createViewportBar(doc, {
     onWidthChange: (next) => { fit.wide &&= frameForWidth(next) === 'wide'; onWidth(next); },
     onWideChange: (next) => { fit.wide = next; onWidth(frameForWidth(state.width) === 'wide' ? state.width : 1280); },
     onToggleGuides: (next) => { setGuides(next); },
@@ -222,6 +222,7 @@ export function mountViewport(editor, { width, parent } = {}) {
     destroyed = true;
     observer.disconnect();
     fit.disconnect();
+    releaseBar();
     bar.remove();
     preview.remove();
     renderCanvasGuides(canvas, { cols: 0, showGrid: false });

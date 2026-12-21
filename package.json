@@ -1,5 +1,5 @@
 {
-  "name": "agility-editor",
+  "name": "@agility/editor",
   "private": true,
   "version": "0.0.0",
   "license": "Apache-2.0",
@@ -15,7 +15,8 @@
     "typecheck": "tsc -p jsconfig.json",
     "pack:embed": "node scripts/pack-embed.mjs",
     "verify:embed": "node scripts/pack-embed.mjs --verify",
-    "hero": "node scripts/generate-hero.mjs"
+    "hero": "node scripts/generate-hero.mjs",
+    "paper": "node examples/paper-consumer/server.mjs"
   },
   "devDependencies": {
     "@types/node": "22.10.2",
@@ -29,5 +30,31 @@
   },
   "dependencies": {
     "@barkpark/barkui": "https://github.com/FRIKKern/barkpark/releases/download/barkui-v0.0.1/barkpark-barkui-0.0.1.tgz"
-  }
+  },
+  "exports": {
+    ".": "./src/element/sdk.js",
+    "./rich-text": "./src/core/rich-text-editor.js",
+    "./element": "./src/element/bp-agility.js",
+    "./barkpark": "./src/chrome/barkpark-draft.js",
+    "./fields": "./src/chrome/binding-mount.js",
+    "./layout": "./src/chrome/viewport-mount.js",
+    "./css": "./src/chrome/layout.css",
+    "./server": "./scripts/lib/sdk-assets.mjs"
+  },
+  "files": [
+    "src/**/*.js",
+    "!src/**/*.test.js",
+    "!src/element/standalone.js",
+    "src/model/*.d.ts",
+    "src/chrome/layout.css",
+    "scripts/lib/sdk-assets.mjs",
+    "scripts/lib/barkui-serve.mjs",
+    "scripts/lib/barkui-neutral.mjs",
+    "scripts/lib/barkui-parts.mjs",
+    "docs/SDK.md",
+    "NOTICE"
+  ],
+  "bundleDependencies": [
+    "@barkpark/barkui"
+  ]
 }

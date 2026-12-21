@@ -1,0 +1,150 @@
+import { barkparkDraft } from '../chrome/barkpark-draft.js';
+import { mountUndoKeys } from '../chrome/bar.js';
+import { mountBindingPanel } from '../chrome/binding-mount.js';
+import { mountPlaceFields } from '../chrome/block-inspector-place.js';
+import { createFieldLedger } from '../chrome/field-ledger.js';
+import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
+import { createM1Page } from '../model/m1-page.js';
+import { sameData } from '../ops/collection-fields.js';
+
+export { portableParagraph } from '../model/paragraph-runs.js';
+
+/** @typedef {import('../chrome/standalone-shell.js').Draft} Draft */
+/** @typedef {import('../model/doc-fields.js').DocField} DocField */
+/** @typedef {{section?: Draft['section'], fields?: DocField[], values?: Draft['values'],
+ *   barkpark?: Parameters<typeof barkparkDraft>[0], signal?: AbortSignal}} Options */
+
+let nextPanel = 0;
+
+/** Mount one local editor, optionally seeded from an existing Barkpark draft.
+ * @param {Element} container @param {Options} [options] */
+export async function mountAgilityEditor(container, options = {}) {
+  const { barkpark, section, fields, values, signal } = options;
+  if (barkpark && (section || fields || values)) throw new Error('Choose a local section or a Barkpark draft.');
+  const store = barkpark && barkparkDraft(barkpark);
+  signal?.throwIfAborted();
+  const { BpAgility } = await import('./bp-agility.js');
+  /** @type {Draft} */
+  let saved = store ? await store.load(signal) : structuredClone({ section: section ?? createM1Page(),
+    fields, values: values ?? {}, rev: '0' });
+  signal?.throwIfAborted();
+  if (!container.isConnected) throw new Error('Connect the editor container before mounting.');
+  const doc = container.ownerDocument;
+  const root = doc.createElement('div');
+  root.dataset.slot = 'agility-workspace';
+  const element = doc.createElement('bp-agility');
+  if (!(element instanceof BpAgility)) throw new Error('Mount in the document where bp-agility is registered.');
+  const editor = element;
+  const layout = doc.createElement('div');
+  const panelId = `agility-fields-${++nextPanel}`;
+  const ledger = createFieldLedger();
+  const lifetime = new AbortController();
+  let busy = false;
+  /** @type {ReturnType<typeof mountBindingPanel>} */
+  let binding;
+  function load(draft) {
+    binding?.destroy();
+    editor.section = draft.section;
+    if (!editor.section) throw new Error('Invalid editor section.');
+    editor.rev = draft.rev;
+    editor.values = structuredClone(draft.values ?? {});
+    editor.fields = structuredClone(draft.fields ?? []);
+    binding = mountBindingPanel(editor, root, {
+      panelId,
+      onFields(list) {
+        ledger.note(editor.fields, list);
+        editor.fields = list;
+      },
+    });
+    binding.load(draft);
+    ledger.clear();
+  }
+
+  root.append(editor, layout);
+  container.append(root);
+  const undo = () => editor.undo(), redo = () => editor.redo();
+  mountUndoKeys(root, undo, redo);
+  /** @type {ReturnType<typeof mountPlaceFields>} */ let syncLayout;
+  /** @type {ReturnType<typeof mountViewport>} */ let viewport;
+  try {
+    load(saved);
+    syncLayout = mountPlaceFields(doc, editor, layout, () => editor.readOnly);
+    viewport = mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') });
+  } catch (error) {
+    binding?.destroy();
+    root.remove();
+    throw error;
+  }
+  editor.addEventListener('bp-agility:ops', event => {
+    const side = /** @type {CustomEvent} */ (event).detail.history;
+    const list = ledger.settle(editor.fields, editor.section, side);
+    if (list !== editor.fields) {
+      editor.fields = list;
+      binding.setFields(list);
+    }
+  });
+
+  const current = () => ({ section: editor.section, fields: binding.fields, values: editor.values });
+  let baseline = structuredClone(current());
+  const editing = () => Boolean(editor.querySelector('[aria-label="Edit paragraph"][role=group]'));
+  const dirty = () => !sameData(current(), baseline);
+  // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
+  async function request(kind, signal, discard = false) {
+    if (busy) throw new Error('A draft request is already in progress.');
+    const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
+    pending.throwIfAborted();
+    const before = structuredClone(current());
+    const check = () => {
+      if (editing())
+        throw new Error('Apply or cancel the paragraph edit first.');
+      if (kind === 'load' && ((!discard && dirty()) || !sameData(current(), before)))
+        throw new Error('Save your changes before reopening.');
+    };
+    check();
+    busy = true;
+    try {
+      if (kind === 'load') {
+        const draft = store ? await store.load(pending) : saved;
+        pending.throwIfAborted();
+        check();
+        load(draft);
+        syncLayout();
+        saved = draft;
+        baseline = structuredClone(current());
+      } else {
+        const next = { ...saved, ...before, sections: [before.section, ...(saved.sections ?? []).slice(1)] };
+        const receipt = store ? await store.save(next, pending) : { ...next, rev: editor.rev };
+        pending.throwIfAborted();
+        saved = receipt;
+        baseline = before;
+        if (!dirty()) editor.rev = saved.rev;
+      }
+      return structuredClone(saved);
+    } finally {
+      busy = false;
+    }
+  }
+
+  return {
+    editor, undo, redo,
+    get editing() { return editing(); },
+    get dirty() { return dirty(); },
+    /** @param {AbortSignal} [signal] */
+    save: signal => request('save', signal),
+    /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */
+    reopen: ({ signal, discard } = {}) => request('load', signal, discard),
+    /** @param {'wide' | 'compact' | number} size */
+    setViewport(size) {
+      const changed = viewport.setWidth(typeof size === 'number' ? size : FRAME_WIDTHS.get(size));
+      if (changed) syncLayout();
+      return changed;
+    },
+    destroy() {
+      if (lifetime.signal.aborted) return;
+      lifetime.abort();
+      binding.destroy();
+      viewport.destroy();
+      root.remove();
+    },
+  };
+}

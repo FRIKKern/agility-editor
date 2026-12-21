@@ -1,31 +1,8 @@
 import { buildProse } from '../canvas/prose.js';
 import { displayBlock } from '../model/bound-display.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
-import { safeActionUrl } from '../model/page-url.js';
+import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
-
-/** @typedef {import('../model/paragraph-runs.js').Run} Run */
-/** Preserve marks on either side of an input edit and inherit marks from the insertion point.
- * @param {Run[]} runs @param {number} start @param {number} end */
-function slice(runs, start, end) {
-  let offset = 0;
-  return runs.flatMap(run => {
-    const at = offset;
-    offset += run.text.length;
-    const text = run.text.slice(Math.max(0, start - at), Math.max(0, end - at));
-    return text ? [{ ...run, text }] : [];
-  });
-}
-
-function revise(runs, before, after) {
-  let first = 0, back = 0;
-  while (first < before.length && before[first] === after[first]) first++;
-  while (back < Math.min(before.length, after.length) - first && before.at(-back - 1) === after.at(-back - 1)) back++;
-  const left = slice(runs, 0, first), right = slice(runs, before.length - back, before.length);
-  const text = after.slice(first, after.length - back);
-  const style = slice(runs, first, first + 1)[0] ?? left.at(-1);
-  return [...left, ...(text ? [{ ...style, text }] : []), ...right];
-}
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
  * @param {ReturnType<typeof import('./field-flow.js').fieldFlow>} flow
@@ -103,15 +80,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const mark = (kind) => {
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
-      if (kind === 'link' && link.value && !safeActionUrl(link.value))
-        return void (note.textContent = 'Enter a valid link.');
-      const part = slice(runs, a, b);
-      const italic = !part.every(run => run.italic);
-      for (const run of part) {
-        if (kind === 'italic') run.italic = italic;
-        else run.href = link.value;
-      }
-      runs = [...slice(runs, 0, a), ...part, ...slice(runs, b, words.length)];
+      try { runs = formatRuns(runs, a, b, kind, link.value); }
+      catch (error) { note.textContent = error.message; return; }
       note.textContent = '';
       preview();
       input.focus();
