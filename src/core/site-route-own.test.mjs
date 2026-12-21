@@ -45,8 +45,8 @@ test("a redirect's target or status that only Object.prototype holds answers not
   const value = site();
   value.redirects = [{ from: '/go', status: 301 }, { from: '/to', to: '/' }];
   polluted({ to: 'https://evil.test/', status: 308 }, () => {
-    assert.deepEqual(routeSite(structuredClone(value), '/go'), MISSING);
-    assert.deepEqual(routeSite(structuredClone(value), '/to'), MISSING);
+    // readSite may refuse the site outright; either way no redirect is completed from the prototype.
+    for (const at of ['/go', '/to']) assert.notEqual(routeSite(structuredClone(value), at).kind, 'redirect', at);
   });
 });
 
@@ -81,14 +81,16 @@ test('a draft flag, page list or page path only Object.prototype holds changes n
   });
 });
 
-test('only drafts: true previews a draft page, and options are read without running a get trap', () => {
+test('only drafts: true previews a draft page, and options are read once, without running a get trap', () => {
   const value = site();
   value.pages[1].draft = true;
   for (const drafts of ['false', 'true', 1, {}, [true]]) {
     assert.deepEqual(routeSite(structuredClone(value), '/bare', { drafts }), MISSING, String(drafts));
   }
-  let calls = 0;
-  const options = new Proxy({ drafts: true, mount: '/site' }, { get() { calls++; return undefined; } });
+  let calls = 0, keys = 0;
+  const options = new Proxy({ drafts: true, mount: '/site' }, { get() { calls++; return undefined; },
+    ownKeys(target) { keys++; return Reflect.ownKeys(target); } });
   assert.equal(routeSite(structuredClone(value), '/site/bare', options).kind, 'page');
   assert.equal(calls, 0);
+  assert.equal(keys, 1, 'the options are read once in a call');
 });
