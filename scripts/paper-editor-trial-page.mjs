@@ -16,7 +16,7 @@ export const PAGE = String.raw`function install(id, vocabulary) {
   const style = document.createElement('style');
   style.textContent = 'bp-paper-editor, bp-paper-canvas { display: block }'
     + 'bp-paper-editor p, bp-paper-canvas p { margin: 0; font: inherit }'
-    + '.ProseMirror { outline: none } .bp-block-handle, .bp-block-drop { display: none }';
+    + '.ProseMirror { outline: none } .bp-block-handle, .bp-block-drop { display: none !important }';
   document.head.append(style);
   const T = window.trial = { ops: [], keys: [], events: [] };
   for (const name of ['bp-op', 'bp-canvas-ops']) {
@@ -29,7 +29,7 @@ export const PAGE = String.raw`function install(id, vocabulary) {
   addEventListener('keydown', (ev) => {
     if (T.el?.contains(ev.target)) T.keys.push([ev.key, ev.defaultPrevented ? 'taken' : 'free']);
   });
-  T.mount = async (kind, content) => {
+  T.mount = async (kind, content, stored) => {
     T.el?.remove();
     const p = host();
     T.shown ??= p.innerHTML;
@@ -48,7 +48,7 @@ export const PAGE = String.raw`function install(id, vocabulary) {
     }
     const before = { lines: lines(p), height: p.getBoundingClientRect().height };
     Object.assign(T, { ops: [], keys: [], events: [] });
-    const block = { id, type: 'paragraph', content: words(content) };
+    const block = { id, type: 'paragraph', content: stored ?? words(content) };
     const el = T.el = document.createElement(kind);
     if (kind === 'bp-paper-canvas') {
       el.setAttribute('format-bubble', 'off');

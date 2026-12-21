@@ -15,10 +15,11 @@ const SHA = 'da3f899fd840af86c3eb461e6b81e874ed0c09c6';
 const SHA256 = '9fc8edc83d9bf1b0a36d560fc48b95e93ebaeaaab2a5e167314c1a7c02c321c2';
 const BYTES = `https://raw.githubusercontent.com/FRIKKern/barkpark/${SHA}/api/priv/static/assets/`
   + 'bp-paper-editor.bundle.js';
-const CTRL = 2, SHIFT = 8, ID = 'p1';
+export const ID = 'p1';
+const CTRL = 2, SHIFT = 8;
 const WORDS = 'A lamp should light the page and not the room, so we made the shade deep and the arm long. ';
 const MARKED = 'Read the guide', AFTER = ' before you hang it.';
-const VOCABULARY = { styles: ['normal'], lists: [], marks: ['em'], annotations: [{ name: 'link' }], of: [] };
+export const VOCABULARY = { styles: ['normal'], lists: [], marks: ['em'], annotations: [{ name: 'link' }], of: [] };
 
 const WORD = '<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style>p.MsoNormal{margin:0}</style></head>'
   + '<body><!--StartFragment--><p class="MsoNormal"><b><span lang="EN-GB">Heavy</span></b><span> words, </span>'
@@ -27,7 +28,7 @@ const WORD = '<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><sty
 const WEB = '<meta charset="utf-8"><span style="font-weight:700">Heavy</span> words, <em>soft</em> words and '
   + '<a href="https://example.com/a">a link</a> and <a href="javascript:alert(1)">a trap</a>';
 
-async function serve() {
+export async function serve() {
   const res = await fetch(BYTES);
   assert.equal(res.status, 200);
   const body = Buffer.from(await res.arrayBuffer());
