@@ -6,6 +6,13 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
+  // Step 0 of the rich canvas text (draft PR only, first so it starts at once). It leaves before the PR is ready.
+  {
+    name: 'paper editor trial',
+    run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap scripts/paper-editor-trial-editor.mjs'
+      + ' scripts/paper-editor-trial-canvas.mjs',
+    minutes: 8,
+  },
   // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
   // (max-parallel: 2) and at most 2 runs go at once (held by hand; GitHub cannot cap runs without cancelling them).
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run), and
