@@ -1,7 +1,16 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { mountSurfaceParity } from './surface-parity.js';
+
+// The Email check segments with a method taken when its modules load (mail-preview-text.js, mail-inbox-copy.js), so
+// a mock set up inside a test never sees a call. The counter goes on first and the preview loads after it.
+/** @type {string[]} */ const segmented = [];
+const { segment } = Intl.Segmenter.prototype;
+Intl.Segmenter.prototype.segment = /** @this {Intl.Segmenter} @param {string} text */ function (text) {
+  segmented.push(text);
+  return Reflect.apply(segment, this, [text]);
+};
+const { mountSurfaceParity } = await import('./surface-parity.js');
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -74,27 +83,27 @@ test('a save leaves focus where the user moved it while the comparison was pendi
   equal(document.activeElement, outside);
 });
 
-test('Terminal width changes reuse one Email check per saved snapshot and keep the focused Email block', async (t) => {
+test('Terminal width changes reuse one Email check per saved snapshot and keep the focused Email block', async () => {
   const { document, button, sync, parity } = setup();
   const preheader = 'A trail guide in your inbox.';
   const draft = { ...DIFFERENT, preheader };
-  const segment = t.mock.method(Intl.Segmenter.prototype, 'segment');
-  // Each Email check reads the preheader through the shared segmenter twice, a snippet per sheet (desktop, mobile).
-  // The envelope's budget (mail-inbox-copy.js) segments with a method taken at load, so this mock never sees it.
-  const snippets = () => segment.mock.calls.filter(({ arguments: [text] }) => text === preheader).length;
+  // Only an Email check reads the preheader, so the times it is segmented count the checks run.
+  const snippets = () => segmented.filter((text) => text === preheader).length;
 
+  const before = snippets();
   await sync(draft);
-  equal(snippets(), 2);
+  const perCheck = snippets() - before;
+  equal(perCheck > 0, true);
   button('Back up').focus();
   for (const cols of [100, 120]) {
     parity.setTerminalWidth(cols);
     await parity.settled();
     equal(parity.line.textContent, '1 problem on Web · Email: 2 differences from Web · Terminal: 2');
-    equal(snippets(), 2);
+    equal(snippets() - before, perCheck);
     equal(document.activeElement, button('Back up'));
   }
   await sync(draft);
-  equal(snippets(), 4);
+  equal(snippets() - before, 2 * perCheck);
 });
 
 test('a refresh preserves the focused finding when two rows show the same block', async () => {
