@@ -144,7 +144,11 @@ test('Block content edits a Callout card\'s title and body and a quote\'s text a
     // What a reader sees on each surface: the canvas card, the live page, the email sheet, the terminal frame.
     const read = {
       web: (block) => evaluate(`document.querySelector('bp-agility [data-block-id="${block}"]')?.textContent ?? ''`),
-      email: () => evaluate(`${mailBodyIn()}.textContent`),
+      email: () => evaluate(`(() => {
+        const body = ${mailBodyIn()};
+        for (const br of body.querySelectorAll('br')) br.replaceWith('\\n');
+        return body.textContent;
+      })()`),
       tui: () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`),
     };
     const choose = async (value) => {
@@ -159,6 +163,9 @@ test('Block content edits a Callout card\'s title and body and a quote\'s text a
       await until(() => read.web(block), all);
       await choose('email');
       await until(read.email, all);
+      if (block === 'quote') equal(
+        await evaluate(`${mailBodyIn()}.querySelectorAll('[data-block-id=quote] br').length`),
+        1, 'the quote has one visible line break');
       await choose('tui');
       const lines = words.flatMap((word) => word.split('\n').map((line) => line.trim()));
       await until(read.tui, (text) => lines.every((line) => text.includes(line)));

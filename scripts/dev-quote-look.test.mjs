@@ -1,6 +1,5 @@
-// A Quote reads as a quote, not one more paragraph, on Web (the canvas and /live), Email and Terminal: its words set
-// in from a rule and slanted, its attribution under them after the same dash on every surface. With no attribution
-// (its empty state) the quote keeps its rule and draws no dash line.
+// Web and Email center large italic quotes. Terminal sets a rule beside them.
+// An omitted attribution must leave no dash or placeholder on any surface.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
@@ -23,20 +22,21 @@ const quoteRead = (selector) => `(() => {
   const style = getComputedStyle(quote), words = quote.querySelector('p'), by = quote.querySelector('footer');
   const rect = quote.getBoundingClientRect(), box = quote.parentElement.getBoundingClientRect();
   return { tag: quote.localName, rule: style.borderInlineStartWidth, ruleStyle: style.borderInlineStartStyle,
-    ruleColour: style.borderInlineStartColor, backdrop: (${BACKDROP})(quote), indent: style.paddingInlineStart,
+    ink: style.color, size: style.fontSize, align: style.textAlign,
+    backdrop: (${BACKDROP})(quote), indent: style.paddingInlineStart,
     slant: getComputedStyle(words).fontStyle, words: words.textContent, by: by?.textContent ?? null,
     byColour: by ? getComputedStyle(by).color : null, byStyle: by ? getComputedStyle(by).fontStyle : null,
     fits: rect.left >= box.left && rect.right <= box.right + 0.5 };
 })()`;
 
-/** The email's quote cells: rule, indent, slant and lines, from a same-origin copy of the frame's document. */
+/** The email's quote cells, alignment, slant and lines, from a same-origin copy of the frame's document. */
 const emailRead = `(async () => {
   const doc = await ${mailCopyIn()};
   const read = (id) => {
     const cell = doc?.querySelector('td[data-block-id="' + id + '"]');
     if (!cell) return null;
     const style = doc.defaultView.getComputedStyle(cell), lines = [...cell.querySelectorAll('p')];
-    return { rule: style.borderLeftWidth, followsText: style.borderLeftColor === style.color,
+    return { rule: style.borderLeftWidth, align: style.textAlign, size: style.fontSize,
       indent: style.paddingLeft, slant: doc.defaultView.getComputedStyle(lines[0]).fontStyle,
       lines: lines.map((line) => line.textContent) };
   };
@@ -89,18 +89,20 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
       const own = ({ backdrop: _, ...quote }) => quote;
       deepEqual(canvas.map(own), live.map(own), `${label}: the canvas and /live draw the same quotes`);
       const [said, alone] = canvas;
-      deepEqual({ ...said, ruleColour: undefined, backdrop: undefined, byColour: undefined }, {
-        tag: 'blockquote', rule: '4px', ruleStyle: 'solid', ruleColour: undefined, backdrop: undefined,
-        indent: '16px', slant: 'italic', words: WORDS, by: `— ${BY}`, byColour: undefined, byStyle: 'normal',
+      deepEqual({ ...said, ink: undefined, backdrop: undefined, byColour: undefined }, {
+        tag: 'blockquote', rule: '0px', ruleStyle: 'none', ink: undefined, backdrop: undefined,
+        size: label.startsWith('390-') ? '24px' : '30px', align: 'center',
+        indent: '0px', slant: 'italic', words: WORDS, by: `— ${BY}`, byColour: undefined, byStyle: 'normal',
         fits: true }, `${label}: the quote with its attribution`);
-      equal(said.ruleColour, said.byColour, `${label}: the rule takes the attribution's muted token`);
-      const edge = contrast(said.ruleColour, said.backdrop);
-      ok(edge >= 3, `${label}: the rule stands off the page (${edge.toFixed(2)}:1)`);
-      deepEqual([alone.rule, alone.indent, alone.slant, alone.words, alone.by], ['4px', '16px', 'italic', ALONE, null],
-        `${label}: the quote with no attribution keeps its rule and draws no dash line`);
+      const by = contrast(said.byColour, said.backdrop);
+      ok(by >= 7, `${label}: the attribution meets AAA (${by.toFixed(2)}:1)`);
+      const ink = contrast(said.ink, said.backdrop);
+      ok(ink >= 7, `${label}: quote text meets AAA (${ink.toFixed(2)}:1)`);
+      deepEqual([alone.rule, alone.indent, alone.slant, alone.words, alone.by], ['0px', '0px', 'italic', ALONE, null],
+        `${label}: the quote with no attribution draws no rule or dash line`);
       for (const [mode, read] of Object.entries(email)) {
-        ok(read.gap >= 12, `${label} ${mode}: two quotes in a row keep their rules apart (${read.gap}px)`);
-        const cell = { rule: '4px', followsText: true, indent: '16px', slant: 'italic' };
+        ok(read.gap >= 12, `${label} ${mode}: two consecutive quotes keep their gap (${read.gap}px)`);
+        const cell = { rule: '0px', align: 'center', size: '30px', indent: '8px', slant: 'italic' };
         deepEqual(read.with, { ...cell, lines: [WORDS, `— ${BY}`] }, `${label} ${mode}: the email quote`);
         deepEqual(read.without, { ...cell, lines: [ALONE] }, `${label} ${mode}: the email quote, no attribution`);
       }
@@ -109,5 +111,52 @@ test('a quote reads as a quote on Web, /live, Email and Terminal, light and dark
       ok(rows.includes('▎') && rows.every((row) => row === '▎' || row.startsWith('▎ ')), `${label}: ${rows}`);
       equal(rows.filter((row) => row !== '▎').map((row) => row.slice(2)).join(' '), `${WORDS} — ${BY} ${ALONE}`,
         `${label}: the terminal panes`);
+    }
+  });
+
+// The reader's quote keeps one extra gap above and below (32px against 16px between other blocks) at every width,
+// in an article and on a plain grid. The editor already pads every block, so only /live adds it.
+test('at 1440px the title shares the text edge, and /live gives quotes extra space at 1440, 768 and 390',
+  { timeout: 240000, skip: !findChrome() }, async t => {
+    const blocks = [
+      { id: 'title', type: 'heading', level: 1, heading: 'At the shore' },
+      { id: 'first', type: 'paragraph', text: 'The first morning was quiet.' },
+      { id: 'quote', type: 'quote', text: 'It was still dark.', attribution: 'A reader' },
+      { id: 'last', type: 'paragraph', text: 'We waited for the light.' },
+      { id: 'photo', type: 'figure', src: '/media/start-shape.png', alt: 'The shore' },
+    ].map((block, i) => ({ ...block, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
+    const { view, open, click, evaluate, seed } = await lookTab(t, blocks);
+    for (const article of [true, false]) {
+      // Turn the saved article choice off, so /live draws a plain grid.
+      if (!article) await seed(blocks, (section) => { section.layout.article = false; });
+      for (const width of [1440, 768, 390]) {
+        for (const theme of ['light', 'dark']) {
+          await view(width, theme);
+          for (const path of article && width === 1440 ? ['/', '/live'] : ['/live']) {
+            const editor = path === '/';
+            await open(path, editor ? "document.querySelector('bp-agility')?.readOnly === false"
+              : "!!document.querySelector('[data-block=photo]')", theme);
+            if (editor) {
+              await click('[data-slot=agility-viewport-bar] ui-segmented-control-item[value="1440"]');
+              const shown = '!!document.querySelector(\'[data-viewport="1440"]:not([hidden])\')';
+              await until(() => evaluate(shown), Boolean);
+            }
+            const result = await evaluate(`(async () => {
+              await document.fonts.ready;
+              const grid = document.querySelector('[data-slot=agility-canvas]:not([hidden])');
+              const boxes = [...grid.querySelectorAll(':scope > [data-slot=agility-block] > :first-child')]
+                .map(node => node.getBoundingClientRect());
+              return { article: grid.hasAttribute('data-article'), offset: boxes[0].left - boxes[1].left,
+                gaps: boxes.slice(1).map((box, i) => box.top - boxes[i].bottom) };
+            })()`);
+            const label = [width, theme, path, JSON.stringify(result)].join(' ');
+            if (article && width === 1440) ok(Math.abs(result.offset) < 1, label);
+            if (!editor) equal(result.article, article, label);
+            equal(result.gaps.length, 4);
+            const expected = editor ? [16, 16, 16, 16] : [16, 32, 32, 16];
+            ok(result.gaps.every((gap, i) => Math.abs(gap - expected[i]) < 1), label);
+          }
+        }
+      }
     }
   });

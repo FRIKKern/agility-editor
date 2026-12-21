@@ -217,7 +217,8 @@ test('rejects checkpoint and list accessors without calling them', () => {
     ['mail-feature-list', 'features'], ['mail-block-list', 'blocks'], ['mail-html', 'html'],
   ]);
 
-  const slots = { 0: getter, entries: getter };
+  // A list keeps only its length and its indexes; a stray key refuses the whole list (mail-matrix-reads.test.mjs).
+  const slots = { 0: getter };
   const features = Object.defineProperties([], slots);
   const blocks = Object.defineProperties([
     null, Object.defineProperty({}, 'id', getter), Object.defineProperty({ id: 'hero' }, 'features', getter),

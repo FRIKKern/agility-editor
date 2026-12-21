@@ -23,22 +23,24 @@
       { "text": "The Agility journeys are signed by someone other than the builder", "met": true, "proof": "scripts/journey-signoff.mjs" }
     ] },
     { "id": "M3", "name": "Holds", "criteria": [
-      { "text": "STRESS-1, TYPE-1 and A11Y-1 are green on the corpus", "met": false },
+      { "text": "STRESS-1 is green on the corpus", "met": true, "proof": "scripts/dev-m3-stress.test.mjs" },
+      { "text": "TYPE-1 and A11Y-1 are green on the corpus", "met": false },
       { "text": "Derived frames ship at the default the M0 number chose", "met": true, "proof": "judge/browser/m3-derived-default.test.mjs" },
       { "text": "Focal points hold in every frame", "met": true, "proof": "judge/browser/m3-focal.test.mjs" },
       { "text": "Site styles refuse failing pairs", "met": true, "proof": "judge/browser/m3-site-styles.test.mjs" }
     ] },
     { "id": "M4", "name": "The site", "criteria": [
       { "text": "The site type, global sections, redirects and sitemap ship", "met": true, "proof": "judge/m4-site-ships.test.mjs" },
-      { "text": "PERF-1 is green on the live URL", "met": false },
+      { "text": "PERF-1 is green on the live URL", "met": true, "proof": "scripts/dev-m4-perf.test.mjs" },
       { "text": "website-starter builds from pages in Next and Astro", "met": true, "proof": "scripts/m4-starters-build.mjs" },
       { "text": "GROQ returns a documented page shape", "met": false }
     ] },
     { "id": "M5", "name": "Universal", "criteria": [
       { "text": "Contracts exist for the 30 most-used types with signed loss ledgers", "met": false },
-      { "text": "The heatmap has no host-paint pass and no by-construction row", "met": false },
+      { "text": "The heatmap has no host-paint pass and no by-construction row",
+        "met": true, "proof": "judge/m5-heatmap.test.mjs" },
       { "text": "Every stored version of every golden migrates", "met": true, "proof": "judge/m5-golden-migration.test.mjs" },
-      { "text": "The 3 look-alike readers are deleted", "met": false }
+      { "text": "The 3 look-alike readers are deleted", "met": true, "proof": "docs/M5-READERS.md" }
     ] },
     { "id": "M6", "name": "Many hands", "criteria": [
       { "text": "Two-client traces converge", "met": true, "proof": "judge/m6-two-client-merge.test.mjs" },

@@ -1,8 +1,5 @@
-// M4.3: both website starters build with their own framework, `next build` and `astro build`, against a stand-in
-// Barkpark on 127.0.0.1 serving synthetic site and page documents (no other network, no real data). Next prerenders
-// `/` and `/about` between the site's header and footer and keeps each redirect's status; Astro writes the same
-// pages, the sitemap and the redirects, and in a drafts preview the draft page marked noindex; both builds fail, never
-// serving the sample site, when Barkpark refuses (no such site: 404; Barkpark down: 502).
+// M4.3: build Next and Astro against synthetic pages on loopback. Check headers, footers, card contrast,
+// redirects, drafts, sitemap and refused builds (404/502). No browser or live Barkpark.
 //   npm --prefix starters/next ci && npm --prefix starters/astro ci && node scripts/m4-starters-build.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -11,6 +8,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createM1Page } from '../src/model/m1-page.js';
+import { checkStarterCards } from './lib/starter-cards.mjs';
 import { QUERY_PATH, queryRoute } from './lib/dev-query.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -28,6 +26,9 @@ function section(id, heading) {
   const out = createM1Page();
   out.id = id;
   out.blocks[0].heading = heading;
+  out.blocks[1] = id === 'site-footer'
+    ? { id: 'p1', type: 'callout', tone: 'metric', title: '42', text: 'Seats left' }
+    : { id: 'p1', type: 'callout', title: 'Note', text: 'Doors open at noon.' };
   return out;
 }
 
@@ -108,6 +109,7 @@ const NOINDEX = /<meta name="robots" content="noindex"\s*\/?>/;
 
 /** A drawn page: its title, then the shared header, its own section in main and the shared footer, in order. */
 function assertPage(html, id, title, heading, where) {
+  checkStarterCards(html, where);
   assert.ok(html.includes(`<title>${title}</title>`), `${where}: no <title>${title}</title>`);
   const order = [`<header data-agility-page="${id}" data-agility-part="header">`, 'Stand-in header', '</header>',
     `<main data-agility-page="${id}"`, '<section data-section=', heading, '</main>',
@@ -185,8 +187,7 @@ try {
       assert.doesNotMatch(written(DIST, 'sitemap.xml'), /<url>/, 'astro drafts: the sitemap offers no page');
     });
 
-  // Fail-closed: no such site (404) or Barkpark down (502). The build exits non-zero with the refusal and writes
-  // no page; the sample site is never drawn in its place.
+  // A refused build must fail without writing the sample site.
   const refusals = [[404, false, buildEnv({ ...settings, AGILITY_SITE_ID: 'no-such-site' })], [502, true, published]];
   for (const name of /** @type {const} */ (['next', 'astro'])) for (const [status, down, env] of refusals) {
     const what = `${name} build refused: Barkpark answers ${status}, the build fails`;
