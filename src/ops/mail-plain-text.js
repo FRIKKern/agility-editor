@@ -2,9 +2,10 @@
 // cycle between fields refused. Its helpers serve the envelope too. It says what the HTML says (mail-render.js), by
 // the same rules: a list keeps its nested and task items with the same markers (list-items.js); a link keeps its
 // address only where a reader can open it from the message, so a fragment or a relative address (a website-only
-// link) reads as its words, a link to the top of the page is left out, and so is an Action with no address yet.
+// link) reads as its words. An Action with no address yet is left out.
 // The document, fields and titles are read once per call as own data (mail-plain-read.js), and every built-in is
-// taken at load: no live array, string or set member, no spread or destructuring of what the caller gave.
+// taken at load: no live array, string or set member, no spread or destructuring of what the caller gave. Reading
+// and rendering share one budget and depth cap per call (mail-plain-read.js).
 import { acceptsFieldValue, fieldPath, resolveBlockValue } from '../model/binding.js';
 import { attributionLine, titleWords } from '../model/block-words.js';
 import { noValueText } from '../model/bound-display.js';
@@ -13,8 +14,8 @@ import { listLines, listOf } from '../model/list-items.js';
 import { FORM_NOTE, mailFormWords } from './mail-form.js';
 import { relativeMailUrl } from './mail-markup.js';
 import { OpRefused } from './place.js';
-import { append, blank, construct, cut, enter, holds, isList, keys, leave, lines, matches, put, repeat, setOf,
-  snapshot, startsWith, titlesOf, trimmed, trimmedEnd } from './mail-plain-read.js';
+import { append, blank, charge, construct, cut, enter, holds, isList, keys, leave, lines, matches, put, repeat,
+  setOf, snapshot, startsWith, steps, titlesOf, trimmed, trimmedEnd } from './mail-plain-read.js';
 
 /** @typedef {Record<string, unknown>} Data */
 
@@ -56,15 +57,11 @@ export function boundValue(fields, field, fallback) {
     fields);
 }
 
-/** A block's anchor slug, as mail-links.js reads it. @param {unknown} block */
-const anchorOf = (block) => record(record(block).anchor).slug ?? record(block).anchor;
-
 /** The words, with the address after them where a reader can open it from the message. @param {string} label
- * @param {unknown} href @param {string} [top] the section's fragment, when it links to the top of the page */
-function linked(label, href, top) {
+ * @param {unknown} href */
+function linked(label, href) {
   if (typeof href !== 'string' || !href || matches(SPACE_OR_SLASH, href) || matches(CONTROL, href)
     || startsWith(href, '//')) return label;
-  if (href === '#' || href === top) return '';
   if (startsWith(href, '#') || relativeMailUrl(href)) return label;
   if (!acceptsFieldValue('url', href) && matches(SCHEME, href)) return label;
   const text = trimmed(label);
@@ -96,13 +93,19 @@ function typed(value, type) {
 
 /** @param {unknown} source @param {unknown} givenFields @param {unknown} [givenTitles] */
 export function plainText(source, givenFields, givenTitles) {
-  const own = snapshot(), doc = record(own(source)), fields = record(own(givenFields));
+  const spent = steps(), own = snapshot(spent), doc = record(own(source)), fields = record(own(givenFields));
   const titles = titlesOf(own(givenTitles));
   const active = construct(SavedSet, []);
-  /** @type {string | undefined} */ let top;
+  let level = 0;
+
+  /** Each render is a step, and its nesting is held to the depth cap. @param {unknown} value @returns {string} */
+  function render(value) {
+    charge(spent, 1, ++level);
+    try { return rendered(value); } finally { level--; }
+  }
 
   /** @param {unknown} value @returns {string} */
-  function render(value) {
+  function rendered(value) {
     if (isList(value)) {
       let out = '';
       for (let i = 0; i < value.length; i++) out += render(value[i]);
@@ -127,31 +130,21 @@ export function plainText(source, givenFields, givenTitles) {
     return join(parts, separator);
   }
 
-  /** A section's blocks, where a link to its id is a link to the top of the page (unless a block takes the id).
-   * @param {Data} section */
-  function sectionText(section) {
-    const outer = top, id = section.id, list = section.blocks;
-    let taken = false;
-    if (isList(list)) for (let i = 0; i < list.length && !taken; i++) taken = anchorOf(list[i]) === id;
-    top = typeof id === 'string' && id && !taken ? `#${id}` : undefined;
-    try { return blocks(list); } finally { top = outer; }
-  }
-
   /** @param {Data} node @param {unknown} [bound] @param {string} [field] */
   function nodeText(node, bound, field) {
     const content = node.content, text = node.text, slots = node.slots;
     const type = typeof node.type === 'string' ? node.type : '';
     const attrs = record(node.attrs);
     const inline = text ?? node.value ?? node.inline ?? node.runs ?? node.children ?? content;
-    if (type === 'section') return sectionText(node);
+    if (type === 'section') return blocks(node.blocks);
     if (holds(LINK, type)) {
       const words = field && bound == null ? noValueText(field, titles) : '';
       const href = node.href ?? node.url ?? attrs.href;
-      if (field && record(node.binding).mode === 'text') return linked(words || render(bound), href, top);
+      if (field && record(node.binding).mode === 'text') return linked(words || render(bound), href);
       if (words) return words;
       const url = bound ?? href;
       // An Action with no address yet is left out of the email, so its words are too.
-      return type !== 'link' && (url == null || url === '') ? '' : linked(render(node.label ?? inline), url, top);
+      return type !== 'link' && (url == null || url === '') ? '' : linked(render(node.label ?? inline), url);
     }
     if (type === 'form') {
       const form = mailFormWords(node, doc.pageUrl), named = form.fields;
@@ -208,12 +201,12 @@ export function plainText(source, givenFields, givenTitles) {
       return join([render(bound ?? inline), by && attributionLine(by)], '\n');
     }
     const line = render(bound ?? inline ?? node.label), mark = record(linkMark(node.marks));
-    return linked(line, node.href ?? record(mark.attrs).href ?? mark.href, top);
+    return linked(line, node.href ?? record(mark.attrs).href ?? mark.href);
   }
 
   const list = doc.blocks ?? doc.sections;
   if (!isList(list)) refuse('mail-blocks', 'doc', 'expected blocks or sections');
-  return doc.type === 'section' ? sectionText(doc) : blocks(list);
+  return blocks(list);
 }
 
 /** Whether some item is a record with a type. @param {unknown[]} items */

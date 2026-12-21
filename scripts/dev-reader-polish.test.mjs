@@ -1,6 +1,7 @@
 import { deepEqual, equal, fail, match, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createM1Page } from '../src/model/m1-page.js';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
@@ -80,6 +81,7 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
 
     const data = await fetch(new URL('/api/draft', server.url)).then((response) => response.json());
     const section = structuredClone(data.section);
+    section.layout = createM1Page().layout;
     const additions = [
       { id: 'join', type: 'button', text: 'Sign up', href: '/join' },
       { id: 'read', type: 'link', text: 'Read more', href: '/details' },

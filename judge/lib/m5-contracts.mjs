@@ -1,7 +1,8 @@
 // M5.1's contracts and loss ledgers, checked against what they promise. Every audit takes the editor's modules
 // (loaded from a src/ tree, so a planted copy can be audited too) and returns what it read and every failure it found.
-// The expected values are worked out here from the contracts alone, never read back from the ledger code.
+// Literal expectations check the contracts first. Ledger expectations then follow from the contracts alone.
 import { isDeepStrictEqual } from 'node:util';
+import { compareContracts } from './m5-expectations.mjs';
 
 /** @typedef {Readonly<{ type: string, role: string, fields: readonly string[], bindingModes: readonly string[],
  *   targets: readonly string[] }>} Contract */
@@ -35,7 +36,7 @@ export function documentedTypes(doc) {
  * @param {Src} src @param {string} doc
  */
 export function auditContracts(src, doc) {
-  const failures = [];
+  const failures = compareContracts(src.TYPE_CONTRACTS);
   const types = Object.keys(src.TYPE_CONTRACTS);
   const fail = (/** @type {string} */ type, /** @type {string} */ what) => failures.push(`${type}: ${what}`);
   for (const type of types) {

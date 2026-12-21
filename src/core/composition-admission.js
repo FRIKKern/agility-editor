@@ -2,12 +2,13 @@
 // wide grid). Admission copies it without running its code, holds it to the catalogue's rules and seam 1, and
 // returns the catalogue's shape, frozen, which instantiateTemplate takes like a built-in.
 
-import { copyData, isDataRecord } from '../model/intent.js';
+import { isDataRecord } from '../model/intent.js';
 import { validateSection } from '../model/place.js';
 import { blockFindings, deepFreeze, TOKEN, TYPES } from './block-findings.js';
+import { has, readAdmission } from './composition-admission-read.js';
 
 /** @import { Area, Finding, Section } from '../model/types.js' */
-/** @typedef {Record<string, any> & { type: string }} MemberBlock */
+/** @typedef {Record<string, unknown> & { type: string }} MemberBlock */
 /** @typedef {{ key: string, block: MemberBlock, wide: Area }} Member */
 /** @typedef {{ rows: number, cols: number }} Size */
 /** @typedef {{ id: string, title: string, group: 'basics' | 'layouts', defaultSize: { wide: Size, compact: Size },
@@ -49,7 +50,7 @@ function refuse(code, path, message) {
   throw new Refused([{ code, path, message }]);
 }
 
-/** @param {unknown} value @returns {value is Record<string, any>} */
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isRecord = (value) => !Array.isArray(value) && isDataRecord(value);
 
 /** @param {unknown} area @returns {area is Area} */
@@ -58,22 +59,8 @@ function isArea(area) {
   return area[0] < area[2] && area[1] < area[3];
 }
 
-/** The copy's fields in the order the author wrote them; copyData sorts keys, and a block's order is kept.
- * @param {Record<string, unknown>} copy @param {unknown} raw */
-function inAuthorOrder(copy, raw) {
-  /** @type {string[]} */ let order;
-  try { order = Object.keys(/** @type {object} */ (raw)); } catch { order = []; }
-  order = order.filter((key) => Object.hasOwn(copy, key));
-  return Object.fromEntries([...new Set([...order, ...Object.keys(copy)])].map((key) => [key, copy[key]]));
-}
-
-/** @param {unknown} raw @param {string} key */
-function rawField(raw, key) {
-  try { return /** @type {any} */ (raw)[key]; } catch { return undefined; }
-}
-
-/** @param {unknown} member @param {unknown} raw @param {string} at @param {Set<string>} keys @returns {Member} */
-function checkMember(member, raw, at, keys) {
+/** @param {unknown} member @param {string} at @param {Set<string>} keys @returns {Member} */
+function checkMember(member, at, keys) {
   if (!isRecord(member)) refuse('member', at, 'a member is { key, block, wide }');
   for (const field of Object.keys(member))
     if (!MEMBER_FIELDS.includes(field)) refuse('field', `${at}.${field}`, `${field} is not a member field`);
@@ -81,7 +68,7 @@ function checkMember(member, raw, at, keys) {
   if (typeof key !== 'string' || !TOKEN.test(key)) refuse('key', `${at}.key`, 'key is a lowercase token');
   if (keys.has(key)) refuse('key-duplicate', `${at}.key`, `${key} names another member`);
   keys.add(key);
-  if (!isRecord(block) || !TYPES.includes(block.type))
+  if (!isRecord(block) || typeof block.type !== 'string' || !TYPES.includes(block.type))
     refuse('block-type', `${at}.block.type`, `type is one of ${TYPES.join(', ')}`);
   if (Object.hasOwn(block, 'id')) refuse('block-id', `${at}.block.id`, 'ids are minted when the composition lands');
   if (Object.hasOwn(block, 'binding'))
@@ -89,8 +76,8 @@ function checkMember(member, raw, at, keys) {
   if (!isArea(wide)) refuse('area', `${at}.wide`, 'wide is 4 whole numbers [rowStart, colStart, rowEnd, colEnd]');
   if (wide[3] > WIDE_COLS + 1) refuse('area-width', `${at}.wide`, `colEnd ${wide[3]} is past line ${WIDE_COLS + 1}`);
   if (wide[2] > MAX_ROWS + 1) refuse('area-rows', `${at}.wide`, `rowEnd ${wide[2]} is past line ${MAX_ROWS + 1}`);
-  const ordered = /** @type {MemberBlock} */ (inAuthorOrder(block, rawField(raw, 'block')));
-  return { key, block: ordered, wide };
+  // The read copy keeps the author's key order.
+  return { key, block: /** @type {MemberBlock} */ (block), wide };
 }
 
 /** Boxes start on line 1 both ways, never overlap, and a box across rows has a row only it covers.
@@ -131,14 +118,14 @@ function probe({ members, stems, areas }) {
   };
 }
 
-/** @param {any} data @param {unknown} raw @param {Set<string>} taken @returns {Composition} */
-function build(data, raw, taken) {
+/** @param {unknown} data @param {Record<string, true>} taken @returns {Composition} */
+function build(data, taken) {
   if (!isRecord(data)) refuse('composition', 'composition', 'a composition is an object');
   for (const field of Object.keys(data))
     if (!FIELDS.includes(field)) refuse('field', `composition.${field}`, `${field} is not a composition field`);
   const { id, title, priority = 'normal', group = 'layouts', members } = data;
   if (typeof id !== 'string' || !TOKEN.test(id)) refuse('id', 'composition.id', 'id is a lowercase token');
-  if (taken.has(id)) refuse('id-taken', 'composition.id', `${id} is already a composition`);
+  if (has(taken, id)) refuse('id-taken', 'composition.id', `${id} is already a composition`);
   if (typeof title !== 'string' || !title.trim() || title.trim() !== title)
     refuse('title', 'composition.title', 'title is words without surrounding space');
   if (priority !== 'normal' && priority !== 'high') refuse('priority', 'composition.priority', 'normal or high');
@@ -146,9 +133,7 @@ function build(data, raw, taken) {
   if (!Array.isArray(members) || members.length < 1 || members.length > MAX_MEMBERS)
     refuse('members', 'composition.members', `a composition has 1 to ${MAX_MEMBERS} members`);
   const keys = new Set();
-  const rawMembers = rawField(raw, 'members');
-  const list = members.map((member, index) =>
-    checkMember(member, rawField(rawMembers, String(index)), `composition.members.${index}`, keys));
+  const list = members.map((member, index) => checkMember(member, `composition.members.${index}`, keys));
   checkArrangement(list);
 
   // Compact stacks the members in reading order, each as tall as in wide, across all 8 columns.
@@ -178,16 +163,16 @@ function build(data, raw, taken) {
 
 /**
  * Admit a declarative composition, or say every reason it is refused. Nothing in the input runs: an accessor, a
- * proxy that throws, a class instance, a cycle or a sparse list is refused as data. `taken` lists the ids in use.
- * Every composition, a built-in too, is held to every rule; no option or other door skips one. Null options read as
- * none; options or a `taken` that throw when read refuse the composition, never throw.
- * @param {unknown} input @param {{ taken?: Iterable<string> } | null} [options] @returns {Admission}
+ * proxy that throws, a class instance, a cycle or a sparse list is refused as data, and each object is read once
+ * (composition-admission-read.js). `taken` lists the ids in use, as a list or a Set of strings. Every composition, a
+ * built-in too, is held to every rule; no option or other door skips one. Null options read as none; options or a
+ * `taken` that throw when read refuse the composition, never throw.
+ * @param {unknown} input @param {{ taken?: string[] | Set<string> } | null} [options] @returns {Admission}
  */
 export function admitComposition(input, options) {
   try {
-    const { taken = [] } = options ?? {};
-    const data = copyData(input, 'composition', (path, message) => refuse('data', path, message));
-    const composition = deepFreeze(build(data, input, new Set(taken)));
+    const { data, taken } = readAdmission(input, options, (path, message) => refuse('data', path, message));
+    const composition = deepFreeze(build(data, taken));
     admitted.add(composition);
     return { ok: true, composition };
   } catch (error) {

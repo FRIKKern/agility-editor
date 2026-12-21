@@ -6,6 +6,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
+import { columnDraft } from '../test-support/column-draft.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -53,6 +54,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
+  await columnDraft(server);
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
@@ -130,7 +132,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       // The text and figure pairs stay side by side as email columns, and the start image shows, so neither is listed.
       deepEqual(mailRows.slice(0, 2), [
         `${ROW} — ${GAP}`,
-        'Return to the top — Link to the top of the page left out: an email has no page top.',
+        'Return to the top — Links to the top of this email. Some mail apps ignore links within a message.',
       ]);
       equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${ROW}`,
         'the Email figure has a Show button named for its canvas label');

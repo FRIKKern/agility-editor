@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
+import { mailPixels } from './lib/m3-mail-pixels.mjs';
 import { EDITOR, PAINT, keyboard, waiter } from './lib/keyboard-journey.mjs';
 
 const BLOCK = '[data-slot=agility-canvas] [data-slot=agility-block]';
@@ -59,10 +60,17 @@ test('Tab from a docked Email preview to the canvas, with a block selected at 20
         await wait(`!document.querySelector('[data-slot=agility-surface-parity]').hasAttribute('aria-busy')
           && document.querySelectorAll('#mail-preview [data-slot=agility-surface-differences] li').length > 0`);
         const stops = [];
-        for (let i = 0; i < 14 && !(await evaluate(`document.activeElement.matches('${BLOCK}')`)); i++) {
+        for (let i = 0; i < 16 && !(await evaluate(`document.activeElement.matches('${BLOCK}')`)); i++) {
           await press('Tab');
           await evaluate(PAINT);
           await evaluate(PAINT);
+          // The message-top link is a Tab stop inside the sandbox. Measure that link and its focus ring,
+          // not the entire scrolling email, which can be taller than the viewport.
+          if (await evaluate("document.activeElement.matches('#mail-preview iframe')")) {
+            const { focus, text } = await mailPixels(tab, 0, 'Return to the top');
+            assert.ok(focus >= 3 && text >= 7, 'the focused link is visible in the dock');
+            continue;
+          }
           const stop = await evaluate(STOP);
           stops.push(stop);
           if (stop.name === 'Width') await saveEvidence(tab, `docked-tab-${width}-${scheme}`);

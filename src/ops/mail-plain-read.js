@@ -3,7 +3,9 @@
 // one key list, one descriptor per string key. No getter, setter or prototype member runs or supplies a value, and a
 // revoked or throwing proxy is no data. A record comes back with no prototype; a list is an array whose own index
 // keys are exactly 0 to length - 1 (an accessor keeps its place, holding nothing), so a hole or a length that
-// disagrees with its keys is no list. A cycle is cut where it closes. The text helpers use saved String and RegExp
+// disagrees with its keys is no list. A cycle is cut where it closes. Every visit and own key is charged to the
+// call's one budget, a shared value its whole first read again at each meeting, and its depth is capped, so a huge,
+// deep or repeating input stops with a RangeError of the call's own. The text helpers use saved String and RegExp
 // members only, never a live replace, trim, join, repeat or test.
 
 export const apply = Reflect.apply, construct = Reflect.construct;
@@ -13,7 +15,25 @@ const isSafeInteger = Number.isSafeInteger, SavedArray = Array, SavedMap = Map, 
 const mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.prototype.has;
 const setHas = Set.prototype.has, setAdd = Set.prototype.add, setDelete = Set.prototype.delete;
 const exec = RegExp.prototype.exec, slice = String.prototype.slice, trim = String.prototype.trim;
-const trimEnd = String.prototype.trimEnd, charCodeAt = String.prototype.charCodeAt;
+const trimEnd = String.prototype.trimEnd, charCodeAt = String.prototype.charCodeAt, SavedRangeError = RangeError;
+
+/** How many values, own keys and renders one call may take. */
+export const MAX_STEPS = 250000;
+/** How deep a value may sit below what the caller gave, and how deep the text may nest. */
+export const MAX_DEPTH = 64;
+
+/** A call's budget: its steps and its own refusal, so no trap's catch and no other call's error passes for it.
+ * @typedef {{ used: number, over: RangeError | null }} Budget */
+/** @returns {Budget} */
+export const steps = () => /** @type {Budget} */ (/** @type {unknown} */ ({ __proto__: null, used: 0, over: null }));
+/** Charges `count` steps at `depth`; past MAX_STEPS or MAX_DEPTH the call's own RangeError.
+ * @param {Budget} budget @param {number} count @param {number} depth */
+export function charge(budget, count, depth) {
+  budget.used += count;
+  if (budget.used <= MAX_STEPS && depth <= MAX_DEPTH) return;
+  budget.over ??= construct(SavedRangeError, ['The plain-text part is too large or too deep to read.']);
+  throw budget.over;
+}
 
 /** Defines `value` at `key` as plain data, so no prototype setter runs. @param {object} target
  * @param {string | number} key @param {unknown} value */
@@ -80,29 +100,48 @@ function indexOf(key) {
 }
 
 /** A reader for one call: each object is described and copied once, however often it is met; what a trap throws,
- * a function or a symbol is undefined. @returns {(value: unknown) => unknown} */
-export function snapshot() {
+ * a function or a symbol is undefined. @param {Budget} budget @returns {(value: unknown) => unknown} */
+export function snapshot(budget) {
   const done = construct(SavedMap, []), open = construct(SavedSet, []);
-  /** @param {unknown} value @returns {unknown} */
-  function own(value) {
+  let deepest = 0;
+  /** @param {unknown} value @param {number} [depth] @returns {unknown} */
+  function own(value, depth = 0) {
+    charge(budget, 1, depth);
+    if (deepest < depth) deepest = depth;
     if (typeof value === 'function' || typeof value === 'symbol') return undefined;
     if (value === null || typeof value !== 'object') return value;
-    if (apply(mapHas, done, [value])) return apply(mapGet, done, [value]);
+    if (apply(mapHas, done, [value])) {
+      const seen = apply(mapGet, done, [value]), below = depth + seen.height;
+      charge(budget, seen.weight, below);
+      if (deepest < below) deepest = below;
+      return seen.copy;
+    }
     if (holds(open, value)) return undefined;
     enter(open, value);
+    const start = budget.used, outer = deepest;
+    deepest = depth;
     try {
-      const copy = read(value);
-      apply(mapSet, done, [value, copy]);
+      const copy = read(value, depth);
+      apply(mapSet, done, [value, { __proto__: null, copy, weight: budget.used - start, height: deepest - depth }]);
       return copy;
-    } finally { leave(open, value); }
+    } finally {
+      leave(open, value);
+      if (deepest < outer) deepest = outer;
+    }
   }
-  /** One pass over the value's own string keys, each described once. @param {object} value */
-  function read(value) {
+  /** One pass over the value's own string keys, charged before any is described. @param {object} value
+   * @param {number} depth */
+  function read(value, depth) {
     const data = blank();
-    let list = false, length = -1, count = 0;
+    let list = false, length = -1, count = 0, names;
     try {
       list = apply(isArray, undefined, [value]);
-      const names = apply(ownKeys, undefined, [value]);
+      names = apply(ownKeys, undefined, [value]);
+    } catch {
+      return undefined;
+    }
+    charge(budget, names.length, depth);
+    try {
       for (let i = 0; i < names.length; i++) {
         const key = names[i];
         if (typeof key !== 'string') continue;
@@ -122,14 +161,14 @@ export function snapshot() {
     }
     if (!list) {
       const names = keys(data);
-      for (let i = 0; i < names.length; i++) put(data, names[i], own(data[names[i]]));
+      for (let i = 0; i < names.length; i++) put(data, names[i], own(data[names[i]], depth + 1));
       return data;
     }
     if (!apply(isSafeInteger, undefined, [length]) || length < 0 || count !== length) return undefined;
     /** @type {unknown[]} */ const items = construct(SavedArray, [length]);
     for (let i = 0; i < length; i++) {
       if (!apply(hasOwn, undefined, [data, '' + i])) return undefined;
-      put(items, i, own(data['' + i]));
+      put(items, i, own(data['' + i], depth + 1));
     }
     return items;
   }

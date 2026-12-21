@@ -8,7 +8,7 @@ import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 
 const HEIGHT = 900;
 // Shorter than the header and canvas above Block content at any font, so only a click can bring it on screen.
-const SHORT = 720;
+const SHORT = 640;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
 const canvasWidth = (width) => `[data-slot=agility-viewport-bar] ui-segmented-control-item[value="${width}"]`;
 

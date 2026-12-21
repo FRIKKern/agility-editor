@@ -1,10 +1,17 @@
-import { isDataRecord } from '../model/intent.js';
+// Documents, layouts and boxes are read as own data once per call through one reader (reading-outline-read.js): no
+// getter, iterator, prototype, replaced built-in or proxy trap decides an order, a score or a blocker. Loops are
+// indexed over fresh lists, and no Array, Map or Set member a page could replace runs.
 import { readingOrder as gridReadingOrder } from './derive.js';
-import { extractOutline } from './outline.js';
+import { call, push, put, reader } from './outline-read.js';
+import {
+  authoredBlocks, isPrimary, layoutIdentity, mapGet, mapHas, mapSet, measuredBoxes, rankOf, SavedRangeError,
+  SavedTypeError,
+} from './reading-outline-read.js';
 
 /** @typedef {import('./outline.js').OutlineDoc} OutlineDoc */
 /** @typedef {import('./outline.js').OutlineBlock} OutlineBlock */
-/** @typedef {import('./outline.js').Heading} Heading */
+/** @typedef {import('./reading-outline-read.js').Heading} Heading */
+/** @typedef {import('./outline-read.js').Read} Read */
 /** @typedef {import('../model/types.js').Area} Area */
 /** @typedef {'web' | 'mail' | 'tui'} Surface */
 /** @typedef {{ id: string, x: number, y: number, width: number, height: number }} Box */
@@ -12,6 +19,10 @@ import { extractOutline } from './outline.js';
  *   direction?: 'ltr' | 'rtl', verticalTolerance?: number }} Layout */
 /** @typedef {{ blockId: string, visualIndex: number, logicalIndex: number }} Position */
 /** @typedef {{ first: Position, second: Position }} Inversion */
+/** @typedef {{ blockId: string, level: number, parentBlockId: string | null }} PathHeading */
+/** @typedef {{ surface: Surface, width: number, direction: 'ltr' | 'rtl', visualOrder: string[],
+ *   inversions: Inversion[], inversionCount: number, pairCount: number, inversionScore: number, kendallTau: number,
+ *   headingOutline: ReturnType<typeof compareHeadings>, blockers: Blocker[] }} LayoutResult */
 /** @typedef {{ code: 'box-coverage', missingBlockIds: string[], unexpectedBlockIds: string[] }
  *   | { code: 'reading-order-drift', inversionScore: number, maxInversionScore: number }
  *   | { code: 'primary-order', inversions: Inversion[] }} Blocker */
@@ -21,105 +32,70 @@ export const TIER1_READING_WIDTHS = Object.freeze({
   mail: Object.freeze([375, 600]),
   tui: Object.freeze([80, 100, 160]),
 });
-const SURFACES = Object.keys(TIER1_READING_WIDTHS);
-const CTA_TYPES = new Set(['action', 'button']);
-
-/** @param {OutlineDoc} doc */
-function authoredBlocks(doc) {
-  /** @type {Map<string, OutlineBlock>} */ const byId = new Map();
-  /** @param {readonly OutlineBlock[] | undefined} blocks */
-  function visit(blocks) {
-    if (!Array.isArray(blocks)) throw new TypeError('expected an authored block list');
-    for (const block of blocks) {
-      if (block?.type === 'section') {
-        visit(block.blocks);
-      } else {
-        if (typeof block?.id !== 'string' || !block.id.trim() || byId.has(block.id)) {
-          throw new TypeError('authored blocks need unique, nonempty IDs');
-        }
-        byId.set(block.id, block);
-      }
-    }
-  }
-  if (doc?.sections) {
-    for (const section of doc.sections) visit(section.blocks);
-  } else {
-    visit(doc?.blocks);
-  }
-  return byId;
+const isFiniteNumber = Number.isFinite, SavedMap = Map, construct = Reflect.construct;
+/** @template K, V @returns {Map<K, V>} */
+function newMap() {
+  return /** @type {Map<K, V>} */ (construct(SavedMap, []));
 }
 
-/** @param {OutlineBlock} block @param {Heading | undefined} heading */
-function isPrimary(block, heading) {
-  const intent = isDataRecord(block.intent) ? block.intent : undefined;
-  const priority = intent?.emphasis ?? block.priority;
-  if (heading) return heading.level === 1 || priority === 'primary';
-  const isCta = CTA_TYPES.has(block.type) || (intent?.role ?? block.role) === 'cta';
-  return isCta && priority !== 'secondary' && priority !== 'tertiary';
+/** Stable insertion sort in place. @template T @param {T[]} list @param {(a: T, b: T) => boolean} before */
+function sortBy(list, before) {
+  for (let i = 1; i < list.length; i++) {
+    const item = list[i];
+    let j = i - 1;
+    for (; j >= 0 && before(item, list[j]); j--) put(list, j + 1, list[j]);
+    put(list, j + 1, item);
+  }
 }
 
 /** @param {readonly string[]} order @param {Map<string, Heading>} headings */
 function headingPath(order, headings) {
   /** @type {Heading[]} */ const parents = [];
-  return order.flatMap((id) => {
-    const heading = headings.get(id);
-    if (!heading) return [];
+  /** @type {{ blockId: string, level: number, parentBlockId: string | null }[]} */ const out = [];
+  for (let i = 0; i < order.length; i++) {
+    const heading = call(mapGet, headings, [order[i]]);
+    if (!heading) continue;
     const { blockId, level } = heading;
-    while (parents.length && parents.at(-1).level >= level) parents.pop();
-    const parentBlockId = parents.at(-1)?.blockId ?? null;
-    parents.push(heading);
-    return [{ blockId, level, parentBlockId }];
-  });
+    while (parents.length && parents[parents.length - 1].level >= level) parents.length -= 1;
+    const parentBlockId = parents.length ? parents[parents.length - 1].blockId : null;
+    push(parents, heading);
+    push(out, { blockId, level, parentBlockId });
+  }
+  return out;
 }
 
-/** @param {Layout} layout */
-function layoutIdentity({ surface, width, direction = 'ltr' }) {
-  const canonical = surface === 'email' ? 'mail' : surface;
-  if (!SURFACES.includes(canonical)) throw new RangeError('expected a web, mail or tui surface');
-  if (!Number.isFinite(width) || width <= 0 || (canonical === 'tui' && !Number.isSafeInteger(width))) {
-    throw new RangeError('expected a positive viewport width in pixels or whole terminal columns');
+/** @param {Read} read @param {unknown} layout @param {'ltr' | 'rtl'} direction @param {readonly string[]} logicalOrder
+ * @param {Map<string, number>} logicalIndex */
+function visualReadingOrder(read, layout, direction, logicalOrder, logicalIndex) {
+  const byId = measuredBoxes(read, layout, direction);
+  /** @type {string[]} */ const missingBlockIds = [], unexpectedBlockIds = [], visualOrder = [];
+  /** @type {[string, Area][]} */ const entries = [];
+  for (let i = 0; i < logicalOrder.length; i++) {
+    const entry = call(mapGet, byId, [logicalOrder[i]]);
+    if (entry === undefined) push(missingBlockIds, logicalOrder[i]);
+    else push(entries, entry);
   }
-  if (direction !== 'ltr' && direction !== 'rtl') throw new RangeError('expected ltr or rtl direction');
-  return { surface: canonical, width, direction };
-}
-
-/** @param {Layout} layout @param {readonly string[]} logicalOrder @param {Map<string, number>} logicalIndex */
-function visualReadingOrder({ boxes, direction, verticalTolerance = 0 }, logicalOrder, logicalIndex) {
-  if (!Array.isArray(boxes)) throw new TypeError('expected a list of measured boxes');
-  if (!Number.isFinite(verticalTolerance) || verticalTolerance < 0) {
-    throw new RangeError('expected a finite, nonnegative vertical tolerance');
-  }
-  /** @type {Map<string, [string, Area]>} */ const byId = new Map();
-  for (const box of boxes) {
-    if (typeof box?.id !== 'string' || !box.id.trim() || byId.has(box.id)) {
-      throw new TypeError('measured boxes need unique, nonempty IDs');
-    }
-    const { id, x, y, width, height } = box;
-    const right = x + width, bottom = y + height;
-    const bandEnd = bottom + verticalTolerance;
-    if (![x, y, width, height, right, bandEnd].every(Number.isFinite) || right <= x || bottom <= y) {
-      throw new RangeError('expected finite box coordinates and positive extents');
-    }
-    // The grid deriver accepts numeric edges. Reflect the inline axis for right-to-left layouts.
-    const area = direction === 'rtl' ? [y, -right, bandEnd, -x] : [y, x, bandEnd, right];
-    byId.set(id, [id, /** @type {Area} */ (area)]);
-  }
-  const missingBlockIds = logicalOrder.filter((id) => !byId.has(id));
-  const unexpectedBlockIds = [...byId.keys()].filter((id) => !logicalIndex.has(id)).sort();
-  const entries = [...logicalOrder, ...unexpectedBlockIds].filter((id) => byId.has(id)).map((id) => byId.get(id));
+  call(mapForEach, byId, [(/** @type {[string, Area]} */ entry, /** @type {string} */ id) => {
+    if (!call(mapHas, logicalIndex, [id])) push(unexpectedBlockIds, id);
+  }]);
+  sortBy(unexpectedBlockIds, (a, b) => a < b);
+  for (let i = 0; i < unexpectedBlockIds.length; i++) push(entries, call(mapGet, byId, [unexpectedBlockIds[i]]));
   // Preserve top-to-bottom order when boxes in a band share their inline start edge.
-  entries.sort(([, a], [, b]) => a[0] - b[0]);
-  const visualOrder = gridReadingOrder(entries).map(([id]) => id);
+  sortBy(entries, (a, b) => a[1][0] < b[1][0]);
+  const ordered = gridReadingOrder(entries);
+  for (let i = 0; i < ordered.length; i++) push(visualOrder, ordered[i][0]);
   return { visualOrder, missingBlockIds, unexpectedBlockIds };
 }
+const mapForEach = SavedMap.prototype.forEach;
 
 /** @param {Position[]} positions */
 function inversionPairs(positions) {
   /** @type {Inversion[]} */ const inversions = [];
-  for (const [index, first] of positions.entries()) {
+  for (let index = 0; index < positions.length; index++) {
+    const first = positions[index];
     for (let next = index + 1; next < positions.length; next++) {
       const second = positions[next];
-      if (first.logicalIndex > second.logicalIndex) inversions.push({ first, second });
+      if (first.logicalIndex > second.logicalIndex) push(inversions, { first, second });
     }
   }
   return inversions;
@@ -127,13 +103,17 @@ function inversionPairs(positions) {
 
 /** @param {ReturnType<typeof headingPath>} logical @param {ReturnType<typeof headingPath>} visual */
 function compareHeadings(logical, visual) {
-  const parents = new Map(logical.map(({ blockId, parentBlockId }) => [blockId, parentBlockId]));
-  const parentChanges = visual.flatMap(({ blockId, parentBlockId }) => {
-    const logicalParentId = parents.get(blockId);
-    return parentBlockId === logicalParentId ? [] : [{ blockId, logicalParentId, visualParentId: parentBlockId }];
-  });
-  const orderMatches = logical.length === visual.length
-    && logical.every(({ blockId }, i) => blockId === visual[i].blockId);
+  const parents = newMap();
+  for (let i = 0; i < logical.length; i++) call(mapSet, parents, [logical[i].blockId, logical[i].parentBlockId]);
+  /** @type {{ blockId: string, logicalParentId: string | null | undefined, visualParentId: string | null }[]} */
+  const parentChanges = [];
+  for (let i = 0; i < visual.length; i++) {
+    const { blockId, parentBlockId } = visual[i], logicalParentId = call(mapGet, parents, [blockId]);
+    if (parentBlockId === logicalParentId) continue;
+    push(parentChanges, { blockId, logicalParentId, visualParentId: parentBlockId });
+  }
+  let orderMatches = logical.length === visual.length;
+  for (let i = 0; orderMatches && i < logical.length; i++) orderMatches = logical[i].blockId === visual[i].blockId;
   return { logical, visual, orderMatches, parentChanges };
 }
 
@@ -153,27 +133,36 @@ function compareHeadings(logical, visual) {
  * @param {readonly Readonly<Layout>[]} layouts
  * @param {{ maxInversionScore?: number }} [options]
  */
-export function analyzeReadingOutline(doc, layouts, { maxInversionScore = 0.1 } = {}) {
-  if (!Number.isFinite(maxInversionScore) || maxInversionScore < 0 || maxInversionScore > 1) {
-    throw new RangeError('expected an inversion limit from 0 to 1');
+export function analyzeReadingOutline(doc, layouts, options) {
+  const read = reader(), given = read.field(options, 'maxInversionScore');
+  const maxInversionScore = given === undefined ? 0.1 : given;
+  if (!isFiniteNumber(maxInversionScore) || maxInversionScore < 0 || maxInversionScore > 1) {
+    throw new SavedRangeError('expected an inversion limit from 0 to 1');
   }
-  if (!Array.isArray(layouts) || !layouts.length) throw new TypeError('expected at least one measured layout');
-  const blocks = authoredBlocks(doc);
-  const { flat, readingOrder: logicalOrder } = extractOutline(doc);
-  const logicalIndex = new Map(logicalOrder.map((id, index) => [id, index]));
-  const headings = new Map(flat.map((heading) => [heading.blockId, heading]));
+  const list = read.list(layouts);
+  if (list === null || !list.length) throw new SavedTypeError('expected at least one measured layout');
+  const { order: logicalOrder, blocks, headings } = authoredBlocks(read, doc);
+  const logicalIndex = newMap(), primary = newMap(), seen = newMap();
+  for (let i = 0; i < logicalOrder.length; i++) {
+    const id = logicalOrder[i];
+    call(mapSet, logicalIndex, [id, i]);
+    if (isPrimary(read, call(mapGet, blocks, [id]), call(mapGet, headings, [id]))) call(mapSet, primary, [id, true]);
+  }
   const logicalHeadings = headingPath(logicalOrder, headings);
-  const primary = new Set(logicalOrder.filter((id) => isPrimary(blocks.get(id), headings.get(id))));
-  const seen = new Set();
 
-  const results = Array.from(layouts, (layout) => {
-    const { surface, width, direction } = layoutIdentity(layout);
+  /** @type {LayoutResult[]} */ const results = [];
+  for (let l = 0; l < list.length; l++) {
+    const layout = list[l], { surface, width, direction } = layoutIdentity(read, layout);
     const key = `${surface}:${width}:${direction}`;
-    if (seen.has(key)) throw new TypeError('duplicate surface, width and direction');
-    seen.add(key);
-    const { visualOrder, missingBlockIds, unexpectedBlockIds } = visualReadingOrder(layout, logicalOrder, logicalIndex);
-    const positions = visualOrder.flatMap((blockId, visualIndex) => logicalIndex.has(blockId)
-      ? [{ blockId, visualIndex, logicalIndex: logicalIndex.get(blockId) }] : []);
+    if (call(mapHas, seen, [key])) throw new SavedTypeError('duplicate surface, width and direction');
+    call(mapSet, seen, [key, true]);
+    const { visualOrder, missingBlockIds, unexpectedBlockIds } = visualReadingOrder(read, layout, direction,
+      logicalOrder, logicalIndex);
+    /** @type {Position[]} */ const positions = [];
+    for (let visualIndex = 0; visualIndex < visualOrder.length; visualIndex++) {
+      const blockId = visualOrder[visualIndex], index = call(mapGet, logicalIndex, [blockId]);
+      if (index !== undefined) push(positions, { blockId, visualIndex, logicalIndex: index });
+    }
     const inversions = inversionPairs(positions);
     const inversionCount = inversions.length;
     const count = positions.length;
@@ -181,20 +170,27 @@ export function analyzeReadingOutline(doc, layouts, { maxInversionScore = 0.1 } 
     const inversionScore = pairCount ? inversionCount / pairCount : 0;
     const kendallTau = 1 - 2 * inversionScore;
     const headingOutline = compareHeadings(logicalHeadings, headingPath(visualOrder, headings));
-    const primaryInversions = inversions.filter(({ first, second }) => primary.has(first.blockId)
-      || primary.has(second.blockId));
+    /** @type {Inversion[]} */ const primaryInversions = [];
+    for (let i = 0; i < inversions.length; i++) {
+      const { first, second } = inversions[i];
+      if (call(mapHas, primary, [first.blockId]) || call(mapHas, primary, [second.blockId])) {
+        push(primaryInversions, inversions[i]);
+      }
+    }
     /** @type {Blocker[]} */ const blockers = [];
     if (missingBlockIds.length || unexpectedBlockIds.length) {
-      blockers.push({ code: 'box-coverage', missingBlockIds, unexpectedBlockIds });
+      push(blockers, { code: 'box-coverage', missingBlockIds, unexpectedBlockIds });
     }
     if (inversionScore > maxInversionScore) {
-      blockers.push({ code: 'reading-order-drift', inversionScore, maxInversionScore });
+      push(blockers, { code: 'reading-order-drift', inversionScore, maxInversionScore });
     }
-    if (primaryInversions.length) blockers.push({ code: 'primary-order', inversions: primaryInversions });
-    return { surface, width, direction, visualOrder, inversions, inversionCount, pairCount, inversionScore,
-      kendallTau, headingOutline, blockers };
-  });
-  results.sort((a, b) => SURFACES.indexOf(a.surface) - SURFACES.indexOf(b.surface) || a.width - b.width
-    || Number(a.direction === 'rtl') - Number(b.direction === 'rtl'));
-  return { logicalOrder, layouts: results, safe: results.every(({ blockers }) => blockers.length === 0) };
+    if (primaryInversions.length) push(blockers, { code: 'primary-order', inversions: primaryInversions });
+    push(results, { surface, width, direction, visualOrder, inversions, inversionCount, pairCount, inversionScore,
+      kendallTau, headingOutline, blockers });
+  }
+  sortBy(results, (a, b) => (rankOf(a.surface) - rankOf(b.surface) || a.width - b.width
+    || (a.direction === 'rtl' ? 1 : 0) - (b.direction === 'rtl' ? 1 : 0)) < 0);
+  let safe = true;
+  for (let i = 0; safe && i < results.length; i++) safe = results[i].blockers.length === 0;
+  return { logicalOrder, layouts: results, safe };
 }

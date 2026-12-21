@@ -7,6 +7,8 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 /** @type {Document} */
 const document = new JSDOM('').window.document;
 
+const LINK = '[color: inherit; text-decoration: underline; display: block; width: fit-content;]';
+
 /** @typedef {import('../model/types.js').Block} Block */
 /** @param {unknown} value */
 const asBlock = (value) => /** @type {Block} */ (value);
@@ -64,7 +66,7 @@ test('fields polluted onto Object.prototype, and setters on Array.prototype, rea
   proto.text = 'planted words';
   proto.binding = { field: 'planted' };
   try {
-    equal(shape({ type: 'link' }), 'a # agility-link Label [color: inherit; text-decoration: underline;]');
+    equal(shape({ type: 'link' }), 'a # agility-link Label ' + LINK);
     equal(shape({ type: 'action', binding: {} }), 'a null agility-action Label []');
     equal(hint({ type: 'action' }), 'No URL yet 1');
     equal(hint({ type: 'link' }), 'null 0');
@@ -74,7 +76,7 @@ test('fields polluted onto Object.prototype, and setters on Array.prototype, rea
     equal(actionHref(asBlock({ type: 'link' })), '#');
     equal(actionHref(asBlock({})), '#');
     equal(stubbed({ type: 'link', binding: [] }),
-      'a # agility-link Label click auxclick [color: inherit; text-decoration: underline;]');
+      'a # agility-link Label click auxclick ' + LINK);
     equal(sets, 0);
   } finally {
     delete proto.href;
@@ -127,7 +129,7 @@ test('a revoked or throwing proxy, as the block or its binding, throws nothing a
   equal(shape({ type: 'action', href: 'https://ok.example/', binding: revoked.proxy }),
     'a https://ok.example/ agility-action Label []');
   equal(shape({ type: 'link', binding: thrower }),
-    'a # agility-link Label [color: inherit; text-decoration: underline;]');
+    'a # agility-link Label ' + LINK);
   equal(thrown.message, 'trap');
 });
 
@@ -158,6 +160,6 @@ test('built-ins replaced after load are never called', () => {
     Object.create = saved.create;
   }
   equal(shown, 'a https://ok.example/ agility-link Read click auxclick '
-    + '[color: inherit; text-decoration: underline;]');
+    + LINK);
   equal(calls, 0);
 });
