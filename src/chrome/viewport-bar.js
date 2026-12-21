@@ -38,6 +38,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const indicator = doc.createElement('ui-segmented-control-indicator');
   indicator.dataset.slot = 'segmented-control-indicator';
   widthControl.append(indicator);
+  /** @type {Map<string, HTMLElement>} */ const widthItems = new Map();
   for (const [value, width] of WIDTHS) {
     const item = doc.createElement('ui-segmented-control-item');
     item.dataset.slot = 'segmented-control-item';
@@ -46,6 +47,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     // Tighter than BarkUI's default, so the five widths keep one row in a 390 px window.
     item.style.paddingInline = 'calc(var(--ui-spacing, 0.25rem)*2)';
     widthControl.append(item);
+    widthItems.set(value, item);
   }
 
   /** @type {ViewportState} */
@@ -182,6 +184,10 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     current = { width, showGuides, stress };
     const value = String(width);
     syncValue(widthControl, WIDTHS.has(value) ? value : null);
+    // A width the window picks while a width has focus takes the focus with it: the focused radio stays the checked
+    // one and the tab stop, so the arrows go on from the width shown.
+    const item = widthItems.get(value), focused = doc.activeElement;
+    if (item && focused !== item && focused && widthControl.contains(focused)) item.focus();
     syncValue(stressSelect, stress);
     guides.slot.setAttribute('aria-pressed', String(showGuides));
     guides.slot.toggleAttribute('data-pressed', showGuides);

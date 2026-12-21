@@ -127,3 +127,21 @@ test('destroy stops every resize observer and a later resize changes nothing', a
   assert.equal(canvas.style.inlineSize, '');
   assert.equal(document.querySelector('main').children.length, 0);
 });
+
+test('a width the window picks takes the focus from the width that had it, and only then', async t => {
+  const { editor } = await open(t);
+  const control = editor.querySelector('ui-segmented-control[aria-label="Preview width"]');
+  const items = [...control.querySelectorAll('[value]')];
+  // BarkUI makes each item a focusable radio; jsdom has no BarkUI, so the test does.
+  for (const item of items) item.tabIndex = -1;
+  const focused = () => document.activeElement.getAttribute('value');
+  items.find(item => item.getAttribute('value') === '1440').focus();
+  await resize(390);
+  assert.equal(focused(), '375');
+  await resize(1440);
+  assert.equal(focused(), '1440');
+  editor.querySelector('[data-slot=agility-canvas]').tabIndex = -1;
+  editor.querySelector('[data-slot=agility-canvas]').focus();
+  await resize(390);
+  assert.equal(document.activeElement.dataset.slot, 'agility-canvas', 'focus elsewhere stays where it is');
+});
