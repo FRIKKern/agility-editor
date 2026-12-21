@@ -37,12 +37,15 @@ export async function paper(t) {
   document.body.replaceWith(template.cloneNode(true));
   const leave = leaving(window, t);
   const backend = answering();
-  /** @type {any} */ let route = local(paperHandler(env, /** @type {any} */ (backend.options.request)));
+  const online = local(paperHandler(env, /** @type {any} */ (backend.options.request)));
+  /** @type {any} */ let route = online;
   t.mock.method(globalThis, 'fetch', (path, init) => route(new URL(path, origin).href, init));
   await import('../examples/paper-consumer/app.js?refused=' + ++run);
   const get = (/** @type {string} */ selector) => document.querySelector(selector);
   const status = get('#status'), editor = get('bp-agility');
   assert.equal(status.dataset.state, 'ready', status.textContent);
+  // Paper waits for an open form to close. One a failed test left open would keep the run alive.
+  t.after(() => editor.replaceChildren());
   const state = (/** @type {string} */ next) => new Promise((accept, reject) => {
     const observer = new window.MutationObserver(() => {
       if (status.dataset.state === next) { observer.disconnect(); clearTimeout(late); accept(undefined); }
@@ -64,5 +67,5 @@ export async function paper(t) {
     box.dispatchEvent(new Event('input', { bubbles: true }));
   };
   return { backend, press, type, get, status, editor, state, write, words, kept, leave,
-    lose() { route = async () => { throw new TypeError('Failed to fetch'); }; } };
+    lose() { route = async () => { throw new TypeError('Failed to fetch'); }; }, find() { route = online; } };
 }

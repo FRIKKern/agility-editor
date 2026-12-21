@@ -87,7 +87,6 @@ test('words in an open box on the canvas are unsaved until the box is done', asy
   assert.equal(all.some((text) => text.includes('Saved')), false, all.join(' | '));
   assert.equal(status.dataset.state, 'dirty');
   press(get('[data-slot=agility-text]'), 'Escape');
-  await pause(0);
   if (get('[data-slot=agility-text]')) assert.fail('Escape ends the box');
   if (kept() !== 'Half a sentence' && editor.section.blocks[1].text === 'Half a sentence') await state('saved');
   assert.equal(status.textContent, HEAD + 'Saved');
@@ -106,17 +105,94 @@ test('words or marks in the paragraph form are unsaved until it is applied or ca
   assert.equal(leave(), true);
   assert.equal(status.textContent, HEAD + 'Unsaved changes');
   press('Cancel paragraph');
-  await pause(0);
   assert.equal(status.textContent, HEAD + 'Saved');
   assert.equal(leave(), false);
   press('Edit paragraph');
   type(get('textarea[aria-label="Paragraph text"]'), 'Half a sentence');
   assert.equal(leave(), true);
   get('#save').click();
+  assert.equal(status.textContent,
+    HEAD + 'Unsaved changes. Apply or cancel the paragraph edit first, then save.');
+  press('Cancel paragraph');
+  assert.equal(leave(), false);
+});
+
+test('Save over an open paragraph form loses no edit', async (t) => {
+  const { backend, get, editor, press, write, kept } = await paper(t);
+  write('First edit');
+  editor.select(['p1']);
+  press('Edit paragraph');
+  get('#save').click();
+  press('Cancel paragraph');
+  await pause(900);
+  assert.equal(kept(), 'First edit');
+  assert.equal(backend.saves, 1);
+});
+
+test('Save over an open paragraph form says what is unsaved, until the form is closed', async (t) => {
+  const { backend, get, status, editor, state, press, write, kept, leave } = await paper(t);
+  write('First edit');
+  editor.select(['p1']);
+  press('Edit paragraph');
+  get('#save').click();
+  assert.equal(status.textContent,
+    HEAD + 'Unsaved changes. Apply or cancel the paragraph edit first, then save.');
+  await pause(800);
+  assert.equal(backend.saves, 0);
+  assert.match(status.textContent, /Unsaved changes\. Apply or cancel/, 'it stands while the form is open');
+  assert.equal(leave(), true);
+  press('Cancel paragraph');
+  await state('saved');
+  assert.equal(kept(), 'First edit');
+  assert.equal(status.textContent, HEAD + 'Saved');
+  assert.equal(leave(), false);
+  press('Edit paragraph');
+  get('#save').click();
   assert.equal(status.textContent, HEAD + 'Apply or cancel the paragraph edit first, then save.');
   press('Cancel paragraph');
-  await pause(0);
-  assert.equal(leave(), false);
+  await state('saved');
+  assert.equal(backend.saves, 1, 'nothing was unsaved, so nothing is sent');
+});
+
+test('a failed Reopen leaves the save that was waiting', async (t) => {
+  const { get, status, editor, state, write, lose, find } = await paper(t);
+  lose();
+  write('Words to keep');
+  await state('error');
+  editor.undo();
+  get('#reopen').click();
+  await pause(50);
+  find();
+  await pause(900);
+  assert.equal(status.textContent, HEAD + 'Saved');
+});
+
+test('a failed Reopen gives a reason once', async (t) => {
+  const { get, status, editor, state, write, lose } = await paper(t);
+  lose();
+  write('Words to keep');
+  await state('error');
+  editor.undo();
+  get('#reopen').click();
+  await pause(50);
+  assert.equal(status.textContent, NOT_SAVED.trim() + ' Could not reopen the page.\n'
+    + 'Could not reach Barkpark. Check your connection and try again.');
+});
+
+test('Reopen waits while an open box holds words, also after an unconfirmed save', async (t) => {
+  const { get, editor, state, press, type, write, lose } = await paper(t);
+  lose();
+  write('Words to keep');
+  await state('error');
+  editor.undo();
+  await state('error');
+  assert.equal(get('#reopen').disabled, false);
+  editor.select(['p1']);
+  press('Edit paragraph');
+  type(get('textarea[aria-label="Paragraph text"]'), 'Half a sentence');
+  assert.equal(get('#reopen').disabled, true);
+  press('Cancel paragraph');
+  assert.equal(get('#reopen').disabled, false);
 });
 
 test('Go to a block that was deleted says so, and focus is there', async (t) => {
@@ -131,6 +207,7 @@ test('Go to a block that was deleted says so, and focus is there', async (t) => 
   button.click();
   assert.equal(document.activeElement.textContent, 'That block is no longer on the page.');
   assert.ok(get('#go-to-fix').contains(document.activeElement));
+  assert.equal(document.activeElement.getAttribute('role'), 'status');
   await state('error');
   assert.notEqual(document.activeElement, document.body, 'the next answer keeps focus');
 });

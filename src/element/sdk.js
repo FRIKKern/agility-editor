@@ -137,8 +137,10 @@ export async function mountAgilityEditor(container, options = {}) {
     editor, undo, redo,
     get editing() { return editing(); },
     get dirty() { return dirty(); },
-    /** Whether leaving now could lose words: unsaved edits, words in an open box, or a save nobody confirmed. */
-    get unsaved() { return dirty() || open.changed || unconfirmed; },
+    /** Whether an editor that is still open holds words that aren't in the document yet. */
+    get typing() { return open.changed; },
+    /** Whether leaving now could lose words: unsaved edits, words in an open editor, or a save nobody confirmed. */
+    get unsaved() { return !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed); },
     /** @param {AbortSignal} [signal] */
     save: signal => request('save', signal),
     /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */

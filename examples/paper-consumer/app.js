@@ -56,7 +56,7 @@ try {
   }
   function allowReopen() {
     // After a save nobody confirmed, Reopen is a way to see what Barkpark holds.
-    reopen.disabled = paper.dirty || (paper.unsaved && !unconfirmed);
+    reopen.disabled = paper.dirty || paper.typing;
   }
   function offer(blocks = []) {
     const held = goTo.contains(document.activeElement);
@@ -68,6 +68,7 @@ try {
         if (paper.editor.focusBlock(id)) return;
         const gone = document.createElement('span');
         gone.tabIndex = -1;
+        gone.setAttribute('role', 'status');
         gone.textContent = 'That block is no longer on the page.';
         button.replaceWith(gone);
         gone.focus();
@@ -76,8 +77,12 @@ try {
     }));
     if (held) (goTo.querySelector('button') ?? status).focus();
   }
-  function schedule() {
+  function stopWaiting() {
     clearTimeout(timer);
+    timer = undefined;
+  }
+  function schedule() {
+    stopWaiting();
     if (save.disabled) return;
     allowReopen();
     // After a save that was never confirmed, only a new answer can tell what Barkpark holds.
@@ -87,19 +92,28 @@ try {
       return settle('Saved');
     }
     show('dirty', 'Unsaved changes');
-    // Barkpark may have asked for a pause. The next edit then waits for it, in one save.
+    wait();
+  }
+  // Barkpark may have asked for a pause. The next edit then waits for it, in one save. An open paragraph form is
+  // waited for too, and the message stands meanwhile.
+  function wait() {
+    stopWaiting();
     timer = setTimeout(() => {
-      if (paper.editing) schedule();
-      else run(paper.save, 'Saved');
+      timer = undefined;
+      if (paper.editing) wait();
+      else if (paper.dirty || unconfirmed) run(paper.save, 'Saved');
+      else schedule();
     }, Math.max(350, waitUntil - Date.now()));
   }
   async function run(action, message, pressed = false) {
-    clearTimeout(timer);
     const saving = action === paper.save;
     if (saving && paper.editing) {
-      const first = 'Apply or cancel the paragraph edit first, then save.';
-      return report('error', failed ? NOT_SAVED + first : first, failed);
+      const lead = failed ? NOT_SAVED : paper.unsaved ? 'Unsaved changes. ' : '';
+      report('error', lead + 'Apply or cancel the paragraph edit first, then save.', failed);
+      return wait();
     }
+    const waiting = timer !== undefined;
+    stopWaiting();
     save.disabled = reopen.disabled = true;
     if (pressed && failed) report('pending', NOT_SAVED + 'Trying again…');
     else show('pending', saving ? 'Saving…' : 'Opening…');
@@ -134,10 +148,15 @@ try {
       return;
     }
     if (saving) show('error');
-    else if (failed) report('error', NOT_SAVED + 'Could not reopen the page. ' + problem, failed);
+    else if (failed) {
+      const why = failed.startsWith(problem) ? '' : ' ' + problem;
+      report('error', NOT_SAVED + 'Could not reopen the page.' + why, failed);
+    }
     else report('error', 'Could not reopen the page. Nothing was changed. ' + problem);
     // What was written meanwhile was in no request. Without a new edit, nothing is sent again.
     if (edits !== before) schedule();
+    // A Reopen that failed doesn't take the place of the save that was waiting.
+    else if (!saving && waiting) wait();
   }
   document.defaultView.addEventListener('beforeunload', event => {
     if (!paper.unsaved) return;
