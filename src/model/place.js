@@ -53,7 +53,7 @@ const framesOf = (section) => ownRecord(ownRecord(ownRecord(section).layout).fra
  */
 export function isImpliedFrame(section, name) {
   const frames = framesOf(section);
-  return name === 'compact' && !Object.hasOwn(frames, name) && Object.hasOwn(frames, 'wide')
+  return name === 'compact' && !hasOwn(frames, name) && hasOwn(frames, 'wide')
     && ownRecord(frames.wide).ref === true;
 }
 
@@ -64,7 +64,7 @@ export function isImpliedFrame(section, name) {
  */
 export function frameAt(section, name) {
   const frames = framesOf(section);
-  if (Object.hasOwn(frames, name)) return frames[name];
+  if (hasOwn(frames, name)) return frames[name];
   return isImpliedFrame(section, name) ? { cols: COMPACT_COLS } : undefined;
 }
 
