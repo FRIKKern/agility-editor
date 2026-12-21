@@ -72,7 +72,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
         if (kind === 'paragraph') await shot('1-paragraph-added');
         if (kind !== 'action') continue;
         // The Link URL hint shows whole above Apply (#487 left its last line under the row at 390).
-        await press('Enter');
+        await press('F2');
         await press('Tab');
         assert.equal(await evaluate(is(`${PANEL} textarea[name=href]`)), true);
         await evaluate(PAINT);

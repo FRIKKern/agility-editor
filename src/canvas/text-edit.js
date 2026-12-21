@@ -1,19 +1,18 @@
-// Edits headings, paragraphs and quotes in place. A native text box (the canvas's one text-box allowance, an
-// interim until <bp-paper-editor> mounts here: decision 0009) replaces the words inside the block's own h1-h6 or p
-// and inherits their type, so the words keep their place. Typing touches only that box, never the section, so a
-// keystroke costs no render (LAT-2). Esc, blur and the save shortcut keep the words in one undo step.
-// Enter continues from the article title or splits a paragraph at the caret. Refusals keep the full draft.
+// One canvas text box (decision 0009). Typing costs no render (LAT-2). Prose saves on Escape, captions
+// and action labels cancel. Enter continues from the article title or splits a paragraph at the caret.
 
 import { shortLabel } from '../model/block-name.js';
-import { isRichBody, isRichParagraph } from '../model/block-words.js';
 import { fieldTitle } from '../model/bound-display.js';
 import { fieldGone, NO_LONGER } from '../model/missing-field.js';
 import { deepActiveElement } from './canvas-focus.js';
+import { coverWords, textHost } from './text-host.js';
+
+export { textField, textHost } from './text-host.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
- *   title?: boolean, atStart?: boolean, undo?: () => boolean,
+ *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
  *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
@@ -32,19 +31,6 @@ const SLOT = 'agility-text';
 const ERROR = 'display:block;margin:calc(var(--ui-spacing, 0.25rem)*1.5) 0 0;font-size:0.8125rem;font-weight:400;'
   + 'font-style:normal;line-height:1.25;letter-spacing:normal;text-align:start';
 let errors = 0;
-
-/**
- * Inline editing supports plain headings, paragraphs and quote bodies. A field that holds
- * anything but a plain string (rich text) waits for <bp-paper-editor>: a plain box would flatten it (decision 0009).
- */
-export function textField(/** @type {Block | undefined} */ block) {
-  if (isRichParagraph(block)) return null;
-  if (block?.type === 'quote') return isRichBody(block) || typeof block.heading === 'string' ? null : 'quote';
-  const field = block?.type === 'heading' ? 'heading'
-    : block?.type === 'paragraph' && typeof block.heading !== 'string' ? 'text' : null;
-  const value = field ? block?.[field] : undefined;
-  return value === undefined || value === null || typeof value === 'string' ? field : null;
-}
 
 /** Why `block` is read-only on the canvas, or '' when it is not. A field binding owns its block's words; the note
  * names the field by its title in `fields`, else by its path, and a field `fields` lacks in quotes, as Block content.
@@ -81,18 +67,9 @@ export function flushText(/** @type {HTMLElement} */ canvas) {
   for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) box.dispatchEvent(new Event('blur'));
 }
 
-/** Only the quote's paragraph is editable here. Its attribution stays in the footer.
- * @param {HTMLElement} node */
-export function textHost(node) {
-  const root = /** @type {HTMLElement | null} */ (node.firstElementChild);
-  if (root?.localName !== 'blockquote') return root;
-  const body = root.firstElementChild;
-  return body?.localName === 'p' ? /** @type {HTMLElement} */ (body) : null;
-}
-
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
- * words selected. A blank Enter stays open, marked invalid, announced and said under the box; a blank blur cancels.
+ * words selected. Only a caption may be cleared. Blank required words stay open on Enter and cancel on blur.
  * A refused commit reopens on the same block after a repaint, without taking focus back from another control.
  * @param {HTMLElement} node the block on the canvas @param {TextEdit} edit
  * @param {string} [draft] untrimmed words from a refused save @returns {HTMLTextAreaElement | null}
@@ -108,20 +85,30 @@ export function editText(node, edit, draft) {
   box.dataset.slot = SLOT;
   box.dir = 'auto';
   box.value = draft ?? words;
-  if (!words) box.placeholder = shown;
+  if (!words && host.localName !== 'figure') box.placeholder = shown;
   box.rows = multiline ? 2 : 1;
   box.spellcheck = true;
-  box.setAttribute('aria-label', `${label} text`);
+  box.setAttribute('aria-label', edit.field ? label : `${label} text`);
   const shortcuts = multiline ? 'Meta+Enter Control+Enter Escape' : 'Enter Escape';
   box.setAttribute('aria-keyshortcuts', (edit.paragraph ? 'Enter Shift+Enter ' : '') + shortcuts);
   box.style.cssText = BOX;
-  // A blank Enter's error shows under the box, in the inspector's field-error style; the block grows to hold it.
+  // Prose errors appear below the words. A button keeps its size and uses the canvas alert.
   const error = doc.createElement('span');
   error.dataset.slot = 'field-error';
   error.id = `${SLOT}-error-${++errors}`;
   error.dir = 'ltr';
   error.style.cssText = ERROR;
   let open = true, typed = draft !== undefined;
+  const focused = () => deepActiveElement(box) === box;
+  const close = (/** @type {boolean} */ refocus) => {
+    const back = refocus && focused(); // A delayed save can finish after focus has left.
+    open = false;
+    box.remove();
+    if (restore) restore();
+    else if (edit.continuation) host.remove();
+    else host.textContent = shown;
+    if (back && node.isConnected) node.focus({ preventScroll: true });
+  };
   /** @param {boolean} refocus */
   const finish = async (refocus, advance = false, split = 0) => {
     if (!open) return;
@@ -129,7 +116,7 @@ export function editText(node, edit, draft) {
     const raw = box.value, value = cleanText(split ? raw.slice(0, split) : raw, multiline);
     const tail = split ? cleanText(raw.slice(split), true) : '';
     open = false; // a commit renders, and the render's blur must not end the box a second time
-    let why = value ? commit(value, advance, tail) : '';
+    let why = value || edit.field === 'caption' ? commit(value, advance, tail) : '';
     if (typeof why !== 'string') {
       box.readOnly = true;
       why = await why;
@@ -138,6 +125,7 @@ export function editText(node, edit, draft) {
       open = box.isConnected;
       let retry = box;
       if (!open) {
+        restore?.();
         const current = edit.current();
         retry = current && editText(current, edit, raw);
       }
@@ -145,17 +133,14 @@ export function editText(node, edit, draft) {
         retry.readOnly = false;
         if (split) retry.setSelectionRange(split, split);
         retry.title = `${label} not saved: ${why}`;
-        say(`${retry.title}. The words stay in the box. Press Esc to retry.`);
+        const key = edit.field ? 'Enter' : 'Esc';
+        say(`${retry.title}. The words stay in the box. Press ${key} to retry.`);
         return;
       }
       say(`${label} not saved: ${why}. Dropped: ${cleanText(raw, multiline)}`);
     }
-    box.remove();
-    if (edit.continuation) host.remove();
-    else host.textContent = shown;
-    if (refocus && !advance && node.isConnected) node.focus({ preventScroll: true });
+    close(refocus && !advance);
   };
-  const focused = () => deepActiveElement(box) === box;
   box.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: an IME is still composing (Safari)
     // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
@@ -167,7 +152,8 @@ export function editText(node, edit, draft) {
     if (ev.key === 'Escape') {
       ev.preventDefault();
       ev.stopPropagation();
-      finish(true);
+      if (edit.field) close(true);
+      else finish(true);
       return;
     }
     if (ev.key !== 'Enter' || ev.altKey) return;
@@ -183,7 +169,7 @@ export function editText(node, edit, draft) {
       }
     }
     ev.preventDefault();
-    if (cleanText(value, multiline)) {
+    if (edit.field === 'caption' || cleanText(value, multiline)) {
       finish(true, advance && (multiline || !!edit.title), split);
       return;
     }
@@ -191,6 +177,10 @@ export function editText(node, edit, draft) {
     const instruction = `${reason}: type words, or Esc to cancel.`;
     box.title = label + reason;
     box.setAttribute('aria-invalid', 'true');
+    if (edit.field) {
+      box.setAttribute('aria-errormessage', say(label + instruction));
+      return;
+    }
     const name = doc.createElement('bdi'), message = doc.createElement('span');
     name.textContent = label;
     message.textContent = instruction;
@@ -215,7 +205,8 @@ export function editText(node, edit, draft) {
       if (!wait(held)) finish(false);
     });
   });
-  host.replaceChildren(box);
+  const restore = edit.field && coverWords(host, box);
+  if (!restore) host.replaceChildren(box);
   if (edit.continuation) {
     host.style.marginBlock = 'var(--agility-gap-m) 0';
     node.append(host);

@@ -6,6 +6,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
+import { checkInlineBox } from './lib/keyboard-journey.mjs';
 import { startTestChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_KEYBOARD_CAPTURES;
@@ -184,10 +185,13 @@ test('editing keys preserve inline editing and explain when a bound inspector re
       await press('Escape');
       assert.equal(await evaluate(active(`[data-block-id=${id}][aria-selected=true]`)), true);
     }
-    assert.equal(await focus('a1'), true);
+    for (const [id, selector] of [['img', 'figcaption'], ['a1', 'a']]) {
+      assert.ok(await focus(id));
+      await checkInlineBox({ evaluate, press, shot }, id, selector);
+    }
     const shortcuts = await evaluate('document.activeElement.getAttribute("aria-keyshortcuts").split(" ")');
     for (const key of ['Enter', 'F2', 'Shift+F2']) assert.ok(shortcuts.includes(key));
-    await press('Enter');
+    await press('F2');
     assert.equal(await evaluate(active(FIELD + ' input[name=label]')), true);
     const action = '[data-block-id=a1][aria-selected=true]';
     await evaluate('scrollTo(0, document.documentElement.scrollHeight)');

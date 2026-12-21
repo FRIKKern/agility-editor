@@ -1,9 +1,10 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
-import { canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
+import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { boundNote, cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
+import { figureCaption } from '../model/block-words.js';
 import { articleColumn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
 
@@ -54,7 +55,10 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     if (!continuation && node.querySelector('[data-slot="agility-text"]')) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
     if (!block) return false;
-    if (!field || block.binding != null || !textHost(node)) {
+    const inlineField = field === 'caption' || field === 'label' ? field : undefined;
+    if (inlineField && !canFocusCanvas(canvas)) return false;
+    // Keep F2 for the full inspector, including image details and the link destination.
+    if (!field || block.binding != null || !textHost(node) || (inlineField && key === 'F2')) {
       if (!key) return false;
       const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
       const label = node.getAttribute('aria-label') ?? canvasLabel(block);
@@ -66,18 +70,20 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       say(boundNote(block, context.fields) || 'This block has no content editor here.');
       return true;
     }
-    const epoch = ctrl.epoch, multiline = continuation || field !== 'heading';
+    const epoch = ctrl.epoch, multiline = continuation || field === 'text' || field === 'quote';
     // Free-grid headings keep Enter-to-save. Only the article's first H1 leads into the body.
-    const title = !multiline && block.level === 1 && articleColumn(context.section)
+    const title = field === 'heading' && block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
-    const label = continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
+    const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
+      : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
-    const words = continuation ? '' : field === 'quote' ? fieldSource(block, field)
+    const words = continuation ? '' : field === 'caption' ? figureCaption(block) ?? ''
+      : field === 'quote' || field === 'label' ? fieldSource(block, field)
       : typeof block[field] === 'string' ? block[field] : '';
     const current = (target = id) => epoch === ctrl.epoch ? selectionFocusTarget(canvas, target, null) : null;
     /** @param {string} value @param {boolean} [advance] @param {string} [tail] @returns {string | Promise<string>} */
     const commit = (value, advance = false, tail = '') => {
-      if (!value) return '';
+      if (!value && field !== 'caption') return '';
       const changed = value !== cleanText(words, multiline);
       if (!changed && !advance) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
@@ -90,7 +96,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
       /** @type {EditorOp[]} */ const ops = [];
-      const set = field === 'quote' ? patchSet(block, field, value) : { [field]: value };
+      const set = patchSet(block, field, value);
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
       const paragraphs = continuation ? [value] : [];
       if (tail) paragraphs.push(tail);
@@ -123,9 +129,9 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     };
     const starter = starterWords(block).has(words.trim());
     return !!editText(node, {
-      multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
+      field: inlineField, multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
       atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote'),
+      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote', !!inlineField),
     });
   }
   return open;

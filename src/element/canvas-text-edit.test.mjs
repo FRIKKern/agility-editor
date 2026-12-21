@@ -128,18 +128,15 @@ test('a bound block says why it is read-only and never opens a text box', () => 
   assert.equal(words(el, 'h1'), '[title: no value yet]');
 });
 
-test('no text box when readonly, for a figure or action, while lifted, or with several blocks selected', () => {
+test('no text box when readonly, while lifted, or with several blocks selected', () => {
   const readonly = mount({ readonly: '' });
   readonly.el.focusBlock('h1');
   key(readonly.doc.activeElement, 'Enter');
   assert.equal(box(readonly.el, 'h1'), undefined);
   for (const id of ['img', 'a1']) {
-    const { el, doc } = mount();
-    el.focusBlock(id);
-    assert.equal(key(doc.activeElement, 'Enter').defaultPrevented, true);
-    const status = el.querySelector('[data-slot="agility-status"]');
-    assert.equal(status.textContent, 'This block has no content editor here.');
-    assert.equal(doc.activeElement, node(el, id));
+    readonly.el.focusBlock(id);
+    key(readonly.doc.activeElement, 'Enter');
+    assert.equal(node(readonly.el, id).querySelector('[data-slot="agility-text"]'), null);
   }
   const lifted = mount();
   lifted.el.focusBlock('h1');
@@ -152,11 +149,14 @@ test('no text box when readonly, for a figure or action, while lifted, or with s
   assert.equal(box(many.el, 'h1'), undefined);
 });
 
-test('the field rules: headings and paragraphs only, bound blocks noted, words cleaned', () => {
+test('the field rules: plain words only, bound blocks noted, words cleaned', () => {
   assert.equal(textField({ type: 'heading', id: 'h' }), 'heading');
   assert.equal(textField({ type: 'paragraph', id: 'p' }), 'text');
   assert.equal(textField({ type: 'paragraph', id: 'p', heading: 'Drawn as a heading' }), null);
-  assert.equal(textField({ type: 'figure', id: 'f' }), null);
+  assert.equal(textField({ type: 'figure', id: 'f' }), 'caption');
+  assert.equal(textField({ type: 'image', id: 'i' }), 'caption');
+  assert.equal(textField({ type: 'action', id: 'a' }), 'label');
+  assert.equal(textField({ type: 'link', id: 'l' }), null);
   assert.equal(textField(undefined), null);
   assert.equal(textField({ type: 'paragraph', id: 'p', text: null }), 'text');
   const rich = [{ _type: 'span', text: 'Marked', marks: ['strong'] }];
@@ -164,6 +164,8 @@ test('the field rules: headings and paragraphs only, bound blocks noted, words c
   assert.equal(textField({ type: 'paragraph', id: 'p', content: rich }), null);
   assert.equal(textField({ type: 'paragraph', id: 'p', text: 'Plain', content: rich }), 'text');
   assert.equal(textField({ type: 'heading', id: 'h', heading: { text: 'Rich' } }), null);
+  assert.equal(textField({ type: 'action', id: 'a', label: rich }), null);
+  assert.equal(textField({ type: 'image', id: 'i', caption: rich }), null);
   assert.equal(boundNote({ type: 'heading', id: 'h' }), '');
   const titled = { type: 'heading', id: 'h', binding: { field: 'title' } };
   assert.equal(boundNote(titled, [{ name: 'title', title: 'Trail' }]),
