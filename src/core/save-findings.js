@@ -57,8 +57,10 @@ function onCanvas(block, page) {
 }
 
 /** @param {string[]} path @param {SentPage} page @returns {Place} */
-function placeOf([top, at, list, index, ...rest], page) {
-  const canvas = /** @type {unknown[]} */ (own(page.sections[0], 'blocks'));
+function placeOf(path, page) {
+  const [top, at, list, index, ...rest] = path;
+  const blocks = own(page.sections[0], 'blocks');
+  const canvas = Array.isArray(blocks) ? blocks : [];
   if (top === 'sections') {
     if (at === undefined) return { subject: 'This page’s content', here: true };
     if (at !== '0') return { subject: 'A section that isn’t shown here', here: false };
@@ -72,11 +74,17 @@ function placeOf([top, at, list, index, ...rest], page) {
     return { ...found, subject: part ? `${found.name}: the ${part}` : `A part of ${found.name}` };
   }
   if (top === 'values' && at !== undefined) {
-    const field = page.fields.find((item) => own(item, 'name') === at);
+    // A field named author.name is kept as { author: { name } }, so its path may be longer than its name.
+    /** @type {unknown} */ let field;
+    /** @type {unknown} */ let block;
+    for (let end = path.length; end > 1 && !field && !block; end -= 1) {
+      const name = path.slice(1, end).join('.');
+      field = page.fields.find((item) => own(item, 'name') === name);
+      // The words of a field are written in the block that shows it.
+      block = canvas.find((item) => own(own(item, 'binding'), 'field') === name);
+    }
     const title = words(own(field, 'title'));
     const subject = title ? `The field “${title}”` : 'A field on this page';
-    // The words of a field are written in the block that shows it.
-    const block = canvas.find((item) => own(own(item, 'binding'), 'field') === at);
     return block ? { ...onCanvas(block, page), subject } : { subject, here: false };
   }
   return { subject: (at === undefined || top === 'slug') && PAGE.get(top) || 'A field on this page', here: false };

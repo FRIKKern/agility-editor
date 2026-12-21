@@ -54,6 +54,7 @@ test('standalone: saved with something to fix is calm, reachable and gone after 
     ['Go to ' + NAME, 'Go to Action “Return to the top”']);
   goTo()[0].querySelector('[data-slot=button]').click();
   assert.deepEqual(editor.selected, ['p1']);
+  assert.equal(document.activeElement.closest('[data-block-id]')?.getAttribute('data-block-id'), 'p1');
   await write(long(611));
   assert.equal(status.textContent.split('\n')[3], TEXT(611));
   assert.equal(status.getAttribute('aria-live'), 'off', 'only the count changed');

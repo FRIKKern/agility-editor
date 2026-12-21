@@ -31,6 +31,8 @@ try {
   let timer, rev, said;
   // `failed` stands until a save succeeds. `toFix` belongs to a saved page that can't be published yet.
   let failed = '', toFix, unconfirmed = false, waitUntil = 0;
+  // Counts edits, so a save knows whether the author wrote on while it was on its way.
+  let edits = 0;
 
   function report(state, message, standing = '') {
     status.dataset.state = state;
@@ -47,26 +49,42 @@ try {
     if (failed) return report(state, NOT_SAVED.trim(), failed);
     report(state, message, toFix && 'This must be fixed before the page can be published:\n' + toFix.text);
   }
+  // The page is all saved only when no open box holds words either.
+  function settle(message) {
+    if (paper.unsaved) show('dirty', 'Unsaved changes');
+    else show('saved', message);
+  }
+  function allowReopen() {
+    // After a save nobody confirmed, Reopen is a way to see what Barkpark holds.
+    reopen.disabled = paper.dirty || (paper.unsaved && !unconfirmed);
+  }
   function offer(blocks = []) {
+    const held = goTo.contains(document.activeElement);
     goTo.hidden = !blocks.length;
     goTo.replaceChildren(...blocks.map(({ id, name }) => {
       const button = document.createElement('button');
       button.textContent = 'Go to ' + name;
       button.addEventListener('click', () => {
-        if (!paper.editor.focusBlock(id)) paper.editor.focus();
+        if (paper.editor.focusBlock(id)) return;
+        const gone = document.createElement('span');
+        gone.tabIndex = -1;
+        gone.textContent = 'That block is no longer on the page.';
+        button.replaceWith(gone);
+        gone.focus();
       });
       return button;
     }));
+    if (held) (goTo.querySelector('button') ?? status).focus();
   }
   function schedule() {
     clearTimeout(timer);
     if (save.disabled) return;
-    reopen.disabled = paper.dirty;
+    allowReopen();
     // After a save that was never confirmed, only a new answer can tell what Barkpark holds.
     if (!paper.dirty && !unconfirmed) {
       if (failed) offer(toFix?.blocks);
       failed = '';
-      return show('saved', 'Saved');
+      return settle('Saved');
     }
     show('dirty', 'Unsaved changes');
     // Barkpark may have asked for a pause. The next edit then waits for it, in one save.
@@ -85,6 +103,8 @@ try {
     save.disabled = reopen.disabled = true;
     if (pressed && failed) report('pending', NOT_SAVED + 'Trying again…');
     else show('pending', saving ? 'Saving…' : 'Opening…');
+    const before = edits;
+    let done = false, problem = '';
     try {
       const draft = await action();
       // Reopening the same version doesn't fix it.
@@ -94,34 +114,45 @@ try {
       unconfirmed = false;
       waitUntil = 0;
       offer(toFix?.blocks);
-      show('saved', message);
+      done = true;
     } catch (error) {
+      problem = error.message;
       if (saving) {
         const changed = error.name === 'DraftConflict';
-        failed = error.message + (changed ? ' Copy your words, then reload this page to get the newer version.' : '');
+        failed = problem + (changed ? ' Copy your words, then reload this page to get the newer version.' : '');
         unconfirmed ||= Boolean(error.unconfirmed);
         waitUntil = Date.now() + (error.retryAfter ?? 0) * 1000;
         offer(error.toFix?.blocks);
-        return show('error');
       }
-      report('error', 'Could not reopen the page. Nothing was changed. ' + error.message);
-    } finally {
-      save.disabled = false;
-      reopen.disabled = paper.dirty;
     }
-    // A completed request may have acknowledged an earlier snapshot.
-    if (paper.dirty) schedule();
+    save.disabled = false;
+    allowReopen();
+    if (done) {
+      // A completed request may have acknowledged an earlier snapshot.
+      if (paper.dirty) schedule();
+      else settle(message);
+      return;
+    }
+    if (saving) show('error');
+    else if (failed) report('error', NOT_SAVED + 'Could not reopen the page. ' + problem, failed);
+    else report('error', 'Could not reopen the page. Nothing was changed. ' + problem);
+    // What was written meanwhile was in no request. Without a new edit, nothing is sent again.
+    if (edits !== before) schedule();
   }
-  // Words still in an open text box are unsaved too, once something was typed there.
-  const BOX = '[aria-label="Edit paragraph"][role=group], [data-slot=agility-text]';
-  let typedIn;
-  main.addEventListener('input', event => { typedIn = event.target.closest(BOX) ?? typedIn; }, true);
   document.defaultView.addEventListener('beforeunload', event => {
-    if (!paper.dirty && !unconfirmed && !typedIn?.isConnected) return;
+    if (!paper.unsaved) return;
     event.preventDefault();
     event.returnValue = true;
   });
-  paper.editor.addEventListener('bp-agility:ops', schedule);
+  paper.editor.addEventListener('bp-agility:ops', () => {
+    edits += 1;
+    schedule();
+  });
+  // A box was typed in, or closed. An edit that waits to be saved has its own message.
+  paper.editor.addEventListener('bp-agility:unsaved', () => {
+    if (!paper.dirty && !unconfirmed) schedule();
+    else if (!save.disabled) allowReopen();
+  });
   paper.editor.select([paper.editor.section.blocks[0]?.id].filter(Boolean));
   save.disabled = reopen.disabled = false;
   save.addEventListener('click', () => run(paper.save, 'Saved', true));

@@ -45,18 +45,24 @@ intact. A conflict exposes the current revision on `error.rev`.
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
 `app.editor.focusBlock(id)`. Show it calmly, as something to fix before publishing. It is gone after a save without
-findings. A save that rejects is not saved. Its `error.message` can be shown to the author as it is, and never holds
+findings. Treat a save that rejects as not saved. Its `error.message` can be shown to the author as it is, and never holds
 the server's own text. A refused save has `error.toFix` in the same form, a limited one has `error.retryAfter` in
 seconds, and `error.unconfirmed` means the save may have reached Barkpark although no answer came back.
 Put either `text` in the page as text, never as HTML. The editor doesn't retry by itself.
 
-Warn before the page is left only while something is unsaved. The listener reads the state when it runs, so the
-warning is gone as soon as a save succeeds. `app.dirty` doesn't count words in a text box that is still open.
+Warn before the page is left only while something is unsaved. `app.unsaved` is true for edits that aren't saved, for
+words in a text box or paragraph form that is still open, and after a save nobody confirmed. `app.dirty` counts only
+the edits, so don't say "Saved" from it alone. The editor emits `bp-agility:unsaved` when an open box gets its first
+change, and when it closes. Remove the listener when you destroy the editor.
 
 ```js
-addEventListener('beforeunload', event => {
-  if (app.dirty || app.editing) event.preventDefault();
-});
+const warn = event => { if (app.unsaved) event.preventDefault(); };
+addEventListener('beforeunload', warn);
+
+function close() {
+  removeEventListener('beforeunload', warn);
+  app.destroy();
+}
 ```
 
 Reopen starts a new history and refuses unsaved changes unless you explicitly call `app.reopen({ discard: true })`.

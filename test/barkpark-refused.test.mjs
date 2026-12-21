@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { barkparkDraft } from '@agility/editor/barkpark';
+import { toFix as fixes } from '../src/core/save-findings.js';
 import { answering, ANSWERS, long, NAME, RAW, storyPage } from '../test-support/save-answers.mjs';
 
 const ELSEWHERE = 'where the page’s other fields are edited.';
@@ -86,6 +87,13 @@ test('a page that is too big, too many saves and a server error each say what ha
   assert.match(header.message, /Try again in 40 seconds\.$/);
   const forever = await refusal(reply({ error: { details: { retry_after: 9e9 } } }, 429));
   assert.equal(forever.retryAfter, 300);
+  for (const asked of [0, 'soon', null]) {
+    const answer = () => Response.json({ error: { details: { retry_after: asked } } },
+      { status: 429, headers: { 'retry-after': '40' } });
+    assert.equal((await refusal(answer)).retryAfter, 40, `the header stands in for ${asked}`);
+  }
+  assert.equal((await refusal(() => Response.json({}, { status: 429, headers: { 'retry-after': '9999' } }))).retryAfter,
+    300);
   const broken = await refusal(() => new Response('<h1>Internal Server Error</h1>', { status: 500 }));
   assert.equal(broken.message, 'Barkpark had a problem, so the save isn’t confirmed. Try again in a moment.');
   assert.equal(broken.unconfirmed, true);
@@ -137,7 +145,29 @@ test('a document field is named by its title, and gone to where a block shows it
   assert.deepEqual(toFix.blocks.map(({ id }) => id), ['p1']);
 });
 
-const WRONG = /^This page has a form Barkpark can’t use, so it wasn’t sent\. Undo your last change, then save again\.$/;
+test('a field with a dot in its name is found by its longest name', async () => {
+  const findings = [{ code: 'string_too_long', path: '/values/author/name', params: { max: 3 } },
+    { code: 'required', path: '/values/author/photo/alt' }];
+  const { toFix } = await refusal(reply({ error: { findings } }), (draft) => {
+    draft.fields = [{ name: 'author', title: 'Author', type: 'string' },
+      { name: 'author.name', title: 'Author’s name', type: 'string' }];
+    draft.values = { author: { name: 'Kari' } };
+    draft.section.blocks[1].binding = { field: 'author.name', mode: 'text', fallback: 'Words' };
+  });
+  assert.deepEqual(toFix.text.split('\n'),
+    ['The field “Author’s name” can be at most 3 characters, now 4. Shorten it.',
+      `The field “Author” is missing. Fill it in ${ELSEWHERE}`]);
+  assert.deepEqual(toFix.blocks.map(({ id }) => id), ['p1']);
+});
+
+test('a page without sections still says what is wrong', () => {
+  const page = { sections: [], fields: [], values: {} };
+  const found = ['/values/ingress', '/sections/0/blocks/1/text'].map((path) => ({ code: 'required', path }));
+  assert.match(fixes(found, page).text, /^A field on this page is missing/);
+});
+
+const WRONG = { message: 'This page has a form Barkpark can’t use, so it wasn’t sent. '
+  + 'Undo your last change, then save again.' };
 for (const [what, change] of /** @type {[string, (draft: any) => void][]} */ ([
   ['sections as text', (draft) => { draft.sections = 'text'; }],
   ['a section as text', (draft) => { draft.section = 'text'; }],

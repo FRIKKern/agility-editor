@@ -25,10 +25,14 @@ export function storyPage() {
 export function answering(page = storyPage()) {
   const backend = service(page);
   /** @type {string | (() => Response) | undefined} */ let answer;
+  /** @type {(() => unknown) | undefined} runs once, while the next save is on its way */ let during;
   let saves = 0;
   const request = async (/** @type {any} */ url, /** @type {any} */ init) => {
     if (init.method !== 'POST') return backend.options.request(url, init);
     saves += 1;
+    const meanwhile = during;
+    during = undefined;
+    await meanwhile?.();
     if (typeof answer === 'function') return answer();
     if (!answer) return backend.options.request(url, init);
     const { status, headers, response } = structuredClone(ANSWERS[answer]);
@@ -39,7 +43,8 @@ export function answering(page = storyPage()) {
     return Response.json(response, { status, headers });
   };
   return { options: { ...backend.options, request }, get page() { return backend.page; }, get saves() { return saves; },
-    set answer(/** @type {string | (() => Response) | undefined} */ next) { answer = next; } };
+    set answer(/** @type {string | (() => Response) | undefined} */ next) { answer = next; },
+    set during(/** @type {() => unknown} */ next) { during = next; } };
 }
 
 /** Whether leaving the page warns. Listeners added during a test are dropped after it. @param {any} window

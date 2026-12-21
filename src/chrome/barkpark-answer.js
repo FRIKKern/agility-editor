@@ -67,7 +67,7 @@ export function answerError(response, data, sent) {
     return problem('You are not authorized to access this draft. Sign in again, or ask for access.');
   }
   if (status === 413) return tooBig(details);
-  if (status === 429) return tooMany(details?.retry_after ?? Number(response.headers.get('retry-after')));
+  if (status === 429) return tooMany(count(details?.retry_after) || Number(response.headers.get('retry-after')));
   if (status === 422 && sent) {
     const fix = toFix(findingsOf(data?.error), sent);
     return fix ? problem(`Barkpark rejected this page. Fix this, then save again:\n${fix.text}`, { toFix: fix })
