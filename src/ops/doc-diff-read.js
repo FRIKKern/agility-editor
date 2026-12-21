@@ -3,10 +3,11 @@
 // so a getter never runs, a planted Object.prototype key supplies nothing, and a proxy's traps fire once per object.
 // Records copy onto a null prototype with each own data key kept as it was (enumerable or not), so a named read and
 // a spread see what they saw on `main`; an accessor, a key listed with no descriptor and a Symbol key are left out.
-// A list keeps its items by index once every key and its own `length` (0 to 2^32 - 1) are checked; a hole, an
-// accessor item, a listed index with no descriptor or a key that is no index is a TypeError, as is a function
-// (a callable proxy included) and an object a trap makes unreadable.
-// Every visit (a primitive, an undefined, a shared object once per path) and every own key count against
+// A list keeps its items by index once every key and its own `length` (0 to 2^32 - 1) are checked; a hole stays a
+// hole, as `main` and the diff panel's sparse snapshots expect. An accessor item, a listed index with no descriptor
+// or a key that is no index is a TypeError, as is a function (a callable proxy included) and an object a trap
+// makes unreadable.
+// Every visit (a primitive, an undefined, a shared object once per path), every own key and every hole count against
 // MAX_STEPS, and nesting past MAX_DEPTH or into itself stops: each a RangeError that names the snapshot.
 // Every built-in is taken at load.
 const apply = Reflect.apply, construct = Reflect.construct, ownKeys = Reflect.ownKeys;
@@ -67,9 +68,10 @@ function indexOf(key) {
 /** @param {string} bad @returns {Own} */
 const refused = (bad) => ({ __proto__: null, bad, list: false, names: [], values: [], shown: [] });
 
-/** A list's items by index. Every key must be `length` or an index, and the own `length` must count the indexes
- * exactly, before an item is described. @param {object} value @param {PropertyKey[]} keys @returns {Own} */
-function listOf(value, keys) {
+/** A list's items by index, holes kept. Every key must be `length` or an index below the own `length`, and each
+ * hole is counted, before an item is described. @param {Reads} reads @param {object} value
+ * @param {PropertyKey[]} keys @returns {Own} */
+function listOf(reads, value, keys) {
   for (let i = 0; i < keys.length; i += 1) {
     if (keys[i] !== 'length' && indexOf(keys[i]) < 0) return refused('expected a list with only index keys');
   }
@@ -80,15 +82,16 @@ function listOf(value, keys) {
   for (let i = 0; i < keys.length; i += 1) {
     if (indexOf(keys[i]) >= length) return refused('expected a list with no item past its length');
   }
-  // Keys are unique, so `length` and `length` indexes below it are every index once: no hole.
-  if (keys.length !== length + 1) return refused('expected a list with no holes');
+  // Keys are unique and all below `length`, so `length + 1 - keys.length` indexes are holes; each counts as a key.
+  if (keys.length !== length + 1) step(reads, length + 1 - keys.length);
   /** @type {unknown[]} */ const values = [];
+  apply(define, undefined, [values, 'length', { __proto__: null, value: length }]);
   for (let i = 0; i < keys.length; i += 1) {
     const index = indexOf(keys[i]);
     if (index < 0) continue;
     const item = apply(describe, undefined, [value, keys[i]]);
     if (item === undefined || !apply(hasOwn, undefined, [item, 'value'])) return refused('expected data items');
-    if (index < length) put(values, index, item.value);
+    put(values, index, item.value);
   }
   return { __proto__: null, bad: null, list: true, names: [], values, shown: [] };
 }
@@ -115,7 +118,7 @@ function ownOf(reads, value) {
   try {
     const list = apply(isArray, undefined, [value]), keys = apply(ownKeys, undefined, [value]);
     step(reads, keys.length);
-    return list ? listOf(value, keys) : recordOf(value, keys);
+    return list ? listOf(reads, value, keys) : recordOf(value, keys);
   } catch (error) {
     if (error === reads.token) throw error;
     return refused('could not be read');
@@ -138,7 +141,12 @@ function copyOf(reads, value, at, depth) {
   if (read.bad !== null) throw construct(SavedTypeError, [`${at}: ${read.bad}`]);
   apply(setAdd, reads.active, [value]);
   /** @type {unknown[] | Record<string, unknown>} */ const copy = read.list ? [] : apply(create, undefined, [null]);
+  if (read.list) apply(define, undefined, [copy, 'length', { __proto__: null, value: read.values.length }]);
   for (let i = 0; i < read.values.length; i += 1) {
+    if (read.list && !apply(hasOwn, undefined, [read.values, i])) {
+      step(reads);
+      continue;
+    }
     put(copy, read.list ? i : read.names[i], copyOf(reads, read.values[i], at, depth + 1), read.list || read.shown[i]);
   }
   apply(setDelete, reads.active, [value]);
@@ -190,7 +198,8 @@ export function detach(value) {
 function detached(value) {
   if (isList(value)) {
     /** @type {unknown[]} */ const out = [];
-    for (let i = 0; i < value.length; i += 1) put(out, i, detached(value[i]));
+    apply(define, undefined, [out, 'length', { __proto__: null, value: value.length }]);
+    for (let i = 0; i < value.length; i += 1) if (apply(hasOwn, undefined, [value, i])) put(out, i, detached(value[i]));
     return out;
   }
   if (!isRecord(value)) return value;

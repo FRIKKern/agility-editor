@@ -112,8 +112,6 @@ test('a list is checked whole before an item is described', () => {
   });
   /** @type {[unknown, RegExp][]} */ const cases = [
     [list([], ['0', 'length']), /past its length/],
-    [list([1, 2], ['0', 'length']), /no holes/],
-    [[, 1], /no holes/],
     [Object.defineProperty([0], 0, { get() { throw new Error('ran'); }, enumerable: true }), /data items/],
     // A key that is no index refuses the list before its length or an item is described.
     [list([{ rel: 'lead' }], ['0', 'length', 'ghost']), /only index keys/],
@@ -128,6 +126,12 @@ test('a list is checked whole before an item is described', () => {
       && message.test(error.message) && error.message.startsWith('after: '));
   }
   assert.equal(described, 0);
+  // A hole stays a hole, as on `main`: the list is read, not refused, and its present items are copied.
+  for (const items of [list([1, 2], ['0', 'length']), [, 1]]) {
+    const next = draft();
+    as(next.section.layout).relations = items;
+    assert.ok(Array.isArray(diffDocs(draft(), next)));
+  }
   const next = draft();
   as(next.section.layout).relations = list([{ rel: 'lead', block: 'a' }], null, true);
   assert.throws(() => diffDocs(draft(), next), /: after: expected data items$/);
