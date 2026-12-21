@@ -14,8 +14,8 @@ import {
 /** @import { BindingContext } from '../ops/mail-transform.js' */
 /** @typedef {{ section?: unknown, context?: BindingContext, readOnly?: boolean, darkModeSpec?: unknown,
  * gaps?: import('../model/bound-display.js').ReaderGap[] }} State */
-/** @typedef {{ onSelectBlock?: (id: string) => void, listDifferences?: boolean, onExportHtml?: (result: {
- * html: string, envelope: import('./mail-inbox-row.js').Envelope, valid: boolean }) => void }} Options */
+/** @typedef {{ onSelectBlock?: (id: string) => void, listDifferences?: boolean,
+ * onExportHtml?: (result: import('./mail-preview-view.js').MailExport) => void }} Options */
 /** @typedef {import('./mail-preview-view.js').Finding} Finding */
 
 let nextDarkDescriptionId = 0;
@@ -45,7 +45,6 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   const content = part('content');
   const images = part('images');
   const imagesNote = images.querySelector('p');
-  // Dark-mode checks affect the frame alone (ADR 0010).
   Object.assign(content.dataset, { skin: 'neutral', colorScheme: 'light' });
   content.style.marginBlockEnd = 'calc(var(--ui-spacing, 0.25rem)*3)';
   const source = part('source');
@@ -77,7 +76,8 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
 
   const exportButton = onExportHtml && createChromeButton(doc, 'Export email HTML', () => {
     if (owns(controls, exportButton.host, exportButton.slot) && !readOnly && preview?.html) {
-      onExportHtml({ html: preview.html, envelope: preview.envelope, valid: true });
+      const { html, envelope, attachments } = preview;
+      onExportHtml({ html, envelope, valid: true, ...attachments?.length && { attachments } });
     }
   }, true);
   if (exportButton) controls.append(exportButton.host);
@@ -122,14 +122,14 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     title.textContent = current ? `${mode === 'mobile' ? 'Mobile' : 'Desktop'} preview (${current.width} px)` : '';
     sheet.style.maxWidth = current ? `${current.width}px` : '';
     inbox.show(current && preview);
-    // The frame uses the checked HTML. Findings explain a refusal.
     const html = (current && preview?.html) || '';
-    images.hidden = !html.includes('<img ');
+    images.hidden = !/<img src="(?!cid:)/.test(html);
     imagesButton.setDisabled(images.hidden);
     imagesButton.slot.setAttribute('aria-pressed', String(loadImages));
     imagesNote.textContent = loadImages ? IMAGES_COPY.loaded : IMAGES_COPY.blocked;
     const label = `${title.textContent.replace(' preview', ' email')}${darkMode ? ', dark' : ''}`;
-    mailFrame.show(html, { width: current?.width ?? 0, label, dark: darkMode, images: loadImages });
+    const width = current?.width ?? 0;
+    mailFrame.show(html, { width, label, dark: darkMode, images: loadImages }, preview?.attachments);
     fullSize.sync();
   }
 
@@ -156,8 +156,10 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     }
     if (details) {
       const more = item.appendChild(doc.createElement('details'));
-      more.append(doc.createElement('summary'), details);
-      more.firstChild.textContent = 'Details';
+      const row = more.appendChild(doc.createElement('summary'));
+      row.dataset.slot = 'agility-details';
+      row.textContent = 'Details';
+      more.append(details);
     }
     return item;
   }

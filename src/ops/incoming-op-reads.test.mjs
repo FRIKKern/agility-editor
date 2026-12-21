@@ -121,7 +121,8 @@ test('a polluted prototype or a hole lends no op, verb or siteStyles, and no get
     const holed = counted([{ op: 'place' }, , { op: 'place' }]);
     assert.equal(outcome(() => checkIncomingOps(holed.proxy)), NOT_A_VERB);
     assert.deepEqual(holed.gets, []);
-    assert.deepEqual([...holed.described], [['length', 1], ['0', 1], ['1', 1]]);
+    // Every own key is described once, before any op is checked; a hole is no own key, so it is never described.
+    assert.deepEqual([...holed.described], [['length', 1], ['0', 1], ['2', 1]]);
     assert.equal(outcome(() => checkIncomingOp({})), NOT_A_VERB);
     assert.equal(outcome(() => checkIncomingOp(Object.create({ op: 'place' }))), NOT_A_VERB);
     assert.equal(outcome(() => checkIncomingOp({ op: 'set-site-styles' })),

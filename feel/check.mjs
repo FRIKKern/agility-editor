@@ -9,7 +9,9 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
+import { accessibility } from "./checks/accessibility.mjs";
 import { GEOMETRY } from "./checks/geometry.mjs";
+import { fluidType } from "./checks/type.mjs";
 import { PAGE } from "./checks/page.mjs";
 
 const FIELDS = ["id", "source", "statement", "metric", "threshold", "check", "plant", "signer"];
@@ -25,6 +27,7 @@ function list(data, key) {
 
 // Each check returns the defects it found; [] means the data holds the law.
 export const CHECKS = {
+  accessibility,
   "frames-missed"(data, law) {
     if (!Number.isInteger(law.cpu_throttle) || law.cpu_throttle < 4) {
       throw new Error("the law has no cpu_throttle of 4 or more");
@@ -106,8 +109,8 @@ export const CHECKS = {
   },
 };
 
-// Laws 7-12: the grid laws restated from Fluid Editor's fitted rules, and Agility's own page laws.
-Object.assign(CHECKS, GEOMETRY, PAGE);
+// Laws 7 onward: the grid laws restated from Fluid Editor's fitted rules, and Agility's own page laws.
+Object.assign(CHECKS, GEOMETRY, PAGE, { "fluid-type": fluidType });
 
 function run(law, file) {
   try {

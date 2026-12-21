@@ -88,7 +88,6 @@ test('auditSiteStyles turns each into one invalid-site-styles finding, never a t
   const audit = (/** @type {unknown} */ value) => { try { return auditSiteStyles(value); } catch { return 'threw'; } };
   /** @param {() => unknown} thrown */
   const arrays = (thrown) => [
-    new Proxy([], { get() { throw thrown(); } }),
     new Proxy([{ pairs: [] }], { getOwnPropertyDescriptor() { throw thrown(); } }),
     new Proxy([{ pairs: [] }], { getOwnPropertyDescriptor: (t, k) => k === '0' ? (() => { throw thrown(); })()
       : Reflect.getOwnPropertyDescriptor(t, k) }),
@@ -100,6 +99,11 @@ test('auditSiteStyles turns each into one invalid-site-styles finding, never a t
     for (const skins of [...arrays(thrown), revoked()]) {
       assert.deepEqual(audit({ skins }), unreadable, `${name} as an array proxy of skins`);
     }
+  }
+  // Every read is by descriptor, so a get trap never runs: an empty list behind one is refused as empty, not thrown.
+  for (const thrown of Object.values(THROWN)) {
+    assert.deepEqual(auditSiteStyles({ skins: new Proxy([], { get() { throw thrown(); } }) }).findings,
+      [{ code: 'empty-list', path: 'skins', message: 'skins names at least one entry' }]);
   }
   // A list over the cap found before a later skin throws is refused whole too, with the one finding.
   const long = Array.from({ length: 10_001 }, () => ({ kind: 'ui' }));

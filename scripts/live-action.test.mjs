@@ -101,7 +101,7 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
     const { html, findings } = inspectSection(section, undefined, section.blocks);
     const row = parser.parseFromString(html, 'text/html').querySelector(`td[data-block-id="${id}"]`);
     ok(row, `Email keeps the action row: ${input}`);
-    const emailHref = pageTop || destination.startsWith('/') ? null : destination;
+    const emailHref = pageTop ? '#' : destination.startsWith('/') ? null : destination;
     equal(row.querySelector('a')?.getAttribute('href') ?? null, emailHref, `Email: ${input}`);
     if (destination.startsWith('/')) {
       equal(row.textContent, block.label, `Email keeps the action words: ${input}`);
@@ -109,10 +109,10 @@ test('the canvas, live page and Terminal agree on usable action destinations', a
         blockId === id && message === `Links to ${destination}, which only works on the website. Sent as plain text.`));
     }
     if (pageTop) {
-      equal(row.textContent, '', `Email leaves the action label out: ${input}`);
+      equal(row.textContent, block.label, `Email keeps the action label: ${input}`);
       deepEqual(findings.filter(({ blockId }) => blockId === id), [{
-        blockId: id, message: 'Link to the top of the page left out: an email has no page top.',
-      }], `Email explains the omission: ${input}`);
+        blockId: id, message: 'Links to the top of this email. Some mail apps ignore links within a message.',
+      }], `Email explains the new destination: ${input}`);
     }
   }
 });
