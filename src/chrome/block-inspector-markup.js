@@ -19,8 +19,8 @@ export function inspectorKind(block) {
 }
 
 /** What the inspector says with no block selected: where its fields come from, and how to type on the canvas. */
-export const EMPTY_HINT = 'Select a block on the canvas to edit its content here. To change a heading or paragraph '
-  + 'on the canvas itself, double-click it or press Enter.';
+export const EMPTY_HINT = 'Select a block on the canvas to edit its content here. '
+  + 'Double-click or press Enter to edit headings, paragraphs, quotes, image captions and action labels in place.';
 
 // In the bottom sheet, Chrome can leave a text box's top and bottom edge unpainted after the page scrolls. Containing
 // the box's paint keeps all four edges.
@@ -169,5 +169,5 @@ export const MARKUP = `
       <ui-field-description data-slot="field-description">Optional.</ui-field-description>
     </ui-field>
   </div>
-  <p data-slot="agility-block-errors" aria-live="polite"></p>
+  <p data-slot="agility-block-errors" style="color: var(--ui-foreground)" aria-live="polite"></p>
 </section>`;

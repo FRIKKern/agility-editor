@@ -2,7 +2,6 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
-import { startImage } from './lib/start-page.mjs';
 
 const CUT = 'A row of pine trees along the old railway line…';
 /** @type {[Record<string, unknown>, string][]} */
@@ -28,8 +27,8 @@ const groupName = (/** @type {string} */ name) => (/^Image( \(|$)/.test(name) ? 
 test('canvas focus, field binding and both Differences views share image names', {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
-  // Embedded images with alt get an Email difference and a Terminal stand-in. Empty slots get a row on both.
-  const src = `data:image/png;base64,${startImage().body.toString('base64')}`;
+  // An unreadable image still needs a named fallback in both views. A valid PNG travels with the email.
+  const src = 'data:image/png;base64,AAAA';
   const blocks = CASES.map(([words], i) => ({ ...words, id: `photo-${i}`, type: 'figure', ...(i < 2 && { src }),
     wide: [1 + i * 5, 6, 6 + i * 5, 20], compact: [1 + i * 5, 1, 6 + i * 5, 9] }));
   const tab = await lookTab(t, blocks, CAPTURES);

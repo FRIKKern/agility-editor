@@ -7,6 +7,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { readBands } from '../src/ops/tui-bands.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
+import { columnDraft } from '../test-support/column-draft.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -48,6 +49,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
   });
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
+  await columnDraft(server);
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
   const { send, evaluate, click } = tab;
@@ -76,7 +78,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
   await theme('light');
   await open();
 
-  // The untouched starting page wraps its paragraph without splitting a word or carrying a space onto a new row.
+  // The two-column fixture wraps its paragraph without splitting a word or carrying a space onto a new row.
   const intro = '  Start with a shape. See how it fits on a wide or';
   const introRows = [[intro + ' compact page.'], [intro, '  compact page.'], [intro + ' compact', '  page.']];
   await choose('tui');
@@ -122,7 +124,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     deepEqual(metrics.map((id) => desktop[id][1]), metrics.map(() => desktop[metrics[0]][1]));
     ok(desktop[metrics[1]][0] > desktop[metrics[0]][0] && desktop[metrics[2]][0] > desktop[metrics[1]][0]);
     ok(desktop.a1[1] >= Math.max(desktop.p1[2], desktop.img[2]), 'the next block starts below the band');
-    // The band is centred: 8 px each side in the preview's 568 px pane, as 24 px would be in a 600 px body.
+    // The band is centred: 8 px each side inside the preview's 32 px reading gutters.
     deepEqual([desktop.p1[0] - desktop.h1[0], desktop.h1[3] - desktop.img[3]], [8, 8], 'the band is centred');
     await capture(`email-desktop-1280-${scheme}`, '#mail-preview');
 

@@ -182,16 +182,15 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await api('/api/draft')).section.blocks[0].heading, 'Stored elsewhere');
     await ready();
 
-    // After Load, Reset restores the starting page. Its email draws the served starting image and leaves the
-    // page-top link out (ADR 0008), and says so; not blocked.
+    // Reset restores the starting image and the return link in the message.
     await loadNewer(evaluate, tap);
     await resetPage(evaluate, tap);
-    const TOP = 'Return to the top — Link to the top of the page left out: an email has no page top.';
+    const TOP = 'Return to the top — Links to the top of this email. Some mail apps ignore links within a message.';
     const reset = await until(preview, ({ findings, content }) => findings?.includes(TOP)
       && !content?.includes('Stored elsewhere'));
     equal(reset.status, 'Email preview ready.');
     ok(!reset.findings.includes('Image shown as its description'), JSON.stringify(reset));
-    ok(!reset.content.includes('Return to the top'), reset.content);
+    ok(reset.content.includes('Return to the top'), reset.content);
     const source = await evaluate(`document.querySelector('[data-slot=agility-mail-source] pre').textContent`);
     ok(!source.includes('data:') && source.includes(`<img src="/media/start-shape.png" alt="${ALT}"`), source);
     await choose('tui', 'tui-preview-heading');

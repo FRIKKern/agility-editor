@@ -38,6 +38,13 @@ broken (422), settings that cannot make a query or a `drafts.` id outside a prev
 Next serves every path from one route handler, so each answer keeps its exact status and headers; Astro's page
 returns redirects and 404s as responses, and its sitemap is an endpoint.
 
+## Card colours
+
+Both starters inline the same [neutral BarkUI colours](barkui.mjs) before the page rules. The page follows the
+reader's light or dark setting without an asset server. After updating BarkUI, run `node scripts/starter-tokens.mjs`
+from the repository root. The build checks resolve tokens in the emitted HTML and require at least 7:1 text contrast
+on callouts and metric cards in both schemes.
+
 ## Built with their frameworks
 
 [`scripts/m4-starters-build.mjs`](../scripts/m4-starters-build.mjs), the `M4.3 starter builds` CI job on every pull

@@ -5,6 +5,7 @@ import { deepEqual, equal, match, notEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { startImage, startPage } from '../../scripts/lib/start-page.mjs';
+import { inColumns } from '../../test-support/column-draft.mjs';
 import { pngPixels } from '../../test-support/png-pixels.mjs';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { createTuiFigures } from './tui-figures.js';
@@ -33,7 +34,7 @@ function setup(read = async () => triangle, document = doc) {
   return { figures, reads, redraws: () => redraws };
 }
 
-const view = (cols) => project(startPage(), { cols, frame: 'wide' }, undefined);
+const view = (cols) => project(inColumns(startPage()), { cols, frame: 'wide' }, undefined);
 
 test('a wide frame draws the starting figure as art once its image is read, above its caption', async () => {
   const { figures, reads, redraws } = setup();

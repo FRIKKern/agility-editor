@@ -9,12 +9,15 @@ const Stub = /** @type {any} */ (Object.getPrototypeOf(mount().doc.body)).constr
 Object.defineProperty(Stub.prototype, 'firstElementChild', { get() { return this.childNodes[0] ?? null; } });
 Object.assign(Stub.prototype, {
   /** @this {any} */
+  appendChild(child) { this.append(child); return child; },
+  /** @this {any} */
   replaceChildren(...nodes) {
     for (const child of [...this.childNodes]) child.remove();
     this.textContent = '';
     this.append(...nodes);
   },
-  setSelectionRange() {},
+  /** @this {any} */
+  setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; },
 });
 // Focus moves as a browser moves it: the element that had focus gets a blur event first.
 const { focus } = Stub.prototype;

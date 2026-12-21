@@ -1,5 +1,5 @@
 // One dev server and one owned Chrome for a dev-* file that walks the starting page in several looks: a width, a
-// scheme and a text size. Each look reloads the starting page. Everything it starts is stopped in the teardown, also
+// scheme and a text size. Each look loads a fresh or supplied page. Teardown stops everything it starts, even
 // when the test fails or times out. With AGILITY_EVIDENCE_DIR set, `shot` saves <name>-<look>.png there.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -52,8 +52,8 @@ export async function devLooks(t) {
   const saved = async (/** @type {string} */ was) => wait(`${EDITOR}.rev !== '${was}' && !${EDITOR}.readOnly`);
   const draft = async () => (await fetch(new URL('/api/draft', server.url))).json();
   let look = '';
-  /** @param {(typeof LOOKS)[number]} at */
-  const open = async (at) => {
+  /** @param {(typeof LOOKS)[number]} at @param {ReturnType<typeof createM1Page>} [section] */
+  const open = async (at, section = createM1Page()) => {
     const [width, frame, scheme, font] = at;
     look = lookName(at);
     await send('Page.navigate', { url: 'about:blank' });
@@ -62,7 +62,7 @@ export async function devLooks(t) {
       mobile: false });
     await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-    const body = JSON.stringify({ section: createM1Page(), fields: [] });
+    const body = JSON.stringify({ section, fields: [] });
     assert.equal((await fetch(new URL('/api/draft', server.url), { method: 'PUT', body })).status, 200);
     assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
     await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false && ${EDITOR}.frame === '${frame}'`);

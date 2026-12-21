@@ -1,9 +1,7 @@
-// While the inspector is a sheet pinned to the bottom of the window, keyboard focus stays in view whole: a field in
-// the sheet shows its hint above the pinned Apply row, and Tab out of the sheet brings the next control up from the
-// bottom of the window instead of leaving it centred, higher than Delete block.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { createChromeButton } from './button.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -134,17 +132,30 @@ test('Shift+Tab to a field under the top fade brings it down whole', async (t) =
   assert.deepEqual(scrolls, [['sheet', { top: -30, behavior: 'instant' }]]);
 });
 
-test('Tab from Delete block in the pinned sheet brings the next control up from the bottom, not centred', async (t) => {
+test('Tab from Delete block scrolls only while the next field has focus', async (t) => {
   const { window, document, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());
-  const remove = /** @type {Element} */ (document.querySelector('[tabindex]'));
-  const next = /** @type {Element} */ (document.querySelector('[aria-label="Field name"]'));
+  const remove = /** @type {HTMLElement} */ (document.querySelector('[tabindex]'));
+  const next = /** @type {HTMLElement} */ (document.querySelector('[aria-label="Field name"]'));
   rect(next, 1200, 1236);
-  // Focus arrives below the sheet; the browser then centres it, higher on screen than Delete block was.
-  next.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true, relatedTarget: remove }));
+  remove.focus();
+  next.focus();
   rect(/** @type {Element} */ (next.closest('ui-field')), 380, 440);
+  const stop = createChromeButton(document, 'Stop filling this block', () => {});
+  stop.host.dataset.slot = 'agility-binding-actions';
+  document.body.append(stop.host);
+  stop.setDisabled(false);
+  stop.slot.tabIndex = 0;
+  stop.slot.focus();
   await frame();
-  assert.deepEqual(scrolls, [['page', { top: 440 - (768 - 16), behavior: 'instant' }]]);
+  assert.deepEqual(scrolls, []);
+  remove.focus();
+  next.focus();
+  await frame();
+  rect(stop.slot, 740, 776);
+  stop.slot.focus();
+  await frame();
+  assert.deepEqual(scrolls, [-312, 24].map(top => ['page', { top, behavior: 'instant' }]));
 });
 
 test('Tab onto a control above the sheet that the sheet covers lifts the page just clear of it', async (t) => {

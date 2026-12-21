@@ -29,8 +29,8 @@ const ART = 'Drawn as block art, coarser than on Web.';
 // Email names the first block that stacks; Terminal says it once for the page and lists each group that stacks.
 const STACK = 'Web placement becomes a single-column stack.';
 
-const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
-  + 'Give the image a web address to show it.';
+const DESCRIBED = 'Image shown as its description. '
+  + 'Choose a readable image file or give it a web address.';
 
 test('a clean page matches Email and Terminal; a page with known differences names them by block', () => {
   deepEqual(surfaceParity(CLEAN), { email: { state: 'matches', differences: [] },

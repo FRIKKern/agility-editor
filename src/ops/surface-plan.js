@@ -1,193 +1,173 @@
-import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType, isRecord } from '../model/binding.js';
+// The Tier-1 build plan: Web is the canonical input for every requested translation. The document and the options
+// are read once per call as own data (surface-plan-read.js): no caller getter, planted prototype key, lying list or
+// proxy trap decides a field, a block or a readiness, and the checks (surface-plan-check.js) run on our own copies
+// with built-ins taken at load. Block names in messages come from blockName, whose projectBlock
+// (model/binding.js) still assigns plainly, so a setter planted on Object.prototype can change a message's wording.
+// A read past the call's budget or depth is a blocking `read-steps` or `read-depth` finding that names the argument,
+// never a quiet empty plan. Every object this returns is fresh and its own.
 import { blockName } from '../model/block-name.js';
+import { checkCoverage, checkSchema, holds, record, sourceFields } from './surface-plan-check.js';
+import { append, charge, copyOf, field, isList, isStop, MAX_DEPTH, MAX_STEPS, newReads, own, put }
+  from './surface-plan-read.js';
 
-/** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
 /** @typedef {import('../model/binding.js').DocValues} DocValues */
 /** @typedef {import('../model/types.js').Finding} Finding */
+/** @typedef {import('./surface-plan-read.js').Reads} Reads */
+/** @typedef {import('./surface-plan-check.js').Report} Report */
 /** @typedef {'web' | 'mail' | 'tui'} Surface */
 /** @typedef {{ blockId: string, field: string }} FieldRef */
 /** @typedef {{ id: string, dependsOn: string[] }} Step */
 /** @typedef {Finding & { severity: 'blocking' | 'warning', surface?: Surface }} Diagnostic */
-/** @typedef {(code: string, path: string, message: string) => void} Report */
 /** @typedef {{ ok: boolean, surface?: string, issues?: Finding[] }} ParityReport */
 /** @typedef {{ ok: boolean, violations?: Finding[] }} TasteReport */
 /** @typedef {{ fields?: readonly FieldRef[], parity?: ParityReport }} ArtifactReport */
 /** @typedef {{ checkpoint?: ArtifactReport, candidate?: ArtifactReport, taste?: TasteReport }} SurfaceEvidence */
 /** @typedef {{ surfaces?: readonly string[], schema?: DocSchema, values?: DocValues,
  *   evidence?: Partial<Record<'mail' | 'tui', SurfaceEvidence>> }} Options */
+/** @typedef {{ surface: Surface, artifact: string, requiredTransforms: string[],
+ *   coverage: { missing: FieldRef[], unexpected: FieldRef[] }, steps: Step[], ready: boolean }} Build */
+/** @typedef {{ ready: boolean, requiredFields: FieldRef[], builds: Build[], diagnostics: Diagnostic[] }} Plan */
 
+const SURFACES = /** @type {const} */ (['web', 'mail', 'tui']);
 const TRANSLATED = /** @type {const} */ (['mail', 'tui']);
-const SURFACES = /** @type {const} */ (['web', ...TRANSLATED]);
-const TRANSFORMS = { mail: 'web-to-mail', tui: 'web-to-tui' };
-/** @type {(value: unknown) => value is string} */
-const hasText = (value) => typeof value === 'string' && value.trim().length > 0;
-const ownValue = (value, key) => isRecord(value) ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
-const refKey = (/** @type {FieldRef} */ ref) => JSON.stringify([ref.blockId, ref.field]);
 
-/** @param {DocSchema} schema @param {DocValues} values @param {Report} report @returns {DocSchema} */
-function checkSchema(schema, values, report) {
-  if (!isRecord(schema) || !hasText(schema.type) || !Array.isArray(schema.fields)) {
-    report('field-schema', 'schema', 'A Document Field schema needs a type and an ordered field list');
-    return { type: 'page', fields: [] };
-  }
-  if (!isRecord(values)) report('field-values', 'values', 'Document Field values must be a record');
-  const fields = new Set();
-  const valid = schema.fields.filter((field, index) => {
-    const path = `schema.fields[${index}]`;
-    const parts = fieldPath(field?.name);
-    if (!parts || !isFieldType(field.type) || typeof field.title !== 'string'
-        || (field.required !== undefined && typeof field.required !== 'boolean')) {
-      report('field-schema', path, 'A field needs a safe path, supported type, title and valid required flag');
-      return false;
-    }
-    if (fields.has(field.name)) {
-      report('field-duplicate', path, `The schema already declares ${field.name}`);
-      return false;
-    }
-    fields.add(field.name);
-    const value = parts.reduce(ownValue, /** @type {unknown} */ (values));
-    if (value == null && field.required) {
-      report('field-required', `values.${field.name}`, 'A required Document Field has no stored value');
-    } else if (value != null && !acceptsFieldValue(field.type, value)) {
-      report('field-value', `values.${field.name}`, 'The stored value has the wrong Document Field type');
-    }
-    return true;
-  });
-  return { type: schema.type, fields: valid };
+/** A fresh ordinary object holding `pairs` as its own data. @template T @param {unknown[]} pairs @returns {T} */
+function made(pairs) {
+  const out = {};
+  for (let i = 0; i < pairs.length; i += 2) put(out, /** @type {string} */ (pairs[i]), pairs[i + 1]);
+  return /** @type {T} */ (out);
 }
 
-/** @param {BindingBlock} block @param {DocSchema} schema @param {string} path @param {Report} report */
-function blockFields(block, schema, path, report) {
-  const names = new Set();
-  const issue = bindingFinding(block, schema, `${path}.binding`);
-  if (issue) report(issue.code, issue.path, issue.message);
-  else if (block.binding) names.add(block.binding.field);
+/** @param {string} id @param {string[]} dependsOn @returns {Step} */
+const step = (id, dependsOn) => made(['id', id, 'dependsOn', dependsOn]);
 
-  const refs = ownValue(block.intent, 'boundFieldRefs');
-  if (refs !== undefined && !Array.isArray(refs)) {
-    report('field-refs', `${path}.intent.boundFieldRefs`, 'Author intent needs a list of Document Field paths');
-  }
-  if (Array.isArray(refs)) {
-    for (const [index, field] of refs.entries()) {
-      if (!fieldPath(field) || !schema.fields.some(({ name }) => name === field)) {
-        const at = `${path}.intent.boundFieldRefs[${index}]`;
-        report('field-ref', at, 'The field reference must name a Document Field in the schema');
-      } else names.add(field);
-    }
-  }
-  return [...names].sort().map((field) => ({ blockId: block.id, field }));
+/** A fresh one-item or two-item list. @param {string[]} items */
+function listOf(...items) {
+  /** @type {string[]} */ const out = [];
+  for (let i = 0; i < items.length; i += 1) append(out, items[i]);
+  return out;
 }
 
-/** @param {unknown} doc @param {DocSchema} schema @param {Report} report
- * @param {Map<string, unknown>} blocksById @returns {FieldRef[]}
- */
-function sourceFields(doc, schema, report, blocksById) {
-  /** @type {FieldRef[]} */
-  const refs = [];
-  let leaves = 0;
-  /** @param {unknown} blocks @param {string} path */
-  function visit(blocks, path) {
-    if (!Array.isArray(blocks)) {
-      report('block-list', path, 'An ordered block list is required');
-      return;
-    }
-    for (const [index, block] of blocks.entries()) {
-      const at = `${path}[${index}]`;
-      if (!isRecord(block) || !hasText(block.id) || !hasText(block.type) || blocksById.has(block.id)) {
-        report('block-identity', at, 'Each block needs a unique ID and a type');
-        continue;
-      }
-      blocksById.set(block.id, block);
-      refs.push(...blockFields(/** @type {BindingBlock} */ (block), schema, at, report));
-      if (block.type === 'section') visit(block.blocks, `${at}.blocks`);
-      else leaves++;
-    }
-  }
-  visit(isRecord(doc) ? doc.blocks : undefined, 'doc.blocks');
-  if (!leaves) report('empty-web', 'doc.blocks', 'The canonical Web document needs a renderable block');
-  return refs;
+/** Whether a report passes: `ok` is true and its findings, when given, are an empty list.
+ * @param {Reads} reads @param {unknown} report @param {string} key */
+function passes(reads, report, key) {
+  const findings = own(reads, report, key);
+  return own(reads, report, 'ok') === true && (findings === undefined || isList(findings) && findings.length === 0);
 }
 
-/** @param {readonly FieldRef[]} expected @param {readonly FieldRef[] | undefined} actual
- * @param {string} path @param {Report} report @param {(id: string) => string} nameOf
- */
-function checkCoverage(expected, actual, path, report, nameOf) {
-  /** @type {Map<string, FieldRef>} */
-  const covered = new Map();
-  if (actual !== undefined && !Array.isArray(actual)) {
-    report('field-coverage', path, 'Field coverage must list block IDs and Document Field paths');
-  }
-  if (Array.isArray(actual)) {
-    for (const [index, ref] of actual.entries()) {
-      if (!isRecord(ref) || !hasText(ref.blockId) || typeof ref.field !== 'string' || !fieldPath(ref.field)) {
-        report('field-coverage', `${path}[${index}]`, 'Coverage needs a block ID and a safe Document Field path');
-        continue;
-      }
-      const entry = { blockId: ref.blockId, field: ref.field };
-      covered.set(refKey(entry), entry);
-    }
-  }
-  const missing = expected.filter((ref) => !covered.delete(refKey(ref)));
-  for (const { blockId, field } of missing) {
-    report('field-missing', path, `“${nameOf(blockId)}” needs coverage for ${field}`);
-  }
-  const unexpected = [...covered.keys()].sort().map((key) => {
-    const ref = covered.get(key);
-    const { blockId, field } = ref;
-    report('field-unexpected', path, `“${nameOf(blockId)}” introduces a reference to ${field}`);
-    return ref;
-  });
-  return { missing, unexpected };
-}
-
-/** @param {string} id @param {...string} dependsOn @returns {Step} */
-function step(id, ...dependsOn) {
-  return { id, dependsOn };
-}
-
-/** @param {boolean | undefined} ok @param {Finding[] | undefined} findings */
-function passes(ok, findings) {
-  return ok === true && (findings === undefined || Array.isArray(findings) && findings.length === 0);
-}
-
-/** @param {'mail' | 'tui'} surface @param {SurfaceEvidence | undefined} evidence
- * @param {FieldRef[]} expected @param {Report} block @param {Report} warn @param {(id: string) => string} nameOf
- */
-function translatedBuild(surface, evidence, expected, block, warn, nameOf) {
-  const taste = evidence?.taste;
-  const artifact = passes(taste?.ok, taste?.violations) ? 'candidate' : 'checkpoint';
+/** The translated build for one surface, reading its Taste review, the artifact it selects, that artifact's field
+ * coverage and its Parity report. @param {Reads} reads @param {'mail' | 'tui'} surface @param {unknown} evidence
+ * @param {FieldRef[]} expected @param {Report} block @param {Report} warn @param {(id: string) => string} nameOf */
+function translatedBuild(reads, surface, evidence, expected, block, warn, nameOf) {
+  const taste = own(reads, evidence, 'taste');
+  const artifact = passes(reads, taste, 'violations') ? 'candidate' : 'checkpoint';
   const root = `evidence.${surface}`;
   if (artifact === 'checkpoint') {
     if (taste === undefined) warn('taste-pending', `${root}.taste`, 'Taste review is pending, so use the checkpoint');
     else warn('taste-rejected', `${root}.taste`, 'Taste review did not pass, so use the checkpoint');
   }
-  const selected = evidence?.[artifact];
-  const path = `${root}.${artifact}`;
-  const coverage = checkCoverage(expected, selected?.fields, `${path}.fields`, block, nameOf);
-  const parity = selected?.parity;
+  const selected = own(reads, evidence, artifact), path = `${root}.${artifact}`;
+  const found = checkCoverage(reads, expected, own(reads, selected, 'fields'), `${path}.fields`, block, nameOf);
+  const coverage = made(['missing', found.missing, 'unexpected', found.unexpected]);
+  const parity = own(reads, selected, 'parity'), claimed = own(reads, parity, 'surface');
   if (parity === undefined) {
     block('parity-pending', `${path}.parity`, 'The selected artifact needs a Parity report');
-  } else if (parity?.surface !== undefined && parity.surface !== surface) {
+  } else if (claimed !== undefined && claimed !== surface) {
     block('parity-surface', `${path}.parity.surface`, 'The Parity report must cover this surface');
-  } else if (!passes(parity?.ok, parity?.issues)) {
+  } else if (!passes(reads, parity, 'issues')) {
     block('parity-failed', `${path}.parity`, 'The selected artifact failed the Parity audit');
   }
-
-  const transform = `${surface}:transform`;
-  const review = `${surface}:taste`;
-  const render = `${surface}:render`;
+  const transform = `${surface}:transform`, review = `${surface}:taste`, render = `${surface}:render`;
   const fields = `${surface}:check-fields`;
-  return {
-    surface,
-    artifact,
-    requiredTransforms: [TRANSFORMS[surface]],
-    coverage,
-    steps: [
-      step(transform, 'web:check-fields'), step(review, transform), step(render, review),
-      step(fields, render), step(`${surface}:parity`, 'web:render', fields),
-    ],
+  const steps = listOf();
+  append(steps, step(transform, listOf('web:check-fields')));
+  append(steps, step(review, listOf(transform)));
+  append(steps, step(render, listOf(review)));
+  append(steps, step(fields, listOf(render)));
+  append(steps, step(`${surface}:parity`, listOf('web:render', fields)));
+  return made(['surface', surface, 'artifact', artifact, 'requiredTransforms',
+    listOf(surface === 'mail' ? 'web-to-mail' : 'web-to-tui'), 'coverage', coverage, 'steps', steps]);
+}
+
+/** The option at `key`, read once and copied as own data; `undefined` keeps the default. @param {Reads} reads
+ * @param {unknown} options @param {string} key */
+function option(reads, options, key) {
+  reads.at = 'options';
+  const value = field(reads, options, key);
+  reads.at = key;
+  return copyOf(reads, value);
+}
+
+/** The plan, read through `reads`. @param {Reads} reads @param {unknown} doc @param {unknown} options
+ * @param {Diagnostic[]} diagnostics @returns {Plan} */
+function plan(reads, doc, options, diagnostics) {
+  charge(reads, 2);
+  const given = option(reads, options, 'surfaces'), schemaIn = option(reads, options, 'schema');
+  const valuesIn = option(reads, options, 'values'), evidenceIn = option(reads, options, 'evidence');
+  const surfaces = given === undefined ? listOf(SURFACES[0], SURFACES[1], SURFACES[2]) : given;
+  const schema = schemaIn === undefined ? made(['type', 'page', 'fields', []]) : schemaIn;
+  const values = valuesIn === undefined ? record() : valuesIn;
+  const evidence = evidenceIn === undefined ? record() : evidenceIn;
+  /** @param {Diagnostic['severity']} severity @param {Surface} [surface] @returns {Report} */
+  const report = (severity, surface) => (code, path, message) => {
+    const pairs = ['code', code, 'path', path, 'message', message, 'severity', severity];
+    if (surface !== undefined) {
+      append(pairs, 'surface');
+      append(pairs, surface);
+    }
+    append(diagnostics, made(pairs));
   };
+  const requested = record(), invalid = report('blocking');
+  reads.at = 'surfaces';
+  if (!isList(surfaces) || surfaces.length === 0) {
+    invalid('surface-list', 'surfaces', 'Request at least one Tier-1 surface');
+  } else {
+    for (let index = 0; index < surfaces.length; index += 1) {
+      charge(reads);
+      const surface = surfaces[index];
+      if (surface === 'web' || surface === 'mail' || surface === 'tui') put(requested, surface, true);
+      else invalid('surface-unsupported', `surfaces[${index}]`, 'The build supports Web, Mail and TUI');
+    }
+  }
+  if (!holds(requested, 'web') && !holds(requested, 'mail') && !holds(requested, 'tui')) {
+    return made(['ready', false, 'requiredFields', [], 'builds', [], 'diagnostics', diagnostics]);
+  }
+  reads.at = 'doc';
+  const source = copyOf(reads, doc);
+  reads.at = 'schema';
+  const webReport = report('blocking', 'web');
+  const valid = checkSchema(reads, schema, values, webReport);
+  const blocks = record();
+  reads.at = 'doc';
+  const requiredFields = sourceFields(reads, source, valid, webReport, blocks);
+  const nameOf = (/** @type {string} */ id) => blockName(/** @type {never} */ (blocks[id]),
+    /** @type {never} */ (values), /** @type {never} */ (valid.fields));
+  let webReady = true;
+  for (let i = 0; i < diagnostics.length; i += 1) if (holds(/** @type {never} */ (diagnostics[i]), 'surface')
+    && diagnostics[i].surface === 'web') webReady = false;
+  const webSteps = listOf();
+  append(webSteps, step('web:validate', listOf()));
+  append(webSteps, step('web:check-fields', listOf('web:validate')));
+  append(webSteps, step('web:render', listOf('web:check-fields')));
+  /** @type {Build[]} */ const builds = [];
+  append(builds, made(['surface', 'web', 'artifact', 'canonical', 'requiredTransforms', [],
+    'coverage', made(['missing', [], 'unexpected', []]), 'steps', webSteps, 'ready', webReady]));
+  reads.at = 'evidence';
+  for (let t = 0; t < TRANSLATED.length; t += 1) {
+    const surface = TRANSLATED[t];
+    if (!holds(requested, surface)) continue;
+    const start = diagnostics.length;
+    const build = translatedBuild(reads, surface, own(reads, evidence, surface),
+      requiredFields, report('blocking', surface), report('warning', surface), nameOf);
+    let blocked = false;
+    for (let i = start; i < diagnostics.length; i += 1) if (diagnostics[i].severity === 'blocking') blocked = true;
+    put(build, 'ready', webReady && !blocked);
+    append(builds, build);
+  }
+  let ready = true;
+  for (let i = 0; i < diagnostics.length; i += 1) if (diagnostics[i].severity !== 'warning') ready = false;
+  return made(['ready', ready, 'requiredFields', requiredFields, 'builds', builds, 'diagnostics', diagnostics]);
 }
 
 /**
@@ -195,53 +175,22 @@ function translatedBuild(surface, evidence, expected, block, warn, nameOf) {
  * The caller supplies Taste, Parity and emitted field references for this snapshot. Taste selects the candidate
  * only after review passes. Coverage and Parity must pass for the artifact that will ship.
  * Readiness here is a build result. The publish wall still requires its proof bundle for the exact revision.
+ * Options that are no record read as none; a read past the call's budget or depth is one blocking finding.
  * @param {unknown} doc A PortableDoc or section with ordered blocks.
  * @param {Options} [options]
+ * @returns {Plan}
  */
-export function planSurfaceBuild(doc, {
-  surfaces = SURFACES, schema = { type: 'page', fields: [] }, values = {}, evidence = {},
-} = {}) {
-  /** @type {Diagnostic[]} */
-  const diagnostics = [];
-  /** @param {Diagnostic['severity']} severity @param {Surface} [surface] @returns {Report} */
-  const report = (severity, surface) => (code, path, message) => {
-    diagnostics.push({ code, path, message, severity, ...(surface && { surface }) });
-  };
-  const requested = new Set();
-  const invalid = report('blocking');
-  if (!Array.isArray(surfaces) || surfaces.length === 0) {
-    invalid('surface-list', 'surfaces', 'Request at least one Tier-1 surface');
-  } else {
-    for (const [index, surface] of surfaces.entries()) {
-      if (SURFACES.includes(surface)) requested.add(surface);
-      else invalid('surface-unsupported', `surfaces[${index}]`, 'The build supports Web, Mail and TUI');
-    }
+export function planSurfaceBuild(doc, options) {
+  const reads = newReads();
+  /** @type {Diagnostic[]} */ const diagnostics = [];
+  try {
+    return plan(reads, doc, options, diagnostics);
+  } catch (error) {
+    if (!isStop(error, reads)) throw error;
+    const path = reads.at, message = reads.stop === 'read-depth'
+      ? `${path} nests deeper than ${MAX_DEPTH} levels` : `${path} takes more than ${MAX_STEPS} reads`;
+    /** @type {Diagnostic[]} */ const stopped = [];
+    append(stopped, made(['code', reads.stop, 'path', path, 'message', message, 'severity', 'blocking']));
+    return made(['ready', false, 'requiredFields', [], 'builds', [], 'diagnostics', stopped]);
   }
-
-  if (!requested.size) return { ready: false, requiredFields: [], builds: [], diagnostics };
-  const webReport = report('blocking', 'web');
-  const valid = checkSchema(schema, values, webReport);
-  /** @type {Map<string, unknown>} */ const blocks = new Map();
-  const requiredFields = sourceFields(doc, valid, webReport, blocks);
-  const nameOf = (id) => blockName(blocks.get(id), values, valid.fields);
-  const webReady = diagnostics.every((finding) => finding.surface !== 'web');
-  const web = {
-    surface: /** @type {const} */ ('web'),
-    artifact: /** @type {const} */ ('canonical'),
-    requiredTransforms: [],
-    coverage: { missing: [], unexpected: [] },
-    steps: [step('web:validate'), step('web:check-fields', 'web:validate'), step('web:render', 'web:check-fields')],
-    ready: webReady,
-  };
-  const builds = [
-    web,
-    ...TRANSLATED.filter((surface) => requested.has(surface)).map((surface) => {
-      const start = diagnostics.length;
-      const build = translatedBuild(surface, evidence?.[surface], requiredFields, report('blocking', surface),
-        report('warning', surface), nameOf);
-      const ready = webReady && !diagnostics.slice(start).some((finding) => finding.severity === 'blocking');
-      return { ...build, ready };
-    }),
-  ];
-  return { ready: diagnostics.every((finding) => finding.severity === 'warning'), requiredFields, builds, diagnostics };
 }
