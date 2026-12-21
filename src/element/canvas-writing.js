@@ -47,7 +47,7 @@ function insertParagraphs(section, afterId, texts, ops) {
  * @param {(run: () => void) => boolean} wait */
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
-  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'} [mode] */
+  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode] */
   function open(node, key = '', mode = 'edit', undoable = mode === 'quote') {
     const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
@@ -55,6 +55,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     if (!continuation && node.querySelector('[data-slot="agility-text"]')) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
     if (!block) return false;
+    if (mode === 'end' && (!['heading', 'quote', 'text'].includes(field)
+      || (field === 'text' && block.text == null && block.content != null))) return false;
     const inlineField = field === 'caption' || field === 'label' ? field : undefined;
     if (inlineField && !canFocusCanvas(canvas)) return false;
     // Keep F2 for the full inspector, including image details and the link destination.
@@ -77,15 +79,25 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
       : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
+    // A legacy content placeholder can have words even when the text box opens blank.
+    const removable = !continuation && field === 'text' && context.section.blocks.length > 1
+      && block.content == null && block.slots == null && block.title == null
+      && (block.text != null || !canvasLabel(block, ''));
+    const empty = removable ? (articleColumn(context.section) ? 'commit' : 'backspace') : undefined;
     const words = continuation ? '' : field === 'caption' ? figureCaption(block) ?? ''
       : field === 'quote' || field === 'label' ? fieldSource(block, field)
       : typeof block[field] === 'string' ? block[field] : '';
     const current = (target = id) => epoch === ctrl.epoch ? selectionFocusTarget(canvas, target, null) : null;
+    const resume = (target = id, undo = undoable) => {
+      const previous = current(target);
+      if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
+    };
     /** @param {string} value @param {boolean} [advance] @param {string} [tail] @returns {string | Promise<string>} */
     const commit = (value, advance = false, tail = '') => {
-      if (!value && field !== 'caption') return '';
+      const remove = !value && removable;
+      if (!value && !remove && field !== 'caption') return '';
       const changed = value !== cleanText(words, multiline);
-      if (!changed && !advance) return '';
+      if (!changed && !advance && !remove) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
       const section = ctrl.rawSection;
       if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
@@ -95,6 +107,19 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       }
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
+      if (remove) {
+        const { blocks } = section, index = blocks.findIndex(b => b.id === id);
+        if (section !== context.section || blocks.length === 1) return 'the paragraph changed';
+        const previous = blocks[index - 1], selected = ctrl.selected;
+        const follow = selected.length === 1 && selected[0] === id;
+        const after = follow ? [(previous ?? blocks[index + 1]).id] : selected.filter(other => other !== id);
+        return ctrl.applyText({ op: 'remove-block', id }, 'Deleted paragraph', {
+          after, focus: false,
+          report(error) {
+            if (!error && advance && follow && previous) resume(previous.id, true);
+          },
+        });
+      }
       /** @type {EditorOp[]} */ const ops = [];
       const set = patchSet(block, field, value);
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
@@ -127,10 +152,10 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         },
       });
     };
-    const starter = starterWords(block).has(words.trim());
+    const starter = mode !== 'end' && starterWords(block).has(words.trim());
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
-      atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
+      empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
       hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote', !!inlineField),
     });
   }
