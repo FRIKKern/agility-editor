@@ -91,6 +91,15 @@ Rules:
 
 Held by: one golden per new verb in `goldens/ops/` (M1, first canvas task), and law UNDO-1 / KEY-1.
 
+### Article order extension to Seam 2 — v1.1, signed by the lead (O1)
+
+`{ "op": "set-compact-order", "section": "s1", "order": "separate", "ifRev": "7" }` sets `layout.compactOrder`.
+`separate` preserves Compact placements even when the two orders agree. `article` follows document moves.
+Omission defaults to `article` unless saved boxes differ in order. Automatic rows never imply a separate order.
+`order: null` restores omission. Follow batches the choice with placements. Unpinning Compact resets it to
+article order unless the op names `compactOrder` explicitly. The inverse carries the previous choice with the
+saved places so one Undo restores both.
+
 ## Seam 3: the proof bundle
 
 Owner: the judge (`judge/` in this repository). Read by the publish wall in core.

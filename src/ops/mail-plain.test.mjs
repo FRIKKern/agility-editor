@@ -13,7 +13,7 @@ const EXPECTED = [
     + '• Water butts are back on',
   '☑ Label your trays\n☐ Bring a pot', '42\nplots tended', '3.1 t\ncompost made', '18\nnew members',
   'Tool library\nBorrow a spade for a week, free.', 'The beans came up faster than the committee.\n— Plot 12',
-  'See the plots', 'Past letters', '[Image: Our logo, redrawn]',
+  'See the plots', 'Past letters', 'Back to the top', '[Image: Our logo, redrawn]',
 ].join('\n\n');
 
 test('a rich page\'s plain text keeps every list item and box, and links only where a reader can open them', () => {
@@ -21,13 +21,14 @@ test('a rich page\'s plain text keeps every list item and box, and links only wh
   const text = renderMailPlainText(section);
   assert.equal(text, EXPECTED);
   assert.equal(planMailEnvelope(section, { from: 'letters@example.com' }).multipart.plainText.body, EXPECTED);
-  // The page-top link and the Action with no URL yet are left out, a fragment and a relative link read as words.
-  assert.doesNotMatch(text, /Back to the top|Directions|#|\(\/letters\)/);
+  // The missing URL leaves out its Action. A fragment and a relative link read as words.
+  assert.doesNotMatch(text, /Directions|#|\(\/letters\)/);
 });
 
-test('a blocks-only document has no section, so only a bare fragment is the page top', () => {
+test('a bare fragment and an in-message link both keep their words', () => {
   const text = (/** @type {any[]} */ blocks) => renderMailPlainText({ blocks });
-  assert.equal(text([{ type: 'action', label: 'Top', href: '#' }, { type: 'action', label: 'Up', href: '#s' }]), 'Up');
+  const links = [{ type: 'action', label: 'Top', href: '#' }, { type: 'action', label: 'Up', href: '#s' }];
+  assert.equal(text(links), 'Top\n\nUp');
   assert.equal(text([{ type: 'action', label: 'Soon' }, { type: 'button', label: 'Later', href: '' }]), '');
   assert.equal(text([{ type: 'link', label: 'Kept as words', href: '' }]), 'Kept as words');
   assert.equal(text([{ type: 'list', task: true, items: [{ text: 'Done', checked: true }, '', 'Open'] }]),

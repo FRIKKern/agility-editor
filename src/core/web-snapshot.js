@@ -3,6 +3,7 @@ import { compactSuggestion } from '../geometry/compact-policy.js';
 import { fieldPath, isRecord } from '../model/binding.js';
 import { normalizeIntent } from '../model/intent.js';
 import { frameAt, isPinned, validateSection } from '../model/place.js';
+import { readArguments } from './web-snapshot-read.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -17,6 +18,14 @@ const VIEWPORTS = Object.freeze({ wide: 1280, sheet: 768, compact: 360 });
 const ROWS = new Map([['token:row.s', 32], ['token:row.m', 48], ['token:row.l', 64]]);
 const GAPS = new Map([['token:gap.s', 8], ['token:gap.m', 16], ['token:gap.l', 24]]);
 const HEADING_SCALES = [2, 1.5, 1.17, 1, 0.83, 0.67];
+const VIEWS = /** @type {const} */ (['wide', 'sheet', 'compact']);
+const isList = Array.isArray, SavedTypeError = TypeError;
+// A view with no metrics of its own: no prototype, so a planted Object.prototype.width supplies no size.
+const NO_METRICS = Object.freeze(/** @type {Metrics} */ ({ __proto__: null }));
+
+/** Whether a value read as own data is a record: an object and no list. @param {unknown} value
+ * @returns {value is Record<string, unknown>} */
+const isRecordCopy = (value) => value !== null && typeof value === 'object' && !isList(value);
 
 /** @param {unknown} value @returns {value is string} */
 const named = (value) => typeof value === 'string' && Boolean(value.trim());
@@ -82,7 +91,7 @@ function resolvedTracks(sizes, count, gap, axis) {
 
 /** @param {Section} section @param {View} view @param {ReturnType<typeof blockDetails>[]} details
  * @param {string} reference @param {Set<string>} leads @param {Metrics} [metrics] */
-function describeFrame(section, view, details, reference, leads, metrics = {}) {
+function describeFrame(section, view, details, reference, leads, metrics = NO_METRICS) {
   const viewportWidth = VIEWPORTS[view];
   const { frames, grid: tokens } = section.layout;
   const preferred = selectFrame(viewportWidth);
@@ -147,6 +156,21 @@ function describeFrame(section, view, details, reference, leads, metrics = {}) {
  * @param {Section} section @param {Partial<Record<View, Metrics>>} [metrics]
  */
 export function buildWebSnapshot(section, metrics = {}) {
+  // Each object of the caller's is read once, as own data; the snapshot is built from those copies alone.
+  const own = readArguments(section, metrics);
+  if (!isRecordCopy(own.section) || !isList(own.section.blocks) || !own.section.blocks.every(isRecordCopy)) {
+    throw new SavedTypeError('expected a section with an id and a list of named blocks');
+  }
+  const sizes = own.metrics === undefined ? NO_METRICS : own.metrics;
+  if (!isRecordCopy(sizes) || !VIEWS.every((view) => sizes[view] === undefined || isRecordCopy(sizes[view]))) {
+    throw new SavedTypeError('expected metrics as a record of views, each a record of sizes');
+  }
+  return snapshot(/** @type {Section} */ (/** @type {unknown} */ (own.section)),
+    /** @type {Partial<Record<View, Metrics>>} */ (sizes));
+}
+
+/** @param {Section} section @param {Partial<Record<View, Metrics>>} metrics */
+function snapshot(section, metrics) {
   checkSection(section);
   const reference = Object.keys(section.layout.frames).find((name) => section.layout.frames[name].ref === true);
   const leads = new Set(section.layout.relations.filter(({ rel }) => rel === 'lead').map(({ block }) => block));

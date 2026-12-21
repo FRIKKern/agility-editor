@@ -1,7 +1,5 @@
-// The words a Terminal pane shows below its frame's edge: its label, the paragraphs under it and a list's rows. A pane
-// and its block are read as own data, each object described once per call, and every built-in a reading uses is taken
-// at module load, so a page that pollutes Object.prototype or Array.prototype, adds a getter or a proxy, or replaces a
-// String, Array or Map member changes no answer. A trap that throws, or a revoked proxy, reads as no data.
+// A pane's label, paragraphs and list rows. Read own data once per object, using built-ins saved at load.
+// A throwing trap or revoked proxy reads as no data.
 import { matches, pointAt } from '../model/anchor-text.js';
 import { typeName } from '../model/block-type-name.js';
 import { attributionLine, blockWords } from '../model/block-words.js';
@@ -131,10 +129,10 @@ function folded(value) {
 const hasWords = (text) => typeof text === 'string' && matches(WORDS, text);
 
 /** The first of a fresh list that folds to words. @param {readonly unknown[]} values */
-function firstOf(values) {
+function firstOf(values, raw = false) {
   for (let i = 0; i < values.length; i++) {
     const text = folded(values[i]);
-    if (hasWords(text)) return text;
+    if (hasWords(text)) return raw ? /** @type {string} */ (values[i]) : text;
   }
   return '';
 }
@@ -158,10 +156,10 @@ function paneOf(node) {
 }
 
 /** @param {Pane} pane */
-function labelOf({ fields, top }) {
+function labelOf({ fields, top }, raw = false) {
   if (fields.title === '') return '';
-  return firstOf([fields.title, fields.label, fields.heading, fields.text, top.heading, top.text, top.title, top.label])
-    || typeName(fields.type ?? top.type);
+  const words = [fields.title, fields.label, fields.heading, fields.text, top.heading, top.text, top.title, top.label];
+  return firstOf(words, raw) || typeName(fields.type ?? top.type);
 }
 
 /** The words a pane's label rows show. @param {unknown} node */
@@ -238,6 +236,15 @@ function rowsOf(text) {
     if (at < 0) return rows;
     from = at + 1;
   }
+}
+
+/** Preserve authored breaks and fold controls within each row. @param {unknown} node */
+export function proseLines(node) {
+  const text = labelOf(paneOf(node), true);
+  if (!text) return [];
+  const rows = rowsOf(text);
+  for (let i = 0; i < rows.length; i++) put(rows, i, firstOf([rows[i]]));
+  return rows;
 }
 
 /** Fit the pane's paragraphs and list items to its width. @param {unknown} node @param {number} cols */

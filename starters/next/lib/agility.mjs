@@ -5,6 +5,7 @@
 import { escapeHtml } from '../../../src/canvas/page-render.js';
 import { loadSitePath, previewsDrafts, sitePaths } from '../../../src/canvas/site-render.js';
 import { siteConfig } from '../../../src/core/page-fetch.js';
+import { BARKUI } from '../../barkui.mjs';
 import { starterSite } from '../../site-source.mjs';
 import sampleSite from '../../site.mjs';
 
@@ -46,7 +47,7 @@ export function siteDocument({ title, css, body, noindex }) {
   return ['<!doctype html>', '<html lang="en">', '<head>', '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     ...(noindex ? ['<meta name="robots" content="noindex">'] : []), `<title>${escapeHtml(title)}</title>`,
-    `<style>${css}</style>`, '</head>', '<body>', body, '</body>', '</html>', ''].join('\n');
+    `<style>${BARKUI}${css}</style>`, '</head>', '<body>', body, '</body>', '</html>', ''].join('\n');
 }
 
 /** The Response for one request path. A refusal throws its findings: never a half-drawn page. */

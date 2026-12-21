@@ -127,6 +127,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
 
   /** @param {Section | null} section @param {SaveKind} [kind] */
   async function save(section, kind = section ? 'save' : 'reset', fields = el.fields) {
+    // The save lock hides the focused width handle until the draft is writable again.
+    const handle = doc.activeElement?.closest?.('[data-resize=e]');
     saving = true;
     syncControls();
     const isSave = kind === 'save';
@@ -135,7 +137,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     /** @type {Draft | undefined} */
     let draft;
     try {
-      // An Undo reset names the bound fields its page lacked, so the server keeps them out as that page had them.
+      // Undo reset also restores missing fields.
       const missing = isSave ? ledger.gone : unlisted(section, fields);
       const payload = section ? draftPayload(section, fields, saved.rev, missing) : undefined;
       if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
@@ -156,6 +158,9 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     } finally {
       saving = false;
       syncControls();
+      if (handle && doc.activeElement === doc.body && el.contains(handle)) {
+        /** @type {HTMLElement} */ (handle).focus({ preventScroll: true });
+      }
     }
     if (draft) notifySaved(draft);
     return draft;

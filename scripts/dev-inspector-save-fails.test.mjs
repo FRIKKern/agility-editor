@@ -80,7 +80,7 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
 
       // The link's words, then its URL while that save is held, then Apply: it waits for the save.
       await evaluate(`${EDITOR}.focusBlock('a1')`);
-      await press('Enter');
+      await press('F2');
       assert.equal(await evaluate(is(`${PANEL} input[name=label]`)), true);
       await press('a', MOD);
       await type('Opening hours');

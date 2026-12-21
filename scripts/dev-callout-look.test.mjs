@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { BACKDROP } from '../test-support/look-tab.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { checkExportedCards } from '../test-support/mail-card-export.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -58,7 +60,7 @@ const cardRead = (selector) => `(() => {
   const rect = card.getBoundingClientRect(), copy = card.cloneNode(true);
   copy.removeAttribute('data-block');
   return { html: copy.outerHTML, background: style.backgroundColor, rule: style.borderLeftWidth,
-    ruleColour: style.borderLeftColor, plain: getComputedStyle(document.body).backgroundColor,
+    ruleColour: style.borderLeftColor, plain: (${BACKDROP})(card.parentElement),
     startCorners: [style.borderStartStartRadius, style.borderEndStartRadius],
     endCorners: [style.borderStartEndRadius, style.borderEndEndRadius],
     fits: rect.left >= box.left && rect.right <= box.right + 0.5,
@@ -116,10 +118,15 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
         const canvas = await evaluate(cardRead(CANVAS));
         await capture(`web-${label}`, CANVAS);
         await choose('email');
+        // Email starts in light mode even on a dark editor. Switch the frame itself for the dark reading.
+        if (theme === 'dark') {
+          const on = '#mail-preview [aria-label="Dark-mode checks"] ui-segmented-control-item[value=on]';
+          await evaluate(`${query(on)}.click()`);
+        }
         // The email draws in a sandboxed frame; a same-origin copy of its document shows how Chrome lays it out.
         const email = await until(() => evaluate(`(async () => { const doc = await ${mailCopyIn()};
           const cell = doc?.querySelector('td[style]');
-          if (!cell) return null;
+          if (!cell || doc.querySelector('meta[name=color-scheme]')?.content !== '${theme}') return null;
           const style = doc.defaultView.getComputedStyle(cell), title = cell.querySelector('p > strong').parentNode;
           const previous = cell.parentNode.previousElementSibling.querySelector('td > :last-child');
           const probe = doc.body.appendChild(doc.createElement('div'));
@@ -141,6 +148,7 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
         await open('/live', `!!${query(LIVE)}`, theme);
         const live = await evaluate(cardRead(LIVE));
         await capture(`live-${label}`, LIVE);
+        await checkExportedCards(evaluate, theme, contrast);
         results.push({ label, canvas, live, email, terminal });
       }
     }
@@ -149,7 +157,7 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
       deepEqual(canvas, live, `${label}: the canvas and /live draw the same card`);
       ok(canvas.background !== canvas.plain && canvas.rule === '4px', `${label}: tinted, with a rule`);
       // Neutral dark's muted token sits under 2 % off its background (1.02:1); the card needs a visible step, as the
-      // light card has (1.10:1).
+      // light card does on warm paper.
       const tint = contrast(canvas.background, canvas.plain);
       ok(tint >= 1.08, `${label}: the tint stands off the page (${tint.toFixed(3)}:1)`);
       ok(canvas.fits && canvas.pageFits, `${label}: ${JSON.stringify(canvas)}`);
@@ -159,13 +167,15 @@ test('one callout reads as a set-apart note on Web, /live, Email and Terminal, l
       const { margin, paragraphMargin, gap, fill, ink, page, ...cell } = email;
       deepEqual(cell, { rule: '4px', edge: '0px', followsText: true, title: TITLE, words: TITLE + BODY },
         `${label}: the email cell`);
+      ok(fill.startsWith('rgb('), `${label}: opaque email card (${fill})`);
       ok(contrast(fill, page) >= 1.08, `${label}: the email card's fill stands off the page (${fill} on ${page})`);
-      ok(contrast(fill, ink) >= 4.5, `${label}: the email card's words on its fill (${ink} on ${fill})`);
+      ok(contrast(fill, ink) >= 7, `${label}: the email card's words on its fill (${ink} on ${fill})`);
       equal(margin, paragraphMargin, `${label}: the callout uses paragraph spacing`);
       ok(gap >= parseFloat(margin) && gap >= 12, `${label}: ${gap}px above the callout`);
       const rows = terminal.split('\n').map((line) => line.slice(4, -2).trimEnd()).filter((row) => row[0] === '▌');
       deepEqual(rows, [`▌ ${TITLE}`, '▌', `▌ ${BODY}`], `${label}: the terminal pane`);
     }
     const [light, dark] = results.filter(({ label }) => label.startsWith('1280'));
+    ok(light.email.fill !== dark.email.fill, 'the email tint follows the mail scheme');
     ok(light.canvas.background !== dark.canvas.background, 'the tint follows the theme');
   });
