@@ -5,12 +5,14 @@
 // regular expression's test or split is reached, and a URL's parts are read through the getters taken at load.
 
 const apply = Reflect.apply, describe = Object.getOwnPropertyDescriptor;
-const SavedURL = URL, parseURL = URL.parse;
+// A sandbox with no URL (the embed packager) loads this module too: there, nothing is taken and every answer is null.
+const SavedURL = typeof URL === 'function' ? URL : undefined;
+const parseURL = SavedURL === undefined ? undefined : SavedURL.parse;
 const exec = RegExp.prototype.exec, slice = String.prototype.slice;
 const startsWith = String.prototype.startsWith, lowerCase = String.prototype.toLowerCase;
 /** The getter URL.prototype has for `key`, as it was at load. @param {'pathname' | 'origin' | 'protocol'} key */
-const urlGetter = (key) => /** @type {(this: URL) => string} */ (/** @type {PropertyDescriptor} */ (
-  describe(SavedURL.prototype, key)).get);
+const urlGetter = (key) => /** @type {(this: URL) => string} */ (SavedURL === undefined ? undefined
+  : describe(SavedURL.prototype, key)?.get);
 const urlPathname = urlGetter('pathname'), urlOrigin = urlGetter('origin'), urlProtocol = urlGetter('protocol');
 
 export const SITEMAP_PATH = '/sitemap.xml';
@@ -28,7 +30,8 @@ const matches = (pattern, text) => apply(exec, pattern, [text]) !== null;
 const opens = (text, start) => apply(startsWith, text, [start]);
 /** The URL `value` names read against `base`, or null. @param {string} value @param {string} [base]
  * @returns {URL | null} */
-const parse = (value, base) => apply(parseURL, SavedURL, base === undefined ? [value] : [value, base]);
+const parse = (value, base) => (typeof parseURL !== 'function' ? null
+  : apply(parseURL, SavedURL, base === undefined ? [value] : [value, base]));
 /** @param {URL} url @returns {string} */
 const pathnameOf = (url) => apply(urlPathname, url, []);
 /** @param {URL} url @returns {string} */

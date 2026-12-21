@@ -154,3 +154,19 @@ test('a hostile or revoked proxy, or an object, as a value or origin is refused 
   equal(traps, 0);
   equal(coerced, 0);
 });
+
+test('loaded where no URL exists, as the embed packager does, the module loads and every answer is null', async () => {
+  const saved = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(globalThis, 'URL'));
+  /** @type {any} */ let bare;
+  try {
+    delete (/** @type {any} */ (globalThis)).URL;
+    // @ts-expect-error: the query gives a second instance of the module, which tsc does not resolve.
+    bare = await import('./site-paths.js?no-url');
+  } finally {
+    Object.defineProperty(globalThis, 'URL', saved);
+  }
+  const answers = [bare.sitePath('/news'), bare.requestPath('/news?x'), bare.siteOrigin(ORIGIN),
+    bare.redirectTarget('/news', ORIGIN), bare.redirectTarget('https://example.test/news', undefined)];
+  deepEqual(answers, [null, null, null, null, null]);
+  equal(sitePath('/news'), '/news');
+});
