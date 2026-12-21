@@ -12,8 +12,11 @@ const OBJECT_PROTO = GLOBAL.Object.prototype, ARRAY_PROTO = GLOBAL.Array.prototy
 const isFinite = NUMBER.isFinite, isSafeInteger = NUMBER.isSafeInteger, toNumber = NUMBER, toText = GLOBAL.String;
 const SavedSet = GLOBAL.Set, SavedError = GLOBAL.Error;
 const setHas = SavedSet.prototype.has, setAdd = SavedSet.prototype.add, setDelete = SavedSet.prototype.delete;
+const slice = GLOBAL.String.prototype.slice, freeze = GLOBAL.Object.freeze;
 
 /** @typedef {(path: string, message: string) => never} Invalid */
+/** A path as copySite's caller gets it: its own `slice` is the String.prototype.slice taken at load.
+ * @typedef {{ readonly slice: (start: number) => string }} SitePath */
 
 /** @param {object} target @param {string} key @param {unknown} value */
 function put(target, key, value) {
@@ -71,11 +74,22 @@ function listLength(list, keys, path, invalid) {
 }
 
 /**
- * `value` copied as acyclic JSON data, or what `invalid` throws for the first place it is not.
- * @param {unknown} value @param {string} path @param {Invalid} invalid @param {Set<unknown>} [ancestors]
+ * `value` copied as acyclic JSON data, or what `invalid` throws for the first place it is not. `invalid` gets the
+ * path as a SitePath, so cutting it calls no String.prototype member that page code may have replaced.
+ * @param {unknown} value @param {string} path @param {(path: SitePath, message: string) => never} invalid
  * @returns {unknown}
  */
-export function copySite(value, path, invalid, ancestors = construct(SavedSet, [])) {
+export function copySite(value, path, invalid) {
+  return copyValue(value, path, (at, message) => invalid(pathOf(at), message), construct(SavedSet, []));
+}
+
+/** @param {string} text @returns {SitePath} */
+const pathOf = (text) => freeze({ __proto__: null,
+  slice: (/** @type {number} */ start) => /** @type {string} */ (apply(slice, text, [start])) });
+
+/** @param {unknown} value @param {string} path @param {Invalid} invalid @param {Set<unknown>} ancestors
+ * @returns {unknown} */
+function copyValue(value, path, invalid, ancestors) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && isFinite(value)) return value === 0 ? 0 : value;
   if (typeof value !== 'object') return invalid(path, 'expected acyclic JSON data');
@@ -95,7 +109,7 @@ export function copySite(value, path, invalid, ancestors = construct(SavedSet, [
     if (found === undefined || found.enumerable !== true || !hasOwn(found, 'value')) {
       invalid(path, 'expected enumerable data properties');
     }
-    put(copy, key, copySite(found.value, `${path}.${key}`, invalid, ancestors));
+    put(copy, key, copyValue(found.value, `${path}.${key}`, invalid, ancestors));
   }
   apply(setDelete, ancestors, [value]);
   return copy;

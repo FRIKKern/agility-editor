@@ -3,13 +3,13 @@
 // Paths and URLs are read by site-paths.js, redirects by site-redirects.js.
 // Values are read once, as own data, through built-ins taken at load (site-read.js, site-copy.js): a getter, a proxy
 // trap, a key planted on a prototype or a replaced built-in changes no finding and no page part, and throws nothing.
-import { copySite } from './site-copy.js';
+import { copySite as copyData } from './site-copy.js';
 import { validateSection } from './place.js';
 import { checkRedirects } from './site-redirects.js';
 import { ORIGIN, sitePath, SITEMAP_PATH, siteOrigin } from './site-paths.js';
 import {
-  checkFlags, cutFrom, denseLength, freeze, hasText, holds, isPlainObject, makeSet, makeWeakSet, own, owns, push, put,
-  readList, slot, sortedKeys,
+  checkFlags, denseLength, freeze, hasText, holds, isPlainObject, makeSet, makeWeakSet, own, owns, push, put, readList,
+  keyed, slot, sortedKeys, spreadable,
 } from './site-read.js';
 
 /** @typedef {import('./types.js').Finding} Finding */
@@ -66,21 +66,25 @@ function shownSlots(found, page) {
 /** The global sections `page` shows, by slot, in drawing order. @param {Site} site @param {SitePage} page */
 export const pageGlobals = (site, page) => shownSlots(readGlobals(site), page);
 
+/** @param {unknown} page @returns {PagePart[]} */
+function mainParts(page) {
+  /** @type {PagePart[]} */ const parts = [];
+  const sections = own(page, 'sections'), length = denseLength(sections);
+  for (let i = 0; i < length; i++) push(parts, { slot: 'main', section: /** @type {Section} */ (own(sections, i)) });
+  return parts;
+}
+
 /**
  * The page as a reader gets it: its header, its own sections, then its footer.
  * @param {Site} site @param {SitePage} page @returns {PagePart[]}
  */
 export function composePage(site, page) {
   const found = readGlobals(site), slots = shownSlots(found, page);
-  /** @type {PagePart[]} */ const parts = [];
-  const shared = (/** @type {GlobalSlot} */ slot) => {
-    if (holds(slots, slots.length, slot)) push(parts, { slot, section: found[slot] });
-  };
-  shared('header');
-  const sections = own(page, 'sections'), length = denseLength(sections);
-  for (let i = 0; i < length; i++) push(parts, { slot: 'main', section: /** @type {Section} */ (own(sections, i)) });
-  shared('footer');
-  return parts;
+  /** @param {GlobalSlot} slot @returns {Iterable<PagePart>} */
+  const shared = (slot) => spreadable(holds(slots, slots.length, slot)
+    ? [{ slot, section: /** @type {Section} */ (found[slot]) }] : []);
+  const own = spreadable(mainParts(page));
+  return [...shared('header'), ...own, ...shared('footer')];
 }
 
 /** @param {unknown} section @param {string} at @param {AddFinding} add @returns {string | null} its id */
@@ -100,11 +104,14 @@ function checkSection(section, at, add) {
   return hasText(id) ? id : null;
 }
 
-/** @param {unknown} sections @param {AddFinding} add @returns {GlobalIds} slot to id */
+/** @param {unknown} sections @param {AddFinding} add */
 function checkGlobalSections(sections, add) {
-  const ids = /** @type {GlobalIds} */ (/** @type {unknown} */ ({ __proto__: null }));
-  if (sections === undefined) return ids;
-  if (!isPlainObject(sections)) return add('global-sections', 'globalSections', 'globalSections is an object'), ids;
+  const ids = /** @type {Partial<Record<GlobalSlot, string | null>>} */ (/** @type {unknown} */ ({ __proto__: null }));
+  const globals = keyed(ids, isSlot);
+  if (sections === undefined) return globals;
+  if (!isPlainObject(sections)) {
+    return add('global-sections', 'globalSections', 'globalSections is an object'), globals;
+  }
   // Header, footer, then any other name in code-unit order: the same site always reports in the same order.
   const keys = sortedKeys(sections);
   for (let i = 0; i < GLOBAL_SLOTS.length; i++) {
@@ -115,14 +122,14 @@ function checkGlobalSections(sections, add) {
     if (isSlot(keys[i])) continue;
     add('global-slot', `globalSections.${keys[i]}`, 'a global section is the header or the footer');
   }
-  return ids;
+  return globals;
 }
 
-/** @typedef {Partial<Record<GlobalSlot, string | null>>} GlobalIds */
+/** @typedef {ReturnType<typeof checkGlobalSections>} GlobalIds the slots a site has, and their ids */
 /** @param {Record<string, unknown>} page @param {string} at @param {GlobalIds} globals @param {AddFinding} add */
 function checkPageSections(page, at, globals, add) {
   /** @type {GlobalSlot[]} */ let shown = [];
-  for (let i = 0; i < GLOBAL_SLOTS.length; i++) if (owns(globals, GLOBAL_SLOTS[i])) push(shown, GLOBAL_SLOTS[i]);
+  for (let i = 0; i < GLOBAL_SLOTS.length; i++) if (globals.has(GLOBAL_SLOTS[i])) push(shown, GLOBAL_SLOTS[i]);
   const asked = own(page, 'globals');
   if (asked !== undefined) {
     const length = denseLength(asked);
@@ -131,9 +138,8 @@ function checkPageSections(page, at, globals, add) {
       shown = [];
       for (let i = 0; i < length; i++) {
         const slot = own(asked, i);
-        if (!isSlot(slot) || !owns(globals, slot)) {
-          add('global-ref', `${at}.globals.${i}`, 'the site has no global section so named');
-        } else if (holds(shown, shown.length, slot)) {
+        if (!globals.has(slot)) add('global-ref', `${at}.globals.${i}`, 'the site has no global section so named');
+        else if (holds(shown, shown.length, slot)) {
           add('global-ref', `${at}.globals.${i}`, 'a page names a global section once');
         } else push(shown, slot);
       }
@@ -141,7 +147,7 @@ function checkPageSections(page, at, globals, add) {
   }
   const ids = makeSet();
   for (let i = 0; i < shown.length; i++) {
-    const id = globals[shown[i]];
+    const id = globals.id(shown[i]);
     if (!id) continue;
     // The header and footer are drawn on one page, so they cannot share an id either.
     if (ids.has(id)) add('section-id', `${at}.globals`, `the ${shown[i]} this page shows has the header's section id`);
@@ -195,7 +201,7 @@ export function readSite(value) {
   let site;
   try {
     if (!isPlainObject(value, true)) return { site: null, findings: [{ code: 'site', path: '', message: NOT_A_SITE }] };
-    site = /** @type {Site} */ (copySite(value, '', (path, message) => { throw siteData(cutFrom(path, 1), message); }));
+    site = copyData(value, '', (path, message) => { throw new SiteData(path.slice(1), message); });
   } catch (error) {
     const ours = RAISED.delete(error), path = ours ? own(error, 'path') : '';
     const message = ours ? own(error, 'message') : 'a site is JSON data';
@@ -203,7 +209,7 @@ export function readSite(value) {
       message: `a site is JSON data: ${typeof message === 'string' ? message : 'a site is JSON data'}` }] };
   }
   const findings = siteFindings(site);
-  return { site: findings.length ? null : site, findings };
+  return { site: findings.length ? null : /** @type {Site} */ (site), findings };
 }
 
 /** Every way `site` breaks the site type, in a stable order. An empty list means it holds. Never throws.
@@ -216,13 +222,14 @@ const NOT_A_SITE = 'a site is a plain object';
 // Each is taken out as it is caught, so it is recognised once, in the read that raised it.
 const RAISED = makeWeakSet(), SavedError = Error;
 
-/** An error naming where the data broke, with own fields, so no setter planted on a prototype runs.
- * @param {string} path @param {string} message */
-function siteData(path, message) {
-  const error = new SavedError(message);
-  put(error, 'path', path);
-  RAISED.add(error);
-  return error;
+/** An error naming where the data broke, with an own `path`, so no setter planted on a prototype runs. */
+class SiteData extends SavedError {
+  /** @param {string} path @param {string} message */
+  constructor(path, message) {
+    super(message);
+    put(this, 'path', path);
+    RAISED.add(this);
+  }
 }
 
 /** @param {unknown} site plain JSON data @returns {Finding[]} */

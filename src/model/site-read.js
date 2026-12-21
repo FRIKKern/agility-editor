@@ -1,7 +1,8 @@
 // The reads site.js makes, beside page code that may plant a key on Object.prototype or Array.prototype, or replace a
 // global or a prototype member. Every built-in is taken here, once, as the module loads, and called through the
 // saved Reflect.apply. A value is read by its own data descriptor: no getter or proxy trap result is read twice, no
-// prototype supplies a field, and a trap that throws reads as nothing. Lists are walked by index, never iterated.
+// prototype supplies a field, and a trap that throws reads as nothing. Lists are walked by index, never iterated:
+// a list site.js spreads is handed over with its own iterator (spreadable).
 import { denseLength } from './site-redirects.js';
 
 export { denseLength };
@@ -21,7 +22,7 @@ const weakAdd = SavedWeakSet.prototype.add, weakDelete = SavedWeakSet.prototype.
 const trim = STRING.prototype.trim, slice = STRING.prototype.slice, exec = GLOBAL.RegExp.prototype.exec;
 const utc = DATE.UTC, parseDate = DATE.parse;
 const setUTCFullYear = DATE.prototype.setUTCFullYear, getUTCMonth = DATE.prototype.getUTCMonth;
-const getUTCDate = DATE.prototype.getUTCDate;
+const getUTCDate = DATE.prototype.getUTCDate, ITERATOR = GLOBAL.Symbol.iterator;
 
 /** A data property descriptor with no prototype, so no `get`, `set` or `value` on Object.prototype is read.
  * @param {unknown} value @returns {PropertyDescriptor} */
@@ -104,6 +105,26 @@ export function put(target, key, value) {
 export function holds(list, length, value) {
   for (let i = 0; i < length; i++) if (own(list, i) === value) return true;
   return false;
+}
+
+/** `list` (a dense list the caller made) as an iterable with its own iterator and `next`, so a spread of it reads
+ * neither Array.prototype's iterator nor its `next`. @template T @param {T[]} list @returns {Iterable<T>} */
+export function spreadable(list) {
+  const iterate = () => {
+    let i = 0;
+    const next = () => (i < list.length ? { __proto__: null, value: list[i++], done: false }
+      : { __proto__: null, value: undefined, done: true });
+    return { __proto__: null, next };
+  };
+  return /** @type {Iterable<T>} */ (/** @type {unknown} */ ({ __proto__: null, [ITERATOR]: iterate }));
+}
+
+/** The own keys of `record` that `isKey` takes, and their values, behind own functions: no Set method runs.
+ * @template {string} K @template V @param {Partial<Record<K, V>>} record @param {(key: unknown) => key is K} isKey */
+export function keyed(record, isKey) {
+  /** @param {unknown} key @returns {key is K} */
+  const has = (key) => isKey(key) && owns(record, key);
+  return freeze({ __proto__: null, has, id: (/** @type {K} */ key) => record[key] });
 }
 
 /** A new Set from the constructor taken at load, with its methods bound to the saved has and add. */
