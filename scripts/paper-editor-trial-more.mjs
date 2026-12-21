@@ -37,7 +37,8 @@ test('its undo beside Agility\'s', { timeout: 60000 }, async (t) => {
   await load();
   await install();
   const page = () => evaluate(`(() => { const e = ${EDITOR};
-    return [e.section.blocks.find((b) => b.id === 'h1').heading, e.section.blocks.find((b) => b.id === '${ID}'), e.canRedo(), e.rev]; })()`);
+    const at = (id) => e.section.blocks.find((b) => b.id === id);
+    return [at('h1').heading, at('${ID}'), e.canRedo(), e.rev]; })()`);
   say('page at first', await page());
   await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Changed' } }, 'Heading')`);
   await sleep(300);
