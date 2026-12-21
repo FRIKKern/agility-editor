@@ -100,7 +100,8 @@ test('a revoked or throwing proxy is no data, refused at the root and left out b
 test('replaced Array, String, Set and RegExp members decide nothing', () => {
   const doc = { blocks: [words('One\r\ntwo'), { type: 'ordered-list', items: [words('a\nb'), words('c')] },
     { type: 'cards', items: [{ title: 'Card', body: 'Body' }] }, { type: 'action', label: 'Go', href: '#' }] };
-  const want = 'One\ntwo\n\n1. a\n   b\n2. c\n\nCard\nBody';
+  // A bare fragment keeps its words, as main reads it: no link to the top of the page is left out.
+  const want = 'One\ntwo\n\n1. a\n   b\n2. c\n\nCard\nBody\n\nGo';
   const wrong = () => 'PLANTED', never = () => { throw new Error('live built-in'); };
   const got = planted(Array.prototype, { map: never, filter: never, join: wrong, some: never, find: never },
     () => planted(String.prototype, { trim: wrong, trimEnd: wrong, repeat: wrong, replace: wrong },

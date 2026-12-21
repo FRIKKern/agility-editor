@@ -3,7 +3,6 @@
 // RangeError of the call's own instead of the stack's or after exponential work.
 import { equal, ok, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { renderMailPlainText } from './mail-envelope.js';
 import { MAX_DEPTH, MAX_STEPS, charge, snapshot, steps } from './mail-plain-read.js';
 import { plainText } from './mail-plain-text.js';
 
@@ -69,5 +68,5 @@ test('a trap\'s catch never swallows the refusal, and one call\'s refusal is its
   // A getter that would catch everything below it is never run, so it cannot hide the refusal.
   const sneaky = { type: 'section', blocks: nested(MAX_DEPTH).blocks };
   Object.defineProperty(sneaky, 'text', { enumerable: true, get() { try { return 'x'; } catch { return ''; } } });
-  throws(() => renderMailPlainText({ blocks: [sneaky] }), TOO);
+  throws(() => plainText({ blocks: [sneaky] }, {}), TOO);
 });
