@@ -38,7 +38,8 @@ Signed: @FRIKKern | 2026-12-15 | a8691a556bf6e8c9498411c55d6fab7b2a2b2ccf | docs
 At 390 px in light and dark, click the heading and press Enter. Replace its text with a space and press Enter.
 The inline editor flags the blank heading. Select all and type “New home”. Compare `C03-before`, `C03-blank`
 and `C03-typing`. The draft still has its original words. Press Enter and compare `C03-commit`, `C03-undo`
-and `C03-redo`. Focus returns to the heading. One Undo restores the exact previous text. One Redo restores
-the entire edit.
+and `C03-redo`. Enter opens the first paragraph below with the caret at its start. One Undo restores the
+exact previous text and returns focus to the heading. One Redo restores the entire edit and focuses the
+paragraph.
 
 Signed: @FRIKKern | 2026-12-15 | a8691a556bf6e8c9498411c55d6fab7b2a2b2ccf | docs/m2-3-signoff-evidence.md

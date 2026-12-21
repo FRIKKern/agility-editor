@@ -54,8 +54,8 @@ test('Email keeps three metric columns, each figure large over its label on a pl
   deepEqual(validateMailHtml(odd, ir.ledger).findings.map(({ code }) => code), ['mail-markup']);
   const note = renderMailHtml([{ id: 'n', type: 'callout', content: { title: 'Note', text: 'Words.' } }]);
   ok(!note.includes(FIGURE));
-  // As on Web, a metric is a tile with no accent rule: a plain border stands in for the tint mail cannot draw.
-  equal(html.split(METRIC_CELL).length - 1, 3, 'each metric sits in a bordered cell');
+  // As on Web, a metric is a filled tile with no accent rule, using the paired card fill instead of a border.
+  equal(html.split(METRIC_CELL).length - 1, 3, 'each metric sits in a filled metric cell');
   ok(!html.includes('border-left'), 'no metric carries the callout accent rule');
   ok(note.includes(CALLOUT_CELL) && !note.includes(METRIC_CELL), 'other callouts keep their accent rule');
 });

@@ -12,7 +12,7 @@ const SavedSet = Set, setHas = Set.prototype.has, Refused = TypeError;
 // A callout's card: the soft fill and a 4px accent rule at its start, as Web draws it.
 export const CALLOUT_STYLE = `padding: 12px 16px; border-left: 4px solid; ${CARD_FILL}`;
 export const CALLOUT_CELL = ` data-block-type="callout" style="${CALLOUT_STYLE}"`;
-// A quote's rule and indent, as Web draws them: a 4px rule at its start, its words set in from it.
+// A checkpoint quote's rule and indent: a 4px rule at its start, its words set in from it.
 export const QUOTE_CELL = ' data-block-type="quote" style="padding-left: 16px; border-left: 4px solid;"';
 // The types whose cell draws a rule. Two in a row in one stack get the callout gap between them (mail-callout-gap.js),
 // so each rule reads as its own block rather than one long one.

@@ -1,6 +1,6 @@
 // How Terminal sets a callout or a quote apart in its pane: a rule leads its word rows, and the row between them
 // carries the rule too, so the block reads as one marked group. A callout's rule is a half block ("▌ "); a quote's is
-// a quarter block ("▎ "), quieter, as Web's muted quote rule is beside a callout's primary accent. The rule stands at
+// a quarter block ("▎ "), quieter beside a callout's heavier rule. The rule stands at
 // the pane's one indent, where every other row starts (tui-rows.js), and the words wrap two cells sooner beside it.
 // The built-ins it leans on are taken at load and called through Reflect.apply, and each pair is a fresh list filled
 // by definition: a page that later replaces String.prototype.trimEnd or Reflect, or plants an Array.prototype index
