@@ -184,7 +184,8 @@ export function editText(node, edit, draft) {
       finish(true, advance && (multiline || !!edit.title), split);
       return;
     }
-    if (edit.empty === 'commit') { finish(true, true); return; }
+    // Plain Enter changes the paragraph structure. Ctrl/Cmd+Enter validates the existing field in place.
+    if (advance && edit.empty === 'commit') { finish(true, true); return; }
     if (edit.continuation && !advance) { cancelDraft(); return; }
     const reason = ' cannot be empty';
     const instruction = `${reason}: type words, or Esc to cancel.`;
