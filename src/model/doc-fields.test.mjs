@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { displaySchema } from './bound-display.js';
 import { createM1Page } from './m1-page.js';
 import { fieldTypeName } from './block-type-name.js';
 import { compatibleTypes, docFields, fieldsError } from './doc-fields.js';
@@ -82,4 +83,16 @@ test('every field type a block can take has a plain name for authors', () => {
   assert.deepEqual(['string', 'text', 'portableDoc', 'image', 'url'].map(fieldTypeName),
     ['Text', 'Long text', 'Rich text', 'Image', 'Link']);
   assert.equal(fieldTypeName('future'), 'future', 'an unknown type reads as it is');
+});
+
+test('standalone rich-text defaults to PortableDoc and preserves an explicit text mode', () => {
+  const block = { id: 'b', type: 'rich-text', binding: { field: 'body' } };
+  const text = { ...block, binding: { field: 'title', mode: 'text' } };
+  assert.deepEqual(compatibleTypes(block), ['portableDoc']);
+  assert.deepEqual(compatibleTypes(block, 'text'), ['string', 'text']);
+  const section = { blocks: [block, text] };
+  const expected = [{ name: 'body', title: 'body', type: 'portableDoc' },
+    { name: 'title', title: 'title', type: 'string' }];
+  assert.deepEqual(docFields([], section), expected);
+  assert.deepEqual(displaySchema(section).fields, expected);
 });

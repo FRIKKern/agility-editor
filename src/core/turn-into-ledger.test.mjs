@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { projectBlock, resolveBlockValue } from '../model/binding.js';
 import { lossLedger } from '../model/loss-ledger.js';
+import { liveReaderBlock } from '../model/reader-words.js';
+import { applyBlockBinding } from '../ops/block-binding.js';
+import { normalizePaste, serializeClipboard } from './clipboard.js';
+import { readPageShape } from './page-shape.js';
 import { createSession } from './session.js';
 import { planShellCommand } from './shell-commands.js';
+import { auditSurfaceParity } from './surface-parity.js';
 
 const layout = () => ({
   mode: /** @type {const} */ ('place'), grid: { row: 'token:row.m', gap: 'token:gap.m' },
@@ -68,4 +74,65 @@ test('a session turns a catalog type into another and one undo brings the stored
   assert.deepEqual(lossLedger('pullquote', 'quote').dropped, []);
   assert.deepEqual(session.undo({ ifRev: 'r2', rev: 'r3' }), { ok: true });
   assert.deepEqual(session.getSnapshot().doc.sections[0].blocks, [quote]);
+});
+
+test('a stored rich-text block reads live text or its fallback without replacing local content', () => {
+  const block = { id: 'b', type: 'rich-text', content: { blocks: [{ type: 'text', text: 'Local' }] } };
+  const section = { id: 's1', type: /** @type {const} */ ('section'), blocks: [block], layout: layout() };
+  const binding = { field: 'title', mode: /** @type {const} */ ('text'), fallback: 'Fallback' };
+  const stored = applyBlockBinding(section, { op: 'set-block-binding', id: 'b', ...binding }).section;
+  const { page, findings } = readPageShape({ id: 'p', rev: 'r1', draft: false, updatedAt: null,
+    sections: [stored], fields: schema().fields, readingOrder: ['b'] });
+  assert.deepEqual(findings, []);
+  assert.ok(page);
+  const saved = page.sections[0].blocks[0];
+  const doc = { title: 'Live' };
+  assert.equal(resolveBlockValue(saved, doc), 'Live');
+  assert.deepEqual(projectBlock(saved, doc), { ...block, binding, content: 'Live', text: 'Live' });
+  assert.equal(liveReaderBlock(saved, page.fields)?.text, 'Fallback');
+  assert.deepEqual(saved, { ...block, binding });
+});
+
+for (const type of ['paragraph', 'text']) {
+  test(`${type} turns into rich-text with its text or rich binding intact and undoes in one step`, () => {
+    const fields = schema();
+    fields.fields[0].type = type === 'text' ? 'text' : 'string';
+    fields.fields.push({ name: 'body', title: 'Body', type: 'portableDoc' });
+    const body = { blocks: [{ type: 'text', text: 'Rich words' }] };
+    for (const binding of /** @type {const} */ ([
+      { field: 'title', mode: 'text', fallback: 'Fallback' }, { field: 'title' },
+      { field: 'body', mode: 'rich', fallback: 'Rich fallback' },
+    ])) {
+      const block = { id: 'b', type, text: 'Local', content: { blocks: [] }, align: 'start', binding };
+      const section = { id: 's1', type: /** @type {const} */ ('section'), blocks: [block], layout: layout() };
+      const draft = { _rev: 'r1', type: 'page', title: 'Live', body, sections: [section] };
+      const session = createSession(draft, fields);
+      const map = { text: 'text', content: 'content', align: 'align' };
+      const op = { op: /** @type {const} */ ('turn-into'), id: 'b', type: 'rich-text', map, drops: [] };
+      assert.equal(lossLedger(type, op.type).roundTrip.exact, true);
+      const write = { ifRev: 'r1', rev: 'r2' };
+      assert.equal(session.applyUserOp({ ...op, drops: ['binding'] }, write).code, 'drops');
+      assert.deepEqual(session.applyUserOp(op, write), { ok: true });
+      const { doc } = session.getSnapshot(), saved = doc.sections[0].blocks[0];
+      assert.deepEqual(saved, { ...block, type: 'rich-text' });
+      assert.deepEqual(resolveBlockValue(saved, doc), binding.field === 'title' ? 'Live' : body);
+      const pasted = normalizePaste(serializeClipboard([saved]), { schema: fields });
+      assert.deepEqual(pasted.blocks[0].binding, binding);
+      assert.equal(auditSurfaceParity(section, 'mail', doc.sections[0], { schema: fields }).ok, true);
+      assert.deepEqual(session.undo({ ifRev: 'r2', rev: 'r3' }), { ok: true });
+      assert.deepEqual(session.getSnapshot().doc, { ...draft, _rev: 'r3' });
+    }
+  });
+}
+
+test('quote to paragraph previews attribution and citation loss before any edit', () => {
+  const quote = { id: 'q', type: 'quote', text: 'Words', attribution: 'Source', cite: '/source' };
+  const section = { id: 's1', type: /** @type {const} */ ('section'), blocks: [quote], layout: layout() };
+  const context = { section, selection: { section: 's1', ids: ['q'] }, doc: { _rev: 'r1' }, schema: schema() };
+  const plan = planShellCommand('page-builder', 'web', context, { id: 'turn-into' },
+    { type: 'paragraph', map: { text: 'text' } });
+  if (!plan.ok || plan.intent.kind !== 'preview-turn-into') throw new Error('expected a turn-into preview');
+  assert.deepEqual(plan.intent.ledger.dropped, ['attribution', 'cite']);
+  assert.deepEqual(plan.intent.op.drops, plan.intent.ledger.dropped);
+  assert.equal(plan.intent.requiresConfirmation, true);
 });

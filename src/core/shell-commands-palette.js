@@ -30,7 +30,7 @@ const FIELD_MODES = { __proto__: null, string: 'text', text: 'text', portableDoc
   url: 'link', boolean: 'value', number: 'value' };
 /** @type {Record<string, string[]>} */
 const BLOCK_MODES = { __proto__: null, heading: ['text'], text: ['text', 'rich'], paragraph: ['text', 'rich'],
-  'rich-text': ['rich'], image: ['media'], figure: ['media'], link: ['link'], button: ['link'] };
+  'rich-text': ['rich', 'text'], image: ['media'], figure: ['media'], link: ['link'], button: ['link'] };
 
 /** `value instanceof Ctor`, through the built-in taken at load. @param {unknown} value @param {Function} Ctor */
 export const isA = (value, Ctor) => apply(hasInstance, Ctor, [value]);

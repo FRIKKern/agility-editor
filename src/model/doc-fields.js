@@ -128,12 +128,13 @@ function reader() {
 }
 
 /**
- * The field types the binding model lets this block take, in a stable order. The block's id and type are its own.
+ * Standalone field choices and recovery default to rich on rich-text.
  * @param {BindingBlock} block @param {BindingMode} [mode] @returns {FieldSchema['type'][]}
  */
 export function compatibleTypes(block, mode) {
-  const read = reader(), probe = { id: read.data(block, 'id'), type: read.data(block, 'type'),
-    binding: { field: PROBE, mode } };
+  const type = reader().data(block, 'type');
+  if (type === 'rich-text' && mode === undefined) mode = 'rich';
+  const probe = { type, binding: { field: PROBE, mode } };
   /** @type {FieldSchema['type'][]} */ const types = [];
   for (let i = 0; i < TYPES.length; i++) {
     const schema = { type: 'document', fields: [{ name: PROBE, title: PROBE, type: TYPES[i] }] };
