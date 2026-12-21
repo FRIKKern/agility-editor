@@ -1,9 +1,10 @@
 // Edge reads of the binding exports: an own undefined is charged, an image's src and alt sit under the depth cap,
-// the memo is asked before any live check, handed-back copies are built by definition, and URL is taken at load.
+// the memo is asked before any live check, handed-back copies are built by definition, URL is taken at load, and a
+// reordered list with a hidden slot is read slot by slot, once.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEPTH, STEPS } from './binding-read.js';
-import { acceptsFieldValue, projectBlock, projectSectionWithDoc, validateBindings } from './binding.js';
+import { acceptsFieldValue, bindingFinding, projectBlock, projectSectionWithDoc, validateBindings } from './binding.js';
 
 /** @type {import('./binding.js').DocSchema} */
 const schema = { type: 'page', fields: [{ name: 'hero.title', type: 'string', title: 'Heading' }] };
@@ -87,4 +88,33 @@ test('URL is taken at load, so a throwing global URL never runs during a call', 
   }
   assert.equal(ran, 0);
   assert.deepEqual(results, [true, true, true, false]);
+});
+
+test('a reordered list with a hidden slot describes each slot once and still finds the shown fields', () => {
+  const field = (/** @type {number} */ i) => ({ name: `f${i}`, type: 'string', title: `F${i}` });
+  /** @param {string[]} order @param {number} hidden */
+  const run = (order, hidden) => {
+    const fields = Array.from({ length: order.length - 1 }, (_, i) => field(i));
+    Object.defineProperty(fields, hidden, { enumerable: false });
+    /** @type {Record<string, number>} */
+    const reads = {};
+    const proxy = new Proxy(fields, {
+      ownKeys: () => order,
+      getOwnPropertyDescriptor: (t, k) => {
+        reads[String(k)] = (reads[String(k)] ?? 0) + 1;
+        return Reflect.getOwnPropertyDescriptor(t, k);
+      },
+    });
+    // Each call has its own reader, so each slot is described at most once per call.
+    return fields.map((_, i) => {
+      for (const key of Object.keys(reads)) delete reads[key];
+      const block = heading({ field: `f${i}`, mode: 'text' });
+      const code = bindingFinding(block, /** @type {never} */ ({ type: 'page', fields: proxy }), 'binding')?.code;
+      assert.ok(Object.values(reads).every((n) => n <= 1), JSON.stringify(reads));
+      return code;
+    });
+  };
+  assert.deepEqual(run(['length', '0', '1'], 0), ['binding-field', undefined]);
+  assert.deepEqual(run(['2', '1', '0', 'length'], 0), ['binding-field', undefined, undefined]);
+  assert.deepEqual(run(['2', '1', '0', 'length'], 1), [undefined, 'binding-field', undefined]);
 });

@@ -104,10 +104,12 @@ export function reader() {
     if (typeof size !== 'number' || !apply(isInteger, undefined, [size]) || size < 0 || size > MAX_LENGTH) return null;
     for (let i = 0; i < keys.length; i++) if (keys[i] !== 'length' && indexOf(keys[i]) >= size) return null;
     // With no hole, items are read in index order; with one, only the own keys already charged are read.
-    let dense = keys.length === size + 1;
+    // `full` picks the walk once; `dense` only records a hole, so a hidden slot never switches the walk midway.
+    const full = keys.length === size + 1;
+    let dense = full;
     const data = /** @type {Data} */ ({ __proto__: null, keys: bare([]), values: create(null) });
-    for (let i = 0, end = dense ? size : keys.length; i < end; i++) {
-      const key = dense ? `${i}` : keys[i];
+    for (let i = 0, end = full ? size : keys.length; i < end; i++) {
+      const key = full ? `${i}` : keys[i];
       const item = key === 'length' ? MISSING : own(value, key);
       if (item === MISSING) {
         if (key !== 'length') dense = false;
