@@ -3,6 +3,7 @@
 // own data below its own `length`, holes left out as `[value].flat()` leaves them. No getter, setter or prototype
 // member runs or supplies a value, and a revoked or throwing proxy is no data. Links are read through URL and its
 // `href` and `hostname` getters as they were at load, and no value is coerced to a string unless it is a primitive.
+// A call reads at most MAX_DEPTH levels and MAX_STEPS objects and keys; past either, the rest is left out.
 import { isList } from '../model/own-data.js';
 
 const apply = Reflect.apply, construct = Reflect.construct, define = Reflect.defineProperty;
@@ -15,6 +16,13 @@ const mapGet = Map.prototype.get, setHas = Set.prototype.has, setAdd = Set.proto
 const hrefOf = /** @type {() => string} */ (/** @type {PropertyDescriptor} */ (describe(URL.prototype, 'href')).get);
 const hostOf = /** @type {() => string} */ (
   /** @type {PropertyDescriptor} */ (describe(URL.prototype, 'hostname')).get);
+
+/** Levels below the value a call starts from; deeper objects are left out, so no input overflows the stack. */
+const MAX_DEPTH = 64;
+/** Objects and keys one call reads; past this the rest is left out, so no input makes a call hang. */
+const MAX_STEPS = 1 << 18;
+/** The memo key of a call's spent steps: private to this module, so no input can be it. */
+const SPENT = apply(create, undefined, [null]);
 
 /** Defines `value` at `key` as plain data, so no prototype setter runs. @param {object} target
  * @param {string | number} key @param {unknown} value */
@@ -30,13 +38,23 @@ export const append = (list, value) => put(list, list.length, value);
 /** A fresh record with no prototype. @returns {Record<string, unknown>} */
 export const blank = () => apply(create, undefined, [null]);
 
+/** Spends `count` of the call's steps; false, and nothing spent, when that would pass MAX_STEPS.
+ * @param {Memo} seen @param {number} count */
+function spend(seen, count) {
+  const spent = /** @type {number} */ (apply(memoGet, seen, [SPENT]) ?? 0);
+  if (spent + count > MAX_STEPS) return false;
+  apply(memoSet, seen, [SPENT, spent + count]);
+  return true;
+}
+
 /** Each own enumerable data property of an object, described once, into a record with no prototype, and a list's
- * own `length`; null when a trap throws. @param {object} value @param {boolean} list
- * @returns {Record<string, unknown> | null} */
-function ownEntries(value, list) {
+ * own `length`; null when a trap throws or its keys would pass the call's steps. @param {object} value
+ * @param {boolean} list @param {Memo} [seen] @returns {Record<string, unknown> | null} */
+function ownEntries(value, list, seen) {
   const data = blank();
   try {
     const keys = apply(ownKeys, undefined, [value]);
+    if (seen !== undefined && !spend(seen, keys.length)) return null;
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       if (typeof key !== 'string') continue;
@@ -62,15 +80,17 @@ export const memo = () => construct(SavedWeakMap, []);
 
 /** A deep copy of a value's own data, each object described once per memo however often it appears: a record as a
  * record with no prototype, a list as an array with the same length and holes. A function, a symbol and what a trap
- * makes unreadable are undefined. @param {unknown} value @param {Memo} seen @returns {unknown} */
-export function snapshot(value, seen) {
+ * makes unreadable are undefined, and so is an object past MAX_DEPTH or the call's MAX_STEPS.
+ * @param {unknown} value @param {Memo} seen @param {number} [depth] @returns {unknown} */
+export function snapshot(value, seen, depth = 0) {
   if (typeof value === 'function' || typeof value === 'symbol') return undefined;
   if (value === null || typeof value !== 'object') return value;
   if (apply(memoHas, seen, [value])) return apply(memoGet, seen, [value]);
+  if (depth > MAX_DEPTH || !spend(seen, 1)) return undefined;
   const list = isList(value), copy = list ? [] : blank();
   apply(memoSet, seen, [value, copy]);
   apply(memoSet, seen, [copy, copy]);
-  const data = ownEntries(value, list);
+  const data = ownEntries(value, list, seen);
   const length = /** @type {number} */ (list && data ? data.length : 0);
   if (!data || (list && !isLength(length))) {
     apply(memoSet, seen, [value, undefined]);
@@ -80,7 +100,7 @@ export function snapshot(value, seen) {
   for (let i = 0; i < keys.length; i++) {
     const key = /** @type {string} */ (keys[i]), index = +key;
     if (list && !(index >= 0 && index < length && apply(isSafe, undefined, [index]) && `${index}` === key)) continue;
-    put(copy, key, snapshot(data[key], seen));
+    put(copy, key, snapshot(data[key], seen, depth + 1));
   }
   if (list) apply(define, undefined, [copy, 'length', { __proto__: null, value: length }]);
   return copy;

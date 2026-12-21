@@ -106,7 +106,9 @@ function wordHits(visible) {
   /** @type {{ slot: string, index: number, value: string }[]} */ const out = [];
   for (let i = 0; i < WORD_SLOTS.length; i++) {
     const hits = starterIndices(visible, WORD_SLOTS[i], trim);
-    for (let j = 0; j < hits.length; j++) append(out, { slot: WORD_SLOTS[i], ...hits[j] });
+    for (let j = 0; j < hits.length; j++) {
+      append(out, { slot: WORD_SLOTS[i], index: hits[j].index, value: hits[j].value });
+    }
   }
   return out;
 }
@@ -154,10 +156,11 @@ export function starterNotes(blocks, doc, fields) {
       if (link) append(said, `links to ${link}`);
       const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
       const hit = hits.length === 1 ? hits[0] : undefined;
-      const fix = hit === undefined ? undefined : { fix: wordField(shown, hit.slot),
-        ...(hit.slot === 'items' && { fieldIndex: hit.index }) };
-      append(notes, { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item,
-        words, ...fix });
+      /** @type {ReturnType<typeof starterNotes>[number]} */
+      const note = { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words };
+      if (hit !== undefined) put(note, 'fix', wordField(shown, hit.slot));
+      if (hit !== undefined && hit.slot === 'items') put(note, 'fieldIndex', hit.index);
+      append(notes, note);
     }
     return notes;
   } catch { return []; }
@@ -170,7 +173,11 @@ export function starterNotes(blocks, doc, fields) {
  * @param {ReturnType<typeof starterNotes>} notes @returns {string}
  */
 export function starterText(notes) {
-  const read = readRecords(notes);
+  try { return noteText(readRecords(notes)); } catch { return ''; }
+}
+
+/** The text of notes read as own data. @param {Record<string, unknown>[]} read @returns {string} */
+function noteText(read) {
   if (!read.length) return '';
   /** @type {string[]} */ const alone = [], items = [];
   let all = true;

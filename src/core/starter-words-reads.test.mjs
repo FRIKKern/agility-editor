@@ -204,3 +204,18 @@ test('a list whose own length is past 2^32 - 1 is unreadable and throws nothing'
   deepEqual(alone([{ id: 'l', type: 'list', items: ['First point'] }]),
     ['List “First point” still says its starter words.']);
 });
+
+test('15,000 levels or past 2^18 objects and keys stop the read, and no call throws', () => {
+  /** @type {any} */ let deep = {}, nest = [];
+  for (let i = 0; i < 15000; i++) [deep, nest] = [{ deep }, [nest]];
+  const wide = Array(1 << 18).fill(HEADING);
+  for (const value of [deep, nest, [deep, nest], wide, [{ alone: 'One.', deep }]]) {
+    equal(Array.isArray(starterNotes(value, deep, nest)), true);
+    equal(starterWords(value, deep, nest) instanceof Set, true);
+    equal(typeof starterText(value), 'string');
+  }
+  deepEqual(alone([{ ...HEADING, deep }, { ...HEADING, nest }]), [HEADING_NOTE, HEADING_NOTE]);
+  deepEqual([...starterWords({ ...HEADING, deep }, deep, nest)], ['Write a heading']);
+  equal(starterText(/** @type {never} */ ([{ alone: 'One.', deep }])), 'One. Write your own before you publish.');
+  deepEqual([alone(wide), starterText(/** @type {never} */ (wide))], [[], '']);
+});
