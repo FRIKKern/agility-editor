@@ -35,13 +35,13 @@ test('planted Object.prototype members never run or supply a value', () => {
       Object.defineProperty(Object.prototype, key, { configurable: true, get() { ran++; return 'planted'; } });
     }
     const report = stats({ blocks: blocks() }, { schema: undefined });
-    // binding.js assigns text onto the block it projects; a getter-only text on Object.prototype refuses that, and the
-    // block then counts as it stands, with no raw TypeError.
+    // binding.js defines text on the copy it projects, so a getter-only text on Object.prototype neither runs nor
+    // blocks it: the live title is counted, with no raw TypeError.
     const fields = stats(bound(), { schema: schema(), doc: { hero: 'Live title' } });
     assert.equal(ran, 0);
     assert.deepEqual(JSON.parse(JSON.stringify(report)), JSON.parse(JSON.stringify(EXPECTED)));
     assert.equal(fields.web.fields.bound, 1);
-    assert.equal(fields.web.words, 1);
+    assert.equal(fields.web.words, 2);
   } finally {
     for (const key of planted) delete objectProto[key];
   }
