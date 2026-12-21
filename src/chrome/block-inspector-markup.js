@@ -19,8 +19,8 @@ export function inspectorKind(block) {
 }
 
 /** What the inspector says with no block selected: where its fields come from, and how to type on the canvas. */
-export const EMPTY_HINT = 'Select a block on the canvas to edit its content here. For headings, paragraphs and quotes, '
-  + 'double-click the block or press Enter or F2 to type in place.';
+export const EMPTY_HINT = 'Select a block on the canvas to edit its content here. '
+  + 'Double-click or press Enter to edit headings, paragraphs, quotes, image captions and action labels in place.';
 
 // In the bottom sheet, Chrome can leave a text box's top and bottom edge unpainted after the page scrolls. Containing
 // the box's paint keeps all four edges.

@@ -77,7 +77,7 @@ function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = fals
 }
 
 /**
- * Enter or F2 opens the selected block's editor. Double-click edits plain headings, paragraphs and quotes.
+ * Enter or F2 opens the selected block's editor. Double-click edits the block's plain words in place.
  * @param {Document} doc @param {Controller} ctrl
  */
 export function createCanvas(doc, ctrl) {
