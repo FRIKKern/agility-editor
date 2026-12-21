@@ -2,7 +2,8 @@
 // the call's copies (binding-audit-read.js) with built-ins taken at load, and every action built by definition.
 import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType } from '../model/binding.js';
 import { BLOCK_CONTRACTS } from '../model/contracts.js';
-import { append, get, has, keys, listed, mapAt, mapPut, newMap, opens, put, sorted } from './binding-audit-read.js';
+import { append, get, has, keys, listed, mapAt, mapHolds, mapPut, newMap, opens, put, sorted }
+  from './binding-audit-read.js';
 import { fieldAt, hasField, isCopy, readPath, visible } from './binding-audit-walk.js';
 
 /** @typedef {'text' | 'string' | 'portableDoc' | 'image' | 'url' | 'number' | 'boolean'} FieldType */
@@ -108,14 +109,18 @@ function names(fields, reader) {
   return fields.sorted;
 }
 
-/** @param {Fields} fields @param {Reader} reader @returns {Action} */
+/** The fields `block` can bind; whether it fits is weighed once per field type, as it depends on the type alone.
+ * @param {Fields} fields @param {Reader} reader @returns {Action} */
 export function picker(block, fields, reader, preferred = undefined) {
-  const sortedNames = names(fields, reader), candidates = [];
+  const sortedNames = names(fields, reader), candidates = [], fit = newMap();
   let field;
   for (let i = 0; i < sortedNames.length; i++) {
     reader.charge(1);
     const name = sortedNames[i], def = fieldAt(fields, name);
-    if (!defined(def) || !fits(block, get(def, 'type'))) continue;
+    if (!defined(def)) continue;
+    const type = get(def, 'type');
+    if (!mapHolds(fit, type)) mapPut(fit, type, fits(block, type));
+    if (!mapAt(fit, type)) continue;
     append(candidates, data('field', name, 'mode', modeOf(get(def, 'type'))));
     if (field === undefined && name === preferred) field = name;
   }
