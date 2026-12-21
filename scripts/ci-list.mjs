@@ -11,8 +11,14 @@ export const JOBS = [
     name: 'paper editor trial',
     run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap scripts/paper-editor-trial-editor.mjs'
       + ' scripts/paper-editor-trial-canvas.mjs scripts/paper-editor-trial-more.mjs'
-      + ' scripts/paper-editor-trial-link.mjs',
-    minutes: 8,
+      + ' scripts/paper-editor-trial-link.mjs scripts/paper-editor-trial-keys.mjs',
+    minutes: 10,
+  },
+  // Red until the editor keeps the words of a pasted table (the cases are shared with its own tests).
+  {
+    name: 'pasted tables',
+    run: 'node --test --test-reporter=tap scripts/paper-editor-trial-tables.mjs',
+    minutes: 5,
   },
   // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
   // (max-parallel: 2) and at most 2 runs go at once (held by hand; GitHub cannot cap runs without cancelling them).

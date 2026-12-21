@@ -34,7 +34,7 @@ export const PAGE = String.raw`function install(id, vocabulary) {
     const p = host();
     T.shown ??= p.innerHTML;
     p.innerHTML = '';
-    const words = (value) => value.map(({ text, italic, href }) => {
+    const words = (value) => value.filter((run) => run.text).map(({ text, italic, href }) => {
       const leaf = { type: 'text', value: text };
       const inner = italic ? { type: 'em', children: [leaf] } : leaf;
       return href ? { type: 'link', href, children: [inner] } : inner;
