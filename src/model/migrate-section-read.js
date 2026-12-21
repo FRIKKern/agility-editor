@@ -12,6 +12,11 @@ const sortList = ARRAY.sort, isFinite = GLOBAL.Number.isFinite, SavedWeakMap = G
 const wmGet = SavedWeakMap.prototype.get, wmSet = SavedWeakMap.prototype.set;
 const slice = GLOBAL.String.prototype.slice, charCodeAt = GLOBAL.String.prototype.charCodeAt;
 const MAX_LENGTH = 0xffffffff, ITERATOR = GLOBAL.Symbol.iterator;
+// One read visits at most MAX_STEPS values and keys, an alias's copy counted each time it is copied, and nests at
+// most MAX_DEPTH deep, so a shared-reference bomb or a deep chain is a refusal, never a hang or a stack overflow.
+export const MAX_STEPS = 250000, MAX_DEPTH = 64;
+/** @type {WeakMap<object, number>} */
+const SPENT = construct(SavedWeakMap, []);
 
 /** Calls a built-in taken at load. @param {Function} fn @param {unknown} self @param {unknown[]} args */
 export const call = (fn, self, args) => apply(fn, self, args);
@@ -50,9 +55,11 @@ export function setOf(names) {
 /** A list of ours with its own iterator, so a spread of it never calls Array.prototype's.
  * @template T @param {T[]} list @returns {T[]} */
 export function spreadable(list) {
-  let i = 0;
-  const next = () => (i < list.length ? { done: false, value: list[i++] } : { done: true, value: undefined });
-  put(list, ITERATOR, () => ({ __proto__: null, next }));
+  put(list, ITERATOR, () => {
+    let i = 0;
+    const next = () => (i < list.length ? { done: false, value: list[i++] } : { done: true, value: undefined });
+    return { __proto__: null, next };
+  });
   return list;
 }
 
@@ -76,7 +83,7 @@ export function blockFindings(blocks) {
 export function own(value, key) {
   if (value === null || typeof value !== 'object') return undefined;
   const entry = call(describe, undefined, [value, key]);
-  return entry === undefined ? undefined : entry.value;
+  return entry === undefined || !call(hasOwn, undefined, [entry, 'value']) ? undefined : entry.value;
 }
 
 /** A record of this reader's copy: an object that is no list. @param {unknown} value
@@ -117,17 +124,29 @@ function indexOf(key) {
   return index;
 }
 
-/** A deep copy of a value this reader made, for a value the caller gave twice: the copies share nothing.
- * @param {unknown} value @returns {unknown} */
-function clone(value) {
-  if (value === null || typeof value !== 'object') return value;
-  const copy = isList(value) ? [] : {}, keys = keysOf(value);
-  for (let i = 0; i < keys.length; i++) put(copy, keys[i], clone(own(value, keys[i])));
-  return copy;
-}
-
 /** @typedef {{ copy: object, done: boolean }} Copied */
 /** @typedef {(path: string, message: string) => never} Corrupt */
+
+/** Spends `cost` of the read's steps at `depth`: past MAX_STEPS or MAX_DEPTH the whole read is unreadable, as a
+ * read too deep for the stack always was. @param {WeakMap<object, Copied>} seen @param {number} cost
+ * @param {number} depth @param {Corrupt} corrupt */
+function spend(seen, cost, depth, corrupt) {
+  const spent = (call(wmGet, SPENT, [seen]) ?? 0) + cost;
+  call(wmSet, SPENT, [seen, spent]);
+  if (depth > MAX_DEPTH || spent > MAX_STEPS) corrupt('section', 'cannot be read as JSON data');
+}
+
+/** A deep copy of a value this reader made, for a value the caller gave twice: the copies share nothing. Every node
+ * copied spends steps, so an alias met again and again cannot grow the copy past the read's budget.
+ * @param {unknown} value @param {number} depth @param {WeakMap<object, Copied>} seen @param {Corrupt} corrupt
+ * @returns {unknown} */
+function clone(value, depth, seen, corrupt) {
+  if (value === null || typeof value !== 'object') return value;
+  const copy = isList(value) ? [] : {}, keys = keysOf(value);
+  spend(seen, 1 + keys.length, depth, corrupt);
+  for (let i = 0; i < keys.length; i++) put(copy, keys[i], clone(own(value, keys[i]), depth + 1, seen, corrupt));
+  return copy;
+}
 /** @typedef {(path: string, keys: (string | symbol)[]) => string[]} KeysIn */
 
 /** A fresh memo of the values copied in one read. @returns {WeakMap<object, Copied>} */
@@ -155,19 +174,24 @@ function denseLength(value, keys) {
  * assigned, so no getter or setter runs and a "__proto__" key stays a key. A cycle, a getter, a hole, a symbol key or
  * a value that is no JSON is `corrupt` at its path. A value is entered in `seen` before its entries are read, so a
  * cycle is found and an alias is copied from the copy already made. `keysIn` gives the keys in the order copied.
+ * Each value and key spends one of the read's MAX_STEPS, and `depth` (0 at the root) may reach MAX_DEPTH.
  * @param {unknown} value @param {string} path @param {WeakMap<object, Copied>} seen @param {Corrupt} corrupt
- * @param {KeysIn} keysIn @returns {unknown}
+ * @param {KeysIn} keysIn @param {number} [depth] @returns {unknown}
  */
-export function copyStored(value, path, seen, corrupt, keysIn) {
+export function copyStored(value, path, seen, corrupt, keysIn, depth = 0) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && call(isFinite, undefined, [value])) return value === 0 ? 0 : value;
   const met = /** @type {Copied | undefined} */ (call(wmGet, seen, [value]));
-  if (met !== undefined) return met.done ? clone(met.copy) : corrupt(path, 'expected acyclic JSON data');
+  if (met !== undefined) {
+    return met.done ? clone(met.copy, depth, seen, corrupt) : corrupt(path, 'expected acyclic JSON data');
+  }
+  spend(seen, 1, depth, corrupt);
   const list = isList(value);
   const object = /** @type {object} */ (value);
   const proto = value !== null && typeof value === 'object' ? call(protoOf, undefined, [object]) : undefined;
   if (list ? proto !== ARRAY : proto !== OBJECT && proto !== null) corrupt(path, 'expected acyclic JSON data');
   const keys = keysIn(path, call(ownKeys, undefined, [object]));
+  spend(seen, keys.length, depth, corrupt);
   const length = list ? denseLength(object, keys) : keys.length;
   if (length < 0) corrupt(path, 'expected a dense list');
   const copy = list ? [] : {};
@@ -181,7 +205,7 @@ export function copyStored(value, path, seen, corrupt, keysIn) {
     if (field === undefined || field.enumerable !== true || !call(hasOwn, undefined, [field, 'value'])) {
       corrupt(path, 'expected enumerable data properties');
     }
-    put(copy, key, copyStored(field.value, `${path}.${key}`, seen, corrupt, keysIn));
+    put(copy, key, copyStored(field.value, `${path}.${key}`, seen, corrupt, keysIn, depth + 1));
   }
   put(entry, 'done', true);
   return copy;

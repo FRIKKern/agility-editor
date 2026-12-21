@@ -219,3 +219,21 @@ test('records with no prototype are read as data, and no value is coerced to tex
   assert.ok(error instanceof StoredSectionError);
   assert.equal(typeof error.message, 'string');
 });
+
+test('a shared-reference bomb or a deep chain is refused fast: no hang, no out-of-memory, no stack overflow', () => {
+  /** @type {(depth: number, end: unknown, wrap: (inner: unknown) => unknown) => any} */
+  const chain = (depth, end, wrap) => { for (let i = 0; i < depth; i++) end = wrap(end); return end; };
+  const bomb = chain(30, { a: 1 }, (d) => ({ l: d, r: d })); // 31 objects; 2^30 nodes once each alias is copied
+  const shared = chain(20, { end: true }, (d) => ({ d })), near = stored(), far = stored(), past = stored();
+  near.layout.extra = { one: shared, two: shared };
+  far.layout.extra = { one: shared, wrap: chain(45, { two: shared }, (w) => ({ w })) };
+  past.layout.extra = chain(64, true, (x) => ({ x })); // 65 deep; place-read alone would say 32
+  assert.ok(migrateSection(near).section);
+  const deep = [chain(100000, 1, (x) => [x]), chain(100000, 1, (x) => ({ x })), far, past];
+  for (const value of [bomb, ...deep]) {
+    const started = Date.now(), error = thrown(() => migrateSection(value));
+    assert.ok(error instanceof StoredSectionError);
+    assert.deepEqual([error.code, error.message], ['stored-data', 'section: cannot be read as JSON data']);
+    assert.ok(Date.now() - started < 2000, `refused in ${Date.now() - started} ms`);
+  }
+});
