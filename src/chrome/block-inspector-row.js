@@ -39,10 +39,27 @@ function keepSelectedClear(doc, editor, aside) {
     const { top, bottom } = node.getBoundingClientRect();
     const sheet = style.position === 'sticky' && style.bottom !== 'auto';
     const end = sheet ? aside.getBoundingClientRect().top : win.innerHeight;
+    // A short canvas fits above the sheet as a whole. Aligning the last block alone
+    // leaves the bottom gutter and the edge of its selection behind the sheet.
+    if (sheet && bottom > end) {
+      const canvas = node.closest(CANVAS)?.getBoundingClientRect();
+      if (canvas && canvas.height > 0 && Math.ceil(canvas.height) < end) {
+        win.scrollBy({ top: Math.ceil(canvas.bottom - end), behavior: 'instant' });
+        return;
+      }
+    }
     if (top >= 0 && bottom <= end) return;
     // A block taller than the room (an image at phone width and 200 % text) shows its top, with room for its ring:
     // its name, words and picture start there. Aligned by its bottom, only an empty box and its handles showed.
-    if (bottom - top + RING <= end) return node.scrollIntoView({ block: 'nearest' });
+    if (bottom - top + RING <= end) {
+      // The desktop column has no sheet scroll margin. Keep the ring inside the viewport even
+      // when scrollIntoView rounds a fractional bottom edge to the nearest CSS pixel.
+      const margin = node.style.scrollMarginBlock;
+      if (!sheet) node.style.scrollMarginBlock = '4px';
+      node.scrollIntoView({ block: 'nearest' });
+      if (!sheet) node.style.scrollMarginBlock = margin;
+      return;
+    }
     const margin = node.style.scrollMarginTop;
     node.style.scrollMarginTop = `${RING}px`;
     node.scrollIntoView({ block: 'start', behavior: 'instant' });
@@ -70,6 +87,11 @@ function keepSelectedClear(doc, editor, aside) {
   editor.addEventListener('focusin', (event) => {
     if (event.target instanceof win.Element && event.target.closest(CANVAS)) queueReveal();
   });
+  // Restoring the controls after a write can move the paragraph below the fold again.
+  return () => {
+    const focus = doc.activeElement;
+    if (focus?.matches('[data-slot=agility-block]') && editor.contains(focus)) queueReveal();
+  };
 }
 
 /**
@@ -136,7 +158,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   note.setAttribute('role', 'alert');
   note.hidden = true;
   // Inline, as the delete note's rule is: index.html and layout.css are at their byte budgets.
-  note.style.cssText = 'flex-basis: 100%; margin: 0; color: var(--bark-danger-text)';
+  note.style.cssText = 'flex-basis: 100%; margin: 0; color: var(--ui-foreground)';
   panel.querySelector('[data-slot=agility-block-actions]')?.append(note);
   const say = (/** @type {string} */ words = '') => { note.textContent = words; note.hidden = !words; };
   editor.addEventListener('bp-agility:select', () => { say(); sync(true); });
@@ -162,8 +184,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
     });
   });
   wireInspectorKeyboard(editor, panel, () => sync(false, true));
-  keepSelectedClear(doc, editor, aside);
-  if (doc.defaultView) {
+  const revealSaved = keepSelectedClear(doc, editor, aside);
+  if (doc.defaultView?.requestAnimationFrame) {
     let settle = () => {};
     keepSheetFocusInView(doc.defaultView, aside, () => settle());
     settle = fitSheetToRoom(doc.defaultView, aside);
@@ -173,5 +195,5 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   const Observer = doc.defaultView?.MutationObserver;
   if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter: ['readonly'] });
   sync();
-  return () => { sync(); place(); };
+  return () => { sync(); place(); revealSaved?.(); };
 }

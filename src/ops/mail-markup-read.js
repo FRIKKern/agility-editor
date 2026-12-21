@@ -9,6 +9,9 @@
 import { fieldPath } from '../model/binding.js';
 import { add, holds, mapHolds, mapPut, matches, newMap, newSet, put, wellFormed } from './mail-markup-text.js';
 
+// mail-markup.js checks each field marker by the same path test the ledger's references meet.
+export { fieldPath };
+
 const SavedReflect = Reflect, SavedArray = Array, SavedWeakMap = WeakMap, SavedObject = Object;
 const apply = SavedReflect.apply, construct = SavedReflect.construct, describe = SavedReflect.getOwnPropertyDescriptor;
 const ownKeys = SavedReflect.ownKeys, isArray = SavedArray.isArray, hasOwn = SavedObject.hasOwn;

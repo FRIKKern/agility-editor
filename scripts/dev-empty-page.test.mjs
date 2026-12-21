@@ -35,14 +35,19 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       const box = await evaluate(`(() => {
         const box = document.querySelector('${EMPTY}'), canvas = box.parentElement;
         const b = box.getBoundingClientRect(), c = canvas.getBoundingClientRect();
+        const ui = [box, ...document.querySelectorAll('[data-slot=agility-bar], #proof-summary, '
+          + '[data-slot=agility-block-empty]')];
+        const capped = ui.some(root => [root, ...root.querySelectorAll('[style]')].some(node =>
+          /[0-9]ch/.test(node.style.maxInlineSize)));
         const words = box.querySelector('p').getBoundingClientRect();
-        return { text: box.innerText.replace(/\\s+/g, ' '), tall: b.height >= 150, wide: b.width >= c.width - 20,
+        return { capped, gutter: canvas.style.getPropertyValue('--agility-gutter'),
+          text: box.innerText.replace(/\\s+/g, ' '), tall: b.height >= 150, wide: b.width >= c.width - 20,
           centred: Math.abs((words.left + words.right) / 2 - (c.left + c.right) / 2) < 2,
           wideScroll: document.documentElement.scrollWidth > innerWidth };
       })()`);
       assert.deepEqual(box, {
         text: 'This page has no blocks yet. Start again brings back the starting blocks. Start again',
-        tall: true, wide: true, centred: true, wideScroll: false,
+        capped: false, gutter: '', tall: true, wide: true, centred: true, wideScroll: false,
       });
       assert.equal(await evaluate(`document.querySelector('[data-slot=agility-block-empty]').textContent`),
         'This page has no blocks yet. Use Start again on the canvas to bring back the starting blocks.');
@@ -80,6 +85,8 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       assert.equal(await evaluate(`document.getElementById('reset-status').textContent`),
         'The page is back to its 4 blocks. Undo reset brings back the empty page. ⌘Z (or Ctrl+Z) works too.');
       assert.equal(await evaluate(`document.querySelector('${EMPTY}')`), null);
+      assert.ok(await evaluate(`document.querySelector('[data-slot=agility-canvas]')
+        .style.getPropertyValue('--agility-gutter')`), 'restored blocks get the reader gutter back');
       await shot('empty-start-again');
     });
   }

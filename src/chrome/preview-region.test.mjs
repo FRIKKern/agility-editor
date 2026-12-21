@@ -143,7 +143,7 @@ test('a preview that cannot be built says so in the error style, says what to do
   const note = /** @type {HTMLElement} */ (preview.region.children[1]);
   equal(note.textContent, 'Could not build the sample preview for the saved page. Saving is not affected. Undo your '
     + 'last change or keep editing; the preview tries again after each save.');
-  equal(note.style.color, 'var(--bark-danger-text)');
+  equal(note.style.color, 'var(--ui-foreground)');
   ok(!preview.region.textContent.includes('rows[3]'), 'no error text');
   preview.sync({ id: 'story', type: 'section', blocks: [] });
   deepEqual([note.textContent, note.style.color], [NO_BLOCKS, ''], 'an empty page is not an error');

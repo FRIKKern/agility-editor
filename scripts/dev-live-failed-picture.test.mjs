@@ -10,7 +10,7 @@ import { ciFont, freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
-const ALTS = ['A missing photo', 'A harbour at dawn, with three boats tied to the pier and gulls over the water'];
+const ALTS = ['', 'A missing photo', 'A harbour at dawn, with three boats tied to the pier and gulls over the water'];
 
 // The failed image's box beside a probe drawn with its ::after's words and box, at the same width.
 const MEASURE = `(async () => {

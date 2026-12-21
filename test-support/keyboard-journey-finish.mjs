@@ -35,11 +35,18 @@ export async function finishKeyboardEdit({ width, heading, evaluate, wait, settl
   })()`), 'the heading now comes after the list');
   step('3 reorder');
 
-  // 4. The quote's inspector: Enter opens it, Tab from the last field applies and stops on Apply.
+  // 4. Enter edits a quote in place. Esc keeps it, then Tab reaches the inspector for attribution.
   const quote = await evaluate(`${blockOf('quote')}.id`);
   await arrowTo(quote);
   await press('Enter');
-  assert.equal(await evaluate(is(`${PANEL} textarea[name=quote]`)), true);
+  assert.equal(await evaluate(is('[data-slot=agility-text]')), true, 'Enter edits the quote in place');
+  await press('a', MOD);
+  await type('Doors open.');
+  await press('Escape');
+  await wait(`${blockOf('quote')}.text === 'Doors open.'`);
+  await settled();
+  assert.equal(await evaluate(is(`[data-block-id="${quote}"]`)), true);
+  await tabTo(`${PANEL} textarea[name=quote]`);
   await press('a', MOD);
   await type('Doors open at nine.');
   // Straight on while the text saves: every key is kept, and the Tab out applies once the save ends.

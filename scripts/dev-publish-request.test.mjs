@@ -10,7 +10,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const CHECK = '#check [data-slot=button]';
 const NOTHING = 'Nothing to check yet: use Start again on the canvas to bring back the starting blocks.';
-const STARTER = 'Clean on Web · Email: 1 difference from Web · Terminal: 2';
+const STARTER = 'Clean on Web · Email: 1 difference from Web · Terminal: 1';
 
 test('Check page unlocks Publish request for the saved revision only',
   { skip: !findChrome(), timeout: 120000 }, async (t) => {
@@ -89,8 +89,8 @@ test('Check page unlocks Publish request for the saved revision only',
     const [email, terminal] = await evaluate(`['email', 'tui']
       .map((surface) => document.getElementById('surface-parity-' + surface).textContent)`);
     // The summary beside the switch says what the headline says.
-    assert.deepEqual([email, terminal], ['Email: 1 difference from Web', 'Terminal: 2']);
-    const advisory = 'Email shows 1 difference and Terminal shows 2 differences at 80 characters.\n'
+    assert.deepEqual([email, terminal], ['Email: 1 difference from Web', 'Terminal: 1']);
+    const advisory = 'Email shows 1 difference and Terminal shows 1 difference at 80 characters.\n'
       + 'Email and Terminal differences don’t block publishing. See the Email and Terminal previews.';
     assert.equal(await evaluate("document.querySelector('#proof-summary').textContent"),
       'The live page matches the canvas at all 5 widths.');
