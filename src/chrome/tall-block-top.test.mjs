@@ -57,5 +57,12 @@ test('a block taller than the room shows its top with ring room, a short one com
   rect = { top: 40, bottom: 500 };
   select('img1');
   assert.equal(lifts.length, 4);
+  // At 390 px and 200 % text the 431 px starter image fits after ArrowUp and Delete. Leave it in place.
+  for (const [top, room] of [[4, 523], [16, 472]]) {
+    inspector.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: room });
+    rect = { top, bottom: top + 431 };
+    select('img1');
+    assert.equal(lifts.length, 4);
+  }
   window.close();
 });

@@ -9,6 +9,7 @@ import { createSession } from './session.js';
 /** @typedef {import('../model/types.js').Relation} Relation */
 const A = /** @type {Relation} */ ({ rel: 'lead', block: 'h1' });
 const B = /** @type {Relation} */ ({ rel: 'align', edge: 'top', blocks: ['img', 'txt'] });
+/** @returns {Record<string, import('../model/types.js').Place>} */
 const boxes = () => ({ h1: { area: [1, 1, 3, 9] }, img: { area: [3, 1, 6, 9] }, txt: { area: [6, 1, 8, 9] } });
 /** @returns {Parameters<typeof createSession>[0]} */
 const draft = () => ({
@@ -70,6 +71,39 @@ function restoresApply(/** @type {Session} */ session, /** @type {any} */ report
   }
   return ran;
 }
+
+test('a Compact restore after a merge brings back the replaced frame and its order in one step', () => {
+  for (const compactOrder of /** @type {const} */ (['separate', 'article', null])) {
+    const base = draft(), layout = base.sections[0].layout;
+    layout.article = true;
+    layout.compactOrder = 'separate';
+    layout.frames.compact = { cols: 8, pin: pin('start').pin, places: boxes() };
+    const session = createSession(base, schema());
+    // A plain unpin produces 'article' even though its op does not contain the resulting choice.
+    const a = compactOrder === 'article' ? unpin : { ...unpin, compactOrder };
+    const b = { ...pin('b'), compactOrder: 'separate' };
+    const report = session.mergeTraces([
+      [{ clientId: 'a', seq: 1, lamport: 1, op: a }],
+      [{ clientId: 'b', seq: 1, lamport: 2, op: b }],
+    ], { baseRev: 'r0', ifRev: 'r0', rev: 'm' });
+    assert.equal(report.ok, true, JSON.stringify(report));
+    assert.deepEqual(report.rejected, []);
+    assert.equal(report.restores.length, 1);
+    const merged = session.getSnapshot().doc.sections[0];
+    const { restoreOp } = report.restores[0];
+    assert.ok(restoreOp);
+    assert.equal(restoreOp.compactOrder, compactOrder);
+    assert.ok(session.applyUserOp(restoreOp, { ifRev: 'm', rev: 'restored' }).ok);
+    const restored = session.getSnapshot().doc.sections[0];
+    assert.deepEqual(restored.layout.frames.compact, { cols: 8 });
+    assert.equal(restored.layout.compactOrder, compactOrder ?? undefined);
+    assert.equal(Object.hasOwn(restored.layout, 'compactOrder'), compactOrder !== null);
+    assert.ok(session.undo({ ifRev: 'restored', rev: 'undo' }).ok);
+    assert.deepEqual(session.getSnapshot().doc.sections[0], merged);
+    assert.ok(session.redo({ ifRev: 'undo', rev: 'redo' }).ok);
+    assert.deepEqual(session.getSnapshot().doc.sections[0], restored);
+  }
+});
 
 test('a place replaced by an unpin comes back as a restore that pins the frame with its boxes again', () => {
   const ta = trace('a', [pin('a'), compact('h1', 2, { focal: [0.1, 0.9] })], [1, 2]);

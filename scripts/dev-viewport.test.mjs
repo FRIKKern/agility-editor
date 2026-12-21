@@ -65,6 +65,20 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
     return [canvases.length, canvases[0].hidden, getComputedStyle(preview).display,
       preview.querySelectorAll('[data-resize]').length];
   })()`), [1, true, 'grid', 0]);
+  assert.deepEqual(await evaluate(`(() => {
+    const editor = document.querySelector('bp-agility');
+    const preview = editor.querySelector('[data-slot=agility-stress-canvas]');
+    const grid = editor.querySelector('[data-slot=agility-canvas]');
+    try {
+      editor.style.setProperty('--agility-type-body', '19px');
+      const article = getComputedStyle(grid), copy = getComputedStyle(preview);
+      return [article.fontSize, copy.fontSize, getComputedStyle(preview.querySelector('p')).fontSize,
+        copy.fontFamily === article.fontFamily, copy.lineHeight === article.lineHeight,
+        copy.getPropertyValue('--inset') === article.getPropertyValue('--inset')];
+    } finally {
+      editor.style.removeProperty('--agility-type-body');
+    }
+  })()`), ['19px', '19px', '19px', true, true, true], 'both grids inherit the same article skin');
   assert.deepEqual(await evaluate(reachable('[data-slot=agility-stress-canvas]')), [],
     'nothing in the stress copy can take focus');
   // Whatever the canvas draws later, the copy strips it: a planted control of every focusable kind is left unreachable.

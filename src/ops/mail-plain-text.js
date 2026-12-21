@@ -2,7 +2,7 @@
 // cycle between fields refused. Its helpers serve the envelope too. It says what the HTML says (mail-render.js), by
 // the same rules: a list keeps its nested and task items with the same markers (list-items.js); a link keeps its
 // address only where a reader can open it from the message, so a fragment or a relative address (a website-only
-// link) reads as its words, a link to the top of the page is left out, and so is an Action with no address yet.
+// link) reads as its words. An Action with no address yet is left out.
 import { acceptsFieldValue, fieldPath, resolveBlockValue } from '../model/binding.js';
 import { attributionLine, titleWords } from '../model/block-words.js';
 import { noValueText } from '../model/bound-display.js';
@@ -34,15 +34,11 @@ export function boundValue(fields, field, fallback) {
   return resolveBlockValue({ id: '', type: 'text', binding: { field, fallback } }, fields);
 }
 
-/** A block's anchor slug, as mail-links.js reads it. @param {unknown} block */
-const anchorOf = (block) => record(record(block).anchor).slug ?? record(block).anchor;
-
 /** The words, with the address after them where a reader can open it from the message. @param {string} label
- * @param {unknown} href @param {string} [top] the section's fragment, when it links to the top of the page */
-function linked(label, href, top) {
+ * @param {unknown} href */
+function linked(label, href) {
   if (typeof href !== 'string' || !href || /[\s\\]/u.test(href) || CONTROL.test(href) || href.startsWith('//'))
     return label;
-  if (href === '#' || href === top) return '';
   if (href.startsWith('#') || relativeMailUrl(href)) return label;
   if (!acceptsFieldValue('url', href) && /^[^/?#]*:/.test(href)) return label;
   const text = label.trim();
@@ -61,7 +57,6 @@ function listText(node) {
 /** @param {Data} doc @param {Data} fields @param {FieldTitles} [titles] */
 export function plainText(doc, fields, titles) {
   const active = new Set();
-  /** @type {string | undefined} */ let top;
 
   /** @param {unknown} value @returns {string} */
   function render(value) {
@@ -82,30 +77,21 @@ export function plainText(doc, fields, titles) {
     return Array.isArray(list) ? join(list.map((item) => render(item).trim()), separator) : '';
   }
 
-  /** A section's blocks, where a link to its id is a link to the top of the page (unless a block takes the id).
-   * @param {Data} section */
-  function sectionText(section) {
-    const outer = top, { id, blocks: list } = section;
-    top = typeof id === 'string' && id && !(Array.isArray(list) && list.some((block) => anchorOf(block) === id))
-      ? `#${id}` : undefined;
-    try { return blocks(list); } finally { top = outer; }
-  }
-
   /** @param {Data} node @param {unknown} [bound] @param {string} [field] */
   function nodeText(node, bound, field) {
     const { content, text, slots } = node;
     const type = typeof node.type === 'string' ? node.type : '';
     const attrs = record(node.attrs);
     const inline = text ?? node.value ?? node.inline ?? node.runs ?? node.children ?? content;
-    if (type === 'section') return sectionText(node);
+    if (type === 'section') return blocks(node.blocks);
     if (LINK.has(type)) {
       const words = field && bound == null ? noValueText(field, titles) : '';
       const href = node.href ?? node.url ?? attrs.href;
-      if (field && record(node.binding).mode === 'text') return linked(words || render(bound), href, top);
+      if (field && record(node.binding).mode === 'text') return linked(words || render(bound), href);
       if (words) return words;
       const url = bound ?? href;
       // An Action with no address yet is left out of the email, so its words are too.
-      return type !== 'link' && (url == null || url === '') ? '' : linked(render(node.label ?? inline), url, top);
+      return type !== 'link' && (url == null || url === '') ? '' : linked(render(node.label ?? inline), url);
     }
     if (type === 'form') {
       const { title, intro, fields, href } = mailFormWords(node, doc.pageUrl);
@@ -156,10 +142,10 @@ export function plainText(doc, fields, titles) {
     }
     const line = render(bound ?? inline ?? node.label);
     const mark = Array.isArray(node.marks) ? node.marks.find((item) => record(item).type === 'link') : undefined;
-    return linked(line, node.href ?? record(record(mark).attrs).href ?? record(mark).href, top);
+    return linked(line, node.href ?? record(record(mark).attrs).href ?? record(mark).href);
   }
 
   const list = doc.blocks ?? doc.sections;
   if (!Array.isArray(list)) refuse('mail-blocks', 'doc', 'expected blocks or sections');
-  return doc.type === 'section' ? sectionText(doc) : blocks(list);
+  return blocks(list);
 }

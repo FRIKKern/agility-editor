@@ -1,26 +1,20 @@
-// Seam 1 findings for the section copy move-block builds, in model/place.js validateSection's order and words. It
-// reads the copy's layout once, as own data, with every built-in taken here at load, so page code that replaced
-// Array.isArray, an Array or String member, Number.isInteger or JSON cannot change what a moved section is found to be.
-import { isList, ownData } from '../model/own-data.js';
+// Seam 1 findings for the section copy move-block builds, in model/place.js validateSection's order and words. The
+// section, its block ids and its layout are read once per call, as own data, through one shared reader
+// (move-block-seam-read.js), and every built-in is taken here at load, so page code that replaced Array.isArray, an
+// Array or String member, Number.isInteger, JSON or a prototype's getter cannot change what a moved section is found
+// to be.
+import { isList } from '../model/own-data.js';
+import { put, seamReader } from './move-block-seam-read.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {Record<PropertyKey, unknown>} Data */
 /** @typedef {(code: string, path: string, message: string) => void} Add */
 
 const GLOBAL = globalThis;
-const REFLECT = GLOBAL.Reflect, JSON_ = GLOBAL.JSON, StringCtor = GLOBAL.String;
-const apply = REFLECT.apply, ownDescriptor = REFLECT.getOwnPropertyDescriptor, defineOwn = REFLECT.defineProperty;
+const JSON_ = GLOBAL.JSON, StringCtor = GLOBAL.String;
+const apply = GLOBAL.Reflect.apply, hasOwn = GLOBAL.Object.hasOwn;
 const stringify = JSON_.stringify, keysOf = GLOBAL.Object.keys, isInteger = GLOBAL.Number.isInteger;
 const charCodeAt = StringCtor.prototype.charCodeAt;
-const UNREADABLE = { __proto__: null };
-
-/** Defines `value` at `key` as plain data, through a descriptor with no prototype.
- * @param {object} target @param {PropertyKey} key @param {unknown} value */
-function put(target, key, value) {
-  const entry = /** @type {PropertyDescriptor} */ (
-    { __proto__: null, value, writable: true, enumerable: true, configurable: true });
-  apply(defineOwn, REFLECT, [target, key, entry]);
-}
 
 /** @param {unknown} value */
 const isWhole = (value) => apply(isInteger, undefined, [value]) && /** @type {number} */ (value) >= 1;
@@ -29,35 +23,6 @@ const code = (text, at) => apply(charCodeAt, text, [at]);
 
 /** @param {unknown} value @returns {value is Data} */
 const isRecord = (value) => value !== null && typeof value === 'object' && !isList(value);
-
-/** Whether `key` is an array index as String writes it: 0, or digits not starting with 0. @param {string} key */
-function isIndexKey(key) {
-  if (key.length === 0 || (key.length > 1 && code(key, 0) === 48)) return false;
-  for (let i = 0; i < key.length; i++) if (code(key, i) < 48 || code(key, i) > 57) return false;
-  return true;
-}
-
-/** `value` as validateSection reads it: own enumerable data in records with no prototype, a list only with every
- * index its own, a cycle left out; a trap throws. @param {unknown} value @param {unknown[]} seen @returns {unknown} */
-function plain(value, seen) {
-  if (value === null || typeof value !== 'object') return value;
-  for (let i = 0; i < seen.length; i++) if (seen[i] === value) return undefined;
-  const data = ownData(value);
-  if (!data) throw UNREADABLE;
-  put(seen, seen.length, value);
-  const keys = apply(keysOf, undefined, [data]);
-  for (let i = 0; i < keys.length; i++) put(data, keys[i], plain(data[keys[i]], seen));
-  seen.length -= 1;
-  if (!isList(value)) return data;
-  const n = apply(ownDescriptor, REFLECT, [value, 'length']).value;
-  if (typeof n !== 'number') throw UNREADABLE;
-  let count = 0;
-  for (let i = 0; i < keys.length; i++) if (isIndexKey(keys[i]) && +keys[i] < n) count++;
-  if (count !== n) return undefined;
-  /** @type {unknown[]} */ const list = [];
-  for (let i = 0; i < n; i++) put(list, i, data[`${i}`]);
-  return list;
-}
 
 /** A value as words in a finding, never a throw. @param {unknown} value */
 function shown(value) {
@@ -141,16 +106,18 @@ function relation(r, at, add, ids) {
 /** validateSection's one finding for a section a trap makes unreadable, at any depth. @returns {Finding[]} */
 export const unreadable = () => [{ code: 'section', path: '', message: 'a section is data the validator can read' }];
 
-/** Seam 1 findings for a section copy whose blocks are a list with ids `ids`, in validateSection's order and words.
- * @param {Data} section @param {Data} ids @returns {Finding[]} */
+/** Seam 1 findings for a section copy whose blocks are a list with ids `ids` (own keys), in validateSection's order
+ * and words. Never throws: what cannot be read is validateSection's one finding. @param {unknown} section
+ * @param {unknown} ids @returns {Finding[]} */
 export function seamFindings(section, ids) {
   /** @type {Finding[]} */ const out = [];
   /** @type {Add} */ const add = (code, path, message) => put(out, out.length, { code, path, message });
   try {
-    if (section.type !== 'section') add('section-type', 'type', 'type is "section"');
-    if ('variant' in section && section.variant !== 'wide' && section.variant !== 'inset')
+    const read = seamReader(), own = read.record(section), known = read.record(ids);
+    if (own.type !== 'section') add('section-type', 'type', 'type is "section"');
+    if (apply(hasOwn, undefined, [own, 'variant']) && own.variant !== 'wide' && own.variant !== 'inset')
       add('variant', 'variant', 'section variant is "wide" or "inset"');
-    const layout = plain(section.layout, []);
+    const layout = read.copy(own.layout);
     if (!isRecord(layout)) return add('layout', 'layout', 'layout is an object'), out;
     if (layout.mode !== 'place') add('mode', 'layout.mode', 'mode is "place"');
     const grid = layout.grid, frames = layout.frames, relations = layout.relations;
@@ -175,11 +142,11 @@ export function seamFindings(section, ids) {
           add('frame-reserved', at, `${name} is a reserved frame name, not in use in v1`);
         else if (name !== 'wide' && name !== 'compact')
           add('frame-name', at, `${name} is not a frame name (wide, compact)`);
-        frame(frames[name], at, add, ids);
+        frame(frames[name], at, add, known);
       }
     }
     if (!isList(relations)) add('relations', 'layout.relations', 'relations is a list');
-    else for (let k = 0; k < relations.length; k++) relation(relations[k], `layout.relations.${k}`, add, ids);
+    else for (let k = 0; k < relations.length; k++) relation(relations[k], `layout.relations.${k}`, add, known);
   } catch {
     return unreadable();
   }

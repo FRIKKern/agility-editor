@@ -209,3 +209,15 @@ for (const id of ['__proto__', 'constructor', 'prototype', 'toString']) {
     for (const key of ['area', 'z', 'places']) assert.equal(Object.hasOwn(Object.prototype, key), false, key);
   });
 }
+
+test('plain Compact unpin resets separate order and undo restores it with or without a pin note', () => {
+  for (const note of [true, false]) {
+    const page = pinnedCompact();
+    page.layout.article = true;
+    page.layout.compactOrder = 'separate';
+    if (!note) delete page.layout.frames.compact.pin;
+    const reset = roundTrip(page, { op: 'pin-frame', frame: 'compact', pin: null });
+    assert.deepEqual(reset.layout.frames.compact, { cols: 8 });
+    assert.equal(reset.layout.compactOrder, 'article');
+  }
+});

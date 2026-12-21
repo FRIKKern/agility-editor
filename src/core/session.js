@@ -1,17 +1,15 @@
-// One local timeline for user gestures and accepted draft revisions.
+// One local timeline for user gestures and accepted draft revisions. Every argument is read once per call through
+// session-read.js, as own data, so no getter, setter, proxy trap or prototype member of the caller's runs twice.
 
 import { createAgentSync } from './agent-sync.js';
 import { UNDO_LIMIT } from '../history/labels.js';
 import { PERSON } from '../history/stack.js';
 import { mergeDraftTraces } from '../history/draft-merge.js';
-import { isRecord, validateBindings } from '../model/binding.js';
-import { validateSection } from '../model/place.js';
-import { applyBindingOp } from '../ops/binding.js';
+import { isRecord } from '../model/binding.js';
 import { checkIncomingOp, checkIncomingOps } from '../ops/incoming-op.js';
-import { applyInsertAfter } from '../ops/insert-after.js';
-import { applyOp, OpRefused } from '../ops/place.js';
-import { applyRemoveBlock } from '../ops/remove-block.js';
-import { applyTurnInto } from '../ops/turn-into.js';
+import { OpRefused } from '../ops/place.js';
+import { add, applyToDraft, checkDraft, has, named, newSet, refusal, rows } from './session-draft.js';
+import { put, sessionReader } from './session-read.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/binding.js').DocSchema} DocSchema */
@@ -28,78 +26,36 @@ import { applyTurnInto } from '../ops/turn-into.js';
 /** @typedef {{ actor: string, label: string, editLabel?: string, fields?: string[] }} Attribution */
 /** @typedef {{ before: Draft, after: Draft, attribution: Attribution }} Step */
 
-/** @param {unknown} value @returns {value is string} */
-const named = (value) => typeof value === 'string' && Boolean(value.trim());
+const GLOBAL = globalThis, isArray = GLOBAL.Array.isArray, clone = GLOBAL.structuredClone;
 
-/** @param {Section} section @param {Draft} doc @param {DocSchema} schema */
-function checkSection(section, doc, schema) {
-  if (!named(section?.id) || !Array.isArray(section.blocks)
-    || [...section.blocks].some((block) => !named(block?.id) || !named(block?.type))) {
-    throw new OpRefused('section', 'a section needs an id and a list of named blocks');
-  }
-  if (new Set(section.blocks.map(({ id }) => id)).size !== section.blocks.length) {
-    throw new OpRefused('block', 'block ids must be unique within a section');
-  }
-  const findings = [...validateSection(section), ...validateBindings(section, doc, schema)];
-  if (findings.length) throw new OpRefused(findings[0].code, findings[0].message, findings);
+/** Puts `step` last in `list` as an own item, past any planted Array.prototype index.
+ * @param {Step[]} list @param {Step} step */
+const append = (list, step) => put(list, list.length, step);
+/** Takes the last own item off `list`, never one a prototype supplies. @param {Step[]} list */
+function takeLast(list) {
+  const n = list.length;
+  if (n === 0) return undefined;
+  const step = list[n - 1];
+  list.length = n - 1;
+  return step;
 }
-
-/** @param {Draft} doc @param {DocSchema} schema */
-function checkDraft(doc, schema) {
-  if (!isRecord(doc) || !named(doc._rev) || !Array.isArray(doc.sections)) {
-    throw new OpRefused('draft', 'a draft needs a revision and a list of sections');
-  }
-  const ids = new Set();
-  for (const section of doc.sections) {
-    checkSection(section, doc, schema);
-    if (ids.has(section.id)) throw new OpRefused('section', 'section ids must be unique in a draft');
-    ids.add(section.id);
-  }
-}
-
-/** @param {Draft} doc @param {DocSchema} schema @param {UserOp} op */
-function applyToDraft(doc, schema, op) {
-  if (!op || typeof op !== 'object' || Array.isArray(op)) throw new OpRefused('op', 'a user op is an object');
-  const matches = doc.sections.filter((section) => op.section === undefined
-    ? op.op !== 'set-section-variant' && op.op !== 'set-site-styles'
-      && section.blocks.some(({ id }) => id === /** @type {{ id?: unknown }} */ (op).id)
-    : section.id === op.section);
-  if (matches.length !== 1) throw new OpRefused('section', 'the op must identify exactly one section');
-  const [before] = matches;
-  let section;
-  switch (op.op) {
-    case 'set-section-variant': case 'set-site-styles': case 'place': case 'pin-frame': case 'relate':
-    case 'unrelate': section = applyOp(before, op).section; break;
-    case 'insert-after': section = applyInsertAfter(before, op).section; break;
-    // The session keeps whole drafts for undo, so a remove may take a block's places and close its rows.
-    case 'remove-block': section = applyRemoveBlock(before, op, true).section; break;
-    case 'bind-field':
-    case 'unbind-field': section = applyBindingOp({ section: before, doc, schema }, op).state.section; break;
-    case 'turn-into': section = applyTurnInto(before, op).section; break;
-    default: throw new OpRefused('op', 'unknown session op');
-  }
-  const next = { ...doc, sections: doc.sections.map((entry) => entry === before ? section : entry) };
-  checkSection(section, next, schema);
-  return next;
-}
-
-/** @param {unknown} error @param {'invalid-op' | 'invalid-edit' | 'invalid-trace'} reason */
-function refusal(error, reason) {
-  if (error instanceof OpRefused) {
-    return { ok: false, reason, code: error.code, findings: error.findings };
-  }
-  if (error instanceof Error && error.name === 'DataCloneError') return { ok: false, reason };
-  throw error;
-}
-
-/** @param {Step[]} steps */
-function rows(steps) {
-  return steps.map(({ before, after, attribution }) =>
-    ({ prevRev: before._rev, rev: after._rev, ...attribution })).reverse();
+/** Drops the first item of `list`, moving each own item down one. @param {Step[]} list */
+function dropFirst(list) {
+  const n = list.length;
+  for (let i = 1; i < n; i++) put(list, i - 1, list[i]);
+  list.length = n - 1;
 }
 
 const stale = () => ({ ok: false, reason: 'stale-revision' });
 const accepted = () => ({ ok: true });
+
+/** A fence's own fields: the copy of a record, else a record with none, so no prototype answers a missing field.
+ * @param {ReturnType<typeof sessionReader>} reader @param {unknown} value @param {string} code */
+function fence(reader, value, code) {
+  const copy = reader.read(value);
+  if (copy === reader.unread) throw new OpRefused(code, `the ${code} is not plain data`);
+  return /** @type {Record<string, unknown>} */ (isRecord(copy) ? copy : { __proto__: null });
+}
 
 /**
  * A synchronous session on a page draft. Document fields live on the draft and attachments on its blocks.
@@ -108,45 +64,66 @@ const accepted = () => ({ ok: true });
  * @param {Draft} initial @param {DocSchema} docSchema
  */
 export function createSession(initial, docSchema) {
-  let doc = structuredClone(initial);
-  const schema = structuredClone(docSchema);
-  if (!isRecord(schema) || !named(schema.type) || !Array.isArray(schema.fields)
-    || [...schema.fields].some((field) => !isRecord(field) || !named(field.name))) {
-    throw new OpRefused('field-schema', 'the session needs a document field schema');
+  const reader = sessionReader();
+  let doc = /** @type {Draft} */ (reader.read(initial));
+  if (/** @type {unknown} */ (doc) === reader.unread) {
+    throw new OpRefused('draft', 'a draft needs a revision and a list of sections');
   }
+  const schema = /** @type {DocSchema} */ (reader.read(docSchema));
+  const fields = isRecord(schema) ? schema.fields : undefined;
+  let fit = /** @type {unknown} */ (schema) !== reader.unread && isRecord(schema) && named(schema.type)
+    && isArray(fields);
+  for (let i = 0; fit && i < /** @type {unknown[]} */ (fields).length; i++) {
+    const field = /** @type {unknown[]} */ (fields)[i];
+    fit = isRecord(field) && named(field.name);
+  }
+  if (!fit) throw new OpRefused('field-schema', 'the session needs a document field schema');
   checkDraft(doc, schema);
 
-  const seen = new Set([doc._rev]);
+  const seen = newSet();
+  add(seen, doc._rev);
   /** @type {Step[]} */ const undos = [];
   /** @type {Step[]} */ const redos = [];
 
-  /** @param {string} ifRev @param {string} rev */
-  const canWrite = (ifRev, rev) => ifRev === doc._rev && named(rev) && !seen.has(rev);
+  /** @param {unknown} ifRev @param {unknown} rev @returns {rev is string} */
+  const canWrite = (ifRev, rev) => ifRev === doc._rev && named(rev) && !has(seen, rev);
 
   /** @param {Draft} after @param {Attribution} attribution */
   function commit(after, attribution) {
-    undos.push({ before: doc, after, attribution });
-    if (undos.length > UNDO_LIMIT) undos.shift();
+    append(undos, /** @type {Step} */ ({ __proto__: null, before: doc, after, attribution }));
+    if (undos.length > UNDO_LIMIT) dropFirst(undos);
     redos.length = 0;
     doc = after;
-    seen.add(doc._rev);
+    add(seen, doc._rev);
     return accepted();
   }
 
   /** The draft at `rev`: the current one, or one still held by undo or redo. @param {unknown} rev */
-  const draftAt = (rev) => rev === doc._rev ? doc
-    : [...undos, ...redos].flatMap(({ before, after }) => [before, after]).find((draft) => draft._rev === rev);
+  const draftAt = (rev) => {
+    if (rev === doc._rev) return doc;
+    for (let side = 0; side < 2; side++) {
+      const steps = side === 0 ? undos : redos;
+      for (let i = 0; i < steps.length; i++) {
+        if (steps[i].before._rev === rev) return steps[i].before;
+        if (steps[i].after._rev === rev) return steps[i].after;
+      }
+    }
+    return undefined;
+  };
 
   /** @param {'undo' | 'redo'} side @param {Write} write */
   function take(side, write) {
-    const { ifRev, rev } = structuredClone(write) ?? {};
+    const reader = sessionReader(), copy = reader.read(write);
+    // A fence that cannot be read names no revision.
+    if (copy === reader.unread) return stale();
+    const { ifRev, rev } = /** @type {Record<string, unknown>} */ (isRecord(copy) ? copy : { __proto__: null });
     if (!canWrite(ifRev, rev)) return stale();
-    const [from, to] = side === 'undo' ? [undos, redos] : [redos, undos];
-    const step = from.pop();
-    if (!step) return { ok: false, reason: `nothing-to-${side}` };
-    doc = { ...(side === 'undo' ? step.before : step.after), _rev: rev };
-    to.push(step);
-    seen.add(rev);
+    const from = side === 'undo' ? undos : redos, to = side === 'undo' ? redos : undos;
+    const step = takeLast(from);
+    if (!step) return { ok: false, reason: side === 'undo' ? 'nothing-to-undo' : 'nothing-to-redo' };
+    doc = { __proto__: null, ...(side === 'undo' ? step.before : step.after), _rev: rev };
+    append(to, step);
+    add(seen, rev);
     return accepted();
   }
 
@@ -156,14 +133,22 @@ export function createSession(initial, docSchema) {
      */
     applyUserOp(input, write) {
       try {
-        const { ifRev, rev, label = 'Edit' } = structuredClone(write) ?? {};
-        checkIncomingOps(input);
-        const ops = structuredClone(Array.isArray(input) ? input : [input]);
-        if (!canWrite(ifRev, rev) || ops.some((op) => op?.ifRev !== undefined && op.ifRev !== ifRev)) return stale();
+        const reader = sessionReader();
+        const { ifRev, rev, label = 'Edit' } = fence(reader, write, 'write');
+        const copy = reader.read(input);
+        if (copy === reader.unread) throw new OpRefused('op', 'a user op is plain data');
+        checkIncomingOps(copy);
+        const ops = /** @type {UserOp[]} */ (isArray(copy) ? copy : [copy]);
+        if (!canWrite(ifRev, rev)) return stale();
+        for (let i = 0; i < ops.length; i++) {
+          const op = /** @type {unknown} */ (ops[i]), opRev = isRecord(op) ? op.ifRev : undefined;
+          if (opRev !== undefined && opRev !== ifRev) return stale();
+        }
         if (!ops.length || typeof label !== 'string') return { ok: false, reason: 'invalid-op' };
         let next = doc;
-        for (const op of ops) next = applyToDraft(next, schema, op);
-        return commit({ ...next, _rev: rev }, { actor: PERSON, label });
+        for (let i = 0; i < ops.length; i++) next = applyToDraft(next, schema, ops[i]);
+        const by = /** @type {Attribution} */ ({ __proto__: null, actor: PERSON, label });
+        return commit({ __proto__: null, ...next, _rev: rev }, by);
       } catch (error) {
         return refusal(error, 'invalid-op');
       }
@@ -174,17 +159,20 @@ export function createSession(initial, docSchema) {
      */
     applyAgentEdit(input) {
       try {
-        const edit = structuredClone(input);
+        const reader = sessionReader(), edit = /** @type {AgentEdit} */ (reader.read(input));
+        if (/** @type {unknown} */ (edit) === reader.unread) throw new OpRefused('edit', 'an agent edit is plain data');
         if (!isRecord(edit) || edit.actor === PERSON) return { ok: false, reason: 'invalid-edit' };
         if (!canWrite(edit.prevRev, edit.rev) || (edit.ifRev !== undefined && edit.ifRev !== doc._rev)) return stale();
         // Reuse agent-sync's envelope and before-image validation. Only the session retains history.
         const sync = createAgentSync(doc);
         const result = sync.record(edit);
         if (result.ok === false) return result;
-        const after = /** @type {Draft} */ (sync.snapshot);
+        // agent-sync hands back a structuredClone with ordinary prototypes: copy it again as own data with none.
+        const own = sessionReader(), after = /** @type {Draft} */ (own.read(sync.snapshot));
+        if (/** @type {unknown} */ (after) === own.unread) throw new OpRefused('edit', 'an agent edit is plain data');
         checkDraft(after, schema);
         const { actor, label, editLabel, fields } = sync.steps()[0];
-        return commit(after, { actor, label, editLabel, fields });
+        return commit(after, /** @type {Attribution} */ ({ __proto__: null, actor, label, editLabel, fields }));
       } catch (error) {
         return refusal(error, 'invalid-edit');
       }
@@ -199,20 +187,23 @@ export function createSession(initial, docSchema) {
      */
     mergeTraces(traces, write) {
       try {
-        const { baseRev, ifRev, rev, label = 'Merge' } = structuredClone(write) ?? {};
+        const reader = sessionReader();
+        const { baseRev, ifRev, rev, label = 'Merge' } = fence(reader, write, 'write');
+        const read = reader.read(traces);
+        if (read === reader.unread) throw new OpRefused('trace', 'the traces are not plain data');
         if (!canWrite(ifRev, rev)) return stale();
         if (typeof label !== 'string') return { ok: false, reason: 'invalid-trace' };
         const base = draftAt(baseRev);
         if (!base) return { ok: false, reason: 'unknown-base' };
-        const step = (/** @type {Draft} */ draft, /** @type {any} */ op) => {
+        const step = (/** @type {Draft} */ draft, /** @type {unknown} */ op) => {
           checkIncomingOp(op);
-          return applyToDraft(draft, schema, op);
+          return applyToDraft(draft, schema, /** @type {UserOp} */ (op));
         };
-        const merged = mergeDraftTraces(base, traces, step);
-        const after = { ...merged.doc, _rev: rev };
+        const merged = mergeDraftTraces(base, /** @type {StampedOp[][]} */ (read), step);
+        const after = { __proto__: null, ...merged.doc, _rev: rev };
         checkDraft(after, schema);
-        const { applied, rejected, restores } = structuredClone(merged);
-        commit(after, { actor: PERSON, label });
+        const { applied, rejected, restores } = clone(merged);
+        commit(after, /** @type {Attribution} */ ({ __proto__: null, actor: PERSON, label }));
         return { ok: true, applied, rejected, restores };
       } catch (error) {
         return refusal(error, 'invalid-trace');
@@ -224,7 +215,7 @@ export function createSession(initial, docSchema) {
 
     /** Detached draft, field schema, and history attribution, with the next undo and redo first. */
     getSnapshot() {
-      return structuredClone({ doc, schema, rev: doc._rev, undo: rows(undos), redo: rows(redos) });
+      return clone({ doc, schema, rev: doc._rev, undo: rows(undos), redo: rows(redos) });
     },
   };
 }
