@@ -10,6 +10,7 @@ import { blockHtml } from '../src/canvas/page-render.js';
 import { syncRoving } from '../src/canvas/roving.js';
 import { textField } from '../src/canvas/text-host.js';
 import { createBlockInspector } from '../src/chrome/block-inspector.js';
+import { proofIssueList } from '../src/core/proof-issues.js';
 import { readerBlock, webBlock } from '../src/model/plain-block.js';
 import { applyTurnInto } from '../src/ops/turn-into.js';
 import { EXAMPLES, INVENTED, missing, pageOf, SURFACES } from '../test-support/old-types.mjs';
@@ -72,6 +73,14 @@ test('it opens no text box on the canvas and no fields beside it', (t) => {
   assert.equal(hint.hidden, true);
   sync({ block: null });
   assert.equal(hint.textContent, start);
+});
+
+test('Check page names it by its own type, and points to no field', () => {
+  const block = { ...EXAMPLES.chart.block, id: 'old' };
+  const [issue] = proofIssueList([{ id: 'clipped-text', status: 'fail', measured: 1, threshold: 0 }],
+    [{ law: 'clipped-text', blockId: 'old', widths: [320] }], [block]);
+  assert.match(issue.text, /^The words in Chart “Coverage over time” are cut off/);
+  assert.deepEqual([issue.type, issue.fix], ['chart', undefined]);
 });
 
 test('Turn into refuses a type with no contract, and its words stay', () => {

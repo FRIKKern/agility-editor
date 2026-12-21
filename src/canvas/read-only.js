@@ -14,7 +14,8 @@ export function appendHints(group, block, named) {
   const label = group.ownerDocument.createElement('small');
   label.dataset.slot = 'agility-read-only';
   label.textContent = words;
-  label.style.display = 'block';
+  // In an article the words sit in a centred column, and the label keeps to it.
+  label.style.cssText = 'display: block; margin-inline: auto; max-inline-size: var(--agility-column)';
   const described = group.getAttribute('aria-description');
   const gap = described && !described.endsWith('.') ? '. ' : ' ';
   group.setAttribute('aria-description', described ? `${described}${gap}Read-only` : 'Read-only');
