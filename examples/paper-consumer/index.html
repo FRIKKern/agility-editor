@@ -17,12 +17,21 @@
     bp-agility { grid-row: span 2 }
     [data-slot=agility-place-inspector] { display: flex; flex-wrap: wrap; gap: .5rem }
     [data-slot=agility-place-inspector] input { width: 6rem }
+    #status { max-width: 70ch; white-space: pre-line }
+    #go-to-fix { order: 2; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: .5rem }
+    /* A page that isn't saved says so wherever the author has scrolled to. The words being written stay below it. */
+    header:has([data-not-saved]) { position: sticky; top: 0; z-index: 3; max-height: 12rem; overflow: auto;
+      padding-block-end: .5rem; background: var(--ui-background); border-block-end: 2px solid var(--ui-foreground) }
+    html:has([data-not-saved]) { scroll-padding-top: 13rem }
+    #status[data-not-saved] { font-weight: 600 }
     @media (width < 66rem) { [data-slot=agility-workspace] { grid-template-columns: minmax(0, 1fr) } }
     @media (width < 30rem) {
       body { padding: .375rem }
       header { gap: .5rem; margin-bottom: 1rem }
       h1 { margin-block: .25rem }
       #status { order: 1; flex-basis: 100% }
+      header:has([data-not-saved]) { max-height: 10rem }
+      html:has([data-not-saved]) { scroll-padding-top: 11rem }
     }
   </style>
 </head>
@@ -32,6 +41,7 @@
     <span id="status" role="status">Opening…</span>
     <button id="save" disabled>Save</button>
     <button id="reopen" disabled>Reopen</button>
+    <div id="go-to-fix" hidden></div>
   </header>
   <main></main>
   <script type="module" src="/app.js"></script>

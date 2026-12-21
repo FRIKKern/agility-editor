@@ -1,6 +1,7 @@
 import { API_VERSION, configFindings, pageQueryUrl } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
 import { sameData } from '../ops/collection-fields.js';
+import { answerError, checkShape, savedToFix, unreachable } from './barkpark-answer.js';
 import { DraftConflict } from './standalone-save-state.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
@@ -24,7 +25,9 @@ export function draftRoutes({ origin, workspace, project, dataset, id }) {
  *   token: () => string | Promise<string>, request?: typeof fetch }} options */
 export function barkparkDraft({ origin, workspace, project, dataset, id, token, request = fetch }) {
   const { draftId, readUrl, writeUrl } = draftRoutes({ origin, workspace, project, dataset, id });
-  async function send(url, signal, body = undefined) {
+  /** @param {string} url @param {AbortSignal} [signal] @param {import('./barkpark-answer.js').SentPage} [sent]
+   * @param {string} [body] */
+  async function send(url, signal, sent, body) {
     const bearer = await token();
     if (!bearer) throw new Error('Sign in to access this draft.');
     const headers = { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' };
@@ -32,18 +35,11 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     try {
       response = await request(url, { method: body ? 'POST' : 'GET', headers, body, signal, redirect: 'error' });
     } catch (error) {
-      const aborted = signal?.aborted || error?.name === 'AbortError';
-      throw new Error(aborted ? 'Draft request canceled.' : 'Could not reach Barkpark.', { cause: error });
+      throw unreachable(error, signal?.aborted || error?.name === 'AbortError', !!sent);
     }
     const data = await response.json().catch(() => null);
-    const { status } = response;
-    if (status === 409 || status === 412) {
-      const rev = data?.error?.details?.actual ?? data?.rev;
-      throw Object.assign(new DraftConflict('This page changed elsewhere. Your edits are still here.'), { rev });
-    }
-    if (status === 401 || status === 403) throw new Error('You are not authorized to access this draft.');
-    if (status === 422) throw new Error('Barkpark rejected the draft. Check the fields and content.');
-    if (!response.ok || !data || data.error) throw new Error('Barkpark did not confirm the draft.');
+    const refused = answerError(response, data, sent);
+    if (refused) throw refused;
     return data;
   }
   /** The mounted canvas edits the first section. Carry the rest through each atomic patch.
@@ -59,6 +55,7 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   function content(draft) {
     if (!draft.rev || draft.id !== `${writeUrl}/${draftId}`) throw new Error('Load the draft before saving.');
     const { section, fields = [], values = {} } = draft;
+    checkShape({ section, sections: draft.sections, fields, values });
     const sections = [section, ...draft.sections.slice(1)];
     return { sections, fields, values };
   }
@@ -73,19 +70,23 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     const landed = !!fresh && fresh.rev !== draft.rev;
     return { landed, draft: landed ? fresh : draft };
   }
-  /** @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Draft>} */
+  /** Resolves only for a saved draft. `toFix` on it is what Barkpark will refuse to publish.
+   * @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Draft>} */
   async function save(draft, signal) {
     const set = content(draft);
     const patch = { id: draftId, ifRevisionID: draft.rev, set };
-    const receipt = await send(writeUrl, signal, JSON.stringify({ mutations: [{ patch }] }));
+    const receipt = await send(writeUrl, signal, set, JSON.stringify({ mutations: [{ patch }] }));
+    const toFix = savedToFix(receipt, set);
     const result = receipt.results?.[0];
     const rev = receipt.rev ?? result?.rev ?? result?.document?._rev;
-    if (typeof rev === 'string' && rev) return { ...draft, sections: set.sections, rev };
+    if (typeof rev === 'string' && rev) return { ...draft, sections: set.sections, rev, toFix };
     // Some mutation receipts carry only an id. Never adopt a later writer's revision for our local content.
-    const fresh = await readBack(set, signal);
+    const fresh = await readBack(set, signal).catch(error => {
+      throw Object.assign(error, { unconfirmed: true });
+    });
     if (!fresh)
       throw new DraftConflict('The server draft differs from your edit. Your edits are still here.');
-    return fresh;
+    return { ...fresh, toFix };
   }
   return { load, save, reconcile };
 }

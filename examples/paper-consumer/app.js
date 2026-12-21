@@ -18,40 +18,93 @@ const section = {
   },
 };
 
-const status = document.querySelector('[role=status]');
+const status = document.querySelector('[role=status]'), goTo = document.querySelector('#go-to-fix');
 const save = document.querySelector('#save'), reopen = document.querySelector('#reopen');
+const main = document.querySelector('main');
+const NOT_SAVED = 'Not saved. Your words are still here. ';
 try {
   const config = await (await fetch('/config')).json();
   // The local server replaces this marker only for the configured draft's query and mutation.
   const options = config ? { barkpark: { ...config, origin: location.origin, token: () => 'paper' } } : { section };
-  const paper = await mountAgilityEditor(document.querySelector('main'), options);
+  const paper = await mountAgilityEditor(main, options);
   const scope = config ? 'Barkpark draft' : 'In memory';
-  let timer;
-  function report(state, message) {
+  let timer, rev, said;
+  // `failed` stands until a save succeeds. `toFix` belongs to a saved page that can't be published yet.
+  let failed = '', toFix, unconfirmed = false, waitUntil = 0;
+
+  function report(state, message, standing = '') {
     status.dataset.state = state;
-    status.textContent = scope + ' · ' + message;
+    status.toggleAttribute('data-not-saved', Boolean(failed));
+    const text = scope + ' · ' + message + (standing && '\n' + standing);
+    if (status.textContent === text) return;
+    // Lines that stand are read out once. A new count in them ("now 611") is shown without being read out again.
+    const news = standing.replace(/\d+/g, '#');
+    status.setAttribute('aria-live', news && news === said ? 'off' : 'polite');
+    said = news;
+    status.textContent = text;
+  }
+  function show(state, message) {
+    if (failed) return report(state, NOT_SAVED.trim(), failed);
+    report(state, message, toFix && 'This must be fixed before the page can be published:\n' + toFix.text);
+  }
+  function offer(blocks = []) {
+    goTo.hidden = !blocks.length;
+    goTo.replaceChildren(...blocks.map(({ id, name }) => {
+      const button = document.createElement('button');
+      button.textContent = 'Go to ' + name;
+      button.addEventListener('click', () => {
+        if (!paper.editor.focusBlock(id)) paper.editor.focus();
+      });
+      return button;
+    }));
   }
   function schedule() {
     clearTimeout(timer);
     if (save.disabled) return;
     reopen.disabled = paper.dirty;
-    if (!reopen.disabled) return report('saved', 'Saved');
-    report('dirty', 'Unsaved changes');
+    // After a save that was never confirmed, only a new answer can tell what Barkpark holds.
+    if (!paper.dirty && !unconfirmed) {
+      if (failed) offer(toFix?.blocks);
+      failed = '';
+      return show('saved', 'Saved');
+    }
+    show('dirty', 'Unsaved changes');
+    // Barkpark may have asked for a pause. The next edit then waits for it, in one save.
     timer = setTimeout(() => {
       if (paper.editing) schedule();
       else run(paper.save, 'Saved');
-    }, 350);
+    }, Math.max(350, waitUntil - Date.now()));
   }
-  async function run(action, message) {
+  async function run(action, message, pressed = false) {
     clearTimeout(timer);
+    const saving = action === paper.save;
+    if (saving && paper.editing) {
+      const first = 'Apply or cancel the paragraph edit first, then save.';
+      return report('error', failed ? NOT_SAVED + first : first, failed);
+    }
     save.disabled = reopen.disabled = true;
-    report('pending', action === paper.save ? 'Saving…' : 'Opening…');
+    if (pressed && failed) report('pending', NOT_SAVED + 'Trying again…');
+    else show('pending', saving ? 'Saving…' : 'Opening…');
     try {
-      await action();
-      report('saved', message);
+      const draft = await action();
+      // Reopening the same version doesn't fix it.
+      if (saving || draft.rev !== rev) toFix = draft.toFix;
+      rev = draft.rev;
+      failed = '';
+      unconfirmed = false;
+      waitUntil = 0;
+      offer(toFix?.blocks);
+      show('saved', message);
     } catch (error) {
-      report('error', error.message);
-      return;
+      if (saving) {
+        const changed = error.name === 'DraftConflict';
+        failed = error.message + (changed ? ' Copy your words, then reload this page to get the newer version.' : '');
+        unconfirmed ||= Boolean(error.unconfirmed);
+        waitUntil = Date.now() + (error.retryAfter ?? 0) * 1000;
+        offer(error.toFix?.blocks);
+        return show('error');
+      }
+      report('error', 'Could not reopen the page. Nothing was changed. ' + error.message);
     } finally {
       save.disabled = false;
       reopen.disabled = paper.dirty;
@@ -59,10 +112,19 @@ try {
     // A completed request may have acknowledged an earlier snapshot.
     if (paper.dirty) schedule();
   }
+  // Words still in an open text box are unsaved too, once something was typed there.
+  const BOX = '[aria-label="Edit paragraph"][role=group], [data-slot=agility-text]';
+  let typedIn;
+  main.addEventListener('input', event => { typedIn = event.target.closest(BOX) ?? typedIn; }, true);
+  document.defaultView.addEventListener('beforeunload', event => {
+    if (!paper.dirty && !unconfirmed && !typedIn?.isConnected) return;
+    event.preventDefault();
+    event.returnValue = true;
+  });
   paper.editor.addEventListener('bp-agility:ops', schedule);
   paper.editor.select([paper.editor.section.blocks[0]?.id].filter(Boolean));
   save.disabled = reopen.disabled = false;
-  save.addEventListener('click', () => run(paper.save, 'Saved'));
+  save.addEventListener('click', () => run(paper.save, 'Saved', true));
   reopen.addEventListener('click', () => run(paper.reopen, 'Reopened'));
   report('ready', 'Ready');
 } catch (error) {

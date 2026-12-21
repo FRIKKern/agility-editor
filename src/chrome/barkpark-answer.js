@@ -1,0 +1,111 @@
+// Barkpark's answers to a draft request, in the author's words. Two things that must never be mixed up: a page that
+// was saved but has something to fix before it can be published, and a page that was not saved. The answer is
+// untrusted: only its status, and codes, paths and numbers in it, are read (core/save-findings.js). Its own sentences,
+// ids and HTML never reach the page.
+import { findingsOf, toFix } from '../core/save-findings.js';
+import { fieldsError, TOO_MANY_FIELDS } from '../model/doc-fields.js';
+import { DraftConflict } from './standalone-save-state.js';
+
+/** @typedef {import('../core/save-findings.js').SentPage} SentPage */
+/** @typedef {import('../core/save-findings.js').ToFix} ToFix */
+/** A refused or unconfirmed request. `toFix` names the fields a refused save has to fix, `retryAfter` is how many
+ * seconds to wait, and `unconfirmed` means the save may or may not have reached Barkpark.
+ * @typedef {Error & { toFix?: ToFix, retryAfter?: number, unconfirmed?: boolean }} DraftError */
+
+const AGAIN = 'Try again in a moment.';
+const WRONG_FORM = 'This page has a form Barkpark can’t use, so it wasn’t sent. '
+  + 'Undo your last change, then save again.';
+/** Longest wait a server can ask of the author's next automatic save, in seconds. */
+const MAX_WAIT = 300;
+
+/** @param {string} message @param {Partial<DraftError>} [more] @returns {DraftError} */
+const problem = (message, more = {}) => Object.assign(new Error(message), more);
+/** @param {unknown} value */
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** @param {unknown} value */
+const count = (value) => Number.isSafeInteger(value) && /** @type {number} */ (value) > 0
+  ? /** @type {number} */ (value) : 0;
+/** @param {number} bytes */
+const megabytes = (bytes) => `${Math.round(bytes / 100_000) / 10} MB`;
+
+/** @param {any} details */
+function tooBig(details) {
+  const limit = count(details?.limit_bytes), size = count(details?.size_bytes);
+  const most = megabytes(limit), now = megabytes(size);
+  const numbers = limit < 100_000 ? '' : size > limit && now !== most ? `: ${now}, and it can be at most ${most}`
+    : `: it can be at most ${most}`;
+  return problem(`The page is too big for Barkpark${numbers}. Use smaller images or shorten the page.`);
+}
+
+/** @param {unknown} asked */
+function tooMany(asked) {
+  const retryAfter = Math.min(count(asked) || 1, MAX_WAIT);
+  const when = retryAfter < 10 ? 'in a moment' : retryAfter <= 90 ? `in ${retryAfter} seconds` : 'in a few minutes';
+  return problem(`Barkpark is getting too many saves right now. Try again ${when}.`, { retryAfter });
+}
+
+/** Why Barkpark can't be asked, or didn't answer. @param {unknown} cause @param {boolean} aborted
+ * @param {boolean} write */
+export function unreachable(cause, aborted, write) {
+  return problem(aborted ? 'Draft request canceled.' : 'Could not reach Barkpark. Check your connection and try again.',
+    { cause, unconfirmed: write });
+}
+
+/** The error an answer stands for, or null when Barkpark did what it was asked.
+ * @param {Response} response @param {any} data its JSON, or null when it has none
+ * @param {SentPage} [sent] the page a save sent; none for a read @returns {DraftError | null} */
+export function answerError(response, data, sent) {
+  const { status } = response;
+  const unconfirmed = Boolean(sent);
+  const details = data?.error?.details;
+  if (status === 409 || status === 412) {
+    const rev = details?.actual ?? data?.rev;
+    return Object.assign(new DraftConflict(
+      'This page changed elsewhere, so your last edit wasn’t saved. Your edits are still here.'), { rev });
+  }
+  if (status === 401 || status === 403) {
+    return problem('You are not authorized to access this draft. Sign in again, or ask for access.');
+  }
+  if (status === 413) return tooBig(details);
+  if (status === 429) return tooMany(details?.retry_after ?? Number(response.headers.get('retry-after')));
+  if (status === 422 && sent) {
+    const fix = toFix(findingsOf(data?.error), sent);
+    return fix ? problem(`Barkpark rejected this page. Fix this, then save again:\n${fix.text}`, { toFix: fix })
+      : problem('Barkpark rejected this page, but didn’t say which field. '
+        + 'Check the fields and words, then save again.');
+  }
+  if (status >= 500) {
+    return problem(`Barkpark had a problem${sent ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`, { unconfirmed });
+  }
+  if (!response.ok) {
+    return problem('Barkpark refused the request. Check that this page still exists and that you can edit it.');
+  }
+  if (!isRecord(data) || data.error) {
+    return problem(`Barkpark’s answer couldn’t be read${sent ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`,
+      { unconfirmed });
+  }
+  return null;
+}
+
+/** What a saved page must have fixed before it can be published, or undefined. A warning whose findings can't be read
+ * still says there is one. @param {any} receipt @param {SentPage} sent @returns {ToFix | undefined} */
+export function savedToFix(receipt, sent) {
+  const { warnings } = receipt;
+  if (!Array.isArray(warnings) || !warnings.length) return undefined;
+  const findings = warnings.slice(0, 50).flatMap((warning) =>
+    Array.isArray(warning?.findings) ? warning.findings.slice(0, 200) : []);
+  return toFix(findings, sent) ?? toFix([{}], sent) ?? undefined;
+}
+
+/** Refuses a page whose parts have the wrong shape before it is sent. A dataset that doesn't enforce its rules takes
+ * `sections` as text and replaces the stored list with it.
+ * @param {{ section: unknown, sections: unknown, fields: unknown, values: unknown }} draft */
+export function checkShape({ section, sections, fields, values }) {
+  const isSection = (/** @type {any} */ item) => isRecord(item) && Array.isArray(item.blocks)
+    && item.blocks.every(isRecord);
+  if (!isSection(section) || !Array.isArray(sections) || !sections.slice(1).every(isSection) || !isRecord(values)) {
+    throw problem(WRONG_FORM);
+  }
+  const wrong = fieldsError(fields);
+  if (wrong) throw problem(wrong === TOO_MANY_FIELDS ? wrong : WRONG_FORM);
+}
