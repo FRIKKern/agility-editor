@@ -196,3 +196,17 @@ test('an empty address never reads an index from String.prototype', () => {
   equal(ran, 0);
   equal(Object.getOwnPropertyDescriptor(String.prototype, '-1'), undefined);
 });
+
+test('an action with a heading reads as an action, even when its copy spends most of the budget', () => {
+  const big = { type: 'action', heading: 'Hi', data: Array(600_000).fill(0) };
+  equal(isAction(big), true);
+  equal(isHeading(big), false);
+});
+
+test('blocks sharing one big part are copied once per check, not once per block', () => {
+  const shared = { type: 'heading', heading: '', payload: Array(100_000).fill(0) };
+  const start = performance.now();
+  deepEqual(noHeadingWarnings(Array(50_000).fill(shared)), []);
+  const ms = performance.now() - start;
+  equal(ms < 3_000, true, `${Math.round(ms)} ms`);
+});

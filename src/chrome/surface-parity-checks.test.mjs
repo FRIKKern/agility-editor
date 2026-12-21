@@ -161,12 +161,14 @@ test('nothing to compare is "not checked yet", and a check that throws marks onl
   deepEqual(surfaceParity(null).email, { state: 'unchecked', differences: [] });
   const hostile = page([{ id: 'x', type: 'paragraph', get text() { throw new Error('boom'); } }]);
   doesNotThrow(() => surfaceParity(hostile));
-  // Email reports its build error as a finding; reader words run no getter, so Terminal and Web both omit it.
+  // Email reports its build error as a finding; reader words run no getter, so Terminal keeps an empty paragraph.
   deepEqual(surfaceParity(hostile), { tui: { state: 'matches', differences: [] },
     email: { state: 'differs', differences: [{ message: 'expected enumerable data properties', stops: true }],
       blocked: true } });
-  const thrown = Object.defineProperty({ ...CLEAN }, 'layout', { get() { throw 0; }, enumerable: true });
-  deepEqual(surfaceParity(thrown).tui, { state: 'failed', differences: [] });
+  // Terminal throws under 40 columns.
+  const narrow = surfaceParity(CLEAN, 0);
+  deepEqual(narrow.email, { state: 'matches', differences: [] });
+  deepEqual(narrow.tui, { state: 'failed', differences: [] });
 });
 
 const GAP = 'No picture yet. Readers won’t see it.';

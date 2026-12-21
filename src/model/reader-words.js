@@ -80,11 +80,9 @@ function copy(value, reads, depth = 0) {
 /** @param {Reads} reads @returns {undefined} */
 const lose = (reads) => void (reads.lossy = true);
 
-/** A copy, else an empty record. @param {unknown} block @param {Reads} reads @returns {any} */
-function own(block, reads) {
-  const out = copy(block, reads);
-  return out !== null && typeof out === 'object' ? out : { __proto__: null };
-}
+const record = (/** @type {any} */ out) => out !== null && typeof out === 'object' ? out : { __proto__: null };
+/** A copy, else an empty record. @param {unknown} block @param {Reads} reads */
+const own = (block, reads) => record(copy(block, reads));
 
 /** @param {unknown} v */
 const str = (v) => typeof v === 'string' ? v : undefined, text = (/** @type {unknown} */ v) => str(v) ?? '';
@@ -95,23 +93,16 @@ export const EMPTY_READER_COPY = 'This page has nothing to show yet.';
 export const readerSectionTitle = (section) =>
   (s => cleanWords(s.title) || cleanWords(s.heading))(own(section, scope()));
 
-/** @param {unknown} block @param {Reads} reads */
-const actionIn = (block, reads) => (t => t === 'action' || t === 'button' || t === 'link')(own(block, reads).type);
-/** @param {unknown} block @param {Reads} reads */
-const headingIn = (block, reads) =>
-  (b => !actionIn(b, reads) && (b.type === 'heading' || typeof b.heading === 'string'))(own(block, reads));
-
-/** @param {Block} block */
-export const isAction = (block) => actionIn(block, scope());
-
-/** @param {Block} block */
-export const isHeading = (block) => headingIn(block, scope());
-
-/** @param {Block} block */
-export const headingWords = (block) => (b => authoredHeadingWords(b) ?? canvasLabel(b, ''))(own(block, scope()));
-
-/** @param {Block} block */
-export const actionWords = (block) => (b => str(b.text) ?? canvasLabel(b, ''))(own(block, scope()));
+// Read a record already copied.
+/** @param {any} b */ const isActionCopy = (b) => (t => t === 'action' || t === 'button' || t === 'link')(b.type);
+/** @param {any} b */
+const isHeadingCopy = (b) => !isActionCopy(b) && (b.type === 'heading' || typeof b.heading === 'string');
+/** @param {any} b */ const headingWordsOf = (b) => authoredHeadingWords(b) ?? canvasLabel(b, '');
+/** @param {any} b */ const actionWordsOf = (b) => str(b.text) ?? canvasLabel(b, '');
+/** `f` on a fresh copy. @template T @param {(b: any) => T} f */
+const fresh = (f) => (/** @type {Block} */ block) => f(own(block, scope()));
+export const isAction = fresh(isActionCopy), isHeading = fresh(isHeadingCopy);
+export const headingWords = fresh(headingWordsOf), actionWords = fresh(actionWordsOf);
 
 /** Whether a text block shows readers nothing; a block not read whole is not, so its surface refuses it.
  * @param {unknown} block @param {Reads} reads @returns {boolean} */
@@ -119,11 +110,12 @@ function emptyIn(block, reads) {
   reads.lossy = false;
   const b = own(block, reads), type = b.type;
   if (reads.lossy) return false;
-  if (headingIn(b, reads)) return !hasText(headingWords(b));
-  if (actionIn(b, reads)) return !hasText(actionWords(b));
+  if (isHeadingCopy(b)) return !hasText(headingWordsOf(b));
+  if (isActionCopy(b)) return !hasText(actionWordsOf(b));
   const list = listOf(b);
   if (list) return own(list, reads).items?.length === 0;
   const prose = blockWords(b), p = own(prose, reads);
+  if (reads.lossy || !reads.left) return false;
   if (prose) return !hasText(p.title) && !hasText(p.text) && !hasText(p.attribution);
   if (type === 'cards' && copy(cardWords(b), reads)?.length) return false;
   if (type === 'paragraph' || type === 'list' || type === 'cards' || type === 'custom') {
@@ -137,7 +129,7 @@ export const emptyReaderBlock = (block) => emptyIn(block, scope());
 
 /** @param {unknown} block @param {FieldTitles | undefined} fields @param {Reads} reads */
 function liveIn(block, fields, reads) {
-  const read = copy(block, reads), b = own(block, reads);
+  const read = copy(block, reads), b = record(read);
   if (!read || b.type === 'video' || own(readerGap(b, {}, fields), reads).message) return;
   const shown = displayBlock(b, {}, fields);
   if (!emptyIn(shown, reads)) return shown;
@@ -227,9 +219,9 @@ export function noHeadingWarnings(blocks, fields) {
   const reads = scope(), list = blocksOf(blocks, reads);
   let first, shown = false;
   for (let i = 0; i < list.length && spend(reads, 1); i += 1) {
-    if (first === undefined && headingIn(list[i], reads)) first = list[i];
+    if (first === undefined && isHeadingCopy(record(list[i]))) first = list[i];
     if (liveIn(list[i], fields, reads)) {
-      if (headingIn(list[i], reads)) return [];
+      if (isHeadingCopy(record(list[i]))) return [];
       shown = true;
     }
   }
