@@ -20,7 +20,7 @@ export async function journeyTab(t) {
   });
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  return { ...tab, server };
+  return { ...tab, server, port };
 }
 
 /** Saves the window as `<name>.png` in AGILITY_EVIDENCE_DIR, once painted; without it, nothing.

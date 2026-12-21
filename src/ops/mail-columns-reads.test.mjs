@@ -5,7 +5,7 @@ import { MAX_STEPS } from './mail-columns-read.js';
 
 const IDS = ['intro', 'left', 'right', 'outro'];
 const ROWS = ['<tr>intro</tr>', '<tr>left</tr>', '<tr>right</tr>', '<tr>outro</tr>'];
-const band = () => ({ columns: [['left'], ['right']], widths: [264, 264] });
+const band = () => ({ columns: [['left'], ['right']], widths: [248, 248] });
 const STACKS = columnStacks([...IDS], [band()]);
 const HTML = joinColumnRows([...IDS], [...ROWS], [band()]);
 const PLAIN = joinColumnRows([...IDS], [...ROWS], []);
@@ -50,7 +50,7 @@ test('each object is read once per call as own data, with no get, even when it i
   for (const run of ['stacks', 'join']) {
     /** @type {Record<string, number>} */ const counts = {};
     const column = counted(['left'], counts, 'column');
-    const one = counted({ columns: counted([column, ['right']], counts, 'columns'), widths: [264, 264] }, counts,
+    const one = counted({ columns: counted([column, ['right']], counts, 'columns'), widths: [248, 248] }, counts,
       'band');
     const bands = counted([one, one], counts, 'bands');
     const ids = counted([...IDS], counts, 'ids');
@@ -70,10 +70,10 @@ test('each object is read once per call as own data, with no get, even when it i
 
 test('a getter, setter or inherited value is never run or read', () => {
   let ran = 0;
-  const getter = { get columns() { ran += 1; return [['left'], ['right']]; }, widths: [264, 264] };
+  const getter = { get columns() { ran += 1; return [['left'], ['right']]; }, widths: [248, 248] };
   deepEqual(columnStacks([...IDS], [getter]), ['', '', '', '']);
   equal(joinColumnRows([...IDS], [...ROWS], [getter]), PLAIN);
-  const inherited = Object.create({ columns: [['left'], ['right']], widths: [264, 264] });
+  const inherited = Object.create({ columns: [['left'], ['right']], widths: [248, 248] });
   deepEqual(columnStacks([...IDS], [inherited]), ['', '', '', '']);
   const row = [...ROWS];
   define(row, 2, { get() { ran += 1; return 'x'; }, enumerable: true, configurable: true });
@@ -98,13 +98,13 @@ test('a list with holes, a symbol key or an extra key is not a list', () => {
   const symbol = Object.assign([['left'], ['right']], { [Symbol('x')]: 1 });
   const extra = Object.assign([['left'], ['right']], { more: 1 });
   for (const columns of [holey, symbol, extra]) {
-    deepEqual(columnStacks([...IDS], [{ columns, widths: [264, 264] }]), ['', '', '', '']);
+    deepEqual(columnStacks([...IDS], [{ columns, widths: [248, 248] }]), ['', '', '', '']);
   }
 });
 
 test('items are placed by their own index, whatever order the key list comes in', () => {
   const reversed = (/** @type {unknown[]} */ list) => new Proxy(list, { ownKeys: (t) => Reflect.ownKeys(t).reverse() });
-  const bands = reversed([{ columns: reversed([reversed(['left']), ['right']]), widths: reversed([264, 264]) }]);
+  const bands = reversed([{ columns: reversed([reversed(['left']), ['right']]), widths: reversed([248, 248]) }]);
   deepEqual(columnStacks(reversed([...IDS]), bands), STACKS);
   equal(joinColumnRows(reversed([...IDS]), reversed([...ROWS]), bands), HTML);
 });
@@ -149,7 +149,7 @@ test('every visit and every key is charged to one budget per call, which a huge 
 test('a band that names itself as a column, or a cycle through a band, is no band and ends', () => {
   /** @type {unknown[]} */ const columns = [['left']];
   columns.push(columns);
-  deepEqual(columnStacks([...IDS], [{ columns, widths: [264, 264] }]), ['', '', '', '']);
+  deepEqual(columnStacks([...IDS], [{ columns, widths: [248, 248] }]), ['', '', '', '']);
   /** @type {Record<string, unknown>} */ const looped = { widths: [264] };
   looped.columns = [[looped]];
   equal(joinColumnRows([...IDS], [...ROWS], [looped]), PLAIN);

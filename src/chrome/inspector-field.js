@@ -19,7 +19,7 @@ export function setReadOnly(input, locked, viewOnly) {
   input.readOnly = locked;
   // UI SDK sets its read-only marker at mount, so update it when the editor lock changes.
   input.toggleAttribute('data-readonly', locked);
-  const foreground = viewOnly ? 'var(--ui-muted-foreground)' : '';
+  const foreground = viewOnly ? 'var(--ui-foreground)' : '';
   input.style.setProperty(`--bark-${input.dataset.slot}-fg`, foreground);
 }
 

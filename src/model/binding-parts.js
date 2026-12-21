@@ -12,7 +12,9 @@ import { at, bare, MISSING, push } from './binding-read.js';
 
 const apply = Reflect.apply, isArray = Array.isArray, isFinite = Number.isFinite;
 const exec = RegExp.prototype.exec, indexOf = String.prototype.indexOf, slice = String.prototype.slice;
-const trim = String.prototype.trim, SavedURL = URL, canParse = SavedURL.canParse;
+// A host without URL (a bare script context) accepts only relative links.
+const trim = String.prototype.trim, SavedURL = typeof URL === 'function' ? URL : undefined;
+const canParse = SavedURL?.canParse;
 const setHas = Set.prototype.has, mapHas = Map.prototype.has, mapGet = Map.prototype.get;
 const SEGMENT = /^[a-zA-Z_][a-zA-Z0-9_-]*$/, SPACE = /[\s\\]/, RELATIVE = /^(?:\/|#|\?|\.\.?\/)/;
 const ABSOLUTE = /^(?:https?:\/\/|mailto:|tel:)/i;
@@ -123,7 +125,7 @@ export function isFieldType(type) {
 function isUrl(url) {
   return typeof url === 'string' && apply(trim, url, []) === url && apply(exec, SPACE, [url]) === null
     && (apply(exec, RELATIVE, [url]) !== null || (apply(exec, ABSOLUTE, [url]) !== null
-      && apply(canParse, SavedURL, [url])));
+      && typeof canParse === 'function' && apply(canParse, SavedURL, [url])));
 }
 
 /** Whether a live value, already visited at `depth`, fits a field type.

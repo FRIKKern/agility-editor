@@ -1,223 +1,201 @@
-import { acceptsFieldValue, bindingFinding, fieldPath, isRecord, resolveBlockValue } from '../model/binding.js';
+// Turns one canvas block into a typed document field in a single gesture: plan, apply, undo. The state and options
+// are read once per call as own data (field-create-state.js over field-create-read.js), so no getter runs, no
+// prototype supplies a slot and a callable proxy is refused before any trap fires; helpers get copies only. A plan
+// or inverse this module did not make is refused unread. The next state keeps every untouched slot of the caller's.
+import { bindingFinding, fieldPath, resolveBlockValue } from '../model/binding.js';
 import { BLOCK_CONTRACTS } from '../model/contracts.js';
-import { applyBindingOp } from './binding.js';
+import { MISSING, copyOf, isData, readOf, valueAt, visit, withCall } from './field-create-read.js';
+import { docWith, listWith, plainOf, rebuilt, sameData, viewOf } from './field-create-state.js';
+import { accepts, keyFor, labelText, seedFor } from './field-create-seed.js';
 import { OpRefused } from './place.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
 /** @typedef {import('../model/binding.js').BindingSection} BindingSection */
 /** @typedef {import('../model/binding.js').FieldSchema} FieldSchema */
 /** @typedef {import('../model/binding.js').FieldBinding} FieldBinding */
+/** @typedef {import('./field-create-read.js').Call} Call */
+/** @typedef {import('./field-create-state.js').View} View */
 /** @template {BindingSection} [S=BindingSection]
  * @typedef {import('./binding.js').BindingState<S> & { readOnly?: boolean }} State */
+/** @typedef {import('./field-create-seed.js').CanvasFieldType} CanvasFieldType */
+/** @typedef {{ label?: string, type?: CanvasFieldType }} FieldOptions */
+
+const SavedReflect = Reflect, SavedObject = Object, SavedWeakSet = WeakSet, SavedSet = Set, SavedString = String;
+const apply = SavedReflect.apply, construct = SavedReflect.construct, hasOwn = SavedObject.hasOwn;
+const freeze = SavedObject.freeze, structured = structuredClone;
+const weakAdd = SavedWeakSet.prototype.add, weakHas = SavedWeakSet.prototype.has, setAdd = SavedSet.prototype.add;
+const setHas = SavedSet.prototype.has;
+const includes = Array.prototype.includes, trim = SavedString.prototype.trim;
 
 const TYPES = /** @type {const} */ ({
   text: { schema: 'text', mode: 'text' }, 'rich-text': { schema: 'portableDoc', mode: 'rich' },
   url: { schema: 'url', mode: 'link' }, media: { schema: 'image', mode: 'media' },
   number: { schema: 'number', mode: 'value' }, boolean: { schema: 'boolean', mode: 'value' },
 });
-/** @typedef {keyof typeof TYPES} CanvasFieldType */
-/** @typedef {{ label?: string, type?: CanvasFieldType }} FieldOptions */
-
-const PREFERRED = new Map(/** @type {[string, CanvasFieldType][]} */ ([
-  ['heading', 'text'], ['rich-text', 'rich-text'], ['image', 'media'], ['figure', 'media'],
-  ['button', 'url'], ['link', 'url'], ['action', 'url'], ['url', 'url'],
-  ['counter', 'number'], ['number', 'number'], ['toggle', 'boolean'], ['boolean', 'boolean'],
-]));
-const PROSE = new Set(['text', 'paragraph', 'quote', 'callout']);
 
 const TARGET = Symbol('field creation target');
 const RESTORE = Symbol('field creation inverse');
+/** Plans and inverses this module made: anything else is refused before it is read. */
+const PLANS = construct(SavedWeakSet, []), UNDOS = construct(SavedWeakSet, []);
 /** @typedef {Readonly<{ op: 'create-field', blockId: string, type: CanvasFieldType,
  *   field: Readonly<FieldSchema>, binding: Readonly<FieldBinding>, initialValue: unknown,
- *   [TARGET]: { block: BindingBlock, sectionId: unknown } }>} Plan */
-/** @typedef {{ op: 'undo-create-field', [RESTORE]: {
- *   plan: Plan, op: ReturnType<typeof applyBindingOp>['inverse'], block: BindingBlock } }} Undo */
+ *   [TARGET]: { block: unknown, sectionId: unknown } }>} Plan */
+/** @typedef {Readonly<{ op: 'undo-create-field',
+ *   [RESTORE]: { plan: Plan, block: unknown, attached: unknown } }>} Undo */
+/** @typedef {import('./field-create-read.js').Read} Read */
+/** @typedef {{ __proto__: null, at: number, item: unknown, read: Read, block: Record<string, unknown> }} Target */
 
-/** @param {unknown} value @param {string} key */
-function own(value, key) {
-  return isRecord(value) ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
-}
-
-/** @param {State} state @param {string} id */
-function target(state, id) {
-  if (!Array.isArray(state?.section?.blocks) || !isRecord(state.doc) || !Array.isArray(state.schema?.fields))
-    throw new OpRefused('field-state', 'blocks, values and schema are required');
-  const matches = state.section.blocks.filter((block) => own(block, 'id') === id);
-  const block = matches[0];
-  if (typeof id !== 'string' || !id.trim() || matches.length !== 1 || typeof own(block, 'type') !== 'string'
-    || !block.type.trim()) throw new OpRefused('block', 'select one existing block');
-  if (Object.values(Object.getOwnPropertyDescriptors(block)).some((slot) => !Object.hasOwn(slot, 'value')))
-    throw new OpRefused('block', 'the block has an accessor');
-  if ([state, state.section, block].some((entry) => own(entry, 'readOnly') === true) || own(block, 'locked') === true)
+/** The one block `id` names, its own data copied; an accessor on it is refused as `block`.
+ * @param {Call} call @param {View} view @param {unknown} id @returns {Target} */
+function target(call, view, id) {
+  let at = -1, count = 0;
+  for (let i = 0; i < view.blocks.length; i++) if (view.blocks[i].read && view.blocks[i].id === id) count++, at = i;
+  const read = at < 0 ? null : view.blocks[at].read, type = read ? valueAt(read, 'type') : undefined;
+  if (!read || typeof id !== 'string' || !apply(trim, id, []) || count !== 1 || typeof type !== 'string'
+    || !apply(trim, type, [])) throw new OpRefused('block', 'select one existing block');
+  for (let i = 0; i < read.entries.length; i++)
+    if (read.entries[i] !== MISSING && !isData(read.entries[i]))
+      throw new OpRefused('block', 'the block has an accessor');
+  const item = view.blocks[at].item;
+  const block = /** @type {Record<string, unknown>} */ (copyOf(call, item, 3, 'block', 'binding-value').copy);
+  if (view.readOnly || block.readOnly === true || block.locked === true)
     throw new OpRefused('read-only', 'the block is read-only');
-  return block;
+  return { __proto__: null, at, item, read, block };
 }
 
-/** @param {BindingBlock} block */
+/** @param {Record<string, unknown>} block */
 function unbound(block) {
-  const slot = Object.getOwnPropertyDescriptor(block, 'binding');
-  if (slot ? slot.value !== undefined : 'binding' in block)
-    throw new OpRefused('binding', 'the block already has a binding');
+  if (block.binding !== undefined) throw new OpRefused('binding', 'the block already has a binding');
 }
 
-/** @param {BindingBlock} block @param {CanvasFieldType} type @param {unknown} current */
-function seedFor(block, type, current) {
-  if (type === 'media') {
-    const value = block.content ?? block.src ?? block.value;
-    const alt = block.alt;
-    if (isRecord(value) || typeof alt !== 'string') return value;
-    return { src: value, alt };
-  }
-  if (type === 'url') {
-    return block.href ?? block.content ?? block.value ?? (PREFERRED.get(block.type) === 'url' ? undefined : current);
-  }
-  if (type === 'text' && acceptsFieldValue('portableDoc', current)) return block.text;
-  if (type === 'rich-text' && typeof current === 'string') return { blocks: [{ type: 'text', text: current }] };
-  if (typeof current === 'string') {
-    const text = current.trim();
-    if (type === 'number' && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return Number(text);
-    if (type === 'boolean' && /^(true|false)$/i.test(text)) return text.toLowerCase() === 'true';
-  }
-  return current;
-}
+/** The first segment of a string path, else undefined; nothing but a string reaches fieldPath. @param {unknown} path */
+const headOf = (path) => typeof path === 'string' ? fieldPath(path)?.[0] : undefined;
 
-/** @param {BindingBlock} block @param {unknown} value @returns {CanvasFieldType} */
-function inferType(block, value) {
-  const preferred = PREFERRED.get(block.type);
-  if (preferred) return preferred;
-  if (acceptsFieldValue('portableDoc', value)) return 'rich-text';
-  if (PROSE.has(block.type)) return 'text';
-  if (typeof value === 'number') return 'number';
-  if (typeof value === 'boolean') return 'boolean';
-  if (acceptsFieldValue('image', block.src) || (isRecord(value) && acceptsFieldValue('image', value))) return 'media';
-  if (block.href !== undefined || acceptsFieldValue('url', value)) return 'url';
-  return 'text';
-}
-
-/** @param {State} state */
-function occupiedKeys(state) {
-  const keys = new Set(Object.getOwnPropertyNames(state.doc));
-  for (const field of state.schema.fields) {
-    keys.add(fieldPath(own(field, 'name'))?.[0]);
-    keys.add(fieldPath(own(field, 'key'))?.[0]);
+/** Every key the doc, the schema or a binding holds. @param {View} view @returns {Set<unknown>} */
+function occupiedKeys(view) {
+  const keys = construct(SavedSet, []);
+  const add = (/** @type {unknown} */ key) => apply(setAdd, keys, [key]);
+  for (let i = 0; i < view.doc.keys.length; i++) if (typeof view.doc.keys[i] === 'string') add(view.doc.keys[i]);
+  for (let i = 0; i < view.fields.length; i++) {
+    add(headOf(view.fields[i].id));
+    add(headOf(view.fields[i].field));
   }
-  for (const block of state.section.blocks) keys.add(fieldPath(own(own(block, 'binding'), 'field'))?.[0]);
+  for (let i = 0; i < view.blocks.length; i++) add(headOf(view.blocks[i].field));
   return keys;
 }
 
-/** @param {string} label @param {Set<string>} occupied */
-function nextKey(label, occupied) {
-  const slug = label.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-  const base = !slug ? 'field' : /^\d/.test(slug) || !fieldPath(slug) ? `field_${slug}` : slug;
-  let key = base;
-  for (let n = 2; occupied.has(key); n++) key = `${base}_${n}`;
-  return key;
-}
-
-/** @param {BindingBlock} block @param {FieldSchema} field @param {FieldBinding} binding */
+/** @param {Record<string, unknown>} block @param {FieldSchema} field @param {FieldBinding} binding */
 function checkBinding(block, field, binding) {
-  const contract = Object.hasOwn(BLOCK_CONTRACTS, block.type) ? BLOCK_CONTRACTS[block.type] : undefined;
-  if (contract && !contract.bindingModes.includes(binding.mode))
+  const type = /** @type {string} */ (block.type);
+  const contract = apply(hasOwn, undefined, [BLOCK_CONTRACTS, type]) ? BLOCK_CONTRACTS[type] : undefined;
+  if (contract && !apply(includes, contract.bindingModes, [binding.mode]))
     throw new OpRefused('binding-type', 'the field type must fit the block');
-  const finding = bindingFinding({ ...block, binding }, { type: '', fields: [field] }, 'binding');
+  const bound = /** @type {BindingBlock} */ (/** @type {unknown} */ ({ __proto__: null, ...block, binding }));
+  const schema = /** @type {import('../model/binding.js').DocSchema} */ (/** @type {unknown} */ (
+    { __proto__: null, type: '', fields: [field] }));
+  const finding = bindingFinding(bound, schema, 'binding');
   if (finding) throw new OpRefused(finding.code, finding.message, [finding]);
 }
 
-/** @param {unknown} value @param {Map<object, any>} [seen] */
-function snapshot(value, seen = new Map()) {
-  if (value == null || ['string', 'number', 'boolean'].includes(typeof value)) return value;
-  if (typeof value !== 'object' || ![null, Object.prototype, Array.prototype].includes(Object.getPrototypeOf(value)))
-    throw new OpRefused('binding-value', 'field content must be plain data');
-  if (seen.has(value)) return seen.get(value);
-  const copy = Array.isArray(value) ? new Array(value.length) : {};
-  seen.set(value, copy);
-  for (const key of Object.keys(value)) {
-    const slot = Object.getOwnPropertyDescriptor(value, key);
-    if (!Object.hasOwn(slot, 'value')) throw new OpRefused('binding-value', 'field content has an accessor');
-    Object.defineProperty(copy, key, { value: snapshot(slot.value, seen), enumerable: true });
-  }
-  return Object.freeze(copy);
-}
-
-/** @param {unknown} a @param {unknown} b @param {Map<object, object>} [seen] */
-function sameData(a, b, seen = new Map()) {
-  if (Object.is(a, b)) return true;
-  if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false;
-  const proto = Object.getPrototypeOf(a);
-  if (proto !== Object.getPrototypeOf(b) || ![null, Object.prototype, Array.prototype].includes(proto)) return false;
-  if (seen.has(a)) return seen.get(a) === b;
-  seen.set(a, b);
-  const left = Object.getOwnPropertyDescriptors(a), right = Object.getOwnPropertyDescriptors(b);
-  const keys = Object.keys(left);
-  return keys.length === Object.keys(right).length && keys.every((key) => Object.hasOwn(right, key)
-    && left[key].get === right[key].get && left[key].set === right[key].set
-    && sameData(left[key].value, right[key].value, seen));
+/** The options' own label and type, read in this call; a function is refused before any trap fires.
+ * @param {Call} call @param {unknown} options */
+function optionsOf(call, options) {
+  visit(call, 0);
+  if (options === undefined) return { __proto__: null, label: undefined, type: undefined };
+  if (options === null || typeof options !== 'object') throw new OpRefused('field-label', 'options are a record');
+  const read = readOf(call, options, 'field-label');
+  if (read.list) throw new OpRefused('field-label', 'options are a record');
+  visit(call, 1);
+  const label = valueAt(read, 'label');
+  visit(call, 1);
+  return { __proto__: null, label, type: valueAt(read, 'type') };
 }
 
 /** @param {State} state @param {string} blockId @param {FieldOptions} [options] @returns {Plan} */
-export function planFieldCreation(state, blockId, options = {}) {
-  const block = target(state, blockId);
-  unbound(block);
-  const label = options?.label;
-  if (!isRecord(options) || (label !== undefined && (typeof label !== 'string' || !label.trim())))
-    throw new OpRefused('field-label', 'a field label must be nonempty text');
-  const { content } = block;
-  const canvasValue = resolveBlockValue(block, {});
-  const prose = PROSE.has(block.type) && !acceptsFieldValue('portableDoc', content);
-  const current = prose || block.type === 'heading' ? canvasValue : content ?? block.value ?? canvasValue;
-  const type = options.type === undefined ? inferType(block, current) : options.type;
-  if (typeof type !== 'string' || !Object.hasOwn(TYPES, type)) throw new OpRefused('field-type', 'unsupported type');
-
-  const value = seedFor(block, type, current);
-  const labels = [block.label, block.title, block.name, block.heading, block.text, own(value, 'alt'), block.caption,
-    type === 'text' ? value : undefined];
-  const suggested = labels.find((label) => typeof label === 'string' && label.trim());
-  const title = label?.trim() ?? (typeof suggested === 'string' ? suggested.trim() : block.type);
-  const name = nextKey(title, occupiedKeys(state));
-  const field = Object.freeze({ name, title, type: TYPES[type].schema });
-  const binding = Object.freeze({ field: name, mode: TYPES[type].mode });
-  checkBinding(block, field, binding);
-  const initialValue = snapshot(value);
-  if (!acceptsFieldValue(field.type, initialValue))
-    throw new OpRefused('binding-value', 'no compatible initial value');
-  return Object.freeze({ op: 'create-field', blockId, type, field, binding, initialValue,
-    [TARGET]: { block, sectionId: own(state.section, 'id') } });
+export function planFieldCreation(state, blockId, options) {
+  return withCall((call) => {
+    const view = viewOf(call, state);
+    const { block } = target(call, view, blockId);
+    unbound(block);
+    const { label, type: asked } = optionsOf(call, options);
+    if (label !== undefined && (typeof label !== 'string' || !apply(trim, label, [])))
+      throw new OpRefused('field-label', 'a field label must be nonempty text');
+    const canvas = resolveBlockValue(/** @type {BindingBlock} */ (/** @type {unknown} */ (block)), {});
+    const seed = seedFor(block, canvas, asked);
+    const type = seed.type;
+    if (typeof type !== 'string' || !apply(hasOwn, undefined, [TYPES, type]))
+      throw new OpRefused('field-type', 'unsupported type');
+    const kind = TYPES[/** @type {CanvasFieldType} */ (type)];
+    const title = typeof label === 'string' ? apply(trim, label, []) : labelText(block, seed.value, type);
+    const name = keyFor(title, occupiedKeys(view));
+    const field = freeze({ name, title, type: kind.schema });
+    const binding = freeze({ field: name, mode: kind.mode });
+    checkBinding(block, field, binding);
+    const initialValue = plainOf(seed.value);
+    if (!accepts(field.type, initialValue))
+      throw new OpRefused('binding-value', 'no compatible initial value');
+    /** @type {Plan} */ const plan = freeze({ op: /** @type {const} */ ('create-field'), blockId,
+      type: /** @type {CanvasFieldType} */ (type), field, binding, initialValue,
+      [TARGET]: freeze({ block, sectionId: valueAt(view.section, 'id') }) });
+    apply(weakAdd, PLANS, [plan]);
+    return plan;
+  });
 }
 
 /** @template {BindingSection} S @param {State<S>} state @param {Plan | Undo} plan
  * @returns {{state: State<S>, inverse: Plan | Undo}}
  */
 export function applyFieldCreation(state, plan) {
-  if (plan?.op === 'undo-create-field') return undoFieldCreation(state, plan);
-  if (plan?.op !== 'create-field' || !plan[TARGET]) throw new OpRefused('op', 'expected a field creation plan');
-  const { blockId, field, binding, initialValue, [TARGET]: expected } = plan;
-  const block = target(state, blockId);
-  unbound(block);
-  if (own(state.section, 'id') !== expected.sectionId || !sameData(block, expected.block))
-    throw new OpRefused('stale', 'the block changed after planning');
-  if (occupiedKeys(state).has(field.name)) throw new OpRefused('field-exists', 'the field key is occupied');
-
-  const added = applyBindingOp(state, { op: 'add-doc-field', field, bindBlockId: blockId, initialValue });
-  const bound = applyBindingOp(added.state, { op: 'bind-field', id: blockId, ...binding }).state;
-  const attached = bound.section.blocks.find(({ id }) => id === blockId);
-  /** @type {Undo} */
-  const inverse = { op: 'undo-create-field', [RESTORE]: { plan, op: added.inverse, block: attached } };
-  return { state: bound, inverse };
+  if (apply(weakHas, UNDOS, [plan])) return undoFieldCreation(state, plan);
+  if (!apply(weakHas, PLANS, [plan])) throw new OpRefused('op', 'expected a field creation plan');
+  const { blockId, field, binding, initialValue, [TARGET]: expected } = /** @type {Plan} */ (plan);
+  return withCall((call) => {
+    const view = viewOf(call, state);
+    const found = target(call, view, blockId);
+    unbound(found.block);
+    if (valueAt(view.section, 'id') !== expected.sectionId || !sameData(call, found.block, expected.block))
+      throw new OpRefused('stale', 'the block changed after planning');
+    if (apply(setHas, occupiedKeys(view), [field.name]))
+      throw new OpRefused('field-exists', 'the field key is occupied');
+    checkBinding(found.block, field, binding);
+    const attached = rebuilt(found.read, { binding: { field: field.name, mode: binding.mode } });
+    const next = rebuilt(view.state, {
+      section: rebuilt(view.section, { blocks: listWith(view.blocks, found.at, attached) }),
+      doc: docWith(view.doc, field.name, { value: structured(initialValue) }),
+      schema: rebuilt(view.schema, { fields: listWith(view.fields, -1, { ...field }) }),
+    });
+    const copy = copyOf(call, attached, 3, 'block', 'binding-value').copy;
+    /** @type {Undo} */ const inverse = freeze({ op: /** @type {const} */ ('undo-create-field'),
+      [RESTORE]: freeze({ plan: /** @type {Plan} */ (plan), block: found.item, attached: copy }) });
+    apply(weakAdd, UNDOS, [inverse]);
+    return { state: /** @type {State<S>} */ (/** @type {unknown} */ (next)), inverse };
+  });
 }
 
 /** @template {BindingSection} S @param {State<S>} state @param {Plan | Undo} inverse */
 export function undoFieldCreation(state, inverse) {
-  if (inverse?.op !== 'undo-create-field' || !inverse[RESTORE])
-    throw new OpRefused('op', 'expected a field creation inverse');
-  const { plan, op, block } = inverse[RESTORE];
-  const { name } = plan.field;
-  const current = target(state, plan.blockId);
-  const fields = state.schema.fields.filter((field) => field.name === name);
-  if (own(state.section, 'id') !== plan[TARGET].sectionId || !sameData(current, block)
-    || fields.length !== 1 || !sameData(fields[0], plan.field) || !sameData(own(state.doc, name), plan.initialValue)
-    || state.section.blocks.some((peer) => peer !== current
-      && fieldPath(own(own(peer, 'binding'), 'field'))?.[0] === name))
-    throw new OpRefused('stale', 'the field or binding changed before undo');
-  return { state: applyBindingOp(state, op).state, inverse: plan };
+  if (!apply(weakHas, UNDOS, [inverse])) throw new OpRefused('op', 'expected a field creation inverse');
+  const { plan, block, attached } = /** @type {Undo} */ (inverse)[RESTORE];
+  const name = plan.field.name;
+  return withCall((call) => {
+    const view = viewOf(call, state);
+    const current = target(call, view, plan.blockId);
+    let at = -1, count = 0;
+    for (let i = 0; i < view.fields.length; i++) if (view.fields[i].read && view.fields[i].id === name) count++, at = i;
+    let peer = false;
+    for (let i = 0; i < view.blocks.length; i++)
+      if (i !== current.at && headOf(view.blocks[i].field) === name) peer = true;
+    const same = (/** @type {unknown} */ live, /** @type {number} */ depth, /** @type {unknown} */ mine) =>
+      sameData(call, copyOf(call, live, depth, 'stale', 'stale').copy, copyOf(call, mine, 0, 'stale', 'stale').copy);
+    if (valueAt(view.section, 'id') !== plan[TARGET].sectionId || !sameData(call, current.block, attached)
+      || count !== 1
+      || !same(view.fields[at].item, 3, plan.field) || !same(valueAt(view.doc, name), 2, plan.initialValue) || peer)
+      throw new OpRefused('stale', 'the field or binding changed before undo');
+    const next = rebuilt(view.state, {
+      section: rebuilt(view.section, { blocks: listWith(view.blocks, current.at, block) }),
+      doc: docWith(view.doc, name, null),
+      schema: rebuilt(view.schema, { fields: listWith(view.fields, at, undefined, true) }),
+    });
+    return { state: /** @type {State<S>} */ (/** @type {unknown} */ (next)), inverse: plan };
+  });
 }

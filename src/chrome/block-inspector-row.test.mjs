@@ -10,7 +10,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 function fixture({ accept = true } = {}) {
   const { window } = new JSDOM('<bp-agility readonly></bp-agility><aside class="inspector"></aside>'
-    + '<div class="details"><section id="proof"></section></div>');
+    + '<div class="details"><section id="proof"></section></div>', { pretendToBeVisual: true });
   const { document: doc } = window;
   const calls = [];
   const host = doc.querySelector('bp-agility');
@@ -63,6 +63,9 @@ test('mounts first in the inspector, not the details row, with the Block content
   assert.equal(panel.querySelector('h2').textContent, 'Block content');
   assert.equal(panel.getAttribute('aria-labelledby'), panel.querySelector('h2').id);
   assert.equal(panel.hasAttribute('aria-label'), false);
+  for (const slot of ['block-errors', 'inspector-edit-status', 'inspector-wait-note']) {
+    assert.equal(panel.querySelector('[data-slot=agility-' + slot + ']').style.color, 'var(--ui-foreground)');
+  }
 });
 
 test('shows the selected block fields for each supported type', () => {

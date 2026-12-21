@@ -1,10 +1,11 @@
 // Side-by-side Web blocks as email columns. A band (side-by-side.js) becomes one row of the mail stack holding a
 // column per Web column: an inline-block div, fluid up to its share of the band, around its own stack of block rows.
-// The band is the 600 px body less a 24 px inset each side, centred, as a mail app's reading pane insets a message
-// (the preview's 16 px margin leaves 568 px), so its columns stay side by side on a desktop; where a screen is
+// Centre the band with 8 px to spare on each side inside the 600 px preview's reading gutters.
+// Its columns stay side by side on a desktop. Where a screen is
 // narrower (mobile, 375 px) they wrap and stack in reading order, at the left, with no media query. A gutter is padding
 // inside the column before it, so a stacked column never overflows. Classic Outlook ignores the divs, so a fixed-width
 // ghost table in conditional comments holds the same columns there (as mail-vml.js does for its boxes), top-aligned.
+import { MAIL_GUTTER_PX } from './mail-article.js';
 import { columnWidths } from './side-by-side.js';
 import { webColumns, webPlacementLoss } from './web-placement-loss.js';
 import { bandOf, budget, listed, listOf, put } from './mail-columns-read.js';
@@ -13,7 +14,7 @@ import { bandOf, budget, listed, listOf, put } from './mail-columns-read.js';
 const SavedTypeError = TypeError;
 /** @typedef {{ columns: string[][], widths: number[] }} MailBand */
 
-export const MAIL_BAND_PX = 552;
+export const MAIL_BAND_PX = 600 - 2 * (MAIL_GUTTER_PX + 8);
 export const GUTTER_PX = 24;
 const LEAST_PX = 120;
 const TABLE = 'role="presentation" cellpadding="0" cellspacing="0" border="0"';

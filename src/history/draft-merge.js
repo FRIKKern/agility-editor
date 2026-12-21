@@ -191,11 +191,17 @@ const draftDomain = (base) => {
         if (verb === 'set-section-variant') return { op: verb, section, variant: copy(need(was, 'variant') ?? null) };
         if (verb === 'set-site-styles') return { op: verb, section, siteStyles: copy(need(was, 'siteStyles') ?? null) };
         if (verb !== 'place' && verb !== 'pin-frame') return copy(op);
-        const old = frameIn(was), source = need(old, 'places'), blocks = need(need(now, 'blocks'), LIST);
+        const layout = need(was, 'layout'), old = need(need(layout, 'frames'), frame);
+        const source = need(old, 'places'), blocks = need(need(now, 'blocks'), LIST);
         const present = fresh();
         for (let k = 0; k < blocks.length; k++) on(set, present, need(blocks[k], 'id'), true);
         const places = isObject(source) ? fields(source, (key) => on(has, present, key), fresh()) : null;
-        if (verb === 'pin-frame') return { op: verb, section, frame, pin: copy(need(old, 'pin') ?? null), places };
+        if (verb === 'pin-frame') {
+          const restore = { op: verb, section, frame, pin: copy(need(old, 'pin') ?? null), places };
+          if (frame === 'compact' && need(layout, 'article') === true)
+            put(restore, 'compactOrder', copy(need(layout, 'compactOrder') ?? null));
+          return restore;
+        }
         if (need(op, 'area') === null) {
           const placed = on(has, present, id) && need(need(frameIn(now), 'places'), id);
           return placed ? { op: verb, section, frame, id, area: null } : null;
