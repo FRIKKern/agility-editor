@@ -120,28 +120,66 @@ test('a negative key beside a hole does not make the list whole', () => {
   deepEqual(noHeadingWarnings(list, undefined), []);
 });
 
-test('helpers get an own-data copy: no getter runs and a revoked block throws nothing', () => {
+test('helpers get an own-data copy: no getter runs, a block not read whole is not empty, a revoked one throws nothing',
+  () => {
   let ran = 0;
   const count = () => { ran += 1; return 'Hello'; };
   const getter = Object.defineProperty({ type: 'heading' }, 'heading', { get: count, enumerable: true });
   equal(isHeading(getter), true);
-  equal(emptyReaderBlock(getter), true);
+  // Kept, as before, so the Email and Terminal readers refuse it and say why.
+  equal(emptyReaderBlock(getter), false);
   const cards = { type: 'cards', items: Object.defineProperty([], 0, { get: count, enumerable: true }) };
-  equal(emptyReaderBlock(cards), true);
+  equal(emptyReaderBlock(cards), false);
   equal(ran, 0);
   equal(firstWords([revoked(), heading()]), 'Hello there');
   equal(liveReaderBlock(revoked()), undefined);
   equal(emptyReaderBlock(revoked()), false);
-  equal(emptyReaderBlock({ type: 'list', items: [, 'Hello'] }), true);
+  equal(emptyReaderBlock({ type: 'list', items: [, 'Hello'] }), false);
+  equal(emptyReaderBlock({ type: 'list', items: [] }), true);
   equal(emptyReaderBlock({ type: 'list', items: ['Hello'] }), false);
 });
 
-test('a shared block is read once per use and a cycle reads as nothing', () => {
+test('a shared block is read once per use and a cycle keeps its shape, so the page cuts it by depth', () => {
   const shared = heading(), loop = /** @type {any} */ ({ type: 'paragraph', text: 'Loop' });
   loop.self = loop;
   equal(firstWords([shared, shared]), 'Hello there');
-  equal(liveReaderBlock(loop)?.text, 'Loop');
-  equal(liveReaderBlock(loop)?.self, undefined);
+  const out = liveReaderBlock(loop);
+  equal(out?.text, 'Loop');
+  equal(out.self.text, 'Loop');
+  equal(out.self.self, out.self);
+  equal(Object.getPrototypeOf(out.self), null);
+});
+
+test('depth, a diamond graph, a huge sparse length and a wide list stay within one bounded read', () => {
+  const deep = /** @type {any} */ ({ type: 'paragraph', text: 'Deep' });
+  let at = deep;
+  for (let i = 0; i < 5000; i += 1) at = at.child = {};
+  equal(liveReaderBlock(deep)?.text, 'Deep');
+  equal(emptyReaderBlock(deep), false);
+  let dag = /** @type {any} */ (heading());
+  for (let i = 0; i < 60; i += 1) dag = { type: 'heading', heading: 'Hello there', a: dag, b: dag };
+  equal(firstWords([dag, dag]), 'Hello there');
+  equal(isHeading(dag), true);
+  const sparse = [heading()];
+  sparse.length = 2 ** 32 - 1;
+  equal(firstWords(sparse), '');
+  deepEqual(noHeadingWarnings(sparse, undefined), []);
+  equal(firstWords(Array(1000).fill(heading())), 'Hello there');
+  equal(firstWords(Array(2 ** 20).fill(heading())), '');
+});
+
+test('a host without URL, like the embed check\'s vm, loads the module and prints a site path as written', async () => {
+  const url = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(globalThis, 'URL'));
+  Reflect.deleteProperty(globalThis, 'URL');
+  try {
+    // @ts-expect-error: the query gives a second instance of the module, which tsc does not resolve.
+    /** @type {any} */ const bare = await import('./reader-words.js?no-url');
+    equal(bare.printedAddress('About', '/about', 'https://example.test/docs/'), '/about');
+    equal(bare.printedAddress('Mail', 'mailto:a@example.test', undefined), 'a@example.test');
+  } finally {
+    Object.defineProperty(globalThis, 'URL', url);
+  }
+  equal(printedAddress('About', '/about', 'https://example.test/docs/'), 'https://example.test/about');
 });
 
 test('an empty address never reads an index from String.prototype', () => {

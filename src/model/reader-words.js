@@ -10,26 +10,45 @@ import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./types.js').Block} Block */
 /** @typedef {import('./bound-display.js').FieldTitles} FieldTitles */
+/** @typedef {{ memo: Map<any, any>, left: number, lossy?: boolean }} Reads */
 
 const GLOBAL = globalThis;
 const { apply, construct, ownKeys } = GLOBAL.Reflect, { isArray } = GLOBAL.Array, toNumber = GLOBAL.Number;
 const { getOwnPropertyDescriptor: describe, defineProperty, hasOwn } = GLOBAL.Object, { isSafeInteger } = toNumber;
-const toText = GLOBAL.String, URLType = GLOBAL.URL, { canParse } = URLType, MapType = GLOBAL.Map;
-const { get: mapGet, set: mapSet, has: mapHas } = MapType.prototype, BUSY = {};
-const hrefOf = /** @type {() => string} */ (apply(describe, undefined, [URLType.prototype, 'href'])?.get);
+const toText = GLOBAL.String, MapType = GLOBAL.Map, { get: mapGet, set: mapSet, has: mapHas } = MapType.prototype;
+// A vm sandbox may lack URL; a site path then prints as written. A try, which a bundler cannot fold away.
+const URLType = GLOBAL.URL;
+/** @type {any} */ let canParse, hrefOf;
+try {
+  canParse = URLType.canParse, hrefOf = apply(describe, undefined, [URLType.prototype, 'href']).get;
+} catch {}
 const { trim, toLowerCase: lower, toUpperCase: upper, slice, startsWith, charCodeAt: codeAt } = toText.prototype;
+const MAX_DEPTH = 64, MAX_STEPS = 2 ** 20;
 
-/** An own-data copy, records without prototype, a shared part copied once; undefined for a cycle, a throwing trap
- * or a list with a hole, an extra key or an odd, hidden or accessor index.
- * @param {unknown} value @param {Map<any, any>} memo @returns {any} */
-function copy(value, memo = construct(MapType, [])) {
+/** @returns {Reads} */
+const scope = () => /** @type {any} */ ({ __proto__: null, memo: construct(MapType, []), left: MAX_STEPS });
+
+/** Spends `n` steps; a spent budget stays spent. @param {Reads} reads @param {number} n */
+const spend = (reads, n) => (reads.left = reads.left > n ? reads.left - n : 0) > 0;
+
+/** @param {any} out @param {PropertyKey} key @param {unknown} value */
+const put = (out, key, value) => apply(defineProperty, undefined,
+  [out, key, { __proto__: null, value, writable: true, enumerable: true, configurable: true }]);
+
+/** An own-data copy: null-prototype records, shared parts copied once, cycles kept. Undefined and `lossy` for a
+ * throwing trap, a list with a hole, extra key or bad index, or past depth or budget; a record drops a hidden or
+ * accessor field, marking `lossy`.
+ * @param {unknown} value @param {Reads} reads @param {number} [depth] @returns {any} */
+function copy(value, reads, depth = 0) {
   if (value === null || typeof value !== 'object') return typeof value === 'function' ? undefined : value;
-  if (apply(mapHas, memo, [value])) return (done => done === BUSY ? undefined : done)(apply(mapGet, memo, [value]));
-  apply(mapSet, memo, [value, BUSY]);
-  /** @type {any} */ let out;
+  if (!spend(reads, 1)) return lose(reads);
+  if (apply(mapHas, reads.memo, [value])) return apply(mapGet, reads.memo, [value]) ?? lose(reads);
+  if (depth >= MAX_DEPTH) return lose(reads);
+  /** @type {any} */ let out, n = 0, keyAt = { __proto__: null }, valueAt = { __proto__: null };
   try {
     const keys = apply(ownKeys, undefined, [value]), list = apply(isArray, undefined, [value]);
-    const length = list ? apply(describe, undefined, [value, 'length']).value : 0;
+    if (!spend(reads, keys.length)) return lose(reads);
+    const length = list ? apply(describe, undefined, [value, 'length'])?.value : 0;
     out = !list ? { __proto__: null }
       : apply(isSafeInteger, undefined, [length]) && length >= 0 && length < 2 ** 32 && keys.length === length + 1
         ? [] : undefined;
@@ -37,91 +56,104 @@ function copy(value, memo = construct(MapType, [])) {
       const key = keys[i], slot = apply(describe, undefined, [value, key]);
       const data = slot?.enumerable === true && apply(hasOwn, undefined, [slot, 'value']);
       if (!list) {
-        if (data && typeof key === 'string') put(out, key, copy(slot.value, memo));
+        if (typeof key !== 'string') continue;
+        if (!data) reads.lossy = true;
+        else keyAt[n] = key, valueAt[n++] = slot.value;
       } else if (key !== 'length') {
         const at = apply(toNumber, undefined, [key]);
         if (data && apply(isSafeInteger, undefined, [at]) && at >= 0 && at < length
-          && apply(toText, undefined, [at]) === key) put(out, at, copy(slot.value, memo));
+          && apply(toText, undefined, [at]) === key) keyAt[n] = at, valueAt[n++] = slot.value;
         else out = undefined;
       }
     }
-    if (list && out?.length !== length) out = undefined;
+    if (list && n !== length) out = undefined;
   } catch {
     out = undefined;
   }
-  apply(mapSet, memo, [value, out]);
-  return out;
+  // Memoized before its parts, so a cycle gets this copy.
+  apply(mapSet, reads.memo, [value, out]);
+  if (out === undefined) return lose(reads);
+  for (let i = 0; i < n; i += 1) put(out, keyAt[i], copy(valueAt[i], reads, depth + 1));
+  return reads.left > 0 ? out : lose(reads);
 }
 
-/** @param {object} out @param {PropertyKey} key @param {unknown} value */
-const put = (out, key, value) => apply(defineProperty, undefined,
-  [out, key, { __proto__: null, value, writable: true, enumerable: true, configurable: true }]);
+/** @param {Reads} reads @returns {undefined} */
+const lose = (reads) => void (reads.lossy = true);
 
-/** A block's own-data copy, else an empty one. @param {unknown} block @returns {any} */
-function own(block) {
-  const out = copy(block);
+/** A copy, else an empty record. @param {unknown} block @param {Reads} reads @returns {any} */
+function own(block, reads) {
+  const out = copy(block, reads);
   return out !== null && typeof out === 'object' ? out : { __proto__: null };
 }
 
-/** @param {unknown} value */
-const str = (value) => typeof value === 'string' ? value : undefined;
-/** @param {unknown} value */
-const text = (value) => str(value) ?? '';
+/** @param {unknown} v */
+const str = (v) => typeof v === 'string' ? v : undefined, text = (/** @type {unknown} */ v) => str(v) ?? '';
 
 export const EMPTY_READER_COPY = 'This page has nothing to show yet.';
 
 /** @param {Record<string, unknown>} section */
-export const readerSectionTitle = (section) => (s => cleanWords(s.title) || cleanWords(s.heading))(own(section));
+export const readerSectionTitle = (section) =>
+  (s => cleanWords(s.title) || cleanWords(s.heading))(own(section, scope()));
+
+/** @param {unknown} block @param {Reads} reads */
+const actionIn = (block, reads) => (t => t === 'action' || t === 'button' || t === 'link')(own(block, reads).type);
+/** @param {unknown} block @param {Reads} reads */
+const headingIn = (block, reads) =>
+  (b => !actionIn(b, reads) && (b.type === 'heading' || typeof b.heading === 'string'))(own(block, reads));
 
 /** @param {Block} block */
-export const isAction = (block) => (type => type === 'action' || type === 'button' || type === 'link')(own(block).type);
+export const isAction = (block) => actionIn(block, scope());
 
 /** @param {Block} block */
-export const isHeading = (block) => {
-  const b = own(block);
-  return !isAction(b) && (b.type === 'heading' || typeof b.heading === 'string');
-};
+export const isHeading = (block) => headingIn(block, scope());
 
 /** @param {Block} block */
-export const headingWords = (block) => (b => authoredHeadingWords(b) ?? canvasLabel(b, ''))(own(block));
+export const headingWords = (block) => (b => authoredHeadingWords(b) ?? canvasLabel(b, ''))(own(block, scope()));
 
 /** @param {Block} block */
-export const actionWords = (block) => (b => str(b.text) ?? canvasLabel(b, ''))(own(block));
+export const actionWords = (block) => (b => str(b.text) ?? canvasLabel(b, ''))(own(block, scope()));
 
-/** Whether a text block shows readers nothing.
- * @param {Block} block */
-export function emptyReaderBlock(block) {
-  const b = own(block), type = b.type;
-  if (isHeading(b)) return !hasText(headingWords(b));
-  if (isAction(b)) return !hasText(actionWords(b));
+/** Whether a text block shows readers nothing; a block not read whole is not, so its surface refuses it.
+ * @param {unknown} block @param {Reads} reads @returns {boolean} */
+function emptyIn(block, reads) {
+  reads.lossy = false;
+  const b = own(block, reads), type = b.type;
+  if (reads.lossy) return false;
+  if (headingIn(b, reads)) return !hasText(headingWords(b));
+  if (actionIn(b, reads)) return !hasText(actionWords(b));
   const list = listOf(b);
-  if (list) return own(list).items?.length === 0;
-  const prose = blockWords(b), p = own(prose);
+  if (list) return own(list, reads).items?.length === 0;
+  const prose = blockWords(b), p = own(prose, reads);
   if (prose) return !hasText(p.title) && !hasText(p.text) && !hasText(p.attribution);
-  if (type === 'cards' && copy(cardWords(b))?.length) return false;
+  if (type === 'cards' && copy(cardWords(b), reads)?.length) return false;
   if (type === 'paragraph' || type === 'list' || type === 'cards' || type === 'custom') {
     return !hasText(paragraphWords(b) ?? str(b.text) ?? str(b.content) ?? canvasLabel(b, ''));
   }
   return false;
 }
 
-/** The block the live page and proof draw; undefined for a cell readers see as empty.
- * @param {Block} block @param {FieldTitles} [fields] */
-export function liveReaderBlock(block, fields) {
-  const b = own(block);
-  if (!copy(block) || b.type === 'video' || own(readerGap(b, {}, fields)).message) return;
+/** @param {Block} block */
+export const emptyReaderBlock = (block) => emptyIn(block, scope());
+
+/** @param {unknown} block @param {FieldTitles | undefined} fields @param {Reads} reads */
+function liveIn(block, fields, reads) {
+  const read = copy(block, reads), b = own(block, reads);
+  if (!read || b.type === 'video' || own(readerGap(b, {}, fields), reads).message) return;
   const shown = displayBlock(b, {}, fields);
-  if (!emptyReaderBlock(shown)) return shown;
+  if (!emptyIn(shown, reads)) return shown;
 }
 
-/** A whole list's own-data copy, else none. @param {unknown} value @returns {any[]} */
-const blocksOf = (value) => (list => apply(isArray, undefined, [list]) ? list : [])(copy(value));
+/** What the live page and proof draw; undefined for a cell readers see as empty.
+ * @param {Block} block @param {FieldTitles} [fields] */
+export const liveReaderBlock = (block, fields) => liveIn(block, fields, scope());
 
-/** The page's first words, cut short, for a tab title.
- * @param {(Block | undefined)[]} shown */
+/** A whole list's copy, else none. @param {unknown} value @param {Reads} reads @returns {any[]} */
+const blocksOf = (value, reads) => (list => apply(isArray, undefined, [list]) ? list : [])(copy(value, reads));
+
+/** The page's first words, cut short, for a tab title. @param {(Block | undefined)[]} shown */
 export const firstWords = (shown) => {
-  const list = blocksOf(shown);
-  for (let i = 0; i < list.length; i += 1) {
+  const reads = scope(), list = blocksOf(shown, reads);
+  for (let i = 0; i < list.length && spend(reads, 1); i += 1) {
     const words = list[i] && cleanWords(canvasLabel(list[i], ''));
     if (words) return shortLabel(words);
   }
@@ -153,13 +185,14 @@ function bare(url) {
 export const wordsAreAddress = (words, href) => !!text(href)
   && apply(lower, bare(words), []) === apply(lower, bare(href), []);
 
-/** A link whose words are its address, read out: label, title or name with the bare address, else the bare address;
+/** A link whose words are its address, read out: label, title or name and the bare address, else that address;
  * '' for other links. @param {Block} block @param {string} words @param {string} href */
 export function addressLinkName(block, words, href) {
   if (!wordsAreAddress(words, href)) return '';
+  const b = own(block, scope());
   let named = '';
   for (let i = 0; i < NAMES.length && !named; i += 1) {
-    const name = cleanWords(own(block)[NAMES[i]]);
+    const name = cleanWords(b[NAMES[i]]);
     if (name && !wordsAreAddress(name, href)) named = name;
   }
   const short = bare(href);
@@ -171,9 +204,8 @@ export function addressLinkName(block, words, href) {
 export function printedAddress(words, href, pageUrl) {
   href = text(href);
   if (!href || apply(startsWith, href, ['#']) || wordsAreAddress(words, href)) return '';
-  if (apply(startsWith, href, ['/']) && typeof pageUrl === 'string' && apply(canParse, URLType, [href, pageUrl])) {
-    return apply(hrefOf, construct(URLType, [href, pageUrl]), []);
-  }
+  if (apply(startsWith, href, ['/']) && typeof pageUrl === 'string' && hrefOf && canParse
+    && apply(canParse, URLType, [href, pageUrl])) return apply(hrefOf, construct(URLType, [href, pageUrl]), []);
   return unprefixed(href, ['mailto:', 'tel:']);
 }
 
@@ -190,15 +222,14 @@ function missedHeading(name, fields, what) {
 export const headingGapWarning = (name, fields, jump) => missedHeading(name, fields, `readers’ headings ${jump}`);
 
 /** Proof's warning when readers get other blocks but none of the page's headings, naming the first heading's field
- * or its blank words. @param {Block[]} blocks
- * @param {FieldTitles | undefined} fields @returns {string[]} */
+ * or its blank words. @param {Block[]} blocks @param {FieldTitles | undefined} fields @returns {string[]} */
 export function noHeadingWarnings(blocks, fields) {
-  const list = blocksOf(blocks);
+  const reads = scope(), list = blocksOf(blocks, reads);
   let first, shown = false;
-  for (let i = 0; i < list.length; i += 1) {
-    if (first === undefined && isHeading(list[i])) first = list[i];
-    if (liveReaderBlock(list[i], fields)) {
-      if (isHeading(list[i])) return [];
+  for (let i = 0; i < list.length && spend(reads, 1); i += 1) {
+    if (first === undefined && headingIn(list[i], reads)) first = list[i];
+    if (liveIn(list[i], fields, reads)) {
+      if (headingIn(list[i], reads)) return [];
       shown = true;
     }
   }
