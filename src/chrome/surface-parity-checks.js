@@ -69,9 +69,10 @@ function emailParity(section, context, gaps) {
  * difference.
  * @param {unknown} section @param {number} cols
  * @param {import('../model/bound-display.js').FieldTitles} fields
- * @param {ReadonlySet<string>} artIds @param {ReaderGap[]} gaps @returns {Parity}
+ * @param {ReadonlySet<string>} artIds @param {ReaderGap[]} gaps @param {any[]} web the blocks as Web has them
+ * @returns {Parity}
  */
-function tuiParity(section, cols, fields, artIds, gaps) {
+function tuiParity(section, cols, fields, artIds, gaps, web) {
   const blocks = /** @type {any[]} */ (directBlocks(section).filter((block) => isId(own(block, 'id'))));
   if (!blocks.length) return gaps.length ? result(missed(gaps)) : UNCHECKED;
   const sectionId = own(section, 'id');
@@ -85,7 +86,8 @@ function tuiParity(section, cols, fields, artIds, gaps) {
   const differences = [
     ...missed(gaps),
     ...shown.blocks.filter(({ type }) => type === 'form').map(({ id }) => ({ blockId: id, message: FORM_DIFFERENCE })),
-    ...blocks.filter(({ type }) => type === 'video').map(({ id }) => ({ blockId: id, message: VIDEO_LEFT_OUT })),
+    ...web.filter((block) => own(block, 'type') === 'video')
+      .map(({ id }) => ({ blockId: id, message: VIDEO_LEFT_OUT })),
     // Show leads to Link URL, as Email's own difference for the same link does.
     ...deadAnchorLinks(blocks, sectionId).map(({ blockId, message }) => ({ blockId, message, fix: 'href' })),
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({
@@ -144,8 +146,9 @@ export function createSurfaceParity(section, fields, values = {}) {
   return (cols = DEFAULT_TUI_COLS, /** @type {ReadonlySet<string>} */ artIds = new Set(),
     /** @type {import('../model/refused-image.js').ImageProblem[]} */ unseen = []) => {
     email ??= run(emailParity);
-    const tui = run((section, _, gaps) => tuiParity(section, cols, fields, artIds, gaps));
-    const blocks = directBlocks(shown?.section);
+    const tui = run((section, _, gaps) => tuiParity(section, cols, fields, artIds, gaps,
+      directBlocks(shown?.web)));
+    const blocks = directBlocks(shown?.web);
     const starters = starterNotes(blocks, shown?.context.doc, fields);
     const words = starters.filter((note) => note.words).map(({ blockId, fix, fieldIndex }) => ({
       blockId, message: 'Still uses starter words.', ...(fix && { fix }),

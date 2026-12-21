@@ -33,7 +33,7 @@ function patterns(article) {
   const CONTENT = new RegExp([
     String.raw`<(?<tag>h[1-6])(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>(?<text>${ESCAPED})</\k<tag>>`,
     `<p(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>${ESCAPED}(?:<br>${ESCAPED})*</p>`,
-    `<p(?:${P_STYLE})? data-rich="true" dir="auto">${ESCAPED}(?:(?:${emphasis}|${link})${ESCAPED})*</p>`,
+    `<p(?:${P_STYLE})? data-rich="true" dir="auto">${ESCAPED}(?:(?:${emphasis}|${link}|<br>)${ESCAPED})*</p>`,
     `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})${AUTO_DIR}>${ESCAPED}</a>`,
     `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${photo}${ELEMENT_ATTRS}>`,
     `${BUTTON_OPEN}<a href="(?<button>${ATTRIBUTE_VALUE})"${BUTTON_LINK}${AUTO_DIR}>`

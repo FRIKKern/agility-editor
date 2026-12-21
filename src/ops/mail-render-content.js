@@ -2,6 +2,7 @@
 import { actionWords, attributionLine, blockWords, headingWords, isLead, isMetric } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { paragraphMarkup } from '../model/paragraph-runs.js';
+import { readerBlock } from '../model/plain-block.js';
 import { mailForm } from './mail-form.js';
 import { mailImage } from './mail-image.js';
 import { mailList } from './mail-list.js';
@@ -40,7 +41,15 @@ function card(content, row, value, lead) {
     + (keyCount(call) ? action(call.href, call.label, row, lead) : '');
 }
 
-/** @param {MailNode} node @param {unknown} value @param {Row} row @param {unknown} pageUrl */
+/** Escaped words with each line break kept. @param {string} text */
+function broken(text) {
+  const words = escape(text);
+  let out = '';
+  for (let i = 0; i < words.length; i++) out += words[i] === '\n' ? '<br>' : words[i];
+  return out;
+}
+
+/** @param {MailNode} node @param {unknown} value @param {Row} row @param {unknown} pageUrl @returns {string} */
 export function renderContent(node, value, row, pageUrl) {
   const { content } = node, lead = isLead({ ...content, type: typeOf(node) });
   switch (typeOf(node)) {
@@ -99,10 +108,16 @@ export function renderContent(node, value, row, pageUrl) {
     case 'rich-text': {
       const body = value ?? content.text ?? content.content ?? record(content.slots).body;
       const style = lead ? (row.pictures ? INTRO : LEAD_INTRO) : '';
-      const rich = paragraphMarkup(body, escape);
+      const rich = paragraphMarkup(body, broken);
       return optionalParagraph(content.title) + (rich === undefined
         ? paragraph(body, style, typeOf(node) === 'paragraph') : `<p${style} data-rich="true" dir="auto">${rich}</p>`);
     }
-    default: return refuse('mail-node', 'unsupported mail node type');
+    default: {
+      // A type with no row of its own is sent as its words (model/plain-block.js), never dropped or refused.
+      const shown = readerBlock({ ...content, id: node.id, type: typeOf(node) });
+      if (shown.type !== 'paragraph' || typeOf(node) === 'video')
+        return refuse('mail-node', 'unsupported mail node type');
+      return renderContent({ id: node.id, type: 'paragraph', content: shown }, undefined, row, pageUrl);
+    }
   }
 }

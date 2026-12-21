@@ -6,7 +6,7 @@ import { projectBlock, projectSectionWithDoc, validateBindings } from '../model/
 import { isDataRecord } from '../model/intent.js';
 import { analyzeMailCompatibility } from '../ops/mail-compat.js';
 import { renderMailArticle } from '../ops/mail-render.js';
-import { verifyMailIntegrity } from '../ops/mail-transform.js';
+import { sent, verifyMailIntegrity } from '../ops/mail-transform.js';
 import { mediaStandIn, paneDetail, paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transform.js';
 import { auditSurfaceParity } from './surface-parity.js';
@@ -66,6 +66,8 @@ export function buildSurfaceExport(input, options = {}) {
       web.snapshot = null;
       refuse('nested-section', 'section.blocks', 'Export takes one placed section of surface blocks');
     }
+    // Both text surfaces send a type they do not draw as its words. A video is left out of both.
+    section = { ...section, blocks: each(section.blocks, (block) => sent(block)) };
   } catch (error) {
     web.findings = failure(error, 'web-snapshot', 'section');
     return bundle;

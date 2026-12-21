@@ -8,6 +8,7 @@ import { displayBlock } from './bound-display.js';
 import { formName } from './form-words.js';
 import { imageName, isImageBlock } from './image-name.js';
 import { listName, listOf } from './list-items.js';
+import { plainName } from './plain-block.js';
 import { labelWords, richText } from './rich-text.js';
 import { shortLabel } from './short-label.js';
 
@@ -149,6 +150,8 @@ export function canvasLabel(block, fallback) {
   const named = fallback === undefined ? typeName(data.type) : fallback;
   if (isImageBlock(data)) return imageName(data, named);
   if (data.type === 'form') return formName(data, named);
+  const plain = plainName(data);
+  if (plain !== undefined) return plain || named;
   if (isMetric(data)) {
     // A metric is named by its figure and its label together, in plain words: "48%, Readers who finish the page".
     const { title, text } = /** @type {import('./block-words.js').BlockWords} */ (blockWords(data));

@@ -148,8 +148,9 @@ test('Email parity reports every omission and keeps the rendered preview', () =>
   const { html, findings } = inspect(blocks);
   const expected = ['line', 'clip'].map((blockId) => ({ blockId, message: 'not sent in email' }));
   assert.deepEqual(findings, expected);
-  assert.deepEqual(surfaceParity({ id: 'story', type: 'section', blocks }).email,
-    { state: 'differs', differences: expected });
+  // The saved page's own preview sends the film's words instead (readerState), and tells the author so.
+  assert.deepEqual(surfaceParity({ id: 'story', type: 'section', blocks }).email, { state: 'differs',
+    differences: [expected[0], { blockId: 'clip', message: 'Uses plain text as an email fallback.' }] });
   assert.match(html, /<h2 style="[^"]+" dir="auto">Intro<\/h2>/);
 
   const empty = inspect(blocks.slice(1, 3));

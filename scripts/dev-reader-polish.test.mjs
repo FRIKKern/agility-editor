@@ -108,7 +108,7 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
       const node = document.querySelector('[data-block=' + id + ']');
       return node && [node.localName, node.textContent, node.getAttribute('href')];
     })`), [['a', 'Sign up', '/join'], ['a', 'Read more', '/details'], ['div', 'One cardDetails go here.', null],
-      ['div', 'UpdatesDetails', null], ['hr', '', null], null, null, null]);
+      ['div', 'UpdatesDetails', null], ['hr', '', null], ['p', 'Video: can’t be shown here.', null], null, null]);
     await saveShot('10-live-converted-card.png', 'main[data-live]');
     // A divider is one solid rule on both pages, never the browser's inset line, which fades on a dark page.
     const rule = (selector) => evaluate(`(() => {

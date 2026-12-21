@@ -18,6 +18,10 @@ const NAMES = table({
   action: 'Action', button: 'Button', callout: 'Callout', card: 'Card', cards: 'Cards', divider: 'Divider',
   embed: 'Embed', figure: 'Image', form: 'Form', heading: 'Heading', image: 'Image', link: 'Link', list: 'List',
   media: 'Media', paragraph: 'Paragraph', quote: 'Quote', table: 'Table', text: 'Text', video: 'Video',
+  'api-endpoint': 'API endpoint', asciicast: 'Terminal recording', blockquote: 'Quote', 'code-tabs': 'Code tabs',
+  diff: 'Code change', duel: 'Comparison', filetree: 'File tree', footnote: 'Footnotes', 'gauge-list': 'Gauges',
+  ingress: 'Lead paragraph', lineage: 'Timeline', stage: 'Step', stat: 'Key figure',
+  'stat-grid': 'Key figures', stats: 'Key figures', toc: 'Contents',
 });
 
 // A type of words: letters and digits, runs joined by one `-` or `_`. ASCII only, as `i` without `u` matches it.

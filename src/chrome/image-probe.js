@@ -41,7 +41,7 @@ export function imageLoads(view, src, wait = LOAD_WAIT) {
  */
 export async function unseenImages(view, section, fields, wait) {
   try {
-    const blocks = directBlocks(readerState(/** @type {any} */ (section), fields).section);
+    const blocks = directBlocks(readerState(/** @type {any} */ (section), fields).web);
     const found = await Promise.all(blocks.map(async (block) => {
       const src = isImageBlock(block) ? safePageUrl(figureSource(/** @type {any} */ (block)), true) : '';
       if (!src || !imageProblem(block, 'failed').length) return [];

@@ -20,7 +20,7 @@ const stored = (sections, extra = {}) => ({ _id: 'home', _type: 'page', _rev: 'r
   fields: [], ...extra });
 const answer = (sections, extra) => runQuery([stored(sections, extra)], PAGE_QUERY, { id: 'home' });
 const drawnOrder = (html) => [...html.matchAll(/ data-block="([^"]*)"/g)].map((m) => m[1]);
-const blockMarkup = (html) => [...html.matchAll(/<div data-slot="agility-block">(.*)<\/div>$/gm)].map((m) => m[1]);
+const blockMarkup = (html) => [...html.matchAll(/<div data-slot="agility-block">([^]*?)<\/div>$/gm)].map((m) => m[1]);
 /** The grid rules inside one at-rule block of the stylesheet, by its opening line. */
 const ruleBlock = (css, opening) => css.split(`${opening} {\n`)[1].split('\n}')[0];
 const areas = (rules) => Object.fromEntries([...rules.matchAll(/:nth-child\((\d+)\)\{grid-area:([\d/]+);/g)]
@@ -116,7 +116,7 @@ test('every block kind is drawn the same on a site page, /live and /site, titled
     /^<blockquote data-block="said"/m, /^<ul data-block="steps"/m,
     /^<div data-block="signup" data-slot="agility-form"/m,
   ]) assert.match(drawn, kind);
-  assert.ok(mine.includes(''), 'a block readers miss (the video) leaves its cell empty everywhere');
+  assert.match(drawn, /data-block="clip"[^>]*>A walk\n<em>Video, shown as text only\.<\/em>/, 'a film says so');
   assert.equal(drawn.includes('<b>'), false);
 });
 

@@ -79,7 +79,7 @@ test('a bound heading supplies the reader title and description', t => {
     assert.equal(root.getAttribute('aria-label'), 'Plan');
     assert.doesNotMatch(root.outerHTML, /Stale/);
   }
-  assert.equal(note, '1 of 1. Plan');
+  assert.equal(note, '1 of 1. Plan. Read-only');
 });
 
 test('omitted card paragraphs supply no visible or accessible words', t => {
@@ -90,7 +90,7 @@ test('omitted card paragraphs supply no visible or accessible words', t => {
     assert.equal(root.getAttribute('aria-label'), 'Public');
     assert.doesNotMatch(root.outerHTML, /Omitted/);
   }
-  assert.equal(note, '1 of 1. Public');
+  assert.equal(note, '1 of 1. Public. Read-only');
 });
 
 for (const key of ['content', 'child']) {
@@ -101,7 +101,7 @@ for (const key of ['content', 'child']) {
       assert.equal(root.querySelector('img').alt, 'Coast at dawn');
       assert.equal(root.querySelector('figcaption')?.textContent, 'First tide');
     }
-    assert.equal(note, '1 of 1. Coast at dawn');
+    assert.equal(note, '1 of 1. Coast at dawn. Read-only');
   });
 }
 
@@ -136,7 +136,7 @@ for (const [example, data, expected] of [
       assert.equal(root.getAttribute('aria-label'), 'Fresh');
       if (expected !== 'Fresh') assert.equal(root.querySelector('details[open] summary')?.textContent, 'Show info');
     }
-    assert.equal(note, '1 of 1. Fresh');
+    assert.equal(note, '1 of 1. Fresh. Read-only');
     assert.deepEqual(data, before);
   });
 }
@@ -148,7 +148,7 @@ test('table cells use the same projection without shifting columns on omission',
     assert.equal(root.getAttribute('aria-label'), 'Fresh');
     assert.doesNotMatch(root.outerHTML, /Omitted|Stale/);
   }
-  assert.equal(note, '1 of 1. Fresh');
+  assert.equal(note, '1 of 1. Fresh. Read-only');
 });
 
 const fallback = (mode, value) => ({ field: 'public', mode, fallback: value });
@@ -168,7 +168,7 @@ for (const stored of ['Stale', '']) {
       assert.equal(root.querySelector('details[open] p')?.textContent, 'Fresh');
       assert.equal(root.getAttribute('aria-label'), 'Fresh');
     }
-    assert.equal(note, '1 of 1. Fresh');
+    assert.equal(note, '1 of 1. Fresh. Read-only');
     assert.deepEqual(data, before);
   });
 }
@@ -187,7 +187,7 @@ for (const [slot, item, selector, attribute, expected] of [
       assert.equal(attribute ? el?.getAttribute(attribute) : el?.textContent, expected);
       assert.equal(root.getAttribute('aria-label'), name);
     }
-    assert.equal(note, '1 of 1. ' + name);
+    assert.equal(note, '1 of 1. ' + name + '. Read-only');
   });
 }
 
@@ -213,7 +213,7 @@ test('only missing descendants leave no paragraph or stale description', t => {
     assert.deepEqual([...root.querySelectorAll('p')].map(el => el.textContent), ['Next']);
     assert.equal(root.getAttribute('aria-label'), 'Next');
   }
-  assert.equal(note, '1 of 1. Next');
+  assert.equal(note, '1 of 1. Next. Read-only');
 });
 
 // Literal bytes from the original prose path at b6e2a195, including its attribute order and escaping.

@@ -11,8 +11,7 @@ const body = { id: 'body', type: 'paragraph', text: 'Cross at the bridge.' };
 const section = (blocks) => ({ id: 'story', type: 'section', blocks });
 
 test('omission losses keep source order while only renderable blocks enter the mail stack and ledger', () => {
-  const widget = { id: 'extra', type: 'interactive-widget', required: true };
-  const web = section([divider, title, video, draft, widget, body]);
+  const web = section([divider, title, video, draft, body]);
   const kept = transformWebToMail(section([title, body]));
   const mail = transformWebToMail(web);
   assert.deepEqual(mail.chunks, kept.chunks);
@@ -21,10 +20,23 @@ test('omission losses keep source order while only renderable blocks enter the m
     { path: 'blocks', blockId: 'rule', reason: 'not sent in email' },
     { path: 'blocks', blockId: 'clip', reason: 'not sent in email' },
     { path: 'blocks', blockId: 'draft', reason: 'no text yet' },
-    { path: 'blocks', blockId: 'extra', reason: 'not sent in email' },
   ]);
   assert.equal(verifyMailIntegrity(web, mail).ok, true);
   assert.equal(verifyMailIntegrity(web, kept).ok, false, 'omissions must be recorded');
+});
+
+test('a type mail has no row for is sent as its words, never dropped or refused', () => {
+  const widget = { id: 'extra', type: 'interactive-widget', required: true, title: 'Tide <table>', setting: 'raw' };
+  const web = section([title, widget]);
+  const mail = transformWebToMail(web);
+  assert.deepEqual(mail.ledger.losses, []);
+  const html = renderMailHtml(mail.chunks.flatMap(({ nodes }) => nodes), { expectedSpec: mail.ledger });
+  assert.match(html, /dir="auto">Tide &lt;table&gt;<br><em>Shown as text only\.<\/em><\/p>/);
+  assert.doesNotMatch(html, /raw|interactive/);
+  assert.equal(verifyMailIntegrity(web, mail).ok, true);
+  // A node that never went through the transform gets the same words.
+  const { id, type, ...content } = widget;
+  assert.match(renderMailHtml([{ id, type, content }]), /Tide &lt;table&gt;<br>/);
 });
 
 test('omitting a placed block leaves the remaining columns intact', () => {

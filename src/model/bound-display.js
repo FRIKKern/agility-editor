@@ -6,6 +6,7 @@ import { imageName, isImageBlock } from './image-name.js';
 import { fieldGone, GONE, goneText, goneWords } from './missing-field.js';
 import { ownRecord } from './own-data.js';
 import { actionUrlIssue } from './page-url.js';
+import { figureOfWords, readerSection } from './plain-block.js';
 import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./binding.js').BindingBlock} BindingBlock */
@@ -190,7 +191,7 @@ export function readerGap(block, doc = {}, fields) {
     }
   }
   if (field) return { message: '', alone: '' };
-  if (!isImageBlock(block) || figureSource(block)) return { message: '', alone: '' };
+  if (!isImageBlock(block) || figureSource(block) || figureOfWords(block)) return { message: '', alone: '' };
   const name = imageName(block, '');
   const named = name ? `“${name}”` : 'An image';
   return { message: `No picture yet. ${UNSEEN}`, alone: `${named} has no picture yet. ${UNSEEN}` };
@@ -203,11 +204,13 @@ export function readerGap(block, doc = {}, fields) {
  * readers miss (`readerGap`), which are listed in `gaps` so the previews and checks can name them. The canvas keeps
  * them and their placeholders. The schema names the fields of every bound block, kept or not.
  * @template {{ blocks?: unknown }} S @param {S} section @param {FieldTitles} [fields]
- * @returns {ReturnType<typeof displayState<S>> & { gaps: ReaderGap[] }}
+ * @returns {ReturnType<typeof displayState<S>> & { web: S, gaps: ReaderGap[] }} `web`: before Email's plain words
  */
 export function readerState(section, fields, doc = {}) {
   /** @type {ReaderGap[]} */ const gaps = [];
-  if (!isRecord(section) || !Array.isArray(section.blocks)) return { ...displayState(section, fields), gaps };
+  if (!isRecord(section) || !Array.isArray(section.blocks)) {
+    return { ...displayState(section, fields), web: section, gaps };
+  }
   const blocks = section.blocks.filter((block) => {
     const gap = isRecord(block) ? readerGap(/** @type {BindingBlock} */ (block), doc, fields) : undefined;
     if (gap?.message) gaps.push({ blockId: String(block.id), ...gap, block });
@@ -215,5 +218,6 @@ export function readerState(section, fields, doc = {}) {
   });
   // The schema still names every bound field, so a preview names a left-out block by its field's title.
   const context = { doc, schema: displaySchema(section, fields) };
-  return { section: displaySection({ ...section, blocks }, doc, fields), context, gaps };
+  const web = displaySection({ ...section, blocks }, doc, fields);
+  return { section: readerSection(web), web, context, gaps };
 }
