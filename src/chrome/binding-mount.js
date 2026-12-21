@@ -60,9 +60,12 @@ export const stoppedLabel = (field, fields) =>
  * The panel follows the editor's events; the host calls `sync` (or `load`) after it replaces `editor.section`, since
  * a new section emits no event.
  * @param {Editor} editor @param {Element} parent
- * @param {{ fields?: DocField[], values?: Record<string, unknown>, onFields?: (fields: DocField[]) => void }} [options]
+ * @param {{ panelId?: string, fields?: DocField[], values?: Record<string, unknown>,
+ *   onFields?: (fields: DocField[]) => void }} [options]
  */
-export function mountBindingPanel(editor, parent, { fields: seed = [], values, onFields = () => {} } = {}) {
+export function mountBindingPanel(editor, parent, {
+  panelId = 'field-binding', fields: seed = [], values, onFields = () => {},
+} = {}) {
   const doc = parent.ownerDocument;
   /** @type {DocField[]} */
   const fields = [];
@@ -134,7 +137,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], values, o
 
   // Add field back binds a block that was bound already, so its Undo leaves the section bound as before and only the
   // list tells the two apart. The list follows that step here: steps are counted from the editor's ops events, and
-  // this listener runs before the host's (capture on the document), so the host saves the list Undo or Redo left.
+  // capture on the editor runs before host bubble listeners, including inside a shadow root.
   let steps = 0;
   /** @type {{ field: DocField, step: number, undone: boolean }[]} */ let backs = [];
   /** @param {Event} event */
@@ -157,15 +160,15 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], values, o
       report();
     }
   };
-  doc.addEventListener('bp-agility:ops', onStep, true);
+  editor.addEventListener('bp-agility:ops', onStep, true);
   /** @type {Map<string, DocField>} The title and type each field last had here. */
   const known = new Map();
 
   const host = doc.createElement('section');
   host.className = 'panel';
-  host.id = 'field-binding';
+  host.id = panelId;
   const heading = doc.createElement('h2');
-  heading.id = 'field-binding-heading';
+  heading.id = panelId + '-heading';
   heading.textContent = 'Fill from a field';
   host.setAttribute('aria-labelledby', heading.id);
   // The region's heading names it; a second "Fill from a field" name would be read twice.
@@ -223,7 +226,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], values, o
     destroy() {
       paragraph.destroy();
       for (const name of EVENTS) editor.removeEventListener(name, sync);
-      doc.removeEventListener('bp-agility:ops', onStep, true);
+      editor.removeEventListener('bp-agility:ops', onStep, true);
       host.remove();
     },
   };

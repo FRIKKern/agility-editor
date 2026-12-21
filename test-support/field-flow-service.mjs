@@ -16,7 +16,7 @@ export function initialPage() {
 export function service(page = initialPage()) {
   /** @type {number | 'offline' | 'abort'} */ let failure = 0;
   const posts = [];
-  const store = barkparkDraft({ origin: 'https://example.org', workspace: 'w', project: 'p', dataset: 'test',
+  const options = { origin: 'https://example.org', workspace: 'w', project: 'p', dataset: 'test',
     id: page.id, token: () => 'test-only', request: async (url, init) => {
       const route = new URL(String(url));
       assert.equal(new Headers(init.headers).get('authorization'), 'Bearer test-only');
@@ -50,6 +50,7 @@ export function service(page = initialPage()) {
       if (failure) return Response.json({ rev: 'newer' }, { status: failure });
       page = { ...page, ...patch.set, rev: page.rev + 'a' };
       return Response.json({ results: [{ rev: page.rev }] });
-    } });
-  return { store, posts, get page() { return page; }, fail(status) { failure = status; } };
+    } };
+  return { store: barkparkDraft(options), options, posts,
+    get page() { return page; }, fail(status) { failure = status; } };
 }

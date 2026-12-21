@@ -4,10 +4,8 @@ import { sameData } from '../ops/collection-fields.js';
 import { DraftConflict } from './standalone-save-state.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
-/** The host supplies authorization per request. No token is stored in a draft, history or an element attribute.
- * @param {{ origin: string, workspace: string, project: string, dataset: string, id: string,
- *   token: () => string | Promise<string>, request?: typeof fetch }} options */
-export function barkparkDraft({ origin, workspace, project, dataset, id, token, request = fetch }) {
+// A test host can restrict its credential to exactly these two requests.
+export function draftRoutes({ origin, workspace, project, dataset, id }) {
   const path = part => {
     if (!part || part === '.' || part === '..') throw new Error('Choose a workspace and project.');
     return encodeURIComponent(part);
@@ -18,6 +16,14 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   if (configFindings(config, id).length || id.startsWith('drafts.')) throw new Error('Invalid draft settings.');
   const readUrl = pageQueryUrl(config, id);
   const writeUrl = `${apiUrl}/v${API_VERSION}/data/mutate/${dataset}`;
+  return { draftId, readUrl, writeUrl };
+}
+
+/** The host supplies authorization per request. No token is stored in a draft, history or an element attribute.
+ * @param {{ origin: string, workspace: string, project: string, dataset: string, id: string,
+ *   token: () => string | Promise<string>, request?: typeof fetch }} options */
+export function barkparkDraft({ origin, workspace, project, dataset, id, token, request = fetch }) {
+  const { draftId, readUrl, writeUrl } = draftRoutes({ origin, workspace, project, dataset, id });
   async function send(url, signal, body = undefined) {
     const bearer = await token();
     if (!bearer) throw new Error('Sign in to access this draft.');
