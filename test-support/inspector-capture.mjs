@@ -44,21 +44,48 @@ export async function checkAddItemStyle({ send, evaluate }, button, size, until)
     ${selector}.scrollIntoView({ block: 'center' });
     await ${PAINT};
   })()`);
-  // Aim at the button where it is now, not where it was: the narrow layout can still move it after the scroll.
-  // The point counts only when the button itself is the hit target there, so the pointer really is over it.
+  // Under 1660 px the inspector is a sheet with its Apply row pinned to the sheet's bottom edge. Centred in the sheet,
+  // Add item can sit under that row, and the pointer then rests on one of the row's buttons, not on Add item.
+  // So aim where Add item is the hit target: anything pinned over its centre is scrolled out of the way first, by
+  // the box that pins it, as an author would scroll the sheet to reach the button.
   const aim = () => evaluate(`(async () => {
     const button = ${selector};
-    let rect = button.getBoundingClientRect();
-    if (rect.top < 0 || rect.left < 0 || rect.bottom > innerHeight || rect.right > innerWidth) {
-      button.scrollIntoView({ block: 'center' });
+    const style = (el) => getComputedStyle(el);
+    const pinned = (el) => {
+      for (; el && el !== document.body; el = el.parentElement) {
+        if (['sticky', 'fixed'].includes(style(el).position)) return el;
+      }
+      return null;
+    };
+    const scroller = (el) => {
+      for (el = el.parentElement; el && el !== document.body; el = el.parentElement) {
+        if (/auto|scroll/.test(style(el).overflowY) && el.scrollHeight > el.clientHeight) return el;
+      }
+      return document.scrollingElement;
+    };
+    const name = (hit) => {
+      if (!hit) return 'nothing';
+      const label = hit.closest('[aria-label]')?.getAttribute('aria-label');
+      const slot = hit.dataset.slot ? '[data-slot=' + hit.dataset.slot + ']' : '';
+      return hit.localName + slot + (label ? ' in ' + label : '');
+    };
+    let covered = '';
+    for (let tries = 0; tries < 5; tries++) {
+      const rect = button.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && button.contains(hit)) return [x, y, ''];
+      covered = name(hit);
+      const cover = pinned(hit), box = cover && scroller(cover);
+      if (!cover || cover.contains(button) || !box.contains(button)) button.scrollIntoView({ block: 'center' });
+      else {
+        const edge = cover.getBoundingClientRect();
+        box.scrollBy({ top: edge.top > rect.top ? rect.bottom - edge.top + 8 : rect.top - edge.bottom - 8,
+          behavior: 'instant' });
+      }
       await ${PAINT};
-      rect = button.getBoundingClientRect();
     }
-    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
-    const hit = document.elementFromPoint(x, y);
-    const covered = button.contains(hit) ? ''
-      : hit ? hit.localName + (hit.dataset.slot ? '[data-slot=' + hit.dataset.slot + ']' : '') : 'nothing';
-    return [x, y, covered];
+    return [0, 0, covered];
   })()`);
   const read = () => evaluate(`(() => {
     const button = ${selector};
