@@ -13,38 +13,35 @@ import { surfaceParity } from './surface-parity-checks.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
-const DESCRIBED = 'Image shown as its description: an email cannot carry an image saved inside the page. '
-  + 'Give the image a web address to show it.';
+const DESCRIBED = 'Image shown as its description. '
+  + 'Choose a readable image file or give it a web address.';
 const OMITTED = 'Image left out. Add one to show it in Email.';
-const LEFT_OUT = 'Link to the top of the page left out: an email has no page top.';
+const TOP = 'Links to the top of this email. Some mail apps ignore links within a message.';
 const ALT = 'A triangle centered on a plain background.';
 /** @type {NonNullable<Parameters<typeof buildSurfaceExport>[1]>} */
 const exportOptions = { emailTheme: { ink: [240, 240, 240], paper: [16, 16, 16] } };
 const inspect = (section, context = undefined) => inspectSection(section, context, section.blocks);
 
-test('the default starting page previews as an email: its image by description, its top link left out', () => {
+test('the default starting page previews as an email: an attached image and a return link', () => {
   const page = createM1Page();
   const { html, findings } = inspect(page);
   assert.ok(html, 'the Email preview renders');
   assert.doesNotMatch(html, /data:/i, 'mail never carries a data: URL');
-  assert.doesNotMatch(html, /href="#s1"|<img/);
-  assert.match(html, new RegExp(`<p style="font-style: italic;" dir="auto">Image: ${ALT}</p>`
-    + '<p dir="auto">A study in simple shapes\\.</p>'));
-  assert.match(html, /<td data-block-id="a1"><\/td>/);
-  assert.doesNotMatch(html, /Return to the top/);
+  assert.match(html, /<img src="cid:agility-1@article\.invalid"/);
+  assert.ok(html.includes(`alt="${ALT}"`));
+  assert.match(html, /<a href="#" [^>]*>Return to the top<\/a>/);
   assert.match(html, /<td data-columns="2">.*data-block-id="p1".*<\/div>.*data-block-id="img"/);
-  assert.deepEqual(findings, [{ blockId: 'img', message: DESCRIBED }, { blockId: 'a1', message: LEFT_OUT }]);
+  assert.deepEqual(findings, [{ blockId: 'a1', message: TOP }]);
   // The rows name blocks the way the canvas does.
   const { document } = new JSDOM('').window;
   const panel = createMailPreviewPanel(document);
   panel.sync({ section: page });
   const rows = [...panel.element.querySelectorAll('[data-slot=agility-mail-findings] li > span')];
-  assert.deepEqual(rows.slice(0, 2).map((row) => row.textContent),
-    [`Figure — ${DESCRIBED}`, `Return to the top — ${LEFT_OUT}`]);
-  assert.deepEqual(surfaceParity(page).email.differences.map(({ blockId }) => blockId), ['img', 'a1']);
+  assert.equal(rows[0].textContent, `Return to the top — ${TOP}`);
+  assert.deepEqual(surfaceParity(page).email.differences.map(({ blockId }) => blockId), ['a1']);
 });
 
-test('all casing of a raster data scheme uses the image description', () => {
+test('invalid raster bytes keep their image description in every casing', () => {
   for (const protocol of ['DATA:', 'Data:']) {
     const page = createM1Page();
     page.blocks[2].src = `${protocol}image/png;base64,AAAA`;
@@ -63,9 +60,11 @@ test('every Block template renders in Email when added to the starting page', ()
     assert.ok(html, `${title}: ${findings.map(({ message }) => message).join(' ')}`);
     for (const blockId of blockIds) assert.ok(html.includes(`data-block-id="${blockId}"`), blockId);
     if (id === 'split-feature') {
-      assert.match(html, /<h2 dir="auto">Feature title<\/h2>/);
+      assert.match(html, /<h2 style="[^"]+" dir="auto">Feature title<\/h2>/);
       assert.match(html, /<p dir="auto">Describe the feature\.<\/p>/);
-      assert.doesNotMatch(html, /<img|No image yet/);
+      const images = [...new JSDOM(html).window.document.images];
+      assert.deepEqual(images.map(image => image.alt), [ALT], 'only the starter image');
+      assert.doesNotMatch(html, /No image yet/);
       assert.deepEqual(findings.at(-1), { blockId: blockIds[2], message: OMITTED });
     }
   }
@@ -84,12 +83,12 @@ test('a figure with an absent or blank source keeps its row and caption', () => 
   assert.match(html, /<td data-block-id="cover"><p dir="auto">This month<\/p><\/td>/);
 });
 
-test('the exported starting page carries the same fallback and no data: URL', () => {
+test('the exported starting page carries the same picture and no data: URL', () => {
   const { email } = buildSurfaceExport(createM1Page(), exportOptions);
   assert.deepEqual(email.findings, []);
   assert.ok(email.html);
   assert.doesNotMatch(email.html, /data:|#s1/i);
-  assert.match(email.html, new RegExp(`Image: ${ALT}`));
+  assert.ok(email.html.includes(`src="cid:${email.attachments[0].cid}" alt="${ALT}"`));
 });
 
 test('an unsafe image or link still refuses on its own block', () => {
@@ -114,7 +113,7 @@ test('the exported page sends a missing fragment link as text, like the preview'
   }
 });
 
-test('page-top links are left out and a declared target stays a link', () => {
+test('at the bare checkpoint, page-top links are left out and a declared target stays a link', () => {
   const action = { id: 'top', type: 'button', sourceType: 'action', content: { href: '#', label: 'Top' } };
   const hero = { id: 'hero', type: 'card', sourceType: 'hero',
     content: { heading: 'Hi', action: { href: '#story', label: 'Back' } } };
@@ -129,13 +128,14 @@ test('page-top links are left out and a declared target stays a link', () => {
   assert.throws(() => renderMailHtml([root]), { code: 'broken-anchor' }, 'without a section id it stays refused');
 });
 
-test('a page-top link is left out whatever its words, and named once in the differences', () => {
+test('a page-top link keeps its words and explains the change of destination once', () => {
   for (const [href, label] of [['#', 'Top'], ['#s1', 'Back up']]) {
     const page = createM1Page();
     Object.assign(page.blocks[3], { href, label });
     const { html, findings } = inspect(page);
-    assert.match(html, /<td data-block-id="a1"><\/td><\/tr><\/tbody>/, href);
-    assert.deepEqual(findings.filter(({ blockId }) => blockId === 'a1'), [{ blockId: 'a1', message: LEFT_OUT }]);
+    const doc = new JSDOM(html).window.document;
+    assert.equal(doc.querySelector('[data-block-id=a1] a[href="#"]').textContent, label, href);
+    assert.deepEqual(findings.filter(({ blockId }) => blockId === 'a1'), [{ blockId: 'a1', message: TOP }]);
   }
   // With no words to read, it draws nothing for readers on /live and in Terminal, so Email has nothing to leave out.
   const page = createM1Page();
@@ -192,7 +192,9 @@ test('only an absolute link with words is a button or a chip and relative destin
 
 test('the email draws the description as its one italic line', () => {
   const { window } = new JSDOM('');
-  const { html } = inspect(createM1Page());
+  const page = createM1Page();
+  page.blocks[2].src = 'data:image/png;base64,AAAA';
+  const { html } = inspect(page);
   const mail = new window.DOMParser().parseFromString(html, 'text/html');
   const italic = [...mail.querySelectorAll('[style]')].filter((node) => /italic/.test(node.getAttribute('style')));
   assert.deepEqual(italic.map((node) => [node.localName, node.textContent]), [['p', `Image: ${ALT}`]]);

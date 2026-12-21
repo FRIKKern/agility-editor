@@ -3,6 +3,7 @@
 // without a raw TypeError, and replacing a built-in after load changes nothing it draws.
 import { deepEqual, equal, notEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { SITE_CSS } from './page-css.js';
 import { catalogHtml } from './page-render-catalog.js';
 
 /** @typedef {Record<string, unknown>} Data */
@@ -99,9 +100,10 @@ test('the block, each part, each list and the options are described once, met tw
 test('a getter on the block, a part or the options never runs and supplies nothing', () => {
   let runs = 0;
   const block = { type: 'eyebrow', get text() { runs += 1; return 'got'; }, content: 'own' };
-  equal(draw(block), '<p data-block="b" data-slot="agility-eyebrow" dir="auto" style="margin: 0; font-size: 0.875em; '
-    + 'font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ui-muted-foreground);">'
-    + '[own]</p>');
+  const html = draw(block);
+  ok(html.startsWith('<p data-block="b" data-slot="agility-eyebrow" dir="auto" style="margin: 0; font-size: 0.875em; '
+    + 'font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;'));
+  ok(html.endsWith('">[own]</p>'));
   const step = { get title() { runs += 1; return 'got'; } };
   equal(draw({ type: 'steps', steps: [step, { title: 'plain' }] }),
     `<ol data-block="b" ${OL}><li><p dir="auto"><strong>[plain]</strong></p></li></ol>`);
@@ -178,4 +180,9 @@ test('built-ins replaced after load change nothing drawn', () => {
     }
   }
   deepEqual(after, before);
+});
+
+test('catalog eyebrows inherit the page ink, including nested ones', () => {
+  ok(draw({ type: 'eyebrow', text: 'News' }).includes('data-slot="agility-eyebrow"'));
+  ok(SITE_CSS.includes('[data-agility-page] [data-slot=agility-eyebrow] { color: inherit !important; }'));
 });

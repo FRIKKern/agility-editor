@@ -123,7 +123,7 @@ test('a proxy trap that throws leaves a fresh TypeError, and no get trap runs', 
 test('Set.prototype.has and Array.prototype.flatMap, filter or some changed after load change nothing', () => {
   const want = body(planInbox(inboxOf()));
   assert.match(want, /Seed swaps are on Saturday\./);
-  assert.doesNotMatch(want, /Back to the top/);
+  assert.match(want, /Back to the top/);
   const has = Set.prototype.has;
   const fakeHas = function (value) { return typeof value === 'string' ? false : Reflect.apply(has, this, [value]); };
   assert.equal(body(planted(Set.prototype, { has: fakeHas }, () => planInbox(inboxOf()))), want);

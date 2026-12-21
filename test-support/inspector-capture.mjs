@@ -40,12 +40,52 @@ export async function checkAddItemStyle({ send, evaluate }, button, size, until)
   const selector = FIND(button);
   await size(375, 1000);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-  const center = await evaluate(`(async () => {
-    const button = ${selector};
-    button.scrollIntoView({ block: 'center' });
+  await evaluate(`(async () => {
+    ${selector}.scrollIntoView({ block: 'center' });
     await ${PAINT};
-    const { x, y, width, height } = button.getBoundingClientRect();
-    return [x + width / 2, y + height / 2];
+  })()`);
+  // Under 1660 px the inspector is a sheet with its Apply row pinned to the sheet's bottom edge. Centred in the sheet,
+  // Add item can sit under that row, and the pointer then rests on one of the row's buttons, not on Add item.
+  // So aim where Add item is the hit target: anything pinned over its centre is scrolled out of the way first, by
+  // the box that pins it, as an author would scroll the sheet to reach the button.
+  const aim = () => evaluate(`(async () => {
+    const button = ${selector};
+    const style = (el) => getComputedStyle(el);
+    const pinned = (el) => {
+      for (; el && el !== document.body; el = el.parentElement) {
+        if (['sticky', 'fixed'].includes(style(el).position)) return el;
+      }
+      return null;
+    };
+    const scroller = (el) => {
+      for (el = el.parentElement; el && el !== document.body; el = el.parentElement) {
+        if (/auto|scroll/.test(style(el).overflowY) && el.scrollHeight > el.clientHeight) return el;
+      }
+      return document.scrollingElement;
+    };
+    const name = (hit) => {
+      if (!hit) return 'nothing';
+      const label = hit.closest('[aria-label]')?.getAttribute('aria-label');
+      const slot = hit.dataset.slot ? '[data-slot=' + hit.dataset.slot + ']' : '';
+      return hit.localName + slot + (label ? ' in ' + label : '');
+    };
+    let covered = '';
+    for (let tries = 0; tries < 5; tries++) {
+      const rect = button.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && button.contains(hit)) return [x, y, ''];
+      covered = name(hit);
+      const cover = pinned(hit), box = cover && scroller(cover);
+      if (!cover || cover.contains(button) || !box.contains(button)) button.scrollIntoView({ block: 'center' });
+      else {
+        const edge = cover.getBoundingClientRect();
+        box.scrollBy({ top: edge.top > rect.top ? rect.bottom - edge.top + 8 : rect.top - edge.bottom - 8,
+          behavior: 'instant' });
+      }
+      await ${PAINT};
+    }
+    return [0, 0, covered];
   })()`);
   const read = () => evaluate(`(() => {
     const button = ${selector};
@@ -66,8 +106,13 @@ export async function checkAddItemStyle({ send, evaluate }, button, size, until)
     const [, idle, border, width, [background, hover, edge]] = await until(read, (state) => state?.[0] === false);
     deepEqual([idle, border, width], [background, edge, '1px']);
     notEqual(hover, idle);
-    await hoverAt(...center);
-    await until(read, (state) => state?.[0] === true && state[1] === hover, 'Add item uses the hover token');
+    const enter = async () => {
+      const [x, y, covered] = await aim();
+      await hoverAt(x, y);
+      return { covered, state: await read() };
+    };
+    await until(enter, ({ covered, state }) => !covered && state?.[0] === true && state[1] === hover,
+      'Add item uses the hover token');
     await hoverAt(0, 0);
     await until(read, (state) => state?.[0] === false && state[1] === idle, 'Add item returns to its outline');
   } finally {

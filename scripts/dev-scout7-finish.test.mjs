@@ -1,7 +1,7 @@
 // Scout 7's wording and finish, in headless Chrome against the dev server at 390 and 1280, light and dark: Undo and
 // Redo say what they would do with the block's words as they are now, in the tooltip and the accessible description;
 // Check page and a publish request speak plainly; the Live page link opens a new tab, says so, and draws the 2px
-// focus edge; the Proof status is a Tab stop only once it has a result; and the starter page asks nothing of Outlook.
+// focus edge; the Proof status is a Tab stop only once it has a result; and the starter button reports its fallback.
 // Set AGILITY_SCOUT7_EVIDENCE to a folder to save each look there.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -151,14 +151,15 @@ for (const width of [390, 1280]) {
           await shot('32-publish-request-note');
         });
 
-        await t.test('the starter page asks nothing of Outlook desktop', async () => {
+        await t.test('the starter button reports limited support in Gmail and Outlook', async () => {
           await evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control-item[value=email]')}.click()`);
           const clients = '[data-slot=agility-mail-clients]';
           const lines = await waitFor(() => evaluate(`(() => {
             const items = [...(${query(clients)}?.children ?? [])].map((li) => li.textContent);
             return items.length && !items.some((line) => line.endsWith('Not checked yet')) && items;
           })()`), 'the client lines');
-          ok(lines.includes('Outlook desktop: No issues'), lines.join('\n'));
+          deepEqual(lines, ['Apple Mail: No issues', 'Gmail web: Limited support', 'Gmail mobile: Limited support',
+            'Outlook desktop: Limited support', 'Fastmail: No issues']);
           await center(clients);
           await shot('40-email-clients');
         });

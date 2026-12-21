@@ -59,9 +59,11 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
       try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
     }
   });
-  const seed = async (list) => {
+  // `edit` may change the rest of the section, such as its saved article choice, before the write.
+  const seed = async (list, edit = (_section) => {}) => {
     const url = new URL('/api/draft', server.url);
     const draft = await fetch(url).then((response) => response.json());
+    edit(draft.section);
     draft.section.blocks = list.map(({ wide: _w, compact: _c, ...block }) => block);
     for (const frame of /** @type {const} */ (['wide', 'compact'])) {
       draft.section.layout.frames[frame].places = Object.fromEntries(list.map((b) => [b.id, { area: b[frame] }]));
