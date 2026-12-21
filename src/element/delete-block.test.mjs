@@ -34,12 +34,28 @@ test('Delete follows reading order and one undo restores the first block, includ
   assert.equal(active().dataset.blockId, 'p1');
 });
 
-test('Backspace focuses the previous block and refuses to remove the only block', () => {
+test('Backspace on a closed block keeps it selected and explains Delete without making an undo step', () => {
+  const { el, active, details, key } = setup();
+  el.focusBlock('p1');
+  const before = el.section, focus = active();
+  for (const mods of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
+    assert.equal(key('Backspace', mods).defaultPrevented, false);
+  }
+  assert.ok(key('Backspace').defaultPrevented);
+  assert.deepEqual(el.section, before);
+  assert.equal(active(), focus);
+  assert.deepEqual(el.selected, ['p1']);
+  assert.match(el.querySelector('[data-slot="agility-key-note"]')?.textContent ?? '', /kept.*Delete/);
+  assert.deepEqual(details('ops'), []);
+  assert.equal(el.undo(), false);
+});
+
+test('Delete focuses the previous block and refuses to remove the only block', () => {
   const { el, active, details, key, status } = setup();
   el.focusBlock('a1');
-  key('Backspace');
+  key('Delete');
   assert.equal(active().dataset.blockId, 'img');
-  for (let i = 0; i < 3; i++) key('Backspace');
+  for (let i = 0; i < 3; i++) key('Delete');
   assert.equal(status(), "This is the page's only block. Add another block before deleting it.");
   assert.deepEqual(el.selected, ['h1']);
   assert.deepEqual(el.section.blocks.map(({ id }) => id), ['h1']);

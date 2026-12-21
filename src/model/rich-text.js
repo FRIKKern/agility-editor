@@ -3,6 +3,7 @@
 // only, so a getter, a prototype, a hole in a list or a proxy trap never supplies words; a list length is read once
 // and must be 0 to 2^32 - 1; no prototype member a page can replace runs; a hostile proxy reads as no words instead
 // of throwing. It returns plain text the surface escapes.
+import { fieldPath } from './binding.js';
 
 // Taken once, so a page that replaces one cannot change which nodes count as ancestors.
 const setHas = Set.prototype.has;
@@ -96,6 +97,20 @@ function textNodeValue(node) {
  * @param {unknown} value
  */
 export function richText(value) {
+  return wordsOf(value, false);
+}
+
+/** Only action-like blocks support a rich label. Its inline text bindings have no live document here,
+ * so a missing value contributes its text fallback or nothing, never the stored run or a URL.
+ * @param {unknown} type @param {unknown} label */
+export function labelWords(type, label) {
+  if (typeof label === 'string') return label;
+  if (type !== 'action' && type !== 'button' && type !== 'link') return '';
+  return wordsOf(label, true);
+}
+
+/** @param {unknown} value @param {boolean} resolveBindings */
+function wordsOf(value, resolveBindings) {
   // Three stacks of the same height, written with put and read by own index only. A blocks list carries the length
   // read when it was found, so that length is never read twice.
   /** @type {unknown[]} */ const nodes = [];
@@ -129,6 +144,14 @@ export function richText(value) {
           push(item, NODE);
         }
       } else if (length === -2) {
+        const binding = resolveBindings && own(node, 'binding');
+        if (binding && fieldPath(own(binding, 'field'))) {
+          const mode = own(binding, 'mode'), fallback = own(binding, 'fallback');
+          if ((mode === undefined || mode === 'text' || mode === 'rich') && typeof fallback === 'string') {
+            words += fallback;
+          }
+          continue;
+        }
         const children = own(node, 'blocks');
         const blocks = lengthOf(children);
         if (blocks !== -2) push(children, BLOCKS, blocks);

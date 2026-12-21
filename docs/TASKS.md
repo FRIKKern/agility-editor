@@ -9,6 +9,7 @@
 
 ## Proof and ports
 
+- See [TYPE-1 line length](TYPE-1.md) for the measured text, the method and the limits of the 80-grapheme rule.
 - `feel/` holds laws, plants, corpus and signed captures. Check [owner sign-off](m2-3-signoff-evidence.md) for the limits of approval. The independent grader in `judge/` owns proof bundles, replays and mutations.
 - [The runner](../scripts/check.mjs) discovers [checks](../scripts/checks/) and runs each on the tree and its plant. For Rule 7, supply the PR diff as CI does in [the plan job](../.github/workflows/pr.yml). Without a diff, only the plant exercises that rule.
 

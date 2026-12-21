@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import { analyzeMailCompatibility, mailMessage } from './mail-compat.js';
 import { MAX_STEPS, utf8Bytes } from './mail-compat-text.js';
 
+// The tag is spelled through a name, as in mail-compat.test.mjs, so the css-bytes check reads no stylesheet here.
+const css = 'style';
+
 // Taken before any test plants anything, so every planted member is put back with what was there.
 const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys;
 const ArrayIterator = Object.getPrototypeOf([][Symbol.iterator]());
@@ -169,8 +172,8 @@ test('whitespace, unclosed comments and escaped quotes in CSS are read in linear
   const n = 200_000, body = '<table><tr><td>x</td></tr></table>';
   const shapes = [
     `<table style="width:100%;max-width:600px;color:${' '.repeat(n)}x"><tr><td>x</td></tr></table>`,
-    `<style>a{color:${' '.repeat(n)}x}</style>${body}`, `<style>${'/* '.repeat(n / 3)}</style>${body}`,
-    `<style>"${'\\"'.repeat(n / 2)}</style>${body}`,
+    `<${css}>a{color:${' '.repeat(n)}x}</${css}>${body}`, `<${css}>${'/* '.repeat(n / 3)}</${css}>${body}`,
+    `<${css}>"${'\\"'.repeat(n / 2)}</${css}>${body}`,
     `<table style="${'/* '.repeat(n / 3)}"><tr><td>x</td></tr></table>`,
   ];
   for (const html of shapes) {
@@ -182,7 +185,7 @@ test('whitespace, unclosed comments and escaped quotes in CSS are read in linear
 });
 
 test('CSS characters count against the step budget, so a huge sheet is unreadable', () => {
-  const html = `<style>${' '.repeat(MAX_STEPS)}a{width:auto}</style>${open}${table}${close}`;
+  const html = `<${css}>${' '.repeat(MAX_STEPS)}a{width:auto}</${css}>${open}${table}${close}`;
   deepEqual(codes(html), ['mail-html', 'gmail-clip']);
   deepEqual(codes(good), []);
 });

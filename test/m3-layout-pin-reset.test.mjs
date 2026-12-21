@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
+import { startPage } from '../scripts/lib/start-page.mjs';
+import { compactOrder } from '../src/canvas/article-order.js';
 import { resolvePlaces } from '../src/canvas/grid.js';
 import { mountPlaceFields } from '../src/chrome/block-inspector-place.js';
 import { createPlaceInspector } from '../src/chrome/place-inspector.js';
@@ -197,4 +199,20 @@ test('read-only, neither applies; any op but place and pin-frame is dropped', as
   assert.equal(i.el.undo(), false, 'nothing reached the history');
   await i.press(PIN);
   assert.deepEqual(i.el.section.layout.frames.compact.pin, OWNER, 'and Pin frame still applies');
+});
+
+test('resetting a separate Compact to derived follows the article even after pinning again', async (t) => {
+  const page = startPage();
+  page.layout.compactOrder = 'separate';
+  page.layout.frames.compact.places.a1.area = [6, 1, 8, 9];
+  page.layout.frames.compact.places.img.area = [8, 1, 14, 9];
+  const i = await layout(t, page);
+  await i.press(RESET);
+  assert.deepEqual(i.el.section.layout.frames.compact, { cols: 8 });
+  assert.equal(i.el.section.layout.compactOrder, 'article');
+  await i.step('undo');
+  assert.deepEqual(i.el.section, page);
+  await i.step('redo');
+  await i.press(PIN);
+  assert.ok(compactOrder(i.el.section)?.follows);
 });

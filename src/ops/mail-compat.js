@@ -4,11 +4,12 @@
 // built-in it reads with is taken at load (mail-compat-text.js), every part and rule it builds has no prototype, the
 // findings it returns are object literals defined by index, and one call's tokens, attributes, rules, declarations
 // and visited parts are charged to one budget: past it the mail is unreadable ('mail-html'), never half-checked.
+import { ARTICLE_OPEN, MAIL_BODY } from './mail-article.js';
 import { nestedPart } from './mail-columns.js';
 import { safeDarkMode } from './mail-compat-dark.js';
 import { declarations, readHtml, splitMail, stylesheets } from './mail-compat-parse.js';
 import {
-  append, charge, cut, mapAt, mapHolds, mapPut, matches, nameSet, newMap, run, stripOnce, toNumber, utf8Bytes,
+  append, charge, cut, find, mapAt, mapHolds, mapPut, matches, nameSet, newMap, run, stripOnce, toNumber, utf8Bytes,
   withBudget,
 } from './mail-compat-text.js';
 import { PREHEADER } from './mail-preheader.js';
@@ -23,7 +24,8 @@ const SavedTypeError = TypeError;
  * strings; anything else is a TypeError before it is turned into text. @param {string} stack @param {string} [head] */
 export function mailMessage(stack, head = '') {
   if (typeof stack !== 'string' || typeof head !== 'string') throw new SavedTypeError('mailMessage takes strings');
-  return `<!doctype html><html><head>${head}</head><body>`
+  return `<!doctype html><html><head>${head}</head>`
+    + (find(stack, ARTICLE_OPEN) !== -1 ? `<body style="${MAIL_BODY}">` : '<body>')
     + `<!--[if mso]><table role="presentation" width="${MAIL_STACK_WIDTH_PX}"><tr><td><![endif]-->${stack}`
     + '<!--[if mso]></td></tr></table><![endif]--></body></html>';
 }

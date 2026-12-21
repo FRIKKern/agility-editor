@@ -12,6 +12,7 @@
 // same shape; a picture size goes out as width and height, so the browser reserves the picture's own shape. Every
 // stylesheet that draws a figure sets `height: auto` on its image, so the height follows the width.
 // Every block, place and option is read once per call as own data (figure-read.js), with every built-in taken at load.
+import { measureNode, measureStyle, measureWidth, needsMeasure } from './reader-type.js';
 import { figureCaption } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { focalPosition, readFigure, readFocal, record, safeEscape } from './figure-read.js';
@@ -26,7 +27,31 @@ export const UNLOADED_SLOT = 'agility-unloaded-image';
 export const UNSHOWN = 'This picture can’t be shown.';
 const apply = Reflect.apply, trim = String.prototype.trim;
 const FRAME_STYLE = 'box-sizing: border-box; padding: var(--agility-unit); text-align: center';
-const LINE_STYLE = 'display: block';
+// On a failed request the browser draws generated content inside the image. Give the
+// description its own column. The sizing copy reserves its height only when loading fails.
+/** @param {unknown} alt @param {string} style */
+export function imageStyle(alt, style) {
+  const size = measureWidth(alt);
+  if (size) return ` data-measured-alt style="--agility-alt: ${size}; ${style}"`;
+  return style ? ` style="${style}"` : '';
+}
+
+/** @param {string} scope */
+export const failedAltCss = (scope) => `
+${scope} img[data-measured-alt] { font-size: 0; line-height: 0; }
+${scope} img[data-measured-alt]::before,
+${scope} img[data-measured-alt]::after {
+  content: '${UNSHOWN}' '\\A' attr(alt) / '';
+  display: grid; grid-template-columns: min(100%, var(--agility-alt)); place-content: center;
+  padding: var(--agility-unit); border: 1px dashed; box-sizing: border-box; text-align: center;
+  font-size: var(--agility-type-body, 1rem);
+  white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5;
+}
+${scope} img[data-measured-alt]::before { visibility: hidden; }
+${scope} img[data-measured-alt]::after {
+  position: absolute; inset: 0;
+  background: var(--ui-background, Canvas); color: var(--ui-foreground, CanvasText);
+}`;
 const IMAGE_STYLE = 'width: 100%;';
 /** A focal figure's crop, width over height, in every frame. */
 export const FIGURE_CROP_RATIO = 2;
@@ -108,7 +133,9 @@ function canvasFrame(doc, words, slot = '', style = FRAME_STYLE) {
   frame.setAttribute('aria-label', words);
   frame.setAttribute('style', style);
   if (slot) frame.setAttribute('data-slot', slot);
-  frame.textContent = words;
+  const line = needsMeasure(words) ? frame.appendChild(doc.createElement('span')) : frame;
+  if (line !== frame) measureNode(line, words);
+  line.textContent = words;
   return frame;
 }
 
@@ -139,6 +166,7 @@ export function buildFigure(doc, block, p) {
   if (caption !== undefined) {
     const foot = doc.createElement('figcaption');
     foot.textContent = caption;
+    measureNode(foot, caption);
     figure.append(foot);
   }
   return figure;
@@ -149,7 +177,8 @@ function unshown(fig, say) {
   const own = fig.data.alt, alt = typeof own === 'string' ? apply(trim, own, []) : '';
   const label = alt ? `${UNSHOWN} ${alt}` : UNSHOWN;
   // One child, so the frame's grid centres the two lines together instead of spreading them over its height.
-  const words = alt ? `<span>${say(UNSHOWN)} <span style="${LINE_STYLE}">${say(alt)}</span></span>` : say(UNSHOWN);
+  const style = measureStyle(alt, needsMeasure(alt) ? 'display: block;' : 'display: block');
+  const words = alt ? `<span>${say(UNSHOWN)} <span${style}>${say(alt)}</span></span>` : say(UNSHOWN);
   return `<div role="img" aria-label="${say(label)}" style="${frameStyle(fig)}">${words}</div>`;
 }
 
@@ -171,11 +200,12 @@ export function figureHtml(block, opts) {
   const refused = !src && fig.source !== undefined, words = refused ? '' : fig.words;
   const marker = typeof o.mark === 'string' && o.mark ? ` ${o.mark}` : '', box = boxOf(fig);
   const text = typeof alt === 'string' ? alt : '';
-  const img = src ? `<img${marker} src="${say(src)}" alt="${say(text)}"${sizeMarkup(fig)} `
-    + `style="${box ? `${IMAGE_STYLE} ${box}` : IMAGE_STYLE}">` : '';
+  const description = needsMeasure(words) ? `<span${measureStyle(words)}>${say(words)}</span>` : words && say(words);
+  const style = src && imageStyle(text, box ? `${IMAGE_STYLE} ${box}` : IMAGE_STYLE);
+  const img = src ? `<img${marker} src="${say(src)}" alt="${say(text)}"${sizeMarkup(fig)}${style}>` : '';
   const frame = refused ? unshown(fig, say) : words
-    ? `<div role="img" aria-label="${say(words)}" style="${frameStyle(fig)}">${say(words)}</div>` : '';
+    ? `<div role="img" aria-label="${say(words)}" style="${frameStyle(fig)}">${description}</div>` : '';
   const caption = figureCaption(fig.data);
-  const foot = caption === undefined ? '' : `<figcaption>${say(caption)}</figcaption>`;
+  const foot = caption === undefined ? '' : `<figcaption${measureStyle(caption)}>${say(caption)}</figcaption>`;
   return `<figure${img ? '' : marker}>${img}${frame}${foot}</figure>`;
 }
