@@ -40,12 +40,25 @@ export async function checkAddItemStyle({ send, evaluate }, button, size, until)
   const selector = FIND(button);
   await size(375, 1000);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-  const center = await evaluate(`(async () => {
-    const button = ${selector};
-    button.scrollIntoView({ block: 'center' });
+  await evaluate(`(async () => {
+    ${selector}.scrollIntoView({ block: 'center' });
     await ${PAINT};
-    const { x, y, width, height } = button.getBoundingClientRect();
-    return [x + width / 2, y + height / 2];
+  })()`);
+  // Aim at the button where it is now, not where it was: the narrow layout can still move it after the scroll.
+  // The point counts only when the button itself is the hit target there, so the pointer really is over it.
+  const aim = () => evaluate(`(async () => {
+    const button = ${selector};
+    let rect = button.getBoundingClientRect();
+    if (rect.top < 0 || rect.left < 0 || rect.bottom > innerHeight || rect.right > innerWidth) {
+      button.scrollIntoView({ block: 'center' });
+      await ${PAINT};
+      rect = button.getBoundingClientRect();
+    }
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    const covered = button.contains(hit) ? ''
+      : hit ? hit.localName + (hit.dataset.slot ? '[data-slot=' + hit.dataset.slot + ']' : '') : 'nothing';
+    return [x, y, covered];
   })()`);
   const read = () => evaluate(`(() => {
     const button = ${selector};
@@ -66,8 +79,13 @@ export async function checkAddItemStyle({ send, evaluate }, button, size, until)
     const [, idle, border, width, [background, hover, edge]] = await until(read, (state) => state?.[0] === false);
     deepEqual([idle, border, width], [background, edge, '1px']);
     notEqual(hover, idle);
-    await hoverAt(...center);
-    await until(read, (state) => state?.[0] === true && state[1] === hover, 'Add item uses the hover token');
+    const enter = async () => {
+      const [x, y, covered] = await aim();
+      await hoverAt(x, y);
+      return { covered, state: await read() };
+    };
+    await until(enter, ({ covered, state }) => !covered && state?.[0] === true && state[1] === hover,
+      'Add item uses the hover token');
     await hoverAt(0, 0);
     await until(read, (state) => state?.[0] === false && state[1] === idle, 'Add item returns to its outline');
   } finally {
