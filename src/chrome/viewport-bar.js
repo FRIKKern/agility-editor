@@ -2,6 +2,7 @@ import { selectFrame } from '../geometry/breakpoints.js';
 import { createChromeButton } from './button.js';
 import { ROOMY } from './header-room.js';
 import { onCommittedValue, syncValue } from './value-part.js';
+import { revealWidth } from './viewport-reveal.js';
 import { isStressMode, STRESS_LABELS, STRESS_MARKUP } from './viewport-stress.js';
 
 /** @typedef {ReturnType<typeof import('../core/copy-stress.js').synthesizeCopyStressVariants>[number]['name']} Case */
@@ -151,23 +152,10 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     }
     over = next;
     if (!over) tools.style.top = '';
-    pin();
+    if (over) pin();
+    else reveal();
   }
-  // On opening the tools, and as a new width redraws the canvas: the block clears the tools above and, by the scroll
-  // margin the page gives a selected block, the inspector below.
-  function reveal() {
-    pin();
-    const past = over && view ? Math.min(tools.getBoundingClientRect().bottom - view.innerHeight, box().bottom) : 0;
-    if (past > 0) { view?.scrollBy(0, past); pin(); }
-    const picked = over && doc.querySelector('[data-slot=agility-block][aria-selected=true]');
-    if (!picked || !view) return;
-    const { top, bottom } = picked.getBoundingClientRect();
-    const start = tools.getBoundingClientRect().bottom;
-    const end = view.innerHeight - (parseFloat(view.getComputedStyle(picked).scrollMarginBottom) || 0);
-    // Scrolled down, the bar goes and the tools rise to the window's top: the block may then come up to their height.
-    const shift = bottom > end ? Math.min(bottom - end, top - tools.offsetHeight) : Math.min(top - start, 0);
-    if (shift) view.scrollBy(0, shift);
-  }
+  const reveal = () => revealWidth(doc, bar, tools, over, pin, box);
   fold(roomy ? roomy.matches : true);
   roomy?.addEventListener?.('change', () => { if (chosen) place(); else fold(roomy.matches); });
 

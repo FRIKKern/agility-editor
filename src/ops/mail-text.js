@@ -119,11 +119,11 @@ export function plain(value) {
 }
 
 /** `text` with markup characters written as references, one character at a time. @param {string} text */
-function escapeText(text) {
+function escapeText(text, breaks = false) {
   const whole = apply(toWellFormed, text, []);
   let out = '';
   for (let i = 0; i < whole.length; i += 1) {
-    const piece = ENTITY[whole[i]] ?? whole[i];
+    const piece = breaks && whole[i] === '\n' ? '<br>' : ENTITY[whole[i]] ?? whole[i];
     if (out.length + piece.length > MAX_TEXT) tooLong();
     out += piece;
   }
@@ -131,6 +131,7 @@ function escapeText(text) {
 }
 
 /** @param {unknown} value @param {string} [style] */
-export const paragraph = (value, style = '') => `<p${style} dir="auto">${escapeText(plain(value))}</p>`;
+export const paragraph = (value, style = '', breaks = false) =>
+  `<p${style} dir="auto">${escapeText(plain(value), breaks)}</p>`;
 /** @param {unknown} value */
 export const optionalParagraph = (value) => value == null ? '' : paragraph(value);

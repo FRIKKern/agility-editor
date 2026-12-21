@@ -106,6 +106,10 @@ test('standalone deletion by key and button preserves the only block and Undo re
 
     await clickInView(BLOCK('a1'));
     await key('Backspace');
+    assert.equal(await focus(), 'a1');
+    assert.match(await evaluate("document.querySelector('[data-slot=agility-key-note]').textContent"), /kept.*Delete/);
+    assert.deepEqual(await evaluate('editor.section'), section);
+    await key('Delete');
     await settled(4);
     assert.equal(await focus(), 'img', 'deleting the last block focuses the previous one');
     assert.deepEqual((await draft()).section.blocks, section.blocks.slice(0, -1));

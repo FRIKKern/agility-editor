@@ -3,7 +3,7 @@ import { drawGroup, paneGroups } from './tui-bands.js';
 import { wrap } from './tui-cells.js';
 import { leads } from './tui-callout.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
-import { detailRows, firstText, paneLabel } from './tui-detail.js';
+import { detailRows, firstText, paneLabel, proseLines } from './tui-detail.js';
 import {
   ART, DESTINATION, INDENT, MEDIA, fieldRows, hang, headingRule, mediaMarker, validCols, validId,
 } from './tui-rows.js';
@@ -106,8 +106,7 @@ function paneRows(node, cols, sectionId, fields, art) {
   const key = fieldKey(node);
   if (key) pushAll(rows, fieldRows(key, cols, fields));
 
-  const type = node.type ?? block?.type, lead = leads(type)[0];
-  const label = actionLabel(type, paneLabel(node));
+  const type = node.type ?? block?.type, pair = leads(type), lead = pair[0];
   if (fallback?.kind === 'media' || apply(setHas, MEDIA, [type])
     || (node.binding ?? block?.binding)?.mode === 'media') {
     const alt = mediaStandIn(node) || 'Media unavailable';
@@ -115,9 +114,12 @@ function paneRows(node, cols, sectionId, fields, art) {
       && apply(test, ART, [row]) && row.length <= cols]);
     pushAll(rows, drawn ? art : hang(mediaMarker(type) + alt + ']', cols));
   }
-  if (label) {
-    const lines = wrap(label, cols - lead.length);
-    for (let i = 0; i < lines.length; i++) push(rows, lead + lines[i]);
+  const prose = type === 'paragraph' || type === 'quote';
+  const labels = prose ? proseLines(node) : [actionLabel(type, paneLabel(node))];
+  for (let i = 0; i < labels.length; i++) {
+    if (!labels[i] && !prose) continue;
+    const lines = wrap(labels[i], cols - lead.length);
+    for (let j = 0; j < lines.length; j++) push(rows, lines[j] ? lead + lines[j] : pair[1]);
     if (type === 'heading') push(rows, headingRule(block?.level, lines));
   }
   const destination = paneDestination(node, sectionId);

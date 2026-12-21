@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import check from '../scripts/checks/no-colour.mjs';
+import { fileURLToPath } from 'node:url';
+import check, { sourceColours } from '../scripts/checks/no-colour.mjs';
 
 function run(files) {
   const dir = mkdtempSync(join(tmpdir(), 'no-colour-'));
@@ -12,7 +13,7 @@ function run(files) {
       mkdirSync(join(dir, p, '..'), { recursive: true });
       writeFileSync(join(dir, p), text);
     }
-    return check.run(dir).failures;
+    return sourceColours(dir).failures;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -39,4 +40,11 @@ test('a quote in a regex leaves real strings visible to the named-colour check',
   assert.deepEqual(run({ [probe]: source + 'const tone = `x ${"crimson"}`;\n' }), [
     `${probe}: a named colour (crimson)`,
   ]);
+});
+
+test('the check refuses another renderer root and also reports the inline style in its source', () => {
+  const root = fileURLToPath(new URL('../scripts/checks/no-colour/plant/', import.meta.url));
+  const { failures } = check.run(root);
+  assert.ok(failures.some(reason => reason.includes('renderer root differs')));
+  assert.ok(failures.includes('src/canvas/inline.mjs:1: a hex colour'));
 });

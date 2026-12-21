@@ -1,3 +1,4 @@
+import { articleFlow, articleTarget, reorderArticle } from './article-flow.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { snapshot } from '../geometry/snapshot.js';
@@ -11,10 +12,13 @@ import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
 /** @typedef {import('../core/gesture/drag.js').Drag | import('../core/gesture/resize.js').ResizeState} State */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ section: Section, frame: string, epoch: number, ids: string[], selGen: number,
- *   fields?: FieldTitles }} Context */
-/** @typedef {import('../core/gesture/drag.js').DragOp} DragOp */
+ *   fields?: FieldTitles, flow?: boolean }} Context */
+/** @typedef {import('../core/gesture/drag.js').DragOp | import('./article-flow.js').FlowOp} DragOp */
 /** @typedef {(ops: DragOp | DragOp[], label: string) => void} Commit */
 /** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
+
+// Taken once at load, so a page that replaces Number.isFinite later cannot let an Infinity row step through.
+const isFiniteNumber = Number.isFinite;
 
 const HANDLE = '[data-resize]';
 const WIDTH = '[data-resize="e"]';
@@ -36,7 +40,8 @@ export function measureGrid(/** @type {HTMLElement} */ canvas) {
   const borderX = pixels(css.borderLeftWidth), borderY = pixels(css.borderTopWidth);
   const insetX = pixels(css.paddingLeft), insetY = pixels(css.paddingTop);
   const grid = snapshot({ left: 0, cols, rows, columnGap: pixels(css.columnGap), rowGap: pixels(css.rowGap) });
-  if (!cols.length || grid.pitch <= 0) return null;
+  // The snapshot's own tracks and step: tracks it refuses leave no columns, and a step it cannot use is Infinity.
+  if (!grid.cols.length || !isFiniteNumber(grid.pitch) || grid.pitch <= 0) return null;
   return {
     grid,
     point(/** @type {Point} */ ev) {
@@ -89,6 +94,7 @@ function widthKey(ev, { section, frame, fields }, block, commit) {
 /** @typedef {{ offset: Box, ghost: HTMLElement | null }} Preview */
 /**
  * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State | null,
+ *   flow: boolean, slot?: ReturnType<typeof articleTarget>,
  *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean }} Press
  * @param {HTMLElement} canvas
  * @param {{ context: (id: string) => Context | null, commit: Commit, click?: (id: string) => void }} host
@@ -149,7 +155,9 @@ export function createPointer(canvas, host) {
     const origin = state ? { x: state.x0, y: state.y0 } : { x: ev.clientX, y: ev.clientY };
     try { canvas.setPointerCapture(ev.pointerId); } catch { return; }
     if (!canvas.hasPointerCapture(ev.pointerId)) return;
-    press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, dragged: false };
+    const flow = context.flow !== false && !dir && !group && !ev.altKey && articleFlow(section, frame, id);
+    press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
+      dragged: false };
     ev.preventDefault();
     return true;
   }
@@ -157,10 +165,17 @@ export function createPointer(canvas, host) {
   function track(/** @type {PointerEvent} */ ev) {
     const active = current();
     if (!active || ev.pointerId !== active.id) return null;
+    // A release may land past the last painted slot. Commit the outline the author saw.
+    if (ev.type === 'pointerup' && active.flow && active.dragged) return active;
     const { state, measurement, origin } = active;
     const point = state ? measurement.point(ev) : { x: ev.clientX, y: ev.clientY };
     active.dragged ||= Math.hypot(point.x - origin.x, point.y - origin.y) >= THRESHOLD;
     if (state && active.dragged) {
+      if (active.flow) {
+        active.slot = articleTarget(canvas, active, ev, point);
+        if (active.slot) return active;
+        point.y = origin.y;
+      }
       active.state = 'dir' in state ? updateResize(state, point) : updateDrag(state, point);
     }
     return active;
@@ -179,7 +194,8 @@ export function createPointer(canvas, host) {
         preview.ghost = ghost;
         canvas.append(ghost);
       }
-      paintGhost(preview.ghost, boxes[i], preview.offset);
+      const offset = active.slot ? active.measurement.offset(active.slot.node, boxes[i]) : preview.offset;
+      paintGhost(preview.ghost, boxes[i], offset);
     });
   });
   canvas.addEventListener('pointerup', (ev) => {
@@ -192,6 +208,12 @@ export function createPointer(canvas, host) {
       return;
     }
     if (!state) return;
+    if (active.slot) {
+      const ops = reorderArticle(section, blockId, active.slot.index, active.context.frame);
+      const name = stepName(section.blocks.find(b => b.id === blockId), undefined, fields);
+      if (ops.length) host.commit(ops, `Moved ${name}`);
+      return;
+    }
     const resize = 'dir' in state;
     const ops = resize ? [dropOp(state)].filter(Boolean) : dropDragOps(section, state);
     if (!ops.length) return;

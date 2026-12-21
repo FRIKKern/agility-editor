@@ -2,13 +2,15 @@ import { planMailPreview } from '../core/mail-preview.js';
 import { emptyReaderBlock } from '../model/reader-words.js';
 import { MAIL_STACK_WIDTH_PX, mailMessage } from '../ops/mail-compat.js';
 import { formSummaryNote } from '../ops/mail-form.js';
-import { renderMailHtml } from '../ops/mail-render.js';
+import { renderMailArticle } from '../ops/mail-render.js';
 import { fixingField } from './difference-focus.js';
 import { fallbackCopy } from './mail-fallback-copy.js';
 
 /** @typedef {import('../ops/mail-transform.js').MailNode} MailNode */
 /** `stops`: the finding stops the email being built. */
 /** @typedef {{ message: string, blockId?: string, details?: string, fix?: string, stops?: true }} Finding */
+/** @typedef {{ html: string, envelope: import('./mail-inbox-row.js').Envelope, valid: boolean,
+ * attachments?: import('../ops/mail-attachments.js').Attachment[] }} MailExport */
 /** @typedef {ReturnType<typeof import('../ops/mail-matrix.js').evaluateMailMatrix>} Matrix */
 
 const CLIENT_NAMES = {
@@ -56,11 +58,11 @@ const PREVIEW_COPY = {
 };
 
 export const IMAGES_COPY = {
-  blocked: 'Images are not loaded, as most mail apps do until you allow them.',
-  loaded: 'Images load from their web addresses; nothing else in the email runs or loads.',
+  blocked: 'Remote images stay hidden until you allow them. Attached images load with the email.',
+  loaded: 'Remote images load from their web addresses. Opening them can notify the sender.',
 };
 
-export const DARK_DESCRIPTION = 'Shows how clients like Apple Mail draw a message without its own colors. ' +
+export const DARK_DESCRIPTION = 'Shows the email’s dark colors in clients like Apple Mail. ' +
   'Gmail and Outlook use their own color inversion.';
 
 export function own(value, key) {
@@ -95,6 +97,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
   /** @type {Finding[]} */ const findings = gaps.map(({ blockId, message }) => ({ blockId, message }));
   /** @type {MailNode[]} */ let nodes = [];
   let html = '';
+  /** @type {import('../ops/mail-attachments.js').Attachment[]} */ let attachments = [];
   /** @type {import('./mail-inbox-row.js').Envelope | undefined} */ let envelope;
   /** @type {import('../ops/mail-render.js').MailFallback[]} */ const fallbacks = [];
   // A page whose every block is left out for readers has no email to build; its gaps say why.
@@ -121,12 +124,13 @@ export function inspectSection(section, context, blocks, gaps = []) {
         findings.push({ blockId: id, message: `Uses ${intent.fallbackKind.replace(/-/g, ' ')} as an email fallback.` });
       }
     }
-    const stack = renderMailHtml(nodes, {
+    const article = renderMailArticle(nodes, {
       expectedSpec: mail.ledger, sectionId: mail.id, fallbacks, bands: mail.bands, degradeAnchors: true, pageUrl,
     });
     // The message as sent opens with its hidden preheader (mail-inbox.js); the envelope says what the inbox shows.
     envelope = checkpoint.envelope;
-    html = envelope.preheader.html + stack;
+    html = envelope.preheader.html + article.html;
+    attachments = article.attachments;
     noteFallbacks();
   } catch (error) {
     noteFallbacks();
@@ -150,7 +154,7 @@ export function inspectSection(section, context, blocks, gaps = []) {
       findings.push({ message, blockId: own(block, 'id'), ...(fix && { fix }), stops: true });
     }
   }
-  return { checkpoint, html, findings, envelope, sent: html && mailMessage(html) };
+  return { checkpoint, html, findings, envelope, attachments, sent: html && mailMessage(html) };
 }
 
 export function exportCopy(active, html, readOnly, canExport = true, listDifferences = true) {

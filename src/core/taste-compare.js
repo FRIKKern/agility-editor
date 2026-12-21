@@ -1,5 +1,13 @@
-import { gaps } from '../geometry/gaps.js';
-import { fieldPath, isRecord } from '../model/binding.js';
+// Compares Web captures with their Email, wide TUI and compact projections. Both arguments are read once per call as
+// own data (taste-compare-read.js): no getter, setter, Object.prototype key or proxy trap of the caller's runs or
+// supplies a box, a block or a binding. The comparison runs on plain copies with built-ins taken at load.
+import {
+  append, boxed, bindings, finite, gaps, holds, inside, inspect, lookup, newIndex, overlaps, readFlourishes, rec,
+  reporter, sameData, store, validRect,
+} from './taste-compare-parts.js';
+import { apply, copyOf, field, readCall } from './taste-compare-read.js';
+
+const max = Math.max, min = Math.min, abs = Math.abs, sort = Array.prototype.sort;
 
 /** @typedef {'use-stage-2' | 'refine-stage-2' | 'rollback-to-stage-1'} Decision */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
@@ -11,220 +19,169 @@ import { fieldPath, isRecord } from '../model/binding.js';
  *   bindings?: readonly Binding[], flourishes?: readonly Flourish[] }} Snapshot */
 /** @typedef {'web' | 'projection'} Side */
 /** @typedef {{ check: string, code: string, side: Side, blockId?: string, field?: string }} Issue */
+/** @typedef {import('./taste-compare-parts.js').Data} Data */
+/** @template V @typedef {import('./taste-compare-parts.js').Index<V>} Index */
 
 const KIN = /** @type {const} */ (['sheet', 'wide', 'compact']);
 /** @typedef {(typeof KIN)[number]} Kin */
-const positive = (value) => Number.isFinite(value) && value > 0;
-const named = (value) => typeof value === 'string' && value.trim().length > 0;
 
-/** @param {Issue[]} issues @param {Side} side */
-function reporter(issues, side) {
-  /** @param {string} check @param {string} code @param {string} [blockId] @param {string} [field] */
-  return (check, code, blockId, field) => issues.push({ check, code, side,
-    ...(blockId !== undefined && { blockId }), ...(field !== undefined && { field }) });
+/** The keys of both indexes, each once, in the order they came. @param {Index<unknown>} a @param {Index<unknown>} b */
+function union(a, b) {
+  /** @type {Index<true>} */ const out = newIndex();
+  for (let i = 0; i < a.keys.length; i += 1) store(out, a.keys[i], true);
+  for (let i = 0; i < b.keys.length; i += 1) store(out, b.keys[i], true);
+  return out.keys;
 }
 
-/** @param {Rect} box */
-function validRect(box) {
-  return box && Number.isFinite(box.x) && Number.isFinite(box.y) && positive(box.w) && positive(box.h);
-}
-
-/** @param {Rect} box @param {Snapshot} snapshot */
-function inside(box, snapshot) {
-  return box.x >= 0 && box.y >= 0 && box.x + box.w <= snapshot.width && box.y + box.h <= snapshot.height;
-}
-
-/** @param {Rect} box @returns {[number, number, number, number]} */
-const edges = ({ x, y, w, h }) => [y, x, y + h, x + w];
-/** @param {Rect} a @param {Rect} b */
-function overlaps(a, b) {
-  const { row, col } = gaps(edges(a), edges(b));
-  return !row && !col;
-}
-
-function sameData(a, b) {
-  if (a === b) return true;
-  if (!(Array.isArray(a) && Array.isArray(b)) && !(isRecord(a) && isRecord(b))) return false;
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && sameData(a[key], b[key]));
-}
-
-/** @param {readonly Binding[]} rows @param {ReturnType<typeof reporter>} report @param {string} [id] */
-function bindings(rows, report, id) {
-  /** @type {Map<string, Binding>} */
-  const fields = new Map();
-  if (rows === undefined) return fields;
-  if (!Array.isArray(rows)) report('bindings', 'invalid-bindings', id);
-  else for (const row of rows) {
-    const field = row?.field;
-    if (!fieldPath(field)) report('bindings', 'invalid-binding', id);
-    else if (fields.has(field)) report('bindings', 'duplicate-binding', id, field);
-    else fields.set(field, row);
-  }
-  return fields;
-}
-
-/** @param {readonly Binding[]} a @param {readonly Binding[]} b @param {Issue[]} issues @param {string} [id] */
+/** @param {unknown} a @param {unknown} b @param {Issue[]} issues @param {string} [id] */
 function compareBindings(a, b, issues, id) {
   const report = reporter(issues, 'projection');
-  const web = bindings(a, reporter(issues, 'web'), id);
-  const target = bindings(b, report, id);
-  for (const field of new Set([...web.keys(), ...target.keys()])) {
-    if (sameData(web.get(field), target.get(field))) continue;
-    const code = !target.has(field) ? 'missing-binding' : !web.has(field) ? 'added-binding' : 'changed-binding';
-    report('bindings', code, id, field);
+  const web = bindings(a, reporter(issues, 'web'), id), target = bindings(b, report, id), fields = union(web, target);
+  for (let i = 0; i < fields.length; i += 1) {
+    const name = fields[i];
+    if (sameData(lookup(web, name), lookup(target, name))) continue;
+    const code = !holds(target, name) ? 'missing-binding' : !holds(web, name) ? 'added-binding' : 'changed-binding';
+    report('bindings', code, id, name);
   }
 }
 
-/** @param {Snapshot} snapshot @param {Side} side @param {Issue[]} issues */
-function inspect(snapshot, side, issues) {
-  /** @type {Map<string, Block>} */
-  const blocks = new Map();
-  const report = reporter(issues, side);
-  const { width, height, unitAspect = 1, blocks: rows, legible } = snapshot ?? {};
-  const aspect = (width / height) * unitAspect;
-  const sized = [width, height, unitAspect, aspect].every(positive);
-  const list = Array.isArray(rows) ? rows : [];
-  if (!sized || !list.length) report('legibility', 'incomplete-snapshot');
-  if (legible === false) report('legibility', 'unreadable-snapshot');
-  for (const block of list) {
-    if (!named(block?.id) || blocks.has(block.id)) {
-      report('reading-order', 'invalid-block-id');
-      continue;
-    }
-    const { box, id: blockId } = block;
-    blocks.set(blockId, block);
-    if (!validRect(box) || !positive(box.content_w) || !positive(box.content_h)) {
-      report('legibility', 'invalid-content-box', blockId);
-    } else if ((sized && !inside(box, snapshot)) || box.content_w > box.w || box.content_h > box.h) {
-      report('legibility', 'clipped-content', blockId);
-    }
-    if (block.legible === false) report('legibility', 'unreadable-content', blockId);
-  }
-  const boxes = [...blocks.values()].filter(({ box }) => validRect(box));
-  for (const [i, block] of boxes.entries()) {
-    if (boxes.slice(0, i).some(({ box }) => overlaps(box, block.box))) {
-      report('legibility', 'overlapping-content', block.id);
-    }
-  }
-  return { blocks, aspect: sized ? aspect : null };
-}
-
-function compareOrder(web, target, issues) {
-  const order = [...web.keys()];
-  const projected = [...target.keys()];
-  const issue = reporter(issues, 'projection');
-  const report = (code, id) => issue('reading-order', code, id);
-  for (const id of order) if (!target.has(id)) report('missing-block', id);
-  for (const id of projected) if (!web.has(id)) report('added-block', id);
-  const shared = order.filter((id) => target.has(id));
-  projected.filter((id) => web.has(id)).forEach((id, i) => {
-    if (shared[i] !== id) report('changed-order', id);
-  });
-  shared.slice(1).forEach((id, i) => {
-    const prev = shared[i];
-    if (!precedes(web.get(id).box, web.get(prev).box) && precedes(target.get(id).box, target.get(prev).box)) {
-      report('reversed-visual-order', id);
-    }
-  });
-  return { web: order, projection: projected, preserved: !issues.some(({ check }) => check === 'reading-order') };
-}
-
-/** @param {Rect} a @param {Rect} b */
+/** @param {unknown} a @param {unknown} b */
 function precedes(a, b) {
   if (!validRect(a) || !validRect(b)) return false;
-  const { row, col } = gaps(edges(a), edges(b));
-  return row ? a.y < b.y : !!col && a.x < b.x;
+  const { row, col } = gaps(a, b);
+  return row ? rec(a).y < rec(b).y : !!col && rec(a).x < rec(b).x;
 }
 
-function focus(blocks, snapshot) {
-  return [...blocks.values()].filter(({ box }) => validRect(box)).map(({ id, box, emphasis }) => ({
-    id, weight: Number.isFinite(emphasis) && emphasis >= 0 && emphasis <= 1
-      ? emphasis : (box.w / snapshot.width) * (box.h / snapshot.height),
-  })).sort((a, b) => b.weight - a.weight);
-}
-
-function rhythm(blocks, snapshot) {
-  const order = [...blocks.values()];
-  return order.slice(1).map(({ id, box }, i) => {
-    const { id: after, box: prev } = order[i];
-    if (!validRect(box) || !validRect(prev)) return { after, before: id, gap: null };
-    const { row, col } = gaps(edges(prev), edges(box));
-    return { after, before: id, gap: row ? row.n / snapshot.height : col ? col.n / snapshot.width : null };
-  });
-}
-
-/** @param {readonly Flourish[]} rows @param {ReturnType<typeof reporter>} report */
-function readFlourishes(rows, report) {
-  /** @type {Map<string, Flourish>} */
-  const art = new Map();
-  if (rows === undefined) return art;
-  if (!Array.isArray(rows)) report('legibility', 'invalid-flourishes');
-  else for (const item of rows) {
-    if (!named(item?.id) || !named(item.form) || art.has(item.id) || !validRect(item.box)) {
-      report('legibility', 'invalid-flourish');
-    } else art.set(item.id, item);
-    if (item && Object.hasOwn(item, 'bindings')) report('bindings', 'bound-flourish', item.id);
+/** @param {Index<Data>} web @param {Index<Data>} target @param {Issue[]} issues */
+function compareOrder(web, target, issues) {
+  /** @type {string[]} */ const order = [], projected = [], shared = [], kept = [];
+  const issue = reporter(issues, 'projection');
+  const report = (/** @type {string} */ code, /** @type {string} */ id) => issue('reading-order', code, id);
+  for (let i = 0; i < web.keys.length; i += 1) append(order, web.keys[i]);
+  for (let i = 0; i < target.keys.length; i += 1) append(projected, target.keys[i]);
+  for (let i = 0; i < order.length; i += 1) if (!holds(target, order[i])) report('missing-block', order[i]);
+  for (let i = 0; i < projected.length; i += 1) if (!holds(web, projected[i])) report('added-block', projected[i]);
+  for (let i = 0; i < order.length; i += 1) if (holds(target, order[i])) append(shared, order[i]);
+  for (let i = 0; i < projected.length; i += 1) if (holds(web, projected[i])) append(kept, projected[i]);
+  for (let i = 0; i < kept.length; i += 1) {
+    if (i >= shared.length || shared[i] !== kept[i]) report('changed-order', kept[i]);
   }
-  return art;
+  for (let i = 1; i < shared.length; i += 1) {
+    const id = shared[i], prev = shared[i - 1];
+    const box = (/** @type {Index<Data>} */ side, /** @type {string} */ key) => rec(lookup(side, key)).box;
+    if (!precedes(box(web, id), box(web, prev)) && precedes(box(target, id), box(target, prev))) {
+      report('reversed-visual-order', id);
+    }
+  }
+  let preserved = true;
+  for (let i = 0; i < issues.length; i += 1) if (issues[i].check === 'reading-order') preserved = false;
+  return { web: order, projection: projected, preserved };
 }
 
+/** A sized capture's width and height; only a capture with a positive number for each is ever sized.
+ * @param {Data} snapshot */
+const size = (snapshot) => ({ w: /** @type {number} */ (snapshot.width), h: /** @type {number} */ (snapshot.height) });
+
+/** @param {Index<Data>} blocks @param {Data} snapshot */
+function focus(blocks, snapshot) {
+  /** @type {{ id: string, weight: number }[]} */ const out = [];
+  const boxes = boxed(blocks);
+  for (let i = 0; i < boxes.length; i += 1) {
+    const { id, box, emphasis } = boxes[i], b = /** @type {Rect} */ (box), s = size(snapshot);
+    append(out, { id: /** @type {string} */ (id), weight: finite(emphasis) && emphasis >= 0 && emphasis <= 1
+      ? emphasis : (b.w / s.w) * (b.h / s.h) });
+  }
+  return apply(sort, out, [(/** @type {{ weight: number }} */ a, /** @type {{ weight: number }} */ b) =>
+    b.weight - a.weight]);
+}
+
+/** @param {Index<Data>} blocks @param {Data} snapshot */
+function rhythm(blocks, snapshot) {
+  /** @type {{ after: string, before: string, gap: number | null }[]} */ const out = [];
+  for (let i = 1; i < blocks.keys.length; i += 1) {
+    const before = blocks.keys[i], after = blocks.keys[i - 1];
+    const box = rec(lookup(blocks, before)).box, prev = rec(lookup(blocks, after)).box;
+    if (!validRect(box) || !validRect(prev)) {
+      append(out, { after, before, gap: null });
+      continue;
+    }
+    const { row, col } = gaps(prev, box), s = size(snapshot);
+    append(out, { after, before, gap: row ? row.n / s.h : col ? col.n / s.w : null });
+  }
+  return out;
+}
+
+/** @param {Data} web @param {Data} projection @param {Index<Data>} target @param {Issue[]} issues */
 function compareFlourishes(web, projection, target, issues) {
   const report = reporter(issues, 'projection');
-  const source = readFlourishes(web?.flourishes, reporter(issues, 'web'));
-  const projected = readFlourishes(projection?.flourishes, report);
-  const content = [...target.values()].filter(({ box }) => validRect(box));
-  return [...new Set([...source.keys(), ...projected.keys()])].map((id) => {
-    const item = projected.get(id);
-    if (!item) return { id, decision: 'omit-cleanly', reason: 'removed' };
-    const covered = item.background === true ? [] : content.filter(({ box }) => overlaps(item.box, box));
-    for (const block of covered) report('legibility', 'flourish-obscures-content', block.id);
-    if (covered.length) return { id, decision: 'omit-cleanly', reason: 'obscures-content' };
-    if (!inside(item.box, projection)) return { id, decision: 'omit-cleanly', reason: 'out-of-frame' };
-    if (item.native === false) return { id, decision: 'omit-cleanly', reason: 'unsuited-to-medium' };
-    if (source.has(id) && item.form !== source.get(id).form) {
-      return { id, decision: 'reinterpret', reason: 'adapted-form' };
+  const source = readFlourishes(web.flourishes, reporter(issues, 'web'));
+  const projected = readFlourishes(projection.flourishes, report);
+  const content = boxed(target), ids = union(source, projected);
+  /** @type {{ id: string, decision: string, reason: string }[]} */ const out = [];
+  for (let i = 0; i < ids.length; i += 1) {
+    const id = ids[i], item = lookup(projected, id);
+    let covered = 0;
+    if (item && item.background !== true) {
+      for (let j = 0; j < content.length; j += 1) {
+        if (!overlaps(item.box, content[j].box)) continue;
+        report('legibility', 'flourish-obscures-content', content[j].id);
+        covered += 1;
+      }
     }
-    return { id, decision: 'keep', reason: source.has(id) ? 'retained-form' : 'native-addition' };
-  });
+    const reason = !item ? 'removed' : covered ? 'obscures-content' : !inside(item.box, projection) ? 'out-of-frame'
+      : item.native === false ? 'unsuited-to-medium'
+      : holds(source, id) && item.form !== rec(lookup(source, id)).form ? 'adapted-form'
+      : holds(source, id) ? 'retained-form' : 'native-addition';
+    const decision = reason === 'adapted-form' ? 'reinterpret'
+      : reason === 'retained-form' || reason === 'native-addition' ? 'keep' : 'omit-cleanly';
+    append(out, { id, decision, reason });
+  }
+  return out;
 }
 
-/** @param {Kin} kin */
-function compare(kin, web, projection) {
-  /** @type {Issue[]} */
-  const issues = [];
-  const source = inspect(web, 'web', issues);
-  const target = inspect(projection, 'projection', issues);
+/** @param {Kin} kin @param {unknown} webCopy @param {unknown} projectionCopy */
+function compare(kin, webCopy, projectionCopy) {
+  /** @type {Issue[]} */ const issues = [];
+  const web = rec(webCopy), projection = rec(projectionCopy);
+  const source = inspect(webCopy, 'web', issues), target = inspect(projectionCopy, 'projection', issues);
   const readingOrder = compareOrder(source.blocks, target.blocks, issues);
-  compareBindings(web?.bindings, projection?.bindings, issues);
-  for (const id of new Set([...source.blocks.keys(), ...target.blocks.keys()])) {
-    compareBindings(source.blocks.get(id)?.bindings, target.blocks.get(id)?.bindings, issues, id);
+  compareBindings(web.bindings, projection.bindings, issues);
+  const ids = union(source.blocks, target.blocks);
+  for (let i = 0; i < ids.length; i += 1) {
+    compareBindings(rec(lookup(source.blocks, ids[i])).bindings, rec(lookup(target.blocks, ids[i])).bindings,
+      issues, ids[i]);
   }
 
   const aspect = { web: source.aspect, projection: target.aspect, preserved: false };
   if (aspect.web !== null && aspect.projection !== null) {
-    aspect.preserved = Math.max(aspect.web, aspect.projection) / Math.min(aspect.web, aspect.projection) <= 1.25;
+    aspect.preserved = max(aspect.web, aspect.projection) / min(aspect.web, aspect.projection) <= 1.25;
   }
   const webFocus = source.aspect === null ? [] : focus(source.blocks, web);
   const targetFocus = target.aspect === null ? [] : focus(target.blocks, projection);
-  const weights = new Map(targetFocus.map(({ id, weight }) => [id, weight]));
+  /** @type {Index<number>} */ const weights = newIndex();
+  for (let i = 0; i < targetFocus.length; i += 1) store(weights, targetFocus[i].id, targetFocus[i].weight);
   // Near ties on Web leave room for different emphasis on the target.
-  const hierarchy = webFocus.every(({ id, weight }, i) => webFocus.slice(i + 1).every((lower) =>
-    weight - lower.weight < 0.05 || weights.get(id) > weights.get(lower.id)));
+  let hierarchy = true;
+  for (let i = 0; i < webFocus.length; i += 1) for (let j = i + 1; j < webFocus.length; j += 1) {
+    const high = webFocus[i], lower = webFocus[j];
+    if (!(high.weight - lower.weight < 0.05 || lookup(weights, high.id) > lookup(weights, lower.id))) hierarchy = false;
+  }
   const focalHierarchy = { web: webFocus, projection: targetFocus, preserved: readingOrder.preserved && hierarchy };
 
   const webRhythm = source.aspect === null ? [] : rhythm(source.blocks, web);
   const targetRhythm = target.aspect === null ? [] : rhythm(target.blocks, projection);
-  const pacing = webRhythm.every(({ gap }, i) => {
-    const next = targetRhythm[i]?.gap;
-    return gap != null && next != null && Math.abs(gap - next) <= Math.max(0.02, gap / 2);
-  });
+  let pacing = true;
+  for (let i = 0; i < webRhythm.length; i += 1) {
+    const gap = webRhythm[i].gap, next = i < targetRhythm.length ? targetRhythm[i].gap : undefined;
+    if (!(gap != null && next != null && abs(gap - next) <= max(0.02, gap / 2))) pacing = false;
+  }
   const whitespaceRhythm = { web: webRhythm, projection: targetRhythm,
     preserved: readingOrder.preserved && pacing };
   const flourishes = compareFlourishes(web, projection, target.blocks, issues);
-  const refine = !aspect.preserved || !focalHierarchy.preserved || !whitespaceRhythm.preserved ||
-    flourishes.some(({ decision, reason }) => decision === 'omit-cleanly' && reason !== 'removed');
+  let refine = !aspect.preserved || !focalHierarchy.preserved || !whitespaceRhythm.preserved;
+  for (let i = 0; i < flourishes.length; i += 1) {
+    if (flourishes[i].decision === 'omit-cleanly' && flourishes[i].reason !== 'removed') refine = true;
+  }
   /** @type {Decision} */
   const decision = issues.length ? 'rollback-to-stage-1' : refine ? 'refine-stage-2' : 'use-stage-2';
   return { kin, decision, aspect, focalHierarchy, whitespaceRhythm, readingOrder, flourishes, issues };
@@ -234,12 +191,30 @@ function compare(kin, web, projection) {
  * Compare JSON captures for Email sheet, wide TUI and compact flow. unitAspect is unit width / height.
  * Blocks follow authored order. Bindings carry attachment and value. Emphasis uses [0,1] or box area share.
  * False legible flags carry other measured failures. Field-free background flourishes may overlap content.
+ * Each argument is read once as own data; a read past its step or depth cap throws a TasteReadError naming it.
  * @param {Record<Kin, Snapshot>} web @param {Record<Kin, Snapshot>} projections
  */
 export function evaluateTasteComparison(web, projections) {
-  const comparisons = KIN.map((kin) => compare(kin, web?.[kin], projections?.[kin]));
-  const decisions = comparisons.map(({ decision }) => decision);
-  const decision = decisions.includes('rollback-to-stage-1') ? 'rollback-to-stage-1'
-    : decisions.includes('refine-stage-2') ? 'refine-stage-2' : 'use-stage-2';
+  /** @type {ReturnType<typeof compare>[]} */ const comparisons = [];
+  readCall((reads) => {
+    for (let i = 0; i < KIN.length; i += 1) {
+      const kin = KIN[i];
+      reads.at = 'web';
+      const w = field(reads, web, kin);
+      reads.at = `web.${kin}`;
+      const webCopy = copyOf(reads, w);
+      reads.at = 'projections';
+      const p = field(reads, projections, kin);
+      reads.at = `projections.${kin}`;
+      append(comparisons, compare(kin, webCopy, copyOf(reads, p)));
+    }
+  });
+  let rollback = false, refine = false;
+  for (let i = 0; i < comparisons.length; i += 1) {
+    if (comparisons[i].decision === 'rollback-to-stage-1') rollback = true;
+    if (comparisons[i].decision === 'refine-stage-2') refine = true;
+  }
+  /** @type {Decision} */
+  const decision = rollback ? 'rollback-to-stage-1' : refine ? 'refine-stage-2' : 'use-stage-2';
   return { decision, comparisons };
 }

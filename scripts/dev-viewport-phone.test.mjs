@@ -36,7 +36,7 @@ const SIGHT = `(() => {
   const field = document.activeElement?.closest('.inspector') && box(document.activeElement);
   const sheetBox = box(sheet);
   return {
-    room: Math.round(bottom - top), canvasTop: Math.round(canvas.top),
+    room: Math.round(bottom - top), canvasTop: Math.round(canvas.top), canvasHeight: Math.round(canvas.height),
     block: !block || block.top >= top - 1 && block.bottom <= bottom + 1,
     field: !field || field.top >= Math.max(0, sheetBox.top) && field.bottom <= Math.min(innerHeight, sheetBox.bottom),
     expanded: document.querySelector(${JSON.stringify(VIEW)}).getAttribute('aria-expanded'),
@@ -111,7 +111,8 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
     && getComputedStyle(document.querySelector('.inspector')).position === 'sticky'`), 'the sheet');
   await frame();
   const sheet = await evaluate(SIGHT);
-  assert.ok(sheet.room >= 844 / 2, `the sheet leaves ${sheet.room} px of canvas`);
+  // A short article can fit entirely in less than half the viewport. In that case every row must be visible.
+  assert.ok(sheet.room >= Math.min(844 / 2, sheet.canvasHeight), `the sheet leaves ${sheet.room} px of canvas`);
   assert.ok(sheet.block, 'the selected block is in sight above the sheet');
   await evaluate(`[...document.querySelectorAll('.inspector :is(input, textarea):not([readonly])')]
     .filter((node) => node.checkVisibility()).at(-1).focus()`);

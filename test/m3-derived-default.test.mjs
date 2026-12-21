@@ -152,8 +152,9 @@ test('a block id that names an Object.prototype property keeps its box in a deri
   const wide = section.layout.frames.wide;
   wide.places = JSON.parse(JSON.stringify(wide.places).replace(/"(h1|p1|img)":/g, (_, id) => `"${renames[id]}":`));
   assert.deepEqual(validateSection(section), []);
-  // The plant: the bare deriver writes out.__proto__, which sets a prototype and leaves the block without a box.
-  assert.equal(Object.hasOwn(suggestCompact(section, wide, 8), '__proto__'), false);
+  // The bare deriver defines each id as plain data, so __proto__ is an own key with its box, never a prototype.
+  assert.deepEqual(Object.getOwnPropertyDescriptor(suggestCompact(section, wide, 8), '__proto__')?.value,
+    { area: [1, 1, 4, 9] });
   const frame = assertShipsAsM0(section, 'prototype ids');
   assert.deepEqual(Object.keys(frame.places).sort(), ['__proto__', 'a1', 'constructor', 'toString']);
   assert.notEqual(painted(section, 'compact').__proto__, 'missing');

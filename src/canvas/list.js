@@ -6,6 +6,7 @@
 // with every built-in taken at module load: no getter, setter or prototype member runs or supplies a value, a hostile
 // or revoked proxy is no data, and a throwing escaper writes no words. A list draws at most MAX_DEPTH levels below
 // the one it is handed (list-items.js reads no deeper), and never again inside itself.
+import { measureNode, measureStyle } from './reader-type.js';
 /** @typedef {import('../model/list-items.js').List} List */
 /** @typedef {{ list: boolean, length: number, data: Record<string, unknown>, items: [number, unknown][] }} Own */
 /** @typedef {(value: unknown) => Own} Reader */
@@ -137,6 +138,7 @@ function build(doc, read, path, list, depth) {
     const words = doc.createElement('div');
     words.dir = 'auto';
     words.textContent = items[i][1];
+    measureNode(words, items[i][1]);
     li.append(words);
     const nested = nestedOf(read, path, items[i][2], depth);
     for (let j = 0; j < nested.length; j += 1) li.append(build(doc, read, path, nested[j], depth + 1));
@@ -160,7 +162,8 @@ function html(say, read, path, list, mark, depth) {
   out += '>';
   apply(mapSet, path, [list, true]);
   for (let i = 0; i < items.length; i += 1) {
-    out += '<li><div dir="auto">' + say(items[i][1]) + '</div>';
+    const words = items[i][1];
+    out += '<li><div dir="auto"' + measureStyle(words) + '>' + say(words) + '</div>';
     const nested = nestedOf(read, path, items[i][2], depth);
     for (let j = 0; j < nested.length; j += 1) out += html(say, read, path, nested[j], '', depth + 1);
     out += '</li>';

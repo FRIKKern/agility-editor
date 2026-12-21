@@ -6,16 +6,21 @@ import { typeName } from '../model/block-type-name.js';
 import { missingAltText } from '../model/image-name.js';
 import { liveReaderBlock } from '../model/reader-words.js';
 import { shortLabel, withoutStop } from '../model/short-label.js';
+import {
+  append, atWidths, blank, cut, failedLaws, has, lowered, mapHolds, mapLookup, mapPut, matches, newList, newMap, own,
+  ownData, plainCopy, put, reader, records, trimmed,
+} from './proof-issues-read.js';
 
 /** @typedef {{ id: string, status: string, measured: number }} ProofLaw */
 /** @typedef {import('./proof-findings.js').ProofFinding} ProofFinding */
 /** @typedef {import('../model/types.js').Block} Block */
+/** @typedef {import('./proof-issues-read.js').Reader} Reader */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ text: string, blockId?: string, fix?: string, name: string, type?: unknown }} ProofIssue */
 /** @typedef {{ name: string, block?: Block, other: string, at: string } & ProofFinding} Said */
 
 /** The field that holds a block's words, by type. */
-const WORDS_FIELD = /** @type {Record<string, string>} */ ({
+const WORDS_FIELD = /** @type {Record<string, string>} */ ({ __proto__: null,
   heading: 'heading', paragraph: 'text', callout: 'body', quote: 'quote', action: 'label', metric: 'metricLabel',
   figure: 'caption', image: 'caption',
 });
@@ -24,7 +29,7 @@ const WORDS_FIELD = /** @type {Record<string, string>} */ ({
  * Each law: what it says about a named block, what it says without one, and the field that fixes it.
  * @type {Record<string, { say: (f: Said) => string, page?: (f: Said) => string, fix?: (b: Block) => string }>}
  */
-const LAWS = {
+const LAWS = { __proto__: null,
   'skipped-heading-level': {
     say: ({ name, level, previous }) => previous
       ? `${name} skips from level ${previous} to ${level}. Readers using headings to navigate lose a level.`
@@ -46,7 +51,7 @@ const LAWS = {
   'clipped-text': {
     say: ({ name, at }) => `The words in ${name} are cut off${at}. Shorten them or give the block more room.`,
     page: ({ at }) => `Some words are cut off${at}. Shorten them or give the block more room.`,
-    fix: (block) => WORDS_FIELD[String(block.type)] ?? '',
+    fix: (block) => wordsField(own(block, 'type')),
   },
   overlap: {
     say: ({ name, other, at }) => `${name} overlaps ${other || 'another block'}${at}. One hides part of the other.`,
@@ -71,7 +76,8 @@ const LAWS = {
       : 'The page wasn’t measured at 320 px, so sideways scrolling wasn’t checked. Check the page again.',
   },
   'large-text': {
-    say: (f) => (LARGE[String(f.kind)] ?? LARGE.unmeasured)(f, atLarge(f.widths ?? [])),
+    say: (f) => (typeof f.kind === 'string' && has(LARGE, f.kind) ? LARGE[f.kind] : LARGE.unmeasured)(f,
+      atLarge(f.widths ?? [])),
     page: (f) => (f.kind === 'sideways' ? LARGE.page : LARGE.unmeasured)(f, atLarge(f.widths ?? [])),
   },
   'reading-order': {
@@ -85,7 +91,7 @@ const LAWS = {
 };
 /** What the 200 % text pass found (scripts/lib/large-text.mjs), by kind.
  * @type {Record<string, (f: Said, at: string) => string>} */
-const LARGE = {
+const LARGE = { __proto__: null,
   squeezed: ({ name, drawn, span }, at) => `${name} is squeezed to ${drawn} of its ${span} px${at}. `
     + 'Readers who enlarge their text get a narrow strip.',
   clipped: ({ name }, at) => `The words in ${name} are cut off${at}. Shorten them or give the block more room.`,
@@ -99,6 +105,7 @@ const UNKNOWN = 'A check on the live page failed. Check the page again.';
 
 /** @param {ProofFinding['reason']} [reason] @param {string} [name] */
 export function incompleteMeasurementWords(reason, name = '') {
+  if (typeof name !== 'string') name = '';
   if (reason === 'text-mismatch' && name) {
     return `${name} shows different words in the editor and on the live page, so its layout couldn’t be compared.`;
   }
@@ -107,38 +114,62 @@ export function incompleteMeasurementWords(reason, name = '') {
     : 'Part of the page couldn’t be measured, so the check can’t vouch for it. Check the page again.';
 }
 
-/** @param {Block} block */
-const imageLabel = (block) => canvasLabel({ ...block, alt: '' }, '');
+/** The inspector field that holds a block's words, by type; '' for a type the table lacks. @param {unknown} type */
+const wordsField = (type) => typeof type === 'string' && has(WORDS_FIELD, type) ? WORDS_FIELD[type] : '';
 
-/** "at 320 px wide", "at 320 and 390 px wide". @param {number[]} widths */
-function atWidths(widths) {
-  if (!widths.length) return '';
-  const list = widths.length > 1 ? `${widths.slice(0, -1).join(', ')} and ${widths.at(-1)}` : String(widths[0]);
-  return ` at ${list} px wide`;
+/** The block's own data, its alt emptied. @param {Block} block */
+function imageLabel(block) {
+  const data = ownData(block);
+  put(data, 'alt', '');
+  return canvasLabel(/** @type {Block} */ (/** @type {unknown} */ (data)), '');
 }
 
 /** " at 200 % text, 1544 px wide": the large-text pass (scripts/lib/large-text.mjs) reads 32 px text.
  * @param {number[]} widths */
-const atLarge = (widths) => ` at 200 % text${widths.length ? `,${atWidths(widths).slice(3)}` : ''}`;
+const atLarge = (widths) => ` at 200 % text${widths.length ? `,${cut(atWidths(widths), 3)}` : ''}`;
 
 /** 'Heading “Harbour notes”', or 'A heading' with no words. A sentence's full stop stays out of the quotes, as the
  * line goes on after it. @param {Block | undefined} block @param {boolean} lead starts the sentence */
 function blockName(block, lead) {
-  const type = typeName(block?.type);
-  const words = block ? canvasLabel(block, '').trim() : '';
+  const type = typeName(own(block, 'type'));
+  const words = block ? trimmed(canvasLabel(block, '')) : '';
   if (words) return `${type} “${shortLabel(withoutStop(words))}”`;
-  const plain = type === 'Block' ? 'block' : type.toLowerCase();
-  const article = /^[aeiou]/.test(plain) ? 'an' : 'a';
-  return `${lead ? article[0].toUpperCase() + article.slice(1) : article} ${plain}`;
+  const kind = type === 'Block' ? 'block' : lowered(type);
+  const vowel = matches(VOWEL, kind);
+  return `${vowel ? (lead ? 'An' : 'an') : (lead ? 'A' : 'a')} ${kind}`;
 }
+const VOWEL = /^[aeiou]/;
 
 /** Counts the failed judge laws, for the Publish request. @param {unknown} laws */
 export function proofIssues(laws) {
-  /** @type {ProofLaw[]} */ const failed = Array.isArray(laws) ? laws.filter((law) => law?.status === 'fail') : [];
-  const count = failed.reduce((sum, { measured }) =>
-    sum + (Number.isFinite(measured) && measured > 0 ? measured : 0), 0);
-  return { failed, count };
+  const got = failedLaws(reader(), laws);
+  return { failed: /** @type {ProofLaw[]} */ (got.failed), count: got.count };
 }
+
+/** A finding's facts: its own plain values, its widths, and the blocks it names by their words.
+ * @param {Reader} read @param {Record<string, unknown>} finding @param {Map<unknown, unknown>} byId @returns {Said} */
+function said(read, finding, byId) {
+  const facts = plainCopy(finding);
+  /** @type {(string | number)[]} */ const widths = newList();
+  const given = read.list(finding.widths) ?? newList();
+  for (let i = 0; i < given.length; i++) {
+    const width = given[i];
+    if (typeof width === 'number' || typeof width === 'string') append(widths, width);
+  }
+  const block = /** @type {Block | undefined} */ (facts.blockId === undefined ? undefined
+    : mapLookup(byId, facts.blockId));
+  const other = /** @type {Block | undefined} */ (facts.other === undefined ? undefined
+    : mapLookup(byId, facts.other));
+  put(facts, 'widths', widths);
+  put(facts, 'block', block);
+  put(facts, 'name', blockName(block, true));
+  put(facts, 'other', other ? blockName(other, false) : '');
+  put(facts, 'at', atWidths(widths));
+  return /** @type {Said} */ (/** @type {unknown} */ (facts));
+}
+
+/** The sentence a law says without a block. @param {typeof LAWS[string]} law */
+const pageWords = (law) => has(law, 'page') && law.page ? law.page : law.say;
 
 /**
  * One plain sentence per named finding of each failed law, and one for a failed law no finding names.
@@ -147,30 +178,51 @@ export function proofIssues(laws) {
  * @returns {ProofIssue[]}
  */
 export function proofIssueList(laws, findings, blocks, fields) {
-  const byId = new Map(blocks.map((block) => [block.id, liveReaderBlock(block, fields) ?? block]));
-  const named = /** @type {ProofFinding[]} */ (Array.isArray(findings) ? findings : []);
-  return proofIssues(laws).failed.flatMap(({ id }) => {
-    const law = Object.hasOwn(LAWS, id) ? LAWS[id] : undefined;
-    const mine = named.filter((finding) => finding.law === id);
-    if (!law) return [{ text: UNKNOWN, name: '' }];
-    const said = (/** @type {ProofFinding} */ finding) => {
-      const block = finding.blockId === undefined ? undefined : byId.get(finding.blockId);
-      const other = finding.other === undefined ? undefined : byId.get(finding.other);
-      return { ...finding, block, name: blockName(block, true), other: other ? blockName(other, false) : '',
-        at: atWidths(finding.widths ?? []) };
-    };
-    const shown = id === 'incomplete' ? mine : mine.filter(({ blockId }) => blockId !== undefined && byId.has(blockId));
-    const rows = shown.map((finding) => {
-      const facts = said(finding);
-      if (!facts.block) return { text: (law.page ?? law.say)(facts), name: '' };
-      const fix = law.fix?.(facts.block);
-      return { text: law.say(facts), blockId: finding.blockId, name: canvasLabel(facts.block, ''),
-        type: facts.block?.type, ...(fix && { fix }) };
-    });
-    if (rows.length) return rows;
-    const page = mine[0] ?? { law: id, widths: [] };
-    return [{ text: (law.page ?? law.say)(said(page)), name: '' }];
-  });
+  const read = reader();
+  const titles = fields === undefined || read.list(fields) === null ? undefined
+    : /** @type {FieldTitles} */ (/** @type {unknown} */ (records(read, fields)));
+  const byId = newMap();
+  const given = records(read, blocks);
+  for (let i = 0; i < given.length; i++) {
+    const block = /** @type {Block} */ (/** @type {unknown} */ (given[i]));
+    mapPut(byId, given[i].id, liveReaderBlock(block, titles) ?? block);
+  }
+  const named = records(read, findings), failed = failedLaws(read, laws).facts;
+  /** @type {ProofIssue[]} */ const issues = newList();
+  for (let l = 0; l < failed.length; l++) {
+    const id = failed[l].id;
+    const law = typeof id === 'string' && has(LAWS, id) ? LAWS[id] : undefined;
+    if (!law) {
+      append(issues, { text: UNKNOWN, name: '' });
+      continue;
+    }
+    /** @type {Record<string, unknown>[]} */ const mine = newList();
+    for (let i = 0; i < named.length; i++) if (named[i].law === id) append(mine, named[i]);
+    let rows = 0;
+    for (let i = 0; i < mine.length; i++) {
+      const blockId = mine[i].blockId;
+      if (id !== 'incomplete' && (blockId === undefined || !mapHolds(byId, blockId))) continue;
+      const facts = said(read, mine[i], byId);
+      rows++;
+      if (!facts.block) {
+        append(issues, { text: pageWords(law)(facts), name: '' });
+        continue;
+      }
+      const fix = has(law, 'fix') ? law.fix?.(facts.block) : undefined;
+      /** @type {ProofIssue} */ const row = { text: law.say(facts), blockId: /** @type {string} */ (blockId),
+        name: canvasLabel(facts.block, ''), type: own(facts.block, 'type') };
+      if (fix) put(row, 'fix', fix);
+      append(issues, row);
+    }
+    if (rows) continue;
+    const page = mine.length ? mine[0] : blank();
+    if (!mine.length) {
+      put(page, 'law', id);
+      put(page, 'widths', newList());
+    }
+    append(issues, { text: pageWords(law)(said(read, page, byId)), name: '' });
+  }
+  return issues;
 }
 
 /** The line under "Blocked": how many issues need a fix. @param {number} count */
