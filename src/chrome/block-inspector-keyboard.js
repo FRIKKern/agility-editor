@@ -15,6 +15,7 @@ export function wireInspectorKeyboard(editor, panel, discard) {
   context.id = `agility-inspector-context-${++nextContext}`;
   const status = doc.createElement('p');
   status.dataset.slot = 'agility-inspector-edit-status';
+  status.style.color = 'var(--ui-foreground)';
   status.setAttribute('role', 'alert');
   panel.querySelector('h2')?.after(context, status);
 

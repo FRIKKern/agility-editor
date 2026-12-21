@@ -44,6 +44,8 @@ export function createTakenPick(doc, field, pick) {
   button.host.hidden = true;
   button.setDisabled(false);
   button.host.style.marginBlockStart = 'var(--ui-spacing)';
+  // Leave the focus ring in view when the next Tab reaches the newly offered button.
+  button.slot.style.scrollMarginBlock = '8px';
   field.append(button.host);
   const error = field.querySelector('ui-field-error');
   let said = '';

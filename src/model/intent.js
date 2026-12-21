@@ -1,17 +1,53 @@
 import { fieldPath } from './binding.js';
 
 /** @typedef {import('./types.js').Finding} Finding */
-/**
- * @typedef {{
- *   priority?: number, readingGroup?: string, keepTogether?: boolean, fallbackKind?: string,
- *   boundFieldRefs?: string[], role?: string, emphasis?: string
- * }} AuthorIntent
- */
+/** @typedef {{ priority?: number, readingGroup?: string, keepTogether?: boolean, fallbackKind?: string,
+ *   boundFieldRefs?: string[], role?: string, emphasis?: string }} AuthorIntent */
 
-const token = (value) => typeof value === 'string' && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(value);
-const group = (value) => typeof value === 'string' && value.length > 0 && value.trim() === value;
+// Built-ins are taken at load, as page code may replace them or a prototype's member later. Loops are indexed and
+// results are defined, never assigned or pushed, so no iterator or planted setter runs.
+const apply = Reflect.apply, construct = Reflect.construct, define = Reflect.defineProperty;
+const ownKeys = Reflect.ownKeys, describe = Reflect.getOwnPropertyDescriptor, protoOf = Reflect.getPrototypeOf;
+const hasOwn = Object.hasOwn, create = Object.create, isArray = Array.isArray, isSafeInteger = Number.isSafeInteger;
+const isFinite = Number.isFinite, exec = RegExp.prototype.exec, trim = String.prototype.trim, SavedString = String;
+const OBJECT = Object.prototype, ARRAY = Array.prototype, SavedSet = Set, SavedTypeError = TypeError;
+const setHas = Set.prototype.has, setAdd = Set.prototype.add, setDelete = Set.prototype.delete;
+const TOKEN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+/** @param {object} target @param {PropertyKey} key @param {unknown} value */
+function put(target, key, value) {
+  apply(define, undefined, [target, key, /** @type {PropertyDescriptor} */ ({ __proto__: null, value,
+    enumerable: true, writable: true, configurable: true })]);
+}
+/** @param {unknown[]} list @param {unknown} value */
+const append = (list, value) => put(list, list.length, value);
+
+/** Each as a string, sorted by code unit as Array.prototype.sort does: a stable merge. @param {unknown[]} list */
+function sorted(list) {
+  const n = list.length;
+  /** @type {string[]} */ let from = [];
+  for (let i = 0; i < n; i++) put(from, i, apply(SavedString, undefined, [list[i]]));
+  for (let w = 1; w < n; w *= 2) {
+    /** @type {string[]} */ const to = [];
+    for (let s = 0; s < n; s += 2 * w) {
+      const mid = s + w < n ? s + w : n, end = s + 2 * w < n ? s + 2 * w : n;
+      for (let i = s, j = mid, k = s; k < end; k++) {
+        put(to, k, i < mid && (j >= end || from[i] <= from[j]) ? from[i++] : from[j++]);
+      }
+    }
+    from = to;
+  }
+  return from;
+}
+
+/** @param {unknown} value */
+const token = (value) => typeof value === 'string' && apply(exec, TOKEN, [value]) !== null;
+/** @param {unknown} value */
+const group = (value) => typeof value === 'string' && value.length > 0 && apply(trim, value, []) === value;
+/** @type {Record<string, [(value: unknown) => boolean, string]>} */
 const rules = {
-  priority: [(value) => Number.isSafeInteger(value) && value >= 0, 'priority is a nonnegative safe integer'],
+  priority: [(value) => apply(isSafeInteger, undefined, [value]) && /** @type {number} */ (value) >= 0,
+    'priority is a nonnegative safe integer'],
   readingGroup: [group, 'readingGroup is a nonempty string without surrounding whitespace'],
   keepTogether: [(value) => typeof value === 'boolean', 'keepTogether is a boolean'],
   fallbackKind: [token, 'fallbackKind is a lowercase token'],
@@ -23,19 +59,17 @@ const fields = ['priority', 'readingGroup', 'keepTogether', 'fallbackKind', 'bou
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 export function isDataRecord(value) {
   if (value === null || typeof value !== 'object') return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
+  const proto = apply(protoOf, undefined, [value]);
+  return proto === OBJECT || proto === null;
 }
 
-/** One reflective read of a value that may be a proxy. A trap may throw anything: a revoked proxy, on which
- * `instanceof` throws, or a forged error whose reads throw. That value is never passed on or touched; a fresh
- * TypeError takes its place, so a caller's catch can tell its own refusals apart. @template T @param {() => T} get
- * @returns {T} */
+/** One read of a value that may be a proxy. What a trap throws is never touched: a fresh TypeError takes its place,
+ * so a caller's catch can tell its own refusals apart. @template T @param {() => T} get @returns {T} */
 function read(get) {
   try {
     return get();
   } catch {
-    throw new TypeError('cannot be read as JSON data');
+    throw new SavedTypeError('cannot be read as JSON data');
   }
 }
 
@@ -44,29 +78,35 @@ function read(get) {
  * @param {unknown} value @param {string} path @param {(path: string, message: string) => never} invalid
  * @param {Set<unknown>} [ancestors] @returns {any}
  */
-export function copyData(value, path, invalid, ancestors = new Set()) {
+export function copyData(value, path, invalid, ancestors = construct(SavedSet, [])) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
-  if (typeof value === 'number' && Number.isFinite(value)) return value === 0 ? 0 : value;
-  const list = read(() => Array.isArray(value));
-  const plain = read(() => list ? Object.getPrototypeOf(value) === Array.prototype : isDataRecord(value));
-  if (!plain || ancestors.has(value)) invalid(path, 'expected acyclic JSON data');
-  const keys = read(() => Reflect.ownKeys(/** @type {object} */ (value)));
-  if (keys.some((key) => typeof key !== 'string')) invalid(path, 'expected string keys');
+  if (typeof value === 'number' && apply(isFinite, undefined, [value])) return value === 0 ? 0 : value;
+  const list = read(() => apply(isArray, undefined, [value]));
+  const plain = read(() => list ? apply(protoOf, undefined, [value]) === ARRAY : isDataRecord(value));
+  if (!plain || apply(setHas, ancestors, [value])) invalid(path, 'expected acyclic JSON data');
+  const keys = read(() => apply(ownKeys, undefined, [value]));
+  for (let i = 0; i < keys.length; i++) if (typeof keys[i] !== 'string') invalid(path, 'expected string keys');
   const length = list ? read(() => /** @type {unknown[]} */ (value).length) : 0;
   // The length is checked before any arithmetic: a proxy's length may be an object whose coercion throws.
-  if (list && (!Number.isSafeInteger(length) || keys.length !== length + 1)) invalid(path, 'expected a dense list');
-  const names = list ? Array.from({ length }, (_, index) => String(index)) : keys.sort();
-  ancestors.add(value);
-  const entries = names.map((key) => {
-    const entry = read(() => Object.getOwnPropertyDescriptor(value, key));
-    if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) invalid(path, 'expected enumerable data properties');
-    return [key, copyData(entry.value, `${path}.${String(key)}`, invalid, ancestors)];
-  });
-  ancestors.delete(value);
-  return list ? entries.map(([, item]) => item) : Object.fromEntries(entries);
+  if (list && (!apply(isSafeInteger, undefined, [length]) || keys.length !== length + 1)) {
+    invalid(path, 'expected a dense list');
+  }
+  const names = list ? null : sorted(keys);
+  apply(setAdd, ancestors, [value]);
+  /** @type {object} */ const copy = list ? [] : {};
+  for (let i = 0; i < (names ? names.length : length); i++) {
+    const key = names ? names[i] : `${i}`;
+    const entry = read(() => apply(describe, undefined, [value, key]));
+    if (!entry?.enumerable || !apply(hasOwn, undefined, [entry, 'value'])) {
+      invalid(path, 'expected enumerable data properties');
+    }
+    put(copy, key, copyData(entry.value, `${path}.${key}`, invalid, ancestors));
+  }
+  apply(setDelete, ancestors, [value]);
+  return copy;
 }
 
-/** One reflective read of a value that may be a proxy, or `fallback` if a trap throws. What it threw is never touched.
+/** One read of a value that may be a proxy, or `fallback` if a trap throws. What it threw is never touched.
  * @template T, F @param {() => T} get @param {F} fallback @returns {T | F} */
 function attempt(get, fallback) {
   try {
@@ -80,59 +120,64 @@ function attempt(get, fallback) {
  * @param {unknown} refs @returns {{ findings: Finding[], refs: string[] }} */
 function readRefs(refs) {
   const path = 'intent.boundFieldRefs';
-  const keys = attempt(() => Array.isArray(refs) && Object.getPrototypeOf(refs) === Array.prototype
-    ? Reflect.ownKeys(refs) : null, null);
+  const keys = attempt(() => apply(isArray, undefined, [refs]) && apply(protoOf, undefined, [refs]) === ARRAY
+    ? apply(ownKeys, undefined, [refs]) : null, null);
   const length = attempt(() => keys ? /** @type {unknown[]} */ (refs).length : NaN, NaN);
-  // The length is checked before any arithmetic: a proxy's length may be an object whose coercion throws.
-  if (!keys || !Number.isSafeInteger(length) || keys.length !== length + 1) {
+  if (!keys || !apply(isSafeInteger, undefined, [length]) || keys.length !== length + 1) {
     return { findings: [{ code: 'intent-refs', path, message: 'boundFieldRefs is a dense list of field paths' }],
       refs: [] };
   }
-  /** @type {Set<string>} */ const seen = new Set();
+  const seen = construct(SavedSet, []);
   /** @type {Finding[]} */ const findings = [];
+  /** @type {string[]} */ const kept = [];
   for (let index = 0; index < length; index++) {
-    const entry = attempt(() => Object.getOwnPropertyDescriptor(refs, index), undefined);
+    const entry = attempt(() => apply(describe, undefined, [refs, index]), undefined);
     const at = `${path}[${index}]`;
     // An accessor's descriptor holds no own `value`: reading one would reach Object.prototype.
-    const field = entry && Object.hasOwn(entry, 'value') ? entry.value : undefined;
+    const field = entry && apply(hasOwn, undefined, [entry, 'value']) ? entry.value : undefined;
     if (!entry?.enumerable || !fieldPath(field))
-      findings.push({ code: 'intent-ref', path: at, message: 'each reference is a safe field path' });
-    else if (seen.has(field))
-      findings.push({ code: 'intent-ref-duplicate', path: at, message: 'a field path may occur only once' });
-    else seen.add(field);
+      append(findings, { code: 'intent-ref', path: at, message: 'each reference is a safe field path' });
+    else if (apply(setHas, seen, [field]))
+      append(findings, { code: 'intent-ref-duplicate', path: at, message: 'a field path may occur only once' });
+    else {
+      apply(setAdd, seen, [field]);
+      append(kept, field);
+    }
   }
-  return { findings, refs: [...seen] };
+  return { findings, refs: kept };
 }
 
 /** Read an intent once: its findings, and the values they were found on. A proxy trap that throws is a finding.
- * @param {unknown} intent @returns {{ findings: Finding[], values: Record<string, any> }} */
+ * @param {unknown} intent @returns {{ findings: Finding[], values: Record<string, unknown> }} */
 function inspect(intent) {
   // No prototype: a key the intent does not hold reads as undefined, never as one Object.prototype was given.
-  /** @type {Record<string, any>} */ const values = Object.create(null);
+  /** @type {Record<string, unknown>} */ const values = apply(create, undefined, [null]);
   if (intent === undefined) return { findings: [], values };
-  const keys = attempt(() => isDataRecord(intent) ? Reflect.ownKeys(intent) : null, null);
-  const shape = { code: 'intent-shape', path: 'intent', message: 'intent is a plain data record' };
-  if (!keys) return { findings: [shape], values };
+  const keys = attempt(() => isDataRecord(intent) ? apply(ownKeys, undefined, [intent]) : null, null);
+  if (!keys) return { findings: [{ code: 'intent-shape', path: 'intent', message: 'intent is a plain data record' }],
+    values };
   /** @type {Finding[]} */ const findings = [];
-  for (const key of keys.map(String).sort()) {
-    if (!fields.includes(key))
-      findings.push({ code: 'intent-key', path: `intent.${key}`, message: 'unrecognized author-intent field' });
+  const order = sorted(keys);
+  for (let i = 0; i < order.length; i++) {
+    const key = order[i];
+    if (key === 'boundFieldRefs' || apply(hasOwn, undefined, [rules, key])) continue;
+    append(findings, { code: 'intent-key', path: `intent.${key}`, message: 'unrecognized author-intent field' });
   }
-  for (const key of fields) {
+  for (let i = 0; i < fields.length; i++) {
+    const key = fields[i];
     // Null, which a descriptor read never returns, stands for one a trap made unreadable.
-    const entry = attempt(() => Object.getOwnPropertyDescriptor(intent, key), null);
+    const entry = attempt(() => apply(describe, undefined, [intent, key]), null);
     if (entry === undefined) continue;
-    if (!entry?.enumerable || !Object.hasOwn(entry, 'value')) {
-      findings.push({ code: 'intent-data', path: `intent.${key}`, message: 'intent fields are enumerable data' });
+    if (!entry?.enumerable || !apply(hasOwn, undefined, [entry, 'value'])) {
+      append(findings, { code: 'intent-data', path: `intent.${key}`, message: 'intent fields are enumerable data' });
     } else if (key === 'boundFieldRefs') {
-      const read = readRefs(entry.value);
-      // One push at a time: spreading a huge list of findings into one call overflows the stack.
-      for (const finding of read.findings) findings.push(finding);
-      values[key] = read.refs;
+      const got = readRefs(entry.value);
+      for (let j = 0; j < got.findings.length; j++) append(findings, got.findings[j]);
+      put(values, key, got.refs);
     } else {
-      const [fits, message] = /** @type {[(value: unknown) => boolean, string]} */ (rules[key]);
-      if (!fits(entry.value)) findings.push({ code: 'intent-value', path: `intent.${key}`, message });
-      values[key] = entry.value;
+      const rule = rules[key];
+      if (!rule[0](entry.value)) append(findings, { code: 'intent-value', path: `intent.${key}`, message: rule[1] });
+      put(values, key, entry.value);
     }
   }
   return { findings, values };
@@ -147,10 +192,12 @@ export function validateIntent(intent) {
 }
 
 export class IntentError extends Error {
+  // Defined, not assigned: no planted setter runs.
+  name = 'IntentError';
+  /** @type {Finding[]} */ findings;
   /** @param {Finding[]} findings */
   constructor(findings) {
     super(`${findings[0].path}: ${findings[0].message}`);
-    this.name = 'IntentError';
     this.findings = findings;
   }
 }
@@ -161,21 +208,30 @@ export class IntentError extends Error {
  */
 export function normalizeIntent(intent, requiredFieldRefs = []) {
   // The copy is built from the one read that was checked: a proxy may answer a second read differently.
-  const { findings, values } = inspect(intent);
-  if (findings.length) throw new IntentError(findings);
+  const seen = inspect(intent), values = seen.values;
+  if (seen.findings.length) throw new IntentError(seen.findings);
   /** @type {AuthorIntent} */ const normalized = {};
-  for (const key of fields) {
-    const value = values[key];
+  for (let i = 0; i < fields.length; i++) {
+    const key = fields[i], value = values[key];
     if (value === undefined) continue;
-    normalized[key] = key === 'boundFieldRefs' ? value.sort() : value === 0 ? 0 : value;
+    put(normalized, key, key === 'boundFieldRefs' ? sorted(/** @type {string[]} */ (value)) : value === 0 ? 0
+      : value);
   }
-  const required = attempt(() => [...requiredFieldRefs], null);
-  if (!required?.every((field) => fieldPath(field))) throw new IntentError([{ code: 'intent-ref-required',
-    path: 'requiredFieldRefs', message: 'required field references are a list of safe field paths' }]);
-  const bound = /** @type {string[]} */ (values.boundFieldRefs ?? []);
-  const missing = [...new Set(required)].sort().filter((field) => !bound.includes(field));
-  if (missing.length) throw new IntentError(missing.map((field) => ({
-    code: 'intent-ref-missing', path: 'intent.boundFieldRefs', message: `missing required field reference ${field}`,
-  })));
+  // Read as bound references are; a repeat is allowed here.
+  const required = readRefs(requiredFieldRefs);
+  for (let i = 0; i < required.findings.length; i++) {
+    if (required.findings[i].code !== 'intent-ref-duplicate') throw new IntentError([{ code: 'intent-ref-required',
+      path: 'requiredFieldRefs', message: 'required field references are a list of safe field paths' }]);
+  }
+  const bound = construct(SavedSet, []);
+  const refs = /** @type {string[]} */ (values.boundFieldRefs ?? []);
+  for (let i = 0; i < refs.length; i++) apply(setAdd, bound, [refs[i]]);
+  const wanted = sorted(required.refs);
+  /** @type {Finding[]} */ const missing = [];
+  for (let i = 0; i < wanted.length; i++) {
+    if (!apply(setHas, bound, [wanted[i]])) append(missing, { code: 'intent-ref-missing',
+      path: 'intent.boundFieldRefs', message: `missing required field reference ${wanted[i]}` });
+  }
+  if (missing.length) throw new IntentError(missing);
   return normalized;
 }

@@ -8,6 +8,7 @@
 // A new group starts at the page's left edge, the leftmost column a saved box starts at (leftEdge), as the planner
 // in block-templates.js starts it, so the two agree even where full-width fallback rows are planned.
 
+import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn } from '../model/article.js';
 import { leftEdge, outlineLevel, templateGroupAt } from '../core/block-templates.js';
 import { frameAt, isPinned } from '../model/place.js';
 
@@ -20,15 +21,26 @@ import { frameAt, isPinned } from '../model/place.js';
 /**
  * @param {Record<string, Place>} planned @param {Set<string>} fresh @param {string[]} anchors
  * @param {Record<string, Place>} saved the frame's boxes before the insert @param {number} cols
+ * @param {boolean} article
  */
-function openRows(planned, fresh, anchors, saved, cols) {
+function openRows(planned, fresh, anchors, saved, cols, article) {
+  // Every member of a composition takes its own row, including templates with side-by-side members.
+  // Open that many rows before shifting any saved boxes. Keep the original plan intact.
+  if (article) {
+    planned = { ...planned };
+    let row = 1;
+    for (const id of fresh) {
+      const [start, end] = cols === 24 ? [ARTICLE_LEFT, ARTICLE_RIGHT] : [1, cols + 1];
+      planned[id] = { area: [row, start, ++row, end] };
+    }
+  }
   const entries = Object.entries(planned);
   const added = entries.filter(([id]) => fresh.has(id));
   const kept = entries.filter(([id]) => !fresh.has(id));
   const top = added.reduce((min, [, { area }]) => Math.min(min, area[0]), Infinity);
   const left = added.reduce((min, [, { area }]) => Math.min(min, area[1]), Infinity);
   const right = added.reduce((max, [, { area }]) => Math.max(max, area[3]), left);
-  const edge = Math.min(leftEdge(saved), cols + 1 - (right - left));
+  const edge = article ? left : Math.min(leftEdge(saved), cols + 1 - (right - left));
   const height = added.reduce((max, [, { area }]) => Math.max(max, area[2]), top) - top;
   const anchorEnd = kept.reduce((end, [id, { area }]) => anchors.includes(id) ? Math.max(end, area[2]) : end, 0);
   let cut = anchorEnd || kept.reduce((end, [, { area }]) => Math.max(end, area[2]), 1);
@@ -71,6 +83,7 @@ export function insertionOps(base, { state, blockIds }, after) {
   if (blocks.length === 1 && blocks[0].type === 'heading') {
     blocks[0] = { ...blocks[0], level: outlineLevel(base.blocks, base.blocks.findIndex(({ id }) => id === last)) };
   }
+  const article = articleColumn(base);
   /** @type {Op[]} */ const inserts = blocks.map((block, i) => ({
     op: 'insert-after', afterId: i ? blocks[i - 1].id : last, block,
   }));
@@ -83,9 +96,11 @@ export function insertionOps(base, { state, blockIds }, after) {
     const boxes = isPinned(old) ? old.places
       : Object.fromEntries(Object.entries(planned).filter(([id]) => !fresh.has(id)));
     if (!isPinned(old)) derived.set(frame, boxes);
-    for (const [id, place] of Object.entries(openRows(planned, fresh, anchors, boxes, cols))) {
-      if (fresh.has(id)) added.push({ op: 'place', frame, id, area: place.area });
-      else if (!sameArea(boxes[id], place)) moved.push({ op: 'place', frame, id, area: place.area });
+    const next = openRows(planned, fresh, anchors, boxes, cols, article);
+    for (const [id, place] of Object.entries(next)) {
+      const op = /** @type {PlaceOp} */ ({ op: 'place', frame, id, area: place.area });
+      if (fresh.has(id)) added.push(op);
+      else if (!sameArea(boxes[id], place)) moved.push(op);
     }
   }
   const places = [...moved, ...added];

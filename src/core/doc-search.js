@@ -1,6 +1,13 @@
+// Find and replace over one section. Each public call reads every argument once, through one reader
+// (doc-search-read.js), and works on that copy alone: own data slots, built-ins taken at load, no iterator, spread
+// list or array method. Anything the reader cannot take as plain own data is refused with the code 'search-data'.
+
 import { resolveBlockValue } from '../model/binding.js';
 import { applyBindingOp } from '../ops/binding.js';
-import { OpRefused } from '../ops/place.js';
+import { put, readAll, refused } from './doc-search-read.js';
+import { changes, freshSet, replaceInTree, spansOf, spliceHits, write } from './doc-search-edit.js';
+import { add, bound, boundLeaves, fieldOf, has, holds, isReadonly, joined, leaves, localKeys,
+  matcher, own, PRIMARY, TEXT_TYPES, treeOf, typeError, walk } from './doc-search-walk.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock & { blocks?: SearchBlock[] }} SearchBlock */
 /** @typedef {{ blocks: SearchBlock[], id?: string, _rev?: string }} BlockTree */
@@ -21,111 +28,54 @@ import { OpRefused } from '../ops/place.js';
 /** @typedef {{ ok: true, batch: Batch, skippedReadonly: Match[] } |
  *   { ok: false, reason: 'readonly', batch: null, skippedReadonly: Match[] }} Plan */
 
-const PRIMARY = ['heading', 'text', 'content'];
-const LABELS = ['title', 'label', 'caption', 'alt', 'attribution'];
-const TEXT_TYPES = ['string', 'text', 'portableDoc'];
-const CONTAINERS = ['slots', 'body', 'items', 'blocks', 'inline', 'runs', 'children'];
+const GLOBAL = globalThis, apply = GLOBAL.Reflect.apply, construct = GLOBAL.Reflect.construct;
+const clone = GLOBAL.structuredClone, objectKeys = GLOBAL.Object.keys;
+const SavedMap = GLOBAL.Map, mapGet = SavedMap.prototype.get, mapSet = SavedMap.prototype.set;
+const mapHas = SavedMap.prototype.has;
 
-/** @param {unknown} value @param {string | number} key */
-function own(value, key) {
-  return value !== null && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
-}
+/** @typedef {Record<string, unknown>} Rec */
+/** @typedef {Leaf & { spans: Match[], offset: number }} Hit */
+/** @typedef {{ __proto__?: null, block: Rec, hits: Hit[], boundKey: unknown, value: unknown }} Group */
 
-/** @param {SearchDoc} doc */
-function treeOf(doc) {
-  return 'section' in doc ? doc.section : doc;
-}
-
-/** @param {SearchDoc} doc @param {string} key */
-function fieldOf(doc, key) {
-  return 'section' in doc ? doc.schema.fields.find(({ name }) => name === key) : undefined;
-}
-
-/** @param {Field | undefined} field */
-function isReadonly(field) {
-  return field?.readonly === true || field?.readOnly === true;
-}
-
-/** @param {BlockTree} tree @param {number[]} [parent] @returns {Generator<{ block: SearchBlock, path: number[] }>} */
-function* walk(tree, parent = []) {
-  for (const [index, block] of tree.blocks.entries()) {
-    const path = [...parent, index];
-    yield { block, path };
-    if (Array.isArray(block.blocks)) yield* walk(/** @type {BlockTree} */ (block), path);
-  }
-}
-
-/** @param {unknown} value @param {Path} path @returns {Generator<Leaf>} */
-function* leaves(value, path) {
-  if (typeof value === 'string') {
-    yield { path, text: value };
-  } else if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) yield* leaves(own(value, i), [...path, i]);
-  } else if (value !== null && typeof value === 'object') {
-    for (const key of localKeys(value)) yield* leaves(own(value, key), [...path, key]);
-  }
-}
-
-/** @param {object} value */
-function localKeys(value) {
-  const primary = PRIMARY.find((key) => own(value, key) != null);
-  return [...(primary ? [primary] : []), ...LABELS, ...CONTAINERS];
-}
-
-/** @param {unknown} value @param {Field} field @returns {Generator<Leaf>} */
-function* boundLeaves(value, field) {
-  if (field?.type === 'image') yield* leaves(own(value, 'alt'), ['alt']);
-  else if (!field || field.type === 'url' || TEXT_TYPES.includes(field.type)) yield* leaves(value, []);
-}
-
-/** @param {Query | string} query */
-function matcher(query) {
-  const q = typeof query === 'string' ? { text: query } : query;
-  if (!q?.text) return;
-  const literal = q.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const word = '[\\p{L}\\p{M}\\p{N}\\p{Pc}]';
-  const pattern = q.wholeWord ? `(?<!${word})${literal}(?!${word})` : literal;
-  const re = new RegExp(pattern, q.caseSensitive ? 'gu' : 'giu');
-  return {
-    ...q,
-    /** @param {string} blockId @param {string} fieldKey @param {string} text @param {number} offset */
-    spans(blockId, fieldKey, text, offset) {
-      return Array.from(text.matchAll(re), ({ index, 0: match }) =>
-        ({ blockId, fieldKey, start: offset + index, end: offset + index + match.length, match }));
-    },
-  };
-}
-
-/** @param {SearchDoc} doc @param {Query | string} query */
-function* groups(doc, query) {
+/** @param {unknown} doc @param {unknown} query @param {(steps: number) => void} spend @returns {Group[]} */
+function groups(doc, query, spend) {
+  /** @type {Group[]} */ const out = [];
   const find = matcher(query);
-  if (!find) return;
-  for (const { block } of walk(treeOf(doc))) {
-    if (find.role !== undefined && find.role !== (block.role ?? block.type)) continue;
-    const boundKey = block.binding?.field;
-    const field = fieldOf(doc, boundKey);
-    const value = boundKey === undefined ? undefined : resolveBlockValue(block, 'section' in doc ? doc.doc : {});
+  if (!find) return out;
+  const blocks = walk(treeOf(doc), spend), values = bound(doc) ? own(doc, 'doc') : {};
+  for (let b = 0; b < blocks.length; b++) {
+    const block = blocks[b].block, id = own(block, 'id');
+    if (find.role !== undefined && find.role !== (own(block, 'role') ?? own(block, 'type'))) continue;
+    const boundKey = own(own(block, 'binding'), 'field');
+    const field = fieldOf(doc, boundKey), type = own(field, 'type');
+    const value = boundKey === undefined ? undefined
+      : resolveBlockValue(/** @type {SearchBlock} */ (/** @type {unknown} */ (block)), /** @type {Rec} */ (values));
     if (boundKey !== undefined && (find.fieldKey === undefined || find.fieldKey === boundKey)) {
+      const found = boundLeaves(value, field, spend), hits = [];
       let offset = 0;
-      const hits = Array.from(boundLeaves(value, field), ({ path, text }) => {
-        const spans = find.spans(block.id, boundKey, text, offset);
-        const hit = { path, text, spans, offset };
+      for (let i = 0; i < found.length; i++) {
+        const { path, text } = found[i], spans = find.spans(id, /** @type {string} */ (boundKey), text, offset);
+        if (spans.length) add(hits, { __proto__: null, path, text, spans, offset });
         offset += text.length + 1;
-        return hit;
-      }).filter(({ spans }) => spans.length);
-      if (hits.length) yield { block, hits, boundKey, value };
+      }
+      if (hits.length) add(out, { __proto__: null, block, hits, boundKey, value });
     }
     if (find.fieldKey !== undefined) continue;
-    const hidden = boundKey === undefined ? [] : !field || TEXT_TYPES.includes(field.type) ? PRIMARY : ['content'];
-    const liveAlt = field?.type === 'image' && typeof own(value, 'alt') === 'string';
-    const keys = localKeys(block).filter((key) =>
-      key !== 'blocks' && !hidden.includes(key) && !(liveAlt && key === 'alt'));
-    const hits = keys.flatMap((key) => [...leaves(own(block, key), [key])]).flatMap(({ path, text }) => {
-      const spans = find.spans(block.id, path.join('.'), text, 0);
-      return spans.length ? [{ path, text, spans, offset: 0 }] : [];
-    });
-    if (hits.length) yield { block, hits, boundKey: undefined, value: block };
+    const hidden = boundKey === undefined ? [] : !field || has(TEXT_TYPES, type) ? PRIMARY : ['content'];
+    const liveAlt = type === 'image' && typeof own(value, 'alt') === 'string';
+    const keys = localKeys(block), hits = [];
+    for (let k = 0; k < keys.length; k++) {
+      const key = keys[k];
+      if (key === 'blocks' || has(hidden, key) || (liveAlt && key === 'alt')) continue;
+      const found = leaves(own(block, key), [key], [], spend);
+      for (let i = 0; i < found.length; i++) {
+        const { path, text } = found[i], spans = find.spans(id, joined(path), text, 0);
+        if (spans.length) add(hits, { __proto__: null, path, text, spans, offset: 0 });
+      }
+    }
+    if (hits.length) add(out, { __proto__: null, block, hits, boundKey: undefined, value: block });
   }
+  return out;
 }
 
 /**
@@ -135,31 +85,8 @@ function* groups(doc, query) {
  * @param {SearchDoc} doc @param {Query | string} query @returns {Match[]}
  */
 export function searchBlocks(doc, query) {
-  return Array.from(groups(doc, query)).flatMap(({ hits }) => hits.flatMap(({ spans }) => spans));
-}
-
-/** @param {unknown} value @param {Path} path @param {string} next @returns {unknown} */
-function write(value, [key, ...rest], next) {
-  if (key === undefined) return next;
-  const child = write(own(value, key), rest, next);
-  if (Array.isArray(value)) {
-    const list = value.slice();
-    list[key] = child;
-    return list;
-  }
-  return { .../** @type {object} */ (value), [key]: child };
-}
-
-/** @param {string} text @param {Match[]} spans @param {number} offset @param {string} replacement */
-function spliceHits(text, spans, offset, replacement) {
-  let at = 0;
-  const parts = [];
-  for (const { start, end } of spans) {
-    parts.push(text.slice(at, start - offset), replacement);
-    at = end - offset;
-  }
-  parts.push(text.slice(at));
-  return parts.join('');
+  const { values, restore, spend } = readAll([doc, query]);
+  return restore(/** @type {Match[]} */ (spansOf(groups(values[0], values[1], spend))));
 }
 
 /**
@@ -168,66 +95,81 @@ function spliceHits(text, spans, offset, replacement) {
  * @param {SearchDoc} doc @param {Query | string} query @param {string} replacement
  * @param {{ failClosed?: boolean }} [opts] @returns {Plan}
  */
-export function planReplaceAll(doc, query, replacement, { failClosed = false } = {}) {
-  if (typeof replacement !== 'string') throw new TypeError('Replacement must be a string');
-  const matches = Array.from(groups(doc, query));
-  const readonly = ({ boundKey }) => isReadonly(fieldOf(doc, boundKey));
-  const skippedReadonly = matches.filter(readonly).flatMap(({ hits }) => hits.flatMap(({ spans }) => spans));
-  if (failClosed && skippedReadonly.length) return { ok: false, reason: 'readonly', batch: null, skippedReadonly };
+export function planReplaceAll(doc, query, replacement, opts) {
+  if (typeof replacement !== 'string') throw typeError('Replacement must be a string');
+  const { values, restore, spend } = readAll([doc, query, replacement, opts]);
+  const source = values[0], options = values[3], flag = own(options, 'failClosed');
+  if (options === null) throw typeError('The options must be a record');
+  const failClosed = flag === undefined ? false : flag;
+  const matches = groups(source, values[1], spend);
+  const readonly = (/** @type {Group} */ group) => isReadonly(fieldOf(source, group.boundKey));
+  /** @type {Group[]} */ const locked = [];
+  for (let i = 0; i < matches.length; i++) if (readonly(matches[i])) add(locked, matches[i]);
+  const skippedReadonly = /** @type {Match[]} */ (spansOf(locked));
+  if (failClosed && skippedReadonly.length) {
+    return restore({ ok: /** @type {const} */ (false), reason: /** @type {const} */ ('readonly'), batch: null,
+      skippedReadonly });
+  }
 
   /** @type {ReplaceOp[]} */ const ops = [];
-  const seen = new Map();
-  for (const group of matches) {
-    const { block, hits, boundKey, value } = group;
-    if (readonly(group) || seen.has(boundKey)) continue;
-    const changed = hits.filter(({ spans }) => spans.some(({ match }) => match !== replacement));
+  const seen = construct(SavedMap, []);
+  let seeded = 0;
+  for (let g = 0; g < matches.length; g++) {
+    const group = matches[g], { block, hits, boundKey, value } = group;
+    if (readonly(group) || apply(mapHas, seen, [boundKey])) continue;
+    /** @type {Hit[]} */ const changed = [];
+    for (let i = 0; i < hits.length; i++) if (changes(hits[i], replacement)) add(changed, hits[i]);
     if (!changed.length) continue;
-    const next = changed.reduce((v, { path, text, spans, offset }) =>
-      write(v, path, spliceHits(text, spans, offset, replacement)), value);
+    let next = value;
+    const fresh = freshSet();
+    for (let i = 0; i < changed.length; i++) {
+      const { path, text, spans, offset } = changed[i];
+      next = write(next, path, 0, spliceHits(text, spans, offset, replacement), spend, fresh);
+    }
+    const id = /** @type {string} */ (own(block, 'id'));
     if (boundKey !== undefined) {
-      const op = /** @type {SetValue} */ ({
-        op: 'set-bound-value', id: block.id, fieldKey: boundKey, value: structuredClone(next),
-      });
-      applyBound(doc, block, op);
-      ops.push(op);
-      seen.set(boundKey, value);
+      const fieldKey = /** @type {string} */ (boundKey);
+      const op = /** @type {SetValue} */ ({ op: 'set-bound-value', id, fieldKey, value: clone(next) });
+      applyBound(source, block, op);
+      add(ops, op);
+      apply(mapSet, seen, [boundKey, value]);
+      seeded++;
     } else {
-      const keys = new Set(changed.map(({ path }) => path[0]));
-      const patch = Object.fromEntries([...keys].map((key) => [key, structuredClone(own(next, key))]));
-      ops.push({ op: 'patch-block', id: block.id, patch });
+      /** @type {Path} */ const keys = [];
+      for (let i = 0; i < changed.length; i++) if (!has(keys, changed[i].path[0])) add(keys, changed[i].path[0]);
+      /** @type {Rec} */ const patch = {};
+      for (let i = 0; i < keys.length; i++) put(patch, keys[i], clone(own(next, keys[i])));
+      add(ops, { op: /** @type {const} */ ('patch-block'), id, patch });
     }
   }
   // Seeding a missing field must preserve a common fallback across aliases.
-  if (seen.size && 'section' in doc) {
-    for (const { block } of walk(doc.section)) {
-      const key = block.binding?.field;
-      if (seen.has(key) && seen.get(key) !== resolveBlockValue(block, doc.doc))
-        throw new OpRefused('binding-value', 'One field has different fallbacks across blocks');
+  if (seeded && bound(source)) {
+    const blocks = walk(own(source, 'section'), spend), values = /** @type {Rec} */ (own(source, 'doc'));
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i].block, key = own(own(block, 'binding'), 'field');
+      if (apply(mapHas, seen, [key]) && apply(mapGet, seen, [key])
+        !== resolveBlockValue(/** @type {SearchBlock} */ (/** @type {unknown} */ (block)), values))
+        throw refused('binding-value', 'One field has different fallbacks across blocks');
     }
   }
-  const ifRev = doc._rev ?? ('section' in doc ? own(doc.doc, '_rev') : undefined);
+  const ifRev = own(source, '_rev') ?? (bound(source) ? own(own(source, 'doc'), '_rev') : undefined);
   const batch = { label: 'Replace all', text: true, ops, ...(typeof ifRev === 'string' && { ifRev }) };
-  return { ok: true, batch, skippedReadonly };
+  return restore({ ok: /** @type {const} */ (true), batch, skippedReadonly });
 }
 
-/** @param {SearchDoc} doc @param {SearchBlock} block @param {SetValue | BindingInverse} op */
+/** @param {unknown} doc @param {Rec} block @param {unknown} op */
 function applyBound(doc, block, op) {
-  if (!('section' in doc) || block.binding?.field !== op.fieldKey)
-    throw new OpRefused('binding', 'The replacement needs its original document binding');
-  if (isReadonly(fieldOf(doc, op.fieldKey))) throw new OpRefused('readonly', 'The document field is readonly');
-  const result = applyBindingOp({ ...doc, section: { blocks: [block] } }, op);
+  const fieldKey = own(op, 'fieldKey');
+  if (!bound(doc) || own(own(block, 'binding'), 'field') !== fieldKey)
+    throw refused('binding', 'The replacement needs its original document binding');
+  if (isReadonly(fieldOf(doc, fieldKey))) throw refused('readonly', 'The document field is readonly');
+  const state = /** @type {BindingState} */ (/** @type {unknown} */ ({ .../** @type {object} */ (doc),
+    section: { blocks: [block] } }));
+  const result = applyBindingOp(state, /** @type {SetValue | BindingInverse} */ (op));
   return {
-    section: { ...doc, doc: result.state.doc },
-    inverse: { ...result.inverse, id: block.id, fieldKey: op.fieldKey },
+    section: { .../** @type {object} */ (doc), doc: own(own(result, 'state'), 'doc') },
+    inverse: { .../** @type {object} */ (own(result, 'inverse')), id: own(block, 'id'), fieldKey },
   };
-}
-
-/** @template {BlockTree} T @param {T} tree @param {number[]} path @param {SearchBlock} next @returns {T} */
-function replaceInTree(tree, [index, ...rest], next) {
-  const blocks = tree.blocks.slice();
-  const child = /** @type {SearchBlock & BlockTree} */ (blocks[index]);
-  blocks[index] = rest.length ? replaceInTree(child, rest, next) : next;
-  return { ...tree, blocks };
 }
 
 /**
@@ -236,22 +178,31 @@ function replaceInTree(tree, [index, ...rest], next) {
  * @returns {{ section: D, inverse: Patch | BindingInverse }}
  */
 export function applyReplaceOp(doc, op) {
-  const tree = treeOf(doc);
-  const targets = Array.from(walk(tree)).filter(({ block }) => block.id === op.id);
-  if (targets.length !== 1) throw new OpRefused('block', 'A replacement must name one existing block');
-  const [{ block, path }] = targets;
-  if (op.op === 'set-bound-value') {
-    const { section, inverse } = applyBound(doc, block, op);
-    return { section: /** @type {D} */ (section), inverse };
+  const { values, restore, spend } = readAll([doc, op]);
+  const source = values[0], change = values[1];
+  if (change === null || change === undefined) throw typeError('A replacement needs an op');
+  const blocks = walk(treeOf(source), spend), id = own(change, 'id');
+  /** @type {{ block: Rec, path: number[] }[]} */ const targets = [];
+  for (let i = 0; i < blocks.length; i++) if (own(blocks[i].block, 'id') === id) add(targets, blocks[i]);
+  if (targets.length !== 1) throw refused('block', 'A replacement must name one existing block');
+  const { block, path } = targets[0], kind = own(change, 'op');
+  if (kind === 'set-bound-value') {
+    const { section, inverse } = applyBound(source, block, change);
+    return restore({ section: /** @type {D} */ (/** @type {unknown} */ (section)),
+      inverse: /** @type {BindingInverse} */ (/** @type {unknown} */ (inverse)) });
   }
-  if (op.op !== 'patch-block') throw new OpRefused('op', 'Expected a replacement op');
-  const keys = Object.keys(op.patch);
-  if (keys.some((key) => !Object.hasOwn(block, key) || !localKeys(block).includes(key) || key === 'blocks'))
-    throw new OpRefused('patch', 'A replacement patch must update existing content slots');
-  const next = replaceInTree(tree, path, { ...block, ...structuredClone(op.patch) });
-  return {
-    section: /** @type {D} */ ('section' in doc ? { ...doc, section: next } : next),
-    inverse: { op: 'patch-block', id: op.id,
-      patch: Object.fromEntries(keys.map((key) => [key, structuredClone(own(block, key))])) },
-  };
+  if (kind !== 'patch-block') throw refused('op', 'Expected a replacement op');
+  const patch = own(change, 'patch'), keys = objectKeys(patch), slots = localKeys(block);
+  for (let i = 0; i < keys.length; i++) {
+    if (!holds(block, keys[i]) || !has(slots, keys[i]) || keys[i] === 'blocks')
+      throw refused('patch', 'A replacement patch must update existing content slots');
+  }
+  const next = replaceInTree(treeOf(source), path, 0, { ...block, .../** @type {object} */ (clone(patch)) }, spend);
+  /** @type {Rec} */ const undo = {};
+  for (let i = 0; i < keys.length; i++) put(undo, keys[i], clone(own(block, keys[i])));
+  return restore({
+    section: /** @type {D} */ (/** @type {unknown} */ (bound(source) ? { .../** @type {object} */ (source),
+      section: next } : next)),
+    inverse: { op: /** @type {const} */ ('patch-block'), id: /** @type {string} */ (id), patch: undo },
+  });
 }

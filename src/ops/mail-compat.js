@@ -1,227 +1,180 @@
+// Whether a Tier-1 mail meets the four client rules: Gmail's clip size, Outlook's fixed-width MSO wrapper, Apple
+// Mail's paired dark tokens and a fluid single-cell stack. The HTML is a string read past `typeof` only once it is
+// one, so a value of another kind is refused before any getter, toString, valueOf or Symbol.toPrimitive runs. Every
+// built-in it reads with is taken at load (mail-compat-text.js), every part and rule it builds has no prototype, the
+// findings it returns are object literals defined by index, and one call's tokens, attributes, rules, declarations
+// and visited parts are charged to one budget: past it the mail is unreadable ('mail-html'), never half-checked.
+import { ARTICLE_OPEN, MAIL_BODY } from './mail-article.js';
 import { nestedPart } from './mail-columns.js';
 import { safeDarkMode } from './mail-compat-dark.js';
+import { declarations, readHtml, splitMail, stylesheets } from './mail-compat-parse.js';
+import {
+  append, charge, cut, find, mapAt, mapHolds, mapPut, matches, nameSet, newMap, run, stripOnce, toNumber, utf8Bytes,
+  withBudget,
+} from './mail-compat-text.js';
 import { PREHEADER } from './mail-preheader.js';
 
 export const GMAIL_CLIP_LIMIT_BYTES = 102_400;
 export const MAIL_STACK_WIDTH_PX = 600;
 
+const SavedTypeError = TypeError;
+
 /** The message as it is sent: the stack inside one fixed-width cell for Outlook desktop, which reads no max-width.
- * The email preview checks the clients against this too, as the author never writes the wrapper.
- * @param {string} stack @param {string} [head] */
-export const mailMessage = (stack, head = '') => `<!doctype html><html><head>${head}</head><body>`
-  + `<!--[if mso]><table role="presentation" width="${MAIL_STACK_WIDTH_PX}"><tr><td><![endif]-->${stack}`
-  + '<!--[if mso]></td></tr></table><![endif]--></body></html>';
+ * The email preview checks the clients against this too, as the author never writes the wrapper. Both parts are
+ * strings; anything else is a TypeError before it is turned into text. @param {string} stack @param {string} [head] */
+export function mailMessage(stack, head = '') {
+  if (typeof stack !== 'string' || typeof head !== 'string') throw new SavedTypeError('mailMessage takes strings');
+  return `<!doctype html><html><head>${head}</head>`
+    + (find(stack, ARTICLE_OPEN) !== -1 ? `<body style="${MAIL_BODY}">` : '<body>')
+    + `<!--[if mso]><table role="presentation" width="${MAIL_STACK_WIDTH_PX}"><tr><td><![endif]-->${stack}`
+    + '<!--[if mso]></td></tr></table><![endif]--></body></html>';
+}
 
 /** @typedef {{ tag: string, attrs: Map<string, string>, children: Part[], text?: string }} Part */
 /** @typedef {{ selector: string, mode: 'base' | 'dark' | 'other', styles: string[][] }} Rule */
 /** @typedef {import('../model/types.js').Finding & { client: string }} Finding */
 
-const VOID = new Set(['br', 'hr', 'img', 'meta', 'link']);
-const RAW = new Set(['style', 'title', 'script', 'textarea']);
-const STRUCTURE = new Set(['table', 'tbody', 'tr']);
-const CONTENT = new Set('a p span div strong em b i ul ol li blockquote h1 h2 h3 h4 h5 h6 br hr img #text'.split(' '));
-const DARK_QUERY = /^@media\s+(?:screen\s+and\s+)?\(\s*prefers-color-scheme\s*:\s*dark\s*\)$/i;
+const STRUCTURE = nameSet('table tbody tr');
+const CONTENT = nameSet('a p span div strong em b i ul ol li blockquote h1 h2 h3 h4 h5 h6 br hr img #text');
+const CAP = /^[1-9]\d*px$/i, FLUID = /^(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)%$/;
+const WRAPPER = /^\[if\s+mso\s*\]>([\s\S]*)<!\[endif\]$/i;
+const MIN_WIDTH = /^(?:auto|0(?:px|%)?)$/, WHITE_SPACE = /^(?:normal|pre-wrap|pre-line|break-spaces)$/;
+const DISPLAY = /^(?:block|inline|inline-block|table|table-row|table-cell)$/, POSITION = /^(?:static|relative)$/;
+const COLUMNS = /^(?:columns?|column-width|(?:min-|max-)?inline-size)$/;
 
-/** @param {string} tag @param {string} [text] @returns {Part} */
-const part = (tag, text) => ({ tag, text, attrs: new Map(), children: [] });
+/** @param {Part} node @param {string} name */
+const attr = (node, name) => /** @type {string | undefined} */ (mapAt(node.attrs, name));
 
-function readAttributes(node, source) {
-  const attribute = /\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/gy;
-  source = source.trimEnd();
-  for (let at = 0; at < source.length; at = attribute.lastIndex) {
-    if (VOID.has(node.tag) && /^\s*\/$/.test(source.slice(at))) return true;
-    attribute.lastIndex = at;
-    const match = attribute.exec(source);
-    if (!match || node.attrs.has(match[1].toLowerCase())) return false;
-    node.attrs.set(match[1].toLowerCase(), match[2] ?? match[3] ?? match[4] ?? '');
+/** A part's only child, when it has that tag; otherwise null. @param {Part | null | undefined} node @param {string} tag
+ * @returns {Part | null} */
+const only = (node, tag) => node && node.children.length === 1 && node.children[0].tag === tag ? node.children[0]
+  : null;
+/** Whether `value` is a pixel width no wider than the stack. @param {unknown} value */
+const cap = (value) => typeof value === 'string' && matches(CAP, value) &&
+  toNumber(cut(value, 0, value.length - 2)) <= MAIL_STACK_WIDTH_PX;
+/** @param {unknown} width */
+const fluid = (width) => matches(FLUID, width);
+
+/** @param {Part[]} body */
+function safeOutlookWrap(body) {
+  if (body.length !== 3) return false;
+  const open = body[0], content = body[1], close = body[2];
+  if (open.tag !== '#conditional' || content.tag !== 'table' || close.tag !== '#conditional')
+    return false;
+  const start = typeof open.text === 'string' ? run(WRAPPER, open.text) : null;
+  const end = typeof close.text === 'string' ? run(WRAPPER, close.text) : null;
+  if (start === null || end === null) return false;
+  const table = only(readHtml(start[1] + '<mail-content></mail-content>' + end[1]), 'table');
+  const row = only(only(table, 'tbody') ?? table, 'tr');
+  const cell = only(row, 'td');
+  const width = table ? attr(table, 'width') : undefined;
+  if (!width || !cap(width + 'px') || !only(cell, 'mail-content') || !table || !row || !cell) return false;
+  const parts = [table, row, cell];
+  for (let at = 0; at < parts.length; at++) {
+    const attrs = parts[at].attrs;
+    if (mapHolds(attrs, 'colspan') || mapHolds(attrs, 'rowspan') || mapHolds(attrs, 'style')) return false;
+  }
+  return !mapHolds(row.attrs, 'width') && !mapHolds(cell.attrs, 'width');
+}
+
+/** @param {string[][]} styles */
+function safeDimensions(styles) {
+  for (let at = 0; at < styles.length; at++) {
+    const name = styles[at][0], value = styles[at][1];
+    if (!(name === 'width' ? value === 'auto' || fluid(value)
+      : name === 'max-width' ? fluid(value) || cap(value)
+        : name === 'min-width' ? matches(MIN_WIDTH, value)
+          : name === 'white-space' ? matches(WHITE_SPACE, value)
+            : name === 'display' ? matches(DISPLAY, value)
+              : name === 'position' ? matches(POSITION, value)
+                : name === 'float' ? value === 'none' : !matches(COLUMNS, name))) return false;
   }
   return true;
 }
 
-/** @returns {Part | undefined} */
-function readHtml(html) {
-  const token = new RegExp([
-    String.raw`<!--([\s\S]*?)-->|<!doctype\s+html\s*>|<\/([a-z][\w:-]*)\s*>`,
-    String.raw`<([a-z][\w:-]*)(?=[\s/>])((?:[^<>"']|"[^"]*"|'[^']*')*)>|([^<]+)`,
-  ].join('|'), 'giy');
-  const root = part('#root');
-  const stack = [root];
-  let doctype = false;
-  while (token.lastIndex < html.length) {
-    const match = token.exec(html);
-    if (!match) return;
-    const [, comment, end, start, attrs, content] = match;
-    const parent = stack[stack.length - 1];
-    if (comment !== undefined) {
-      if (/^\s*\[\s*(?:if|endif)\b/i.test(comment)) parent.children.push(part('#conditional', comment));
-    } else if (end) {
-      if (stack.length === 1 || parent.tag !== end.toLowerCase()) return;
-      stack.pop();
-    } else if (start) {
-      const node = part(start.toLowerCase());
-      if (!readAttributes(node, attrs)) return;
-      parent.children.push(node);
-      if (RAW.has(node.tag)) {
-        const close = new RegExp(`</${node.tag}\\s*>`, 'gi');
-        close.lastIndex = token.lastIndex;
-        const stop = close.exec(html);
-        if (!stop) return;
-        node.text = html.slice(token.lastIndex, stop.index);
-        token.lastIndex = close.lastIndex;
-      } else if (!VOID.has(node.tag)) stack.push(node);
-    } else if (content?.trim()) {
-      parent.children.push(part('#text', content));
-    } else if (content === undefined) {
-      if (doctype || parent !== root || root.children.length) return;
-      doctype = true;
-    }
-  }
-  return stack.length === 1 ? root : undefined;
-}
-
-function splitMail(root) {
-  const [first] = root.children;
-  if (first?.tag === 'html') {
-    const [head, body] = first.children;
-    if (root.children.length !== 1 || first.children.length !== 2 || head?.tag !== 'head' || body?.tag !== 'body')
-      return;
-    return { head: head.children, body: body.children, bodyElement: body };
-  }
-  const start = root.children.findIndex(({ tag }) => tag !== 'meta' && tag !== 'style');
-  if (start >= 0) return { head: root.children.slice(0, start), body: root.children.slice(start) };
-}
-
-function declarations(source = '') {
-  return source.replace(/\/\*[\s\S]*?\*\//g, '').split(';').flatMap((entry) => {
-    const colon = entry.indexOf(':');
-    if (colon < 0) return [];
-    const name = entry.slice(0, colon).trim();
-    const value = entry.slice(colon + 1).replace(/\s*!important\s*$/i, '').trim();
-    return [[name.startsWith('--') ? name : name.toLowerCase(), value]];
-  });
-}
-
-/** @param {string} css @param {Rule['mode']} [mode] @returns {Rule[] | undefined} */
-function readRules(css, mode = 'base') {
-  const rule = /([^{}]+)\{((?:[^{}]|\{[^{}]*\})*)\}/gy;
-  const rules = [];
-  css = css.trimEnd();
-  for (let at = 0; at < css.length; at = rule.lastIndex) {
-    rule.lastIndex = at;
-    const match = rule.exec(css);
-    if (!match) return;
-    const selector = match[1].trim();
-    if (mode === 'base' && /^@media\s/i.test(selector)) {
-      const inner = readRules(match[2], DARK_QUERY.test(selector) ? 'dark' : 'other');
-      if (!inner) return;
-      for (const entry of inner) rules.push(entry);
-    } else if (!selector || selector.startsWith('@') || /[{}]/.test(match[2])) return;
-    else rules.push({ selector, mode, styles: declarations(match[2]) });
-  }
-  return rules;
-}
-
-function stylesheets(head) {
-  const rules = [];
-  for (const { tag, attrs, text } of head) {
-    if (tag === 'link' && /\bstylesheet\b/i.test(attrs.get('rel'))) return;
-    if (tag !== 'style') continue;
-    if (attrs.has('media') || !/^text\/css$/i.test(attrs.get('type') ?? 'text/css')) return;
-    const css = text.replace(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,
-      (value) => value.startsWith('/') ? '' : '""');
-    const sheet = readRules(css);
-    if (!sheet) return;
-    for (const rule of sheet) rules.push(rule);
-  }
-  return rules;
-}
-
-const only = (node, tag) => node?.children.length === 1 && node.children[0].tag === tag ? node.children[0] : null;
-const cap = (value) => /^[1-9]\d*px$/i.test(value ?? '') && parseInt(value) <= MAIL_STACK_WIDTH_PX;
-
-function safeOutlookWrap(body) {
-  const [open, content, close] = body;
-  if (body.length !== 3 || open.tag !== '#conditional' || content.tag !== 'table' || close.tag !== '#conditional')
-    return false;
-  const wrapper = /^\[if\s+mso\s*\]>([\s\S]*)<!\[endif\]$/i;
-  const [start, end] = [open, close].map(({ text }) => wrapper.exec(text));
-  if (!start || !end) return false;
-  const table = only(readHtml(start[1] + '<mail-content></mail-content>' + end[1]), 'table');
-  const row = only(only(table, 'tbody') ?? table, 'tr');
-  const cell = only(row, 'td');
-  const width = table?.attrs.get('width');
-  return Boolean(width && cap(`${width}px`) && only(cell, 'mail-content') &&
-    [table, row, cell].every(({ attrs }) => !attrs.has('colspan') && !attrs.has('rowspan') && !attrs.has('style')) &&
-    !row.attrs.has('width') && !cell.attrs.has('width'));
-}
-
-const fluid = (width) => /^(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)%$/.test(width);
-
-function safeDimensions(styles) {
-  return styles.every(([name, value]) => {
-    if (name === 'width') return value === 'auto' || fluid(value);
-    if (name === 'max-width') return fluid(value) || cap(value);
-    if (name === 'min-width') return /^(?:auto|0(?:px|%)?)$/.test(value);
-    if (name === 'white-space') return /^(?:normal|pre-wrap|pre-line|break-spaces)$/.test(value);
-    if (name === 'display') return /^(?:block|inline|inline-block|table|table-row|table-cell)$/.test(value);
-    if (name === 'position') return /^(?:static|relative)$/.test(value);
-    if (name === 'float') return value === 'none';
-    return !/^(?:columns?|column-width|(?:min-|max-)?inline-size)$/.test(name);
-  });
-}
-
+/** @param {Part[]} body @param {Part | undefined} bodyElement @param {Rule[] | undefined} rules */
 function safeStack(body, bodyElement, rules) {
-  const [table, extra] = body.filter(({ tag }) => tag !== '#conditional');
-  if (extra || table?.tag !== 'table' || !rules) return false;
-  const style = declarations(table.attrs.get('style'));
-  const width = table.attrs.get('width');
-  const widths = style.filter(([name]) => name === 'width').map(([, value]) => value);
-  if (width !== undefined) widths.push(width);
-  const caps = style.filter(([name]) => name === 'max-width');
-  if (!widths.length || !widths.every((value) => value === '100%') ||
-    !caps.length || !caps.every(([, value]) => cap(value))) return false;
+  /** @type {Part | undefined} */ let table;
+  for (let at = 0; at < body.length; at++) {
+    if (body[at].tag === '#conditional') continue;
+    if (table !== undefined) return false;
+    table = body[at];
+  }
+  if (table === undefined || table.tag !== 'table' || !rules) return false;
+  const style = declarations(attr(table, 'style')), width = attr(table, 'width');
+  let widths = width === undefined ? 0 : 1, caps = 0;
+  if (width !== undefined && width !== '100%') return false;
+  for (let at = 0; at < style.length; at++) {
+    const name = style[at][0], value = style[at][1];
+    if (name === 'width' && (widths++, value !== '100%')) return false;
+    if (name === 'max-width' && (caps++, !cap(value))) return false;
+  }
+  if (!widths || !caps) return false;
   const rows = (only(table, 'tbody') ?? table).children;
-  if (!rows.length || rows.some((row) => row.tag !== 'tr' || !only(row, 'td'))) return false;
-  if (!safeDimensions(declarations(bodyElement?.attrs.get('style')))) return false;
-  const bands = new Set(rows.map((row) => only(only(row, 'td'), 'div')));
-  const pending = [table];
+  if (!rows.length) return false;
+  const bands = newMap();
+  for (let at = 0; at < rows.length; at++) {
+    if (rows[at].tag !== 'tr' || !only(rows[at], 'td')) return false;
+    mapPut(bands, only(only(rows[at], 'td'), 'div'), true);
+  }
+  if (!safeDimensions(declarations(bodyElement ? attr(bodyElement, 'style') : undefined))) return false;
+  /** @type {Part[]} */ const pending = [table];
   while (pending.length) {
-    const node = pending.pop();
-    const { tag, attrs, children } = node;
-    const inline = declarations(attrs.get('style'));
-    if (attrs.has('nowrap') || attrs.has('colspan') || attrs.has('rowspan') || !safeDimensions(inline)) return false;
-    if (tag === 'img' && !inline.some(([name, value]) => name === 'max-width' && value === '100%')) return false;
-    if (node !== table && tag !== 'img' && attrs.has('width') && !fluid(attrs.get('width'))) return false;
-    for (const child of children) {
-      if (!STRUCTURE.has(tag) && !CONTENT.has(child.tag) && !nestedPart(node, child, bands.has(node))) return false;
-      pending.push(child);
+    charge();
+    const node = pending[pending.length - 1];
+    pending.length -= 1;
+    const tag = node.tag, attrs = node.attrs, children = node.children;
+    const inline = declarations(attr(node, 'style'));
+    if (mapHolds(attrs, 'nowrap') || mapHolds(attrs, 'colspan') || mapHolds(attrs, 'rowspan')) return false;
+    if (!safeDimensions(inline)) return false;
+    if (tag === 'img' && !hundred(inline)) return false;
+    if (node !== table && tag !== 'img' && mapHolds(attrs, 'width') && !fluid(attr(node, 'width'))) return false;
+    for (let at = 0; at < children.length; at++) {
+      charge();
+      const child = children[at];
+      if (!STRUCTURE[tag] && !CONTENT[child.tag] && !nestedPart(node, child, mapHolds(bands, node))) return false;
+      append(pending, child);
     }
   }
-  return rules.every(({ styles }) => safeDimensions(styles));
+  for (let at = 0; at < rules.length; at++) if (!safeDimensions(rules[at].styles)) return false;
+  return true;
+}
+
+/** Whether an image's inline style caps it at its cell. @param {string[][]} inline */
+function hundred(inline) {
+  for (let at = 0; at < inline.length; at++) if (inline[at][0] === 'max-width' && inline[at][1] === '100%') return true;
+  return false;
 }
 
 /** Inspect balanced Tier-1 mail HTML. Dark overrides use in-message root tokens; the size counts the preheader, the
  * layout checks skip it. @param {unknown} html */
 export function analyzeMailCompatibility(html) {
-  /** @type {Finding[]} */ const findings = [];
-  const bytes = typeof html === 'string' ? new TextEncoder().encode(html).length : null;
+  const bytes = typeof html === 'string' ? utf8Bytes(html) : null;
   const limitBytes = GMAIL_CLIP_LIMIT_BYTES;
   const gmail = bytes === null ? null :
     { bytes, limitBytes, remainingBytes: limitBytes - bytes, clipped: bytes > limitBytes };
-  const root = typeof html === 'string' && readHtml(html.replace(PREHEADER, ''));
-  const mail = root && splitMail(root);
-  const report = (client, code, path, message) => findings.push({ client, code, path, message });
-  if (!mail) report('all', 'mail-html', 'html', 'Expected Tier-1 email HTML');
-  if (gmail?.clipped) report('gmail', 'gmail-clip', 'html',
-    `HTML exceeds the Gmail clip budget by ${-gmail.remainingBytes} UTF-8 bytes`);
-  if (mail) {
+  /** @type {Finding[]} */ let findings = [];
+  /** @param {string} client @param {string} code @param {string} path @param {string} message */
+  const report = (client, code, path, message) => append(findings, { client, code, path, message });
+  const unreadable = () => {
+    findings = [];
+    report('all', 'mail-html', 'html', 'Expected Tier-1 email HTML');
+    if (gmail?.clipped) clip();
+  };
+  const clip = () => report('gmail', 'gmail-clip', 'html',
+    `HTML exceeds the Gmail clip budget by ${-(gmail?.remainingBytes ?? 0)} UTF-8 bytes`);
+  withBudget(() => {
+    const root = typeof html === 'string' ? readHtml(stripOnce(PREHEADER, html)) : undefined;
+    const mail = root && splitMail(root);
+    if (!mail) return unreadable();
+    if (gmail?.clipped) clip();
     const rules = stylesheets(mail.head);
     if (!safeOutlookWrap(mail.body)) report('outlook', 'outlook-mso-wrap', 'html.body',
       'Wrap the mail in a fixed-width MSO table with one cell');
-    if (!safeDarkMode(mail.head, rules)) report('apple-mail', 'apple-mail-dark-tokens', 'html.head',
-      'Declare both schemes and use paired dark-mode tokens');
+    if (!safeDarkMode(mail.head, /** @type {Rule[]} */ (rules))) report('apple-mail', 'apple-mail-dark-tokens',
+      'html.head', 'Declare both schemes and use paired dark-mode tokens');
     if (!safeStack(mail.body, mail.bodyElement, rules)) report('all', 'mail-safe-stack', 'html.body',
       `Use a fluid single-cell stack capped at ${MAIL_STACK_WIDTH_PX}px`);
-  }
+  }, unreadable);
   return { ok: findings.length === 0, gmail, findings };
 }
