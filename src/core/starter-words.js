@@ -1,12 +1,18 @@
 // The words and link a block palette template starts with, read from the catalogue so the two never drift. A block
 // that still carries them publishes as inserted; the Web proof names it in a note of its own and hides nothing.
-import { isRecord } from '../model/binding.js';
+// Blocks, lists and notes are read as own data once per call, with built-ins taken at load (starter-words-read.js).
 import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { typeName } from '../model/block-type-name.js';
 import { actionWords, blockWords, headingWords, isMetric, paragraphWords } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { withoutStop } from '../model/short-label.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
+import {
+  append, blank, endsQuotedStop, flatOne, holds, host, joined, lookup, memo, normal, once, primitiveText, put,
+  readRecord, readRecords, recordOrBlank, setOf, snapshot, textOr, trim,
+} from './starter-words-read.js';
+
+/** @typedef {import('./starter-words-read.js').Memo} Memo */
 
 /** The slots a template fills with words for the author to replace: never its type, tone, kind or level. */
 const WORD_SLOTS = ['heading', 'text', 'title', 'label', 'caption', 'attribution', 'alt', 'items'];
@@ -16,11 +22,6 @@ const LINK_SLOTS = ['href'];
 const ALONE_MAX = 3;
 /** What the author does about them: the note says what's wrong, then this. */
 export const STARTER_NEXT = 'Write your own before you publish.';
-
-/** A link as the browser reads it, so `https://example.com` matches `https://example.com/`. @param {string} href */
-function normal(href) {
-  try { return new URL(href.trim()).href; } catch { return href.trim(); }
-}
 
 /** @type {Map<string, Set<string>>} each block type's starter words and links, by `type slot` */
 const STARTERS = new Map();
@@ -39,11 +40,20 @@ for (const { metadata, members } of COMPOSITIONS) {
   }
 }
 
-/** @param {Record<string, unknown>} block @param {string} slot @param {(value: string) => string} read */
+/** The indices of `block[slot]`'s flat values that are a starter of the block's type, and those values.
+ * @param {Record<string, unknown>} block @param {string} slot @param {(value: string) => string} read
+ * @returns {{ index: number, value: string }[]} */
 function starterIndices(block, slot, read) {
-  const starters = STARTERS.get(`${block.type} ${slot}`);
-  return [block[slot]].flat().flatMap((value, index) =>
-    typeof value === 'string' && starters?.has(read(value)) ? [index] : []);
+  const type = block.type;
+  const starters = typeof type === 'string' ? lookup(STARTERS, `${type} ${slot}`) : undefined;
+  /** @type {{ index: number, value: string }[]} */ const out = [];
+  if (starters === undefined) return out;
+  const values = flatOne(block[slot]);
+  for (let index = 0; index < values.length; index++) {
+    const value = values[index];
+    if (typeof value === 'string' && holds(starters, read(value))) append(out, { index, value });
+  }
+  return out;
 }
 
 /** The inspector's name for a visible word slot. @param {Record<string, unknown>} block @param {string} slot */
@@ -55,32 +65,55 @@ function wordField(block, slot) {
 }
 
 /** Canonical slots for the words a reader sees, including headings saved by earlier templates.
- * @param {Record<string, unknown>} block */
-function visibleSlots(block) {
-  switch (block.type) {
-    case 'heading': return { type: block.type, heading: headingWords(block) };
-    case 'paragraph': return { type: block.type, text: paragraphWords(/** @type {any} */ (block)) };
-    case 'action': return { type: block.type, label: actionWords(block) };
+ * @param {Record<string, unknown>} block @param {Memo} seen @returns {Record<string, unknown>} */
+function visibleSlots(block, seen) {
+  const type = block.type, out = blank();
+  put(out, 'type', type);
+  switch (type) {
+    case 'heading': put(out, 'heading', headingWords(block)); return out;
+    case 'paragraph': put(out, 'text', paragraphWords(/** @type {never} */ (block))); return out;
+    case 'action': put(out, 'label', actionWords(block)); return out;
     case 'quote':
-    case 'callout': return { type: block.type, ...blockWords(block) };
+    case 'callout': {
+      const words = recordOrBlank(blockWords(block), seen);
+      put(out, 'title', words.title);
+      put(out, 'text', words.text);
+      put(out, 'attribution', words.attribution);
+      return out;
+    }
     default: return block;
   }
 }
 
-/** @param {string} href */
-function host(href) {
-  try { return new URL(href).hostname; } catch { return href; }
-}
-
 /** How the palette names the block, and its words without their full stop: a metric by its figure alone,
  * "Metric “00%”", a paragraph "Paragraph “Describe the feature”", so no list puts a comma after a stop in quotes.
- * @param {Record<string, unknown>} block */
-function named(block) {
-  const title = isMetric(block) ? blockWords(block)?.title
-    : block.type === 'heading' ? headingWords(block) : block.type === 'action' ? actionWords(block) : undefined;
-  const kind = isMetric(block) ? 'Metric' : NAMES.get(String(block.type)) ?? typeName(block.type);
-  const name = typeof title === 'string' && title.trim() ? title.trim() : canvasLabel(/** @type {any} */ (block));
-  return `${kind} “${shortLabel(withoutStop(name))}”`;
+ * @param {Record<string, unknown>} block @param {Memo} seen */
+function named(block, seen) {
+  const type = block.type;
+  const title = isMetric(block) ? recordOrBlank(blockWords(block), seen).title
+    : type === 'heading' ? headingWords(block) : type === 'action' ? actionWords(block) : undefined;
+  const kind = isMetric(block) ? 'Metric'
+    : (typeof type === 'string' ? lookup(NAMES, type) : undefined) ?? typeName(type);
+  const label = typeof title === 'string' && trim(title) ? trim(title) : canvasLabel(/** @type {never} */ (block));
+  return `${kind} “${shortLabel(withoutStop(textOr(label)))}”`;
+}
+
+/** What a reader sees of an own copy of a block, read once more as own data in the call's memo, so a copy it
+ * already holds costs nothing. @param {Record<string, unknown>} data @param {unknown} doc @param {unknown} fields
+ * @param {Memo} seen */
+const shownOf = (data, doc, fields, seen) => recordOrBlank(
+  displayBlock(/** @type {never} */ (data), /** @type {never} */ (doc), /** @type {never} */ (fields)), seen);
+
+/** The starter words a visible copy shows, slot by slot. @param {Record<string, unknown>} visible @param {Memo} seen */
+function wordHits(visible, seen) {
+  /** @type {{ slot: string, index: number, value: string }[]} */ const out = [];
+  for (let i = 0; i < WORD_SLOTS.length; i++) {
+    const hits = starterIndices(visible, WORD_SLOTS[i], trim);
+    for (let j = 0; j < hits.length; j++) {
+      append(out, { slot: WORD_SLOTS[i], index: hits[j].index, value: hits[j].value });
+    }
+  }
+  return out;
 }
 
 /**
@@ -91,11 +124,13 @@ function named(block) {
  */
 export function starterWords(block, doc, fields) {
   try {
-    if (!isRecord(block)) return new Set();
-    const visible = visibleSlots(displayBlock(/** @type {any} */ (block), doc, fields));
-    return new Set(WORD_SLOTS.flatMap((slot) => starterIndices(visible, slot, (value) => value.trim())
-      .map((index) => String([visible[slot]].flat()[index]).trim())));
-  } catch { return new Set(); }
+    const seen = memo(), data = readRecord(block, seen);
+    if (!data) return setOf([]);
+    const hits = wordHits(visibleSlots(shownOf(data, snapshot(doc, seen), snapshot(fields, seen), seen), seen), seen);
+    /** @type {string[]} */ const words = [];
+    for (let i = 0; i < hits.length; i++) append(words, trim(hits[i].value));
+    return setOf(words);
+  } catch { return setOf([]); }
 }
 
 /**
@@ -107,37 +142,66 @@ export function starterWords(block, doc, fields) {
  * @returns {{ blockId: string, alone: string, item: string, words: boolean, fix?: string, fieldIndex?: number }[]}
  */
 export function starterNotes(blocks, doc, fields) {
+  /** @type {ReturnType<typeof starterNotes>} */ const notes = [];
   try {
-    if (!Array.isArray(blocks)) return [];
-    return blocks.filter(isRecord).flatMap((block) => {
-      const shown = displayBlock(/** @type {any} */ (block), doc, fields);
-      const visible = visibleSlots(shown);
-      const targets = WORD_SLOTS.flatMap((slot) => starterIndices(visible, slot, (value) => value.trim())
-        .map((index) => ({ fix: wordField(shown, slot), ...(slot === 'items' && { fieldIndex: index }) })));
-      const words = targets.length > 0;
-      const link = starterIndices(shown, 'href', normal).length ? host(normal(String(shown.href))) : '';
-      if (!words && !link) return [];
-      const name = named(shown);
-      const said = [words && 'says its starter words', link && `links to ${link}`].filter(Boolean).join(' and ');
-      const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
-      const fix = targets.length === 1 ? targets[0] : undefined;
-      return [{ blockId: String(block.id), alone: `${name} still ${said}.`, item, words, ...fix }];
-    });
+    const seen = memo(), records = readRecords(blocks, seen), docData = snapshot(doc, seen);
+    const titles = snapshot(fields, seen), made = memo();
+    for (let b = 0; b < records.length; b++) {
+      // A block that appears more than once is one copy, so its note is made once and copied.
+      const note = once(made, records[b], () => noteOf(records[b], docData, titles, seen));
+      if (note) append(notes, { ...note });
+    }
+    return notes;
   } catch { return []; }
+}
+
+/** One block's note, or null when it shows no starter words or link. @param {Record<string, unknown>} data
+ * @param {unknown} docData @param {unknown} titles @param {Memo} seen
+ * @returns {ReturnType<typeof starterNotes>[number] | null} */
+function noteOf(data, docData, titles, seen) {
+  const shown = shownOf(data, docData, titles, seen);
+  const hits = wordHits(visibleSlots(shown, seen), seen);
+  const words = hits.length > 0;
+  const links = starterIndices(shown, 'href', normal);
+  const link = links.length ? host(normal(links[0].value)) : '';
+  if (!words && !link) return null;
+  const name = named(shown, seen);
+  /** @type {string[]} */ const said = [];
+  if (words) append(said, 'says its starter words');
+  if (link) append(said, `links to ${link}`);
+  const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
+  const hit = hits.length === 1 ? hits[0] : undefined;
+  /** @type {ReturnType<typeof starterNotes>[number]} */
+  const note = { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words };
+  if (hit !== undefined) put(note, 'fix', wordField(shown, hit.slot));
+  if (hit !== undefined && hit.slot === 'items') put(note, 'fieldIndex', hit.index);
+  return note;
 }
 
 /**
  * The note's starter words: a sentence for each of up to three blocks, past that one sentence naming them all:
  * "5 blocks still have their starter words: Heading “Introduce your page”, …, Action “Name this link” (also links
- * to example.com)." Either way it ends on what to do: STARTER_NEXT.
+ * to example.com)." Either way it ends on what to do: STARTER_NEXT. Notes are read as own data; never throws.
  * @param {ReturnType<typeof starterNotes>} notes @returns {string}
  */
 export function starterText(notes) {
-  if (!notes.length) return '';
-  if (notes.length <= ALONE_MAX) return `${notes.map(({ alone }) => alone).join('\n')} ${STARTER_NEXT}`;
-  const what = notes.every(({ words }) => words) ? 'starter words' : 'starter words or link';
-  const list = notes.map(({ item }) => item).join(', ');
+  try { return noteText(readRecords(notes)); } catch { return ''; }
+}
+
+/** The text of notes read as own data. @param {Record<string, unknown>[]} read @returns {string} */
+function noteText(read) {
+  if (!read.length) return '';
+  /** @type {string[]} */ const alone = [], items = [];
+  let all = true;
+  for (let i = 0; i < read.length; i++) {
+    append(alone, textOr(read[i].alone));
+    append(items, textOr(read[i].item));
+    if (!read[i].words) all = false;
+  }
+  if (read.length <= ALONE_MAX) return `${joined(alone, '\n')} ${STARTER_NEXT}`;
+  const what = all ? 'starter words' : 'starter words or link';
+  const list = joined(items, ', ');
   // A list that ends on quoted words with their own ? or ! keeps it: “Ready?” not “Ready?”..
-  const stop = /[.!?]”$/.test(list) ? '' : '.';
-  return `${notes.length} blocks still have their ${what}: ${list}${stop} ${STARTER_NEXT}`;
+  const stop = endsQuotedStop(list) ? '' : '.';
+  return `${read.length} blocks still have their ${what}: ${list}${stop} ${STARTER_NEXT}`;
 }
