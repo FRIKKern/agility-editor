@@ -6,7 +6,7 @@ import { createAnchorTools } from './block-inspector-anchor.js';
 import { createChromeButton } from './button.js';
 import { createInspectorImage } from './block-inspector-image.js';
 import { revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
-import { emptyHint, inspectorKind, MARKUP } from './block-inspector-markup.js';
+import { inspectorKind, MARKUP, showEmptyHint } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
 import { bindingNote, inspectorBinding, setInspectorTextDirection, setReadOnly } from './inspector-field.js';
 import { unappliedNotice } from './inspector-notice.js';
@@ -186,7 +186,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     active = next;
     locked = readOnly || !(active || collection);
     empty.hidden = Boolean(active || collection);
-    empty.textContent = emptyHint(block, empty.textContent);
+    showEmptyHint(empty, block);
     apply.host.hidden = !(active || collection);
     actions.hidden = apply.host.hidden && !(remove && block);
     collection?.sync(block, locked, fields);

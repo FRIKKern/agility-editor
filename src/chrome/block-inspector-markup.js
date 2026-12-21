@@ -26,11 +26,14 @@ export const EMPTY_HINT = 'Select a block on the canvas to edit its content here
   + 'Double-click or press Enter to edit headings, paragraphs, quotes, image captions and action labels in place.';
 
 const READ_ONLY = ' is read-only here. You can move or delete it. Its content is saved as it is.';
-/** The same place while a block with no fields here is selected; any other hint in that place stays.
- * @param {import('../model/types.js').Block | null} block @param {string | null} shown */
-export function emptyHint(block, shown) {
-  if (isReadOnlyType(block)) return typeName(block.type) + READ_ONLY;
-  return shown?.endsWith(READ_ONLY) ? EMPTY_HINT : shown;
+/** The same place while a block with no fields here is selected. Any other hint in that place stays, and nothing is
+ * written that is there already.
+ * @param {HTMLElement} place @param {import('../model/types.js').Block | null} block */
+export function showEmptyHint(place, block) {
+  const shown = place.textContent ?? '';
+  const hint = isReadOnlyType(block) ? typeName(block.type) + READ_ONLY
+    : shown.endsWith(READ_ONLY) ? EMPTY_HINT : shown;
+  if (hint !== shown) place.textContent = hint;
 }
 
 // In the bottom sheet, Chrome can leave a text box's top and bottom edge unpainted after the page scrolls. Containing

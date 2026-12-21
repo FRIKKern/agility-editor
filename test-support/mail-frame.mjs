@@ -112,6 +112,15 @@ export async function pointerClick({ send, evaluate }, selector) {
   throw new Error(`No press reached ${selector}`);
 }
 
+/** Switches the editor to a surface, with a press that is known to reach the control. Right after Show or Tab has
+ * scrolled the page, a press sent to where the control was measured can land beside it, and the surface then never
+ * changes. @param {Parameters<typeof pointerClick>[0]} tab @param {string} value web, email or tui */
+export async function pressSurface(tab, value) {
+  const item = `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
+  await tab.evaluate(`document.querySelector(${JSON.stringify(item)}).scrollIntoView({ block: 'nearest' })`);
+  await pointerClick(tab, item);
+}
+
 /** Opens the full-size Email dialog once its trigger can take a pointer press.
  * @param {Parameters<typeof pointerClick>[0]} tab @param {string} [scope] */
 export async function openFullSizeEmail(tab, scope = 'body') {
