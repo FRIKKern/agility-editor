@@ -8,18 +8,18 @@ import { denseLength } from './site-redirects.js';
 export { denseLength };
 
 const GLOBAL = globalThis;
-const REFLECT = GLOBAL.Reflect, OBJECT = GLOBAL.Object, ARRAY = GLOBAL.Array, NUMBER = GLOBAL.Number;
+const REFLECT = GLOBAL.Reflect, OBJECT = GLOBAL.Object, NUMBER = GLOBAL.Number;
 const DATE = GLOBAL.Date, STRING = GLOBAL.String;
 export const apply = REFLECT.apply;
 const construct = REFLECT.construct, describe = REFLECT.getOwnPropertyDescriptor;
 const defineOwn = REFLECT.defineProperty, ownKeys = REFLECT.ownKeys, protoOf = REFLECT.getPrototypeOf;
-const hasOwn = OBJECT.hasOwn, isArray = ARRAY.isArray, OBJECT_PROTO = OBJECT.prototype;
+const hasOwn = OBJECT.hasOwn, OBJECT_PROTO = OBJECT.prototype;
 export const freeze = OBJECT.freeze;
 const toNumber = NUMBER, isFinite = NUMBER.isFinite;
 const SavedSet = GLOBAL.Set, SavedWeakSet = GLOBAL.WeakSet;
 const setHas = SavedSet.prototype.has, setAdd = SavedSet.prototype.add;
 const weakAdd = SavedWeakSet.prototype.add, weakDelete = SavedWeakSet.prototype.delete;
-const trim = STRING.prototype.trim, slice = STRING.prototype.slice, exec = GLOBAL.RegExp.prototype.exec;
+const trim = STRING.prototype.trim, exec = GLOBAL.RegExp.prototype.exec;
 const utc = DATE.UTC, parseDate = DATE.parse;
 const setUTCFullYear = DATE.prototype.setUTCFullYear, getUTCMonth = DATE.prototype.getUTCMonth;
 const getUTCDate = DATE.prototype.getUTCDate, ITERATOR = GLOBAL.Symbol.iterator;
@@ -63,15 +63,6 @@ export function readList(value) {
     push(values, found.value);
   }
   return values;
-}
-
-/** Array.isArray, but a revoked proxy is no list. @param {unknown} value */
-export function isList(value) {
-  try {
-    return isArray(value);
-  } catch {
-    return false;
-  }
 }
 
 /** Whether `value` is an object whose prototype is Object.prototype or null. A trap that throws makes it none, or
@@ -162,24 +153,31 @@ export function sortedKeys(record) {
     const key = all[i];
     if (typeof key !== 'string') continue;
     const found = slot(record, key);
-    if (found === undefined || found.enumerable !== true) continue;
-    let at = keys.length;
-    push(keys, key);
-    while (at > 0 && keys[at - 1] > key) {
-      keys[at] = keys[at - 1];
-      at--;
-    }
-    keys[at] = key;
+    if (found !== undefined && found.enumerable === true) push(keys, key);
   }
-  return keys;
+  return sortNames(keys);
+}
+
+/** `names` in code-unit order by a bottom-up merge sort: n log n compares, whatever order the names come in.
+ * Each pass appends to a fresh list as own data. @param {string[]} names @returns {string[]} */
+export function sortNames(names) {
+  let from = names;
+  for (let width = 1; width < from.length; width *= 2) {
+    /** @type {string[]} */ const to = [];
+    for (let lo = 0; lo < from.length; lo += 2 * width) {
+      const mid = lo + width < from.length ? lo + width : from.length;
+      const end = mid + width < from.length ? mid + width : from.length;
+      let a = lo, b = mid;
+      while (a < mid || b < end) push(to, b >= end || (a < mid && from[a] <= from[b]) ? from[a++] : from[b++]);
+    }
+    from = to;
+  }
+  return from;
 }
 
 /** Whether `value` is a string with a character other than white space. @param {unknown} value
  * @returns {value is string} */
 export const hasText = (value) => typeof value === 'string' && apply(trim, value, []).length > 0;
-
-/** `text` from `start`, by the saved slice. @param {string} text @param {number} start */
-export const cutFrom = (text, start) => apply(slice, text, [start]);
 
 // W3C Datetime as sitemaps take it: a day, or a day and a time to the minute or second with a zone.
 const LASTMOD = /^(\d{4})-(\d{2})-(\d{2})(?:T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-][01]\d:[0-5]\d))?$/;

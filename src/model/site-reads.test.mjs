@@ -103,19 +103,19 @@ test('replaced built-ins change no finding and no page part', () => {
   const want = readSite(bad).findings;
   assert.deepEqual(want.map(({ code }) => code), ['global-slot', 'noindex', 'lastmod', 'duplicate-page-id',
     'duplicate-path', 'page-title', 'global-ref', 'sections']);
+  // Compared once everything is back: node:assert itself may iterate arrays.
+  let got, parts;
   try {
     for (const [owner, name] of saved) owner[name] = () => { throw new Error(`replaced ${name}`); };
     Array.prototype[Symbol.iterator] = () => { throw new Error('replaced iterator'); };
-    assert.deepEqual(readSite(lean).findings, []);
-    assert.deepEqual(readSite(bad).findings, want);
-    const parts = composePage(site(), site().pages[0]);
-    assert.equal(parts.length, 3);
-    assert.equal(parts[0].slot, 'header');
-    assert.equal(parts[2].slot, 'footer');
+    got = [readSite(lean).findings, readSite(bad).findings];
+    parts = composePage(site(), site().pages[0]);
   } finally {
     Array.prototype[Symbol.iterator] = iterator;
     for (const [owner, name, original] of saved) owner[name] = original;
   }
+  assert.deepEqual(got, [[], want]);
+  assert.deepEqual(slotsOf(parts), ['header', 'main', 'footer']);
 });
 
 test('a getter on globals, sections or globalSections never runs, and reads as absent', () => {
@@ -202,4 +202,33 @@ test('a list whose get trap hides trailing holes behind a short length is no den
   const hidden = new Proxy(pages, { get: (target, key) => (key === 'length' ? 1 : Reflect.get(target, key)) });
   assert.deepEqual(readSite({ ...site(), pages: hidden }), { site: null, findings: [
     { code: 'site-data', path: 'pages', message: 'a site is JSON data: expected a dense list' }] });
+});
+
+test('a getter or a throwing trap inside sections gives no main part, never one without a section', () => {
+  let runs = 0;
+  const sections = [section('main')];
+  Object.defineProperty(sections, 0, { enumerable: true, get: () => { runs++; return section('other'); } });
+  assert.deepEqual(slotsOf(composePage(site(), asPage({ sections }))), ['header', 'footer']);
+  const late = new Proxy([section('a'), section('b')], {
+    getOwnPropertyDescriptor: (target, key) => {
+      if (key === '1') throw new Error('trap');
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  const parts = composePage(site(), asPage({ sections: late }));
+  assert.deepEqual(slotsOf(parts), ['header', 'footer']);
+  assert.ok(parts.every((part) => part.section !== undefined));
+  assert.equal(runs, 0);
+});
+
+test('a site-data path is cut by the saved slice, whatever String.prototype.slice is', () => {
+  const sliceOf = String.prototype.slice;
+  const value = { ...site(), pages: [{ id: 'home', path: '/', title: 'Home', sections: [() => 1] }] };
+  try {
+    String.prototype.slice = () => { throw new Error('replaced slice'); };
+    const { findings } = readSite(value);
+    assert.deepEqual(findings.map(({ code, path }) => [code, path]), [['site-data', 'pages.0.sections.0']]);
+  } finally {
+    String.prototype.slice = sliceOf;
+  }
 });

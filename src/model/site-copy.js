@@ -2,6 +2,9 @@
 // A list's length is its own data `length`, never what a `get` trap answers: its own keys must be exactly `length`
 // and each index below it, and each index is read once, so a proxy cannot hide trailing holes behind a short length.
 // A record's keys are copied in code-unit order. What a trap throws is never touched: a fresh error takes its place.
+// One copy nests at most MAX_DEPTH deep and pays one step per value and per own key, at most MAX_STEPS in all, so a
+// deep chain or a shared-reference DAG is refused by a finding instead of a stack overflow or an exponential walk.
+import { sortNames } from './site-read.js';
 
 const GLOBAL = globalThis;
 const REFLECT = GLOBAL.Reflect, NUMBER = GLOBAL.Number;
@@ -13,8 +16,11 @@ const isFinite = NUMBER.isFinite, isSafeInteger = NUMBER.isSafeInteger, toNumber
 const SavedSet = GLOBAL.Set, SavedError = GLOBAL.Error;
 const setHas = SavedSet.prototype.has, setAdd = SavedSet.prototype.add, setDelete = SavedSet.prototype.delete;
 const slice = GLOBAL.String.prototype.slice, freeze = GLOBAL.Object.freeze;
+export const MAX_DEPTH = 128, MAX_STEPS = 250000;
 
 /** @typedef {(path: string, message: string) => never} Invalid */
+/** Adds `cost` steps to the copy's count, or refuses at `path` past MAX_STEPS.
+ * @typedef {(cost: number, path: string) => void} Charge */
 /** A path as copySite's caller gets it: its own `slice` is the String.prototype.slice taken at load.
  * @typedef {{ readonly slice: (start: number) => string }} SitePath */
 
@@ -38,22 +44,6 @@ function read(get) {
 function isIndexBelow(key, length) {
   const index = toNumber(key);
   return isSafeInteger(index) && index >= 0 && index < length && toText(index) === key;
-}
-
-/** The own keys, all strings, in code-unit order. @param {(string | symbol)[]} keys @returns {string[]} */
-function sortedNames(keys) {
-  /** @type {string[]} */ const names = [];
-  for (let i = 0; i < keys.length; i++) {
-    const key = /** @type {string} */ (keys[i]);
-    let at = names.length;
-    put(names, toText(at), key);
-    while (at > 0 && names[at - 1] > key) {
-      names[at] = names[at - 1];
-      at--;
-    }
-    names[at] = key;
-  }
-  return names;
 }
 
 /** The list's own length, when its own keys are exactly `length` and each index below it.
@@ -80,7 +70,13 @@ function listLength(list, keys, path, invalid) {
  * @returns {unknown}
  */
 export function copySite(value, path, invalid) {
-  return copyValue(value, path, (at, message) => invalid(pathOf(at), message), construct(SavedSet, []));
+  /** @type {Invalid} */ const refuse = (at, message) => invalid(pathOf(at), message);
+  let steps = 0;
+  /** @type {Charge} */ const charge = (cost, at) => {
+    steps += cost;
+    if (steps > MAX_STEPS) refuse(at, `expected at most ${MAX_STEPS} values and keys`);
+  };
+  return copyValue(value, path, refuse, construct(SavedSet, []), charge, 0);
 }
 
 /** @param {string} text @returns {SitePath} */
@@ -88,19 +84,22 @@ const pathOf = (text) => freeze({ __proto__: null,
   slice: (/** @type {number} */ start) => /** @type {string} */ (apply(slice, text, [start])) });
 
 /** @param {unknown} value @param {string} path @param {Invalid} invalid @param {Set<unknown>} ancestors
- * @returns {unknown} */
-function copyValue(value, path, invalid, ancestors) {
+ * @param {Charge} charge @param {number} depth @returns {unknown} */
+function copyValue(value, path, invalid, ancestors, charge, depth) {
+  charge(1, path);
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && isFinite(value)) return value === 0 ? 0 : value;
   if (typeof value !== 'object') return invalid(path, 'expected acyclic JSON data');
+  if (depth >= MAX_DEPTH) invalid(path, `expected at most ${MAX_DEPTH} levels of nesting`);
   const list = read(() => isArray(value));
   const proto = read(() => protoOf(value));
   const plain = list ? proto === ARRAY_PROTO : proto === OBJECT_PROTO || proto === null;
   if (!plain || apply(setHas, ancestors, [value])) invalid(path, 'expected acyclic JSON data');
   const keys = read(() => ownKeys(value));
+  charge(keys.length, path);
   for (let i = 0; i < keys.length; i++) if (typeof keys[i] !== 'string') invalid(path, 'expected string keys');
   const length = list ? listLength(value, keys, path, invalid) : 0;
-  const names = list ? null : sortedNames(keys);
+  const names = list ? null : sortNames(/** @type {string[]} */ (keys));
   apply(setAdd, ancestors, [value]);
   /** @type {object} */ const copy = list ? [] : {};
   for (let i = 0; i < (names ? names.length : length); i++) {
@@ -109,7 +108,7 @@ function copyValue(value, path, invalid, ancestors) {
     if (found === undefined || found.enumerable !== true || !hasOwn(found, 'value')) {
       invalid(path, 'expected enumerable data properties');
     }
-    put(copy, key, copyValue(found.value, `${path}.${key}`, invalid, ancestors));
+    put(copy, key, copyValue(found.value, `${path}.${key}`, invalid, ancestors, charge, depth + 1));
   }
   apply(setDelete, ancestors, [value]);
   return copy;

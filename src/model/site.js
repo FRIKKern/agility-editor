@@ -69,8 +69,8 @@ export const pageGlobals = (site, page) => shownSlots(readGlobals(site), page);
 /** @param {unknown} page @returns {PagePart[]} */
 function mainParts(page) {
   /** @type {PagePart[]} */ const parts = [];
-  const sections = own(page, 'sections'), length = denseLength(sections);
-  for (let i = 0; i < length; i++) push(parts, { slot: 'main', section: /** @type {Section} */ (own(sections, i)) });
+  const sections = /** @type {Section[]} */ (readList(own(page, 'sections')) ?? []);
+  for (let i = 0; i < sections.length; i++) push(parts, { slot: 'main', section: sections[i] });
   return parts;
 }
 
