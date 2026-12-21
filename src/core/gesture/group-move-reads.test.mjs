@@ -126,9 +126,10 @@ test('a key past the length, a length the keys do not fill, or a cycle refuses t
   assert.equal(startGroupMove(section(), 'wide', decimal, point, grid()), null);
 });
 
-test('a finding an Array.prototype setter swallows still refuses a broken place', () => {
+test('an Array.prototype setter never sees a finding, and a broken place is still refused', () => {
   const s = section(), g = grid(), was = describe(Array.prototype, 0), length = describe(Array.prototype, 'length');
   s.layout.frames.wide.places.b1.z = 'invalid';
+  assert.equal(startGroupMove(s, 'wide', ids, point, g), null, 'with no setter planted, the broken place is refused');
   let hits = 0, got;
   define(Array.prototype, 0, { set() { hits += 1; }, configurable: true });
   try {
@@ -138,7 +139,7 @@ test('a finding an Array.prototype setter swallows still refuses a broken place'
     else delete (/** @type {any} */ (Array.prototype))[0];
     if (length) define(Array.prototype, 'length', length);
   }
-  assert.ok(hits > 0, 'the setter swallowed no finding, so this case checks nothing');
+  assert.equal(hits, 0, 'findings are own data, so a setter on Array.prototype never runs');
   assert.equal(got, null);
   assert.equal(Array.prototype.length, 0);
   assert.notEqual(startGroupMove(section(), 'wide', ids, point, g), null);

@@ -1,11 +1,16 @@
+// A three-way merge of one block's revisions. Each call reads its caller's revisions and field paths once, through
+// one reader (conflict-merge-read.js), into detached JSON copies; everything after works on those copies with
+// built-ins taken at load (conflict-merge-parts.js), so a replaced prototype member or iterator decides nothing.
 import { fieldPath } from '../model/binding.js';
-import { copyData, isDataRecord } from '../model/intent.js';
-import { normalizeSurfaceId } from '../model/surface-id.js';
+import { sortStrings } from './conflict-merge-read.js';
+import { add, append, apply, child, deepFreeze, equal, has, isList, isRecordCopy, joined, keysOf, own, pointer, put,
+  refuse, stringSet } from './conflict-merge-parts.js';
+import { copier, revision } from './conflict-merge-revision.js';
 import { PERSON } from './stack.js';
 
 /** @typedef {Record<string, unknown>} Data */
 /** @typedef {{ block: Data, doc: Data, surfaces: Data }} Payload */
-/** @typedef {Payload & { rev: string, actor: string, checkpointId: string, prevRev?: string | null }} Revision */
+/** @typedef {import('./conflict-merge-revision.js').Revision} Revision */
 /** @typedef {{ checkpointId: string, baseRev: string, leftRev: string, rightRev: string,
  *   leftActor: string, rightActor: string }} Lineage */
 /** @typedef {'keep-left' | 'keep-right' | 'prefer-human' | 'restore-base'} Choice */
@@ -13,93 +18,35 @@ import { PERSON } from './stack.js';
  *   humanAgent: boolean, base?: unknown, left?: unknown, right?: unknown }>} Conflict */
 /** @typedef {Readonly<{ lineage: Readonly<Lineage>, conflicts: readonly Conflict[] } & (
  *   { ok: true, merged: Readonly<Payload> } | { ok: false, merged: null })>} Result */
+/** @typedef {import('./conflict-merge-revision.js').Copy} Copy */
 
+const OBJECT = globalThis.Object, freeze = OBJECT.freeze, SavedWeakMap = globalThis.WeakMap;
+const weakGet = SavedWeakMap.prototype.get, weakSet = SavedWeakMap.prototype.set;
 /** @type {WeakMap<Result, Payload>} */
-const pending = new WeakMap();
-
-/** @param {string} path @param {string} message @returns {never} */
-function refuse(path, message) {
-  throw new TypeError(`${path}: ${message}`);
-}
-
-/** @param {unknown} record @param {string} key @returns {unknown} */
-function own(record, key) {
-  if (record === null || typeof record !== 'object') return;
-  const slot = Object.getOwnPropertyDescriptor(record, key);
-  return slot && Object.hasOwn(slot, 'value') ? slot.value : undefined;
-}
-
-/** @param {unknown} value @returns {value is string} */
-const named = (value) => typeof value === 'string' && value.length > 0 && value.trim() === value;
-
-/** @param {unknown} a @param {unknown} b @returns {boolean} */
-function equal(a, b) {
-  if (a === b) return true;
-  if (!(Array.isArray(a) && Array.isArray(b)) && !(isDataRecord(a) && isDataRecord(b))) return false;
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) &&
-    equal(own(a, key), own(b, key)));
-}
-
-/** @param {unknown} value */
-function freeze(value) {
-  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return;
-  for (const child of Object.values(value)) freeze(child);
-  Object.freeze(value);
-}
-
-/** @param {unknown} value @param {string} path @returns {Data} */
-function surfaceMap(value, path) {
-  if (value === undefined) return {};
-  if (!isDataRecord(value)) refuse(path, 'expected a surface map');
-  const surfaces = new Map();
-  for (const [key, entry] of Object.entries(value)) {
-    const id = normalizeSurfaceId(key);
-    if (surfaces.has(id) && !equal(surfaces.get(id), entry)) refuse(path, 'email aliases disagree');
-    surfaces.set(id, entry);
-  }
-  return Object.fromEntries(surfaces);
-}
-
-/** @param {unknown} value @param {string} path @returns {Revision} */
-function revision(value, path) {
-  // copyData rejects custom prototypes and accessor, hidden, cyclic or non-JSON data before merging.
-  const data = copyData(value, path, refuse);
-  if (!isDataRecord(data)) refuse(path, 'expected a revision record');
-  const rev = own(data, 'rev'), actor = own(data, 'actor'), checkpointId = own(data, 'checkpointId');
-  const prevRev = own(data, 'prevRev'), block = own(data, 'block'), doc = own(data, 'doc');
-  if (!named(rev) || !named(actor) || !named(checkpointId) || (prevRev != null && !named(prevRev)))
-    refuse(path, 'expected a revision, actor and Stage 1 checkpoint id');
-  if (!isDataRecord(block) || !named(own(block, 'id')) || !named(own(block, 'type')) || !isDataRecord(doc))
-    refuse(path, 'expected an identified Universal Block and a doc field record');
-  const binding = own(block, 'binding');
-  if (binding !== undefined && (!isDataRecord(binding) || !fieldPath(own(binding, 'field'))))
-    refuse(`${path}.block.binding`, 'expected a binding with a safe field path');
-  const surfaces = surfaceMap(own(data, 'surfaces'), `${path}.surfaces`);
-  return { rev, actor, checkpointId, block, doc, surfaces,
-    prevRev: /** @type {string | null | undefined} */ (prevRev) };
-}
+const pending = new SavedWeakMap();
 
 /** @param {Revision} base @param {Revision} left @param {Revision} right */
 function lineageOf(base, left, right) {
-  for (const tip of [left, right]) {
+  const tips = [left, right], points = [base, left, right];
+  for (let i = 0; i < tips.length; i++) {
+    const tip = tips[i];
     if (tip.checkpointId !== base.checkpointId) refuse('checkpointId', 'the Stage 1 checkpoint changed');
     if (own(tip.block, 'id') !== own(base.block, 'id')) refuse('block.id', 'the block identity changed');
     if (tip.rev !== base.rev && tip.prevRev !== base.rev) refuse('prevRev', 'expected a branch of the base revision');
   }
-  const seen = new Map();
-  for (const point of [base, left, right]) {
-    if (seen.has(point.rev) && !equal(seen.get(point.rev), point))
-      refuse('rev', 'different data for the same revision');
-    seen.set(point.rev, point);
+  /** @type {Record<string, Revision>} */ const seen = { __proto__: null };
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
+    if (has(seen, point.rev) && !equal(seen[point.rev], point)) refuse('rev', 'different data for the same revision');
+    put(seen, point.rev, point);
   }
-  return Object.freeze({ checkpointId: base.checkpointId, baseRev: base.rev, leftRev: left.rev,
+  return freeze({ checkpointId: base.checkpointId, baseRev: base.rev, leftRev: left.rev,
     rightRev: right.rev, leftActor: left.actor, rightActor: right.actor });
 }
 
 /** @param {Lineage} lineage @returns {'left' | 'right' | undefined} */
-function humanSide({ leftActor, rightActor }) {
-  const left = leftActor === PERSON, right = rightActor === PERSON;
+function humanSide(lineage) {
+  const left = lineage.leftActor === PERSON, right = lineage.rightActor === PERSON;
   if (left !== right) return left ? 'left' : 'right';
 }
 
@@ -108,33 +55,46 @@ function finish(lineage, conflicts, payload) {
   /** @type {Result} */ const result = conflicts.length
     ? { ok: false, merged: null, conflicts, lineage }
     : { ok: true, merged: payload, conflicts, lineage };
-  freeze(result);
-  if (!result.ok) pending.set(result, payload);
+  deepFreeze(result);
+  if (!result.ok) apply(weakSet, pending, [result, payload]);
   return result;
 }
 
-/** @param {unknown} names @param {Revision[]} revisions */
-function atomicFields(names, revisions) {
-  const list = copyData(names, 'fieldPaths', refuse);
-  if (!Array.isArray(list) || !list.every((name) => fieldPath(name)))
-    refuse('fieldPaths', 'expected a list of safe field paths');
-  const fields = new Set(/** @type {string[]} */ (list));
-  for (const { block } of revisions) {
+/** @param {Copy} copy @param {unknown} names @param {Revision[]} revisions */
+function atomicFields(copy, names, revisions) {
+  const list = copy(names, 'fieldPaths');
+  if (!isList(list)) refuse('fieldPaths', 'expected a list of safe field paths');
+  const fields = stringSet();
+  for (let i = 0; i < list.length; i++) {
+    if (!fieldPath(list[i])) refuse('fieldPaths', 'expected a list of safe field paths');
+  }
+  for (let i = 0; i < list.length; i++) add(fields, /** @type {string} */ (list[i]));
+  for (let i = 0; i < revisions.length; i++) {
+    const block = revisions[i].block;
     const direct = own(own(block, 'binding'), 'field');
-    if (typeof direct === 'string') fields.add(direct);
+    if (typeof direct === 'string') add(fields, direct);
     const refs = own(own(block, 'intent'), 'boundFieldRefs');
-    if (Array.isArray(refs)) for (const ref of refs) if (fieldPath(ref)) fields.add(ref);
+    if (!isList(refs)) continue;
+    for (let j = 0; j < refs.length; j++) if (fieldPath(refs[j])) add(fields, /** @type {string} */ (refs[j]));
   }
   return fields;
+}
+
+/** The value at `path` in a copy. @param {unknown} record @param {string[]} path */
+function at(record, path) {
+  let value = record;
+  for (let i = 0; i < path.length; i++) value = own(value, path[i]);
+  return value;
 }
 
 /** A concurrent edit to the old or new target can change what a rebind shows.
  * @param {Revision} base @param {Revision} changed @param {unknown} before @param {unknown} after
  */
 function editsBindingTarget(base, changed, before, after) {
-  for (const binding of [before, after]) {
-    const path = fieldPath(own(binding, 'field'));
-    if (path && !equal(path.reduce(own, base.doc), path.reduce(own, changed.doc))) return true;
+  const bindings = [before, after];
+  for (let i = 0; i < bindings.length; i++) {
+    const path = fieldPath(own(bindings[i], 'field'));
+    if (path && !equal(at(base.doc, path), at(changed.doc, path))) return true;
   }
   return false;
 }
@@ -147,21 +107,38 @@ function editsBindingTarget(base, changed, before, after) {
  * Pass schema field names as `fieldPaths` to keep object-valued fields atomic. Block binding paths are inferred.
  * A binding change also conflicts with a concurrent value edit at its old or new target.
  * An unresolved merge has no publishable payload. Missing conflict slots denote deletion.
+ * Every input is read once, by one reader with one budget for the call.
  * @param {unknown} baseInput @param {unknown} leftInput @param {unknown} rightInput
  * @param {readonly string[]} [fieldPaths] @returns {Result}
  */
 export function mergeBlockRevisions(baseInput, leftInput, rightInput, fieldPaths = []) {
-  const base = revision(baseInput, 'base'), left = revision(leftInput, 'left'), right = revision(rightInput, 'right');
+  const copy = copier();
+  const base = revision(copy, baseInput, 'base'), left = revision(copy, leftInput, 'left');
+  const right = revision(copy, rightInput, 'right');
   const lineage = lineageOf(base, left, right);
-  const fields = atomicFields(fieldPaths, [base, left, right]);
+  const fields = atomicFields(copy, fieldPaths, [base, left, right]);
   const humanAgent = humanSide(lineage) !== undefined;
   /** @type {Conflict[]} */ const conflicts = [];
 
   /** @param {string[]} path @param {Data} a @param {Data} b @param {Data} c @returns {Data} */
   function record(path, a, b, c) {
-    const keys = [...new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(c)])].sort();
-    const entries = keys.map((key) => [key, merge([...path, key], own(a, key), own(b, key), own(c, key))]);
-    return Object.fromEntries(entries.filter(([, value]) => value !== undefined));
+    const union = stringSet(), sides = [a, b, c];
+    /** @type {string[]} */ const keys = [];
+    for (let s = 0; s < sides.length; s++) {
+      const names = keysOf(sides[s]);
+      for (let i = 0; i < names.length; i++) {
+        if (has(union, names[i])) continue;
+        add(union, names[i]);
+        append(keys, names[i]);
+      }
+    }
+    const order = sortStrings(keys);
+    /** @type {Data} */ const out = {};
+    for (let i = 0; i < order.length; i++) {
+      const key = order[i], value = merge(child(path, key), own(a, key), own(b, key), own(c, key));
+      if (value !== undefined) put(out, key, value);
+    }
+    return out;
   }
 
   /** @param {string[]} path @param {unknown} a @param {unknown} b @param {unknown} c @returns {unknown} */
@@ -171,13 +148,15 @@ export function mergeBlockRevisions(baseInput, leftInput, rightInput, fieldPaths
     if (equal(a, c) && !(binding && editsBindingTarget(base, right, a, b))) return b;
     if (equal(a, b) && !(binding && editsBindingTarget(base, left, a, c))) return c;
     const prior = a === undefined ? {} : a;
-    if (path[0] === 'doc' && !fields.has(path.slice(1).join('.')) &&
-        isDataRecord(prior) && isDataRecord(b) && isDataRecord(c)) return record(path, prior, b, c);
+    if (path[0] === 'doc' && !has(fields, joined(path, 1)) &&
+        isRecordCopy(prior) && isRecordCopy(b) && isRecordCopy(c)) return record(path, prior, b, c);
 
     const kind = path[0] === 'surfaces' ? 'surface' : binding ? 'binding' : 'property';
-    const id = '/' + path.map((key) => key.replaceAll('~', '~0').replaceAll('/', '~1')).join('/');
-    conflicts.push({ id, path, kind, humanAgent, ...(a !== undefined && { base: a }),
-      ...(b !== undefined && { left: b }), ...(c !== undefined && { right: c }) });
+    /** @type {Record<string, unknown>} */ const conflict = { id: pointer(path), path, kind, humanAgent };
+    if (a !== undefined) put(conflict, 'base', a);
+    if (b !== undefined) put(conflict, 'left', b);
+    if (c !== undefined) put(conflict, 'right', c);
+    append(conflicts, conflict);
     return a;
   }
 
@@ -195,22 +174,31 @@ export function classifyMergeConflicts(base, left, right, fieldPaths) {
   return mergeBlockRevisions(base, left, right, fieldPaths).conflicts;
 }
 
-/** @param {Data} record @param {readonly string[]} path @param {unknown} value @returns {Data} */
-function replace(record, [key, ...tail], value) {
-  const next = tail.length ? replace(/** @type {Data} */ (own(record, key)), tail, value) : value;
-  const entries = new Map(Object.entries(record));
-  if (next === undefined) entries.delete(key);
-  else entries.set(key, next);
-  return Object.fromEntries([...entries.keys()].sort().map((name) => [name, entries.get(name)]));
+/** A new record with `value` at `path`, its keys sorted; undefined deletes the key.
+ * @param {unknown} record @param {readonly string[]} path @param {number} from @param {unknown} value
+ * @returns {Data} */
+function replace(record, path, from, value) {
+  const key = path[from];
+  const next = from + 1 < path.length ? replace(own(record, key), path, from + 1, value) : value;
+  const names = keysOf(record);
+  /** @type {string[]} */ const keys = [];
+  for (let i = 0; i < names.length; i++) if (names[i] !== key) append(keys, names[i]);
+  if (next !== undefined) append(keys, key);
+  const order = sortStrings(keys);
+  /** @type {Data} */ const out = {};
+  for (let i = 0; i < order.length; i++) put(out, order[i], order[i] === key ? next : own(record, order[i]));
+  return out;
 }
 
 /** Apply one explicit choice against the original in-memory merge result or its successor.
  * @param {Result} result @param {string} id @param {Choice} choice @returns {Result}
  */
 export function resolveConflictChoice(result, id, choice) {
-  const payload = pending.get(result);
+  const payload = /** @type {Payload | undefined} */ (apply(weakGet, pending, [result]));
   if (!payload) refuse('result', 'expected an unresolved merge from this module');
-  const conflict = result.conflicts.find((entry) => entry.id === id);
+  const all = result.conflicts;
+  /** @type {Conflict | undefined} */ let conflict;
+  for (let i = 0; i < all.length && conflict === undefined; i++) if (all[i].id === id) conflict = all[i];
   if (!conflict) refuse('id', 'expected a pending conflict id');
 
   let side;
@@ -224,6 +212,9 @@ export function resolveConflictChoice(result, id, choice) {
       refuse('choice', 'prefer-human needs exactly one human tip');
     default: refuse('choice', 'unknown conflict choice');
   }
-  const next = /** @type {Payload} */ (replace(payload, conflict.path, own(conflict, side)));
-  return finish(result.lineage, result.conflicts.filter((entry) => entry !== conflict), next);
+  const chosen = replace(payload, conflict.path, 0, own(conflict, side));
+  const next = /** @type {Payload} */ (/** @type {unknown} */ (chosen));
+  /** @type {Conflict[]} */ const rest = [];
+  for (let i = 0; i < all.length; i++) if (all[i] !== conflict) append(rest, all[i]);
+  return finish(result.lineage, rest, next);
 }

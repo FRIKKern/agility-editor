@@ -68,7 +68,7 @@ test('the envelope opens the HTML with the escaped hidden preheader and leads th
   assert.match(envelope.preheader.html,
     /^<div style="display: none;[^"]*" dir="auto">Beans &lt;&amp; peas&gt; &quot;today&quot;/);
   assert.equal(envelope.multipart.plainText.body, ['Beans <& peas> "today"', title.heading,
-    'Beans <& peas> "today"', 'Read the full issue (https://example.org/march)'].join('\n\n'));
+    'Beans <& peas> "today"', 'Read the full issue (https://example.org/march)', 'Back to the top'].join('\n\n'));
   // A heading with braces is words, not a template.
   assert.equal(planInbox(inbox(section([{ ...title, heading: 'Use {{ braces }}' }]))).headers.Subject,
     'Use {{ braces }}');

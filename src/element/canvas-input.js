@@ -1,15 +1,15 @@
 import {
-  canvasLabel, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
+  deepActiveElement, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
 } from '../canvas/grid.js';
+import { canvasRows } from '../canvas/frames.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
-import { boundNote, cleanText, editText, textField } from '../canvas/text-edit.js';
-import { blockDeleteLock, blockEditLabel } from '../core/block-content.js';
-import { starterWords } from '../core/starter-words.js';
+import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
-import { showEditHint } from './edit-hint.js';
-import { syncKeyNote } from './key-note.js';
+import { backspaceHint } from './edit-hint.js';
+import { canvasWriter } from './canvas-writing.js';
+import { sayKey, syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -47,7 +47,7 @@ function announce(canvas, text) {
 }
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl */
-export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
+function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = false) {
   const [id, other] = ctrl.selected;
   if (!id) return false;
   if (other) {
@@ -61,6 +61,10 @@ export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
   const reason = lock || (ctrl.busy() ? 'Wait for the save to finish before deleting this block.' : '')
     || (ctrl.lifted() ? 'Finish moving this block before deleting it.' : '');
   if (reason) { announce(canvas, reason); return true; }
+  if (backspace) {
+    sayKey(canvas, backspaceHint(canvas.ownerDocument.defaultView?.navigator?.platform ?? ''));
+    return true;
+  }
   const neighbor = blocks[index + 1] ?? blocks[index - 1];
   ctrl.apply({ op: 'remove-block', id }, `Deleted ${stepName(blocks[index])}`, {
     after: [neighbor.id],
@@ -73,7 +77,7 @@ export function deleteFromCanvas(canvas, ctrl, focusFromPanel = false) {
 }
 
 /**
- * Enter or F2 opens the selected block's editor. Plain headings and paragraphs also edit inline on double-click.
+ * Enter or F2 opens the selected block's editor. Double-click edits the block's plain words in place.
  * @param {Document} doc @param {Controller} ctrl
  */
 export function createCanvas(doc, ctrl) {
@@ -96,44 +100,10 @@ export function createCanvas(doc, ctrl) {
   });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
+  const open = canvasWriter(canvas, ctrl, say, run => pressing && Boolean(held = run));
   const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
-    const node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
-    const context = ctrl.pointerContext(id);
-    if (!node || (key && ev.target !== node) || context?.ids.length !== 1) return false;
-    const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
-    const bound = block?.binding != null;
-    if (!block) return false;
-    if (!field || bound) {
-      if (!key) return false;
-      const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
-      const label = node.getAttribute('aria-label') ?? canvasLabel(block);
-      const request = new EventCtor('bp-agility:edit-block', {
-        bubbles: true, cancelable: true, detail: { id, label },
-      });
-      if (!node.dispatchEvent(request)) return true;
-      // Embeds without an inspector still use F2 to reach the width slider.
-      if (key === 'F2' && node.querySelector('[data-resize="e"]')) return false;
-      say(boundNote(block, context.fields) || 'This block has no content editor here.');
-      return true;
-    }
-    const epoch = ctrl.epoch, label = canvasLabel(block), multiline = field === 'text';
-    const words = typeof block[field] === 'string' ? block[field] : '';
-    const commit = (/** @type {string} */ value) => {
-      if (value === words || value === cleanText(words, multiline)) return '';
-      if (epoch !== ctrl.epoch) return 'the document was replaced';
-      if (!ctrl.hasBlock(id)) return 'the block was removed';
-      if (ctrl.isReadOnly()) return 'the editor is read-only';
-      if (ctrl.busy()) return 'a save is still in progress';
-      const set = { [field]: value };
-      return ctrl.applyText({ op: 'patch-block', id, set }, blockEditLabel(block, set));
-    };
-    const wait = (/** @type {() => void} */ run) => pressing && Boolean(held = run);
-    const starter = starterWords(block).has(words.trim());
-    return !!editText(node, {
-      multiline, label, words, starter, say, commit, wait,
-      current: () => epoch === ctrl.epoch ? selectionFocusTarget(canvas, id, null) : null,
-      hint: (box) => showEditHint(canvas, box, multiline),
-    });
+    const node = liveBlock(canvas, at);
+    return !!node && (!key || ev.target === node) && open(node, key);
   };
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
@@ -150,7 +120,30 @@ export function createCanvas(doc, ctrl) {
     const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
     if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
   });
-  return canvas;
+  // Like Enter, a palette quote needs its caret before the host hears the new batch and locks the canvas.
+  /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
+   * @param {string} label @param {string} id @param {HTMLElement} [trigger] */
+  function insertQuote(ops, label, id, trigger) {
+    const from = deepActiveElement(canvas);
+    const result = ctrl.applyText(ops, label, {
+      after: [id],
+      // A slow host can accept after the palette closes. Respect focus that has left the palette.
+      get focus() {
+        const active = deepActiveElement(canvas);
+        return active === from || active === trigger;
+      },
+      report(error) {
+        if (error) { say(`Could not add Quote. ${error.message}`); return; }
+        const target = selectionFocusTarget(canvas, id, null);
+        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) open(target, '', 'quote');
+        else say('Added Quote.');
+      },
+    });
+    return typeof result !== 'string' || !result;
+  }
+  return Object.assign(canvas, {
+    insertQuote, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
+  });
 }
 
 const counts = new WeakMap();
@@ -192,20 +185,23 @@ export function syncSelection(canvas, state) {
 /** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
  * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
 export function previewPlaces(canvas, section, frame, ids) {
-  const places = resolvePlaces(section, frame);
-  for (const id of ids) {
-    const node = selectionFocusTarget(canvas, id, null);
-    const area = places[id]?.area;
-    if (!node || !area) continue;
+  // A growing Compact article can translate subsequent blocks, including automatic trailing rows.
+  const article = frame === 'compact' && canvas.dataset.articleFlow !== undefined;
+  const cols = frameAt(section, frame).cols;
+  const rows = article ? canvasRows(section, frame, cols).rows : null;
+  const places = article ? null : resolvePlaces(section, frame);
+  const nodes = article ? canvasBlocks(canvas) : ids.map(id => selectionFocusTarget(canvas, id, null));
+  for (const [i, node] of nodes.entries()) {
+    const area = rows ? rows[i]?.area : places[ids[i]]?.area;
+    if (!node || !area || node.dataset.area === area.join(',')) continue;
     paintArea(node, area);
     const width = node.querySelector('[data-resize="e"]');
     width?.setAttribute('aria-valuenow', String(area[3] - area[1]));
-    width?.setAttribute('aria-valuemax', String(frameAt(section, frame).cols + 1 - area[1]));
+    width?.setAttribute('aria-valuemax', String(cols + 1 - area[1]));
   }
 }
 
-/** Moves focus between blocks for a navigation key on a block, or on the canvas itself to its Tab stop. A key with
- * nowhere to go is still taken, so the page does not scroll under a block that keeps focus.
+/** Navigate within the canvas. Consume boundary keys to keep the page from scrolling.
  * @param {HTMLElement} canvas @param {KeyboardEvent} ev */
 function rove(canvas, ev) {
   if (!isRovingKey(ev.key)) return false;
@@ -220,22 +216,21 @@ function rove(canvas, ev) {
   return true;
 }
 
-/** @param {KeyboardEvent} ev
- * @param {{ undo: () => boolean, redo: () => boolean, deleteBlock: (focusFromPanel?: boolean) => boolean }} editor
- * @param {(ev: KeyboardEvent) => boolean} handleKey */
-export function handleCanvasKey(ev, editor, handleKey) {
+/** @param {KeyboardEvent} ev @param {Controller} ctrl @param {HTMLElement} canvas */
+function handleCanvasKey(ev, ctrl, canvas) {
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-    if (ev.shiftKey ? editor.redo() : editor.undo()) ev.preventDefault();
+    if (ev.repeat || (ev.shiftKey ? ctrl.redo() : ctrl.undo())) ev.preventDefault();
     return;
   }
   const target = /** @type {Element} */ (ev.target);
   if (ev.key === ' ' && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey
     && target.closest?.('[data-resize]')) { ev.preventDefault(); return; }
   if (isDeleteKey(ev)) {
-    if (!ev.repeat && !ev.isComposing && ev.keyCode !== 229 && editor.deleteBlock()) ev.preventDefault();
+    if (ev.repeat || ev.isComposing || ev.keyCode === 229) return;
+    if (deleteFromCanvas(canvas, ctrl, false, ev.key === 'Backspace')) ev.preventDefault();
     return;
   }
-  if (handleKey(ev)) ev.preventDefault();
+  if (ctrl.handleKey(ev)) ev.preventDefault();
 }
 
 /** @param {import('./bp-agility.js').BpAgility} editor @param {HTMLElement} canvas @param {Controller} ctrl
@@ -244,8 +239,8 @@ export function bindCanvasKeys(editor, canvas, ctrl, cancelPointer) {
   editor.addEventListener('keyup', ctrl.releaseKey);
   editor.addEventListener('keydown', (ev) => {
     if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !editor.contains(ev.target)) return;
-    if ((ev.target !== editor && !canvas.contains(ev.target)) || isTextInput(ev)) return;
-    if (ev.key === 'Escape' && cancelPointer()) { ev.preventDefault(); return; }
-    handleCanvasKey(ev, editor, ctrl.handleKey);
+    if (isTextInput(ev)) return;
+    if (ev.key === 'Escape' && (cancelPointer() || ctrl.cancelWaiting())) { ev.preventDefault(); return; }
+    if (ev.target === editor || canvas.contains(ev.target)) handleCanvasKey(ev, ctrl, canvas);
   });
 }

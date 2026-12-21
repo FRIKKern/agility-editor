@@ -104,7 +104,8 @@ test('a file that is not an image, or too large, is refused in words and patches
   await i.pick(['Not a picture.'], 'notes.txt', 'text/plain');
   assert.deepEqual([i.problem().hidden, i.problem().textContent], [false, notAnImage('notes.txt')]);
   await i.pick(['<svg/>'], 'shape.svg', 'image/svg+xml');
-  assert.equal(i.problem().textContent, notAnImage('shape.svg'), 'SVG is not one the page shows');
+  assert.match(i.problem().textContent, /SVG files can’t be added from your computer/);
+  assert.match(i.problem().textContent, /PNG, JPEG, GIF, WebP or AVIF/);
   await i.pick([new Uint8Array(800 * 1024)], 'big.png', 'image/png');
   assert.equal(i.problem().textContent, DRAFT_IMAGE_TOO_LARGE, 'over 3/4 MiB never fits once base64');
   const full = mount({ issue: DRAFT_IMAGE_TOO_LARGE });

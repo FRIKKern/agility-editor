@@ -81,6 +81,9 @@ test('a field made with "Add field and fill this block" is still the document\'s
   await select('p1');
   await click(`${PANEL} [data-slot="select-trigger"][aria-label="Document field"]`);
   await click(`${FIELD} ui-select-item[value="headline"]`);
+  // The taller article can put the next row below the viewport after the select closes.
+  await evaluate(`document.querySelector(${JSON.stringify(BUTTON('Fill this block'))})
+    .scrollIntoView({ block: 'nearest' })`);
   await pressWhenStill(tab, BUTTON('Fill this block'));
   const both = await until(() => api('/api/draft'), ({ section }) =>
     section.blocks.find(({ id }) => id === 'p1').binding?.field === 'headline');

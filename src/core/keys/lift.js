@@ -7,145 +7,207 @@
 // block: arrows then move it with no step, Space or Enter drops the run as ONE step, and Escape gives back the section
 // as it was lifted with no step. Any other key, or a key on another block, drops it first and then goes on.
 // What it says names the block by type and words, as the editor's History does.
+// Each call reads its arguments, and what an effect returns, once as own data through one reader (lift-read.js).
 
 import { blockName } from '../../model/block-name.js';
 import { stepName } from '../../model/block-said.js';
-import { frameAt, isPinned } from '../../model/place.js';
+import { COMPACT_COLS } from '../../model/place.js';
 import { applyOp } from '../../ops/place.js';
+import { liftReader, put, unreadable } from './lift-read.js';
 
+/** @typedef {import('../../model/types.js').Section} Section */
+/** @typedef {import('../../ops/place.js').PlaceOp} PlaceOp */
+/** @typedef {import('../../history/stack.js').Step} Step */
+/** @typedef {ReturnType<typeof liftReader>} Reader */
 /** @typedef {[number, number, number, number]} Area [rowStart, colStart, rowEnd, colEnd], exclusive ends */
 /** @typedef {{ key: string, shiftKey?: boolean, metaKey?: boolean, ctrlKey?: boolean, altKey?: boolean }} Key */
 /** @typedef {{ frame: string, id: string }} Target the selected block and the frame it is arranged in */
-/** @typedef {(section: any, frame: string) => Record<string, { area: number[] }> | null} Boxes */
+/** @typedef {(section: Section, frame: string) => Record<string, { area: number[] }> | null | undefined} Boxes */
 /**
- * @typedef {{ section: any, op: any, signal: 'lift' | 'drop' | 'cancel' | null, steps: any[], handled: boolean }}
- *   Press section: the section after the key; op: the place op it applied; steps: the undo steps it made
+ * @typedef {{ section: Section, op: PlaceOp | null, signal: 'lift' | 'drop' | 'cancel' | null, steps: Step[],
+ *   handled: boolean }} Press section: the section after the key; op: the place op it applied; steps: its undo steps
  */
 
+const call = Reflect.apply, hasOwn = Object.hasOwn, isInteger = Number.isInteger, max = Math.max, min = Math.min;
+
 /** [rows, cols] one arrow moves by. */
-const STEP = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
-const MODS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
+const STEP = { __proto__: null, ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+const MODS = { __proto__: null, Shift: true, Meta: true, Control: true, Alt: true };
+
+/** The step one arrow takes, or null. @param {unknown} key @returns {number[] | null} */
+const stepOf = (key) => typeof key === 'string' && hasOwn(STEP, key) ? STEP[key] : null;
 
 /** Whether `key` is one of the four arrows. */
-export const isArrow = (/** @type {string} */ key) => Object.hasOwn(STEP, key);
+export const isArrow = (/** @type {unknown} */ key) => stepOf(key) !== null;
+
+/** @param {unknown[]} a @param {number[]} step @param {boolean} shift @param {unknown} cols @returns {Area | null} */
+function areaFor(a, step, shift, cols) {
+  if (a.length !== 4) return null;
+  const r0 = a[0], c0 = a[1], r1 = a[2], c1 = a[3], dr = step[0], dc = step[1];
+  if (!isInteger(r0) || !isInteger(c0) || !isInteger(r1) || !isInteger(c1) || !isInteger(cols)) {
+    return null;
+  }
+  const n = /** @type {number} */ (cols), y0 = /** @type {number} */ (r0), x0 = /** @type {number} */ (c0);
+  const y1 = /** @type {number} */ (r1), x1 = /** @type {number} */ (c1);
+  /** @type {Area} */ let next;
+  if (shift) next = [y0, x0, max(y0 + 1, y1 + dr), min(n + 1, max(x0 + 1, x1 + dc))];
+  else {
+    const kr = max(dr, 1 - y0), kc = min(max(dc, 1 - x0), n + 1 - x1);
+    next = [y0 + kr, x0 + kc, y1 + kr, x1 + kc];
+  }
+  for (let i = 0; i < 4; i++) if (next[i] !== a[i]) return next;
+  return null;
+}
 
 /**
  * The area an arrow (or Shift+arrow) takes `area` to in a frame of `cols` columns, or null when it would not change.
  * @param {number[]} area @param {string} key @param {boolean} shift @param {number} cols @returns {Area | null}
  */
 export function keyArea(area, key, shift, cols) {
-  if (!isArrow(key)) return null;
-  const [dr, dc] = STEP[key];
-  const [r0, c0, r1, c1] = area;
-  /** @type {Area} */ let next;
-  if (shift) next = [r0, c0, Math.max(r0 + 1, r1 + dr), Math.min(cols + 1, Math.max(c0 + 1, c1 + dc))];
-  else {
-    const kr = Math.max(dr, 1 - r0);
-    const kc = Math.min(Math.max(dc, 1 - c0), cols + 1 - c1);
-    next = [r0 + kr, c0 + kc, r1 + kr, c1 + kc];
-  }
-  return next.every((v, i) => v === area[i]) ? null : next;
+  const step = stepOf(key);
+  return step && areaFor(liftReader().list(area), step, !!shift, cols);
+}
+
+/** The frame `name` as the editor edits it: stored, or the compact frame a wide reference implies (place.js).
+ * @param {Reader} read @param {unknown} section @param {string} name */
+function frameOf(read, section, name) {
+  const frames = read.record(read.record(read.record(section).layout).frames);
+  if (hasOwn(frames, name)) return frames[name];
+  const implied = name === 'compact' && hasOwn(frames, 'wide') && read.record(frames.wide).ref === true;
+  return implied ? { __proto__: null, cols: COMPACT_COLS } : undefined;
+}
+
+/** @param {Reader} read @param {unknown} section @param {unknown} target @param {unknown} key @param {boolean} shift
+ * @param {unknown} boxes @returns {PlaceOp | null} */
+function opFor(read, section, target, key, shift, boxes) {
+  const step = stepOf(key), t = read.record(target), name = t.frame, id = t.id;
+  if (!step || typeof name !== 'string' || typeof id !== 'string') return null;
+  const frame = frameOf(read, section, name);
+  if (!frame) return null;
+  const f = read.record(frame), stored = f.places;
+  if (!isInteger(f.cols)) return null;
+  const pinned = typeof stored === 'object' && stored !== null && !read.isList(stored);
+  const derived = pinned || typeof boxes !== 'function' ? null : call(boxes, undefined, [section, name]) ?? null;
+  const area = read.record(read.record(pinned ? stored : derived)[id]).area;
+  if (!read.isList(area)) return null;
+  const next = areaFor(read.list(area), step, shift, f.cols);
+  if (!next) return null;
+  const op = { op: 'place', frame: name, id, area: next };
+  if (derived) put(op, 'derived', read.copy(derived));
+  return /** @type {PlaceOp} */ (op);
 }
 
 /**
  * The place op one key sends for `target`, or null when it sends none (not an arrow, no place, or clamped).
  * A derived frame's boxes come from `boxes` and go in the op, as seam 2 rule 1 asks.
- * @param {any} section @param {Target} target @param {Key} ev @param {Boxes} [boxes]
+ * @param {Section} section @param {Target} target @param {Key} ev @param {Boxes} [boxes] @returns {PlaceOp | null}
  */
 export function placeOpFor(section, target, ev, boxes) {
-  const f = frameAt(section, target.frame);
-  if (!f || !Number.isInteger(f.cols) || !isArrow(ev.key)) return null;
-  const derived = isPinned(f) ? null : boxes?.(section, target.frame) ?? null;
-  const places = isPinned(f) ? f.places : derived;
-  const area = places?.[target.id]?.area;
-  if (!Array.isArray(area)) return null;
-  const next = keyArea(area, ev.key, !!ev.shiftKey, f.cols);
-  if (!next) return null;
-  const op = { op: 'place', frame: target.frame, id: target.id, area: next };
-  return derived ? { ...op, derived: structuredClone(derived) } : op;
+  const read = liftReader();
+  return opFor(read, section, target, read.field(ev, 'key'), !!read.field(ev, 'shiftKey'), boxes);
+}
+
+/** Block `id`, copied, or undefined. @param {Reader} read @param {unknown} section @param {unknown} id */
+function blockOf(read, section, id) {
+  const blocks = read.record(section).blocks;
+  const items = read.isList(blocks) ? read.list(blocks) : [];
+  for (let i = 0; i < items.length; i++) if (read.record(items[i]).id === id) return read.copy(items[i]);
+  return undefined;
 }
 
 /**
  * The keyboard model for one editor.
  * @typedef {ReturnType<typeof import('../../history/stack.js').createStack>} History
- * @param {{ history: History, apply?: (section: any, op: any) => { section: any, inverse: any }, boxes?: Boxes,
- *   say?: (text: string) => void, getFields?: () => import('../../model/bound-display.js').FieldTitles }} fx
- *   history: the undo history; apply: how an op is applied (the history's own, the arrangement verbs by default);
+ * @param {{ history: History, apply?: (section: Section, op: PlaceOp) => { section: Section, inverse: unknown },
+ *   boxes?: Boxes, say?: (text: string) => void, getFields?: () => import('../../model/bound-display.js').FieldTitles
+ *   }} fx history: the undo history; apply: how an op is applied (the arrangement verbs by default);
  *   boxes: a derived frame's boxes; say: what to announce
  */
-export function createKeyLift({ history, apply = applyOp, boxes, say = () => {}, getFields }) {
-  /** @type {{ sid: string, target: Target, name: string, said: string, before: any, inverses: any[] } | null} */
+export function createKeyLift(fx) {
+  const made = liftReader(), o = made.record(fx), history = o.history, h = made.record(history);
+  const apply = o.apply === undefined ? applyOp : o.apply, boxes = o.boxes, say = o.say, getFields = o.getFields;
+  /** @param {string} name @param {unknown[]} args @returns {unknown} */
+  const invoke = (name, args) => typeof h[name] === 'function' ? call(h[name], history, args) : fail();
+  const fail = () => { throw unreadable(); };
+  const fields = () => typeof getFields === 'function' ? call(getFields, undefined, []) : undefined;
+  /** @param {string} text */
+  const tell = (text) => { if (typeof say === 'function') call(say, undefined, [text]); };
+  /** @type {{ sid: unknown, target: Target, name: string, said: string, before: Section, inverses: unknown[] } | null}
+   */
   let lift = null;
-  const nameOf = (section, id) => blockName(section.blocks?.find((b) => b.id === id), undefined, getFields?.());
-  const selOf = (sid, t) => ({ section: sid, ids: [t.id] });
-  /** @type {(section: any, op: any, signal: Press['signal'], steps: any[], handled: boolean) => Press} */
+  const selOf = (/** @type {unknown} */ sid, /** @type {Target} */ t) => ({ section: sid, ids: [t.id] });
+  /** @returns {Press} */
   const out = (section, op, signal, steps, handled) => ({ section, op, signal, steps, handled });
 
-  /** Drops a lifted run as one undo step. Returns the step, or null when nothing was lifted or nothing moved. */
+  /** Drops a lifted run as one undo step. Returns the step, or null when nothing was lifted or nothing moved.
+   * @returns {Step | null} */
   const drop = () => {
     if (!lift) return null;
     const { sid, target, name, said, inverses } = lift;
     lift = null;
-    history.begin(`Moved ${name} by keyboard`, { selection: selOf(sid, target) });
-    for (const inverse of inverses) history.record(inverse);
-    const step = history.commit({ selection: selOf(sid, target) });
-    say(`Dropped ${said}`);
+    invoke('begin', [`Moved ${name} by keyboard`, { selection: selOf(sid, target) }]);
+    for (let i = 0; i < inverses.length; i++) invoke('record', [inverses[i]]);
+    const step = /** @type {Step | null} */ (invoke('commit', [{ selection: selOf(sid, target) }]));
+    tell(`Dropped ${said}`);
     return step;
   };
 
   return {
     /**
      * One key on `section` with `target` selected (null: nothing selected).
-     * @param {any} section @param {Target | null} target @param {Key} ev @returns {Press}
+     * @param {Section} section @param {Target | null} target @param {Key} ev @returns {Press}
      */
     press(section, target, ev) {
-      const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
-      const steps = [];
+      const read = liftReader(), key = read.field(ev, 'key'), shift = !!read.field(ev, 'shiftKey');
+      const chord = !!read.field(ev, 'metaKey') || !!read.field(ev, 'ctrlKey') || !!read.field(ev, 'altKey');
+      const plain = !shift && !chord, sid = read.record(section).id, t = read.record(target);
+      /** @type {Step[]} */ const steps = [];
       let signal = /** @type {Press['signal']} */ (null);
       if (lift) {
-        const same = !!target && section?.id === lift.sid && target.id === lift.target.id
-          && target.frame === lift.target.frame;
-        if (same && plain && (ev.key === ' ' || ev.key === 'Enter')) return out(section, null, 'drop', [drop()], true);
-        if (same && plain && ev.key === 'Escape') {
+        const same = !!target && sid === lift.sid && t.id === lift.target.id && t.frame === lift.target.frame;
+        if (same && plain && (key === ' ' || key === 'Enter')) return out(section, null, 'drop', [drop()], true);
+        if (same && plain && key === 'Escape') {
           const { before, said } = lift;
           lift = null;
-          say(`${said} put back`);
+          tell(`${said} put back`);
           return out(before, null, 'cancel', [], true);
         }
-        if (same && isArrow(ev.key) && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
-          const op = placeOpFor(section, target, ev, boxes);
+        if (same && isArrow(key) && !chord) {
+          const op = opFor(read, section, target, key, shift, boxes);
           if (!op) return out(section, null, null, [], true);
-          const r = apply(section, op);
-          lift.inverses.push(r.inverse);
-          return out(r.section, op, null, [], true);
+          const r = read.record(typeof apply === 'function' ? call(apply, undefined, [section, op]) : fail());
+          put(lift.inverses, lift.inverses.length, r.inverse);
+          return out(/** @type {Section} */ (r.section), op, null, [], true);
         }
-        if (MODS.has(ev.key)) return out(section, null, null, [], false);
-        steps.push(drop());
+        if (typeof key === 'string' && hasOwn(MODS, key)) return out(section, null, null, [], false);
+        const step = drop();
+        if (step) put(steps, steps.length, step);
         signal = 'drop';
       }
-      const keep = steps.filter(Boolean);
-      if (!target || history.isOpen()) return out(section, null, signal, keep, false);
-      if (isArrow(ev.key) && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
-        const op = placeOpFor(section, target, ev, boxes);
-        if (!op) return out(section, null, signal, keep, true);
-        const sel = selOf(section.id, target);
-        const name = nameOf(section, target.id);
-        const label = `${ev.shiftKey ? 'Resized' : 'Moved'} ${name}`;
-        const r = history.gesture(section, label, [op], { before: sel, after: sel });
-        return out(r.section, op, signal, [...keep, r.step].filter(Boolean), true);
+      if (!target || invoke('isOpen', [])) return out(section, null, signal, steps, false);
+      if (isArrow(key) && !chord) {
+        const op = opFor(read, section, target, key, shift, boxes);
+        if (!op) return out(section, null, signal, steps, true);
+        const sel = selOf(sid, /** @type {Target} */ (t));
+        const name = blockName(blockOf(read, section, t.id), undefined, fields());
+        const label = `${shift ? 'Resized' : 'Moved'} ${name}`;
+        const r = read.record(invoke('gesture', [section, label, [op], { before: sel, after: sel }]));
+        if (r.step) put(steps, steps.length, r.step);
+        return out(/** @type {Section} */ (r.section), op, signal, steps, true);
       }
-      if (plain && ev.key === ' ') {
-        const name = nameOf(section, target.id);
-        const said = stepName(section.blocks?.find((b) => b.id === target.id), undefined, getFields?.());
-        lift = { sid: section.id, target: { ...target }, name, said, before: section, inverses: [] };
-        say(`Lifted ${said}. Arrows move, Space drops, Escape puts back`);
-        return out(section, null, 'lift', keep, true);
+      if (plain && key === ' ') {
+        const block = blockOf(read, section, t.id), name = blockName(block, undefined, fields());
+        const said = stepName(block, undefined, fields());
+        const held = /** @type {Target} */ ({ frame: t.frame, id: t.id });
+        lift = { sid, target: held, name, said, before: section, inverses: [] };
+        tell(`Lifted ${said}. Arrows move, Space drops, Escape puts back`);
+        return out(section, null, 'lift', steps, true);
       }
-      return out(section, null, signal, keep, false);
+      return out(section, null, signal, steps, false);
     },
     /** Drops a lifted run (a pointer press does this first). Returns its step or null. */
     drop,
     /** The block lifted now, or null. */
-    lifted: () => (lift ? { ...lift.target } : null),
+    lifted: () => (lift ? { frame: lift.target.frame, id: lift.target.id } : null),
   };
 }

@@ -1,6 +1,6 @@
 // The docked Email and Terminal previews in their three hard states, at 390 and 1440, light and dark. An empty page
-// says there is nothing to preview yet and how to start, with no frame. A preview that can't be built says so in the
-// error style, with what to do and no error text. A preview taller than its box shows "More below ↓" under it, 4.5:1
+// says there is nothing to preview yet and how to start, with no frame. A preview that can't be built says so with
+// foreground ink at 7:1, what to do next and no raw error. A tall preview shows "More below ↓" under it at 7:1
 // or better, over no control and never under the inspector sheet, until it is scrolled to its end.
 // Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -39,7 +39,7 @@ const STATE = `(() => {
     .map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
     .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
   const ratio = (node) => { const [a, b] = [lum(getComputedStyle(node).color), lum(back(node))].sort((x, y) => y - x);
-    return Math.round((a + 0.05) / (b + 0.05) * 100) / 100; };
+    return (a + 0.05) / (b + 0.05); };
   const region = [...document.querySelectorAll('#mail-preview, #tui-preview')].find((r) => !r.hidden);
   const note = region.querySelector(':scope > [role=status]');
   const shown = (node) => !!node?.checkVisibility() && node.getBoundingClientRect().height > 0;
@@ -58,8 +58,8 @@ const STATE = `(() => {
   const sheet = document.querySelector('.inspector').getBoundingClientRect();
   const pinned = getComputedStyle(document.querySelector('.inspector')).position === 'sticky' && sheet.height > 0;
   const hit = document.elementFromPoint(box.right - 4, (box.top + box.bottom) / 2);
-  return { id: region.id, note: note.textContent, danger: note.style.color === 'var(--bark-danger-text)',
-    noteRatio: note.textContent ? ratio(note) : 0, frames: frames.length,
+  return { id: region.id, note: note.textContent, ink: note.style.color,
+    noteRatio: note.textContent && shown(note) ? ratio(note) : 0, frames: frames.length,
     more: { text: more.textContent, aria: more.getAttribute('aria-hidden'), seen: shown(more)
       && getComputedStyle(more).visibility === 'visible', ratio: ratio(more), onTop: more.contains(hit),
     controls: controls.map((node) => [node.localName, node.getAttribute('data-slot') ?? node.className,
@@ -94,11 +94,11 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
         await choose(value);
         const state = await evaluate(STATE);
         // The cue shows only where the words and Differences from Web are taller than the box.
-        deepEqual([state.note, state.danger, state.frames, state.more.seen], [NO_BLOCKS, false, 0, state.overflow > 1],
+        deepEqual([state.note, state.ink, state.frames, state.more.seen], [NO_BLOCKS, '', 0, state.overflow > 1],
           `${value}: words, not an error, no frame`);
         const words = await evaluate(`document.querySelector('main').innerText`);
         ok(!words.includes('expected a section'), `${value}: no renderer words`);
-        ok(state.noteRatio >= 4.5, `${value}: the words read at ${state.noteRatio}:1`);
+        ok(state.noteRatio >= 7, `${value}: the words read at ${state.noteRatio}:1`);
         await shot(`dock-empty-${value}`);
       }
     });
@@ -114,10 +114,11 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       for (const [value, name] of [['email', 'email'], ['tui', 'terminal']]) {
         await choose(value);
         const state = await evaluate(STATE);
-        deepEqual([state.note, state.danger, state.frames, state.more.seen],
-          [`Could not build the ${name} preview for the saved page. ${FAILED_NEXT}`, true, 0, state.overflow > 1],
+        deepEqual([state.note, state.ink, state.frames, state.more.seen],
+          [`Could not build the ${name} preview for the saved page. ${FAILED_NEXT}`,
+            'var(--ui-foreground)', 0, state.overflow > 1],
           value);
-        ok(state.noteRatio >= 4.5, `${value}: the error reads at ${state.noteRatio}:1`);
+        ok(state.noteRatio >= 7, `${value}: the error reads at ${state.noteRatio}:1`);
         ok(!(await evaluate(`document.querySelector('main').innerText`)).includes('rows[3]'), 'no error text');
         await shot(`dock-error-${value}`);
       }
@@ -137,7 +138,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
         const state = await evaluate(STATE);
         ok(state.overflow > 1, `${value}: the preview is taller than its box`);
         const said = `${value}: ${state.more.ratio}:1`;
-        deepEqual({ ...state.more, ratio: state.more.ratio >= 4.5 }, { text: MORE, aria: 'true', seen: true,
+        deepEqual({ ...state.more, ratio: state.more.ratio >= 7 }, { text: MORE, aria: 'true', seen: true,
           ratio: true, onTop: true, controls: [], focus: false, pinned: true, underSheet: false }, said);
         await shot(`dock-more-${value}`);
         await evaluate(`(() => { const r = document.getElementById('${state.id}'); r.scrollTop = r.scrollHeight; })()`);
