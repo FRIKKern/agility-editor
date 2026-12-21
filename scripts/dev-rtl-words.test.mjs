@@ -103,6 +103,16 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
 
     const paragraphField = `${INSPECTOR} textarea[name=text]`;
     await tabTo(paragraphField);
+    const saved = await evaluate(field(paragraphField));
+    assert.deepEqual(saved, [ENGLISH, 'ltr', 'start', true, true, true], 'Esc kept the LTR edit');
+    await press('Escape');
+    await tab.ready();
+    await focus('rtl-paragraph');
+    await press('z', process.platform === 'darwin' ? 4 : 2);
+    await until(() => evaluate(`${EDITOR}.section.blocks.find(b => b.id === 'rtl-paragraph').text === '${ARABIC}'`),
+      'Undo restores the Arabic paragraph');
+    await tab.ready();
+    await tabTo(paragraphField);
     const inspector = await evaluate(field(paragraphField));
     await shot('inspector-text');
     await press('Escape');

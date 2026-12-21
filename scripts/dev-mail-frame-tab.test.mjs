@@ -61,11 +61,12 @@ for (const [width, scheme, link, large] of CASES) {
   test(`Tab reaches the email and comes back to the editor at ${width} px ${scheme}`
     + `${link ? `, through its link${link === 'long' ? ' in a long email' : ''}` : ''}${large ? ', 200 % text' : ''}`,
   { timeout: 90000, skip: !findChrome() }, async (t) => {
-    const edit = link && ((section) => {
-      section.blocks.find(({ type }) => type === 'action').href = LINK;
+    const edit = section => {
+      // The starter's # now links to the top of the message. A relative path still renders as plain text.
+      section.blocks.find(({ type }) => type === 'action').href = link ? LINK : '/guide';
       if (link === 'long') section.blocks.find(({ type }) => type === 'paragraph').text = 'A tall email. '.repeat(160);
-    });
-    const tab = await openEditor(t, width, scheme, edit || undefined, process.env.AGILITY_MAIL_TAB_SHOTS);
+    };
+    const tab = await openEditor(t, width, scheme, edit, process.env.AGILITY_MAIL_TAB_SHOTS);
     const { send, evaluate, click, ax, port, shot } = tab;
     await ciFont(send);
     if (large) await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });

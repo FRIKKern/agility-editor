@@ -56,6 +56,12 @@ export function backToProof(slot) {
   const doc = slot.ownerDocument;
   for (const target of [slot, doc.getElementById('proof-status')]) {
     target?.focus(/** @type {FocusOptions} */ ({ focusVisible: true }));
-    if (target && doc.activeElement === target) return;
+    if (!target || doc.activeElement !== target) continue;
+    // Native focus may leave a partly visible button clipped when the return row disappears.
+    const { top, bottom } = target.getBoundingClientRect();
+    if (top < 4 || bottom > (doc.defaultView?.innerHeight ?? 0) - 4) {
+      target.scrollIntoView?.({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    }
+    return;
   }
 }

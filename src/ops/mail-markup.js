@@ -1,49 +1,25 @@
 /// <reference lib="esnext.string" />
 import { fieldPath, isRecord } from '../model/binding.js';
 import { isContactUrl, safeContactUrl } from '../model/page-url.js';
-import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, chip, QUOTE_CELL } from './mail-cells.js';
+import { pictureId } from './mail-attachments.js';
+import { LEAD_ACTION, LEAD_INTRO, LEAD_TITLE } from './mail-lead.js';
+import { calloutFits } from './mail-metric.js';
+import { ARTICLE, CALLOUT, CHECKPOINT, CLOSE, END_ROW, OPEN, REF } from './mail-patterns.js';
+import { LEADING_PREHEADER } from './mail-preheader.js';
 import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { columnState, readColumns } from './mail-columns.js';
-import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
+import { decode } from './mail-entities.js';
 import { anchorCount, linkFragment } from './mail-fragments.js';
-import { LEAD_ACTION, LEAD_INTRO, LEAD_STYLE, LEAD_TITLE } from './mail-lead.js';
 import { readList } from './mail-list-style.js';
-import { calloutFits, METRIC_CELL, TITLE } from './mail-metric.js';
-import { AUTO_DIR, ESCAPED, ESCAPED_CHAR, LEADING_PREHEADER } from './mail-preheader.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {{ id: string, boundFieldRefs: string[], sourceType: string }} MailEntry */
 /** @typedef {{ entries: MailEntry[] }} MailSpec */
 
-export const OPEN = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"' +
-  ' style="width: 100%; max-width: 600px;"><tbody>';
-export const CLOSE = '</tbody></table>';
-export const END_ROW = '</td></tr>';
-export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
-export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
+export { CLOSE, END_ROW, OPEN, DESCRIPTION_STYLE, IMAGE_STYLE } from './mail-patterns.js';
 export { CALLOUT_GAP, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE };
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
 const ENTITY = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' };
-const ATTRIBUTE_VALUE = String.raw`(?:[^<>&\x22\x27]|${ATTRIBUTE_REFERENCE})*`;
-const ID = `(?: id="${ATTRIBUTE_VALUE}")`;
-const NAME = `(?: name="${ATTRIBUTE_VALUE}")`;
-const ANCHOR_TARGET = `(?:${ID}${NAME}?|${NAME}${ID}?)`;
-// Parse stray names so links to them can receive a broken-anchor finding.
-const STRAY_NAME = `(?: name="(?:${ESCAPED_CHAR}|${ATTRIBUTE_REFERENCE})*")`;
-const ELEMENT_ATTRS = `(?:${ID}|${ID}?${STRAY_NAME}|${STRAY_NAME}${ID})?`;
-const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}`
-  + `(?:(${CALLOUT_CELL}|${METRIC_CELL})|${QUOTE_CELL})?>`, 'y');
-const CALLOUT = new RegExp(`(?:${TITLE}(${ESCAPED})</strong></p>)?<p${AUTO_DIR}>${ESCAPED}</p>${END_ROW}`, 'y');
-const P_STYLE = [DESCRIPTION_STYLE, LEAD_STYLE].join('|');
-const REF = /<span data-field-ref="([a-zA-Z0-9_.-]+)"><\/span>/y;
-const CONTENT = new RegExp([
-  String.raw`<(?<tag>h[1-6]|p)(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>(?<text>${ESCAPED})</\k<tag>>`,
-  `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})${AUTO_DIR}>${ESCAPED}</a>`,
-  `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${IMAGE_STYLE}${ELEMENT_ATTRS}>`,
-  `${BUTTON_OPEN}<a href="(?<button>${ATTRIBUTE_VALUE})"${BUTTON_LINK}${AUTO_DIR}>(?<label>${ESCAPED})${BUTTON_CLOSE}`,
-  chip(`(?<chip>${ATTRIBUTE_VALUE})`, `(?<word>${ESCAPED})`, AUTO_DIR),
-].join('|'), 'y');
-
 /** @param {string} value */
 export const escape = (value) => value.toWellFormed().replace(/[<>&\x22\x27\r]/g, (char) => ENTITY[char]);
 /** @param {unknown} value @returns {value is string} */
@@ -124,7 +100,10 @@ export function validateMailHtml(input, expectedSpec) {
   const malformed = () => invalid('mail-markup', 'html', 'expected a Tier-1 mail table');
   // A message may open with its hidden preheader (mail-preheader.js); the table follows it.
   if (typeof input === 'string') input = input.replace(LEADING_PREHEADER, '');
-  if (typeof input !== 'string' || !input.startsWith(OPEN) || !input.endsWith(CLOSE)) return malformed();
+  if (typeof input !== 'string' || !input.endsWith(CLOSE)) return malformed();
+  const article = input.startsWith(ARTICLE.open);
+  if (!article && !input.startsWith(OPEN)) return malformed();
+  const { ROW, CONTENT, quoteCell } = article ? ARTICLE : CHECKPOINT;
   const html = input.toWellFormed();
   const expected = expectedSpec === undefined ? undefined : expectedEntries(expectedSpec);
   if (expectedSpec !== undefined && !expected) return invalid('mail-spec', 'entries', 'expected a mail ledger');
@@ -133,7 +112,7 @@ export function validateMailHtml(input, expectedSpec) {
   /** @type {Map<string, number>} */ const targets = new Map();
   /** @type {{ fragment: string, path: string }[]} */ const links = [];
   let strayName = false;
-  let at = OPEN.length;
+  let at = article ? ARTICLE.open.length : OPEN.length, pictures = 0;
   const columns = columnState();
   let previousRuled = false;
   while (at < html.length - CLOSE.length) {
@@ -147,7 +126,7 @@ export function validateMailHtml(input, expectedSpec) {
     if (gap) at += CALLOUT_GAP.length;
     const row = match(ROW, html, at);
     if (!row) return malformed();
-    const id = decode(row[1]), callout = row[2] !== undefined, quote = row[0].endsWith(`${QUOTE_CELL}>`);
+    const id = decode(row[1]), callout = row[2] !== undefined, quote = row[0].endsWith(`${quoteCell}>`);
     if (gap && !(previousRuled && (callout || quote))) return malformed();
     previousRuled = callout || quote;
     const { refs: wanted, sourceType } = expected?.get(id) ?? {};
@@ -201,13 +180,15 @@ export function validateMailHtml(input, expectedSpec) {
       if ((button ?? chip) !== undefined && !visible(decode(label)))
         return invalid('mail-link-label', path, 'a button needs nonempty text');
       const url = decode(button ?? href ?? src ?? '');
-      if ((button !== undefined || href !== undefined || src !== undefined) && !safeUrl(url, src === undefined)) {
+      if (article && src === 'cid:' + pictureId(pictures)) {
+        pictures++;
+      } else if ((button ?? href ?? src) !== undefined && !safeUrl(url, src === undefined)) {
         // A link with no URL at all (an Action not given one yet) says so, rather than calling its URL disallowed.
         findings.push({ code: 'mail-url', path, message: url ? 'the URL is outside the allowed mail URL schemes'
           : 'the link has no URL yet; add one to send it in Email' });
       } else if (button !== undefined && !ABSOLUTE.test(url)) {
         findings.push({ code: 'mail-url', path, message: 'a button needs an absolute link' });
-      } else if (href !== undefined && url.startsWith('#')) {
+      } else if (href !== undefined && url.startsWith('#') && !(article && chip && url === '#')) {
         const fragment = linkFragment(url);
         links.push({ fragment, path });
       }

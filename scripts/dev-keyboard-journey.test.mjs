@@ -63,11 +63,16 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
         await wait(`${EDITOR}.section.blocks.length === ${5 + i}`);
         await settled();
         assert.equal(await evaluate(`${EDITOR}.section.blocks.at(-1).type`), kind, `"${letters}" adds a ${kind}`);
-        assert.equal(await evaluate(is(`[data-block-id="${await evaluate(`${blockOf(kind)}.id`)}"]`)), true);
+        const added = `[data-block-id="${await evaluate(`${blockOf(kind)}.id`)}"]`;
+        if (kind === 'quote') {
+          assert.equal(await evaluate(is(added + ' [data-slot=agility-text]')), true);
+          await press('Escape');
+        }
+        assert.equal(await evaluate(is(added)), true);
         if (kind === 'paragraph') await shot('1-paragraph-added');
         if (kind !== 'action') continue;
         // The Link URL hint shows whole above Apply (#487 left its last line under the row at 390).
-        await press('Enter');
+        await press('F2');
         await press('Tab');
         assert.equal(await evaluate(is(`${PANEL} textarea[name=href]`)), true);
         await evaluate(PAINT);

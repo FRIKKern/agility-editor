@@ -1,3 +1,4 @@
+import { ARTICLE_OPEN, MAIL_BODY } from './mail-article.js';
 import { nestedPart } from './mail-columns.js';
 import { safeDarkMode } from './mail-compat-dark.js';
 import { PREHEADER } from './mail-preheader.js';
@@ -8,7 +9,8 @@ export const MAIL_STACK_WIDTH_PX = 600;
 /** The message as it is sent: the stack inside one fixed-width cell for Outlook desktop, which reads no max-width.
  * The email preview checks the clients against this too, as the author never writes the wrapper.
  * @param {string} stack @param {string} [head] */
-export const mailMessage = (stack, head = '') => `<!doctype html><html><head>${head}</head><body>`
+export const mailMessage = (stack, head = '') => `<!doctype html><html><head>${head}</head>`
+  + (stack.includes(ARTICLE_OPEN) ? `<body style="${MAIL_BODY}">` : '<body>')
   + `<!--[if mso]><table role="presentation" width="${MAIL_STACK_WIDTH_PX}"><tr><td><![endif]-->${stack}`
   + '<!--[if mso]></td></tr></table><![endif]--></body></html>';
 
