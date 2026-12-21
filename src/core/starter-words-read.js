@@ -38,13 +38,12 @@ export const append = (list, value) => put(list, list.length, value);
 /** A fresh record with no prototype. @returns {Record<string, unknown>} */
 export const blank = () => apply(create, undefined, [null]);
 
-/** Spends `count` of the call's steps; false, and nothing spent, when that would pass MAX_STEPS.
+/** Spends `count` of the call's steps, even past MAX_STEPS, so keys read once are paid for once; false past it.
  * @param {Memo} seen @param {number} count */
 function spend(seen, count) {
-  const spent = /** @type {number} */ (apply(memoGet, seen, [SPENT]) ?? 0);
-  if (spent + count > MAX_STEPS) return false;
-  apply(memoSet, seen, [SPENT, spent + count]);
-  return true;
+  const next = /** @type {number} */ (apply(memoGet, seen, [SPENT]) ?? 0) + count;
+  apply(memoSet, seen, [SPENT, next]);
+  return next <= MAX_STEPS;
 }
 
 /** Each own enumerable data property of an object, described once, into a record with no prototype, and a list's
@@ -77,6 +76,13 @@ const isLength = (value) => typeof value === 'number' && apply(isSafe, undefined
 
 /** A fresh memo for one call. @returns {Memo} */
 export const memo = () => construct(SavedWeakMap, []);
+
+/** What `make` gives for `key`, made once per memo. @template T @param {Memo} cache @param {object} key
+ * @param {() => T} make @returns {T} */
+export function once(cache, key, make) {
+  if (!apply(memoHas, cache, [key])) apply(memoSet, cache, [key, make()]);
+  return /** @type {T} */ (apply(memoGet, cache, [key]));
+}
 
 /** A deep copy of a value's own data, each object described once per memo however often it appears: a record as a
  * record with no prototype, a list as an array with the same length and holes. A function, a symbol and what a trap
@@ -134,8 +140,8 @@ function readList(value) {
   return items;
 }
 
-/** A record's own data, or an empty one. @param {unknown} value */
-export const recordOrBlank = (value) => readRecord(value) ?? blank();
+/** A record's own data, or an empty one. @param {unknown} value @param {Memo} [seen] */
+export const recordOrBlank = (value, seen) => readRecord(value, seen) ?? blank();
 
 /** The values `[value].flat()` gives: a list's own items below its own length, holes skipped; any other value
  * alone. An unreadable list gives none. @param {unknown} value @returns {unknown[]} */
