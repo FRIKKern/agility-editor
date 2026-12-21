@@ -11,7 +11,7 @@ const isArray = SavedArray.isArray, ARRAY = SavedArray.prototype, OBJECT = Saved
 const sortList = ARRAY.sort, isFinite = GLOBAL.Number.isFinite, SavedWeakMap = GLOBAL.WeakMap;
 const wmGet = SavedWeakMap.prototype.get, wmSet = SavedWeakMap.prototype.set;
 const slice = GLOBAL.String.prototype.slice, charCodeAt = GLOBAL.String.prototype.charCodeAt;
-const MAX_LENGTH = 0xffffffff;
+const MAX_LENGTH = 0xffffffff, ITERATOR = GLOBAL.Symbol.iterator;
 
 /** Calls a built-in taken at load. @param {Function} fn @param {unknown} self @param {unknown[]} args */
 export const call = (fn, self, args) => apply(fn, self, args);
@@ -24,7 +24,7 @@ export const record = () => call(create, undefined, [null]);
 export const owns = (target, key) => call(hasOwn, undefined, [target, key]);
 
 /** Defines `value` at `key` as plain data: no setter, index setter or __proto__ sees it.
- * @param {object} target @param {string | number} key @param {unknown} value */
+ * @param {object} target @param {string | number | symbol} key @param {unknown} value */
 export function put(target, key, value) {
   const entry = { __proto__: null, value, writable: true, enumerable: true, configurable: true };
   call(define, undefined, [target, key, entry]);
@@ -32,6 +32,44 @@ export function put(target, key, value) {
 
 /** Appends `value` to a list of ours. @param {unknown[]} list @param {unknown} value */
 export const append = (list, value) => put(list, list.length, value);
+
+/** A record with no prototype of each pair. @param {[string, unknown][]} pairs */
+export function lookupOf(pairs) {
+  const out = record();
+  for (let i = 0; i < pairs.length; i++) put(out, pairs[i][0], pairs[i][1]);
+  return out;
+}
+
+/** Names with no prototype: `has` is its own, never Set.prototype's. @param {string[]} names */
+export function setOf(names) {
+  const keys = record();
+  for (let i = 0; i < names.length; i++) put(keys, names[i], true);
+  return { __proto__: null, has: (/** @type {string} */ key) => owns(keys, key) };
+}
+
+/** A list of ours with its own iterator, so a spread of it never calls Array.prototype's.
+ * @template T @param {T[]} list @returns {T[]} */
+export function spreadable(list) {
+  let i = 0;
+  const next = () => (i < list.length ? { done: false, value: list[i++] } : { done: true, value: undefined });
+  put(list, ITERATOR, () => ({ __proto__: null, next }));
+  return list;
+}
+
+/** @param {string} code @param {string} path @param {string} message @returns {import('./types.js').Finding} */
+export const finding = (code, path, message) => ({ code, path, message });
+
+/** Seam 1 reads blocks by id; each must be a record with a string id and type. @param {unknown} blocks */
+export function blockFindings(blocks) {
+  if (!isList(blocks)) return spreadable([finding('blocks', 'blocks', 'blocks is a list')]);
+  /** @type {import('./types.js').Finding[]} */ const out = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const block = own(blocks, i), id = own(block, 'id'), type = own(block, 'type');
+    if (!isRecordCopy(block) || typeof id !== 'string' || id === '' || typeof type !== 'string' || type === '')
+      append(out, finding('block', `blocks.${i}`, 'a block is an object with a string id and type'));
+  }
+  return spreadable(out);
+}
 
 /** The own data value at `key` of a value this reader made (a copy or a finding list): one descriptor, so nothing
  * inherited is read and no accessor runs. @param {unknown} value @param {string | number} key @returns {unknown} */
@@ -90,6 +128,7 @@ function clone(value) {
 
 /** @typedef {{ copy: object, done: boolean }} Copied */
 /** @typedef {(path: string, message: string) => never} Corrupt */
+/** @typedef {(path: string, keys: (string | symbol)[]) => string[]} KeysIn */
 
 /** A fresh memo of the values copied in one read. @returns {WeakMap<object, Copied>} */
 export const memo = () => construct(SavedWeakMap, []);
@@ -115,11 +154,11 @@ function denseLength(value, keys) {
  * Stored JSON data copied in the input's own key order: own enumerable data properties only, entries defined, never
  * assigned, so no getter or setter runs and a "__proto__" key stays a key. A cycle, a getter, a hole, a symbol key or
  * a value that is no JSON is `corrupt` at its path. A value is entered in `seen` before its entries are read, so a
- * cycle is found and an alias is copied from the copy already made.
+ * cycle is found and an alias is copied from the copy already made. `keysIn` gives the keys in the order copied.
  * @param {unknown} value @param {string} path @param {WeakMap<object, Copied>} seen @param {Corrupt} corrupt
- * @returns {unknown}
+ * @param {KeysIn} keysIn @returns {unknown}
  */
-export function copyStored(value, path, seen, corrupt) {
+export function copyStored(value, path, seen, corrupt, keysIn) {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && call(isFinite, undefined, [value])) return value === 0 ? 0 : value;
   const met = /** @type {Copied | undefined} */ (call(wmGet, seen, [value]));
@@ -128,8 +167,7 @@ export function copyStored(value, path, seen, corrupt) {
   const object = /** @type {object} */ (value);
   const proto = value !== null && typeof value === 'object' ? call(protoOf, undefined, [object]) : undefined;
   if (list ? proto !== ARRAY : proto !== OBJECT && proto !== null) corrupt(path, 'expected acyclic JSON data');
-  const keys = call(ownKeys, undefined, [object]);
-  for (let i = 0; i < keys.length; i++) if (typeof keys[i] !== 'string') corrupt(path, 'expected string keys');
+  const keys = keysIn(path, call(ownKeys, undefined, [object]));
   const length = list ? denseLength(object, keys) : keys.length;
   if (length < 0) corrupt(path, 'expected a dense list');
   const copy = list ? [] : {};
@@ -138,12 +176,12 @@ export function copyStored(value, path, seen, corrupt) {
   put(entry, 'done', false);
   call(wmSet, seen, [object, entry]);
   for (let i = 0; i < length; i++) {
-    const key = list ? `${i}` : /** @type {string} */ (keys[i]);
+    const key = list ? `${i}` : keys[i];
     const field = call(describe, undefined, [object, key]);
     if (field === undefined || field.enumerable !== true || !call(hasOwn, undefined, [field, 'value'])) {
       corrupt(path, 'expected enumerable data properties');
     }
-    put(copy, key, copyStored(field.value, `${path}.${key}`, seen, corrupt));
+    put(copy, key, copyStored(field.value, `${path}.${key}`, seen, corrupt, keysIn));
   }
   put(entry, 'done', true);
   return copy;

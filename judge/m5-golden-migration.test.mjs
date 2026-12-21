@@ -64,23 +64,22 @@ test('every hostile stored section is refused cleanly by the reader and by setSe
 });
 
 // Each fault is planted in a throwaway copy of src/ (the tree itself is never written) and must fail an audit.
-const MIGRATE = 'model/migrate-section.js', READ = 'model/migrate-section-read.js';
-const CONTROLLER = 'element/controller.js';
+const MIGRATE = 'model/migrate-section.js', CONTROLLER = 'element/controller.js';
 const PLANTS = [
   { name: 'Barkpark\'s "sm" gap is no longer read', audit: 'goldens', edits: [
     [MIGRATE, '[\'sm\', \'token:gap.s\'], ', '']] },
   { name: 'a left-out relation list stays left out', audit: 'goldens', edits: [
-    [MIGRATE, 'put(layout, \'relations\', []);', '']] },
+    [MIGRATE, 'layout.relations = [];', '']] },
   { name: 'the copy sorts keys instead of keeping their order', audit: 'goldens', edits: [
-    [READ, 'call(ownKeys, undefined, [object]);', 'call(ownKeys, undefined, [object]).slice().sort();']] },
+    [MIGRATE, '(keys);', '(keys).slice().sort();']] },
   { name: 'setSection keeps the stored section unread', audit: 'goldens', edits: [
     [CONTROLLER, 'section = loaded; selected = [];', 'section = /** @type {any} */ (value); selected = [];']] },
   { name: 'corrupt blocks reach the validator and throw', audit: 'hostile', edits: [
-    [MIGRATE, 'blockFindings(own(section, \'blocks\'))', '[]'],
+    [MIGRATE, ', ...blockFindings(section.blocks)', ''],
     // The reader's last resort: an error no check names leaves as itself instead of as a refusal.
-    [MIGRATE, 'return { read: undefined, error: fresh, message: fresh.message };', 'throw error;']] },
+    [MIGRATE, 'return { error: fresh, message: fresh.message };', 'throw error;']] },
   { name: 'prototype keys are kept as data', audit: 'hostile', edits: [
-    [MIGRATE, 'if (owns(UNSAFE_KEYS, key) && !placeKey)', 'if (owns(UNSAFE_KEYS, key) && !placeKey && !key)']] },
+    [MIGRATE, 'if (UNSAFE_KEYS.has(key) && !placeKey)', 'if (UNSAFE_KEYS.has(key) && !placeKey && !key)']] },
 ];
 
 /** @type {string[]} */ const copies = [];

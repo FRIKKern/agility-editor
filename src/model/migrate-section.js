@@ -10,7 +10,8 @@
 // keys, with built-ins taken at load, so nothing Object.prototype or Array.prototype holds is ever a value here.
 
 import {
-  append, call, copyStored, isList, isRecordCopy, keysOf, memo, own, owns, put, record, relative, sortBy,
+  append, blockFindings, call, copyStored, finding, isList, isRecordCopy, keysOf, lookupOf, memo, own, owns, put,
+  record, relative, setOf, sortBy, spreadable,
 } from './migrate-section-read.js';
 import { validateSection } from './place.js';
 
@@ -23,13 +24,6 @@ export const CURRENT_SPELLING = 'seam-1';
 
 const SavedWeakMap = globalThis.WeakMap, SavedTypeError = globalThis.TypeError;
 const wmGet = SavedWeakMap.prototype.get, wmSet = SavedWeakMap.prototype.set, wmDelete = SavedWeakMap.prototype.delete;
-
-/** A record with no prototype of each pair. @param {[string, string][]} pairs */
-function lookupOf(pairs) {
-  const out = record();
-  for (let i = 0; i < pairs.length; i++) put(out, pairs[i][0], pairs[i][1]);
-  return out;
-}
 
 // Barkpark's own equivalence (its place renderer reads token:gap.s/token:row.s as "sm", token:*.l as "lg",
 // token:gap.none as "none" and token:*.m as "md"). Any other bare name is refused, not read as the "md" default.
@@ -53,7 +47,7 @@ for (let k = 0; k < KINDS.length; k++) {
   put(NAMES, key, list);
 }
 // Keys that name an object's prototype machinery are never stored data.
-const UNSAFE_KEYS = lookupOf([['__proto__', '1'], ['constructor', '1'], ['prototype', '1']]);
+const UNSAFE_KEYS = setOf(['__proto__', 'constructor', 'prototype']);
 
 /** A stored section that cannot be read as seam 1 v1. `findings` holds every finding, paths relative to the section;
  * the first one names the error. */
@@ -88,11 +82,11 @@ function refuse(findings) {
   throw error;
 }
 
-/** One read, never throwing: its result, or its refusal with that refusal's message as raised. Every key is its
- * own, so a destructuring reader never reaches Object.prototype.
+/** One read, never throwing: its result, or its refusal with that refusal's message as raised. Its readers take
+ * each key through `own`, so a key it leaves out never reaches Object.prototype.
  * @param {unknown} stored
  * @returns {{ read: ReturnType<typeof migrate>, error: undefined, message: undefined }
- *   | { read: undefined, error: StoredSectionError, message: string }} */
+ *   | { read?: undefined, error: StoredSectionError, message: string }} */
 function attempt(stored) {
   try {
     return { read: migrate(stored), error: undefined, message: undefined };
@@ -103,12 +97,9 @@ function attempt(stored) {
     }
     // Unreadable in a way no check above names: still a refusal, never an exception past the reader.
     const fresh = new StoredSectionError([finding('section', '', 'cannot be read as a seam 1 section')]);
-    return { read: undefined, error: fresh, message: fresh.message };
+    return { error: fresh, message: fresh.message };
   }
 }
-
-/** @param {string} code @param {string} path @param {string} message @returns {Finding} */
-const finding = (code, path, message) => ({ code, path, message });
 
 /** @param {string} path @param {string} message @returns {never} */
 function corrupt(path, message) {
@@ -141,23 +132,25 @@ function unsafeKeys(section) {
       const key = keys[i], at = path === undefined ? key : `${path}.${key}`;
       const onPath = depth >= 0 && depth < PATH.length && (PATH[depth] === '*' || PATH[depth] === key);
       const placeKey = depth === PATH.length && owns(ids, key);
-      if (owns(UNSAFE_KEYS, key) && !placeKey) append(out, finding('unsafe-key', at, `${key} is not allowed as a key`));
+      if (UNSAFE_KEYS.has(key) && !placeKey) append(out, finding('unsafe-key', at, `${key} is not allowed as a key`));
       else put(pending, top++, [own(value, key), at, onPath || placeKey ? depth + 1 : -1]);
     }
   }
-  return sortBy(out, (x, y) => (x.path < y.path ? -1 : 1));
+  return spreadable(sortBy(out, (x, y) => (x.path < y.path ? -1 : 1)));
 }
 
-/** Seam 1 reads blocks by id; each must be a record with a string id and type. @param {unknown} blocks */
-function blockFindings(blocks) {
-  if (!isList(blocks)) return [finding('blocks', 'blocks', 'blocks is a list')];
-  /** @type {Finding[]} */ const out = [];
-  for (let i = 0; i < blocks.length; i++) {
-    const block = own(blocks, i), id = own(block, 'id'), type = own(block, 'type');
-    if (!isRecordCopy(block) || typeof id !== 'string' || id === '' || typeof type !== 'string' || type === '')
-      append(out, finding('block', `blocks.${i}`, 'a block is an object with a string id and type'));
-  }
-  return out;
+/** The caller's keys, all strings, in their own order: the copy keeps it.
+ * @param {string} path @param {(string | symbol)[]} keys @returns {string[]} */
+function keysIn(path, keys) {
+  for (let i = 0; i < keys.length; i++) if (typeof keys[i] !== 'string') corrupt(path, 'expected string keys');
+  return /** @type {string[]} */ (keys);
+}
+
+/** Every finding that leaves the copy unreadable. @param {Record<string, unknown>} copy @returns {Finding[]} */
+function unreadableIn(copy) {
+  // A view with no prototype and only the copy's own blocks, so nothing planted on Object.prototype is read.
+  const section = { __proto__: null, blocks: own(copy, 'blocks') };
+  return [...unsafeKeys(copy), ...blockFindings(section.blocks)];
 }
 
 /** Token names seam 1's syntax accepts but v1 does not draw. @param {unknown} layout @param {Finding[]} found
@@ -185,22 +178,21 @@ function tokenFindings(layout, found, out) {
 export function migrateSection(stored) {
   const outcome = attempt(stored);
   if (outcome.error) throw outcome.error;
-  return /** @type {ReturnType<typeof migrate>} */ (outcome.read);
+  return /** @type {ReturnType<typeof migrate>} */ (own(outcome, 'read'));
 }
 
 /** @param {unknown} stored @returns {{ section: Section, from: StoredSpelling, steps: string[] }} */
 function migrate(stored) {
   let section;
   try {
-    section = copyStored(stored, 'section', memo(), corrupt);
+    section = copyStored(stored, 'section', memo(), corrupt, keysIn);
   } catch (error) {
     // A proxy trap that throws, or nesting too deep to copy, is unreadable data too.
     if (call(wmGet, RAISED, [error]) !== undefined) throw error;
     refuse([finding('stored-data', '', 'cannot be read as JSON data')]);
   }
   if (!isRecordCopy(section)) refuse([finding('section', '', 'a stored section is an object')]);
-  const unreadable = unsafeKeys(section), blocks = blockFindings(own(section, 'blocks'));
-  for (let i = 0; i < blocks.length; i++) append(unreadable, blocks[i]);
+  const unreadable = unreadableIn(section);
   if (unreadable.length) refuse(unreadable);
   /** @type {string[]} */ const steps = [];
   const layout = own(section, 'layout');
@@ -217,7 +209,8 @@ function migrate(stored) {
     }
     if (!owns(layout, 'relations')) {
       append(steps, 'layout.relations: left out -> []');
-      put(layout, 'relations', []);
+      put(layout, 'relations', undefined); // its own key first, so no setter on Object.prototype takes the list
+      layout.relations = [];
     }
   }
   const seam = validateSection(section);
@@ -236,6 +229,6 @@ function migrate(stored) {
  */
 export function readStoredSection(stored) {
   if (stored == null) return { section: null };
-  const outcome = attempt(stored);
-  return outcome.read ? { section: outcome.read.section } : { fault: /** @type {string} */ (outcome.message) };
+  const outcome = attempt(stored), read = /** @type {ReturnType<typeof migrate> | undefined} */ (own(outcome, 'read'));
+  return read ? { section: read.section } : { fault: /** @type {string} */ (outcome.message) };
 }
