@@ -84,7 +84,7 @@ test('a lying list is refused before any item is described, and Array.prototype 
   try {
     assert.deepEqual(codes({ blocks: [heading({ field: 'nope' }), , ] }), []);
     assert.equal(projectBlock(heading({ field: 'body' }), { body: [1, , 3] }).content, undefined);
-    assert.equal(acceptsFieldValue('portableDoc', { blocks: [1, , 3] }), false);
+    assert.equal(acceptsFieldValue('portableDoc', { blocks: [1, , 3] }), true);
   } finally {
     delete Array.prototype[1];
   }

@@ -93,7 +93,8 @@ export function readBinding(read, block, depth) {
 /** The schema field named exactly `name`, its type read once; none when the schema cannot be read.
  * @param {Reader} read @param {unknown} schema @param {string} name @returns {{ type: unknown } | undefined} */
 function schemaField(read, schema, name) {
-  const fields = read.list(value(read.record(schema, 0), 'fields'), 1);
+  // Only shown slots are fields: a hole or a hidden slot is skipped, and the slots after it still count.
+  const fields = read.shown(value(read.record(schema, 0), 'fields'), 1);
   if (fields === null) return;
   for (let i = 0; i < fields.keys.length; i++) {
     const field = read.record(fields.values[fields.keys[i]], 2);
@@ -144,7 +145,8 @@ export function accepts(read, type, live, depth) {
       const text = typeof src === 'string' && apply(trim, src, []).length > 0;
       return text && (alt === undefined || typeof alt === 'string');
     }
-    case 'portableDoc': return read.list(value(data(), 'blocks'), depth + 1) !== null;
+    // Any list is blocks, holes included, as Array.isArray reads it.
+    case 'portableDoc': return read.shown(value(data(), 'blocks'), depth + 1) !== null;
     case 'boolean': return typeof live === 'boolean';
     case 'number': return typeof live === 'number' && apply(isFinite, undefined, [live]);
     default: return false;

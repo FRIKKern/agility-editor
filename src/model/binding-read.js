@@ -23,7 +23,7 @@ const MAX_LENGTH = 0xffffffff;
 export const MISSING = SavedSymbol('missing');
 /** What an object that cannot be read as a record or a dense list reads as. */
 export const UNREAD = SavedSymbol('unread');
-const RECORD = 1, LIST = 2, NONE = 3, UNREADABLE = 4;
+const RECORD = 1, LIST = 2, NONE = 3, UNREADABLE = 4, SPARSE = 5;
 /** @typedef {typeof UNREAD} Unread */
 
 /** Defines `value` at `key` as plain data: no prototype setter runs. @param {object} target @param {PropertyKey} key
@@ -89,7 +89,9 @@ export function reader() {
     charge(1);
     if (depth > DEPTH) halt(`The binding input nests over ${DEPTH} deep.`);
   }
-  /** @param {object} value @param {PropertyKey[]} keys @returns {Data | null} */
+  /** A list's shown items, by index, and whether it is dense; null for a list that lies about its keys or length.
+   * A hole, a hidden slot or an accessor supplies nothing and makes the list not dense.
+   * @param {object} value @param {PropertyKey[]} keys @returns {{ data: Data, dense: boolean } | null} */
   function listOf(value, keys) {
     let named = false;
     for (let i = 0; i < keys.length; i++) {
@@ -101,15 +103,20 @@ export function reader() {
     const size = slot !== undefined && apply(hasOwn, undefined, [slot, 'value']) ? slot.value : MISSING;
     if (typeof size !== 'number' || !apply(isInteger, undefined, [size]) || size < 0 || size > MAX_LENGTH) return null;
     for (let i = 0; i < keys.length; i++) if (keys[i] !== 'length' && indexOf(keys[i]) >= size) return null;
-    if (keys.length !== size + 1) return null;
+    // With no hole, items are read in index order; with one, only the own keys already charged are read.
+    let dense = keys.length === size + 1;
     const data = /** @type {Data} */ ({ __proto__: null, keys: bare([]), values: create(null) });
-    for (let index = 0; index < size; index++) {
-      const item = own(value, `${index}`);
-      if (item === MISSING) return null;
-      push(data.keys, `${index}`);
-      put(data.values, `${index}`, item);
+    for (let i = 0, end = dense ? size : keys.length; i < end; i++) {
+      const key = dense ? `${i}` : keys[i];
+      const item = key === 'length' ? MISSING : own(value, key);
+      if (item === MISSING) {
+        if (key !== 'length') dense = false;
+        continue;
+      }
+      push(data.keys, /** @type {string} */ (key));
+      put(data.values, key, item);
     }
-    return data;
+    return /** @type {{ data: Data, dense: boolean }} */ ({ __proto__: null, data, dense });
   }
   /** @param {object} value @param {PropertyKey[]} keys @returns {Data} */
   function recordOf(value, keys) {
@@ -140,8 +147,9 @@ export function reader() {
       const keys = apply(ownKeys, undefined, [value]);
       read.weight = keys.length;
       charge(keys.length);
-      const data = list ? listOf(value, keys) : recordOf(value, keys);
-      read.kind = data === null ? NONE : list ? LIST : RECORD;
+      const items = list ? listOf(value, keys) : null;
+      const data = list ? items?.data ?? null : recordOf(value, keys);
+      read.kind = data === null ? NONE : !list ? RECORD : items?.dense ? LIST : SPARSE;
       read.data = data;
     } catch (error) {
       if (error === budget.stop) throw error;
@@ -156,7 +164,7 @@ export function reader() {
     record(value, depth) {
       visit(depth);
       const found = entry(value);
-      if (found === null || found.kind === LIST || found.kind === NONE) return EMPTY;
+      if (found === null || found.kind === LIST || found.kind === SPARSE || found.kind === NONE) return EMPTY;
       return found.kind === RECORD ? found.data : null;
     },
     /** A dense list's own items, by index, visited at `depth`; null for anything else. @param {unknown} value
@@ -166,6 +174,13 @@ export function reader() {
       const found = entry(value);
       return found !== null && found.kind === LIST ? found.data : null;
     },
+    /** A list's shown items, by index, visited at `depth`: a hole or a hidden slot is skipped, not refused; null
+     * for anything that is no list. @param {unknown} value @param {number} depth @returns {Data | null} */
+    shown(value, depth) {
+      visit(depth);
+      const found = entry(value);
+      return found !== null && (found.kind === LIST || found.kind === SPARSE) ? found.data : null;
+    },
     /** An object's own data and whether it is a list, visited at `depth`: null for a primitive or a callable, UNREAD
      * for a list that is not dense or an object a trap makes unreadable. @param {unknown} value @param {number} depth
      * @returns {{ list: boolean, data: Data } | null | Unread} */
@@ -173,7 +188,7 @@ export function reader() {
       visit(depth);
       const found = entry(value);
       if (found === null) return null;
-      if (found.data === null || found.kind === NONE) return UNREAD;
+      if (found.data === null || found.kind === NONE || found.kind === SPARSE) return UNREAD;
       return /** @type {{ list: boolean, data: Data }} */ ({ __proto__: null, list: found.kind === LIST,
         data: found.data });
     },
