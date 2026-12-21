@@ -87,8 +87,17 @@ test('the canvas starts at the widest fitting frame and keeps a width picked by 
       for (let step = 0; step < 24 && (await focus()) === null; step++) await key('Tab');
       assert.equal(await focus(), '768', 'Tab enters the control at the selected width');
       await screenshot(`focus-768-${scheme}.png`);
-      await resize(390);
-      assert.equal((await read()).control, '768', 'resize preserves the initial choice');
+      // Nothing picked yet: the width follows the window, as a fresh load there would, and focus goes with it.
+      const follows = async (windowWidth, width, status) => {
+        await resize(windowWidth);
+        await until(async () => (await read()).control === String(width), `the ${width} px width at ${windowWidth}`);
+        const state = await read();
+        assert.deepEqual([state.control, state.selected, state.canvas, state.frame, state.status],
+          [String(width), [String(width)], width, width < 768 ? 'compact' : 'wide', status], `${windowWidth}px`);
+        await until(async () => (await focus()) === String(width), `focus on ${width}`);
+      };
+      await follows(390, 375, '375 px · Compact');
+      await follows(768, 768, '768 px · Wide');
       await key('ArrowRight');
       await until(async () => (await read()).canvas === 1280, 'the keyboard choice');
       assert.equal(await focus(), '1280');
@@ -98,6 +107,11 @@ test('the canvas starts at the widest fitting frame and keeps a width picked by 
       assert.deepEqual(manual.selected, ['1280']);
       assert.equal(manual.status, '1280 px · Wide');
       assert.equal(manual.editorOverflow, 256, 'the manually chosen frame remains at 1:1');
+      await resize(390);
+      await setTimeout(500);
+      const held = await read();
+      assert.deepEqual([held.control, held.selected, held.canvas, held.frame], ['1280', ['1280'], 1280, 'wide'],
+        'a picked width holds through a resize to a phone width');
     }
   }
 });

@@ -7,7 +7,10 @@ import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
 import { canvasFit, frameAt } from './canvas-fit.js';
 import { saveStyles } from './save-styles.js';
+import { stripInteraction } from './strip-interaction.js';
 import { createViewportBar } from './viewport-bar.js';
+
+export { stripInteraction };
 
 /** @typedef {import('./viewport-bar.js').StressMode} StressMode */
 /** @typedef {import('./viewport-bar.js').ViewportState} ViewportState */
@@ -21,43 +24,6 @@ const EMPTY = /** @type {Parameters<typeof synthesizeCopyStressVariants>[0]} */ 
   /** @type {unknown} */ ({ type: 'section', id: 'viewport', blocks: [] }));
 const STRESS_MODES = /** @type {readonly StressMode[]} */ (
   ['off', ...synthesizeCopyStressVariants(EMPTY).map(({ name }) => name)]);
-// Keep appearance, words and semantics. Strip whatever
-// makes an element reachable (a Tab stop, a link, editable text, drag, media controls, a handler) goes with it, even
-// one the canvas only starts drawing later.
-const KEPT = new Set(['class', 'style', 'role', 'dir', 'lang', 'id', 'title', 'hidden', 'alt', 'src', 'srcset',
-  'sizes', 'width', 'height']);
-const DROPPED = new Set(['data-arrangeable', 'aria-selected', 'aria-grabbed', 'aria-keyshortcuts']);
-const kept = (/** @type {string} */ name) => !DROPPED.has(name)
-  && (KEPT.has(name) || name.startsWith('data-') || name.startsWith('aria-'));
-// Controls, frames and players are reachable by what they are, so each is replaced by its words (Chrome lets a video
-// take focus even without controls); a details is unwrapped, as without its summary it would draw one to press.
-const REPLACED = 'button, input, select, textarea, iframe, embed, object, audio, video';
-const UNWRAPPED = 'details, summary';
-
-/**
- * Leave a rendered copy nothing to act on: no Tab stops, links, controls, editable text, embedded frames, players,
- * resize handles, selection or grab cursor.
- * @param {HTMLElement} root
- */
-export function stripInteraction(root) {
-  for (const handle of root.querySelectorAll('[data-resize]')) handle.remove();
-  const doc = root.ownerDocument;
-  for (const node of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('*'))) {
-    if (node.matches(REPLACED)) {
-      const words = doc.createElement('span');
-      words.textContent = node.localName === 'input' ? /** @type {HTMLInputElement} */ (node).value : node.textContent;
-      node.replaceWith(words);
-    } else if (node.matches(UNWRAPPED)) {
-      const words = doc.createElement('div');
-      while (node.firstChild) words.append(node.firstChild);
-      node.replaceWith(words);
-    } else {
-      for (const name of node.getAttributeNames()) if (!kept(name)) node.removeAttribute(name);
-      if (node.hasAttribute('data-block-id')) node.style.cursor = 'auto';
-    }
-  }
-}
-
 /** @param {unknown} value @returns {value is StressMode} */
 const isStressMode = (value) => STRESS_MODES.some((mode) => mode === value);
 
@@ -119,8 +85,16 @@ export function mountViewport(editor, { width, parent } = {}) {
   // a wider one scrolls.
   const bleed = 'calc(var(--editor-unit, var(--ui-spacing, 0.25rem))*-3)';
 
-  let destroyed = false;
-  const onWidth = (/** @type {number} */ next) => { if (!setWidth(next) && !destroyed) show(); };
+  // A width the author picks (here, in the editor's own bar, or by the host) holds through any resize. Until then a
+  // resize re-picks the width a fresh mount in that window would, so Wide and Compact follow the window.
+  let destroyed = false, pinned = false;
+  /** @param {unknown} next */
+  const pick = (next) => setWidth(next) && (pinned = true);
+  const onWidth = (/** @type {number} */ next) => { if (!pick(next) && !destroyed) show(); };
+  const follow = (/** @type {boolean} */ resized) => {
+    const next = resized && !pinned && fittingWidth(editor.clientWidth, availableFrames(editor.section));
+    if (!setWidth(next || state.width) && !destroyed) show();
+  };
   // A Compact width clears the choice of Wide; choosing Wide at one moves to the Wide frame's width.
   const { bar, sync, destroy: releaseBar } = createViewportBar(doc, {
     onWidthChange: (next) => { fit.wide &&= frameForWidth(next) === 'wide'; onWidth(next); },
@@ -128,7 +102,7 @@ export function mountViewport(editor, { width, parent } = {}) {
     onToggleGuides: (next) => { setGuides(next); },
     onStressChange: (next) => { setStress(next); },
   });
-  const fit = canvasFit(editor, [canvas, preview], () => onWidth(state.width));
+  const fit = canvasFit(editor, [canvas, preview], follow);
   // The width line says when the canvas is drawn narrower than its width.
   function show() { sync({ ...state, narrowed: fit.narrowed, wide: fit.offered, frame: activeFrame() }); }
   if (parent) parent.append(bar);
@@ -172,7 +146,8 @@ export function mountViewport(editor, { width, parent } = {}) {
 
   // The editor clears the canvas on every render and may change its frame from its own bar: follow both.
   const Observer = doc.defaultView?.MutationObserver ?? MutationObserver;
-  const observer = new Observer(() => {
+  const observer = new Observer((records) => {
+    pinned ||= records.some(({ attributeName }) => attributeName === 'frame');
     const frame = activeFrame();
     if (fit.frame(state.width) !== frame) {
       // Screen size is explicit, even when large text would make every preview width Compact.
@@ -235,7 +210,7 @@ export function mountViewport(editor, { width, parent } = {}) {
   }
 
   // The canvas bleeds into both gutters, so the whole editor's client width is available.
-  if (!setWidth(width) && !setWidth(fittingWidth(editor.clientWidth, availableFrames(editor.section)))) {
+  if (!pick(width) && !setWidth(fittingWidth(editor.clientWidth, availableFrames(editor.section)))) {
     paint();
     observer.takeRecords();
   }
@@ -244,7 +219,7 @@ export function mountViewport(editor, { width, parent } = {}) {
     preview,
     /** @returns {ViewportState} */
     get state() { return { ...state }; },
-    setWidth,
+    setWidth: pick,
     setGuides,
     setStress,
     destroy,

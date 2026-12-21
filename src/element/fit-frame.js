@@ -34,6 +34,8 @@ export function fitFrame(host, frames) {
       const Observer = host.ownerDocument?.defaultView?.ResizeObserver;
       if (!observer && Observer) (observer = new Observer(measure)).observe(host);
     },
+    /** Stop following resizes, as when the element leaves the page; observe() starts again. */
+    disconnect() { observer?.disconnect(); observer = null; },
     /** The author's Screen size pick: it sets the attribute, so it holds through any resize. */
     pick(/** @type {string} */ next) {
       const avail = frames();

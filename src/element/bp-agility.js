@@ -98,6 +98,7 @@ export class BpAgility extends ReflectedAttrs {
   disconnectedCallback() {
     this.#pointer?.cancel();
     this.#ctrl.disconnectKeys();
+    this.#fit.disconnect();
     super.disconnectedCallback();
   }
 
