@@ -49,13 +49,15 @@ test('its undo beside Agility\'s', { timeout: 60000 }, async (t) => {
   for (const c of ' oil') await press(c);
   await sleep(450);
   say('while it is open and typed in, page unchanged', JSON.stringify(await page()) === JSON.stringify(before));
-  for (let i = 0; i < 6; i++) await press('z', CTRL);
-  await sleep(100);
-  say('six undos: its words, the page', [await T('words()'), await page()]);
-  say('undo keys the page saw', await T(`keys.filter(([k]) => k === 'z')`));
-  for (let i = 0; i < 6; i++) await press('z', CTRL | SHIFT);
-  await sleep(100);
-  say('six redos: its words, the page', [await T('words()'), await page()]);
+  const depth = async () => [(await T('words()'))[0], await T(`el.can('undo')`), await T(`el.can('redo')`)];
+  say('typed', await depth());
+  for (const [name, keys] of /** @type {const} */ ([['undo', 2], ['redo', 10]])) for (let i = 1; i < 4; i++) {
+    await press(keys & SHIFT ? 'Z' : 'z', keys);
+    await sleep(60);
+    say(`${name} ${i}`, await depth());
+  }
+  say('the page after them', await page());
+  say('undo keys the page saw', await T(`keys.filter(([k]) => /z/i.test(k))`));
   await T('select(2, 6)');
   await sleep(60);
   await press('i', CTRL);
@@ -99,7 +101,9 @@ test('unknown formatting, hidden shortcuts, pasted blocks and a link from anothe
     say(String(name), [await T('el.sourceMode'), await live(), await T('keys'), await T('chrome()')]);
   }
   for (const [name, html] of [['a heading and a list', '<h2>Title</h2><ul><li>One</li><li>Two</li></ul>'],
-    ['a table', '<table><tr><td>One</td><td>Two</td></tr></table>'], ['a quote', '<blockquote>Said</blockquote>'],
+    ['a table', '<table><tr><td>One</td><td>Two</td></tr></table>'],
+    ['a table between words', '<p>Before</p><table><tr><td>One</td><td>Two</td></tr></table><p>After</p>'],
+    ['a quote', '<blockquote>Said</blockquote>'],
     ['code', '<pre><code>let a = 1</code></pre>'],
     ['a picture', '<p>Seen <img src="https://example.com/a.png" alt="Alt words"> here</p>']]) {
     await mount([{ text: WORDS }]);
@@ -121,8 +125,13 @@ test('unknown formatting, hidden shortcuts, pasted blocks and a link from anothe
     await T(`el.toggleMark('link', { href: 'https://example.com/lamp' })`), await T('el.state()'),
     (await live()).blocks, await evaluate('document.activeElement.className'), await T('caret()')]);
   await press('ArrowRight');
-  await press('x');
+  for (const c of ' and on') await press(c);
   say('typing on after the link', (await live()).blocks);
+  await mount([{ text: 'See' }]);
+  await T('select(3)');
+  await sleep(60);
+  for (const c of ' example.com and on') await press(c);
+  say('a typed address', (await live()).blocks);
 
   // Enter that accepts a Japanese candidate must not split the paragraph.
   await mount([{ text: WORDS }]);
