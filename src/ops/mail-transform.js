@@ -1,4 +1,5 @@
 import { isDataRecord } from '../model/intent.js';
+import { displayBlock } from '../model/bound-display.js';
 import { readerBlock } from '../model/plain-block.js';
 import { mailLayout } from './mail-columns.js';
 import { field, MailTransformError, refuse } from './mail-context.js';
@@ -39,9 +40,12 @@ function withReader(body) {
   }
 }
 
-/** A type with no row of its own as its words. A film is left out, as the ledger says.
- * @template B @param {B} block @returns {B} */
-export const sent = (block) => field(block, 'type') === 'video' ? block : readerBlock(block);
+/** A type with no row of its own as its words, with the document's values in them. A film is left out, as the ledger
+ * says. @param {any} block @param {DocValues} [doc] */
+export function sent(block, doc) {
+  const type = field(block, 'type'), next = type === 'video' ? block : readerBlock(block);
+  return field(next, 'type') === type ? next : readerBlock(displayBlock(block, doc));
+}
 
 /** The section as one mail table, refused with a MailTransformError. `context` is read once: null or none is no
  * document, and its `doc` and `schema` must be own data properties.
@@ -70,7 +74,7 @@ function mailOf(reader, section, context) {
   /** @type {{ path: string, blockId: string, reason: string }[]} */ const omissions = [];
   /** @type {MailNode[]} */ const nodes = [];
   for (let i = 0; i < blocks.length; i++) {
-    const block = sent(blocks[i]), path = `section.blocks[${i}]`;
+    const block = sent(blocks[i], state.doc), path = `section.blocks[${i}]`;
     const blockId = field(block, 'id'), type = field(block, 'type');
     if (!isDataRecord(block) || typeof blockId !== 'string' || !apply(trim, blockId, []) ||
       apply(setHas, ids, [blockId])) refuse('mail-block-id', path, 'each block needs a unique id');

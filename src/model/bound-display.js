@@ -6,6 +6,7 @@ import { imageName, isImageBlock } from './image-name.js';
 import { fieldGone, GONE, goneText, goneWords } from './missing-field.js';
 import { ownRecord } from './own-data.js';
 import { actionUrlIssue } from './page-url.js';
+import { liveParts } from './live-parts.js';
 import { figureOfWords, readerSection } from './plain-block.js';
 import { shortLabel } from './short-label.js';
 
@@ -52,7 +53,7 @@ export function boundField(block) {
  */
 export function displayBlock(block, doc = {}, fields) {
   const field = boundField(block);
-  if (!field) return block;
+  if (!field) return liveParts(block, doc);
   const projected = projectBlock(block, doc);
   if (projected !== block) return /** @type {B} */ (projected);
   const words = fieldGone(field, fields) ? goneText(field) : noValueText(field, fields);
@@ -204,7 +205,7 @@ export function readerGap(block, doc = {}, fields) {
  * readers miss (`readerGap`), which are listed in `gaps` so the previews and checks can name them. The canvas keeps
  * them and their placeholders. The schema names the fields of every bound block, kept or not.
  * @template {{ blocks?: unknown }} S @param {S} section @param {FieldTitles} [fields]
- * @returns {ReturnType<typeof displayState<S>> & { web: S, gaps: ReaderGap[] }} `web`: before Email's plain words
+ * @returns {ReturnType<typeof displayState<S>> & { web: S, gaps: ReaderGap[] }}
  */
 export function readerState(section, fields, doc = {}) {
   /** @type {ReaderGap[]} */ const gaps = [];

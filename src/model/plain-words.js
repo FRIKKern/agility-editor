@@ -1,14 +1,15 @@
 // Which words each block type has, in the order PortableDoc's own HTML shows them, for a surface that does not draw
-// the type itself (plain-block.js). A type this file has never heard of is read by the usual names for words. Ids,
-// file addresses, stored JSON, enum keys and field names are never words.
+// the type itself (plain-block.js). A type this file has never heard of is read by the usual names for words, less
+// each text that is an address, an id, a key or stored JSON (internal-text.js).
+import { isReference } from './internal-text.js';
 import { isList } from './own-data.js';
-import { isWeb, joined, listed, listItems, matches, names, newOut, push, recordOf, rowsOf, trimmed, Walk }
-  from './plain-read.js';
+import { newOut, readItems, Walk } from './plain-read.js';
+import { joined, listed, matches, names, push, recordOf, rowsOf } from './plain-tools.js';
 
 /** @typedef {import('./plain-read.js').Data} Data */
 /** @typedef {import('./plain-read.js').Read} Read */
 
-const parse = JSON.parse, isWhole = Number.isSafeInteger;
+const isWhole = Number.isSafeInteger;
 /** The types that are all words, so their plain lines leave nothing out. */
 const PROSE = names(['paragraph', 'heading', 'ingress', 'eyebrow', 'pullquote', 'rich-text', 'text', 'body', 'quote',
   'blockquote', 'note', 'notes', 'footnote', 'callout', 'byline', 'card', 'cards', 'action', 'link', 'button', 'list',
@@ -30,7 +31,7 @@ function quote(d, w) {
   w.line(d.cite ?? d.attribution, '— ');
 }
 /** @type {Read} */
-const note = (d, w) => w.join([d.label, w.text([d.lead, own(d)], ' – ')], ': ');
+const note = (d, w) => w.say(joined([w.words(d.label), w.text([d.lead, own(d)], ' – ')], ': '));
 /** PortableDoc keeps a callout's later blocks in `slots.body`. @type {Read} */
 function callout(d, w) {
   const text = d.text ?? d.content, { body } = slotsOf(d);
@@ -60,45 +61,42 @@ function picture(d, w) {
 }
 /** @type {Read} */
 function list(d, w) {
-  const start = isWhole(d.start) ? d.start : 1, items = listItems(d.items);
-  for (let i = 0; i < items.length; i++) {
-    const r = recordOf(items[i]);
-    w.line(r ? r.text ?? r.content ?? r.value ?? r.label : items[i], d.ordered === true ? `${i + start}. ` : '• ');
+  const start = isWhole(d.start) ? d.start : 1;
+  readItems(w.out, d.items, (item, i) => {
+    const r = recordOf(item);
+    w.line(r ? r.text ?? r.content ?? r.value ?? r.label : item, d.ordered === true ? `${i + start}. ` : '• ');
     if (r && isList(r.items)) w.block({ type: 'list', items: r.items, ordered: r.ordered });
-  }
+  });
 }
 /** @param {unknown} row @param {Walk} w */
 function rowLine(row, w) {
-  const cells = listItems(isList(row) ? row : recordOf(row)?.cells);
   let text = '', words = false;
-  for (let i = 0; i < cells.length; i++) {
-    const r = recordOf(cells[i]), cell = w.words(r?.header ?? cells[i]);
+  readItems(w.out, isList(row) ? row : recordOf(row)?.cells, (item, i) => {
+    const r = recordOf(item), cell = w.words(r?.header ?? item);
     text += (i ? ' | ' : '') + cell;
     words ||= cell !== '';
-  }
-  if (words) w.line(text);
+  });
+  if (words) w.say(text);
 }
 /** @type {Read} */
 function table(d, w) {
   w.line(d.title ?? d.caption);
   rowLine(isList(d.head) ? d.head : isList(d.header) ? d.header : d.columns, w);
-  const rows = listItems(d.rows ?? recordOf(d.content)?.rows);
-  for (let i = 0; i < rows.length; i++) rowLine(rows[i], w);
+  readItems(w.out, d.rows ?? recordOf(d.content)?.rows, (row) => rowLine(row, w));
 }
 /** @type {Read} */
 function stat(d, w) {
-  w.join([w.text([d.value, d.denom], ' / '), d.unit], ' ');
+  w.say(joined([w.text([d.value, d.denom], ' / '), w.words(d.unit)], ' '));
   w.line(d.label);
   w.many(d.body);
   w.source(d.source);
 }
-const REFERENCE = /^\w+:[\w-]+$/;
 /** @type {Read} */
 function stage(d, w) {
   const text = w.text([d.title, d.detail], ', '), from = d.source;
   // `queue.ex:42` says where to look; `task:abc` is an internal reference.
-  const at = typeof from === 'string' && text && !isWeb(from) && !matches(REFERENCE, from) ? ` (${from})` : '';
-  w.join([d.kind, text + at], ': ');
+  const at = typeof from === 'string' && text && !isReference(from) ? ` (${w.words(from)})` : '';
+  w.say(joined([w.words(d.kind), text + at], ': '));
   w.source(from);
 }
 /** @type {Read} */
@@ -107,7 +105,7 @@ function duel(d, w) {
   w.each(d.rows, (row) => {
     const delta = w.words(row.delta), label = w.words(row.label);
     const sides = [w.text([d.legendA, row.valueA], ' '), w.text([d.legendB, row.valueB], ' ')];
-    w.join([delta ? `${label} (${delta})` : label, joined(sides, ', ')], ': ');
+    w.say(joined([delta ? `${label} (${delta})` : label, joined(sides, ', ')], ': '));
   });
   w.source(d.source);
 }
@@ -115,21 +113,22 @@ function duel(d, w) {
 function chart(d, w) {
   w.line(d.title);
   w.line(d.caption);
-  const at = listItems(recordOf(d.axes)?.xLabels);
+  /** @type {unknown[]} */ const at = [];
+  readItems(w.out, recordOf(d.axes)?.xLabels, (label) => push(at, label));
   w.each(d.series, (row) => {
-    const points = listItems(row.points);
-    /** @type {string[]} */ const said = [];
-    for (let i = 0; i < points.length; i++) {
-      push(said, w.text([i < at.length ? at[i] : '', recordOf(points[i])?.y ?? points[i]], ' '));
-    }
-    w.join([row.label, joined(said, ', ')], ': ');
+    let said = '';
+    readItems(w.out, row.points, (point, i) => {
+      const text = w.text([i < at.length ? at[i] : '', recordOf(point)?.y ?? point], ' ');
+      if (text) said += (said ? ', ' : '') + text;
+    });
+    w.say(joined([w.words(row.label), said], ': '));
   });
 }
 const GIT = /^(?:diff --git |index [\da-f]+\.\.|--- |\+\+\+ )/;
 /** The changed lines without git's own header. @type {Read} */
 function diff(d, w) {
   w.line(d.file);
-  const rows = rowsOf(typeof d.diff === 'string' ? d.diff : '');
+  const rows = rowsOf(w.within(d.diff));
   let text = '';
   for (let i = 0; i < rows.length; i++) if (!matches(GIT, rows[i])) text += (text ? '\n' : '') + rows[i];
   w.line(text);
@@ -138,8 +137,8 @@ function diff(d, w) {
 function endpoint(d, w) {
   w.join([d.method, d.path], ' ');
   w.many(d.summary ?? d.description);
-  w.each(d.params, (row) => w.join([row.name,
-    w.text([row.in, row.type, row.required === true ? 'required' : '', row.description], ', ')], ': '));
+  w.each(d.params, (row) => w.say(joined([w.words(row.name),
+    w.text([row.in, row.type, row.required === true ? 'required' : '', row.description], ', ')], ': ')));
 }
 /** @type {Read} */
 function moment(d, w) {
@@ -162,41 +161,32 @@ const parts = (keys) => (d, w) => {
 };
 /** @type {Read} */
 function columns(d, w) {
-  const all = listItems(d.columns);
-  for (let i = 0; i < all.length; i++) {
-    const column = recordOf(all[i]);
-    w.many(column ? inside(column) : all[i]);
-  }
+  readItems(w.out, d.columns, (item) => {
+    const column = recordOf(item);
+    w.many(column ? inside(column) : item);
+  });
 }
 
 const NAMES = ['overline', 'kicker', 'eyebrow', 'label', 'title', 'heading', 'headline', 'name', 'subtitle',
   'subheading', 'lead', 'summary', 'intro', 'question', 'prompt', 'quote', 'text', 'content', 'value', 'unit', 'body',
-  'description', 'detail', 'message', 'answer', 'items', 'rows', 'cells', 'columns', 'nodes', 'steps', 'tabs', 'notes',
-  'entries', 'sections', 'slots', 'blocks', 'children', 'child', 'caption', 'note', 'legend', 'footer', 'cite',
-  'attribution', 'author'];
-const ID = /^(?:[\da-f]{8}-[\da-f-]{27}|[\da-f]{20,}|[a-z][a-z\d+.-]*:\/\/.*|data:.*)$/i;
-
-/** An address, an id, an enum key or stored JSON is no words, whatever its field is called. @param {string} raw */
-function internal(raw) {
-  const text = trimmed(raw);
-  if (!matches(/\s/, text) && (matches(/_/, text) || matches(ID, text))) return true;
-  if (text[0] !== '{' && text[0] !== '[') return false;
-  try { return typeof parse(text) === 'object'; } catch { return false; }
-}
-/** @type {Read} */
+  'description', 'detail', 'message', 'answer', 'items', 'rows', 'cells', 'columns', 'nodes', 'steps', 'tabs',
+  'entries', 'sections', 'slots', 'blocks', 'children', 'child', 'caption', 'legend', 'footer', 'cite', 'attribution',
+  'author'];
+/** Notes, comments and remarks are left out on purpose: they are as often for the people behind the page.
+ * @type {Read} */
 function other(d, w) {
-  for (let i = 0; i < NAMES.length; i++) {
-    const value = d[NAMES[i]];
-    if (typeof value === 'string' && internal(value)) w.out.lossy = true;
-    else w.many(value);
-  }
+  for (let i = 0; i < NAMES.length; i++) w.loose(d[NAMES[i]]);
 }
 
 /** @type {Readonly<Record<string, Read>>} */
 const READ = Object.freeze(Object.assign(Object.create(null), {
   paragraph: prose, heading: prose, ingress: prose, eyebrow: prose, pullquote: prose, 'rich-text': prose, text: prose,
   body: prose, quote, blockquote: quote, note, notes: rows('items', note), footnote: rows('notes', prose), callout,
-  byline: (d, w) => w.join(isList(d.items) ? listItems(d.items) : [own(d)], ' · '),
+  byline(d, w) {
+    /** @type {string[]} */ const parts = [];
+    readItems(w.out, d.items, (item) => push(parts, w.words(item)));
+    w.say(parts.length ? joined(parts, ' · ') : w.words(own(d)));
+  },
   card, cards: rows('items', card), action, link: action, button: action, list, table, columns, custom: other,
   divider() {}, image: picture, figure: picture, video: picture, media: picture, asciicast: picture, embed: picture,
   audio: picture, gallery: rows('items', picture), section: parts(['title', 'blocks']),
@@ -207,7 +197,7 @@ const READ = Object.freeze(Object.assign(Object.create(null), {
   stat, stats: rows('items', stat), 'stat-grid': rows('items', stat), stage, pipeline: rows('nodes', stage), duel,
   chart, diff, 'api-endpoint': endpoint, lineage: rows('nodes', moment),
   'bar-chart': rows('bars', (d, w) => w.join([d.label, d.value], ': ')),
-  'gauge-list': rows('rows', (d, w) => w.join([d.label, w.text([d.value, d.note], ', ')], ': ')),
+  'gauge-list': rows('rows', (d, w) => w.say(joined([w.words(d.label), w.text([d.value, d.note], ', ')], ': '))),
   code: (d, w) => w.line(d.code ?? d.value ?? own(d)), equation: (d, w) => w.line(d.tex ?? own(d)),
   'code-tabs': rows('tabs', (d, w) => { w.line(d.label); w.line(d.code ?? d.value ?? own(d)); }),
   diagram: (d, w) => { w.line(d.title); w.line(d.source ?? d.code ?? own(d)); w.line(d.caption); },
@@ -219,9 +209,20 @@ export const isKnown = (type) => typeof type === 'string' && READ[type] !== unde
 /** @param {unknown} type */
 export const isProse = (type) => listed(PROSE, type);
 
-/** The block's words as lines of runs, in reading order. Never throws. @param {unknown} block */
-export function plainLines(block) {
-  const out = newOut();
-  new Walk({ read: READ, prose: PROSE, other }, out).block(block);
+/** The types that keep more words of their own beside the ones a field fills. */
+const BESIDE = names(['quote', 'blockquote', 'callout', 'note', 'custom']);
+/** A block whose field has given it `words`: they stand once, in place of what was stored. A type with other words
+ * of its own keeps those; any other type is those words. @param {Data} d @param {unknown} words @returns {Data} */
+export function filled(d, words) {
+  const { binding: _, content: __, ...rest } = d;
+  return isKnown(d.type) && !listed(BESIDE, d.type)
+    ? { ...(d.id !== undefined && { id: d.id }), type: 'paragraph', text: words } : { ...rest, text: words };
+}
+
+/** The block's words as lines of runs, in reading order. Never throws. `short`: enough for its name.
+ * @param {unknown} block @param {boolean} [short] */
+export function plainLines(block, short = false) {
+  const out = newOut(short);
+  new Walk({ read: READ, prose: PROSE, other, filled }, out).block(block);
   return out;
 }

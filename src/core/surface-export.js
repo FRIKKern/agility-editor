@@ -47,6 +47,8 @@ export function buildSurfaceExport(input, options = {}) {
   /** @type {TuiExport} */ const tui = { ir: null, frame: null, art: [], findings: [] };
   /** @type {{ email: Parity | null, tui: Parity | null }} */ const parity = { email: null, tui: null };
   const bundle = { web, email, tui, parity, ok: false };
+  /** The blocks sent as words, which a field has filled by then. */
+  const plain = newSet();
   /** @type {Section} */ let section;
   /** @type {ExportOptions} */ let settings;
   /** @type {import('./surface-export-read.js').Invalid} */
@@ -67,7 +69,12 @@ export function buildSurfaceExport(input, options = {}) {
       refuse('nested-section', 'section.blocks', 'Export takes one placed section of surface blocks');
     }
     // Both text surfaces send a type they do not draw as its words. A video is left out of both.
-    section = { ...section, blocks: each(section.blocks, (block) => sent(block)) };
+    const doc = settings.doc === undefined ? {} : settings.doc;
+    section = { ...section, blocks: each(section.blocks, (block) => {
+      const next = sent(block, isDataRecord(doc) ? doc : {});
+      if (own(next, 'type') !== own(block, 'type')) add(plain, own(block, 'id'));
+      return next;
+    }) };
   } catch (error) {
     web.findings = failure(error, 'web-snapshot', 'section');
     return bundle;
@@ -80,7 +87,9 @@ export function buildSurfaceExport(input, options = {}) {
   const context = { doc, schema }, textOf = textReader();
   /** @type {Map<unknown, unknown>} */ const refs = newMap(), mailRefs = newMap();
   const wide = web.snapshot.frames.wide.blocks;
-  for (let i = 0; i < wide.length; i++) keyed(refs, wide[i].id, own(wide[i], 'boundFieldRefs'));
+  for (let i = 0; i < wide.length; i++) {
+    if (!has(plain, wide[i].id)) keyed(refs, wide[i].id, own(wide[i], 'boundFieldRefs'));
+  }
   const source = { blocks: each(section.blocks, parityBlock) };
 
   try {

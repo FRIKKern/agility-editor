@@ -1,7 +1,8 @@
 // No stored block is ever blank: each of the 46 PortableDoc examples, and a type and a nested type nobody has heard
-// of, shows all its words in order on the published page, /live, Email and Terminal. The words are written by hand
-// in test-support/portable-examples-1.json and -2.json, so a renderer cannot agree with itself. Pure Node: no browser
-// runs, so this says nothing about looks. Each test names the block and the surface that failed.
+// of, shows all its words in order on the published page, /live, Email, Terminal and the editor's canvas. The words
+// are written by hand in test-support/portable-examples-1.json and -2.json, so a renderer cannot agree with itself.
+// Pure Node: no browser runs, so this says nothing about looks. Each test names the block and the surface that failed,
+// and one line in the log counts the examples per surface.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -21,6 +22,17 @@ test('all 46 examples are here, and each has words to find or a reason why not',
   assert.equal(Object.keys(EXAMPLES).length, 46);
   assert.deepEqual(Object.keys(EXAMPLES).filter((name) => !EXAMPLES[name].words.length), Object.keys(WORDLESS));
   for (const [name, { block }] of Object.entries(EXAMPLES)) assert.equal(block.type, name);
+});
+
+test('the log says how many of the examples show all their words on each surface', () => {
+  const worded = Object.values(EXAMPLES).filter(({ words }) => words.length);
+  const whole = (/** @type {(page: any) => string} */ draw) => worded.filter(({ block, words }) => {
+    try { return !missing(draw(pageOf(block)), words).length; } catch { return false; }
+  }).length;
+  const counts = Object.entries(SURFACES).map(([surface, draw]) => [surface, whole(draw)]);
+  console.log(`old types: ${counts.map(([surface, n]) => `${surface} ${n}/${worded.length}`).join('; ')}`);
+  assert.equal(worded.length, 43);
+  for (const [surface, n] of counts) assert.equal(n, worded.length, `${surface}`);
 });
 
 for (const [surface, draw] of Object.entries(SURFACES)) {
@@ -51,7 +63,7 @@ test('a block with no words says so to a reader, except a divider, which is a ru
 test('a reader is told when more than words was there, and only then', () => {
   for (const [name, { block }] of Object.entries(ALL)) {
     for (const [surface, draw] of Object.entries(SURFACES)) {
-      const plain = WHOLE.includes(name) || (TEXT_ELSEWHERE.includes(name) && /page|live/.test(surface));
+      const plain = WHOLE.includes(name) || (TEXT_ELSEWHERE.includes(name) && /page|live|editor/.test(surface));
       assert.equal(SAYS.test(draw(pageOf(block))), !plain, `${name} on ${surface}`);
     }
   }

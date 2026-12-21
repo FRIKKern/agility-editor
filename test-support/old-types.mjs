@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { renderLive } from '../scripts/lib/dev-live-page.mjs';
+import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { project } from '../src/chrome/tui-project.js';
@@ -39,10 +40,12 @@ export const WORDLESS = {
   video: { why: 'a film with no title or caption', says: 'Video: can’t be shown here.' },
 };
 
-/** A stored page with the block under test between two paragraphs.
- * @param {any} block */
-export const pageOf = (block) => ({
-  id: 'story', draft: false, rev: 'a', updatedAt: null, fields: [], readingOrder: ['top', 'old', 'end'],
+/** A stored page with the block under test between two paragraphs, and the document's own field values.
+ * @param {any} block @param {Record<string, unknown>} [values] */
+export const pageOf = (block, values = {}) => ({
+  id: 'story', draft: false, rev: 'a', updatedAt: null, values,
+  fields: Object.keys(values).map((name) => ({ name, title: 'A field', type: 'portableDoc' })),
+  readingOrder: ['top', 'old', 'end'],
   sections: [{ id: 'sec', type: 'section', blocks: [{ id: 'top', type: 'paragraph', text: 'Above' },
     { ...structuredClone(block), id: 'old' }, { id: 'end', type: 'paragraph', text: 'Below' }],
   layout: { mode: 'place', grid: { gap: 'token:gap.m', row: 'token:row.m' }, relations: [], frames: {
@@ -61,7 +64,7 @@ function textAt(html, selector) {
 }
 
 /** The surfaces' own state for Email and Terminal, as the previews get it. @param {any} page */
-const state = (page) => readerState(page.sections[0], [], {});
+const state = (page) => readerState(page.sections[0], page.fields, page.values);
 
 /** The published page, or the findings that stopped it. @param {any} page @param {object} [options] */
 function published(page, options) {
@@ -86,14 +89,27 @@ export function terminalOf(page, cols = 120) {
     .map((row) => row.slice(1, -1).trim()).join('\n').trim() : '';
 }
 
+/** The editor's canvas as the element draws it (element/bp-agility.js), without the author's own label and handles.
+ * @param {any} page */
+export function editorOf(page) {
+  const { document } = new JSDOM('<main></main>').window, canvas = document.querySelector('main');
+  renderCanvas(canvas, page.sections[0], 'wide', { selected: [], lifted: null, fields: page.fields,
+    values: page.values, fitContent: true });
+  const tile = canvas.querySelector('[data-block-id=old]');
+  for (const own of tile.querySelectorAll('[data-slot=agility-read-only], [data-resize]')) own.remove();
+  for (const image of tile.querySelectorAll('img')) image.replaceWith(`${image.alt} `);
+  return tile.textContent;
+}
+
 /** Each surface's words for the block under test. @type {Record<string, (page: any) => string>} */
 export const SURFACES = {
   'published page': (page) => textAt(published(page), '[data-block=old]'),
   'published page, phone': (page) => textAt(published(page, { frame: 'compact' }), '[data-block=old]'),
-  '/live': (page) => textAt(renderLive({ section: page.sections[0], fields: [] }, 'wide', []), '[data-block=old]'),
+  '/live': (page) => textAt(renderLive({ ...page, section: page.sections[0] }, 'wide', []), '[data-block=old]'),
   email: (page) => textAt(emailOf(page), '[data-block-id=old]'),
-  'email, text part': (page) => renderMailPlainText({ blocks: [page.sections[0].blocks[1]] }),
+  'email, text part': (page) => renderMailPlainText({ blocks: [page.sections[0].blocks[1]], values: page.values }),
   terminal: terminalOf,
+  editor: editorOf,
 };
 
 const squash = (/** @type {string} */ text) => text.replace(/\s+/gu, '');

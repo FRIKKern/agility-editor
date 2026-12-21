@@ -5,9 +5,12 @@
 // read: a save writes it back as it was. Built-ins are taken at load, as in plain-read.js.
 import { typeName } from './block-type-name.js';
 import { isList } from './own-data.js';
-import { paragraphRuns } from './paragraph-runs.js';
-import { isInline, listed, listItems, matches, names, push, recordOf, rowsOf, trimmed } from './plain-read.js';
+import { broken, MORE, richText, textOf } from './plain-runs.js';
+import {
+  isInline, listed, listItems, names, push, recordOf, rowsOf, sizeOf, trimmed,
+} from './plain-tools.js';
 import { isKnown, isProse, plainLines } from './plain-words.js';
+import { respelled } from './respelled.js';
 
 /** @typedef {import('./types.js').Block} Block */
 /** @typedef {import('./plain-read.js').Run} Run */
@@ -26,9 +29,8 @@ const EDITED = names(['action', 'callout', 'divider', 'figure', 'form', 'heading
   'quote']);
 /** How deep Web nests blocks (canvas/catalog-tree.js), the outer block counted. */
 const WEB_LEVELS = 6;
-const OPENS = /^(?:https?:\/\/|mailto:|tel:)/i;
-const CUT = 'The rest is too long to show here.';
-const WORD_KEYS = ['title', 'heading', 'text', 'content', 'body', 'label', 'attribution', 'caption'];
+/** The most blocks a container keeps as blocks. */
+const MOST = 2000;
 
 /** @param {unknown} value */
 const filled = (value) => typeof value === 'string' && trimmed(value) !== '';
@@ -58,43 +60,6 @@ export function isReadOnlyType(block) {
   return !!d && filled(d.type) && (!listed(EDITED, d.type) || holdsWords(d));
 }
 
-/** The runs' text. @param {readonly Run[]} runs */
-function textOf(runs) {
-  let text = '';
-  for (let i = 0; i < runs.length; i++) text += runs[i].text;
-  return text;
-}
-
-/** Lines as runs with a break between them. Plain neighbours are one run, so a long block stays a small paragraph.
- * @param {readonly Run[][]} lines */
-function broken(lines) {
-  /** @type {Run[]} */ const runs = [];
-  let plain = '';
-  const flush = () => { if (plain) push(runs, { text: plain }); plain = ''; };
-  for (let i = 0; i < lines.length; i++) {
-    if (i) plain += '\n';
-    for (let j = 0; j < lines[i].length; j++) {
-      const run = lines[i][j];
-      if (run.href || run.italic) { flush(); push(runs, run); } else plain += run.text;
-    }
-  }
-  flush();
-  return runs;
-}
-
-/** Runs as the one rich paragraph every surface reads. @param {readonly Run[]} runs @param {boolean} anyLink */
-function richText(runs, anyLink) {
-  /** @type {object[]} */ const content = [];
-  for (let i = 0; i < runs.length; i++) {
-    const { text, href, italic } = runs[i];
-    /** @type {object[]} */ const marks = [];
-    if (italic) push(marks, { type: 'italic' });
-    if (href && (anyLink || matches(OPENS, href))) push(marks, { type: 'link', href });
-    push(content, { type: 'text', text, marks });
-  }
-  return { blocks: [{ type: 'paragraph', content }] };
-}
-
 /** The line a reader gets after the words, or '' when the words are all there is. A type nobody named here has no
  * name a reader would know. @param {Data} d @param {ReturnType<typeof plainLines>} read */
 function noteOf(d, { lines, lossy }) {
@@ -104,18 +69,17 @@ function noteOf(d, { lines, lossy }) {
   return name ? `${name}: can’t be shown here.` : 'This part of the page can’t be shown here.';
 }
 
-/** The block as one paragraph. Its mail intent stays, and a binding that fills words. Email says "Uses plain text" to
- * the author of a type Web draws, or of a film. @param {Data} d @param {boolean} web @param {boolean} [short] */
+/** The block as one paragraph. Its mail intent stays. Its binding does not: the value is in the words by now, and
+ * would push them out again. Email says "Uses plain text" to the author of a type Web draws, or of a film.
+ * @param {Data} d @param {boolean} web @param {boolean} [short] */
 function asParagraph(d, web, short = false) {
-  const read = plainLines(d), note = noteOf(d, read), binding = recordOf(d.binding), intent = recordOf(d.intent);
+  const read = plainLines(d), note = noteOf(d, read), intent = recordOf(d.intent);
   /** @type {Data} */ const out = { ...sameId(d), type: 'paragraph' };
   if (d.intent !== undefined) out.intent = d.intent;
   const differs = !web && (draws(WEB, d) || d.type === 'video');
   if (differs && (d.intent === undefined || (intent && intent.fallbackKind === undefined)))
     out.intent = { ...intent, fallbackKind: 'plain-text' };
-  const mode = binding?.mode;
-  if (binding && (mode === undefined || mode === 'text' || mode === 'rich')) out.binding = d.binding;
-  if (read.cut || short) push(read.lines, [{ text: CUT, italic: true }]);
+  if (read.cut || short) push(read.lines, MORE);
   if (note) push(read.lines, [{ text: note, italic: true }]);
   const runs = broken(read.lines);
   let plain = true;
@@ -135,6 +99,7 @@ function levels(value, depth = 0, budget = { left: 20000 }) {
   for (let i = 0; i < keys.length; i++) {
     const inner = levels(d ? d[keys[i]] : items[i], depth + 1, budget);
     if (inner > most) most = inner;
+    if (most === Infinity) return most;
   }
   return most + (d && typeof d.type === 'string' && !isInline(d.type) ? 1 : 0);
 }
@@ -171,53 +136,9 @@ function nests(d, blocks) {
 export function webBlock(block, short = false) {
   const d = recordOf(block);
   if (!d || !filled(d.type) || draws(WEB, d)) return block;
-  const blocks = d.binding || short ? [] : blocksOf(d);
+  const blocks = d.binding || short || sizeOf(d.blocks ?? d.children) > MOST ? [] : blocksOf(d);
   return /** @type {any} */ (nests(d, blocks) ? { ...sameId(d), type: 'columns', columns: [blocks] }
     : asParagraph(d, true, short));
-}
-
-/** Whether Email reads the value's words as it is stored (ops/mail-text.js). @param {unknown} value
- * @returns {boolean} */
-function mailReads(value, depth = 0) {
-  if (value === null || typeof value !== 'object') return true;
-  if (depth > 32) return false;
-  const d = recordOf(value);
-  if (d && !isList(d.blocks)) {
-    return d.text != null ? mailReads(d.text, depth + 1) : d.content !== undefined && mailReads(d.content, depth + 1);
-  }
-  const items = listItems(d ? d.blocks : value);
-  for (let i = 0; i < items.length; i++) if (!mailReads(items[i], depth + 1)) return false;
-  return true;
-}
-
-/** Text nodes as PortableDoc stores them, in the spelling Email and Terminal read. A paragraph keeps its links.
- * @param {any} block @param {Data} d @returns {any} */
-function respelled(block, d) {
-  if (d.type === 'paragraph' || d.type === 'rich-text' || d.type === 'text') {
-    const value = d.text ?? d.content;
-    if (mailReads(value) || paragraphRuns(value)) return block;
-    const { content: _, ...rest } = d;
-    return { ...rest, text: richText(broken(plainLines({ type: 'paragraph', text: value }).lines), false) };
-  }
-  /** @type {Data} */ const next = { ...d };
-  let same = true;
-  if (d.type === 'cards') {
-    const items = listItems(d.items);
-    next.items = [];
-    for (let i = 0; i < items.length; i++) {
-      const item = respelled(items[i], recordOf(items[i]) ?? {});
-      push(next.items, item);
-      same &&= item === items[i];
-    }
-    return same ? block : next;
-  }
-  for (let i = 0; i < WORD_KEYS.length; i++) {
-    const key = WORD_KEYS[i];
-    if (mailReads(d[key])) continue;
-    next[key] = textOf(broken(plainLines({ type: 'paragraph', text: d[key] }).lines));
-    same = false;
-  }
-  return same ? block : next;
 }
 
 /** The block as Email and Terminal draw it. @template B @param {B} block @returns {B} */
@@ -241,6 +162,6 @@ export function readerSection(section) {
 export function plainName(block) {
   const d = recordOf(block);
   if (!d || !filled(d.type) || ((listed(WEB, d.type) || listed(READER, d.type)) && !holdsWords(d))) return undefined;
-  const { lines } = plainLines(d);
+  const { lines } = plainLines(d, true);
   return lines.length ? trimmed(rowsOf(textOf(lines[0]))[0]) : '';
 }

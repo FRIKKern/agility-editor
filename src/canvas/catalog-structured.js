@@ -2,7 +2,7 @@
 // and the same depth-limited nested blocks used by galleries and steps.
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
-import { isInline } from '../model/plain-read.js';
+import { isInline } from '../model/plain-tools.js';
 import { shortLabel } from '../model/short-label.js';
 import { measuredStyle } from './reader-type.js';
 import { apply, copy, figureOf, put, words } from './page-render-catalog-read.js';

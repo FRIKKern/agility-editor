@@ -7,6 +7,7 @@ import { paragraphRuns } from '../model/paragraph-runs.js';
 import { richText } from '../model/rich-text.js';
 import { leads } from './tui-callout.js';
 import { wrap } from './tui-cells.js';
+import { canShow } from './tui-destination.js';
 import { formDetail } from './tui-form.js';
 import { listRows, paneList } from './tui-list.js';
 
@@ -203,7 +204,7 @@ function detailOf(pane, block) {
   if (b.type === 'paragraph' || b.type === 'rich-text') {
     const runs = paragraphRuns(b.text ?? b.content) ?? [];
     const links = [];
-    for (const run of runs) if (run.href) put(links, links.length, run.href);
+    for (const run of runs) if (run.href && canShow(run.href)) put(links, links.length, run.href);
     return links;
   }
   const shown = cardsOf(block);
