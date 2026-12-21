@@ -16,15 +16,33 @@ export function fitSheetToRoom(win, aside) {
   const sheet = /** @type {HTMLElement} */ (aside);
   if (!win.requestAnimationFrame) return () => {};
   /** @type {'grow' | 'shrink' | ''} */ let queued = '';
+  let selection = false;
   const fit = () => {
     if (!queued) return;
-    const grow = queued === 'grow';
+    const grow = queued === 'grow', changed = selection;
+    selection = false;
     queued = '';
     const now = parseFloat(sheet.style.maxHeight) || 0;
     sheet.style.removeProperty('max-height');
     const style = win.getComputedStyle(aside);
     if (style.position !== 'sticky' || style.bottom === 'auto') return;
-    const above = aside.previousElementSibling?.getBoundingClientRect().bottom ?? 0;
+    const editor = aside.previousElementSibling;
+    // Replacing a long image form with the last block can leave the first field above the sheet.
+    // Give its disabled Delete explanation room on selection, keeping the block and ring visible.
+    if (changed && editor && aside.querySelector('[id^=agility-delete-note-]:not([hidden])')) {
+      const block = editor.querySelector('[data-slot=agility-block][aria-selected=true]');
+      const panel = aside.querySelector('[data-slot=agility-block-inspector]');
+      if (block && panel && editor.querySelectorAll('[data-slot=agility-block]').length === 1) {
+        const px = (/** @type {string} */ value) => parseFloat(value) || 0;
+        const needed = panel.getBoundingClientRect().height + px(style.paddingTop) + px(style.paddingBottom)
+          + px(style.borderTopWidth) + px(style.marginTop);
+        const short = Math.ceil(editor.getBoundingClientRect().bottom + needed - win.innerHeight);
+        const spare = Math.floor(block.getBoundingClientRect().top) - 8;
+        if (short > 0 && short <= spare) win.scrollBy({ top: short, behavior: 'instant' });
+        sheet.scrollTop = 0;
+      }
+    }
+    const above = editor?.getBoundingClientRect().bottom ?? 0;
     const room = Math.floor(win.innerHeight - above - (parseFloat(style.marginTop) || 0));
     const fits = room > (parseFloat(style.maxHeight) || Infinity) ? (grow ? room : Math.min(room, now)) : 0;
     if (fits) sheet.style.maxHeight = `${fits}px`;
@@ -41,7 +59,10 @@ export function fitSheetToRoom(win, aside) {
     watch.observe(aside);
     if (aside.previousElementSibling) watch.observe(aside.previousElementSibling);
   }
-  aside.ownerDocument.addEventListener('bp-agility:select', () => queue('grow'), true);
+  aside.ownerDocument.addEventListener('bp-agility:select', () => {
+    selection = true;
+    queue('grow');
+  }, true);
   queue('grow');
   return fit;
 }

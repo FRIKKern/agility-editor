@@ -1,11 +1,26 @@
-import { fieldPath, isRecord, projectBlock } from '../model/binding.js';
+// Plans one inline field from the Web block and attaches it to the matching block on every Tier-1 surface. Every
+// call reads the caller's state and options once, as own data, through inline-bind-flow-read.js and works on that
+// copy; what it returns puts the caller's own objects back wherever the copy left them untouched. No live built-in
+// is called here, so a getter, a proxy, a polluted prototype or a replaced built-in changes neither the result nor
+// the refusal.
+
+import { fieldPath, projectBlock } from '../model/binding.js';
 import { BLOCK_CONTRACTS } from '../model/contracts.js';
 import { applyBindingOp } from './binding.js';
 import { applyFieldCreation, planFieldCreation, undoFieldCreation } from './field-create.js';
 import { validateFieldSchema } from './field-schema.js';
-import { OpRefused } from './place.js';
+import { bindingKeys, blockOf, isolateTargets, namesOf, sameData, slotsOf, snapshot } from './inline-bind-flow-data.js';
+import { inlineReader, own, put, refused } from './inline-bind-flow-read.js';
 
-const SURFACES = /** @type {const} */ (['web', 'email', 'tui']);
+const GLOBAL = globalThis, REFLECT = GLOBAL.Reflect, ObjectCtor = GLOBAL.Object;
+const apply = REFLECT.apply, construct = REFLECT.construct, ownKeys = REFLECT.ownKeys, freeze = ObjectCtor.freeze;
+const describe = REFLECT.getOwnPropertyDescriptor, protoOf = REFLECT.getPrototypeOf, hasOwn = ObjectCtor.hasOwn;
+const isArray = GLOBAL.Array.isArray, includes = GLOBAL.Array.prototype.includes;
+const SavedSet = GLOBAL.Set, setHas = SavedSet.prototype.has, setValues = SavedSet.prototype.values;
+const iterNext = /** @type {Iterator<string>} */ (protoOf(apply(setValues, construct(SavedSet, []), []))).next;
+const trim = GLOBAL.String.prototype.trim;
+
+const SURFACES = freeze(/** @type {const} */ (['web', 'email', 'tui']));
 /** @typedef {typeof SURFACES[number]} Surface */
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/binding.js').BindingSection} Section */
@@ -15,140 +30,95 @@ const SURFACES = /** @type {const} */ (['web', 'email', 'tui']);
 /** @typedef {Parameters<typeof planFieldCreation>[2]} Options */
 /** @typedef {{ surface: Surface, sectionId: unknown, block: Block }} Target */
 
-function own(/** @type {unknown} */ value, /** @type {string} */ key) {
-  return isRecord(value) ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+const isRecord = (v) => v !== null && typeof v === 'object' && !apply(isArray, undefined, [v]);
+/** @param {unknown} v @returns {v is unknown[]} */
+const isList = (v) => apply(isArray, undefined, [v]);
+
+/** The caller's state, read once by `reader`. @template {State} S @param {ReturnType<typeof inlineReader>} reader
+ * @param {S} state @returns {S} */
+function readState(reader, state) {
+  const copy = reader.read(state);
+  if (copy === reader.unread) throw refused('field-state', 'field values and Tier-1 sections are required');
+  return /** @type {S} */ (copy);
 }
 
 /** @param {State} state @param {string} blockId @returns {Target[]} */
 function targets(state, blockId) {
-  if (!isRecord(state?.doc) || !isRecord(state.surfaces))
-    throw new OpRefused('field-state', 'field values and Tier-1 sections are required');
-  const findings = validateFieldSchema(state.schema);
-  if (findings.length) throw new OpRefused(findings[0].code, findings[0].message, findings);
-  return SURFACES.map((surface) => {
-    const section = own(state.surfaces, surface);
-    const blocks = own(section, 'blocks');
-    if (!Array.isArray(blocks)) throw new OpRefused('field-state', `${surface} needs a section with blocks`);
-    const matches = blocks.filter((block) => own(block, 'id') === blockId);
-    const [block] = matches;
+  if (!isRecord(state) || !isRecord(own(state, 'doc')) || !isRecord(own(state, 'surfaces')))
+    throw refused('field-state', 'field values and Tier-1 sections are required');
+  const schema = own(state, 'schema');
+  // A schema without its own list of fields is refused here, so no verb reads `fields` through its prototype.
+  if (isRecord(schema) && !isList(own(schema, 'fields'))) {
+    const finding = { code: 'field-schema', path: '', message: 'invalid schema' };
+    throw refused(finding.code, finding.message, [finding]);
+  }
+  const findings = validateFieldSchema(schema);
+  if (findings.length) throw refused(findings[0].code, findings[0].message, findings);
+  /** @type {Target[]} */ const out = [];
+  for (let s = 0; s < SURFACES.length; s++) {
+    const surface = SURFACES[s], section = own(own(state, 'surfaces'), surface), blocks = own(section, 'blocks');
+    if (!isList(blocks)) throw refused('field-state', `${surface} needs a section with blocks`);
+    let block, matches = 0;
+    for (let i = 0; i < blocks.length; i++) if (own(blocks[i], 'id') === blockId) { block = blocks[i]; matches++; }
     const type = own(block, 'type');
-    if (typeof blockId !== 'string' || !blockId.trim() || matches.length !== 1 || typeof type !== 'string'
-      || !type.trim() || Object.values(Object.getOwnPropertyDescriptors(block)).some((slot) => !('value' in slot)))
-      throw new OpRefused('block', `${surface} needs one existing block with data properties`);
-    if ([state, section, block].some((entry) => own(entry, 'readOnly') === true) || own(block, 'locked') === true
-      || own(block, 'bindable') === false || own(block, 'editable') === false)
-      throw new OpRefused('read-only', `${surface} cannot edit the block binding`);
-    return { surface, sectionId: own(section, 'id'), block };
-  });
-}
-
-/** @param {State} state @param {Target[]} [ignoreBindings] */
-function bindingKeys(state, ignoreBindings = []) {
-  const keys = new Set();
-  const add = (ref) => {
-    const key = fieldPath(ref)?.[0];
-    if (key) keys.add(key);
-  };
-  for (const surface of SURFACES) {
-    const ignored = ignoreBindings.find((target) => target.surface === surface)?.block;
-    const seen = new Set();
-    const visit = (blocks) => {
-      if (!Array.isArray(blocks) || seen.has(blocks)) return;
-      seen.add(blocks);
-      for (const block of blocks) {
-        if (block !== ignored) add(own(own(block, 'binding'), 'field'));
-        const refs = own(own(block, 'intent'), 'boundFieldRefs');
-        if (Array.isArray(refs)) refs.forEach(add);
-        visit(own(block, 'blocks'));
-      }
-    };
-    visit(state.surfaces[surface].blocks);
+    if (typeof blockId !== 'string' || !apply(trim, blockId, []) || matches !== 1 || typeof type !== 'string'
+      || !apply(trim, type, []))
+      throw refused('block', `${surface} needs one existing block with data properties`);
+    if (own(state, 'readOnly') === true || own(section, 'readOnly') === true || own(block, 'readOnly') === true
+      || own(block, 'locked') === true || own(block, 'bindable') === false || own(block, 'editable') === false)
+      throw refused('read-only', `${surface} cannot edit the block binding`);
+    put(out, s, { __proto__: null, surface, sectionId: own(section, 'id'), block });
   }
-  return keys;
-}
-
-const plainData = (value) => value !== null && typeof value === 'object'
-  && [Object.prototype, Array.prototype, null].includes(Object.getPrototypeOf(value));
-
-// Capture selected data independently of the inputs and the state returned by apply.
-function snapshot(value, seen = new Map()) {
-  if (!plainData(value)) return value;
-  if (seen.has(value)) return seen.get(value);
-  const copy = Array.isArray(value) ? [] : Object.create(Object.getPrototypeOf(value));
-  seen.set(value, copy);
-  for (const key of Reflect.ownKeys(value)) {
-    const slot = Object.getOwnPropertyDescriptor(value, key);
-    if ('value' in slot) slot.value = snapshot(slot.value, seen);
-    Object.defineProperty(copy, key, slot);
-  }
-  return copy;
-}
-
-function sameData(a, b, seen = new Map()) {
-  if (Object.is(a, b)) return true;
-  if (!plainData(a) || !plainData(b) || Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
-  if (seen.has(a)) return seen.get(a) === b;
-  seen.set(a, b);
-  const keys = Reflect.ownKeys(a);
-  return keys.length === Reflect.ownKeys(b).length && keys.every((key) => {
-    const left = Object.getOwnPropertyDescriptor(a, key), right = Object.getOwnPropertyDescriptor(b, key);
-    return right && ('value' in left) === ('value' in right) && left.get === right.get && left.set === right.set
-      && sameData(left.value, right.value, seen);
-  });
+  return out;
 }
 
 /** @param {Target[]} current @param {Target[]} expected */
 function checkTargets(current, expected) {
-  for (const [index, { surface, sectionId, block }] of current.entries()) {
-    const prior = expected[index];
-    if (sectionId !== prior.sectionId || !sameData(block, prior.block))
-      throw new OpRefused('stale', `${surface} changed the target block or section`);
+  for (let i = 0; i < current.length; i++) {
+    const { surface, sectionId, block } = current[i];
+    if (sectionId !== expected[i].sectionId || !sameData(block, expected[i].block))
+      throw refused('stale', `${surface} changed the target block or section`);
   }
-}
-
-/** @template {State} S @param {S} state @param {Target[]} selected */
-function isolateTargets(state, selected) {
-  const surfaces = { ...state.surfaces };
-  for (const { surface, block } of selected) {
-    const section = surfaces[surface];
-    const blocks = section.blocks.map((entry) => entry === block ? snapshot(block) : entry);
-    surfaces[surface] = { ...section, blocks };
-  }
-  return { ...state, surfaces };
 }
 
 /** @param {Target} target @param {FieldPlan} plan */
 function checkAttachment({ surface, block }, plan) {
-  if (own(block, 'binding') !== undefined || (!Object.hasOwn(block, 'binding') && 'binding' in block))
-    throw new OpRefused('binding', `${surface} already has a block binding`);
-  const contract = own(BLOCK_CONTRACTS, block.type);
-  if (contract && !contract.bindingModes.includes(plan.binding.mode))
-    throw new OpRefused('binding-type', `${surface} needs a compatible binding mode`);
+  if (own(block, 'binding') !== undefined)
+    throw refused('binding', `${surface} already has a block binding`);
+  const contract = own(BLOCK_CONTRACTS, /** @type {string} */ (own(block, 'type')));
+  if (contract && !apply(includes, own(contract, 'bindingModes'), [plan.binding.mode]))
+    throw refused('binding-type', `${surface} needs a compatible binding mode`);
 }
 
 /** @template {State} S @param {S} state @param {Target[]} selected @param {FieldPlan} plan */
 function stage(state, selected, plan) {
   const { blockId, field: { name }, binding } = plan;
   const { doc, schema, surfaces } = state;
-  if (bindingKeys(state).has(name)) throw new OpRefused('field-exists', 'the field key is referenced by a block');
-  for (const target of selected) checkAttachment(target, plan);
+  if (apply(setHas, bindingKeys(state), [name]))
+    throw refused('field-exists', 'the field key is referenced by a block');
+  for (let i = 0; i < selected.length; i++) checkAttachment(selected[i], plan);
 
   const web = applyFieldCreation({ section: surfaces.web, doc, schema }, plan);
   const shared = { doc: web.state.doc, schema: web.state.schema };
-  const op = /** @type {const} */ ({ op: 'bind-field', id: blockId, ...binding });
+  const op = /** @type {const} */ ({ op: 'bind-field', id: blockId, field: binding.field, mode: binding.mode });
   const email = applyBindingOp({ ...shared, section: surfaces.email }, op);
   const tui = applyBindingOp({ ...shared, section: surfaces.tui }, op);
   const next = { ...state, ...shared, surfaces: {
     ...surfaces, web: web.state.section, email: email.state.section, tui: tui.state.section,
   } };
-  const expected = targets(next, blockId).map((target) => ({ ...target, block: snapshot(target.block) }));
+  const expected = targets(next, blockId);
+  for (let i = 0; i < expected.length; i++) expected[i].block = snapshot(expected[i].block);
 
   return { state: next, inverse: (/** @type {S} */ current) => {
     const attached = targets(current, blockId);
     checkTargets(attached, expected);
-    if (bindingKeys(current, attached).has(name) || current.schema.fields.some((field) => field.name !== name
-      && fieldPath(own(field, 'key'))?.[0] === name))
-      throw new OpRefused('stale', 'another block or field now references the field key');
+    let taken = apply(setHas, bindingKeys(current, attached), [name]);
+    const fields = own(own(current, 'schema'), 'fields');
+    if (!isList(fields)) throw refused('stale', 'the field schema changed before undo');
+    for (let i = 0; i < fields.length; i++)
+      if (own(fields[i], 'name') !== name && fieldPath(own(fields[i], 'key'))?.[0] === name) taken = true;
+    if (taken) throw refused('stale', 'another block or field now references the field key');
 
     const { doc, schema, surfaces } = current;
     const shared = { doc, schema };
@@ -165,9 +135,25 @@ function stage(state, selected, plan) {
 function verifyRollback(before, staged) {
   const { doc: prior, ...source } = before;
   const { doc: reverted, ...restored } = staged.inverse(staged.state);
-  if (!sameData(source, restored) || Object.getPrototypeOf(prior) !== Object.getPrototypeOf(reverted)
-    || !sameData(Object.getOwnPropertyDescriptors(prior), Object.getOwnPropertyDescriptors(reverted)))
-    throw new OpRefused('rollback', 'the inline field change must restore its source state');
+  if (!sameData(source, restored) || apply(protoOf, undefined, [prior]) !== apply(protoOf, undefined, [reverted])
+    || !sameData(slotsOf(prior), slotsOf(reverted)))
+    throw refused('rollback', 'the inline field change must restore its source state');
+}
+
+/** The options as a record with no prototype and only their own label and type. @param {unknown} options
+ * @param {ReturnType<typeof inlineReader>} reader */
+function readOptions(reader, options) {
+  if (options === undefined) return undefined;
+  const copy = reader.read(options);
+  const words = 'a field label must be nonempty text';
+  if (copy === reader.unread || !isRecord(copy)) throw refused('field-label', words);
+  const out = /** @type {Options} */ (/** @type {unknown} */ ({ __proto__: null }));
+  const label = own(copy, 'label'), type = own(copy, 'type');
+  if (label !== undefined && typeof label !== 'string') throw refused('field-label', words);
+  if (type !== undefined && typeof type !== 'string') throw refused('field-type', 'unsupported type');
+  if (apply(hasOwn, undefined, [copy, 'label'])) put(out, 'label', label);
+  if (apply(hasOwn, undefined, [copy, 'type'])) put(out, 'type', type);
+  return out;
 }
 
 /** Plan one inline field from the Web block and attach it to the matching block on every Tier-1 surface.
@@ -176,32 +162,41 @@ function verifyRollback(before, staged) {
  * @template {State} S @param {S} state @param {string} blockId @param {Options} [options]
  */
 export function planInlineBindFlow(state, blockId, options) {
-  const baseline = isolateTargets(state, targets(state, blockId));
+  const reader = inlineReader();
+  const baseline = readState(reader, state), opts = readOptions(reader, options);
   const selected = targets(baseline, blockId);
-  const reserved = [...Object.getOwnPropertyNames(state.doc), ...bindingKeys(state)];
-  const doc = Object.fromEntries(reserved.map((key) => [key, undefined]));
-  const plan = planFieldCreation({ section: baseline.surfaces.web, schema: state.schema, doc }, blockId, options);
+  const reserved = { __proto__: null }, names = namesOf(baseline.doc), bound = bindingKeys(baseline);
+  for (let i = 0; i < names.length; i++) put(reserved, names[i], undefined);
+  const each = apply(setValues, bound, []);
+  for (let key = apply(iterNext, each, []); !key.done; key = apply(iterNext, each, []))
+    put(reserved, key.value, undefined);
+  const plan = planFieldCreation({ section: baseline.surfaces.web, schema: baseline.schema, doc: reserved },
+    blockId, opts);
   const checked = stage(baseline, selected, plan);
   verifyRollback(baseline, checked);
 
-  const prepare = (/** @type {S} */ current) => {
+  /** @param {S} current */
+  const prepare = (current) => {
     const latest = targets(current, blockId);
     checkTargets(latest, selected);
     return stage(current, latest, plan);
   };
-  return Object.freeze({
-    apply: (/** @type {S} */ current) => prepare(current).state,
+  return freeze({
+    apply: (/** @type {S} */ current) => {
+      const call = inlineReader();
+      return call.restore(prepare(readState(call, current)).state);
+    },
     inverse: (/** @type {S} */ current) => {
-      const restored = checked.inverse(current);
-      return isolateTargets(restored, targets(restored, blockId));
+      const call = inlineReader();
+      const restored = checked.inverse(readState(call, current));
+      return call.restore(isolateTargets(restored, targets(restored, blockId)));
     },
     preview: (current = state) => {
-      const staged = prepare(current);
-      verifyRollback(current, staged);
-      const projected = (surface) => {
-        const block = staged.state.surfaces[surface].blocks.find(({ id }) => id === blockId);
-        return snapshot(projectBlock(block, staged.state.doc));
-      };
+      const call = inlineReader(), read = readState(call, current);
+      const staged = prepare(read);
+      verifyRollback(read, staged);
+      const projected = (/** @type {Surface} */ surface) =>
+        snapshot(projectBlock(blockOf(staged.state.surfaces[surface], blockId), staged.state.doc));
       const { field, binding, initialValue } = plan;
       return { field, binding, initialValue, rollbackVerified: true,
         surfaces: { web: projected('web'), email: projected('email'), tui: projected('tui') } };

@@ -19,3 +19,17 @@ export const CSS_COLOURS = new Set([
   'slategrey', 'snow', 'springgreen', 'steelblue', 'tan', 'teal', 'thistle', 'tomato', 'turquoise', 'violet',
   'wheat', 'white', 'whitesmoke', 'yellow', 'yellowgreen',
 ]);
+
+const FUNCS = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i;
+const HEX = /(?<![\w&])#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i;
+
+/** Check both source lines and the renderer's final CSS with the same patterns.
+ * @param {string} file @param {string} text */
+export function colourValues(file, text) {
+  const failures = [];
+  text.split('\n').forEach((line, i) => {
+    if (FUNCS.test(line)) failures.push(`${file}:${i + 1}: a colour function`);
+    if (HEX.test(line)) failures.push(`${file}:${i + 1}: a hex colour`);
+  });
+  return failures;
+}

@@ -1,6 +1,7 @@
 import { acceptsFieldValue, fieldPath, projectBlock, resolveBlockValue } from '../model/binding.js';
 import { applyBindingOp } from '../ops/binding.js';
 import { availableFieldName, bindingSlot, fieldSlug } from './field-suggest.js';
+import { isRecord, isRecordList, ordinary, reader, refuse } from './binding-picker-read.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock} Block */
 /** @typedef {import('../model/binding.js').DocValues} DocValues */
@@ -28,8 +29,8 @@ function affinity(field, label, hints) {
   return hints.some((hint) => words.includes(hint)) ? 1 : 0;
 }
 
-/** @param {BindingState} state @param {Block} block @returns {Candidate[]} */
-function candidates(state, block) {
+/** @param {BindingState} state @param {Block} block @param {string[]} docKeys @returns {Candidate[]} */
+function candidates(state, block, docKeys) {
   const slot = bindingSlot(block);
   if (!slot) return [];
   const { types, hints } = slot;
@@ -49,7 +50,8 @@ function candidates(state, block) {
   /** @type {Candidate[]} */
   const result = rows.map(({ kind, field, mode }) => ({ kind, field, mode }));
   const title = label || slot.title;
-  const taken = new Set(Object.getOwnPropertyNames(state.doc));
+  // The doc's own names as the caller's doc had them, accessors included, though no getter of theirs is read.
+  const taken = new Set(docKeys);
   for (const { name } of state.schema.fields) taken.add(fieldPath(name)?.[0]);
   const name = availableFieldName(title, slot.title, taken);
   const type = types.find((type) => slot.modeFor({ name, title, type }));
@@ -83,16 +85,42 @@ function currentAttachment(block, field) {
   return mode ? { ...block, binding: { ...block.binding, mode } } : block;
 }
 
-/** Re-read the host snapshot on every transition. Closing or removing the target returns a null picker.
+/** The call's state, cursor and action as own data, each object read once by one reader (binding-picker-read.js),
+ * with the own names of the caller's doc. @param {BindingState} state @param {Cursor | null} picker
+ * @param {PickerAction | undefined} action */
+function ownCall(state, picker, action) {
+  const { copy, keys } = reader();
+  const own = /** @type {BindingState} */ (copy(state)), cursor = /** @type {Cursor | null} */ (copy(picker));
+  const act = action === undefined ? { type: 'refresh' } : /** @type {PickerAction} */ (copy(action));
+  // A part the copy could not read whole (a trap, a lying or holed list, an accessor) is refused, never guessed at.
+  if (!isRecord(own) || !isRecord(own.section) || !isRecord(own.schema) || !isRecord(own.doc)) {
+    refuse('the state needs a readable section, schema and doc');
+  }
+  if (!isRecordList(own.section.blocks)) refuse('section.blocks needs to be a readable list of blocks');
+  if (!isRecordList(own.schema.fields)) refuse('schema.fields needs to be a readable list of fields');
+  if (!isRecord(act)) refuse('the action needs to be a readable object');
+  const docKeys = keys(own.doc);
+  return { state: own, picker: cursor, action: /** @type {PickerAction} */ (act), docKeys };
+}
+
+/** Re-read the host snapshot on every transition. Closing or removing the target returns a null picker. Each of the
+ * caller's objects is read once, as own data: no getter of theirs runs.
  * @param {BindingState} state @param {Cursor | null} picker @param {PickerAction} [action]
  */
-export function reduceBindingPicker(state, picker, action = { type: 'refresh' }) {
+export function reduceBindingPicker(state, picker, action) {
+  const call = ownCall(state, picker, action);
+  // The view holds pieces of the call's own copy: hand them back as ordinary objects.
+  return ordinary(reduce(call.state, call.picker, call.action, call.docKeys));
+}
+
+/** @param {BindingState} state @param {Cursor | null} picker @param {PickerAction} action @param {string[]} docKeys */
+function reduce(state, picker, action, docKeys) {
   if (action.type === 'close') return null;
   const id = action.type === 'open' ? action.id : picker?.id;
   const block = state.section.blocks.find((entry) => entry.id === id);
   if (!block) return null;
 
-  const rows = candidates(state, block);
+  const rows = candidates(state, block, docKeys);
   const proposal = rows.find((entry) => entry.kind === 'new');
   const currentField = block.binding?.field ?? null;
   const current = state.schema.fields.find(({ name }) => name === currentField);
@@ -125,7 +153,15 @@ export function reduceBindingPicker(state, picker, action = { type: 'refresh' })
  * @returns {{ forward: BindingOp[], undo: Inverse[] } | null}
  */
 export function planBindingPicker(state, picker) {
-  const view = reduceBindingPicker(state, picker);
+  const call = ownCall(state, picker, undefined);
+  const result = plan(call.state, call.picker, call.action, call.docKeys);
+  // The ops and inverses hold pieces of the call's own copy: hand them back as ordinary objects.
+  return result && ordinary(result);
+}
+
+/** @param {BindingState} state @param {Cursor | null} picker @param {PickerAction} action @param {string[]} docKeys */
+function plan(state, picker, action, docKeys) {
+  const view = reduce(state, picker, action, docKeys);
   if (!view?.selection || view.preview.issue || view.selection.kind === 'new') return null;
   const { id, selection } = view;
   /** @type {BindingOp[]} */ const forward = [];

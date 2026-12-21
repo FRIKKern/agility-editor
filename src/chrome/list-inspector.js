@@ -29,7 +29,7 @@ export function createListInspector(doc, options) {
   const note = doc.createElement('p');
   note.dataset.slot = 'agility-list-note';
   note.setAttribute('aria-live', 'polite');
-  note.style.cssText = 'margin:0;color:var(--ui-muted-foreground)';
+  note.style.cssText = 'margin:0;color:var(--ui-foreground)';
   note.hidden = true;
   stack.append(binding.field, ordered, start.field, region, note, add.host);
   /** @type {ReturnType<typeof makeRow>[]} */ let rows = [];

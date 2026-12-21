@@ -1,5 +1,18 @@
-import { acceptsFieldValue, bindingFinding, fieldPath, resolveBlockValue } from '../model/binding.js';
-import { BLOCK_CONTRACTS } from '../model/contracts.js';
+// Field suggestions for a block's binding slot, beside page code that may replace an Array, String, RegExp, Set or Map
+// member or plant an Object.prototype getter: a call copies the caller's state, block or field once as own data
+// (field-suggest-read.js), within a step budget, and every built-in it calls was taken at load.
+import { fieldPath } from '../model/binding.js';
+import { accepts, live, localCopy } from './field-suggest-model.js';
+import { isList, isRecord, owns, push, reader, record, refuse } from './field-suggest-read.js';
+import { indexIn, modeOf, SHARED, slotOf } from './field-suggest-slot.js';
+import {
+  add, detached, has, joined, lastSegment, lookup, matches, newMap, newSet, slug, sorted, store, trimmed, words,
+} from './field-suggest-text.js';
+
+const DIGIT_START = /^[0-9]/;
+
+/** @param {string} a @param {string} b */
+const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
 /** @import { BindingBlock as Block, FieldBinding, FieldSchema as Field } from '../model/binding.js' */
 /** @import { BindingState } from '../ops/binding.js' */
@@ -9,180 +22,211 @@ import { BLOCK_CONTRACTS } from '../model/contracts.js';
 /** @typedef {{ kind: 'field', field: Field, mode: Mode }} Existing */
 /** @typedef {{ kind: 'new', label: '+ New field', field: Field, mode: Mode }} NewField */
 /** @typedef {{ blockIds: string[], field: Field, mode: 'text', initialValue: string }} Promotion */
+/** @typedef {Record<string, unknown>} Rec */
+/** @typedef {ReturnType<typeof reader>} Reader */
+/** @typedef {{ doc: Rec, blocks: Rec[], fields: Rec[], readOnly: boolean, r: Reader }} View */
 
-/** @typedef {{ title: string, types: FieldType[], hints: string[], legacyModes?: Mode[] }} Profile */
-/** @type {Profile} */
-const prose = { title: 'Body', types: ['text', 'portableDoc', 'string'], hints: ['body', 'copy', 'description'] };
-/** @type {Profile} */
-const link = { title: 'Link', types: ['url'], hints: ['link', 'url', 'destination', 'href'], legacyModes: ['link'] };
-/** @type {Profile} */
-const media = { title: 'Image', types: ['image'], hints: ['image', 'photo', 'cover', 'media'] };
-
-/** @type {Map<string, Profile>} */
-const profiles = new Map([
-  ['heading', { title: 'Title', types: ['string', 'text'], hints: ['title', 'heading', 'headline'] }],
-  ['paragraph', prose],
-  ['text', { ...prose, legacyModes: ['text', 'rich'] }],
-  ['rich-text', { ...prose, legacyModes: ['rich'] }],
-  ['quote', { ...prose, title: 'Quote', hints: ['quote', ...prose.hints] }],
-  ['callout', { ...prose, title: 'Callout', hints: ['callout', ...prose.hints] }],
-  ['action', link], ['link', link], ['button', link],
-  ['figure', media], ['image', media],
-  ['toggle', { title: 'Enabled', types: ['boolean'], hints: ['enabled', 'active'], legacyModes: ['value'] }],
-  ['counter', { title: 'Count', types: ['number'], hints: ['count', 'total'], legacyModes: ['value'] }],
-]);
-
-/** The picker and the suggestions use the same slot rules. @param {Block} block */
+/** The picker and the suggestions use the same slot rules. The block, and each field `modeFor` is given, is read
+ * once as own data. @param {Block} block */
 export function bindingSlot(block) {
-  const profile = profiles.get(block.type);
-  if (!profile) return;
-  const { title, hints, types } = profile;
-  const { id, type } = block;
-  const modes = Object.hasOwn(BLOCK_CONTRACTS, type)
-    ? BLOCK_CONTRACTS[type].bindingModes : profile.legacyModes ?? [];
-  const rich = types.includes('portableDoc') && acceptsFieldValue('portableDoc', block.content);
-  /** @type {FieldType[]} */
-  const orderedTypes = rich ? ['portableDoc', ...types.filter((t) => t !== 'portableDoc')] : [...types];
+  const slot = slotOf(record(reader().copy(block)));
+  if (!slot) return;
   return {
-    title, hints: [...hints], types: orderedTypes,
+    title: slot.title, hints: slot.hints, types: slot.types,
     /** @param {Field} field */
-    modeFor(field) {
-      return /** @type {readonly Mode[]} */ (modes).find((mode) =>
-        !bindingFinding({ id, type, binding: { field: field.name, mode } }, { type: '', fields: [field] }, 'binding'));
-    },
+    modeFor: (field) => modeOf(slot, record(reader().copy(field))),
   };
 }
 
 /** @param {string} value */
-export function fieldSlug(value) {
-  return value.normalize('NFKD').replace(/\p{M}/gu, '').replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+export const fieldSlug = (value) => typeof value === 'string' ? slug(value) : '';
+
+/** @param {string} title @param {string} fallback @param {(name: string) => boolean} holds */
+function nameFor(title, fallback, holds) {
+  let base = fieldSlug(title);
+  if (matches(DIGIT_START, base)) base = `field_${base}`;
+  if (!fieldPath(base)) base = fieldSlug(fallback);
+  let name = base;
+  for (let suffix = 2; holds(name); suffix++) name = `${base}_${suffix}`;
+  return name;
 }
 
 /** @param {string} title @param {string} fallback @param {Set<string>} taken */
 export function availableFieldName(title, fallback, taken) {
-  let base = fieldSlug(title);
-  if (/^[0-9]/.test(base)) base = `field_${base}`;
-  if (!fieldPath(base)) base = fieldSlug(fallback);
-  let name = base;
-  for (let suffix = 2; taken.has(name); suffix++) name = `${base}_${suffix}`;
-  return name;
+  return nameFor(title, fallback, (name) => {
+    try {
+      return has(taken, name);
+    } catch {
+      return refuse('taken names must be a Set');
+    }
+  });
 }
 
-/** @param {State} state */
-function occupiedNames({ doc, schema, section }) {
-  const names = new Set(Object.getOwnPropertyNames(doc));
-  for (const field of schema.fields) {
-    names.add(fieldPath(field.name)?.[0]);
-    names.add(fieldPath(Object.getOwnPropertyDescriptor(field, 'key')?.value)?.[0]);
+/** The caller's state copied once as own data, or a TypeError of ours. @param {unknown} state @returns {View} */
+function viewOf(state) {
+  const r = reader(), s = r.copy(state);
+  if (!isRecord(s)) return refuse('the state must be own data');
+  const section = s.section, schema = s.schema, doc = s.doc;
+  if (!isRecord(section) || !isList(section.blocks)) return refuse('state.section.blocks must be a list of own data');
+  if (!isRecord(schema) || !isList(schema.fields)) return refuse('state.schema.fields must be a list of own data');
+  if (!isRecord(doc)) return refuse('state.doc must be own data');
+  /** @type {Rec[]} */ const blocks = [], fields = [];
+  for (let i = 0; i < section.blocks.length; i++) if (isRecord(section.blocks[i])) push(blocks, section.blocks[i]);
+  for (let i = 0; i < schema.fields.length; i++) push(fields, record(schema.fields[i]));
+  return { doc, blocks, fields, readOnly: s.readOnly === true || section.readOnly === true, r };
+}
+
+/** @param {View} view */
+function occupiedNames({ doc, blocks, fields, r }) {
+  const names = newSet(), keys = r.keys(doc);
+  for (let i = 0; i < keys.length; i++) add(names, keys[i]);
+  for (let i = 0; i < fields.length; i++) {
+    add(names, fieldPath(fields[i].name)?.[0]);
+    add(names, fieldPath(fields[i].key)?.[0]);
   }
-  for (const block of section.blocks) names.add(fieldPath(block.binding?.field)?.[0]);
+  for (let i = 0; i < blocks.length; i++) add(names, fieldPath(record(blocks[i].binding).field)?.[0]);
   return names;
 }
 
-/** @param {State} state */
-function editableBlocks(state) {
-  if (state.readOnly === true || state.section.readOnly === true) return [];
-  const ids = new Set(), duplicates = new Set();
-  for (const { id } of state.section.blocks) {
-    if (ids.has(id)) duplicates.add(id);
-    ids.add(id);
+/** @param {View} view */
+function editableBlocks({ blocks, readOnly, r }) {
+  /** @type {Rec[]} */ const out = [];
+  if (readOnly) return out;
+  const ids = newSet(), duplicates = newSet();
+  for (let i = 0; i < blocks.length; i++) {
+    if (has(ids, blocks[i].id)) add(duplicates, blocks[i].id);
+    add(ids, blocks[i].id);
   }
-  return state.section.blocks.filter((block) => typeof block.id === 'string' && block.id.trim()
-    && !duplicates.has(block.id) && block.binding === undefined && block.readOnly !== true && block.locked !== true);
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i], id = block.id;
+    // A binding the copy could not read (a getter, a cut cycle) is still a binding: the block is not free.
+    const unbound = owns(block, 'binding') ? block.binding === undefined : !r.named(block, 'binding');
+    if (typeof id === 'string' && trimmed(id) && !has(duplicates, id) && unbound && block.readOnly !== true
+      && block.locked !== true) push(out, block);
+  }
+  return out;
 }
 
-/** @param {Block} block */
-function localCopy(block) {
-  if (acceptsFieldValue('portableDoc', block.content)) return '';
-  const value = resolveBlockValue({ ...block, binding: { field: 'copy', mode: 'text' } }, {});
-  return typeof value === 'string' ? value : '';
+/** @param {string[]} tokens @param {Set<unknown>} set */
+function counted(tokens, set) {
+  let n = 0;
+  for (let i = 0; i < tokens.length; i++) if (has(set, tokens[i])) n++;
+  return n;
 }
 
-/** @param {unknown} value @returns {string[]} */
-function words(value) {
-  if (typeof value !== 'string') return [];
-  return value.normalize('NFKD').replace(/\p{M}/gu, '').replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2')
-    .toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** @param {string[]} items */
+function setOf(items) {
+  const set = newSet();
+  for (let i = 0; i < items.length; i++) add(set, items[i]);
+  return set;
 }
-
-/** @param {string} a @param {string} b */
-const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
 /**
  * Rank compatible fields by exact label, label tokens, local copy tokens, slot hints, type preference and path.
- * The final row proposes an available name and preferred type for a new field.
+ * The final row proposes an available name and preferred type for a new field. The state is read once as own data.
  * @param {State} state @param {string} blockId @returns {(Existing | NewField)[]}
  */
 export function suggestFieldBindings(state, blockId) {
-  const block = editableBlocks(state).find(({ id }) => id === blockId);
-  const slot = block && bindingSlot(block);
-  if (!slot) return [];
+  const view = viewOf(state), editable = editableBlocks(view);
+  /** @type {(Existing | NewField)[]} */ const result = [];
+  let block;
+  for (let i = 0; !block && i < editable.length; i++) if (editable[i].id === blockId) block = editable[i];
+  const slot = block && slotOf(block);
+  if (!block || !slot) return result;
 
-  const label = [block.label, block.title, block.name].find((value) => typeof value === 'string' && value.trim());
-  const labelTokens = words(label);
-  const labelWords = new Set(labelTokens), labelKey = labelTokens.join(' ');
-  const copyWords = new Set(words(slot.types.includes('text') ? localCopy(block) : undefined));
-  const seen = new Set();
-  const ranked = state.schema.fields.flatMap((field) => {
-    if (seen.has(field.name)) return [];
-    seen.add(field.name);
-    const order = slot.types.indexOf(field.type);
-    const mode = order < 0 ? undefined : slot.modeFor(field);
-    if (!mode) return [];
-    const bound = { id: block.id, type: block.type, binding: { field: field.name, mode } };
-    const value = resolveBlockValue(bound, state.doc);
-    if (value !== undefined && !acceptsFieldValue(field.type, value)) return [];
+  let label;
+  const named = [block.label, block.title, block.name];
+  for (let i = 0; label === undefined && i < 3; i++) {
+    const value = named[i];
+    if (typeof value === 'string' && trimmed(value)) label = value;
+  }
+  const labelTokens = words(label), labelWords = setOf(labelTokens), labelKey = joined(labelTokens, ' ');
+  const copyWords = setOf(words(indexIn(slot.types, 'text') >= 0 ? localCopy(block) : undefined));
+  const seen = newSet();
+  /** @type {{ field: Rec, mode: Mode, order: number, exact: number, label: number, copy: number, hint: number }[]} */
+  const ranked = [];
+  for (let i = 0; i < view.fields.length; i++) {
+    const field = view.fields[i];
+    if (has(seen, field.name)) continue;
+    add(seen, field.name);
+    const order = indexIn(slot.types, field.type);
+    const mode = order < 0 ? undefined : modeOf(slot, field);
+    if (!mode) continue;
+    // Only the live value counts here, as resolveBlockValue gave for a block of just id, type and binding.
+    const value = live(view.doc, field.name);
+    if (value !== undefined && !accepts(field.type, value)) continue;
 
-    const path = words(field.name), leaf = words(field.name.split('.').at(-1)), title = words(field.title);
-    const tokens = [...new Set([...path, ...title])];
-    const exact = Boolean(labelKey) && [path, leaf, title].some((w) => w.join(' ') === labelKey);
-    return [{ field, mode, order, exact: Number(exact),
-      label: tokens.filter((w) => labelWords.has(w)).length, copy: tokens.filter((w) => copyWords.has(w)).length,
-      hint: Number(slot.hints.some((w) => tokens.includes(w))) }];
-  });
-  ranked.sort((a, b) => b.exact - a.exact || b.label - a.label || b.copy - a.copy || b.hint - a.hint
-    || a.order - b.order || compare(a.field.name, b.field.name));
+    const path = words(field.name), leaf = words(lastSegment(field.name)), title = words(field.title);
+    /** @type {string[]} */ const tokens = [];
+    const both = setOf([]);
+    const parts = [path, title];
+    for (let k = 0; k < 2; k++) for (let j = 0; j < parts[k].length; j++) {
+      if (!has(both, parts[k][j])) push(tokens, parts[k][j]);
+      add(both, parts[k][j]);
+    }
+    const exact = labelKey !== '' && (joined(path, ' ') === labelKey || joined(leaf, ' ') === labelKey
+      || joined(title, ' ') === labelKey);
+    let hint = 0;
+    for (let j = 0; j < slot.hints.length; j++) if (has(both, slot.hints[j])) hint = 1;
+    push(ranked, { field, mode, order, exact: exact ? 1 : 0, label: counted(tokens, labelWords),
+      copy: counted(tokens, copyWords), hint });
+  }
+  sorted(ranked, (a, b) => b.exact - a.exact || b.label - a.label || b.copy - a.copy || b.hint - a.hint
+    || a.order - b.order || compare(/** @type {string} */ (a.field.name), /** @type {string} */ (b.field.name)));
 
-  /** @type {(Existing | NewField)[]} */
-  const result = ranked.map(({ field, mode }) => ({ kind: 'field', field: structuredClone(field), mode }));
-  const title = typeof label === 'string' ? label.trim() : slot.title;
-  const name = availableFieldName(title, slot.title, occupiedNames(state));
-  for (const type of slot.types) {
-    const field = { name, title, type };
-    const mode = slot.modeFor(field);
+  for (let i = 0; i < ranked.length; i++) {
+    const field = /** @type {Field} */ (/** @type {unknown} */ (detached(ranked[i].field)));
+    push(result, { kind: 'field', field, mode: ranked[i].mode });
+  }
+  const title = typeof label === 'string' ? trimmed(label) : slot.title;
+  const taken = occupiedNames(view), name = nameFor(title, slot.title, (n) => has(taken, n));
+  for (let i = 0; i < slot.types.length; i++) {
+    /** @type {Field} */ const field = { name, title, type: slot.types[i] };
+    const mode = modeOf(slot, field);
     if (mode) {
-      result.push({ kind: 'new', label: '+ New field', field, mode });
+      push(result, { kind: 'new', label: '+ New field', field, mode });
       break;
     }
   }
   return result;
 }
 
-const sharedCopy = /** @type {const} */ ({ name: 'shared_copy', title: 'Shared copy', type: 'text' });
-
 /**
  * Propose one shared text field for each exact, nonblank repeat in the section's editable text slots.
- * Keep each original character in the seed. Order by reuse count, then copy, and sort the ids.
+ * Keep each original character in the seed. Order by reuse count, then copy, and sort the ids. The state is read
+ * once as own data.
  * @param {State} state @returns {Promotion[]}
  */
 export function suggestFieldPromotions(state) {
-  /** @type {Map<string, string[]>} */
-  const repeats = new Map();
-  for (const block of editableBlocks(state)) {
-    if (bindingSlot(block)?.modeFor(sharedCopy) !== 'text') continue;
+  const view = viewOf(state), editable = editableBlocks(view);
+  /** @type {Map<string, number>} */ const index = newMap();
+  /** @type {string[]} */ const values = [];
+  /** @type {string[][]} */ const groups = [];
+  for (let i = 0; i < editable.length; i++) {
+    const block = editable[i], slot = slotOf(block);
+    if (!slot || modeOf(slot, SHARED) !== 'text') continue;
     const value = localCopy(block);
-    if (!value.trim()) continue;
-    if (!repeats.has(value)) repeats.set(value, []);
-    repeats.get(value).push(block.id);
+    if (!trimmed(value)) continue;
+    let at = lookup(index, value);
+    if (at === undefined) {
+      at = values.length;
+      store(index, value, at);
+      push(values, value);
+      push(groups, []);
+    }
+    push(groups[at], /** @type {string} */ (block.id));
   }
-  const groups = [...repeats].filter(([, ids]) => ids.length > 1)
-    .sort(([a, idsA], [b, idsB]) => idsB.length - idsA.length || compare(a, b));
-  const taken = occupiedNames(state);
-  return groups.map(([initialValue, ids]) => {
-    const title = initialValue.trim();
-    const name = availableFieldName(title, sharedCopy.title, taken);
-    taken.add(name);
-    return { blockIds: ids.sort(compare), field: { ...sharedCopy, name, title }, mode: 'text', initialValue };
-  });
+  /** @type {number[]} */ const order = [];
+  for (let i = 0; i < groups.length; i++) if (groups[i].length > 1) push(order, i);
+  sorted(order, (a, b) => groups[b].length - groups[a].length || compare(values[a], values[b]));
+  const taken = occupiedNames(view);
+  /** @type {Promotion[]} */ const out = [];
+  for (let i = 0; i < order.length; i++) {
+    const initialValue = values[order[i]], title = trimmed(initialValue);
+    const name = nameFor(title, 'Shared copy', (n) => has(taken, n));
+    add(taken, name);
+    push(out, { blockIds: sorted(groups[order[i]], compare), field: { name, title, type: 'text' }, mode: 'text',
+      initialValue });
+  }
+  return out;
 }

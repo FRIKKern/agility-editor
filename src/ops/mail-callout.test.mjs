@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { CARD_FILL } from './mail-metric.js';
 import { CALLOUT_GAP } from './mail-callout-gap.js';
 import { renderMailHtml, validateMailHtml } from './mail-render.js';
 
@@ -8,9 +9,7 @@ const codes = (html, spec) => validateMailHtml(html, spec).findings.map(({ code 
 test('mail allows the exact callout cell and a single optional bold first line after field markers', () => {
   const title = '<p dir="auto"><strong>Take &amp; note</strong></p>';
   const body = '<p dir="auto">Read this.</p>';
-  // Web's soft card fill as a system colour pair, and its accent rule; no hard frame (mail-cells.js).
-  const style = ' style="padding: 12px 16px; border-left: 4px solid;'
-    + ' background-color: ButtonFace; color: ButtonText;"';
+  const style = ` style="padding: 12px 16px; border-left: 4px solid; ${CARD_FILL}"`;
   const cell = ' data-block-type="callout"' + style;
   const note = { id: 'note', type: 'callout', content: { title: 'Take & note', text: 'Read this.' },
     intent: { boundFieldRefs: ['note.body'] } };
@@ -28,8 +27,10 @@ test('mail allows the exact callout cell and a single optional bold first line a
     html.replace(style, ''),
     html.replace('border-left: 4px solid;', 'border-left-width: 4px;'),
     html.replace('border-left: 4px solid;', 'border-left: 4px solid currentColor;'),
-    html.replace(' background-color: ButtonFace;', ''),
-    html.replace(' color: ButtonText;', ''),
+    html.replace('light-dark(', 'light-dark'),
+    html.replace('color: light-dark', 'color: var'),
+    html.replace(/ background-color: #[a-f0-9]+;/, ''),
+    html.replace(/ color: #[a-f0-9]+;/, ''),
     html.replace('border-left: 4px solid;', 'border: 1px solid; border-left: 4px solid;'),
     html.replace(title + body, body + title),
     html.replace(title, title + title),
