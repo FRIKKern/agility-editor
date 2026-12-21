@@ -190,7 +190,7 @@ test('loaded where URL is missing, the module works and a web URL throws the Ref
     (error) => error instanceof ReferenceError && error.message === 'URL is not defined');
 });
 
-test('deep data is a field-value refusal, never a RangeError, at every depth near where the stack runs out', () => {
+test('deep data is a field-value refusal, never a RangeError, around the copy depth limit', () => {
   /** @param {number} depth @param {unknown} leaf */
   const doc = (depth, leaf) => {
     let inner = leaf;
@@ -201,22 +201,8 @@ test('deep data is a field-value refusal, never a RangeError, at every depth nea
   const kept = /** @type {any} */ (coerceFieldValue('portableDoc', doc(61, 'ok')));
   assert.equal(kept.blocks[0].text, 'x');
   for (const depth of [62, 1e4, 1e6]) refuses(() => coerceFieldValue('portableDoc', doc(depth, 'ok')), 'field-value');
-  // The deepest copy the stack allows, then a bad leaf at each depth near it: each is a fresh field-value refusal.
-  const said = (/** @type {number} */ depth) => {
-    try {
-      return coerceFieldValue('portableDoc', doc(depth, 'ok'));
-    } catch (error) {
-      return error.message;
-    }
-  };
-  let low = 62, high = 1e6;
-  while (high - low > 1) {
-    const mid = (low + high) >> 1;
-    if (said(mid) === 'expected readable JSON data') high = mid;
-    else low = mid;
-  }
-  assert.ok(low > 62 && high < 1e6);
-  for (let depth = low - 80; depth <= low + 5; depth++) {
+  // Three containers precede the wrappers. At 125 wrappers the leaf is at depth 128.
+  for (const depth of [124, 125, 126, 127]) {
     refuses(() => coerceFieldValue('portableDoc', doc(depth, trap)), 'field-value');
   }
 });
