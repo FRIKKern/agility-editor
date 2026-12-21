@@ -124,7 +124,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
       const section = editor.section;
       if (!section) return '';
       const blocks = section.blocks.map((block) => block.id === id ? { ...block, ...set } : block);
-      if (!draftTooLarge(draftPayload({ ...section, blocks }, editor.fields, getDraft()?.rev))) return '';
+      const payload = draftPayload({ ...section, blocks }, editor.fields, getDraft()?.rev, undefined, editor.values);
+      if (!draftTooLarge(payload)) return '';
       return /^data:/i.test(String(set.src)) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP;
     },
     onShowBinding: () => focusBinding(doc),
@@ -148,7 +149,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
     const readOnly = editor.readOnly && !saving();
-    const state = { block, readOnly, onlyBlock: blocks.length === 1, fields: editor.fields, cancel };
+    const state = { block, readOnly, onlyBlock: blocks.length === 1, fields: editor.fields,
+      values: editor.values, cancel };
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   };
 

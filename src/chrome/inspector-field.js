@@ -1,8 +1,13 @@
 import { shortLabel } from '../model/block-name.js';
-import { fieldTitle } from '../model/bound-display.js';
+import { boundField, boundSlots, displayBlock, fieldTitle } from '../model/bound-display.js';
 import { fieldGone, NO_LONGER } from '../model/missing-field.js';
 import { createChromeButton } from './button.js';
 import { fieldPathText } from './field-path-text.js';
+
+export function inspectorBinding(block, keys, fields, values) {
+  const bound = boundSlots(block, keys);
+  return { field: boundField(block), bound, shown: bound.size ? displayBlock(block, values, fields) : block };
+}
 
 const BOUND_START = 'Filled from ';
 const BOUND_END = '. Stop filling this block to edit these words here.';

@@ -2,14 +2,13 @@ import {
   BODY, blockDeleteLock, fieldIssue, fieldSource, patchSet, patchValue, slotKey,
 } from '../core/block-content.js';
 import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
-import { boundField, boundSlots, displayBlock } from '../model/bound-display.js';
 import { createAnchorTools } from './block-inspector-anchor.js';
 import { createChromeButton } from './button.js';
 import { createInspectorImage } from './block-inspector-image.js';
 import { revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
-import { bindingNote, setInspectorTextDirection, setReadOnly } from './inspector-field.js';
+import { bindingNote, inspectorBinding, setInspectorTextDirection, setReadOnly } from './inspector-field.js';
 import { unappliedNotice } from './inspector-notice.js';
 import { createListInspector } from './list-inspector.js';
 
@@ -155,9 +154,10 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean, cancel?: boolean,
-   fields?: import('../model/bound-display.js').FieldTitles }} state
+   fields?: import('../model/bound-display.js').FieldTitles, values?: object }} state
    @param {ReadonlySet<string>} [available] */
-  function sync({ block, readOnly = false, onlyBlock = false, fields, cancel }, available, selectionChanged = true) {
+  function sync({ block, readOnly = false, onlyBlock = false, fields, values, cancel },
+    available, selectionChanged = true) {
     if (switching || (cancel && composing.size)) return false;
     const kind = inspectorKind(block);
     const next = groups.find(({ type }) => type === kind);
@@ -198,9 +198,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       if (reason) remove.slot.setAttribute('aria-describedby', deleteNote.id);
       else remove.slot.removeAttribute('aria-describedby');
     }
-    const field = boundField(block);
-    const bound = boundSlots(block, active?.fields.map(({ key }) => slotKey(block, key)) ?? []);
-    const shown = bound.size ? displayBlock(block, {}, fields) : block;
+    const keys = active?.fields.map(({ key }) => slotKey(block, key)) ?? [];
+    const { field, bound, shown } = inspectorBinding(block, keys, fields, values);
     const rich = isRichParagraph(block), richBody = isRichBody(block);
     for (const group of groups) {
       const visible = group === active;

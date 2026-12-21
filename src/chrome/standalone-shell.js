@@ -14,13 +14,14 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
 /** @typedef {{ id?: string, section: Section, rev: string, fields?: DocField[], start?: boolean,
- *   watch?: boolean }} Draft */
+ *   watch?: boolean, values?: Record<string, unknown>, sections?: Section[] }} Draft */
 /** @typedef {'save' | 'reset' | 'restore' | 'load'} SaveKind */
 /** @typedef {(draft: Draft) => void} OnSaved */
 /** @typedef {(busy: boolean) => void} OnBusy */
 /**
  * @typedef {HTMLElement & {
  *   readOnly: boolean, rev: string, frame: string, section: Section | null, selected: string[],
+ *   values?: Record<string, unknown>, draftStore?: ReturnType<typeof import('./barkpark-draft.js').barkparkDraft>,
  *   fields?: import('../model/bound-display.js').FieldTitles,
  *   apply: (op: PatchBlockOp, label?: string) => boolean, focusBlock: (id: string) => boolean,
  *   setProof: (bundle: ProofBundle | null) => void, isProofClean: () => boolean
@@ -45,6 +46,8 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
 export async function bootStandalone(el, panels = [], showIssue = (id) => { el.focusBlock(id); },
   checkImages = async () => {}) {
   const doc = el.ownerDocument;
+  const store = el.draftStore;
+  const load = () => store ? store.load() : requestStandalone('/api/draft');
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
@@ -67,12 +70,12 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const conflict = mountConflict(el, retry,
     { load: () => save(null, 'load'), saved: () => saved, hold: showHeld });
   const reset = mountReset(doc, {
-    isBusy: () => !saved || saving || saveState.conflicted,
+    isBusy: () => !!store || !saved || saving || saveState.conflicted,
     isStart: () => Boolean(saved?.start) && !saveState.hasError,
     startBlocks: () => startBlocks,
-    current: () => el.section && { section: el.section, fields: el.fields },
+    current: () => el.section && { section: el.section, fields: el.fields, values: el.values },
     reset: () => save(null),
-    restore: (kept) => save(kept.section, 'restore', kept.fields),
+    restore: (kept) => save(kept.section, 'restore', kept.fields, kept.values),
     focusEditor: () => el.focus(),
   });
 
@@ -89,10 +92,9 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
         catch (error) { console.error(`Panel "${id}" failed to follow busy.`, error); }
       }
     }
-    byId('check').toggleAttribute('disabled', locked || saveState.hasError);
-    // A conflict ends Undo reset and its Redo: either would go over the newer version (standalone-conflict.js).
+    byId('check').toggleAttribute('disabled', locked || saveState.hasError || !!store);
     if (saveState.conflicted) reset.edited();
-    reset.sync(locked);
+    reset.sync(locked || !!store);
     saveState.syncRetry(locked);
   }
 
@@ -103,7 +105,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     if (draft.start) startBlocks = draft.section.blocks.length;
     if (replace) ledger.clear();
     el.fields = draft.fields;
-    if (replace) el.section = draft.section;
+    if (replace) { el.values = draft.values; el.section = draft.section; }
     el.rev = draft.rev;
     history?.watch(draft, (edit) => {
       if (saving || saveState.hasError || saved.rev !== edit.prevRev || !history.receive(edit)) return;
@@ -118,7 +120,6 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   function invalidateProof() {
     if (runId) {
       runId += 1;
-      // A new version: Publish request says to run Check page, not that the last one couldn't.
       checkRunning(doc.querySelector('[data-slot=agility-publish]'), false);
       el.setProof(null);
       showProof(UNCHECKED, stale);
@@ -126,8 +127,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   }
 
   /** @param {Section | null} section @param {SaveKind} [kind] */
-  async function save(section, kind = section ? 'save' : 'reset', fields = el.fields) {
-    // The save lock hides the focused width handle until the draft is writable again.
+  async function save(section, kind = section ? 'save' : 'reset', fields = el.fields, values = el.values) {
     const handle = doc.activeElement?.closest?.('[data-resize=e]');
     saving = true;
     syncControls();
@@ -137,15 +137,14 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     /** @type {Draft | undefined} */
     let draft;
     try {
-      // Undo reset also restores missing fields.
       const missing = isSave ? ledger.gone : unlisted(section, fields);
-      const payload = section ? draftPayload(section, fields, saved.rev, missing) : undefined;
+      const payload = section ? draftPayload(section, fields, saved.rev, missing, values) : undefined;
       if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
-      // A reset sends this tab's rev, as a save does, so one over a newer version is refused.
-      const next = kind === 'load' ? await requestStandalone('/api/draft') : await requestStandalone(
+      const next = kind === 'load' ? await load() : store
+        ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
+        : await requestStandalone(
         section ? '/api/draft' : '/api/reset', { method: section ? 'PUT' : 'POST',
           headers: { 'content-type': 'application/json' }, body: payload ?? JSON.stringify({ rev: saved.rev }) });
-      // Reset, Undo reset and Load end the Undo steps too; the reset status line already says what the page now holds.
       if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
       const note = isSave ? history?.save(next) : undefined;
@@ -166,14 +165,11 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     return draft;
   }
 
-  // The first frame takes the width bar's rule (canvas-fit.js), Wide only from 48em in the editor's text, which the
-  // canvas shares: at 200 % text a media query's 768 px painted Wide until the bar re-picked Compact.
   el.frame = frameAt(win.innerWidth, el);
   el.addEventListener('bp-agility:ops', (event) => {
     if (!saved || saving || saveState.conflicted) return;
     const section = el.section;
     if (!section) return;
-    // an Undo takes out the fields its edit added, a Redo brings them back (field-ledger.js), in this same save
     el.fields = ledger.settle(el.fields, section, /** @type {CustomEvent} */ (event).detail?.history);
     void save(section);
   });
@@ -187,14 +183,13 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     if (section) void save(section);
   });
   async function checkPage() {
-    if (!saved || saving || saveState.hasError) return;
+    if (store || !saved || saving || saveState.hasError) return;
     const run = ++runId;
     const publish = /** @type {HTMLElement | null} */ (doc.querySelector('[data-slot=agility-publish]'));
     checkRunning(publish, true);
     let failed = false;
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
-    // Keep focus if the author moved it during the check.
     const show = (/** @type {() => void} */ write) => {
       const active = doc.activeElement;
       if (!active || active === doc.body || byId('check').contains(active)) showFocused(write);
@@ -210,11 +205,9 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       show(() => showBundle(saved, result));
       el.setProof(bundle);
     } catch (error) {
-      // Not the save's words: the author pressed Check page, and this version wasn't checked.
       const why = error.cause instanceof TypeError
         ? 'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.'
         : `This version wasn’t checked. ${error.message}`;
-      // Nothing was checked, so it isn't blocked: "Blocked" names problems in the page.
       failed = true;
       if (run === runId) show(() => showProof('Couldn’t check', why));
     } finally {
@@ -266,7 +259,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   }
 
   try {
-    setDraft(await requestStandalone('/api/draft'));
+    setDraft(await load());
     const note = history?.load(saved);
     if (note) reset.note(note);
     syncControls();

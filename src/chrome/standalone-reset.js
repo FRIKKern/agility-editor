@@ -14,7 +14,8 @@ import { keepFocusInView } from './focus-in-view.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
-/** @typedef {{ section: Section, fields: import('./standalone-shell.js').ShellEditor['fields'] }} Kept */
+/** @typedef {{ section: Section, values?: Record<string, unknown>,
+ * fields: import('./standalone-shell.js').ShellEditor['fields'] }} Kept */
 /**
  * @typedef {{
  *   isBusy: () => boolean, isStart: () => boolean, startBlocks?: () => number | undefined, current: () => Kept | null,

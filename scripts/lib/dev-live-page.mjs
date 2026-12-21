@@ -128,19 +128,19 @@ export const liveSurface = (content) => `<main data-live>${content}</main>`;
  * Explain a measured heading skip when an omitted heading could have supplied the first missing level, and a page
  * whose headings readers all miss.
  * @param {{ section: import('../../src/model/types.js').Section,
- *   fields?: import('../../src/model/bound-display.js').FieldTitles }} draft
+ *   fields?: import('../../src/model/bound-display.js').FieldTitles, values?: object }} draft
  * @param {{ id: string, kind: string, level?: number }[]} measured @param {boolean} explainSkips
  */
-export function readerProofNotes({ section, fields }, measured, explainSkips) {
+export function readerProofNotes({ section, fields, values }, measured, explainSkips) {
   const levels = new Map(measured.filter(({ kind }) => kind === 'heading').map(({ id, level }) => [id, level]));
   const headingWarnings = noHeadingWarnings(section.blocks, fields);
   let omitted = 0, videoOmitted = 0, previous = 0, missing = '';
   for (const block of section.blocks) {
-    if (!liveReaderBlock(block, fields)) {
+    if (!liveReaderBlock(block, fields, values)) {
       omitted++;
       if (block.type === 'video') videoOmitted++;
       else if (explainSkips && !missing && headingLevel(block) === previous + 1
-        && readerGap(block, {}, fields).message) {
+        && readerGap(block, values, fields).message) {
         missing = boundField(block);
       }
     } else if (levels.has(block.id)) {
@@ -184,10 +184,10 @@ export function liveEmptySection(section) {
 
 /**
  * @param {{ section: import('../../src/model/types.js').Section,
- *   fields?: import('../../src/model/bound-display.js').FieldTitles }} draft
+ *   fields?: import('../../src/model/bound-display.js').FieldTitles, values?: object }} draft
  */
-export function renderLive({ section, fields }, frame, links) {
-  const shown = section.blocks.map((block) => liveReaderBlock(block, fields));
+export function renderLive({ section, fields, values }, frame, links) {
+  const shown = section.blocks.map((block) => liveReaderBlock(block, fields, values));
   // Blocks and the tab's name as a site page draws them (src/canvas/page-render.js): one copy of the markup.
   const title = pageTitle(shown, [section]) || undefined;
   const anchors = uniqueAnchors(shown.filter(Boolean), section.id);

@@ -79,6 +79,8 @@ export function sectionError(section) {
  * draft had, listed or bound, or names in `missing`, keeps it out: the editor names it as missing and offers it back.
  * @param {any} body @param {import('../../src/model/doc-fields.js').DocField[]} stored
  * @param {{ blocks?: unknown }} [before] the stored section
+ * @returns {{ error?: string, section?: any, fields?: import('../../src/model/doc-fields.js').DocField[],
+ *   values?: Record<string, unknown> }}
  */
 export function readDraftBody(body, stored, before) {
   const section = body?.section ?? body;
@@ -100,7 +102,10 @@ export function readDraftBody(body, stored, before) {
     const finding = bindingFinding(block, { type: 'document', fields: field ? [field] : [] }, 'binding');
     if (finding) return { error: `Block "${block.id}" has an invalid binding (${finding.message}).` };
   }
-  return { section, fields };
+  const values = body?.section ? body.values : undefined;
+  if (values !== undefined && (!values || typeof values !== 'object' || Array.isArray(values)))
+    return { error: 'Values must be a field map.' };
+  return { section, fields, ...(values && { values }) };
 }
 
 // What the dev server tells an author when it fails on its own side (a 500). The error itself is written for whoever
@@ -138,13 +143,15 @@ export function devDocument(agent, initial) {
   const feed = agent ? { watch: true } : {};
   const created = new Date().toISOString();
   let updated = created;
-  let draft = { ...feed, section: initial, fields: [], rev: '1', start: true };
+  /** @type {any} */ let draft = { ...feed, section: initial, fields: [], rev: '1', start: true };
   // An editor save or reset starts a new run of consecutive agent revisions.
-  function update(section, fields = [], agentEdit = false) {
+  function update(section, fields = [], agentEdit = false, values = undefined) {
     if (!agentEdit) changes.length = 0;
     updated = new Date().toISOString();
-    const start = !fields.length && JSON.stringify(section) === JSON.stringify(initial);
-    return draft = { ...feed, section, fields, rev: String(Number(draft.rev) + 1), start };
+    const start = !fields.length && !Object.keys(values ?? {}).length
+      && JSON.stringify(section) === JSON.stringify(initial);
+    return draft = { ...feed, section, fields, ...(values && { values }),
+      rev: String(Number(draft.rev) + 1), start };
   }
 
   async function route(req, json) {
@@ -172,9 +179,9 @@ export function devDocument(agent, initial) {
     const receipt = { op_kind: op.op, block_id: op.id, written_doc_id: ID };
     if (isDeepStrictEqual(section, draft.section))
       return json(200, { result: { ...receipt, rev: ifRev, no_op: true } });
-    if (draftTooLarge(draftPayload(section, draft.fields, ifRev, undefined)))
+    if (draftTooLarge(draftPayload(section, draft.fields, ifRev, undefined, draft.values)))
       return fail(413, 'too_large', DRAFT_TOO_LARGE);
-    const { rev, start } = update(section, draft.fields, true);
+    const { rev, start } = update(section, draft.fields, true, draft.values);
     const change = { prevRev: ifRev, rev, actor, patch, start };
     changes.push(change);
     if (changes.length > 50) changes.shift();
@@ -186,7 +193,7 @@ export function devDocument(agent, initial) {
   function stored() {
     const { rev, section, fields } = draft;
     return { _id: ID, _type: 'page', _rev: rev, _draft: true, _publishedId: PUBLISHED_ID, _createdAt: created,
-      _updatedAt: updated, sections: [section], fields };
+      _updatedAt: updated, sections: [section], fields, ...(draft.values && { values: draft.values }) };
   }
 
   function send(res, change) {

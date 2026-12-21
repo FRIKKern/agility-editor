@@ -13,7 +13,7 @@ import { put, readPage } from './page-shape-read.js';
  * without places (renderers derive them, nothing derived is stored) and focal points stay on their frame's places.
  * A section may be stored in either spelling model/migrate-section.js reads; readPageShape gives it as seam 1 v1.
  * @typedef {{ id: string, draft: boolean, rev: string, updatedAt: string | null, sections: Section[],
- *   fields: DocField[], readingOrder: string[] }} PageShape
+ *   fields: DocField[], values?: Record<string, unknown>, readingOrder: string[] }} PageShape
  */
 
 /** One page by `$id`. Under Barkpark's `published` perspective (its default) a draft never matches, so the result is
@@ -25,6 +25,7 @@ export const PAGE_QUERY = `*[_type == "page" && _id == $id][0]{
   "updatedAt": _updatedAt,
   "sections": coalesce(sections, []),
   "fields": coalesce(fields, []),
+  defined(values) => { "values": values },
   "readingOrder": coalesce(sections[].blocks[].id, [])
 }`;
 
@@ -137,6 +138,7 @@ function shapeFindings(page) {
   if (!hasText(p.rev)) add('rev', 'rev', 'rev is a nonempty string');
   if (p.updatedAt !== null && !isTimestamp(p.updatedAt))
     add('updatedAt', 'updatedAt', 'updatedAt is an ISO 8601 timestamp with a zone, or null');
+  if (owns(p, 'values') && !isObject(p.values)) add('values', 'values', 'values is a field map');
   const fieldsWrong = fieldsError(p.fields);
   if (fieldsWrong) add('fields', 'fields', fieldsWrong);
   const sections = p.sections;
@@ -184,7 +186,8 @@ function shapeFindings(page) {
 /**
  * The one section, read as seam 1 v1, and its fields a single-section reader renders, from a PAGE_QUERY result.
  * Throws with the first finding when the result is no page or breaks the shape, so nothing half-read is rendered.
- * @param {unknown} page @returns {{ section: Section, fields: DocField[], rev: string }}
+ * @param {unknown} page
+ * @returns {{ section: Section, fields: DocField[], rev: string, values?: Record<string, unknown> }}
  */
 export function pageSection(page) {
   if (page === null) throw construct(SavedRangeError, ['No page has that id in this perspective.']);
@@ -196,5 +199,5 @@ export function pageSection(page) {
   const sections = read.sections, fields = read.fields, rev = read.rev;
   if (sections.length !== 1)
     throw construct(SavedRangeError, [`A reader page renders one section, not ${sections.length}.`]);
-  return { section: sections[0], fields, rev };
+  return { section: sections[0], fields, rev, ...(owns(read, 'values') && { values: read.values }) };
 }

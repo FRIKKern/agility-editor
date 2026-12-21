@@ -129,13 +129,13 @@ function tuiParity(section, cols, fields, artIds, gaps) {
  * `failed`; this never throws.
  * @param {unknown} section @param {import('../model/bound-display.js').FieldTitles} [fields]
  */
-export function createSurfaceParity(section, fields) {
+export function createSurfaceParity(section, fields, values = {}) {
   /** @type {ReturnType<typeof readerState> | undefined} */ let shown;
   /** @type {Parity | undefined} */ let email;
   /** @param {(section: unknown, context: unknown, gaps: ReaderGap[]) => Parity} check @returns {Parity} */
   const run = (check) => {
     try {
-      shown ??= readerState(/** @type {any} */ (section), fields);
+      shown ??= readerState(/** @type {any} */ (section), fields, values);
       return check(shown.section, shown.context, shown.gaps);
     } catch { return { state: 'failed', differences: [] }; }
   };

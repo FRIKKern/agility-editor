@@ -10,7 +10,7 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
-import { afterStep, chromeState, revealBlock, publishBlock, titlesChanged } from './history-view.js';
+import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
 import { sayKey } from './key-note.js';
 import { fenceReviews, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
@@ -29,7 +29,6 @@ export class BpAgility extends ReflectedAttrs {
   #pointer = null;
   #ctrl;
   #fit = fitFrame(this, () => this.#ctrl.availableFrames());
-  /** @type {import('../model/bound-display.js').FieldTitles} */ #fields;
   constructor() {
     super();
     this.#ctrl = fenceReviews(this, createController({
@@ -55,6 +54,7 @@ export class BpAgility extends ReflectedAttrs {
       },
       onSay: (text) => sayKey(this.#canvas, text),
       onEmit: (name, detail) => {
+        if (name === 'ops') settleFieldSteps(this, detail);
         this.emit(name, detail);
         const side = name === 'ops' && /** @type {{ history?: 'undo' | 'redo' }} */ (detail).history;
         if (side) afterStep(this.#canvas, this.#ctrl, side, () => revealBlock(this.#canvas));
@@ -62,12 +62,7 @@ export class BpAgility extends ReflectedAttrs {
     }));
   }
 
-  get fields() { return this.#fields; }
-  set fields(list) {
-    const was = this.#fields;
-    this.#fields = list;
-    if (this.#mounted && titlesChanged(list, was)) this.#render();
-  }
+  refreshValues() { if (this.#mounted) this.#render(); }
 
   connectedCallback() {
     if (!this.#mounted) {
@@ -186,7 +181,7 @@ export class BpAgility extends ReflectedAttrs {
     try {
       const painted = renderCanvas(canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
         selected: this.#ctrl.selected,
-        lifted: this.#ctrl.lifted(), fields: this.fields, fitContent: true,
+        lifted: this.#ctrl.lifted(), fields: this.fields, values: this.values, fitContent: true,
       });
       if (!painted || gen !== this.#renderGen) return;
       this.#syncSelection();

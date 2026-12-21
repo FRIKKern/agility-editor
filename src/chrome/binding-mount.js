@@ -2,6 +2,8 @@ import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { displayBlock, fieldTitle } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { fieldGone } from '../model/missing-field.js';
+import { mountParagraphEditor } from './paragraph-editor.js';
+import { fieldFlow } from './field-flow.js';
 import { createBindingPanel } from './binding-panel.js';
 
 export { compatibleTypes, fieldIssue };
@@ -14,8 +16,10 @@ export { compatibleTypes, fieldIssue };
  * (`set-block-binding`, `clear-block-binding`), so it shares the canvas history: undo and redo restore the previous
  * binding like any other edit. The controller refuses those ops while an acceptor is set, so only a host that keeps
  * its own draft, such as the standalone page, can bind here.
- * @typedef {Node & {
+ * @typedef {HTMLElement & {
+ *   values?: Record<string, unknown>, fields?: import('../model/bound-display.js').FieldTitles,
  *   section: { blocks: BindingBlock[] } | null, selected: string[], readOnly: boolean,
+ *   accept?: ((...args: never[]) => unknown) | null,
  *   apply: (ops: object, label?: string) => boolean,
  * }} Editor
  */
@@ -26,14 +30,15 @@ const WRAP = { boxSizing: 'border-box', maxWidth: '100%', height: 'auto', minHei
 
 /**
  * What the panel shows for the editor's current selection: one selected block, or nothing.
- * @param {Pick<Editor, 'section' | 'selected'>} editor @param {DocField[]} [fields] @returns {PanelBlock | null}
+ * @param {Pick<Editor, 'section' | 'selected' | 'values'>} editor @param {DocField[]} [fields]
+ * @returns {PanelBlock | null}
  */
-export function selectedBlock({ section, selected }, fields) {
+export function selectedBlock({ section, selected, values }, fields) {
   const block = selected.length === 1 ? section?.blocks.find(({ id }) => id === selected[0]) : undefined;
   if (!block) return null;
   const field = block.binding?.field;
   const types = block.type === 'cards' || block.type === 'divider' ? [] : compatibleTypes(block, block.binding?.mode);
-  return { id: block.id, label: canvasLabel(displayBlock(block, {}, fields)),
+  return { id: block.id, label: canvasLabel(displayBlock(block, values, fields)),
     binding: typeof field === 'string' ? field : null, compatibleTypes: types };
 }
 
@@ -55,13 +60,19 @@ export const stoppedLabel = (field, fields) =>
  * The panel follows the editor's events; the host calls `sync` (or `load`) after it replaces `editor.section`, since
  * a new section emits no event.
  * @param {Editor} editor @param {Element} parent
- * @param {{ fields?: DocField[], onFields?: (fields: DocField[]) => void }} [options]
+ * @param {{ fields?: DocField[], values?: Record<string, unknown>, onFields?: (fields: DocField[]) => void }} [options]
  */
-export function mountBindingPanel(editor, parent, { fields: seed = [], onFields = () => {} } = {}) {
+export function mountBindingPanel(editor, parent, { fields: seed = [], values, onFields = () => {} } = {}) {
   const doc = parent.ownerDocument;
   /** @type {DocField[]} */
   const fields = [];
   for (const field of seed) if (!fieldIssue(fields, field)) fields.push({ ...field });
+  if (seed.length) editor.fields = fields.slice();
+  if (values) editor.values = values;
+  const flow = fieldFlow(editor, fields);
+  function attempt(run) {
+    try { run(); } catch (error) { inspector.error(error.message); }
+  }
   const report = () => onFields(fields.map((field) => ({ ...field })));
 
   // Undo names the step by the field's title, as the panel does: "Undo Filled from Form title". Add field back names
@@ -72,7 +83,12 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
     label || `Filled from ${shortLabel(fieldTitle(field, fields))}`);
   const inspector = createBindingPanel(doc, {
     onBind: (id, field) => {
-      if (fields.some(({ name }) => name === field)) bind(id, field);
+      const chosen = fields.find(f => f.name === field);
+      if (!chosen) return;
+      const pick = overwrite => attempt(() => flow.pick(id, chosen, overwrite));
+      if (flow.valueOf(field) != null) return inspector.confirmField(fieldTitle(field, fields), pick);
+      if (flow.prose(flow.target(id))) pick(false);
+      else bind(id, field);
       sync();
     },
     onUnbind: (id) => {
@@ -81,7 +97,12 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {
-      addField({ name, title: title.trim(), type: /** @type {DocField['type']} */ (type) }, bindBlockId);
+      const field = { name, title: title.trim(), type: /** @type {DocField['type']} */ (type) };
+      // Only local drafts can commit a field value. With an acceptor, let addField report and roll back the bind.
+      if (!editor.accept && flow.prose(flow.target(bindBlockId))) {
+        return attempt(() => flow.create(bindBlockId, field));
+      }
+      addField(field, bindBlockId);
       sync();
     },
     // The field comes back with the title and type it last had here, else titled by its name, as "Add field" makes it.
@@ -119,7 +140,12 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
   /** @param {Event} event */
   const onStep = (event) => {
     if (event.target !== editor) return;
-    const side = /** @type {CustomEvent} */ (event).detail?.history;
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    if (detail?.ops?.some(op => op.op === 'field-value' && (op.before.created || op.after.created))) {
+      fields.splice(0, fields.length, ...docFields(editor.fields, null));
+      report();
+    }
+    const side = detail?.history;
     steps += side === 'undo' ? -1 : 1;
     backs = backs.filter(({ undone }) => side || !undone);
     for (const back of backs) {
@@ -160,9 +186,16 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
     /** @type {HTMLElement} */ (trigger).style.minInlineSize = '0';
   }
 
+  const paragraph = mountParagraphEditor(editor, inspector.panel, flow, fields);
   function sync() {
+    paragraph.sync();
     for (const field of fields) known.set(field.name, { ...field });
     const block = selectedBlock(editor, fields);
+    if (block && flow.prose(flow.target(block.id))) {
+      const suggestion = flow.suggest(block.id);
+      if (suggestion?.type === 'portableDoc') block.compatibleTypes = ['portableDoc'];
+      Object.assign(block, { suggestion });
+    }
     inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: editor.readOnly });
     empty.hidden = Boolean(block);
   }
@@ -188,6 +221,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], onFields 
     },
     get fields() { return fields.map((field) => ({ ...field })); },
     destroy() {
+      paragraph.destroy();
       for (const name of EVENTS) editor.removeEventListener(name, sync);
       doc.removeEventListener('bp-agility:ops', onStep, true);
       host.remove();

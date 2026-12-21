@@ -44,7 +44,7 @@ if (editor instanceof BpAgility && editor.contract === '0.1') {
         fitPreviews(dock, canvas);
         showIssue = surfaces.showProofIssue;
         checkImages = surfaces.checkImages;
-        return ({ section, fields }) => surfaces.sync(section, fields);
+        return ({ section, fields, values }) => surfaces.sync(section, fields, values);
       },
     },
     // The surface switch joins the nav after More, before the palette trigger; the header then lays the nav out.

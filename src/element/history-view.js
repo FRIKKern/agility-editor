@@ -3,6 +3,7 @@
 import { compactOrder, followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
 import { isStepVerb } from '../history/step-said.js';
+export { settleFieldSteps } from './field-step.js';
 import { sayKey } from './key-note.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */

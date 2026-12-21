@@ -152,7 +152,7 @@ export function renderPageShape(page, options) {
   try {
     // Drawn from the read copy, sections as seam 1 v1: no getter of the caller's runs, nothing it holds changes.
     const { id, rev, draft, sections, fields, readingOrder } = read;
-    const seen = sections.map((section) => section.blocks.map((block) => liveReaderBlock(block, fields)));
+    const seen = sections.map((section) => section.blocks.map((block) => liveReaderBlock(block, fields, read.values)));
     const shown = seen.flat();
     // A heading's link target names one heading on the whole page and no section, so no two elements share an id.
     const anchors = new Set(uniqueAnchors(shown.filter(Boolean)));

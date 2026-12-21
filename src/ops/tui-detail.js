@@ -3,6 +3,7 @@
 import { matches, pointAt } from '../model/anchor-text.js';
 import { typeName } from '../model/block-type-name.js';
 import { attributionLine, blockWords } from '../model/block-words.js';
+import { paragraphRuns } from '../model/paragraph-runs.js';
 import { richText } from '../model/rich-text.js';
 import { leads } from './tui-callout.js';
 import { wrap } from './tui-cells.js';
@@ -198,6 +199,13 @@ function cardsOf(block) {
 function detailOf(pane, block) {
   const form = formDetail(block);
   if (form) return form;
+  const b = record(block);
+  if (b.type === 'paragraph' || b.type === 'rich-text') {
+    const runs = paragraphRuns(b.text ?? b.content) ?? [];
+    const links = [];
+    for (const run of runs) if (run.href) put(links, links.length, run.href);
+    return links;
+  }
   const shown = cardsOf(block);
   if (shown.length) {
     if (shown[0] !== labelOf(pane)) return shown;

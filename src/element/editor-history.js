@@ -3,13 +3,15 @@ import { applyMoveBlock } from '../ops/move-block.js';
 import { OpRefused } from '../ops/place.js';
 import { checkIncomingOp, checkIncomingOps } from '../ops/incoming-op.js';
 import { checkRemoteOp, toCoreOp } from './core-ops.js';
+import { applyFieldStep } from './field-step.js';
 import { applyEditorOp } from './proof.js';
 
 /** @param {{ local: () => boolean, core: () => boolean }} request */
 export function editorHistory(request) {
   // Local drafts persist the whole section. Only contract 0.2 can send the move to a remote host.
   const canReorder = () => request.local() || request.core();
-  const apply = (section, op, replay = false) => op.op === 'move-block' && canReorder()
+  const apply = (section, op, replay = false) => op.op === 'field-value' || op.op === 'paragraph-content'
+    ? applyFieldStep(section, op, request.local(), replay) : op.op === 'move-block' && canReorder()
     ? applyMoveBlock(section, op) : applyEditorOp(section, op, request.local(), replay);
   const stack = createStack({ apply });
   return Object.assign(stack, {

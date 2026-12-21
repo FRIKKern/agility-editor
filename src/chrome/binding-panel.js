@@ -1,3 +1,4 @@
+import { MARKUP } from './binding-markup.js';
 import { fieldTypeName } from '../model/block-type-name.js';
 import { fieldTitle } from '../model/bound-display.js';
 import { MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../model/doc-fields.js';
@@ -9,60 +10,10 @@ import { fieldPathText } from './field-path-text.js';
 import { NAME_REQUIRED, createTakenPick, fieldLabels, fieldNameIssue } from './field-name-words.js';
 let titleHints = 0;
 
-// Fixed BarkUI slot markup. Document and schema values enter through DOM properties.
-const MARKUP = `
-<section data-slot="agility-binding-panel" aria-label="Fill from a field" hidden>
-  <p data-slot="agility-current-binding" aria-live="polite" aria-atomic="true" tabindex="-1"
-    style="overflow-wrap:anywhere"
-    ><span></span><span></span><span></span></p>
-  <ui-field data-slot="field">
-    <ui-field-label data-slot="field-label">Document field</ui-field-label>
-    <ui-select data-slot="select" aria-label="Document field" disabled>
-      <ui-select-trigger>
-        <button data-slot="select-trigger" type="button" aria-label="Document field"
-          style="min-inline-size:0;block-size:auto;min-block-size:calc(var(--ui-spacing)*9);
-          padding-block:var(--ui-spacing)">
-          <ui-select-value placeholder="Choose a field" style="min-inline-size:0;overflow-wrap:anywhere"
-          ></ui-select-value>
-        </button>
-      </ui-select-trigger>
-      <template>
-        <ui-select-content style="box-sizing:border-box;inline-size:var(--anchor-width);overflow-wrap:anywhere"
-        ></ui-select-content>
-      </template>
-    </ui-select>
-  </ui-field>
-  <div data-slot="agility-binding-actions"></div>
-  <div data-slot="agility-field-creation" role="group" aria-label="New document field">
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Field name</ui-field-label>
-      <ui-input>
-        <input data-slot="input" aria-label="Field name" required>
-      </ui-input>
-      <ui-field-error data-slot="field-error">${NAME_REQUIRED}</ui-field-error>
-    </ui-field>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Field title</ui-field-label>
-      <ui-input>
-        <input data-slot="input" aria-label="Field title" maxlength="120" required>
-      </ui-input>
-    </ui-field>
-    <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Field type</ui-field-label>
-      <ui-select data-slot="select" aria-label="Field type" disabled>
-        <ui-select-trigger>
-          <button data-slot="select-trigger" type="button" aria-label="Field type">
-            <ui-select-value placeholder="Choose a type"></ui-select-value>
-          </button>
-        </ui-select-trigger>
-      </ui-select>
-    </ui-field>
-  </div>
-</section>`;
-
 /** @typedef {import('./binding-select.js').SelectPart} SelectPart */
 /** @typedef {{ name: string, title?: string, type: string }} Field */
-/** @typedef {{ id: string, label: string, binding?: string | null, compatibleTypes: string[] }} Block */
+/** @typedef {{ id: string, label: string, binding?: string | null, compatibleTypes: string[],
+ * suggestion?: Field }} Block */
 /** @typedef {{ block: Block | null, fields?: Field[], readOnly?: boolean }} BindingState */
 /** @typedef {{ name: string, title: string, type: string, bindBlockId: string }} FieldRequest */
 
@@ -144,6 +95,15 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   titleHint.id = `agility-title-${++titleHints}`;
   titleHint.setAttribute('role', 'status');
   row.append(create.host, titleHint);
+  const propose = createChromeButton(doc, 'Use suggested field', () => {
+    const field = block?.suggestion;
+    if (!field || locked) return;
+    nameInput.value = field.name;
+    titleInput.value = field.title;
+    syncSelect(typeSelect, typeSelect.items, field.type, false, false);
+    syncActions();
+  }, true);
+  creation.append(propose.host);
   creation.append(row, limitHint);
 
   function syncActions() {
@@ -172,6 +132,8 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   /** @param {BindingState} state */
   function sync({ block: next, fields: list, readOnly = false }) {
     const fields = list ?? [];
+    choice.replaceChildren();
+    note.textContent = '';
     const changedBlock = next?.id !== block?.id;
     const changedBinding = (next?.binding || null) !== (block?.binding || null);
     block = next;
@@ -217,7 +179,8 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     if (addBack.slot.textContent !== back) addBack.slot.textContent = back;
     addBack.host.setAttribute('aria-label', back);
     const field = changedBlock || changedBinding ? block?.binding : fieldSelect.value;
-    const type = changedBlock ? null : typeSelect.value;
+    const suggestion = block?.suggestion;
+    const type = changedBlock ? suggestion?.type : typeSelect.value;
 
     syncSelect(fieldSelect, fieldsForBlock.map(({ name }) => ({ value: name, label: labels.get(name) })),
       compatibleNames.has(field) ? field : null, locked, changedBlock);
@@ -231,11 +194,38 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
       titleInput.value = '';
     }
     if (changedBlock || created) submittedName = null;
+    nameInput.placeholder = suggestion?.name ?? '';
+    titleInput.placeholder = suggestion?.title ?? '';
+    propose.host.hidden = !suggestion;
+    propose.slot.textContent = suggestion ? `Use “${suggestion.title}”` : '';
+    propose.setDisabled(creationLocked || !suggestion);
     nameInput.disabled = creationLocked;
     titleInput.disabled = nameInput.disabled;
     syncActions();
     if (boundName && focusWasInCreation) (locked ? summary : unbind.slot).focus();
   }
 
-  return { panel, sync };
+  const choice = doc.createElement('div'), note = doc.createElement('p');
+  choice.setAttribute('role', 'group');
+  choice.setAttribute('aria-label', 'Existing field content');
+  note.setAttribute('role', 'status');
+  panel.insertBefore(choice, creation);
+  panel.append(note);
+  function confirmField(title, apply) {
+    const prompt = doc.createElement('p');
+    prompt.textContent = `“${title}” already has content. Overwriting changes every block using it.`;
+    choice.replaceChildren(prompt);
+    for (const [label, value] of [['Keep existing value', false], ['Overwrite with this block', true],
+      ['Cancel', null]]) {
+      const option = createChromeButton(doc, String(label), () => {
+        choice.replaceChildren();
+        if (value !== null && !locked) apply(value);
+        if (!block?.binding) bind.slot.focus();
+      }, true);
+      option.setDisabled(false);
+      choice.append(option.host);
+    }
+    choice.querySelector('span')?.focus();
+  }
+  return { panel, sync, confirmField, error(message) { note.textContent = message; } };
 }

@@ -12,7 +12,6 @@ const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
 const CREATE = '#field-binding ui-button[aria-label="Add field and fill this block"] [data-slot=button]';
 const UNBIND = '#field-binding ui-button[aria-label="Stop filling this block"] [data-slot=button]';
 const STORED = 'Start with a shape. See how it fits on a wide or compact page.';
-const PLACEHOLDER = '[Summary: no value yet]';
 
 // Each block, its name in the panel, and its canvas group's name (type first when it has words).
 /** @type {[import('../src/model/types.js').Block, string, string][]} */
@@ -91,16 +90,16 @@ test('the Fill from a field panel names a paragraph as it appears on the canvas'
   await evaluate(`document.querySelector(${JSON.stringify(CREATE)}).scrollIntoView({ block: 'nearest' })`);
   await pressWhenStill(tab, CREATE);
   const [canvas, summary, innerText] = await until(words, ([text, binding]) =>
-    text === PLACEHOLDER && binding.endsWith(' — filled from Summary'));
-  equal(summary, `${canvas} — filled from Summary`, 'the field is named by its title, in words');
-  equal(innerText, `${canvas} — filled from Summary`);
+    text === STORED && binding.endsWith(' — filled from Summary'));
+  equal(summary, `${withoutStop(canvas)} — filled from Summary`, 'the field is named by its title, in words');
+  equal(innerText, `${withoutStop(canvas)} — filled from Summary`);
 
   const { result: { objectId } } = await send('Runtime.evaluate', {
     expression: `document.querySelector('${SUMMARY}')`,
   });
   const { nodes } = await send('Accessibility.queryAXTree', { objectId, role: 'StaticText' });
   equal(nodes.filter(({ ignored }) => !ignored).map(({ name }) => name?.value).join(''),
-    `${canvas} — filled from Summary`, 'the live line exposes the displayed name to assistive tech');
+    `${withoutStop(canvas)} — filled from Summary`, 'the live line exposes the displayed name to assistive tech');
 
   // Unbind is disabled while the bind is saved.
   await until(() => evaluate(`document.querySelector('bp-agility')?.readOnly === false

@@ -1,5 +1,4 @@
-// Reader words. Built-ins are taken at load, called via Reflect.apply; blocks are read as an own-data copy,
-// which the helpers get too (some call live built-ins on it).
+// Read blocks as own data before passing them to display helpers.
 import { canvasLabel } from './block-name.js';
 import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHeadingWords, paragraphWords }
   from './block-words.js';
@@ -128,16 +127,16 @@ function emptyIn(block, reads) {
 export const emptyReaderBlock = (block) => emptyIn(block, scope());
 
 /** @param {unknown} block @param {FieldTitles | undefined} fields @param {Reads} reads */
-function liveIn(block, fields, reads) {
+function liveIn(block, fields, reads, doc = {}) {
   const read = copy(block, reads), b = record(read);
-  if (!read || b.type === 'video' || own(readerGap(b, {}, fields), reads).message) return;
-  const shown = displayBlock(b, {}, fields);
+  if (!read || b.type === 'video' || own(readerGap(b, doc, fields), reads).message) return;
+  const shown = displayBlock(b, doc, fields);
   if (!emptyIn(shown, reads)) return shown;
 }
 
 /** What the live page and proof draw; undefined for a cell readers see as empty.
  * @param {Block} block @param {FieldTitles} [fields] */
-export const liveReaderBlock = (block, fields) => liveIn(block, fields, scope());
+export const liveReaderBlock = (block, fields, doc = {}) => liveIn(block, fields, scope(), doc);
 
 /** A whole list's copy, else none. @param {unknown} value @param {Reads} reads @returns {any[]} */
 const blocksOf = (value, reads) => (list => apply(isArray, undefined, [list]) ? list : [])(copy(value, reads));

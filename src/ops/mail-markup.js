@@ -24,6 +24,7 @@ export { CLOSE, END_ROW, OPEN, DESCRIPTION_STYLE, IMAGE_STYLE } from './mail-pat
 export { CALLOUT_GAP, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE };
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
 const VISIBLE = /[^\s\p{Default_Ignorable_Code_Point}]/u;
+const INLINE = /<a href="([^"]*)">/g;
 const TAG = /<[^>]+>/g;
 // The URL checks live with the anchor checks (mail-markup-anchors.js); these names stay exported here.
 export { ABSOLUTE, escape, isAnchorSlug, relativeMailUrl, safeUrl };
@@ -117,6 +118,11 @@ export function validateMailHtml(input, expectedSpec) {
       at += token[0].length;
       const { tag, text, src, alt, button, chip, word } = token.groups, label = token.groups.label ?? word;
       const href = token.groups.href ?? chip;
+      if (starts(token[0], '<p')) for (let a = run(INLINE, token[0], 0); a; a = run(INLINE, token[0])) {
+        const address = decode(a[1]);
+        if (!safeUrl(address, true)) return invalid('mail-url', path, 'Invalid inline URL');
+        if (starts(address, '#')) noteLink(links, address, path);
+      }
       const opening = cut(token[0], 0, find(token[0], '>'));
       if (collectTargets(opening, targets, path, findings)) strayName = true;
       if (tag !== undefined && starts(tag, 'h') && !visible(decode(text)))
