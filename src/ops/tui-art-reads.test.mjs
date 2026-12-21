@@ -182,16 +182,25 @@ test('a list past 65535 entries or a raster past the read budget is refused befo
 });
 
 test('the read budget stops before the read that would pass it, so no trap runs past the last step', () => {
-  // 255 rows of 1 + 1024 × 4 steps, then row 255's own step and 960 pixels: 1,048,576 steps, the whole budget.
+  // 1023 rows of 1 + 1024 × 4 steps, then row 1023's own step and 768 pixels: 4,194,304 steps, the whole budget.
   const stripe = Array.from({ length: 1024 }, (_, x) => x % 2 ? HIGH : LOW);
-  let touched = false;
+  /** @type {Set<PropertyKey>} */ const touched = new Set();
   const last = new Proxy(stripe, {
     getOwnPropertyDescriptor(target, key) {
-      if (key === '960') touched = true;
+      touched.add(key);
       return Reflect.getOwnPropertyDescriptor(target, key);
     },
   });
-  const pixels = Array.from({ length: 257 }, (_, y) => y === 255 ? last : stripe);
+  const pixels = Array.from({ length: 1025 }, (_, y) => y === 1023 ? last : stripe);
   assert.deepEqual(renderTuiArt({ pixels, fallback }, { cols: 8, rows: 4 }), card('raster'));
-  assert.equal(touched, false);
+  assert.ok(touched.has('767'));
+  assert.equal(touched.has('768'), false);
+});
+
+test('a 4:1 raster of 240 rows by 1440 own pixels, as the Terminal figure reader hands it, still draws', () => {
+  // 240 rows of 1 + 1440 × 4 steps is 1,382,640, inside the budget: a narrower budget refused it.
+  const wide = raster(1440, 240, (x) => /** @type {Pixel} */ (x % 360 < 180 ? [...LOW] : [...HIGH]));
+  const art = renderTuiArt({ pixels: wide, fallback }, { cols: 52, rows: 8 });
+  assert.equal(art.kind, 'art');
+  assert.equal(art.kind === 'art' && art.cols, 52);
 });

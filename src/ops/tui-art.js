@@ -21,7 +21,7 @@ const MIN_ROWS = 2;
 const MIN_CONTRAST = 3;
 // The longest list a raster or a row may be, and the most rows, pixels and channels one call reads.
 const LIST_MAX = 65535;
-const STEPS = 1 << 20;
+const STEPS = 1 << 22;
 const CSI = fromCharCode(27) + '[';
 const DOTS = [[1, 8], [2, 16], [4, 32], [64, 128]];
 const LINEAR = Array.from({ length: 256 }, (_, channel) => {
