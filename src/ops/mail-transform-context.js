@@ -1,7 +1,7 @@
 // The mail transform's context, read by the call's reader: `doc` and `schema` are each read once, as own data
 // properties of the context, and then copied by that reader, so a getter never runs and an object the call already
 // read is not touched again. mail-context.js then checks them as before.
-import { bindingContext, refuse } from './mail-context.js';
+import { bindCopies, refuse } from './mail-context.js';
 import { describeOnce } from './mail-transform-budget.js';
 import { readArg, readSoFar } from './mail-transform-read.js';
 
@@ -37,8 +37,8 @@ function slot(reader, context, key) {
  * @param {Reader} reader @param {unknown} context */
 export function readContext(reader, context) {
   if (typeof context === 'function') refuse('mail-data', 'context', 'expected a context that can be read');
-  if (context === null || typeof context !== 'object') return bindingContext(null);
+  if (context === null || typeof context !== 'object') return bindCopies();
   const doc = slot(reader, context, 'doc'), schema = slot(reader, context, 'schema');
-  return bindingContext({ __proto__: null, doc: doc === undefined ? undefined : readArg(reader, doc, 'doc'),
-    schema: schema === undefined ? undefined : readArg(reader, schema, 'schema') });
+  return bindCopies(doc === undefined ? undefined : readArg(reader, doc, 'doc'),
+    schema === undefined ? undefined : readArg(reader, schema, 'schema'));
 }

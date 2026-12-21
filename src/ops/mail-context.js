@@ -88,13 +88,19 @@ function contextData(context) {
 /** @param {unknown} context */
 export function bindingContext(context) {
   const read = contextData(context);
-  const doc = /** @type {DocValues} */ (snapshot(read.doc, 'doc'));
-  const schema = /** @type {DocSchema} */ (snapshot(read.schema, 'schema'));
+  return bindCopies(snapshot(read.doc, 'doc'), snapshot(read.schema, 'schema'));
+}
+
+/** Validate fresh JSON copies from either reader without applying a second reader's limits.
+ * @param {unknown} values @param {unknown} definition */
+export function bindCopies(values = {}, definition = { type: '', fields: [] }) {
+  const doc = /** @type {DocValues} */ (values);
+  const schema = /** @type {DocSchema} */ (definition);
   const list = isDataRecord(schema) ? field(schema, 'fields') : undefined;
   if (!isDataRecord(doc) || !isArray(list))
     refuse('mail-schema', 'schema', 'expected document values and a field schema');
   /** @type {Map<string, FieldSchema>} */ const fields = new MapCtor();
-  // The list is snapshot's own copy, so its length and entries are own data; no iterator or Map method is looked up.
+  // The list is a fresh copy, so its length and entries are own data; no iterator or Map method is looked up.
   for (let i = 0, count = /** @type {unknown[]} */ (list).length; i < count; i += 1) {
     const entry = /** @type {unknown[]} */ (list)[i], data = isDataRecord(entry) ? entry : undefined;
     // Each entry's own name, type, title and required, never one Object.prototype holds.
