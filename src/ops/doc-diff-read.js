@@ -3,10 +3,11 @@
 // so a getter never runs, a planted Object.prototype key supplies nothing, and a proxy's traps fire once per object.
 // Records copy onto a null prototype with each own data key kept as it was (enumerable or not), so a named read and
 // a spread see what they saw on `main`; an accessor, a key listed with no descriptor and a Symbol key are left out.
-// A list keeps its items by index once every key and its own `length` (0 to 2^32 - 1) are checked; a hole stays a
-// hole, as `main` and the diff panel's sparse snapshots expect. An accessor item, a listed index with no descriptor
-// or a key that is no index is a TypeError, as is a function (a callable proxy included) and an object a trap
-// makes unreadable.
+// A list keeps its items by index once every key and its own `length` (0 to 2^32 - 1) are checked. A hole is copied
+// as an own undefined, so no read of the copy reaches Array.prototype or Object.prototype, and the ledger gives it
+// back as a hole, as `main` and the diff panel's sparse snapshots expect. An accessor item, a listed index with no
+// descriptor or a key that is no index is a TypeError, as is a function (a callable proxy included) and an object a
+// trap makes unreadable.
 // Every visit (a primitive, an undefined, a shared object once per path), every own key and every hole count against
 // MAX_STEPS, and nesting past MAX_DEPTH or into itself stops: each a RangeError that names the snapshot.
 // Every built-in is taken at load.
@@ -19,6 +20,8 @@ const setHas = WeakSet.prototype.has, setAdd = WeakSet.prototype.add, setDelete 
 export const MAX_STEPS = 1000000;
 export const MAX_DEPTH = 128;
 const MAX_LENGTH = 0xffffffff;
+/** Each list copy's raw items, so detach gives a hole copied as undefined back as a hole. */
+const holes = construct(SavedWeakMap, []);
 
 /** One object as read once: a list's items, or a record's data keys, values and enumerability; `bad` refuses it.
  * @typedef {{ __proto__?: null, bad: string | null, list: boolean, names: string[], values: unknown[],
@@ -145,11 +148,13 @@ function copyOf(reads, value, at, depth) {
   for (let i = 0; i < read.values.length; i += 1) {
     if (read.list && !apply(hasOwn, undefined, [read.values, i])) {
       step(reads);
+      put(copy, i, undefined);
       continue;
     }
     put(copy, read.list ? i : read.names[i], copyOf(reads, read.values[i], at, depth + 1), read.list || read.shown[i]);
   }
   apply(setDelete, reads.active, [value]);
+  if (read.list) apply(mapSet, holes, [copy, read.values]);
   return copy;
 }
 
@@ -199,7 +204,8 @@ function detached(value) {
   if (isList(value)) {
     /** @type {unknown[]} */ const out = [];
     apply(define, undefined, [out, 'length', { __proto__: null, value: value.length }]);
-    for (let i = 0; i < value.length; i += 1) if (apply(hasOwn, undefined, [value, i])) put(out, i, detached(value[i]));
+    const items = apply(mapHas, holes, [value]) ? apply(mapGet, holes, [value]) : value;
+    for (let i = 0; i < value.length; i += 1) if (apply(hasOwn, undefined, [items, i])) put(out, i, detached(value[i]));
     return out;
   }
   if (!isRecord(value)) return value;

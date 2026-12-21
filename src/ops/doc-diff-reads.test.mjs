@@ -195,3 +195,38 @@ test('a page that replaces a built-in the reader uses changes nothing', () => {
   }
   assert.deepEqual(ledger, EXPECTED);
 });
+
+test('a hole in a list never reads an index planted on a prototype', () => {
+  /** @type {unknown} */ let value;
+  let ran = 0;
+  /** @param {(next: ReturnType<typeof draft>) => void} edit */
+  const hole = (edit) => { const next = draft(); edit(next); return next; };
+  const gone = hole((n) => { n.section.blocks.shift(); });
+  const moved = hole((n) => { n.section.layout.frames.wide.places.b = box([1, 5, 3, 12]); });
+  const tags = () => hole((n) => { as(n.section.blocks[0]).tags = [, 1]; });
+  /** @type {[unknown, (next: ReturnType<typeof draft>) => void, unknown][]} */ const cases = [
+    [{ rel: 'lead', block: 'a' }, (n) => { as(n.section.layout).relations = [, { rel: 'lead', block: 'b' }]; }, gone],
+    ['a', (n) => { as(n.section.layout).relations = [{ rel: 'align', blocks: [, 'b'] }]; }, gone],
+    [1, (n) => { n.section.layout.frames.wide.places.a = box(/** @type {number[]} */ ([, 2, 3, 6])); }, moved],
+  ];
+  const slot = { writable: true, enumerable: true, configurable: true };
+  for (const proto of [as(Array.prototype), objectProto]) {
+    try {
+      // Writes land as own items, so only reading a hole reaches the plant.
+      Object.defineProperty(proto, 0, { configurable: true, get() { ran++; return value; },
+        set(item) { Object.defineProperty(this, 0, { ...slot, value: item }); } });
+      for (const [planted, edit, other] of cases) {
+        value = planted;
+        assert.deepEqual(compare(draft(), hole(edit), other).conflicts, []);
+      }
+      value = { id: 'ghost', type: 'heading' };
+      assert.throws(() => diffDocs(draft(), hole((n) => { delete n.section.blocks[0]; })), TypeError);
+      assert.deepEqual(diffDocs(tags(), tags()), []);
+      const after = /** @type {{ tags: unknown[] }} */ (diffDocs(draft(), tags())[0].after);
+      assert.equal(Object.hasOwn(after.tags, 0), false);
+    } finally {
+      delete proto[0];
+    }
+  }
+  assert.equal(ran, 0);
+});

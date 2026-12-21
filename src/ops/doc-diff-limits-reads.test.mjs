@@ -87,3 +87,20 @@ test('a cycle is a RangeError naming the snapshot', () => {
   assert.throws(() => compare(draft(), draft(), next), (error) => error instanceof RangeError
     && error.message === 'right nests inside itself');
 });
+
+test('every hole of a list counts on every visit, a shared sparse list too', () => {
+  const huge = draft();
+  as(huge.section.blocks[0]).items = new Array(2 ** 32 - 1);
+  assert.throws(() => diffDocs(draft(), huge), (error) => error instanceof RangeError
+    && error.message === `after takes more than ${MAX_STEPS} reads`);
+  /** @param {number} count */
+  const holes = (count) => Array.from({ length: count }, () => new Array(1000));
+  const next = draft(), again = draft();
+  as(next.section.blocks[0]).items = holes(1500);
+  assert.throws(() => compare(next, draft(), draft()), (error) => error instanceof RangeError
+    && error.message === `base takes more than ${MAX_STEPS} reads`);
+  const items = holes(1)[0];
+  as(next.section.blocks[0]).items = Array.from({ length: 400 }, () => items);
+  as(again.section.blocks[0]).items = Array.from({ length: 400 }, () => items);
+  assert.deepEqual(diffDocs(next, again), []);
+});
