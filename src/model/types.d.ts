@@ -40,6 +40,10 @@ export interface Relation {
 
 export interface PlaceLayout {
   mode: 'place';
+  /** Article starters opt into fitted tracks. An unmarked layout keeps its authored grid. */
+  article?: boolean;
+  /** A separate Compact composition stays independent even when its order matches the article. */
+  compactOrder?: 'article' | 'separate';
   /** Token names, never values, e.g. "token:row.m". */
   grid: { row: string; gap: string };
   /** Names now: wide, compact. Reserved: page, mail, cell. */

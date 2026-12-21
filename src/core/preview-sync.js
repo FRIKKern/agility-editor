@@ -1,5 +1,9 @@
+// Preview sync: one focus event projected onto the Web, Email and TUI panes. Each caller object is read once per call
+// as own data (preview-sync-read.js), and every built-in is taken at load, so page code that later replaces a String,
+// Array, Map, Math or Object member decides nothing here. Loops are indexed; nothing is spread or iterated.
 import { fieldPath } from '../model/binding.js';
 import { normalizeSurfaceId, TIER1_SURFACE_IDS } from '../model/surface-id.js';
+import { add, get, has, items, keys, own, put, reader, set } from './preview-sync-read.js';
 
 /** @typedef {import('../model/surface-id.js').Tier1SurfaceId} Surface */
 /** @typedef {import('../model/surface-id.js').SurfaceIdInput} SurfaceInput */
@@ -21,85 +25,84 @@ import { normalizeSurfaceId, TIER1_SURFACE_IDS } from '../model/surface-id.js';
  *   surface: Surface, available: boolean, active: boolean, blockId: string | null,
  *   highlightedBlockIds: readonly string[], scrollAnchor: Anchor | null
  * }>} Pane */
-/** @typedef {{ fields: Set<string>, top: number | null }} Block */
-/** @typedef {{ blocks: Map<string, Block>, maxScrollTop: number | null }} IndexedProjection */
+/** @typedef {import('./preview-sync-read.js').Reader} Reader */
+/** @typedef {import('./preview-sync-read.js').Keys} Keys */
+/** @typedef {{ fields: Keys, top: number | null }} Block */
+/** @typedef {{ ids: string[], blocks: Map<string, Block>, maxScrollTop: number | null }} IndexedProjection */
 /** @typedef {Map<Surface, IndexedProjection>} ProjectionIndex */
 
-/** Read only own data slots, including array entries. Extra renderer metadata is ignored.
- * @param {unknown} value @param {string | number} key @returns {unknown}
- */
-function own(value, key) {
-  if (value == null || typeof value !== 'object') return;
-  const slot = Object.getOwnPropertyDescriptor(value, key);
-  if (slot && !Object.hasOwn(slot, 'value')) throw new TypeError(`Preview sync requires a data property for ${key}`);
-  return slot?.value;
-}
+const apply = Reflect.apply, freeze = Object.freeze, isFinite = Number.isFinite, min = Math.min, max = Math.max;
+const startsWith = String.prototype.startsWith, slice = String.prototype.slice, trim = String.prototype.trim;
+const sort = Array.prototype.sort, SavedMap = Map, SavedTypeError = TypeError, SavedRangeError = RangeError;
+/** Our own copy of the Tier-1 order. @type {Surface[]} */ const SURFACES = [];
+for (let i = 0; i < TIER1_SURFACE_IDS.length; i++) put(SURFACES, i, TIER1_SURFACE_IDS[i]);
 
 /** @param {unknown} value @param {string} key @returns {string | null} */
 function blockId(value, key) {
   if (value == null) return null;
-  if (typeof value !== 'string' || !value.trim()) throw new TypeError(`${key} must be a nonempty block ID`);
+  if (typeof value !== 'string' || !apply(trim, value, [])) {
+    throw new SavedTypeError(`${key} must be a nonempty block ID`);
+  }
   return value;
 }
 
 /** @param {unknown} value @param {string} key @returns {number | null} */
 function coordinate(value, key) {
   if (value == null) return null;
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
-    throw new RangeError(`${key} must be finite and nonnegative`);
+  if (typeof value !== 'number' || !isFinite(value) || value < 0)
+    throw new SavedRangeError(`${key} must be finite and nonnegative`);
   return value === 0 ? 0 : value;
-}
-
-/** @param {unknown} value @param {string} key @returns {unknown[]} */
-function list(value, key) {
-  if (value == null) return [];
-  if (!Array.isArray(value)) throw new TypeError(`${key} must be an array`);
-  const length = /** @type {number} */ (own(value, 'length'));
-  const items = [];
-  for (let index = 0; index < length; index++) {
-    const item = own(value, index);
-    if (item === undefined) throw new TypeError(`${key} must contain data at index ${index}`);
-    items.push(item);
-  }
-  return items;
 }
 
 /** @param {unknown} path */
 function qualifyField(path) {
-  const name = typeof path === 'string' && path.startsWith('doc.') ? path.slice(4) : path;
+  const name = typeof path === 'string' && apply(startsWith, path, ['doc.']) ? apply(slice, path, [4]) : path;
   const parts = fieldPath(name);
-  if (!parts) throw new TypeError('Preview sync requires a safe Document Field path');
-  return `doc.${parts.join('.')}`;
+  if (!parts) throw new SavedTypeError('Preview sync requires a safe Document Field path');
+  let out = 'doc';
+  for (let i = 0; i < parts.length; i++) out += `.${parts[i]}`;
+  return out;
 }
 
-/** @param {unknown} block @returns {Set<string>} */
-function blockFields(block) {
-  const field = own(own(block, 'binding'), 'field');
-  const declared = list(own(own(block, 'intent'), 'boundFieldRefs'), 'intent.boundFieldRefs');
-  const refs = list(own(block, 'boundFieldRefs'), 'boundFieldRefs');
-  if (field !== undefined) refs.push(field);
-  return new Set([...declared, ...refs].map(qualifyField));
+/** @param {Reader} r @param {unknown} block @returns {Keys} */
+function blockFields(r, block) {
+  const field = own(r, own(r, block, 'binding'), 'field');
+  const declared = items(r, own(r, own(r, block, 'intent'), 'boundFieldRefs'), 'intent.boundFieldRefs');
+  const refs = items(r, own(r, block, 'boundFieldRefs'), 'boundFieldRefs');
+  if (field !== undefined) put(refs, refs.length, field);
+  const fields = keys();
+  for (let i = 0; i < declared.length; i++) add(fields, qualifyField(declared[i]));
+  for (let i = 0; i < refs.length; i++) add(fields, qualifyField(refs[i]));
+  return fields;
 }
 
-/** @param {Projections | null} projections @returns {ProjectionIndex} */
-function indexProjections(projections) {
-  /** @type {ProjectionIndex} */ const index = new Map();
-  const mail = own(projections, 'mail');
-  for (const surface of TIER1_SURFACE_IDS) {
-    const canonical = own(projections, surface);
+/** @param {Reader} r @param {Projections | null | undefined} projections @returns {ProjectionIndex} */
+function indexProjections(r, projections) {
+  /** @type {ProjectionIndex} */ const index = new SavedMap();
+  const mail = own(r, projections, 'mail');
+  for (let s = 0; s < SURFACES.length; s++) {
+    const surface = SURFACES[s], canonical = own(r, projections, surface);
     const projection = surface === 'email' && canonical === undefined ? mail : canonical;
-    const source = own(projection, 'blocks');
-    const maxScrollTop = coordinate(own(projection, 'maxScrollTop'), 'maxScrollTop');
+    const source = own(r, projection, 'blocks');
+    const maxScrollTop = coordinate(own(r, projection, 'maxScrollTop'), 'maxScrollTop');
     if (source == null) continue;
-    /** @type {Map<string, Block>} */ const blocks = new Map();
-    for (const block of list(source, 'blocks')) {
-      const id = blockId(own(block, 'id'), 'id');
-      if (id === null || blocks.has(id)) throw new TypeError('A preview needs a unique ID for each block');
-      blocks.set(id, { fields: blockFields(block), top: coordinate(own(block, 'top'), 'top') });
+    /** @type {IndexedProjection} */ const pane = { ids: [], blocks: new SavedMap(), maxScrollTop };
+    const list = items(r, source, 'blocks');
+    for (let i = 0; i < list.length; i++) {
+      const block = list[i], id = blockId(own(r, block, 'id'), 'id');
+      if (id === null || has(pane.blocks, id)) throw new SavedTypeError('A preview needs a unique ID for each block');
+      set(pane.blocks, id, { fields: blockFields(r, block), top: coordinate(own(r, block, 'top'), 'top') });
+      put(pane.ids, pane.ids.length, id);
     }
-    index.set(surface, { blocks, maxScrollTop });
+    set(index, surface, pane);
   }
   return index;
+}
+
+/** The first Tier-1 surface with a projection. @param {ProjectionIndex} index @returns {Surface | null} */
+function firstSurface(index) {
+  for (let s = 0; s < SURFACES.length; s++) if (has(index, SURFACES[s])) return SURFACES[s];
+  return null;
 }
 
 /** Search the origin first, followed by Tier-1 order, for an ID's projection.
@@ -107,24 +110,34 @@ function indexProjections(projections) {
  */
 function containing(index, surface, id) {
   if (id === null) return;
-  const origin = index.get(surface);
-  if (origin?.blocks.has(id)) return origin;
-  for (const pane of index.values()) if (pane.blocks.has(id)) return pane;
+  const origin = surface === null ? undefined : get(index, surface);
+  if (origin && has(origin.blocks, id)) return origin;
+  for (let s = 0; s < SURFACES.length; s++) {
+    const pane = get(index, SURFACES[s]);
+    if (pane && has(pane.blocks, id)) return pane;
+  }
 }
 
-/** @param {ProjectionIndex} index @param {CursorInput | null} input @returns {Cursor} */
-function readCursor(index, input) {
-  const requested = own(input, 'surface');
-  const surface = requested == null
-    ? TIER1_SURFACE_IDS.find((id) => index.has(id)) ?? null : normalizeSurfaceId(requested);
-  const selected = blockId(own(input, 'blockId'), 'blockId');
-  const rawAnchor = own(input, 'anchorBlockId');
+/** @param {Reader} r @param {ProjectionIndex} index @param {CursorInput | null | undefined} input
+ * @returns {Cursor} */
+function readCursor(r, index, input) {
+  const requested = own(r, input, 'surface');
+  const surface = requested == null ? firstSurface(index) : normalizeSurfaceId(requested);
+  const selected = blockId(own(r, input, 'blockId'), 'blockId');
+  const rawAnchor = own(r, input, 'anchorBlockId');
   const anchorBlockId = rawAnchor === undefined ? selected : blockId(rawAnchor, 'anchorBlockId');
-  const path = own(input, 'bindingPath');
+  const path = own(r, input, 'bindingPath');
   const bindingPath = path == null ? null : qualifyField(path);
-  const fields = containing(index, surface, selected)?.blocks.get(selected)?.fields;
-  const highlightedFields = Object.freeze(bindingPath ? [bindingPath] : [...(fields ?? [])].sort());
-  return Object.freeze({ surface, blockId: selected, bindingPath, highlightedFields, anchorBlockId });
+  const pane = containing(index, surface, selected);
+  const fields = pane && selected !== null ? get(pane.blocks, selected)?.fields : undefined;
+  /** @type {string[]} */ const highlighted = [];
+  if (bindingPath) put(highlighted, 0, bindingPath);
+  else if (fields) {
+    for (let i = 0; i < fields.list.length; i++) put(highlighted, i, fields.list[i]);
+    apply(sort, highlighted, []);
+  }
+  const highlightedFields = freeze(highlighted);
+  return freeze({ surface, blockId: selected, bindingPath, highlightedFields, anchorBlockId });
 }
 
 /** Keep the exact anchor when possible. Otherwise use the closest surviving block in the reference order.
@@ -132,42 +145,51 @@ function readCursor(index, input) {
  * @param {Map<string, Block>} blocks @param {string} id @param {readonly string[]} order @returns {string | null}
  */
 function alignedId(blocks, id, order) {
-  if (blocks.has(id)) return id;
-  const at = order.indexOf(id);
+  if (has(blocks, id)) return id;
+  let at = -1;
+  for (let i = 0; at < 0 && i < order.length; i++) if (order[i] === id) at = i;
   if (at < 0) return null;
-  for (let distance = 1; distance <= Math.max(at, order.length - 1 - at); distance++) {
-    const before = order[at - distance], after = order[at + distance];
-    if (blocks.has(before)) return before;
-    if (blocks.has(after)) return after;
+  for (let distance = 1; distance <= max(at, order.length - 1 - at); distance++) {
+    const before = at - distance, after = at + distance;
+    if (before >= 0 && has(blocks, order[before])) return order[before];
+    if (after < order.length && has(blocks, order[after])) return order[after];
   }
   return null;
+}
+
+/** Whether the block carries any of `fields`. @param {Block} block @param {Keys} fields */
+function highlights(block, fields) {
+  for (let i = 0; i < block.fields.list.length; i++) if (has(fields.seen, block.fields.list[i])) return true;
+  return false;
 }
 
 /** @param {ProjectionIndex} index @param {Cursor} cursor @param {Surface | null} activeSurface
  * @returns {readonly Pane[]} */
 function project(index, cursor, activeSurface) {
   const reference = containing(index, cursor.surface, cursor.anchorBlockId);
-  const order = reference ? [...reference.blocks.keys()] : [];
-  const fields = new Set(cursor.highlightedFields);
-  return Object.freeze(TIER1_SURFACE_IDS.map((surface) => {
-    const pane = index.get(surface);
-    const highlightedBlockIds = [];
-    if (pane && fields.size) {
-      for (const [id, block] of pane.blocks) {
-        if ([...block.fields].some((field) => fields.has(field))) highlightedBlockIds.push(id);
-      }
+  const order = reference ? reference.ids : [];
+  const fields = keys();
+  for (let i = 0; i < cursor.highlightedFields.length; i++) add(fields, cursor.highlightedFields[i]);
+  /** @type {Pane[]} */ const panes = [];
+  for (let s = 0; s < SURFACES.length; s++) {
+    const surface = SURFACES[s], pane = get(index, surface);
+    /** @type {string[]} */ const highlightedBlockIds = [];
+    for (let i = 0; pane && fields.list.length && i < pane.ids.length; i++) {
+      const id = pane.ids[i], block = /** @type {Block} */ (get(pane.blocks, id));
+      if (highlights(block, fields)) put(highlightedBlockIds, highlightedBlockIds.length, id);
     }
-    const selected = pane?.blocks.has(cursor.blockId) ? cursor.blockId : null;
+    const selected = pane && has(pane.blocks, cursor.blockId) ? cursor.blockId : null;
     const id = pane && cursor.anchorBlockId !== null ? alignedId(pane.blocks, cursor.anchorBlockId, order) : null;
-    const top = id === null ? null : pane.blocks.get(id).top;
-    const scrollAnchor = id === null ? null : Object.freeze({
-      blockId: id, scrollTop: top === null ? null : Math.min(top, pane.maxScrollTop ?? top),
+    const top = id === null || !pane ? null : /** @type {Block} */ (get(pane.blocks, id)).top;
+    const scrollAnchor = id === null || !pane ? null : freeze({
+      blockId: id, scrollTop: top === null ? null : min(top, pane.maxScrollTop ?? top),
     });
-    return Object.freeze({
+    put(panes, s, freeze({
       surface, available: pane !== undefined, active: surface === activeSurface, blockId: selected,
-      highlightedBlockIds: Object.freeze(highlightedBlockIds), scrollAnchor,
-    });
-  }));
+      highlightedBlockIds: freeze(highlightedBlockIds), scrollAnchor,
+    }));
+  }
+  return freeze(panes);
 }
 
 /**
@@ -176,10 +198,12 @@ function project(index, cursor, activeSurface) {
  * Field names accept both relative paths and paths prefixed with `doc.`.
  * An explicit bindingPath highlights that field. Otherwise all fields attached to the selected block are highlighted.
  * The anchor defaults to the selection. Supply a separate anchorBlockId for scroll events, or null to suppress it.
+ * Each object is read once as own data; a getter is refused, never run, and a throwing proxy is no data.
  * @param {Projections | null} [projections] @param {CursorInput | null} [input]
  */
 export function syncSurfaceCursor(projections, input) {
-  return readCursor(indexProjections(projections), input);
+  const r = reader();
+  return readCursor(r, indexProjections(r, projections), input);
 }
 
 /** Project selection, field highlights and scroll anchors in Web, Email, TUI order.
@@ -193,9 +217,8 @@ export function projectFocusAcrossSurfaces(projections, input) {
  * An unavailable origin falls back to the first available pane for active focus.
  * @param {Projections | null} [projections] @param {CursorInput | null} [input] */
 export function resolveSurfaceSplitView(projections, input) {
-  const index = indexProjections(projections);
-  const cursor = readCursor(index, input);
-  const activeSurface = index.has(cursor.surface)
-    ? cursor.surface : TIER1_SURFACE_IDS.find((surface) => index.has(surface)) ?? null;
-  return Object.freeze({ activeSurface, cursor, panes: project(index, cursor, activeSurface) });
+  const r = reader(), index = indexProjections(r, projections);
+  const cursor = readCursor(r, index, input);
+  const activeSurface = has(index, cursor.surface) ? cursor.surface : firstSurface(index);
+  return freeze({ activeSurface, cursor, panes: project(index, cursor, activeSurface) });
 }

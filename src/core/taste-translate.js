@@ -1,194 +1,105 @@
-import { bindingFinding, fieldPath, isFieldType, isRecord } from '../model/binding.js';
-import { BLOCK_CONTRACTS } from '../model/contracts.js';
+// Checks a Layer 2 translation of a Web block tree to Mail or TUI against its source, and falls back to Layer 1. Each
+// call reads its source, candidate and options once, through one reader (taste-translate-read.js), as own data: an
+// accessor, a proxy trap that throws, a callable, a cycle or a lying list anywhere in them is one `unreadable-input`
+// violation, and a read past the budget or depth limit one `read-limit` violation, never a thrown trap or a partial
+// verdict. The checks then run over those snapshots with built-ins taken at load (taste-translate-checks.js).
+import { checkCopy, checkHeading, checkOrder, checkRefs, layoutChanged, primaryCopy, readRefs, blockType, heading }
+  from './taste-translate-checks.js';
+import { BAD, reader } from './taste-translate-read.js';
+import { apply, isList, isRec, prop, push, table, tGet, text, tHas, tSet } from './taste-translate-text.js';
+import { fieldPath, isFieldType } from '../model/binding.js';
 
 /** @typedef {{code: string, path: string, message: string, blockId?: string}} Violation */
-/** @typedef {(code: string, path: string, message: string, blockId?: string) => void} Report */
+/** @typedef {import('./taste-translate-checks.js').Context} Context */
 
-const MODES = ['text', 'rich', 'media', 'link', 'value'];
-const PRIORITIES = new Map([['primary', 2], ['secondary', 1], ['tertiary', 0]]);
-const SLOTS = ['title', 'subtitle', 'body', 'description', 'label', 'caption', 'alt', 'attribution',
-  'summary', 'slots', 'items', 'child', 'children', 'rows', 'cells'];
-const text = (value) => typeof value === 'string'
-  ? value.replace(/[\u200B\uFEFF]/g, '').replace(/\s+/gu, ' ').trim() : '';
-const rank = (value) => Number.isFinite(value) ? value : PRIORITIES.get(value);
-const blockType = (block) => block.type ?? block.kind;
-const heading = (block) => block.role === 'heading' || blockType(block) === 'heading';
-
-function fieldsOf(schema, path, report) {
-  if (schema === undefined) return new Map();
-  const fields = schema?.fields;
-  if (Array.isArray(fields) && [...fields].every((f) => fieldPath(f?.name) && isFieldType(f.type))) {
-    const map = new Map(fields.map(({ name, type }) => [name, type]));
-    if (map.size === fields.length) return map;
+/** The schema's fields by name, or an empty table and a violation. @param {Context} ctx */
+function fieldsOf(schema, path, ctx) {
+  const fields = table();
+  if (schema === undefined) return fields;
+  const list = prop(schema, 'fields');
+  if (isList(list)) {
+    let valid = true;
+    for (let i = 0; i < list.length && valid; i++) {
+      ctx.tick();
+      valid = fieldPath(prop(list[i], 'name')) && isFieldType(list[i].type);
+    }
+    if (valid) {
+      for (let i = 0; i < list.length; i++) tSet(fields, list[i].name, list[i].type);
+      if (fields.keys.length === list.length) return fields;
+    }
   }
-  report('invalid-schema', path, 'Invalid schema.');
-  return new Map();
+  ctx.report('invalid-schema', path, 'Invalid schema.');
+  return table();
 }
 
-function readRefs(node, schema, path, report) {
-  const list = node.boundFieldRefs === undefined ? [] : node.boundFieldRefs;
-  if (!Array.isArray(list)) report('invalid-binding', path, 'Expected a list of field refs.');
-  const entries = Array.isArray(list) ? [...list] : [];
-  if (node.binding !== undefined) entries.unshift(node.binding);
-  const refs = new Map();
-  const type = blockType(node);
-  const allowed = Object.hasOwn(BLOCK_CONTRACTS, type) ? BLOCK_CONTRACTS[type].bindingModes : MODES;
-  for (const [i, entry] of entries.entries()) {
-    const ref = typeof entry === 'string' && !(i === 0 && node.binding !== undefined) ? { field: entry } : entry;
-    const field = ref?.field;
-    const declared = schema.get(field);
-    const fieldType = ref?.type ?? declared;
-    const fields = [{ name: field, type: fieldType, title: field }];
-    const fits = (mode) => !fieldType ||
-      !bindingFinding({ id: field, type, binding: { field, mode } }, { type, fields }, path);
-    const mode = ref?.mode ?? (fieldType ? allowed.find(fits) : allowed.length === 1 ? allowed[0] : undefined);
-    const prior = refs.get(field);
-    const next = { mode, type: fieldType ?? prior?.type, fallback: ref?.fallback ?? prior?.fallback };
-    if (!fieldPath(field) || (ref?.type !== undefined && !isFieldType(ref.type)) || ref.mode === null ||
-        !allowed.includes(mode) || !fits(mode) || !compatibleType(declared, fieldType) ||
-        (ref.fallback !== undefined && typeof ref.fallback !== 'string') ||
-        (prior && !compatibleRef(prior, next))) {
-      report('invalid-binding', path, 'Incompatible field ref.');
-    } else refs.set(field, next);
-  }
-  return refs;
-}
-
-function compatibleType(expected, actual) {
-  return expected === undefined || expected === actual ||
-    (['text', 'string'].includes(expected) && ['text', 'string'].includes(actual));
-}
-
-function compatibleRef(ref, next) {
-  return ref.mode === next.mode && compatibleType(ref.type, next.type) &&
-    (ref.fallback === undefined || ref.fallback === next.fallback);
-}
-
-function checkRefs(expected, actual, path, report, id) {
-  for (const [field, ref] of expected) {
-    const next = actual.get(field);
-    if (!next) report('binding-lost', path, `Missing field ${field}.`, id);
-    else if (!compatibleRef(ref, next)) report('binding-changed', path, `Changed binding for ${field}.`, id);
-  }
-}
-
-function index(root, path, report) {
-  const blocks = new Map();
+/** Each block with a type and a unique id, in reading order, by id. @param {Context} ctx */
+function index(root, path, ctx) {
+  const blocks = table();
   function visit(list, at, parent) {
-    if (!Array.isArray(list) || (!parent && !list.length)) {
-      report('invalid-blocks', at, 'Expected a block list.');
+    if (!isList(list) || (!parent && !list.length)) {
+      ctx.report('invalid-blocks', at, 'Expected a block list.');
       return;
     }
-    for (const [i, block] of list.entries()) {
-      const path = `${at}[${i}]`;
-      if (!isRecord(block) || !text(block.id) || !text(blockType(block)) || blocks.has(block.id)) {
-        report('invalid-block', path, 'Expected a type and unique id.');
+    for (let i = 0; i < list.length; i++) {
+      ctx.tick();
+      const block = list[i], path = `${at}[${i}]`;
+      if (!isRec(block) || !text(block.id) || !text(blockType(block)) || tHas(blocks, block.id)) {
+        ctx.report('invalid-block', path, 'Expected a type and unique id.');
         continue;
       }
-      const entry = { block, path, parent, index: blocks.size, end: 0 };
-      blocks.set(block.id, entry);
+      const entry = { __proto__: null, block, path, parent, index: blocks.keys.length, end: 0 };
+      tSet(blocks, block.id, entry);
       if (block.blocks !== undefined) visit(block.blocks, `${path}.blocks`, block.id);
-      entry.end = blocks.size;
+      entry.end = blocks.keys.length;
     }
   }
   visit(root.blocks, `${path}.blocks`, undefined);
   return blocks;
 }
 
-const primaryCopy = (block) => block.heading ?? block.text ?? block.content;
-
-function copyOf(value, includeBlocks = true) {
-  if (typeof value === 'string') return text(value) ? [text(value)] : [];
-  if (Array.isArray(value)) {
-    // Inline runs can split a word.
-    if (value.every((run) => run?.type === 'text' && typeof run.text === 'string')) {
-      return copyOf(value.map((run) => run.text).join(''));
-    }
-    return value.flatMap((item) => copyOf(item));
-  }
-  if (!isRecord(value)) return [];
-  const slots = SLOTS.map((key) => value[key]);
-  return [primaryCopy(value), ...slots, value.media, value.action, includeBlocks && value.blocks]
-    .flatMap((slot) => copyOf(slot));
-}
-
-function checkCopy(source, target, path, report) {
-  const remaining = copyOf(target, false).map((part) => ` ${part} `);
-  const required = copyOf(source, false).sort((a, b) => b.length - a.length);
-  for (const part of required) {
-    const needle = ` ${part} `;
-    const index = remaining.findIndex((value) => value.includes(needle));
-    if (index < 0) report('text-lost', path, 'Source copy is missing.', source.id);
-    else remaining[index] = remaining[index].replace(needle, '  ');
-  }
-}
-
-function readLedger(rows, blocks, report) {
-  const covered = new Set();
+/** The source ids the ledger explains. @param {Context} ctx */
+function readLedger(rows, blocks, ctx) {
+  const covered = table();
   const path = 'candidate.adaptations';
-  if (!Array.isArray(rows)) report('missing-adaptations', path, 'Missing adaptations ledger.');
-  else for (const [i, row] of rows.entries()) {
-    if (blocks.has(row?.blockId) && text(row.kind) && text(row.reason)) covered.add(row.blockId);
-    else report('invalid-adaptation', `${path}[${i}]`, 'Expected a block id, kind and reason.');
+  if (!isList(rows)) ctx.report('missing-adaptations', path, 'Missing adaptations ledger.');
+  else for (let i = 0; i < rows.length; i++) {
+    ctx.tick();
+    const row = rows[i], id = prop(row, 'blockId');
+    if (tHas(blocks, id) && text(row.kind) && text(row.reason)) tSet(covered, id, true);
+    else ctx.report('invalid-adaptation', `${path}[${i}]`, 'Expected a block id, kind and reason.');
   }
   return covered;
 }
 
-function sameLayout(a, b) {
-  if (a === b) return true;
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
-  return Object.keys(a).length === Object.keys(b).length &&
-    Object.keys(a).every((key) => Object.hasOwn(b, key) && sameLayout(a[key], b[key]));
-}
-
-function checkHeading({ block, path }, previous, report) {
-  if (!heading(block)) return previous;
-  const { level, id } = block;
-  if (!/[^\s\p{Cf}\p{Cc}]/u.test(copyOf(primaryCopy(block)).join(' '))) {
-    report('empty-heading', path, 'Expected visible heading text.', id);
-  }
-  if (!Number.isInteger(level) || level < 1 || level > 6) {
-    report('invalid-heading-level', path, 'Expected a level from 1 to 6.', id);
-    return previous;
-  }
-  if (level > previous + 1) report('skipped-heading-level', path, 'Heading skips a level.', id);
-  return level;
-}
-
-function checkOrder(source, target, report) {
-  const groups = new Map();
-  const order = [...source.values()];
-  let previous;
-  for (const entry of order) {
-    const { block, index, end, parent, path } = entry;
-    const next = target.get(block.id);
-    const priority = rank(block.priority);
-    if (next && priority !== undefined && rank(next.block.priority) !== priority)
-      report('priority-order', next.path, 'Author priority changed.', block.id);
-    if (next && previous?.index > next.index) {
-      const code = previous.priority > (priority ?? -Infinity) ? 'priority-order' : 'reading-order';
-      report(code, next.path, 'Changed reading order.', block.id);
+/** The checks over the snapshots. @param {Context} ctx */
+function check(sourceDoc, candidateIR, options, ctx) {
+  const source = index(sourceDoc, 'source', ctx);
+  const target = index(candidateIR, 'candidate', ctx);
+  const covered = readLedger(candidateIR.adaptations, source, ctx);
+  const sourceSchema = fieldsOf(prop(options, 'sourceSchema') ?? sourceDoc.schema, 'source.schema', ctx);
+  const targetSchema = candidateIR.schema === undefined
+    ? sourceSchema : fieldsOf(candidateIR.schema, 'candidate.schema', ctx);
+  checkRefs(readRefs(sourceDoc, sourceSchema, 'source', ctx),
+    readRefs(candidateIR, targetSchema, 'candidate', ctx), 'candidate.boundFieldRefs', ctx, undefined);
+  let level = 0;
+  for (let i = 0; i < target.keys.length; i++) level = checkHeading(tGet(target, target.keys[i]), level, ctx);
+  for (let i = 0; i < source.keys.length; i++) {
+    const { block, parent, path } = tGet(source, source.keys[i]);
+    const next = tGet(target, block.id);
+    const refs = readRefs(block, sourceSchema, path, ctx);
+    if (!next) {
+      ctx.report('block-lost', path, 'A source block is missing.', block.id);
+      continue;
     }
-    if (next) previous = { index: next.index, priority };
-
-    const keep = block.keepTogether;
-    const key = text(keep) ? `keep:${keep}` : text(block.readingGroup) ? `group:${block.readingGroup}` : undefined;
-    if (key) {
-      const group = groups.get(key) ?? { ids: [], keep: false, path };
-      group.ids.push(block.id);
-      group.keep ||= Boolean(keep);
-      groups.set(key, group);
-    } else if (keep === true) {
-      const last = end > index + 1 || order[end]?.parent !== parent ? end : end + 1;
-      groups.set(entry, { ids: order.slice(index, last).map(({ block }) => block.id), keep, path });
-    }
+    checkRefs(refs, readRefs(next.block, targetSchema, next.path, ctx), next.path, ctx, block.id);
+    if (heading(block) && !heading(next.block)) ctx.report('heading-lost', next.path, 'Heading lost.', block.id);
+    checkCopy(block, next.block, next.path, ctx);
+    const changed = blockType(block) !== blockType(next.block) || parent !== next.parent ||
+      typeof primaryCopy(block) !== typeof primaryCopy(next.block) || layoutChanged(block, next.block, ctx);
+    if (changed && !tHas(covered, block.id))
+      ctx.report('unexplained-adaptation', next.path, 'Adaptation lacks a rationale.', block.id);
   }
-  for (const { ids, keep, path } of groups.values()) {
-    const start = target.get(ids[0])?.index;
-    if (keep && !ids.every((id, i) => target.get(id)?.index === start + i)) {
-      report('keep-together', path, 'Broken keepTogether group.', ids[0]);
-    }
-  }
+  checkOrder(source, target, ctx);
 }
 
 /**
@@ -201,47 +112,45 @@ function checkOrder(source, target, report) {
 export function evaluateTasteTranslation(sourceDoc, candidateIR, targetSurface, opts = {}) {
   /** @type {Violation[]} */
   const violations = [];
-  /** @type {Report} */
+  /** @type {import('./taste-translate-checks.js').Report} */
   const report = (code, path, message, blockId) => {
-    violations.push({ code, path, message, ...(blockId === undefined ? {} : { blockId }) });
+    push(violations, blockId === undefined ? { code, path, message } : { code, path, message, blockId });
   };
   if (targetSurface !== 'mail' && targetSurface !== 'tui') {
     report('unsupported-surface', 'targetSurface', 'Expected Mail or TUI.');
   }
-  if (!isRecord(sourceDoc) || !isRecord(candidateIR)) {
-    report('invalid-tree', 'blocks', 'Expected block trees.');
-    return { ok: false, violations };
-  }
-  if (candidateIR.surface !== undefined && candidateIR.surface !== targetSurface)
-    report('surface-mismatch', 'candidate.surface', 'Wrong candidate surface.');
-
-  const source = index(sourceDoc, 'source', report);
-  const target = index(candidateIR, 'candidate', report);
-  const covered = readLedger(candidateIR.adaptations, source, report);
-  const sourceSchema = fieldsOf(opts?.sourceSchema ?? sourceDoc.schema, 'source.schema', report);
-  const targetSchema = candidateIR.schema === undefined
-    ? sourceSchema : fieldsOf(candidateIR.schema, 'candidate.schema', report);
-  checkRefs(readRefs(sourceDoc, sourceSchema, 'source', report),
-    readRefs(candidateIR, targetSchema, 'candidate', report), 'candidate.boundFieldRefs', report, undefined);
-  let level = 0;
-  for (const entry of target.values()) level = checkHeading(entry, level, report);
-  for (const { block, parent, path } of source.values()) {
-    const next = target.get(block.id);
-    const refs = readRefs(block, sourceSchema, path, report);
-    if (!next) {
-      report('block-lost', path, 'A source block is missing.', block.id);
-      continue;
+  const reads = reader();
+  let at = 'targetSurface';
+  try {
+    reads.tick();
+    at = 'source';
+    const source = reads.data(sourceDoc);
+    at = 'candidate';
+    const candidate = reads.data(candidateIR);
+    at = 'opts';
+    const options = reads.data(opts);
+    const read = [source, candidate, options], paths = ['source', 'candidate', 'opts'];
+    let unreadable = false;
+    for (let i = 0; i < read.length; i++) {
+      if (read[i] !== BAD) continue;
+      report('unreadable-input', paths[i], 'Expected own data with no accessors, traps, callables or cycles.');
+      unreadable = true;
     }
-    checkRefs(refs, readRefs(next.block, targetSchema, next.path, report), next.path, report, block.id);
-    if (heading(block) && !heading(next.block)) report('heading-lost', next.path, 'Heading lost.', block.id);
-    checkCopy(block, next.block, next.path, report);
-    const changed = blockType(block) !== blockType(next.block) || parent !== next.parent ||
-      typeof primaryCopy(block) !== typeof primaryCopy(next.block) ||
-      ['layout', 'presentation', 'variant', 'level'].some((key) => !sameLayout(block[key], next.block[key]));
-    if (changed && !covered.has(block.id))
-      report('unexplained-adaptation', next.path, 'Adaptation lacks a rationale.', block.id);
+    if (unreadable) return { ok: false, violations };
+    if (!isRec(source) || !isRec(candidate)) {
+      report('invalid-tree', 'blocks', 'Expected block trees.');
+      return { ok: false, violations };
+    }
+    const surface = prop(candidate, 'surface');
+    const named = surface !== null && typeof surface === 'object' ? reads.origin(surface) : surface;
+    if (surface !== undefined && named !== targetSurface)
+      report('surface-mismatch', 'candidate.surface', 'Wrong candidate surface.');
+    at = 'translation';
+    check(source, candidate, options, { __proto__: null, report, tick: reads.tick });
+  } catch (error) {
+    if (!reads.stopped(error)) throw error;
+    report('read-limit', at, reads.why());
   }
-  checkOrder(source, target, report);
   return { ok: violations.length === 0, violations };
 }
 
@@ -253,5 +162,5 @@ export function evaluateTasteTranslation(sourceDoc, candidateIR, targetSurface, 
 export function translateWithTasteOrFallback(sourceDoc, candidateIR, targetSurface, deterministicFallbackFn) {
   const { ok, violations } = evaluateTasteTranslation(sourceDoc, candidateIR, targetSurface);
   return ok ? { ir: candidateIR, usedFallback: false, violations }
-    : { ir: deterministicFallbackFn(sourceDoc, targetSurface), usedFallback: true, violations };
+    : { ir: apply(deterministicFallbackFn, undefined, [sourceDoc, targetSurface]), usedFallback: true, violations };
 }

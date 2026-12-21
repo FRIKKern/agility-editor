@@ -1,11 +1,8 @@
-// The canvas is one Tab stop, a composite with a roving tabindex. One block holds tabindex 0: the focused block, else
-// the first selected block in drawn order, else the first block. Every other block holds -1, so Tab enters the
-// canvas on that block and the next Tab leaves it. Arrows move focus without moving anything: Up and Down go to the
-// block before or after in drawn order (top to bottom, then left to right, by where each block is drawn now, so a
-// keyboard move changes it), Left and Right to the nearest block beside this one whose rows overlap it, Home and End
-// to the first and last drawn block. A key with nowhere to go does nothing.
-// Each block's description says where it sits in drawn order ("3 of 12") and whether it is selected, and with how
-// many others.
+// The canvas is one Tab stop. Navigation and position counts follow document order in article flow,
+// even when Compact has its own composition. In a free grid, use drawn order (row then column).
+// The focused block, first selected block or first block holds tabindex 0. All others hold -1.
+// Up and Down visit neighbours, Home and End the extremes. Left and Right visit blocks beside
+// the current one on overlapping rows. A key with nowhere to go does nothing.
 // The state is in words because a group has no selected state that assistive tech reads (aria-selected is not
 // allowed on it), and the block has to stay a group: it holds its own controls and editable text.
 // Every node is read through roving-read.js, with built-ins taken at load: one read of each member a call needs, no
@@ -41,11 +38,17 @@ function blockShortcuts(placed, cols) {
 
 /** @typedef {{ node: HTMLElement, area: number[], attr: (name: string) => unknown }} Drawn */
 
+/** A node's getAttribute, looked up once, as a function of the name. @param {unknown} node
+ * @returns {(name: string) => unknown} */
+function attrsOf(node) {
+  const get = member(node, 'getAttribute');
+  return (name) => typeof get === 'function' ? apply(get, node, [name]) : null;
+}
+
 /** One block as read once: the node, its area, and its getAttribute, taken once. @param {object} node
  * @returns {Drawn} */
 function drawnOf(node) {
-  const get = member(node, 'getAttribute');
-  const attr = (/** @type {string} */ name) => typeof get === 'function' ? apply(get, node, [name]) : null;
+  const attr = attrsOf(node);
   const drawn = { __proto__: null, node, area: areaOf(attr('data-area')), attr };
   return /** @type {Drawn} */ (/** @type {unknown} */ (drawn));
 }
@@ -65,22 +68,48 @@ function readBlocks(canvas) {
   return /** @type {Drawn[]} */ (out);
 }
 
-/** Blocks by the row they start on, then the column, then the page's order on a tie (a stable insertion sort).
- * @param {Drawn[]} blocks */
+/** Whether `a` is drawn after `b`: a later starting row, or the same row and a later column. @param {Drawn} a
+ * @param {Drawn} b */
+const after = (a, b) => (a.area[0] - b.area[0] || a.area[1] - b.area[1]) > 0;
+
+/** Blocks by the row they start on, then the column, then the page's order on a tie: a stable bottom-up merge sort,
+ * so even the longest list items() takes is O(n log n) steps. @param {Drawn[]} blocks @returns {Drawn[]} */
 function byDrawnOrder(blocks) {
-  for (let i = 1; i < blocks.length; i++) {
-    const item = blocks[i], r = item.area[0], c = item.area[1];
-    let j = i - 1;
-    for (; j >= 0 && (blocks[j].area[0] - r || blocks[j].area[1] - c) > 0; j--) put(blocks, j + 1, blocks[j]);
-    put(blocks, j + 1, item);
+  const n = blocks.length;
+  let from = blocks, to = /** @type {Drawn[]} */ (sized(n));
+  for (let width = 1; width < n; width *= 2) {
+    for (let lo = 0; lo < n; lo += 2 * width) {
+      const mid = lo + width < n ? lo + width : n, hi = mid + width < n ? mid + width : n;
+      for (let i = lo, j = mid, k = lo; k < hi; k++) {
+        put(to, k, i < mid && (j >= hi || !after(from[i], from[j])) ? from[i++] : from[j++]);
+      }
+    }
+    const done = to;
+    to = from;
+    from = done;
   }
-  return blocks;
+  return from;
 }
+
+/** The blocks in the order keys walk: the page's order in article flow (data-article-flow on the canvas), else drawn
+ * order. @param {Drawn[]} blocks @param {(name: string) => unknown} attr */
+const walkOrder = (blocks, attr) => typeof attr('data-article-flow') === 'string' ? blocks : byDrawnOrder(blocks);
 
 /** The canvas's blocks in drawn order, read once; none when the canvas cannot be read. @param {unknown} canvas */
 function drawn(canvas) {
   try {
     return byDrawnOrder(readBlocks(canvas));
+  } catch {
+    return /** @type {Drawn[]} */ (sized(0));
+  }
+}
+
+/** The canvas's blocks in the order keys walk, read once; none when the canvas cannot be read.
+ * @param {unknown} canvas */
+function navigation(canvas) {
+  try {
+    const attr = attrsOf(canvas);
+    return walkOrder(readBlocks(canvas), attr);
   } catch {
     return /** @type {Drawn[]} */ (sized(0));
   }
@@ -129,7 +158,7 @@ export const isRovingKey = (key) => typeof key === 'string' && KEYS[key] === tru
  */
 export function rovingTarget(canvas, block, key) {
   if (!isRovingKey(key)) return null;
-  const blocks = drawn(canvas), n = blocks.length;
+  const blocks = navigation(canvas), n = blocks.length;
   let at = -1;
   for (let i = 0; i < n && at < 0; i++) if (blocks[i].node === block) at = i;
   if (at < 0) return null;
@@ -147,7 +176,7 @@ export function rovingTarget(canvas, block, key) {
  */
 export function syncRoving(canvas) {
   try {
-    const blocks = byDrawnOrder(readBlocks(canvas)), n = blocks.length;
+    const own = attrsOf(canvas), blocks = walkOrder(readBlocks(canvas), own), n = blocks.length;
     const doc = member(canvas, 'ownerDocument'), active = member(doc, 'activeElement');
     const picked = sized(n);
     let count = 0, stop = -1, first = -1;
@@ -161,15 +190,15 @@ export function syncRoving(canvas) {
       if (node === active || invoke(node, 'contains', [active]) === true) stop = i;
     }
     if (stop < 0) stop = first < 0 ? 0 : first;
-    const cols = numberOf(invoke(canvas, 'getAttribute', ['data-cols']));
+    const cols = numberOf(own('data-cols'));
     const writes = plan(), list = planNotes(canvas, doc, n, writes);
     if (!list) return;
     for (let i = 0; i < n; i++) {
       const node = blocks[i].node, attr = blocks[i].attr, set = member(node, 'setAttribute');
       const keys = blockShortcuts(invoke(node, 'hasAttribute', ['data-arrangeable']) === true, cols);
-      const own = attr('aria-description'), note = list[i];
+      const words = attr('aria-description'), note = list[i];
       const selected = picked[i] !== true ? '' : `, ${selectedWith(count - 1)}`;
-      const text = `${i + 1} of ${n}${selected}${typeof own === 'string' && own ? `. ${own}` : ''}`;
+      const text = `${i + 1} of ${n}${selected}${typeof words === 'string' && words ? `. ${words}` : ''}`;
       later(writes, set, node, ['tabindex', i === stop ? '0' : '-1']);
       if (attr('aria-keyshortcuts') !== keys) later(writes, set, node, ['aria-keyshortcuts', keys]);
       if (note.text !== text) {

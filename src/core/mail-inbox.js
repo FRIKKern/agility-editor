@@ -4,7 +4,6 @@
 // sentence or a word: never a heading, a link label, a caption or a template's starter words.
 // Inputs are own data read with built-ins taken at load; a getter, hole, stray key or throwing trap is a TypeError.
 import { planMailEnvelope } from '../ops/mail-envelope.js';
-import { isPageTopLink, mailPageTopSectionId } from '../ops/mail-render.js';
 import { starterNotes } from './starter-words.js';
 
 /** @typedef {import('../ops/mail-transform.js').BindingContext} BindingContext */
@@ -30,8 +29,6 @@ const ITERATE = PROTO_OF(APPLY(SEGMENT, GRAPHEMES, ['']))[Symbol.iterator];
 const { next: NEXT } = /** @type {Iterator<any>} */ (PROTO_OF(APPLY(ITERATE, APPLY(SEGMENT, GRAPHEMES, ['']), [])));
 const TAIL = /[\s\p{P}]+$/u;
 const INDEX = /^(?:0|[1-9]\d*)$/;
-/** @type {Record<string, true>} */ const LINKS = CREATE(null);
-LINKS.action = LINKS.button = LINKS.link = true;
 
 /** @param {string} message @returns {never} */
 function fail(message) {
@@ -169,7 +166,7 @@ function copyOf(copy, path) {
 /**
  * The email's envelope as it would be sent (mail-envelope.js): the subject and preheader, the hidden preheader
  * element that opens the HTML, warnings for a subject a phone cuts short, and the text/plain part, which leads with
- * the preheader and leaves out what the HTML leaves out (a link to the page top). Authored copy is a template; copy
+ * the preheader and keeps local navigation labels. Authored copy is a template; copy
  * read from the page is taken as words. The sender adds From.
  * @param {{ mail: { id: string, chunks: { nodes: MailNode[] }[], sectionData?: { pageUrl?: unknown } },
  *   subject: Copy, preheader: Copy }} inbox
@@ -187,12 +184,9 @@ export function planInbox(inbox, context) {
   }
   const id = field(mail, 'id', 'mail');
   if (id !== undefined && typeof id !== 'string') return fail('mail.id must be a string');
-  const top = mailPageTopSectionId(/** @type {MailNode[]} */ (nodes), id);
   /** @type {unknown[]} */ const blocks = [];
   for (let at = 0; at < nodes.length; at++) {
-    const path = `mail.nodes[${at}]`, type = field(nodes[at], 'sourceType', path);
-    const link = typeof type === 'string' && HAS_OWN(LINKS, type);
-    if (link && isPageTopLink(field(field(nodes[at], 'content', path), 'href', `${path}.content`), top)) continue;
+    const path = `mail.nodes[${at}]`;
     put(blocks, blocks.length, asBlock(nodes[at], path));
   }
   const { doc, titles } = contextOf(context);

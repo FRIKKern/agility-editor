@@ -7,10 +7,13 @@ import { applyEditorOp } from './proof.js';
 
 /** @param {{ local: () => boolean, core: () => boolean }} request */
 export function editorHistory(request) {
-  const apply = (section, op, replay = false) => request.core() && op.op === 'move-block'
+  // Local drafts persist the whole section. Only contract 0.2 can send the move to a remote host.
+  const canReorder = () => request.local() || request.core();
+  const apply = (section, op, replay = false) => op.op === 'move-block' && canReorder()
     ? applyMoveBlock(section, op) : applyEditorOp(section, op, request.local(), replay);
   const stack = createStack({ apply });
   return Object.assign(stack, {
+    canReorder,
     // A gesture's own copy of its plan, checked first so no accessor runs and no oversized list is copied.
     copy(plan) {
       checkIncomingOps(plan);

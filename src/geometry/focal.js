@@ -1,23 +1,78 @@
-// Focal coordinates belong to one place in one frame (seam 1 rule 5).
+// Focal coordinates belong to one place in one frame (seam 1 rule 5). A stored focal or crop is read as own data, once:
+// no accessor or valueOf runs, no prototype supplies a coordinate, and a proxy trap never throws.
 
 /** @typedef {[number, number]} Focal */
 /** @typedef {[number, number, number, number]} Crop */
 
-/** @param {number | undefined} value */
+// A descriptor trap can replace built-ins even on the way to the fallback.
+const { from, isArray } = Array, { hasOwn } = Object, { apply, getOwnPropertyDescriptor: describe } = Reflect;
+const { isSafeInteger, isFinite: finite, isNaN: isNaNNumber } = Number, { min, max, log2 } = Math;
+const toPrecision = Number.prototype.toPrecision;
+
+/** @param {number} n @returns {unknown[]} */
+function emptyItems(n) {
+  const source = { __proto__: null, length: n };
+  return from(source, () => undefined);
+}
+
+/** An own data property's value, read once, or undefined: no accessor runs, and a key that must be enumerable and is
+ * not has none. @param {object} value @param {string} key @param {boolean} enumerable */
+function ownValue(value, key, enumerable) {
+  const entry = describe(value, key);
+  return entry && hasOwn(entry, 'value') && (entry.enumerable || !enumerable) ? entry.value : undefined;
+}
+
+/**
+ * The first n own data values of a list below its own length, or of any other object by index; length is -1 for a
+ * value that is no list. Each key is read once. A hole, an accessor, a prototype or a trap supplies none: undefined in
+ * its place. A list whose length is not an integer from 0 to 2^32 - 1, or a trap that throws, supplies nothing.
+ * @param {unknown} value
+ * @param {number} n
+ * @returns {{ length: number, items: unknown[] }}
+ */
+function ownTuple(value, n) {
+  const items = emptyItems(n);
+  if (value === null || typeof value !== 'object') return { length: -1, items };
+  try {
+    const list = isArray(value), length = list ? ownValue(value, 'length', false) : -1;
+    if (!list) {
+      for (let i = 0; i < n; i++) items[i] = ownValue(value, `${i}`, true);
+      return { length: -1, items };
+    }
+    if (typeof length !== 'number' || !isSafeInteger(length) || length < 0 || length > 0xffffffff) {
+      return { length: -1, items };
+    }
+    for (let i = 0; i < min(n, length); i++) items[i] = ownValue(value, `${i}`, true);
+    return { length, items };
+  } catch {
+    return { length: -1, items: emptyItems(n) };
+  }
+}
+
+/** A list of n own numbers, else null. @param {unknown} value @param {number} n @returns {number[] | null} */
+function ownNumbers(value, n) {
+  const { length, items } = ownTuple(value, n);
+  if (length < 0) return null;
+  for (let i = 0; i < n; i++) if (typeof items[i] !== 'number') return null;
+  return /** @type {number[]} */ (items);
+}
+
+/** @param {unknown} value */
 function clampCoordinate(value) {
-  if (typeof value !== 'number' || Number.isNaN(value)) return 0.5;
-  return Math.max(0, Math.min(1, value));
+  if (typeof value !== 'number' || isNaNNumber(value)) return 0.5;
+  return max(0, min(1, value));
 }
 
 /**
  * A focal point a frame can crop at: two finite numbers. Anything else (too short, a hole, NaN, Infinity, strings,
  * null) crops nothing, so it must not be copied either: a derived frame would crop where its source frame does not.
- * Each index is read, since every() skips the holes of a sparse array such as Array(2).
+ * Each own index is read once, so a hole (even with Array.prototype planted), an accessor or a revoked proxy is none.
  * @param {unknown} focal
  * @returns {focal is Focal}
  */
 export function isFocal(focal) {
-  return Array.isArray(focal) && focal.length === 2 && Number.isFinite(focal[0]) && Number.isFinite(focal[1]);
+  const { length, items } = ownTuple(focal, 2);
+  return length === 2 && finite(items[0]) && finite(items[1]);
 }
 
 /**
@@ -26,7 +81,8 @@ export function isFocal(focal) {
  * @returns {Focal}
  */
 export function clampFocal(focal) {
-  return [clampCoordinate(focal?.[0]), clampCoordinate(focal?.[1])];
+  const { items } = ownTuple(focal, 2);
+  return [clampCoordinate(items[0]), clampCoordinate(items[1])];
 }
 
 /**
@@ -36,7 +92,8 @@ export function clampFocal(focal) {
  * @returns {string}
  */
 export function focalObjectPosition(focal) {
-  return clampFocal(focal).map((value) => `${percent(value)}%`).join(' ');
+  const point = clampFocal(focal);
+  return `${percent(point[0])}% ${percent(point[1])}%`;
 }
 
 /**
@@ -44,10 +101,10 @@ export function focalObjectPosition(focal) {
  * place inspector shows it. The digits dropped are a millionth of a millionth, far below a layout pixel.
  * @param {number} value
  */
-const percent = (value) => Number((value * 100).toPrecision(15));
+const percent = (value) => +apply(toPrecision, value * 100, [15]);
 
 /** @param {number} size */
-const positiveSize = (size) => Number.isFinite(size) && size > 0;
+const positiveSize = (size) => finite(size) && size > 0;
 
 /**
  * Visible image bounds [x0, y0, x1, y1], normalized to the natural image, for cover with focalObjectPosition.
@@ -60,38 +117,40 @@ const positiveSize = (size) => Number.isFinite(size) && size > 0;
  * @returns {Crop | null}
  */
 export function computeCoverCrop(naturalWidth, naturalHeight, boxWidth, boxHeight, focal) {
-  if (![naturalWidth, naturalHeight, boxWidth, boxHeight].every(positiveSize)) return null;
+  if (!positiveSize(naturalWidth) || !positiveSize(naturalHeight) ||
+    !positiveSize(boxWidth) || !positiveSize(boxHeight)) return null;
 
   const numerator = boxWidth * naturalHeight;
   const denominator = boxHeight * naturalWidth;
   const minNormal = 2 ** -1022;
   let visibleWidth, visibleHeight;
-  if (Math.min(numerator, denominator) >= minNormal && Number.isFinite(Math.max(numerator, denominator))) {
-    visibleWidth = Math.min(1, numerator / denominator);
-    visibleHeight = Math.min(1, denominator / numerator);
+  if (min(numerator, denominator) >= minNormal && finite(max(numerator, denominator))) {
+    visibleWidth = min(1, numerator / denominator);
+    visibleHeight = min(1, denominator / numerator);
   } else {
     // Take the ratio in log space when the products overflow or lose precision near zero.
-    const logRatio = (Math.log2(boxWidth) - Math.log2(naturalWidth))
-      - (Math.log2(boxHeight) - Math.log2(naturalHeight));
-    visibleWidth = 2 ** Math.min(0, logRatio);
-    visibleHeight = 2 ** Math.min(0, -logRatio);
+    const logRatio = (log2(boxWidth) - log2(naturalWidth))
+      - (log2(boxHeight) - log2(naturalHeight));
+    visibleWidth = 2 ** min(0, logRatio);
+    visibleHeight = 2 ** min(0, -logRatio);
   }
-  const [x, y] = clampFocal(focal);
+  const { 0: x, 1: y } = clampFocal(focal);
 
   // Split the visible span around the focal point to keep it inside both bounds, even at subpixel spans.
   return [x * (1 - visibleWidth), y * (1 - visibleHeight), x + (1 - x) * visibleWidth, y + (1 - y) * visibleHeight];
 }
 
 /**
- * Check a focal point against measured or computed crop bounds, including the edges.
+ * Check a focal point against measured or computed crop bounds, including the edges. Each must be a list of own
+ * numbers; anything else holds nothing.
  * @param {Readonly<Focal> | null | undefined} focal
  * @param {Readonly<Crop> | null | undefined} crop
  * @returns {boolean}
  */
 export function focalInsideCrop(focal, crop) {
-  if (!focal || !crop) return false;
-  const [x, y] = focal;
-  const [x0, y0, x1, y1] = crop;
+  const point = ownNumbers(focal, 2), bounds = ownNumbers(crop, 4);
+  if (!point || !bounds) return false;
+  const x = point[0], y = point[1], x0 = bounds[0], y0 = bounds[1], x1 = bounds[2], y1 = bounds[3];
   return 0 <= x0 && x0 <= x && x <= x1 && x1 <= 1 && 0 <= y0 && y0 <= y && y <= y1 && y1 <= 1;
 }
 
@@ -105,8 +164,8 @@ export function focalInsideCrop(focal, crop) {
  * @returns {Focal}
  */
 export function nudgeFocalByDelta(focal, dx, dy, boxWidth, boxHeight) {
-  const [x, y] = clampFocal(focal);
-  const moveX = positiveSize(boxWidth) && Number.isFinite(dx) ? dx / boxWidth : 0;
-  const moveY = positiveSize(boxHeight) && Number.isFinite(dy) ? dy / boxHeight : 0;
+  const { 0: x, 1: y } = clampFocal(focal);
+  const moveX = positiveSize(boxWidth) && finite(dx) ? dx / boxWidth : 0;
+  const moveY = positiveSize(boxHeight) && finite(dy) ? dy / boxHeight : 0;
   return clampFocal([x + moveX, y + moveY]);
 }

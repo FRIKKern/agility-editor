@@ -73,7 +73,7 @@ test('Email cards, lists, chips and SVG notes, Terminal captions and stacking, a
           ok(mail.gaps.length === 4 && mail.gaps.every((gap) => gap >= 0 && gap <= 6), `${at}: tight ${mail.gaps}`);
           for (const [name, card] of [['metric', mail.m1], ['callout', mail.note]]) {
             ok(card.face !== 'rgba(0, 0, 0, 0)' && card.face !== mail.page, `${at}: a filled ${name} ${card.face}`);
-            ok(contrast(card.face, card.words) >= 4.5 && contrast(card.face, card.title) >= 4.5,
+            ok(contrast(card.face, card.words) >= 7 && contrast(card.face, card.title) >= 7,
               `${at}: the ${name}'s words on its fill (${contrast(card.face, card.words).toFixed(2)}:1)`);
             equal(card.frame, '0px', `${at}: the ${name} has no hard frame`);
           }
