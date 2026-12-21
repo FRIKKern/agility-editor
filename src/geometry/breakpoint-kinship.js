@@ -1,12 +1,14 @@
 // Aspect-ratio kinship among packed Tier-1 frames (breakpoint-pack.js), and each frame's own fit issues. Frames are
-// read as own data through the module's or the copy's own keys, with built-ins taken at load.
+// read as own data through the module's or the copy's own keys, with built-ins taken at load. Each box walked and
+// each pair of boxes compared is charged to the call's budget, so a long list stops the call, never hangs it.
 import {
-  abs, at, isObject, listAt, listCopy, mapGetValue, mapSetValue, max, min, newMap, num, push,
+  abs, at, charge, isObject, listAt, listCopy, mapGetValue, mapSetValue, max, min, newMap, num, push,
 } from './breakpoint-pack-read.js';
 import { readingOrder as visualReadingOrder } from './derive.js';
 
 /** @typedef {import('../model/types.js').Area} Area */
 /** @typedef {import('../model/types.js').Finding & { viewportId: string, blockId?: string, delta?: number }} Issue */
+/** @typedef {import('./breakpoint-pack-read.js').Reads} Reads */
 
 export const ASPECT_KINSHIP = Object.freeze({
   wide: Object.freeze(['web-1280', 'tui-160x48']),
@@ -57,11 +59,12 @@ function relation(a, b) {
   return 'overlap';
 }
 
-/** @param {unknown} reference @param {unknown} peer @param {string} group */
-function sameStructure(reference, peer, group) {
+/** @param {unknown} reference @param {unknown} peer @param {string} group @param {Reads} reads */
+function sameStructure(reference, peer, group, reads) {
   const mine = listAt(at(reference, 'boxes')), theirs = listAt(at(peer, 'boxes'));
   const mineWidth = num(at(reference, 'bounds'), 'width'), theirWidth = num(at(peer, 'bounds'), 'width');
   if (mine.length !== theirs.length) return false;
+  charge(reads, mine.length + mine.length * (mine.length - 1) / 2, 0);
   const slack = group === 'wide' ? 1 / num(reference, 'cols') + 1 / num(peer, 'cols') : 0;
   /** @type {[string, Area][]} */ const first = [], second = [];
   for (let i = 0; i < mine.length; i++) {
@@ -81,8 +84,9 @@ function sameStructure(reference, peer, group) {
   return true;
 }
 
-/** @param {readonly unknown[]} frames packed by this module, or copied */
-export function kinship(frames) {
+/** @param {readonly unknown[]} frames packed by this module, or copied @param {Reads} reads this call's budget */
+export function kinship(frames, reads) {
+  charge(reads, frames.length, 0);
   const byId = newMap();
   for (let i = 0; i < frames.length; i++) mapSetValue(byId, at(at(frames[i], 'viewport'), 'id'), frames[i]);
   /** @type {{ id: string, members: string[], issues: Issue[], ok: boolean }[]} */ const groups = [];
@@ -94,9 +98,10 @@ export function kinship(frames) {
       if (!isObject(frame)) {
         push(issues, { code: 'missing-viewport', path, viewportId, message: 'kinship needs this viewport' });
       } else {
+        charge(reads, listAt(at(frame, 'boxes')).length, 0);
         const found = frameIssues(viewportId, at(frame, 'bounds'), at(frame, 'boxes'));
         for (let i = 0; i < found.length; i++) push(issues, found[i]);
-        if (reference && frame !== reference && !sameStructure(reference, frame, id)) {
+        if (reference && frame !== reference && !sameStructure(reference, frame, id, reads)) {
           push(issues, { code: 'kinship-divergence', path, viewportId, message:
             `block order, width or placement differs from ${named(at(at(reference, 'viewport'), 'id'))}` });
         }

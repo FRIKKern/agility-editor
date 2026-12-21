@@ -3,8 +3,8 @@
 import { validateSection } from '../model/place.js';
 import {
   among, at, isSafeInteger, keysOf, listAt, listCopy, mapGetValue, mapHasValue, mapSetValue, MAX_SAFE, max, min,
-  newMap, newSet, num, ownCopy, push, round, SavedRangeError, SavedTypeError, setAddValue, setHasValue, sortedLines,
-  trim,
+  newMap, newReads, newSet, num, push, put, readOwn, round, SavedRangeError, SavedTypeError, setAddValue, setHasValue,
+  sortedLines, trim, within,
 } from './breakpoint-pack-read.js';
 import { ASPECT_KINSHIP, frameIssues, kinship } from './breakpoint-kinship.js';
 import { areaToRect, gridSnapshot, selectFrame } from './breakpoints.js';
@@ -136,8 +136,8 @@ function packFrame(section, reference, request) {
       requiredWidth: num(measured, 'maxTokenWidth'), requiredHeight: max(num(measured, 'requiredHeight'), touch),
       touch };
     const focal = at(place, 'focal'), z = at(place, 'z');
-    if (focal) plan.focal = /** @type {[number, number]} */ (listCopy(listAt(focal)));
-    if (z !== undefined) plan.z = /** @type {number} */ (z);
+    if (focal) put(plan, 'focal', listCopy(listAt(focal)));
+    if (z !== undefined) put(plan, 'z', z);
     push(plans, plan);
   }
 
@@ -179,24 +179,27 @@ function packFrame(section, reference, request) {
 /** Compare block order, width shares and pairwise placement among the named kin.
  * @param {readonly PackedFrame[]} frames */
 export function evaluateKinship(frames) {
-  return kinship(listAt(ownCopy(frames, newMap())));
+  const reads = newReads();
+  return within(reads, () => kinship(listAt(readOwn(frames, reads)), reads), () => kinship([], newReads()));
 }
 
 /** Pack a canonical Tier-1 width. Web and Email can supply a height budget. Email defaults to continuous flow.
  * @param {Section} section @param {Readonly<Viewport>} viewport */
 export function packBreakpoint(section, viewport) {
-  const memo = newMap(), copy = ownCopy(section, memo);
-  return packFrame(copy, referenceFrame(copy), ownCopy(viewport, memo));
+  const reads = newReads(), copy = readOwn(section, reads);
+  return packFrame(copy, referenceFrame(copy), readOwn(viewport, reads));
 }
 
 /** Pack the Stage 1 checkpoint and evaluate all aspect-ratio kinship groups.
  * The middle TUI viewport has its own fit checks.
  * @param {Section} section */
 export function packBreakpoints(section) {
-  const copy = ownCopy(section, newMap()), reference = referenceFrame(copy);
+  const reads = newReads(), copy = readOwn(section, reads), reference = referenceFrame(copy);
   /** @type {PackedFrame[]} */ const frames = [];
   for (let i = 0; i < TIER1_VIEWPORTS.length; i++) push(frames, packFrame(copy, reference, TIER1_VIEWPORTS[i]));
-  const groups = kinship(frames), members = newSet();
+  const groups = within(reads, () => kinship(frames, reads), () => {
+    throw new SavedRangeError('blocks exceed the kinship budget');
+  }), members = newSet();
   /** @type {Issue[]} */ const issues = [];
   for (let g = 0; g < groups.length; g++) {
     for (let m = 0; m < groups[g].members.length; m++) setAddValue(members, groups[g].members[m]);

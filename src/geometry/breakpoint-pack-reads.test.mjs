@@ -174,3 +174,60 @@ test('no page-replaceable member this module calls runs', () => {
     packBreakpoint(page, { ...MAIL, insets: { left: 4 } }), evaluateKinship(all.frames)]);
   assert.deepEqual(got, [all, one, kin], 'Number');
 });
+
+/** A list as long as an array can be, holding nothing. */
+const sparse = () => Object.assign([], { length: 0xffffffff });
+
+test('a nest past MAX_DEPTH stops the call as no data, never the stack', () => {
+  let deep = {};
+  for (let i = 0; i < 100000; i++) deep = { next: deep };
+  let near = {};
+  for (let i = 0; i < 20; i++) near = { next: near };
+  const page = createM1Page(), blocks = page.blocks.slice();
+  blocks[0] = { ...blocks[0], extra: deep };
+  assert.throws(() => packBreakpoints({ ...page, blocks }), (e) => e instanceof TypeError && /blocks/.test(e.message));
+  assert.throws(() => packBreakpoint(page, { ...MAIL, insets: deep }), /expected a Tier-1 viewport/);
+  assert.deepEqual(packBreakpoint(page, /** @type {never} */ ({ ...MAIL, extra: near })), packBreakpoint(page, MAIL));
+  const frames = structuredClone(packBreakpoints(page).frames);
+  Reflect.set(frames[0].boxes[0], 'extra', deep);
+  assert.deepEqual(evaluateKinship(frames), evaluateKinship([]));
+});
+
+test('a sparse list of 2^32 - 1 or a long kin list stops the call fast, never walks its length', () => {
+  const started = performance.now(), page = createM1Page(), blocks = page.blocks.slice();
+  blocks.length = 0xffffffff;
+  const focal = structuredClone(page);
+  Reflect.set(focal.layout.frames.wide.places.img, 'focal', sparse());
+  for (const bad of [{ ...page, blocks }, focal]) {
+    assert.throws(() => packBreakpoints(bad), /expected section blocks/);
+    assert.throws(() => packBreakpoint(bad, MAIL), /expected section blocks/);
+  }
+  const { frames } = packBreakpoints(page), all = structuredClone(frames), boxes = structuredClone(frames);
+  all.length = 0xffffffff;
+  boxes[3].boxes = sparse();
+  const filler = Array(1500).fill({}), many = structuredClone(frames);
+  for (const frame of many) frame.boxes = filler;
+  for (const bad of [sparse(), all, boxes, many]) assert.deepEqual(evaluateKinship(bad), evaluateKinship([]));
+  assert.ok(performance.now() - started < 5000, 'finishes fast');
+});
+
+test('a setter or read-only focal or z on Object.prototype never runs or throws', () => {
+  const page = createM1Page();
+  page.layout.frames.wide.places.img.z = 2;
+  const all = packBreakpoints(page), one = packBreakpoint(page, MAIL), kin = evaluateKinship(all.frames);
+  assert.ok(all.frames.some((f) => f.boxes.some((b) => b.z === 2 && Object.hasOwn(b, 'focal'))));
+  let runs = 0;
+  const fields = [{ get() { runs += 1; }, set() { runs += 1; } }, { value: 'held', writable: false }];
+  for (const key of ['focal', 'z']) {
+    for (const field of fields) {
+      Object.defineProperty(Object.prototype, key, { ...field, configurable: true });
+      try {
+        assert.deepEqual([packBreakpoints(page), packBreakpoint(page, MAIL), evaluateKinship(all.frames)],
+          [all, one, kin], key);
+      } finally {
+        delete Object.prototype[/** @type {keyof object} */ (key)];
+      }
+    }
+  }
+  assert.equal(runs, 0);
+});
