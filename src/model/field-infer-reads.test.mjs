@@ -171,3 +171,52 @@ test('built-ins replaced after load change no answer and no refusal code', () =>
   for (const [target, key, entry] of saved) assert.deepEqual(Object.getOwnPropertyDescriptor(target, key), entry);
   assert.deepEqual(seen, expected);
 });
+
+test('loaded where URL is missing, the module works and a web URL throws the ReferenceError taken at load',
+  async () => {
+  /** @type {any} */ let bare;
+  const before = describe(globalThis, 'URL');
+  try {
+    define(globalThis, 'URL', { configurable: true, writable: true, value: undefined });
+    // @ts-expect-error: the query gives a second instance of the module, which tsc does not resolve.
+    bare = await import('./field-infer.js?without-url');
+  } finally {
+    define(globalThis, 'URL', before);
+  }
+  assert.deepEqual(describe(globalThis, 'URL'), before);
+  const answers = [bare.inferFieldType('Hello'), bare.generateFieldKey('Title', ['doc.title'])];
+  assert.deepEqual(answers, ['text', 'doc.title2']);
+  assert.throws(() => bare.coerceFieldValue('url', 'https://example.test/'),
+    (error) => error instanceof ReferenceError && error.message === 'URL is not defined');
+});
+
+test('deep data is a field-value refusal, never a RangeError, at every depth near where the stack runs out', () => {
+  /** @param {number} depth @param {unknown} leaf */
+  const doc = (depth, leaf) => {
+    let inner = leaf;
+    for (let i = 0; i < depth; i++) inner = { a: inner };
+    return { blocks: [{ type: 'text', text: 'x', data: inner }] };
+  };
+  // The root is level 0, blocks 1, the block 2: 61 wrappers reach level 63, the last one allowed.
+  const kept = /** @type {any} */ (coerceFieldValue('portableDoc', doc(61, 'ok')));
+  assert.equal(kept.blocks[0].text, 'x');
+  for (const depth of [62, 1e4, 1e6]) refuses(() => coerceFieldValue('portableDoc', doc(depth, 'ok')), 'field-value');
+  // The deepest copy the stack allows, then a bad leaf at each depth near it: each is a fresh field-value refusal.
+  const said = (/** @type {number} */ depth) => {
+    try {
+      return coerceFieldValue('portableDoc', doc(depth, 'ok'));
+    } catch (error) {
+      return error.message;
+    }
+  };
+  let low = 62, high = 1e6;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (said(mid) === 'expected readable JSON data') high = mid;
+    else low = mid;
+  }
+  assert.ok(low > 62 && high < 1e6);
+  for (let depth = low - 80; depth <= low + 5; depth++) {
+    refuses(() => coerceFieldValue('portableDoc', doc(depth, trap)), 'field-value');
+  }
+});

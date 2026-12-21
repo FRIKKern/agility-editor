@@ -13,9 +13,14 @@ import { isList } from './own-data.js';
 /** @typedef {'web' | 'email' | 'tui'} TierOneSurface */
 
 const construct = Reflect.construct, describe = Reflect.getOwnPropertyDescriptor, keysOf = Object.keys;
-const isFinite = Number.isFinite, SavedSet = Set, SavedString = String, SavedNumber = Number, SavedURL = URL;
-const parseUrl = URL.parse, userOf = describe(URL.prototype, 'username').get;
-const passwordOf = describe(URL.prototype, 'password').get, normalize = String.prototype.normalize;
+const isFinite = Number.isFinite, SavedSet = Set, SavedString = String, SavedNumber = Number;
+// The embed packager loads the bundle in a sandbox with no URL; there, a web URL throws as a missing URL does.
+const SavedURL = typeof URL === 'function' ? URL : undefined, SavedReferenceError = ReferenceError;
+const missing = () => { throw new SavedReferenceError('URL is not defined'); };
+const parseUrl = SavedURL ? SavedURL.parse : missing, userOf = SavedURL ? describe(SavedURL.prototype, 'username').get
+  : missing;
+const passwordOf = SavedURL ? describe(SavedURL.prototype, 'password').get : missing;
+const normalize = String.prototype.normalize, DEPTH = 64;
 const lower = String.prototype.toLowerCase, upper = String.prototype.toUpperCase, indexOf = String.prototype.indexOf;
 const setAdd = Set.prototype.add;
 
@@ -72,34 +77,34 @@ function numberValue(value) {
   return number === 0 ? 0 : number;
 }
 
-/** Checks a detached copy, which holds own data only. @param {unknown} value */
-function checkData(value) {
+/** Checks a detached copy, which holds own data only, to DEPTH levels. @param {unknown} value @param {number} depth */
+function checkData(value, depth) {
   if (typeof value === 'string') plainText(value);
   if (value === null || typeof value !== 'object') return;
+  if (depth >= DEPTH) refuse('field-value', `expected JSON data at most ${DEPTH} levels deep`);
   const keys = apply(keysOf, undefined, [value]);
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i], child = value[key];
     if (unsafe([key])) refuse('field-name', 'unsafe field name');
     if (key === 'href' || key === 'src') define(value, key, urlValue(child, key === 'src'));
-    else checkData(child);
+    else checkData(child, depth + 1);
   }
 }
 
-/** A detached copy; what a trap or a revoked proxy throws is never passed on, only a refusal with its code.
- * @param {'image' | 'portableDoc'} type @param {unknown} value */
+/** A detached copy; what a trap, a revoked proxy or a full stack throws is never passed on, only a fresh refusal
+ * made here, where the stack is short. @param {'image' | 'portableDoc'} type @param {unknown} value */
 function structuredValue(type, value) {
-  let refused = false, copy;
+  let reason = 'expected readable JSON data', copy;
   try {
     copy = copyData(value, 'value', (_path, message) => {
-      refused = true;
+      reason = message;
       return refuse('field-value', message);
     });
-  } catch (error) {
-    if (refused) throw error;
-    refuse('field-value', 'expected readable JSON data');
+  } catch {
+    refuse('field-value', reason);
   }
   if (!acceptsFieldValue(type, copy)) refuse('field-value', 'expected an image or a document with blocks');
-  checkData(copy);
+  checkData(copy, 0);
   return copy;
 }
 
