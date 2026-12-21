@@ -185,9 +185,8 @@ export function proofIssueList(laws, findings, blocks, fields) {
   const given = records(read, blocks);
   for (let i = 0; i < given.length; i++) {
     const block = /** @type {Block} */ (/** @type {unknown} */ (given[i]));
-    // Named as stored.
-    const live = liveReaderBlock(block, titles);
-    mapPut(byId, given[i].id, live?.type === block.type ? live : block);
+    const shown = liveReaderBlock(block, titles), sameType = shown?.type === block.type;
+    mapPut(byId, given[i].id, sameType ? shown : block);
   }
   const named = records(read, findings), failed = failedLaws(read, laws).facts;
   /** @type {ProofIssue[]} */ const issues = newList();
