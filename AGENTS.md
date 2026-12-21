@@ -3,7 +3,9 @@
 **#146–#207 HOLD.** Agents propose. Never push to main, merge your own PR, sign journeys, publish or open other irreversible gates.
 Read the [task map](docs/TASKS.md) for layers, Web ↔ Email ↔ TUI, seams, proof, ports or security.
 
-1. One behaviour per PR. Before pushing, pass `node scripts/check.mjs`, `npm run typecheck` and `node --test`. CI proof is `gate`.
+1. One behaviour per PR. Before pushing, pass `node scripts/check.mjs`, `npm run typecheck` and the tests for the
+   files you changed, one file at a time. Hosted CI runs the full `node --test`; don't run it on a shared machine.
+   Many tests start Chrome through a helper, so check first. CI proof is `gate`.
 2. Every check must fail on `scripts/checks/<name>/plant/` to merge.
 3. Empty input fails unless `emptyOk` explains why.
 4. No third-party material. Cite Fluid Editor’s oracle by id only (`FE:T0009`). Never copy recorded ids, markup, CSS, traces or findings.
