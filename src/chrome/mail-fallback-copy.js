@@ -5,8 +5,9 @@ import { shortLabel } from '../model/short-label.js';
 
 const FALLBACK_COPY = {
   'image-omitted': 'Image left out. Add one to show it in Email.',
-  'image-description': 'Image shown as its description: an email cannot carry an image saved inside the page. ' +
-    'Give the image a web address to show it.',
+  'image-description': 'Image shown as its description. ' +
+    'Choose a readable image file or give it a web address.',
+  'message-top': 'Links to the top of this email. Some mail apps ignore links within a message.',
   'page-top-link': 'Link to the top of the page left out: an email has no page top.',
 };
 

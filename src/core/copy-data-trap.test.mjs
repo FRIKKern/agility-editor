@@ -16,7 +16,7 @@ const revoked = () => {
   revoke();
   return proxy;
 };
-/** @param {Function} Kind @returns {() => any} */
+/** @param {Function} Kind @returns {() => object} */
 const forged = (Kind) => () => new Proxy({}, {
   getPrototypeOf: () => Kind.prototype, get() { throw new Error('read a forged refusal'); },
 });
@@ -51,8 +51,9 @@ test('the hostile values really do break instanceof or a read, so the readers ar
 test('copyData throws a fresh TypeError for each, never the thrown value', () => {
   const invalid = () => { throw new RangeError('not data'); };
   for (const [name, value] of cases())
-    assert.throws(() => copyData(value, 'v', invalid), (/** @type {any} */ error) =>
-      Object.getPrototypeOf(error) === TypeError.prototype && error.message === 'cannot be read as JSON data', name);
+    assert.throws(() => copyData(value, 'v', invalid), (/** @type {unknown} */ error) =>
+      Object.getPrototypeOf(error) === TypeError.prototype &&
+      /** @type {TypeError} */ (error).message === 'cannot be read as JSON data', name);
 });
 
 test('gateProposal refuses each, as the proposal or the section, with a data finding', () => {
@@ -74,12 +75,17 @@ test('admitComposition and auditFluidImport refuse each with a finding', () => {
 });
 
 test('buildSurfaceExport refuses each, as the section or the options, with a Web finding', () => {
-  for (const [name, value] of cases())
-    for (const bundle of [buildSurfaceExport(value), buildSurfaceExport(section, value)]) {
-      assert.equal(bundle.ok, false, name);
-      assert.equal(bundle.web.snapshot, null, name);
-      assert.ok(bundle.web.findings.length, name);
-    }
+  for (const [name, value] of cases()) {
+    const asSection = buildSurfaceExport(value), asOptions = buildSurfaceExport(section, value);
+    assert.equal(asSection.ok, false, name);
+    assert.equal(asSection.web.snapshot, null, name);
+    assert.ok(asSection.web.findings.length, name);
+    // Its reader takes a list's length by descriptor, never by `get`: an empty list whose only trap is `get` is read
+    // as the empty list it is, so as an option it is plain data, and the Web snapshot is built.
+    const unmet = name.endsWith('trap 3, nested');
+    assert.equal(asOptions.web.snapshot === null, !unmet, name);
+    assert.equal(asOptions.web.findings.length > 0, !unmet, name);
+  }
 });
 
 test('a list whose length coerces by throwing is refused before any arithmetic', () => {

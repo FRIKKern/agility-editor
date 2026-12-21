@@ -1,3 +1,4 @@
+import { articleFlow } from '../canvas/article-flow.js';
 import { effectiveFrame, resolvePlaces } from '../canvas/grid.js';
 import { frameAt, isPinned } from '../model/place.js';
 import { createChromeButton } from './button.js';
@@ -188,7 +189,9 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
     panel.hidden = !(area ? next?.block : next);
     // The frame's name as the Width readout says it: the editor's Screen size switch is hidden beside it.
     const size = next && `Changes the ${next.frame[0].toUpperCase()}${next.frame.slice(1)} layout`;
-    const message = !next ? '' : area ? size : next.pinned ? 'Pinned frame' : 'Derived frame';
+    const flow = next?.block && articleFlow(next.section, next.frame, next.block.id);
+    const layout = flow ? 'Moves the block in the article.' : size;
+    const message = !next ? '' : area ? layout : next.pinned ? 'Pinned frame' : 'Derived frame';
     if (status.textContent !== message) status.textContent = message;
     pin.host.hidden = !next || next.pinned;
     reset.host.hidden = !next?.pinned || next.active.ref === true;

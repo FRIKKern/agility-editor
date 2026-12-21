@@ -143,7 +143,7 @@ test('Email sends an image without alt text as its caption, and mail and phone A
     // The inspector lists the link forms Email turns into buttons.
     await editor();
     await evaluate(`${query('bp-agility [data-block-id=mail]')}.focus()`);
-    await key('Enter');
+    await key('F2');
     const hint = '[data-slot=agility-block-inspector] [data-block-type=action] ui-textarea + ui-field-description';
     equal(await until(() => evaluate(`${query(hint)}?.checkVisibility()
       && ${query(hint)}.textContent.replace(/\\s+/g, ' ').trim()`), Boolean), LINK_HINT);

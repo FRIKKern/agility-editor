@@ -23,10 +23,13 @@ const READ = `(() => {
     return [b.dataset.blockId, { x: x - rect.x, y: y - rect.y, width, height }];
   }));
   const undo = editor.querySelector('ui-button[aria-label=Undo] [data-slot=button]');
+  const paragraph = canvas.querySelector('[data-block-id=p1] textarea[data-slot=agility-text]');
   return { section: editor.section, rev: editor.rev, selected: editor.selected, painted: marked('aria-selected'),
     grabbed: marked('aria-grabbed'), ghosts: canvas.querySelectorAll('[data-slot=agility-ghost]').length,
     undo: !undo.hasAttribute('data-disabled'), redo: editor.canRedo(),
     title: document.querySelector('${HEADING} h1').textContent, editing: !!document.querySelector('${BOX}'),
+    paragraphCaret: paragraph && document.activeElement === paragraph
+      ? [paragraph.selectionStart, paragraph.selectionEnd] : null,
     focus: document.activeElement.dataset.blockId, boxes, origin: { x: rect.x, y: rect.y },
     pitch: parseFloat(css.gridTemplateColumns) + parseFloat(css.columnGap) };
 })()`;
@@ -39,10 +42,11 @@ function selection(state, ids) {
 /** Check one forward edit, one Undo, one Redo. Every transition saves exactly once. The empty side of
  * the stack rules out extra steps that would happen to yield the same section.
  * @param {Tab} tab */
-async function roundTrip(tab, name, before, after, verify) {
+async function roundTrip(tab, name, before, after, afterSelection, verify) {
   const { press } = keyboard(tab.send);
   let rev = Number(before.rev);
-  const check = async (phase, section, undone) => {
+  const check = async (phase, section) => {
+    const undone = phase === 'undo';
     rev++;
     const step = `${name}-${phase}`;
     await until(() => tab.evaluate(`${EDITOR}.rev === '${rev}' && !${EDITOR}.readOnly
@@ -57,15 +61,15 @@ async function roundTrip(tab, name, before, after, verify) {
     assert.equal(state.editing, false);
     assert.equal(state.ghosts, 0);
     assert.deepEqual(state.grabbed, []);
-    selection(state, before.selected);
-    verify(state, undone);
+    selection(state, undone ? before.selected : afterSelection);
+    verify(state, phase);
     await tab.shot(step);
   };
-  await check('commit', after, false);
+  await check('commit', after);
   await press('z', MOD);
-  await check('undo', before.section, true);
+  await check('undo', before.section);
   await press('Z', MOD | SHIFT);
-  await check('redo', after, false);
+  await check('redo', after);
 }
 
 /** @param {Tab} tab */
@@ -150,8 +154,8 @@ for (const method of ['pointer', 'keyboard']) {
       await shot('C02-keyboard-preview');
       await press('Enter');
     }
-    await roundTrip(tab, `C02-${method}`, before, after,
-      (state, undone) => checkBoxes(before, state, undone ? 0 : 2));
+    await roundTrip(tab, `C02-${method}`, before, after, PAIR,
+      (state, phase) => checkBoxes(before, state, phase === 'undo' ? 0 : 2));
   });
 }
 
@@ -190,9 +194,11 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     await press('Enter');
     const after = structuredClone(before.section);
     heading(after).heading = edited;
-    await roundTrip(tab, 'C03', before, after, (state, undone) => {
-      assert.equal(state.title, undone ? original : edited);
-      assert.equal(state.focus, 'h1');
+    await roundTrip(tab, 'C03', before, after, ['p1'], (state, phase) => {
+      assert.equal(state.title, phase === 'undo' ? original : edited);
+      // Enter opens the paragraph. History restores the selected block without reopening its editor.
+      if (phase === 'commit') assert.deepEqual(state.paragraphCaret, [0, 0], 'caret at the start of p1');
+      else assert.equal(state.focus, phase === 'undo' ? 'h1' : 'p1');
     });
   });
 }

@@ -1,247 +1,221 @@
-import { acceptsFieldValue, bindingFinding, fieldPath, isFieldType } from '../model/binding.js';
+// Field migrations: rename, split, merge and coerce a document field, and rewrite every surface that binds it.
+// Each public call reads the document, surfaces, migration and inverse through one reader (field-migrate-read.js),
+// then works on those copies only, with every built-in taken at load; the caller gets ordinary objects back.
+import { bindingFinding } from '../model/binding.js';
 import { BLOCK_CONTRACTS } from '../model/contracts.js';
-import { copyData, isDataRecord } from '../model/intent.js';
 import { validateFieldSchema } from './field-schema.js';
-import { OpRefused } from './place.js';
+import { addTo, append, inSet, isRecord, mapAt, mapPut, newMap, newSet, own, put, reader, refuse }
+  from './field-migrate-read.js';
+import { restore, savedStates } from './field-migrate-undo.js';
+import { check, fieldNamed, ledger, modeOf, outputs, records, schemaFields, slot }
+  from './field-migrate-values.js';
 
 /** @typedef {{op: 'renameField', from: string, to: string}
  * | {op: 'splitField', from: string, into: string[], separator: string, bindTo?: string}
  * | {op: 'mergeFields', from: string[], to: string, separator?: string, take?: string}
- * | {op: 'coerceFieldType', field: string, to: keyof typeof MODE, constraints?: Record<string, number>}
+ * | {op: 'coerceFieldType', field: string, to: string, constraints?: Record<string, number>}
  * } Migration */
+/** @typedef {import('./field-migrate-read.js').Reader} Reader */
+/** @typedef {Record<string, unknown>} Data */
 
-const MODE = { string: 'text', text: 'text', number: 'value', boolean: 'value', url: 'link',
-  image: 'media', portableDoc: 'rich' };
-const INVERSE = Symbol();
+const apply = Reflect.apply, ownKeys = Reflect.ownKeys, isArray = Array.isArray;
+const startsWith = String.prototype.startsWith;
+const INVERSE = Symbol('field-migration');
+const OPS = { __proto__: null, renameField: true, splitField: true, mergeFields: true, coerceFieldType: true };
+const LISTS = { __proto__: null, web: 'blocks', email: 'chunks', mail: 'chunks', tui: 'nodes' };
 
-/** @returns {never} */
-function refuse(code, path, message = code) {
-  throw new OpRefused(code, message, [{ code, path, message }]);
-}
-
-function check(findings) {
-  const [first] = findings;
-  if (first) throw new OpRefused(first.code, first.message, findings);
-}
-
-const copy = value => copyData(value, '', refuse.bind(null, 'migration-data'));
-const own = (record, key) => record && Object.hasOwn(record, key) ? record[key] : undefined;
-const ledger = () => ({ rewrites: [], conflicts: [], coercions: [], warnings: [], unchanged: [] });
-
-function slot(parent, name, create = false) {
-  const parts = fieldPath(name);
-  if (!parts) refuse('binding-path', 'field');
-  const key = parts.pop();
-  for (const part of parts) {
-    if (create && !Object.hasOwn(parent, part)) parent[part] = {};
-    parent = own(parent, part);
-    if (parent === undefined) return {};
-    if (!isDataRecord(parent)) refuse('field-path', name);
+/** @param {Reader} r @param {Data} doc @param {Data} op @param {import('./field-migrate-values.js').Plan} plan */
+function migrate(r, doc, op, plan) {
+  const schema = doc.schema, fields = /** @type {Data} */ (doc.fields), list = schemaFields(schema), kind = op.op;
+  const names = kind === 'coerceFieldType' ? [op.field] : kind === 'mergeFields' ? op.from : [op.from];
+  if (!isArray(names) || kind === 'mergeFields' && names.length < 2) refuse('field-source', 'migration');
+  const seen = newSet(), sources = [];
+  for (let i = 0; i < names.length; i++) {
+    r.charge(1);
+    if (inSet(seen, names[i])) refuse('field-source', 'migration');
+    addTo(seen, names[i]);
   }
-  return { parent, key, value: own(parent, key) };
-}
-
-function convert(value, type) {
-  if (value == null || acceptsFieldValue(type, value)) return value;
-  if (MODE[type] === 'text' && ['number', 'boolean'].includes(typeof value)) return String(value);
-  if (typeof value !== 'string') return;
-  const input = value.trim();
-  if (type === 'number' && /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(input)) {
-    const n = Number(input);
-    if (Number.isFinite(n)) return n;
+  for (let i = 0; i < names.length; i++) {
+    const stored = slot(r, fields, names[i]), field = list ? fieldNamed(r, list, names[i]) : undefined;
+    if (list ? !field : stored.value === undefined) refuse('field-missing', names[i]);
+    append(sources, { __proto__: null, ...stored, field });
   }
-  if (type === 'boolean' && /^(true|false)$/i.test(input)) return input.toLowerCase() === 'true';
-  if (type === 'portableDoc') return { blocks: [{ type: 'text', text: value }] };
-}
-
-function coerce(before, type, path, plan) {
-  const after = convert(before, type);
-  if (before != null && after === undefined) refuse('field-coercion', path);
-  if (Object.is(before, after)) plan.unchanged.push(path);
-  else plan.coercions.push({ field: path, before, after });
-  if (typeof before === 'string' && MODE[type] === 'value' && String(after) !== before)
-    plan.warnings.push({ field: path, code: 'spelling-loss' });
-  return after;
-}
-
-function outputs(op, sources, plan) {
-  const [{ field: source, value }] = sources;
-  const { from, to, separator } = op;
-  if (op.op === 'coerceFieldType') {
-    const { field: name, to: type } = op;
-    if (!isFieldType(type)) refuse('field-type', name);
-    const field = { title: name, name, ...source, type };
-    if (op.constraints !== undefined) field.constraints = op.constraints;
-    if (field.default !== undefined) field.default = coerce(field.default, type, `${name} (default)`, plan);
-    return [[field, coerce(value, type, name, plan)]];
+  const entries = outputs(r, op, sources, plan), rest = [], used = newSet();
+  for (let i = 0; i < sources.length; i++) if (sources[i].parent) delete sources[i].parent[sources[i].key];
+  let index = -1;
+  for (let i = 0; list && i < list.length; i++) {
+    r.charge(1);
+    if (!inSet(seen, own(list[i], 'name'))) {
+      append(rest, list[i]);
+      addTo(used, own(list[i], 'name'));
+    } else if (index < 0) index = i;
   }
-  if (op.op === 'renameField') return [[{ ...source, name: to }, value]];
-  const text = name => ({ name, type: 'string', title: name });
-  if (op.op === 'splitField') {
-    const { into, bindTo } = op;
-    if (!Array.isArray(into) || into.length < 2 || typeof separator !== 'string' || !separator
-      || bindTo !== undefined && !into.includes(bindTo)) refuse('field-split', from);
-    if (value != null && typeof value !== 'string') refuse('field-type', from);
-    const parts = value?.split(separator) ?? [];
-    return into.map((name, i) => [text(name), value == null ? value : i < into.length - 1
-      ? parts[i] ?? '' : parts.slice(i).join(separator)]);
-  }
-  if (op.take !== undefined) {
-    const index = from.indexOf(op.take);
-    if (index < 0) refuse('field-merge', op.take);
-    const { field, value: after } = sources[index];
-    for (const [i, { value: before }] of sources.entries()) {
-      if (i !== index && before !== undefined) plan.conflicts.push({ field: from[i], before, after });
-    }
-    return [[{ ...field, name: to }, after]];
-  }
-  const values = sources.map(s => s.value);
-  const kept = values.filter(item => item != null);
-  const join = separator ?? ' ';
-  if (typeof join !== 'string' || kept.some(item => typeof item !== 'string')) refuse('field-merge', to);
-  if (kept.length > 1) plan.warnings.push({ field: to, code: 'boundary-loss' });
-  return [[text(to), kept.length ? kept.join(join) : values.find(item => item === null)]];
-}
-
-function migrate(doc, op, plan) {
-  const { schema, fields } = doc;
-  if (schema !== undefined) check(validateFieldSchema(schema));
-  const names = op.op === 'coerceFieldType' ? [op.field] : op.op === 'mergeFields' ? op.from : [op.from];
-  if (!Array.isArray(names) || new Set(names).size !== names.length || op.op === 'mergeFields' && names.length < 2)
-    refuse('field-source', 'migration');
-  const sources = names.map(name => {
-    const stored = slot(fields, name), field = schema?.fields.find(f => f.name === name);
-    if (schema ? !field : stored.value === undefined) refuse('field-missing', name);
-    return { ...stored, field };
-  });
-  const entries = outputs(op, sources, plan);
-  for (const { parent, key } of sources) if (parent) delete parent[key];
-  const rest = schema?.fields.filter(f => !names.includes(f.name)) ?? [];
-  const used = new Set(rest.map(f => f.name));
-  for (const [field, value] of entries) {
-    const { name } = field;
-    const { parent, key, value: prior } = slot(fields, name, value !== undefined);
-    if (used.has(name) || prior !== undefined || names.includes(name) && op.op !== 'coerceFieldType')
+  for (let i = 0; i < entries.length; i++) {
+    const field = entries[i][0], value = entries[i][1], name = field.name;
+    const at = slot(r, fields, name, value !== undefined);
+    if (inSet(used, name) || at.value !== undefined || inSet(seen, name) && kind !== 'coerceFieldType') {
       refuse('field-exists', name);
-    used.add(name);
+    }
+    addTo(used, name);
     if (value == null && field.required) refuse('field-required', name);
-    if (field.type) check(validateFieldSchema({ type: 'page', fields: [value == null ? field : {
-      ...field, default: value,
-    }] }));
-    if (value !== undefined) parent[key] = value;
+    if (field.type) check(validateFieldSchema(/** @type {never} */ ({ __proto__: null, type: 'page',
+      fields: [value == null ? field : { __proto__: null, ...field, default: value }] })));
+    if (value !== undefined) put(at.parent, at.key, value);
   }
-  if (schema) {
-    const index = schema.fields.findIndex(f => names.includes(f.name));
-    schema.fields = rest.toSpliced(index, 0, ...entries.map(([field]) => field));
+  if (list) {
+    const next = [];
+    for (let i = 0; i <= rest.length; i++) {
+      r.charge(1);
+      if (i === index) for (let j = 0; j < entries.length; j++) append(next, entries[j][0]);
+      if (i < rest.length) append(next, rest[i]);
+    }
+    /** @type {Data} */ (schema).fields = next;
   }
-  const [field] = entries.find(([f]) => op.op === 'splitField' && f.name === op.bindTo) ?? entries[0];
-  return new Map(names.map(name => [name, field]));
+  let bound = entries[0][0];
+  for (let i = 0; i < entries.length; i++) {
+    if (kind === 'splitField' && entries[i][0].name === op.bindTo) bound = entries[i][0];
+  }
+  const targets = newMap();
+  for (let i = 0; i < names.length; i++) mapPut(targets, names[i], bound);
+  return targets;
 }
 
-const records = value => Array.isArray(value) && value.every(isDataRecord);
-
-function rewrite({ doc, surfaces }, targets = null, plan = null) {
-  const { schema, fields } = doc;
-  if (schema !== undefined) check(validateFieldSchema(schema));
+/** Checks, and with `targets` rewrites, every binding in the state's document and surfaces.
+ * @param {Reader} r @param {Data} data @param {Map<unknown, unknown> | null} [targets]
+ * @param {import('./field-migrate-values.js').Plan | null} [plan] */
+function rewrite(r, data, targets = null, plan = null) {
+  const doc = /** @type {Data} */ (data.doc), surfaces = /** @type {Data} */ (data.surfaces);
+  const fields = /** @type {Data} */ (doc.fields), list = schemaFields(doc.schema);
+  /** @param {unknown} from @param {string} path */
   function ref(from, path) {
-    const target = targets?.get(from), to = target?.name ?? from;
-    const field = target ?? schema?.fields.find(f => f.name === to);
-    const { value } = slot(fields, to);
-    if (!field && (schema || value === undefined)) refuse('binding-field', path);
-    if (target) plan.rewrites.push({ path, from, to });
-    return { to, field, value, target };
+    const target = /** @type {Data | undefined} */ (targets === null ? undefined : mapAt(targets, from));
+    const to = target ? target.name : from;
+    const field = target || (list ? fieldNamed(r, list, to) : undefined), value = slot(r, fields, to).value;
+    if (!field && (list || value === undefined)) refuse('binding-field', path);
+    if (target) append(plan.rewrites, { __proto__: null, path, from, to });
+    return { __proto__: null, to, field, value, target };
   }
+  /** @param {Data} node @param {unknown} binding @param {unknown} type @param {string} path */
   function bind(node, binding, type, path) {
     if (binding === null && node.block) return;
-    if (!isDataRecord(binding)) refuse('binding', path);
-    const { to, field, target } = ref(binding.field, `${path}.field`);
-    const mode = MODE[field?.type];
+    if (!isRecord(binding)) refuse('binding', path);
+    const { to, field, target } = ref(binding.field, `${path}.field`), mode = modeOf(own(field, 'type'));
     if (target) {
-      const token = to.startsWith('doc.') ? to : `doc.${to}`;
+      const token = apply(startsWith, to, ['doc.']) ? to : `doc.${to}`;
       if (mode && binding.mode !== undefined) binding.mode = mode;
-      if ([binding.field, `doc.${binding.field}`].includes(binding.token)) binding.token = token;
+      if (binding.token === binding.field || binding.token === `doc.${binding.field}`) binding.token = token;
       binding.field = to;
-      if (node.block) Object.assign(node, {
-        fieldKey: to, bindingMode: binding.mode ?? null, fieldToken: binding.token ?? token,
-      });
+      if (node.block) {
+        node.fieldKey = to;
+        node.bindingMode = binding.mode ?? null;
+        node.fieldToken = binding.token ?? token;
+      }
     }
     if (!mode) return;
-    if (own(BLOCK_CONTRACTS, type)?.bindingModes.includes(mode) === false) refuse('binding-type', path);
-    check([bindingFinding({ ...node, type }, { type: '', fields: [field] }, path)]);
+    const modes = typeof type === 'string' ? own(own(BLOCK_CONTRACTS, type), 'bindingModes') : undefined;
+    if (isArray(modes) && r.find(modes, mode) < 0) refuse('binding-type', path);
+    const finding = bindingFinding(/** @type {never} */ ({ __proto__: null, ...node, type }),
+      /** @type {never} */ ({ __proto__: null, type: '', fields: [field] }), path);
+    if (finding) check([finding]);
   }
+  /** @param {unknown} node @param {string} path @param {unknown} [parentType] */
   function visit(node, path, parentType = null) {
-    if (Array.isArray(node)) return node.forEach((item, i) => visit(item, `${path}[${i}]`));
-    if (!isDataRecord(node)) return;
-    const type = node.sourceType ?? node.type ?? parentType;
-    for (const [key, child] of Object.entries(node)) {
-      const at = `${path}.${key}`;
-      if (node === doc && ['fields', 'schema'].includes(key)) continue;
+    r.charge(1);
+    if (isArray(node)) {
+      for (let i = 0; i < node.length; i++) visit(node[i], `${path}[${i}]`);
+      return;
+    }
+    if (!isRecord(node)) return;
+    const type = node.sourceType ?? node.type ?? parentType, keys = ownKeys(node), values = [];
+    r.charge(keys.length);
+    for (let i = 0; i < keys.length; i++) append(values, node[/** @type {string} */ (keys[i])]);
+    for (let i = 0; i < keys.length; i++) {
+      const key = /** @type {string} */ (keys[i]), child = values[i], at = `${path}.${key}`;
+      if (node === doc && (key === 'fields' || key === 'schema')) continue;
       if (key === 'binding') bind(node, child, type, at);
       else if (key === 'boundFieldRefs') {
-        if (!Array.isArray(child)) refuse('field-refs', at);
-        const refs = child.map((name, i) => ref(name, `${at}[${i}]`).to);
-        if (targets) node[key] = [...new Set(refs)].sort();
-      } else if (key === 'boundFields') {
-        if (!records(child)) refuse('surface-shape', at);
-        const unique = {};
-        for (const [i, entry] of child.entries()) {
-          const { to, field, value, target } = ref(own(entry.field, 'name'), `${at}[${i}].field.name`);
-          if (target) {
-            entry.field = field.type ? structuredClone(field) : { ...copy(entry.field), name: to };
-            entry.placeholder = value == null;
-            if (value == null) delete entry.value;
-            else entry.value = structuredClone(value);
-          }
-          unique[to] = entry;
+        if (!isArray(child)) refuse('field-refs', at);
+        const refs = [], seen = newSet();
+        for (let j = 0; j < child.length; j++) {
+          const name = ref(child[j], `${at}[${j}]`).to;
+          if (!inSet(seen, name)) append(refs, name);
+          addTo(seen, name);
         }
-        if (targets) node[key] = Object.keys(unique).sort().map(name => unique[name]);
+        if (targets) node[key] = r.sorted(refs);
+      } else if (key === 'boundFields') {
+        if (!records(r, child)) refuse('surface-shape', at);
+        const unique = newMap(), order = [];
+        for (let j = 0; j < child.length; j++) {
+          const entry = child[j], hit = ref(own(entry.field, 'name'), `${at}[${j}].field.name`);
+          if (hit.target) {
+            entry.field = own(hit.field, 'type') ? r.clone(hit.field)
+              : { __proto__: null, ...r.clone(entry.field), name: hit.to };
+            entry.placeholder = hit.value == null;
+            if (hit.value == null) delete entry.value;
+            else entry.value = r.clone(hit.value);
+          }
+          if (mapAt(unique, hit.to) === undefined) append(order, hit.to);
+          mapPut(unique, hit.to, entry);
+        }
+        if (targets) {
+          const names = r.sorted(order), next = [];
+          for (let j = 0; j < names.length; j++) append(next, mapAt(unique, names[j]));
+          node[key] = next;
+        }
       } else {
-        if (['blocks', 'chunks', 'nodes'].includes(key) && !records(child)) refuse('surface-shape', at);
+        if ((key === 'blocks' || key === 'chunks' || key === 'nodes') && !records(r, child)) {
+          refuse('surface-shape', at);
+        }
         visit(child, at, key === 'content' ? type : undefined);
       }
     }
   }
   visit(doc, 'doc');
-  for (const [key, surface] of Object.entries(surfaces)) {
-    const list = own({ web: 'blocks', email: 'chunks', mail: 'chunks', tui: 'nodes' }, key);
-    if (!list || !isDataRecord(surface) || !(surface.blocks || surface[list])) refuse('surface-shape', key);
+  const keys = ownKeys(surfaces);
+  r.charge(keys.length);
+  for (let i = 0; i < keys.length; i++) {
+    const key = /** @type {string} */ (keys[i]), surface = surfaces[key], name = LISTS[key];
+    if (!name || !isRecord(surface) || !(surface.blocks || surface[name])) refuse('surface-shape', key);
     visit(surface, key);
   }
 }
 
-function state(doc, surfaces) {
-  const data = copy({ doc, surfaces });
-  if (!isDataRecord(data.doc?.fields) || !isDataRecord(data.surfaces)) refuse('migration-state', 'state');
+/** The document and surfaces as copied data. @param {Reader} r @param {unknown} doc @param {unknown} surfaces */
+function state(r, doc, surfaces) {
+  const data = { __proto__: null, doc: r.copy(doc, 'doc'), surfaces: r.copy(surfaces, 'surfaces') };
+  if (!isRecord(data.doc) || !isRecord(data.doc.fields) || !isRecord(data.surfaces)) {
+    refuse('migration-state', 'state');
+  }
   return data;
 }
 
-/** @param {Migration} migration */
+/** @param {unknown} doc @param {unknown} surfaces @param {unknown} migration a Migration, read as data */
 export function applyFieldMigration(doc, surfaces, migration) {
-  const before = state(doc, surfaces), after = structuredClone(before), plan = ledger();
-  const op = copy(migration);
-  if (!['renameField', 'splitField', 'mergeFields', 'coerceFieldType'].includes(op?.op)) refuse('op', '');
-  rewrite(after, migrate(after.doc, op, plan), plan);
-  return { ...after, plan: structuredClone(plan), inverse: { [INVERSE]: { before, after: copy(after) } } };
+  const r = reader(), before = state(r, doc, surfaces), after = r.clone(before), plan = ledger();
+  const op = r.copy(migration, 'migration');
+  if (!isRecord(op) || typeof op.op !== 'string' || !OPS[op.op]) refuse('op', '');
+  rewrite(r, after, migrate(r, after.doc, op, plan), plan);
+  const out = r.plain(after), inverse = {};
+  put(out, 'plan', r.plain(plan));
+  put(inverse, INVERSE, r.plain({ __proto__: null, before, after }));
+  put(out, 'inverse', inverse);
+  return out;
 }
 
+/** @param {unknown} doc @param {unknown} surfaces @param {unknown} op */
 export const planFieldMigration = (doc, surfaces, op) => applyFieldMigration(doc, surfaces, op).plan;
 
-function restore(before, after, live, path) {
-  const json = JSON.stringify, saved = json(after);
-  if (json(before) === saved) return live;
-  if (json(live) === saved) return before;
-  if (Array.isArray(after) && Array.isArray(live) && before?.length === after.length
-    && after.every((item, i) => item?.id && item.id === live[i]?.id))
-    return live.map((item, i) => i < after.length ? restore(before[i], after[i], item, `${path}[${i}]`) : item);
-  if (!isDataRecord(before) || !isDataRecord(after) || !isDataRecord(live)) refuse('migration-conflict', path);
-  return Object.fromEntries(Object.keys({ ...before, ...after, ...live }).map(key => [key,
-    restore(own(before, key), own(after, key), own(live, key), `${path}.${key}`),
-  ]).filter(([, value]) => value !== undefined));
-}
-
+/** @param {unknown} doc @param {unknown} surfaces @param {unknown} inverse */
 export function undoFieldMigration(doc, surfaces, inverse) {
-  const { before, after } = inverse?.[INVERSE] ?? refuse('migration-inverse', 'inverse');
-  const result = copy(restore(before, after, state(doc, surfaces), 'state'));
-  rewrite(result);
-  return result;
+  const r = reader();
+  if (inverse === null || typeof inverse !== 'object') refuse('migration-inverse', 'inverse');
+  const payload = r.read('migration-inverse', inverse, INVERSE);
+  if (payload === undefined) refuse('migration-inverse', 'inverse');
+  const saved = savedStates(r, payload);
+  const result = restore(r, saved.before, saved.after, state(r, doc, surfaces), 'state');
+  if (!isRecord(result) || !isRecord(result.doc) || !isRecord(result.doc.fields) || !isRecord(result.surfaces)) {
+    refuse('migration-state', 'state');
+  }
+  rewrite(r, result);
+  return r.plain(result);
 }

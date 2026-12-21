@@ -152,3 +152,37 @@ test('under 600 px the open tools lie under the bar, then at the window\'s top, 
   assert.deepEqual([...wide.fold(), wide.tools.style.position], ['true', false, 'contents', ''],
     'at 600 px and wider the tools stay in the bar and ignore Escape and outside presses');
 });
+
+test('Width leaves a third of a phone for a short selected article and restores its spacing on Escape', () => {
+  const { doc, view, bar, slot, tools } = mount(media(false));
+  const height = 844, end = height * 0.62;
+  let y = 0;
+  const header = new Element('div');
+  Object.assign(bar, { parentElement: header });
+  bar.style.display = 'contents';
+  const gap = () => parseFloat(header.style.marginBlockEnd) || 0;
+  let article = 390;
+  const canvas = { getBoundingClientRect: () => ({ top: 60 + gap() - y, bottom: 60 + article + gap() - y,
+    height: article }) };
+  const block = {
+    closest: () => canvas,
+    getBoundingClientRect: () => ({ top: 389 + gap() - y, bottom: 441 + gap() - y }),
+  };
+  Object.assign(doc, { querySelector: () => block });
+  Object.assign(view, { innerHeight: height, scrollBy: (_, dy) => { y += dy; },
+    getComputedStyle: () => ({ scrollMarginBottom: String(height - end) }) });
+  header.getBoundingClientRect = () => ({ top: -y, bottom: 48 - y });
+  Object.assign(tools, { offsetHeight: 177 });
+  tools.getBoundingClientRect = () => ({ top: Math.max(0, 48 - y), bottom: Math.max(0, 48 - y) + 177 });
+  slot.dispatchEvent(new Event('click'));
+  const { top, bottom } = canvas.getBoundingClientRect();
+  const start = tools.getBoundingClientRect().bottom;
+  const room = Math.min(end, bottom) - Math.max(top, start);
+  assert.ok(room >= height / 3, 'Width left ' + room + ' px of canvas');
+  assert.ok(block.getBoundingClientRect().bottom <= end && block.getBoundingClientRect().top >= start);
+  bar.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+  assert.equal(gap(), 0);
+  article = 900;
+  slot.dispatchEvent(new Event('click'));
+  assert.equal(gap(), 0, 'a long page already fills the space');
+});
