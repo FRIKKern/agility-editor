@@ -12,6 +12,7 @@ export { textField, textHost } from './text-host.js';
 /** @typedef {import('../model/types.js').Block} Block */
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
+ *   empty?: 'commit' | 'backspace', resume?: () => void,
  *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
@@ -69,7 +70,7 @@ export function flushText(/** @type {HTMLElement} */ canvas) {
 
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
- * words selected. Only a caption may be cleared. Blank required words stay open on Enter and cancel on blur.
+ * words selected. An empty article paragraph can be removed. Escape cancels a blank prose edit.
  * A refused commit reopens on the same block after a repaint, without taking focus back from another control.
  * @param {HTMLElement} node the block on the canvas @param {TextEdit} edit
  * @param {string} [draft] untrimmed words from a refused save @returns {HTMLTextAreaElement | null}
@@ -109,6 +110,7 @@ export function editText(node, edit, draft) {
     else host.textContent = shown;
     if (back && node.isConnected) node.focus({ preventScroll: true });
   };
+  const cancelDraft = () => { close(true); edit.resume?.(); };
   /** @param {boolean} refocus */
   const finish = async (refocus, advance = false, split = 0) => {
     if (!open) return;
@@ -116,7 +118,9 @@ export function editText(node, edit, draft) {
     const raw = box.value, value = cleanText(split ? raw.slice(0, split) : raw, multiline);
     const tail = split ? cleanText(raw.slice(split), true) : '';
     open = false; // a commit renders, and the render's blur must not end the box a second time
-    let why = value || edit.field === 'caption' ? commit(value, advance, tail) : '';
+    // A repaint also flushes the box. Never interpret that synthetic blur as a request to delete a block.
+    const remove = !value && edit.empty && (advance || (!refocus && box.isConnected && edit.empty === 'commit'));
+    let why = value || edit.field === 'caption' || remove ? commit(value, advance, tail) : '';
     if (typeof why !== 'string') {
       box.readOnly = true;
       why = await why;
@@ -133,7 +137,7 @@ export function editText(node, edit, draft) {
         retry.readOnly = false;
         if (split) retry.setSelectionRange(split, split);
         retry.title = `${label} not saved: ${why}`;
-        const key = edit.field ? 'Enter' : 'Esc';
+        const key = !value && edit.empty ? 'Backspace' : edit.field ? 'Enter' : 'Esc';
         say(`${retry.title}. The words stay in the box. Press ${key} to retry.`);
         return;
       }
@@ -156,6 +160,13 @@ export function editText(node, edit, draft) {
       else finish(true);
       return;
     }
+    if (ev.key === 'Backspace' && (edit.continuation || edit.empty) && !ev.repeat && !ev.altKey
+      && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !box.selectionStart && !box.selectionEnd && !box.value.trim()) {
+      ev.preventDefault();
+      if (edit.continuation) cancelDraft();
+      else finish(true, true);
+      return;
+    }
     if (ev.key !== 'Enter' || ev.altKey) return;
     if (ev.repeat) { ev.preventDefault(); return; }
     const advance = !ev.metaKey && !ev.ctrlKey && !ev.shiftKey;
@@ -163,7 +174,7 @@ export function editText(node, edit, draft) {
     let split = 0;
     if (multiline && !ev.metaKey && !ev.ctrlKey) {
       if (!edit.paragraph || ev.shiftKey || at !== selectionEnd) return;
-      if (at < value.length) {
+      if (at < value.length && (edit.empty !== 'commit' || value.trim())) {
         if (!value.slice(0, at).trim() || !value.slice(at).trim()) return;
         split = at;
       }
@@ -173,6 +184,8 @@ export function editText(node, edit, draft) {
       finish(true, advance && (multiline || !!edit.title), split);
       return;
     }
+    if (edit.empty === 'commit') { finish(true, true); return; }
+    if (edit.continuation && !advance) { cancelDraft(); return; }
     const reason = ' cannot be empty';
     const instruction = `${reason}: type words, or Esc to cancel.`;
     box.title = label + reason;
