@@ -9,8 +9,9 @@ export const JOBS = [
   // The rich canvas text alone, first and with its pictures (draft PR only). It leaves before the PR is ready.
   {
     name: 'rich writing',
-    run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=1'
-      + ' scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs src/element/rich-paragraph.test.mjs'
+    run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=3'
+      + ' scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-paste.test.mjs'
+      + ' src/element/rich-paragraph.test.mjs'
       + ' src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs'
       + ' src/element/rich-paragraph-unsaved.test.mjs src/element/paper-editor-missing.test.mjs',
     minutes: 10,

@@ -181,8 +181,9 @@ touched.
   It refuses a stale batch whole where Patch would make a `remove-block` of a missing block a no-op and apply
   the rest, since an undo step must take back exactly what it did.
 - **Never:** the element never publishes, never stores HTML, never paints the host's own frontend (`host-paint` is
-  not a pass). Text editing mounts `<bp-paper-editor>` in place; the element adds no text editor and no renderer.
-  Until it ships, plain-string `heading` and `text` use one interim text box on the canvas
+  not a pass). An unbound paragraph is edited in place in Barkpark's `<bp-paper-canvas>`
+  ([0011](decisions/0011-formatted-paragraphs-in-place.md)); the element adds no text editor and no renderer. Every
+  other field on the canvas, and a paragraph when that editor is not there, uses the one plain text box
   ([0009](decisions/0009-interim-plain-text-box.md)); `renderer-count` holds it at one.
 - **Chrome** is BarkUI parts only; colour comes from tokens, never values.
 

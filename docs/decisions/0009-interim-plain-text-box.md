@@ -2,6 +2,8 @@
 
 Status: accepted, 2026-12-09 (lead decision). Supersedes one line of seam 4 in `docs/SEAMS.md` ("Text editing mounts
 `<bp-paper-editor>` in place; the element adds no text editor") for two fields only, until `<bp-paper-editor>` ships.
+Superseded for unbound paragraphs by [0011](0011-formatted-paragraphs-in-place.md), 2026-12-22. The box stays for
+headings and the other plain fields, and for a paragraph when the shared editor is not there.
 
 **Decision.** Until `<bp-paper-editor>` can be mounted in place, the canvas edits the words of an unbound heading
 block's `heading` and an unbound paragraph block's `text` in one native text box (a `textarea`, made in

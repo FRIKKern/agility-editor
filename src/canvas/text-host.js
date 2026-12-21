@@ -1,4 +1,4 @@
-// Only plain words can go through the canvas text box. Rich content waits for the paper editor (decision 0009).
+// Only plain words can go through the canvas text box. Rich content opens in the shared editor (decision 0011).
 import { actionWords, isRichBody, isRichParagraph } from '../model/block-words.js';
 
 /** @typedef {import('../model/types.js').Block} Block */

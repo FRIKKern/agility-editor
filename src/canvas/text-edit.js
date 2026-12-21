@@ -1,4 +1,4 @@
-// One canvas text box (decision 0009). Typing costs no render (LAT-2). Prose saves on Escape, captions
+// One canvas text box (decisions 0009, 0011). Typing costs no render (LAT-2). Prose saves on Escape, captions
 // and action labels cancel. Enter continues from the article title or splits a paragraph at the caret.
 
 import { shortLabel } from '../model/block-name.js';

@@ -7,11 +7,13 @@ export const CTRL = 2, TEXT = 'document.querySelector(".ProseMirror")';
 
 /** The dev page with `words` in its paragraph p1, and a writer's hands on it.
  * @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} scheme
- * @param {string} words */
+ * @param {string | object} words plain words, or the fields of a formatted paragraph */
 export async function writing(t, width, scheme, words) {
   process.env.AGILITY_PAPER_EDITOR = await paperEditorFile();
   const tab = await openEditor(t, width, scheme, (section) => {
-    section.blocks.find((block) => block.id === 'p1').text = words;
+    const block = section.blocks.find((each) => each.id === 'p1');
+    delete block.text;
+    Object.assign(block, typeof words === 'string' ? { text: words } : words);
   }, process.env.AGILITY_EVIDENCE_DIR);
   const { press } = keyboard(tab), { evaluate, send } = tab;
   const ready = () => until(() => evaluate(`!!customElements.get('bp-paper-canvas')`), 'the shared editor');
