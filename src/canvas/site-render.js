@@ -2,14 +2,15 @@
 // (src/core/site-route.js: the sitemap, a redirect, a page or nothing) and the page renderer draws a page between the
 // site's header and footer. A page that lists its own sections is drawn from them; one that lists none is read from
 // Barkpark by its id with PAGE_QUERY when the host has settings. Never throws: every answer is a status, headers and
-// a body, and a refusal names its findings.
-import { fetchPage, ownValue, PERSPECTIVES, readConfig } from '../core/page-fetch.js';
+// a body, and a refusal names its findings. Every value it reads is own data, read once (site-render-read.js).
+import { fetchPage, PERSPECTIVES, readConfig } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
 import { routeSite } from '../core/site-route.js';
 import { readingOrder } from '../model/place.js';
 import { readSite } from '../model/site.js';
 import { requestPath } from '../model/site-paths.js';
 import { refusalMessage, renderPageShape } from './page-render.js';
+import { holds, joined, own, picked, savedMap } from './site-render-read.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('../model/types.js').Section} Section */
@@ -39,6 +40,7 @@ const TEXT = 'text/plain; charset=utf-8';
 // The renderer writes no script, so a page that says it runs none loses nothing and an injected one never runs.
 const PAGE_HEADERS = Object.freeze({ 'content-type': 'text/html; charset=utf-8',
   'content-security-policy': "script-src 'none'" });
+const PERSPECTIVE_COUNT = PERSPECTIVES.length;
 
 /** @param {Finding[]} findings @param {number} status @param {'page' | 'site'} what @returns {SiteResponse} */
 const refused = (findings, status, what) => ({ kind: 'refused', status, headers: { 'content-type': TEXT },
@@ -46,6 +48,12 @@ const refused = (findings, status, what) => ({ kind: 'refused', status, headers:
 /** @returns {SiteResponse} */
 const missing = () => ({ kind: 'missing', status: 404, headers: { 'content-type': TEXT }, body: 'Not found.',
   findings: [] });
+/** The parts of `parts` in `slot`, or every one not in the main with `slot` null. @param {unknown} parts
+ * @param {string | null} slot @returns {PagePart[]} */
+const partsIn = (parts, slot) => picked(parts, (part) => {
+  const at = own(part, 'slot');
+  return (slot === null ? at !== 'main' : at === slot) ? /** @type {PagePart} */ (part) : undefined;
+});
 
 /**
  * Whether `config` reads a preview: a perspective Barkpark has that is not `published`, read as an own data property
@@ -53,42 +61,54 @@ const missing = () => ({ kind: 'missing', status: 404, headers: { 'content-type'
  * @param {unknown} config
  */
 export const previewsDrafts = (config) => {
-  const perspective = ownValue(config, 'perspective');
-  return perspective !== 'published' && PERSPECTIVES.includes(/** @type {string} */ (perspective));
+  const perspective = own(config, 'perspective');
+  if (perspective === 'published') return false;
+  for (let i = 0; i < PERSPECTIVE_COUNT; i++) if (PERSPECTIVES[i] === perspective) return true;
+  return false;
 };
 
 /**
  * The paths a static build draws ahead: every page's path (draft pages only with `drafts`), then every redirect's
- * source, each as a request path. Nothing for a site with findings: its requests answer the refusal.
+ * source, each as a request path. Nothing for a site with findings: its requests answer the refusal. `drafts` is
+ * read once as own data: a getter, a key only Object.prototype holds or a proxy that throws reads as unset.
  * @param {unknown} site @param {{ drafts?: boolean }} [options] @returns {string[]}
  */
-export function sitePaths(site, { drafts = false } = {}) {
-  const { site: valid } = readSite(site);
+export function sitePaths(site, options) {
+  const drafts = own(options, 'drafts');
+  const valid = own(readSite(site), 'site');
   if (!valid) return [];
-  const pages = valid.pages.filter((page) => drafts || page.draft !== true).map((page) => page.path);
-  return [...pages, ...(valid.redirects ?? []).map((redirect) => redirect.from)]
-    .map((path) => /** @type {string} */ (requestPath(path)));
+  const pages = picked(own(valid, 'pages'), (page) => drafts || own(page, 'draft') !== true
+    ? own(page, 'path') : undefined);
+  const froms = picked(own(valid, 'redirects'), (redirect) => own(redirect, 'from'));
+  return picked(joined([pages, froms]), (path) => /** @type {string} */ (requestPath(path)));
 }
 
 /**
  * The page's own sections, fields and revision: its stored sections, else Barkpark's answer for its id (404 when
  * Barkpark has no such page). Sections that share an id with the header or footer the page shows are refused.
- * @param {SitePage} page @param {PagePart[]} parts @param {Pick<SitePathOptions, 'config' | 'fetch'>} read the
- * options as loadSitePath read them @returns {Promise<PageBody>}
+ * @param {SitePage} page @param {PagePart[]} parts @param {unknown} config @param {unknown} fetch
+ * @returns {Promise<PageBody>}
  */
-async function pageBody(page, parts, { config, fetch }) {
-  if (Object.hasOwn(page, 'sections') || !config) {
-    const sections = parts.filter((part) => part.slot === 'main').map((part) => part.section);
+async function pageBody(page, parts, config, fetch) {
+  if (holds(page, 'sections') || !config) {
+    const sections = picked(partsIn(parts, 'main'), (part) => /** @type {Section} */ (own(part, 'section')));
     return { status: 200, body: { draft: false, rev: 'site', updatedAt: null, sections, fields: [] } };
   }
-  const fetched = await fetchPage(config, page.id, fetch ? { fetch } : {});
-  if (fetched.status !== 200) return fetched;
-  if (fetched.page === null) return { status: 404, findings: [] };
-  const { page: shape, findings } = readPageShape(fetched.page);
-  if (!shape) return { status: 422, findings };
-  const shown = new Map(parts.filter((part) => part.slot !== 'main').map(({ slot, section }) => [section.id, slot]));
-  const clash = shape.sections.flatMap(({ id }, i) => shown.has(id) ? [{ code: 'section-id',
-    path: `sections.${i}.id`, message: `the site's ${shown.get(id)} has this section id` }] : []);
+  const fetched = await fetchPage(/** @type {never} */ (config), /** @type {string} */ (own(page, 'id')),
+    /** @type {never} */ (fetch ? { __proto__: null, fetch } : { __proto__: null }));
+  const status = /** @type {number} */ (own(fetched, 'status'));
+  if (status !== 200) return { status, findings: /** @type {Finding[]} */ (own(fetched, 'findings')) };
+  if (own(fetched, 'page') === null) return { status: 404, findings: [] };
+  const read = readPageShape(own(fetched, 'page')), shape = /** @type {PageShape | null} */ (own(read, 'page'));
+  if (!shape) return { status: 422, findings: /** @type {Finding[]} */ (own(read, 'findings')) };
+  const shown = savedMap();
+  const others = partsIn(parts, null);
+  for (let i = 0; i < others.length; i++) shown.set(own(own(others[i], 'section'), 'id'), own(others[i], 'slot'));
+  const clash = picked(own(shape, 'sections'), (section, i) => {
+    const id = own(section, 'id');
+    return shown.has(id) ? { code: 'section-id', path: `sections.${i}.id`,
+      message: `the site's ${shown.get(id)} has this section id` } : undefined;
+  });
   return clash.length ? { status: 422, findings: clash } : { status: 200, body: shape };
 }
 
@@ -103,37 +123,45 @@ async function pageBody(page, parts, { config, fetch }) {
  */
 export async function loadSitePath(site, path, given) {
   try {
-    /** @type {{ __proto__: null, config?: unknown, fetch?: unknown, drafts?: unknown, frame?: unknown,
-     *   mount?: unknown }} */
-    const options = { __proto__: null, config: ownValue(given, 'config'), fetch: ownValue(given, 'fetch'),
-      drafts: ownValue(given, 'drafts'), frame: ownValue(given, 'frame'), mount: ownValue(given, 'mount') };
+    const options = { __proto__: null, config: own(given, 'config'), fetch: own(given, 'fetch'),
+      drafts: own(given, 'drafts'), frame: own(given, 'frame'), mount: own(given, 'mount') ?? '' };
     const config = options.config ? readConfig(options.config) : undefined;
-    const fetch = /** @type {SitePathOptions['fetch']} */ (options.fetch);
-    const frame = options.frame, mount = options.mount ?? '';
     const drafts = options.drafts ?? previewsDrafts(config);
-    const answer = routeSite(site, typeof path === 'string' ? path : '', { mount, drafts });
-    if (answer.kind === 'invalid') return refused(answer.findings, 422, 'site');
-    if (answer.kind === 'missing') return missing();
-    if (answer.kind === 'sitemap') return { kind: 'sitemap', status: 200, headers: { 'content-type': answer.type },
-      body: answer.body, findings: [] };
-    if (answer.kind === 'redirect') return { kind: 'redirect', status: answer.status,
-      headers: { location: answer.location }, body: '', findings: [] };
-    const { page, parts } = answer;
-    const own = await pageBody(page, parts, { config, fetch });
-    if (own.status === 404) return missing();
-    if (!('body' in own)) return refused(own.findings, own.status, 'page');
-    const { body } = own;
-    const at = (/** @type {PagePart['slot']} */ slot) => parts.filter((part) => part.slot === slot);
-    const placed = [...at('header'), ...body.sections.map((section) => ({ slot: 'main', section })), ...at('footer')];
-    const sections = placed.map((part) => part.section);
-    const draft = page.draft === true || body.draft;
-    const drawn = renderPageShape({ id: page.id, draft, rev: body.rev, updatedAt: body.updatedAt, sections,
-      fields: body.fields, readingOrder: sections.flatMap((section) => readingOrder(section)) },
-    { frame, slots: placed.map((part) => part.slot) });
-    if (drawn.status !== 200) return refused(drawn.findings, drawn.status, 'page');
-    const noindex = draft || page.noindex === true;
-    return { kind: 'page', status: 200, headers: { ...PAGE_HEADERS, ...(noindex ? { 'x-robots-tag': 'noindex' } : {}) },
-      body: drawn.html, findings: [], title: page.title, css: drawn.css, noindex };
+    const answer = routeSite(site, typeof path === 'string' ? path : '',
+      { __proto__: null, mount: options.mount, drafts });
+    const kind = own(answer, 'kind'), findings = /** @type {Finding[]} */ (own(answer, 'findings'));
+    if (kind === 'invalid') return refused(findings, 422, 'site');
+    if (kind === 'missing') return missing();
+    if (kind === 'sitemap') return { kind: 'sitemap', status: 200,
+      headers: { 'content-type': /** @type {string} */ (own(answer, 'type')) },
+      body: /** @type {string} */ (own(answer, 'body')), findings: [] };
+    if (kind === 'redirect') return { kind: 'redirect', status: /** @type {number} */ (own(answer, 'status')),
+      headers: { location: /** @type {string} */ (own(answer, 'location')) }, body: '', findings: [] };
+    if (kind !== 'page') return missing();
+    const page = /** @type {SitePage} */ (own(answer, 'page')), parts = own(answer, 'parts');
+    const answered = await pageBody(page, /** @type {PagePart[]} */ (parts), config, options.fetch);
+    const status = own(answered, 'status');
+    if (status === 404) return missing();
+    if (status !== 200) return refused(/** @type {Finding[]} */ (own(answered, 'findings')),
+      /** @type {number} */ (status), 'page');
+    const body = own(answered, 'body');
+    const mains = picked(own(body, 'sections'), (section) => ({ slot: 'main', section }));
+    const placed = joined([partsIn(parts, 'header'), mains, partsIn(parts, 'footer')]);
+    const sections = picked(placed, (part) => own(part, 'section'));
+    const order = picked(sections, (section) => readingOrder(/** @type {never} */ (section)));
+    const draft = own(page, 'draft') === true || own(body, 'draft') === true;
+    const drawn = renderPageShape({ id: own(page, 'id'), draft, rev: own(body, 'rev'),
+      updatedAt: own(body, 'updatedAt'), sections, fields: own(body, 'fields'), readingOrder: joined(order) },
+    { __proto__: null, frame: options.frame, slots: picked(placed, (part) => own(part, 'slot')) });
+    if (own(drawn, 'status') !== 200) return refused(/** @type {Finding[]} */ (own(drawn, 'findings')),
+      /** @type {number} */ (own(drawn, 'status')), 'page');
+    const noindex = draft || own(page, 'noindex') === true;
+    /** @type {Record<string, string>} */
+    const headers = { 'content-type': PAGE_HEADERS['content-type'],
+      'content-security-policy': PAGE_HEADERS['content-security-policy'],
+      ...(noindex ? { 'x-robots-tag': 'noindex' } : {}) };
+    return { kind: 'page', status: 200, headers, body: /** @type {string} */ (own(drawn, 'html')), findings: [],
+      title: /** @type {string} */ (own(page, 'title')), css: /** @type {string} */ (own(drawn, 'css')), noindex };
   } catch {
     return refused([{ code: 'render', path: '', message: 'the path could not be answered' }], 500, 'page');
   }
