@@ -1,8 +1,10 @@
+import { paperState } from '../canvas/paper-editor.js';
 import { buildProse } from '../canvas/prose.js';
 import { displayBlock } from '../model/bound-display.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
+import { NARROW } from './link-field.js';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
  * @param {ReturnType<typeof import('./field-flow.js').fieldFlow>} flow
@@ -20,7 +22,23 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   }, true);
   const hint = doc.createElement('span');
   hint.setAttribute('role', 'status');
-  control.append(edit.host, look.host, hint);
+  // Links the words selected in the open text (rich-text.js), whose focus and selection a press here leaves alone.
+  let openLink = () => {};
+  const link = createChromeButton(doc, 'Link', () => openLink(), true);
+  link.setDisabled(false);
+  link.host.hidden = true;
+  link.host.dataset.linkOpener = '';
+  link.host.addEventListener('mousedown', event => event.preventDefault());
+  const narrow = () => (doc.defaultView?.innerWidth ?? 0) < NARROW;
+  const linkable = event => {
+    const { words, href, open } = event.detail;
+    openLink = open;
+    link.host.hidden = narrow() || !(words || href);
+    link.slot.textContent = href ? 'Edit link' : 'Link';
+    link.host.setAttribute('aria-label', link.slot.textContent);
+  };
+  editor.addEventListener('agility-link-state', linkable);
+  control.append(edit.host, link.host, look.host, hint);
   panel.append(control);
   const nodeFor = id => [...editor.querySelectorAll('[data-block-id]')]
     .find(n => n.getAttribute('data-block-id') === id);
@@ -132,6 +150,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       const block = current();
       hint.textContent = '';
       control.hidden = !flow.prose(block);
+      // The paragraph is edited in place. This form stays for a field's words, and for links on a narrow window.
+      edit.host.hidden = !block?.binding && paperState(doc) === 'ready' && !narrow();
       look.slot.setAttribute('aria-pressed', String(block?.tone === 'lead'));
       look.setDisabled(editor.readOnly || control.hidden);
       edit.setDisabled(editor.readOnly || control.hidden || (Boolean(block?.binding) &&
@@ -139,6 +159,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (editing && !editor.contains(editing.form)) editing = null;
       if (editing && editing.id !== block?.id) editing.finish();
     },
-    destroy() { editing?.finish(); editor.removeEventListener('bp-agility:edit-block', request, true); },
+    destroy() {
+      editing?.finish();
+      editor.removeEventListener('agility-link-state', linkable);
+      editor.removeEventListener('bp-agility:edit-block', request, true);
+    },
   };
 }

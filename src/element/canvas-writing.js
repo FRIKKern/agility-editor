@@ -3,6 +3,7 @@ import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } 
 import { paperState, pressedAt } from '../canvas/paper-editor.js';
 import { editRich } from '../canvas/rich-text.js';
 import { boundNote, cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
+import { NARROW, openLinkField } from '../chrome/link-field.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { figureCaption, isRichParagraph } from '../model/block-words.js';
@@ -16,6 +17,7 @@ import { bodyOf, insertParagraphs } from './paragraph-insert.js';
 /** @typedef {import('./paragraph-insert.js').Words} Words */
 
 const UNKNOWN = 'This paragraph holds formatting that cannot be edited here. Nothing was changed.';
+const NARROW_LINK = 'On a narrow window, add or change a link with Edit paragraph in the panel.';
 const LOADING = 'The editor for formatted text is still loading. Try again in a moment.';
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl @param {(text: string) => string} say
@@ -151,6 +153,11 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         runs, continuation, starter, label, say, commit, wait, current, empty, resume,
         at: mode === 'start' ? 0 : at ?? undefined, undo: undoable ? ctrl.undo : undefined,
         hint: (box) => showEditHint(canvas, box, true, true),
+        link(ask) {
+          if ((doc.defaultView?.innerWidth ?? 0) >= NARROW) return openLinkField(ask);
+          say(NARROW_LINK);
+          return null;
+        },
       });
       if (rich || isRichParagraph(block)) {
         if (!rich) say(UNKNOWN);

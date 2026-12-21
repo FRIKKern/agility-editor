@@ -59,6 +59,8 @@ export function editorRuns(block) {
       return;
     }
     const node = ownRecord(value), next = { ...look };
+    // Typed "[ ] " makes a checklist in the editor, which a paragraph here is not. The characters come back.
+    if (typeof node.checked === 'boolean') runs.push({ text: node.checked ? '[x] ' : '[ ] ' });
     if (node.type === 'em') next.italic = true;
     if (node.type === 'link' && safeActionUrl(node.href)) next.href = safeActionUrl(node.href);
     if (node.type === 'text' && typeof node.value === 'string') runs.push({ text: node.value, ...next });
@@ -67,4 +69,13 @@ export function editorRuns(block) {
   };
   walk(block, {});
   return runs;
+}
+
+/** One of the editor's blocks as paragraphs: a list gives one for each item, in order, so no two run together.
+ * @param {unknown} block @returns {Run[][]} */
+export function editorParagraphs(block) {
+  const node = ownRecord(block);
+  if (!Array.isArray(node.items)) return [editorRuns(block)];
+  const inner = ownList(node.items).items.flatMap(editorParagraphs);
+  return node.content ? [editorRuns({ ...node, items: undefined }), ...inner] : inner;
 }

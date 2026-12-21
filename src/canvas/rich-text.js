@@ -3,6 +3,7 @@
 // the typing and its own undo while the box is open. Leaving it is one step in the page's history.
 import { cleanRuns } from '../model/editor-runs.js';
 import { deepActiveElement } from './canvas-focus.js';
+import { openChanges } from './open-changes.js';
 import { caretPlace, openPaper, paperKey, placeCaret, readPaper, surfaceOf } from './paper-editor.js';
 import { textHost } from './text-host.js';
 
@@ -12,10 +13,15 @@ import { textHost } from './text-host.js';
  *   starter?: boolean, at?: number, undo?: () => boolean, label: string, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLElement) => void,
  *   commit: (value: Run[] | '', advance?: boolean, more?: Run[][], caret?: number) => string | Promise<string>,
- *   wait: (run: () => void) => boolean }} RichEdit
+ *   wait: (run: () => void) => boolean, link?: (ask: LinkAsk) => OpenLink | null }} RichEdit
  * As text-edit.js's TextEdit. `at` is the character the caret starts on, the end when unset. `more` holds the
  * paragraphs after the first, and `caret` counts to the one Enter leaves the caret in.
  */
+
+/** What the link field needs, and what the box keeps of it while it is open.
+ * @typedef {{ box: HTMLElement, range: Range, href: string, save: (href: string) => boolean, remove: () => void,
+ *   typed: (differs: boolean) => void, closed: (how: 'saved' | 'cancelled' | 'left') => void }} LinkAsk
+ * @typedef {{ contains: (node: Node | null) => boolean, close: () => void }} OpenLink */
 
 const STOPPED = ['bp-canvas-ops', 'bp-canvas-history', 'bp-selection-change', 'bp-canvas-link-request'];
 
@@ -50,10 +56,11 @@ export function editRich(node, edit, draft) {
   // A render can take the box away before its words are saved, and the editor empties itself when that happens.
   const read = () => box.isConnected ? words = readPaper(box) : words;
   const blank = () => !surface.textContent?.trim();
-  const focused = () => box.contains(deepActiveElement(box));
+  const focused = () => box.contains(deepActiveElement(box)) || !!link?.contains(deepActiveElement(box));
   const close = (/** @type {boolean} */ refocus) => {
     const back = refocus && focused();
     open = false;
+    tell(false);
     if (edit.continuation) host.remove();
     else host.replaceChildren(...shown);
     if (back && node.isConnected) node.focus({ preventScroll: true });
@@ -63,6 +70,39 @@ export function editRich(node, edit, draft) {
   hint.setAttribute('aria-hidden', 'true');
   hint.style.cssText = 'position:absolute;color:var(--ui-muted-foreground)';
   const showHint = () => { if (blank()) host.prepend(hint); else hint.remove(); };
+  /** @type {OpenLink | null} */ let link = null;
+  /** Focus is on its way into the link field. */ let linking = false;
+  // The panel's Link button follows this: whether there is anything to link, and the link the caret is in.
+  const tell = (/** @type {boolean} */ on) => {
+    const { selection, link: at } = on ? box.state() : { selection: { empty: true }, link: null };
+    box.dispatchEvent(new (doc.defaultView?.CustomEvent ?? CustomEvent)('agility-link-state', { bubbles: true,
+      detail: { words: !selection.empty, href: at?.href ?? '', open: openLink } }));
+  };
+  const openLink = () => {
+    const { selection, link: at } = box.state(), here = doc.getSelection();
+    if (link || saving || !open || !here?.rangeCount) return;
+    if (selection.empty && !at) { say('Select the words to link first.'); return; }
+    const range = here.getRangeAt(0).cloneRange(), from = range.startContainer;
+    const whole = selection.empty && (from.nodeType === 1 ? /** @type {Element} */ (from) : from.parentElement)
+      ?.closest('a');
+    if (whole) range.selectNodeContents(whole);
+    linking = true;
+    link = edit.link?.({
+      box, range, href: at?.href ?? '',
+      save: (href) => box.toggleMark('link', { href }),
+      remove: () => { box.toggleMark('link'); },
+      typed: address,
+      closed(how) {
+        link = null;
+        address(false);
+        if (how === 'left') { left(); return; }
+        box.focusSelection();
+        // The next keystroke goes after the linked words. After a cancel they are selected as they were.
+        if (how === 'saved') doc.getSelection()?.collapseToEnd();
+      },
+    }) ?? null;
+    linking = false;
+  };
   const cancelDraft = () => { close(true); edit.resume?.(); };
   /** @param {boolean} refocus @param {number} [split] how many paragraphs stay before the caret's */
   const finish = async (refocus, advance = false, split = 0) => {
@@ -126,6 +166,9 @@ export function editRich(node, edit, draft) {
       if (box.can(side)) box[side]();
       // A fresh box has nothing of its own to undo, so the page's last step goes back.
       else if (back && !draft && !box.can('redo') && !ev.repeat) edit.undo?.();
+    } else if (mod && key === 'k' && !ev.shiftKey) {
+      stop();
+      if (!ev.repeat) openLink();
     } else if (ev.key === 'Escape') {
       stop();
       finish(true);
@@ -158,6 +201,7 @@ export function editRich(node, edit, draft) {
   // unsaved words hears one for each step.
   const changed = () => box.dispatchEvent(new (doc.defaultView?.Event ?? Event)('input', { bubbles: true }));
   box.addEventListener('bp-canvas-history', changed);
+  const address = openChanges(box, edit.runs, read);
   if (draft) changed();
   showHint();
   // As the plain box: commit after the render or press that took focus, and keep the box when the window is left.
@@ -170,10 +214,12 @@ export function editRich(node, edit, draft) {
       if (!wait(held)) finish(false);
     });
   };
-  box.addEventListener('blur', left);
+  box.addEventListener('blur', () => { if (link) link.close(); else left(); });
   box.addEventListener('focusout', (ev) => {
-    if (!box.contains(/** @type {Node | null} */ (/** @type {FocusEvent} */ (ev).relatedTarget))) left();
+    const to = /** @type {Node | null} */ (/** @type {FocusEvent} */ (ev).relatedTarget);
+    if (!box.contains(to) && !link?.contains(to) && !linking) left();
   });
+  box.addEventListener('bp-selection-change', () => { if (open && !link) tell(true); });
   if (!draft || deepActiveElement(node) === node) {
     box.focusSelection();
     const end = Infinity;

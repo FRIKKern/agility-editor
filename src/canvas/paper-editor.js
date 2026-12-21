@@ -2,11 +2,13 @@
 // parts and shortcuts of it a paragraph does without, and how to read it. The page names the script in
 // <meta name="agility-paper-editor" content="<address>" data-integrity="<hash>">. With no such name, or while the
 // script is missing, the canvas keeps its plain text box.
-import { cleanRuns, editorBlock, editorRuns } from '../model/editor-runs.js';
+import { cleanRuns, editorBlock, editorParagraphs } from '../model/editor-runs.js';
 
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
 /** @typedef {HTMLElement & { blocks: unknown[], focusSelection(): boolean, can(name: string): boolean, undo(): boolean,
- *   redo(): boolean, recoverySnapshot(): { blocks?: unknown[] } | null }} PaperBox */
+ *   redo(): boolean, toggleMark(mark: string, args?: { href: string }): boolean,
+ *   state(): { selection: { empty: boolean }, link: { href: string } | null },
+ *   recoverySnapshot(): { blocks?: unknown[] } | null }} PaperBox */
 
 const TAG = 'bp-paper-canvas', SURFACE = '.ProseMirror';
 const VOCABULARY = JSON.stringify({
@@ -45,7 +47,7 @@ export function loadPaperEditor(doc) {
   else win.addEventListener('load', idle, { once: true });
 }
 
-const paragraphs = (/** @type {PaperBox} */ box) => (box.recoverySnapshot()?.blocks ?? []).map(editorRuns);
+const paragraphs = (/** @type {PaperBox} */ box) => (box.recoverySnapshot()?.blocks ?? []).flatMap(editorParagraphs);
 export const surfaceOf = (/** @type {PaperBox} */ box) =>
   /** @type {HTMLElement | null} */ (box.querySelector(SURFACE));
 
@@ -150,6 +152,6 @@ export function paperKey(ev, apple) {
   const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
   if (MOVES.includes(key)) return 'pass';
   if (ev.shiftKey) return key === 'v' ? 'pass' : 'hide';
-  if (key === 'b' || key === 'u' || key === 'k') return 'block'; // The link field waits for its look.
+  if (key === 'b' || key === 'u') return 'block';
   return ['a', 'c', 'i', 'v', 'x'].includes(key) ? 'pass' : 'hide';
 }

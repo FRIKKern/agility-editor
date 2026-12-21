@@ -1,0 +1,45 @@
+// A real Chrome on the dev page with the real shared editor, for the tests that write in a paragraph.
+import { setTimeout as sleep } from 'node:timers/promises';
+import { keyboard, openEditor, until } from './dev-editor-tab.mjs';
+import { paperEditorFile } from './paper-editor.mjs';
+
+export const CTRL = 2, TEXT = 'document.querySelector(".ProseMirror")';
+
+/** The dev page with `words` in its paragraph p1, and a writer's hands on it.
+ * @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} scheme
+ * @param {string} words */
+export async function writing(t, width, scheme, words) {
+  process.env.AGILITY_PAPER_EDITOR = await paperEditorFile();
+  const tab = await openEditor(t, width, scheme, (section) => {
+    section.blocks.find((block) => block.id === 'p1').text = words;
+  }, process.env.AGILITY_EVIDENCE_DIR);
+  const { press } = keyboard(tab), { evaluate, send } = tab;
+  const ready = () => until(() => evaluate(`!!customElements.get('bp-paper-canvas')`), 'the shared editor');
+  const type = async (words) => { for (const c of words) await press(c); await sleep(80); };
+  const move = async (key, times, modifiers = 0) => {
+    for (let i = 0; i < times; i++) await press(key, modifiers);
+    await sleep(80);
+  };
+  /** Double-clicks just before character `at` of the paragraph's words. */
+  const open = async (at) => {
+    const place = await evaluate(`(() => {
+      const p = document.querySelector('[data-block-id=p1] p');
+      p.scrollIntoView({ block: 'center' });
+      let left = ${at}, node = null;
+      const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      while ((node = walk.nextNode()) && left > node.length) left -= node.length;
+      const range = document.createRange();
+      range.setStart(node, left);
+      range.setEnd(node, left + 1);
+      const r = range.getBoundingClientRect();
+      return { x: r.left + 1, y: r.top + r.height / 2 };
+    })()`);
+    for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, ...place, button: 'left', clickCount });
+    }
+    await sleep(150);
+  };
+  const saved = async () => (await tab.draft()).section;
+  const block = async (id = 'p1') => (await saved()).blocks.find((b) => b.id === id);
+  return { ...tab, press, type, move, open, saved, block, loaded: ready };
+}

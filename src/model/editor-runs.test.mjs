@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cleanRuns, editorBlock, editorRuns, paragraphBody, sameRuns, storedRuns } from './editor-runs.js';
+import {
+  cleanRuns, editorBlock, editorParagraphs, editorRuns, paragraphBody, sameRuns, storedRuns,
+} from './editor-runs.js';
 import { portableParagraph } from './paragraph-runs.js';
 
 const HREF = 'https://example.org/a';
@@ -19,8 +21,13 @@ test('unknown formatting from the editor loses its mark, never its words', () =>
     { type: 'strike', children: [{ type: 'link', href: HREF, children: [words('c')] }] }, { type: 'odd', text: 'd' }] };
   assert.deepEqual(editorRuns(block), [{ text: 'a' }, { text: 'b', italic: true }, { text: 'c', href: HREF },
     { text: 'd' }]);
-  assert.deepEqual(editorRuns({ type: 'list', items: [{ content: [words('x')] }, { content: [words('y')] }] }),
-    [{ text: 'x' }, { text: 'y' }]);
+  const item = (text, more = {}) => ({ content: [words(text)], ...more });
+  assert.deepEqual(editorParagraphs({ type: 'list', items: [item('x', { items: [item('y')] }), item('z')] }),
+    [[{ text: 'x' }], [{ text: 'y' }], [{ text: 'z' }]]);
+  const tasks = [item('x', { checked: false }), item('y', { checked: true })];
+  assert.deepEqual(editorParagraphs({ type: 'list', items: tasks })
+    .map((runs) => runs.map((run) => run.text).join('')), ['[ ] x', '[x] y']);
+  assert.deepEqual(editorParagraphs(editorBlock('a', RUNS)), [RUNS]);
 });
 
 test('a paragraph is a plain string unless a word is formatted', () => {

@@ -6,13 +6,21 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  // Step 0 of the rich canvas text (draft PR only, first so it starts at once). It leaves before the PR is ready.
+  // The rich canvas text alone, first and with its pictures (draft PR only). It leaves before the PR is ready.
   {
-    name: 'paper editor trial',
-    run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap scripts/paper-editor-trial-editor.mjs'
-      + ' scripts/paper-editor-trial-canvas.mjs scripts/paper-editor-trial-more.mjs'
-      + ' scripts/paper-editor-trial-link.mjs scripts/paper-editor-trial-keys.mjs',
+    name: 'rich writing',
+    run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=1'
+      + ' scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs src/element/rich-paragraph.test.mjs'
+      + ' src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs'
+      + ' src/element/rich-paragraph-unsaved.test.mjs src/element/paper-editor-missing.test.mjs',
     minutes: 10,
+  },
+  // The same browser test on main's src/ must fail: main cannot do any of it.
+  {
+    name: 'rich writing fails on main',
+    run: 'git fetch -q --depth=1 origin main && git checkout -q FETCH_HEAD -- src'
+      + ' && if node --test --test-reporter=tap scripts/dev-rich-writing.test.mjs; then exit 1; fi',
+    minutes: 8,
   },
   // Red until the editor keeps the words of a pasted table (the cases are shared with its own tests).
   {

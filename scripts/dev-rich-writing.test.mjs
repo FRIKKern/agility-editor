@@ -1,0 +1,139 @@
+// A writer selects words in a paragraph on the page, makes them italic and a link by keyboard, and types on. In a real
+// Chrome, with the real shared editor: then the same words and formatting on every surface, undo, redo and a reload.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { EDITOR, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
+import { CTRL, TEXT, writing } from '../test-support/rich-writing.mjs';
+import { inspectSection } from '../src/chrome/mail-preview-view.js';
+import { project } from '../src/chrome/tui-project.js';
+import { renderPageShape } from '../src/canvas/page-render.js';
+import { portableParagraph } from '../src/model/paragraph-runs.js';
+import { devDocument } from './lib/draft.mjs';
+import { findChrome } from './lib/chrome.mjs';
+
+const HREF = 'https://example.org/lamps', WORDS = 'A lamp should light the page and not the room.';
+
+const caret = `(() => { const s = getSelection(), r = document.createRange(); r.setStart(${TEXT}, 0);
+  r.setEnd(s.focusNode, s.focusOffset); return [r.toString().length, s.toString()]; })()`;
+
+const looks = /** @type {const} */ ([[1440, 'light'], [390, 'light']]);
+for (const [width, scheme] of looks) test(`italic and a link typed in the paragraph, ${width}`, {
+  timeout: 90000, skip: !findChrome(),
+}, async (t) => {
+  const page = await writing(t, width, scheme, WORDS), { evaluate, press, type, move, open, saved, block, shot } = page;
+  await page.loaded();
+  const before = await saved(), size = () => evaluate(`(() => {
+    const r = document.querySelector('[data-block-id=p1]').getBoundingClientRect(); return [r.width, r.height]; })()`);
+  const closed = await size();
+  await shot('rich-1-before');
+  await open(2);
+  assert.deepEqual(await evaluate(caret), [2, ''], 'the caret is where the writer clicked');
+  assert.deepEqual(await size(), closed, 'opening moves nothing');
+  await move('ArrowRight', 4, SHIFT);
+  assert.deepEqual(await evaluate(caret), [6, 'lamp']);
+  await press('i', CTRL);
+  await sleep(80);
+  assert.equal(await evaluate(`${TEXT}.querySelector('em')?.textContent`), 'lamp');
+  await shot('rich-2-italic');
+  assert.deepEqual(await saved(), before, 'nothing is saved while the text is open');
+  await move('ArrowRight', 1);
+  await type('s');
+  if (width >= 640) {
+    await move('ArrowRight', 1);
+    await move('ArrowRight', 6, SHIFT);
+    assert.equal((await evaluate(caret))[1], 'should');
+    await press('k', CTRL);
+    await until(() => evaluate(`!!document.querySelector('[role=dialog] input')`), 'the link field');
+    await type(HREF);
+    await shot('rich-3-link');
+    await press('Enter');
+    await sleep(100);
+  }
+  const link = width >= 640;
+  await press('Escape');
+  await until(async () => (await block()).content, 'the saved paragraph');
+  const runs = (await block()).content.blocks[0].content;
+  assert.equal(runs.map((run) => run.text).join(''), 'A lamps should light the page and not the room.');
+  assert.deepEqual(runs[1], { type: 'text', text: 'lamps', marks: [{ type: 'italic' }] });
+  if (link) assert.deepEqual(runs.find((run) => run.marks.some((m) => m.href)),
+    { type: 'text', text: 'should', marks: [{ type: 'link', href: HREF }] });
+  await shot('rich-4-after');
+
+  // The same words and formatting on every surface.
+  const now = await saved(), reader = await devDocument(undefined, now).reader();
+  const live = await (await fetch(new URL('/live', await evaluate('location.href')))).text();
+  const mail = inspectSection(now, {}, now.blocks, []);
+  const { html: published } = /** @type {any} */ (renderPageShape(reader));
+  for (const [name, html] of [['/live', live], ['published', published], ['email', mail.html]]) {
+    assert.match(html, /<em>lamps<\/em>/, `${name} shows the italic words`);
+    if (link) assert.ok(html.includes(`href="${HREF}"`), `${name} has the link`);
+    assert.ok(html.includes(' light the page and not the room.'), `${name} has every word`);
+  }
+  const terminal = JSON.stringify(project(now, {}, []).blocks);
+  assert.match(terminal, /lamps/);
+  if (link) assert.ok(terminal.includes(HREF));
+
+  // Undo, redo and both again after a reload.
+  const undo = (side) => evaluate(`${EDITOR}.${side}()`), settled = (want) => until(async () =>
+    JSON.stringify((await saved()).blocks) === JSON.stringify(want.blocks), 'the saved step');
+  assert.ok(await undo('undo'));
+  await settled(before);
+  assert.ok(await undo('redo'));
+  await settled(now);
+  await page.send('Page.reload');
+  await page.ready();
+  assert.deepEqual(await evaluate(`${EDITOR}.section.blocks`), now.blocks);
+  assert.ok(await undo('undo'));
+  await settled(before);
+  assert.ok(await undo('redo'));
+  await settled(now);
+
+  // Enter inside the italic words splits them, and typing goes on in the second half.
+  await page.loaded();
+  await open(5);
+  await press('Enter');
+  await until(async () => (await saved()).blocks.length === now.blocks.length + 1, 'the split');
+  await sleep(150);
+  await type('X');
+  await press('Escape');
+  await until(async () => JSON.stringify(await saved()).includes('Xps'), 'the words typed after the split');
+  const parts = (await saved()).blocks.filter((b) => b.type === 'paragraph').map((b) => b.content);
+  assert.deepEqual(parts[0], portableParagraph([{ text: 'A ' }, { text: 'lam', italic: true }]));
+  assert.match(JSON.stringify(parts[1].blocks[0].content[0]), /Xps.*italic/);
+});
+
+test('refused, broken or slow, the editor\'s file leaves today\'s text box', {
+  timeout: 90000, skip: !findChrome(),
+}, async (t) => {
+  const page = await writing(t, 1440, 'light', WORDS), { evaluate, send, press, type, open, block } = page;
+  const box = `document.querySelector('[data-block-id=p1] textarea')`;
+  const { createServer } = await import('node:http');
+  const mute = createServer(() => {});
+  await new Promise((done) => mute.listen(0, '127.0.0.1', () => done(undefined)));
+  t.after(() => { mute.closeAllConnections(); mute.close(); });
+  const { port } = /** @type {import('node:net').AddressInfo} */ (mute.address());
+  let words = WORDS;
+  for (const [name, address] of [['refused', '/no-such-file.js'], ['broken', '/barkui/boot.js'],
+    ['slow', `http://127.0.0.1:${port}/slow.js`]]) {
+    const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      new MutationObserver((_, all) => { const m = document.querySelector('meta[name=agility-paper-editor]');
+        if (m) { all.disconnect(); m.content = ${JSON.stringify(address)}; m.removeAttribute('data-integrity'); } })
+        .observe(document, { childList: true, subtree: true });` });
+    await send('Page.reload');
+    // The slow one never ends its load, so the page is only as ready as its editor.
+    await until(() => evaluate(`${EDITOR}?.readOnly === false && !!document.querySelector('[data-block-id=p1] p')`)
+      .catch(() => false), 'the page');
+    await until(() => evaluate(`!!document.querySelector('script[src="${address}"]')`), `the ${name} file asked for`);
+    await sleep(300);
+    assert.equal(await evaluate(`!!customElements.get('bp-paper-canvas')`), false);
+    await open(2);
+    assert.equal(await evaluate(`document.activeElement === ${box}`), true, `${name}: the plain box opens`);
+    await press('End');
+    await type('!');
+    await press('Escape');
+    words += '!';
+    await until(async () => (await block()).text === words, `${name}: the words are saved`);
+    await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
+});
