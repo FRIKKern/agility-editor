@@ -103,7 +103,7 @@ test('required references that are unreadable or not field paths are an IntentEr
   const finding = { code: 'intent-ref-required', path: 'requiredFieldRefs',
     message: 'required field references are a list of safe field paths' };
   const unprintable = { toString() { throw revoked(); } };
-  for (const required of [revoked(), throwsOn(Symbol.iterator), 5, [Symbol('x')], [unprintable], ['../secret']]) {
+  for (const required of [revoked(), throwsOn('length'), 5, [Symbol('x')], [unprintable], ['../secret']]) {
     /** @type {any} */ let caught;
     assert.throws(() => normalizeIntent({ boundFieldRefs: ['story.title'] }, /** @type {any} */ (required)),
       (error) => (caught = error, true));

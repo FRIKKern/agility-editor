@@ -6,13 +6,14 @@ import { escape, isAnchorSlug, safeUrl } from './mail-markup.js';
 
 /** @import {MailNode} from './mail-render.js' */
 /** @import {DocValues} from '../model/binding.js' */
-/** @typedef {'image-omitted' | 'image-description' | 'page-top-link'} SimpleFallback */
+/** @typedef {'image-omitted' | 'image-description' | 'page-top-link' | 'message-top'} SimpleFallback */
 /** @typedef {{ kind: 'broken-anchor' | 'ambiguous-anchor', href: string, label: string }
  *   | { kind: 'duplicate-anchor', slug: string }} AnchorFallback */
 /** @typedef {{ kind: 'relative-action' | 'relative-image', href: string, label: string }
  *   | { kind: 'image-no-alt', label: string }} RelativeFallback */
 /** @typedef {{ blockId: string } & ({ kind: SimpleFallback } | AnchorFallback | RelativeFallback)} MailFallback */
 /** @typedef {{ sectionId?: string, targets?: ReadonlyMap<string, number>, pageUrl?: unknown,
+ *   pictures?: import('./mail-attachments.js').Attachment[],
  *   note: (reason: SimpleFallback | AnchorFallback | RelativeFallback) => void }} Row */
 
 const { apply, getOwnPropertyDescriptor: describe } = Reflect;

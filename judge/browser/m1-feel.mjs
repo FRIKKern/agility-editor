@@ -78,6 +78,13 @@ const HOST = `(section => {
   window.m1 = { snap, undoDepth, visit, target, arm, sample: () => sample, boxes, editor };
 })`;
 
+// 51 moves per gesture give p95 rank 49 and p99 rank 51. An odd count ends one track out at release.
+/** @param {number} start */
+export function* dragSamples(start) {
+  const count = 51;
+  for (let i = 0; i < count; i++) yield { tracks: i % 2 ? 0 : 1, gesture_index: start + count };
+}
+
 /** @param {Awaited<ReturnType<typeof openTab>>} tab @param {string} url @param {boolean} plant */
 async function capture(tab, url, section, plant) {
   const { send, evaluate, click } = tab;
@@ -161,9 +168,7 @@ async function capture(tab, url, section, plant) {
     });
     await mouse('mouseMoved', 0, 0);
     await mouse('mousePressed', 0, 1);
-    const count = move ? 51 : 5, gesture_index = events.length + count;
-    for (let i = 0; i < count; i++) {
-      const tracks = i % 2 ? 0 : 1;
+    for (const { tracks, gesture_index } of dragSamples(events.length)) {
       const expected = { ...p.home };
       expected[move ? 'x' : 'w'] += p.pitch * tracks;
       await read('arm', expected);

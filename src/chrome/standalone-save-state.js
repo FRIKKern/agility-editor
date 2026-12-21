@@ -49,8 +49,9 @@ export function createSaveState(editor, retry, region) {
     event.returnValue = true;
   }
 
-  /** A note in the page's text colour, not the error colour, as Saving… is. @param {string} message */
+  /** @param {string} message */
   function show(message, calm = false) {
+    region.style.color = 'var(--ui-foreground)';
     region.toggleAttribute('data-saving', calm);
     region.textContent = message;
   }

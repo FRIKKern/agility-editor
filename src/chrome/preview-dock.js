@@ -106,7 +106,7 @@ function moreBelow(region, view) {
   more.setAttribute('aria-hidden', 'true');
   more.textContent = MORE;
   more.style.cssText = 'margin: -1rem 0 0; height: 1rem; overflow: hidden; font-size: 0.8125rem; line-height: 1rem;'
-    + ' text-align: end; color: var(--ui-muted-foreground)';
+    + ' text-align: end; color: var(--ui-foreground)';
   region.after(more);
   const keep = holdFocus(region);
   const changed = () => { keep(); later(); };

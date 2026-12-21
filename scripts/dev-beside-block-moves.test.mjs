@@ -72,14 +72,21 @@ test('a block with another below it in other columns moves down by a key or a dr
 
     await t.test(`${lookName(at)}: a mouse drag one row down on the heading`, async () => {
       await beside(at);
-      const { x, y, pitch } = await evaluate(`(async () => {
+      const { x, y, pitch, move, resize } = await evaluate(`(async () => {
         const { measureGrid } = await import('/src/canvas/pointer.js');
         const node = ${q(`${CANVAS} [data-block-id=h1]`)};
         node.scrollIntoView({ block: 'center', behavior: 'instant' });
         const box = node.getBoundingClientRect();
-        return { x: box.left + box.width / 2, y: box.top + box.height / 2,
+        const x = box.left + box.width / 2, y = box.top + box.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        const edge = node.querySelector('[data-resize=e]'), r = edge.firstElementChild.getBoundingClientRect();
+        const resize = r.width >= 24 && r.height >= 24 && [r.left + 1, r.right - 1].every(px =>
+          [r.top + 1, r.bottom - 1].every(py => edge.contains(document.elementFromPoint(px, py))));
+        return { x, y, resize, move: node.contains(hit) && !hit.closest('[data-resize]'),
           pitch: measureGrid(${q(CANVAS)}).grid.pitch };
       })()`);
+      assert.equal(move, true, 'the centre grabs the heading and leaves the resize handle at its edge');
+      assert.equal(resize, true, 'the 24px width target stays reachable');
       const mouse = (/** @type {string} */ type, /** @type {number} */ to, /** @type {number} */ buttons) =>
         send('Input.dispatchMouseEvent', { type, x, y: to, buttons, button: 'left', clickCount: 1 });
       const was = await evaluate(`${EDITOR}.rev`);

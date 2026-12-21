@@ -51,15 +51,15 @@ function reader(t, html, stylesheet = '') {
 
 test('canvas, /live and the published grid agree on inset padding and placements at both frame widths', (t) => {
   const canvas = editor(t), section = inset();
-  assert.match(css, /--agility-gap-l: calc\(var\(--agility-unit\)\*6\)/);
+  assert.match(css, /--agility-gap-l: calc\(var\(--u\)\*6\)/);
   for (const frame of /** @type {const} */ (['wide', 'compact'])) {
     assert.ok(renderCanvas(canvas, section, frame, state));
     const html = renderLive({ section }, frame, []);
     const published = renderLiveCss(section, { frame });
     const live = reader(t, html), page = reader(t, renderLiveHtml(section), published);
-    assert.equal(canvas.style.paddingInline, 'var(--agility-gap-l)');
+    assert.equal(canvas.style.getPropertyValue('--agility-inset'), 'var(--agility-gap-l)');
     for (const style of [live, page]) {
-      assert.equal(style.paddingInline, canvas.style.paddingInline);
+      assert.equal(style.paddingInline, canvas.style.getPropertyValue('--agility-inset'));
       assert.equal(style.getPropertyValue('--agility-cols'), canvas.dataset.cols);
       assert.equal(style.getPropertyValue('--agility-gap'), canvas.style.getPropertyValue('--agility-gap'));
     }
@@ -71,7 +71,7 @@ test('canvas, /live and the published grid agree on inset padding and placements
   }
   for (const output of [renderLive({ section }, null, []), renderLiveCss(section)]) {
     const [shared, ...queries] = output.split('@container page');
-    assert.ok(shared.includes('padding-inline: ' + canvas.style.paddingInline));
+    assert.ok(shared.includes('padding-inline: ' + canvas.style.getPropertyValue('--agility-inset')));
     assert.equal(queries.length, 2);
   }
 });
@@ -86,9 +86,9 @@ test('empty readers keep the inset and a reused canvas clears it without changin
   const wide = importFluidSection({ ...source, variant: 'wide' }), implicit = importFluidSection(source);
   for (const next of [wide, implicit, null, { ...section, layout: { ...section.layout, frames: {} } }]) {
     renderCanvas(canvas, section, 'compact', state);
-    assert.equal(canvas.style.paddingInline, 'var(--agility-gap-l)');
+    assert.equal(canvas.style.getPropertyValue('--agility-inset'), 'var(--agility-gap-l)');
     renderCanvas(canvas, next, 'compact', state);
-    assert.equal(canvas.style.paddingInline, '');
+    assert.equal(canvas.style.getPropertyValue('--agility-inset'), '');
     assert.equal(canvas.style.inlineSize, '375px');
   }
   for (const page of [wide, implicit]) {

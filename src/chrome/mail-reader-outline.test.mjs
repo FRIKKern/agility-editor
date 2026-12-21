@@ -13,7 +13,8 @@ test('a card\'s title is a paragraph in the email, as on /live; the page\'s own 
   const { html, findings } = inspect([intro,
     { id: 'tools', type: 'cards', items: [{ title: 'Tool library', text: 'Borrow a spade.' }] }]);
   deepEqual(findings, []);
-  deepEqual(html.match(/<h[1-6] dir="auto">[^<]*/g), ['<h2 dir="auto">Plot news']);
+  const headings = [...html.matchAll(/<(h[1-6]) style="[^"]+" dir="auto">([^<]*)/g)];
+  deepEqual(headings.map(([, tag, words]) => [tag, words]), [['h2', 'Plot news']]);
   ok(html.includes('<td data-block-id="tools"><p dir="auto">Tool library</p><p dir="auto">Borrow a spade.</p>'), html);
 });
 

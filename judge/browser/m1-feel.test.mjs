@@ -30,7 +30,8 @@ describe('M1 feel laws in headless Chrome', { skip: !findChrome() }, () => {
       assert.deepEqual(gesture.undo, gesture.before);
       assert.deepEqual(gesture.redo, expected);
     }
-    assert.equal(trace.events.filter(({ type }) => type === 'pointer-move').length, 56);
+    const samples = trace.events.filter(({ type }) => type === 'pointer-move');
+    assert.deepEqual(gestures.map(g => samples.filter(m => trace.events[m.gesture_index] === g).length), [51, 51]);
     const { visits } = trace.events.find(({ type }) => type === 'frame-switch');
     assert.deepEqual(visits.map(({ frame }) => frame), ['wide', 'compact', 'wide']);
     for (const { boxes } of visits) assert.deepEqual(boxes.map(({ block }) => block), proof.reading_order);
@@ -51,7 +52,7 @@ describe('M1 feel laws in headless Chrome', { skip: !findChrome() }, () => {
 
   test('UNDO-1 rejects a split drag in that browser trace', () => {
     const { proof, trace } = structuredClone(result);
-    const index = trace.events.findIndex((event) => event.type === 'gesture' && event.input === 'pointer');
+    const index = trace.events.findIndex(e => e.type === 'gesture' && e.input === 'pointer' && e.action === 'resize');
     assert.ok(index >= 0);
     trace.events[index].undo_steps = 2;
     const failed = verifyFeelLaws({ proof, trace }, loadFeelLaws()).filter(({ status }) => status === 'fail');
@@ -72,6 +73,8 @@ describe('M1 feel laws in headless Chrome', { skip: !findChrome() }, () => {
   test('SEAM-1 rejects a text box the same browser drew 1 px low', () => {
     const { proof, trace, planted } = structuredClone(result);
     const index = trace.events.findIndex(({ type }) => type === 'text-edit');
+    assert.ok(index >= 0);
+    assert.equal(planted?.type, 'text-edit');
     trace.events[index] = planted;
     const failed = verifyFeelLaws({ proof, trace }, loadFeelLaws()).filter(({ status }) => status === 'fail');
     assert.deepEqual(failed.map(({ id }) => id), ['SEAM-1']);

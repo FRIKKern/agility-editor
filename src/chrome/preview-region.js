@@ -106,8 +106,8 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       hide(true);
     }
     note.textContent = failed ? `${FAILED} ${FAILED_NEXT}` : '';
-    // The editor's error style: danger-coloured words, as under the inspector's Apply (block-inspector-row.js).
-    note.style.color = failed ? 'var(--bark-danger-text)' : '';
+    // Use the same high-contrast text as the inspector error summary.
+    note.style.color = failed ? 'var(--ui-foreground)' : '';
   }
 
   return {

@@ -51,7 +51,7 @@ const PLANTS = [
     "site = copyData(value, '', (path, message) => { throw new SiteData(path.slice(1), message); });",
     'site = /** @type {any} */ (value);']] },
   { name: 'a local redirect that resolves to //host is kept', area: 'redirects', edits: [['src/model/site-paths.js',
-    "return local?.startsWith('//') ? null : { url, local };", 'return { url, local };']] },
+    '? null : { url, local };', '? { url, local } : { url, local };']] },
   { name: 'a redirect chain is not followed', area: 'redirects', edits: [['src/model/site-redirects.js',
     'if (local === null || !edges.has(local)) continue;', 'continue;']] },
   { name: 'a page names a global slot the site lacks', area: 'globals', edits: [['src/model/site.js',
