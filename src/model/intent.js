@@ -4,8 +4,7 @@ import { fieldPath } from './binding.js';
 /** @typedef {{ priority?: number, readingGroup?: string, keepTogether?: boolean, fallbackKind?: string,
  *   boundFieldRefs?: string[], role?: string, emphasis?: string }} AuthorIntent */
 
-// Built-ins are taken at load, as page code may replace them or a prototype's member later. Loops are indexed and
-// results are defined, never assigned or pushed, so no iterator or planted setter runs.
+// Capture built-ins at load. Indexed loops and own definitions avoid planted iterators and setters.
 const apply = Reflect.apply, construct = Reflect.construct, define = Reflect.defineProperty;
 const ownKeys = Reflect.ownKeys, describe = Reflect.getOwnPropertyDescriptor, protoOf = Reflect.getPrototypeOf;
 const hasOwn = Object.hasOwn, create = Object.create, isArray = Array.isArray, isSafeInteger = Number.isSafeInteger;
@@ -63,8 +62,7 @@ export function isDataRecord(value) {
   return proto === OBJECT || proto === null;
 }
 
-/** One read of a value that may be a proxy. What a trap throws is never touched: a fresh TypeError takes its place,
- * so a caller's catch can tell its own refusals apart. @template T @param {() => T} get @returns {T} */
+/** Replace trap errors without inspecting them. @template T @param {() => T} get @returns {T} */
 function read(get) {
   try {
     return get();
@@ -73,40 +71,55 @@ function read(get) {
   }
 }
 
-/** Copy the JSON data contract without invoking accessors or dropping hidden properties. It throws what `invalid`
- * throws, or a fresh TypeError for a value a proxy trap makes unreadable, never what the trap threw.
+const MAX_DEPTH = 128, MAX_STEPS = 250_000;
+
+/** Copy JSON data by descriptor. Only trap failures bypass invalid and throw a fresh TypeError.
  * @param {unknown} value @param {string} path @param {(path: string, message: string) => never} invalid
  * @param {Set<unknown>} [ancestors] @returns {any}
  */
 export function copyData(value, path, invalid, ancestors = construct(SavedSet, [])) {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
-  if (typeof value === 'number' && apply(isFinite, undefined, [value])) return value === 0 ? 0 : value;
-  const list = read(() => apply(isArray, undefined, [value]));
-  const plain = read(() => list ? apply(protoOf, undefined, [value]) === ARRAY : isDataRecord(value));
-  if (!plain || apply(setHas, ancestors, [value])) invalid(path, 'expected acyclic JSON data');
-  const keys = read(() => apply(ownKeys, undefined, [value]));
-  for (let i = 0; i < keys.length; i++) if (typeof keys[i] !== 'string') invalid(path, 'expected string keys');
-  const length = list ? read(() => /** @type {unknown[]} */ (value).length) : 0;
-  // The length is checked before any arithmetic: a proxy's length may be an object whose coercion throws.
-  if (list && (!apply(isSafeInteger, undefined, [length]) || keys.length !== length + 1)) {
-    invalid(path, 'expected a dense list');
+  let left = MAX_STEPS;
+  /** @param {number} cost @param {string} at */
+  function charge(cost, at) {
+    if (cost > left) invalid(at, `expected at most ${MAX_STEPS} values and keys`);
+    left -= cost;
   }
-  const names = list ? null : sorted(keys);
-  apply(setAdd, ancestors, [value]);
-  /** @type {object} */ const copy = list ? [] : {};
-  for (let i = 0; i < (names ? names.length : length); i++) {
-    const key = names ? names[i] : `${i}`;
-    const entry = read(() => apply(describe, undefined, [value, key]));
-    if (!entry?.enumerable || !apply(hasOwn, undefined, [entry, 'value'])) {
-      invalid(path, 'expected enumerable data properties');
+  return visit(value, path, 0);
+
+  /** @param {unknown} value @param {string} path @param {number} depth @returns {any} */
+  function visit(value, path, depth) {
+    charge(1, path);
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+    if (typeof value === 'number' && apply(isFinite, undefined, [value])) return value === 0 ? 0 : value;
+    if (depth >= MAX_DEPTH) invalid(path, `expected at most ${MAX_DEPTH} levels of nesting`);
+    const list = read(() => apply(isArray, undefined, [value]));
+    const plain = read(() => list ? apply(protoOf, undefined, [value]) === ARRAY : isDataRecord(value));
+    if (!plain || apply(setHas, ancestors, [value])) invalid(path, 'expected acyclic JSON data');
+    const keys = read(() => apply(ownKeys, undefined, [value]));
+    charge(keys.length, path);
+    for (let i = 0; i < keys.length; i++) if (typeof keys[i] !== 'string') invalid(path, 'expected string keys');
+    const length = list ? read(() => /** @type {unknown[]} */ (value).length) : 0;
+    // Check before arithmetic to avoid proxy-supplied coercion.
+    if (list && (!apply(isSafeInteger, undefined, [length]) || keys.length !== length + 1)) {
+      invalid(path, 'expected a dense list');
     }
-    put(copy, key, copyData(entry.value, `${path}.${key}`, invalid, ancestors));
+    const names = list ? null : sorted(keys);
+    apply(setAdd, ancestors, [value]);
+    /** @type {object} */ const copy = list ? [] : {};
+    for (let i = 0; i < (names ? names.length : length); i++) {
+      const key = names ? names[i] : `${i}`;
+      const entry = read(() => apply(describe, undefined, [value, key]));
+      if (!entry?.enumerable || !apply(hasOwn, undefined, [entry, 'value'])) {
+        invalid(path, 'expected enumerable data properties');
+      }
+      put(copy, key, visit(entry.value, `${path}.${key}`, depth + 1));
+    }
+    apply(setDelete, ancestors, [value]);
+    return copy;
   }
-  apply(setDelete, ancestors, [value]);
-  return copy;
 }
 
-/** One read of a value that may be a proxy, or `fallback` if a trap throws. What it threw is never touched.
+/** Use fallback on trap failure.
  * @template T, F @param {() => T} get @param {F} fallback @returns {T | F} */
 function attempt(get, fallback) {
   try {
@@ -116,7 +129,7 @@ function attempt(get, fallback) {
   }
 }
 
-/** Read the references once, each by its descriptor, so what is checked is what is kept.
+/** Check and keep the same descriptor reads.
  * @param {unknown} refs @returns {{ findings: Finding[], refs: string[] }} */
 function readRefs(refs) {
   const path = 'intent.boundFieldRefs';
@@ -147,10 +160,9 @@ function readRefs(refs) {
   return { findings, refs: kept };
 }
 
-/** Read an intent once: its findings, and the values they were found on. A proxy trap that throws is a finding.
+/** One pass. Trap failures become findings.
  * @param {unknown} intent @returns {{ findings: Finding[], values: Record<string, unknown> }} */
 function inspect(intent) {
-  // No prototype: a key the intent does not hold reads as undefined, never as one Object.prototype was given.
   /** @type {Record<string, unknown>} */ const values = apply(create, undefined, [null]);
   if (intent === undefined) return { findings: [], values };
   const keys = attempt(() => isDataRecord(intent) ? apply(ownKeys, undefined, [intent]) : null, null);
@@ -183,8 +195,7 @@ function inspect(intent) {
   return { findings, values };
 }
 
-/** Validate explicit metadata without coercion or defaults. An omitted intent is valid for existing blocks. Never
- * throws: a proxy whose trap throws is a finding.
+/** Validate without coercion. Omitted intent is valid. Never throws.
  * @param {unknown} [intent] @returns {Finding[]}
  */
 export function validateIntent(intent) {
@@ -202,8 +213,7 @@ export class IntentError extends Error {
   }
 }
 
-/** Make a detached copy with stable property and reference order. Check any required bindings against the copy.
- * Throws only an IntentError, for either argument.
+/** Detached, ordered copy checked against required bindings. Throws only IntentError.
  * @param {unknown} [intent] @param {readonly string[]} [requiredFieldRefs] @returns {AuthorIntent}
  */
 export function normalizeIntent(intent, requiredFieldRefs = []) {
