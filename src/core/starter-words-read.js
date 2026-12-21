@@ -9,13 +9,13 @@ import { isList } from '../model/own-data.js';
 const apply = Reflect.apply, construct = Reflect.construct, define = Reflect.defineProperty;
 const describe = Reflect.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys, hasOwn = Object.hasOwn;
 const create = Object.create, toText = String, isSafe = Number.isSafeInteger;
-const SavedURL = URL, SavedSet = Set, SavedWeakMap = WeakMap;
+// The embed packager loads the bundle in a sandbox with no URL; there a link reads as its trimmed text.
+const SavedURL = typeof URL === 'function' ? URL : undefined, SavedSet = Set, SavedWeakMap = WeakMap;
 const memoGet = WeakMap.prototype.get, memoSet = WeakMap.prototype.set, memoHas = WeakMap.prototype.has;
 const trimText = String.prototype.trim, charCodeAt = String.prototype.charCodeAt;
 const mapGet = Map.prototype.get, setHas = Set.prototype.has, setAdd = Set.prototype.add;
-const hrefOf = /** @type {() => string} */ (/** @type {PropertyDescriptor} */ (describe(URL.prototype, 'href')).get);
-const hostOf = /** @type {() => string} */ (
-  /** @type {PropertyDescriptor} */ (describe(URL.prototype, 'hostname')).get);
+const hrefOf = /** @type {() => string} */ (SavedURL && describe(SavedURL.prototype, 'href')?.get);
+const hostOf = /** @type {() => string} */ (SavedURL && describe(SavedURL.prototype, 'hostname')?.get);
 
 /** Levels below the value a call starts from; deeper objects are left out, so no input overflows the stack. */
 const MAX_DEPTH = 64;
@@ -173,11 +173,13 @@ export const trim = (text) => apply(trimText, text, []);
 /** A link as the browser reads it, so `https://example.com` matches `https://example.com/`. @param {string} href */
 export function normal(href) {
   const trimmed = trim(href);
+  if (!SavedURL) return trimmed;
   try { return apply(hrefOf, construct(SavedURL, [trimmed]), []); } catch { return trimmed; }
 }
 
 /** @param {string} href */
 export function host(href) {
+  if (!SavedURL) return href;
   try { return apply(hostOf, construct(SavedURL, [href]), []); } catch { return href; }
 }
 
