@@ -83,11 +83,14 @@ function doubling(leaf) {
   return fields;
 }
 
-test('a long list, a wide card picture or long marks met on every path of a doubling field graph stop fast', () => {
+test('a long or rich list, wide picture, long marks or many form options on each doubling path stop fast', () => {
   const wide = 60000, picture = /** @type {Record<string, string>} */ ({});
   for (let i = 0; i < wide; i++) picture[`k${i}`] = '';
   const leaves = [{ type: 'list', items: Array.from({ length: wide }, () => 'a') }, { type: 'card', media: picture },
-    { type: 'paragraph', text: 'x', marks: Array.from({ length: wide }, () => 'm') }];
+    { type: 'paragraph', text: 'x', marks: Array.from({ length: wide }, () => 'm') },
+    // A rich item's words and empty nested items, and a question's options, are walked past the renderer's charges.
+    { type: 'list', items: [{ text: Array(wide).fill('a') }, { items: Array(wide).fill({}) }] },
+    { type: 'form', questions: [{ prompt: 'Q', options: Array(wide).fill('') }] }];
   for (const leaf of leaves) {
     const start = Date.now();
     throws(() => plainText({ blocks: [{ type: 'paragraph', binding: { field: 'f0' } }] }, doubling(leaf)), TOO);

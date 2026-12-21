@@ -16,6 +16,7 @@ const mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.proto
 const setHas = Set.prototype.has, setAdd = Set.prototype.add, setDelete = Set.prototype.delete;
 const exec = RegExp.prototype.exec, slice = String.prototype.slice, trim = String.prototype.trim;
 const trimEnd = String.prototype.trimEnd, charCodeAt = String.prototype.charCodeAt, SavedRangeError = RangeError;
+const weakGet = WeakMap.prototype.get, weakSet = WeakMap.prototype.set, weights = construct(WeakMap, []);
 
 /** How many values, own keys and renders one call may take. */
 export const MAX_STEPS = 250000;
@@ -121,8 +122,9 @@ export function snapshot(budget) {
     const start = budget.used, outer = deepest;
     deepest = depth;
     try {
-      const copy = read(value, depth);
-      apply(mapSet, done, [value, { __proto__: null, copy, weight: budget.used - start, height: deepest - depth }]);
+      const copy = read(value, depth), weight = budget.used - start;
+      apply(mapSet, done, [value, { __proto__: null, copy, weight, height: deepest - depth }]);
+      if (copy !== undefined) apply(weakSet, weights, [copy, weight]);
       return copy;
     } finally {
       leave(open, value);
@@ -174,6 +176,11 @@ export function snapshot(budget) {
   }
   return own;
 }
+
+/** What reading a copy cost the call when it was first read, else 0, so a render that walks a copy past the
+ * renderer's own charges (a list's lines, a form's options) can charge that walk again at each meeting.
+ * @param {unknown} copy @returns {number} */
+export const weightOf = (copy) => apply(weakGet, weights, [copy]) ?? 0;
 
 /** The records in a copied title list, in order; anything else, and a value that is no list, is left out.
  * @param {unknown} list @returns {{ name: string, title?: string }[]} */

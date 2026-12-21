@@ -15,7 +15,7 @@ import { FORM_NOTE, mailFormWords } from './mail-form.js';
 import { relativeMailUrl } from './mail-markup.js';
 import { OpRefused } from './place.js';
 import { append, blank, charge, construct, cut, enter, holds, isList, keys, leave, lines, matches, put, repeat,
-  setOf, snapshot, startsWith, steps, titlesOf, trimmed, trimmedEnd } from './mail-plain-read.js';
+  setOf, snapshot, startsWith, steps, titlesOf, trimmed, trimmedEnd, weightOf } from './mail-plain-read.js';
 
 /** @typedef {Record<string, unknown>} Data @typedef {import('./mail-plain-read.js').Budget} Budget */
 
@@ -70,9 +70,10 @@ function linked(label, href) {
   return text === href ? label : `${cut(label, 0, end)} (${href})${cut(label, end)}`;
 }
 
-/** A saved list's lines, as the HTML draws them; nested items two spaces further in, each charged.
+/** A saved list's lines, as the HTML draws them; nested items two spaces further in, the walk charged.
  * @param {Data} node @param {Budget} spent */
 function listText(node, spent) {
+  charge(spent, weightOf(node), 0);
   const list = listOf(node);
   if (!list) return '';
   const all = listLines(list);
@@ -151,7 +152,7 @@ export function plainText(source, givenFields, givenTitles) {
       return type !== 'link' && (url == null || url === '') ? '' : linked(render(node.label ?? inline), url);
     }
     if (type === 'form') {
-      charge(spent, isList(node.questions) ? node.questions.length : 0, level);
+      charge(spent, weightOf(node), level);
       const form = mailFormWords(node, doc.pageUrl), named = form.fields;
       charge(spent, named.length, level);
       /** @type {unknown[]} */ const parts = [form.title, form.intro];
