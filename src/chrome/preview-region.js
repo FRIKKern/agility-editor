@@ -56,7 +56,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
   dock.append(region);
 
   /** @type {PreviewPanel | undefined} */ let panel;
-  /** @type {{ section?: unknown, fields?: FieldTitles }} */ let snapshot = {};
+  /** @type {{ section?: unknown, fields?: FieldTitles, values?: object }} */ let snapshot = {};
   let failed = false;
   /** What the host added to the region before the panel was built. @type {Element[]} */ let rows = [];
 
@@ -74,7 +74,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
     emptyTitle.remove();
     try {
       const { section, fields } = snapshot;
-      const shown = failed ? undefined : readerState(/** @type {any} */ (section), fields);
+      const shown = failed ? undefined : readerState(/** @type {any} */ (section), fields, snapshot.values);
       if (shown?.section?.type === 'section' && Array.isArray(shown.section.blocks)
         && shown.section.blocks.every(emptyReaderBlock)) {
         panel?.sync();
@@ -119,9 +119,9 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
       show();
     },
     /** A later canvas edit reaches the preview once it is saved and synced again. */
-    sync(/** @type {unknown} */ section, /** @type {FieldTitles} */ fields) {
+    sync(/** @type {unknown} */ section, /** @type {FieldTitles} */ fields, values = {}) {
       try {
-        snapshot = structuredClone({ section, fields });
+        snapshot = structuredClone({ section, fields, values });
         failed = false;
       } catch {
         snapshot = {};

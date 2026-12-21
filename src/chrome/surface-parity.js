@@ -234,11 +234,11 @@ export function mountSurfaceParity(bar, previews, showOnCanvas, proofNote, showP
      * Takes a copy of the saved section now and compares it once the browser is idle, so the save never waits on it.
      * A later canvas edit counts once it is saved and synced. Never throws.
      */
-    sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ titles) {
+    sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ titles, values = {}) {
       if (previews.tui.region.hidden) terminalArt = new Set();
       try {
         const { section, fields } = structuredClone({ section: saved, fields: titles });
-        snapshot = { section, fields, compare: createSurfaceParity(section, fields) };
+        snapshot = { section, fields, compare: createSurfaceParity(section, fields, structuredClone(values)) };
       } catch {
         snapshot = undefined;
         requests++;

@@ -26,7 +26,7 @@ export function judgeLivePage(snapshot, section) {
   return judge(liveProofInput(snapshot, section).input);
 }
 
-export async function prove(origin, { section, fields, rev }, frames = FRAMES, port = undefined) {
+export async function prove(origin, { section, fields, rev, values }, frames = FRAMES, port = undefined) {
   const liveUrl = `${origin}/live`;
   const live = await fetch(liveUrl);
   if (!live.ok || live.headers.get('etag') !== `"${rev}"`) {
@@ -54,7 +54,7 @@ export async function prove(origin, { section, fields, rev }, frames = FRAMES, p
     const bundle = withLargeText(judge(input), largeFindings);
     const skipped = bundle.laws.some(({ id, status }) => id === 'skipped-heading-level' && status === 'fail');
     result = { bundle, liveUrl, findings: [...findings, ...dropped, ...largeFindings],
-      ...readerProofNotes({ section, fields }, snapshot.blocks, skipped) };
+      ...readerProofNotes({ section, fields, values }, snapshot.blocks, skipped) };
   } finally {
     let cleanup;
     try { if (ownChrome) await stopOwnedChrome(port, pid); }
@@ -133,10 +133,10 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
         }
         const { body } = parsed;
         const { draft } = page;
-        const { error, section, fields } = readDraftBody(body, draft.fields, draft.section);
+        const { error, section, fields, values } = readDraftBody(body, draft.fields, draft.section);
         if (error) return json(400, { error });
         if (body?.section && staleRev(body, draft.rev)) return json(409, { error: 'Draft changed.' });
-        return json(200, page.update(section, fields));
+        return json(200, page.update(section, fields, false, values ?? draft.values));
       }
       if (req.method === 'POST' && pathname === '/api/reset') {
         // `{ rev }`, the revision the tab last saw: a reset over a newer version is refused, as a save over it is.

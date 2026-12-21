@@ -27,7 +27,6 @@ export { DIVIDER_STYLE } from './block-content.js';
 /** @typedef {import('../model/types.js').Place} Place */
 /** @typedef {{ frame: string } & ({ id: string } | { ids: string[] })} Lifted */
 
-// grid-read.js copies own data once, using built-ins captured at load.
 const { apply, isInteger, toText, truthy, setHas, setAdd, weakGet, weakSet } = saved;
 
 /** Inset narrows the content with the large spacing token on both sides. Keep the viewport and grid lines intact.
@@ -90,7 +89,7 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) 
  * Blurs focused descendants and removes old children, stopping if a nested render takes over.
  * @param {HTMLElement} canvas @param {Section | null} rawSection @param {string} frameName
  * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean,
- *   fitContent?: boolean, fields?: FieldTitles }} state
+ *   fitContent?: boolean, fields?: FieldTitles, values?: object }} state
  * @returns {boolean} true when this render committed, false when a nested render superseded it
  */
 export function renderCanvas(canvas, rawSection, frameName, state) {
@@ -107,12 +106,12 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   }
   flushText(canvas);
   if (genOf(canvas) !== gen) return false;
-  // Read after the flush, which may commit typed words into the section.
   const copied = copyOf(rawSection), copiedState = copyOf(state);
   const section = /** @type {Section | null} */ (copied !== null && typeof copied === 'object' ? copied : null);
   const lifted = /** @type {Lifted | null} */ (field(copiedState, 'lifted') ?? null);
   const typeNames = field(copiedState, 'showTypeNames'), showTypeNames = typeNames === undefined || truthy(typeNames);
   const fields = /** @type {FieldTitles | undefined} */ (field(copiedState, 'fields'));
+  const values = /** @type {Record<string, unknown>} */ (field(copiedState, 'values'));
   const active = effectiveFrame(section, frameName);
   const frame = frameAt(section, active), cols = colsOf(frame);
   const fit = field(copiedState, 'fitContent') === true;
@@ -146,7 +145,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     node.dataset.slot = 'agility-block';
     node.dataset.blockId = id;
     node.setAttribute('role', 'group');
-    const shown = displayBlock(block, {}, fields), label = canvasLabel(shown);
+    const shown = displayBlock(block, values, fields), label = canvasLabel(shown);
     // Said "<Type>: <words>, block"; block-said.js says why, and roving.js describes its place and selection.
     node.setAttribute('aria-roledescription', BLOCK_ROLE);
     node.setAttribute('aria-label', blockSaid(shown));

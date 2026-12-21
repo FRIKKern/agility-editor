@@ -84,7 +84,9 @@ export function mountConflict(el, retry, hooks) {
   reset?.after(held);
   let locked = false;
   let standing = false;
-  const unsaved = () => JSON.stringify(el.section) !== JSON.stringify(hooks.saved()?.section);
+  const fieldChange = () => JSON.stringify([el.fields, el.values]) !==
+    JSON.stringify([hooks.saved()?.fields, hooks.saved()?.values]);
+  const unsaved = () => fieldChange() || JSON.stringify(el.section) !== JSON.stringify(hooks.saved()?.section);
   /** @param {BeforeUnloadEvent} event */
   const warn = (event) => { event.preventDefault(); event.returnValue = true; };
   // The page holds an edit the server hasn't got: Copy my edit offers its words, and leaving the page warns.
@@ -117,7 +119,8 @@ export function mountConflict(el, retry, hooks) {
   }
   copy.addEventListener('action', async () => {
     note.textContent = '';
-    const text = unsavedText(el.section, hooks.saved()?.section);
+    const text = fieldChange() ? JSON.stringify({ section: el.section, fields: el.fields, values: el.values })
+      : unsavedText(el.section, hooks.saved()?.section);
     if (!text) return void (note.textContent = 'Nothing to copy: the page has no words.');
     try {
       await doc.defaultView.navigator.clipboard.writeText(text);

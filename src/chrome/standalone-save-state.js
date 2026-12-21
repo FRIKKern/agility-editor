@@ -1,6 +1,6 @@
 import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
 
-class DraftConflict extends Error {}
+export class DraftConflict extends Error {}
 
 /** As Check page says it: the editor's server, not a "save service" the author never chose. */
 export const UNREACHABLE = 'Couldn’t reach the editor’s server. Try again in a moment.';

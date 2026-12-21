@@ -1,5 +1,4 @@
-// The standalone page saves field names, titles and types. It uses a binding fallback when one is present, and
-// shares its placeholders and reader omissions across Web, Email and Terminal.
+// Shared field projection, placeholders and omissions for Web, Email and Terminal.
 import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js';
 import { actionWords } from './block-words.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
@@ -207,15 +206,15 @@ export function readerGap(block, doc = {}, fields) {
  * @template {{ blocks?: unknown }} S @param {S} section @param {FieldTitles} [fields]
  * @returns {ReturnType<typeof displayState<S>> & { gaps: ReaderGap[] }}
  */
-export function readerState(section, fields) {
+export function readerState(section, fields, doc = {}) {
   /** @type {ReaderGap[]} */ const gaps = [];
   if (!isRecord(section) || !Array.isArray(section.blocks)) return { ...displayState(section, fields), gaps };
   const blocks = section.blocks.filter((block) => {
-    const gap = isRecord(block) ? readerGap(/** @type {BindingBlock} */ (block), {}, fields) : undefined;
+    const gap = isRecord(block) ? readerGap(/** @type {BindingBlock} */ (block), doc, fields) : undefined;
     if (gap?.message) gaps.push({ blockId: String(block.id), ...gap, block });
     return !gap?.message;
   });
   // The schema still names every bound field, so a preview names a left-out block by its field's title.
-  const context = { doc: {}, schema: displaySchema(section, fields) };
-  return { section: displaySection({ ...section, blocks }, {}, fields), context, gaps };
+  const context = { doc, schema: displaySchema(section, fields) };
+  return { section: displaySection({ ...section, blocks }, doc, fields), context, gaps };
 }

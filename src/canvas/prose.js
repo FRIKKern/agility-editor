@@ -6,6 +6,7 @@
 // inline styles, so they add no layout.css and follow light and dark alike.
 import { preferredColumn } from './reader-columns.js';
 import { measureNode, measureStyle, needsMeasure, NEUTRAL_TYPE } from './reader-type.js';
+import { paragraphMarkup, paragraphRuns } from '../model/paragraph-runs.js';
 import { SERIF } from '../model/article.js';
 import { canvasLabel } from '../model/block-name.js';
 import {
@@ -130,6 +131,8 @@ export function buildHeading(doc, block, label) {
   return heading;
 }
 
+const richSource = block => ['paragraph', 'rich-text'].includes(block.type) ? block.text ?? block.content : null;
+const wordsRuns = block => paragraphRuns(richSource(block));
 /** @param {Block} block @param {boolean} article */
 const paragraphRun = (block, article) => article && block.type === 'paragraph' ? 'body' : 'plain';
 
@@ -142,7 +145,17 @@ export function buildProse(doc, block, label, fields, article = false) {
   if ('words' in parts) root.dir = 'auto';
   if ('words' in parts) {
     measureNode(root, parts.words, parts.style, paragraphRun(block, article));
-    root.textContent = parts.words;
+    const runs = wordsRuns(block);
+    if (!runs) root.textContent = parts.words;
+    else for (const { text, italic, href } of runs) {
+      const link = href ? root.appendChild(doc.createElement('a')) : root;
+      if (href) {
+        link.setAttribute('href', href);
+        link.addEventListener('click', event => event.preventDefault());
+      }
+      const line = italic ? link.appendChild(doc.createElement('em')) : link;
+      line.append(text);
+    }
     return root;
   }
   if (parts.style) root.setAttribute('style', parts.style);
@@ -172,7 +185,8 @@ export function proseHtml(block, { mark, escape, fields, article = false }) {
   const style = parts.style ? ` style="${parts.style}"` : '';
   if ('words' in parts) {
     const size = measureStyle(parts.words, parts.style, paragraphRun(block, article));
-    return `<${parts.tag} ${mark} dir="auto"${size}>${escape(parts.words)}</${parts.tag}>`;
+    const body = paragraphMarkup(richSource(block), escape) ?? escape(parts.words);
+    return `<${parts.tag} ${mark} dir="auto"${size}>${body}</${parts.tag}>`;
   }
   const inner = parts.lines.map(([tag, wrap, words, style]) => {
     const inline = wrap ? measureStyle(words, '', 'inline', wrap === 'strong' ? 'semibold' : 'regular') : '';

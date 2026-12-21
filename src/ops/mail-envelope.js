@@ -140,7 +140,8 @@ function resolveCopy(words, fields, path) {
 }
 
 function readDocument(doc) {
-  const source = copy(doc, 'doc'), fields = source.fields === undefined ? { __proto__: null } : source.fields;
+  const source = copy(doc, 'doc');
+  const fields = source.values ?? (source.fields === undefined ? { __proto__: null } : source.fields);
   if (!isRecord(fields)) refuse('mail-data', 'doc.fields', 'expected a field record');
   return { source, fields };
 }

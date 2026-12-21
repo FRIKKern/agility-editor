@@ -49,5 +49,5 @@ export function headingStyle(block, level, embedded = false) {
 export function leadStyle(block, linked = true) {
   if (!isLead(block)) return '';
   if (block.type === 'heading') return block.level === 1 ? TITLE : ROOM;
-  return block.type === 'paragraph' ? INTRO : linked ? BUTTON : WORDS;
+  return block.type === 'paragraph' || block.type === 'rich-text' ? INTRO : linked ? BUTTON : WORDS;
 }

@@ -149,11 +149,12 @@ export const isMetric = (block) => {
   return b !== null && b.type === 'callout' && b.tone === 'metric';
 };
 
-/** A Hero's part: a heading, paragraph or action whose `tone` is 'lead', drawn as the page's lead on every surface.
+/** Hero styling is local to the block.
  * @param {unknown} block */
 export const isLead = (block) => {
   const b = recordOf(block);
-  return b !== null && b.tone === 'lead' && (b.type === 'heading' || b.type === 'paragraph' || b.type === 'action');
+  return b !== null && b.tone === 'lead' &&
+    (b.type === 'heading' || b.type === 'paragraph' || b.type === 'rich-text' || b.type === 'action');
 };
 
 /**
@@ -216,7 +217,7 @@ function readWords(value) {
 /** @param {unknown} block */
 function paragraphSource(block) {
   const b = recordOf(block);
-  if (!b || b.type !== 'paragraph') return undefined;
+  if (!b || (b.type !== 'paragraph' && b.type !== 'rich-text')) return undefined;
   const text = b.text;
   return hasWordSource(text) ? text : hasWordSource(b.content) ? b.content : undefined;
 }

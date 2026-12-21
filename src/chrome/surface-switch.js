@@ -170,10 +170,10 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     checkImages: () => parity.checkImages((saved, fields) => unseenImages(nav.ownerDocument.defaultView ?? window,
       saved, fields)),
     /** Shows a saved section; a later canvas edit reaches the previews only once it is saved and synced again. */
-    sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields) {
+    sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields, values = {}) {
       try { section = structuredClone(saved); } catch { section = undefined; }
-      for (const preview of Object.values(previews)) preview.sync(saved, fields);
-      keepRoom(differences(), () => (parity.sync(saved, fields), parity.settled()), true);
+      for (const preview of Object.values(previews)) preview.sync(saved, fields, values);
+      keepRoom(differences(), () => (parity.sync(saved, fields, values), parity.settled()), true);
       syncBar();
     },
   };

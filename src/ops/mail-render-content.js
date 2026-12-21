@@ -1,6 +1,7 @@
 // A block's words and pictures in a checked mail row. The article has a transport for inline attachments.
 import { actionWords, attributionLine, blockWords, headingWords, isLead, isMetric } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
+import { paragraphMarkup } from '../model/paragraph-runs.js';
 import { mailForm } from './mail-form.js';
 import { mailImage } from './mail-image.js';
 import { mailList } from './mail-list.js';
@@ -95,10 +96,13 @@ export function renderContent(node, value, row, pageUrl) {
     case 'body':
     case 'paragraph':
     case 'text':
-    case 'rich-text':
-      return optionalParagraph(content.title) +
-        paragraph(value ?? content.text ?? content.content ?? record(content.slots).body,
-          lead ? (row.pictures ? INTRO : LEAD_INTRO) : '', typeOf(node) === 'paragraph');
+    case 'rich-text': {
+      const body = value ?? content.text ?? content.content ?? record(content.slots).body;
+      const style = lead ? (row.pictures ? INTRO : LEAD_INTRO) : '';
+      const rich = paragraphMarkup(body, escape);
+      return optionalParagraph(content.title) + (rich === undefined
+        ? paragraph(body, style, typeOf(node) === 'paragraph') : `<p${style} data-rich="true" dir="auto">${rich}</p>`);
+    }
     default: return refuse('mail-node', 'unsupported mail node type');
   }
 }
