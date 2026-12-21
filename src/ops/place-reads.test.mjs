@@ -212,3 +212,18 @@ test('the op and the section are left as given, and what comes back is detached 
   out.section.layout.frames.wide.places.h1.area[0] = 99;
   assert.equal(s.layout.frames.wide.places.h1.area[0], 1);
 });
+
+test('pinning an implied Compact never reads a planted Object.prototype.places', () => {
+  const s = fresh(), op = asOp({ op: 'pin-frame', frame: 'compact', pin: { by: 'a', reason: 'r' } });
+  delete (/** @type {{ compact?: unknown }} */ (s.layout.frames)).compact;
+  let reads = 0;
+  for (const plant of [{ get: () => (reads += 1, {}) }, { value: { h1: { area: [1, 1, 2, 2] } } }]) {
+    Object.defineProperty(Object.prototype, 'places', { ...plant, configurable: true });
+    try {
+      refuses(() => applyOp(asSection(s), op), 'derived');
+    } finally {
+      delete Object.prototype[/** @type {keyof object} */ ('places')];
+    }
+  }
+  assert.equal(reads, 0);
+});

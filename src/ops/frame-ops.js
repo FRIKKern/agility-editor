@@ -9,6 +9,7 @@ import { OpRefused, has, isRecord, own, put, shown } from './place-read.js';
 /** @typedef {Record<string, unknown>} Data a record a reader copied */
 
 const apply = Reflect.apply, ownKeys = Reflect.ownKeys, create = Object.create, remove = Reflect.deleteProperty;
+const setProto = Reflect.setPrototypeOf;
 
 /** @param {Data} record @param {string} key */
 export const drop = (record, key) => apply(remove, undefined, [record, key]);
@@ -21,10 +22,12 @@ function storedFrame(section, name) {
   return f;
 }
 
-/** The frame an op names; stores first a compact frame the section implies. @param {Data} section
- * @param {unknown} name */
+/** The frame an op names; stores first a compact frame the section implies, with no prototype, so `f.places`
+ * never reaches Object.prototype. @param {Data} section @param {unknown} name */
 export function frameOf(section, name) {
-  return { implied: storeImplied(/** @type {Section} */ (section), name), f: storedFrame(section, name) };
+  const implied = storeImplied(/** @type {Section} */ (section), name), f = storedFrame(section, name);
+  if (implied) apply(setProto, undefined, [f, null]);
+  return { implied, f };
 }
 
 /** @param {unknown} v */
