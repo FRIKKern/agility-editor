@@ -25,9 +25,12 @@ export function applyFieldStep(section, op, local, replay) {
     throw new OpRefused('block', 'Select a paragraph');
   const keys = Object.keys(op.set);
   const tone = op.tone === true;
+  // Formatting taken off a paragraph leaves a plain string, stored as `text` alone.
+  const words = 'text' in op.set ? !('content' in op.set) && typeof op.set.text === 'string' && op.set.text.trim()
+    : paragraphRuns(op.set.content)?.some(run => run.text.trim());
   if (tone ? !replay && (keys.length !== 1 || !['lead', 'body'].includes(String(op.set.tone)))
     : block.binding || keys.some(k => k !== 'text' && k !== 'content')
-      || (!replay && ('text' in op.set || !paragraphRuns(op.set.content)?.some(run => run.text.trim()))))
+      || (!replay && !words))
     throw new OpRefused('field', 'Invalid paragraph edit');
   const next = { ...block }, set = {};
   for (const key of tone ? ['tone'] : ['text', 'content']) {

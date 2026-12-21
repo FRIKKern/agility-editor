@@ -84,7 +84,7 @@ function place(note, canvas) {
   const clearOfFocus = (/** @type {number} */ top) => !f || !meets(box(top), f);
   const clearOfControls = (/** @type {number} */ top) => clearOfFocus(top) && !controls.some((r) => meets(box(top), r));
   // A large edit hint may fit over the sheet only if we give up some of the bottom margin.
-  const editing = focus?.localName === 'textarea';
+  const editing = focus?.localName === 'textarea' || !!focus?.closest?.('[data-slot="agility-text"]');
   const spare = win.innerHeight - (floor + GAP) - h;
   const margin = editing ? Math.min(GAP, Math.max(0, spare)) : GAP;
   const sheet = [win.innerHeight - margin - h].filter((top) => top > floor - h && top >= GAP && clearOfFocus(top));

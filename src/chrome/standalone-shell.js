@@ -1,3 +1,4 @@
+import { loadPaperEditor } from '../canvas/paper-editor.js';
 import { draftPayload, draftTooLarge, tooLargeWords } from '../model/draft-size.js';
 import { checkRunning } from './bar.js';
 import { frameAt } from './canvas-fit.js';
@@ -51,6 +52,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const win = doc.defaultView;
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
+  loadPaperEditor(doc);
   const { showProof, showBundle, showFocused, showPublished, showEmpty, showHeld } =
     mountStandaloneProof(doc, showIssue);
   const stale = 'Draft changed since the last check. Run Check page again.';

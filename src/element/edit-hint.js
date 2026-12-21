@@ -18,7 +18,7 @@ export function editHintText(multiline, platform, paragraph = false, title = fal
 }
 
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
- * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline */
+ * @param {HTMLElement} canvas @param {HTMLElement} box @param {boolean} multiline */
 export function showEditHint(canvas, box, multiline, paragraph = false, title = false, quoteAdded = false,
   cancel = false) {
   const platform = canvas.ownerDocument.defaultView?.navigator?.platform ?? '';

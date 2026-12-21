@@ -48,7 +48,8 @@ const PLACES = {
     before: 'A lamp. Read ', after: 'the guide first.' },
 };
 
-/** Every run of words in document order, a line end after each block. */
+/** Every run of words in document order, a line end after each block. Ids are left out: redo may give new ones, and
+ * the page never stores the editor's. */
 function leaves(blocks) {
   const out = [];
   const walk = (node, look) => {
@@ -115,10 +116,10 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
       if (c.where === 'in italic link') for (const words of ['Read ', 'the guide']) for (const leaf of look(all, words))
         assert.deepEqual([leaf.italic, leaf.href], [true, LINKED.href], `"${words}" keeps its formatting`);
       assert.ok(await T('el.undo()'), 'there is one step to undo');
-      assert.deepEqual(await live(), start, 'one undo removes the whole paste');
+      assert.deepEqual(leaves(await live()), leaves(start), 'one undo removes the whole paste');
       assert.equal(await T(`el.can('undo')`), false, 'and nothing is left to undo');
       assert.ok(await T('el.redo()'));
-      assert.deepEqual(await live(), pasted, 'redo brings all of it back');
+      assert.deepEqual(leaves(await live()), all, 'redo brings all of it back');
     });
   }
 });

@@ -1,66 +1,50 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
+import { paperState, pressedAt } from '../canvas/paper-editor.js';
+import { editRich } from '../canvas/rich-text.js';
 import { boundNote, cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
-import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
-import { figureCaption } from '../model/block-words.js';
+import { figureCaption, isRichParagraph } from '../model/block-words.js';
 import { articleColumn } from '../model/article.js';
+import { sameRuns, storedRuns } from '../model/editor-runs.js';
 import { showEditHint } from './edit-hint.js';
+import { bodyOf, insertParagraphs } from './paragraph-insert.js';
 
-/** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
+/** @typedef {import('./paragraph-insert.js').Words} Words */
 
-/** Open a row at the paragraph's own column and width. Derived frames stay derived, and unplaced prose still
- * flows in reading order. In a free row we needn't disturb a neighbouring column or any block below it.
- * @param {Section} section @param {string} afterId @param {string[]} texts @param {EditorOp[]} ops */
-function insertParagraphs(section, afterId, texts, ops) {
-  const used = reservedNames({ section, doc: {}, schema: { type: 'page', fields: [] } });
-  const ids = texts.map(() => mint(used, 'paragraph'));
-  // A split in the unwritten draft inserts both halves. Chain them in the same history step.
-  texts.forEach((text, i) => ops.push({
-    op: 'insert-after', afterId: i ? ids[i - 1] : afterId, block: { type: 'paragraph', id: ids[i], text },
-  }));
-  for (const [frame, { places }] of Object.entries(section.layout.frames)) {
-    if (!places || !Object.hasOwn(places, afterId)) continue;
-    const [, left, end, right] = places[afterId].area;
-    const entries = Object.entries(places);
-    // A box already crossing the break in this column must remain intact.
-    let row = end;
-    for (const [, { area: [top, x, bottom, y] }] of entries.sort((a, b) => a[1].area[0] - b[1].area[0])) {
-      if (top < row && row < bottom && x < right && left < y) row = bottom;
-    }
-    const next = entries.find(([, { area: [top, x, , y] }]) => top >= row && x < right && left < y);
-    const shift = next ? row + ids.length - next[1].area[0] : 0;
-    if (shift > 0) {
-      for (const [other, { area: [top, x, bottom, y] }] of entries) {
-        if (top >= row) ops.push({ op: 'place', frame, id: other, area: [top + shift, x, bottom + shift, y] });
-      }
-    }
-    ids.forEach((id, i) => ops.push({ op: 'place', frame, id, area: [row + i, left, row + i + 1, right] }));
-  }
-  return ids[ids.length - 1];
-}
+const UNKNOWN = 'This paragraph holds formatting that cannot be edited here. Nothing was changed.';
+const LOADING = 'The editor for formatted text is still loading. Try again in a moment.';
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl @param {(text: string) => string} say
  * @param {(run: () => void) => boolean} wait */
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
-  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode] */
-  function open(node, key = '', mode = 'edit', undoable = mode === 'quote') {
+  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode]
+   * @param {MouseEvent} [press] the double-click that opens it */
+  function open(node, key = '', mode = 'edit', undoable = mode === 'quote', press = undefined) {
     const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
     if (!continuation && node.querySelector('[data-slot="agility-text"]')) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
     if (!block) return false;
-    if (mode === 'end' && (!['heading', 'quote', 'text'].includes(field)
+    // The shared editor opens a paragraph it can hold in full. Everything else keeps the plain box (decision 0011).
+    const prose = continuation || (block.type === 'paragraph' && block.binding == null);
+    const state = prose && context.local ? paperState(doc) : 'none';
+    const runs = state !== 'ready' ? undefined : continuation ? [] : storedRuns(block);
+    if (!runs && prose && isRichParagraph(block) && (state === 'ready' || state === 'loading')) {
+      say(state === 'ready' ? UNKNOWN : LOADING);
+      return true;
+    }
+    if (!runs && mode === 'end' && (!['heading', 'quote', 'text'].includes(field)
       || (field === 'text' && block.text == null && block.content != null))) return false;
     const inlineField = field === 'caption' || field === 'label' ? field : undefined;
     if (inlineField && !canFocusCanvas(canvas)) return false;
     // Keep F2 for the full inspector, including image details and the link destination.
-    if (!field || block.binding != null || !textHost(node) || (inlineField && key === 'F2')) {
+    if (!runs && (!field || block.binding != null || !textHost(node) || (inlineField && key === 'F2'))) {
       if (!key) return false;
       const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
       const label = node.getAttribute('aria-label') ?? canvasLabel(block);
@@ -80,9 +64,9 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
     // A legacy content placeholder can have words even when the text box opens blank.
-    const removable = !continuation && field === 'text' && context.section.blocks.length > 1
-      && block.content == null && block.slots == null && block.title == null
-      && (block.text != null || !canvasLabel(block, ''));
+    const removable = !continuation && (runs || (field === 'text' && block.content == null))
+      && context.section.blocks.length > 1 && block.slots == null && block.title == null
+      && (runs || block.text != null || !canvasLabel(block, ''));
     const empty = removable ? (articleColumn(context.section) ? 'commit' : 'backspace') : undefined;
     const words = continuation ? '' : field === 'caption' ? figureCaption(block) ?? ''
       : field === 'quote' || field === 'label' ? fieldSource(block, field)
@@ -92,18 +76,21 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const previous = current(target);
       if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
     };
-    /** @param {string} value @param {boolean} [advance] @param {string} [tail] @returns {string | Promise<string>} */
-    const commit = (value, advance = false, tail = '') => {
+    /** @param {Words} value @param {boolean} [advance] @param {string | Words[]} [tail] the paragraphs after it
+     * @param {number} [caret] counts to the one the caret is in, the last when unset
+     * @returns {string | Promise<string>} */
+    const commit = (value, advance = false, tail = '', caret = 0) => {
       const remove = !value && removable;
       if (!value && !remove && field !== 'caption') return '';
-      const changed = value !== cleanText(words, multiline);
-      if (!changed && !advance && !remove) return '';
+      const more = typeof tail !== 'string' ? tail : tail ? [tail] : [];
+      const changed = typeof value === 'string' ? value !== cleanText(words, multiline) : !sameRuns(value, runs);
+      if (!changed && !advance && !remove && !more.length) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
       const section = ctrl.rawSection;
       if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
       if (ctrl.isReadOnly() && ctrl.writing) {
         return ctrl.writing.then(ok => ok && section === ctrl.rawSection
-          ? commit(value, advance, tail) : 'the previous save did not complete');
+          ? commit(value, advance, tail, caret) : 'the previous save did not complete');
       }
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
@@ -121,20 +108,25 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         });
       }
       /** @type {EditorOp[]} */ const ops = [];
-      const set = patchSet(block, field, value);
-      if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
-      const paragraphs = continuation ? [value] : [];
-      if (tail) paragraphs.push(tail);
+      // Plain words over plain words are the same op as ever. Anything else replaces the paragraph's whole field.
+      const body = bodyOf(value), plain = 'text' in body && (!runs || typeof block.text === 'string');
+      const set = 'text' in body && plain ? patchSet(block, field ?? 'text', body.text) : body;
+      if (!continuation && changed) {
+        ops.push(/** @type {EditorOp} */ ({ op: plain ? 'patch-block' : 'paragraph-content', id, set }));
+      }
+      const paragraphs = continuation ? [value, ...more] : more;
       const first = title && advance ? section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1)
         .find(b => b.type === 'paragraph') : null;
-      const next = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : first?.id ?? id;
-      const step = tail ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(block, set);
+      const added = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : [];
+      const next = (caret ? added[caret - (continuation ? 0 : 1)] : added.at(-1)) ?? first?.id ?? id;
+      const step = more.length ? 'Split paragraph' : continuation ? 'Added paragraph'
+        : plain ? blockEditLabel(block, set) : 'Edited paragraph';
       if (!advance && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, step);
 
       // Place the caret before the standalone host hears the ops and locks the canvas.
       const enter = (/** @type {HTMLElement} */ target) => {
-        if (open(target, '', first || tail ? 'start' : 'draft', ops.length > 0)) {
-          if (tail) say('Paragraph split.');
+        if (open(target, '', first || caret ? 'start' : 'draft', ops.length > 0)) {
+          if (more.length) say('Paragraph split.');
         } else if (first) say(boundNote(first, context.fields) || 'This paragraph cannot be edited here.');
       };
       if (!ops.length) {
@@ -153,6 +145,18 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       });
     };
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
+    if (runs) {
+      const host = press && textHost(node), at = host ? pressedAt(host, press.clientX, press.clientY) : null;
+      const rich = editRich(node, {
+        runs, continuation, starter, label, say, commit, wait, current, empty, resume,
+        at: mode === 'start' ? 0 : at ?? undefined, undo: undoable ? ctrl.undo : undefined,
+        hint: (box) => showEditHint(canvas, box, true, true),
+      });
+      if (rich || isRichParagraph(block)) {
+        if (!rich) say(UNKNOWN);
+        return true;
+      }
+    }
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
       empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,

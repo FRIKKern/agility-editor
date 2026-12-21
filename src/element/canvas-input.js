@@ -101,9 +101,9 @@ export function createCanvas(doc, ctrl) {
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   const open = canvasWriter(canvas, ctrl, say, run => pressing && Boolean(held = run));
-  const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
+  const start = (/** @type {Event} */ ev, key = '', at = ev.target, press = undefined) => {
     const node = liveBlock(canvas, at);
-    return !!node && (!key || ev.target === node) && open(node, key);
+    return !!node && (!key || ev.target === node) && open(node, key, 'edit', false, press);
   };
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
@@ -118,7 +118,7 @@ export function createCanvas(doc, ctrl) {
   canvas.addEventListener('dblclick', (ev) => {
     const at = ev.target === canvas ? doc.elementFromPoint?.(ev.clientX, ev.clientY) ?? canvas : ev.target;
     const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
-    if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
+    if (!handle && !isTextInput(ev) && start(ev, '', at, ev)) ev.preventDefault();
   });
   // Like Enter, a palette quote needs its caret before the host hears the new batch and locks the canvas.
   /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
