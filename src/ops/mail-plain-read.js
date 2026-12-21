@@ -94,6 +94,19 @@ export function setOf(values) {
   return set;
 }
 
+/** `resolve` kept per field and fallback for one call: its fields are the call's own copy, so a bound field gives
+ * the same value at every meeting and is resolved once, not again at each render. A field path holds no NUL.
+ * @param {(field: string, fallback?: string) => unknown} resolve
+ * @returns {(field: string, fallback?: string) => unknown} */
+export function once(resolve) {
+  const made = construct(SavedMap, []);
+  return (field, fallback) => {
+    const key = fallback === undefined ? field : `${field}\0${fallback}`;
+    if (!apply(mapHas, made, [key])) apply(mapSet, made, [key, resolve(field, fallback)]);
+    return apply(mapGet, made, [key]);
+  };
+}
+
 /** An array index, written the one way String writes it, else -1. @param {string} key */
 function indexOf(key) {
   const index = +key;

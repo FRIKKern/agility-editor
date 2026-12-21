@@ -14,8 +14,8 @@ import { listLines, listOf } from '../model/list-items.js';
 import { FORM_NOTE, mailFormWords } from './mail-form.js';
 import { relativeMailUrl } from './mail-markup.js';
 import { OpRefused } from './place.js';
-import { append, blank, charge, construct, cut, enter, holds, isList, keys, leave, lines, matches, put, repeat,
-  setOf, snapshot, startsWith, steps, titlesOf, trimmed, trimmedEnd, weightOf } from './mail-plain-read.js';
+import { append, blank, charge, construct, cut, enter, holds, isList, keys, leave, lines, matches, once, put,
+  repeat, setOf, snapshot, startsWith, steps, titlesOf, trimmed, trimmedEnd, weightOf } from './mail-plain-read.js';
 
 /** @typedef {Record<string, unknown>} Data @typedef {import('./mail-plain-read.js').Budget} Budget */
 
@@ -100,7 +100,7 @@ function typed(value, type, spent) {
 export function plainText(source, givenFields, givenTitles) {
   const spent = steps(), own = snapshot(spent), doc = record(own(source)), fields = record(own(givenFields));
   const titles = titlesOf(own(givenTitles));
-  const active = construct(SavedSet, []);
+  const active = construct(SavedSet, []), bound = once((field, fallback) => boundValue(fields, field, fallback));
   let level = 0;
 
   /** Each render is a step, and its nesting is held to the depth cap. @param {unknown} value @returns {string} */
@@ -123,7 +123,7 @@ export function plainText(source, givenFields, givenTitles) {
     enter(active, field);
     try {
       const fallback = typeof binding.fallback === 'string' ? binding.fallback : undefined;
-      return nodeText(value, boundValue(fields, field, fallback), field);
+      return nodeText(value, bound(field, fallback), field);
     } finally { leave(active, field); }
   }
 
