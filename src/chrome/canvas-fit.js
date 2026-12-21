@@ -34,13 +34,16 @@ export const fitCap = (/** @type {number} */ width, /** @type {Element} */ node)
 
 /**
  * Whether the shown canvas is drawn narrower than its width, the frame a width shows, and a call to `onChange` when a
- * resize changes that or the canvas's text size: a text size changed while the editor is open, by the browser or a
- * page style, resizes the canvas, so the observer the fit already needs sees it with no probe or listener of its own.
- * @param {HTMLElement} editor @param {HTMLElement[]} nodes the canvas and its preview @param {() => void} onChange
+ * resize changes that, the canvas's text size or the editor's width (then `onChange(true)`): a text size changed
+ * while the editor is open, by the browser or a page style, resizes the canvas, so the observer the fit already needs
+ * sees it with no probe or listener of its own.
+ * @param {HTMLElement} editor @param {HTMLElement[]} nodes the canvas and its preview
+ * @param {(resized: boolean) => void} onChange
  */
 export function canvasFit(editor, nodes, onChange) {
   let last = false;
   let text = textOf(nodes[0]);
+  let room = editor.clientWidth;
   const measure = () => {
     const shown = nodes.find((node) => !node.hidden);
     const drawn = shown?.getBoundingClientRect?.().width ?? 0;
@@ -59,7 +62,8 @@ export function canvasFit(editor, nodes, onChange) {
       const cap = `${contentRect.width}px / var(--agility-cols)`;
       node.style.columnGap = `min(var(--agility-gap, var(--agility-gap-m)), ${cap})`;
     }
-    if ((last !== measure()) || text !== (text = textOf(nodes[0]))) onChange();
+    const resized = room !== (room = editor.clientWidth);
+    if ((last !== measure()) || text !== (text = textOf(nodes[0])) || resized) onChange(resized);
   }) : null;
   for (const node of [editor, ...nodes]) observer?.observe(node);
   /** @param {number} width */
