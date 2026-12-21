@@ -44,13 +44,13 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   const hint = doc.createElement('span');
   hint.setAttribute('role', 'status');
   control.append(edit.host, look.host, hint);
-  panel.prepend(control);
+  panel.append(control);
   const nodeFor = id => [...editor.querySelectorAll('[data-block-id]')]
     .find(n => n.getAttribute('data-block-id') === id);
-  let cancel;
+  let editing;
   function open() {
     const block = current();
-    if (!block || editor.readOnly || !flow.prose(block) || cancel) return false;
+    if (!block || editor.readOnly || !flow.prose(block) || editing) return false;
     const name = block.binding?.field, field = fields.find(f => f.name === name);
     if (name && !field) return false;
     const source = name ? flow.valueOf(name) ?? block.binding.fallback ?? '' : block.text ?? block.content ?? '';
@@ -92,14 +92,14 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     });
     const finish = () => {
       form.remove();
-      cancel = null;
+      editing = null;
       peers.forEach((b, i) => {
         const shown = displayBlock(b, editor.values, fields);
         const next = buildProse(doc, shown, '');
         originals[i]?.replaceChildren(...next.childNodes);
       });
     };
-    cancel = finish;
+    editing = { id: block.id, form, finish };
     const mark = (kind) => {
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
@@ -125,7 +125,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const apply = () => {
       if (!words.trim()) return void (note.textContent = 'Enter paragraph text.');
       try {
-        if (flow.edit(block.id, value())) { form.remove(); cancel = null; }
+        if (flow.edit(block.id, value())) { form.remove(); editing = null; }
         else note.textContent = 'The editor refused the change.';
       } catch (error) { note.textContent = error.message; }
     };
@@ -164,10 +164,11 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       control.hidden = !flow.prose(block);
       look.slot.setAttribute('aria-pressed', String(block?.tone === 'lead'));
       look.setDisabled(editor.readOnly || control.hidden);
-      edit.setDisabled(editor.readOnly || control.hidden || (block?.binding &&
+      edit.setDisabled(editor.readOnly || control.hidden || (Boolean(block?.binding) &&
         !fields.some(f => f.name === block.binding.field)));
-      if (cancel && !editor.querySelector('[aria-label="Edit paragraph"][role=group]')) cancel = null;
+      if (editing && !editor.contains(editing.form)) editing = null;
+      if (editing && editing.id !== block?.id) editing.finish();
     },
-    destroy() { cancel?.(); editor.removeEventListener('bp-agility:edit-block', request, true); },
+    destroy() { editing?.finish(); editor.removeEventListener('bp-agility:edit-block', request, true); },
   };
 }

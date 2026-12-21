@@ -26,7 +26,7 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     try {
       response = await request(url, { method: body ? 'POST' : 'GET', headers, body, signal, redirect: 'error' });
     } catch (error) {
-      const aborted = signal?.aborted || error.name === 'AbortError';
+      const aborted = signal?.aborted || error?.name === 'AbortError';
       throw new Error(aborted ? 'Draft request canceled.' : 'Could not reach Barkpark.', { cause: error });
     }
     const data = await response.json().catch(() => null);

@@ -212,3 +212,26 @@ for (const status of [401, 403, 409, 412, 422, 'abort', 'offline']) {
     assert.deepEqual(ui.editor.values, local);
   });
 }
+
+test('field name precedes paragraph actions in document order', async () => {
+  const { editor, get } = await mount(service());
+  editor.select(['p1']);
+  const name = get('input[aria-label="Field name"]');
+  for (const label of ['Edit paragraph', 'Lead paragraph', 'Use suggested field']) {
+    const action = get(`ui-button[aria-label="${label}"]`);
+    assert.ok(name.compareDocumentPosition(action) & window.Node.DOCUMENT_POSITION_FOLLOWING, label);
+  }
+});
+
+test('switching blocks discards the inline preview and allows another edit', async () => {
+  const { editor, get, click, type } = await mount(service());
+  editor.select(['p1']);
+  await click('Edit paragraph');
+  type(get('textarea[aria-label="Paragraph text"]'), 'Preview');
+  editor.select(['h1']);
+  assert.equal(get('[role=group][aria-label="Edit paragraph"]'), null);
+  assert.equal(get('[data-block-id=p1] p').textContent, 'Another paragraph');
+  await click('Edit paragraph');
+  assert.equal(get('textarea[aria-label="Paragraph text"]').value, 'Draft');
+  await click('Cancel paragraph');
+});

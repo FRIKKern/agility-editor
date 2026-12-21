@@ -85,7 +85,7 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], values, o
       const chosen = fields.find(f => f.name === field);
       if (!chosen) return;
       const pick = overwrite => attempt(() => flow.pick(id, chosen, overwrite));
-      if (flow.valueOf(field) != null) return inspector.confirmField(chosen.title, pick);
+      if (flow.valueOf(field) != null) return inspector.confirmField(fieldTitle(field, fields), pick);
       if (flow.prose(flow.target(id))) pick(false);
       else bind(id, field);
       sync();
