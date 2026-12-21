@@ -19,6 +19,7 @@ export { compatibleTypes, fieldIssue };
  * @typedef {HTMLElement & {
  *   values?: Record<string, unknown>, fields?: import('../model/bound-display.js').FieldTitles,
  *   section: { blocks: BindingBlock[] } | null, selected: string[], readOnly: boolean,
+ *   accept?: ((...args: never[]) => unknown) | null,
  *   apply: (ops: object, label?: string) => boolean,
  * }} Editor
  */
@@ -97,7 +98,10 @@ export function mountBindingPanel(editor, parent, { fields: seed = [], values, o
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {
       const field = { name, title: title.trim(), type: /** @type {DocField['type']} */ (type) };
-      if (flow.prose(flow.target(bindBlockId))) return attempt(() => flow.create(bindBlockId, field));
+      // Only local drafts can commit a field value. With an acceptor, let addField report and roll back the bind.
+      if (!editor.accept && flow.prose(flow.target(bindBlockId))) {
+        return attempt(() => flow.create(bindBlockId, field));
+      }
       addField(field, bindBlockId);
       sync();
     },

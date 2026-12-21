@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { readFileSync } from 'node:fs';
+import { createM1Page } from '../model/m1-page.js';
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { initialPage, service } from '../../test-support/field-flow-service.mjs';
@@ -234,4 +235,31 @@ test('switching blocks discards the inline preview and allows another edit', asy
   await click('Edit paragraph');
   assert.equal(get('textarea[aria-label="Paragraph text"]').value, 'Draft');
   await click('Cancel paragraph');
+});
+
+test('a refused paragraph binding reports the proposed field and its rollback', () => {
+  const editor = document.createElement('bp-agility');
+  document.body.replaceChildren(editor);
+  editor.section = createM1Page();
+  const reported = [];
+  const panel = mountBindingPanel(editor, document.body, {
+    fields: [{ name: 'title', title: 'Title', type: 'string' }],
+    onFields: list => reported.push(list.map(field => field.name)),
+  });
+  const add = (id, name) => {
+    editor.select([id]);
+    for (const label of ['Field name', 'Field title']) {
+      const input = document.querySelector(`input[aria-label="${label}"]`);
+      input.value = name;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    document.querySelector('ui-button[aria-label="Add field and fill this block"] [data-slot=button]').click();
+  };
+  add('h1', 'headline');
+  editor.accept = () => ({ rev: 'server-1' });
+  add('p1', 'lead');
+  assert.deepEqual(reported, [['title', 'headline'], ['title', 'headline', 'lead'], ['title', 'headline']]);
+  assert.deepEqual(panel.fields.map(field => field.name), ['title', 'headline']);
+  assert.equal(editor.section.blocks.find(block => block.id === 'p1').binding, undefined);
+  panel.destroy();
 });
