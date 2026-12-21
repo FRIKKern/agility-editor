@@ -4,7 +4,7 @@
 // key list is read once per call, and a throwing or revoked proxy holds nothing and throws nothing.
 import { compactSuggestion } from '../geometry/compact-policy.js';
 import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn } from '../model/article.js';
-import { COMPACT_COLS, frameAt } from '../model/place.js';
+import { COMPACT_COLS, frameAt, isImpliedFrame } from '../model/place.js';
 import { fresh, isRecord, itemsOf, keysOf, numbersOf, own, slot } from './frame-reads.js';
 import { field, larger, lengthOf, put, saved, textOf } from './grid-read.js';
 
@@ -55,9 +55,16 @@ const stored = (reads, frames, name) => slot(reads, frames, name)?.enumerable ==
 /** Whether `frame` is the reference frame. @param {Reads} reads @param {unknown} frame */
 const isRef = (reads, frame) => own(reads, frame, 'ref') === true;
 
-/** model/place.js isImpliedFrame on own data. @param {Reads} reads @param {unknown} frames @param {unknown} name */
-const implied = (reads, frames, name) => name === 'compact' && !stored(reads, frames, name)
-  && stored(reads, frames, 'wide') && isRef(reads, own(reads, frames, 'wide'));
+/** model/place.js isImpliedFrame, asked of a copy of the two frames it reads, made through the cache: whether a
+ * frame is implied stays that module's one answer, which grid.js reads through frameAt as well.
+ * @param {Reads} reads @param {unknown} frames @param {string} name */
+function implied(reads, frames, name) {
+  const copy = { __proto__: null };
+  if (stored(reads, frames, 'compact')) put(copy, 'compact', { __proto__: null });
+  const ref = stored(reads, frames, 'wide') && isRef(reads, own(reads, frames, 'wide'));
+  if (stored(reads, frames, 'wide')) put(copy, 'wide', { __proto__: null, ref });
+  return isImpliedFrame({ __proto__: null, layout: { __proto__: null, frames: copy } }, name);
+}
 
 /** The first own frame that is the reference, as [name, frame]; else undefined. @param {Reads} reads
  * @param {unknown} frames @returns {[string, unknown] | undefined} */
@@ -133,9 +140,10 @@ export function effectiveFrame(section, frameName) {
 }
 
 /** Block `id`'s own place in `places`, else undefined: an unplaced block named `constructor`, `toString` or
- * `__proto__` must not read the prototype's member as its place. @param {Record<string, Place>} places
+ * `__proto__` must not read the prototype's member as its place. One read, no cache: canvasRows and wideFlow call it
+ * once per block. @param {Record<string, Place>} places
  * @param {string} id @returns {Place | undefined} */
-export const placeOf = (places, id) => /** @type {Place | undefined} */ (own(fresh(), places, id));
+export const placeOf = (places, id) => /** @type {Place | undefined} */ (own(null, places, id));
 
 /**
  * The places to draw for `frameName`: the effective frame's own pinned places, or derived boxes from the reference

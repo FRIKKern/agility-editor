@@ -10,7 +10,8 @@ const SavedMap = Map;
 const mapGet = Map.prototype.get, mapSet = Map.prototype.set, mapHas = Map.prototype.has;
 const apply = Reflect.apply, ownKeys = Reflect.ownKeys, describe = Object.getOwnPropertyDescriptor;
 const defineProperty = Object.defineProperty, hasOwn = Object.hasOwn, isArray = Array.isArray;
-const isFiniteNumber = Number.isFinite, isSafeInteger = Number.isSafeInteger;
+const isFiniteNumber = Number.isFinite, isSafeInteger = Number.isSafeInteger, sort = Array.prototype.sort;
+const ascending = (/** @type {number} */ a, /** @type {number} */ b) => a - b;
 
 /** A fresh per-call cache. @returns {Reads} */
 export const fresh = () => /** @type {Reads} */ ({ __proto__: null, d: new SavedMap(), k: new SavedMap() });
@@ -39,29 +40,35 @@ export function put(on, key, value) {
     writable: true, configurable: true }));
 }
 
-/** A record's own data property (any object's when `any`), described once per call; else null. @param {Reads} reads
- * @param {unknown} value @param {unknown} key @param {boolean} [any] @returns {Entry} */
+/** The own data property `k` of `value`, described now; null for none, an accessor or a trap that throws.
+ * @param {object} value @param {string} k @returns {Entry} */
+function read(value, k) {
+  try {
+    const entry = describe(value, k);
+    return entry !== undefined && hasOwn(entry, 'value')
+      ? /** @type {Entry} */ ({ __proto__: null, value: entry.value, enumerable: entry.enumerable === true }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A record's own data property (any object's when `any`), described once per call (once now, when `reads` is
+ * null); else null. @param {Reads | null} reads @param {unknown} value @param {unknown} key @param {boolean} [any]
+ * @returns {Entry} */
 export function slot(reads, value, key, any = false) {
   if (!(any ? value !== null && typeof value === 'object' : isRecord(value))) return null;
   if (typeof key !== 'string' && typeof key !== 'number') return null;
   const k = '' + key;
+  if (reads === null) return read(/** @type {object} */ (value), k);
   let seen = apply(mapGet, reads.d, [value]);
   if (seen === undefined) apply(mapSet, reads.d, [value, seen = new SavedMap()]);
   if (apply(mapHas, seen, [k])) return apply(mapGet, seen, [k]);
-  /** @type {Entry} */ let found = null;
-  try {
-    const entry = describe(value, k);
-    if (entry !== undefined && hasOwn(entry, 'value')) {
-      found = /** @type {Entry} */ ({ __proto__: null, value: entry.value, enumerable: entry.enumerable === true });
-    }
-  } catch {
-    found = null;
-  }
+  const found = read(/** @type {object} */ (value), k);
   apply(mapSet, seen, [k, found]);
   return found;
 }
 
-/** An own enumerable data value. @param {Reads} reads @param {unknown} value @param {unknown} key
+/** An own enumerable data value. @param {Reads | null} reads @param {unknown} value @param {unknown} key
  * @param {boolean} [any] */
 export function own(reads, value, key, any = false) {
   const entry = slot(reads, value, key, any);
@@ -91,19 +98,22 @@ function lengthOf(reads, list) {
   return typeof length === 'number' && isSafeInteger(length) && length >= 0 && length <= 0xffffffff ? length : -1;
 }
 
-/** compact-policy.js itemsOf through the cache: own data items below the own length, in index order.
+/** compact-policy.js itemsOf through the cache: own data items below the own length, in index order. Only the keys
+ * a list owns are walked, so a sparse list with a huge length costs what it holds.
  * @param {Reads} reads @param {unknown} list @returns {unknown[]} */
 export function itemsOf(reads, list) {
   const length = lengthOf(reads, list), keys = length > 0 ? keysOf(reads, list, true) : [];
   /** @type {number[]} */ const at = [];
   /** @type {unknown[]} */ const items = [];
+  let sorted = true;
   for (let i = 0; i < keys.length; i++) {
     const index = +keys[i];
     if (!isSafeInteger(index) || index < 0 || index >= length || '' + index !== keys[i]) continue;
-    let k = at.length;
-    for (; k > 0 && at[k - 1] > index; k--) put(at, k, at[k - 1]);
-    put(at, k, index);
+    if (at.length > 0 && at[at.length - 1] > index) sorted = false;
+    put(at, at.length, index);
   }
+  // An array lists its indices in order. A proxy may not: the saved sort keeps that O(n log n), never O(n^2).
+  if (!sorted) apply(sort, at, [ascending]);
   for (let i = 0; i < at.length; i++) {
     const item = own(reads, list, at[i], true);
     if (item !== undefined) put(items, items.length, item);
