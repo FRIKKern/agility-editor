@@ -70,3 +70,27 @@ test('a trap\'s catch never swallows the refusal, and one call\'s refusal is its
   Object.defineProperty(sneaky, 'text', { enumerable: true, get() { try { return 'x'; } catch { return ''; } } });
   throws(() => plainText({ blocks: [sneaky] }, {}), TOO);
 });
+
+/** Fields that double each hop for twelve hops, 4,096 paths to `leaf`, within the depth cap.
+ * @param {unknown} leaf */
+function doubling(leaf) {
+  /** @type {Record<string, unknown>} */ const fields = {};
+  for (let i = 0; i < 12; i++) {
+    const next = { binding: { field: `f${i + 1}` } };
+    fields[`f${i}`] = [next, next];
+  }
+  fields.f12 = [leaf];
+  return fields;
+}
+
+test('a long list, a wide card picture or long marks met on every path of a doubling field graph stop fast', () => {
+  const wide = 60000, picture = /** @type {Record<string, string>} */ ({});
+  for (let i = 0; i < wide; i++) picture[`k${i}`] = '';
+  const leaves = [{ type: 'list', items: Array.from({ length: wide }, () => 'a') }, { type: 'card', media: picture },
+    { type: 'paragraph', text: 'x', marks: Array.from({ length: wide }, () => 'm') }];
+  for (const leaf of leaves) {
+    const start = Date.now();
+    throws(() => plainText({ blocks: [{ type: 'paragraph', binding: { field: 'f0' } }] }, doubling(leaf)), TOO);
+    ok(Date.now() - start < 5000);
+  }
+});

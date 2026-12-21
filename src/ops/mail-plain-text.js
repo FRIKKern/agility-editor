@@ -17,7 +17,7 @@ import { OpRefused } from './place.js';
 import { append, blank, charge, construct, cut, enter, holds, isList, keys, leave, lines, matches, put, repeat,
   setOf, snapshot, startsWith, steps, titlesOf, trimmed, trimmedEnd } from './mail-plain-read.js';
 
-/** @typedef {Record<string, unknown>} Data */
+/** @typedef {Record<string, unknown>} Data @typedef {import('./mail-plain-read.js').Budget} Budget */
 
 export const CONTROL = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/u;
 const LINK = setOf(['action', 'button', 'link']);
@@ -70,11 +70,13 @@ function linked(label, href) {
   return text === href ? label : `${cut(label, 0, end)} (${href})${cut(label, end)}`;
 }
 
-/** A saved list's lines, as the HTML draws them; nested items two spaces further in. @param {Data} node */
-function listText(node) {
+/** A saved list's lines, as the HTML draws them; nested items two spaces further in, each charged.
+ * @param {Data} node @param {Budget} spent */
+function listText(node, spent) {
   const list = listOf(node);
   if (!list) return '';
   const all = listLines(list);
+  charge(spent, all.length, 0);
   let out = '';
   for (let i = 0; i < all.length; i++) {
     const line = all[i], text = line.text, marker = line.marker;
@@ -83,9 +85,11 @@ function listText(node) {
   return out;
 }
 
-/** The record's own data with `type` set, as a fresh record. @param {unknown} value @param {string} type */
-function typed(value, type) {
+/** The record's own data with `type` set, as a fresh record, each key charged. @param {unknown} value
+ * @param {string} type @param {Budget} spent */
+function typed(value, type, spent) {
   const from = record(value), names = keys(from), out = blank();
+  charge(spent, names.length, 0);
   for (let i = 0; i < names.length; i++) put(out, names[i], from[names[i]]);
   put(out, 'type', type);
   return out;
@@ -138,7 +142,7 @@ export function plainText(source, givenFields, givenTitles) {
     const inline = text ?? node.value ?? node.inline ?? node.runs ?? node.children ?? content;
     if (type === 'section') return blocks(node.blocks);
     if (holds(LINK, type)) {
-      const words = field && bound == null ? noValueText(field, titles) : '';
+      const words = field && bound == null ? (charge(spent, titles.length, level), noValueText(field, titles)) : '';
       const href = node.href ?? node.url ?? attrs.href;
       if (field && record(node.binding).mode === 'text') return linked(words || render(bound), href);
       if (words) return words;
@@ -147,7 +151,9 @@ export function plainText(source, givenFields, givenTitles) {
       return type !== 'link' && (url == null || url === '') ? '' : linked(render(node.label ?? inline), url);
     }
     if (type === 'form') {
+      charge(spent, isList(node.questions) ? node.questions.length : 0, level);
       const form = mailFormWords(node, doc.pageUrl), named = form.fields;
+      charge(spent, named.length, level);
       /** @type {unknown[]} */ const parts = [form.title, form.intro];
       for (let i = 0; i < named.length; i++) append(parts, named[i]);
       append(parts, linked(FORM_NOTE, form.href));
@@ -162,7 +168,9 @@ export function plainText(source, givenFields, givenTitles) {
       return join([alt && (type === 'image' || type === 'figure' ? `[Image: ${alt}]` : alt),
         render(node.caption ?? media.caption ?? data.caption ?? child.caption)], '\n');
     }
-    if (type === 'list' && bound == null && isList(node.items) && !typedItem(node.items)) return listText(node);
+    if (type === 'list' && bound == null && isList(node.items) && !typedItem(node.items, spent)) {
+      return listText(node, spent);
+    }
     const numbered = type === 'ordered-list' || type === 'orderedList';
     if (numbered || type === 'list' || type === 'bullet-list' || type === 'bulletList') {
       const items = bound ?? node.items ?? node.blocks ?? content;
@@ -178,7 +186,8 @@ export function plainText(source, givenFields, givenTitles) {
     }
     if (type === 'cards' && isList(node.items)) {
       /** @type {Data[]} */ const cards = [];
-      for (let i = 0; i < node.items.length; i++) append(cards, typed(node.items[i], 'card'));
+      charge(spent, node.items.length, level);
+      for (let i = 0; i < node.items.length; i++) append(cards, typed(node.items[i], 'card', spent));
       return blocks(cards);
     }
     if (type === 'callout') {
@@ -190,7 +199,8 @@ export function plainText(source, givenFields, givenTitles) {
       const slot = record(slots);
       return join([render(bound ?? node.heading ?? node.title ?? slot.title),
         render(node.text ?? node.body ?? content ?? slot.body),
-        render(typed(node.media ?? slot.media, 'image')), render(typed(node.action ?? slot.action, 'action'))], '\n');
+        render(typed(node.media ?? slot.media, 'image', spent)),
+        render(typed(node.action ?? slot.action, 'action', spent))], '\n');
     }
     const item = type === 'list-item' || type === 'listItem';
     const children = node.blocks ?? (type === 'doc' || item ? content : undefined);
@@ -200,7 +210,7 @@ export function plainText(source, givenFields, givenTitles) {
       const by = render(node.attribution);
       return join([render(bound ?? inline), by && attributionLine(by)], '\n');
     }
-    const line = render(bound ?? inline ?? node.label), mark = record(linkMark(node.marks));
+    const line = render(bound ?? inline ?? node.label), mark = record(linkMark(node.marks, spent));
     return linked(line, node.href ?? record(mark.attrs).href ?? mark.href);
   }
 
@@ -209,14 +219,19 @@ export function plainText(source, givenFields, givenTitles) {
   return blocks(list);
 }
 
-/** Whether some item is a record with a type. @param {unknown[]} items */
-function typedItem(items) {
+/** Whether some item is a record with a type, each item charged. @param {unknown[]} items
+ * @param {Budget} spent */
+function typedItem(items, spent) {
+  charge(spent, items.length, 0);
   for (let i = 0; i < items.length; i++) if (record(items[i]).type) return true;
   return false;
 }
 
-/** The first mark whose type is link. @param {unknown} marks */
-function linkMark(marks) {
-  if (isList(marks)) for (let i = 0; i < marks.length; i++) if (record(marks[i]).type === 'link') return marks[i];
+/** The first mark whose type is link, each mark charged. @param {unknown} marks
+ * @param {Budget} spent */
+function linkMark(marks, spent) {
+  if (!isList(marks)) return undefined;
+  charge(spent, marks.length, 0);
+  for (let i = 0; i < marks.length; i++) if (record(marks[i]).type === 'link') return marks[i];
   return undefined;
 }
