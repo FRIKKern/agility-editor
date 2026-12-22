@@ -15,10 +15,11 @@ import { sayKey } from './key-note.js';
 /** @typedef {{ does: 'replace' | 'after' | 'no', words: string, id?: string, at?: Element }} Aim */
 
 const PANEL = '[data-slot=agility-block-inspector]', FILE = `${PANEL} input[type=file]`;
+const CHOOSE = `${PANEL} ui-button[aria-label="Choose image…"] [data-slot=button]`;
 const FIELDS = `${PANEL} [data-block-type=figure]`, BLOCK = '[data-slot=agility-block]';
 const OPEN = '[data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
 export const WORDS = {
-  replace: 'Replace this picture', after: 'Add the picture here',
+  replace: 'Replace this picture', after: 'New picture here',
   several: 'Drop one picture at a time.', oneOnly: 'Paste one picture at a time.',
   elsewhere: 'Drop the picture on the page, on a picture or below a block.',
   locked: 'The page can’t be changed right now, so the picture was not added.',
@@ -28,10 +29,14 @@ export const WORDS = {
   choose: 'Choose a picture on the page first, then paste. Or drop the file where you want it.',
   busy: 'The picture was not added: finish or cancel what is open first.',
 };
-const MARK = 'position:fixed;z-index:4;pointer-events:none;box-sizing:border-box;border:0 solid var(--ui-ring-border)';
-const LABEL = 'position:absolute;inset-inline-start:0;inset-block-start:0;margin:0;max-inline-size:min(22rem,80vw);'
-  + 'inline-size:max-content;padding:calc(var(--ui-spacing)*1.5) calc(var(--ui-spacing)*3);font-size:0.875rem;'
-  + 'background-color:var(--ui-foreground);color:var(--ui-background)';
+// An edge in the page's own colour keeps the mark apart from a chosen block's frame right beside it.
+const MARK = 'position:fixed;z-index:4;pointer-events:none;box-sizing:border-box;border:0 solid var(--ui-foreground);'
+  + 'outline:3px solid var(--ui-background)';
+const LABEL = 'position:absolute;margin:0;max-inline-size:min(22rem,80vw);inline-size:max-content;font-size:0.875rem;'
+  + 'padding:calc(var(--ui-spacing)*1.5) calc(var(--ui-spacing)*3);background-color:var(--ui-foreground);'
+  + 'color:var(--ui-background);outline:3px solid var(--ui-background);';
+// On the line itself, in its middle; in the corner of a frame; beside the pointer.
+const ON_LINE = 'left:50%;top:0;transform:translate(-50%,-50%)', IN_CORNER = 'left:0;top:0';
 
 /** Whether words can be put in what a drop or a paste landed on. @param {Element} at */
 const takesWords = (at) => Boolean(at.closest?.(`input, textarea, [role=textbox], ${OPEN}`));
@@ -46,7 +51,6 @@ export function mountPictureDrop(doc, editor) {
   const frame = doc.createElement('div'), label = frame.appendChild(doc.createElement('p'));
   frame.dataset.slot = 'agility-drop-mark';
   frame.setAttribute('aria-hidden', 'true');
-  label.style.cssText = LABEL;
   /** Something dragged from this page itself (a picture, a link) is not ours to take. */ let own = false;
   /** What the drag last came into: it has left the page when it leaves that. @type {EventTarget | null} */ let over;
   let idle = 0;
@@ -96,11 +100,12 @@ export function mountPictureDrop(doc, editor) {
     if (box && to.does === 'replace') Object.assign(place, { left: edge(box.left, wide), top: edge(box.top, high - 48),
       right: edge(box.right, wide - 4), bottom: edge(box.bottom, high - 4) });
     if (box && to.does === 'after') Object.assign(place, { left: edge(box.left, wide), top: edge(box.bottom, high - 48),
-      right: edge(box.right, wide - 4), bottom: edge(box.bottom, high - 48) + 4 });
+      right: edge(box.right, wide - 4), bottom: edge(box.bottom, high - 48) + 6 });
     if (to.does === 'no') place.left = edge(place.left, Math.max(4, wide - 360));
     frame.style.cssText = `${MARK};left:${place.left}px;top:${edge(place.top, high - 72)}px;`
       + `width:${Math.max(0, place.right - place.left)}px;height:${Math.max(4, place.bottom - place.top)}px;`
-      + `border-width:${to.does === 'replace' ? '4px' : to.does === 'after' ? '4px 0 0' : 0}`;
+      + `border-width:${to.does === 'replace' ? '4px' : to.does === 'after' ? '6px 0 0' : 0}`;
+    label.style.cssText = LABEL + (to.does === 'after' ? ON_LINE : IN_CORNER);
     frame.dataset.does = to.does;
     if (label.textContent !== to.words) label.textContent = to.words;
     if (!frame.isConnected) doc.body.append(frame);
@@ -123,6 +128,8 @@ export function mountPictureDrop(doc, editor) {
   async function give(id, file) {
     const input = /** @type {HTMLInputElement | null} */ (doc.querySelector(FILE));
     if (!await choose(id) || !input) return say(WORDS.busy);
+    // From the button, as if it had been pressed: the empty description is then next (picture-jobs.js).
+    /** @type {HTMLElement | null} */ (doc.querySelector(CHOOSE))?.focus({ preventScroll: true });
     const one = new win.DataTransfer();
     one.items.add(file);
     input.files = one.files;
