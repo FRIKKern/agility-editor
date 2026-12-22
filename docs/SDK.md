@@ -8,7 +8,9 @@ It includes the pinned BarkUI runtime and installs offline. Keep it off the regi
 
 The editor's buttons and menus are BarkUI parts. In an app with a bundler, the first three imports load them with their
 styles. Without a bundler, leave those three out and let `editorAssets()` do it (see [Run Paper](#run-paper)).
-An app that already loads BarkUI leaves out the two `parts` lines.
+An app that already loads BarkUI leaves out the two `parts` lines, and loads these parts itself: `button`,
+`segmented-control`, `select`, `toolbar`, `text-field`, `textarea`, `popover`, `checkbox` and `dialog`. Without
+`popover`, View in the editor's bar can't open, and the console says so.
 
 ```js
 import '@agility/editor/parts';
@@ -60,8 +62,8 @@ const section = {
 `area` is the grid lines the block stands between, counted from 1: top, left, bottom, right. A section that can't be
 read is refused, and `error.message` names up to three places and what should be there.
 
-`article: true` is for text in one column: a block that is moved up or down changes places with the next one. Without
-it, blocks move freely and can cover each other.
+`article: true` is for text in one column: a block that is moved up or down changes places with the next one, and no
+move lays it over another. Without it, blocks move freely and can cover each other.
 
 ## Barkpark pages
 
