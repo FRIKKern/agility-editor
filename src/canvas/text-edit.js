@@ -3,20 +3,16 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
-import { clearRefusal, refuseEmpty, SLOT, textBox } from './text-box.js';
+import { cleanText, clearRefusal, refuseEmpty, SLOT, textBox } from './text-box.js';
 import { coverWords, textHost } from './text-host.js';
-import { openTexts, paragraphEnds } from './text-wait.js';
+import { openTexts, paragraphEnds, waitingKey } from './text-wait.js';
 
 export { applyBoundNote, boundNote } from './bound-note.js';
+export { cleanText } from './text-box.js';
 export { textField, textHost } from './text-host.js';
 
 /** @typedef {import('./text-wait.js').Kept} Kept */
 /** @typedef {import('./text-box.js').TextEdit} TextEdit */
-
-/** The words a commit would set: one line for a heading, trimmed; '' when blank. */
-export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
-  return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
-}
 
 /** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
 export function flushText(/** @type {HTMLElement} */ canvas) {
@@ -41,8 +37,9 @@ export function editText(node, edit, draft) {
   /** 'open'; 'asked': its step has no answer yet; 'turn': its finish waits for the answer to another step; or 'over'.
    * The author writes on in all but the last. */
   let state = 'open', typed = Boolean(draft && draft.value !== words);
-  const ends = paragraphEnds(box, draft?.ends);
+  const ends = paragraphEnds(box, draft?.ends, edit.title);
   /** How the author left the box while it waited. @type {Kept['done']} */ let done = draft?.done ?? null;
+  let answered = false;
   const focused = () => deepActiveElement(box) === box;
   /** @returns {Kept} */
   const keep = () => ({ value: box.value, start: box.selectionStart, end: box.selectionEnd, ends: [...ends.list], done,
@@ -103,6 +100,7 @@ export function editText(node, edit, draft) {
       if (late && !more && box.value === waited) ends.reset(raw, split || raw.length);
       const back = done?.refocus && deepActiveElement(node) === node;
       done = null;
+      answered = false;
       state = box.isConnected ? 'open' : 'over';
       if (back && state === 'open') box.focus({ preventScroll: true });
       let retry = box;
@@ -136,6 +134,7 @@ export function editText(node, edit, draft) {
   };
   const heard = () => box.dispatchEvent(new (doc.defaultView?.Event ?? Event)('input', { bubbles: true }));
   const take = () => {
+    answered = state === 'asked'; // from here on a blur is the drawing's
     if (state !== 'open' && state !== 'turn') return null;
     const was = state, kept = keep();
     state = 'over';
@@ -155,17 +154,10 @@ export function editText(node, edit, draft) {
   box.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229 || state === 'over') return; // 229: an IME is still composing (Safari)
     if (state !== 'open' || (ends.list.length && ev.key === 'Enter')) {
-      const enter = ev.key === 'Enter' && !ev.altKey;
-      const leaves = ev.key === 'Escape' || (enter && (ev.metaKey || ev.ctrlKey));
-      // A line break in the same words is the browser's, as in a quote.
-      if (!leaves && (!enter || ev.shiftKey || (multiline && !edit.paragraph))) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (ev.repeat) return;
-      if (leaves || !(edit.paragraph || edit.title)) leaveBox(true);
-      else ends.add();
-      if (state === 'open') goOn();
-      return;
+      const act = waitingKey(ev, edit);
+      if (act === 'leave') leaveBox(true);
+      else if (act === 'end') ends.add();
+      return act && goOn();
     }
     // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
     if (edit.undo && !typed && box.value === words && (ev.metaKey || ev.ctrlKey)
@@ -217,7 +209,7 @@ export function editText(node, edit, draft) {
   // leaving the window keeps the box; a blur from a press on the canvas commits once the press ends, so the
   // press's own drag is never cut short.
   const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
-  box.addEventListener('blur', () => {
+  box.addEventListener('blur', (ev) => {
     const leave = () => {
       if (state === 'over' || (box.isConnected && doc.hasFocus?.() === false)) return;
       if (state !== 'open' && box.isConnected) {
@@ -228,6 +220,7 @@ export function editText(node, edit, draft) {
       if (state === 'turn') state = 'open';
       if (!wait(held)) finish(false);
     };
+    if (state !== 'open' && !answered && (ev.relatedTarget || doc.hasFocus?.() !== false)) done ??= { refocus: false };
     // Leaving ends a letter that was being composed: its last form comes first.
     if (state !== 'over') box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
   });

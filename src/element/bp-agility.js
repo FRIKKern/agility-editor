@@ -1,10 +1,9 @@
 import {
-  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, keepRoom, liveBlock, renderCanvas,
-  selectionFocusTarget,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, keepRoom, keepTexts, liveBlock,
+  renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
-import { keepTexts } from '../canvas/text-wait.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createChromeBar } from '../chrome/bar.js';
 import {

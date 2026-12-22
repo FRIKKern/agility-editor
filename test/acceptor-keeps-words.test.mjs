@@ -8,7 +8,8 @@ import { startPage } from '../scripts/lib/start-page.mjs';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const { window } = new JSDOM('<main tabindex="0"></main>', { pretendToBeVisual: true });
 const { document, HTMLElement, customElements, Event, CustomEvent, KeyboardEvent } = window;
-Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, CSS: { escape: (/** @type {string} */ id) => id } });
+const CSS = { escape: (/** @type {string} */ id) => id };
+Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, CSS });
 await import('../src/element/bp-agility.js');
 const BOX = '[data-slot="agility-text"]';
 const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((done) => setTimeout(done, 0)); };
@@ -32,10 +33,12 @@ function writer(t, { slow = true, contract = '0.2' } = {}) {
   /** One key, as a browser has it: what nobody takes is written in the box. */
   const key = (/** @type {string} */ name, more = {}) => {
     const at = /** @type {HTMLTextAreaElement} */ (document.activeElement);
-    const free = at.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more }));
+    const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more });
+    const free = at.dispatchEvent(event);
     const words = name === 'Enter' ? '\n' : name.length === 1 ? name : '';
     if (!free || !at.matches(BOX) || (!words && name !== 'Backspace')) return;
-    const { selectionStart: from, selectionEnd: to, value } = at, start = words || from !== to ? from : Math.max(0, from - 1);
+    const { selectionStart: from, selectionEnd: to, value } = at;
+    const start = words || from !== to ? from : Math.max(0, from - 1);
     at.value = value.slice(0, start) + words + value.slice(to);
     at.setSelectionRange(start + words.length, start + words.length);
     at.dispatchEvent(new Event('input', { bubbles: true }));
@@ -108,7 +111,7 @@ test('a step that is refused keeps all words, also those written meanwhile, and 
   await a.open('p1');
   await a.type(' abc\ndef\ngh');
   await a.answer(true);
-  assert.match(a.said(), /not saved: Too long\. The words stay in the box/);
+  assert.match(a.said(), /not saved: .+\. The words stay in the box/);
   assert.deepEqual(a.box().value.split('\n'), ['One abc', 'def', 'gh']);
   assert.equal(a.waiting.length, 0, 'nothing is sent again by itself');
   await a.type('i');

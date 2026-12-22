@@ -27,6 +27,11 @@ const ERROR = 'display:block;margin:calc(var(--ui-spacing, 0.25rem)*1.5) 0 0;fon
   + 'font-style:normal;line-height:1.25;letter-spacing:normal;text-align:start';
 let errors = 0;
 
+/** The words a commit would set: one line for a heading, trimmed; '' when blank. */
+export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
+  return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
+}
+
 /** @param {Document} doc @param {TextEdit} edit @param {string} value @param {string} hint
  * shown while the box is empty */
 export function textBox(doc, { multiline, paragraph, field, label }, value, hint) {

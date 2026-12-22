@@ -211,8 +211,8 @@ export function createController(host) {
     history: () => ({ ...history, receive, epoch }),
     /** 'text': also while an answer waits. 'again': chosen or not. */
     pointerContext(id, text = '') {
-      if (!section || (text !== 'again' && !selected.includes(id)) || (text ? host.isReadOnly() : locked())
-        || keys.lifted()) return null;
+      if (!section || (text !== 'again' && !selected.includes(id)) || keys.lifted()
+        || (text ? host.isReadOnly() : locked())) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
         fields: host.getFields?.(), flow: history.canReorder() };
     },
@@ -249,8 +249,7 @@ export function createController(host) {
     proof,
     setSelection,
     select(ids) {
-      const wanted = new Set(ids);
-      setSelection(section?.blocks.map((block) => block.id).filter((id) => wanted.has(id)) ?? []);
+      setSelection(section?.blocks.map((block) => block.id).filter((id) => ids.includes(id)) ?? []);
     },
     toggleBlock(id) {
       if (section) setSelection(toggleSelection(section, selected, id));
