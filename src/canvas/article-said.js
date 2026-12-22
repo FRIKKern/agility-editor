@@ -1,5 +1,6 @@
 // The words for one or more article blocks that are chosen, moved or can't move.
 import { stepName } from '../model/block-said.js';
+import { sharedOrder } from './article-order.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -20,6 +21,14 @@ export function partPlace(section, ids) {
   if (at.length < 2) return `Block ${first} ${of}`;
   if (at.length > 2 && last - first === at.length - 1) return `Blocks ${first} to ${last} ${of}`;
   return `Blocks ${at.slice(0, -1).join(', ')} and ${last} ${of}`;
+}
+
+/** What a move in reading order did: the step's `label`, where `ids` stand now, and that the other layout has moved
+ * too when both share the order. @param {string} label @param {Section} section @param {string} frame
+ * @param {string[]} ids */
+export function movedSaid(label, section, frame, ids) {
+  const other = frame === 'compact' ? 'wide' : 'phone';
+  return `${label}. ${partPlace(section, ids)}${sharedOrder(section, ids) ? ` The ${other} page follows.` : ''}`;
 }
 
 /** Why the blocks stay when a key would take one of them past the first or last place.
