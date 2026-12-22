@@ -1,32 +1,34 @@
 // Every sentence the note can say, with the fewer words it has for little room, taken from the code that says it.
-// `keeps`: what must be on the screen however little room there is. `lines`: it may take more lines than are free,
-// since it asks for something or warns, and has no shorter form.
+// `keeps`: what must be on the screen however little room there is. All of them fit in the room the bar keeps free, so
+// the page stays still. Those that canvas-input.js and canvas-writing.js say are only read out.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
-import { addedSaid } from '../src/chrome/palette-mount.js';
+import { addedSaid, addedShort } from '../src/chrome/palette-mount.js';
+import { LEADS } from '../src/chrome/publish-why.js';
 import { shortOf } from '../src/chrome/said-fit.js';
+import { wordsFor } from '../src/element/check-done.js';
 import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
-import { stuckSaid } from '../src/element/move-said.js';
+import { stuckSaid, stuckShort } from '../src/element/move-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
 
 const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
-export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 7,
+export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 6,
   'move-writes.js': 7, 'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1,
   'controller.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
- * @typedef {{ text: string, how?: Fewer, keeps: RegExp, lines?: boolean }} Said */
+ * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
 
 /** @param {import('../src/model/types.js').Section} page an article @param {boolean} touch @returns {Said[]} */
 export function sentences(page, touch) {
   const ids = page.blocks.map(({ id }) => id), last = ids.length - 1;
   /** @type {Said[]} */ const out = [];
-  const add = (text, keeps, how = {}, lines = false) => out.push({ text, how, keeps, lines });
+  const add = (text, keeps, how = {}) => out.push({ text, how, keeps });
   const parts = [[ids[1]], ids.slice(1, 3), [ids[0], ids[2], ids[last]]];
   for (const part of parts) for (const other of ['phone', 'wide']) for (const alone of [true, false]) {
     const page2 = ` The ${other} page ${alone ? 'stays as it was' : 'follows'}.`;
@@ -50,7 +52,9 @@ export function sentences(page, touch) {
   for (const step of [-1, 1]) for (const part of [[ids[0]], ids]) add(partStuck(page, part, step, 'wide'), /lready/,
     { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` });
   for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) for (const part of [[ids[0]], ids.slice(0, 2)])
-    for (const shiftKey of [false, true]) add(stuckSaid(page, part, { key, shiftKey }), /already|can't/, {}, true);
+    for (const shiftKey of [false, true]) {
+      add(stuckSaid(page, part, { key, shiftKey }), /lready|an't/, stuckShort(part, { key, shiftKey }));
+    }
   const stop = 'The selected blocks would cover other words there.';
   add(stop + ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.', /cover other words there/,
     { short: 'They would cover other words there.', keys: true });
@@ -58,7 +62,7 @@ export function sentences(page, touch) {
     { short: 'Alt+Up or Alt+Down moves them.' });
   add("The selected blocks can't be moved up or down together here.", /can't .*move.* up or down together here/,
     { short: "They can't move up or down together here." });
-  add(`${HEADING} can't grow here. It would cover another block.`, /can't grow here\. It would cover/, {}, true);
+  add(`${HEADING} can't grow here. It would cover another block.`, /an't grow here\./, { short: "Can't grow here." });
   add('The selection or layout changed. Cancelled the waiting move.', /Cancelled the waiting move/,
     { short: 'Cancelled the waiting move.' });
   add('Wait for Undo or Redo to finish.', /^Wait for Undo or Redo to finish\.$/);
@@ -104,8 +108,6 @@ export function sentences(page, touch) {
     'Undo 12 after saving.', 'There is no saved move left to undo.', 'Paragraph split.',
     'Added Quote.', backspaceHint('MacIntel'),
     backspaceHint('Win32')]) add(text, new RegExp('^' + text.replace(/[.+]/g, '\\$&') + '$'));
-  add('Could not add Quote. The page is too large to save. Take out a picture and try again.',
-    /^Could not add Quote\. .*again\.$/, {}, true);
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
@@ -128,8 +130,21 @@ export function sentences(page, touch) {
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
     add(stepSaid(side, 'Undo ' + label), /^(Undid|Redid|Undone|Redone)/);
-  for (const blockIds of [ids, ids.slice(0, 1)]) add(addedSaid(/** @type {any} */ (
-    { label: 'Inserted Hero', blockIds, state: { section: page } })), /^Added Hero[.:]/, {}, true);
+  for (const blockIds of [ids, ids.slice(0, 1)]) {
+    const hero = /** @type {any} */ ({ label: 'Inserted Hero', blockIds, state: { section: page } });
+    add(addedSaid(hero), /^Added Hero[.:]/, { short: addedShort(hero) });
+  }
+  // Why Publish request waits, and what Check page found, stand in the same place (publish-why.js, check-done.js).
+  for (const why of Object.keys(LEADS)) add(why.replace(/\.?$/, '.'), /./);
+  for (const [how, fixes] of /** @type {[string, number][]} */ ([
+    ['Couldn’t check', 0], ['Blocked', 1], ['Blocked', 12],
+    ['Clean on Web, Email and Terminal', 0], ['Clean on Web and Email · Terminal: 12 differences from Web', 0],
+    ['Clean on Web, with gaps · Email: 12 differences from Web · Terminal: 12', 0],
+    ['12 problems on Web · Email and Terminal not checked', 0], ['Clean on Web · Email and Terminal not checked', 0],
+  ])) {
+    const [text, short] = wordsFor(how, fixes);
+    add(`${text}. The result is at the bottom of the page.`, /^Check(ed\.| page )/, { short });
+  }
   return out;
 }
 

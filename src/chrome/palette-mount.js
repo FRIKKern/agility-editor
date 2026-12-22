@@ -23,7 +23,8 @@ import { locked } from './save-lock.js';
  *   apply: (ops: Op[], label?: string, quote?: string, trigger?: HTMLElement) => boolean,
  *   focusBlock: (id: string) => boolean }} PaletteEditor
  * `say` speaks where the editor's moves and Undo do (its canvas's key note); `quiet` says without showing.
- * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, say?: (text: string, quiet?: boolean) => void,
+ * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element,
+ *   say?: (text: string, quiet?: boolean, short?: string) => void,
  *   onBusy?: (cb: (busy: boolean) => void) => unknown }} MountContext
  */
 
@@ -47,6 +48,9 @@ export function addedSaid({ label, state, blockIds }) {
   }
   return `Added ${name}: ${[...kinds].map(([kind, n]) => (n > 1 ? `${n} ${kind}s` : kind)).join(', ')}.`;
 }
+
+/** The same in little room: the page shows the blocks. @param {Insertion} insertion */
+export const addedShort = ({ label }) => `Added ${label.replace(/^Inserted /, '')}.`;
 
 /**
  * Lays the palette out as two groups of compact rows with no bullets, under the filter and its status line: the
@@ -151,7 +155,7 @@ export function mount({ doc, editor, nav, say, onBusy }) {
     const shown = writing || editor.focusBlock(id);
     close();
     if (!shown) from.focus();
-    if (!writing && (!quote || shown)) say?.(addedSaid(insertion), !shown);
+    if (!writing && (!quote || shown)) say?.(addedSaid(insertion), !shown, addedShort(insertion));
   }
 
   // what can be added is read when it opens, however it was opened, and again as the page is locked or let go

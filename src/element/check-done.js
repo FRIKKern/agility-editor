@@ -10,13 +10,13 @@ const isClean = (/** @type {string} */ part) => part.startsWith('Clean') && !par
 
 /** What the bar says of a result, and the same for little room. Of several parts the short one has the first that found
  * something. @param {string} how the result's first line @param {number} fixes how many things are listed to fix */
-function wordsFor(how, fixes) {
+export function wordsFor(how, fixes) {
   if (how === FAILED) return ['Check page couldn’t finish', 'Check page couldn’t finish.'];
   const all = how === 'Blocked' && fixes ? `${fixes} ${fixes === 1 ? 'thing' : 'things'} to fix`
     : how.replace(/\.$/, '');
   const parts = all.split(' · '), rest = parts.filter((part) => !isClean(part));
   const first = rest.find((part) => !part.endsWith(' not checked')) ?? rest[0] ?? parts[0];
-  const short = all === CLEAN ? 'All clean' : `${first}${rest.length > 1 ? ', and more' : ''}`;
+  const short = all === CLEAN ? 'All clean' : rest.length > 1 ? `${first.replace(/ from Web$/, '')}, and more` : first;
   return [`Check page is done: ${all}`, `Checked. ${short}.`];
 }
 

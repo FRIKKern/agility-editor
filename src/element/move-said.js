@@ -33,6 +33,14 @@ export function stuckSaid(section, ids, ev, fields) {
   return why ? `${who} ${group ? 'are' : 'is'} already ${why}.` : `${who} can't ${resize ? 'grow' : 'move'} that way.`;
 }
 
+/** What stands for `stuckSaid` in little room: the page shows which block it is.
+ * @param {string[]} ids @param {{ key: string, shiftKey?: boolean }} ev */
+export function stuckShort(ids, ev) {
+  const resize = !!ev.shiftKey && ids.length < 2;
+  const why = /** @type {Record<string, string>} */ (resize ? SIZE : MOVE)[ev.key];
+  return { short: why ? `Already ${why}.` : `Can't ${resize ? 'grow' : 'move'} that way.` };
+}
+
 /** Whether `next` places every block in `frame` where `section` does: a move whose rows closed back under it.
  * @param {Section} section @param {Section} next @param {string} frame */
 export const unmoved = (section, next, frame) => {
