@@ -49,8 +49,9 @@ export function editorKeys(host, run, commit, read, callbacks) {
     if (!vertical && !lift.left) return false;
     const { ops } = moveByKey(page, frame, ids, { key: ev.key }, host.getFields?.());
     if (!covers(page, frame, ids, ops, true)) { lift.left ||= ops.length > 0; return false; }
-    say('The selected blocks would cover other words there.'
-      + (lift.allowed ? ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.' : ''));
+    // Out of the text column, Alt goes one row at a time and would cover them too.
+    say('The selected blocks would cover other words there.' + (lift.allowed && articleFlow(page, frame, ids)
+      ? ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.' : ''));
     return true;
   }
 
@@ -149,6 +150,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (keys.lifted()) { if (held(ev, page, frame, ids)) return true; }
       else if (refused(ev, page, frame, ids)) return true;
       else lift = ids.length > 1 && articleFlow(page, frame, ids) ? { allowed: read().allowed, left: false } : null;
+      // A note that names Alt may not hold where this arrow takes the blocks. What the arrow did is said next.
+      if (ids.length > 1 && isArrow(ev.key) && articleFlow(page, frame, ids)) say('');
       return handleMoveKey(keys, ev, {
         ...callbacks, section: page, ids, frame: () => frame, fields: host.getFields,
         move(ops, label) {
