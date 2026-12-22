@@ -12,5 +12,5 @@ export function mountBlockPalette(ctx) {
     const done = () => { if (keyNote(canvas()) === text) sayKey(canvas(), ''); };
     ctx.editor.addEventListener('bp-agility:ops', done, { once: true });
   }
-  return mount({ ...ctx, say, type: (keys) => /** @type {any} */ (canvas())?.typeKeys(keys) });
+  return mount({ ...ctx, say });
 }

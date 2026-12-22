@@ -50,7 +50,7 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
           await tab.type(type);
           if (!wait) await tab.shot(`typing-${id}-2-typed`);
           if (note) ok(note.test(await tab.note()), `the note says why nothing was typed: ${await tab.note()}`);
-          else if (!wait) equal(await tab.asks(), true, 'typed words count as unsaved until they are saved');
+          else equal(await tab.asks(), true, 'typed words count as unsaved until they are saved');
           for (const key of end) await tab.press(key);
           if (then) await tab.type(then);
           for (const key of last) await tab.press(key);
@@ -67,7 +67,7 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
           while (steps < 9 && (await tab.blocks()).length >= before.length && await tab.undo()) steps++;
           deepEqual(await tab.blocks(), before, 'Undo brings the page back');
           // Texts in Block content that are typed during one save can share a step.
-          ok(steps === undo || ((wait || shares) && steps > 1 && steps < undo), `${steps} steps, not ${undo}`);
+          ok(steps === undo || (shares && steps > 1 && steps < undo), `${steps} steps, not ${undo}`);
         });
       }
     });
@@ -105,44 +105,32 @@ test('nothing typed at a block that is not open vanishes in silence, and keyboar
   ok(/^Dropped .*Nothing was typed\. Press Enter to write in this block\.$/.test(await tab.note()), await tab.note());
 });
 
-test('typing at a selected block that still holds its sample words replaces them', {
-  skip: !findChrome(), timeout: 120000,
-}, async (t) => {
-  const tab = await openTyping(t, 1440, 'light');
-  const { before } = await tab.start();
-  await tab.add('heading');
-  await tab.press('Escape');
-  await tab.idle();
-  await tab.type('A name of its own');
-  await tab.press('Escape');
-  const [heading] = await tab.settled(before.length, 1);
-  equal(heading.heading, 'A name of its own');
-});
-
-test('words typed while + Block waits for the save before it go into the new block', {
-  skip: !findChrome(), timeout: 120000,
-}, async (t) => {
-  for (const [id, type, holds] of /** @type {const} */ ([
-    ['paragraph', 'Typed early,\nand then some.', ['Typed early,', 'and then some.']],
-    ['list', 'One\nTwo', [['One', 'Two', 'Third point']]],
-  ])) {
+// Escape closes the new block again. Its save is still on its way when the author types on.
+for (const wait of [0, 700]) {
+  test(`typing at a selected block replaces its sample words${wait ? ' during a save too' : ''}`, {
+    skip: !findChrome(), timeout: 240000,
+  }, async (t) => {
     const tab = await openTyping(t, 1440, 'light');
-    const { before } = await tab.start();
-    await tab.focus('p1');
-    await tab.press('Enter');
-    await tab.type(' More words.');
-    await tab.slow(900);
-    await tab.add(id);
-    await tab.type(type);
-    ok((await tab.status()).includes('Your words go in it: “'), await tab.status());
-    await tab.shot(`typing-early-${id}`);
-    await tab.idle();
-    await tab.press(id === 'list' ? 'Tab' : 'Escape');
-    const blocks = await tab.settled(before.length, holds.length);
-    deepEqual(blocks.map(read), holds);
-    ok((await tab.blocks()).find((block) => block.id === 'p1').text.endsWith('More words.'));
-  }
-});
+    for (const [id, end, holds] of /** @type {const} */ ([
+      ['heading', 'Escape', 'Hello there'], ['paragraph', 'Escape', 'Hello there'], ['quote', 'Escape', 'Hello there'],
+      ['action', 'Enter', ['Hello there', HREF]], ['callout-card', 'Tab', ['', 'Hello there']],
+      ['metric-strip', 'Tab', ['Hello there', 'Say what this figure counts']],
+      ['list', 'Tab', ['Hello there', 'Second point', 'Third point']],
+    ])) {
+      await t.test(id, async () => {
+        const { before } = await tab.start();
+        await tab.slow(wait);
+        await tab.add(id);
+        await tab.press('Escape');
+        if (!wait) await tab.idle();
+        await tab.type('Hello there');
+        await tab.press(end);
+        const [first] = await tab.settled(before.length, id === 'metric-strip' ? 3 : 1);
+        deepEqual(read(first), holds);
+      });
+    }
+  });
+}
 
 test('a paragraph that grows while it is typed stays above the inspector at 390', {
   skip: !findChrome(), timeout: 120000,
@@ -155,19 +143,4 @@ test('a paragraph that grows while it is typed stays above the inspector at 390'
   const [box, sheet] = await tab.evaluate(`[document.activeElement.getBoundingClientRect().bottom,
     document.querySelector('.inspector').getBoundingClientRect().top]`);
   ok(box <= sheet, `the last line ends at ${box}, above ${sheet}`);
-});
-
-test('words typed after Enter stay in the box when the save it waited for fails', {
-  skip: !findChrome(), timeout: 120000,
-}, async (t) => {
-  const tab = await openTyping(t, 1440, 'light');
-  await tab.start();
-  await tab.slow(600);
-  await tab.fail();
-  await tab.add('paragraph');
-  await tab.type('Before the save.\nAnd after it.');
-  await tab.idle();
-  equal(await tab.box(), 'Before the save. And after it.');
-  equal(await tab.asks(), true, 'and they count as unsaved');
-  await tab.shot('typing-save-failed');
 });

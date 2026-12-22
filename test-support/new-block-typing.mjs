@@ -10,7 +10,6 @@ const SLOW = `(() => {
   const send = window.fetch;
   window.fetch = async (url, init) => {
     if (init?.method === 'PUT' && window.slow) await new Promise((done) => setTimeout(done, window.slow));
-    if (init?.method === 'PUT' && window.fail) return Response.json({ error: 'No.' }, { status: 500 });
     return send(url, init);
   };
 })()`;
@@ -53,9 +52,6 @@ export async function openTyping(t, width, scheme) {
       return { before: await blocks() };
     },
     slow: (/** @type {number} */ ms) => evaluate(`window.slow = ${ms}; true`),
-    fail: () => evaluate('window.fail = true'),
-    /** What is typed in the open box. */
-    box: () => evaluate(`(({ value, textContent }) => value ?? textContent)(document.activeElement)`),
     /** Holds back every answer to the page for `ms`, as a slow server does. @param {number} ms */
     async late(ms) {
       await send('Network.enable');
@@ -86,7 +82,6 @@ export async function openTyping(t, width, scheme) {
     async type(words) { for (const key of words) await press(key === '\n' ? 'Enter' : key); },
     focus: (/** @type {string} */ id) => evaluate(`${EDITOR}.focusBlock(${JSON.stringify(id)})`),
     note: () => evaluate(`${q('[data-slot=agility-key-note]')}?.textContent ?? ''`),
-    status: () => evaluate(`${q(`${CONTENT} [role=status]`)}?.textContent ?? ''`),
     lifted: () => evaluate(`!!${EDITOR}.querySelector('[aria-grabbed=true]')`),
     canvas: () => evaluate(`${q('bp-agility [data-slot=agility-canvas]')}.innerText`),
     asks: () => trusted('beforeunload'),

@@ -11,7 +11,7 @@ const TRIGGER = 'ui-popover[data-slot=agility-block-popover] ui-popover-trigger 
 const FILTER = '[data-slot=agility-block-popover] input[type=search]';
 const NOTE = '[data-slot=agility-key-note]';
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
-// The note's words and role, whether it shows whole in the window, and the focused block with its ring.
+// The note's words and role, whether it shows whole in the window, and the block with focus.
 const HEARD = `(() => {
   const note = ${q(NOTE)}, r = note?.getBoundingClientRect(), el = document.activeElement;
   return { said: note?.textContent ?? '', role: note?.getAttribute('role') ?? '',

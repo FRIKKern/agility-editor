@@ -35,7 +35,7 @@ export function mailMessage(stack, head = '') {
 /** @typedef {import('../model/types.js').Finding & { client: string }} Finding */
 
 const STRUCTURE = nameSet('table tbody tr');
-const CONTENT = nameSet('a p span div strong em b i ul ol li blockquote h1 h2 h3 h4 h5 h6 br hr img #text');
+const CONTENT = nameSet('a p span div strong em b i code ul ol li blockquote h1 h2 h3 h4 h5 h6 br hr img #text');
 const CAP = /^[1-9]\d*px$/i, FLUID = /^(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)%$/;
 const WRAPPER = /^\[if\s+mso\s*\]>([\s\S]*)<!\[endif\]$/i;
 const MIN_WIDTH = /^(?:auto|0(?:px|%)?)$/, WHITE_SPACE = /^(?:normal|pre-wrap|pre-line|break-spaces)$/;

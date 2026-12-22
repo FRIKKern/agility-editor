@@ -7,7 +7,7 @@
 import { addedWords } from '../core/added-said.js';
 import { createBlockPalette } from './block-palette.js';
 import { insertionOps } from './palette-insertion.js';
-import { nextStep, openInPanel, typedAhead, typedOnCanvas } from './palette-typing.js';
+import { nextStep, openInPanel, typedOnCanvas } from './palette-next.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./block-palette.js').Insertion} Insertion */
@@ -22,9 +22,7 @@ import { nextStep, openInPanel, typedAhead, typedOnCanvas } from './palette-typi
  *   apply: (ops: Op[], label?: string, write?: string, trigger?: HTMLElement) => boolean,
  *   focusBlock: (id: string) => boolean, dispatchEvent?: (event: Event) => boolean }} PaletteEditor
  * `say` speaks where the editor's moves and Undo do (its canvas's key note); `quiet` says without showing.
- * `type` types keys into the field that has focus.
- * @typedef {{ doc: Document, editor: PaletteEditor, type?: (keys: string[]) => void,
- *   nav: Element, say?: (text: string, quiet?: boolean) => void,
+ * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, say?: (text: string, quiet?: boolean) => void,
  *   getDraft?: () => unknown, isBusy?: () => boolean, onBusy?: (cb: (busy: boolean) => void) => unknown }} MountContext
  */
 
@@ -81,7 +79,7 @@ function compact(panel) {
  * the block yet. The canvas's key note, where moves and Undo speak, says what was added.
  * @param {MountContext} ctx
  */
-export function mount({ doc, editor, nav, say, type, isBusy, getDraft, onBusy }) {
+export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
   const palette = createBlockPalette(doc, { onInsert });
   const { panel } = palette;
   const status = panel.querySelector('[role="status"]');
@@ -129,12 +127,10 @@ export function mount({ doc, editor, nav, say, type, isBusy, getDraft, onBusy })
 
   const isOpen = () => Boolean(popover.open);
   const open = () => { sync(); popover.open = true; };
-  const close = () => { waiting = null; ahead.take(); popover.open = false; };
+  const close = () => { waiting = null; popover.open = false; };
 
-  const WAITING = 'Adding the block when the save finishes.';
-  const ahead = typedAhead(content, () => Boolean(waiting), () => refuse(WAITING + ahead.said()));
   /** @param {string} message */
-  const refuse = (message) => { if (status) status.textContent = message + (waiting ? '' : ahead.lost()); };
+  const refuse = (message) => { if (status) status.textContent = message; };
 
   /** @param {Insertion} insertion */
   function onInsert(insertion) {
@@ -147,7 +143,7 @@ export function mount({ doc, editor, nav, say, type, isBusy, getDraft, onBusy })
     }
     if (saving()) {
       waiting ??= { insertion, page: page() };
-      return refuse(WAITING + ahead.said());
+      return refuse('Adding the block when the save finishes.');
     }
     const selected = now.selected.length === 1 ? now.selected[0] : undefined;
     const [id] = insertion.blockIds;
@@ -160,13 +156,12 @@ export function mount({ doc, editor, nav, say, type, isBusy, getDraft, onBusy })
     } catch { ok = false; }
     if (!ok) return refuse('Could not add the block. The page is unchanged.');
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
-    const writing = write && editor.selected[0] === id, keys = ahead.take();
+    const writing = write && editor.selected[0] === id;
     const shown = writing || editor.focusBlock(id);
     if (shown && !writing) openInPanel(editor, first, doc);
     close();
     if (!shown) button.focus();
     if (!writing && (!write || shown)) say?.(`${addedSaid(insertion)} ${nextStep(first)}`.trim(), !shown);
-    if (keys.length) type?.(keys);
   }
 
   // the palette plans against the page as it is when it opens, however it was opened

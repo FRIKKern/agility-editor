@@ -1,6 +1,4 @@
-// Typing right after + Block: which of a new block's words are typed first and where, what the author does next, and
-// the words typed while the block still waits for the save before it.
-import { keepKey, spelled } from '../canvas/typed-keys.js';
+// Typing right after + Block: which of a new block's words are typed first and where, and what the author does next.
 import { textField } from '../canvas/text-host.js';
 import { canvasLabel } from '../model/block-name.js';
 import { isMetric } from '../model/block-words.js';
@@ -30,21 +28,4 @@ export function nextStep(block) {
   if (block.type === 'figure') return 'Choose a picture in Block content.';
   if (block.type !== 'callout') return '';
   return isMetric(block) ? 'Type the first figure in Block content.' : 'Type its words in Block content.';
-}
-
-/** Keeps what is typed in `content` while `waiting`, so the block gets it. `changed` hears each key.
- * @param {HTMLElement} content @param {() => boolean} waiting @param {() => void} changed */
-export function typedAhead(content, waiting, changed) {
-  /** @type {string[]} */ let keys = [];
-  content.addEventListener('keydown', (event) => {
-    if (waiting() && keepKey(keys, event)) changed();
-  }, true);
-  const take = () => { const kept = keys; keys = []; return kept; };
-  return {
-    take,
-    /** For the palette's status line, while it waits. */
-    said: () => keys.length ? ` Your words go in it: “${spelled(keys)}”` : '',
-    /** For the status line that says why no block was added. */
-    lost: () => keys.length ? ` Your words were not added: “${spelled(take())}”` : '',
-  };
 }
