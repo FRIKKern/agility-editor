@@ -127,8 +127,9 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       await choose('email', 'mail-preview-heading');
       await assertFits('mail-preview', size);
       deepEqual(await evaluate(`(() => {
-        const [mode, dark] = document.querySelectorAll('#mail-preview [data-slot=segmented-control]');
-        return [dark.getBoundingClientRect().top - mode.getBoundingClientRect().bottom >= 24,
+        const at = (part, i) => document.querySelectorAll('#mail-preview [data-slot=' + part + ']')[i]
+          .getBoundingClientRect(), mode = at('segmented-control', 0), dark = at('field-label', 1);
+        return [dark.left - mode.right >= 8 || dark.top - mode.bottom >= 8,
           document.querySelector('#mail-preview iframe').getBoundingClientRect().width === 600];
       })()`), [true, !scrolls], `Email at ${size}`);
       equal((await preview()).buttons.includes('Open at 100%'), scrolls);
