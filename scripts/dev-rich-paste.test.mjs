@@ -58,12 +58,13 @@ for (const [from, html, plain, words] of cases) for (const at of [5, 21]) test(`
   const kinds = new Set(runs.flatMap((run) => run.marks.map((m) => m.type)));
   assert.deepEqual([...kinds].sort(), ['italic', 'link'], 'nothing else came along');
 
+  await page.settled(JSON.stringify(now.blocks));
   await page.send('Page.reload');
   await page.ready();
   assert.deepEqual(await evaluate(`${EDITOR}.section.blocks`), now.blocks, 'the same after a reload');
   for (const [side, want] of [['undo', before], ['redo', now], ['undo', before]]) {
     assert.ok(await evaluate(`${EDITOR}.${side}()`));
-    await until(async () => JSON.stringify((await saved()).blocks) === JSON.stringify(want.blocks), `one ${side}`);
+    await page.settled(JSON.stringify(want.blocks));
   }
 });
 

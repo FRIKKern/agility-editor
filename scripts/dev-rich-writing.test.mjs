@@ -79,12 +79,8 @@ for (const [width, scheme] of looks) test(`italic and a link typed in the paragr
   if (link) assert.ok(terminal.includes(HREF));
 
   // Undo, redo and both again after a reload.
-  const undo = (side) => evaluate(`${EDITOR}.${side}()`), settled = (want) => until(async () => {
-    // The page keeps its steps for a reload once it has heard of the save, a moment after the server has it.
-    const { section, rev } = await page.draft();
-    return JSON.stringify(section.blocks) === JSON.stringify(want.blocks)
-      && await evaluate(`${EDITOR}.rev === '${rev}' && !${EDITOR}.readOnly`);
-  }, 'the saved step');
+  const undo = (side) => evaluate(`${EDITOR}.${side}()`);
+  const settled = (want) => page.settled(JSON.stringify(want.blocks));
   assert.ok(await undo('undo'));
   await settled(before);
   assert.ok(await undo('redo'));

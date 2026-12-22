@@ -1,6 +1,7 @@
 // A real Chrome on the dev page with the real shared editor, for the tests that write in a paragraph.
+import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { keyboard, openEditor, until } from './dev-editor-tab.mjs';
+import { EDITOR, keyboard, openEditor, until } from './dev-editor-tab.mjs';
 import { paperEditorFile } from './paper-editor.mjs';
 
 export const CTRL = 2, TEXT = 'document.querySelector(".ProseMirror")';
@@ -47,8 +48,16 @@ export async function writing(t, width, scheme, words, edit) {
     // For 200 ms after it gets focus the editor's library undoes a caret moved to the very start (Home). A writer's
     // next key comes later than that.
     await sleep(300);
+    assert.ok(await evaluate(`!!${TEXT}`), 'the text is open');
   };
   const saved = async () => (await tab.draft()).section;
   const block = async (id = 'p1') => (await saved()).blocks.find((b) => b.id === id);
-  return { ...tab, press, type, move, open, saved, block, loaded: ready };
+  /** Waits until these blocks are saved and the page has heard of it: until then it takes no edit, and a reload
+   * would find older steps. @param {string} blocks as JSON */
+  const settled = (blocks) => until(async () => {
+    const { section, rev } = await tab.draft();
+    return JSON.stringify(section.blocks) === blocks
+      && await evaluate(`${EDITOR}.rev === '${rev}' && !${EDITOR}.readOnly`);
+  }, 'the saved step');
+  return { ...tab, settled, press, type, move, open, saved, block, loaded: ready };
 }
