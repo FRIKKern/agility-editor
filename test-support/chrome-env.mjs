@@ -48,28 +48,41 @@ function still(selector) {
       if (!r.width || !r.height) return done({ why: 'has no size' });
       const hit = document.elementFromPoint(x, y);
       if (!el.contains(hit)) return done({ why: `is under ${tag(hit)}` });
-      addEventListener('pointerdown', ({ target }) => {
-        /** @type {any} */ (window).pressWhenStillMiss = el.contains(target) ? '' : tag(target);
-      }, { capture: true, once: true });
+      const page = /** @type {any} */ (window), on = (target) => el.contains(target) ? '' : tag(target);
+      delete page.pressWhenStillOver;
+      const once = { capture: true, once: true };
+      addEventListener('pointermove', ({ target }) => { page.pressWhenStillOver = on(target); }, once);
+      addEventListener('pointerdown', ({ target }) => { page.pressWhenStillMiss = on(target); }, once);
       done({ x, y });
     }));
   });
 }
 
 /**
- * Presses the centre of `selector` once its box has held still across two animation frames and nothing covers it,
- * then checks the press landed on it. Waits at most `timeoutMs`; the error names the control and what was wrong.
+ * Presses the centre of `selector` once its box has held still across two animation frames, nothing covers it and the
+ * pointer is over it, then checks the press landed on it. Until the browser has drawn a scroll, the mouse goes to what
+ * was there before, such as the email in a frame of its own, while the page itself, `:hover` too, already says it is
+ * over the control. So a move of the mouse has to reach it first, as an author's does.
+ * Presses once. Waits at most `timeoutMs`; the error names the control and what was wrong.
  * @param {{ evaluate: (expression: string) => Promise<any>, send: (method: string, params?: object) => Promise<any> }}
  *   tab
  * @param {string} selector
  */
 export async function pressWhenStill({ evaluate, send }, selector, { name = selector, timeoutMs = 15000 } = {}) {
   const end = Date.now() + timeoutMs;
-  for (;;) {
+  for (let moves = 0; ;) {
     const at = await evaluate(`(${still})(${JSON.stringify(selector)})`);
     if (at.why === undefined) {
+      // A pixel to the side every other time: a mouse that stays where it is sends the page nothing.
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x + moves++ % 2, y: at.y });
+      const over = await evaluate('window.pressWhenStillOver');
+      if (over !== '') {
+        at.why = over === undefined ? 'has not got the pointer: what the browser drew there before still has it'
+          : `has not got the pointer: ${over} has`;
+      }
+    }
+    if (at.why === undefined) {
       const opts = { x: at.x, y: at.y, button: 'left', clickCount: 1 };
-      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...opts });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...opts });
       const miss = await evaluate('(() => { const m = window.pressWhenStillMiss; '
@@ -79,4 +92,12 @@ export async function pressWhenStill({ evaluate, send }, selector, { name = sele
     }
     if (Date.now() >= end) throw new Error(`${name} did not hold still to be pressed in ${timeoutMs} ms: it ${at.why}`);
   }
+}
+
+/** Scrolls `selector` into view and presses it, once the pointer can reach it there (`pressWhenStill`).
+ * @param {Parameters<typeof pressWhenStill>[0]} tab @param {string} selector
+ * @param {'center' | 'nearest'} [block] */
+export async function pressInView(tab, selector, block = 'center') {
+  await tab.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: '${block}' })`);
+  await pressWhenStill(tab, selector);
 }

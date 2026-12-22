@@ -1,0 +1,150 @@
+// The words beside a picture when another one takes its place. A description says what its picture shows, so it goes
+// out in the same step as the old picture and the author is asked for a new one, never given one. A caption is the
+// author's text on the page: it stays, and is marked as written for the old picture until they change or keep it.
+import { safePageUrl } from '../model/page-url.js';
+import { createChromeButton } from './button.js';
+
+/** @typedef {import('./block-inspector.js').Patch} Patch */
+/** @typedef {import('../model/types.js').Block} Block */
+/** @typedef {{ blocks: readonly Block[], sectionId?: string }} Page */
+/** @typedef {{ id: string, src: string, alt: string, caption: string,
+ *   kept: string }} Swap `alt` was taken out, `kept` was left for a repaired address */
+
+export const NO_DESCRIPTION = 'This picture has no description yet. Write what it shows.';
+export const OLD_DESCRIPTION = 'This description was written for the old address. Does it still fit?';
+export const OLD_CAPTION = 'This caption was written for the old picture. Does it still fit?';
+
+const filled = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() !== '';
+const decorative = (/** @type {Block} */ { decorative: mark }) => mark === true || mark === 'yes';
+
+/** Whether two addresses are the same picture: http:// gives way to https:// on the same host, or an address on this
+ * site to its short form, with the same path. @param {string} old @param {string} next @param {string} site */
+function samePicture(old, next, site) {
+  try {
+    const from = new URL(old), short = /^\/(?!\/)/.test(next), to = new URL(next, from);
+    const safer = short ? from.origin === site
+      : from.protocol === 'http:' && to.protocol === 'https:' && from.host === to.host;
+    return safer && from.pathname + from.search === to.pathname + to.search;
+  } catch { return false; } // the old one was no full address
+}
+
+/** What a new address means for the words: the 'same' picture, a 'repair' of one that was refused or did not load, or
+ * 'another' picture. A chosen file is always another.
+ * @param {string} old @param {string} next @param {string} broken the source that did not load @param {string} site */
+function change(old, next, broken, site) {
+  if (/^data:/i.test(next)) return 'another';
+  if (samePicture(old, next, site)) return 'same';
+  return old === broken || !safePageUrl(old, true) ? 'repair' : 'another';
+}
+
+/**
+ * Where the panel's picture edits go: every edit that puts in another picture passes `onPatch` here, so a chosen file
+ * and a new web address treat the old words alike.
+ * @param {{ onPatch: (patch: Patch, explicit: boolean) => unknown, imageIssue?: (patch: Patch) => string,
+ *   linkPage?: () => Page }} options @param {() => Block | null} block the selected one
+ */
+export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
+  const place = {
+    imageIssue, block,
+    /** The last picture put in and the words of the one before. @type {Swap | undefined} */ swap: undefined,
+    /** The source that did not load. */ broken: '',
+    /** The origin the editor is on. */ site: '',
+    page: () => linkPage?.().sectionId,
+    /** @param {string} id @returns {Block | null | undefined} */
+    find: (id) => block()?.id === id ? block() : linkPage?.().blocks.find((other) => other.id === id),
+    /** @param {Patch} patch @param {boolean} explicit */
+    onPatch(patch, explicit) {
+      const old = place.find(patch.id), { src, alt } = patch.set, was = place.swap;
+      if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null)
+        return onPatch(patch, explicit);
+      const kind = change(String(old.src), String(src), place.broken, place.site);
+      if (kind === 'same') return onPatch(patch, explicit);
+      const stale = alt === undefined && filled(old.alt) && !decorative(old);
+      const empties = stale && kind === 'another';
+      place.swap = { id: patch.id, src: String(src), alt: empties ? String(old.alt) : '',
+        kept: stale && !empties ? String(old.alt) : '',
+        caption: patch.set.caption === undefined && filled(old.caption) ? String(old.caption) : '' };
+      const done = onPatch(empties ? { ...patch, set: { ...patch.set, alt: '' } } : patch, explicit);
+      if (done === false) place.swap = was;
+      return done;
+    },
+  };
+  return place;
+}
+
+/** @typedef {ReturnType<typeof picturePlace>} PicturePlace */
+
+/** One note under a field, with its buttons. @param {Document} doc @param {Element} field @param {string} words
+ * @param {[string, () => void][]} actions */
+function fieldNote(doc, field, words, actions) {
+  const note = doc.createElement('div'), text = doc.createElement('p'), row = doc.createElement('div');
+  note.dataset.slot = 'agility-picture-note';
+  note.setAttribute('role', 'status');
+  note.style.cssText = 'display:grid;gap:var(--agility-gap-s, calc(var(--ui-spacing)*2));'
+    + 'border-inline-start:3px solid var(--ui-primary);padding-inline-start:calc(var(--ui-spacing)*2)';
+  text.style.cssText = 'margin:0;color:var(--ui-foreground);font-size:.8125rem;font-weight:600';
+  row.style.cssText = 'display:flex;flex-wrap:wrap;gap:var(--agility-gap-s, calc(var(--ui-spacing)*2))';
+  const buttons = actions.map(([label, press]) => createChromeButton(doc, label, press, true));
+  for (const { host, slot } of buttons) {
+    slot.dataset.size = 'sm';
+    row.append(host);
+  }
+  note.append(text, row);
+  note.hidden = true;
+  field.append(note);
+  return {
+    /** @param {boolean} shown @param {boolean} usable whether the buttons can do anything */
+    show(shown, usable) {
+      const said = shown ? words : '';
+      if (text.textContent !== said) text.textContent = said;
+      note.hidden = !shown;
+      note.style.display = shown ? 'grid' : 'none';
+      row.hidden = !usable;
+      row.style.display = usable ? 'flex' : 'none';
+      for (const { setDisabled } of buttons) setDisabled(!shown || !usable);
+    },
+  };
+}
+
+/** The notes under Alt text and Caption. @param {Document} doc @param {Element} group @param {PicturePlace} place
+ * @param {() => boolean} locked */
+export function createPictureNotes(doc, group, place, locked) {
+  place.site = doc.defaultView?.location?.origin ?? '';
+  const alt = /** @type {HTMLInputElement} */ (group.querySelector('[name="alt"]'));
+  const caption = /** @type {HTMLInputElement} */ (group.querySelector('[name="caption"]'));
+  /** @param {Record<string, unknown>} set @param {HTMLInputElement} input */
+  const put = (set, input) => {
+    const block = place.block();
+    if (!block || locked()) return;
+    place.onPatch({ op: 'patch-block', id: block.id, set }, false);
+    input.focus();
+  };
+  const asks = fieldNote(doc, /** @type {Element} */ (alt.closest('ui-field')), NO_DESCRIPTION,
+    [['Use the old description', () => place.swap && put({ alt: place.swap.alt }, alt)]]);
+  const kept = fieldNote(doc, /** @type {Element} */ (alt.closest('ui-field')), OLD_DESCRIPTION,
+    [['Keep description', () => {
+      if (place.swap) place.swap.kept = '';
+      sync();
+      alt.focus();
+    }]]);
+  const old = fieldNote(doc, /** @type {Element} */ (caption.closest('ui-field')), OLD_CAPTION,
+    [['Keep caption', () => {
+      if (place.swap) place.swap.caption = '';
+      sync();
+      caption.focus();
+    }], ['Remove caption', () => put({ caption: '' }, caption)]]);
+  alt.addEventListener('input', sync);
+
+  function sync() {
+    const block = place.block(), { swap } = place;
+    const picture = Boolean(block && filled(block.src) && block.binding == null
+      && (block.type === 'figure' || block.type === 'image'));
+    const same = Boolean(picture && swap && swap.id === block?.id && swap.src === block?.src);
+    const empty = picture && !filled(block?.alt) && !decorative(/** @type {Block} */ (block)) && !filled(alt.value);
+    asks.show(empty, same && filled(swap?.alt) && !locked());
+    kept.show(same && filled(swap?.kept) && block?.alt === swap?.kept, !locked());
+    old.show(same && filled(swap?.caption) && block?.caption === swap?.caption, !locked());
+  }
+  // After the panel has filled its fields: Image URL comes before the two these read.
+  return () => queueMicrotask(sync);
+}

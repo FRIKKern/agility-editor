@@ -1,4 +1,4 @@
-import { mountAgilityEditor, portableParagraph } from '@agility/editor';
+import { mountAgilityEditor, mountPublishPanel, portableParagraph } from '@agility/editor';
 
 const section = {
   type: 'section', id: 'paper',
@@ -27,17 +27,19 @@ try {
   // The local server replaces this marker only for the configured draft's query and mutation.
   const options = config ? { barkpark: { ...config, origin: location.origin, token: () => 'paper' } } : { section };
   const paper = await mountAgilityEditor(main, options);
-  const scope = config ? 'Barkpark draft' : 'In memory';
+  const scope = () => !config ? 'In memory' : paper.published ? 'Published page' : 'Barkpark draft';
   let timer, rev, said;
   // `failed` stands until a save succeeds. `toFix` belongs to a saved page that can't be published yet.
   let failed = '', toFix, unconfirmed = false, waitUntil = 0;
+  // Said once, when the first save has made a draft. As short as the lines before it, so that nothing below it moves.
+  let drafted = paper.published && 'Saved, not published';
   // Counts edits, so a save knows whether the author wrote on while it was on its way.
   let edits = 0;
 
   function report(state, message, standing = '') {
     status.dataset.state = state;
     status.toggleAttribute('data-not-saved', Boolean(failed));
-    const text = scope + ' · ' + message + (standing && '\n' + standing);
+    const text = scope() + ' · ' + message + (standing && '\n' + standing);
     if (status.textContent === text) return;
     // Lines that stand are read out once. A new count in them ("now 611") is shown without being read out again.
     const news = standing.replace(/\d+/g, '#');
@@ -52,7 +54,11 @@ try {
   // The page is all saved only when no open box holds words either.
   function settle(message) {
     if (paper.unsaved) show('dirty', 'Unsaved changes');
-    else show('saved', message);
+    else if (message === 'Saved' && paper.published) show('saved', 'No changes');
+    else {
+      show('saved', message === 'Saved' && drafted || message);
+      if (message === 'Saved') drafted = false;
+    }
   }
   function allowReopen() {
     // After a save nobody confirmed, Reopen is a way to see what Barkpark holds.
@@ -172,6 +178,12 @@ try {
     if (!paper.dirty && !unconfirmed) schedule();
     else if (!save.disabled) allowReopen();
   });
+  if (config) {
+    mountPublishPanel(paper, document.querySelector('#publish'), {
+      // What was still to fix before a publish is fixed.
+      onPublished() { toFix = undefined; offer(); settle('Published'); },
+      checkFirst: 'This example has no Check page, so it can’t publish yet. What you last saved is in Barkpark.' });
+  }
   paper.editor.select([paper.editor.section.blocks[0]?.id].filter(Boolean));
   save.disabled = reopen.disabled = false;
   save.addEventListener('click', () => run(paper.save, 'Saved', true));

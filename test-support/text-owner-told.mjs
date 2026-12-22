@@ -201,9 +201,12 @@ const TOLD = [
     const before = await a.told();
     await ready();
     const said = (await a.told()).filter((/** @type {string} */ line) => !before.includes(line));
-    if (await gotIn(a)) why.push('the picture is put in anyway');
-    if (!said.length) why.push('the author is not told');
-    return { why, said };
+    // It belongs to the block it was chosen for: there it may land, and nowhere else. If it doesn't, the page says so.
+    const landed = await gotIn(a);
+    const others = (await a.server.stored()).blocks.filter((/** @type {any} */ { id, src }) => id !== 'img' && src);
+    if (others.length) why.push('the picture lands in another block');
+    if (!landed && !said.length) why.push('the picture is dropped without a word');
+    return { why, said, landed };
   } },
   { name: 'the page is replaced while a picture is being read', at: 'page', start: PICTURE, async run(a) {
     const { why, ready } = await reads(a);

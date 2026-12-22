@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { draftRoutes } from '@agility/editor/barkpark';
+import { draftRoutes, draftWrite, publishRoutes, publishWrite } from '@agility/editor/barkpark';
 import { editorAssets } from '@agility/editor/server';
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
@@ -19,7 +19,7 @@ export function paperHandler(env, request = fetch) {
   const config = { origin, workspace, project, dataset, id };
   const live = [...Object.values(config), token].some(Boolean);
   if (live && ![...Object.values(config), token].every(Boolean)) throw new Error('Incomplete Barkpark settings.');
-  const routes = live && draftRoutes(config);
+  const routes = live && { ...draftRoutes(config), ...publishRoutes(config) };
   const local = '127.0.0.1';
   return async (req, res) => {
     const send = (status, body, type = 'application/json', more = {}) => {
@@ -42,9 +42,13 @@ export function paperHandler(env, request = fetch) {
         if (asset) return send(200, asset.body, asset.type);
       }
       if (!live || req.headers.authorization !== 'Bearer paper') return send(404, '{}');
-      const target = req.method === 'GET' ? routes.readUrl : routes.writeUrl;
-      const url = new URL(target);
-      if (path !== url.pathname + url.search || !['GET', 'POST'].includes(req.method)) return send(404, '{}');
+      // Two reads, three saves, a review and a publish are passed on (docs/SDK.md, docs/PUBLISHING.md). Only draftWrite
+      // and publishWrite build what is sent, so a save never changes the published page, and a publish always has a
+      // review.
+      const { readUrl, writeUrl, tryUrl, firstUrl, reviewUrl, publishUrl, rowsUrl } = routes;
+      const allowed = { GET: [readUrl, rowsUrl], POST: [writeUrl, tryUrl, firstUrl, reviewUrl] }[req.method] ?? [];
+      const target = allowed.find(url => path === new URL(url).pathname + new URL(url).search);
+      if (!target) return send(404, '{}');
       let body;
       if (req.method === 'POST') {
         const chunks = [];
@@ -53,15 +57,20 @@ export function paperHandler(env, request = fetch) {
           if ((size += chunk.length) > 8 * 1024 * 1024) return send(413, '{}');
           chunks.push(chunk);
         }
-        let mutations;
-        try { mutations = JSON.parse(Buffer.concat(chunks).toString())?.mutations; }
+        let asked;
+        try { asked = JSON.parse(Buffer.concat(chunks).toString()); }
         catch { return send(400, '{}'); }
-        const patch = mutations?.[0]?.patch;
-        if (mutations?.length !== 1 || patch?.id !== routes.draftId || typeof patch.ifRevisionID !== 'string'
-          || !patch.ifRevisionID || !patch.set) return send(400, '{}');
-        const { sections, fields, values } = patch.set;
-        body = JSON.stringify({ mutations: [{ patch: { id: routes.draftId, ifRevisionID: patch.ifRevisionID,
-          set: { sections, fields, values } } }] });
+        const { patch, publish } = asked?.mutations?.[0] ?? {};
+        const { confirm, review } = publish?.publishApproval ?? {};
+        const one = asked?.mutations?.length === 1 && !(patch && publish);
+        try {
+          if (target === reviewUrl && asked?.id === id) body = publishWrite(routes, reviewUrl);
+          else if (one && target === publishUrl && publish?.id === id && confirm === true)
+            body = publishWrite(routes, publishUrl, publish.ifRevisionID, review);
+          else if (one && patch?.set && patch.id === (target === writeUrl ? routes.draftId : id))
+            body = draftWrite(routes, target, patch.ifRevisionID, patch.set);
+          else return send(400, '{}');
+        } catch { return send(400, '{}'); }
       }
       const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
       const result = await request(target, { method: req.method, headers, body, redirect: 'error' });

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -73,8 +73,7 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
   };
   const choose = async (value) => {
     const item = `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
-    await evaluate(`${query(item)}.scrollIntoView({ block: 'center' })`);
-    await click(item);
+    await pressInView(tab, item);
   };
   const capture = async (name, selector) => {
     if (!CAPTURES) return;
@@ -122,8 +121,7 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
       await choose('email');
       if (width === 375) {
         const mobile = '#mail-preview ui-segmented-control[aria-label="Email width"] [value=mobile]';
-        await evaluate(`${query(mobile)}.scrollIntoView({ block: 'center' })`);
-        await click(mobile);
+        await pressInView(tab, mobile);
       }
       const email = () => evaluate(`${mailBodyIn()}.textContent`);
       await until(email, (words) => words.includes(WORDS));
@@ -137,8 +135,7 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
       const labels = frame.split('\n').filter((line) => !line.includes('data-block-id='));
       equal(labels.some((line) => line.includes(ID)), false);
       const next = '#tui-preview ui-button[aria-label="Next block"] [data-slot=button]';
-      await evaluate(`${query(next)}.scrollIntoView({ block: 'center' })`);
-      await click(next);
+      await pressInView(tab, next);
       const focus = '#tui-preview [data-slot=agility-tui-focus]';
       equal(await evaluate(`${query(focus)}.innerText`), `Block 2 of 4: ${WORDS}`);
       await capture(`terminal-${name}`, terminal);

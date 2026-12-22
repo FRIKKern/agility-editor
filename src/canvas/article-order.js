@@ -47,6 +47,15 @@ function compactStack(section, includeDerived = false) {
   return { slots, different, kind, order, follows };
 }
 
+/** A layout's blocks from the top down, then from the left. Blocks in one spot always come in the same order.
+ * @param {Section} section @param {string} name */
+export function drawnOrder(section, name) {
+  const { rows } = canvasRows(section, name, frameAt(section, name)?.cols);
+  return section.blocks.map(({ id }, i) => ({ id, area: rows[i].area }))
+    .sort((a, b) => a.area[0] - b.area[0] || a.area[1] - b.area[1] || (a.id < b.id ? -1 : 1))
+    .map(({ id }) => id).join('\0');
+}
+
 /** Only an article with ordered Wide slots can offer Follow or change keyboard order.
  * @param {Section} section */
 export function compactOrder(section) {
@@ -54,7 +63,7 @@ export function compactOrder(section) {
 }
 
 /** The reference may move while a separate Compact composition stays in place.
- * @param {Section} section */
+ * @param {Section} section @param {string} [frameName] @param {string | string[]} [moving] */
 export function articleFlow(section, frameName = 'wide', moving = '') {
   if (!wideFlow(section, moving)) return false;
   if (frameName !== 'compact') return frameName === 'wide';
@@ -126,7 +135,8 @@ export function followArticle(section) {
   return [...ops, { op: 'set-compact-order', section: section.id, order: 'article' }];
 }
 
-/** In an ordered stack the sum of the crossed heights and gaps is invariant. The last bottom
+/** The places for `order`, which differs from the document only from `from` to `to`.
+ * In an ordered stack the sum of the crossed heights and gaps is invariant. The last bottom
  * therefore stays fixed in either direction. Never unpack an overlay as part of this operation.
  * @param {Section} section @param {string[]} order @param {number} from @param {number} to
  * @returns {OrderOp[]} */
