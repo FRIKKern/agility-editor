@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { acceptBatch } from './commit.js';
-import { box, createM1Page, field, key, mount, status } from './text-edit-harness.mjs';
+import { box, createM1Page, field, key, mount, notTaken } from './text-edit-harness.mjs';
 
 const path = 'h1.heading';
 const tokens = (n) => ({ rev: `r${n}`, field_revs: { [path]: n } });
@@ -122,7 +122,7 @@ test('network failure keeps the draft for retry and emits the translated patch o
   assert.equal(box(el, 'h1'), draft);
   assert.equal(draft.readOnly, false);
   assert.equal(draft.value, 'Kept locally');
-  assert.match(status(el).textContent, /not saved/);
+  assert.match(notTaken(el).textContent, /not saved/);
   el.accept = async () => tokens(2);
   key(draft, 'Enter');
   await setImmediate();
@@ -159,7 +159,7 @@ test('0.2 restores the exact inline draft after a frame change and rejection, re
   assert.equal(restored.value, raw);
   assert.equal(restored.readOnly, false);
   assert.equal(doc.activeElement, restored);
-  assert.match(status(el).textContent, /words stay in the box/);
+  assert.match(notTaken(el).textContent, /words stay in the box/);
   el.acceptor = async () => tokens(2);
   key(restored, 'Enter');
   await setImmediate();

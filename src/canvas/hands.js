@@ -32,10 +32,18 @@ export function followHands(doc, changed) {
 }
 
 /** How to send a refused text again. Leaving the box does it too, but takes no empty block away in a free grid.
- * @param {Document} doc @param {string} value @param {{ empty?: string, field?: string }} edit */
-export function toRetry(doc, value, { empty, field }) {
-  if (byTouch(doc) && (value || empty !== 'backspace')) return 'Tap in the text, then outside it, to retry.';
+ * @param {boolean} touch @param {string} value @param {{ empty?: string, field?: string }} edit */
+function toRetry(touch, value, { empty, field }) {
+  if (touch && (value || empty !== 'backspace')) return 'Tap in the text, then outside it, to retry.';
   return `Press ${!value && empty ? 'Backspace' : field ? 'Enter' : 'Esc'} to retry.`;
 }
-/** What puts the old words back in a text that can't be empty. @param {Document} doc */
-export const toCancel = (doc) => byTouch(doc) ? 'tap outside' : 'Esc';
+/** A refused text is still in its box: all the words for that, and what stands for them in little room and by touch.
+ * @param {string} what what was not saved, and why @param {string} value
+ * @param {{ empty?: string, field?: string }} edit
+ * @returns {[text: string, how: { short: string, keys: boolean, touch: string }]} */
+export function stillOpen(what, value, edit) {
+  const kept = `${what}. The words stay in the box. `, keys = toRetry(false, value, edit);
+  return [kept + keys, { short: `${what}. ${keys}`, keys: true, touch: kept + toRetry(true, value, edit) }];
+}
+/** What follows the name of a text that can't be empty: with keys, and by touch. Either puts the old words back. */
+export const EMPTY = ['Esc', 'tap outside'].map((way) => ` cannot be empty: type words, or ${way} to cancel.`);

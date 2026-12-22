@@ -46,6 +46,8 @@ export const key = (target, name, props = {}) => dispatchFrom(target, 'keydown',
 export const field = (el, id, name) => el.section.blocks.find((block) => block.id === id)[name];
 /** @returns {any} */
 export const status = (el) => el.querySelector('[data-slot="agility-status"]');
+/** Why a text wasn't taken: seen in the bar. @returns {any} */
+export const notTaken = (el) => el.querySelector('[data-slot="agility-not-taken"]');
 export const edits = (details) =>
   details('ops').map(({ ops }) => ops.map(({ op, id, set, area }) => ({ op, id, set, area })));
 

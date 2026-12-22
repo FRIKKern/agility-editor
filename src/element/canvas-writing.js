@@ -7,6 +7,7 @@ import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
+import { notTaken } from './not-taken.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -168,7 +169,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
-      current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
+      refuse: notTaken(canvas), current, empty, resume, atStart: mode === 'start',
+      undo: undoable ? ctrl.undo : undefined,
       hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
         mode === 'quote', !!inlineField),
     });
