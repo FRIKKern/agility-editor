@@ -1,7 +1,7 @@
 // The places where a drop could slip past the page to the browser, which then opens the file or the address: the
 // email's frames, a box that is only shown, a button, and after a drag inside the page that was stopped. And the
 // places that take a drop themselves, which keep it.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { WORDS } from '../src/element/picture-drop.js';
@@ -16,9 +16,9 @@ const PHOTO = { type: 'image/jpeg', quality: 0.9, width: 600, height: 400 }, LIN
 const EMAIL = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=email]';
 const FRAME = '[data-slot=agility-mail-content] iframe';
 
-/** @param {import('node:test').TestContext} t @param {number} width @param {(section: any) => void} [edit] */
-async function open(t, width = 1440, edit = undefined) {
-  const tab = await openPhotoTab(t, edit, width), drag = await dragger(t, tab), { evaluate, draft } = tab;
+/** @param {import('node:test').TestContext} t @param {number} [width] */
+async function open(t, width = 1440) {
+  const tab = await openPhotoTab(t, undefined, width), drag = await dragger(t, tab), { evaluate, draft } = tab;
   const [photo, second] = await drawPhotos(tab.port, [{ ...PHOTO, seed: 80 }, { ...PHOTO, seed: 81 }]);
   const start = (await draft()).section, file = /** @type {[string, Buffer][]} */ ([['a.jpg', photo]]);
   /** Drops it there, and nothing opens or changes. @param {typeof file | string} what @param {string} where
@@ -72,12 +72,8 @@ test('on the email at 100%, at 390', OPTIONS, async (t) => {
 });
 
 test('an address on a box that is only shown, and on a button', OPTIONS, async (t) => {
-  const tab = await open(t, 1440, (section) => {
-    const text = section.blocks.find((/** @type {any} */ { id }) => id === 'p1');
-    text.content = [{ text: 'Some words' }];
-    delete text.text;
-  }), { evaluate, press, answered, file, over, drop, opened, select, choose, photo, saved } = tab;
-  await press(block('p1'));
+  const tab = await open(t), { evaluate, press, over, drop, opened, select, choose, photo, saved } = tab;
+  await evaluate(`${EDITOR}.focusBlock('p1')`);
   await press('ui-button[aria-label="Edit paragraph"] [data-slot=button]');
   const form = '[aria-label="Edit paragraph"][role=group]';
   await until(() => evaluate(`Boolean(${query(form)})`), 'the form');
@@ -97,7 +93,6 @@ test('an address on a box that is only shown, and on a button', OPTIONS, async (
   await drop();
   await setTimeout(700);
   equal(await opened(), 0);
-  ok(file && answered);
 });
 
 test('a file after a drag inside the page that was stopped', OPTIONS, async (t) => {

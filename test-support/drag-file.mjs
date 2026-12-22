@@ -20,7 +20,9 @@ export async function dragger(t, { send, evaluate }) {
      * @param {boolean} [marked] whether the mark is waited for: a box that takes the drop itself has none */
     async over(what, selector, x = 0.5, y = 0.5, marked = true) {
       data = { items: [], files: [], dragOperationsMask: 1 };
-      if (typeof what === 'string') data.items.push({ mimeType: 'text/uri-list', data: what });
+      // A link dragged from a page comes as an address and as words.
+      if (typeof what === 'string') data.items.push({ mimeType: 'text/uri-list', data: what },
+        { mimeType: 'text/plain', data: what });
       else {
         for (const [name, bytes] of what) {
           await writeFile(join(dir, name), bytes);
@@ -37,7 +39,13 @@ export async function dragger(t, { send, evaluate }) {
       await event('dragEnter');
       await event('dragOver');
       if (!marked) return null;
-      await until(() => evaluate(`Boolean(${query(MARK)})`), 'the mark');
+      await until(() => evaluate(`Boolean(${query(MARK)})`), 'the mark').catch(async (error) => {
+        console.log('DIAG', selector, JSON.stringify(point), await evaluate(`(() => {
+          const at = document.elementFromPoint(${point.x}, ${point.y});
+          return [at?.outerHTML.slice(0, 160), innerWidth, innerHeight, JSON.stringify(${query(selector)}
+            .getBoundingClientRect()), document.documentElement.outerHTML.slice(0, 200)].join(' | '); })()`));
+        throw error;
+      });
       return evaluate(`(() => { const mark = ${query(MARK)}; return [mark.dataset.does, mark.textContent]; })()`);
     },
     drop: () => event('drop'),
