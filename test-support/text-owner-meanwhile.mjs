@@ -112,6 +112,12 @@ const ANSWERED = [
  * @param {string} name @param {(a: Author) => Promise<void>} hold @param {(a: Author) => Promise<string[]>} landed
  * @returns {Case[]} */
 const held = (name, hold, landed) => [
+  ...both(`${name} with nothing to save`, async (a) => {
+    await a.pressOn(a.block('p1'), 1, 5);
+    await hold(a);
+    await a.rest();
+    return { why: [...await landed(a), ...await a.honest()] };
+  }),
   ...both(`${name} is held while a save starts and is answered`, async (a) => {
     // The app waits a little before it saves, so there the save starts under the move too.
     await a.pressOn(a.block('p2'), 1, 5);
@@ -143,26 +149,19 @@ const held = (name, hold, landed) => [
 ];
 const release = (/** @type {Author} */ a) => a.send('Input.dispatchKeyEvent',
   { type: 'keyUp', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18, modifiers: 0 });
-const left = async (/** @type {Author} */ a) => (await a.server.stored()).layout.frames.wide.places.p1.area[1];
+const landed = async (/** @type {Author} */ a) => (await a.server.stored()).layout.frames.wide.places.p1.area[1] === 9
+  ? [] : ['the move is cut short'];
 
 export const MOVES = [
   // Four columns to the right, one at a time, before Alt is let go.
   ...held('a move sideways by key', async (a) => {
     for (let i = 0; i < 4; i++) { await a.press('ArrowRight', ALT); await sleep(350); }
     await release(a);
-  }, async (a) => {
-    const at = await left(a);
-    return at === 9 ? [] : ['the move is cut short'];
-  }),
+  }, landed),
   ...held('a block lifted with Space', async (a) => {
     await a.press(' ');
-    await sleep(700);
-    await a.press('ArrowDown');
-    await sleep(700);
+    for (let i = 0; i < 4; i++) { await sleep(350); await a.press('ArrowRight'); }
     await a.press(' ');
-  }, async (a) => {
-    const words = await a.words();
-    return words[1].startsWith(TWO) ? [] : ['the move is cut short'];
-  }),
+  }, landed),
 ];
 export const MEANWHILE = [...ANSWERED];
