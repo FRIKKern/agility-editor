@@ -5,7 +5,16 @@ import { starterWords } from '../core/starter-words.js';
 
 const FIELD = 'input:not([type=hidden]), textarea, ui-checkbox';
 const LOCKED = ':disabled, [disabled], [readonly], [read-only], [aria-disabled=true]';
+/** The last two are in the panel's line in a wide window. */
+const BUTTONS = '[data-slot=agility-block-actions], [data-slot=agility-place-toggle], [aria-label="Delete block"]';
 let nextContext = 0;
+
+/** Whether Escape leaves the words typed in the panel alone: from Details, and where the form is closed over them
+ * (panel-line.js), from a button, or from the line's field while another field holds something wrong.
+ * @param {Element} panel @param {Element} target */
+export const keepsWords = (panel, target) => Boolean(target.closest('ui-button[aria-label=Details]')
+  || (panel.closest('[data-line]:not([data-open])') && (!target.closest('ui-field')
+    || panel.querySelector('[data-form][invalid], [data-form] [invalid]'))));
 
 /** @param {ShellEditor} editor @param {HTMLElement} panel @param {() => boolean} discard */
 export function wireInspectorKeyboard(editor, panel, discard) {
@@ -59,9 +68,9 @@ export function wireInspectorKeyboard(editor, panel, discard) {
   panel.addEventListener('keydown', (event) => {
     const target = /** @type {Element} */ (event.target);
     if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || event.keyCode === 229
-      || !target.closest(`${FIELD}, [data-slot=agility-block-actions], [data-slot=agility-place-disclosure]`)) return;
+      || !target.closest(`${FIELD}, ${BUTTONS}, [data-slot=agility-place-disclosure]`)) return;
     const [id, other] = editor.selected;
-    if (!id || other || !discard()) return;
+    if (!id || other || !(keepsWords(panel, target) || discard())) return;
     event.preventDefault();
     event.stopPropagation();
     if (!editor.focusBlock(id)) return;

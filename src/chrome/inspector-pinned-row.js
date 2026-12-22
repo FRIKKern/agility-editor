@@ -21,9 +21,10 @@ export function keepRowPinned(win, aside, pinned) {
   function pinRowIfRoom() {
     const row = pinnedRow(aside);
     // Never while focus is in it: a note said beside Apply grows the row, which must not then leave the author.
-    if (!(row instanceof win.HTMLElement) || row.contains(doc.activeElement)) return;
-    // The line stands still, whatever is over it.
-    if (aside.hasAttribute('data-line')) return;
+    // The panel's line has no such note, and its Details has the focus as the form opens.
+    const line = aside.hasAttribute('data-line');
+    if (!(row instanceof win.HTMLElement) || (!line && row.contains(doc.activeElement))) return;
+    if (line && !aside.hasAttribute('data-open')) return;
     row.style.removeProperty('bottom');
     // The sheet's end scroll padding (index.html) keeps a typed caret above the pinned row. With the row gone with the
     // fields, or with focus after the row (Layout's fields), it left a caret 25 px at 200 % text on a phone, and

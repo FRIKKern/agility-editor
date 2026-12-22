@@ -5,7 +5,7 @@ import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js
 import { createAnchorTools } from './block-inspector-anchor.js';
 import { createChromeButton } from './button.js';
 import { createInspectorImage, picturePlace } from './block-inspector-image.js';
-import { revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
+import { reveal, revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
 import { bindingNote, inspectorBinding, setInspectorTextDirection, setReadOnly } from './inspector-field.js';
@@ -223,7 +223,11 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
           const singleLine = draft.input.dataset.slot === 'input';
           draft.input.value = image?.value ?? (singleLine ? source.replace(/[\r\n]+/g, ' ') : source);
           draft.baseline = inputWords(draft.key, draft.input.value);
-          if (!viewOnly && restoreValue !== undefined) draft.input.value = restoreValue;
+          // The words come back with the reason they were kept for.
+          if (!viewOnly && restoreValue !== undefined) {
+            draft.input.value = restoreValue;
+            reveal(draft.input);
+          }
         }
       }
     }

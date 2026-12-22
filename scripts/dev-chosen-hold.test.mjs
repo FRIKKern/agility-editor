@@ -121,5 +121,5 @@ test('beside the canvas, in a wide window, the panel does not change', options, 
   await paint();
   await press(node('b4'));
   await drag('b4', 'b5');
-  equal(await evaluate(`${panel}.style.position`), '');
+  equal(await evaluate(`${panel}.hasAttribute('data-low')`), false);
 });

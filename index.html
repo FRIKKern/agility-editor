@@ -89,7 +89,7 @@
       .inspector :is([data-slot=input], textarea, [data-slot=select-trigger]) { width: 100%; }
     }
     .inspector:has(> [data-slot=agility-difference-return]:not([hidden])) { scroll-padding-block-start: 4rem; }
-    /* Pin block actions and fade the edges of the inspector as it scrolls. */
+    /* Pin the buttons and fade the edges as it scrolls. */
     .inspector {
       scroll-timeline: --inspector y; scroll-padding-block: 2rem calc(var(--ui-spacing)*9 + 3.5rem);
       & > .panel::before, & [data-slot$=-actions]::before {
@@ -97,32 +97,33 @@
         background: linear-gradient(var(--ui-background), transparent);
       }
       & > .panel::before { position: sticky; top: -0.625rem; z-index: 1; flex: 0 0 100%; margin-block-end: -2rem; }
-      & [data-slot=agility-block-actions] {
-        position: sticky; bottom: -0.625rem; z-index: 1; padding-block: 0.5rem 0.625rem; margin-block-end: -0.625rem;
-        background: var(--ui-background);
+      --pad: 0.625rem;
+      & [data-slot$=-actions] {
+        position: sticky; bottom: calc(-1*var(--pad)); z-index: 2; padding-block: 0.5rem var(--pad);
+        margin-block-end: calc(-1*var(--pad)); background: var(--ui-background);
       }
       & [data-slot$=-actions]::before { position: absolute; inset: auto 0 100%; rotate: 180deg; }
     }
-    /* Under the page it is one line, always as high, and its form opens over the page (panel-line.js). */
+    /* Under the page it is one line, and its form opens over the page (panel-line.js). */
     .inspector[data-line] {
-      --line: calc(var(--ui-spacing)*9);
+      --line: calc(var(--ui-spacing)*9); --pad: 0.5rem;
       position: sticky; bottom: 0; z-index: 1; max-height: 38dvh; overflow: auto; padding-block: 0.5rem;
       border-top: 1px solid var(--ui-input); background: var(--ui-background);
-      & [data-slot=agility-block-actions] { position: static; padding-block: 0; margin: 0; }
-      & [data-slot=agility-block-actions]::before { display: none; }
-      & [data-slot=agility-line-actions]::before { left: -100vw; }
+      & [data-slot=agility-block-actions] { position: static; padding: 0; margin: 0; &::before { display: none; } }
+      & [data-slot=agility-line-actions] { display: flex; align-items: center; gap: 1rem; }
       &:not([data-open]) {
         & :is([data-form], [data-block-type]:not([data-in-line])), &[data-line=phone] [data-block-type] {
-          display: none;
+          display: none !important;
         }
         & > .panel { flex-wrap: nowrap; align-items: center; margin: 0; min-height: var(--line); }
-        & > .panel::before, & [data-slot=agility-line-actions]::before { display: none; }
+        & > .panel::before { display: none; }
         & > .panel > * { flex: none; }
         & > .panel > [data-block-type] { flex: 1 1 0; flex-wrap: nowrap; align-items: center; }
-        & [data-slot=agility-line-actions] { display: contents; }
+        & [data-slot=agility-line-actions] { padding: 0; margin: 0 0 0 auto; }
       }
       &[data-low], main:has([data-slot=agility-ghost]) > & {
         max-height: calc(var(--line) + 1rem + 1px) !important; overflow: hidden;
+        & [data-slot=agility-line-actions] { bottom: -0.5rem !important; }
       }
     }
     @supports (animation-timeline: scroll()) {

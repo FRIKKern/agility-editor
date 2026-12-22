@@ -38,9 +38,8 @@ export function keepLow(win, editor, aside, reveal) {
   }, true);
   editor.addEventListener('bp-agility:ops', () => {
     if (!dragged || wrong()) return;
-    // Beside the canvas, in a wide window, it never lies over the page.
-    const { position, bottom } = win.getComputedStyle(aside);
-    if (position === 'sticky' && bottom !== 'auto') set(true);
+    // Closed, or beside the canvas in a wide window, it has nowhere to go.
+    if (aside.hasAttribute('data-open')) set(true);
   });
   // What was pressed is done first: another drag leaves the panel low, and nothing moves under the pointer.
   // A press in the page's head or the bar scrolls nothing: the button pressed stays under the pointer.
