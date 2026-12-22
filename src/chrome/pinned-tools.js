@@ -4,6 +4,9 @@
 // nothing is copied or moved in the document, so names, Tab order, focus and listeners are as before. An empty box as
 // large keeps each one's place, so the page never shifts. Behind them lies one strip, with the page's state in words
 // where there is room for it. The strip never lies over the inspector column (1660 px and wider).
+// No message moves a control: each stands at its own px, and the words get a box of a fixed size, cut with an
+// ellipsis. Nor does a message above the canvas ("Saving…") bring the strip or take it away: that goes by the
+// editor's own bar, which the browser keeps where it is in the window while the lines above it come and go.
 // index.html and layout.css are at their byte budgets, so the styles are inline, as header-room.js does it.
 
 /** The gap between two controls, and over and under the tallest one, in px at any text size: the strip stays low. */
@@ -12,6 +15,8 @@ const GAP = 8, EDGE = 7;
 const RING = 8;
 /** The strip takes at most this share of the window's height; a window shorter than that keeps it away. */
 const SHARE = 1 / 5;
+/** How far down the editor's bar must come before the strip lets go, so a px of rounding never does it. */
+const SLACK = 8;
 /** The least room worth starting the state's words in, in rem. */
 const WORDS = 9;
 const PAD = 'scroll-padding-block-start';
@@ -85,29 +90,27 @@ export function mountPinnedTools({ doc, editor, inspector }) {
   strip.style.cssText = 'position: fixed; top: 0; z-index: 2; display: flex; align-items: center;'
     + ' justify-content: flex-end; box-sizing: border-box; font-size: 0.875rem; white-space: nowrap;'
     + ' background: var(--ui-background); border-bottom: 1px solid var(--ui-input)';
+  state.style.cssText = 'min-width: 0; overflow: hidden; text-overflow: ellipsis';
   strip.append(state);
   doc.body.append(strip);
 
-  let high = 0, count = 0, edge = 0;
+  let high = 0, count = 0, edge = 0, pressed = false;
+  const [first, history, last] = tools;
+  const top = (/** @type {{ high: number }} */ each) => (high - 1 - each.high) / 2;
   const place = () => {
-    const [first, history, last] = tools;
-    // Once + Block has left the window, the strip takes over; before that the header is still there to use.
-    const shown = high > 0 && first.place().bottom < EDGE;
+    // The strip takes over as the editor's bar reaches it. Before that, Undo and Redo are in view where they stand.
+    const shown = high > 0 && history.place().top < top(history) + (strip.hidden ? 0 : SLACK);
     strip.hidden = !shown;
     if (!shown) { for (const each of tools) each.free(); return; }
     const { left } = editor.getBoundingClientRect(), width = editor.clientWidth;
-    const top = (/** @type {{ high: number }} */ { high: own }) => (high - 1 - own) / 2;
     first.pin(left + edge, top(first));
-    // Undo and Redo join as the editor's bar reaches the strip: until then they are in view where they stand.
-    if (count > 1 && history.place().top < high) history.pin(left + edge + first.wide + GAP, top(history));
-    else history.free();
+    if (count > 1) history.pin(left + edge + first.wide + GAP, top(history));
     if (count > 2) last.pin(left + width - edge - last.wide, top(last));
-    else last.free();
-    const used = 2 * edge + tools.reduce((sum, { wide }) => sum + wide + GAP, 0);
+    const from = edge + first.wide + history.wide + 3 * GAP, to = edge + last.wide + 2 * GAP;
     const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
-    state.hidden = count < 3 || width - used < WORDS * rem;
+    state.hidden = count < 3 || width - from - to < WORDS * rem;
     Object.assign(strip.style, { left: `${left}px`, width: `${width}px`, height: `${high}px`,
-      paddingInlineEnd: `${edge + last.wide + 2 * GAP}px` });
+      paddingInline: state.hidden ? '0' : `${from}px ${to}px` });
   };
   const fit = () => {
     for (const each of tools) { each.free(); each.measure(); }
@@ -124,10 +127,18 @@ export function mountPinnedTools({ doc, editor, inspector }) {
     all ||= measure;
     queued ||= win.requestAnimationFrame(() => {
       queued = 0;
+      // A control under a press stays where it was pressed until it is let go.
+      if (pressed) return;
       if (all) fit(); else place();
       all = false;
     });
   };
+  doc.addEventListener('pointerdown', ({ target }) => {
+    pressed = tools.some(({ node }) => node.contains(/** @type {Node} */ (target)));
+  }, true);
+  for (const type of ['pointerup', 'pointercancel']) {
+    doc.addEventListener(type, () => { if (pressed) { pressed = false; queue(false); } }, true);
+  }
   win.addEventListener('scroll', () => queue(false), { passive: true });
   win.addEventListener('resize', () => queue(true));
   const sizes = new win.ResizeObserver(() => queue(true));
