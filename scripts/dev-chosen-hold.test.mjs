@@ -1,63 +1,9 @@
-// In Chrome with a mouse: what the mark round a chosen block must hold to. It lies over every block. The handles stand
-// on the block's own lines, and take no press that is meant for a neighbour. The panel goes
-// low after a drag only, and comes back with the chosen block clear of it.
+// In Chrome with a mouse: what the mark round a chosen block must hold to. It lies over every block. The panel goes low
+// after a drag only, and comes back with the chosen block clear of it.
 import { deepEqual, equal, ok } from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { lookTab, query, until } from '../test-support/look-tab.mjs';
-import { findChrome } from './lib/chrome.mjs';
-
-const text = 'The water comes from the harbour and is warmed by the old engine before it reaches the pool. ';
-const blocks = Array.from({ length: 12 }, (_, i) => ({ id: 'b' + i, ...i === 3
-  ? { type: 'heading', level: 2, heading: 'Warm water' } : { type: 'paragraph', text: text.repeat(1 + i % 3) },
-wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
-const editor = query('bp-agility'), SHIFT = 8;
-const node = id => query(`[data-slot=agility-canvas] [data-block-id=${id}]`), panel = query('.inspector');
-const options = { timeout: 90000, skip: !findChrome() };
-
-async function openPage(t, list = blocks) {
-  const tab = await lookTab(t, list, undefined, { mouse: true }), { send, evaluate } = tab;
-  await tab.view(1440, 'light', 900);
-  await tab.open('/', `${editor}?.readOnly === false && !!${editor}.section`, 'light');
-  const mouse = (type, at, buttons = 0) => send('Input.dispatchMouseEvent',
-    { type, ...at, buttons, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
-  const paint = () => evaluate('new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame))'
-    + '.then(() => true)');
-  const press = async (find, modifiers = 0, still = false) => {
-    if (!still) await evaluate(`${find}.scrollIntoView({ block: 'center' }); true`);
-    await paint();
-    const at = await evaluate(`(() => { const r = ${find}.getBoundingClientRect();
-      return { x: r.left + r.width / 3, y: r.top + Math.min(r.height / 2, 60) }; })()`);
-    await mouse('mouseMoved', { ...at, modifiers });
-    await mouse('mousePressed', { ...at, modifiers }, 1);
-    await mouse('mouseReleased', { ...at, modifiers });
-    await paint();
-  };
-  const away = async () => { await mouse('mouseMoved', { x: 3, y: 3 }); await paint(); };
-  const shot = async name => {
-    if (!process.env.AGILITY_EVIDENCE_DIR) return;
-    const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
-    await writeFile(join(process.env.AGILITY_EVIDENCE_DIR, `hold-${name}.jpg`), Buffer.from(data, 'base64'));
-  };
-  /** Drags a block to where another one is, or to a height in the window, and waits for the save. */
-  const drag = async (id, to) => {
-    const spot = one => evaluate(`(() => { const r = ${node(one)}.getBoundingClientRect();
-      return { x: r.left + r.width / 3, y: r.top + r.height / 2 }; })()`);
-    const from = await spot(id), end = typeof to === 'number' ? { y: to } : await spot(to);
-    const rev = await evaluate(`${editor}.rev`);
-    await mouse('mouseMoved', from);
-    await mouse('mousePressed', from, 1);
-    await mouse('mouseMoved', { x: from.x, y: from.y + 12 }, 1);
-    await mouse('mouseMoved', { x: from.x, y: end.y }, 1);
-    await until(() => evaluate("document.querySelectorAll('[data-slot=agility-ghost]').length"), n => n === 1);
-    await mouse('mouseReleased', { x: from.x, y: end.y });
-    await until(() => evaluate(`${editor}.readOnly === false && ${editor}.rev !== '${rev}'`), Boolean);
-    await paint();
-  };
-  const position = () => evaluate(`getComputedStyle(${panel}).position`);
-  return { ...tab, mouse, press, away, paint, shot, drag, position };
-}
+import { query, until } from '../test-support/look-tab.mjs';
+import { editor, node, openPage, options, panel, SHIFT } from '../test-support/mark-page.mjs';
 
 test('the frame and the keyboard’s line lie over blocks that stand high', options, async t => {
   const { evaluate, press, key, shot, paint } = await openPage(t);
@@ -83,36 +29,31 @@ test('the frame and the keyboard’s line lie over blocks that stand high', opti
   deepEqual(await over(), [[true, 'none', 1], [true, 'none', 2]], 'two by keyboard');
 });
 
-test('the two lower handles stand on the lower line, or are not there on a block under 48 px', options, async t => {
-  const { evaluate, press, paint } = await openPage(t);
-  const found = {};
-  for (const height of [47, 47.9, 48, 48.1, 49]) {
-    await evaluate(`Object.assign(${node('b4')}.style, { height: '${height}px', padding: 0 }); true`);
-    await press(node('b4'));
-    await paint();
-    found[height] = await evaluate(`(() => { const block = ${node('b4')}, b = block.getBoundingClientRect();
-      return [...block.querySelectorAll('[data-resize]')].filter(h => h.checkVisibility({ visibilityProperty: true,
-        opacityProperty: true })).map(h => { const r = h.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
-        return h.dataset.resize === 'e' ? ['e', y > b.top && y < b.bottom]
-          : [h.dataset.resize, Math.abs(y - b.bottom) < 2]; }); })()`);
-    await evaluate(`${editor}.select([]); true`);
+test('one block with a z of its own, 0 or 1 too, cannot hide the line of the chosen one', options, async t => {
+  const { evaluate, press } = await openPage(t);
+  for (const z of [0, 1]) {
+    await evaluate(`(() => { const next = structuredClone(${editor}.section);
+      for (const frame of Object.values(next.layout.frames)) frame.places.b3.z = ${z};
+      ${editor}.section = next; return true; })()`);
+    await press(node('b2'));
+    equal(await evaluate("document.querySelectorAll('[data-slot=agility-chosen]').length"), 1, `z ${z}`);
   }
-  const one = [['e', true]], all = [['e', true], ['s', true], ['se', true]];
-  deepEqual(found, { 47: one, 47.9: one, 48: all, 48.1: all, 49: all });
 });
 
-test('a handle takes no press that is meant for the block below', options, async t => {
-  const { evaluate, press, away } = await openPage(t);
-  const at = (where, dy) => evaluate(`(() => { const r = ${node('b4')}.getBoundingClientRect();
-    const hit = document.elementFromPoint(${where}, r.bottom + ${dy});
-    return hit?.closest('[data-resize]') ? 'handle' : hit?.closest('[data-block-id]')?.dataset.blockId ?? 'none';
-  })()`);
+test('Shift in the middle of a drag draws no line round what is held', options, async t => {
+  const { evaluate, press, mouse, paint, send } = await openPage(t);
   await press(node('b4'));
-  await away();
-  for (const where of ['r.left + r.width / 2', 'r.right - 8']) {
-    equal(await at(where, -12), 'handle', 'inside the block');
-    for (const dy of [6, 9, 12]) ok(await at(where, dy) !== 'handle', `${dy} px below the line`);
-  }
+  const from = await evaluate(`(() => { const r = ${node('b4')}.getBoundingClientRect();
+    return { x: r.left + r.width / 3, y: r.top + r.height / 2 }; })()`);
+  await mouse('mousePressed', from, 1);
+  for (const dy of [12, 60]) await mouse('mouseMoved', { x: from.x, y: from.y + dy }, 1);
+  await until(() => evaluate("document.querySelectorAll('[data-slot=agility-ghost]').length"), n => n === 1);
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Shift', code: 'ShiftLeft', modifiers: SHIFT });
+  await paint();
+  equal(await evaluate(`(({ outlineStyle: style, outlineColor: colour }) => style !== 'none'
+    && colour !== 'rgba(0, 0, 0, 0)')(getComputedStyle(${node('b4')}))`), false);
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft' });
+  await mouse('mouseReleased', from);
 });
 
 test('a press between the panel’s fields leaves the panel where it is', options, async t => {

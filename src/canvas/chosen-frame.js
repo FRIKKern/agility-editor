@@ -11,7 +11,7 @@ const OVER = 2147483646;
 const LOW = 48;
 const LINE = '1px solid var(--ui-ring-border)';
 
-/** @typedef {{ drawn: string, node?: HTMLElement, low?: boolean, sized?: ResizeObserver, listen: () => void,
+/** @typedef {{ drawn: string, node?: HTMLElement, sized?: ResizeObserver, listen: () => void,
  *   stop: () => void }} Mark */
 /** @type {WeakMap<HTMLElement, Mark>} */
 const marks = new WeakMap();
@@ -32,8 +32,8 @@ function markOf(canvas) {
     draw(canvas);
   };
   const key = (/** @type {KeyboardEvent} */ ev) => {
-    // Alt during a drag makes a copy, and alone it is no way to move about.
-    if (ev.key === 'Alt') return;
+    // Alt during a drag makes a copy, and alone neither it nor Shift is a way to move about.
+    if (ev.key === 'Alt' || ev.key === 'Shift') return;
     const pressed = !canvas.hasAttribute('data-keys');
     canvas.setAttribute('data-keys', '');
     if (pressed) draw(canvas);
@@ -56,8 +56,7 @@ function markOf(canvas) {
     stop() {
       listens = false;
       for (const [type, hear] of heard) doc.removeEventListener?.(type, hear, true);
-      mark.sized?.disconnect();
-      mark.node = mark.sized = undefined;
+      watchHeight(mark, undefined);
     },
   };
   marks.set(canvas, mark);
@@ -68,25 +67,18 @@ function markOf(canvas) {
 /** The editor is taken down. Drawn again, it listens again. @param {HTMLElement} canvas */
 export const stopMark = (canvas) => marks.get(canvas)?.stop();
 
-/** Shows on a low block only the handle of its width, halfway down. The browser tells the height, before it paints.
- * @param {Mark} mark @param {HTMLElement | undefined} node the one block that is chosen */
+/** Marks a low block, which has only the handle of its width (layout.css). The browser tells the height, before it
+ * paints. @param {Mark} mark @param {HTMLElement | undefined} node the one block that is chosen */
 function watchHeight(mark, node) {
-  const apply = () => {
-    for (const handle of /** @type {NodeListOf<HTMLElement>} */ (mark.node?.querySelectorAll('[data-resize]') ?? [])) {
-      if (handle.dataset.resize !== 'e') handle.style.display = mark.low ? 'none' : '';
-      else handle.style.top = mark.low ? 'calc(50% - 4px)' : handle.dataset.top ??= handle.style.top;
-    }
-  };
-  if (node === mark.node) return apply();
+  if (node === mark.node) return;
   mark.sized?.disconnect();
-  Object.assign(mark, { node, low: false, sized: undefined });
+  mark.node?.removeAttribute('data-low');
+  Object.assign(mark, { node, sized: undefined });
   const Observer = node?.ownerDocument.defaultView?.ResizeObserver;
   if (!node || !Observer) return;
   mark.sized = new Observer((seen) => {
     const size = seen?.[0]?.borderBoxSize?.[0];
-    if (!size) return;
-    mark.low = size.blockSize < LOW;
-    apply();
+    if (size) node.toggleAttribute('data-low', size.blockSize < LOW);
   });
   mark.sized.observe(node, { box: 'border-box' });
 }
@@ -118,8 +110,8 @@ function draw(canvas) {
   const blocks = /** @type {HTMLElement[]} */ ([...canvas.querySelectorAll('[data-slot="agility-block"]')]);
   const chosen = blocks.filter((node) => node.getAttribute('aria-selected') === 'true');
   const together = canvas.hasAttribute('data-together'), focus = chosen.length ? deepActiveElement(canvas) : null;
-  // One that stands higher than the rest could hide the line of another.
-  const raised = chosen.length > 0 && blocks.some((node) => Number(node.style.zIndex) > 1);
+  // One with a z of its own, 0 too, could hide the line of another.
+  const raised = chosen.length > 0 && blocks.some((node) => Boolean(node.style.zIndex));
   /** @type {[number[], boolean][]} where a line goes, and whether it is the keyboard's */
   const lines = together ? [[around(chosen), false]] : [];
   for (const node of chosen) {

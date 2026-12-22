@@ -68,7 +68,7 @@ export function createSaveState(editor, retry, region) {
   let notes = '';
   /** Whether the author pressed Retry save, as against a save an edit starts by itself. */
   let pressed = false;
-  /** Whether what is said now answers that press, from Saving… to how it went. */
+  /** Whether what is said now answers that press: Saving…, until the answer has come. */
   let answering = false;
   let said = '';
   retry.addEventListener('action', () => { pressed = true; });
@@ -154,6 +154,7 @@ export function createSaveState(editor, retry, region) {
     },
     /** @param {ToFix} [toFix] */
     succeeded(toFix) {
+      answering = false;
       notes = toFix ? `This must be fixed before the page can be published:\n${toFix.text}` : '';
       offer(toFix?.blocks);
       // A save that follows a failed one says it worked, once: the next save or error takes its place. Not while
@@ -170,7 +171,7 @@ export function createSaveState(editor, retry, region) {
     /** @param {import('./barkpark-answer.js').DraftError} error
      * @param {import('./standalone-shell.js').SaveKind} kind */
     failed(error, kind) {
-      saving = false;
+      saving = answering = false;
       sent = false;
       unsaved ||= kind === 'save';
       guard();
@@ -194,7 +195,7 @@ export function createSaveState(editor, retry, region) {
     /** The page it was about is no longer open. */
     forget() {
       saveError = notes = '';
-      saving = conflicted = sent = unsaved = false;
+      saving = answering = conflicted = sent = unsaved = false;
       offer();
       guard();
       show('');

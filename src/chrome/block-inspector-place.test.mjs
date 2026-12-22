@@ -172,7 +172,7 @@ test('each resize handle takes presses on 24px square', (t) => {
     // From the handle's 7px inside (9px less its 1px border each side). The handle stands half over the block's line.
     const [t0, r0, b0, l0] = inset.split(' ').map((v) => -parseFloat(v)), edge = handle.getAttribute('data-resize');
     assert.deepEqual([7 + l0 + r0, 7 + t0 + b0], [24, 24]);
-    if (edge !== 's') assert.equal(r0, -3, 'no further right than the line');
+    if (edge !== 's') assert.equal(r0, edge === 'e' ? -4 : -3, 'no further right than the line');
     if (edge !== 'e') assert.equal(b0, -3, 'no further down than the line');
     assert.equal(hit.textContent, '');
   }

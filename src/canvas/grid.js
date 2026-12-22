@@ -38,7 +38,7 @@ export function sectionPadding(section) {
 }
 
 /** @type {Record<string, string>} */
-const HITS = { e: '-11px 3px -6px -20px', s: '-20px -6px 3px -11px', se: '-20px 3px 3px -20px' };
+const HITS = { e: '-13px 4px -4px -21px', s: '-20px -6px 3px -11px', se: '-20px 3px 3px -20px' };
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */
 function appendResizeHandles(node, label, place, cols) {
   const area = field(place, 'area');
@@ -50,8 +50,9 @@ function appendResizeHandles(node, label, place, cols) {
     const handle = node.ownerDocument.createElement('span');
     handle.dataset.resize = edge;
     if (edge === 'e') {
-      // Halfway down, or higher: its target ends where the corner's begins.
-      handle.style.cssText = 'top:min(50% - 4px,100% - 37px)';
+      // 10px higher on narrow blocks (vertical % follow the width), so the centre starts a move.
+      handle.style.cssText = 'top:min(max(12px,50% - 15px),100% - 22px);z-index:1;'
+        + 'margin-top:clamp(0px,100% - 54px,10px)';
       handle.tabIndex = -1;
       handle.setAttribute('role', 'slider');
       handle.setAttribute('aria-label', `${label} width`);
@@ -59,9 +60,8 @@ function appendResizeHandles(node, label, place, cols) {
       handle.setAttribute('aria-valuemax', toText(cols + 1 - c0));
       handle.setAttribute('aria-valuenow', toText(c1 - c0));
     } else handle.setAttribute('aria-hidden', 'true');
-    // A low block has only the width's (chosen-frame.js).
     if (edge !== 'e') handle.style.bottom = '-5px';
-    // Presses land on 24px square (WCAG 2.5.8) inside the block, so never on a neighbour.
+    // 24px square (WCAG 2.5.8).
     const hit = node.ownerDocument.createElement('span');
     hit.style.cssText = `position:absolute;inset:${HITS[edge]}`;
     handle.append(hit);
