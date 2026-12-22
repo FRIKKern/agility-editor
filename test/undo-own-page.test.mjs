@@ -138,6 +138,22 @@ const OVER = {
     await tab.elsewhere(words('Theirs'));
     await tab.reload();
   } },
+  'a Reset refused for someone else’s version': { note: NOTE, heading: 'Theirs', async run(tab) {
+    await tab.elsewhere(words('Theirs'));
+    tab.reset();
+    await tab.says(/wasn’t reset/);
+    await tab.reload();
+  } },
+  'an Undo reset refused for someone else’s version': { heading: 'Theirs', async run(tab) {
+    tab.reset();
+    await tab.saved('4');
+    await tab.elsewhere(words('Theirs'));
+    tab.undoReset();
+    await tab.says(/can’t be undone/);
+    tab.load();
+    await tab.saved('5');
+    await tab.reload();
+  } },
   'an Undo reset that was stored, and a reload before its answer': { heading: 'Two', async run(tab) {
     tab.reset();
     await tab.saved('4');
