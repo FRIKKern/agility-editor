@@ -1,4 +1,5 @@
 // The key note describes the current text box and disappears when editing ends.
+import { followHands } from '../canvas/hands.js';
 import { forTouch } from '../chrome/said-fit.js';
 import { sayKey } from './key-note.js';
 
@@ -36,19 +37,22 @@ export function editHintShort(multiline, paragraph, leads) {
  * @param {boolean} [paragraph] @param {boolean | 'heading'} [title] */
 export function showEditHint(canvas, box, multiline, paragraph = false, title = false, quoteAdded = false,
   cancel = false) {
-  const platform = canvas.ownerDocument.defaultView?.navigator?.platform ?? '';
+  const doc = canvas.ownerDocument, platform = doc.defaultView?.navigator?.platform ?? '';
   const added = quoteAdded ? 'Added Quote. ' : '';
   const text = cancel ? 'Enter saves. Esc cancels.' : added + editHintText(multiline, platform, paragraph, title);
   const how = { short: cancel ? '' : added + editHintShort(multiline, paragraph, !!title), keys: true,
     touch: added + TAP_SAVES };
-  box.setAttribute('aria-description', forTouch(canvas.ownerDocument, text, how) || text);
+  const describe = () => box.setAttribute('aria-description', forTouch(doc, text, how) || text);
+  describe();
+  const leave = followHands(doc, describe);
   sayKey(canvas, text, how);
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);
     box.removeEventListener('blur', done);
+    leave();
     const note = canvas.parentElement?.querySelector(`[data-slot="${NOTE}"]`);
-    if (note?.textContent === text) sayKey(canvas, '');
+    if ([text, how.touch].includes(note?.textContent ?? '')) sayKey(canvas, '');
   };
   canvas.addEventListener('focusin', done);
   box.addEventListener('blur', done);

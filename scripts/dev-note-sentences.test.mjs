@@ -1,6 +1,7 @@
 // In Chrome: every sentence the note can say (test-support/note-sentences.mjs), in the room it has at 1440 and 390 px,
 // with text at 100 and 200 %, by mouse and by touch. Only names, whole sentences and advice give way, and never what
-// happened. By touch, advice about keys isn't shown. All of it stays in the page.
+// happened. A screen reader gets all of it. By touch, advice about keys
+// is nowhere.
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query } from '../test-support/look-tab.mjs';
@@ -37,7 +38,7 @@ for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [39
     const must = (right, why) => { if (!right) wrong.push(why); };
     seen.forEach(({ shown, whole, free, drawn, height }, i) => {
       const { text, how, keeps, lines } = list[i];
-      equal(whole, text, 'all of it is there');
+      equal(whole, (touch && how?.keys && (how.touch || how.short)) || text, 'a screen reader gets it all');
       must(drawn, 'nothing runs out at the side: ' + shown);
       must(keeps.test(shown), `what happened is there: ${shown}`);
       must([text, how?.shown, how?.short, how?.touch].map(words => bare(words || text)).includes(bare(shown)),

@@ -1,5 +1,6 @@
 // How words are written in the bar's place for them (said-place.js), in the room there is. Each message brings its own
 // short form from where it is written; no rule works one out from the text.
+import { byTouch } from '../canvas/hands.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 /** How to show words. `shown`: what stands on the screen, where that is less than what is read out. `short` says the
@@ -17,34 +18,6 @@ export function withShort(text, short) {
   return text;
 }
 export const shortOf = (/** @type {string} */ text) => shorts.get(text) ?? '';
-
-/** Whether each page was last used by touch. @type {WeakMap<Document, boolean>} */
-const touched = new WeakMap();
-/** Whether the author works by touch, where advice about keys is of no use: what they used last, not how wide the page
- * is. Before they have used anything, whether the device has a mouse. @param {Document} doc */
-export const byTouch = (doc) => touched.get(doc) ?? doc.defaultView?.matchMedia?.('(hover: none)').matches ?? false;
-
-// A keyboard on the screen sends keys too, but only into a field, and it has none of these.
-const REAL = /^(Escape|Tab|Alt|Control|Meta|F\d+)$/, FIELD = 'input, textarea, [contenteditable]';
-
-/** Follows what the author uses, and calls `changed` when it turns from touch to keys or mouse, or back.
- * @param {Document} doc @param {() => void} changed @returns {() => void} stops it */
-export function followHands(doc, changed) {
-  const win = doc.defaultView;
-  let was = byTouch(doc);
-  const use = (/** @type {Event} */ event) => {
-    const { key, pointerType, altKey, ctrlKey, metaKey } = /** @type {KeyboardEvent & PointerEvent} */ (event);
-    const at = /** @type {Element | undefined} */ (event.composedPath()[0]);
-    if (event.type === 'keydown' && !REAL.test(key) && !altKey && !ctrlKey && !metaKey
-      && (at?.closest?.(FIELD) || key === 'Unidentified')) return;
-    const now = event.type === 'pointerdown' && pointerType !== 'mouse';
-    touched.set(doc, now);
-    if (now !== was) changed();
-    was = now;
-  };
-  for (const type of ['pointerdown', 'keydown']) win?.addEventListener?.(type, use, true);
-  return () => { for (const type of ['pointerdown', 'keydown']) win?.removeEventListener?.(type, use, true); };
-}
 
 /** What `text` is to an author by touch, on the screen and read out: nothing about keys. Else ''.
  * @param {Document} doc @param {string} text @param {Fewer} [fewer] */
@@ -69,16 +42,18 @@ export function write(node, text, words = text) {
   node.dataset.said = words;
 }
 
-/** Writes `text` in at most `free` px. Too long, `short` stands for it, and in either the names of blocks may lose
- * whole words. What is still too long takes the lines it needs: nothing else is ever cut.
- * @param {HTMLElement} node @param {string} text @param {Fewer} fewer @param {number} free */
-export function fitWords(node, text, fewer, free) {
-  const { shown = text, short = '' } = fewer, touch = forTouch(node.ownerDocument, text, fewer);
+/** Writes `full` in at most `free` px, or by touch what stands for it there, with nothing about keys beside it. Too
+ * long, `short` stands for it, and in either the names of blocks may lose whole words. What is still too long takes
+ * the lines it needs: nothing else is ever cut.
+ * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free */
+export function fitWords(node, full, fewer, free) {
+  const touch = forTouch(node.ownerDocument, full, fewer), text = touch || full;
+  const { shown = text, short = '' } = touch ? {} : fewer;
   const fits = (/** @type {string} */ words) => { write(node, text, words); return node.offsetHeight <= free + 1; };
-  for (const words of touch ? [touch] : short ? [shown, short] : [shown]) {
+  for (const words of short ? [shown, short] : [shown]) {
     if (fits(words)) return;
     const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
     for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most))) return;
   }
-  write(node, text, cut(touch || short || shown, 5));
+  write(node, text, cut(short || shown, 5));
 }

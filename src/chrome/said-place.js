@@ -6,7 +6,8 @@
 // - What stands until something is done about it is shown together, when nothing goes before it.
 // - What is covered is `hidden`, buttons and all, and comes back.
 // - One live region reads each message once, also one that is covered. The parts themselves are not live.
-import { fitWords, followHands, forTouch, shortOf, write } from './said-fit.js';
+import { followHands } from '../canvas/hands.js';
+import { fitWords, forTouch, shortOf, write } from './said-fit.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 /** What went wrong; the answer to what the author just did (moves, choices, Undo, Reset, Retry save); what stands, such
@@ -16,7 +17,7 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
 /** @type {Kind[]} */
 export const ORDER = ['error', 'answer', 'stands', 'saving', 'check'];
 
-/** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what was read last.
+/** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what stands there.
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,
  *   empty?: () => void, fewer?: Fewer, given?: string, last?: string, at: number }} Part */
 /** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, stood?: boolean, turn: number,
@@ -115,7 +116,7 @@ export function stopSaid(editor) {
   places.get(/** @type {HTMLElement} */ (editor?.querySelector(LINE_SLOT)))?.stop?.();
 }
 
-/** Shows what `node` says at once, for whoever moves focus to it next. @param {HTMLElement} node */
+/** Shows what `node` says at once, for whoever moves focus to it. @param {HTMLElement} node */
 export function settleSaid(node) {
   const line = /** @type {HTMLElement | null | undefined} */ (node.closest?.(LINE_SLOT));
   if (line) settle(line);
@@ -195,10 +196,12 @@ function settle(line, refit = false) {
 }
 
 /** @param {Part} part @param {HTMLElement} hold */
-function fit({ nodes: [node], fewer, last }, hold) {
+function fit(part, hold) {
+  const { nodes: [node], fewer, given, last } = part;
   if (!last || !(node.offsetHeight > 0)) return;
   const free = parseFloat(hold.ownerDocument.defaultView?.getComputedStyle(hold).minHeight ?? '') || 0;
-  fitWords(node, last, fewer ?? { short: shortOf(last) }, free);
+  fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free);
+  part.last = node.textContent ?? '';
 }
 
 /** Puts `nodes` in the place, to be shown when nothing goes before them. The first of them has the words. It may be
@@ -227,7 +230,7 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {
 export function sayIn(node, text, fewer = {}) {
   const line = /** @type {HTMLElement | null} */ (node.closest?.(LINE_SLOT) ?? null);
   const part = line && places.get(line)?.parts.find(({ nodes }) => nodes[0] === node);
-  write(node, text);
+  write(node, part ? text : forTouch(node.ownerDocument, text, fewer) || text);
   if (!part) return;
   Object.assign(part, { fewer, given: text, last: text && undefined });
   settle(/** @type {HTMLElement} */ (line));

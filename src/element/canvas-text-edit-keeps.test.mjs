@@ -50,6 +50,21 @@ test('read-only mid-edit keeps the box and its words, says why, and commits once
   assert.equal(details('ops').length, 1);
 });
 
+test('by touch a refused text says to tap in it and outside it, and that sends it again', async () => {
+  const { el, doc, area } = editing('h1');
+  doc.defaultView.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+  area.value = 'Hello';
+  el.readOnly = true;
+  dispatchFrom(area, 'blur');
+  await flush();
+  assert.match(status(el).textContent, /The words stay in the box\. Tap in the text, then outside it, to retry\.$/);
+  el.readOnly = false;
+  area.focus();
+  area.blur();
+  await flush();
+  assert.equal(field(el, 'h1', 'heading'), 'Hello');
+});
+
 test('a commit while a save is in flight keeps the words, and the save landing commits them', async () => {
   const { el, details, area } = editing('h1');
   /** @type {(value: unknown) => void} */ let land = () => {};

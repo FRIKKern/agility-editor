@@ -34,10 +34,14 @@ for (const [id, was, where, selector] of [
     };
     // It was opened with a key, on a phone: there is a keyboard.
     match(await hint(), /^(Esc|Enter)\b.* saves\./);
+    const described = () => evaluate("document.activeElement.getAttribute('aria-description')");
+    match(await described(), /^(Esc|Enter)\b/);
     await tap(await evaluate(`(() => { const r = document.activeElement.getBoundingClientRect();
       return { x: r.left + 20, y: r.top + 10 }; })()`));
     await until(hint, words => words === 'Tap outside to save.');
-    await key('End');
+    equal(await described(), 'Tap outside to save.');
+    equal(await evaluate(`${NOTE}.textContent`), 'Tap outside to save.', 'and no keys beside it');
+    await key('a');
     await evaluate('document.activeElement.setSelectionRange(1e6, 1e6)');
     await send('Input.insertText', { text: ' New words.' });
     await evaluate('scrollTo(0, 0)');
@@ -45,7 +49,7 @@ for (const [id, was, where, selector] of [
       const x = r.left + 20, y = r.top + Math.min(r.height / 2, 20);
       return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })()`);
     ok(at, 'the finger can reach it');
-    equal(await hint(), 'Tap outside to save.', 'letters in a text may come from the screen');
+    equal(await hint(), 'Tap outside to save.', 'a letter in a text may come from the screen');
     await tap(at);
     await until(() => evaluate(`fetch('/api/draft', { cache: 'no-store' }).then(r => r.json())
       .then(d => d.section.blocks.find(b => b.id === '${id}')).then(b => b.caption ?? b.text)`),
