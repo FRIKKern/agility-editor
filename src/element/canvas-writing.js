@@ -5,6 +5,7 @@ import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js'
 import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
+import { draftSpots } from './draft-spots.js';
 import { showEditHint } from './edit-hint.js';
 import { sayKey } from './key-note.js';
 import { insertParagraphs } from './paragraph-insert.js';
@@ -32,9 +33,10 @@ function waiting({ blocks, layout }, id) {
  * @param {(run: () => void) => boolean} wait */
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument, press = pressedText(canvas, ctrl, (node, key) => open(node, key));
+  const spots = draftSpots(ctrl.hasBlock);
   /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode]
    * @param {Kept} [kept] what the author wrote in the box before this one
-   * @param {boolean} [writes] whether the author was writing already, so that nothing has to wait */
+   * @param {boolean} [writes] the author was writing already, so nothing has to wait */
   function open(node, key = '', mode = 'edit', undoable = mode === 'quote', kept = undefined, writes = !!kept) {
     const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '';
@@ -87,13 +89,14 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const words = continuation ? '' : field === 'caption' ? figureCaption(block) ?? ''
       : field === 'quote' || field === 'label' ? fieldSource(block, field)
       : typeof block[field] === 'string' ? block[field] : '';
-    const current = (target = id) => epoch === ctrl.epoch ? selectionFocusTarget(canvas, target, null) : null;
-    const resume = (target = id, undo = undoable) => {
+    const spot = continuation ? spots.hang(id) : [id], here = () => spots.below(spot);
+    const current = (target = here()) => epoch === ctrl.epoch ? selectionFocusTarget(canvas, target, null) : null;
+    const resume = (target = here(), undo = undoable) => {
       const previous = current(target);
       if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
     };
     /** @type {Led} */ let led = { ids: [id] };
-    /** Whether a step that waited for the host's lock is sent. */ let landed = false;
+    /** A step that waited for the host's lock is sent. */ let landed = false;
     /** @param {string} value @param {boolean} [advance] @param {string[]} [tail] @param {boolean} [split]
      * @param {boolean} [late] whether the box opens the next one itself, with what was written meanwhile
      * @returns {string | Promise<string>} */
@@ -104,7 +107,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (!changed && !advance && !remove && !tail.length) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
       const section = ctrl.rawSection;
-      if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
+      if (!section || !ctrl.hasBlock(here())) return 'the block was removed';
       if (ctrl.isReadOnly() && ctrl.writing) {
         return ctrl.writing.then(ok => {
           landed = true;
@@ -135,7 +138,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const paragraphs = continuation ? [value, ...tail] : tail;
       const first = !leads || !advance || tail.length ? null : !title ? waiting(section, id)
         : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
-      const added = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : [];
+      const added = paragraphs.length ? insertParagraphs(section, here(), paragraphs, ops) : [];
       const next = added.at(-1) ?? first?.id ?? id;
       const step = tail.length ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(block, set);
 
@@ -151,13 +154,15 @@ export function canvasWriter(canvas, ctrl, say, wait) {
           const target = current(next);
           if (target && ((!ops.length && !first) || deepActiveElement(canvas) === target)) enter(target);
         } };
-      if (!advance && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, step);
+      const send = (/** @type {any} */ plan) =>
+        spots.pushDown(spot, here(), added.at(-1), () => ctrl.applyText(ops, step, plan));
+      if (!advance && (!continuation || !ctrl.selected.includes(here()))) return send(null);
       if (!ops.length) {
         if (!ctrl.selected.includes(id)) return 'the block is no longer selected';
         if (!late) led.enter?.();
         return '';
       }
-      const result = ctrl.applyText(ops, step, {
+      const result = send({
         after: [next], focus: false,
         report(error) { if (advance && !error && !late) led.enter?.(); },
       });

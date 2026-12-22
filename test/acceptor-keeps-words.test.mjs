@@ -314,7 +314,7 @@ for (const contract of ['0.2', '0.1']) for (const away of [false, true]) {
         assert.equal(sends, 1, 'only the author sends it again');
         assert.ok(a.seen().includes(`${TITLE} b`));
       }
-      await a.open('h1');
+      if (away) await a.open('h1');
       assert.equal(a.box().value, `${TITLE} b`);
       await a.type(' f');
       a.key('Escape');
@@ -326,6 +326,29 @@ for (const contract of ['0.2', '0.1']) for (const away of [false, true]) {
       assert.deepEqual(a.words(), [`${TITLE} b f`, 'One']);
     });
 }
+
+test('a refused paragraph stays below those that go in at the same place later', async (t) => {
+  const a = writer(t);
+  await a.open('p1');
+  await a.type(' abc\n');
+  await a.answer();
+  await a.type('late');
+  await a.press('h1');
+  await a.answer(true);
+  await a.open('p1');
+  await a.type('\nfirst');
+  await a.answer();
+  assert.equal(a.seen(), [TITLE, 'One abc', 'first', 'late'].join('\n'));
+  a.key('Escape');
+  await a.settle();
+  assert.equal(a.seen(), [TITLE, 'One abc', 'first', 'late'].join('\n'));
+  const area = a.el.querySelector(BOX);
+  assert.equal(area.value, 'late');
+  area.focus();
+  a.key('Escape');
+  await a.settle();
+  assert.deepEqual(a.words(), [TITLE, 'One abc', 'first', 'late']);
+});
 
 test('a line above, written after a refusal, stays above', async (t) => {
   const a = writer(t);

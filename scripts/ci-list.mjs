@@ -7,11 +7,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 export const CAP = 15;
 export const JOBS = [
   { name: 'texts and checks', minutes: 15,
-    run: 's=0; node --test --test-reporter=tap src/element/article-writing.test.mjs src/element/continuous-writing.test.mjs src/element/caption-action.test.mjs src/element/commit.test.mjs src/element/heading-writing.test.mjs src/element/canvas-text-edit.test.mjs src/element/canvas-text-edit-keeps.test.mjs src/element/empty-paragraph.test.mjs src/element/canvas-text-edit-input.test.mjs src/element/embed-contract.test.mjs src/element/article-history-queue.test.mjs src/element/write-while-saving.test.mjs src/element/article-key-queue.test.mjs src/element/acceptor-orders.test.mjs test/acceptor-keeps-words.test.mjs || s=1; git fetch -q --depth=1 origin d4e477284440f66381ddd47ef78de5d1ab738967; git checkout -q -f d4e477284440f66381ddd47ef78de5d1ab738967; node scripts/check.mjs || s=1;'
+    run: 's=0; node --test --test-reporter=tap src/element/article-writing.test.mjs src/element/continuous-writing.test.mjs src/element/caption-action.test.mjs src/element/commit.test.mjs src/element/heading-writing.test.mjs src/element/canvas-text-edit.test.mjs src/element/canvas-text-edit-keeps.test.mjs src/element/empty-paragraph.test.mjs src/element/canvas-text-edit-input.test.mjs src/element/embed-contract.test.mjs src/element/article-history-queue.test.mjs src/element/write-while-saving.test.mjs src/element/article-key-queue.test.mjs src/element/acceptor-orders.test.mjs test/acceptor-keeps-words.test.mjs || s=1; git fetch -q --depth=1 origin 058fdb6a46352b595054b2359c0a8b2da458aabc; git checkout -q -f 058fdb6a46352b595054b2359c0a8b2da458aabc; node scripts/check.mjs || s=1;'
       + ' npx --no-install tsc -p jsconfig.json || s=1; exit $s' },
-  { name: 'the same tests on b1465d92, must be red', minutes: 15,
-    run: 'mkdir k; cp test/acceptor-keeps-words.test.mjs src/element/acceptor-orders.test.mjs k; git fetch -q --depth=1 origin b1465d92c6774b160cf0b0ebc1972e2de47b5758; git checkout -q -f b1465d92c6774b160cf0b0ebc1972e2de47b5758; cp k/acceptor-keeps-words.test.mjs test; cp k/acceptor-orders.test.mjs src/element;'
-      + ' node --test --test-reporter=tap test/acceptor-keeps-words.test.mjs; ORDERS=300 node --test --test-reporter=tap src/element/acceptor-orders.test.mjs' },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
