@@ -21,6 +21,8 @@ const MEET = `(() => {
   for (const part of parts) {
     const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      // On a phone the bar hides some of its words in a box of 1 px, for a screen reader.
+      if (node.parentElement.getBoundingClientRect().width <= 2) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       const button = node.parentElement.closest('button'), rows = button ? [button.getBoundingClientRect()]
