@@ -48,7 +48,7 @@ test('on the email’s frame, coming in beside it or straight onto it', OPTIONS,
     const words = what === LINK ? WORDS.link : WORDS.elsewhere;
     await over(what, '.top nav');
     await answered(what, FRAME, words);
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 300 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: what === LINK ? 320 : 300, y: 300 });
     equal(await pointer(), 'auto', 'a frame takes the pointer again once it moves after the drop');
     // To fetch a file the pointer leaves the window, and the file may come back straight over the frame.
     await evaluate(`document.documentElement.dispatchEvent(new MouseEvent('mouseleave'))`);

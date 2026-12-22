@@ -15,7 +15,13 @@ export function dragFrames(doc) {
   doc.documentElement.addEventListener('mouseleave', off);
   // A press in a frame takes the window's focus into it: the document still has it then.
   win.addEventListener('blur', () => win.setTimeout(() => { if (!doc.hasFocus()) off(); }));
-  for (const type of ['pointermove', 'pointerdown']) win.addEventListener(type, on, true);
+  // A page that scrolls under a pointer that stands still also sends a move, to where it already was.
+  let x = NaN, y = NaN;
+  win.addEventListener('pointermove', ({ clientX, clientY }) => {
+    if (clientX !== x || clientY !== y) on();
+    [x, y] = [clientX, clientY];
+  }, true);
+  win.addEventListener('pointerdown', on, true);
   win.addEventListener('focus', on); // the window's own: a focus inside the page doesn't come this far
   return { off };
 }

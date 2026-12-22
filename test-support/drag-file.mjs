@@ -36,7 +36,11 @@ export async function dragger(t, { send, evaluate }) {
         return { x: Math.max(3, box.left + box.width * ${x}),
           y: Math.min(innerHeight - 3, box.top + box.height * ${y}) };
       })()`);
+      // Chrome knows where a frame lets the pointer through once the page has been drawn. A hand is never faster.
+      const drawn = () => evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+      await drawn();
       await event('dragEnter');
+      await drawn();
       await event('dragOver');
       if (!marked) return null;
       await until(() => evaluate(`Boolean(${query(MARK)})`), 'the mark');

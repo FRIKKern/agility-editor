@@ -4,7 +4,8 @@
 /** @typedef {{ does: 'replace' | 'after' | 'no', words: string, id?: string, at?: Element }} Aim */
 
 // Above an open dialog too.
-const MARK = 'position:fixed;z-index:1000;pointer-events:none;box-sizing:border-box;border:0 solid var(--ui-foreground)';
+const MARK = 'position:fixed;z-index:1000;pointer-events:none;box-sizing:border-box;'
+  + 'border:0 solid var(--ui-foreground)';
 const LABEL = 'position:absolute;box-sizing:border-box;margin:0;max-inline-size:min(22rem,80vw);'
   + 'inline-size:max-content;font-size:0.875rem;padding:calc(var(--ui-spacing)*1.5) calc(var(--ui-spacing)*3);'
   + 'background-color:var(--ui-foreground);color:var(--ui-background);outline:3px solid var(--ui-background);';
