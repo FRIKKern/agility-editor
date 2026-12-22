@@ -59,7 +59,7 @@ Main is `ab6524df`. "Typing branch" is `typing-during-save-wip` at `8fb0116c`. A
 | 11 | In an app, a save that was stored but stopped just after can count as nothing to save. | 5 | `sdk.js:134, 142` | same |
 | 12 | A box counts as unsaved after it is typed back to what it was. | 5 | `open-words.js:41-45` | same |
 | 13 | When the answer is lost after the server stored the page, Retry gets a 409, and the page blames someone else for the author's own save. | 5 | `standalone-shell.js:141-157`, `standalone-save-state.js:30, 138-141` | same |
-| 14 | An agent's step closes an open text, and its words are dropped with only a spoken note. | 3 | `controller.js:188-195`, `canvas-writing.js:90, 101`, `text-edit.js:132-144` | fixed for canvas text, not for the form (`standalone-history.js:79`) |
+| 14 | An agent's step closes an open text, and its words are dropped with only a spoken note. | 3 | `controller.js:188-195`, `canvas-writing.js:90, 101`, `text-edit.js:132-144` | fixed for canvas text, not for the form (`standalone-history.js:81`) |
 
 These are not in main, but in open work: queued Undo or a move landing on newer words (#958 at `ef9238c7`), queued keys landing in the wrong block or page (#966), and queued field words that survive Load and Undo (#971). Rules 1, 4 and 6 forbid all three. **With rule 1 in place, none of them needs a queue.**
 
