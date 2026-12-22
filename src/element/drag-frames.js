@@ -3,7 +3,7 @@
 // a frame, with no word to this page first, so they already do so once the pointer or the focus has left the window,
 // which it must to fetch a file. The first move of a mouse, a touch or the window's focus gives them the pointer back.
 
-/** @param {Document} doc @returns {{ off: () => void, on: () => void }} */
+/** @param {Document} doc @returns {{ off: () => void }} */
 export function dragFrames(doc) {
   const win = /** @type {Window} */ (doc.defaultView);
   const set = (/** @type {string} */ value) => {
@@ -17,5 +17,5 @@ export function dragFrames(doc) {
   win.addEventListener('blur', () => win.setTimeout(() => { if (!doc.hasFocus()) off(); }));
   for (const type of ['pointermove', 'pointerdown']) win.addEventListener(type, on, true);
   win.addEventListener('focus', on); // the window's own: a focus inside the page doesn't come this far
-  return { off, on };
+  return { off };
 }
