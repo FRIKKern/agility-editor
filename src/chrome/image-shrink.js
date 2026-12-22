@@ -60,12 +60,13 @@ async function finest(canvas, type, most) {
   return best;
 }
 
-/** How alike the picture and its smaller file look. @param {Window & typeof globalThis} win
- * @param {HTMLCanvasElement} full @param {Blob} blob */
-async function alike(win, full, blob) {
-  const small = await win.createImageBitmap(blob), scale = Math.min(1, COMPARED / full.width);
-  const width = Math.max(1, Math.round(full.width * scale)), height = Math.max(1, Math.round(full.height * scale));
-  const [one, two] = [full, small].map((from) => {
+/** How alike the picture, as it was chosen, and its smaller file look. CLEAR was measured from the chosen picture: one
+ * already made smaller gives higher numbers. @param {Window & typeof globalThis} win @param {ImageBitmap} picture
+ * @param {Blob} blob */
+async function alike(win, picture, blob) {
+  const small = await win.createImageBitmap(blob), width = Math.min(COMPARED, picture.width);
+  const height = Math.max(1, Math.round(width * picture.height / picture.width));
+  const [one, two] = [picture, small].map((from) => {
     const canvas = Object.assign(win.document.createElement('canvas'), { width, height });
     const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { willReadFrequently: true }));
     context.imageSmoothingQuality = 'high';
@@ -107,12 +108,12 @@ export async function shrinkPicture(win, file, fits) {
       return null;
     };
     const usual = await within(PICTURE_BYTES);
-    const detailed = !clear && (!usual || await alike(win, first, usual) < CLEAR);
+    const detailed = !clear && (!usual || await alike(win, picture, usual) < CLEAR);
     let tight = false;
     for (const most of detailed ? [...DETAILED_ROOMS, ...ROOMS] : ROOMS) {
       const blob = most === PICTURE_BYTES ? usual : await within(most);
       if (blob && await fits(blob)) {
-        return { blob, worse: tight && !clear && await alike(win, first, blob) < CLEAR };
+        return { blob, worse: tight && !clear && await alike(win, picture, blob) < CLEAR };
       }
       tight = true;
     }

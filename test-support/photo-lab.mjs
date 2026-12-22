@@ -92,7 +92,8 @@ async function measure({ photo, size, crop }) {
 }
 
 const LOOK = { mist: [120], face: [120], harbour: [120], boats: [120], marina: [120], snow: [120], tree: [120] };
-const MADE = [[1, 4032, 3024], [2, 3024, 4032], [10, 4032, 3024], [11, 3024, 4032], [14, 3024, 4032], [15, 2400, 1600]];
+const MADE = [[20, 1600, 1200], [21, 1600, 1200], [22, 1600, 1200], [13, 2400, 1600], [30, 3024, 4032, 16],
+  [1, 4032, 3024], [2, 3024, 4032], [10, 4032, 3024], [11, 3024, 4032], [14, 3024, 4032], [15, 2400, 1600]];
 const port = await freePort(), pid = await startChrome(port), tab = await openTab(port, { timeoutMs: 120000 });
 try {
   await tab.send('Page.navigate', { url: `http://127.0.0.1:${at}/` });
@@ -103,15 +104,17 @@ try {
       const { row, sheet } = await tab.evaluate(`(async () => measure({ photo: ${source}, size: ${size},
         crop: ${name === 'face' ? 0.18 : 0.42} }))()`);
       console.log(`REAL ${name} ${JSON.stringify(row)}`);
+      const more = ['mist', 'made-30'].includes(name);
+      if (more !== row.bytes > 120000) { process.exitCode = 1; console.log(`REAL WRONG ROOM ${name}`); }
       if (LOOK[name]?.includes(size)) {
         writeFileSync(`lab-out/${name}-${size}.jpg`, Buffer.from(sheet.split(',')[1], 'base64'));
       }
     }
   };
   for (const name of files.keys()) await run(name, `await (await fetch('/${name}')).blob()`, [120]);
-  for (const [seed, width, height] of MADE) await run(`made-${seed}`, `await new Promise((done) =>
+  for (const [seed, width, height, grain = 5] of MADE) await run(`made-${seed}`, `await new Promise((done) =>
     drawPhoto({ seed: ${seed},
-    width: ${width}, height: ${height} }).toBlob(done, 'image/jpeg', 0.93))`, [120]);
+    width: ${width}, height: ${height}, grain: ${grain} }).toBlob(done, 'image/jpeg', 0.93))`, [120]);
 } finally {
   await tab.close();
   await stopOwnedChrome(port, pid);
