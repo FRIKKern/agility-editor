@@ -16,7 +16,7 @@ jobs:
         code: [new, main]
     name: typing during a save, ${{ matrix.code }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -31,13 +31,16 @@ jobs:
           git fetch -q --depth=1 origin ab6524df2764301051ce5ce0648d0c53f957399f
           git checkout -q FETCH_HEAD -- src
       - name: held saves
-        run: node --test --test-reporter=tap src/element/write-while-saving.test.mjs test/typing-while-saving.test.mjs test/sdk-paper.test.mjs test/sdk-reconcile.test.mjs src/element/field-flow.test.mjs test/undo-reload-unsaved.test.mjs
+        run: node --test --test-reporter=tap src/element/write-while-saving.test.mjs test/typing-while-saving.test.mjs test/steps-while-saving.test.mjs test/late-while-saving.test.mjs
       - name: Agility's own page
         if: always()
         run: node --test --test-reporter=tap scripts/dev-slow-save.test.mjs
       - name: an app
         if: always()
         run: node --test --test-reporter=tap scripts/dev-slow-save-app.test.mjs
+      - name: neighbours
+        if: always() && matrix.code == 'new'
+        run: node --test --test-concurrency=2 --test-reporter=tap scripts/dev-inspector-save-fails.test.mjs scripts/dev-inspector-apply.test.mjs scripts/dev-save-conflict.test.mjs scripts/dev-save-leave.test.mjs scripts/dev-history-reload-undo.test.mjs scripts/dev-delete-block.test.mjs scripts/dev-place-fields.test.mjs scripts/dev-keyboard-journey.test.mjs scripts/dev-keyboard-edit.test.mjs scripts/dev-keyboard-resize-undo.test.mjs scripts/dev-palette-basics.test.mjs scripts/dev-fields-persist.test.mjs
       - name: checks
         if: always() && matrix.code == 'new'
-        run: node scripts/check.mjs
+        run: node scripts/check.mjs; npm run typecheck

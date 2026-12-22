@@ -16,8 +16,10 @@ const { window } = new JSDOM(html.slice(html.indexOf('<body')),
 const { document, HTMLElement, customElements, Event, CustomEvent, DOMParser } = window;
 document.hasFocus = () => true;
 Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, DOMParser, CSS: { escape: (id) => id } });
+// Before the editor is known here: it fills in its bar when it starts.
+const body = document.body.cloneNode(true);
 await import('./bp-agility.js');
-const body = document.body.cloneNode(true), quiet = async () => { for (let i = 0; i < 4; i++) await setImmediate(); };
+const quiet = async () => { for (let i = 0; i < 4; i++) await setImmediate(); };
 
 /** A store that answers when it is told to. */
 function slowStore() {
@@ -227,11 +229,10 @@ test('a reload between two saves keeps the steps of the page that was stored, an
   assert.equal(again.editor.undo(), false);
 });
 
-test('only a writer’s step goes on during a save: everything else, and any other lock, still waits', async () => {
-  const { store, editor, key } = await during();
-  const before = editor.section;
-  assert.equal(editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'No' } }), false);
-  assert.deepEqual(editor.section, before);
+test('every step is taken during a save, and none while the editor is locked for another reason', async () => {
+  const { store, editor, key, words } = await during();
+  assert.equal(editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Yes' } }), true);
+  assert.deepEqual([words(), editor.readOnly], [['Draft', 'One', 'Yes'], true]);
   await key('Backspace');
   await key('Escape');
   await store.settle();

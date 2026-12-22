@@ -75,8 +75,22 @@ export function mountStandaloneHistory(el, ledger) {
       known = draft;
       if (!draft.watch) return;
       stream?.close();
-      stream = new doc.defaultView.EventSource(`/api/draft/events?after=${encodeURIComponent(draft.rev)}`);
-      stream.onmessage = ({ data }) => onEdit(JSON.parse(data));
+      const live = stream = new doc.defaultView.EventSource(
+        `/api/draft/events?after=${encodeURIComponent(draft.rev)}`);
+      live.onmessage = ({ data }) => {
+        const text = doc.activeElement?.closest?.('[data-slot=agility-text]');
+        if (!text) return onEdit(JSON.parse(data));
+        // It would take the open text away, words and all. Once the text closes, it's asked for again. If words were
+        // written there, they're being saved by then, and the page says that it changed somewhere else too.
+        live.close();
+        const again = () => {
+          if (doc.activeElement === text) return;
+          for (const type of ['focusin', 'focusout']) doc.removeEventListener(type, later);
+          if (stream === live) this.watch(draft, onEdit);
+        };
+        const later = () => { doc.defaultView.setTimeout(again); };
+        for (const type of ['focusin', 'focusout']) doc.addEventListener(type, later);
+      };
     },
     receive: (/** @type {AgentEdit} */ edit) => stack().receive?.(edit),
     drop: store.drop,

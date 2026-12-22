@@ -85,8 +85,9 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     const locked = !saved || !!saving;
     el.toggleAttribute('draft-unsaved', saveState.hasError);
     conflict.sync(saveState.conflicted, locked);
+    // During a save the author's steps go on, and the next save takes them (../element/host-attrs.js).
+    el.toggleAttribute('draft-saving', saving === 'save');
     el.readOnly = locked;
-    el.toggleAttribute('draft-saving', saving === 'save'); // A writer goes on meanwhile (../element/write-on.js).
     history?.sync(locked);
     if (locked !== busy) {
       busy = locked;
@@ -153,7 +154,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       setDraft(next, !isSave);
       const note = isSave ? history?.save(next) : undefined;
       draft = next;
-      saveState.succeeded(next.toFix);
+      // Until the last of them is stored, the page isn't saved, and an error isn't over.
+      if (!more) saveState.succeeded(next.toFix);
       if (isSave) reset.edited(note);
     } catch (error) {
       if (isSave && runId) showProof(UNCHECKED);
@@ -165,8 +167,9 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
         /** @type {HTMLElement} */ (handle).focus({ preventScroll: true });
       }
     }
+    if (saving) return save(el.section);
     if (draft) notifySaved(draft);
-    return saving ? save(el.section) : draft;
+    return draft;
   }
 
   el.frame = frameAt(win.innerWidth, el);

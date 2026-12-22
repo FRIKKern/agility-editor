@@ -103,14 +103,16 @@ function keepSelectedClear(doc, editor, aside) {
  * }>} ctx
  */
 export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, isBusy, onBusy }) {
-  // While a save runs the editor is read-only for a moment. The fields stay open, so keys typed then are kept, and
-  // an apply (a Tab out of a field, or Apply) waits for the save to end. Loading has no draft yet: that stays locked.
+  // While a save runs the fields stay open, so keys typed then are kept. An apply (a Tab out of a field, or Apply) is
+  // taken at once, as every step is during a save (../element/host-attrs.js): later it could land on words written
+  // after it. While the page is being replaced it waits for that. Loading has no draft yet: that stays locked.
   const saving = () => Boolean(isBusy?.() && getDraft());
+  const locked = () => editor.readOnly && !editor.hasAttribute('draft-saving');
   /** @type {boolean | undefined} */ let waiting;
   const inspector = createBlockInspector(doc, {
-    onDelete: editor.deleteBlock && (() => !saving() && editor.deleteBlock(true)),
+    onDelete: editor.deleteBlock && (() => !locked() && editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
-      if (saving()) {
+      if (saving() && locked()) {
         waiting = waiting || explicit;
         return false;
       }
@@ -141,7 +143,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   panel.classList.add('panel');
   panel.prepend(title);
   aside.prepend(panel);
-  const place = mountPlaceFields(doc, editor, panel, () => editor.readOnly);
+  const place = mountPlaceFields(doc, editor, panel, locked);
   mountEmptyPage(doc, editor, panel);
 
   const sync = (selectionChanged = false, cancel = false) => {

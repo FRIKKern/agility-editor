@@ -17,10 +17,12 @@ const { document, HTMLElement, customElements, Event, CustomEvent, DOMParser } =
 document.hasFocus = () => true;
 Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, DOMParser,
   CSS: { escape: (/** @type {string} */ id) => id } });
+// Before the editor is known here: it fills in its bar when it starts.
+const body = document.body.cloneNode(true);
 await import('../src/element/bp-agility.js');
 const { mountPage } = await import('../src/element/standalone-leave.js');
-const body = document.body.cloneNode(true);
 export const FAILURES = /** @type {const} */ (['500', 'lost', 'refused', 'conflict']);
+export const view = window;
 export const quiet = async () => { for (let i = 0; i < 4; i++) await setImmediate(); };
 const wordsOf = (/** @type {any} */ section) => section.blocks.map((/** @type {any} */ block) => block.text);
 
@@ -30,7 +32,7 @@ function gate() {
   const answer = async () => { waiting.shift()?.(); await quiet(); };
   return {
     held: () => new Promise((done) => waiting.push(() => done(undefined))), answer,
-    waiting: () => waiting.length, settle: async () => { while (waiting.length) await answer(); },
+    waiting: () => waiting.length, settle: async () => { await quiet(); while (waiting.length) await answer(); },
   };
 }
 
@@ -62,10 +64,12 @@ function writer(editor) {
   return { editor, box, key, type, caret, open, words };
 }
 
-/** Agility's own page. @param {import('node:test').TestContext} t */
-async function own(t) {
+/** Agility's own page. @param {import('node:test').TestContext} t
+ * @param {Parameters<typeof bootStandalone>[1]} [panels] @param {{ watch?: boolean }} [also] */
+export async function own(t, panels = [], also = {}) {
   const hold = gate(), warns = leaving(window, t);
-  /** @type {any} */ let page = { id: 'story', rev: '1', section: initialPage().sections[0], fields: [], values: {} };
+  /** @type {any} */
+  let page = { id: 'story', rev: '1', section: initialPage().sections[0], fields: [], values: {}, ...also };
   /** @type {Error | undefined} */ let failure;
   window.sessionStorage.clear();
   async function mount() {
@@ -82,7 +86,7 @@ async function own(t) {
         return structuredClone(page);
       },
     };
-    await bootStandalone(editor, []);
+    await bootStandalone(editor, panels);
     mountPage(document, editor);
     return editor;
   }

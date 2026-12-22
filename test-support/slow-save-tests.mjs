@@ -31,6 +31,25 @@ const CASES = [
     await race('three', 50);
   }, ['One', 'Two\nthree']],
   ['a paste', async ({ race, paste }) => { await paste('Pasted'); await race(' on', 50); }, ['One', 'Pasted on']],
+  ['Undo, and then writing where it left the author', async ({ race, press }) => {
+    await race('Two', 50);
+    await press('Escape');
+    await press('z', CTRL);
+    await press('Enter');
+    await sleep(300);
+    await press('End');
+    await race(' more', 50);
+  }, ['One more']],
+  ['Undo, Redo, and then writing', async ({ race, press }) => {
+    await race('Two', 50);
+    await press('Escape');
+    await press('z', CTRL);
+    await press('z', REDO);
+    await press('Enter');
+    await sleep(300);
+    await press('End');
+    await race(' more', 50);
+  }, ['One', 'Two more']],
   ['Escape, and then the last paragraph', async ({ race, press, open }) => {
     await race('Two', 50);
     await press('Escape');
