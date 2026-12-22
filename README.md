@@ -32,7 +32,7 @@ npm ci
 npm run dev
 ```
 
-Open the address printed in the terminal. Select the image, press **Alt + →** to move it one column, then **Shift + →** to widen it. Choose **Check page** and open **Live page** to see the saved draft without the grid.
+Open the address printed in the terminal. Select the image, press **Alt + →** to move it one column, then **Shift + →** to widen it. In an article, **Shift + ↓** selects the next block too, and **Alt + ↓** moves the selected blocks together past the block below. Choose **Check page** and open **Live page** to see the saved draft without the grid.
 
 ## Where we are
 
