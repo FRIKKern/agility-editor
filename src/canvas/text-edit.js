@@ -100,6 +100,7 @@ export function editText(node, edit, draft) {
     if (typeof why !== 'string') {
       box.readOnly = true;
       edit.refuse(''); // sent again: what was wrong before is not what holds it now
+      if (box.title) box.title = `${label} is being saved`; // it stays unsaved work (element/open-words.js)
       why = await why;
     }
     if (why) {

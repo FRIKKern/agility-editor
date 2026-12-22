@@ -1,6 +1,6 @@
 // In Chrome: a text the page doesn't take says why in the bar, where the author looks, in words for keys and for a
 // finger. The text stays open, the reason stands until it is saved or written in, and nothing else is in its place.
-// Set AGILITY_EVIDENCE_DIR to save the bar as not-taken-<width>-<what>.png.
+// Set AGILITY_EVIDENCE_DIR to save the editor as not-taken-<width>-<what>-<light|dark>.png.
 import { equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
@@ -21,6 +21,13 @@ for (const [width, touch] of /** @type {const} */ ([[1440, false], [390, true]])
     await view(width, 'light', touch ? 844 : 900);
     if (touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
     await open('/', `${editor}?.readOnly === false && !!${editor}.section`, 'light');
+    const pictures = async (/** @type {string} */ what) => {
+      for (const theme of ['dark', 'light']) {
+        await view(width, theme, touch ? 844 : 900);
+        await evaluate(`document.documentElement.dataset.colorScheme = ${editor}.scheme = '${theme}'`);
+        await capture(`not-taken-${width}-${what}-${theme}`, 'bp-agility');
+      }
+    };
     /** What is drawn of the part for `slot`, '' where it isn't seen, and whether it runs out at the side. */
     const seen = (slot = 'agility-not-taken') => evaluate(`(() => { const at = ${query(`[data-slot=${slot}]`)};
       const box = at?.getBoundingClientRect();
@@ -53,7 +60,7 @@ for (const [width, touch] of /** @type {const} */ ([[1440, false], [390, true]])
     match(why, touch ? /Tap in the text, then outside it, to retry\.$/ : /Press Esc to retry\.$/);
     equal(await seen('agility-key-note'), '', 'only the reason stands there');
     equal(await evaluate(`${query(OPEN)}.value`), 'The lamp is out.');
-    await capture(`not-taken-${width}-refused`, '[data-slot=agility-bar]');
+    await pictures('refused');
     await evaluate(`${editor}.readOnly = false`);
     ok(await seen(), 'it stands until the words are saved');
     if (touch) await tap(OPEN);
@@ -67,7 +74,7 @@ for (const [width, touch] of /** @type {const} */ ([[1440, false], [390, true]])
     await key('Enter');
     equal(await until(() => seen(), Boolean),
       `Action label cannot be empty: type words, or ${touch ? 'tap outside' : 'Esc'} to cancel.`);
-    await capture(`not-taken-${width}-empty`, '[data-slot=agility-bar]');
+    await pictures('empty');
     await send('Input.insertText', { text: 'Go' });
     equal(await seen(), '', 'something is written');
   });

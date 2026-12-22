@@ -118,8 +118,10 @@ test('sent again, the old reason goes while the answer is awaited, and a new no 
     saving.textContent = 'Saving…';
     await until(() => box('h1').readOnly && !saving.parentElement.hidden, 'Saving… is seen');
     equal(why(), '');
+    equal(box('h1').title, 'Hero is being saved');
     refuse(new Error('No'));
     await until(() => refusals(heard).length === times, 'it is said again');
+    equal(box('h1').title, 'Hero not saved: the editor refused the edit');
     equal(why(), REFUSED + 'Press Esc to retry.');
     saving.textContent = '';
   }
