@@ -4,12 +4,16 @@ import { each, line, twice } from './text-owner-breaks.mjs';
 const both = (/** @type {string[]} */ ...names) => names.flatMap(twice);
 const page = (/** @type {string[]} */ ...names) => names.map((name) => `${name}, page`);
 /** The form throws its words away when the author turns to something else. */
-const THROWN = line('paragraph-editor.js', '!pressed) was.close(); };', '!pressed) was.finish(); };');
+export const THROWN = line('paragraph-editor.js', '!pressed) was.close(); };', '!pressed) was.finish(); };');
 /** Nobody asks an open form. */
 const NOT_ASKED = line('paragraph-editor.js', 'editing?.close(true) ?? true', 'true');
+/** The form stays open, wherever the author goes. */
+export const LEFT = { files: [['paragraph-editor.js', '!pressed) was.close(); };', '!pressed) return; };'],
+  ['paragraph-editor.js', 'editing?.close(true) ?? true', 'true']] };
 /** Nothing waits for an open box. */
 const NO_WAIT = line('open-box.js', "if (!Observer || !", 'if (Observer || !');
-const FORM_LEFT = line('standalone-history.js',
+/** An agent's step doesn't wait for the form. */
+export const FORM_LEFT = line('standalone-history.js',
   'doc.activeElement?.closest?.(WRITING) ?? el.querySelector?.(FORM);',
   "doc.activeElement?.closest?.('[data-slot=agility-text]');");
 const ESCAPE = line('paragraph-editor.js', 'if (event.isComposing || event.keyCode === 229) return;', '');

@@ -10,7 +10,10 @@
 // canvas scrolls sideways, as the bar does.
 const PLACE = 'position:sticky;inset-inline-start:0;z-index:1;display:flex;flex-wrap:wrap;align-items:baseline;'
   + 'margin:calc(var(--pad)*-1) calc(var(--pad)*-1) 0;font-size:0.875rem;line-height:1.5';
-const SHORT = 'position:absolute;inset:3px auto auto 1rem;font-size:0.8125rem;line-height:1.25rem;pointer-events:none';
+// The strip is seven of the editor's units high, whose size follows the window. At 200 % text on a phone the words just
+// fit in it.
+const SHORT = 'position:absolute;inset:0 auto auto 1rem;height:calc(var(--u)*7);display:flex;align-items:center;'
+  + 'font-size:0.8125rem;line-height:1;pointer-events:none';
 
 /** Moves the save status, its buttons and Reset's own line under the editor's bar. @param {HTMLElement} editor
  * @param {(HTMLElement | null | undefined)[]} parts */
