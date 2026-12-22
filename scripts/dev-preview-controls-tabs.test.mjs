@@ -71,7 +71,7 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
         const first = stops.findIndex((stop) => stop.startsWith('Show'));
         const before = stops.slice(0, first < 0 ? stops.length : first);
         const reached = own.filter((name) => before.includes(name));
-        // Every control that shows comes before the list, the last within 4 Tabs.
+        // Every control that shows comes before the list, the last within 6 Tabs.
         const open100 = await evaluate(`[...document.querySelectorAll('#mail-preview [data-slot=button]')]
           .some((button) => button.textContent.trim() === 'Open at 100%' && button.checkVisibility())`);
         const missing = own.filter((name) => !reached.includes(name) && (name !== 'Open at 100%' || open100));
@@ -85,7 +85,8 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
         })()`);
         t.diagnostic(`${at}: ${reached.map((name) => `${name} ${before.indexOf(name) + 1}`).join(', ')} Tabs; `
           + `first Show at ${first + 1} (${stops.slice(0, first + 1).join(' › ')})`);
-        found.push({ at, missing, few: tabs <= 4, seen, after, list: first > 0 });
+        // Live page, More and Check page stand between the switch and the preview.
+        found.push({ at, missing, few: tabs <= 6, seen, after, list: first > 0 });
       }
     }
     deepEqual(found, found.map(({ at }) => ({ at, missing: [], few: true, seen: true, after: true, list: true })));

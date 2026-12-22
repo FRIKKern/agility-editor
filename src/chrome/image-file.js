@@ -8,19 +8,20 @@ import { pictureMark } from '../model/picture-bytes.js';
 import { readPicture } from '../model/picture-file.js';
 import { safePageUrl } from '../model/page-url.js';
 import { PICTURE_BYTES, shrinkPicture } from './image-shrink.js';
+import { withShort } from './said-fit.js';
 
 export const IMAGE_TYPES = 'image/png,image/jpeg,image/gif,image/webp,image/avif';
 export const LOAD_ERROR = 'No image could be loaded from this address. '
   + 'Check it, or choose an image from your computer.';
 const FORMATS = 'Choose a PNG, JPEG, GIF, WebP or AVIF file.';
 /** @param {string} name */
-export const notAnImage = (name) => `“${name}” is not an image the page can show. `
-  + FORMATS;
+export const notAnImage = (name) => withShort(`“${name}” is not an image the page can show. `
+  + FORMATS, `“${name}” is not an image.`);
 /** @param {string} name */
 export const unreadable = (name) => `“${name}” could not be opened as an image. Choose another file.`;
 /** @param {string} name */
-export const heicPhoto = (name) => `“${name}” is a HEIC photo, which web pages can’t show. `
-  + 'Save it as JPEG and choose that file.';
+export const heicPhoto = (name) => withShort(`“${name}” is a HEIC photo, which web pages can’t show. `
+  + 'Save it as JPEG and choose that file.', `“${name}” is a HEIC photo. Save it as JPEG.`);
 // An opened picture takes 4 bytes a pixel whatever its file takes, so a file of 80 KB can ask for gigabytes. 65 million
 // is about 260 MB. The largest phone photos are 50 million (8160 × 6120), and a phone's longest panorama 63.
 const MOST_PIXELS = 65e6, LONGEST_SIDE = 32767;
@@ -65,7 +66,10 @@ function read(win, file, how) {
 
 /** What is wrong with the file by its name and stated kind, before anything is read, or ''. @param {File} file */
 export function kindIssue({ type, name }) {
-  if (type === 'image/svg+xml') return 'SVG files can’t be added from your computer. ' + FORMATS;
+  if (type === 'image/svg+xml') {
+    return withShort('SVG files can’t be added from your computer. ' + FORMATS,
+      'Not an SVG file. Choose a PNG or JPEG.');
+  }
   if (/^image\/hei[cf]/.test(type) || /\.hei[cf]$/i.test(name)) return heicPhoto(name);
   return IMAGE_TYPES.split(',').includes(type) ? '' : notAnImage(name);
 }

@@ -86,8 +86,8 @@ test('Check page names starter blocks one by one up to three, then in one senten
     async function check(width, scheme, { keyboard = false } = {}) {
       await evaluate(`${q(CHECK)}.scrollIntoView({ block: 'center' })`);
       if (keyboard) {
-        // From the Live page link, Tab reaches Check page and Enter runs it.
-        await evaluate(`${q('.top a[href="/live"]')}.focus()`);
+        // From More, Tab reaches Check page and Enter runs it.
+        await evaluate(`${q('#more ui-popover-trigger button')}.focus()`);
         await key('Tab');
         ok(await evaluate(`document.activeElement === ${q(CHECK)}`), `${width}: Tab reaches Check page`);
         const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
