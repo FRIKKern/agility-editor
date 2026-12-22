@@ -4,8 +4,8 @@ import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountPlaceFields } from '../chrome/block-inspector-place.js';
 import { createFieldLedger } from '../chrome/field-ledger.js';
 import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
-import { createM1Page } from '../model/m1-page.js';
 import { sameData } from '../ops/collection-fields.js';
+import { invalidSection, localPage, takeSeat, tellIfBare } from './host-check.js';
 import { openWords } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
 
@@ -22,15 +22,18 @@ let nextPanel = 0;
 /** Mount one local editor, optionally seeded from a page in Barkpark.
  * @param {Element} container @param {Options} [options] */
 export async function mountAgilityEditor(container, options = {}) {
-  const { barkpark, section, fields, values, signal } = options;
+  const { barkpark, section, fields, values, signal } = options, seat = takeSeat(container);
   if (barkpark && (section || fields || values)) throw new Error('Choose a local section or a Barkpark draft.');
   const store = barkpark && barkparkDraft(barkpark);
   signal?.throwIfAborted();
   const { BpAgility } = await import('./bp-agility.js');
   /** @type {Draft} */
-  let saved = store ? await store.load(signal) : structuredClone({ section: section ?? createM1Page(),
-    fields, values: values ?? {}, rev: '0' });
+  let saved = store ? await store.load(signal) : localPage(options);
   signal?.throwIfAborted();
+  for (let wait; (wait = seat.wait());) {
+    await wait;
+    signal?.throwIfAborted();
+  }
   if (!container.isConnected) throw new Error('Connect the editor container before mounting.');
   const doc = container.ownerDocument;
   const root = doc.createElement('div');
@@ -49,7 +52,7 @@ export async function mountAgilityEditor(container, options = {}) {
   function load(draft) {
     binding?.destroy();
     editor.section = draft.section;
-    if (!editor.section) throw new Error('Invalid editor section.');
+    if (!editor.section) throw invalidSection(draft.section);
     editor.rev = draft.rev;
     editor.values = structuredClone(draft.values ?? {});
     editor.fields = structuredClone(draft.fields ?? []);
@@ -65,7 +68,7 @@ export async function mountAgilityEditor(container, options = {}) {
   }
 
   root.append(editor, layout);
-  container.append(root);
+  seat.sit(root);
   const undo = () => editor.undo(), redo = () => editor.redo();
   mountUndoKeys(root, undo, redo);
   /** @type {ReturnType<typeof mountPlaceFields>} */ let syncLayout;
@@ -79,6 +82,7 @@ export async function mountAgilityEditor(container, options = {}) {
     root.remove();
     throw error;
   }
+  const stopTelling = tellIfBare(root, editor);
   editor.addEventListener('bp-agility:ops', event => {
     const side = /** @type {CustomEvent} */ (event).detail.history;
     const list = ledger.settle(editor.fields, editor.section, side);
@@ -207,6 +211,7 @@ export async function mountAgilityEditor(container, options = {}) {
     destroy() {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
+      stopTelling();
       open.destroy();
       binding.destroy();
       viewport.destroy();

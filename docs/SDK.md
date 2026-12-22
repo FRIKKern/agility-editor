@@ -136,6 +136,31 @@ This reads once without writing. A newer revision with matching sections, fields
 Otherwise you get the original snapshot and revision. A mismatch cannot rule out a later writer or a pending commit.
 Keep any subsequent local edits separate.
 
+## A whole section
+
+A section holds blocks and says where each one stands. This is all it needs:
+
+```js
+const section = {
+  type: 'section', id: 's1',
+  blocks: [ // In the order they are read. Each has an id of its own.
+    { id: 'h1', type: 'heading', level: 1, heading: 'A day by the sea' },
+    { id: 'p1', type: 'paragraph', text: 'Take the first boat.' },
+  ],
+  layout: {
+    mode: 'place', article: true, relations: [],
+    grid: { row: 'token:row.m', gap: 'token:gap.m' },
+    frames: { // The wide page and the phone.
+      wide: { cols: 24, ref: true, places: { h1: { area: [1, 5, 2, 21] }, p1: { area: [2, 5, 3, 21] } } },
+      compact: { cols: 8, places: { h1: { area: [1, 1, 2, 9] }, p1: { area: [2, 1, 3, 9] } } },
+    },
+  },
+};
+```
+
+`area` is the grid lines the block stands between, counted from 1: top, left, bottom, right. A section that can't be
+read is refused, and `error.message` names up to three places where it is wrong.
+
 ## Edit rich text alone
 
 This headless entry uses the workspace's paragraph operations and history without a DOM, layout or drag code.
