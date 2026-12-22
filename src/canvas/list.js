@@ -7,6 +7,7 @@
 // or revoked proxy is no data, and a throwing escaper writes no words. A list draws at most MAX_DEPTH levels below
 // the one it is handed (list-items.js reads no deeper), and never again inside itself.
 import { measureNode, measureStyle } from './reader-type.js';
+import { markerStyle } from './text-line.js';
 /** @typedef {import('../model/list-items.js').List} List */
 /** @typedef {{ list: boolean, length: number, data: Record<string, unknown>, items: [number, unknown][] }} Own */
 /** @typedef {(value: unknown) => Own} Reader */
@@ -111,6 +112,8 @@ function shape(read, value) {
     const words = task ? (item.checked === true ? DONE : OPEN) + ' ' + text : text;
     put(items, items.length, [index, words, read(item.lists).items]);
   }
+  const room = tag === 'ol' ? markerStyle(start, start + items.length - 1) : '';
+  if (room) put(attrs, attrs.length, ['style', room]);
   return { tag, attrs, items };
 }
 
