@@ -43,17 +43,19 @@ test('a panel stays where the author works in it when a step is saved', {
   tab = await openTab(port);
   const { send, evaluate, key } = tab;
   await send('Network.enable');
+  const slow = (/** @type {number} */ latency) => send('Network.emulateNetworkConditions',
+    { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 });
 
   for (const [width, height] of [[1280, 1400], [390, 844]]) {
     await t.test(`${width} px`, async (at) => {
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      await slow(0);
       equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
       const ready = `document.readyState === 'complete' && document.fonts.status === 'loaded'
         && document.querySelector('bp-agility')?.readOnly === false && ${PICTURES}`;
       await until(() => evaluate(ready).catch(() => false), Boolean, 'the editor');
       // A picture then takes longer than a frame to come, as over a network.
-      await send('Network.emulateNetworkConditions',
-        { offline: false, latency: 200, downloadThroughput: -1, uploadThroughput: -1 });
+      await slow(200);
       await evaluate("document.querySelector('bp-agility').select(['p1'])");
 
       const look = (/** @type {string} */ selector) => evaluate(`(() => {
@@ -81,22 +83,22 @@ test('a panel stays where the author works in it when a step is saved', {
         at.diagnostic(`${what}: ${Math.round(box.top)} of ${height} px`);
         ok(box.top >= 0 && box.bottom <= height, `${what} is at ${box.top}, outside a window ${height} px high`);
       };
-      /** Presses or keys that leave the same control where it is. */
-      const stays = async (/** @type {string} */ what, /** @type {() => Promise<unknown>} */ step) => {
-        const was = await rest(LEAD);
+      const taken = async (/** @type {string} */ what, /** @type {() => Promise<unknown>} */ step) => {
         await saved(step);
         const now = await rest(LEAD);
-        at.diagnostic(`${what}: from ${Math.round(was.top)} to ${Math.round(now.top)}, History from `
-          + `${Math.round(was.history)} to ${Math.round(now.history)}`);
         inWindow(now, what);
-        ok(Math.abs(now.top - was.top) <= 1, `${what}: the button moved from ${was.top} to ${now.top}`);
-        ok(Math.abs(now.history - was.history) <= 1, `${what}: History moved from ${was.history} to ${now.history}`);
         equal(now.focused, true, `${what}: focus stays on the button`);
+        return now;
       };
 
       await evaluate(`document.querySelector(${JSON.stringify(LEAD)}).scrollIntoView({ block: 'center' })`);
-      await stays('Lead paragraph', () => pressWhenStill(tab, LEAD));
-      await stays('Undo by key', () => key('z', 'KeyZ', 2));
+      const was = await rest(LEAD);
+      // A lead paragraph is a little taller, so only the way back ends exactly where it began.
+      await taken('Lead paragraph', () => pressWhenStill(tab, LEAD));
+      const now = await taken('Undo by key', () => key('z', 'KeyZ', 2));
+      at.diagnostic(`there and back: ${was.top} to ${now.top}, History ${was.history} to ${now.history}`);
+      ok(Math.abs(now.top - was.top) <= 1, `the button moved from ${was.top} to ${now.top}`);
+      ok(Math.abs(now.history - was.history) <= 1, `History moved from ${was.history} to ${now.history}`);
 
       for (const [label, text] of [['Field name', `summary${width}`], ['Field title', `Summary ${width}`]]) {
         await evaluate(`document.querySelector('#field-binding input[aria-label="${label}"]').focus()`);
@@ -111,8 +113,25 @@ test('a panel stays where the author works in it when a step is saved', {
       const line = await rest(SUMMARY);
       inWindow(line, 'the line, after Stop filling');
       equal(line.focused, true);
-      await send('Network.emulateNetworkConditions',
-        { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     });
   }
+
+  await t.test('a picture that has another shape now takes its own once it is there', async () => {
+    await slow(200);
+    const [held, shown] = await evaluate(`(async () => {
+      const { buildFigure } = await import('/src/canvas/figure.js');
+      const draw = () => buildFigure(document, { type: 'figure', src: '/favicon.svg?now', alt: '' });
+      const before = draw().querySelector('img');
+      Object.defineProperties(before, { naturalWidth: { value: 800 }, naturalHeight: { value: 200 } });
+      before.dispatchEvent(new Event('load'));
+      const figure = draw(), img = figure.querySelector('img');
+      figure.style.cssText = 'width: 400px; margin: 0';
+      document.body.append(figure);
+      const held = img.getBoundingClientRect().height;
+      await new Promise((done, failed) => { img.onload = done; img.onerror = failed; });
+      return [held, img.getBoundingClientRect().height];
+    })()`);
+    equal(held, 100, 'the room it had');
+    equal(shown, 400, 'its own shape');
+  });
 });

@@ -13,6 +13,8 @@ mkdirSync(base, { recursive: true });
 // Runs in the page before anything is pressed. It only reads.
 function watch() {
   const lab = window.lab = { log: [], seen: '' };
+  new MutationObserver((list) => { for (const { addedNodes: [n] } of list) if (n?.dataset?.blockId === 'h1') add('drawn'); })
+    .observe(document.querySelector('[data-slot=agility-canvas]'), { childList: true });
   const UNBIND = '#field-binding ui-button[aria-label="Stop filling this block"] [data-slot=button]';
   const now = () => Math.round(performance.now());
   const tag = (n) => n?.outerHTML ? `${n.outerHTML.split('>')[0]}>`.slice(0, 160) : String(n?.nodeName);
@@ -98,11 +100,17 @@ for (const file of ['src/canvas/figure.js', 'src/canvas/picture-room.js']) cpSyn
 const STAY = 'scripts/dev-panel-stays-put.test.mjs';
 for (const sha of [BEFORE, MAIN, 'fix']) {
   cpSync(STAY, join(base, sha, STAY));
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     const { stdout, status } = spawnSync(process.execPath, ['--test', STAY], { cwd: join(base, sha), encoding: 'utf8' });
     console.log('STAY', sha.slice(0, 8), status, stdout.split('\n').filter((l) => /^\s*# (?!Sub|Chrome)|error:/.test(l)
       && !/# (tests|suites|pass|fail|cancel|skip|todo|dur)/.test(l)).map((l) => l.trim()).join(' | '));
   }
+}
+for (const sha of [MAIN, 'fix']) {
+  for (const f of ['test-support/text-owner-panel.mjs', 'test-support/text-owner-cases.mjs']) cpSync(f, join(base, sha, f));
+  const began = Date.now(), { stdout, status } = spawnSync(process.execPath, ['scripts/text-owner.mjs', '--only', 'press on a panel'],
+    { cwd: join(base, sha), encoding: 'utf8' });
+  console.log('SHARED', sha.slice(0, 8), status, Date.now() - began, 'ms', stdout.split('\n').filter((l) => /TEXT-OWNER|^pass|^RED|duration_ms: \d{4}|of \d+ pass/.test(l)).join(' | '));
 }
 for (const [kind, sha, still] of KINDS)
   writeFileSync(join(base, sha, `scripts/lab-${kind}.test.mjs`), plant(readFileSync(join(base, sha, FILE), 'utf8'), still));
@@ -122,7 +130,7 @@ function once(kind, sha, load) {
       const at = rec ? rec.log.findLastIndex((e) => e.what === 'pointerdown') : -1;
       const tail = rec ? rec.log.slice(Math.max(0, rec.log.findLastIndex((e) => e.what === 'PUT' && e.sent) - 2)) : [];
       const down = rec?.log[at];
-      const row = { kind, load, code, pressed: !!rec, ok: rec?.ok, seen: rec?.seen, down: down?.on,
+      const row = { kind, load, code, pressed: !!rec, ok: rec?.ok, seen: rec?.seen, draws: rec && rec.log.slice(0, at).filter((e) => e.what === 'drawn').length, down: down?.on,
         moved: rec?.box && down ? Math.round((down.top - rec.box.top) * 10) / 10 : undefined,
         step: tail.some((e) => e.what === 'ops' && e.ops?.includes('clear-block-binding')),
         sentEmpty: tail.some((e) => e.what === 'PUT' && e.sent === null), stored: rec?.stored, shown: rec?.shown };
@@ -141,8 +149,8 @@ async function phase(load, minutes) {
     while (Date.now() < end) { const [kind, sha] = KINDS[turn++ % KINDS.length]; await once(kind, sha, load); }
   }));
 }
-await phase(3, Number(process.env.LAB_A ?? 4));
-await phase(7, Number(process.env.LAB_B ?? 4.5));
+await phase(3, Number(process.env.LAB_A ?? 1.5));
+await phase(7, Number(process.env.LAB_B ?? 0.01));
 for (const load of [3, 7]) for (const [kind] of KINDS.slice(0, 3)) {
   const rows = all.filter((r) => r.kind === kind && r.load === load && r.pressed);
   console.log('TOTAL', JSON.stringify({ kind, atOnce: load, presses: rows.length, failed: rows.filter((r) => !r.ok).length,
