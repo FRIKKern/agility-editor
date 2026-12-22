@@ -240,6 +240,79 @@ test('words given up by opening the page again are somebody else’s when they t
   assert.deepEqual(server.rows.draft, theirs);
 });
 
+for (const [how, prepare] of /** @type {[string, (server: any, take: () => void) => void][]} */ ([
+  ['the rehearsal', (server, take) => { server.hooks.before = (/** @type {any} */ call) => call.dry && take(); }],
+  ['the save', (server, take) => {
+    server.hooks.before = (/** @type {any} */ call) => call.method === 'POST' && !call.dry && take();
+  }],
+  ['an answer without a version', (server, take) => {
+    server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+      const response = await run();
+      if (call.method !== 'POST' || call.dry) return response;
+      take();
+      return Response.json({ results: [{ id: 'drafts.story' }] });
+    };
+  }],
+])) {
+  test(`a conflict found by ${how} stands: nothing more is sent, not after Undo either, until opened`, async () => {
+    const { server, store, page, write } = await open();
+    prepare(server, () => { server.rows.draft = theirDraft(); });
+    assert.equal((await refusal(store.save(write('Mine')))).name, 'DraftConflict');
+    Object.assign(server.hooks, { before: null, answer: null });
+    const before = server.log.length;
+    for (const next of [write('Mine 2'), page]) {
+      const error = await refusal(store.save(next));
+      assert.deepEqual([error.name, error.rev], ['DraftConflict', 'd9']);
+    }
+    assert.equal(server.log.length, before);
+    assert.deepEqual(server.rows.draft, theirDraft());
+    const again = /** @type {any} */ (await store.load());
+    await store.save(write('After opening', again));
+    assert.equal(server.rows.draft.sections[0].blocks[1].text, 'After opening');
+  });
+}
+
+test('a page without a change isn’t called unchanged when somebody else has been there', async () => {
+  const { server, store, page } = await open();
+  server.rows.draft = theirDraft();
+  assert.equal((await refusal(store.save(page))).name, 'DraftConflict');
+  assert.deepEqual(server.posts(), []);
+});
+
+test('a draft somebody deleted is no publish: the author is told, and no late save makes “Saved” untrue', async () => {
+  for (const text of ['Start', 'Four']) {
+    const { server, store, page, write } = await open();
+    const start = page.section.blocks[1].text, held = holdSave(server);
+    await refusal(store.save(write('One')));
+    loseSave(server, true);
+    await refusal(store.save(page));
+    loseSave(server, false);
+    await refusal(store.save(write('Two')));
+    server.rows.draft = null;
+    const before = server.posts().length;
+    assert.equal((await refusal(store.save(write(text === 'Start' ? start : text)))).name, 'DraftConflict');
+    assert.equal(server.posts().length, before);
+    // Opened again, the page is back at its old version, where the first save can still arrive.
+    const again = await store.load();
+    const saved = /** @type {any} */ (await store.save(again));
+    await held.late();
+    assert.equal(server.rows.draft.sections[0].blocks[1].text, start);
+    assert.equal(saved.rev, server.rows.draft._rev);
+  }
+});
+
+test('an answer to the rehearsal that can’t be read is no save that may have arrived', async () => {
+  const { server, store, page, write } = await open();
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+    call.dry ? new Response('<html>') : run();
+  const error = await refusal(store.save(write('One')));
+  assert.equal(Boolean(error.unconfirmed), false);
+  assert.equal(error.message, 'Barkpark’s answer couldn’t be read. Try again in a moment.');
+  server.hooks.answer = null;
+  assert.equal(/** @type {any} */ (await store.save(page)).draft, false);
+  assert.equal(server.rows.draft, null);
+});
+
 test('a second save that arrives late, on top of the draft, is no conflict', async () => {
   const { server, store, write } = await open();
   loseSave(server, true);

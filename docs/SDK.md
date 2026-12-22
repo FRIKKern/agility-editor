@@ -44,14 +44,16 @@ page, so you can tell the author which one they see.
 ### A page that has no draft
 
 Opening it stores nothing. The first save of a change makes the draft, and `app.published` turns false. The published
-page stays as it is until someone publishes. A save without a change sends nothing. Only the changed section, `fields`
-or `values` is sent, so what the editor doesn't know stays as Barkpark has it.
+page stays as it is until someone publishes. A save without a change stores nothing. It only reads the page, and rejects
+as a conflict when someone else has been there. Only the changed section, `fields` or `values` is sent, so what the
+editor doesn't know stays as Barkpark has it.
 
 The first save is two requests. The first one is a rehearsal (`dryRun=true`) that stores nothing and tells which
 document Barkpark would store. When it isn't a draft, the type has `liveEdit` and a save would be published at once.
 Then nothing is saved, and `error.message` says why. If someone made a draft or published since the page was opened,
-theirs stands and the save rejects as a conflict. After a save without an answer, the next one reads the page before
-it sends anything. If an answer ever says that something else than the draft was stored, that mount sends nothing more.
+theirs stands and the save rejects as a conflict. So does every later save, until the page is opened again. After a
+save without an answer, the next one reads the page before it sends anything. If an answer ever says that something
+else than the draft was stored, that mount sends nothing more.
 
 **If your host passes requests on to Barkpark,** let these four through unchanged, address, query and body, and refuse
 the rest. `draftRoutes(settings)` from `@agility/editor/barkpark` returns the addresses.
