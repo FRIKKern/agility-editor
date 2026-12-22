@@ -4,10 +4,16 @@
 // for that becomes WebP, and the panel says what it means. The browser turns the picture the right way as it opens
 // it, and a drawn picture carries no place, camera or time.
 
-/** The most bytes one picture takes. Six are 960 KB as text in the page, which leaves room for the article's words. */
+import { pictureLikeness } from '../model/picture-likeness.js';
+
+/** The most bytes an ordinary picture takes. Six are 960 KB as text in the page, which leaves
+ * room for the article's words. */
 export const PICTURE_BYTES = 120000;
 // A page with less room left takes a picture this much smaller. Below the last one the loss would show.
 const ROOMS = [PICTURE_BYTES, 96000, 72000];
+// A photo less alike than this at PICTURE_BYTES has so much detail that the loss shows (leaves in mist, water): it
+// takes what it needs of these instead. Most photos are well over it.
+const CLEAR = 0.84, DETAILED_ROOMS = [240000, 200000, 160000];
 const WIDTHS = [1808, 1600, 1356, 1200, 1085, 904];
 // Under this quality a sky or a face shows blocks, and a narrower picture looks better than a coarser one.
 const COARSEST = 0.35, FINEST = 0.92, TRIES = 6;
@@ -53,11 +59,26 @@ async function finest(canvas, type, most) {
   return best;
 }
 
+/** How alike the picture and its smaller file look at the full width. @param {Window & typeof globalThis} win
+ * @param {HTMLCanvasElement} full @param {Blob} blob */
+async function alike(win, full, blob) {
+  const small = await win.createImageBitmap(blob), { width, height } = full;
+  const canvas = Object.assign(win.document.createElement('canvas'), { width, height });
+  const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(small, 0, 0, width, height);
+  small.close();
+  const { data } = /** @type {CanvasRenderingContext2D} */ (full.getContext('2d')).getImageData(0, 0, width, height);
+  return pictureLikeness(data, context.getImageData(0, 0, width, height).data, width, height);
+}
+
+/** @typedef {{ blob: Blob, worse: boolean }} Smaller `worse`: the page had no room for it to look right */
+
 /**
  * The picture as one smaller file that `fits`, or null when the page has no room for one that still looks right.
  * Rejects when the browser cannot open it.
  * @param {Window & typeof globalThis} win @param {Blob} file its type is its real kind
- * @param {(blob: Blob) => Promise<boolean>} fits @returns {Promise<Blob | null>}
+ * @param {(blob: Blob) => Promise<boolean>} fits @returns {Promise<Smaller | null>}
  */
 export async function shrinkPicture(win, file, fits) {
   const picture = await win.createImageBitmap(file);
@@ -67,19 +88,29 @@ export async function shrinkPicture(win, file, fits) {
     const clear = file.type !== 'image/jpeg' && seeThrough(first);
     if (clear || (file.type === 'image/png' && file.size <= DRAWING_BYTES)) {
       const exact = await encode(first, 'image/png');
-      if (exact && exact.size <= PICTURE_BYTES && await fits(exact)) return exact;
+      if (exact && exact.size <= PICTURE_BYTES && await fits(exact)) return { blob: exact, worse: false };
     }
     // A browser that can't write WebP makes a see-through picture narrower, still as PNG.
     const type = !clear ? 'image/jpeg' : await encode(first, 'image/webp', COARSEST) ? 'image/webp' : 'image/png';
-    for (const most of ROOMS) {
+    /** The widest that is fine enough within `most` bytes. @param {number} most */
+    const within = async (most) => {
       for (const width of WIDTHS) {
         if (width !== WIDTHS[0] && width >= first.width) continue;
         const canvas = width === WIDTHS[0] ? first : drawAt(win.document, picture, width);
         const blob = canvas && await finest(canvas, type, most);
-        if (!blob) continue;
-        if (await fits(blob)) return blob;
-        break;
+        if (blob) return blob;
       }
+      return null;
+    };
+    const usual = await within(PICTURE_BYTES);
+    const detailed = !clear && (!usual || await alike(win, first, usual) < CLEAR);
+    let tight = false;
+    for (const most of detailed ? [...DETAILED_ROOMS, ...ROOMS] : ROOMS) {
+      const blob = most === PICTURE_BYTES ? usual : await within(most);
+      if (blob && await fits(blob)) {
+        return { blob, worse: tight && !clear && await alike(win, first, blob) < CLEAR };
+      }
+      tight = true;
     }
     return null;
   } finally {

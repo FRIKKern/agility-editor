@@ -20,6 +20,8 @@ export const heicPhoto = (name) => `“${name}” is a HEIC photo, which web pag
   + 'Save it as JPEG and choose that file.';
 export const PAGE_FULL = 'There isn’t enough room left on this page for the picture, even made smaller: '
   + 'the page would be over 1 MB. Take another picture off the page, or paste a web address.';
+export const PAGE_TIGHT = 'The page is almost full, so this photo lost detail you may notice. '
+  + 'For a sharper one, take another picture off the page and choose it again.';
 export const MOVING_TOO_LARGE = 'This moving picture is too big: with it, the page would be over 1 MB. '
   + 'Making it smaller here would stop it moving. Choose a smaller one, or paste a web address.';
 export const MOVING_HELD = 'This moving picture holds data about where or how it was made that can’t be taken out '
@@ -45,8 +47,10 @@ function read(win, file, how) {
   });
 }
 
-/** @typedef {{ src?: string, issue?: string, mark?: string, from?: number, to?: number }} Chosen
- * `mark` knows the same file again. `from` and `to` are its sizes when it was made smaller. */
+/** @typedef {{ src?: string, issue?: string, mark?: string, from?: number, to?: number,
+ *   worse?: boolean }} Chosen
+ * `mark` knows the same file again. `from` and `to` are its sizes when it was made smaller, and `worse` says that the
+ * page had no room for it to look right. */
 
 /**
  * The chosen file as `{ src }`, or `{ issue }` saying what is wrong with it. Never rejects.
@@ -76,7 +80,8 @@ export async function readImageFile(win, file, fits = () => true) {
     // The browser reads the whole file here, since what says which way up it goes is not in the clean one.
     const small = await shrinkPicture(win, new win.Blob([bytes], { type }), async (blob) => fits(await url(blob)));
     if (!small) return { issue: PAGE_FULL };
-    return { src: await url(small), mark, from: file.size, to: small.size };
+    const { blob, worse } = small;
+    return { src: await url(blob), mark, from: file.size, to: blob.size, worse };
   } catch {
     return { issue: unreadable(file.name) };
   }
