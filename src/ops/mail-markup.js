@@ -6,7 +6,7 @@ import { LEAD_ACTION, LEAD_INTRO, LEAD_TITLE } from './mail-lead.js';
 import { calloutFits } from './mail-metric.js';
 import { ARTICLE, CALLOUT, CHECKPOINT, CLOSE, END_ROW, OPEN, REF } from './mail-patterns.js';
 import { LEADING_PREHEADER } from './mail-preheader.js';
-import { CALLOUT_GAP } from './mail-callout-gap.js';
+import { CALLOUT_GAP, PICTURE_ROW } from './mail-callout-gap.js';
 import { columnState, readColumns } from './mail-columns.js';
 import { decode } from './mail-entities.js';
 import { readList } from './mail-list-style.js';
@@ -57,21 +57,23 @@ export function validateMailHtml(input, expectedSpec) {
   let strayName = false;
   let at = article ? ARTICLE.open.length : OPEN.length, pictures = 0;
   const columns = columnState();
-  let previousRuled = false;
+  let previousRuled = false, previousPicture = false;
   while (at < html.length - CLOSE.length) {
     const from = at;
     at = readColumns(html, at, columns);
     if (at < 0) return malformed();
-    // A callout gap spaces two ruled cells (callouts, quotes) in one stack, never across a column or band edge.
-    if (at !== from) previousRuled = false;
+    // A gap spaces two ruled cells (callouts, quotes) or two pictures in one stack, never across a column or band edge.
+    if (at !== from) previousRuled = previousPicture = false;
     if (at >= html.length - CLOSE.length) break;
     const gap = starts(html, CALLOUT_GAP, at);
     if (gap) at += CALLOUT_GAP.length;
     const row = run(ROW, html, at);
     if (!row) return malformed();
     const id = decode(row[1]), callout = row[2] !== undefined, quote = ends(row[0], `${quoteCell}>`);
-    if (gap && !(previousRuled && (callout || quote))) return malformed();
+    if (gap && !(previousRuled && (callout || quote)) && !(previousPicture && run(PICTURE_ROW, html, at)))
+      return malformed();
     previousRuled = callout || quote;
+    previousPicture = false;
     const want = expected && mapAt(expected.byId, id), wanted = want?.refs, sourceType = want?.sourceType;
     // Only a callout's row and a quote's row have a cell of their own, and each has its own.
     const cell = callout ? 'callout' : quote ? 'quote' : undefined;
@@ -109,6 +111,7 @@ export function validateMailHtml(input, expectedSpec) {
 
     while (!starts(html, END_ROW, at)) {
       const listEnd = readList(html, at);
+      previousPicture = false;
       if (listEnd >= 0) {
         at = listEnd;
         continue;
@@ -117,6 +120,7 @@ export function validateMailHtml(input, expectedSpec) {
       if (!token) return malformed();
       at += token[0].length;
       const { tag, text, src, alt, button, chip, word } = token.groups, label = token.groups.label ?? word;
+      previousPicture = src !== undefined;
       const href = token.groups.href ?? chip;
       if (starts(token[0], '<p')) for (let a = run(INLINE, token[0], 0); a; a = run(INLINE, token[0])) {
         const address = decode(a[1]);

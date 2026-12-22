@@ -8,6 +8,7 @@ import { flatTop } from './mail-column-top.js';
 import { columnStacks, joinColumnRows } from './mail-columns.js';
 import { anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor } from './mail-links.js';
 import { cellOf, RULED } from './mail-cells.js';
+import { endsOnPicture, opensOnPicture } from './mail-callout-gap.js';
 import { CALLOUT_GAP, CLOSE, END_ROW, escape, OPEN, validateMailHtml, visible } from './mail-markup.js';
 import { append, fieldsOf, isA, isRecord, MailRenderRefusal, once, readCall, refusal, refuse, report, spreadOf }
   from './mail-render-read.js';
@@ -88,16 +89,18 @@ function render(mailNodes, opts = {}, pictures = undefined) {
   /** @type {string[]} */ const rows = [];
   for (let index = 0; index < nodes.length; index++) {
     const node = nodes[index];
-    const gap = index > 0 && RULED.has(typeOf(node)) && RULED.has(typeOf(nodes[index - 1]))
-      && index < stacks.length && stacks[index] === stacks[index - 1];
+    const beside = index > 0 && index < stacks.length && stacks[index] === stacks[index - 1];
+    const ruled = beside && RULED.has(typeOf(node)) && RULED.has(typeOf(nodes[index - 1]));
     // the first row of a column: a callout and a quote keep the space inside their own cell
     const top = index < stacks.length && stacks[index] !== '' && !RULED.has(typeOf(node))
       && (index === 0 || stacks[index] !== stacks[index - 1]);
-    append(rows, (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
+    const row = renderRow(node, index, refusals, {
       sectionId, targets, pageUrl, pictures, top, note: (reason) =>
         report(fallbacks,
           { blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
-    }, pageUrl));
+    }, pageUrl);
+    const gap = ruled || (beside && endsOnPicture(rows[index - 1]) && opensOnPicture(row));
+    append(rows, (gap ? CALLOUT_GAP : '') + row);
   }
   const html = (pictures ? ARTICLE_OPEN : OPEN) + joinColumnRows(ids, rows, bands) + CLOSE;
   const { findings } = validateMailHtml(html, /** @type {MailSpec | undefined} */ (expectedSpec));
