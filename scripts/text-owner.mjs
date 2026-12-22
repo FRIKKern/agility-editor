@@ -15,9 +15,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { casesOf, titleOf } from '../test-support/text-owner-cases.mjs';
-import { against } from '../test-support/text-owner-list.mjs';
+import { against, withRich } from '../test-support/text-owner-list.mjs';
 
-const TODAY = 'test-support/text-owner-today';
+const TODAY = 'test-support/text-owner-today', RICH = 'test-support/text-owner-rich.json';
 const { values: { known, only, box } } = parseArgs({ options: { known: { type: 'boolean' }, only: { type: 'string' },
   box: { type: 'string' } } });
 if (box !== undefined && box !== 'rich') throw new Error(`No such box: ${box}`);
@@ -47,7 +47,8 @@ for (const name of missing) console.log(`No single result for ${name}`);
 let wrong = red.length;
 if (known) {
   // One file for each part of the work, A to E.
-  const list = readdirSync(TODAY).flatMap((name) => JSON.parse(readFileSync(join(TODAY, name), 'utf8')));
+  const today = readdirSync(TODAY).flatMap((name) => JSON.parse(readFileSync(join(TODAY, name), 'utf8')));
+  const list = box === 'rich' ? withRich(today, JSON.parse(readFileSync(RICH, 'utf8'))) : today;
   const off = against(rows, list, casesOf({}).map(titleOf));
   for (const line of off) console.log(line);
   wrong = off.length;
