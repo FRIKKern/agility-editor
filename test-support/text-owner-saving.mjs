@@ -62,9 +62,11 @@ const writesOn = (name, answer) => both(`writing on, ${name}`, async (a) => {
 async function oneSaving(a, words = 'Oil', answer = /** @type {import('./text-owner-servers.mjs').Answer} */ (
   { after: LATE })) {
   await begin(a);
+  const from = a.server.saves;
   a.server.answer(answer);
   await a.type(words);
   await a.press('Escape');
+  await a.sent(from);
   await sleep(120);
 }
 
@@ -106,6 +108,7 @@ const UNDO = [
     a.server.answer({ after: LATE });
     await a.type(' First');
     await a.press('Escape');
+    await a.sent();
     await a.press('ArrowDown', ALT);
     await a.press('Enter');
     await sleep(200);
@@ -191,6 +194,7 @@ const NEW = [
     await begin(a);
     a.server.answer({ after: LATE });
     await a.type('Oil\nWick\nworld');
+    await a.sent();
     await a.press('Home');
     await a.type('Big ');
     return a.ends(lines('Oil', 'Wick', 'Big world'));
@@ -199,6 +203,7 @@ const NEW = [
     await begin(a);
     a.server.answer({ after: LATE });
     await a.type('Oil\nWick\n');
+    await a.sent();
     await a.press('Escape');
     return a.ends(lines('Oil', 'Wick'));
   }),
@@ -253,9 +258,10 @@ const NEW = [
     a.server.answer({ after: LATE });
     await a.type('Oil\nWick\nTea');
     await a.open('p2');
-    await a.type(' More of it.');
-    const end = await a.ends([TITLE, ONE, 'Oil', 'Wick', 'Tea', `${TWO} More of it.`]);
-    return end;
+    await a.type(' More');
+    await sleep(LATE * 2);
+    await a.type(' of it.');
+    return a.ends([TITLE, ONE, 'Oil', 'Wick', 'Tea', `${TWO} More of it.`]);
   }),
 ];
 

@@ -81,6 +81,11 @@ export async function author(port, at, start = {}) {
       assert.ok(performance.now() < end, 'the page never came to rest');
     }
   };
+  /** Until a save is on its way, or one was sent since there were `from` of them. An app waits a little first. */
+  const sent = async (from = Infinity) => {
+    for (const end = performance.now() + 4000; !server.underway && server.saves <= from; await sleep(20))
+      if (performance.now() > end) throw new Refused('no save is sent');
+  };
   /** Presses the middle of what `find` gives, by mouse. @param {string} find a JavaScript expression */
   const pressOn = async (find, times = 1, dx = 0) => {
     const spot = await evaluate(`(() => { const el = ${find}; if (!el) return null;
@@ -139,6 +144,14 @@ export async function author(port, at, start = {}) {
       JSON.stringify(text)} && at.getClientRects().length > 0)`);
   /** Wide or Compact, as it is drawn. */
   const view = () => evaluate(`document.querySelector('[data-slot=agility-canvas]').dataset.frame`);
+  /** Resets the page, and says yes. It isn't over when this returns. */
+  const reset = async () => {
+    const yes = `document.querySelector('#reset-dialog ui-dialog-close[value=reset] button')`;
+    await evaluate(`document.querySelector('#reset button').click()`);
+    await until(() => evaluate(`${yes}?.getClientRects().length > 0`), 'the question');
+    await sleep(200);
+    await evaluate(`${yes}.click()`);
+  };
   const { told, listen, falseWords } = ear(tab, server, at, SAID[at]);
   const reload = async () => {
     await send('Page.reload');
@@ -172,7 +185,7 @@ export async function author(port, at, start = {}) {
   };
   const close = async () => { await tab.close().catch(() => {}); await server.close(); };
   return { ...tab, server, at, press, type, open, pressOn, block, button, writing, resize, seen, words, stored, said,
-    openForm, applyForm, field, holds, view, told, listen, falseWords, warns, saysSaved, rest, reload, honest,
-    ends, close, ready };
+    openForm, applyForm, field, holds, view, told, listen, falseWords, warns, saysSaved, rest, sent, reset, reload,
+    honest, ends, close, ready };
 }
 /** @typedef {Awaited<ReturnType<typeof author>>} Author */

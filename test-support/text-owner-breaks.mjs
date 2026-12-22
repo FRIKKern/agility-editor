@@ -11,7 +11,8 @@ const APP = 'baseline = before;', BLUR_APP = line('sdk.js', APP, `${APP} documen
 const NO_UNDO = line('controller.js', "undo: () => input.history('undo'),", 'undo: () => false,');
 const NO_REDO = line('controller.js', "redo: () => input.history('redo'),", 'redo: () => false,');
 const SILENT = line('sdk.js', 'const unsaved = () =>', 'const unsaved = () => false &&');
-const DROPPED = line('text-edit.js', 'if (!focused()) finish(false);', 'if (!focused()) close(false);');
+const DROPPED = { files: [['text-edit.js', 'if (!focused()) finish(false);', 'if (!focused()) close(false);'],
+  ['text-edit.js', 'if (!wait(held)) finish(false);', 'if (!wait(held)) close(false);']] };
 const EXTRA = line('text-edit.js', 'raw.slice(0, split) : raw, multiline)',
   "raw.slice(0, split) : raw, multiline) || (edit.continuation ? 'x' : '')");
 const HALF = line('text-edit.js', 'cleanText(raw.slice(split), true)', "''");
@@ -26,8 +27,9 @@ const NO_RETRY = line(SHELL,
   "retry.addEventListener('action', () => {", "retry.addEventListener('action', () => { return;");
 const CLAIMED = line('sdk.js', 'const receipt = store ?', 'const receipt = store && !unconfirmed ?');
 const DOUBTS = line('sdk.js', 'unconfirmed = false;\n      return', 'return');
-const LATE_WORDS = line(SHELL, 'setDraft(next, !isSave);', `setDraft(next, !isSave);
-      if (kind === 'load') el.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Old words' } }, 'Late');`);
+const late = (/** @type {string} */ kind) => line(SHELL, 'setDraft(next, !isSave);', `setDraft(next, !isSave);
+      if (kind === '${kind}' && !window.late) window.late = setTimeout(() =>
+        el.apply({ op: 'patch-block', id: 'h1', set: { heading: 'wrong' } }, 'Late'), 300);`);
 
 /** The same line for several cases. @param {object} broken @param {RegExp} wrong @param {string[]} names
  * @returns {[string, object, RegExp][]} */
@@ -92,8 +94,8 @@ export const BREAKS = [
     "document.activeElement?.setSelectionRange?.(999, 999); if (kind === 'save' && error.unconfirmed)"), /the page/],
   ...each(NO_UNDO, /Undo|the page/, ...twice('Undo during a save takes the last step at once'),
     ...twice('Undo in the bar can be pressed during a save'), ...twice('Undo after a save that failed'),
-    ...twice('Undo during a save, then words in another paragraph'), 'Undo in the bar with a text open, app',
-    'Undo takes back a Reset, all of it, page'),
+    ...twice('Undo during a save, then words in another paragraph'), 'Undo in the bar with a text open, app'),
+  ['Undo takes back a Reset, all of it, page', line(SHELL, 'save(kept.section,', 'save(saved.section,'), /the page/],
   ...each(NO_REDO, /Redo takes something else/,
     ...twice('one Undo and one Redo for each paragraph written during saves')),
   ...each(NO_STEPS, /the page/, 'Undo after a reload of the same page, page',
@@ -118,7 +120,7 @@ export const BREAKS = [
   ...each(FIELD, /the page|letters are lost/, 'another block is chosen with a panel field open, page',
     'the email preview is pressed with a panel field open, page'),
   ...each(NOT_FOLLOWED, /never follows/, ...twice('the layout follows the window once the text is closed')),
-  ...each(LATE_WORDS, /the page/, 'keys pressed while the newer version is on its way, page',
+  ...each(late('load'), /the page/, 'keys pressed while the newer version is on its way, page',
     'words waiting in a panel field when the newer version is loaded, page'),
   ...each(NOT_SENT, /what is stored|the page/,
     'an answer is lost, the page was not stored, and the author writes on, page'),
@@ -131,9 +133,7 @@ export const BREAKS = [
   ...each(DOUBTS, /nothing to lose/, 'an answer is lost, the page was not stored, and the author takes it back, app'),
   ...each(line('canvas-input.js', 'if (!isRovingKey(ev.key)) return false;', 'return false;'), /keys are held/,
     'the arrow keys go from block to block on a locked page, app'),
-  ['keys pressed after + Block was given up, page', line(SHELL, 'setDraft(next, !isSave);', `setDraft(next, !isSave);
-      if (isSave && !window.late) window.late = setTimeout(() =>
-        el.apply({ op: 'patch-block', id: 'h1', set: { heading: 'wrong' } }, 'Late'));`), /old words come back/],
+  ...each(late('save'), /old words come back/, 'keys pressed after + Block was given up, page'),
   // The first page is not let go of, and its answer sets a number on every editor there is.
   ['a save’s answer comes after another page is opened, app', { files: [
     ['sdk.js', 'pending.throwIfAborted();\n        saved = receipt;', 'saved = receipt;'],

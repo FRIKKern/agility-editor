@@ -186,9 +186,7 @@ const TOLD = [
   } },
   { name: 'the page is replaced while a picture is being read', at: 'page', start: PICTURE, async run(a) {
     const why = await reads(a);
-    await a.evaluate(`document.querySelector('#reset button').click()`);
-    await sleep(200);
-    await a.evaluate(`document.querySelector('#reset-dialog ui-dialog-close[value=reset] button').click()`);
+    await a.reset();
     await sleep(300);
     // The page after a Reset has a picture with the same id. The author goes to it before the old one is read.
     await a.pressOn(`document.querySelector('[data-block-id=img] img')`);
