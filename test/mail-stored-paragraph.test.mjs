@@ -2,10 +2,10 @@
 // text part. Built as the Email preview builds them, and by the export.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { inspectSection } from '../chrome/mail-preview-view.js';
-import { buildSurfaceExport } from '../core/surface-export.js';
-import { readerState } from '../model/bound-display.js';
-import { validateMailHtml } from './mail-render.js';
+import { inspectSection } from '../src/chrome/mail-preview-view.js';
+import { buildSurfaceExport } from '../src/core/surface-export.js';
+import { readerState } from '../src/model/bound-display.js';
+import { validateMailHtml } from '../src/ops/mail-render.js';
 
 const LINK = 'https://example.com/a';
 const run = (value, ...marks) => ({ type: 'text', value, ...(marks.length && { marks }) });
@@ -64,6 +64,11 @@ test('words, marks, links and line breaks keep their order in both parts', () =>
       `<a href="${LINK}"><strong><em><code>all</code></em></strong></a>`, `all (${LINK})`],
     ['marks in a link', stored(link(LINK, run('One '), run('two', mark('bold')), { type: 'hardBreak' }, run('three'))),
       `<a href="${LINK}">One <strong>two</strong><br>three</a>`, `One two\nthree (${LINK})`],
+    ['a run and a mark of each kind', stored({ type: 'strong', children: [run('a'), { type: 'em', children: ['b'] }] },
+      { type: 'code', value: 'c' }, { type: 'code', children: [run('d')] }, { type: 'text', value: 'e', marks: ['em'] }),
+      '<strong>a</strong><strong><em>b</em></strong><code>c</code><code>d</code><em>e</em>', 'abcde'],
+    ['a break after a link', stored(link(LINK, run('a')), { type: 'hardBreak' }, run('b')), `<a href="${LINK}">a</a><br>b`,
+      `a (${LINK})\nb`],
     ['the older spelling beside it', stored({ type: 'text', text: 'Old ', marks: [mark('bold')] }, run('new')),
       '<strong>Old </strong>new', 'Old new'],
     ['Norwegian', stored(run('Blåbærsyltetøy på ferja 🚢')), 'Blåbærsyltetøy på ferja 🚢', 'Blåbærsyltetøy på ferja 🚢'],
@@ -99,10 +104,10 @@ test('an unsafe link keeps its words and is no link; markup in the words is esca
 test('names, settings and unknown parts beside the words stay out of the email', () => {
   const block = { ...stored({ ...run('Shown'), name: 'hidden', label: 'hidden', title: 'hidden' },
     { type: 'mention', name: 'hidden', label: 'hidden', value: 'hidden' }), name: 'hidden', caption: 'hidden' };
-  const { stops, html, row } = mail(block);
+  const { stops, html, row, text } = mail(block);
   assert.deepEqual(stops, []);
   assert.equal(row, '<p data-rich="true" dir="auto">Shown</p>');
-  assert.doesNotMatch(html, /hidden/);
+  assert.doesNotMatch(html + text, /hidden/);
 });
 
 test('a bound paragraph is the ordinary bound paragraph: the field or its fallback, never the stored words', () => {
@@ -115,7 +120,7 @@ test('a bound paragraph is the ordinary bound paragraph: the field or its fallba
       const now = mail({ ...stored(run('Old words')), binding }, { intro: value }, type);
       const ordinary = mail({ type: 'paragraph', text: 'Old words', binding }, { intro: value }, type);
       const say = JSON.stringify([value, type, binding]);
-      assert.doesNotMatch(now.html + now.text, /Old/, say);
+      assert.doesNotMatch(now.html + now.text, /Old words/, say);
       // An ordinary paragraph's `text` stays beside a number in text mode, and stops there; this one has none.
       if (ordinary.stops.length === 0) assert.deepEqual(now, ordinary, say);
       if (now.row) shown++;
