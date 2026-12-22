@@ -6,21 +6,31 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
+  // Who owns the author's words while the page saves, loads, undoes or changes size: red when a case is wrong that is
+  // not on the list in test-support/text-owner-today.json, or passes and is still on it.
+  {
+    name: 'who owns the words',
+    run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known',
+    minutes: 15,
+  },
   // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
   // (max-parallel: 2) and at most 2 runs go at once (held by hand; GitHub cannot cap runs without cancelling them).
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run), and
-  // node --test runs as four shards: on 2026-12-12 its work was 1054 s a run (1154 s at most) and the slowest of six
-  // shards was 1.22 times the mean (1.50 at worst), so the slowest of four is about 335 s and 447 s at worst.
-  // 12 minutes keeps that near half the limit, as #502 chose; two shards (880 s at worst) would sit at the 15-min cap.
+  // node --test runs as six shards. In the 13 green runs up to 2026-12-22 it ran as four: 1916 to 2438 s a run in all,
+  // the slowest shard 519 to 707 s, 1.14 times the mean (1.39 at worst). On a slow machine one was then stopped at the
+  // 12-minute limit with nearly all its tests done. The slowest of six is about 405 s, and 565 s at worst. Five would
+  // come to 680 s at worst, too near the limit.
   {
     name: 'checks',
     run: 's=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
     minutes: 5,
   },
-  { name: 'tests 1 of 4', run: 'node --test --test-shard=1/4', minutes: 12 },
-  { name: 'tests 2 of 4', run: 'node --test --test-shard=2/4', minutes: 12 },
-  { name: 'tests 3 of 4', run: 'node --test --test-shard=3/4', minutes: 12 },
-  { name: 'tests 4 of 4', run: 'node --test --test-shard=4/4', minutes: 12 },
+  { name: 'tests 1 of 6', run: 'node --test --test-shard=1/6', minutes: 12 },
+  { name: 'tests 2 of 6', run: 'node --test --test-shard=2/6', minutes: 12 },
+  { name: 'tests 3 of 6', run: 'node --test --test-shard=3/6', minutes: 12 },
+  { name: 'tests 4 of 6', run: 'node --test --test-shard=4/6', minutes: 12 },
+  { name: 'tests 5 of 6', run: 'node --test --test-shard=5/6', minutes: 12 },
+  { name: 'tests 6 of 6', run: 'node --test --test-shard=6/6', minutes: 12 },
   { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5 },
   { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5 },
   { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15 },

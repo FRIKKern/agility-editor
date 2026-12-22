@@ -7,9 +7,9 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { openEditor } from '../test-support/dev-editor-tab.mjs';
-import { pointerClick } from '../test-support/mail-frame.mjs';
+import { mailBodyIn, pointerClick } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
-import { PAINT, keyboard, waiter } from './lib/keyboard-journey.mjs';
+import { EDITOR, PAINT, keyboard, waiter } from './lib/keyboard-journey.mjs';
 import { SURFACE } from './lib/preview-dock-probes.mjs';
 
 const EVIDENCE = process.env.AGILITY_DOCK_EVIDENCE;
@@ -64,6 +64,14 @@ const NOTES = `(() => {
   return { images: far('[data-slot=agility-mail-images] p', '[aria-label="Load images"] [data-slot=button]'),
     dark: far('[data-slot=agility-mail-dark-description]', '[data-slot=segmented-control][aria-label^=Dark]') };
 })()`;
+// The next save waits until the test lets it go.
+const HOLD = `(() => { const send = window.fetch;
+  window.fetch = async (path, init) => {
+    if (init?.method !== 'PUT') return send(path, init);
+    window.fetch = send;
+    await new Promise((done) => { window.letGo = done; });
+    return send(path, init);
+  }; })()`;
 const near = (/** @type {any} */ { gap, between, lined, whole }) => whole && lined && gap >= 0 && gap <= 16
   && !between.length;
 const DARK = (/** @type {string} */ value) => `#mail-preview [aria-label="Dark-mode checks"] [value=${value}]`;
@@ -95,6 +103,20 @@ for (const [width, height, least, schemes] of /** @type {[number, number, number
       const email = await evaluate(LOOK('mail-preview', '[data-slot=agility-mail-stage]'));
       t.diagnostic(`${width} ${scheme} email ${JSON.stringify(email)}`);
       await shot('first-email');
+
+      // While the page saves, and once it has, the email keeps its room.
+      await evaluate(HOLD);
+      ok(await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Welcome in' } })`));
+      await wait(`${EDITOR}.getAttribute('draft-saving') === 'save' && !!window.letGo`);
+      await settle();
+      const saving = await evaluate(LOOK('mail-preview', '[data-slot=agility-mail-stage]'));
+      await shot('first-saving');
+      await evaluate('window.letGo()');
+      await wait(`!${EDITOR}.hasAttribute('draft-saving') && ${mailBodyIn()}.textContent.includes('Welcome in')`);
+      await settle();
+      const saved = await evaluate(LOOK('mail-preview', '[data-slot=agility-mail-stage]'));
+      t.diagnostic(`${width} ${scheme} saving ${JSON.stringify(saving)}, saved ${JSON.stringify(saved)}`);
+
       const heading = await evaluate(`document.querySelector('[data-slot=agility-mail-sheet] h3').textContent`);
 
       // From the switch, by keyboard, to the end of the sheet.
@@ -135,6 +157,8 @@ for (const [width, height, least, schemes] of /** @type {[number, number, number
       deepEqual(stops.filter(({ whole }) => !whole), [], 'every stop is whole in the box');
       deepEqual(back, [], 'Tab never goes back up');
       ok(email.topInView && email.scrolled === 0, `the top of the email shows: ${JSON.stringify(email)}`);
+      ok(saving.topInView && saving.seen >= least, `while the page saves: ${JSON.stringify(saving)}`);
+      deepEqual(saved, email, 'after a save, as before it');
       ok(dark.topInView, `with dark mode on too: ${JSON.stringify(dark)}`);
       ok(email.seen >= least, `${email.seen} px of the email show, at least ${least}`);
       const scaled = stops.some(({ name }) => name === 'Open at 100%');
