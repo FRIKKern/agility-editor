@@ -27,9 +27,9 @@ function look(section, idOf) {
   assert.deepEqual(kept.map(idOf), ['h1', 'a1']);
   return { article: section.hasAttribute('data-article'), blocks: kept.map((node) => {
     const copy = /** @type {HTMLElement} */ (node.cloneNode(true));
-    const rows = copy.style.gridArea?.split('/') ?? [];
-    copy.style.gridArea = '';
-    return [copy.outerHTML, rows[1], rows[3]];
+    const across = copy.style.gridColumn; // The editor's; a reader's place is in the style sheet.
+    copy.style.gridRow = '';
+    return [copy.outerHTML, across];
   }) };
 }
 const marked = (/** @type {Element} */ node) =>
@@ -94,4 +94,32 @@ test('a page without the article choice looks as it did, with and without column
   for (const { id, area } of COLUMNS.halves) page.layout.frames.wide.places[id].area = area;
   assert.deepEqual(SURFACES.editor(page, 'wide'), alone);
   for (const name of ['live', 'site', 'published']) assert.equal(SURFACES[name](page, 'wide').article, false, name);
+});
+
+test('only a quote whose neighbour in the code stands above it gives up its air', () => {
+  const quote = (/** @type {string} */ id) => ({ id, type: 'quote', text: 'It was still dark.' });
+  /** @type {[string, number[][], boolean[]][]} */ const cases = [
+    ['stacked', [[1, 5, 2, 21], [2, 5, 3, 21]], [false, false]],
+    ['stacked with an empty row between', [[1, 5, 2, 21], [4, 5, 5, 21]], [false, false]],
+    ['stacked, one narrower', [[1, 5, 2, 21], [2, 9, 3, 13]], [false, false]],
+    ['side by side', [[1, 5, 2, 13], [1, 13, 2, 21]], [true, true]],
+    ['side by side, one taller', [[1, 5, 4, 13], [2, 13, 3, 21]], [true, true]],
+    ['the end of one column and the start of the next', [[2, 5, 3, 13], [1, 13, 2, 21]], [false, true]],
+    ['lower, in another column', [[1, 5, 2, 13], [2, 13, 3, 21]], [false, true]],
+  ];
+  for (const [name, areas, kept] of cases) {
+    const page = startPage();
+    page.blocks = [quote('a'), quote('b')];
+    page.layout.frames.wide.places = { a: { area: areas[0] }, b: { area: areas[1] } };
+    page.layout.frames.compact.places = { a: { area: [1, 1, 2, 9] }, b: { area: [2, 1, 3, 9] } };
+    const { css } = renderPageShape({ id: 'p', draft: false, rev: '1', updatedAt: '2026-12-01T10:00:00Z',
+      sections: [page], fields: [], readingOrder: ['a', 'b'] });
+    const site = renderSitePage({ page: { title: 'T' }, parts: [{ slot: 'main', section: page }] }, {}, 'wide', '');
+    const air = (/** @type {string} */ sheet) => [...sheet.matchAll(/:nth-child\(\d\)\{grid-area:[^}]*\}/g)]
+      .map(([rule]) => rule.includes(';--quote-air:'));
+    assert.deepEqual(air(renderLive({ section: page }, 'wide')), kept, `${name}, live`);
+    assert.deepEqual(air(site), kept, `${name}, site`);
+    // Compact, Wide, then both again for a browser without container queries.
+    assert.deepEqual(air(css), [false, false, ...kept, false, false, ...kept], `${name}, published`);
+  }
 });

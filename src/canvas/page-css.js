@@ -25,14 +25,30 @@ ${scope} [data-article] a[data-slot=agility-action] {
 
 // A reader block already leaves one gap below it. Add one on each side of a quote on every reader page, article or
 // not; an article's stacked quotes share the extra gap. The editor supplies its own padding.
+// `+` finds the quote before it in the page's code. Where that one isn't above it, quoteAir keeps the gap.
 /** @param {string} scope */
 export function quoteAirCss(scope) {
   const quote = '[data-slot=agility-block]:has(> blockquote)';
   return `${scope} ${quote} { padding-block: var(--agility-gap-m); }
-${scope} [data-article] ${quote} + ${quote} { padding-block-start: 0; }`;
+${scope} [data-article] ${quote} + ${quote} { padding-block-start: var(--quote-air, 0); }`;
 }
 
-export { columnLimit, lineCss, narrowCss };
+/** A reader for one frame, asked for each block's grid lines in the page's order. It says what the block's rule adds so
+ * a quote keeps its air: where the block before it in the code isn't above it, and where anything stands beside it, so
+ * two quotes in a row start level. '' for a block in a plain stack.
+ * @param {Record<string, { area?: number[] }>} places */
+export function quoteAir(places) {
+  const areas = Object.values(places).map((place) => place?.area ?? []);
+  let end = 0, left = 0, right = Infinity;
+  return (/** @type {number} */ r0, /** @type {number} */ c0, /** @type {number} */ r1, /** @type {number} */ c1) => {
+    const under = r0 >= end && c0 < right && left < c1;
+    [end, left, right] = [r1, c0, c1];
+    const beside = areas.some(([top, from, bottom, to]) => top < r1 && r0 < bottom && (to <= c0 || c1 <= from));
+    return under && !beside ? '' : ';--quote-air:var(--agility-gap-m)';
+  };
+}
+
+export { lineCss, narrowCss };
 
 /** The page element every site rule is scoped to. */
 export const PAGE = '[data-agility-page]';
@@ -121,9 +137,9 @@ const upTo = (limit) => ({ less: limit ? ` or (${limit}rem > width)` : '',
   more: limit ? ` and (width >= ${limit}rem)` : '', px: Math.max(SITE_BREAKPOINT.px, limit * 16) });
 
 /** A section's compact rules below the breakpoint, its wide rules at and above it.
- * @param {string} compact @param {string} wide @param {number} [limit] */
-export const byText = (compact, wide, limit = 0) => {
-  const { less, more, px } = upTo(limit);
+ * @param {string} compact @param {string} wide @param {import('../model/types.js').Section} [section] */
+export const byText = (compact, wide, section = undefined) => {
+  const { less, more, px } = upTo(columnLimit(section));
   return [`${PAGE} { container-type: inline-size; container-name: agility-page; }`,
     `@container agility-page (${SITE_BREAKPOINT.em}em > width)${less} {\n${compact}\n}`,
     `@container agility-page (width >= ${SITE_BREAKPOINT.em}em)${more} {\n${wide}\n}`,
