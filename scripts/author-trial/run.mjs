@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { freePort, startChrome, stopOwnedChrome } from '../lib/chrome.mjs';
 import { author } from './author.mjs';
-import { stories } from './now7.mjs';
+import { stories } from './now8.mjs';
 import { makePictures } from './sources.mjs';
 import { openTab } from './tab.mjs';
 import { trees } from './trees.mjs';
