@@ -40,6 +40,8 @@ function gate() {
 const clear = (t) => t.after(async () => {
   /** @type {any} */ (document.activeElement)?.blur();
   await new Promise((done) => { setTimeout(done, 1); });
+  // A page listens to the document for good, so a form left open in it would go on asking before it is left.
+  document.querySelector('[data-slot=agility-canvas]')?.replaceChildren();
   document.body.replaceChildren();
   await quiet();
 });

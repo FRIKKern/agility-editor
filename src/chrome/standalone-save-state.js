@@ -3,6 +3,11 @@ import { createChromeButton } from './button.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 
+/** The editor answers here whether something on its page holds changes that aren't in the page yet: an open text or
+ * form, a field beside the canvas, a picture being read. The leave warning asks the same
+ * (../element/standalone-leave.js). */
+export const HOLDS_CHANGES = Symbol('holds changes');
+
 export class DraftConflict extends Error { name = 'DraftConflict'; }
 
 /** As Check page says it: the editor's server, not a "save service" the author never chose. */
@@ -98,7 +103,7 @@ export function createSaveState(editor, retry, region) {
   function show(message, calm = false, standing = '') {
     region.style.color = 'var(--ui-foreground)';
     region.toggleAttribute('data-saving', calm);
-    const text = standing ? `${message}\n${standing}` : message;
+    const text = [message, standing].filter(Boolean).join('\n');
     if (region.textContent === text) return;
     // The same problem with a new count ("now 611") is the same news.
     const news = (standing || message).replace(/\d+/g, '#');
@@ -123,11 +128,11 @@ export function createSaveState(editor, retry, region) {
     succeeded(toFix) {
       notes = toFix ? `This must be fixed before the page can be published:\n${toFix.text}` : '';
       offer(toFix?.blocks);
-      // A save that follows a failed one says it worked, once: the next save or error takes its place. Not while a text
-      // is open: what is written in it isn't saved.
-      const open = editor.querySelector?.('[data-slot=agility-text]');
-      if (notes) show('Saved.', true, notes);
-      else if (saving) show(saveError && !open ? 'Saved.' : '', Boolean(saveError));
+      // A save that follows a failed one says it worked, once: the next save or error takes its place. Not while
+      // something holds changes: they aren't saved.
+      const all = editor[HOLDS_CHANGES]?.() ? '' : 'Saved.';
+      if (notes) show(all, true, notes);
+      else if (saving) show(saveError ? all : '', Boolean(saveError));
       saving = false;
       saveError = '';
       conflicted = false;

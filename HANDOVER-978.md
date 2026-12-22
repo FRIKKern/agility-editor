@@ -1,6 +1,6 @@
 # Handover: #978, and #958 after it
 
-Written 22 December 2026. #978's head is `77fc95524bcd8da906b2b889175b511df366c855`; its full CI run is 51023558014.
+Written 22 December 2026. #978's head is `86338b808ca390447c1e20a0565d1cb2ce3a171f`, with main at `27caa4ef` merged in. The first full run, 51023558014, was on `77fc9552`: green but for 11 older tests, which expected steps to wait for a save or used a stand-in without the new mark. They are corrected in this head. Review 1's one fault, "Saved." said while a box held changes, is fixed here too.
 
 | Branch | Holds |
 |---|---|
@@ -23,7 +23,7 @@ Written 22 December 2026. #978's head is `77fc95524bcd8da906b2b889175b511df366c8
 
 - **The bar is redrawn when an attribute changes.** With `readonly` no longer switched by a save, Undo stayed off after a reload. `el.readOnly = false` must stay after `history.load`. Only Chrome found it; a test without a browser holds it now.
 - Don't store `el.section` when an answer comes: it can hold a move that isn't dropped yet. Store `more.section`.
-- Don't say "Saved." while a text is open.
+- Don't say "Saved." while anything holds changes. There is one answer, `HOLDS_CHANGES`, which `src/element/standalone-leave.js` gives and `standalone-save-state.js` asks.
 - In the tests without a browser, a page that failed keeps its leave warning and can fail the cases after it. On main's code, run the app cases alone (`--test-name-pattern="an app"`): 3 of 36 fail, not the 24 that a whole run shows.
 - Several files are close to 12,288 bytes, and 12 imports is the most. `npm run check` says so.
 
@@ -43,12 +43,14 @@ Written 22 December 2026. #978's head is `77fc95524bcd8da906b2b889175b511df366c8
 | The same | 69 neighbouring cases | not run | 4 red, all the Undo fault above, fixed after that run |
 | The lead's run, on `6a8e84c9` | The shared cases, 51 | 19 red | 0 red |
 
-Not measured before run 51023558014: the Undo fix in Chrome, the four shared cases for a move by key, and the full suite.
+| Run 51023558014, on `77fc9552` | The shared cases, 55 | not run | 0 red |
+
+Not in Chrome before the full run on this head: the fix for "Saved.".
 
 ## Left for #978
 
-1. Read run 51023558014. Fix a real fault with a red test first.
-2. The independent review. Answer each finding as confirmed, partly or rejected, with proof.
+1. Read the full run on this head. Fix a real fault with a red test first.
+2. The short review of what is new since `77fc9552`. Answer each finding as confirmed, partly or rejected, with proof.
 3. Nothing more is added to #978. The author doesn't merge it.
 4. The shared tests' own branch still has the two move cases in `text-owner-boxes.mjs`. Here they are in `text-owner-moves.mjs`. Take them out of the first when the branches meet, or the runner stops because two cases share a name.
 
