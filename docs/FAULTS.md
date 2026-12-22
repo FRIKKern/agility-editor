@@ -28,6 +28,6 @@ The places are in `ab6524df`, unless something else is said. All of this is read
 | 23 | D | `readOnly` from a host is announced only when the author tries to finish the box, and in panel fields the leave warning goes. | host's row, 5 | `bp-agility.js:110-120`, `paragraph-editor.js:98-99`, `standalone-leave.js:9, 22` |
 | 24 | D | If the page can't be drawn after a step, the step is in the page, but nobody is told to save it. | 7 | `controller.js:114-126` |
 
-These are in open work, not in main: queued Undo or a move landing on newer words (#958 at `ef9238c7`), queued keys landing in the wrong block or page (#966), and queued field words that survive Load and Undo (#971). Rules 1, 4 and 6 forbid all three. **With rule 1 in place, none of them needs a queue.**
+These are in open work, not in main: queued keys landing in the wrong block or page (#966), and queued field words that survive Load and Undo (#971). Rules 1 and 4 forbid both. **With rule 1 in place, neither needs a queue.**
 
 `save-findings.js:84-88` (Go to a block where the field can't be edited) and `viewport-mount.js:90, 213` (a host's `frame` is overwritten) are real, but they are not about who owns the words. They get a case in the tests, not a rule here.

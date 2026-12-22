@@ -125,7 +125,11 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const next = (caret ? added[caret - (continuation ? 0 : 1)] : added.at(-1)) ?? first?.id ?? id;
       const step = more.length ? 'Split paragraph' : continuation ? 'Added paragraph'
         : plain ? blockEditLabel(block, set) : 'Edited paragraph';
-      if (!advance && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, step);
+      if (!advance && (!continuation || !ctrl.selected.includes(id))) {
+        // The next block goes after the last pasted paragraph, unless the author has chosen another block meanwhile.
+        const last = more.length > 0 && ctrl.selected.length === 1 && ctrl.selected[0] === id;
+        return ctrl.applyText(ops, step, last ? { after: [next], focus: false } : null);
+      }
 
       // The plain box splits with one tail and leaves the caret in it. The shared editor counts to it.
       const inside = caret || (typeof tail === 'string' && tail);

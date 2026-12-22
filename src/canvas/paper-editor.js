@@ -16,8 +16,9 @@ const TAG = 'bp-paper-canvas', SURFACE = '.ProseMirror';
 const VOCABULARY = JSON.stringify({
   styles: ['normal'], lists: [], marks: ['em'], annotations: [{ name: 'link' }], of: [],
 });
-// Words sit exactly where the paragraph's own do: src/chrome/layout.css drops the paragraphs' margins.
-const LOOK = 'display:block;position:relative;z-index:1;cursor:text';
+// Words sit exactly where the paragraph's own do: src/chrome/layout.css drops the paragraphs' margins, and puts `--gap`
+// between two of them, as between two blocks. So pasted paragraphs stay where they are when the box closes.
+const LOOK = 'display:block;position:relative;z-index:1;cursor:text;--gap:var(--agility-gap,var(--agility-gap-m))';
 
 /** @type {WeakMap<Document, 'loading' | 'ready' | 'failed'>} */
 const states = new WeakMap();

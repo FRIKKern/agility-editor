@@ -26,7 +26,7 @@ async function composing(t) {
   };
   await compose('に');
   assert.equal(await evaluate(`${TEXT}.textContent`), `${WORDS}に`);
-  await evaluate(`window.box = ${TEXT}`);
+  await evaluate(`void (window.box = ${TEXT})`);
   return { ...page, compose };
 }
 
@@ -67,7 +67,7 @@ test('a save\'s answer leaves the box, its choice and its words alone', options,
   await type(' Two');
   await move('ArrowLeft', 3, SHIFT);
   assert.ok(await evaluate(`${EDITOR}.readOnly`), 'a save is on its way');
-  await evaluate(`window.box = ${TEXT}`);
+  await evaluate(`void (window.box = ${TEXT})`);
   const before = await evaluate(caret);
   assert.equal(before[1], 'Two');
   await until(() => evaluate(`!${EDITOR}.readOnly`), 'the answer');
