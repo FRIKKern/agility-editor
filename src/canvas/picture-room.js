@@ -34,7 +34,8 @@ function remember(doc, key, shape) {
 export function keepRoom(canvas) {
   const doc = canvas.ownerDocument;
   for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (canvas.querySelectorAll('[src]'))) {
-    if (img.localName !== 'img' || img.hasAttribute('width') || img.getAttribute('style')?.includes('aspect-ratio')) continue;
+    if (img.localName !== 'img' || img.hasAttribute('width')) continue;
+    if (img.getAttribute('style')?.includes('aspect-ratio')) continue;
     const key = keyOf(img.getAttribute('src') ?? '');
     const known = /** @type {Seen | undefined} */ (apply(weakGet, seen, [doc]))?.shapes[key];
     const learn = () => {

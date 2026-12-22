@@ -59,6 +59,9 @@ export const PANEL = both('a press on a panel control right after a save', async
     await a.server.elsewhere((section) => {
       section.blocks.find((/** @type {any} */ { id }) => id === 'photo').src = host.src;
     });
+    // Now and then the browser loads a picture again when the canvas is drawn anew. Here it always does.
+    await a.send('Network.enable');
+    await a.send('Network.setCacheDisabled', { cacheDisabled: true });
     await a.reload();
     const shown = () => until(() => a.evaluate(
       `[...document.images].some((img) => img.src === '${host.src}' && img.naturalWidth)`), 'the picture');

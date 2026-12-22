@@ -1,12 +1,15 @@
 // The author works in a panel under the canvas, and the page is saved after each step (docs/TEXT-OWNER.md). What
-// they work in stays under the pointer: each press is made where the button was before the save.
+// they work in stays under the pointer. A step draws the canvas anew, so its picture is asked for again: here the
+// answer is held back until the test lets go, and the author presses meanwhile, where the button was before the step.
 import { createServer } from 'node:http';
+import { until } from './dev-editor-tab.mjs';
 import { blocks } from './text-owner-author.mjs';
 import { both } from './text-owner-saving.mjs';
 
 const PRESSES = 120, BUTTON = `document.querySelector('ui-button[aria-label="Lead paragraph"] [data-slot=button]')`;
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800">'
   + '<rect width="800" height="800"/></svg>';
+const FRAMES = 'new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done(true))); })';
 /** Until the step just taken is saved. The app waits a moment before it saves, unless its Save is pressed. */
 const SAVED = `new Promise((done) => {
   const editor = document.querySelector('bp-agility'), save = document.querySelector('#save');
@@ -19,52 +22,89 @@ const SAVED = `new Promise((done) => {
   };
   look();
 })`;
-const TOP = `${BUTTON}.getBoundingClientRect().top`;
 
-/** Serves a picture whose size nobody stored, a little late, and never from memory, as a slow picture host does. */
+/** A picture whose size nobody stored, on a host that lets no browser keep it. */
 async function pictures() {
+  let held = false, asked = 0;
+  /** @type {(() => void)[]} */ let waiting = [];
   const server = createServer((_, res) => {
-    setTimeout(() => {
+    const answer = () => {
       res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' });
       res.end(PICTURE);
-    }, 40);
+    };
+    if (!held) return answer();
+    asked++;
+    waiting.push(answer);
   });
   await new Promise((done) => { server.listen(0, '127.0.0.1', () => done(undefined)); });
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
-  return { src: `http://127.0.0.1:${port}/picture.svg`,
-    close() { server.closeAllConnections(); server.close(); } };
+  return {
+    src: `http://127.0.0.1:${port}/picture.svg`, get asked() { return asked; },
+    hold() { held = true; asked = 0; },
+    letGo() {
+      held = false;
+      for (const answer of waiting) answer();
+      waiting = [];
+    },
+    close() { server.closeAllConnections(); server.close(); },
+  };
 }
 
 const [h1, p1, p2] = blocks();
 export const PANEL = both('a press on a panel control right after a save', async (a) => {
   const host = await pictures();
   try {
+    await a.send('Emulation.setDeviceMetricsOverride',
+      { width: 1800, height: 1200, deviceScaleFactor: 1, mobile: false });
     await a.server.elsewhere((section) => {
       section.blocks.find((/** @type {any} */ { id }) => id === 'photo').src = host.src;
     });
+    // Now and then the browser loads a picture again when the canvas is drawn anew. Here it always does.
+    await a.send('Network.enable');
+    await a.send('Network.setCacheDisabled', { cacheDisabled: true });
     await a.reload();
+    const shown = () => until(() => a.evaluate(
+      `[...document.images].some((img) => img.src === '${host.src}' && img.naturalWidth)`), 'the picture');
+    await shown();
     await a.pressOn(a.block('p1'));
     await a.rest(300);
     await a.evaluate(`addEventListener('pointerdown', ({ target }) => {
       window.landed = ${BUTTON}.contains(target) ? '' : target.outerHTML.split('>')[0].slice(0, 80) + '>';
     }, true)`);
-    /** Brings the button to the middle of the window, as an author does who has lost it. */
-    const find = () => a.evaluate(`(() => { const el = ${BUTTON}; el.scrollIntoView({ block: 'center' });
-      const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, top: r.top }; })()`);
-    let at = await find(), beside = 0, unsaved = 0, moved = 0;
+    const place = () => a.evaluate(`(() => { const r = ${BUTTON}.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    /** Presses there, and says what was hit instead of the button. */
+    const press = async (/** @type {{ x: number, y: number }} */ at) => {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await a.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+      }
+      return /** @type {Promise<string>} */ (a.evaluate('window.landed'));
+    };
+    /** The button near the foot of the window, as when an author has scrolled down just far enough. */
+    const find = () => a.evaluate(`${BUTTON}.scrollIntoView({ block: 'end' }); scrollBy(0, 60); ${FRAMES}`);
+    await find();
+    let beside = 0, unsaved = 0, moved = 0;
     /** @type {Record<string, number>} */ const landed = {};
     for (let i = 0; i < PRESSES; i++) {
-      moved = Math.max(moved, Math.round(Math.abs(await a.evaluate(TOP) - at.top)));
-      for (const type of ['mousePressed', 'mouseReleased']) {
-        await a.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
-      }
-      const on = await a.evaluate('window.landed');
+      host.hold();
+      const at = await place(), first = await press(at);
+      if (first) throw new Error(`the button can't be pressed where it is: ${first}`);
+      if (!await a.evaluate(SAVED)) unsaved++;
+      await a.evaluate(FRAMES);
+      await until(async () => host.asked > 0, 'the picture to be asked for again');
+      moved = Math.max(moved, Math.round(Math.abs((await place()).y - at.y)));
+      const on = await press(at);
       if (on) {
         beside++;
         landed[on] = (landed[on] ?? 0) + 1;
         await a.pressOn(a.block('p1')); // What was pressed instead may have chosen another block.
-        at = await find();
-      } else if (!await a.evaluate(SAVED)) unsaved++;
+        await a.evaluate(`${BUTTON}.click()`);
+      }
+      if (!await a.evaluate(SAVED)) unsaved++;
+      host.letGo();
+      await shown();
+      if (on) await find();
+      await a.evaluate(FRAMES);
     }
     const why = [];
     if (beside) why.push('presses land beside the button');
