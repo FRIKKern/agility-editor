@@ -61,7 +61,7 @@ main:has(.inspector:not([data-open])) :is([data-slot=agility-block], [data-slot=
 .inspector:not([data-open]) [data-slot=agility-block-actions]::before,
 .inspector:not([data-open]) [data-slot=agility-block-actions] > p { display: none; }
 #all-fields[aria-expanded=true] { background: var(--bark-selected, var(--ui-muted)); box-shadow: inset 0 -2px 0 var(--ui-ring-border); }
-.inspector > .panel:not(:has([data-slot=agility-panel-add] h2:not([hidden]))) > [data-slot=agility-panel-add] { display: none; }
+.inspector > .panel:not(:has([data-slot=agility-panel-add] h2:not([hidden]))) > [data-slot=agility-panel-add] { display: none !important; }
 main > .inspector { container: room / inline-size; }
 @container room (width < 21rem) {
   .inspector:not([data-open]) [data-slot=agility-block-actions] > ui-button:has([data-variant=destructive]) { display: none; }
@@ -75,7 +75,7 @@ main > .inspector { container: room / inline-size; }
   .inspector:not([data-open]) [data-block-type] > ui-field:has([name=heading], [name=level], [name=text], [name=alt],
     [name=label], [name=href]):not([hidden]) { display: flex; flex-direction: row !important; align-items: center; gap: 8px; flex: 1 1 0; width: auto;
     max-inline-size: 34rem; min-inline-size: 0; }
-  .inspector:not([data-open]) [data-block-type] > ui-field:has([name=level]) { flex: 0 0 7rem; }
+  .inspector:not([data-open]) [data-block-type] > ui-field:has([name=level]) { flex: 0 0 7rem !important; }
   .inspector:not([data-open]) ui-field:has([name=heading], [name=text]) > [data-slot=field-label] { display: none; }
   .inspector:not([data-open]) [data-block-type=figure] > ui-field:has([name=src]):not([hidden]) { display: flex; flex: none; }
   .inspector:not([data-open]) ui-field:has([name=src]) > :not([data-shown]) { display: none; }
@@ -91,7 +91,12 @@ main > .inspector { container: room / inline-size; }
   .inspector [data-slot=agility-block-actions] { gap: 6px !important; }
   .inspector [data-slot=agility-block-actions] [data-slot=button] { padding-inline: 12px; }
   .inspector:not([data-open]) :is([data-slot=agility-place-toggle], .panel [data-lab-apply]) { display: none; }
-  .inspector:not([data-open]) [data-slot=agility-panel-add] { flex: 1 1 0; min-inline-size: 0; }
+  /* Fields stands at the left edge, open or not, so the press that closes lands where the one that opened did. */
+  .inspector:not([data-open]) [data-slot=agility-block-actions]:not([hidden]) { display: contents; }
+  .inspector:not([data-open]) [data-slot=agility-block-actions] > :has(#all-fields) { order: -1; }
+  .inspector:not([data-open]) [data-slot=agility-block-actions] > :has([data-variant=destructive]) { order: 2; }
+  .inspector:not([data-open]) [data-slot=agility-panel-add] { flex: 1 1 0 !important; min-inline-size: 0 !important; }
+  .inspector[data-open] [data-slot=agility-block-actions] { justify-content: flex-start !important; }
   .inspector:not([data-open]) h2 { overflow: hidden; text-overflow: ellipsis; }
 }`;
 const COLUMN = `
@@ -142,7 +147,7 @@ export function mountPanelRoom(editor) {
       if (!on) return;
       requestAnimationFrame(() => {
         const block = editor.querySelector('[data-slot=agility-block][aria-selected=true]')?.getBoundingClientRect();
-        const bar = editor.querySelector('[data-slot=agility-bar]').getBoundingClientRect().bottom;
+        const bar = parseFloat(getComputedStyle(editor).getPropertyValue('--agility-bar-height')) || 0; // what stays at the top
         const over = block ? block.bottom + 8 - aside.getBoundingClientRect().top : 0;
         if (over > 0) scrollBy({ top: Math.min(over, block.top - bar - 8), behavior: 'instant' });
       });
@@ -162,8 +167,8 @@ export function mountPanelRoom(editor) {
     const chosen = editor.selected, block = editor.section?.blocks.find((one) => one.id === chosen[0]);
     title.textContent = chosen.length === 1 ? NAMES[block?.type] ?? 'Block' : chosen.length ? `${chosen.length} blocks` : 'Block content';
     title.hidden = !chosen.length;
-    if (chosen.length > 1) empty.textContent = 'Choose one of them to edit its content.';
-    else if (!chosen.length) empty.textContent = 'Choose a block to edit it here. Double-click its words to write in the page.';
+    if (chosen.length > 1) empty.textContent = innerWidth < 700 ? 'Choose one to edit it.' : 'Choose one of them to edit its content.';
+    else if (!chosen.length) empty.textContent = innerWidth < 700 ? 'Choose a block to edit it.' : 'Choose a block to edit it here. Double-click its words to write in the page.';
   };
   editor.addEventListener('bp-agility:select', () => { say(); requestAnimationFrame(say); });
   say();
