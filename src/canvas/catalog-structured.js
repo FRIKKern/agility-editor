@@ -2,6 +2,8 @@
 // and the same depth-limited nested blocks used by galleries and steps.
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
+import { isKnown } from '../model/content-fields.js';
+import { olderName } from '../model/older-names.js';
 import { isInline } from '../model/plain-tools.js';
 import { shortLabel } from '../model/short-label.js';
 import { measuredStyle } from './reader-type.js';
@@ -166,8 +168,9 @@ function card(data, c) {
 /** @param {Data} data @param {Ctx} c */
 function columns(data, c) {
   const root = part('div', [['role', 'group'], ['style', INK + COLUMNS]]);
-  const list = c.read(data.columns).items;
-  let label = words(data.title);
+  const list = c.read(data.columns).items, { group } = c.read(list[0]).data;
+  // A container Web made a column of (model/plain-block.js) is named by its type alone.
+  let label = isKnown(group) ? olderName(group) : words(data.title);
   for (let i = 0; i < list.length; i++) {
     const col = c.read(list[i]), box = part('div');
     const blocks = col.kind === 2 ? list[i] : col.data.blocks ?? col.data.children;
@@ -177,7 +180,7 @@ function columns(data, c) {
     const items = c.read(blocks).items;
     for (let j = 0; !label && j < items.length; j++) label = words(items[j]);
   }
-  return named(root, label || (list.length === 1 ? 'Section' : 'Columns'));
+  return named(root, label || 'Columns');
 }
 
 /** @param {unknown} value @param {Ctx} c */

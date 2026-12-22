@@ -1,8 +1,8 @@
 // What readers are not shown of a block: each block of a type this editor doesn't know, wherever it stands, and each
 // source that is only an internal reference (content-fields.js). `hiddenParts` lists them, with their words, for the
-// author; `knownParts` takes the unknown blocks out of a block Web draws itself. Only places that hold blocks or words
-// are asked about: a row, a question or a tab belongs to its block, whatever its own `type` says. Read as own data, a
-// bounded number of values, with built-ins taken at load.
+// author; `shownParts` puts what Web shows in place of each block it doesn't draw, inside one it does. Only places
+// that hold blocks or words are asked about: a row, a question or a tab belongs to its block, whatever its own `type`
+// says. Read as own data, a bounded number of values, with built-ins taken at load.
 import { cleanWords, hasText } from './block-words.js';
 import { isReference, isSourced, isUnknown, isUnknownType } from './content-fields.js';
 import { isList } from './own-data.js';
@@ -16,7 +16,7 @@ import { cut, cutLetters, isInline, itemAt, listed, names, push, recordOf, sizeO
 const call = Reflect.apply, keysOf = Object.keys, finite = Number.isFinite;
 const construct = Reflect.construct, SavedMap = Map;
 const { get: mapGet, set: mapSet, has: mapHas } = Map.prototype;
-const MAX_KNOWN = 2 ** 20, MAX_DEPTH = 64, MAX_VALUES = 100000, MAX_CHARS = 20000, MAX_PARTS = 200;
+const MAX_SHOWN = 2 ** 20, MAX_DEPTH = 64, MAX_VALUES = 100000, MAX_CHARS = 20000, MAX_PARTS = 200;
 /** The fields whose list holds rows, not blocks. */
 const ROWS = names(['items', 'rows', 'questions', 'options', 'steps', 'tabs', 'nodes', 'bars', 'series', 'params',
   'notes', 'columns']);
@@ -108,49 +108,56 @@ function isLine(list) {
   return false;
 }
 
-/** A block Web draws itself without the words of any unknown block in it: the block itself when there is none. Such a
- * block keeps its type and place, for the neutral line; in a line of text it goes. What is past the limit goes too.
- * @template B @param {B} block @returns {B} */
-export function knownParts(block) {
+/** A block Web draws itself, with each block in it that Web doesn't draw as `shown` gives it: its content fields as
+ * words, or the neutral line. So nothing that reads the block, a cell's text or a label for a screen reader, meets the
+ * stored form. In a line of text, a part of a type nobody knows goes. The block itself when nothing changes. What is
+ * past the limit goes too. @template B @param {B} block @param {(d: any) => any} shown @returns {B} */
+export function shownParts(block, shown) {
   /** What each object became; itself while it is being read, as a page's memory may share or repeat one. */
   const done = /** @type {Map<unknown, any>} */ (construct(SavedMap, []));
-  let left = MAX_KNOWN;
+  let left = MAX_SHOWN;
   /** @param {any} value @param {number} depth @param {boolean} row @param {boolean} line @returns {any} */
-  function known(value, depth, row, line) {
+  function part(value, depth, row, line) {
     if (value === null || typeof value !== 'object') return value;
     if (call(mapHas, done, [value])) return call(mapGet, done, [value]);
     if (depth > MAX_DEPTH || left-- <= 0) return undefined;
     call(mapSet, done, [value, value]);
-    const out = part(value, depth, row, line);
+    const out = isList(value) ? list(value, depth, row) : record(value, depth, row, line);
     call(mapSet, done, [value, out]);
     return out;
   }
-  /** @param {any} value @param {number} depth @param {boolean} row @param {boolean} line @returns {any} */
-  function part(value, depth, row, line) {
+  /** @param {any} value @param {number} depth @param {boolean} row */
+  function list(value, depth, row) {
+    /** @type {unknown[]} */ const items = [], line = isLine(value);
     let same = true;
-    if (isList(value)) {
-      /** @type {unknown[]} */ const items = [], text = isLine(value);
-      for (let i = 0, size = sizeOf(value); i < size && left > 0; i++) {
-        const item = itemAt(value, i), next = known(item, depth + 1, row && !isList(item), text);
-        same &&= next === item;
-        if (next !== undefined || item === undefined) push(items, next);
-      }
-      return same && left > 0 ? value : items;
+    for (let i = 0, size = sizeOf(value); i < size && left > 0; i++) {
+      const item = itemAt(value, i), next = part(item, depth + 1, row && !isList(item), line);
+      same &&= next === item;
+      if (next !== undefined || item === undefined) push(items, next);
     }
+    return same && left > 0 ? value : items;
+  }
+  /** @param {any} value @param {number} depth @param {boolean} row @param {boolean} line */
+  function record(value, depth, row, line) {
     const d = recordOf(value);
     if (!d) return value;
-    if (!row && isUnknown(d)) return line ? undefined : { ...(d.id !== undefined && { id: d.id }), type: d.type };
+    if (depth && !row && typeof d.type === 'string' && !isInline(d.type)) {
+      if (line && isUnknown(d)) return undefined;
+      const drawn = shown(value);
+      if (drawn !== value) return drawn;
+    }
     const keys = call(keysOf, undefined, [d]);
+    let same = true;
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i], rows = listed(ROWS, key);
-      const next = rows || listed(HOLDS, key) ? known(d[key], depth + 1, rows, false) : d[key];
+      const next = rows || listed(HOLDS, key) ? part(d[key], depth + 1, rows, false) : d[key];
       if (next === d[key]) continue;
       d[key] = next;
       same = false;
     }
     return same ? value : { ...d };
   }
-  return known(block, 0, false, false);
+  return part(block, 0, false, false);
 }
 
 /** @param {unknown} block */

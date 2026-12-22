@@ -1,6 +1,5 @@
 // What the canvas adds under a block's words for the author alone: an action's missing address, what readers are not
 // shown of the block, and the label of a type that can't be edited here.
-import { plainType } from '../model/content-fields.js';
 import { olderName } from '../model/older-names.js';
 import { isReadOnlyType } from '../model/plain-block.js';
 import { MORE } from '../model/plain-runs.js';
@@ -51,7 +50,7 @@ export function appendHints(group, block, named, stored = block) {
   appendActionHint(group, block);
   if (named) appendHidden(group, stored);
   if (!named || !isReadOnlyType(block)) return;
-  const words = `${olderName(plainType(block.type))}: read-only`;
+  const words = `${olderName(block.type)}: read-only`;
   const label = group.ownerDocument.createElement('small');
   label.dataset.slot = 'agility-read-only';
   label.textContent = words;

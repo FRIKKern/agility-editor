@@ -1,6 +1,7 @@
 // The names Web and the editor give the types only PortableDoc draws, where the type's own word says little. Terminal
 // and Email keep block-type-name.js, which names any other type here too.
 import { typeName } from './block-type-name.js';
+import { plainType } from './content-fields.js';
 
 /** @type {Readonly<Record<string, string>>} */
 const NAMES = Object.freeze(Object.assign(Object.create(null), {
@@ -10,5 +11,7 @@ const NAMES = Object.freeze(Object.assign(Object.create(null), {
   stats: 'Key figures', toc: 'Contents',
 }));
 
-/** @param {unknown} type */
-export const olderName = (type) => typeof type === 'string' && NAMES[type] || typeName(type);
+/** A type PortableDoc spells in more ways has the one name this editor gives it. @param {unknown} type
+ * @returns {string} */
+export const olderName = (type) => typeof type !== 'string' ? typeName(type)
+  : NAMES[type] ?? typeName(plainType(type));

@@ -212,7 +212,8 @@ const READ = Object.freeze(Object.assign(Object.create(null), {
   byline(d, w) {
     /** @type {string[]} */ const parts = [];
     readItems(w.out, d.items, (item) => push(parts, w.words(item)));
-    w.say(parts.length ? joined(parts, ' · ') : w.words(own(d)));
+    w.many(d.text);
+    w.say(joined(parts, ' · '));
   },
   card, hero: card, action, link: action, button: action, list, table, columns, custom: prose, 'field-bound': prose,
   cards(d, w) {

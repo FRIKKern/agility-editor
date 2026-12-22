@@ -16,8 +16,12 @@ const STAT = 'value denom unit label body source', STAGE = 'kind title detail so
 const CELL = 'text content value label header';
 const SLOTS = 'slots[title body media action]', CARD = `title text body content media action ${SLOTS}`;
 
-/** The types only PortableDoc draws. @type {Record<string, string>} */
+/** The types Web doesn't draw itself: the ones only PortableDoc draws, and its other names for a type this editor has.
+ * @type {Record<string, string>} */
 const OLDER = {
+  body: 'text content', 'h1 h2 h3': 'heading text content', 'doc list-item listItem': `${BLOCKS} content text`,
+  'bulletList bullet_list bulleted-list bulleted_list bullet-list numbered_list ordered-list orderedList':
+    'items[text content children] ordered start',
   ingress: 'text content', blockquote: 'text content attribution cite', byline: 'items text',
   note: 'label lead text content slots[label lead body]', notes: 'items[label lead text content]',
   footnote: 'notes[text]', section: `title ${BLOCKS}`, terminal: `title ${BLOCKS} footer`,
@@ -29,16 +33,14 @@ const OLDER = {
   duel: 'legendA legendB rows[label delta valueA valueB source] sourceDefault',
   lineage: 'nodes[overline title value unit body source] sourceDefault',
 };
-/** Agility's own types, and PortableDoc's other names for them. @type {Record<string, string>} */
+/** Agility's own types. @type {Record<string, string>} */
 const OWN = {
-  'paragraph rich-text text body custom field-bound eyebrow pullquote': 'text content',
-  'heading h1 h2 h3': 'heading text content', quote: 'text content attribution cite',
+  'paragraph rich-text text custom field-bound eyebrow pullquote': 'text content',
+  heading: 'heading text content', quote: 'text content attribution cite',
   callout: 'title text content slots[body]', 'action button': 'label text href', link: 'label text title children href',
   divider: '',
   card: CARD, hero: `heading ${CARD}`, cards: `items[${CARD}] ${SLOTS}`,
-  'list bulletList bullet_list bulleted-list bulleted_list bullet-list numbered_list ordered-list orderedList':
-    'items[text content children] ordered start',
-  'doc list-item listItem': `${BLOCKS} content text`, 'image figure media': PICTURE,
+  list: 'items[text content children] ordered start', 'image figure media': PICTURE,
   embed: 'target title caption', gallery: `items[${PICTURE}] caption`, code: 'code text content value',
   columns: `columns[${BLOCKS}]`, tabs: `tabs[label title ${BLOCKS}]`, expandable: `summary ${BLOCKS}`,
   steps: `steps[title text content ${BLOCKS}]`, toc: 'items[text content title label]',
@@ -68,6 +70,8 @@ const OLDER_SHAPES = shapesOf(OLDER), OWN_SHAPES = shapesOf(OWN);
 /** The older types, for the tests that go through each. */
 export const OLDER_TYPES = Object.freeze(Object.keys(OLDER_SHAPES));
 
+/** Whether the type is one Web doesn't draw itself. @param {unknown} type */
+export const isOlder = (type) => typeof type === 'string' && OLDER_SHAPES[type] !== undefined;
 /** @param {unknown} type */
 export const isKnown = (type) => typeof type === 'string' && (OLDER_SHAPES[type] ?? OWN_SHAPES[type]) !== undefined;
 /** Whether a value is a block, or a part of a line, of a type nobody knows: it has no words for a reader. A row of a
@@ -126,13 +130,14 @@ function mainField(d) {
   }
 }
 /** A block's content alone. An older type also keeps the one field Web has always shown for it, as `name`; a film had
- * none. `cut`: some of it was past the limits. @param {Data} d @param {number} steps the most values to read
- * @returns {{ block: Data, name?: string, cut: boolean }} */
+ * none. `cut`: some of it was past the limits, `left` what is left of them.
+ * @param {Data} d @param {number} steps the most values to read
+ * @returns {{ block: Data, name?: string, cut: boolean, left: number }} */
 export function contentOf(d, steps) {
   const older = OLDER_SHAPES[d.type], cost = { cut: false, left: steps, open: construct(SavedSet, []) };
   const block = { type: d.type, ...picked(cost, d, older ?? OWN_SHAPES[d.type], 0) };
   const key = older && d.type !== 'video' ? mainField(d) : undefined;
-  return { block, cut: cost.cut, ...(key && !older[key] && trimmed(d[key]) && { name: d[key] }) };
+  return { block, cut: cost.cut, left: cost.left, ...(key && !older[key] && trimmed(d[key]) && { name: d[key] }) };
 }
 
 const ORDERED = names(['numbered_list', 'ordered-list', 'orderedList']), TITLES = names(['h1', 'h2', 'h3']);

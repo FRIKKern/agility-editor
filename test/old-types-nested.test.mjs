@@ -41,8 +41,9 @@ for (const [place, hold] of Object.entries(PLACES)) {
     const failed = [];
     for (const type of OLDER_TYPES) {
       const { block } = EXAMPLES[type] ?? { block: { type } };
-      const left = Object.fromEntries(Object.entries({ inline: NOTE, runs: run, note: NOTE, internalNote: NOTE,
-        ...(!('text' in block) && !('content' in block) && { text: run }) }));
+      // Runs as the text of a type whose definition has no text.
+      const text = EXAMPLES[type] && !('text' in block) && !('content' in block) && { text: run };
+      const left = { inline: NOTE, runs: run, note: NOTE, internalNote: NOTE, ...text };
       for (const drawn of html(hold({ ...left, ...block }))) {
         const at = drawn.indexOf('legal');
         if (at >= 0) failed.push(`${type}: ${drawn.slice(Math.max(0, at - 90), at + 30)}`);

@@ -121,4 +121,9 @@ test('inside a block Web always drew, one of this editor’s own types is filled
   const block = { type: 'heading', level: 3, heading: 'Stored', binding: { field: 'lead', fallback: 'Fallback' } };
   const page = pageOf({ type: 'columns', columns: [[block]] }, { lead: 'Live words' });
   assert.match(readers(page)[0], /<h3[^>]*>Fallback</);
+  const picture = { type: 'image', src: 'https://example.com/a.png', alt: 'A map', binding: { field: 'lead' } };
+  const { html } = renderPageShape(pageOf({ type: 'figure', child: picture }, { lead: 'https://example.com/b.png' }));
+  assert.match(html, /<img[^>]*src="https:\/\/example\.com\/a\.png"/, 'a figure keeps its child’s picture');
+  const cards = { type: 'cards', items: [{ title: 'Stored' }], binding: { field: 'lead', fallback: 'Fallback' } };
+  assert.match(readers(pageOf(cards, { lead: 'Live words' }))[0], /Stored/, 'cards take no value');
 });

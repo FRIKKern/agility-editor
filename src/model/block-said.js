@@ -10,7 +10,7 @@
 // a refused block is named by its own type alone, the one read for its copy. Every built-in used here is taken at
 // load, so a page that replaces one later changes nothing.
 import { canvasLabel } from './block-name.js';
-import { typeName } from './block-type-name.js';
+import { olderName } from './older-names.js';
 import { displayBlock } from './bound-display.js';
 import { shortLabel, withoutStop } from './short-label.js';
 
@@ -145,7 +145,7 @@ function typed(block, words, gap) {
   const label = canvasLabel(block, '');
   const text = typeof label === 'string' ? apply(trimText, label, []) : '';
   if (!text) return canvasLabel(block);
-  const type = typeName(block.type), cut = words(shortLabel(text));
+  const type = olderName(block.type), cut = words(shortLabel(text));
   return type === 'Block' ? cut : `${type}${gap}${cut}`;
 }
 
@@ -159,7 +159,7 @@ export function blockSaid(block) {
   try {
     return typed(imageSlots(blockOf(block, [type])), (cut) => cut, ': ');
   } catch {
-    return typeName(type);
+    return olderName(type);
   }
 }
 
@@ -186,6 +186,6 @@ export function stepName(block, doc, fields) {
     const shown = blockOf(displayBlock(blockOf(block, [type]), read(doc) ?? { __proto__: null }, read(fields)));
     return typed(imageSlots(shown), (cut) => `“${withoutStop(cut)}”`, ' ');
   } catch {
-    return typeName(type);
+    return olderName(type);
   }
 }

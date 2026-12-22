@@ -23,19 +23,13 @@ const ownWords = (part) => words(part.text) || words(part.content);
 
 /** @param {Data} block @param {Ctx} c */
 function toc(block, c) {
-  const list = c.read(block.items).items;
+  const deepest = level(block.depth, 6), list = c.read(block.items).items;
   const tag = block.numbered === true ? 'ol' : 'ul';
   const nav = part('nav', [['aria-label', words(block.title) || 'Contents']]);
   if (block.sticky === true) put(nav.attrs, 1, ['style', STICKY]);
   /** @type {{ level: number, list: Part, item: Part }[]} */
   const open = [];
-  let depth = 0, first = 6;
-  // `depth` counts levels from the highest one listed: a page that starts at level 2 keeps levels 2 and 3 at depth 2.
-  for (let i = 0; i < list.length; i++) {
-    const at = level(c.read(list[i]).data.level, 1);
-    if (at < first) first = at;
-  }
-  const deepest = first + level(block.depth, 6) - 1;
+  let depth = 0;
   for (let i = 0; i < list.length; i++) {
     const own = c.read(list[i]), item = own.data;
     const text = own.kind === 1 ? ownWords(item) || words(item.title) || words(item.label) : '';

@@ -28,8 +28,11 @@ function noted(value, type) {
 const readers = (page) => ({ 'published page': renderPageShape(page).html,
   '/live': renderLive({ ...page, section: page.sections[0] }, 'wide', []) });
 
+/** The older types PortableDoc has no example of: a sound, and its other names for a type. */
+const NAMED = OLDER_TYPES.filter((type) => !EXAMPLES[type]);
 test('every older type has an example here, or is named', () => {
-  assert.deepEqual(OLDER_TYPES.filter((type) => !EXAMPLES[type]), ['audio']);
+  assert.deepEqual(NAMED, ['body', 'h1', 'h2', 'h3', 'doc', 'list-item', 'listItem', 'bulletList', 'bullet_list',
+    'bulleted-list', 'bulleted_list', 'bullet-list', 'numbered_list', 'ordered-list', 'orderedList', 'audio']);
 });
 
 for (const type of [...OLDER_TYPES, 'card', 'code', 'columns', 'expandable', 'eyebrow', 'figure', 'image', 'pullquote',
@@ -72,6 +75,23 @@ test('the one field Web showed before of an older type is still there, and no ot
     for (const [surface, text] of Object.entries(html)) {
       assert.match(text, new RegExp(`${kept}[^]*One: 1`), surface);
       assert.doesNotMatch(text, /legal/, surface);
+    }
+  }
+});
+
+test('no older type loses the field Web showed of it before', () => {
+  for (const type of OLDER_TYPES.filter((each) => each !== 'video')) {
+    const { block } = EXAMPLES[type] ?? { block: { type } };
+    for (const names of [['heading', 'text', 'content'], ['label', 'title', 'name']]) {
+      for (const name of names) {
+        const before = ['heading', 'text', 'content', 'label', 'title', 'name'];
+        const first = before.find((key) => key === name || typeof block[key] === 'string');
+        if (first !== name || block[name] !== undefined) continue;
+        const page = pageOf({ ...block, [name]: 'Kept' });
+        for (const [surface, draw] of Object.entries(SURFACES)) {
+          assert.match(draw(page), /Kept/, `${type} ${name} on ${surface}`);
+        }
+      }
     }
   }
 });

@@ -5,7 +5,7 @@
 // blocks. The stored block is only read: a save writes it back as it was. Built-ins are taken at load, as in
 // plain-read.js. Email, Terminal and the export don't read this file.
 import { displayBlock } from './bound-display.js';
-import { isKnown } from './content-fields.js';
+import { contentOf, isKnown } from './content-fields.js';
 import { liveParts } from './live-parts.js';
 import { olderName } from './older-names.js';
 import { broken, MORE, richText, textOf } from './plain-runs.js';
@@ -13,7 +13,7 @@ import {
   isInline, listed, listItems, names, push, recordOf, rowsOf, sizeOf, trimmed,
 } from './plain-tools.js';
 import { isProse, plainLines } from './plain-words.js';
-import { knownParts } from './unknown-blocks.js';
+import { shownParts } from './unknown-blocks.js';
 
 /** @typedef {import('./types.js').Block} Block */
 /** @typedef {import('./plain-read.js').Run} Run */
@@ -45,12 +45,10 @@ function holdsWords(d) {
 }
 
 /** The blocks after a callout's first paragraph, as PortableDoc keeps them, which Web doesn't draw. @param {Data} d */
-const laterBlocks = (d) => d.type === 'callout' ? listItems(recordOf(d.slots)?.body) : [];
+const laterBlocks = (d) => d.type === 'callout' && !d.binding ? listItems(recordOf(d.slots)?.body) : [];
 
-/** Whether Web draws all of the block's words itself. Cards have no place for a field's value, so filled from one they
- * are its words. @param {Data} d */
-const draws = (d) => listed(WEB, d.type) && !holdsWords(d) && !laterBlocks(d).length
-  && !(d.type === 'cards' && d.binding);
+/** Whether Web draws all of the block's words itself. @param {Data} d */
+const draws = (d) => listed(WEB, d.type) && !holdsWords(d) && !laterBlocks(d).length;
 
 /** Whether a figure's child is words, so nothing is missing from it. @param {unknown} block */
 export const figureOfWords = (block) => holdsWords(recordOf(block) ?? {});
@@ -105,6 +103,7 @@ function blocksOf(d) {
   const say = (/** @type {unknown} */ text) => { if (filled(text)) push(out, { type: 'paragraph', text }); };
   const all = (/** @type {unknown[]} */ list) => { for (let i = 0; i < list.length; i++) push(out, list[i]); };
   if (d.type === 'section' || d.type === 'terminal') {
+    say(contentOf(d, 400).name);
     say(d.title);
     all(listItems(d.blocks ?? d.children));
     if (d.type === 'terminal') say(d.footer);
@@ -125,15 +124,23 @@ function nests(d, blocks) {
   return blocks.length > 0 && levels(d) <= WEB_LEVELS;
 }
 
+/** A block inside another as Web draws it. @param {any} block @returns {any} */
+function inside(block) {
+  const d = recordOf(block);
+  return !d || draws(d) ? block : webBlock(block);
+}
+
 /** The block as Web draws it. `short`: the caller's copy left some of it out.
  * @template B @param {B} block @param {boolean} [short] @returns {B} */
 export function webBlock(block, short = false) {
   const d = recordOf(block);
   if (!d || !filled(d.type)) return block;
-  if (draws(d)) return knownParts(block);
+  if (draws(d)) return shownParts(block, inside);
   const blocks = d.binding || short || sizeOf(d.blocks ?? d.children) > MOST ? [] : blocksOf(d);
-  return /** @type {any} */ (nests(d, blocks) ? { ...sameId(d), type: 'columns', columns: [blocks] }
-    : asParagraph(d, short));
+  if (!nests(d, blocks)) return /** @type {any} */ (asParagraph(d, short));
+  // `group` names the block's type for a screen reader (canvas/catalog-structured.js), so no block inside it has to.
+  return /** @type {any} */ (shownParts({ ...sameId(d), type: 'columns', columns: [{ group: d.type, blocks }] },
+    inside));
 }
 
 /** The block with its field's value in it, and the values of the blocks inside it, as Web draws it.
