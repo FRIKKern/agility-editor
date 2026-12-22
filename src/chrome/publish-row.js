@@ -1,10 +1,10 @@
 // One change in the publish panel: what it is, and what readers see now beside what they will see.
 
-/** @typedef {import('../core/publish-changes.js').Change} Change */
+/** @typedef {import('./publish-changes.js').Change} Change */
 
 /** From this many characters a text has a box of its own height. */
 const LONG = 400;
-const KINDS = { added: 'New', removed: 'Removed', changed: 'Changed', moved: 'Moved', stored: '' };
+const KINDS = { added: 'New', removed: 'Removed', changed: 'Changed', moved: 'Moved', unseen: '' };
 
 /** @param {Document} doc @param {string} tag @param {string} [text] @param {string} [style] */
 export function make(doc, tag, text = '', style = '') {
@@ -33,7 +33,8 @@ export function changeRow(doc, { kind, what, from, to, note }) {
   ])) {
     if (!had) continue;
     const side = make(doc, 'div', '', `min-width:0;padding:.125rem .75rem;border-inline-start:${line}`);
-    const long = words.length > LONG, text = make(doc, 'div', words || 'Nothing', 'white-space:pre-wrap');
+    const long = words.length > LONG;
+    const text = make(doc, words ? 'div' : 'em', words || 'no words', 'white-space:pre-wrap');
     // A long text is scrolled in its own box, by keyboard too.
     if (long) {
       text.setAttribute('style', 'white-space:pre-wrap;max-block-size:16rem;overflow:auto');

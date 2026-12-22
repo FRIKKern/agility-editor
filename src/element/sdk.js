@@ -117,6 +117,17 @@ export async function mountAgilityEditor(container, options = {}) {
     if (editor.readOnly) throw stopped('unchecked', `${SAY.readOnly} Nothing was published.`);
     if (saved.draft && !editor.isProofClean()) throw stopped('unchecked', SAY.unchecked);
   }
+  /** After a publish without an answer: asks Barkpark before anything is said to stop this one.
+   * @param {string} kind @param {Review | undefined} seen @param {AbortSignal} signal */
+  async function askFirst(kind, seen, signal) {
+    // One that nothing stops asks by itself.
+    if (kind === 'publish') try { return publishable(); } catch { /* It is thrown again below, if it still holds. */ }
+    saved = await store.settle(saved, signal);
+    if (!dirty()) editor.rev = saved.rev;
+    if (store.lost(saved) || (kind === 'publish' && store.settled(seen))) return;
+    if (saved.draft === false && unsaved()) throw stopped('unsaved', SAY.landed);
+    publishable();
+  }
   // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
   /** @param {'load' | 'save' | 'review' | 'publish'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {Review} [seen] @returns {Promise<any>} */
@@ -127,8 +138,10 @@ export async function mountAgilityEditor(container, options = {}) {
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
     const before = structuredClone(current());
+    const asks = kind === 'review' || kind === 'publish';
     const check = () => {
-      if (kind === 'review' || kind === 'publish') return publishable();
+      // After a publish without an answer, nothing is said about it before Barkpark has been asked.
+      if (asks) return store?.unsettled(saved) ? undefined : publishable();
       if (editing())
         throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'load' && ((!discard && (dirty() || open.changed)) || !sameData(current(), before)))
@@ -146,13 +159,13 @@ export async function mountAgilityEditor(container, options = {}) {
         syncLayout();
         saved = draft;
         baseline = structuredClone(current());
-      } else if (kind === 'review') {
-        saved = await store.settle(saved, pending);
-        if (!dirty()) editor.rev = saved.rev;
-        const review = await store.review(saved, pending);
-        check();
-        return review;
-      } else if (kind === 'publish') {
+      } else if (asks) {
+        if (store.unsettled(saved)) await askFirst(kind, seen, pending);
+        if (kind === 'review') {
+          const review = await store.review(saved, pending);
+          publishable();
+          return review;
+        }
         // Words written while it is on its way stay unsaved, and are saved as a new draft of what is public then.
         saved = await store.publish(saved, seen, pending);
         if (!dirty()) editor.rev = saved.rev;
@@ -221,6 +234,8 @@ export async function mountAgilityEditor(container, options = {}) {
       if (editor.readOnly) return SAY.readOnly;
       return editor.isProofClean() ? '' : SAY.checkFirst;
     },
+    /** Whether nobody knows if the page was published. `reviewPublish` finds out, and publishes nothing. */
+    get publishUnconfirmed() { return Boolean(store?.unsure(saved)); },
     /** Makes the page public, exactly as `review` showed it. Call it only when the author presses. */
     publish,
     /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */

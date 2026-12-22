@@ -35,8 +35,8 @@ test('the author looks, presses, and readers get it; the next change starts a ne
   check();
   const review = await app.reviewPublish();
   const [change, ...rest] = review.changes;
-  assert.deepEqual([change.what, change.to], ['Paragraph “My words”: the text', 'My words']);
-  assert.ok(rest.every((/** @type {any} */ { kind }) => kind === 'stored'), 'the rest looks the same to readers');
+  assert.deepEqual([change.what, change.to], ['Paragraph “My words”', 'My words']);
+  assert.ok(rest.every((/** @type {any} */ { kind }) => kind === 'unseen'), 'the rest is nothing readers see');
   assert.equal(server.sent().length, 0);
   assert.equal(app.published, false);
   const page = await app.publish(review);
