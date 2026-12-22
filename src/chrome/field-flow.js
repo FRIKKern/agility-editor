@@ -52,10 +52,13 @@ export function fieldFlow(editor, fields) {
       throw new Error('That name already holds a value or binding. Choose another name.');
     const block = target(id), { value, lost } = carry(seenBlock(block, doc), type);
     const bind = (next = undefined) => {
-      const ops = [{ op: 'set-block-binding', id, field: name, mode: fillMode(block, type) }];
-      if (next !== undefined) ops.push(delta(id, name, { ...doc, [key]: placed(doc[key], path.slice(1), next) },
-        created ? field : undefined));
-      else if (created) ops.push({ op: 'field-value', id, name, before: {}, after: { created: field } });
+      // Beside the binding, the field's own change: what Undo puts back is its value before, or no field at all.
+      const made = created ? field : undefined;
+      const change = next !== undefined
+        ? delta(id, name, { ...doc, [key]: placed(doc[key], path.slice(1), next) }, made)
+        : made && { op: 'field-value', id, name, before: {}, after: { created: made } };
+      const ops = [{ op: 'set-block-binding', id, field: name, mode: fillMode(block, type) },
+        ...(change ? [change] : [])];
       return editor.apply(ops, `Filled from ${shortLabel(title)}`);
     };
     const held = valueOf(name);

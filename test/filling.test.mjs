@@ -179,3 +179,16 @@ test('a refused name says why, and the words stay', (t) => {
   assert.match(ui.panel.host.textContent, /That name already holds a value or binding\. Choose another name\./);
   assert.deepEqual(state(ui), before);
 });
+
+test('Undo and Redo of a new field with nothing in it take out and bring back the field, and leave no value', (t) => {
+  const ui = mountFilling(t, [{ id: 'b0', type: 'heading', heading: '', level: 1 }]);
+  ui.editor.select(['b0']);
+  const before = state(ui);
+  ui.create();
+  const after = state(ui);
+  assert.deepEqual([ui.panel.fields.length, after.values], [1, {}]);
+  assert.equal(ui.editor.undo(), true);
+  assert.deepEqual([ui.panel.fields, ui.editor.fields, state(ui)], [[], [], before]);
+  assert.equal(ui.editor.redo(), true);
+  assert.deepEqual([ui.panel.fields, state(ui)], [[{ name: 'story', title: 'Story', type: 'string' }], after]);
+});
