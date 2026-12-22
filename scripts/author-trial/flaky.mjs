@@ -11,7 +11,7 @@ const long = (section) => { for (let i = 0; i < 20; i++) { section.blocks.push({
   for (const [name, frame] of Object.entries(section.layout.frames)) if (frame.places) frame.places['x' + i] = { area: name === 'wide' ? [20 + i, 5, 21 + i, 21] : [30 + i, 1, 31 + i, 9] }; } };
 const many = (n, ...what) => Array.from({ length: n }, () => what);
 const START = `window.began = history.scrollRestoration;`;
-const all = [50, 120, 250, 450, 700, 1000].flatMap((ms) => ['reloaded', 'left'].flatMap((how) => many(4, how, ms)));
+const all = [30, 50, 120, 250, 450, 700, 1000].flatMap((ms) => ['reloaded', 'left'].flatMap((how) => many(3, how, ms)));
 test('left before it was done', { concurrency: 3 }, async (t) => {
   await Promise.all(all.map(([how, ms], n) => t.test(`${n} ${how} ${ms}`, { timeout: 60000 }, async (s) => {
     const tab = await openEditor(s, 390, 'light', long), { send, evaluate } = tab;
