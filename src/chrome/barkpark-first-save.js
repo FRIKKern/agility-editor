@@ -149,7 +149,10 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
     const rev = stored.rev ?? stored.document?._rev;
     if (typeof rev === 'string' && rev) return { rev, toFix };
     const found = await held(signal);
-    if (!found.draft || !sameStored(now, asSent(contentOf(found)))) throw conflict(found.rev);
+    const same = sameStored(now, asSent(contentOf(found)));
+    // The answer said that the save was stored. The same words in a newer published version are that save.
+    if (same && !found.draft && !at.starts.includes(found.rev)) throw conflict(found.rev, PUBLIC);
+    if (!found.draft || !same) throw conflict(found.rev);
     return { rev: found.rev, toFix };
   }
 
