@@ -39,7 +39,7 @@ const MAIL_BOXES = `(async () => {
   }).concat([['wide', scrollWidth - clientWidth]]));
 })()`;
 
-test('a text and figure pair and a Metric strip stay side by side in Email and a wide Terminal', {
+test('a text and figure pair stay side by side in Email, three metrics only in a wide Terminal', {
   timeout: 120000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -114,17 +114,17 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     const findings = await until(() => evaluate(`[...document.querySelectorAll(
       '#mail-preview :is([data-slot=agility-mail-findings], [data-slot=agility-surface-differences]) li')]
       .map((li) => li.innerText)`), (rows) => rows?.length > 0);
-    ok(findings.every((row) => !row.includes(STACK)), 'Email lists no stack: its columns hold');
+    ok(findings.some((row) => row.includes(STACK)), 'three columns would be too narrow in Email, and it says so');
 
-    // Desktop: the text and its figure share a top, the figure to the right; the metrics share one line.
+    // Desktop: the text and its figure share a top, the figure to the right; the metrics come one below the other.
     const desktop = await until(() => evaluate(MAIL_BOXES), (boxes) => boxes?.[metrics[2]]);
     equal(desktop.img[1], desktop.p1[1], 'the figure is level with its text');
     ok(desktop.img[0] > desktop.p1[0] + 200, 'the figure stands to the right of the text');
-    deepEqual(metrics.map((id) => desktop[id][1]), metrics.map(() => desktop[metrics[0]][1]));
-    ok(desktop[metrics[1]][0] > desktop[metrics[0]][0] && desktop[metrics[2]][0] > desktop[metrics[1]][0]);
+    deepEqual(metrics.map((id) => desktop[id][0]), metrics.map(() => desktop.h1[0]), 'on the text’s own left edge');
+    ok(metrics.slice(1).every((id, i) => desktop[id][1] >= desktop[metrics[i]][2]), 'one below the other');
     ok(desktop.a1[1] >= Math.max(desktop.p1[2], desktop.img[2]), 'the next block starts below the band');
-    // The band is centred: 8 px each side inside the preview's 32 px reading gutters.
-    deepEqual([desktop.p1[0] - desktop.h1[0], desktop.h1[3] - desktop.img[3]], [8, 8], 'the band is centred');
+    // The columns start at the text's own edge and end at its other one, inside the preview's 32 px reading gutters.
+    deepEqual([desktop.p1[0] - desktop.h1[0], desktop.h1[3] - desktop.img[3]], [0, 0], 'as wide as the text');
     await capture(`email-desktop-1280-${scheme}`, '#mail-preview');
 
     // Mobile (375): the same columns wrap into one stack, in reading order.
