@@ -1,13 +1,14 @@
 // The words beside a picture when another one takes its place. A description says what its picture shows, so it goes
 // out in the same step as the old picture and the author is asked for a new one, never given one. A caption is the
 // author's text on the page: it stays, and is marked as written for the old picture until they change or keep it.
+import { cleanWords } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ blocks: readonly Block[], sectionId?: string }} Page */
-/** @typedef {{ id: string, src: string, alt: string, caption: string,
+/** @typedef {{ src: string, alt: string, caption: string,
  *   kept: string }} Swap `alt` was taken out, `kept` was left for a repaired address */
 
 export const NO_DESCRIPTION = 'This picture has no description yet. Write what it shows.';
@@ -46,7 +47,8 @@ function change(old, next, broken, site) {
 export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
   const place = {
     imageIssue, block,
-    /** The last picture put in and the words of the one before. @type {Swap | undefined} */ swap: undefined,
+    /** The last picture put in each block, and the words of the one before it. @type {Map<string, Swap>} */
+    swaps: new Map(),
     /** The source that did not load. */ broken: '',
     /** The origin the editor is on. */ site: '',
     page: () => linkPage?.().sectionId,
@@ -54,18 +56,19 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     find: (id) => block()?.id === id ? block() : linkPage?.().blocks.find((other) => other.id === id),
     /** @param {Patch} patch @param {boolean} explicit */
     onPatch(patch, explicit) {
-      const old = place.find(patch.id), { src, alt } = patch.set, was = place.swap;
+      const old = place.find(patch.id), { src, alt } = patch.set, was = place.swaps.get(patch.id);
       if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null)
         return onPatch(patch, explicit);
       const kind = change(String(old.src), String(src), place.broken, place.site);
       if (kind === 'same') return onPatch(patch, explicit);
       const stale = alt === undefined && filled(old.alt) && !decorative(old);
       const empties = stale && kind === 'another';
-      place.swap = { id: patch.id, src: String(src), alt: empties ? String(old.alt) : '',
+      place.swaps.set(patch.id, { src: String(src), alt: empties ? String(old.alt) : '',
         kept: stale && !empties ? String(old.alt) : '',
-        caption: patch.set.caption === undefined && filled(old.caption) ? String(old.caption) : '' };
+        caption: patch.set.caption === undefined && filled(old.caption) ? String(old.caption) : '' });
       const done = onPatch(empties ? { ...patch, set: { ...patch.set, alt: '' } } : patch, explicit);
-      if (done === false) place.swap = was;
+      if (done === false && was) place.swaps.set(patch.id, was);
+      else if (done === false) place.swaps.delete(patch.id);
       return done;
     },
   };
@@ -112,6 +115,7 @@ export function createPictureNotes(doc, group, place, locked) {
   place.site = doc.defaultView?.location?.origin ?? '';
   const alt = /** @type {HTMLInputElement} */ (group.querySelector('[name="alt"]'));
   const caption = /** @type {HTMLInputElement} */ (group.querySelector('[name="caption"]'));
+  const swapped = () => place.swaps.get(place.block()?.id ?? '');
   /** @param {Record<string, unknown>} set @param {HTMLInputElement} input */
   const put = (set, input) => {
     const block = place.block();
@@ -120,30 +124,33 @@ export function createPictureNotes(doc, group, place, locked) {
     input.focus();
   };
   const asks = fieldNote(doc, /** @type {Element} */ (alt.closest('ui-field')), NO_DESCRIPTION,
-    [['Use the old description', () => place.swap && put({ alt: place.swap.alt }, alt)]]);
+    [['Use the old description', () => swapped() && put({ alt: swapped()?.alt }, alt)]]);
   const kept = fieldNote(doc, /** @type {Element} */ (alt.closest('ui-field')), OLD_DESCRIPTION,
     [['Keep description', () => {
-      if (place.swap) place.swap.kept = '';
+      Object.assign(swapped() ?? {}, { kept: '' });
       sync();
       alt.focus();
     }]]);
   const old = fieldNote(doc, /** @type {Element} */ (caption.closest('ui-field')), OLD_CAPTION,
     [['Keep caption', () => {
-      if (place.swap) place.swap.caption = '';
+      Object.assign(swapped() ?? {}, { caption: '' });
       sync();
       caption.focus();
     }], ['Remove caption', () => put({ caption: '' }, caption)]]);
   alt.addEventListener('input', sync);
+  caption.addEventListener('input', sync);
 
   function sync() {
-    const block = place.block(), { swap } = place;
+    const block = place.block(), swap = swapped();
     const picture = Boolean(block && filled(block.src) && block.binding == null
       && (block.type === 'figure' || block.type === 'image'));
-    const same = Boolean(picture && swap && swap.id === block?.id && swap.src === block?.src);
+    const same = Boolean(picture && swap && swap.src === block?.src);
     const empty = picture && !filled(block?.alt) && !decorative(/** @type {Block} */ (block)) && !filled(alt.value);
     asks.show(empty, same && filled(swap?.alt) && !locked());
     kept.show(same && filled(swap?.kept) && block?.alt === swap?.kept, !locked());
-    old.show(same && filled(swap?.caption) && block?.caption === swap?.caption, !locked());
+    // Not under words the author has begun: they are not the old picture's.
+    old.show(same && filled(swap?.caption) && block?.caption === swap?.caption
+      && cleanWords(caption.value) === cleanWords(swap?.caption ?? ''), !locked());
   }
   // After the panel has filled its fields: Image URL comes before the two these read.
   return () => queueMicrotask(sync);
