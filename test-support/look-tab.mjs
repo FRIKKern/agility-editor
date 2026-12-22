@@ -48,9 +48,11 @@ export const BACKDROP = `(node) => { for (let at = node; at; at = at.parentEleme
 /**
  * A dev server holding `blocks` (each with its wide and compact area) and a tab on it.
  * @param {import('node:test').TestContext} t @param {{ id: string, wide: number[], compact: number[] }[]} blocks
- * @param {string} [captures] @param {{ prove?: Function }} [opts] `prove` (dev.mjs) lets Check page run the proof
+ * @param {string} [captures]
+ * @param {{ prove?: Function, mouse?: boolean }} [opts] `prove` (dev.mjs) lets Check page run
+ * the proof; `mouse`: Chrome says it has one, where it otherwise says it has none, as a phone does
  */
-export async function lookTab(t, blocks, captures, { prove } = {}) {
+export async function lookTab(t, blocks, captures, { prove, mouse } = {}) {
   const port = await freePort();
   const server = await startDevServer(0, prove && ((origin, draft) => prove(origin, draft, undefined, port)));
   let pid, tab;
@@ -72,7 +74,7 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
   };
   await seed(blocks);
   if (captures) await mkdir(captures, { recursive: true });
-  pid = await startTestChrome(t, port);
+  pid = await startTestChrome(t, port, { mouse });
   tab = await openTab(port);
   const { send, evaluate, key } = tab;
 

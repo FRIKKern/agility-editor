@@ -2,7 +2,7 @@
 // words (../chrome/said-place.js), there, empty, from the first selection sync, so screen readers hear its first words.
 // It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
 // canvas.
-import { saidPlace, writeLine } from '../chrome/said-place.js';
+import { putSaid, saidPlace, writeLine } from '../chrome/said-place.js';
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string,
  *   fewer?: import('../chrome/said-place.js').Fewer }>} */
@@ -16,21 +16,19 @@ function noteOf(canvas) {
     note.dataset.slot = 'agility-key-note';
     note.setAttribute('role', 'status');
     note.style.cssText = 'margin:0';
-    /** @type {NonNullable<ReturnType<typeof notes.get>>} */ const made = { note, ids: '' };
-    entry = made;
+    entry = { note, ids: '' };
     notes.set(canvas, entry);
-    // Another width has other room. The words are the same, so a screen reader need not hear them again.
-    canvas.ownerDocument.defaultView?.addEventListener?.('resize', () => {
-      if (note.textContent) writeLine(note, note.textContent, made.fewer);
-    });
     canvas.addEventListener('focusout', (ev) => {
       const next = /** @type {FocusEvent} */ (ev).relatedTarget;
       // A re-render blurs to nowhere; only focus that lands outside the canvas ends what the note says.
       if (next && !canvas.contains(/** @type {Node} */ (next)) && note.textContent) writeLine(note, '');
     });
   }
-  const place = saidPlace(canvas.parentElement) ?? canvas.parentElement;
-  if (entry.note.parentNode !== place) place?.append(entry.note);
+  const { note } = entry, own = entry, editor = canvas.parentElement;
+  if (editor && !(saidPlace(editor) ?? editor).contains(note)) {
+    const refit = () => { if (note.textContent) writeLine(note, note.textContent, own.fewer); };
+    if (!putSaid(editor, [note], 'note', { refit })) editor.append(note);
+  }
   return entry;
 }
 

@@ -63,7 +63,7 @@ export function stepSaid(side, title) {
   if (!label) return side === 'redo' ? 'Redone.' : 'Undone.';
   const [word = ''] = label.split(/\s/, 1);
   let said = isStepVerb(word) ? word.toLowerCase() + label.slice(word.length) : label;
-  if (said.length > LONGEST) said = `${said.slice(0, LONGEST - 1).trimEnd()}…`;
+  if (said.length > LONGEST) said = `${said.slice(0, LONGEST - 1).replace(/\s+\S*$/, '')}…`;
   return `${side === 'redo' ? 'Redid' : 'Undid'}: ${said}${/[.!?]$/.test(said) ? '' : '.'}`;
 }
 

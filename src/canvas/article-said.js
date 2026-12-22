@@ -23,19 +23,22 @@ export function partPlace(section, ids) {
   return `Blocks ${at.slice(0, -1).join(', ')} and ${last} ${of}`;
 }
 
-/** The same in few words, for a phone: "Moved to block 2 of 6, wide page too." or "Moved to 2, 3 and 5 of 6."
- * @param {Section} section @param {string[]} ids @param {string} [follows] what pageFollows says */
-export function movedShort(section, ids, follows = '') {
+/** What a move shows: "Moved to block 2 of 6." or "Moved 3 blocks, now 2, 3 and 5 of 6." That the other page follows is
+ * read out only. That it doesn't is shown, since the author wouldn't expect it. `short` is for a phone.
+ * @param {Section} section @param {string[]} ids @param {string} [other] what otherPage says */
+export function movedShown(section, ids, other = '') {
   const at = partPlace(section, ids).replace(/^Blocks /, '').replace(/^B/, 'b');
-  const [, page] = /The (\w+) page/.exec(follows) ?? [];
-  return `Moved to ${page ? `${at.slice(0, -1)}, ${page} page too.` : at}`;
+  const [, page] = /The (\w+) page stays/.exec(other) ?? [];
+  const end = page ? `${at.slice(0, -1)}, but not on the ${page} page.` : at;
+  return ids.length > 1 ? { shown: `Moved ${ids.length} blocks, now ${end}`, short: `Now ${end}` }
+    : { shown: `Moved to ${end}` };
 }
 
-/** That a move made in `frame` changed the order in the other layout too, or nothing when it didn't.
+/** Whether a move made in `frame` changed the order in the other layout too.
  * @param {Section} before @param {Section} after @param {string} frame */
-export function pageFollows(before, after, frame) {
+export function otherPage(before, after, frame) {
   const [other, name] = frame === 'compact' ? ['wide', 'wide'] : ['compact', 'phone'];
-  return drawnOrder(before, other) === drawnOrder(after, other) ? '' : ` The ${name} page follows.`;
+  return ` The ${name} page ${drawnOrder(before, other) === drawnOrder(after, other) ? 'stays as it was' : 'follows'}.`;
 }
 
 /** Why the blocks stay when a key would take one of them past the first or last place.

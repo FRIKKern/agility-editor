@@ -1,0 +1,103 @@
+import { STANDALONE_HISTORY } from '../history/stack.js';
+import { createHistoryPanel } from './history-panel.js';
+import { historyStore, STORED_STEPS } from './standalone-history-store.js';
+
+/** @typedef {import('./standalone-shell.js').Draft} Draft */
+/** @typedef {{ prevRev: string, rev: string, actor: string, start: boolean,
+ *   patch: import('../ops/patch-block.js').PatchBlockOp }} AgentEdit */
+/** @typedef {ReturnType<typeof import('./field-ledger.js').createFieldLedger>} Ledger */
+/** @typedef {import('./standalone-shell.js').ShellEditor & {
+ *   [STANDALONE_HISTORY]?: () => ReturnType<typeof import('../history/stack.js').createStack> & {
+ *     epoch?: number, receive?: (edit: AgentEdit) => boolean },
+ * }} HistoryEditor */
+
+// Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
+// the editor’s server started over. The page itself is the newer one, so nothing needs doing: a note, not an error.
+export const HISTORY_CLEARED = 'Undo starts over: the page was changed outside this tab since your last edit here.';
+// A save that cannot keep the Undo steps says so once: the note stays while saves keep failing, and once one
+// succeeds it never comes back. The page itself is saved either way, so it is a note too.
+export const HISTORY_NOT_KEPT = {
+  full: "Your edit is saved. Undo can't be kept after a reload: the browser has no room left for it.",
+  blocked: "Your edit is saved. Undo can't be kept after a reload: the browser doesn't let this page store it.",
+};
+export const HISTORY_LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
+
+/** Where words are written that aren't in the page yet: a text on the canvas, or a field beside it. */
+const WRITING = '[data-slot=agility-text], [data-slot=agility-block-inspector] :is(input, textarea)';
+
+/** @param {HistoryEditor} el @param {Ledger} ledger */
+export function mountStandaloneHistory(el, ledger) {
+  const stack = el[STANDALONE_HISTORY]?.bind(el);
+  if (!stack) return null;
+  const doc = el.ownerDocument;
+  /** @type {'not yet' | 'shown' | 'over'} */ let told = 'not yet';
+  const store = historyStore(doc.defaultView);
+  /** @type {EventSource | undefined} */ let stream;
+  /** @type {Draft | undefined} the page as the server last gave it, which the next save builds on */ let known;
+  /** @type {ReturnType<typeof steps> | undefined} the steps as they were when a save was sent */ let sent;
+  const steps = () => ({ ...stack().snapshot(STORED_STEPS), fields: ledger.fields() });
+  // Undo and Redo sit once, in the editor's bar over the canvas, naming the step each would take. The panel lists
+  // the steps by name, with Restore revision; it repeats no Undo or Redo of its own.
+  const { panel, sync } = createHistoryPanel(doc);
+  const heading = doc.createElement('h2');
+  heading.textContent = 'History';
+  panel.prepend(heading);
+  panel.classList.add('panel');
+  // Its sides follow .details' inset, which stops at 5vw: on a phone at 200 % text, the words keep the width.
+  panel.style.margin = '1rem min(1rem, 5vw)';
+  doc.querySelector('.details')?.after(panel);
+  return {
+    sync(/** @type {boolean} */ busy, section = el.section) {
+      // The shell turns busy right before it sends a save, with the edited page on the canvas (standalone-shell.js).
+      sent = busy ? steps() : undefined;
+      if (sent && known) store.sending(known, { section, fields: el.fields, values: el.values }, sent);
+      sync({ undoSteps: stack().steps('undo').slice(0, STORED_STEPS),
+        redoSteps: stack().steps('redo').slice(0, STORED_STEPS), currentRev: el.rev, busy });
+    },
+    /** @returns {string | undefined} the note for the status line */
+    load(/** @type {Draft} */ draft) {
+      const { history, changed, lost } = store.load(draft);
+      if (history) {
+        stack().restoreSnapshot(history);
+        ledger.note([], history.fields);
+      }
+      return changed ? HISTORY_CLEARED : lost ? HISTORY_LOST : undefined;
+    },
+    /** @returns {string | undefined} the note to keep in the status line */
+    save(/** @type {Draft} */ draft) {
+      known = draft;
+      // What was written after it was sent goes with the next save.
+      const failed = store.save(draft, sent ?? steps());
+      if (told === 'over') return;
+      if (!failed) { if (told === 'shown') told = 'over'; return; }
+      told = 'shown';
+      return HISTORY_NOT_KEPT[failed];
+    },
+    // Resubscribe at every local save so a change arriving during the save is replayed from its receipt.
+    watch(/** @type {Draft} */ draft, /** @type {(edit: AgentEdit) => void} */ onEdit) {
+      known = draft;
+      if (!draft.watch) return;
+      stream?.close();
+      const live = stream = new doc.defaultView.EventSource(
+        `/api/draft/events?after=${encodeURIComponent(draft.rev)}`);
+      live.onmessage = ({ data }) => {
+        const text = doc.activeElement?.closest?.(WRITING);
+        if (!text) return onEdit(JSON.parse(data));
+        // It would take the open text away, words and all. Once the author leaves it, it's asked for again. If words
+        // were written there, they're being saved by then, and the page says that it changed somewhere else too.
+        live.close();
+        const again = () => {
+          if (doc.activeElement === text) return;
+          for (const type of ['focusin', 'focusout']) doc.removeEventListener(type, later);
+          if (stream === live) this.watch(draft, onEdit);
+        };
+        const later = () => { doc.defaultView.setTimeout(again); };
+        for (const type of ['focusin', 'focusout']) doc.addEventListener(type, later);
+      };
+    },
+    /** Which page is open: another number once it is replaced. */
+    page: () => stack().epoch,
+    receive: (/** @type {AgentEdit} */ edit) => stack().receive?.(edit),
+    drop: store.drop,
+  };
+}
