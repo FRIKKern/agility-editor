@@ -42,7 +42,7 @@ const LAYOUT = `(() => {
       && !!bar.querySelector(${JSON.stringify(VIEW)}),
     frame: box(bar.querySelector('ui-segmented-control[role=radiogroup][aria-label="Screen size"]')),
     publishDisabled: publish.getAttribute('aria-disabled'), reason: note?.textContent,
-    found: box(${q('[data-slot=agility-surface-parity]')}),
+    found: box(${q('.top [data-slot=agility-found]')}),
     heights: [...document.querySelectorAll('.top [data-slot=button], .top [data-slot=popover-trigger], '
       + '.top [data-slot=segmented-control], [data-slot=agility-bar] [data-slot=button], '
       + '[data-slot=agility-bar] > [data-slot=segmented-control]')].filter((node) => node.getClientRects().length)

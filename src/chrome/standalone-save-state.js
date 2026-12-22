@@ -1,5 +1,7 @@
 import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
 import { createChromeButton } from './button.js';
+import { putSaid, writeLine } from './said-place.js';
+import { pageShort } from './standalone-history.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 
@@ -71,10 +73,27 @@ export function createSaveState(editor, retry, region) {
   retry.addEventListener('action', () => { pressed = true; });
   const goTo = doc.createElement('div');
   goTo.setAttribute('data-slot', 'agility-go-to-fix');
-  goTo.setAttribute('style', 'display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 1rem 0.75rem;');
+  goTo.setAttribute('style', 'display: flex; flex-wrap: wrap; gap: 0.5rem;');
   goTo.hidden = true;
   region.after(goTo);
   region.style.whiteSpace = 'pre-line';
+  mountStatus();
+
+  /** The page says how saving went, and what Reset did, in the bar's own place for words. */
+  function mountStatus() {
+    const status = doc.getElementById?.('reset-status'), undo = doc.getElementById?.('undo-reset');
+    if (!putSaid(editor, [region, goTo, retry],
+      // What must be fixed before publishing stands until it is: the words after a move go before it.
+      () => !region.hasAttribute('data-saving') ? 'error' : notes ? 'page' : 'saving')) return;
+    const own = status ? [status, ...undo ? [undo] : []] : [];
+    if (status) putSaid(editor, own, 'page', { fits: true, refit: () => {
+      if (status.textContent) writeLine(status, status.textContent, { short: pageShort(status.textContent) });
+    } });
+    // index.html gives them margins for the place they had, above the bar.
+    for (const node of [region, ...own, ...[retry, undo].map((part) => part?.querySelector?.('button'))]) {
+      if (node) node.style.margin = '0';
+    }
+  }
 
   /** A button for each block to fix, which puts focus on it. @param {ToFix['blocks']} [blocks] */
   function offer(blocks = []) {

@@ -2,7 +2,7 @@
 // it never sits beside them. Undo and Redo stay in the editor's own bar, over the canvas they change.
 import { besideCheckPage } from './bar.js';
 import { EDGE, ROW_HEIGHT, rowHeight, TRIGGER, UNSEEN } from './calm-bar.js';
-import { saidPlace } from './said-place.js';
+import { drawFound } from './found-words.js';
 
 // The page's nav gives its popover triggers a button's stepped clip; index.html applies it and the ring.
 const CORNER = `polygon(
@@ -11,11 +11,6 @@ const CORNER = `polygon(
   100% var(--fc), var(--fs) var(--fc), var(--fs) var(--fs), var(--fc) var(--fs), var(--fc) 100%,
   var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
 )`;
-// Beside Check page, what the check found, in a place of one size, so a new result moves no button: two lines, the
-// first words if there are more (Proof has them all), and as wide as one row of controls leaves free.
-const FOUND = 'flex:none;margin:0 0 0 8px;font-size:0.8125rem;line-height:1.25;max-block-size:2.5em;text-align:end;'
-  + 'overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;'
-  + 'inline-size:clamp(76px, 100vw - 884px, 300px)';
 /** Where the header is two rows, and where Live page goes into More so that a wider one still is one row. */
 const PHONE = '(width < 600px)', TIGHT = '(width < 960px)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -47,34 +42,6 @@ export function mountMore(doc) {
   reset.replaceWith(more);
   content.append(title, reset);
   more.append(trigger, content);
-}
-
-/** What the check found, in the bar's own line where the header has no room for it, while nothing else is said there.
- * Alone it needs its subject. The header's own words stay for a screen reader.
- * @param {Element} editor @param {HTMLElement} found @param {MediaQueryList | undefined} tight */
-function sayFound(editor, found, tight) {
-  const line = saidPlace(editor), doc = editor.ownerDocument;
-  const Observer = doc.defaultView?.MutationObserver;
-  if (!line || !Observer) return;
-  const words = doc.createElement('p');
-  words.dataset.slot = 'agility-found';
-  words.setAttribute('aria-hidden', 'true');
-  // One line, in the note's own row, so neither makes the bar higher.
-  words.style.cssText = 'grid-area:1/1;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-  line.append(words);
-  const draw = () => {
-    const busy = [...line.children].some((node) => node !== words && node.textContent);
-    const text = [...found.childNodes].map((node) => /** @type {HTMLElement} */ (node).style?.display === 'none' ? ''
-      : node.textContent).join('').trim();
-    const next = busy || !tight?.matches ? '' : text === 'Not checked yet' ? 'Page not checked yet' : text;
-    words.style.display = next ? '' : 'none';
-    if (words.textContent !== next) words.textContent = next;
-  };
-  const watch = new Observer(draw), all = { childList: true, characterData: true, subtree: true };
-  watch.observe(line, all);
-  watch.observe(found, { ...all, attributes: true });
-  tight?.addEventListener?.('change', draw);
-  draw();
 }
 
 /**
@@ -118,17 +85,17 @@ export function mountHeader({ doc, editor, nav }) {
   last.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;'
     + 'margin-inline-start:auto';
   nav.append(last);
-  last.append(...[more, found, check, publish].filter((node) => node !== null));
   /** @type {HTMLElement} */ (nav).style.display = 'contents';
-  if (!header) return;
-  const brand = /** @type {HTMLElement} */ (header.firstElementChild);
-  if (brand !== nav) brand.style.cssText = `display:flex;align-items:center;min-block-size:${ROW_HEIGHT}`;
-  const phone = doc.defaultView?.matchMedia?.(PHONE), tight = doc.defaultView?.matchMedia?.(TIGHT);
+  const brand = /** @type {HTMLElement | null | undefined} */ (header?.firstElementChild);
+  if (brand && brand !== nav) brand.style.cssText = `display:flex;align-items:center;min-block-size:${ROW_HEIGHT}`;
+  const [phone, tight] = [PHONE, TIGHT].map((width) => doc.defaultView?.matchMedia?.(width));
+  if (found) found.style.cssText = UNSEEN;
+  const beside = found && drawFound({ doc, editor, found, tight });
+  last.append(...[more, found, beside, check, publish].filter((node) => node !== null));
   const fit = () => {
     const small = Boolean(phone?.matches), away = Boolean(tight?.matches);
-    header.style.cssText = `align-items:center;justify-content:flex-start;gap:${small ? '4px 8px' : '0.5rem'};`
-      + `padding:${small ? '6px' : '0.5rem'} ${EDGE} 0`;
-    if (found) found.style.cssText = away ? UNSEEN : FOUND;
+    if (header) Object.assign(header.style, { alignItems: 'center', justifyContent: 'flex-start',
+      gap: small ? '4px 8px' : '0.5rem', padding: `${small ? '6px' : '0.5rem'} ${EDGE} 0` });
     // The phone's second row: More under the name, the pair at the end.
     last.style.flex = small ? '1 1 100%' : '';
     if (more) more.style.marginInlineEnd = small ? 'auto' : '';
@@ -142,7 +109,6 @@ export function mountHeader({ doc, editor, nav }) {
     if (live) Object.assign(live.style,
       { marginBlock: away ? '0.75rem 0.25rem' : '', marginInlineEnd: away ? '' : '0.5rem' });
   };
-  if (found) sayFound(editor, found, tight);
   fit();
   for (const width of [phone, tight]) width?.addEventListener?.('change', fit);
 }

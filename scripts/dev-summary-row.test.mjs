@@ -13,11 +13,13 @@ const WIDTHS = [390, 768, 1024, 1280];
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const SUMMARY = q('[data-slot=agility-surface-parity]');
 const STATUS = q('[data-slot=agility-surface-status]');
+const DRAWN = q('.top [data-slot=agility-found]');
 const ROW = `(() => {
   const status = ${STATUS}.getBoundingClientRect(), summary = ${SUMMARY}.getBoundingClientRect();
   return { canvas: ${q('[data-slot=agility-canvas]')}.getBoundingClientRect().top,
     summary: ${SUMMARY}.innerText.replace(/\\s+/g, ' ').trim(),
-    more: ${q('#more button')}.getBoundingClientRect().left, unseen: status.width <= 1, high: summary.height };
+    drawn: ${DRAWN}.innerText, more: ${q('#more button')}.getBoundingClientRect().left,
+    unseen: status.width <= 1, high: ${DRAWN}.getBoundingClientRect().height };
 })()`;
 
 test('Check page never moves the canvas: the summary keeps its row as its counts arrive',
@@ -77,6 +79,7 @@ test('Check page never moves the canvas: the summary keeps its row as its counts
         assert.equal(after.canvas, before.canvas, `${at}: the counts move nothing ${JSON.stringify([before, after])}`);
         assert.equal(after.more, before.more, `${at}: More stays under the pointer`);
         assert.ok(before.unseen && after.unseen, `${at}: the status line is only read out`);
+        if (width >= 960) assert.doesNotMatch(after.drawn, /·\s*(\n|$)/, `${at}: no dot is left at a line's end`);
         assert.ok(after.high <= 36, `${at}: the counts stay in the buttons' row, ${after.high} px`);
       }
     }

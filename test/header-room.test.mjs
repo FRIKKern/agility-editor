@@ -83,26 +83,27 @@ test('what the switches and buttons show is read out and not drawn', () => {
 
 test('what the check found stands beside Check page, and where the header is full, in the bar\'s line', async () => {
   const found = '[data-slot=agility-surface-parity]', page = open({ width: 1440, height: 900, em: 16 });
-  const line = () => {
-    const node = /** @type {HTMLElement} */ (page.editor.querySelector('[data-slot=agility-found]'));
+  const drawn = (/** @type {ParentNode} */ where) => {
+    const node = /** @type {HTMLElement} */ (where.querySelector('[data-slot=agility-found]'));
     return node.style.display === 'none' ? '' : node.textContent;
   };
+  const shown = () => [drawn(page.header), drawn(page.editor)];
   const settled = () => new Promise((done) => { setTimeout(done); });
-  assert.deepEqual([unseen(page, found), line()], [[false, 'Not checked yet'], '']);
-  assert.equal(page.doc.querySelector(found)?.nextElementSibling?.id, 'check');
+  await settled();
+  assert.deepEqual([unseen(page, found), shown()], [[true, 'Not checked yet'], ['Not checked yet', '']]);
+  assert.equal(page.doc.getElementById('check')?.previousElementSibling?.getAttribute('data-slot'), 'agility-found');
   page.resize({ width: 900, height: 900, em: 16 });
-  assert.deepEqual([unseen(page, found), line()], [[true, 'Not checked yet'], 'Page not checked yet']);
+  assert.deepEqual(shown(), ['', 'Page not checked yet']);
+  const summary = /** @type {Element} */ (page.doc.querySelector(found));
+  summary.textContent = '1 problem on Web · Email: 3 differences';
+  await settled();
+  assert.deepEqual(shown(), ['', '1 problem on Web · Email: 3 differences']);
 
-  // Anything else said there goes first, and what the check found comes back after it.
-  const note = page.doc.createElement('p');
-  page.editor.querySelector('[data-slot=agility-said-line]')?.prepend(note);
-  note.textContent = 'Moved Heading “Welcome” down.';
-  await settled();
-  assert.equal(line(), '');
-  /** @type {Element} */ (page.doc.querySelector(found)).textContent = '1 problem on Web · Email: 3 differences';
-  note.textContent = '';
-  await settled();
-  assert.equal(line(), '1 problem on Web · Email: 3 differences');
+  // Too long for one line beside Check page, it breaks between two parts, and leaves no dot behind.
+  const beside = page.header.querySelector('[data-slot=agility-found]');
+  Object.defineProperties(beside, { scrollWidth: { value: 400 }, clientWidth: { value: 300 } });
+  page.resize({ width: 1440, height: 900, em: 16 });
+  assert.deepEqual(shown(), ['1 problem on Web\nEmail: 3 differences', '']);
 });
 
 test('Publish request stands right after Check page', () => {
