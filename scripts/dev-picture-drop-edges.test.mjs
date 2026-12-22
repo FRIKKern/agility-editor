@@ -46,7 +46,7 @@ test('on the email’s frame, coming in beside it or straight onto it', OPTIONS,
   const pointer = () => evaluate(`getComputedStyle(${query(FRAME)}).pointerEvents`);
   for (const what of [file, LINK]) {
     const words = what === LINK ? WORDS.link : WORDS.elsewhere;
-    await over(what, '.top nav');
+    await over(what, '.top');
     await answered(what, FRAME, words);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: what === LINK ? 320 : 300, y: 300 });
     equal(await pointer(), 'auto', 'a frame takes the pointer again once it moves after the drop');

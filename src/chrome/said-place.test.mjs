@@ -1,0 +1,130 @@
+// What stands in the bar's one place for words: the most important first, and what is covered comes back. What is in
+// use is not covered, and what is covered is out of reach. One live region reads each message once.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
+import { withShort } from './said-fit.js';
+import { emptySaid, ORDER, putSaid, sayIn } from './said-place.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+/** @param {any} t */
+function open(t) {
+  const { window } = new JSDOM('<main><div data-slot="agility-bar"><a>Undo</a></div><div tabindex="0"></div></main>');
+  t.after(() => window.close());
+  const { document } = window, editor = document.querySelector('main');
+  /** Words of a kind, with a button. */
+  const put = (kind, how) => {
+    const words = document.createElement('p'), button = document.createElement('ui-button');
+    button.tabIndex = 0;
+    words.setAttribute('role', 'status');
+    ok(putSaid(editor, [words, button], kind, how));
+    return { words, button, seen: () => !words.parentElement.hidden };
+  };
+  const heard = [], aloud = document.querySelector('[data-slot=agility-said-aloud]');
+  const listen = () => new window.MutationObserver(records => records.forEach(({ addedNodes }) =>
+    addedNodes.forEach(node => heard.push(node.textContent))))
+    .observe(document.querySelector('[data-slot=agility-said-aloud]'), { childList: true });
+  return { window, document, editor, put, heard, listen, aloud };
+}
+
+test('the first in order that has words is shown, and what it covered comes back', async t => {
+  const { put } = open(t);
+  // The last first: the order is not the one they come in.
+  const parts = Object.fromEntries([...ORDER].reverse().map(kind => [kind, put(kind)]));
+  const seen = async () => { await pause(); return ORDER.filter(kind => parts[kind].seen()); };
+  deepEqual(await seen(), []);
+  for (const kind of [...ORDER].reverse()) {
+    parts[kind].words.textContent = kind + ' words';
+    // The way out of an error may be what an answer offers, as Undo reset.
+    deepEqual(await seen(), kind === 'error' ? ['error', 'answer'] : [kind]);
+  }
+  parts.answer.button.hidden = true;
+  deepEqual(await seen(), ['error']);
+  for (const kind of ORDER) {
+    deepEqual(await seen(), [kind]);
+    parts[kind].words.textContent = '';
+  }
+  deepEqual(await seen(), []);
+});
+
+test('of two answers the newest is shown, and all that stands is shown together', async t => {
+  const { put } = open(t), [older, newer] = [put('answer'), put('answer')];
+  newer.words.textContent = 'Moved.';
+  await pause();
+  older.words.textContent = 'Reset.';
+  await pause();
+  deepEqual([older.seen(), newer.seen()], [true, false]);
+  const [fix, starts] = [put('stands'), put('stands')];
+  fix.words.textContent = 'Must be fixed.';
+  starts.words.textContent = 'Undo starts over.';
+  await pause();
+  deepEqual([older, fix, starts].map(part => part.seen()), [true, false, false]);
+  older.words.textContent = newer.words.textContent = '';
+  await pause();
+  deepEqual([older, fix, starts].map(part => part.seen()), [false, true, true]);
+});
+
+test('a part with focus in it stays until the focus has left', async t => {
+  const { document, put } = open(t), stands = put('stands'), note = put('answer');
+  stands.words.textContent = 'Must be fixed.';
+  await pause();
+  stands.button.focus();
+  sayIn(note.words, 'Moved.');
+  deepEqual([stands.seen(), note.seen(), document.activeElement === stands.button], [true, true, true]);
+  document.querySelector('[tabindex="0"]:not(ui-button)').focus();
+  await pause(5);
+  deepEqual([stands.seen(), note.seen()], [false, true]);
+});
+
+test('each message is read once: again when said again, and not when it comes back or is fitted anew', async t => {
+  const { window, put, heard, listen } = open(t), stands = put('stands'), note = put('answer', { fits: true });
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { get: () => 20 });
+  listen();
+  stands.words.textContent = 'Undo starts over.';
+  await pause(80);
+  for (const text of ['Already at the top.', 'Already at the top.']) {
+    sayIn(note.words, text);
+    await pause(80);
+  }
+  sayIn(note.words, '');
+  await pause(80);
+  equal(stands.seen(), true, 'it is back');
+  deepEqual(heard, ['Undo starts over.', 'Already at the top.', 'Already at the top.']);
+  for (const { words } of [stands, note]) equal(words.getAttribute('aria-live'), 'off', 'the part itself is not live');
+});
+
+test('what is said at one time is all read', async t => {
+  const { put, heard, listen } = open(t), saving = put('saving'), note = put('answer');
+  listen();
+  sayIn(note.words, 'Moved.');
+  saving.words.textContent = 'Saving…';
+  await pause(80);
+  deepEqual(heard.sort(), ['Moved.', 'Saving…']);
+});
+
+test('words that somebody else writes are drawn in the short form they brought, and never cut by a rule', async t => {
+  const { window, put } = open(t), page = put('stands', { fits: true });
+  const real = window.getComputedStyle.bind(window);
+  window.getComputedStyle = node => node.dataset.slot === 'agility-said' ? { minHeight: '20px' } : real(node);
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { get() {
+    return 20 * Math.ceil((this.dataset.said ?? this.textContent).length / 30);
+  } });
+  const long = 'Undo starts over: the page was changed outside this tab.';
+  page.words.textContent = withShort(long, 'Undo starts over.');
+  await pause();
+  deepEqual([page.words.dataset.said, page.words.textContent], ['Undo starts over.', long]);
+  const file = 'The picture view.large.jpg was not added to the page.';
+  page.words.textContent = file;
+  await pause();
+  deepEqual([page.words.dataset.said, page.words.textContent], [undefined, file]);
+});
+
+test('a new page takes away what belongs to the one before', async t => {
+  const { editor, put } = open(t), stands = put('stands'), note = put('answer', { empty: () => sayIn(note.words, '') });
+  sayIn(note.words, 'Undid: moved Heading.');
+  stands.words.textContent = 'Must be fixed.';
+  emptySaid(editor);
+  deepEqual([note.words.textContent, stands.words.textContent], ['', 'Must be fixed.']);
+});

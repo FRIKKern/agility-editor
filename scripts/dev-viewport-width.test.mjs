@@ -7,6 +7,7 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { openView } from '../test-support/view-tools.mjs';
 
 const CONTROL = '[data-slot=agility-viewport-bar] ui-segmented-control';
 const CASES = [[390, 375], [450, 430], [768, 768], [1024, 768], [1280, 1280], [1700, 1280], [1920, 1440], [320, 375]];
@@ -84,8 +85,9 @@ test('the canvas starts at the widest fitting frame and keeps a width picked by 
       if (windowWidth !== 768) continue;
       const focus = () => evaluate(`document.activeElement.closest('${CONTROL}')
         ? document.activeElement.getAttribute('value') : null`);
-      for (let step = 0; step < 24 && (await focus()) === null; step++) await key('Tab');
-      assert.equal(await focus(), '768', 'Tab enters the control at the selected width');
+      await openView(tab);
+      await until(async () => (await focus()) !== null, 'focus in the menu');
+      assert.equal(await focus(), '768', 'View opens on the selected width');
       await screenshot(`focus-768-${scheme}.png`);
       // Nothing picked yet: the width follows the window, as a fresh load there would, and focus goes with it.
       const follows = async (windowWidth, width, status) => {
