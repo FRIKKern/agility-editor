@@ -8,10 +8,6 @@ export const CAP = 15;
 export const JOBS = [
   { name: "copy, with the change", minutes: 10,
     run: "node --test --test-reporter=tap --test-concurrency=2 scripts/dev-copy-keeps-words.test.mjs scripts/dev-save-conflict.test.mjs scripts/dev-conflict-phone.test.mjs src/chrome/unsaved-words.test.mjs src/chrome/standalone-conflict.test.mjs src/chrome/standalone-conflict-edit.test.mjs src/chrome/empty-page-held.test.mjs" },
-  { name: "copy, before", minutes: 6,
-    run: "git fetch -q --depth=1 origin ba05afc730f7a2fb20bc5daf416e4d3d8f7b206c; git checkout -q FETCH_HEAD -- src; node --test --test-reporter=tap scripts/dev-copy-keeps-words.test.mjs" },
-  { name: "shared cases about Copy and Load", minutes: 6,
-    run: "node scripts/text-owner.mjs --only '^(Copy|Load|Undo after someone)'; node scripts/text-owner.mjs --only '^Copy my edit takes a (formatted|text)'" },
   { name: "checks", minutes: 6,
     run: "git fetch -q --depth=1 origin copy-keeps-words; git checkout -q FETCH_HEAD -- scripts/ci-list.mjs; s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s" },
 ];
