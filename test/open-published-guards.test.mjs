@@ -385,7 +385,8 @@ test('an edit went public under somebody else’s draft: it is said once that dr
 
 test('a first save answered without a version, and public before it is read back: it is said', async () => {
   for (const [who, theirs, says] of /** @type {[string, string, RegExp][]} */ ([
-    ['the same words', '', /^An edit you saved here is public/], ['others', 'Theirs', /^This page changed elsewhere/]])) {
+    ['the same words', '', /^An edit you saved here is public/],
+    ['others', 'Theirs', /^This page changed elsewhere/]])) {
     const { server, store, page } = await edited({ published: { ...fullPage(), fields: [], values: {} } });
     server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
       if (call.method === 'GET' || call.dry) return run();

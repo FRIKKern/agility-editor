@@ -43,6 +43,7 @@ export async function mountAgilityEditor(container, options = {}) {
   const ledger = createFieldLedger();
   const lifetime = new AbortController();
   /** The request on its way. It ends without saying how. @type {Promise<void> | null} */ let busy = null;
+  /** Whether that request is a review or a publish. */ let publishing = false;
   /** @type {ReturnType<typeof mountBindingPanel>} */
   let binding;
   function load(draft) {
@@ -110,8 +111,9 @@ export async function mountAgilityEditor(container, options = {}) {
   /** @param {'load' | 'save' | 'ask'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {(signal: AbortSignal) => Promise<any>} [work] what 'ask' does (publish-app.js) @returns {Promise<any>} */
   async function request(kind, signal, discard = false, work = undefined) {
-    // An autosave may come while the author publishes. It waits its turn, rather than fail.
-    if (kind === 'save') while (publisher.asking) await publisher.asking.catch(() => {});
+    // An autosave may come while the author publishes. It waits its turn, rather than fail. A publish that waits itself
+    // holds up no save, or they could wait for each other.
+    if (kind === 'save') while (publishing) await busy;
     // The author may press Publish while the page is saved or opened. That waits too, and is then about what came.
     while (work && busy) await busy;
     if (busy) throw new Error('A draft request is already in progress.');
@@ -128,6 +130,7 @@ export async function mountAgilityEditor(container, options = {}) {
     check();
     let over = () => {};
     busy = new Promise(done => { over = done; });
+    publishing = Boolean(work);
     sending = kind === 'save' && !sameData(before, baseline);
     try {
       if (kind === 'load') {
@@ -154,7 +157,7 @@ export async function mountAgilityEditor(container, options = {}) {
       throw error;
     } finally {
       busy = null;
-      sending = false;
+      publishing = sending = false;
       over();
       tell();
     }

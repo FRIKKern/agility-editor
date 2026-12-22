@@ -1,5 +1,5 @@
 // The publish panel after something else than its own press: the page opened again, another request on its way, or a
-// publish nobody confirmed that turns out to have worked. It says what is true now, and its button is there when it works.
+// publish nobody confirmed that turns out to have worked. It says what is true now, and has its button when it works.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -168,4 +168,23 @@ test('a publish that waits while another version is opened publishes nothing', a
   await assert.rejects(publishing, { message: /^Nothing was published\./ });
   await opening;
   assert.deepEqual(server.sent(), []);
+});
+
+test('saves and a publish that wait for each other’s turn all get one, whatever the order', async (t) => {
+  for (const order of [['save', 'look', 'write', 'save'], ['reopen', 'look', 'save'], ['look', 'save', 'look']]) {
+    const { server, app, write } = await mount(t);
+    const go = holdRead(server), all = [];
+    server.hooks.before = ((held) => async (/** @type {any} */ call) => { await pause(2); await held?.(call); })(
+      order[0] === 'reopen' ? server.hooks.before : null);
+    for (const act of order) {
+      if (act === 'write') await write('More');
+      else all.push(act === 'save' ? app.save() : act === 'look' ? app.reviewPublish() : app.reopen());
+    }
+    go();
+    const late = pause(3000, 'stuck', { ref: false });
+    assert.notEqual(await Promise.race([Promise.allSettled(all), late]), 'stuck', order.join(', '));
+    await app.save();
+    assert.equal(app.unsaved, false);
+    assert.deepEqual(server.sent(), []);
+  }
 });
