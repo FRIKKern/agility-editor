@@ -3,9 +3,8 @@
 // AGILITY_EVIDENCE_DIR set it saves keep-place-<what>-<look>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { setTimeout as pause } from 'node:timers/promises';
 import { EDITOR, lookName } from '../test-support/dev-looks.mjs';
-import { gate, reader } from '../test-support/reload-reader.mjs';
+import { gate, PLACE, reader } from '../test-support/reload-reader.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 /** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
@@ -32,7 +31,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
       await me.still();
       page.open();
       await me.wait(`!!document.querySelector('${words}')?.textContent.trim()`);
-      await pause(400);
+      await me.wait(`${EDITOR}.style.minBlockSize === ''`);
       await me.still();
       const seen = await evaluate(`(() => { const r = document.querySelector('${words}').getBoundingClientRect();
         return { y: Math.round(scrollY), top: Math.round(r.top), bottom: Math.round(r.bottom), high: innerHeight,
@@ -107,4 +106,25 @@ test('a page that answers after the longest wait opens at the top, and keeps its
   await me.reload();
   await me.ready();
   ok(await evaluate("JSON.parse(sessionStorage.getItem('agility-canvas-height:/')).high > 5000"));
+});
+
+test('in a window that draws no frames, as a hidden one, the height goes after the longest wait', {
+  skip, timeout: 120000,
+}, async (t) => {
+  const me = await reader(t, [1440, 'wide', 'light', 16]), { evaluate, send } = me, picture = gate();
+  const { block } = await evaluate(PLACE), kept = `${EDITOR}.style.minBlockSize !== ''`;
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: LIMITS });
+  me.late.picture = picture.kept;
+  await me.reload();
+  await me.wait(`${EDITOR}?.readOnly === false && scrollY > 1000 && limits.length === 2`);
+  await me.still();
+  await evaluate('window.frames_ = requestAnimationFrame; window.requestAnimationFrame = () => 0; true');
+  picture.open();
+  await me.wait(`${PLACE}.images === 3`);
+  equal(await evaluate(kept), true, 'no frame has come');
+  await evaluate('limits[1]()');
+  equal(await evaluate(kept), false, 'nothing is left behind');
+  await evaluate('window.requestAnimationFrame = frames_; true');
+  const after = await me.ready();
+  ok(Math.abs(after.block - block) <= 2, `${block} before, ${after.block} after`);
 });

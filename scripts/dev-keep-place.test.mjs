@@ -28,8 +28,9 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
     });
   }
 
-  for (const parts of [false, true]) test(`at ${lookName(look)} a reload never moves what an author who has scrolled ${''
-  }reads${parts ? ', pictures in parts' : ''}`, { skip, timeout: 120000 }, async (t) => {
+  for (const [how, late] of /** @type {const} */ ([['all at once', {}], ['in parts', { parts: true }],
+    ['the last one fails', { broken: true }]])) test(`at ${lookName(look)} a reload never moves the words ${''
+  }of an author who has scrolled: ${how}`, { skip, timeout: 120000 }, async (t) => {
     const me = await reader(t, look), { evaluate, send } = me, { y } = await evaluate(PLACE);
     const wheel = (/** @type {number} */ deltaY) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200,
       y: 300, deltaX: 0, deltaY });
@@ -48,7 +49,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
     await evaluate(`scrollTo({ top: ${y}, behavior: 'instant' })`);
     await me.still();
     const again = gate();
-    Object.assign(me.late, { page: 0, picture: again.kept, parts });
+    Object.assign(me.late, { page: 0, picture: again.kept, ...late });
     await me.reload();
     await me.wait(`${EDITOR}?.readOnly === false && Math.round(scrollY) === ${y}`);
     await wheel(-300);
@@ -57,8 +58,8 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
     // The pictures above make the page longer. What counts is where the words stand in the window.
     const read = await evaluate(PLACE);
     again.open();
-    const after = await me.ready();
-    console.log(`WORDS ${lookName(look)} ${parts}: ${JSON.stringify(read)} -> ${JSON.stringify(after)}`);
+    const after = await me.ready('broken' in late ? 2 : 3);
+    console.log(`WORDS ${lookName(look)} ${how}: ${JSON.stringify(read)} -> ${JSON.stringify(after)}`);
     ok(Math.abs(after.block - read.block) <= 2, `${read.block} before the pictures, ${after.block} after`);
   });
 }

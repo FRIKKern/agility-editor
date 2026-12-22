@@ -14,15 +14,21 @@ const RECORD = `window.frames_ = []; window.calls = []; {
     if (now !== last) frames_.push(Math.round(performance.now()) + ': ' + now); last = now;
     requestAnimationFrame(look); }; requestAnimationFrame(look); }`;
 const TURNS = 3;
-for (const look of [[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16]]) {
+/** The most pictures that got their size in one and the same frame. */
+const most = (frames) => { const sizes = frames.map((f) => Number(f.trim().split(' ').at(-3)));
+  return Math.max(...sizes.map((n, i) => n - (sizes[i - 1] ?? 0))); };
+const LOOKS = { 1440: [1440, 'wide', 'light', 16], 390: [390, 'compact', 'light', 16] };
+for (const look of [/** @type {any} */ (LOOKS)[process.env.LAB_WIDTH ?? '390']]) {
   test(`words ${lookName(look)}`, { timeout: 800000 }, async (t) => {
     const me = await reader(t, look), start = await me.evaluate(PLACE);
     await me.send('Page.addScriptToEvaluateOnNewDocument', { source: RECORD });
-    for (const slow of [1, 6]) for (const parts of [false, true]) for (const scrolls of [false, true]) {
+    for (const slow of [1, 6]) for (const how of ['whole', 'parts', 'broken']) for (const scrolls of [false, true]) {
+      // Without its last picture the page is another one: there is no place to come back to for one who waited.
+      if (how === 'broken' && !scrolls) continue;
       for (let turn = 1; turn <= TURNS; turn++) {
         await me.send('Emulation.setCPUThrottlingRate', { rate: slow });
         const picture = gate();
-        Object.assign(me.late, { picture: picture.kept, parts });
+        Object.assign(me.late, { picture: picture.kept, parts: how === 'parts', broken: how === 'broken' });
         await me.evaluate(`scrollTo({ top: ${start.y}, behavior: 'instant' })`);
         await me.still();
         await me.reload();
@@ -33,11 +39,11 @@ for (const look of [[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16]])
         }
         const before = await me.evaluate(PLACE);
         picture.open();
-        const after = await me.ready();
+        const after = await me.ready(how === 'broken' ? 2 : 3);
         const right = scrolls ? before.block : start.block;
         console.log(`STAND ${Math.abs(after.block - right) <= 2 ? 'right' : 'WRONG'} ${lookName(look)} cpu/${slow} ${
-          parts ? 'parts' : 'whole'} ${scrolls ? 'scrolled' : 'waited'} ${turn}: words ${before.block} -> ${
-          after.block}, y ${before.y} -> ${after.y}, calls ${await me.evaluate('calls.join()')} | ${
+          how} ${scrolls ? 'scrolled' : 'waited'} ${turn}: words ${before.block} -> ${
+          after.block}, y ${before.y} -> ${after.y}, calls ${await me.evaluate('calls.join()')}, most in one frame ${most(await me.evaluate('frames_'))} | ${
           (await me.evaluate('frames_')).slice(-7).join(' | ')}`);
         await me.send('Emulation.setCPUThrottlingRate', { rate: 1 });
       }

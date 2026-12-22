@@ -40,7 +40,6 @@ export function keepPlace(doc, editor) {
   let acted = false, keeping = false, drawn = false;
   const act = () => {
     acted = true;
-    doc.body.style.overflowAnchor = '';
     for (const type of ACTS) win.removeEventListener(type, act, true);
   };
   const release = () => {
@@ -69,7 +68,9 @@ export function keepPlace(doc, editor) {
     if (waits) return;
     watch.disconnect();
     for (const type of ['load', 'error']) editor.removeEventListener(type, look, true);
-    // Let go in the picture's own frame, the browser would not hold the words still under it.
+    // The last picture has come, or failed. The browser holds the words still under an author who has scrolled, but not
+    // in a layout where this height changes too. So the first frame lays the picture out, and the height goes before
+    // the second is laid out. A hidden window draws no frames: then `limit` is still running, and lets go.
     win.requestAnimationFrame(() => win.requestAnimationFrame(release));
   };
   const watch = new win.MutationObserver(look);
@@ -80,8 +81,5 @@ export function keepPlace(doc, editor) {
   if (!was || !keeps) return;
   keeping = true;
   editor.style.minBlockSize = `${was.high}px`;
-  // The browser holds the words in view still while pictures above them come. Before the author has done anything those
-  // are the wrong words: their place is right once the pictures are there.
-  doc.body.style.overflowAnchor = 'none';
   for (const type of ACTS) win.addEventListener(type, act, { capture: true, passive: true });
 }
