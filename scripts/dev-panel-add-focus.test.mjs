@@ -125,7 +125,7 @@ test('the panel’s button is there for one chosen block, not for none or severa
     [NONE, ONE, { ...NONE, chosen: 2 }, ONE]);
 });
 
-test('no block is chosen after Reset, Undo reset, Load or a deletion, and the panel’s button goes with it', {
+test('after Reset, Undo reset, Load and a deletion the panel’s button is there only if a block is chosen', {
   skip, timeout: 120000,
 }, async (t) => {
   const me = await author(t, LOOKS[0]), { evaluate, click, press, wait } = me;
@@ -210,7 +210,9 @@ test('a press on the other + Block takes the palette over, and focus goes back t
     const open = await evaluate(`[...document.querySelectorAll('${TOP}, ${PANEL}')].map((b) => b.ariaExpanded).join()`);
     console.log(`OTHER ${first === TOP ? 'panel' : 'header'} pressed: ${open}`);
     equal(open, second === PANEL ? 'false,true' : 'true,false');
-    await wait(`!!document.activeElement?.closest('${PALETTE}')`);
+    ok(await evaluate(focused(second)), 'focus is on the one just pressed');
+    await press('Tab');
+    ok(await evaluate(`!!document.activeElement?.closest('${PALETTE}')`), 'and the palette is the next stop');
     await press('Escape');
     await wait(focused(second));
   }
