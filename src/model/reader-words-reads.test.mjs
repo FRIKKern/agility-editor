@@ -141,13 +141,13 @@ test('helpers get an own-data copy: no getter runs, a block not read whole is no
 
 test('a shared block is read once per use and a cycle keeps its shape, so the page cuts it by depth', () => {
   const shared = heading(), loop = /** @type {any} */ ({ type: 'paragraph', text: 'Loop' });
-  loop.content = loop;
+  loop.self = loop;
   equal(firstWords([shared, shared]), 'Hello there');
   const out = liveReaderBlock(loop);
   equal(out?.text, 'Loop');
-  equal(out.content.text, 'Loop');
-  equal(out.content.content, out.content);
-  equal(Object.getPrototypeOf(out.content), null);
+  equal(out.self.text, 'Loop');
+  equal(out.self.self, out.self);
+  equal(Object.getPrototypeOf(out.self), null);
 });
 
 test('depth, a diamond graph, a huge sparse length and a wide list stay within one bounded read', () => {

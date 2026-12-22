@@ -124,10 +124,7 @@ test('deep and large blocks give their words, or say that the rest is too long',
 test('stored markup stays text', () => {
   const text = '<script>alert(1)</script><img src=x onerror=alert(1)>';
   for (const block of [{ type: 'ingress', text }, { type: 'x-news', title: text, caption: '"><b>' }]) {
-    for (const [surface, draw] of Object.entries(SURFACES)) {
-      // Only the author sees the words of a type nobody knows.
-      if (block.type === 'ingress' || surface === 'editor') assert.match(draw(pageOf(block)), /<script>alert/, surface);
-    }
+    for (const [surface, draw] of Object.entries(SURFACES)) assert.match(draw(pageOf(block)), /<script>alert/, surface);
     const { tile } = tileOf(block);
     assert.equal(tile.querySelector('script, img, b'), null);
     const { document } = new JSDOM(`<div>${blockHtml(/** @type {any} */ ({ ...block, id: 'old' }), [], new Set())}`)
@@ -138,8 +135,8 @@ test('stored markup stays text', () => {
 
 test('no getter runs, and a proxy that throws has no words', () => {
   const never = () => assert.fail('a getter ran');
-  const getter = Object.defineProperties({ type: 'note', label: 'Plain' }, {
-    text: { get: never, enumerable: true }, odd: { get: never, enumerable: true } });
+  const getter = Object.defineProperties({ type: 'x-odd', title: 'Plain' }, {
+    text: { get: never, enumerable: true }, items: { get: never, enumerable: true } });
   const hostile = new Proxy({}, { ownKeys() { throw new Error('trap'); }, getOwnPropertyDescriptor() { throw 1; } });
   const { proxy: revoked, revoke } = Proxy.revocable({}, {});
   revoke();
@@ -149,12 +146,12 @@ test('no getter runs, and a proxy that throws has no words', () => {
     assert.match(JSON.stringify(make(getter)), /Plain/);
     for (const bad of [hostile, revoked]) assert.equal(make(bad), bad);
     for (const inside of [hostile, revoked]) {
-      const block = { type: 'note', label: 'Outside', content: [inside], slots: { body: inside }, odd: inside };
+      const block = { type: 'x-odd', title: 'Outside', items: [inside], child: inside };
       assert.match(JSON.stringify(make(block)), /Outside/);
     }
     assert.match(JSON.stringify(make(loop)), /Once[^]*too long/);
     for (const type of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
-      assert.match(JSON.stringify(make({ type, title: 'Named oddly' })), /can’t be shown here/, type);
+      assert.match(JSON.stringify(make({ type, title: 'Named oddly' })), /Named oddly/, type);
     }
   }
 });

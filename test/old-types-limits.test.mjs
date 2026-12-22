@@ -31,15 +31,15 @@ test('one block reads no more than its budget, whatever it holds', () => {
       { type: 'section', blocks: million }, { type: 'table', rows: million }, { type: 'list', items: million }]) {
       reads = 0;
       make(block);
-      // Some 250,000 values to find what is unknown, and 20,000 to read the words.
-      assert.ok(reads < 600000, `${block.type}: ${reads} reads`);
+      assert.ok(reads < 60000, `${block.type}: ${reads} reads`);
     }
   }
   const started = performance.now();
-  const lines = 'x\n'.repeat(8e6);
+  const lines = 'x\n'.repeat(8e6), json = `{"token":"${'x'.repeat(2e7)}"}`;
   for (const make of [webBlock, readerBlock]) {
     assert.match(JSON.stringify(make({ type: 'diff', file: 'a.js', diff: lines })), /too long/);
-    assert.match(JSON.stringify(make({ type: 'note', text: 'a_'.repeat(5e6) })), /too long/);
+    assert.doesNotMatch(JSON.stringify(make({ type: 'x-odd', title: 'Kept', text: json })), /token/);
+    make({ type: 'x-odd', text: 'a_'.repeat(5e6) });
   }
   const took = performance.now() - started;
   assert.ok(took < 3000, `${Math.round(took)} ms for text that is mostly not shown`);
@@ -52,8 +52,7 @@ test('a source keeps to the same limits as every other text', () => {
   for (const make of [webBlock, readerBlock]) {
     const out = JSON.stringify(make({ type: 'lineage', nodes }));
     assert.ok(out.length < 120000, `${out.length} characters`);
-    // An address with a character a reader can't see is words, not a link.
-    assert.doesNotMatch(out, /\u202e|\\u202e|href":"[^"]*gnp/);
+    assert.doesNotMatch(out, /\u202e|\\u202e|gnp\.exe/);
     assert.match(out, /Three/);
     // Nothing is written after the reading has stopped.
     const after = JSON.stringify(make({ type: 'lineage', nodes: [{ title: 'word '.repeat(30000),
@@ -68,8 +67,8 @@ test('a rich value with very many nodes is asked no more than its budget', () =>
     reads++;
     return Reflect.ownKeys(target);
   } });
-  readerBlock({ type: 'quote', content: Array(4000).fill(Array.from({ length: 400 }, node)) });
-  assert.ok(reads < 600000, `${reads} nodes read`);
+  readerBlock({ type: 'quote', content: Array.from({ length: 400 }, () => Array.from({ length: 400 }, node)) });
+  assert.ok(reads < 60000, `${reads} nodes read`);
 });
 
 test('a cut never splits a letter from its accent or an emoji', () => {
@@ -83,7 +82,7 @@ test('a cut never splits a letter from its accent or an emoji', () => {
 });
 
 test('a page of many large blocks is drawn in time, and the other blocks are there', () => {
-  const large = Array.from({ length: 30 }, (_, i) => i % 2 ? { type: 'note', text: 'word '.repeat(6000) }
+  const large = Array.from({ length: 30 }, (_, i) => i % 2 ? { type: 'x-odd', text: 'word '.repeat(6000) }
     : { type: 'bar-chart', bars: Array.from({ length: 800 }, (_, n) => ({ label: `Row ${n}`, value: n })) });
   const page = pageOf({ type: 'ingress', text: 'Between them' }), [section] = page.sections;
   const { places } = section.layout.frames.wide;

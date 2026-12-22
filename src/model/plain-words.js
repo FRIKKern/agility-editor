@@ -1,10 +1,10 @@
 // Which words each block type has, in the order PortableDoc's own HTML shows them, for a surface that does not draw
-// the type itself (plain-block.js). block-fields.js lists each type's fields; every one that is content is read here,
-// word for word.
-import { isKnown, isOrdered, plainType } from './block-fields.js';
+// the type itself (plain-block.js). A type this file has never heard of is read by the usual names for words, less
+// each text that is an address, an id, a key or stored JSON (internal-text.js).
+import { isReference } from './internal-text.js';
 import { isList } from './own-data.js';
 import { newOut, readItems, Walk } from './plain-read.js';
-import { isInline, isWeb, joined, listed, matches, names, push, recordOf, rowsOf } from './plain-tools.js';
+import { joined, listed, matches, names, push, recordOf, rowsOf } from './plain-tools.js';
 
 /** @typedef {import('./plain-read.js').Data} Data */
 /** @typedef {import('./plain-read.js').Read} Read */
@@ -14,18 +14,10 @@ const isWhole = Number.isSafeInteger;
 const PROSE = names(['paragraph', 'heading', 'ingress', 'eyebrow', 'pullquote', 'rich-text', 'text', 'body', 'quote',
   'blockquote', 'note', 'notes', 'footnote', 'callout', 'byline', 'card', 'cards', 'action', 'link', 'button', 'list',
   'code', 'code-tabs', 'section', 'columns', 'tabs', 'expandable', 'steps', 'toc', 'figure', 'image', 'filetree',
-  'terminal', 'divider', 'custom', 'field-bound', 'hero', 'form', 'doc', 'list-item', 'listItem', 'h1', 'h2', 'h3',
-  'bulletList', 'bullet_list', 'bulleted-list', 'bulleted_list', 'bullet-list', 'numbered_list', 'ordered-list',
-  'orderedList', 'row', 'cell', 'table-row', 'table-cell', 'tableRow', 'tableCell']);
+  'terminal', 'divider', 'custom']);
 
-/** The first of the fields that holds something, as `text` and `content` are two names for one thing. @param {Data} d
- * @param {readonly string[]} keys */
-function first(d, keys) {
-  for (let i = 0; i < keys.length; i++) if (d[keys[i]] != null && d[keys[i]] !== '') return d[keys[i]];
-}
-const WORDS = ['text', 'content', 'value', 'heading', 'label', 'title', 'name', 'header'];
 /** @param {Data} d */
-const own = (d) => first(d, WORDS);
+const own = (d) => d.text ?? d.content ?? d.value ?? d.heading;
 /** @param {Data} d */
 const inside = (d) => d.blocks ?? d.children ?? d.content;
 /** @param {Data} d */
@@ -36,15 +28,10 @@ const prose = (d, w) => w.many(own(d));
 /** @type {Read} */
 function quote(d, w) {
   prose(d, w);
-  w.line(d.attribution, '— ');
-  if (d.cite !== d.attribution) w.line(d.cite, '— ');
+  w.line(d.cite ?? d.attribution, '— ');
 }
 /** @type {Read} */
-function note(d, w) {
-  const { label, lead, body } = slotsOf(d), text = first(d, ['text', 'content', 'value', 'heading']);
-  w.say(joined([w.words(d.label ?? label), w.text([d.lead ?? lead, text], ' – ')], ': '));
-  w.many(body);
-}
+const note = (d, w) => w.say(joined([w.words(d.label), w.text([d.lead, own(d)], ' – ')], ': '));
 /** PortableDoc keeps a callout's later blocks in `slots.body`. @type {Read} */
 function callout(d, w) {
   const text = d.text ?? d.content, { body } = slotsOf(d);
@@ -55,7 +42,7 @@ function callout(d, w) {
 /** @type {Read} */
 function card(d, w) {
   const slots = slotsOf(d), media = d.media ?? slots.media;
-  w.many(d.heading ?? d.title ?? slots.title);
+  w.many(d.title ?? slots.title);
   w.many(d.text ?? d.body ?? d.content ?? slots.body);
   if (media) picture(recordOf(media) ?? { src: media }, w);
   w.many(d.action ?? slots.action);
@@ -74,15 +61,12 @@ function picture(d, w) {
 }
 /** @type {Read} */
 function list(d, w) {
-  const start = isWhole(d.start) ? d.start : 1, ordered = d.ordered === true || isOrdered(d.type);
-  readItems(w.out, d.items ?? d.content, (item, i) => {
+  const start = isWhole(d.start) ? d.start : 1;
+  readItems(w.out, d.items, (item, i) => {
     const r = recordOf(item);
-    w.line(r && !isInline(r.type) ? first(r, WORDS) : item, ordered ? `${i + start}. ` : '• ');
-    if (!r) return;
-    if (isList(r.items)) w.block({ type: 'list', items: r.items, ordered: r.ordered });
-    if (!isInline(r.type)) w.many(r.children);
+    w.line(r ? r.text ?? r.content ?? r.value ?? r.label : item, d.ordered === true ? `${i + start}. ` : '• ');
+    if (r && isList(r.items)) w.block({ type: 'list', items: r.items, ordered: r.ordered });
   });
-  if (!isList(d.content)) w.many(d.text ?? (d.items ? d.content : undefined));
 }
 /** @param {unknown} row @param {Walk} w */
 function rowLine(row, w) {
@@ -97,14 +81,8 @@ function rowLine(row, w) {
 /** @type {Read} */
 function table(d, w) {
   w.line(d.title ?? d.caption);
-  const holds = (/** @type {unknown} */ row) => isList(row) || recordOf(row);
-  rowLine(holds(d.head) ? d.head : holds(d.header) ? d.header : d.columns, w);
+  rowLine(isList(d.head) ? d.head : isList(d.header) ? d.header : d.columns, w);
   readItems(w.out, d.rows ?? recordOf(d.content)?.rows, (row) => rowLine(row, w));
-}
-/** Where all of a block's figures are from. @type {Read} */
-function sources(d, w) {
-  w.source(d.source);
-  if (d.sourceDefault !== d.source) w.source(d.sourceDefault);
 }
 /** @type {Read} */
 function stat(d, w) {
@@ -116,10 +94,10 @@ function stat(d, w) {
 /** @type {Read} */
 function stage(d, w) {
   const text = w.text([d.title, d.detail], ', '), from = d.source;
-  // `queue.ex:42` says where to look, so it stands as it is written, whatever it looks like.
-  const web = isWeb(from), at = web || from === true ? '' : w.words(from);
-  w.say(joined([w.words(d.kind), text && at ? `${text} (${at})` : text || at], ': '));
-  if (web) w.source(from);
+  // `queue.ex:42` says where to look; `task:abc` is an internal reference.
+  const at = typeof from === 'string' && text && !isReference(from) ? ` (${w.words(from)})` : '';
+  w.say(joined([w.words(d.kind), text + at], ': '));
+  w.source(from);
 }
 /** @type {Read} */
 function duel(d, w) {
@@ -128,9 +106,8 @@ function duel(d, w) {
     const delta = w.words(row.delta), label = w.words(row.label);
     const sides = [w.text([d.legendA, row.valueA], ' '), w.text([d.legendB, row.valueB], ' ')];
     w.say(joined([delta ? `${label} (${delta})` : label, joined(sides, ', ')], ': '));
-    w.source(row.source);
   });
-  sources(d, w);
+  w.source(d.source);
 }
 /** @type {Read} */
 function chart(d, w) {
@@ -176,10 +153,8 @@ const rows = (key, read) => (d, w) => {
   w.line(d.title);
   w.each(d[key] ?? d.items, read);
   w.line(d.caption);
-  sources(d, w);
+  w.source(d.source);
 };
-/** @type {Read} */
-const item = (d, w) => w.many(d.text ?? d.value ?? d.label ?? inside(d));
 /** The fields named, in order, each a line or blocks. @param {string[]} keys @returns {Read} */
 const parts = (keys) => (d, w) => {
   for (let i = 0; i < keys.length; i++) w.many(keys[i] === 'blocks' ? inside(d) : d[keys[i]]);
@@ -192,17 +167,15 @@ function columns(d, w) {
   });
 }
 
-/** @type {Read} */
-function form(d, w) {
-  w.line(d.title);
-  w.many(d.intro ?? d.text ?? d.description);
-  w.each(d.questions, (row) => {
-    /** @type {string[]} */ const choices = [];
-    readItems(w.out, row.options, (item) => push(choices, w.words(first(recordOf(item) ?? { text: item }, WORDS))));
-    w.say(joined([w.words(row.prompt ?? row.label ?? row.question),
-      w.words(row.value) || w.words(row.placeholder) || joined(choices, ' / ')], ': '));
-  });
-  w.many(recordOf(d.submit)?.label ?? d.submit);
+const NAMES = ['overline', 'kicker', 'eyebrow', 'label', 'title', 'heading', 'headline', 'name', 'subtitle',
+  'subheading', 'lead', 'summary', 'intro', 'question', 'prompt', 'quote', 'text', 'content', 'value', 'unit', 'body',
+  'description', 'detail', 'message', 'answer', 'items', 'rows', 'cells', 'columns', 'nodes', 'steps', 'tabs',
+  'entries', 'sections', 'slots', 'blocks', 'children', 'child', 'caption', 'legend', 'footer', 'cite', 'attribution',
+  'author'];
+/** Notes, comments and remarks are left out on purpose: they are as often for the people behind the page.
+ * @type {Read} */
+function other(d, w) {
+  for (let i = 0; i < NAMES.length; i++) w.loose(d[NAMES[i]]);
 }
 
 /** @type {Readonly<Record<string, Read>>} */
@@ -214,32 +187,25 @@ const READ = Object.freeze(Object.assign(Object.create(null), {
     readItems(w.out, d.items, (item) => push(parts, w.words(item)));
     w.say(parts.length ? joined(parts, ' · ') : w.words(own(d)));
   },
-  card, hero: card, action, link: action, button: action, list, table, columns, custom: prose, 'field-bound': prose,
-  cards(d, w) {
-    if (d.slots) card({ slots: d.slots }, w);
-    w.each(d.items, card);
-    w.many(d.text ?? d.content);
-  },
+  card, cards: rows('items', card), action, link: action, button: action, list, table, columns, custom: other,
   divider() {}, image: picture, figure: picture, video: picture, media: picture, asciicast: picture, embed: picture,
-  audio: picture, gallery: rows('items', picture), section: parts(['title', 'heading', 'blocks']),
+  audio: picture, gallery: rows('items', picture), section: parts(['title', 'blocks']),
   terminal: parts(['title', 'blocks', 'footer']),
-  toc: rows('items', prose), tabs: rows('tabs', parts(['label', 'title', 'blocks'])),
-  doc: parts(['blocks']), 'list-item': item, listItem: item, row: rowLine, 'table-row': rowLine, tableRow: rowLine,
-  cell: prose, 'table-cell': prose, tableCell: prose,
+  toc: rows('items', (d, w) => w.line(own(d) ?? d.title ?? d.label)), tabs: rows('tabs', parts(['label', 'blocks'])),
   expandable: parts(['summary', 'blocks']), steps: rows('steps', parts(['title', 'text', 'blocks'])),
-  form, heatmap: parts(['title', 'caption']),
+  form: rows('questions', (d, w) => w.line(d.prompt ?? d.label ?? d.title)), heatmap: parts(['title', 'caption']),
   stat, stats: rows('items', stat), 'stat-grid': rows('items', stat), stage, pipeline: rows('nodes', stage), duel,
   chart, diff, 'api-endpoint': endpoint, lineage: rows('nodes', moment),
   'bar-chart': rows('bars', (d, w) => w.join([d.label, d.value], ': ')),
   'gauge-list': rows('rows', (d, w) => w.say(joined([w.words(d.label), w.text([d.value, d.note], ', ')], ': '))),
   code: (d, w) => w.line(d.code ?? d.value ?? own(d)), equation: (d, w) => w.line(d.tex ?? own(d)),
-  'code-tabs': rows('tabs', (d, w) => { w.line(d.label); w.line(first(d, ['code', 'text', 'content', 'value'])); }),
-  diagram: (d, w) => { w.line(d.title); w.line(first(d, ['source', 'code', 'text', 'content'])); w.line(d.caption); },
-  filetree: (d, w) => { w.line(d.title); w.line(first(d, ['text', 'content', 'value'])); w.line(d.legend); },
+  'code-tabs': rows('tabs', (d, w) => { w.line(d.label); w.line(d.code ?? d.value ?? own(d)); }),
+  diagram: (d, w) => { w.line(d.title); w.line(d.source ?? d.code ?? own(d)); w.line(d.caption); },
+  filetree: (d, w) => { w.line(d.title); w.line(own(d)); w.line(d.legend); },
 }));
 
-/** How a type is read; undefined for one nobody knows. @param {string} type @returns {Read | undefined} */
-const readOf = (type) => isKnown(type) ? READ[plainType(type)] : undefined;
+/** Whether the type's own words are listed here. @param {unknown} type */
+export const isKnown = (type) => typeof type === 'string' && READ[type] !== undefined;
 /** @param {unknown} type */
 export const isProse = (type) => listed(PROSE, type);
 
@@ -257,6 +223,6 @@ export function filled(d, words) {
  * @param {unknown} block @param {boolean} [short] */
 export function plainLines(block, short = false) {
   const out = newOut(short);
-  new Walk({ read: readOf, prose: PROSE, filled }, out).block(block);
+  new Walk({ read: READ, prose: PROSE, other, filled }, out).block(block);
   return out;
 }

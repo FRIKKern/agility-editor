@@ -53,11 +53,10 @@ export function longCopy({ state, differences: { length }, blocked }, name, wher
 /**
  * The Web proof's note on the other surfaces: what readers miss, then the blocks still carrying a template's starter
  * words or link (a sentence each, past three one for all), the links to a missing link target and the images readers
- * won't see, the blocks and fields no reader is shown, then which previews differ or can't be built. Each count is
- * the one the preview and the Proof headline give, those items included. A preview that can't be built names the
- * blocks that stop it.
+ * won't see, then which previews differ or can't be built. Each count is the one the preview and
+ * the Proof headline give, those items included. A preview that can't be built names the blocks that stop it.
  * @param {{ email: Parity, tui: Parity, gaps?: ReaderGap[], starters?: Starters,
- *   deadLinks?: WebProblem[], refusedImages?: WebProblem[], hidden?: WebProblem[] }} parity
+ *   deadLinks?: WebProblem[], refusedImages?: WebProblem[] }} parity
  * @param {number} cols @param {ReadonlyMap<string, string>} [blockNames] each block's name, as its Show says it
  */
 export function proofNoteText(parity, cols, blockNames) {
@@ -70,7 +69,6 @@ export function proofNoteText(parity, cols, blockNames) {
   // the note names whose differences don't block: a blocked Proof above it has its own that do
   const free = `${which} differences don’t block publishing. See the ${which} preview${shown[1] ? 's' : ''}.`;
   const note = findings.length && `${findings.join(' and ')}.\n${free}`;
-  const { deadLinks = [], refusedImages = [], hidden = [] } = parity;
-  const problems = [...deadLinks, ...refusedImages, ...hidden].map(({ message }) => message);
+  const problems = [...parity.deadLinks ?? [], ...parity.refusedImages ?? []].map(({ message }) => message);
   return [...missing, starterText(parity.starters ?? []), ...problems, note].filter(Boolean).join('\n');
 }
