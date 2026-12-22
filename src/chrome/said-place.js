@@ -63,7 +63,7 @@ export function saidPlace(editor) {
   // Another width has other room. An observer goes with the element it looks at, when the editor is taken down.
   let width = 0;
   if (win?.ResizeObserver) {
-    new win.ResizeObserver(() => win.requestAnimationFrame(() => {
+    new win.ResizeObserver(() => win.requestAnimationFrame?.(() => {
       if (bar.clientWidth === width) return;
       width = bar.clientWidth;
       settle(line, true);
