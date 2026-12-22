@@ -81,8 +81,11 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   open(false);
   const row = panel.querySelector(':scope > [data-slot=agility-block-actions]');
   const remove = /** @type {HTMLElement | null | undefined} */ (row?.querySelector('[aria-label="Delete block"]'));
-  if (remove) Object.assign(remove.style, { marginInlineStart: 'auto', paddingInlineStart: '1rem' });
   if (remove) remove.before(toggle.host);
+  // The hosts have no box of their own: the slots hold the room between the two, and Delete block at the row's end.
+  toggle.slot.style.marginInlineEnd = '1rem';
+  const end = /** @type {HTMLElement | null | undefined} */ (remove?.querySelector('[data-slot=button]'));
+  if (end) end.style.marginInlineStart = 'auto';
   else (row ?? panel).append(toggle.host);
   panel.append(region);
   /** The pressed button hides and the other takes its place, so focus goes there. @param {PinFrameOp} op */

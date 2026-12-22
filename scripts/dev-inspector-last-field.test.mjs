@@ -37,7 +37,8 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
           .filter((field) => field.getClientRects().length).map((field) => {
             const r = field.getBoundingClientRect();
             const hit = document.elementFromPoint(r.left + 4, r.bottom - 4);
-            return [field.querySelector('[data-slot=field-label]').textContent, r.top >= box.top && r.bottom <= row.top
+            return [field.querySelector('[data-slot=field-label]').textContent, r.top >= box.top
+              && (r.bottom <= row.top || r.right <= row.left)
               && r.bottom <= innerHeight && !!hit && field.contains(hit)];
           });
         return { blocks: ${EDITOR}.section.blocks.length, note: !!aside.querySelector('[id^=agility-delete-note-]')

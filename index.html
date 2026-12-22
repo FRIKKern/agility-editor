@@ -96,22 +96,20 @@
         content: ''; display: block; block-size: 2rem; pointer-events: none; opacity: 0;
         background: linear-gradient(var(--ui-background), transparent);
       }
-      & > .panel::before { position: sticky; top: -0.625rem; z-index: 1; flex: 0 0 100%; margin-block-end: -2.5rem; }
+      & > .panel::before { position: sticky; top: -0.625rem; z-index: 1; flex: 0 0 100%; margin-block-end: -2rem; }
       & [data-slot=agility-block-actions] {
-        position: sticky; bottom: 0; z-index: 1; padding-block: 0.5rem 0.625rem; margin-block-end: -0.625rem;
+        position: sticky; bottom: -0.625rem; z-index: 1; padding-block: 0.5rem 0.625rem; margin-block-end: -0.625rem;
         background: var(--ui-background);
       }
       & [data-slot=agility-block-actions]::before { position: absolute; inset: auto 0 100%; rotate: 180deg; }
     }
-    /* Where there is room, the buttons stand on the fields' row. */
+    /* Where there is room, the buttons stand on the fields' row, but for a list and a form, which scroll. */
     @media (68em <= width < 1660px) {
-      .inspector { scroll-padding-block-end: 0.5rem; }
-      .inspector > .panel {
+      .inspector > .panel:not(:has(> :is([data-block-type=list], [data-block-type=form]))) {
         & > [data-slot=agility-panel-add] { flex: none; }
         & > [data-block-type] { flex: 1 1 20rem; }
         & > [data-slot=agility-block-actions] {
-          flex: 0 1 auto; top: 0; bottom: auto; padding-block-start: 1.375rem;
-          &::before { display: none; }
+          flex: 0 1 auto; top: 0; padding-block-start: 1.375rem;
           & > p { width: 0; min-width: 100%; }
           & ~ * { order: 1; }
         }
@@ -134,7 +132,7 @@
     :is([data-slot=agility-block-errors], [data-slot=agility-inspector-edit-status]):empty { margin: 0; }
     /* The sheet needs scroll margin on focused blocks. */
     .inspector { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; padding: 0.625rem min(1rem, 5vw); }
-    .inspector > .panel { flex: 1 1 17rem; border: 0; padding: 0; }
+    .inspector > .panel { flex: 1 1 17rem; border: 0; padding: 0; margin-block-start: -0.5rem; }
     @media (width < 1660px) {
       .inspector { border-top: 1px solid var(--ui-input); }
       main:has([data-slot=agility-block][aria-selected=true]):not(:has([data-slot=agility-ghost])) > .inspector {

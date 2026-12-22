@@ -164,6 +164,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
     await click(toggle);
     await wait(`document.querySelector('${toggle}').getAttribute('aria-expanded') === 'true'`);
     assert.ok(await evaluate(is(toggle)), 'focus stays');
+    await press('Tab'); // Delete block, last in the row
     await press('Tab');
     await wait(is(`${PLACE} input[name=row]`));
     const [frame, start] = await evaluate(area);

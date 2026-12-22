@@ -5,6 +5,7 @@ import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/artic
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
 import { addedSaid } from '../src/chrome/palette-mount.js';
+import { deletedSaid } from '../src/element/key-note.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
@@ -17,7 +18,7 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 16, 'choose-blocks.js': 2, 'keyboard.js': 6, 'move-writes.js': 7,
   'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1, 'controller.js': 1,
-  'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1 };
+  'key-note.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp, lines?: boolean }} Said */
@@ -100,6 +101,10 @@ export function sentences(page, touch) {
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
     add(stepSaid(side, 'Undo ' + label), /^(Undid|Redid|Undone|Redone)/);
+  for (const block of page.blocks) {
+    const [words, short] = deletedSaid(block);
+    add(words, /^Deleted .+\. Undo takes it back\.$/, { short });
+  }
   for (const blockIds of [ids, ids.slice(0, 1)]) add(addedSaid(/** @type {any} */ (
     { label: 'Inserted Hero', blockIds, state: { section: page } })), /^Added Hero[.:]/, {}, true);
   return out;

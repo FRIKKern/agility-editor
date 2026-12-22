@@ -118,7 +118,7 @@ test('the editor page shows every column of the terminal frame at each offered w
       const node = document.querySelector(selector);
       return node.getBoundingClientRect().left - node.closest('.panel').getBoundingClientRect().left;
     })`);
-    deepEqual(insets, [17, 17, 17], 'each panel inset includes 16px of padding and a 1px border');
+    deepEqual(insets, [0, 17, 17], 'a preview has 16px of padding and a 1px border; Proof has no frame');
     for (const cols of [80, 100, 120]) {
       await pick(`#tui-preview ui-segmented-control-item[value="${cols}"]`);
       // Wait for the comparison before measuring.
