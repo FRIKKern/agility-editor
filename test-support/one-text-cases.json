@@ -1,0 +1,241 @@
+{
+ "about": "What scripts/one-text.mjs pastes, and the paragraphs an author should then see. All of it is written for these tests; the Word and spreadsheet markup imitates what those programs put on the clipboard. A unit is one paragraph. Cells beside each other may share one.",
+ "cases": [
+  {
+   "name": "L1",
+   "from": "plain text",
+   "plain": "Morning light fills the kitchen.\n\nCoffee waits beside a blue cup.\n\nNobody has spoken yet.",
+   "units": [
+    {
+     "text": "Morning light fills the kitchen."
+    },
+    {
+     "text": "Coffee waits beside a blue cup."
+    },
+    {
+     "text": "Nobody has spoken yet."
+    }
+   ]
+  },
+  {
+   "name": "L2",
+   "from": "plain text",
+   "counts": false,
+   "why": "Three lines with no empty line between. Printed for information until it is settled which division is right.",
+   "plain": "Seven boats left early\nfour came back at noon\nthree stayed out",
+   "units": [
+    {
+     "text": "Seven boats left early\nfour came back at noon\nthree stayed out"
+    }
+   ]
+  },
+  {
+   "name": "L3",
+   "from": "plain text",
+   "plain": "lantern",
+   "units": [
+    {
+     "text": "lantern"
+    }
+   ]
+  },
+  {
+   "name": "L4",
+   "from": "Word",
+   "html": "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:w=\"urn:schemas-microsoft-com:office:word\"><head><meta name=Generator content=\"Microsoft Word 15\"><style>p.MsoNormal{margin:0cm;font-family:Calibri}</style></head><body lang=EN-GB><!--StartFragment--><p class=MsoNormal><span lang=EN-GB>Rooms are <b>warm</b> and <i>quiet</i> today.<o:p></o:p></span></p><p class=MsoNormal><span lang=EN-GB>Follow <a href=\"https://example.org/plan\">the plan</a> for supper.<o:p></o:p></span></p><p class=MsoNormal><span lang=EN-GB>Windows close at nine.<o:p></o:p></span></p><!--EndFragment--></body></html>",
+   "plain": "Rooms are warm and quiet today.\r\nFollow the plan for supper.\r\nWindows close at nine.\r\n",
+   "units": [
+    {
+     "runs": [
+      {
+       "text": "Rooms are warm and "
+      },
+      {
+       "text": "quiet",
+       "italic": true
+      },
+      {
+       "text": " today."
+      }
+     ]
+    },
+    {
+     "runs": [
+      {
+       "text": "Follow "
+      },
+      {
+       "text": "the plan",
+       "href": "https://example.org/plan"
+      },
+      {
+       "text": " for supper."
+      }
+     ]
+    },
+    {
+     "text": "Windows close at nine."
+    }
+   ]
+  },
+  {
+   "name": "L5",
+   "from": "Word",
+   "signs": [
+    "·",
+    "•",
+    "o",
+    "-",
+    "◦"
+   ],
+   "why": "The list signs may stay or go. Every other word is there, each line as its own paragraph.",
+   "html": "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:w=\"urn:schemas-microsoft-com:office:word\"><head><meta name=Generator content=\"Microsoft Word 15\"><style>p.MsoNormal{margin:0cm;font-family:Calibri}</style></head><body lang=EN-GB><!--StartFragment--><h1><span lang=EN-GB>Packing notes<o:p></o:p></span></h1><p class=MsoNormal><span lang=EN-GB>Bring only what fits.<o:p></o:p></span></p><p class=MsoListParagraph style='margin-left:36.0pt;text-indent:-18.0pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='font-family:Symbol'><span style='mso-list:Ignore'>·<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp;&nbsp; </span></span></span><![endif]>Coat<o:p></o:p></p><p class=MsoListParagraph style='margin-left:72.0pt;text-indent:-18.0pt;mso-list:l0 level2 lfo1'><![if !supportLists]><span style='font-family:Symbol'><span style='mso-list:Ignore'>o<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp;&nbsp; </span></span></span><![endif]>Wool lining<o:p></o:p></p><p class=MsoListParagraph style='margin-left:36.0pt;text-indent:-18.0pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='font-family:Symbol'><span style='mso-list:Ignore'>·<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp;&nbsp; </span></span></span><![endif]>Boots<o:p></o:p></p><!--EndFragment--></body></html>",
+   "plain": "Packing notes\r\nBring only what fits.\r\n·\tCoat\r\no\tWool lining\r\n·\tBoots\r\n",
+   "units": [
+    {
+     "text": "Packing notes"
+    },
+    {
+     "text": "Bring only what fits."
+    },
+    {
+     "text": "Coat"
+    },
+    {
+     "text": "Wool lining"
+    },
+    {
+     "text": "Boots"
+    }
+   ]
+  },
+  {
+   "name": "L6",
+   "from": "a web page",
+   "html": "<meta charset=\"utf-8\"><script>window.oneTextRan = 1</script><span style=\"display:none\">Hidden advert</span><p style=\"color:red\" onclick=\"window.oneTextRan = 1\">Gulls circle the old pier.</p><p>Tickets are in <a href=\"https://example.org/guide\" onclick=\"window.oneTextRan = 1\">the visitor guide</a>.</p><p>Doors open <a href=\"javascript:window.oneTextRan=1\">every hour</a>.</p><script>window.oneTextRan = 1</script>",
+   "plain": "Gulls circle the old pier.\n\nTickets are in the visitor guide.\n\nDoors open every hour.",
+   "units": [
+    {
+     "text": "Gulls circle the old pier."
+    },
+    {
+     "runs": [
+      {
+       "text": "Tickets are in "
+      },
+      {
+       "text": "the visitor guide",
+       "href": "https://example.org/guide"
+      },
+      {
+       "text": "."
+      }
+     ]
+    },
+    {
+     "text": "Doors open every hour."
+    }
+   ]
+  },
+  {
+   "name": "L7",
+   "from": "a web page",
+   "html": "<meta charset=\"utf-8\"><p>Ferries run all summer.</p><table><tbody><tr><td>North</td><td>12 trips</td></tr><tr><td>South</td><td>9 trips</td></tr></tbody></table><p>Bikes travel free.</p>",
+   "plain": "Ferries run all summer.\n\nNorth\t12 trips\nSouth\t9 trips\n\nBikes travel free.",
+   "units": [
+    {
+     "text": "Ferries run all summer."
+    },
+    {
+     "text": "North",
+     "cell": true
+    },
+    {
+     "text": "12 trips",
+     "cell": true
+    },
+    {
+     "text": "South",
+     "cell": true
+    },
+    {
+     "text": "9 trips",
+     "cell": true
+    },
+    {
+     "text": "Bikes travel free."
+    }
+   ]
+  },
+  {
+   "name": "L8",
+   "from": "a spreadsheet",
+   "html": "<html xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><head><style>.xl65{color:black}</style></head><body><!--StartFragment--><table border=0 cellpadding=0><col width=64><tr height=20><td class=xl65>Tea</td><td align=right>4,50</td><td>Hot</td></tr><tr height=20><td>Cake</td><td></td><td>Fresh</td></tr></table><!--EndFragment--></body></html>",
+   "plain": "Tea\t4,50\tHot\r\nCake\t\tFresh\r\n",
+   "units": [
+    {
+     "text": "Tea",
+     "cell": true
+    },
+    {
+     "text": "4,50",
+     "cell": true
+    },
+    {
+     "text": "Hot",
+     "cell": true
+    },
+    {
+     "text": "Cake",
+     "cell": true
+    },
+    {
+     "text": "Fresh",
+     "cell": true
+    }
+   ]
+  },
+  {
+   "name": "L9",
+   "from": "Markdown",
+   "plain": "# Tittel\n\n- [ ] punkt\n\n*ord*\n\na_b_c",
+   "units": [
+    {
+     "text": "# Tittel"
+    },
+    {
+     "text": "- [ ] punkt"
+    },
+    {
+     "text": "*ord*"
+    },
+    {
+     "text": "a_b_c"
+    }
+   ]
+  },
+  {
+   "name": "L10",
+   "from": "plain text",
+   "plain": "Blåbærsyltetøy på skive.\n\nالمصباح على الطاولة.\n\nFest 👩‍🚀 med 🇳🇴 og 🎉",
+   "units": [
+    {
+     "text": "Blåbærsyltetøy på skive."
+    },
+    {
+     "text": "المصباح على الطاولة."
+    },
+    {
+     "text": "Fest 👩‍🚀 med 🇳🇴 og 🎉"
+    }
+   ]
+  },
+  {
+   "name": "L11",
+   "from": "plain text",
+   "long": 200,
+   "refusable": true,
+   "why": "Paragraph n reads \"Line n carries token-n.\" Either all of it comes in, or none of it and the author is told."
+  }
+ ]
+}
