@@ -70,13 +70,17 @@ test('anything else stays as typed, and is answered as before', () => {
 
 test('a page that later replaces RegExp, String or Reflect members cannot change the answer', () => {
   let got;
-  const saved = [RegExp.prototype.exec, String.prototype.trim, Reflect.apply];
+  const { exec } = RegExp.prototype, { trim } = String.prototype, { apply } = Reflect;
   try {
     RegExp.prototype.exec = () => null;
     String.prototype.trim = () => 'market.example';
-    Reflect.apply = () => true;
+    Object.assign(Reflect, { apply: () => true });
     got = [completeAddress('href', 'market.example/map'), completeAddress('href', 'javascript:alert(1)')];
-  } finally { [RegExp.prototype.exec, String.prototype.trim, Reflect.apply] = saved; }
+  } finally {
+    Object.assign(Reflect, { apply });
+    RegExp.prototype.exec = exec;
+    String.prototype.trim = trim;
+  }
   assert.deepEqual(got, ['https://market.example/map', 'javascript:alert(1)']);
 });
 

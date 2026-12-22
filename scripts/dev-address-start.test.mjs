@@ -160,7 +160,8 @@ test('the live page, the email and the terminal lead to it', { skip, timeout: 60
   await see('#mail-preview');
   await shot('email');
   await hit(surface('tui'));
-  await until(() => evaluate(`!!${q('#tui-preview pre')}?.innerText.includes('→ ${ADDRESS}')`), 'the terminal’s link');
+  const terminal = `!!${q('#tui-preview pre')}?.innerText.includes('→ ${ADDRESS}')`;
+  await until(() => evaluate(terminal), 'the terminal’s link');
   await see('#tui-preview pre');
   await shot('terminal');
   const live = new URL('/live', await evaluate('location.href')).href;
