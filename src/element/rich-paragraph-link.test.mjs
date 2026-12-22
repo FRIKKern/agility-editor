@@ -38,7 +38,10 @@ async function mount(t, words) {
     return text ?? content.blocks[0].content.map((run) => [run.text, ...run.marks.map((m) => m.href ?? m.type)]);
   };
   const buttons = () => [...field().querySelectorAll('ui-button')].map((b) => b.getAttribute('aria-label'));
-  const error = () => { const e = field().querySelector('[data-slot=field-error]'); return e.hidden ? '' : e.textContent; };
+  const error = () => {
+    const e = field().querySelector('[data-slot=field-error]');
+    return e.hidden ? '' : e.textContent;
+  };
   const open = async () => { await key('k', { ctrlKey: true }); assert.ok(field(), 'the link field is open'); };
   return { el, start, field, input, press, write, runs, buttons, error, open };
 }
