@@ -14,9 +14,9 @@ const WRITING = '[data-agility-unsaved], [data-slot=agility-text], [aria-label="
 /** @param {string} name */
 export const replacedWords = (name) => `“${name}” was not added, since the page it was chosen for was replaced.`;
 
-/** @param {Document} doc @param {Element} panel the block inspector */
+/** @param {Document | undefined} doc none in a panel that stands alone @param {Element} panel the block inspector */
 export function picturePage(doc, panel) {
-  const editor = () => /** @type {PictureEditor | null} */ (doc.querySelector('bp-agility'));
+  const editor = () => /** @type {PictureEditor | null} */ (doc?.querySelector?.('bp-agility') ?? null);
   /** @type {HTMLElement | undefined} */ let own;
   return {
     /** What stays the same for as long as the page does: its Undo. The editor starts a new one exactly when a page is
@@ -29,6 +29,7 @@ export function picturePage(doc, panel) {
     /** Says something about the page as a whole, where it says that it was reset: no block is selected then. An app
      * without that line gets one in the panel. @param {string} words */
     say(words) {
+      if (!doc) return;
       const line = doc.getElementById('reset-status');
       if (line) {
         line.textContent = [line.textContent, words].filter(Boolean).join(' ');
