@@ -1,15 +1,15 @@
 import { loadPaperEditor } from '../canvas/paper-editor.js';
 import { draftPayload, draftTooLarge, tooLargeWords } from '../model/draft-size.js';
-import { checkRunning } from './bar.js';
 import { frameAt } from './canvas-fit.js';
 import { createFieldLedger, unlisted } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
 import { markSaving } from './save-lock.js';
+import { mountPageCheck } from './standalone-check.js';
 import { mountConflict } from './standalone-conflict.js';
 import { mountStandaloneHistory } from './standalone-history.js';
-import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
+import { mountStandaloneProof } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
-import { createSaveState, notChecked, requestStandalone, sendDraft } from './standalone-save-state.js';
+import { createSaveState, requestStandalone, sendDraft } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
@@ -55,9 +55,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const byId = (id) => doc.getElementById(id);
   mountLiveLink(doc);
   loadPaperEditor(doc);
-  const { showProof, showBundle, showFocused, showPublished, showEmpty, showHeld } =
-    mountStandaloneProof(doc, showIssue);
-  const stale = 'Draft changed since the last check. Run Check page again.';
+  const proof = mountStandaloneProof(doc, showIssue), { showPublished, showEmpty, showHeld } = proof;
   /** @type {Draft} */
   let saved;
   /** @type {number | undefined} the blocks of the starting page, once a draft has been it */
@@ -73,7 +71,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   let busy = true;
   /** @type {{ id: string, cb: OnBusy }[]} */
   const busySubscribers = [];
-  let runId = 0;
+  const check = mountPageCheck({ el, proof, checkImages, saved: () => saved,
+    ready: () => !store && !!saved && !saving && !saveState.hasError });
   const conflict = mountConflict(el, retry,
     { load: () => save(null, 'load'), saved: () => saved, hold: showHeld });
   const reset = mountReset(doc, {
@@ -116,21 +115,12 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     el.rev = draft.rev;
     history?.watch(draft, (edit) => {
       if (saving || saveState.hasError || saved.rev !== edit.prevRev || !history.receive(edit)) return;
-      invalidateProof();
+      check.invalidate();
       saved = { ...saved, section: el.section, rev: edit.rev, start: edit.start };
       reset.edited(history.save(saved));
       syncControls();
       notifySaved(saved);
     });
-  }
-
-  function invalidateProof() {
-    if (runId) {
-      runId += 1;
-      checkRunning(doc.querySelector('[data-slot=agility-publish]'), false);
-      el.setProof(null);
-      showProof(UNCHECKED, stale);
-    }
   }
 
   /** @param {Section | null} section @param {SaveKind} [kind] */
@@ -143,7 +133,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     syncControls();
     const isSave = kind === 'save';
     saveState.start(isSave);
-    invalidateProof();
+    check.invalidate();
     /** @type {Draft | undefined} */
     let draft;
     try {
@@ -162,7 +152,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (!more) saveState.succeeded(next.toFix);
       if (isSave) reset.edited(note);
     } catch (error) {
-      if (isSave && runId) showProof(UNCHECKED);
+      if (isSave) check.unsaid();
       if (replaced()) saveState.forget(); // The answer was to the page before.
       else saveState.failed(error, kind);
     } finally {
@@ -194,38 +184,6 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     if (!saveState.hasError || !saved || saving || saveState.conflicted) return;
     const section = el.section;
     if (section) void save(section);
-  });
-  async function checkPage() {
-    if (store || !saved || saving || saveState.hasError) return;
-    const run = ++runId;
-    const publish = /** @type {HTMLElement | null} */ (doc.querySelector('[data-slot=agility-publish]'));
-    checkRunning(publish, true);
-    let failed = false;
-    el.setProof(null);
-    showProof('Checking', 'Checking Web at 5 widths…');
-    const show = (/** @type {() => void} */ write) => {
-      const active = doc.activeElement;
-      if (!active || active === doc.body || byId('check').contains(active)) showFocused(write);
-      else write();
-    };
-    try {
-      const images = checkImages().catch(() => {});
-      const result = await requestStandalone('/api/proof', { method: 'POST' });
-      await images;
-      if (run !== runId) return;
-      const { bundle } = result;
-      if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof(UNCHECKED, stale);
-      show(() => showBundle(saved, result));
-      el.setProof(bundle);
-    } catch (error) {
-      failed = true;
-      if (run === runId) show(() => showProof('Couldn’t check', notChecked(error)));
-    } finally {
-      if (run === runId) checkRunning(publish, false, failed);
-    }
-  }
-  byId('check').addEventListener('action', (event) => {
-    /** @type {CustomEvent} */ (event).detail.waitUntil(checkPage());
   });
 
   el.addEventListener('bp-agility:publish-request', (event) => {
