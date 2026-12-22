@@ -1,178 +1,136 @@
-// The stories the next run plays. Eighth look: second sightings, two pictures, a field, the keyboard, the phone.
+// The stories the next run plays. Ninth look: everything seen once is played again.
 const add = async (me, name) => { await me.click('+ Block'); await me.click(name); await me.wait(700); };
-const TITLE = 'Welcome', LEAD = 'Start with a shape';
+const LEAD = 'Start with a shape';
+const check = async (me, what) => {
+  await me.click('Check page');
+  await me.wait(18000);
+  const said = await me.evaluate(`document.body.innerText.split('\\nProof\\n').at(-1).split('\\nHistory\\n')[0]`);
+  await me.log(`CHECK ${what}: ${said.replace(/\s+/g, ' ').slice(0, 420)}`);
+  await me.see(what);
+};
+const fill = async (me) => {
+  await me.clickAt(480, 316);
+  await me.click('Use “Body”');
+  await me.click('Add field and fill this block');
+  await me.wait(900);
+};
 export const stories = {
-  'two-pictures': {
+  'field-then-check': {
     async play(me) {
       await me.open('/');
-      await me.clickAt(720, 600);
-      me.choose(me.files.web);
-      await me.click('Choose image');
-      await me.wait(2500);
-      await me.see('first web photo');
-      await add(me, 'Image');
-      me.choose(me.files.web2);
-      await me.click('Choose image');
-      await me.wait(2500);
-      await me.see('second web photo');
-      me.choose(me.files.photo);
-      await me.click('Choose image');
-      await me.wait(4000);
-      await me.see('phone photo');
+      await check(me, 'before the field');
+      await fill(me);
+      await check(me, 'after the field');
+      await check(me, 'checked again');
+      await me.click('Stop filling this block');
+      await me.wait(700);
+      await check(me, 'after stop filling');
     },
   },
-  'drop-and-paste': {
+  'field-words': {
     async play(me) {
       await me.open('/');
-      await me.click(TITLE, { any: true, dx: -200 });
-      await me.type('Typed after one click');
-      await me.see('typed after one click');
-      await me.key('Escape');
-      await me.paste('plain');
-      await me.see('pasted on a chosen block');
-      await me.clickAt(480, 316, { times: 2 });
-      await me.key('Control+a');
-      await me.paste('web');
-      await me.key('Escape');
-      await me.wait(400);
-      await me.see('web page pasted');
-      await me.clickAt(480, 316, { times: 2 });
-      await me.key('Control+a');
-      await me.paste('word');
-      await me.key('Escape');
-      await me.wait(400);
-      await me.see('word pasted');
-      await me.dropFile(me.files.small, 720, 700);
-      await me.see('file dropped');
-    },
-  },
-  field: {
-    async play(me) {
-      await me.open('/');
-      await me.clickAt(480, 316);
-      await me.click('Use “Body”');
-      await me.click('Add field and fill this block');
-      await me.wait(900);
-      await me.click('Show document field');
-      await me.wait(500);
-      await me.see('after show document field');
-      await me.key('Enter');
-      await me.wait(500);
-      await me.see('field list open');
-      await me.key('Escape');
+      await fill(me);
       await me.click('Edit paragraph');
-      await me.wait(600);
-      await me.at('after Edit paragraph');
-      await me.see('edit paragraph');
-      await me.key('Escape');
-      await me.click('Check page');
-      await me.wait(16000);
-      await me.see('checked', { full: true });
-      await me.click('Email');
-      await me.wait(900);
-      await me.see('email', { full: true });
+      await me.wait(500);
+      await me.key('Control+a');
+      await me.type('Words changed in the field.');
+      await me.see('field words typed');
+      await me.click('Apply paragraph');
+      await me.wait(800);
+      await me.see('field words applied');
+      await check(me, 'checked');
       await me.open('/live');
       await me.see('live');
     },
   },
-  button: {
+  'field-on-the-title': {
+    async play(me) {
+      await me.open('/');
+      await me.clickAt(480, 260);
+      await me.click('Field name');
+      await me.type('headline');
+      await me.click('Field title');
+      await me.type('Headline');
+      await me.click('Add field and fill this block');
+      await me.wait(900);
+      await me.see('title filled');
+      await check(me, 'checked');
+    },
+  },
+  'web-address': {
     async play(me) {
       await me.open('/');
       await me.click('Return to the top', { any: true, dx: -30 });
-      await me.wait(500);
-      await me.see('button chosen');
-      await me.click('Link text');
-      await me.key('Control+a');
-      await me.type('See the map of stalls');
       await me.click('Link URL');
       await me.key('Control+a');
       await me.type('market.example/map');
-      await me.click('Apply');
+      await me.clickAt(720, 200);
       await me.wait(700);
-      await me.see('address without https');
-      await me.click('Check page');
-      await me.wait(16000);
-      await me.see('checked');
-    },
-  },
-  keyboard: {
-    async play(me) {
-      await me.open('/');
-      await me.key('Tab', 11);
-      await me.at('on the page');
-      await me.key('ArrowDown');
-      await me.at('arrow down');
-      await me.key('Enter');
-      await me.at('enter');
-      await me.key('Control+a');
-      await me.type('Written with the keyboard only.');
-      await me.key('Enter');
+      await me.see('chose another block');
+      await me.click('Return to the top', { any: true, dx: -30 });
       await me.wait(500);
-      await me.type('A second paragraph.');
-      await me.key('Escape');
-      await me.wait(400);
-      await me.key('Alt+ArrowDown');
-      await me.wait(400);
-      await me.at('moved down');
-      await me.see('written and moved');
-      await me.key('Control+z', 3);
-      await me.wait(500);
-      await me.see('undone three');
-      await me.key('Shift+Tab', 8);
-      await me.at('back to the bar');
+      await me.see('back on the button');
+      await check(me, 'checked');
     },
   },
-  phone: {
-    width: 390,
-    async play(me) {
-      await me.open('/');
-      await me.click(TITLE, { any: true, times: 2, dx: -80 });
-      await me.wait(400);
-      await me.at('double tap on the title');
-      await me.key('Control+a');
-      await me.type('The Saturday market');
-      await me.see('title typed');
-      await me.key('Escape');
-      await add(me, 'Add List');
-      await me.see('list added');
-      await me.click('Item 1');
-      await me.key('Control+a');
-      await me.type('Strawberries');
-      await me.click('Apply');
-      await me.wait(600);
-      await me.see('list applied');
-      await me.click('Check page');
-      await me.wait(16000);
-      await me.see('checked');
-      await me.click('Email');
-      await me.wait(800);
-      await me.see('email');
-      await me.click('Terminal');
-      await me.wait(800);
-      await me.see('terminal');
-      await me.open('/live');
-      await me.see('live', { full: true });
-    },
-  },
-  'phone-layout': {
+  'phone-order': {
     async play(me) {
       await me.open('/');
       await me.click('Compact');
       await me.wait(600);
       await me.click(LEAD, { any: true, dx: -60 });
-      await me.key('Alt+ArrowDown');
+      await me.drag([560, 317], [560, 480]);
       await me.wait(500);
-      await me.see('moved on the phone layout');
+      await me.see('dragged on the phone layout');
+      await me.click('Undo');
+      await me.wait(500);
+      await me.key('Alt+ArrowDown');
       await me.click('Wide');
       await me.wait(600);
-      await me.see('back to wide');
-      await me.clickAt(720, 600);
-      await me.key('Shift+ArrowLeft', 3);
+      await me.see('wide after moving on phone');
+      await me.click('Layout');
+      await me.see('layout panel', { full: true });
+    },
+  },
+  'drop-list-again': {
+    async play(me) {
+      await me.open('/');
+      await me.dropFile(me.files.small, 720, 600);
+      await me.see('file dropped on the picture');
+      await me.clickAt(480, 316);
+      await add(me, 'Add List');
+      await me.click('Second point', { any: true, times: 2, dx: -400 });
       await me.wait(500);
-      await me.see('picture made narrower');
-      await me.click('Compact');
-      await me.wait(600);
-      await me.see('phone after narrower');
+      await me.at('double-click on the second point');
+      await me.see('double clicked the second point');
+      await add(me, 'Add Metric strip');
+      await me.see('metric strip', { full: true });
+    },
+  },
+  'finish-and-publish': {
+    async play(me) {
+      await me.open('/');
+      await me.clickAt(480, 260, { times: 2 });
+      await me.wait(300);
+      await me.key('Control+a');
+      await me.type('The Saturday market');
+      await me.key('Enter');
+      await me.wait(500);
+      await me.key('Control+a');
+      await me.type('Thirty growers in one square.');
+      await me.key('Escape');
+      await me.wait(500);
+      await check(me, 'sample picture and button left');
+      await me.click('Publish request');
+      await me.wait(900);
+      await me.see('publish pressed');
+      await me.open('/live');
+      await me.open('/');
+      await me.see('came back');
+      await me.click('Undo');
+      await me.wait(500);
+      await me.see('undo after coming back');
     },
   },
 };
