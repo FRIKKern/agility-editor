@@ -129,7 +129,7 @@ test('BarkUI email preview panel', { skip }, async (t) => {
         control.dispatchEvent(new CustomEvent('valuechange', { detail: { value } }));
       }
       const result = [part('sheet').style.maxWidth, part('dark-note').hidden];
-      panel.element.prepend(width);
+      field.parentNode.prepend(width);
       field.append(dark);
       other.remove();
       return result;
