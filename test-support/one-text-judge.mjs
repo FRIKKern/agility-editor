@@ -15,7 +15,8 @@ import { readFileSync } from 'node:fs';
 export const MARK = 'X';
 export const HEAD = 'Lamp notes', ABOVE = 'Above, a shelf holds paper.', BELOW = 'Below, a drawer holds string.';
 
-/** Where each text is pasted: the paragraph before it, the selected words, and what stays on both sides. */
+/** Where each text is pasted: the paragraph's words, the caret, the letters selected from it, and what stays on both
+ * sides. An empty paragraph is the one Enter opens below the paragraph above. */
 export const PLACES = /** @type {const} */ ({
   empty: { words: '', from: 0, select: 0, before: '', after: '' },
   middle: { words: 'Before  after', from: 7, select: 0, before: 'Before ', after: ' after' },
@@ -123,29 +124,36 @@ function withoutSigns(list, signs) {
 export const apart = (page) => page.every(({ box }, i) => !i || !box || !page[i - 1].box
   || box[1] >= page[i - 1].box[3] - 1.5);
 
-/** One reading against what should be there. @param {Unit[]} want @param {Seen[]} list @param {string[]} [signs] */
-export function compare(want, list, signs = []) {
-  const got = withoutSigns(list, signs), texts = got.map((each) => tidy(each.text));
-  const counted = countWords(words(want.map(textOf)), words(texts));
-  const exact = !counted.lost && !counted.moved && !counted.extra;
-  return { ...counted, split: sameSplit(want, texts),
+const unmarked = (/** @type {string} */ text) => text.replaceAll(MARK, '');
+const letters = (/** @type {string[]} */ texts) => [...unmarked(texts.join('')).replace(/\s+/g, '')];
+
+/** One reading against what should be there. With `letters` it counts letters and not words, as joining two paragraphs
+ * joins the words at the seam. `caret` is false when only the typed letter is in another place.
+ * @param {Unit[]} want @param {Seen[]} list @param {{ signs?: string[], letters?: boolean }} [rule] */
+export function compare(want, list, { signs = [], letters: single = false } = {}) {
+  const got = withoutSigns(list, signs), texts = got.map((each) => tidy(each.text)), right = want.map(textOf);
+  const units = single ? letters : words, counted = countWords(units(right), units(texts));
+  const exact = !counted.lost && !counted.moved && !counted.extra, split = sameSplit(want, texts);
+  const same = (/** @type {string[]} */ all) => JSON.stringify(all.map((text) => tidy(unmarked(text))));
+  const caret = split || !single || same(right) !== same(texts);
+  return { ...counted, split: split || !caret, caret,
     format: exact && looks(want.map((unit) => ({ kind: unit.kind, runs: runsOf(unit) }))) === looks(got) };
 }
 
 /** The verdict on one case, and why it is not passed. `lost`, `moved` and `extra` are the worst of the readings.
  * @param {Unit[]} want @param {Found} found
- * @param {{ signs?: string[], start?: Unit[], refusable?: boolean }} [rule] */
-export function judge(want, found, { signs = [], start, refusable = false } = {}) {
+ * @param {{ signs?: string[], letters?: boolean, start?: Unit[], refusable?: boolean }} [rule] */
+export function judge(want, found, { start, refusable = false, ...rule } = {}) {
   // A text may be turned away whole, if the author is told and nothing of the page has changed.
   if (refusable && start && found.said?.length && judge(start, { ...found, said: [] }).passed)
     return { ...judge(start, { ...found, said: [] }), refused: true };
-  const [page, saved, again] = [found.page, found.saved, found.again].map((list) => compare(want, list, signs));
+  const [page, saved, again] = [found.page, found.saved, found.again].map((list) => compare(want, list, rule));
   const all = [page, saved, again], most = (/** @type {'lost' | 'moved' | 'extra'} */ key) =>
     Math.max(...all.map((each) => each[key]));
   const same = (/** @type {Seen[]} */ list) => JSON.stringify([list.map((each) => tidy(each.text)), looks(list)]);
   const checks = {
     words: !most('lost') && !most('moved'), split: all.every((each) => each.split),
-    format: all.every((each) => each.format),
+    format: all.every((each) => each.format), caret: all.every((each) => each.caret),
     saved: same(found.page) === same(found.saved) && same(found.saved) === same(found.again),
     apart: apart(found.page) && apart(found.again), safe: !found.ran && !found.unsafe,
   };

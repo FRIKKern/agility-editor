@@ -3,11 +3,12 @@
 // inside one paragraph. A red case is then red for what the page does, not for how it is measured.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { between, blocksOf } from '../test-support/one-text-blocks.mjs';
 import { ABOVE, BELOW, judge, textOf, tidy } from '../test-support/one-text-judge.mjs';
 import { backAndForth, JOURNEY_CASES, TEN } from '../test-support/one-text-journeys.mjs';
 import { KEY_CASES, step, WORDS } from '../test-support/one-text-keys.mjs';
 import { pasteCases } from '../test-support/one-text-pastes.mjs';
-import { author, between, blocksOf, SHIFT } from '../test-support/one-text-tab.mjs';
+import { author, SHIFT } from '../test-support/one-text-tab.mjs';
 
 /** @typedef {import('../test-support/one-text-judge.mjs').Unit} Unit */
 const cases = [...pasteCases(), ...KEY_CASES, ...JOURNEY_CASES];

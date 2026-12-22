@@ -9,10 +9,11 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { between } from '../test-support/one-text-blocks.mjs';
 import { film, play } from '../test-support/one-text-film.mjs';
 import { ABOVE, BELOW, compare, readCases, textOf } from '../test-support/one-text-judge.mjs';
 import { text, under } from '../test-support/one-text-keys.mjs';
-import { author, between, CTRL } from '../test-support/one-text-tab.mjs';
+import { author, CTRL } from '../test-support/one-text-tab.mjs';
 
 const out = join(resolve(process.env.AGILITY_EVIDENCE_DIR ?? 'evidence'), 'one-text');
 const PASTED = readCases()[0], [first, ...others] = PASTED.units, LATER = ' Later:';

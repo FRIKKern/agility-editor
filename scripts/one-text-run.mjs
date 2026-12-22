@@ -8,7 +8,8 @@ import { pasteCases } from '../test-support/one-text-pastes.mjs';
 import { author, runCase } from '../test-support/one-text-tab.mjs';
 
 const other = process.env.ONE_TEXT_CASES, pastes = pasteCases(other);
-const groups = Object.entries(Object.groupBy(pastes, (each) => `pasted: ${each.place}`));
+/** @type {[string, typeof pastes][]} */ const groups = [...new Set(pastes.map((each) => each.place))]
+  .map((place) => [`pasted: ${place}`, pastes.filter((each) => each.place === place)]);
 if (!other) groups.push(['keys', KEY_CASES], ['longer', JOURNEY_CASES]);
 
 describe('one text', { concurrency: 3 }, () => {

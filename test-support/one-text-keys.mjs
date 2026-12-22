@@ -3,11 +3,14 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { START_IMAGE } from '../scripts/lib/start-page.mjs';
+import { between, heading } from './one-text-blocks.mjs';
 import { ABOVE, BELOW, HEAD, judgeColumn, MARK as X, saysWhy, tidy } from './one-text-judge.mjs';
-import { between, heading, SHIFT } from './one-text-tab.mjs';
+import { SHIFT } from './one-text-tab.mjs';
 
 /** @typedef {import('./one-text-tab.mjs').Case} Case */
 /** @typedef {import('./one-text-judge.mjs').Unit} Unit */
+/** Letters are counted here, not words. */
+export const rule = { letters: true };
 export const WORDS = 'The lamp stands here.';
 export const text = (/** @type {string} */ words) => ({ text: words });
 /** The page's paragraphs, with its heading. @param {Unit[]} units @returns {Unit[]} */
@@ -18,7 +21,7 @@ const rich = (/** @type {string} */ id, /** @type {import('./one-text-judge.mjs'
 
 /** @param {string} name @param {string} place @param {string} words the target's @param {{ right?: number }} where
  * @param {[string, number?, number?]} keys @param {Unit[]} want @param {any[]} [blocks] @returns {Case} */
-const press = (name, place, words, where, keys, want, blocks = between(words)) => ({ name, place, blocks, want,
+const press = (name, place, words, where, keys, want, blocks = between(words)) => ({ name, place, blocks, want, rule,
   async act(page) {
     await page.open(words, where);
     await page.hit(...keys);
@@ -71,7 +74,7 @@ const NEIGHBOURS = [
 const REFUSED = NEIGHBOURS.map(([kind, block, words, values]) => {
   const blocks = [heading, ...block ? [block] : [], paragraph('target', WORDS), paragraph('below', BELOW)];
   const hand = blocks.map((each) => each.id === 'target' ? { ...each, text: X + WORDS } : each);
-  return /** @type {Case} */ ({ name: 'T6', place: `under a ${kind}`, blocks, values, hand,
+  return /** @type {Case} */ ({ name: 'T6', place: `under a ${kind}`, blocks, values, hand, rule,
     want: under(...words, text(X + WORDS), below),
     async act(page, say) {
       await page.open(WORDS, { right: 0 });
@@ -110,7 +113,7 @@ export async function step(page, words, at, key, other, line) {
   const all = (await page.page()).map((each) => tidy(each.text)), landed = all.find((each) => each.includes(X)) ?? '';
   const now = landed.indexOf(X);
   if (landed.replace(X, '') !== other || landed.slice(0, now).split('\n').length - 1 !== line)
-    return { why: ['the caret did not get there'], landed };
+    return { why: ['caret'], landed };
   const to = await page.letter(landed, now), { px, letters, passed } = judgeColumn(start.inPage,
     { x: to.inPage, letter: to.letter });
   return { why: passed ? [] : ['too far to the side'], px, letters, landed };
@@ -122,7 +125,7 @@ const COLUMNS = /** @type {[string, number, string, string, number][]} */ ([
 ]).map(([place, at, key, other, line]) => {
   const want = (/** @type {string} */ landed) => under(...[UP, MID, DOWN].map((words) =>
     text(words === other ? landed : words)));
-  return /** @type {Case} */ ({ name: 'T7', place, want: want(marked(other, line ? second(other) : AT)),
+  return /** @type {Case} */ ({ name: 'T7', place, rule, want: want(marked(other, line ? second(other) : AT)),
     blocks: [heading, paragraph('above', UP), paragraph('target', MID), paragraph('below', DOWN)],
     async act(page) {
       const { landed, ...row } = await step(page, MID, at, key, other, line);

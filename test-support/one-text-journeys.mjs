@@ -2,9 +2,10 @@
 // same order everywhere else the page is shown.
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { project } from '../src/chrome/tui-project.js';
+import { between } from './one-text-blocks.mjs';
 import { ABOVE, apart, BELOW, judgeSteps, pasted, readCases, textOf, tidy } from './one-text-judge.mjs';
-import { text, under, WORDS } from './one-text-keys.mjs';
-import { between, CTRL, SHIFT } from './one-text-tab.mjs';
+import { rule, text, under, WORDS } from './one-text-keys.mjs';
+import { CTRL, SHIFT } from './one-text-tab.mjs';
 
 /** @typedef {import('./one-text-tab.mjs').Case} Case */
 /** @typedef {import('./one-text-tab.mjs').Page} Page */
@@ -40,7 +41,7 @@ export async function backAndForth(page, steps, pastes) {
 }
 
 /** @type {Case} */
-const STEPS = { name: 'T9', place: 'undo and redo all the way', blocks: between(WORDS),
+const STEPS = { name: 'T9', place: 'undo and redo all the way', blocks: between(WORDS), rule,
   want: under(text(ABOVE), text('The lamp now'), text('First pasted line.Second pasted line:stands here.'),
     text(BELOW)),
   async act(page, say) {
@@ -56,7 +57,7 @@ export const TEN = ['One lamp by a door', 'two on a long shelf', 'three over a t
   'five are at rest', 'six need new oil', 'seven burn all night', 'eight hang outside', 'nine wait in a box',
   'ten light the way'];
 const typed = (/** @type {string} */ place, /** @type {number} */ gap) => /** @type {Case} */ ({ name: 'T10', place,
-  blocks: between(''), want: under(text(ABOVE), ...TEN.map(text), text(BELOW)),
+  rule, blocks: between(''), want: under(text(ABOVE), ...TEN.map(text), text(BELOW)),
   async act(page) {
     await page.open('');
     return { pace: await page.race(TEN.join('\n'), gap) };
