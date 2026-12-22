@@ -1,0 +1,5 @@
+# LAB, never merge. The new tests of the note's place, on the code before.
+cp -R main-src/base/. src/
+export AGILITY_EVIDENCE_DIR=$PWD/shots NODE_OPTIONS="--max-old-space-size=2048 $NODE_OPTIONS"; mkdir -p shots
+node --test --test-concurrency=1 scripts/dev-note-place.test.mjs
+exit 1
