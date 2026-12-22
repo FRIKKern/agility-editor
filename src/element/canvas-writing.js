@@ -1,6 +1,6 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
-import { boundNote, cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
+import { boundNote, cleanText, editText, putBacks, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
@@ -38,12 +38,14 @@ export function canvasWriter(canvas, ctrl, say, wait) {
   function open(node, key = '', mode = 'edit', undoable = mode === 'quote', kept = undefined, writes = !!kept) {
     const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '';
+    for (const put of putBacks) put();
     // Its text can be open already, unlike the new paragraph below it: a step waits, or was refused.
     const there = /** @type {HTMLElement | null | undefined} */ (
       textHost(node)?.querySelector('[data-slot="agility-text"]'));
-    if (!continuation && !kept && there) {
-      if (key) there.focus();
-      return Boolean(key);
+    if (!continuation && there) {
+      if (kept || (!key && mode !== 'start')) return false;
+      there.focus();
+      return true;
     }
     if (!writes && mode === 'edit' && press.waits(id, key)) return true;
     const context = writes ? { section: ctrl.rawSection, ids: [id], fields: undefined } : ctrl.pointerContext(id);
@@ -176,7 +178,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     return !!editText(node, {
       go, tell: (text) => sayKey(canvas, text),
       blocked: () => ctrl.busy() || ctrl.isReadOnly(),
-      waits: (asked) => ctrl.busy() || (asked && !landed && Boolean(ctrl.writing)),
+      stays: (asked) => Boolean(asked ? ctrl.busy() || (!landed && ctrl.writing) : ctrl.accept),
       reopen() {
         const target = current(led.ids[0]);
         if (target && deepActiveElement(canvas) === target) open(target);

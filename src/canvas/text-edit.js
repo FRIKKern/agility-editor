@@ -3,13 +3,13 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
-import { cleanText, clearRefusal, drawnAnew, refuseEmpty, sayRefused, textBox } from './text-box.js';
+import { cleanText, clearRefusal, drawnAnew, putBacks, refuseEmpty, sayRefused, textBox } from './text-box.js';
 import { deleteKey, splitAt, undoKey, waitingKey } from './text-keys.js';
 import { seatIn } from './text-seat.js';
 import { BREAK, paragraphsIn, sentWords, startOf } from './text-wait.js';
 
 export { applyBoundNote, boundNote } from './bound-note.js';
-export { cleanText, flushText } from './text-box.js';
+export { cleanText, flushText, putBacks } from './text-box.js';
 export { textField, textHost } from './text-host.js';
 
 /** @typedef {import('./text-box.js').TextEdit} TextEdit */
@@ -49,8 +49,9 @@ export function editText(node, edit, draft) {
     if (back && seat.node.isConnected) seat.node.focus({ preventScroll: true });
   };
   /** The canvas was drawn anew: the same box stands there again. */
-  const putBack = () => {
-    if (!seat.put(box, edit.current())) return false;
+  const putBack = (stays = refused || edit.stays(state === 'asked')) => {
+    if (box.isConnected) return true;
+    if (state === 'over' || !stays || !seat.put(box, edit.current())) return false;
     if (holds() && wish !== 'left') box.focus({ preventScroll: true });
     return true;
   };
@@ -102,7 +103,7 @@ export function editText(node, edit, draft) {
         several = false;
       }
       [state, refused, wish] = ['open', !edit.blocked(), ''];
-      if (box.isConnected || putBack()) return sayRefused(box, edit, why);
+      if (putBack(true)) return sayRefused(box, edit, why);
       state = 'over';
       seat.uncover();
       say(`${label} not saved: ${why}. Dropped: ${cleanText(box.value, multiline)}`);
@@ -184,13 +185,15 @@ export function editText(node, edit, draft) {
   box.addEventListener('blur', (ev) => {
     if (state === 'over' || drawing) return;
     const drawn = drawing = drawnAnew.delete(box);
+    if (drawn) putBacks.add(putBack);
     // At once, since an answer can come before `leave`.
     if (!drawing && state === 'asked' && (ev.relatedTarget || doc.hasFocus?.() !== false)) wish = 'left';
     const leave = () => {
+      putBacks.delete(putBack);
       drawing = false;
       if (state === 'over' || (box.isConnected && doc.hasFocus?.() === false)) return;
-      if (!box.isConnected && (refused || edit.waits(state === 'asked')) && putBack()) return;
-      if (refused && box.isConnected && (drawn || focused())) return; // it was put back meanwhile
+      // With a host that answers, a drawing neither closes a text nor sends it: only the author does.
+      if ((drawn || !box.isConnected) && putBack() && (refused || edit.stays(state === 'asked'))) return;
       if (state === 'open' && !wait(held)) finish(false);
     };
     // Leaving ends a letter that was being composed: its last form comes first.

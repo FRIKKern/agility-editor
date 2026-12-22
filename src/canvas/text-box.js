@@ -9,14 +9,14 @@
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
  *   commit: (value: string, advance?: boolean, tail?: string[], split?: boolean,
  *     late?: boolean) => string | Promise<string>,
- *   wait: (run: () => void) => boolean, tell: (text: string) => void, waits: (asked: boolean) => boolean,
+ *   wait: (run: () => void) => boolean, tell: (text: string) => void, stays: (asked: boolean) => boolean,
  *   blocked: () => boolean, go: (rest: Kept) => void, reopen: () => void }} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why not (`tail`: paragraphs below,
  * `split`: Enter made them of one, `late`: it opens no other box); `say` announces a message and returns the id of the
  * element that holds it, `tell` shows it too; `wait` takes a blur commit that must wait (a press in progress) and
- * returns false when it may run now. `waits`: a step has no answer yet, this box's own (`asked`) or another; `blocked`:
- * nothing can be sent now; `go` opens the next box where the step has led, with what was written meanwhile, and
+ * returns false when it may run now. `stays`: a drawing leaves it open (`asked`: while its own step has no answer);
+ * `blocked`: nothing can be sent now; `go` opens the next box where the step has led, with what was written meanwhile, and
  * `reopen` this one's block.
  */
 // Above the selected block's resize handles, whose 24 px press areas reach into the block (grid.js).
@@ -35,6 +35,9 @@ export function cleanText(/** @type {string} */ value, /** @type {boolean} */ mu
 
 /** Boxes that a drawing is about to take away: the author hasn't left them. */
 export const drawnAnew = /** @type {WeakSet<Element>} */ (new WeakSet());
+/** What puts those back that stay. Before another text opens, all of them must stand there again.
+ * @type {Set<() => void>} */
+export const putBacks = new Set();
 /** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
 export function flushText(/** @type {HTMLElement} */ canvas) {
   for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) {
