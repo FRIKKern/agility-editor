@@ -55,11 +55,13 @@ export async function openReloadTab(t) {
   t.after(() => { forget(); window.addEventListener = add; });
 
   /** @type {any} */ let editor;
+  // The editor counts its own edits up at once, so its `rev` doesn't say what the server has answered. This does.
+  let heard = '';
   const reload = async () => {
     forget();
     document.body.replaceWith(template.cloneNode(true));
     editor = document.querySelector('bp-agility');
-    await bootStandalone(editor);
+    await bootStandalone(editor, [{ id: 'heard', mount: () => (draft) => { heard = draft.rev; } }]);
     assert.equal(editor.readOnly, false, 'the page opened');
   };
   const text = (/** @type {string} */ id) => document.getElementById(id).textContent;
@@ -68,6 +70,8 @@ export async function openReloadTab(t) {
   await reload();
   return {
     get editor() { return editor; },
+    /** The revision the server last told the page of. */
+    get heard() { return heard; },
     reload, draft,
     /** The next save is stored and its answer never arrives. Resolves with the server's status once it is stored. */
     holdAnswer: () => fate(true),
@@ -82,15 +86,15 @@ export async function openReloadTab(t) {
     /** Waits until the page has heard that `rev` is saved. @param {string} rev */
     async saved(rev) {
       const deadline = performance.now() + 5000;
-      while (editor.readOnly || editor.rev !== rev) {
-        if (performance.now() > deadline) assert.fail(`revision ${rev}: at ${editor.rev}, ${text('draft-error')}`);
+      while (editor.readOnly || heard !== rev) {
+        if (performance.now() > deadline) assert.fail(`revision ${rev}: at ${heard}, ${text('draft-error')}`);
         await pause(5);
       }
     },
-    /** Another tab changes the page. @param {(section: any) => void} change */
+    /** Another tab changes the page. @param {(page: any) => void} change */
     async elsewhere(change) {
       const page = await draft();
-      change(page.section);
+      change(page);
       const { status } = await talk(new URL('/api/draft', server.url), { method: 'PUT', body: JSON.stringify(page) });
       assert.equal(status, 200);
     },
