@@ -36,6 +36,13 @@ const late = (/** @type {string} */ kind) => line(SHELL, 'setDraft(next, !isSave
 export const each = (broken, wrong, ...names) => names.map((name) => [name, broken, wrong]);
 export const twice = (/** @type {string} */ name) => [`${name}, page`, `${name}, app`];
 
+/** The stored words are put back the next time a block is chosen. */
+const back = (/** @type {string} */ file, /** @type {string} */ find, /** @type {string} */ el) => line(file, find,
+  `${find} ${el}.addEventListener('bp-agility:select', () => { ${el}.values = structuredClone(saved.values);
+      ${el}.section = structuredClone(saved.section); }, { once: true });`);
+const REFUSED = ['a paragraph', 'a caption', 'a value from a field']
+  .map((place) => `a word that is refused, in ${place}`);
+
 /** The case, what is broken, and what the case must then say. @type {[string, object, RegExp][]} */
 export const BREAKS = [
   ['writing on, answers one paragraph late, page', BLUR, /closed|no save is sent/],
@@ -106,6 +113,10 @@ export const BREAKS = [
   ...each(DOUBTS, /nothing to lose/, 'an answer is lost, the page was not stored, and the author takes it back, app'),
   ...each(line('canvas-input.js', 'if (!isRovingKey(ev.key)) return false;', 'return false;'), /keys are held/,
     'the arrow keys go from block to block on a locked page, app'),
+  ...each(back(SHELL, 'if (isSave && runId) showProof(UNCHECKED);', 'el'), /the word is gone/,
+    ...[...REFUSED, 'a word that is refused, in a list item'].map((name) => `${name}, page`)),
+  ...each(back('sdk.js', "if (kind === 'save' && error.unconfirmed) unconfirmed = true;", 'editor'), /the word is gone/,
+    ...REFUSED.map((name) => `${name}, app`)),
   ...each(late('save'), /old words come back/, 'keys pressed after + Block was given up, page'),
   // The first page is not let go of, and its answer sets a number on every editor there is.
   ['a save’s answer comes after another page is opened, app', { files: [
