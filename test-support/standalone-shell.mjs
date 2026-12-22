@@ -23,7 +23,7 @@ class TestElement extends EventTarget {
     this.attributes.set(name, enabled);
   }
 
-  hasAttribute(name) { return this.attributes.get(name) === true; }
+  hasAttribute(name) { return ![undefined, false].includes(this.attributes.get(name)); }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   removeAttribute(name) { this.attributes.delete(name); }
@@ -52,11 +52,15 @@ export function standaloneFixture(t) {
   /** @typedef {import('../src/chrome/standalone-shell.js').ProofBundle} ProofBundle */
   const editor = /** @type {ShellEditor & { proofBundle: ProofBundle | null }} */ (/** @type {unknown} */ (
     Object.assign(new TestElement(), {
-      ownerDocument: doc, readOnly: true, rev: '0', selected: [], proofBundle: null,
+      ownerDocument: doc, rev: '0', selected: [], proofBundle: null,
       setProof(bundle) { this.proofBundle = bundle; },
       isProofClean() { return this.proofBundle?.status === 'pass' && String(this.proofBundle.rev) === this.rev; },
     })
   ));
+  // As the element does (../src/element/host-attrs.js): the host's read-only, or a save on its way.
+  let held = true;
+  Object.defineProperty(editor, 'readOnly', { configurable: true,
+    get: () => held || editor.hasAttribute('draft-saving'), set: (on) => { held = on; } });
   const initial = { section: createM1Page(), rev: '1' };
   const fetch = t.mock.method(globalThis, 'fetch', async (path, options) => {
     if (path === '/api/draft' && !options) return Response.json(initial);
