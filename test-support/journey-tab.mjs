@@ -8,8 +8,9 @@ import { startDevServer } from '../scripts/dev.mjs';
 import { startTestChrome, stopOwnedChrome } from '../scripts/lib/chrome.mjs';
 import { PAINT } from '../scripts/lib/keyboard-journey.mjs';
 
-/** @param {import('node:test').TestContext} t */
-export async function journeyTab(t) {
+/** `mouse`: Chrome says it has one, where it otherwise says it has none, as a phone does.
+ * @param {import('node:test').TestContext} t @param {{ mouse?: boolean }} [opts] */
+export async function journeyTab(t, { mouse } = {}) {
   const port = await freePort();
   const server = await startDevServer(0);
   let pid, tab;
@@ -18,7 +19,7 @@ export async function journeyTab(t) {
       try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
     }
   });
-  pid = await startTestChrome(t, port);
+  pid = await startTestChrome(t, port, { mouse });
   tab = await openTab(port);
   return { ...tab, server, port };
 }

@@ -198,3 +198,27 @@ test('a short article fits above the phone sheet right through its bottom paddin
   const box = canvas.getBoundingClientRect();
   assert.ok(box.bottom <= end && box.top >= 0, 'visible canvas ' + (end - box.top) + ' of ' + box.height);
 });
+
+test('a sheet that grew shows all of it where the focused field has room, and leaves it alone otherwise', async (t) => {
+  const { window, aside, at } = mount();
+  t.after(() => window.close());
+  await frame();
+  const field = aside.appendChild(window.document.createElement('div'));
+  field.tabIndex = 0;
+  field.focus();
+  let y = 100;
+  aside.getBoundingClientRect = () => new window.DOMRect(0, 844 - 600, 390, 600);
+  field.getBoundingClientRect = () => new window.DOMRect(0, y, 300, 30);
+  const grow = async (/** @type {number} */ bottom) => {
+    aside.scrollTop = 90;
+    at.canvasBottom = bottom;
+    window.dispatchEvent(new window.Event('resize'));
+    await frame();
+    return aside.scrollTop;
+  };
+  y = 780;
+  assert.equal(await grow(260), 90, 'the field would end under the window');
+  y = 400;
+  assert.equal(await grow(260), 90, 'it did not grow: the author scrolled it there');
+  assert.equal(await grow(200), 0, 'it grew, and the field has room below all of it');
+});

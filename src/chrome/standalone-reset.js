@@ -11,6 +11,8 @@
 
 import { lendUndo } from './bar.js';
 import { keepFocusInView } from './focus-in-view.js';
+import { shortOf, withShort } from './said-fit.js';
+import { sayIn } from './said-place.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
@@ -37,6 +39,12 @@ export function mountReset(doc, hooks) {
   /** @type {Kept | null} */ let kept = null;
   /** the blocks the last reset left, which Undo reset's page is compared with */
   let resetTo = 0;
+  /** Answers what the author did, each time they do it, or says something that `stands` until the next edit.
+   * @param {string} text @param {string} [short] for little room @param {boolean} [stands] */
+  const say = (text, short = '', stands = false) => {
+    status.toggleAttribute('data-stands', stands);
+    sayIn(status, short ? withShort(text, short) : text, { short: short || shortOf(text) });
+  };
   undo.hidden = true;
   // At phone width with large text, Cancel is focused below the panel's edge unless it is brought into view.
   keepFocusInView(dialog);
@@ -82,7 +90,7 @@ export function mountReset(doc, hooks) {
     if (hooks.isBusy()) return;
     const before = hooks.current();
     const at = onCanvas();
-    status.textContent = '';
+    say('');
     const draft = await hooks.reset();
     if (!draft || !before) return;
     refocus(at, draft);
@@ -93,9 +101,10 @@ export function mountReset(doc, hooks) {
     resetTo = draft.section.blocks.length;
     const was = before.section.blocks.length;
     const back = was ? `your ${blocks(was)}` : 'the empty page';
-    status.textContent = redo ? 'Redid: reset the page.' : `${was === resetTo
-      ? 'The page is back to its starting blocks. Undo reset brings back your edits.'
-      : `The page is back to its ${blocks(resetTo)}. Undo reset brings back ${back}.`} ⌘Z (or Ctrl+Z) works too.`;
+    const done = `The page is back to its ${was === resetTo ? 'starting blocks' : blocks(resetTo)}.`;
+    if (redo) say('Redid: reset the page.');
+    else say(`${done} Undo reset brings back ${was === resetTo ? 'your edits' : back}. ⌘Z (or Ctrl+Z) works too.`,
+      done);
   }
 
   button.addEventListener('click', () => {
@@ -106,7 +115,8 @@ export function mountReset(doc, hooks) {
     const page = hooks.current();
     if (!page) return;
     if (hooks.isStart()) {
-      status.textContent = `Nothing to reset: the page already has its ${blocks(page.section.blocks.length)}.`;
+      say(`Nothing to reset: the page already has its ${blocks(page.section.blocks.length)}.`,
+        'Nothing to reset.');
       return;
     }
     const count = page.section.blocks.length;
@@ -124,15 +134,16 @@ export function mountReset(doc, hooks) {
     if (!kept || hooks.isBusy()) return;
     const page = kept;
     const at = onCanvas();
-    status.textContent = '';
+    say('');
     const draft = await hooks.restore(page);
     if (!draft) return;
     drop();
     refocus(at, draft);
     lendUndo(bar(), { title: 'Redo reset', run: () => reset(true) }, 'redo');
     const count = page.section.blocks.length;
-    status.textContent = count === resetTo ? 'Reset undone: your edits are back.'
-      : count ? `Reset undone: the page has its ${blocks(count)} again.` : 'Reset undone: the page is empty again.';
+    say(count === resetTo ? 'Reset undone: your edits are back.'
+      : count ? `Reset undone: the page has its ${blocks(count)} again.` : 'Reset undone: the page is empty again.',
+    'Reset undone.');
   }
   undo.addEventListener('action', undoReset);
 
@@ -140,12 +151,12 @@ export function mountReset(doc, hooks) {
     /** Locks Undo reset while the shell is busy. */
     sync(/** @type {boolean} */ locked) { undo.toggleAttribute('disabled', locked); },
     /** Shows a plain note in the same status line, which the next reset or saved edit clears. */
-    note(/** @type {string} */ message) { status.textContent = message; },
+    note(/** @type {string} */ message) { say(message, '', true); },
     /** After an edit is saved, the page Undo reset would bring back is gone. A note the save left that is
      * already showing stays untouched, so it is not announced again. */
     edited(/** @type {string} */ note = '') {
       drop();
-      if (status.textContent !== note) status.textContent = note;
+      if (status.textContent !== note) say(note, '', true);
     },
   };
 }
