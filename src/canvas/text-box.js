@@ -59,6 +59,14 @@ export function textBox(doc, { multiline, paragraph, field, label }, value, hint
   return { box, error };
 }
 
+/** Where the next paragraph is written: it borrows the column of the one above until it has text. No block or place
+ * exists yet. @param {Document} doc */
+export function nextLine(doc) {
+  const line = doc.createElement('p');
+  line.style.marginBlock = 'var(--agility-gap-m) 0';
+  return line;
+}
+
 /** Says that the box can't be empty. @param {HTMLTextAreaElement} box @param {HTMLElement} error
  * @param {HTMLElement} host @param {TextEdit} edit */
 export function refuseEmpty(box, error, host, { field, label, say }) {

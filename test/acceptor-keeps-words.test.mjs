@@ -303,7 +303,7 @@ test('line breaks that a paragraph had stay in it, also after a refusal', async 
   assert.deepEqual(a.words(), [TITLE, 'One\ntwo', 'three']);
 });
 
-test('Backspace in an emptied paragraph while another step waits deletes it then', async (t) => {
+for (const after of ['', 'Escape']) test(`Backspace${after && ', Escape'} in an emptied paragraph while another step waits deletes it then`, async (t) => {
   const a = writer(t, { loose: true });
   await a.open('h1');
   await a.type(' x');
@@ -311,10 +311,11 @@ test('Backspace in an emptied paragraph while another step waits deletes it then
   a.box().setSelectionRange(0, 3);
   a.key('Backspace');
   a.key('Backspace');
+  if (after) a.key(after);
   assert.equal(a.waiting.length, 1);
   await a.settle();
   assert.deepEqual(a.words(), [`${TITLE} x`]);
-  assert.equal(a.box().value, `${TITLE} x`, 'the caret goes to the end of what stands before');
+  if (!after) assert.equal(a.box().value, `${TITLE} x`, 'the caret goes to the end of what stands before');
 });
 
 test('Backspace and Undo right after the words were sent wait too, or the page says why not', async (t) => {

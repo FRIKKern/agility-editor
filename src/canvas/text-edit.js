@@ -3,7 +3,7 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
-import { cleanText, clearRefusal, refuseEmpty, sayRefused, textBox } from './text-box.js';
+import { cleanText, clearRefusal, nextLine, refuseEmpty, sayRefused, textBox } from './text-box.js';
 import { coverWords, textHost } from './text-host.js';
 import { deleteKey, enterAt, splitAt, undoKey, waitingKey } from './text-keys.js';
 import { openTexts, paragraphsIn, sentWords } from './text-wait.js';
@@ -25,8 +25,7 @@ export { textField, textHost } from './text-host.js';
 export function editText(node, edit, draft) {
   const { multiline, label, words, starter, say, commit, wait } = edit;
   const doc = node.ownerDocument;
-  // The next line borrows the paragraph's column until it has text. No block or place exists yet.
-  const host = edit.continuation ? doc.createElement('p') : textHost(node);
+  const host = edit.continuation ? nextLine(doc) : textHost(node);
   if (!host) return null;
   const shown = host.textContent ?? '';
   const { box, error } = textBox(doc, edit, draft?.value ?? words, !words && host.localName !== 'figure' ? shown : '');
@@ -48,8 +47,12 @@ export function editText(node, edit, draft) {
     if (back && node.isConnected) node.focus({ preventScroll: true });
   };
   const cancelDraft = () => { close(true); edit.resume?.(); };
+  /** Finishes the box, unless its paragraph is to be deleted. */
+  const leaves = (refocus = false) => {
+    if (wish?.how !== 'leave' && (wish?.how !== 'remove' || box.value.trim())) wish = { how: 'leave', refocus };
+  };
   const leaveBox = (/** @type {boolean} */ refocus) => {
-    wish = { how: 'leave', refocus };
+    leaves(refocus);
     if (refocus && focused()) node.focus({ preventScroll: true });
   };
   const breakAt = (/** @type {number} */ from, to = from) => {
@@ -217,15 +220,14 @@ export function editText(node, edit, draft) {
   const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
   box.addEventListener('blur', (ev) => {
     // At once, since an answer can come before `leave`. A drawing that takes the box away is no leaving.
-    const left = state !== 'open' && !answered && wish?.how !== 'leave'
-      && (ev.relatedTarget || doc.hasFocus?.() !== false);
     const before = wish;
-    if (left) wish = { how: 'leave' };
+    if (state !== 'open' && !answered && (ev.relatedTarget || doc.hasFocus?.() !== false)) leaves();
+    const left = wish !== before;
     const leave = () => {
       if (left && !ev.relatedTarget && !box.isConnected) wish = before;
       if (state === 'over' || (box.isConnected && doc.hasFocus?.() === false)) return;
       if (state !== 'open' && box.isConnected) {
-        if (!focused() && wish?.how !== 'leave') wish = { how: 'leave' };
+        if (!focused()) leaves();
         return;
       }
       if (state === 'turn') state = 'open'; // Another page has come, and nobody will answer.
@@ -238,10 +240,7 @@ export function editText(node, edit, draft) {
   markComposing(box);
   const restore = edit.field && coverWords(host, box);
   if (!restore) host.replaceChildren(box);
-  if (edit.continuation) {
-    host.style.marginBlock = 'var(--agility-gap-m) 0';
-    node.append(host);
-  }
+  if (edit.continuation) node.append(host);
   if (draft?.focus ?? (!draft || deepActiveElement(node) === node)) {
     box.focus({ preventScroll: true });
     edit.hint(box);
