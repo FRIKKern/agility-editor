@@ -1,7 +1,8 @@
 // In Chrome with a mouse: the mark round what is chosen. One thin line by mouse, a thicker one by keyboard. Small
 // handles only with the pointer over the block, by keyboard or on touch, and only the width's on a low block. Blocks
-// chosen together share one frame only when all inside it are chosen. The faint line under the
-// pointer goes at a key. A drag shows the dashed box alone, and the drop moves neither the page nor the panel. AGILITY_EVIDENCE_DIR keeps pictures.
+// chosen together share one frame only when all inside it are chosen. The faint line under the pointer goes at a key.
+// A drag shows the dashed box alone, and the drop moves neither the page nor the panel. AGILITY_EVIDENCE_DIR keeps
+// pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
