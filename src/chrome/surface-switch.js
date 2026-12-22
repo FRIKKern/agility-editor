@@ -162,15 +162,18 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
   bar.bar.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.repeat) enter(event); });
   bar.bar.addEventListener('keyup', (event) => { if (event.key === ' ') enter(event); });
 
+  /** What the saved page's fields hold. */
+  let filled = {};
   return {
     bar: bar.bar,
     previews,
     showProofIssue,
     /** Check page's image load probe: the Proof then counts the saved page's images readers won't see. */
     checkImages: () => parity.checkImages((saved, fields) => unseenImages(nav.ownerDocument.defaultView ?? window,
-      saved, fields)),
+      saved, fields, undefined, filled)),
     /** Shows a saved section; a later canvas edit reaches the previews only once it is saved and synced again. */
     sync(/** @type {unknown} */ saved, /** @type {FieldTitles} */ fields, values = {}) {
+      filled = values;
       try { section = structuredClone(saved); } catch { section = undefined; }
       for (const preview of Object.values(previews)) preview.sync(saved, fields, values);
       keepRoom(differences(), () => (parity.sync(saved, fields, values), parity.settled()), true);

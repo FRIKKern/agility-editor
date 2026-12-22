@@ -14,8 +14,8 @@ export const JOBS = [
   },
   {
     name: 'the same on the typing branch',
-    run: 'git fetch -q --depth=1 origin typing-during-save-wip && git checkout -q FETCH_HEAD -- src'
-      + ' && AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs',
+    run: 'git fetch -q --depth=1 origin typing-during-save-wip && git log -1 --format=%H FETCH_HEAD'
+      + ' && git checkout -q FETCH_HEAD -- src && AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs',
     minutes: 15,
   },
 ];

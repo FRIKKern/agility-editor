@@ -1,21 +1,21 @@
 // A box that is open while something else happens (docs/TEXT-OWNER.md, rules 2, 3 and 6): a text on the canvas, the
 // "Edit paragraph" form, or a field in the panel. Only the author closes it, and turning to something else applies it.
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ALT, CTRL, ONE, TITLE, TWO } from './text-owner-author.mjs';
+import { CTRL, ONE, TITLE, TWO } from './text-owner-author.mjs';
 import { both } from './text-owner-saving.mjs';
 
 /** @typedef {import('./text-owner-author.mjs').Author} Author */
 /** @typedef {import('./text-owner-saving.mjs').Case} Case */
-const MORE = `${ONE} And more`, HEADING = '[data-slot=agility-block-inspector] [name=heading]';
+export const MORE = `${ONE} And more`, HEADING = '[data-slot=agility-block-inspector] [name=heading]';
 const TARGET = '[data-slot=agility-block-inspector] [name=anchor]';
 /** One kind of box: opens it on the first paragraph (the panel's on the title), and what the page is then.
  * @typedef {{ kind: string, open: (a: Author) => Promise<void>, before: string, after: string,
  *   page: (words: string) => string[] }} Box */
 const paragraph = (/** @type {string} */ words) => [TITLE, words, TWO];
-const TEXT = /** @type {Box} */ ({ kind: 'a text', open: (a) => a.open('p1'), before: ONE, after: MORE,
+export const TEXT = /** @type {Box} */ ({ kind: 'a text', open: (a) => a.open('p1'), before: ONE, after: MORE,
   page: paragraph });
-const FORM = /** @type {Box} */ ({ ...TEXT, kind: 'the form', open: (a) => a.openForm('p1') });
-const PANEL = /** @type {Box} */ ({ kind: 'a panel field', before: TITLE, after: `${TITLE} And more`,
+export const FORM = /** @type {Box} */ ({ ...TEXT, kind: 'the form', open: (a) => a.openForm('p1') });
+export const PANEL = /** @type {Box} */ ({ kind: 'a panel field', before: TITLE, after: `${TITLE} And more`,
   page: (words) => [words, ONE, TWO], async open(a) {
     await a.pressOn(a.block('h1'), 1, 5);
     await a.field(HEADING);
@@ -24,7 +24,7 @@ const PANEL = /** @type {Box} */ ({ kind: 'a panel field', before: TITLE, after:
 const unique = (/** @type {string[]} */ why) => [...new Set(why)];
 /** Applies what is still open, and compares with what the author wrote. @param {Author} a @param {string[]} want
  * @param {string[]} why */
-async function settle(a, want, why) {
+export async function settle(a, want, why) {
   await a.applyForm();
   if (await a.evaluate(`!!document.activeElement.closest('.inspector')`)) await a.press('Tab');
   const end = await a.ends(want);
@@ -32,11 +32,14 @@ async function settle(a, want, why) {
 }
 /** Writes, lets something happen, and writes on without touching anything. @param {Author} a @param {Box} box
  * @param {() => Promise<unknown>} happens */
-async function through(a, box, happens) {
+export async function through(a, box, happens) {
   await box.open(a);
-  await a.type(' And mo');
+  // The caret stands inside the last word meanwhile: a box that was closed and opened again has it somewhere else.
+  await a.type(' And mre');
+  await a.press('ArrowLeft');
+  await a.press('ArrowLeft');
   const why = [], also = await happens();
-  await a.type('re');
+  await a.type('o');
   if (!await a.holds(box.after)) why.push('letters are lost');
   if (Array.isArray(also)) why.push(...also);
   return why;
@@ -69,11 +72,16 @@ const SIZE = [
   }),
 ];
 
-/** @param {Author} a */
-async function compact(a) {
+/** Presses a view with the mouse. Every save answers after 300 ms, so what it moves on the page has moved before the
+ * button is let go. @param {Author} a @param {string} find */
+async function choose(a, find) {
+  a.server.answer({ after: 300 });
   await a.evaluate(`addEventListener('click', ({ target }) => { window.hit = target.outerHTML.slice(0, 160); }, true)`);
-  await a.pressOn(`document.querySelector('[data-slot=agility-bar] ui-segmented-control-item[value=compact]')`);
+  await a.pressOn(`document.querySelector('${find}')`);
+  await sleep(700);
+  return a.evaluate('window.hit ?? "no click"');
 }
+const COMPACT = '[data-slot=agility-bar] ui-segmented-control-item[value=compact]';
 
 /** The author turns to something else: the box is applied as one step first.
  * @param {string} name @param {Box[]} kinds
@@ -95,11 +103,18 @@ const turned = (name, kinds, turn) => kinds.flatMap((box) => {
 /** @type {Case[]} */
 const TURNED = [
   ...turned('Compact is pressed', [TEXT, FORM, PANEL], async (a) => {
-    await compact(a);
-    await sleep(500);
-    const hit = await a.evaluate('window.hit ?? "no click"');
+    const hit = await choose(a, COMPACT);
     return { why: await a.view() === 'compact' ? [] : ['the view does not change'], hit };
   }),
+  ...turned('a width is pressed', [TEXT, FORM, PANEL], async (a) => {
+    const hit = await choose(a, '[data-slot=agility-viewport-bar] ui-segmented-control-item[value="430"]');
+    return { why: await a.view() === 'compact' ? [] : ['the view does not change'], hit };
+  }),
+  ...turned('the email preview is pressed', [TEXT, FORM, PANEL], async (a) => {
+    const hit = await choose(a, '[data-slot=agility-surface-bar] ui-segmented-control-item[value=email]');
+    const shown = await a.evaluate(`document.querySelector('#mail-preview')?.getClientRects().length > 0`);
+    return { why: shown ? [] : ['the view does not change'], hit };
+  }).filter(({ at }) => at === 'page'),
   ...turned('another block is chosen', [TEXT, FORM, PANEL], async (a) => {
     await a.pressOn(a.block('p2'), 1, 5);
     return { why: [] };
@@ -108,11 +123,10 @@ const TURNED = [
     await a.openForm('p1');
     await a.press('a', CTRL);
     await a.press('Delete');
-    const before = await a.linesSeen(), old = await a.view();
-    await compact(a);
-    await sleep(500);
-    const said = (await a.linesSeen()).filter((/** @type {string} */ line) => !before.includes(line)
-      && line.split(/\s+/).length > 2);
+    if ((await a.seen()).form !== '') throw new Error('the form is not emptied');
+    const before = await a.told(), old = await a.view();
+    await choose(a, COMPACT);
+    const said = (await a.told()).filter((/** @type {string} */ line) => !before.includes(line));
     const why = await a.view() === old ? [] : ['the view changes anyway'];
     if ((await a.seen()).form === null) why.push('the form is closed');
     if (!said.length) why.push('nothing says why');
@@ -135,6 +149,7 @@ const UNDONE = [TEXT, FORM, PANEL].flatMap((box) => both(`Undo in the bar with $
   await a.rest();
   await box.open(a);
   await a.type(' And more');
+  a.server.answer({ after: 300 });
   await a.pressOn(a.button('Undo'));
   await a.rest();
   const p2 = `${TWO} Earlier.`, page = (/** @type {string} */ words) => box.page(words).map((each) =>
@@ -194,79 +209,4 @@ const KEPT = [
   }),
 ];
 
-/** An answer comes while a box is open, and the author writes on. */
-const ANSWERED = [
-  ...[FORM, PANEL].flatMap((box) => both(`a save is answered while ${box.kind} is open`, async (a) => {
-    await a.open('p2');
-    a.server.answer({ after: 2500 });
-    await a.type(' Earlier.');
-    await a.press('Escape');
-    const why = await through(a, box, () => sleep(3000));
-    return settle(a, box.page(box.after).map((each) => each === TWO ? `${TWO} Earlier.` : each), why);
-  }).slice(0, box === PANEL ? 1 : 2)),
-  ...[TEXT, FORM, PANEL].map((box) => /** @type {Case} */ ({ at: 'page',
-    name: `someone else’s version is told of while ${box.kind} is open`, async run(a) {
-      await a.server.elsewhere((section) => { section.blocks[2].text = 'From someone else.'; });
-      a.server.answer({ after: 2500 });
-      await a.open('p2');
-      await a.type(' Earlier.');
-      await a.press('Escape');
-      const why = await through(a, box, () => sleep(3000));
-      if (box === FORM) await a.applyForm();
-      return { why, page: await a.words(), said: await a.said() };
-    } })),
-  /** @type {Case} */ ({ name: 'a field gets another title while a text is open', at: 'page',
-    start: { fields: [{ name: 'summary', title: 'Summary', type: 'string' }] }, async run(a) {
-      await a.open('p1');
-      a.server.answer({ after: 1500, change: (draft) => { draft.fields[0].title = 'Short text'; } });
-      await a.type('\nOil\nWi');
-      await sleep(2200);
-      const why = await a.writing() ? [] : ['the text is closed'];
-      await a.type('ck');
-      return settle(a, [TITLE, ONE, 'Oil', 'Wick', TWO], why);
-    } }),
-  ...[FORM, PANEL].map((box) => /** @type {Case} */ ({ at: 'page',
-    name: `an agent changes another paragraph while ${box.kind} is open`,
-    start: { agent: { name: 'helper', token: 'test-only' } }, async run(a) {
-      const why = await through(a, box, async () => {
-        await a.server.agent('p2', 'From the agent.');
-        await sleep(1200);
-      });
-      if (box === FORM) await a.applyForm();
-      return { why, page: await a.words(), said: await a.said() };
-    } })),
-];
-
-/** A move by key that is still shown when a save is answered, or the next one starts. */
-const MOVED = both('a move by key is under way when the save is answered', async (a) => {
-  await a.open('p1');
-  a.server.answer({ after: 900 });
-  await a.type(' And more');
-  await a.press('Escape');
-  await sleep(600);
-  await a.press('ArrowDown', ALT);
-  await sleep(250);
-  await a.press('ArrowDown', ALT);
-  await a.rest();
-  return a.ends([TITLE, TWO, MORE]);
-});
-const STARTED = both('a move by key is under way when the next save starts', async (a) => {
-  await a.open('p2');
-  a.server.answer({ after: 2000 });
-  await a.type(' Earlier.');
-  await a.press('Escape');
-  const sent = performance.now();
-  await a.open('p1');
-  await a.type(' And more', 30);
-  await a.press('Escape');
-  // The first save is answered now, and the one with these words starts.
-  await sleep(Math.max(0, 1750 - (performance.now() - sent)));
-  await a.press('ArrowDown', ALT);
-  await sleep(500);
-  await a.press('ArrowDown', ALT);
-  await a.rest();
-  return a.ends([TITLE, `${TWO} Earlier.`, MORE]);
-});
-
-export const MOVES = [...MOVED, ...STARTED];
-export const BOXES = [...SIZE, ...TURNED, ...UNDONE, ...KEPT, ...ANSWERED];
+export const BOXES = [...SIZE, ...TURNED, ...UNDONE, ...KEPT];

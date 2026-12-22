@@ -2,17 +2,19 @@
 // in a real Chrome, on Agility's own page and in an app, and says which hold. One line of JSON for each case is kept in
 // text-owner/lines.jsonl under AGILITY_EVIDENCE_DIR, or in a folder that is printed.
 //   node scripts/text-owner.mjs                 red when any case is red
-//   node scripts/text-owner.mjs --known         red when a case is red that test-support/text-owner-today.json does not
-//                                               list, or is wrong in another way than it says there. A case that passes
-//                                               and is still listed is red too: the list only shrinks.
+//   node scripts/text-owner.mjs --known         red when a case is red that is not listed in
+//                                               test-support/text-owner-today, or is wrong in another way than it says
+//                                               there. A case that passes and is still listed is red too: the list only
+//                                               shrinks.
 //   node scripts/text-owner.mjs --only <name>   only the cases whose name fits this pattern, such as "^Undo.* app$"
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { casesOf, titleOf } from '../test-support/text-owner-cases.mjs';
 
+const TODAY = 'test-support/text-owner-today';
 const { values: { known, only } } = parseArgs({ options: { known: { type: 'boolean' }, only: { type: 'string' } } });
 const env = { ...process.env, ...(only && { TEXT_OWNER_ONLY: only }) };
 const kept = process.env.AGILITY_EVIDENCE_DIR;
@@ -29,9 +31,10 @@ const rows = existsSync(lines) ? readFileSync(lines, 'utf8').trim().split('\n').
 const nameOf = (/** @type {{ case: string, at: string }} */ row) => titleOf({ name: row.case, at: row.at });
 const planned = casesOf(env).map(titleOf);
 const missing = planned.filter((name) => rows.filter((row) => nameOf(row) === name).length !== 1);
-/** @type {{ red: { cases: string[], fails: string[], row: number | null, why: string }[] }} */
-const list = JSON.parse(readFileSync('test-support/text-owner-today.json', 'utf8'));
-const listed = (/** @type {Row} */ row) => list.red.find((each) => each.cases.includes(nameOf(row)));
+/** One file for each part of the work, A to E. @type {{ cases: string[], fails: string[], row: number | null,
+ *   why: string }[]} */
+const list = readdirSync(TODAY).flatMap((name) => JSON.parse(readFileSync(join(TODAY, name), 'utf8')));
+const listed = (/** @type {Row} */ row) => list.find((each) => each.cases.includes(nameOf(row)));
 
 console.log('');
 for (const name of planned) {
@@ -43,10 +46,10 @@ console.log(`\n${rows.length - red.length} of ${rows.length} pass. Lines: ${line
 for (const name of missing) console.log(`No single result for ${name}`);
 let wrong = red.length;
 if (known) {
-  const worse = red.filter((row) => !row.why.every((why) => listed(row)?.fails.includes(why)));
+  const worse = red.filter((row) => !isDeepStrictEqual([...row.why].sort(), listed(row)?.fails.toSorted()));
   const better = rows.filter((row) => row.passed && listed(row));
   const all = new Set(casesOf({}).map(titleOf));
-  const stray = list.red.flatMap((each) => each.cases).filter((name) => !all.has(name));
+  const stray = list.flatMap((each) => each.cases).filter((name) => !all.has(name));
   for (const row of worse) console.log(`Not a known fault: ${nameOf(row)}: ${row.why.join('; ')}`);
   for (const row of better) console.log(`Passes now, take it off the list: ${nameOf(row)}`);
   for (const name of stray) console.log(`On the list, but no such case: ${name}`);
