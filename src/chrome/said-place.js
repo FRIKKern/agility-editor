@@ -9,12 +9,13 @@
 import { byTouch, fitWords, shortOf, write } from './said-fit.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
-/** What went wrong; the answer to what the author just did (moves, choices, Undo, Reset, Retry save); what stands, such
- * as what must be fixed or that Undo starts over; "Saving…"; whether the page is checked.
- * @typedef {'error' | 'answer' | 'stands' | 'saving' | 'check'} Kind */
+/** What went wrong, as a save that failed; what is wrong in a closed form; the answer to what the author just did
+ * (moves, choices, Undo, Reset, Retry save); what stands, such as what must be fixed or that Undo starts over;
+ * "Saving…"; whether the page is checked.
+ * @typedef {'error' | 'fault' | 'answer' | 'stands' | 'saving' | 'check'} Kind */
 /** @typedef {import('./said-fit.js').Fewer} Fewer */
 /** @type {Kind[]} */
-export const ORDER = ['error', 'answer', 'stands', 'saving', 'check'];
+export const ORDER = ['error', 'fault', 'answer', 'stands', 'saving', 'check'];
 
 /** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what was read last.
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,

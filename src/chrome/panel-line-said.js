@@ -32,9 +32,10 @@ export function mountLineSaid({ editor, panel, closed, open }) {
   }, true);
   go.setDisabled(false);
   /** @typedef {import('./said-place.js').Kind} Kind */
-  /** @type {Kind} */ let grave = 'error';
+  /** @type {Kind} */ let grave = 'fault';
   /** @type {Kind} */ let kind = 'answer';
-  // Nobody sees the form, so what is wrong there is an error here: no answer covers it, and it stands until mended.
+  // Nobody sees the form, so no answer covers what is wrong there, and it stands until mended. Only a save that failed
+  // goes before it.
   putSaid(editor, [fault, go.host], () => grave, { fits: true });
   putSaid(editor, [photo], () => kind);
 
@@ -62,12 +63,12 @@ export function mountLineSaid({ editor, panel, closed, open }) {
     }
     go.host.hidden = !label;
     // A picture that never had a description only waits for one: that gives way to answers.
-    grave = asks?.textContent === NO_DESCRIPTION && !news
-      && !asks.parentElement?.querySelector('ui-button:not([disabled])') ? 'stands' : 'error';
+    grave = asks?.textContent === NO_DESCRIPTION
+      && !asks.parentElement?.querySelector('ui-button:not([disabled])') ? 'stands' : 'fault';
     const end = other.indexOf('applied.') + 8;
     const words = asks?.textContent || (label ? `${label} not saved.` : other);
     say(fault, words, words === other && end > 8 ? other.slice(0, end) : '');
-    kind = wrong ? 'error' : group?.getAttribute('data-agility-unsaved') === 'true' ? 'stands' : 'answer';
+    kind = wrong ? 'fault' : group?.getAttribute('data-agility-unsaved') === 'true' ? 'stands' : 'answer';
     say(photo, wrong || news);
   }
 

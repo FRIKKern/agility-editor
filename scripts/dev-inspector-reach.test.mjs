@@ -9,7 +9,7 @@ import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { pickWidth } from '../test-support/view-tools.mjs';
 
 const HEIGHT = 900;
-// Shorter than the header and canvas above Block content at any font, so only a click can bring it on screen.
+// Shorter than the header and canvas above Block content at any font, so only a click shows it.
 const SHORT = 600;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
 

@@ -20,7 +20,8 @@ function dress(node, style) {
 
 /** Marks what is only in the form. The list's and the form's own fields come and go, and are never in the line
  * (index.html). @param {Element} panel @param {Element[]} line what the line has besides fields
- * @returns {(shut: boolean, wide: boolean) => void} shapes the fields for the line or the form */
+ * @returns {(shut: boolean, wide: boolean) => boolean} shapes the fields for the line or the form; false where the one
+ * with the focus has no room in the line, before it is hidden */
 export function markForm(panel, line) {
   const form = (/** @type {Element} */ node) => node.toggleAttribute('data-form', true);
   /** @type {Element[]} */ const fields = [];
@@ -46,10 +47,15 @@ export function markForm(panel, line) {
   return (shut, wide) => {
     for (const look of looks) look(shut);
     const group = shut && wide && panel.querySelector(':scope > [data-in-line]:not([hidden])');
-    if (!group) return;
+    if (!group) return true;
     // With too little room the fields leave the line, the last one first, and are in the form. The buttons stay.
     const here = fields.filter((field) => field.parentElement === group);
     for (const field of here) field.toggleAttribute('data-form', false);
-    while (here.length && group.scrollWidth > group.clientWidth) here.pop()?.toggleAttribute('data-form', true);
+    while (here.length && group.scrollWidth > group.clientWidth) {
+      const last = here.pop();
+      if (last?.contains(panel.ownerDocument.activeElement)) return false;
+      last?.toggleAttribute('data-form', true);
+    }
+    return true;
   };
 }

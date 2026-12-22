@@ -143,6 +143,16 @@ test('a window that takes the field away from the caret opens the form', (t) => 
   equal(at(), 'level');
 });
 
+test('Alt text with the caret in it is never hidden: the form opens instead', (t) => {
+  const { one, inspector, editor, doc } = page(t, { fields: picture });
+  const alt = /** @type {Element} */ (one('[name=alt]').closest('ui-field'));
+  one('[name=alt]').focus();
+  Object.defineProperty(one('[data-block-type]'), 'scrollWidth', { get: () => 1 });
+  editor.dispatchEvent(new (/** @type {any} */ (doc.defaultView)).Event('bp-agility:ops'));
+  equal(inspector.hasAttribute('data-open'), true);
+  equal(alt.hasAttribute('data-form'), false);
+});
+
 for (const [name, label] of [['anchor', 'Link target'], ['row', 'Row']]) {
   test(`closed over a wrong ${label}, the bar says so before any answer, until it is mended`, async (t) => {
     const { doc, editor, one, press, said, inspector, at, heardOf } = page(t), answer = doc.createElement('p');
@@ -172,6 +182,12 @@ test('a new picture without a description is said before an answer; one that nev
   await heardOf();
   ok(said().includes(NO_DESCRIPTION));
   putSaid(editor, [answer], 'answer');
+  const save = doc.createElement('p');
+  putSaid(editor, [save], 'error');
+  save.textContent = 'Draft not saved.';
+  await heardOf();
+  equal(said(), 'Draft not saved.', 'a save that failed goes first');
+  save.textContent = '';
   answer.textContent = 'Moved down.';
   await heardOf();
   ok(said().includes(NO_DESCRIPTION));

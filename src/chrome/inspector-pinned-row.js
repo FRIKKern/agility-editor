@@ -25,19 +25,23 @@ export function keepRowPinned(win, aside, pinned) {
     const line = aside.hasAttribute('data-line');
     if (!(row instanceof win.HTMLElement) || (!line && row.contains(doc.activeElement))) return;
     if (line && !aside.hasAttribute('data-open')) return;
+    const back = /** @type {HTMLElement | null} */ (aside.querySelector(BACK));
     row.style.removeProperty('bottom');
+    if (back) back.style.position = 'sticky';
     // The sheet's end scroll padding (index.html) keeps a typed caret above the pinned row. With the row gone with the
     // fields, or with focus after the row (Layout's fields), it left a caret 25 px at 200 % text on a phone, and
     // the first key lifted the field under the top fade. 0 px cut Apply layout's ring at the window's edge.
     const sheet = /** @type {HTMLElement} */ (aside), focus = doc.activeElement;
     sheet.style.scrollPaddingBlockEnd = focus && aside.contains(focus) && follows(row, focus) ? `${RING}px` : '';
     if (!pinned()) return;
-    const panel = row.closest('.panel'), back = aside.querySelector(BACK);
+    const panel = row.closest('.panel');
     const height = (/** @type {Element | null} */ el) => el?.getBoundingClientRect().height ?? 0;
     const room = height(aside) - height(row) - fadeOf(row) - (panel ? fadeOf(panel) : 0) - height(back);
-    const fields = Array.from(aside.querySelectorAll(FIELD), height);
-    if (Math.max(0, ...fields) <= room) return;
+    const tallest = Math.max(0, ...Array.from(aside.querySelectorAll(FIELD), height));
+    if (tallest <= room) return;
     row.style.bottom = 'auto';
+    // Back to Proof goes with the fields too, where even that leaves too little.
+    if (back && tallest > room + height(row) + fadeOf(row)) back.style.position = 'static';
     sheet.style.scrollPaddingBlockEnd ||= '1rem';
   }
   let queued = false;

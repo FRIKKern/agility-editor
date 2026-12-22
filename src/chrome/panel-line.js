@@ -69,9 +69,13 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     if (held && doc.activeElement !== focus) focus?.focus({ preventScroll: true });
   }
 
-  function draw() {
-    if (!aside || !panel || !name || !actions) return;
+  const draw = () => {
     const column = beside(), chosen = !actions.hasAttribute('hidden'), wide = media.matches, was = shown;
+    // The window became narrower, or left the column, with the caret in a field that the line hasn't: the form opens.
+    // Read before anything is hidden, as the browser takes the focus from what is.
+    const at = doc.activeElement, held = panel.contains(at) && !at?.closest('[hidden]')
+      && at?.closest(`[data-form], [data-block-type]${wide ? ':not([data-in-line])' : ''}`);
+    if (chosen && !column && held) wanted = true;
     shown = wanted && chosen && !column;
     if (column) aside.removeAttribute('data-line');
     else aside.setAttribute('data-line', wide ? 'wide' : 'phone');
@@ -83,7 +87,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     if (hint) Object.assign(hint.style, column ? { fontSize: '', lineHeight: '' }
       : { fontSize: '0.8125rem', lineHeight: '1.25' });
     // On a phone + Block stands by Details, at the end.
-    Object.assign(name.style, { flex: column ? '' : shown || !wide ? '1 1 0' : '0 1 auto',
+    Object.assign(name.style, { flex: column ? '' : !chosen ? 'none' : shown || !wide ? '1 1 0' : '0 1 auto',
       justifyContent: wide || column ? 'flex-start' : 'space-between' });
     // An open menu hangs on + Block, so it closes before its button moves.
     if ((name.parentElement === line) !== shown && popover && name.querySelector('[aria-expanded=true]')) {
@@ -97,31 +101,27 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     const last = slotOf(remove);
     if (last) last.style.marginInlineStart = home === line ? '' : 'auto';
     // With all in place, the fields get the room there is.
-    shape(!column && !shown, wide);
-    // The window became narrower, or left the column, with the caret in a field that the line hasn't: the form opens.
-    const at = doc.activeElement;
-    if (chosen && !column && !shown && panel.contains(at) && !at?.closest('[hidden]')
-      && at?.closest(`[data-form], [data-block-type]${wide ? ':not([data-in-line])' : ''}`)) return open(true);
+    if (!shape(!column && !shown, wide)) return open(true);
     // Layout closes with the form, so its button never says that fields are open which nobody sees.
     if (chosen && !column && !shown && expanded()) slotOf(layout)?.click();
     said();
     if (shown && !was) reveal();
-  }
+  };
 
   /** @param {boolean} on */
-  function open(on) {
+  const open = (on) => {
     wanted = on;
     draw();
-  }
+  };
 
   /** The form that opened may lie over the block it is about: the page scrolls the block clear of it. */
-  function reveal() {
+  const reveal = () => {
     const block = editor.querySelector('[data-slot=agility-block][aria-selected=true]')?.getBoundingClientRect();
-    if (!block || !win || !aside) return;
+    if (!block) return;
     const top = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
     const over = block.bottom + GAP - aside.getBoundingClientRect().top;
     if (over > 0) win.scrollBy({ top: Math.max(0, Math.min(over, block.top - top - GAP)), behavior: 'instant' });
-  }
+  };
 
   const said = mountLineSaid({ editor, panel, closed: () => !shown && !beside(), open: () => open(true) });
   forms.set(aside, () => open(true));
@@ -148,6 +148,8 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
   remove?.addEventListener('keydown', ({ key }) => { if (key === 'Enter' || key === ' ') refused(); });
   // Enter on a block with no words of its own in the page puts the focus in its first field.
   editor.addEventListener('bp-agility:edit-block', () => open(true), true);
+  // Another block, or one that is filled from a field now: the line has other fields.
+  for (const type of ['select', 'ops']) editor.addEventListener(`bp-agility:${type}`, draw);
   media.addEventListener?.('change', draw);
   new win.MutationObserver(draw).observe(actions, { attributes: true, attributeFilter: ['hidden'] });
   // Another width, a longer name, larger text, or a block of another kind: the line has other room.

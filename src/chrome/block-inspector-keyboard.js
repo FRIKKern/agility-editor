@@ -5,16 +5,20 @@ import { starterWords } from '../core/starter-words.js';
 
 const FIELD = 'input:not([type=hidden]), textarea, ui-checkbox';
 const LOCKED = ':disabled, [disabled], [readonly], [read-only], [aria-disabled=true]';
-/** The last two are in the panel's line in a wide window. */
-const BUTTONS = '[data-slot=agility-block-actions], [data-slot=agility-place-toggle], [aria-label="Delete block"]';
+/** The last three can be in the panel's line. */
+const BUTTONS = '[data-slot=agility-block-actions], [data-slot=agility-place-toggle], [aria-label="Delete block"],'
+  + ' ui-button[aria-label=Details]';
+/** What isn't on the page yet: something wrong, numbers for Layout, or words that wait for a save. */
+const WAITING = '[data-form][invalid], [data-form] [invalid], [aria-label="Apply layout"]:not([disabled]),'
+  + ' [data-slot=agility-inspector-wait-note]:not([hidden])';
 let nextContext = 0;
 
 /** Whether Escape leaves the words typed in the panel alone: from Details, and where the form is closed over them
- * (panel-line.js), from a button, or from the line's field while another field holds something wrong.
+ * (panel-line.js), from a button, or from the line's field while the form holds something that waits.
  * @param {Element} panel @param {Element} target */
 export const keepsWords = (panel, target) => Boolean(target.closest('ui-button[aria-label=Details]')
   || (panel.closest('[data-line]:not([data-open])') && (!target.closest('ui-field')
-    || panel.querySelector('[data-form][invalid], [data-form] [invalid]'))));
+    || panel.querySelector(WAITING))));
 
 /** @param {ShellEditor} editor @param {HTMLElement} panel @param {() => boolean} discard */
 export function wireInspectorKeyboard(editor, panel, discard) {
