@@ -141,3 +141,13 @@ test('a block Web draws itself is gone through once, whatever it holds', () => {
     }
   }
 });
+
+test('many blocks in one share its limit, also for what is read before the words', () => {
+  let bars = /** @type {any[]} */ ([{ label: 'Row', value: 1 }]);
+  for (let i = 0; i < 30; i++) bars = [bars, bars];
+  // More blocks than Web keeps as blocks, so all are words of the one section.
+  const block = { type: 'section', blocks: Array(2500).fill({ type: 'bar-chart', bars }) }, started = performance.now();
+  assert.match(JSON.stringify(webBlock(block)), /The rest is too long to show here\./);
+  const took = performance.now() - started;
+  assert.ok(took < 1500, `${Math.round(took)} ms`);
+});

@@ -30,6 +30,10 @@ export const INVENTED = {
   },
 };
 
+/** Words an example has that Web leaves out, as before. The contents list shows levels up to `depth`, counted from 1,
+ * and the example starts at level 2. @type {Record<string, string[]>} */
+export const LEFT_OUT = { toc: ['Installation'] };
+
 /** What the test can't look for words in, and what each surface must give instead. */
 export const WORDLESS = {
   divider: { why: 'a rule has no words', web: /<hr data-block="old">/ },

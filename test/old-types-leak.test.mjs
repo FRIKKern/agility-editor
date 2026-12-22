@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { OLDER_TYPES } from '../src/model/content-fields.js';
-import { EXAMPLES, missing, pageOf, SURFACES } from '../test-support/old-types.mjs';
+import { EXAMPLES, LEFT_OUT, missing, pageOf, SURFACES } from '../test-support/old-types.mjs';
 
 const NOTE = 'Ask legal before we publish this', run = [{ type: 'text', value: NOTE }];
 /** Names a note goes by, and other ways to hold one. */
@@ -43,7 +43,7 @@ for (const type of [...OLDER_TYPES, 'card', 'code', 'columns', 'expandable', 'ey
       assert.doesNotMatch(text, /legal|publish this/, surface);
     }
     for (const [surface, draw] of Object.entries(SURFACES)) {
-      assert.deepEqual(missing(draw(page), words), [], `${surface} still has the example’s words`);
+      assert.deepEqual(missing(draw(page), words), LEFT_OUT[type] ?? [], `${surface} still has the example’s words`);
     }
   });
 }

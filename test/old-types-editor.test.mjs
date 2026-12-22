@@ -45,6 +45,18 @@ test('a type that can’t be edited shows its words, its name and that it is rea
   assert.equal(tileOf({ type: 'ingress' }).tile.firstElementChild.textContent, 'Lead paragraph', 'an empty one');
 });
 
+test('the label, a screen reader’s name and the panel call a type the same', () => {
+  const { window } = new JSDOM(''), { panel, sync } = createBlockInspector(window.document, { onPatch: () => {} });
+  const cases = READ_ONLY.map(([, { block }]) => block).concat({ type: 'h2', text: 'Words' }, { type: 'bulletList',
+    items: ['One'] });
+  for (const block of cases) {
+    const { tile, label } = tileOf(block), name = label.textContent.replace(/: read-only$/, '');
+    assert.match(tile.getAttribute('aria-label'), new RegExp(`^${name}(?::|$)`), block.type);
+    sync({ block: { ...block, id: 'old' } });
+    assert.ok(panel.querySelector('[data-slot=agility-block-empty]').textContent.startsWith(`${name} is read-only`));
+  }
+});
+
 test('a type that can be edited has no such label, and the reader’s page never has one', () => {
   for (const name of EDITABLE) assert.equal(tileOf(EXAMPLES[name].block).label, null, name);
   for (const [name, { block }] of READ_ONLY) {

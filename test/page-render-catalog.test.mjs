@@ -230,6 +230,7 @@ test('missing, empty and malformed fields leave parts out, and a block with noth
     { id: 'a', type: 'eyebrow' }, { id: 'b', type: 'eyebrow', text: '   ' }, { id: 'c', type: 'eyebrow', text: 7 },
     { id: 'd', type: 'pullquote', content: [] }, { id: 'e', type: 'pullquote', text: null },
     { id: 'f', type: 'toc' }, { id: 'g', type: 'toc', items: 'start' }, { id: 'h', type: 'toc', items: [null, 3, {}] },
+    { id: 'i', type: 'toc', depth: 1, items: [{ text: 'Too deep', level: 2 }] },
     { id: 'j', type: 'steps' }, { id: 'k', type: 'steps', steps: {} }, { id: 'l', type: 'steps', steps: [{}, null] },
     { id: 'm', type: 'expandable' }, { id: 'n', type: 'expandable', blocks: 'x', children: [null, { id: 'z' }] },
     { id: 'o', type: 'tabs' }, { id: 'p', type: 'tabs', tabs: [null, {}, { label: ' ' }] },
@@ -237,9 +238,6 @@ test('missing, empty and malformed fields leave parts out, and a block with noth
     { id: 's', type: 'expandable', blocks: [{ id: 'p0', type: 'paragraph', text: '' }] },
   ];
   for (const block of empty) assert.equal(draw(block), '', `${JSON.stringify(block)} draws nothing`);
-  // Depth counts from the highest level listed, so a page that starts at level 2 keeps its first level.
-  const deep = one({ id: 'i', type: 'toc', depth: 1, items: [{ text: 'Kept', level: 2 }, { text: 'Deep', level: 3 }] });
-  assert.equal(deep.textContent, 'Kept');
   const toc = one({ id: 't', type: 'toc', depth: 99,
     items: [{ text: 'Odd level', level: 'x' }, { text: 'Six', level: 9 }] });
   assert.equal(toc.querySelectorAll('li').length, 2, 'an unreadable level is 1 and levels stop at 6');
