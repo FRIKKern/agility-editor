@@ -111,10 +111,10 @@ test('a text and figure pair stay side by side in Email, three metrics only in a
     await theme(scheme);
     await open();
     await choose('email');
-    const findings = await until(() => evaluate(`[...document.querySelectorAll(
+    // Three columns would be too narrow in Email, and it says so.
+    await until(() => evaluate(`[...document.querySelectorAll(
       '#mail-preview :is([data-slot=agility-mail-findings], [data-slot=agility-surface-differences]) li')]
-      .map((li) => li.innerText)`), (rows) => rows?.length > 0);
-    ok(findings.some((row) => row.includes(STACK)), 'three columns would be too narrow in Email, and it says so');
+      .map((li) => li.innerText)`), (rows) => rows?.some((row) => row.includes(STACK)));
 
     // Desktop: the text and its figure share a top, the figure to the right; the metrics come one below the other.
     const desktop = await until(() => evaluate(MAIL_BOXES), (boxes) => boxes?.[metrics[2]]);

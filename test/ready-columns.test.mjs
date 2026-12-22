@@ -99,7 +99,7 @@ test('a row gets one gap more above and below: on what opens it and what ends it
 
 test('every surface draws that space, and a quote’s own stands for it where readers have one', () => {
   const ctrl = mount(), ids = add(ctrl, 'two-columns', 'img');
-  assert.ok(ctrl.apply([{ op: 'insert-after', afterId: ids[2], block: { id: 'q', type: 'quote', text: 'Dark.' } },
+  assert.ok(ctrl.apply([{ op: 'insert-after', afterId: 'img', block: { id: 'q', type: 'quote', text: 'Dark.' } },
     { op: 'place', frame: 'wide', id: ids[0], area: [10, 5, 11, 13] },
     { op: 'place', frame: 'wide', id: 'q', area: [9, 5, 10, 13] }], 'Quote on top'));
   const section = ctrl.section, at = (/** @type {string} */ id) =>
