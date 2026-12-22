@@ -144,7 +144,7 @@ function imageSlots(block) {
 function typed(block, words, gap) {
   const label = canvasLabel(block, '');
   const text = typeof label === 'string' ? apply(trimText, label, []) : '';
-  if (!text) return canvasLabel(block);
+  if (!text) return canvasLabel(block, olderName(block.type));
   const type = olderName(block.type), cut = words(shortLabel(text));
   return type === 'Block' ? cut : `${type}${gap}${cut}`;
 }

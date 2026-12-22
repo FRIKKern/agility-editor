@@ -6,15 +6,18 @@
 // bounded number of values, with built-ins taken at load.
 import { resolveBlockValue } from './binding.js';
 import { isOlder, isUnknown } from './content-fields.js';
+import { isList } from './own-data.js';
 import { plainRuns, richText, textOf } from './plain-runs.js';
-import { isInline, itemAt, joined, names, push, recordOf, rowsOf, sizeOf, trimmed } from './plain-tools.js';
+import { firstItems, isInline, itemAt, joined, names, push, recordOf, rowsOf, sizeOf, trimmed } from './plain-tools.js';
 import { getTypeContract } from './type-contracts.js';
 
 /** @typedef {import('./plain-tools.js').Data} Data */
 /** @typedef {import('./binding.js').DocValues} DocValues */
 
-const call = Reflect.apply, keysOf = Object.keys;
-const MAX_DEPTH = 64, MAX_VALUES = 250000;
+const call = Reflect.apply, construct = Reflect.construct, keysOf = Object.keys, SavedMap = Map;
+const { get: mapGet, set: mapSet, has: mapHas } = Map.prototype;
+// As far as the published page reads any block (reader-words.js).
+const MAX_DEPTH = 64, MAX_VALUES = 2 ** 20;
 /** The types that keep their look around a value. */
 const LOOKS = names(['heading', 'quote', 'callout']);
 const ADDRESS = names(['media', 'link']);
@@ -49,23 +52,37 @@ function aroundWords(d) {
 /** @template B @param {B} block @param {DocValues} doc @returns {B} */
 export function liveParts(block, doc) {
   const values = /** @type {DocValues} */ (recordOf(doc) ?? {});
+  /** What each object became, in an older container and outside one, as a page's memory may share or repeat one. */
+  const within = construct(SavedMap, []), outside = construct(SavedMap, []);
   let left = MAX_VALUES;
   /** @param {any} value @param {number} depth @param {boolean} inside an older container @returns {any} */
   function visit(value, depth, inside) {
     if (value === null || typeof value !== 'object') return value;
-    if (depth > MAX_DEPTH || left-- <= 0) return inside ? undefined : value;
-    const d = recordOf(value);
-    if (!d) {
-      const size = sizeOf(value);
-      let same = true;
-      /** @type {any[]} */ const items = [];
-      for (let i = 0; i < size && left > 0; i++) {
-        const item = itemAt(value, i), next = visit(item, depth + 1, inside);
-        same &&= next === item;
-        push(items, next);
-      }
-      return same && (items.length === size || !inside) ? value : items;
+    const done = inside ? within : outside;
+    if (call(mapHas, done, [value])) return call(mapGet, done, [value]);
+    if (depth > MAX_DEPTH || left-- <= 0) return undefined;
+    call(mapSet, done, [value, inside ? undefined : value]);
+    const next = isList(value) ? list(value, depth, inside) : record(value, depth, inside);
+    call(mapSet, done, [value, next]);
+    return next;
+  }
+  /** @param {any} value @param {number} depth @param {boolean} inside */
+  function list(value, depth, inside) {
+    const size = sizeOf(value);
+    // Copied only from the first item that changes.
+    /** @type {any[] | undefined} */ let items;
+    let read = 0;
+    for (; read < size && left-- > 0; read++) {
+      const item = itemAt(value, read), next = visit(item, depth + 1, inside);
+      if (next !== item) items ??= firstItems(value, read);
+      if (items) push(items, next);
     }
+    return items ?? (read === size || !inside ? value : firstItems(value, read));
+  }
+  /** @param {any} value @param {number} depth @param {boolean} inside */
+  function record(value, depth, inside) {
+    const d = recordOf(value);
+    if (!d) return value;
     const older = isOlder(d.type), binding = depth ? recordOf(d.binding) : null;
     if (binding && (inside || older)) return filledIn(d, binding, values);
     const keys = call(keysOf, undefined, [d]);

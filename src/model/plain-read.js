@@ -224,9 +224,11 @@ export class Walk {
     const words = !binding ? undefined : this.depth ? binding.fallback : d.content ?? d.text;
     if (binding && words == null) return;
     const inner = new Walk(this.types, this.out, this.depth + 1);
-    const { block, name, cut: some, left } = contentOf(binding ? filled(d, words) : d, this.out.steps);
+    // Half of what is left may go to finding the content, so the rest can go to reading it.
+    const most = this.out.steps >> 1;
+    const { block, name, cut: some, left } = contentOf(binding ? filled(d, words) : d, most);
     this.out.cut ||= some;
-    this.out.steps = left;
+    this.out.steps -= most - left;
     if (name) inner.line(name);
     read(block.type)?.(block, inner);
   }

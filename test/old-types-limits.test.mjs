@@ -2,7 +2,9 @@
 // page up or takes the other blocks with it. Pure Node and jsdom, no browser.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { liveParts } from '../src/model/live-parts.js';
 import { plainName, webBlock } from '../src/model/plain-block.js';
+import { hiddenParts } from '../src/model/unknown-blocks.js';
 import { pageOf, SURFACES } from '../test-support/old-types.mjs';
 
 const SURFACE_LIST = Object.entries(SURFACES);
@@ -138,6 +140,22 @@ test('a block Web draws itself is gone through once, whatever it holds', () => {
       webBlock(block);
       const took = performance.now() - started;
       assert.ok(took < 3000, `${block.type} ${what}: ${Math.round(took)} ms`);
+    }
+  }
+});
+
+test('a list with a huge length and little in it ends soon, wherever it stands', () => {
+  const sparse = /** @type {any[]} */ ([{ type: 'paragraph', text: 'Kept' }]);
+  sparse.length = 2 ** 32 - 1;
+  for (const block of [{ type: 'list', items: sparse }, { type: 'section', blocks: sparse },
+    { type: 'bar-chart', bars: sparse }]) {
+    const readers = { 'its values': () => liveParts(/** @type {any} */ (block), {}), 'its words': () => webBlock(block),
+      'what is hidden': () => hiddenParts(block) };
+    for (const [what, read] of Object.entries(readers)) {
+      const started = performance.now();
+      read();
+      const took = performance.now() - started;
+      assert.ok(took < 3000, `${what} of ${block.type}: ${Math.round(took)} ms`);
     }
   }
 });

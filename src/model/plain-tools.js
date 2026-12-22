@@ -73,6 +73,12 @@ export function itemAt(list, i) {
 }
 /** How many items a list has; none for any other value. @param {unknown} value */
 export const sizeOf = (value) => { const size = ownLength(value); return size > 0 ? size : 0; };
+/** A copy of a list's first `count` items. @param {unknown} value @param {number} count @returns {any[]} */
+export function firstItems(value, count) {
+  /** @type {any[]} */ const items = [];
+  for (let i = 0; i < count; i++) push(items, itemAt(value, i));
+  return items;
+}
 /** A list's first items, MAX_ITEMS at most. @param {unknown} value @returns {any[]} */
 export function listItems(value) {
   /** @type {any[]} */ const items = [];

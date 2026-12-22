@@ -14,7 +14,7 @@ import { createSurfaceParity } from '../src/chrome/surface-parity-checks.js';
 import { proofIssueList } from '../src/core/proof-issues.js';
 import { webBlock } from '../src/model/plain-block.js';
 import { applyTurnInto } from '../src/ops/turn-into.js';
-import { EXAMPLES, INVENTED, missing, pageOf, SURFACES } from '../test-support/old-types.mjs';
+import { EXAMPLES, INVENTED, LEFT_OUT, missing, pageOf, SURFACES } from '../test-support/old-types.mjs';
 
 /** The examples whose content has fields in the editor, or, for a divider, nothing to edit. */
 const EDITABLE = ['action', 'callout', 'divider', 'heading', 'image', 'list', 'paragraph'];
@@ -34,7 +34,7 @@ test('a type that can’t be edited shows its words, its name and that it is rea
   for (const [name, { block, words }] of READ_ONLY) {
     for (const frame of ['wide', 'compact']) {
       const { tile, label, said } = tileOf(block, { frame }), content = tile.firstElementChild;
-      assert.deepEqual(missing(content.textContent, words), [], `${name}, ${frame}`);
+      assert.deepEqual(missing(content.textContent, words), LEFT_OUT[name] ?? [], `${name}, ${frame}`);
       assert.notEqual(content.textContent.trim(), '', `${name} is never an empty paragraph`);
       assert.match(label.textContent, /^[A-Z].*: read-only$/, name);
       assert.match(said, /\. Read-only$/, `${name}: ${said}`);

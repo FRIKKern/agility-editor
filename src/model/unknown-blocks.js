@@ -6,7 +6,7 @@
 import { cleanWords, hasText } from './block-words.js';
 import { isReference, isSourced, isUnknown, isUnknownType } from './content-fields.js';
 import { isList } from './own-data.js';
-import { cut, cutLetters, isInline, itemAt, listed, names, push, recordOf, sizeOf } from './plain-tools.js';
+import { cut, cutLetters, firstItems, isInline, itemAt, listed, names, push, recordOf, sizeOf } from './plain-tools.js';
 
 /** @typedef {{ at: string, text: string }} Line */
 /** A block of a `type` nobody knows, or a source, at a place in the block (`at`, '' for the block itself).
@@ -48,7 +48,7 @@ function say(w, lines, value, at, depth = 0) {
     return;
   }
   const d = recordOf(value);
-  for (let i = 0, size = d ? 0 : sizeOf(value); i < size && w.left > 0; i++) {
+  for (let i = 0, size = d ? 0 : sizeOf(value); i < size && w.left-- > 0; i++) {
     const item = itemAt(value, i);
     say(w, lines, item, isInline(recordOf(item)?.type) ? at : under(at, i), depth + 1);
   }
@@ -67,6 +67,7 @@ function visit(w, value, at, depth, row, cites) {
   if (depth > MAX_DEPTH || w.left-- <= 0 || w.parts.length >= MAX_PARTS) { w.cut = true; return; }
   if (isList(value)) {
     for (let i = 0, size = sizeOf(value); i < size && !w.cut; i++) {
+      if (w.left-- <= 0) w.cut = true;
       const item = itemAt(value, i);
       // A list in a list of rows holds blocks or words again: a column, a table's cells.
       visit(w, item, under(at, i), depth + 1, row && !isList(item), cites);
@@ -128,14 +129,15 @@ export function shownParts(block, shown) {
   }
   /** @param {any} value @param {number} depth @param {boolean} row */
   function list(value, depth, row) {
-    /** @type {unknown[]} */ const items = [], line = isLine(value);
-    let same = true;
-    for (let i = 0, size = sizeOf(value); i < size && left > 0; i++) {
+    const line = isLine(value);
+    // Copied only from the first item that changes.
+    /** @type {any[] | undefined} */ let items;
+    for (let i = 0, size = sizeOf(value); i < size && left-- > 0; i++) {
       const item = itemAt(value, i), next = part(item, depth + 1, row && !isList(item), line);
-      same &&= next === item;
-      if (next !== undefined || item === undefined) push(items, next);
+      if (next !== item) items ??= firstItems(value, i);
+      if (items && (next !== undefined || item === undefined)) push(items, next);
     }
-    return same && left > 0 ? value : items;
+    return items ?? value;
   }
   /** @param {any} value @param {number} depth @param {boolean} row @param {boolean} line */
   function record(value, depth, row, line) {

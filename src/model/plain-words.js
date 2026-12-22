@@ -212,7 +212,8 @@ const READ = Object.freeze(Object.assign(Object.create(null), {
   byline(d, w) {
     /** @type {string[]} */ const parts = [];
     readItems(w.out, d.items, (item) => push(parts, w.words(item)));
-    w.many(d.text);
+    // Its text is a string by definition, and as Web has always shown it.
+    if (typeof d.text === 'string') w.line(d.text);
     w.say(joined(parts, ' · '));
   },
   card, hero: card, action, link: action, button: action, list, table, columns, custom: prose, 'field-bound': prose,
@@ -225,7 +226,7 @@ const READ = Object.freeze(Object.assign(Object.create(null), {
   audio: picture, gallery: rows('items', picture), section: parts(['title', 'heading', 'blocks']),
   terminal: parts(['title', 'blocks', 'footer']),
   toc: rows('items', prose), tabs: rows('tabs', parts(['label', 'title', 'blocks'])),
-  doc: parts(['blocks']), 'list-item': item, listItem: item,
+  doc: parts(['text', 'blocks']), 'list-item': item, listItem: item,
   expandable: parts(['summary', 'blocks']), steps: rows('steps', parts(['title', 'text', 'blocks'])),
   form, heatmap: parts(['title', 'caption']),
   stat, stats: rows('items', stat), 'stat-grid': rows('items', stat), stage, pipeline: rows('nodes', stage), duel,
