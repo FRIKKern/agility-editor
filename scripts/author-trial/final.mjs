@@ -48,7 +48,7 @@ export const final = (scheme) => async (me, { url }) => {
   await focus('title'); await me.key('ArrowDown'); await see('2-one-by-keyboard');
   // While writing, the hint names the keys that save, or the tap on a phone.
   await focus('lead'); await me.key('Enter'); await me.wait(500); await see('2-while-writing');
-  await me.log(`the hint: ${await me.evaluate(`document.querySelector('[data-slot=agility-said]').innerText`)}`);
+  await me.log(`the hint: ${await me.evaluate(`document.querySelector('[data-slot=agility-key-note]')?.dataset.said ?? document.querySelector('[data-slot=agility-said]').innerText`)}`);
   await me.key('Escape'); await me.wait(300);
   await h.choose('Rowing boats', 0);
   const pick = async (ids) => { await me.evaluate(`document.querySelector('bp-agility').select(${JSON.stringify(ids)})`);
