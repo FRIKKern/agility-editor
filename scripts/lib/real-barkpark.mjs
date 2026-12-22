@@ -15,6 +15,8 @@ if (!project || !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(api).hostn
   console.error('BARKPARK_API must be <url>/w/<workspace>/p/<project>/v1 on this machine.');
   process.exit(2);
 }
+/** @type {any[]} what went wrong inside a request, where the editor would call it a lost connection */
+export const faults = [];
 export const dataset = 'production';
 const run = randomBytes(4).toString('hex');
 /** @typedef {{ dry: boolean, body: any, send: () => Promise<Response> }} Call */
@@ -43,7 +45,8 @@ export async function row(id, type = 'page') {
 }
 export const contentOf = (/** @type {any} */ doc) =>
   Object.fromEntries(Object.entries(doc).filter(([key]) => !key.startsWith('_')));
-export const refusal = (/** @type {Promise<any>} */ save) => save.then(() => assert.fail('it was saved'), (error) => error);
+export const refusal = (/** @type {Promise<any>} */ save) =>
+  save.then(() => assert.fail('it was saved'), (error) => error);
 /** @param {any} draft @param {string} text */
 export function edited(draft, text) {
   const next = structuredClone(draft);
@@ -76,7 +79,11 @@ export function handle(id, key = editor, type = 'page') {
     };
     if (init.method !== 'POST') return send();
     wire.posts += 1;
-    return wire.on ? wire.on({ dry, body: JSON.parse(body), send }) : send();
+    if (!wire.on) return send();
+    return wire.on({ dry, body: JSON.parse(body), send }).catch((error) => {
+      if (error instanceof assert.AssertionError) faults.push(error);
+      throw error;
+    });
   };
   return { wire, ...barkparkDraft({ origin: new URL(/** @type {string} */ (api)).origin, workspace, project, dataset,
     id, token: () => key, request: /** @type {any} */ (request) }) };
@@ -101,7 +108,15 @@ export async function page() {
   const same = async () => assert.equal(JSON.stringify(await row(id)), JSON.stringify(before),
     'the published page is as it was, byte for byte');
   const theirDraft = () => store({ patch: { id, type: 'page', set: { title: 'Theirs' } } });
-  const publishAgain = async () => { await theirDraft(); await store({ publish: { id, type: 'page' } }); };
+  // As a publisher does: a draft, a review of it and a confirmation. An older server has no review and asks for none.
+  const publishAgain = async () => {
+    await theirDraft();
+    const { status, data } = await ask(`/data/publish-review/${dataset}`, { id, type: 'page' });
+    const review = data?.review ?? data?.result?.review;
+    assert.ok(status === 404 || review, `no review: ${status} ${JSON.stringify(data?.error)}`);
+    const publishApproval = review && { review, confirm: true };
+    await store({ publish: { id, type: 'page', ...(review ? { publishApproval } : {}) } });
+  };
   return { id, draftId, opened, before, same, theirDraft, publishAgain, ...own };
 }
 export const lost = () => { throw new TypeError('The answer was lost'); };

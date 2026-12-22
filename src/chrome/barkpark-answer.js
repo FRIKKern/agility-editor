@@ -15,6 +15,9 @@ import { DraftConflict } from './standalone-save-state.js';
 const AGAIN = 'Try again in a moment.';
 const WRONG_FORM = 'This page has a form Barkpark can’t use, so it wasn’t sent. '
   + 'Undo your last change, then save again.';
+/** A type with `liveEdit`. */
+export const LIVE = 'Pages of this kind have no drafts in Barkpark, so a save would change the published page at '
+  + 'once. Nothing was saved. Your edits are still here.';
 const NO_RIGHT = 'You are not authorized to save a draft of this page, so nothing was saved. '
   + 'Sign in again, or ask for the right to change it. Your edits are still here.';
 const NOT_PASSED_ON = 'Barkpark didn’t take this page as a draft, so nothing was saved. It may have been deleted, or '
@@ -72,7 +75,8 @@ export function answerError(response, data, sent, step) {
       'This page changed elsewhere, so your last edit wasn’t saved. Your edits are still here.'), { rev });
   }
   if (status === 401 || status === 403) {
-    if (step) return problem(NO_RIGHT);
+    // Only a draft was asked for. A refusal because the key can't publish means that a save would have been public.
+    if (step) return problem(data?.error?.reason === 'publish_not_permitted' ? LIVE : NO_RIGHT);
     if (!sent) return problem('You are not authorized to open this page. Sign in again, or ask for access.');
     return problem('You are not authorized to access this draft. Sign in again, or ask for access.');
   }
