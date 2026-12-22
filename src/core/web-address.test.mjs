@@ -40,7 +40,7 @@ const LEFT = [
   'www', 'www.', 'www.market',
   'javascript:alert(1)', 'JavaScript:alert(1)//market.example', 'javascript:market.example/map', 'data:text/html,x',
   'data.example:text/html,x', 'market.example:80@evil.example', 'market.example:99999/map', 'market.example:map',
-  'market.example\\map', 'market.example/%0d', 'market.example/\u0001', 'market.example/\u200bmap',
+  'market.example\\map', 'market.example/%0d', 'market.example/\^A', 'market.example/\u200bmap',
   'market\u200b.example',
   'market.example/"x"', 'market.example/<x>', '//market.example', '/market.example', '#market.example',
   'https://market.example/map', 'HTTP://market.example', 'https:market.example', 'mailto:a@b.example',

@@ -10,7 +10,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const START = ['javascript:1', ' JaVaScRiPt:1', 'data:text/plain,x', 'ftp://example.test', 'map', 'about.html',
   '../x', 'a b.example', 'a@b.example'];
 const TYPO = ['//example.test', '/\\example.test', 'https://', 'https://user@example.test', '/%0d', ' #map', '#map ',
-  '/trail\t', '\n/trail', '/map\nfoo', '/a b', '/a\u0001', '/a\u0085', '/a ', '/a​'];
+  '/trail\t', '\n/trail', '/map\nfoo', '/a b', '/a\^A', '/a\^E', '/a ', '/a​'];
 const WWW = ['www.our bakery.example/hours', ' WWW.example'];
 const FIX = 'Fix the marked field before applying.';
 
