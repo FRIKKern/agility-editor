@@ -64,7 +64,9 @@ const visible = (/** @type {string} */ html) => html.replace(/<[^>]*>/g, ' ');
 for (const [place, hold] of Object.entries(PLACES)) {
   test(`in ${place}, a field’s value is all that shows, for each type and each kind of value`, () => {
     const failed = [];
-    for (const type of TYPES) {
+    // A figure's child picture is its own picture, which Web drew before and draws the same (the last test).
+    const types = TYPES.filter((type) => place !== 'a figure' || (type !== 'figure' && type !== 'image'));
+    for (const type of types) {
       const modes = place === 'a section' ? ['text', 'rich', 'value', 'media', 'link'] : ['text', 'media'];
       for (const mode of [undefined, ...modes]) {
         for (const [what, [value, shown]] of Object.entries(VALUES)) {
