@@ -134,17 +134,20 @@ export async function inspectBlock(tab, row) {
   const skip = indexOf(row, controls.find((n) => n.name.value === 'Go to Check page'));
   pending.delete(skip);
   const { press } = keyboard(tab);
-  let steps = 0;
   const limit = row.controls.length;
-  while (pending.size && steps < limit) {
-    await press('Tab');
-    steps++;
+  // Layout pressed by key goes on to its first field, so that one is reached without a Tab.
+  let there = false;
+  for (let steps = 0; pending.size && steps < limit; steps++) {
+    if (!there) await press('Tab');
+    there = false;
     const node = await current(tab);
     if (!pending.delete(indexOf(row, node))) continue;
     await visit(tab, row);
     if (node.name.value === 'Layout') {
       await press('Enter');
-      equal(await tab.evaluate('document.activeElement.ariaExpanded'), 'true');
+      equal(await tab.evaluate("document.querySelector('[data-slot=agility-place-toggle] > *').ariaExpanded"), 'true');
+      equal((await current(tab)).name.value, 'Row');
+      there = true;
       await painted(tab, row);
       const expanded = await inspector(tab);
       ok(expanded.some((n) => n.name.value === 'Row'), 'Layout has no row input');
@@ -154,7 +157,8 @@ export async function inspectBlock(tab, row) {
     operated(row, node);
   }
   deepEqual([...pending].map((i) => row.controls[i]), [], 'inspector controls unreachable from canvas');
-  while (steps-- > 0) await press('Tab', SHIFT);
+  const back = () => tab.evaluate('!!document.activeElement.dataset.blockId');
+  for (let i = 0; i < limit && !(await back()); i++) await press('Tab', SHIFT);
 }
 
 export async function readerStop(tab, row, block) {

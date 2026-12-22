@@ -71,19 +71,19 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
         assert.equal(await evaluate(is(added)), true);
         if (kind === 'paragraph') await shot('1-paragraph-added');
         if (kind !== 'action') continue;
-        // The Link URL hint shows whole above Apply (#487 left its last line under the row at 390).
+        // The Link URL hint shows whole above the panel's foot (#487 left its last line under it at 390).
         await press('F2');
         await press('Tab');
         assert.equal(await evaluate(is(`${PANEL} textarea[name=href]`)), true);
         await evaluate(PAINT);
-        assert.deepEqual(await evaluate(HINT), [true, true], 'the Link URL hint ends above Apply, on top');
+        assert.deepEqual(await evaluate(HINT), [true, true], 'the Link URL hint ends above the foot, on top');
         await shot('1-link-url-hint');
-        // Emptied, its error shows at once, whole above Apply too. Escape puts the address back.
+        // Emptied, its error shows at once, whole above the foot too. Escape puts the address back.
         await press('a', MOD);
         await press('Delete');
         await wait(`/cannot be empty/.test(document.activeElement.closest('ui-field').innerText)`);
         await evaluate(PAINT);
-        assert.deepEqual(await evaluate(HINT), [true, true], 'the empty-URL error ends above Apply, on top');
+        assert.deepEqual(await evaluate(HINT), [true, true], 'the empty-URL error ends above the foot, on top');
         await shot('1-link-url-empty');
         await press('Escape');
         await wait(is(`[data-block-id="${await evaluate(`${blockOf('action')}.id`)}"]`));

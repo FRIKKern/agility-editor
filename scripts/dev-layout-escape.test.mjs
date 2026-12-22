@@ -5,8 +5,9 @@
 // With AGILITY_EVIDENCE_DIR set it saves layout-escape-<step>-<width>-<scheme>.png there.
 import { deepEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { pressWhenStill } from '../test-support/chrome-env.mjs';
-import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { pressInView } from '../test-support/chrome-env.mjs';
+import { openEditor } from '../test-support/details.mjs';
+import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const OPEN = '.inspector [data-slot=agility-place-disclosure]';
@@ -48,7 +49,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       };
 
       await evaluate(`${EDITOR}.select(['h1']); ${EDITOR}.focusBlock('h1')`);
-      await pressWhenStill(tab, TOGGLE, { name: 'Layout' });
+      await pressInView(tab, TOGGLE);
       await until(() => evaluate(`!${q(OPEN)}.hidden`), 'Layout open');
       const before = await evaluate(LAYOUT);
       deepEqual([before.row, before.errors, before.dimmed], ['1', [], true], 'Layout starts with the block\'s own');
