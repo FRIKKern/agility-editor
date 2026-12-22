@@ -129,7 +129,9 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
       if (next?.id !== block?.id) held = false;
       block = next;
       const { sectionId, blocks } = page();
-      const words = block?.type === 'heading' ? String(headingWords(block) ?? '') : '';
+      // The page's blocks have the words the author sees; `next` still holds those from before a field filled it.
+      const own = blocks.find(({ id }) => id === block?.id) ?? block;
+      const words = own?.type === 'heading' ? String(headingWords(own) ?? '') : '';
       suggestion = words ? suggestAnchor(words, blocks, sectionId, block.id) : '';
       offerLocked = locked;
       offer();

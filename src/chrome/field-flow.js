@@ -1,10 +1,10 @@
 import { suggestFieldBindings } from '../core/field-suggest.js';
 import { applyBoundFieldEdit, createFieldLiveHistory } from '../core/field-live-sync.js';
 import { blockWords } from '../model/block-words.js';
-import { fieldPath, projectBlock, resolveBlockValue } from '../model/binding.js';
+import { fieldPath, resolveBlockValue } from '../model/binding.js';
 import { shortLabel } from '../model/short-label.js';
 import { planInlineBindFlow } from '../ops/inline-bind-flow.js';
-import { fillMode, keepOps, losesFormat, ownValue, valueWords } from './filled-block.js';
+import { fillMode, keepOps, losesFormat, ownValue, seenBlock, valueWords } from './filled-block.js';
 
 /** @typedef {import('../model/doc-fields.js').DocField} Field */
 /** @typedef {import('./binding-mount.js').Editor} Editor */
@@ -18,9 +18,11 @@ export function fieldFlow(editor, fields) {
   const valueOf = name => resolveBlockValue({ id: '', type: 'paragraph', binding: { field: name } }, state().doc);
 
   const step = field => `Filled from ${shortLabel(field.title)}`;
-  /** The block as readers see it, and its words, link or picture as a value for `field`. */
-  const shown = id => projectBlock(target(id), state().doc);
-  const own = (id, field) => ownValue(shown(id), field.type);
+  /** What the author sees in the block, as a value for `field`; undefined when that is nothing. */
+  const own = (id, field) => {
+    const seen = seenBlock(target(id), state().doc);
+    return seen ? ownValue(seen, field.type) : undefined;
+  };
 
   function suggest(id) {
     const block = target(id);
@@ -97,8 +99,8 @@ export function fieldFlow(editor, fields) {
 
   /** What the block's field shows in it now, undefined when that is nothing. */
   function held(block) {
-    const now = shown(block.id);
-    if (editor.accept || now === block || (quotes(block) && blockWords(now).text === blockWords(block).text)) return;
+    const now = seenBlock(block, state().doc);
+    if (editor.accept || !block.binding || !now || (quotes(block) && blockWords(now).text === blockWords(block).text)) return;
     return valueOf(block.binding.field) ?? block.binding.fallback;
   }
   /** The words the block goes back to where Stop filling takes formatting off the page: the author hears it first. */

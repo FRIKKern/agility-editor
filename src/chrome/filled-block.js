@@ -1,10 +1,10 @@
 // What a document field can fill in a block, what of the block goes into a new field, and what the block keeps when it
 // stops: its words, a button's link or a picture. The panel "Fill from a field" and its steps (field-flow.js) ask here.
-import { patchSet } from '../core/block-content.js';
+import { fieldIssue, patchSet } from '../core/block-content.js';
 import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { blockWords, headingWords, paragraphWords } from '../model/block-words.js';
-import { acceptsFieldValue } from '../model/binding.js';
-import { displayBlock, fieldTitle, figureSource } from '../model/bound-display.js';
+import { acceptsFieldValue, projectBlock } from '../model/binding.js';
+import { boundField, displayBlock, fieldTitle, figureSource } from '../model/bound-display.js';
 import { compatibleTypes } from '../model/doc-fields.js';
 import { fieldGone } from '../model/missing-field.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
@@ -23,6 +23,28 @@ const PARAGRAPHS = new Set(['paragraph', 'rich-text']);
 
 /** @param {DocField['type']} type */
 export const modeOf = (type) => MODES[type];
+
+/** The block as the author sees it: with its field's content while it is filled, null while its field has none. The
+ * words it had before it was filled are stored in it all the time, but on no surface: nothing may offer, copy or say
+ * them as the block's. @template {BindingBlock} B @param {B} block @param {object} [values] @returns {B | null} */
+export function seenBlock(block, values = {}) {
+  if (!boundField(block)) return block;
+  const shown = /** @type {B} */ (projectBlock(block, /** @type {any} */ (values)));
+  return shown === block ? null : shown;
+}
+
+/** Blocks to name or read as the canvas shows them, placeholders too, and no longer as fields.
+ * @template {BindingBlock} B @param {readonly B[]} blocks @param {object} [values]
+ * @param {import('../model/bound-display.js').FieldTitles} [fields] @returns {B[]} */
+export const asShown = (blocks, values = {}, fields = undefined) => blocks.map((block) => {
+  if (!boundField(block)) return block;
+  return { ...displayBlock(block, /** @type {any} */ (values), fields), binding: undefined };
+});
+
+/** Blocks for the list of link targets: by the words the author sees, blank where a field has none yet.
+ * @template {BindingBlock} B @param {readonly B[]} blocks @param {object} [values] @returns {B[]} */
+export const asLinked = (blocks, values) => blocks.map((block) => seenBlock(block, values)
+  ?? { ...block, heading: '', text: undefined, content: undefined });
 
 /** The field types that fill this block, as its type contract says: words for a text, the link for a button. A list, a
  * form or a card set shows no field, so it takes none. @param {BindingBlock} block */
@@ -52,7 +74,11 @@ export function ownValue(block, type) {
     return acceptsFieldValue('image', src) ? { src, ...(typeof block.alt === 'string' && { alt: block.alt }) }
       : undefined;
   }
-  if (mode === 'link') return acceptsFieldValue('url', block.href) ? block.href : undefined;
+  if (mode === 'link') {
+    const { href } = block;
+    // Judged as Link URL judges it: a link no reader gets doesn't go into a field.
+    return typeof href === 'string' && !fieldIssue('href', href) && acceptsFieldValue('url', href) ? href : undefined;
+  }
   const own = mode ? words(block) : undefined;
   if (typeof own !== 'string' || !own.trim()) return undefined;
   if (mode === 'text') return own;

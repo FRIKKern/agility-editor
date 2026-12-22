@@ -37,7 +37,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
       const verb = resized ? (moved ? 'Moved and resized' : 'Resized') : 'Moved';
       const ops = closeGestureRows(section, [op]);
       say('');
-      if (!editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`)) return;
+      if (!editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, editor.values, editor.fields)}`)) return;
       // The rows the block left empty closed, so it may not be where the fields asked: the fields show where it is,
       // and the note says why, as a key move does. Row 2 on the top block lands on the block below: the note says so,
       // briefly, as the sheet has little room at 200 % text on a phone.

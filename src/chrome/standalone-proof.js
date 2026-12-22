@@ -4,6 +4,7 @@ import { EMPTY_PAGE } from '../canvas/empty-page.js';
 import { readerState } from '../model/bound-display.js';
 import { typeName } from '../model/block-type-name.js';
 import { NOTHING_TO_CHECK } from './bar.js';
+import { asShown } from './filled-block.js';
 import {
   blockedLayoutLine, cleanHeadline, goneFields, layoutLine, publishNote, SURFACES_EVENT, surfacesHeadline, webProblems,
   warningRows,
@@ -189,7 +190,8 @@ export function mountStandaloneProof(doc, showIssue) {
     }
     // One row per issue, with Show; the notes (reader gaps, starter words, video) follow, as on a clean proof. The
     // layout line leads the summary, right under the headline, where a clean proof says the same of its layout.
-    const issues = proofIssueList(bundle.laws, findings, saved.section.blocks, saved.fields);
+    const issues = proofIssueList(bundle.laws, findings,
+      asShown(saved.section.blocks, saved.values, saved.fields), saved.fields);
     showProof('Blocked', `${parity} ${blockedSummary(issues.length)}`, '',
       [...headingWarnings, videoNote].filter(Boolean).join('\n'), emptyNote);
     listSurfaces(true, 'Blocked');

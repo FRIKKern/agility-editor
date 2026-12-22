@@ -211,7 +211,10 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
 
   const note = doc.createElement('p');
   note.setAttribute('role', 'status');
-  const choice = createFieldChoice(doc, () => locked, () => { if (!block?.binding) bind.slot.focus(); });
+  const choice = createFieldChoice(doc, () => locked, () => {
+    // The press that asked, while it can be made again; else the line that says what fills the block now.
+    (unbind.host.hidden && canBind() ? bind.slot : block?.binding && !locked ? unbind.slot : summary).focus();
+  });
   panel.insertBefore(choice.node, creation);
   panel.append(note);
   return { panel, sync, confirmField: choice.ask, error(message) { note.textContent = message; } };

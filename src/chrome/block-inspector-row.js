@@ -4,6 +4,7 @@ import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
 import { mountPlaceFields } from './block-inspector-place.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
+import { asLinked, asShown } from './filled-block.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
@@ -116,7 +117,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
       }
       waiting = undefined;
       const block = editor.section?.blocks.find(({ id }) => id === patch.id);
-      const accepted = editor.apply(patch, block && blockEditLabel(block, patch.set));
+      const accepted = editor.apply(patch, block && blockEditLabel(asShown([block], editor.values, editor.fields)[0],
+        patch.set));
       if (accepted && explicit) editor.focusBlock(patch.id);
       return accepted;
     },
@@ -129,7 +131,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
       return /^data:/i.test(String(set.src)) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP;
     },
     onShowBinding: () => focusBinding(doc),
-    linkPage: () => ({ sectionId: editor.section?.id, blocks: editor.section?.blocks ?? [] }),
+    linkPage: () => ({ sectionId: editor.section?.id,
+      blocks: asLinked(editor.section?.blocks ?? [], editor.values) }),
   });
   const { panel } = inspector;
   // The heading names the region once, like the other panels.
