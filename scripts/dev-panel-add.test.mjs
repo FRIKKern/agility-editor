@@ -1,7 +1,7 @@
 // + Block beside Block content, in a long article in headless Chrome: five blocks cost no trip to the top, each lands
 // after the chosen block and is chosen and in view, the palette is the header's and fits a phone with large text, and
 // the panel is no higher. With AGILITY_EVIDENCE_DIR set it saves panel-add-<what>-<look>.png there.
-import { equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { author, block, box, EDITOR, PALETTE, PANEL, TOP } from '../test-support/article-author.mjs';
 import { lookName } from '../test-support/dev-looks.mjs';
@@ -113,8 +113,9 @@ test('an Undo by keys that takes the chosen block away closes the palette opened
   skip, timeout: 60000,
 }, async (t) => {
   const me = await author(t, [1440, 'wide', 'light', 16]), { evaluate, press, wait } = me;
-  await me.choose('p5-3');
-  await me.openWith(PANEL);
+  // Added from the header with no block chosen, so an Undo goes back to none.
+  equal(await evaluate(`${EDITOR}.selected.length`), 0);
+  await me.openWith(TOP);
   await me.type('hea');
   const { rev, section: { blocks: { length } } } = await me.draft();
   await press('Enter');
@@ -133,7 +134,6 @@ test('an Undo by keys that takes the chosen block away closes the palette opened
     focus: document.activeElement.outerHTML.slice(0, 90) })`);
   console.log(`UNDONE ${JSON.stringify(left)}`);
   equal((await me.draft()).section.blocks.length, length, 'the added block is gone');
-  equal(left.palette, left.button, 'the palette is open only with its button');
-  equal(left.chosen === 1, left.button);
+  deepEqual([left.chosen, left.button, left.palette], [0, false, false], 'no block, no button and no palette');
   ok(!left.focus.startsWith('<body'), 'focus is somewhere');
 });
