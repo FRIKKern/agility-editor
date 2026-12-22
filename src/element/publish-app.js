@@ -3,6 +3,8 @@
 // (standing in chrome/barkpark-publish.js).
 import { NO_DRAFTS, NOTHING, SAY, stopped } from '../chrome/barkpark-publish-answer.js';
 
+export { saveTurns } from './save-turns.js';
+
 /** @typedef {import('../chrome/barkpark-draft.js').Draft} Draft */
 /** @typedef {import('../chrome/barkpark-publish.js').Review} Review */
 /** @typedef {import('../chrome/barkpark-publish-answer.js').Reason} Reason */
