@@ -80,10 +80,13 @@ Publishing takes two presses. **No Barkpark server in use supports it yet:** it 
 On an older one `reviewPublish()` rejects, says that the author can publish in Barkpark instead, and sends no publish.
 
 ```js
+import { mountPublishPanel } from '@agility/editor';
+mountPublishPanel(app, sidebar); // Shows both steps. Or build your own:
 const review = await app.reviewPublish(); // Publishes nothing. Show review.changes to the author.
-// Only when the author presses:
-await app.publish(review);
+await app.publish(review); // Only when the author presses.
 ```
+
+`app.publishBlock` is what to do first, in one sentence, or `''`.
 
 Each of `review.changes` has `kind`, `what`, `from` and `to`. `stored` ones look the same to readers. Nothing that
 differs is left out, and `before` and `after` hold both pages whole. `first` is true for a page that was never

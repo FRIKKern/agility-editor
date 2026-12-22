@@ -36,11 +36,14 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
   /** The published version this editor last saw. Undefined when it opened a draft and hasn't asked.
    * @type {string | null | undefined} */
   let base;
+  let noDrafts = false;
 
   /** @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Review>} */
   async function review(draft, signal) {
     check();
-    if ((await settle(draft, signal)).draft === false) throw stopped('nothing', SAY.nothing);
+    if ((await settle(draft, signal)).draft === false) {
+      throw stopped('nothing', noDrafts ? SAY.noDrafts : SAY.nothing);
+    }
     const sent = asSent(contentOf(draft));
     const { response, data } = await reach(routes.reviewUrl, signal, publishWrite(routes, routes.reviewUrl), false)
       .catch((error) => { throw failedToReach(error); });
@@ -165,6 +168,9 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
   }
 
   return { review, publish, settle, unsettled,
+    get noDrafts() { return noDrafts; },
+    /** A save showed that this type has no drafts. */
+    live() { noDrafts = true; },
     /** A published page that was read. @param {Draft} page */
     saw(page) { base = page.rev; } };
 }

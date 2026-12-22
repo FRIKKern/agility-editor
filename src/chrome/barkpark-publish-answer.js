@@ -30,6 +30,8 @@ export const SAY = Object.freeze({
     + 'Ask someone who can publish to look it over and publish it in Barkpark.',
   signedOut: 'You are signed out of Barkpark, so nothing was published. Your draft is saved. '
     + 'Sign in again, then publish.',
+  saveFirst: 'Save your changes first, then publish.',
+  checkFirst: 'Check the page first, then publish.',
   different: 'Barkpark would publish something else than the page you see here, so nothing was published. '
     + 'Reload the page and look it over, or publish it in Barkpark.',
   unread: 'Barkpark’s answer couldn’t be read, so nothing was published. '

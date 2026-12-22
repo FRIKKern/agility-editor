@@ -9,6 +9,7 @@ import { createM1Page } from '../model/m1-page.js';
 import { sameData } from '../ops/collection-fields.js';
 import { openWords } from './open-words.js';
 
+export { mountPublishPanel } from '../chrome/publish-panel.js';
 export { portableParagraph } from '../model/paragraph-runs.js';
 
 /** @typedef {import('../chrome/barkpark-draft.js').Draft} Draft */
@@ -43,6 +44,7 @@ export async function mountAgilityEditor(container, options = {}) {
   const ledger = createFieldLedger();
   const lifetime = new AbortController();
   let busy = false;
+  /** A review or a publish that is on its way. @type {Promise<unknown> | undefined} */ let asking;
   /** @type {ReturnType<typeof mountBindingPanel>} */
   let binding;
   function load(draft) {
@@ -110,6 +112,8 @@ export async function mountAgilityEditor(container, options = {}) {
   /** @param {'load' | 'save' | 'review' | 'publish'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {Review} [seen] @returns {Promise<any>} */
   async function request(kind, signal, discard = false, seen) {
+    // An autosave may come while the author looks or publishes. It waits its turn, rather than fail.
+    if (kind === 'save') while (asking) await asking.catch(() => {});
     if (busy) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
@@ -167,13 +171,22 @@ export async function mountAgilityEditor(container, options = {}) {
     }
   }
 
+  /** @param {AbortSignal} [signal] @returns {Promise<Review>} */
+  function reviewPublish(signal) {
+    return ask(request('review', signal));
+  }
+  /** @template T @param {Promise<T>} answer */
+  function ask(answer) {
+    const now = asking = answer.finally(() => { if (asking === now) asking = undefined; });
+    return now;
+  }
   /** @type {{ seen: Review, answer: Promise<Draft> } | undefined} */ let publishing;
   /** Two presses on the same review are one publish. @param {Review} seen @param {AbortSignal} [signal] */
   function publish(seen, signal) {
     if (publishing && publishing.seen === seen) return publishing.answer;
-    const answer = request('publish', signal, false, seen).finally(() => {
+    const answer = ask(request('publish', signal, false, seen).finally(() => {
       if (publishing?.answer === answer) publishing = undefined;
-    });
+    }));
     if (!publishing) publishing = { seen, answer };
     return answer;
   }
@@ -191,9 +204,17 @@ export async function mountAgilityEditor(container, options = {}) {
     get unsaved() { return unsaved(); },
     /** @param {AbortSignal} [signal] */
     save: signal => request('save', signal),
-    /** What a publish would change for readers. It publishes nothing. Show it to the author before `publish`.
-     * @param {AbortSignal} [signal] @returns {Promise<Review>} */
-    reviewPublish: signal => request('review', signal),
+    /** What a publish would change for readers. Show it to the author before `publish`.
+     * It publishes nothing. */
+    reviewPublish,
+    /** What to do before the page can be published, or why it can't be, in one sentence. '' when it can be tried. */
+    get publishBlock() {
+      if (!store) return 'Only a page in Barkpark can be published.';
+      if (store.noDrafts) return SAY.noDrafts;
+      if (unsaved() || editing()) return SAY.saveFirst;
+      if (saved.draft === false) return SAY.nothing;
+      return editor.isProofClean() ? '' : SAY.checkFirst;
+    },
     /** Makes the page public, exactly as `review` showed it. Call it only when the author presses. */
     publish,
     /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */

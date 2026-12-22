@@ -1,6 +1,6 @@
 import { readPageShape } from '../core/page-shape.js';
 import { sameData } from '../ops/collection-fields.js';
-import { answerError, checkShape, problem, savedToFix, unreachable } from './barkpark-answer.js';
+import { answerError, checkShape, LIVE, problem, savedToFix, unreachable } from './barkpark-answer.js';
 import { firstSaves } from './barkpark-first-save.js';
 import { publishing } from './barkpark-publish.js';
 import { publishRoutes, publishWrite } from './barkpark-publish-write.js';
@@ -94,7 +94,12 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     const draft = publishes.unsettled(edited) ? await publishes.settle(edited, signal).catch(({ cause }) => {
       throw problem(PUBLISH_UNKNOWN, { cause });
     }) : edited;
-    if (draft.draft === false) return first.save(draft, signal);
+    if (draft.draft === false) {
+      return first.save(draft, signal).catch((error) => {
+        if (error.message === LIVE) publishes.live();
+        throw error;
+      });
+    }
     const set = content(draft);
     const receipt = await send(writeUrl, signal, set, draft.rev, set);
     const toFix = savedToFix(receipt, set);
@@ -110,5 +115,7 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     return { ...fresh, toFix };
   }
   const { review, publish, settle } = publishes;
-  return { load, save, reconcile, review, publish, settle };
+  return { load, save, reconcile, review, publish, settle,
+    /** Whether a save has shown that this type has no drafts, so that nothing can be published from here. */
+    get noDrafts() { return publishes.noDrafts; } };
 }
