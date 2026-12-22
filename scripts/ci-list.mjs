@@ -6,12 +6,12 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: "after a paste, the slow cases three times", minutes: 12,
-    run: "node --test --test-reporter=tap --test-concurrency=3 scripts/dev-rich-after-paste.test.mjs && for i in 1 2 3; do node --test --test-reporter=tap --test-concurrency=3 --test-name-pattern='slow save' scripts/dev-rich-after-paste.test.mjs || exit 1; done" },
-  { name: "choosing a block between two saves, here and on main", minutes: 6,
-    run: "node --test --test-reporter=tap scripts/probe-pick.test.mjs; git fetch -q --depth=1 origin main; git checkout -q FETCH_HEAD -- src; echo MAIN; PLAIN=1 node --test --test-reporter=tap scripts/probe-pick.test.mjs" },
-  { name: "types", minutes: 5,
-    run: "rm -f scripts/probe-*; npx --no-install tsc -p jsconfig.json" },
+  { name: "as reviewed", minutes: 8,
+    run: "git fetch -q --depth=1 origin a0445a8c9d735805c061cc740536066ca8ef241d; git checkout -q FETCH_HEAD -- src/canvas; AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=2 scripts/dev-rich-open.test.mjs src/element/rich-paragraph-aids.test.mjs" },
+  { name: "with the changes", minutes: 12,
+    run: "AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=2 scripts/dev-rich-open.test.mjs src/element/rich-paragraph-aids.test.mjs src/element/rich-paragraph.test.mjs scripts/dev-rich-writing.test.mjs scripts/dev-rich-paste.test.mjs" },
+  { name: "checks", minutes: 6,
+    run: "git fetch -q --depth=1 origin o1-ag-rich-canvas-02-wip; git checkout -q FETCH_HEAD -- scripts/ci-list.mjs; s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s" },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

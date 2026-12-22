@@ -40,6 +40,26 @@ test('a paste of cells with a picture changes nothing, and a note over the page 
   assert.deepEqual([el.section, batches], [start, []]);
 });
 
+test('a note about a picture says what works here', async (t) => {
+  mount(t, { text: 'One' });
+  await key('Enter');
+  const said = () => document.querySelector('[data-slot=agility-key-note]').textContent;
+  const add = 'To add a picture, press + Block and choose Image.';
+  const file = () => new page.window.File(['x'], 'a.png', { type: 'image/png' });
+  for (const [name, html, text, files, starts] of /** @type {[string, string, string, File[], RegExp][]} */ ([
+    ['words with a picture', '<p>Two <img src="https://example.org/a.png" alt="A"> three</p>', 'Two  three', [],
+      /^Pasted the text\. Left out: an image\./],
+    ['a picture file', '', '', [file()], /^Nothing was pasted\. Pictures cannot be placed/],
+    ['a file and a table', '<table><tr><td>North</td></tr></table>', 'North', [file()], /^Nothing was pasted\./],
+  ])) {
+    await paste(html, text, files);
+    assert.match(said(), starts, name);
+    assert.ok(said().endsWith(add), `${name}: ${said()}`);
+    assert.doesNotMatch(said(), /\bdrag\b|\bmenu\b/, name);
+  }
+  await key('Escape');
+});
+
 test('keys of the editor\'s own aids go on to the page, and keys for other blocks do nothing', async (t) => {
   const { el, start, batches } = mount(t, { content: portableParagraph(GUIDE) }), seen = [];
   await key('Enter');
