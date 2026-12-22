@@ -4,7 +4,8 @@
 // canvas.
 import { saidPlace, writeLine } from '../chrome/said-place.js';
 
-/** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string }>} */
+/** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string,
+ *   fewer?: import('../chrome/said-place.js').Fewer }>} */
 const notes = new WeakMap();
 
 /** @param {HTMLElement} canvas */
@@ -15,8 +16,12 @@ function noteOf(canvas) {
     note.dataset.slot = 'agility-key-note';
     note.setAttribute('role', 'status');
     note.style.cssText = 'margin:0';
-    entry = { note, ids: '' };
+    const made = entry = { note, ids: '' };
     notes.set(canvas, entry);
+    // Another width has other room. The words are the same, so a screen reader need not hear them again.
+    canvas.ownerDocument.defaultView?.addEventListener?.('resize', () => {
+      if (note.textContent) writeLine(note, note.textContent, made.fewer);
+    });
     canvas.addEventListener('focusout', (ev) => {
       const next = /** @type {FocusEvent} */ (ev).relatedTarget;
       // A re-render blurs to nowhere; only focus that lands outside the canvas ends what the note says.
@@ -29,11 +34,12 @@ function noteOf(canvas) {
 }
 
 /** Says `text` in the bar, polite and visible. Advice that holds only for one layout comes with the `section` it was
- * worked out from.
- * @param {HTMLElement | null} canvas @param {string} text @param {object | null} [section] */
-export function sayKey(canvas, text, section = null) {
+ * worked out from. @param {HTMLElement | null} canvas @param {string} text
+ * @param {import('../chrome/said-place.js').Fewer & { section?: object | null }} [how] */
+export function sayKey(canvas, text, { section = null, ...fewer } = {}) {
   if (!canvas?.parentNode) return;
-  writeLine(Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame }).note, text);
+  const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame, fewer });
+  writeLine(entry.note, text, fewer);
 }
 
 /** Puts the note in place and empties it once the selected ids change, or the layout that a note was written for.

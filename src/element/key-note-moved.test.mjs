@@ -31,21 +31,50 @@ test('the note is in the bar, after its buttons, with its height kept before it 
   } finally { window.close(); }
 });
 
-test('on one line a block’s name is cut first, and the whole sentence stays for a screen reader', () => {
+/** A window where a line holds `letters` letters. @param {any} window @param {number} letters @param {boolean} touch */
+function lines(window, letters, touch = false) {
+  window.matchMedia = (/** @type {string} */ query) => ({ matches: touch && query === '(hover: none)' });
+  const real = window.getComputedStyle.bind(window);
+  window.getComputedStyle = (/** @type {Element} */ node) => node.getAttribute('data-slot') === 'agility-said'
+    ? { minHeight: '20px' } : real(node);
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { get() {
+    return 20 * Math.ceil((this.dataset.said ?? this.textContent).length / letters);
+  } });
+}
+
+test('too long, a name is cut first, then the short sentence stands for it, and nothing else is ever cut', () => {
   const { window, canvas, note } = open();
   try {
-    for (const name of ['Warm water from the harbour', 'She said “no” to Alt']) {
-      const text = `Moved Heading “${name}”. Block 2 of 5. The phone page follows.`;
-      sayKey(canvas, text);
-      assert.equal(note.textContent, text);
-      const parts = [...note.children].map((part) => /** @type {HTMLElement} */ (part));
-      assert.deepEqual(parts.map((part) => part.textContent),
-        ['Moved Heading “', name, '”. Block 2 of 5. The phone page follows.']);
-      assert.deepEqual(parts.map((part) => part.style.flexShrink), ['0', '1000', '1']);
-    }
-    sayKey(canvas, 'Enter saves. Esc cancels.');
-    assert.equal(note.children.length, 1, 'a sentence without a name is one part, cut at its end');
-    sayKey(canvas, '');
-    assert.deepEqual([note.textContent, note.children.length], ['', 0]);
+    const text = 'Moved Heading “Warm water from the harbour”. Block 2 of 5. The phone page follows.';
+    const short = 'Moved to block 2 of 5. The phone page follows.';
+    const shown = () => note.dataset.said ?? note.textContent;
+    lines(window, 100);
+    sayKey(canvas, text, { short });
+    assert.equal(shown(), text);
+    lines(window, 70);
+    sayKey(canvas, text, { short });
+    assert.equal(shown(), 'Moved Heading “Warm water fr…”. Block 2 of 5. The phone page follows.');
+    lines(window, 50);
+    sayKey(canvas, text, { short });
+    assert.equal(shown(), short);
+    assert.equal(note.textContent, text, 'a screen reader gets the whole sentence');
+    lines(window, 20);
+    sayKey(canvas, text, { short });
+    assert.equal(shown(), short, 'on more lines rather than cut');
+    sayKey(canvas, 'Could not add Quote. The server said no.');
+    assert.equal(shown(), 'Could not add Quote. The server said no.');
   } finally { window.close(); }
+});
+
+test('a touch screen gets no advice about keys, also where there is room', () => {
+  for (const touch of [true, false]) {
+    const { window, canvas, note } = open();
+    try {
+      lines(window, 200, touch);
+      const text = '2 blocks selected. Alt+Up or Alt+Down moves them together.';
+      sayKey(canvas, text, { short: '2 blocks selected.', keys: true });
+      assert.equal(note.dataset.said ?? note.textContent, touch ? '2 blocks selected.' : text);
+      assert.equal(note.textContent, text);
+    } finally { window.close(); }
+  }
 });
