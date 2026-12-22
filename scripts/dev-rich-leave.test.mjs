@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { openLeaveTab } from '../test-support/leave-tab.mjs';
 import { paperEditorFile } from '../test-support/paper-editor.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -11,12 +12,15 @@ import { MOD } from './lib/keyboard-journey.mjs';
 const options = { skip: !findChrome(), timeout: 120000 };
 const TEXT = `document.querySelector('[data-block-id=p1] .ProseMirror')`;
 const ADDRESS = `document.querySelector('bp-agility [role=dialog] input')`;
+/** What the open editor holds, as it would be saved. */
+const HELD = `JSON.stringify(${TEXT}.closest('bp-paper-canvas').recoverySnapshot().blocks)`;
 const HREF = 'https://example.org/lamps', WORDS = 'Light the lamp', SHIFT = 8;
 
 /** The page with a short paragraph, and a writer's hands on it. @param {import('node:test').TestContext} t */
 async function writing(t) {
   process.env.AGILITY_PAPER_EDITOR = await paperEditorFile();
-  const tab = await openLeaveTab(t), { evaluate, wait, press, type, leave, ready } = tab;
+  const tab = await openLeaveTab(t), { evaluate, wait, type, leave, ready } = tab;
+  const { press } = keyboard(tab); // Knows End and the arrow keys.
   const p1 = () => evaluate(`JSON.stringify(editor.section.blocks.find((block) => block.id === 'p1'))`);
   const idle = () => wait(`!editor.readOnly && !document.getElementById('draft-error').textContent`);
   /** Opens the paragraph with its last word selected. */
@@ -26,9 +30,10 @@ async function writing(t) {
     await press('Enter');
     await wait(`document.activeElement === ${TEXT}`);
     await sleep(300); // Until then the editor's library may move the caret back.
-    await evaluate(`getSelection().selectAllChildren(${TEXT}.querySelector('p')); getSelection().collapseToEnd()`);
+    await press('End');
     for (let i = 0; i < 4; i++) await press('ArrowLeft', SHIFT);
-    await wait(`getSelection().toString() === 'lamp'`);
+    await sleep(80);
+    assert.equal(await evaluate('getSelection().toString()'), 'lamp', 'the last word is selected');
   };
   /** Leaves without a question, and comes back. @param {string} when */
   const left = async (when) => {
@@ -65,11 +70,11 @@ for (const [name, change, written] of changes) test(`leaving with ${name} not sa
   await open();
   await change(tab);
   await sleep(100);
-  const words = await evaluate(`${TEXT}.innerHTML`);
+  const words = await evaluate(HELD);
   for (const how of /** @type {const} */ (['reload', 'close', 'away'])) {
     assert.equal(await leave(how), true, `${how} with ${name} unsaved`);
   }
-  assert.equal(await evaluate(`${TEXT}.innerHTML`), words, 'the author stayed, and it is all still there');
+  assert.equal(await evaluate(HELD), words, 'the author stayed, and it is all still there');
   assert.equal(await p1(), before, 'no save has taken it');
   // One undo step for each change, or a few for letters that a slow machine typed slowly.
   for (let i = 0; i < 4 && await evaluate(`${TEXT}.textContent !== ${JSON.stringify(WORDS)}
