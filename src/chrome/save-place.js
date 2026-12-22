@@ -1,51 +1,58 @@
 // Where the page says how saving goes: a place of its own under the editor's bar. A press that finishes an open text
 // also starts a save. The words used to come in above the bar, so they moved Undo 48 px, or 240 px when a save was
 // refused, between the press and the release, and the click landed beside the button.
-// "Saving…" and "Saved." take no room at all: they stand in the empty strip between the bar and the first words.
-// A longer message, with its buttons, takes room under the bar, so no button in the header or the bar moves. The canvas
-// under it does move then, but never under a press: until the pointer is let go the place keeps the height it had.
+// The place lies over the empty strip between the bar and the first words of the page. A line that fits in the strip,
+// "Saving…" or "Saved.", moves nothing. What doesn't fit makes the place higher, so no button in the header or the bar
+// moves. The canvas under it does move then, but never under a press: until that is over, the place keeps its height.
 // index.html and layout.css are at their byte budgets, so the styles are inline, as header-room.js does it.
 
+/** Seven of the editor's units, whose size follows the window. */
+const STRIP = 'calc(var(--u)*7)';
 // It takes back the editor's side padding, so the words start where the header's do, and stays in view while a wide
-// canvas scrolls sideways, as the bar does.
-const PLACE = 'position:sticky;inset-inline-start:0;z-index:1;display:flex;flex-wrap:wrap;align-items:baseline;'
-  + 'margin:calc(var(--pad)*-1) calc(var(--pad)*-1) 0;font-size:0.875rem;line-height:1.5';
-// The strip is seven of the editor's units high, whose size follows the window. At 200 % text on a phone the words just
-// fit in it.
-const SHORT = 'position:absolute;inset:0 auto auto 1rem;height:calc(var(--u)*7);display:flex;align-items:center;'
-  + 'font-size:0.8125rem;line-height:1;pointer-events:none';
+// canvas scrolls sideways, as the bar does. At 200 % text on a phone one line is just as high as the strip.
+const PLACE = `position:sticky;inset-inline-start:0;z-index:1;display:flex;flex-wrap:wrap;align-items:baseline;
+  align-content:safe center;box-sizing:border-box;min-block-size:${STRIP};pointer-events:none;overflow-wrap:anywhere;
+  margin:calc(var(--pad)*-1) calc(var(--pad)*-1) calc(${STRIP}*-1);font-size:0.875rem;line-height:min(1.5em, ${STRIP})`;
+/** How long after a release the click can come, in ms: a finger's comes a little later. After a drag none comes. */
+const CLICK = 400;
 
 /** Moves the save status, its buttons and Reset's own line under the editor's bar. @param {HTMLElement} editor
  * @param {(HTMLElement | null | undefined)[]} parts */
 export function mountSavePlace(editor, parts) {
   const bar = editor.querySelector?.('[data-slot=agility-bar]'), doc = editor.ownerDocument;
   if (!bar) return;
-  const place = doc.createElement('div');
+  // Presses beside the words go through to the canvas.
+  const place = doc.createElement('div'), said = doc.createElement('div');
   place.dataset.slot = 'agility-save-place';
   place.style.cssText = PLACE;
-  place.append(...parts.filter(Boolean));
+  said.style.cssText = 'display:contents;pointer-events:auto';
+  said.append(...parts.filter(Boolean));
+  // With the button's own margin, that keeps it clear of the canvas, which begins inside the strip.
+  for (const part of parts) if (part?.localName === 'ui-button') part.style.marginBlockEnd = '1rem';
+  place.append(said);
   bar.after(place);
-  const hold = (/** @type {Event} */ { target }) => {
-    if (place.contains(/** @type {Node} */ (target))) return;
-    // What comes meanwhile lies over the canvas for as long as the press lasts, and the press goes through it.
-    Object.assign(place.style, { height: `${place.getBoundingClientRect().height}px`, pointerEvents: 'none' });
-  };
-  // After the click, which comes right after the release. A finger's press sends the mouse events after its own, and a
-  // press that opens the browser's menu may never tell of its end.
-  const free = () => setTimeout(() => Object.assign(place.style, { height: '', pointerEvents: '' }));
-  for (const type of ['pointerdown', 'mousedown']) doc.addEventListener(type, hold, true);
-  for (const type of ['pointerup', 'pointercancel', 'mouseup', 'contextmenu']) doc.addEventListener(type, free, true);
-}
 
-/** Puts the first `length` letters in the strip that takes no room. What stands after them stays below.
- * @param {HTMLElement} region @param {number} length */
-export function sayShort(region, length) {
-  const words = /** @type {Text | null | undefined} */ (region.firstChild);
-  region.style.margin = length && length >= region.textContent.length ? '0' : '';
-  if (!length || !words?.splitText) return;
-  words.splitText(Math.min(length, words.length));
-  const line = region.ownerDocument.createElement('span');
-  line.style.cssText = SHORT;
-  words.replaceWith(line);
-  line.append(words);
+  /** @type {Set<number>} */ const down = new Set();
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ let over;
+  const free = () => {
+    down.clear();
+    place.style.height = '';
+    said.style.pointerEvents = 'auto';
+  };
+  const last = (/** @type {number} */ wait) => { clearTimeout(over); over = setTimeout(free, wait); };
+  doc.addEventListener('pointerdown', ({ pointerId, target }) => {
+    if (place.contains(/** @type {Node} */ (target))) return;
+    clearTimeout(over);
+    down.add(pointerId);
+    // What comes meanwhile lies over the canvas until the press is over, and the press goes through it.
+    place.style.height = `${place.getBoundingClientRect().height}px`;
+    said.style.pointerEvents = 'none';
+  }, true);
+  for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, (event) => {
+    if (down.delete(/** @type {PointerEvent} */ (event).pointerId) && !down.size) last(CLICK);
+  }, true);
+  doc.addEventListener('click', () => { if (!down.size) last(0); }, true);
+  // Then nobody hears of the release: the browser's menu, another window, another tab.
+  for (const type of ['contextmenu', 'visibilitychange']) doc.addEventListener(type, free, true);
+  doc.defaultView.addEventListener('blur', free);
 }
