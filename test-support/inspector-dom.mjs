@@ -14,6 +14,9 @@ export class MockElement extends EventTarget {
   textContent = '';
   value = '';
   readOnly = false;
+  /** What an address box asks of its page (src/chrome/address-box.js). */
+  ownerDocument = { createElement: (/** @type {string} */ tag) => new MockElement(tag),
+    addEventListener() {}, removeEventListener() {} };
 
   constructor(tagName) {
     super();

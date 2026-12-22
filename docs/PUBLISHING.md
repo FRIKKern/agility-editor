@@ -1,0 +1,73 @@
+# Publishing from the editor
+
+Publishing takes two presses. The first one asks Barkpark what readers have now, and publishes nothing. The second one
+makes the whole saved draft public.
+
+**No Barkpark server in use supports it yet:** it needs v0.2.44, which can review a publish. On an older one
+`reviewPublish()` rejects, says that the author can publish in Barkpark instead, and sends no publish.
+
+```js
+import { mountPublishPanel } from '@agility/editor';
+mountPublishPanel(app, sidebar); // Has both presses. Or build your own:
+const review = await app.reviewPublish(); // Publishes nothing.
+await app.publish(review); // Only when the author presses.
+```
+
+## Your check comes first
+
+Nothing is published before this very version has passed your check. An edit makes the answer void, so check again after
+each save.
+
+```js
+app.editor.proofProvider = async ({ rev }) => ({ rev, status: await myCheck(rev) ? 'pass' : 'fail', laws: [] });
+await app.editor.proof();
+```
+
+The panel tells the author to use Check page. If your app has no such button, say something else instead:
+`{ checkFirst: 'We can’t check pages here yet.' }`.
+
+## What a review holds
+
+| Field | What it says |
+|---|---|
+| `first` | Readers can't see the page now |
+| `replaced` | Someone else published since the page was opened. A publish replaces theirs |
+| `before`, `after` | The page readers have, or `null`, and the page they would get |
+
+`after` is the whole draft, also what the editor doesn't show. The panel says so, but doesn't list what is different.
+If you show anything from it, put it in as text.
+
+## When it isn't published
+
+Both methods reject with an `error.message` for the author and an `error.reason`.
+
+| Reason | What to do |
+|---|---|
+| `unsaved`, `unchecked` | Save or check the page first |
+| `nothing` | Readers already see this page |
+| `changed` | Someone else changed the page. Reload it |
+| `outdated` | Ask for a new review |
+| `to-fix` | The page breaks Barkpark's rules. `error.toFix` says where |
+| `forbidden`, `unsupported` | It can't be done from here |
+| `failed` | Try again later |
+| `unconfirmed` | No answer came. The page may be public |
+
+**Say "nothing was published" only from `error.message`.** After a publish without an answer nobody knows, and
+`app.publishUnconfirmed` is true. It stays true until Barkpark has been asked, which happens before the next review,
+publish or save. If the page has changed since, it stays true until the page is loaded again or saved. Every message
+starts with what is known.
+
+`app.publishBlock` is what to do before the page can be published, in one sentence, or `''`. Never call `publish` from
+a timer, a retry or an autosave.
+
+## If your host passes requests on
+
+Let three more through. `publishRoutes(settings)` from `@agility/editor/barkpark` returns the addresses.
+
+| Request | Address |
+|---|---|
+| Review | `POST reviewUrl` |
+| Publish | `POST publishUrl` |
+| What became of a publish without an answer | `GET rowsUrl` |
+
+`publishWrite(routes, url, rev, review)` builds the bodies.
