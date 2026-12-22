@@ -4,6 +4,9 @@ import { applyOpen } from '../canvas/open-box.js';
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
+import { askBeforeUndoKeys, mountUndoKeys } from './undo-keys.js';
+
+export { mountUndoKeys };
 
 let publishNotes = 0;
 /** Why Publish request waits on a version no one has checked: an embed has no Check page of its own, so it waits on
@@ -115,10 +118,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   bar.append(frameControl, toolbar, publishGroup);
   const showOrder = articleOrderNotice(doc, bar);
   mountUndoKeys(undoKeysTarget ?? bar, () => press('undo'), onRedo && (() => press('redo')));
-  // The canvas takes the key before the bar: an open form is asked first.
-  (undoKeysTarget ?? bar).addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
-    if (askedSide(ev) && !applyOpen(bar.parentElement ?? bar)) ev.preventDefault();
-  }, true);
+  askBeforeUndoKeys(undoKeysTarget ?? bar, () => applyOpen(bar.parentElement ?? bar));
   lent.set(bar, { lend(side, next) { steps[side] = next; if (last) sync(last); }, press });
 
   /**
@@ -185,32 +185,6 @@ export function barUndo(host, side = 'undo') {
   const bar = host.querySelector('[data-slot=agility-bar]');
   const press = bar && lent.get(bar)?.press;
   press ? press(side) : side === 'undo' ? host.undo() : host.redo?.();
-}
-
-/** What a key asks for, unless words are being written. @param {KeyboardEvent} ev @returns {Side | ''} */
-function askedSide(ev) {
-  if (ev.defaultPrevented || ev.isComposing || ev.altKey || !(ev.metaKey || ev.ctrlKey)) return '';
-  const key = ev.key.toLowerCase();
-  if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return '';
-  if (ev.composedPath().some((target) => {
-    const node = /** @type {Element} */ (target);
-    return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
-  })) return '';
-  return key === 'y' || ev.shiftKey ? 'redo' : 'undo';
-}
-
-/** The canvas gets the key first, and passes on one it has no step for. An embedded editor listens on its host, the
- * standalone page on the document too.
- * @param {Document | HTMLElement} target
- * @param {() => void} undo @param {() => void} [redo]
- */
-export function mountUndoKeys(target, undo, redo) {
-  target.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
-    const side = askedSide(ev), run = side === 'redo' ? redo : undo;
-    if (!side || !run) return;
-    ev.preventDefault();
-    if (!ev.repeat) run();
-  });
 }
 
 /**
