@@ -53,13 +53,12 @@ bp-agility [data-slot=agility-block][aria-selected=true] {
   box-shadow:inset 0 0 0 2px var(--ui-ring-border), inset 0 0 0 4px var(--ui-background);
   @media (forced-colors:active){clip-path:none;box-shadow:none}
 }
-bp-agility a[data-slot=agility-action]{
+bp-agility a[data-slot=agility-action] {
   display:inline-block;padding:var(--u) var(--agility-gap-s);cursor:inherit;
   background:var(--ui-primary);color:var(--ui-primary-foreground)
 }
 bp-agility [data-article] a[data-slot=agility-action]{
-  background:var(--bark-base-foreground);color:var(--bark-base-background)
-}
+  background:var(--bark-base-foreground);color:var(--bark-base-background)}
 bp-agility:not([data-readonly]) {
   [data-arrangeable]{cursor:grab;touch-action:none;user-select:none}
   [data-selected]:not([aria-grabbed])>[data-resize]{display:block}

@@ -1,7 +1,7 @@
 // A list's markers hang the same whatever way its words read: beside one point in Hebrew, in a list that is all
 // Arabic, and on a page that reads from right to left. In the editor, on the live page and on a published site page.
 // Its words from right to left still end with the column. On a phone the marker stands on the line, as in every list.
-import { equal } from 'node:assert/strict';
+import { equal, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -51,8 +51,9 @@ function sitePage(blocks) {
   }
   const page = renderPageShape({ id: 'market', draft: false, rev: '1', updatedAt: '2026-12-01T10:00:00Z',
     sections: [section], fields: [], readingOrder: section.blocks.map(({ id }) => id) });
+  ok('css' in page, 'the site page is drawn');
   return '<!doctype html><meta name="viewport" content="width=device-width"><style>body { margin: 0 }\n'
-    + `${'css' in page ? page.css : ''}</style>${page.html}`;
+    + `${page.css}</style>${page.html}`;
 }
 
 /** Where the title's box, each list's box and the words of its points start and end, from the page's own start. */
