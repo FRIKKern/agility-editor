@@ -37,7 +37,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   const nameField = nameInput.closest('ui-field');
   const nameError = nameField.querySelector('ui-field-error');
   const creation = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-field-creation"]'));
-  const moves = creation.querySelector('p');
+  const moves = /** @type {HTMLElement} */ (creation.querySelector('[data-slot=agility-field-moves]'));
   const limitHint = doc.createElement('p');
   limitHint.dataset.slot = 'agility-field-limit';
   limitHint.textContent = TOO_MANY_FIELDS;

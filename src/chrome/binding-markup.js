@@ -25,7 +25,7 @@ export const MARKUP = `
   </ui-field>
   <div data-slot="agility-binding-actions"></div>
   <div data-slot="agility-field-creation" role="group" aria-label="New document field">
-    <p data-slot="agility-field-moves" style="margin:0" hidden></p>
+    <div data-slot="agility-field-moves" hidden></div>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Field name</ui-field-label>
       <ui-input>

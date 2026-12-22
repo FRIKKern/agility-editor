@@ -29,14 +29,15 @@ const FIELDS = [['title', 'headline', 'Headline', 'Harbour notes'], ['lead', 'in
   ['boats', 'link', 'Link', '#']];
 
 /** @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} theme */
-async function author(t, width, theme, blocks = PAGE) {
+async function author(t, width, theme, blocks = /** @type {any[]} */ (PAGE)) {
   /** @type {any} */ let proof;
   const look = await lookTab(t, blocks, undefined, { prove: async (...args) => (proof = await prove(...args)) });
-  const { evaluate, send, server, view, open, click } = look, { press } = keyboard(look);
+  const { evaluate, send, view, open, click } = look, { press } = keyboard(look);
   await view(width, theme, 900);
   await open('/', READY, theme);
-  const draft = async () => (await fetch(new URL('/api/draft', server.url))).json();
-  const live = async () => (await fetch(new URL('/live', server.url))).text();
+  const origin = await evaluate('location.origin');
+  const draft = async () => (await fetch(`${origin}/api/draft`)).json();
+  const live = async () => (await fetch(`${origin}/live`)).text();
   const saved = () => until(() => evaluate(`${EDITOR}.readOnly === false && !${EDITOR}.hasAttribute('draft-unsaved')`),
     Boolean);
   const into = async (selector) => {
@@ -156,9 +157,14 @@ for (const [width, theme] of /** @type {[number, 'light' | 'dark'][]} */ ([[1440
     await ui.evaluate(`${EDITOR}.focusBlock('title')`);
     await ui.press('Enter');
     equal((await ui.box()).focused, true);
+    const leaving = `!dispatchEvent(new Event('beforeunload', { cancelable: true }))`;
+    equal(await ui.evaluate(leaving), false);
     await ui.send('Input.insertText', { text: 'Morning at the harbour' });
+    equal(await ui.evaluate(leaving), true, 'leaving now would lose the words, so the browser asks');
     await ui.press('Enter');
     await until(ui.draft, (now) => now?.values?.headline === 'Morning at the harbour');
+    await ui.saved();
+    equal(await ui.evaluate(leaving), false, 'saved');
     match(await ui.live(), /<h1[^>]*>Morning at the harbour<\/h1>/);
     await ui.shot('7-title-written', BOX);
     match((await ui.check()).state, /^Clean/);
