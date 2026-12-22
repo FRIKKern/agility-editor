@@ -22,8 +22,8 @@ had columns in their names and gave rows, since in an article every part got a r
   from there up. A row of four is left as it is. Numbers are read at a glance, so a row of only numbers needs 120 px
   each, and a "Metric strip" stays beside each other wherever Wide shows.
 - **Air:** a row gets one gap more above and below, 32 px in all (`src/geometry/row-air.js`). Where its columns stand
-  one below the other, each gets 48 px above it and so does what comes after the last, and a picture stands 8 px above its
-  own heading: otherwise it looks as if it belongs to the text above it. Numbers keep the page's gap.
+  one below the other, each gets 48 px above it and so does what comes after the last, and a picture stands at most
+  16 px above its own heading: otherwise it looks as if it belongs to the text above it. Numbers keep the page's gap.
 - **The email** has 536 px for a row. Two columns get 256 px each. Three would get 163, so they come one below the
   other, but numbers stay beside each other. The row starts at the text's own edge, and columns start level. There are
   48 px over each column and after the last, and 12 from a picture to its own heading. It needs no media query. Two

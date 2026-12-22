@@ -14,7 +14,7 @@ const GAP = 'var(--agility-gap, var(--agility-gap-m))', SMALL = 'var(--agility-g
 /** What each kind of space adds to the page's own gap. */
 export const ROW_AIR = 'var(--agility-gap-m)';
 const COLUMN_AIR = `calc(6*${SMALL} - ${GAP})`, OWN_AIR = `calc(${SMALL} - ${GAP})`;
-// A quote on a reader's page has a gap of its own above it already (../canvas/page-css.js).
+// A quote on a reader's page has a gap of its own above it and below it already (../canvas/page-css.js).
 const QUOTE_AIR = `calc(6*${SMALL} - ${GAP} - var(--agility-gap-m))`;
 
 /** @param {Section} section @param {Record<string, any>} places in the page's order @returns {Placed[]} */
@@ -22,6 +22,16 @@ const placedIn = (section, places) => section.blocks.flatMap((block) => {
   const area = Object.hasOwn(places, block?.id) ? places[block.id]?.area : undefined;
   return Array.isArray(area) && area.length === 4 ? [{ id: block.id, area }] : [];
 });
+
+/** @param {Map<string, any>} blocks @param {string} id */
+const isQuote = (blocks, id) => blocks.get(id).type === 'quote';
+/** Whether all that stands right above a block is quotes. @param {Placed[]} placed @param {Map<string, any>} blocks
+ * @param {string} id */
+function underQuotes(placed, blocks, id) {
+  const top = placed.find((one) => one.id === id)?.area[0] ?? 0, over = placed.filter(({ area }) => area[2] <= top);
+  const end = Math.max(...over.map(({ area }) => area[2])), near = over.filter(({ area }) => area[2] === end);
+  return near.length > 0 && near.every((one) => isQuote(blocks, one.id));
+}
 
 /** What opens a row in the wide layout, and what comes first after it.
  * @param {string[][][]} rows @param {Placed[]} placed @param {Map<string, string>} air */
@@ -74,7 +84,8 @@ export function rowSpace(section, frame, places, quotes = false) {
     if (rows.length && frame === 'wide') beside(rows, placed, air);
     else if (rows.length) below(rows, placed, air, blocks, quotes);
     if (!quotes) for (const [id, space] of air) {
-      if (blocks.get(id).type === 'quote') air.set(id, space === COLUMN_AIR ? QUOTE_AIR : '');
+      const own = Number(isQuote(blocks, id)) + Number(underQuotes(placed, blocks, id));
+      if (own) air.set(id, space === COLUMN_AIR && own === 1 ? QUOTE_AIR : '');
     }
   }
   return (id) => air.get(id) ?? '';

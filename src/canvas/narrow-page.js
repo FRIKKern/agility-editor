@@ -2,6 +2,7 @@
 // wider than its pictures are worth. Readers get it from the page's style sheet, the editor from its canvas's inset.
 import { columnLimit, NARROW_PAGE, NARROW_ROOM } from '../geometry/column-limit.js';
 import { rowAir, rowSpace } from '../geometry/row-air.js';
+import { field } from './grid-read.js';
 
 export { columnLimit, rowAir, rowSpace };
 
@@ -9,7 +10,7 @@ export { columnLimit, rowAir, rowSpace };
 
 /** Inset narrows the content with the large spacing token on both sides. Keep the viewport and grid lines intact.
  * @param {{ variant?: unknown } | null | undefined} section */
-export const sectionPadding = (section) => section?.variant === 'inset' ? 'var(--agility-gap-l)' : '';
+export const sectionPadding = (section) => field(section, 'variant') === 'inset' ? 'var(--agility-gap-l)' : '';
 
 /** The canvas's inset in a frame. Its own width is --agility-vw's (chrome/canvas-fit.js); the gutter comes on top.
  * @param {Section} section @param {string} frame */

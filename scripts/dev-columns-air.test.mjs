@@ -57,17 +57,19 @@ const WIDTHS = {
   numbers: { 1440: true, 768: true, 390: false, desktop: true, mobile: false },
 };
 
-/** Each block's drawn part, top and bottom and left, by its id; none for one that shows nothing.
+/** Each block's drawn part, top and bottom and left, by its id, and where its picture ends; none for one that shows
+ * nothing. A figure with an empty caption ends 8 px below its picture on the Web.
  * @param {string} doc @param {string} root */
 const BOXES = (doc, root) => `(async () => { const doc = await ${doc}; if (!doc) return null; await doc.fonts.ready;
   const images = [...doc.querySelectorAll('${root} img')];
   if (!images.every((one) => one.complete && one.naturalWidth)) return null;
   return Object.fromEntries([...doc.querySelectorAll('${root} :is([data-block-id], [data-block])')].flatMap((node) => {
-    const own = node.dataset.blockId ? [...node.children].filter((one) => !one.matches('span, [data-resize]')) : [node];
+    const at = node.dataset.blockId ? node : node.closest('[data-slot=agility-block]');
+    const own = [...at.children].filter((one) => !one.matches('span, [data-resize]'));
     const boxes = own.map((one) => one.getBoundingClientRect()).filter((box) => box.height > 0);
     if (!boxes.length) return [];
     return [[node.dataset.blockId ?? node.dataset.block, { top: boxes[0].top, bottom: boxes.at(-1).bottom,
-      left: boxes[0].left }]]; })); })()`;
+      left: boxes[0].left, picture: at.querySelector('img')?.getBoundingClientRect().bottom }]]; })); })()`;
 
 test('columns have air round them, and a picture belongs to what stands under it', {
   timeout: 400000, skip: !findChrome(),
@@ -82,9 +84,10 @@ test('columns have air round them, and a picture belongs to what stands under it
     const order = blocks.map(({ id }) => id).filter((id) => box[id]), numbers = name === 'numbers';
     const round = (/** @type {number} */ n) => Math.round(n * 10) / 10;
     const over = (/** @type {string} */ id) => round(box[id].top - box[order[order.indexOf(id) - 1]].bottom);
-    const lefts = new Set(columns.map(([first]) => round(box[first].left)));
-    const say = [`${lefts.size} across`];
-    if (lefts.size !== (beside ? columns.length : 1)) wrong.push(`${where}: ${say}`);
+    // Words start up to 20 px in from a picture's edge on a narrow page, as in every article.
+    const lefts = columns.map(([first]) => box[first].left), apart = lefts.slice(1).map((left, i) => left - lefts[i]);
+    const say = [beside ? 'beside each other' : 'below each other'];
+    if (!apart.every((n) => beside ? n > 100 : Math.abs(n) <= 20)) wrong.push(`${where}: ${say}, ${lefts}`);
     if (beside) {
       const top = Math.min(...columns.map(([first]) => box[first].top));
       const above = round(top - box.photo.bottom);
@@ -95,9 +98,10 @@ test('columns have air round them, and a picture belongs to what stands under it
     } else {
       const all = [...columns.map(([first]) => over(first)), over('after')];
       const own = ids.filter(([first, second]) => box[first] && /-0$/.test(first) && second
-        && blocks.find(({ id }) => id === first)?.type === 'figure').map(([, second]) => over(second));
+        && blocks.find(({ id }) => id === first)?.type === 'figure')
+        .map(([first, second]) => round(box[second].top - (box[first].picture ?? box[first].bottom)));
       say.push(`over each column and after the last ${all}`, `from a picture to its heading ${own}`);
-      if (!numbers && (all.some((n) => n < 47.5) || own.some((n) => n < 4 || n > 12.5))) wrong.push(`${where}: ${say}`);
+      if (!numbers && (all.some((n) => n < 47.5) || own.some((n) => n < 4 || n > 16.5))) wrong.push(`${where}: ${say}`);
     }
     t.diagnostic(`${where}: ${say.join('; ')}`);
   };

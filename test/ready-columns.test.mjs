@@ -120,6 +120,14 @@ test('below each other, each column has 48 px over it, and a picture stands righ
   const { places } = ctrl.section.layout.frames.compact, swapped = structuredClone(places);
   [swapped[ids[0]], swapped[ids[4]]] = [swapped[ids[4]], swapped[ids[0]]];
   assert.deepEqual(ids.map(rowSpace(ctrl.section, 'compact', swapped)), ids.map(() => ''));
+  // Readers have a gap of their own on both sides of a quote: it counts, so nothing gets more than 48 px.
+  const quoted = structuredClone(ctrl.section);
+  const over = (/** @type {number[]} */ at) => {
+    for (const i of at) quoted.blocks.find((/** @type {any} */ { id }) => id === ids[i]).type = 'quote';
+    return rowSpace(quoted, 'compact', places)(ids[3]);
+  };
+  const one = `calc(6*var(--agility-gap-s) - ${GAP} - var(--agility-gap-m))`;
+  assert.deepEqual([over([2]), over([3])], [one, ''], 'under a quote, and a quote under a quote');
   // Numbers are read together.
   const strip = mount(), numbers = add(strip, 'metric-strip', 'img'), { section } = strip;
   assert.deepEqual([...numbers, 'a1'].map(rowSpace(section, 'compact', section.layout.frames.compact.places)),
