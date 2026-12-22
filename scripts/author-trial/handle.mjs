@@ -6,8 +6,8 @@ const { pngPixels } = await at('test-support/png-pixels.mjs');
 for (const [width, id] of [[1280, 'b3'], [390, 'b2']]) test(`handle at ${width}`, options, async (t) => {
   const { evaluate, press, send, paint } = await openPage(t, undefined, width);
   await press(node(id));
-  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
-  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113, modifiers: 8 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113, modifiers: 8 });
   await paint();
   t.diagnostic(await evaluate(`(() => { const el = document.activeElement, s = getComputedStyle(el), r = el.getBoundingClientRect(),
     b = el.parentElement, c = getComputedStyle(b); return JSON.stringify({ el: el.dataset.resize, visible: el.matches(':focus-visible'),
