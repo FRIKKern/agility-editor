@@ -8,19 +8,25 @@ import { loadBarkuiAssets, PARTS, resolveAsset } from '../scripts/lib/barkui-ser
 
 const root = new URL('../', import.meta.url), at = path => new URL(path, root);
 const read = path => readFileSync(at(path), 'utf8');
+// The no-ui-sdk check lets these two files name UI SDK, so any other line in them, comments aside, fails here.
+const only = (path, line) => read(path).replace(/^\/\/.*$|\/\*[^]*?\*\//gm, '').split('\n').filter(Boolean).map(text => {
+  const [, name] = line.exec(text) ?? [];
+  ok(name, `${path}: ${text}`);
+  return name;
+});
 const assets = loadBarkuiAssets(root.pathname, PARTS);
 
 test('the parts file registers what BarkUI names for the parts the editor uses, and nothing else', () => {
   const names = text => [...text.matchAll(/^import ['"]([^'"]+)['"];$/gm)].map(([, name]) => name).sort();
-  const asked = names(read('scripts/lib/sdk-parts.mjs'));
+  const asked = only('scripts/lib/sdk-parts.mjs', /^import '([^']+)';$/).sort();
   ok(asked.length >= PARTS.length);
   deepEqual(asked, names(assets.boot));
 });
 
 test('the styles file has the same sheets as editorAssets(), in the same order', () => {
   const file = at('scripts/lib/sdk-parts.css');
-  const sheets = [...readFileSync(file, 'utf8').matchAll(/^@import "([^"]+)";$/gm)]
-    .map(([, name]) => readFileSync(new URL(name, file), 'utf8'));
+  const sheets = only('scripts/lib/sdk-parts.css', /^@import "([^"]+)";$/)
+    .map(name => readFileSync(new URL(name, file), 'utf8'));
   equal(sheets.length, assets.css.length);
   assets.css.forEach((url, i) => {
     const served = resolveAsset(assets, url).body.toString();

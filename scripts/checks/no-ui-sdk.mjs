@@ -1,6 +1,6 @@
 // UI SDK is reached only through BarkUI (decision 0002): no file outside node_modules imports its packages. The editor
-// imports @barkpark/barkui instead. BarkUI has no file that registers its parts. Two files do it for a host with a
-// bundler. They name what BarkUI's part.json names, and test/sdk-parts.test.mjs holds them to that.
+// imports @barkpark/barkui instead. Two files register BarkUI's parts for a host with a bundler (decision 0014).
+// test/sdk-parts.test.mjs holds them to what BarkUI names.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { files } from '../lib/files.mjs';

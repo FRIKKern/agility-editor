@@ -8,6 +8,7 @@ It includes the pinned BarkUI runtime and installs offline. Keep it off the regi
 
 The editor's buttons and menus are BarkUI parts. In an app with a bundler, the first three imports load them with their
 styles. Without a bundler, leave those three out and let `editorAssets()` do it (see [Run Paper](#run-paper)).
+An app that already loads BarkUI leaves out the two `parts` lines.
 
 ```js
 import '@agility/editor/parts';
@@ -109,8 +110,8 @@ const mine = await mountAgilityEditor(besideIt, structuredClone({ section, field
 await app.reopen({ discard: true }); // Only when the author says so.
 ```
 
-Words in a text that is still open aren't in `section`, so wait until `app.typing` is false. Call `mine.destroy()` when
-the author is done.
+First have the author apply or cancel a form that is open: its words aren't in `section`, and `app.reopen` refuses until
+then. `app.typing` must be false too. Call `mine.destroy()` when the author is done.
 
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
