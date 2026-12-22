@@ -47,7 +47,7 @@ for (const [name, css] of Object.entries({ canvas: layout, live: LIVE_CSS, site:
     const tracked = cell('eyebrow').getAttribute('style');
     const column = tracked.slice(tracked.indexOf('--agility-column:'));
     equal(resolve(column, 0.5942383, true), 74, 'Iowan Old Style Bold uppercase at 0.08em tracking');
-    ok(QUOTE.includes('justify-items: var(--quote, center)'));
+    ok(QUOTE.includes('justify-items: center'));
     for (const kind of ['heading', 'quote', 'pullquote']) {
       const root = cell(kind);
       equal(root.matches(selector), false, kind + ' capped at body size');

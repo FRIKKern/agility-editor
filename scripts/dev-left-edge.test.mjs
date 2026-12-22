@@ -1,5 +1,5 @@
-// The title, headings, text, lists and quotes of an article start on the same line down the page, in the editor and for
-// readers. Words from right to left share a line on the other side, but for a quote, which is centred.
+// The title, headings, text and lists of an article start on the same line down the page, in the editor and for
+// readers. Words from right to left share a line on the other side. Quotes are centred on the page.
 // Pictures, cards and forms keep the wider column.
 // Measured on the painted words. Bullets and numbers hang outside the line where the page has room beside it; on a
 // narrower one they stand on the line and the words move in (dev-list-room.test.mjs).
@@ -15,8 +15,9 @@ const LONG = 'The first strawberries arrive in the second week of June, and they
   + 'growers which ones keep, and buy the rest for the same evening.';
 const PASTED = 'What to buy in June\nNew potatoes come straight from the field “with the soil on” – that’s how you '
   + 'know. They need no peeling, only a brush and cold water.\n· Strawberries\n· New potatoes\n· Goat’s cheese';
-const LINE = ['title', 'intro', 'part', 'text', 'pasted', 'dots', 'small', 'numbers', 'quote', 'long-quote',
-  'steps', 'brow', 'long-part', 'button'];
+const LINE = ['title', 'intro', 'part', 'text', 'pasted', 'dots', 'small', 'numbers', 'steps', 'brow',
+  'long-part', 'button'];
+const CENTRED = ['quote', 'arabic-quote'];
 const RIGHT = ['arabic-part', 'arabic', 'arabic-list'];
 const WIDER = ['photo', 'card', 'form'];
 const BLOCKS = [
@@ -108,14 +109,17 @@ test('an article’s words start on one line down the page, in the editor and fo
         left: Object.fromEntries(LINE.map((id) => [id, round(out[id].left)])),
         right: Object.fromEntries(RIGHT.map((id) => [id, round(out[id].right)])),
         wider: Object.fromEntries(WIDER.map((id) => [id, [round(out[id].box), round(out[id].width)]])),
+        quotes: Object.fromEntries([...CENTRED, 'long-quote'].map((id) =>
+          [id, [round(out[id].left), round(out[id].right), out[id].lines]])),
         lines: Object.fromEntries(LINE.map((id) => [id, out[id].lines])) }));
       // A button's words sit inside its own padding, so its box is what stands on the line.
       // So does a list where there is no room for its markers in the margin.
       const boxed = width < 1280 ? ['button', 'dots', 'numbers', 'steps'] : ['button'];
       for (const id of LINE) near(boxed.includes(id) ? out[id].box : out[id].left, line, `${where} ${id}`);
       for (const id of RIGHT) near(out[id].right, line + out.title.width, `${where} ${id}, right edge`);
-      const { left, right } = out['arabic-quote'], { box, width: wide } = out.photo;
-      near((left + right) / 2, box + wide / 2, `${where} arabic-quote, centred`);
+      for (const id of CENTRED) {
+        near((out[id].left + out[id].right) / 2, out.photo.box + out.photo.width / 2, `${where} ${id}, centred`);
+      }
       for (const id of WIDER) near(out[id].box, out.photo.box, `${where} ${id}, as wide as a picture`);
       ok(out.photo.box <= line + 1 && out.photo.width >= out.text.width - 1, `${where}: a picture keeps its width`);
     }
