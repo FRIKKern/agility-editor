@@ -95,7 +95,9 @@ const TOLD = [
       await a.type(value);
       if (!await a.warns()) why.push(`leaving does not ask, ${name}`);
       await a.press('Tab');
-      if (!await a.warns()) why.push(`leaving does not ask, ${name} and left`);
+      // Tab may apply a number that can be used. Then it is asked about until it is stored.
+      if (!await a.warns() && (await a.server.stored()).layout.frames.wide.places.p1.area[0] !== Number(value))
+        why.push(`leaving does not ask, ${name} and left`);
     }
     if (await a.saysSaved(true)) why.push('says that all is saved');
     return { why };

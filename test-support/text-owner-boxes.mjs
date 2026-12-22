@@ -115,6 +115,15 @@ const TURNED = [
     const shown = await a.evaluate(`document.querySelector('#mail-preview')?.getClientRects().length > 0`);
     return { why: shown ? [] : ['the view does not change'], hit };
   }).filter(({ at }) => at === 'page'),
+  ...turned('Canvas text shows longer words', [TEXT, FORM, PANEL], async (a) => {
+    await choose(a, '[data-slot=agility-viewport-bar] [data-slot=select-trigger]');
+    const option = `[...document.querySelectorAll('[role=option]')].find((at) => /40%/.test(at.textContent))`;
+    if (!await a.evaluate(`!!${option}`)) return { why: ['the list does not open'] };
+    await a.pressOn(option);
+    await sleep(500);
+    const own = await a.evaluate(`document.querySelector('[data-slot=agility-canvas]').getClientRects().length > 0`);
+    return { why: own ? ['the view does not change'] : [] };
+  }),
   ...turned('another block is chosen', [TEXT, FORM, PANEL], async (a) => {
     await a.pressOn(a.block('p2'), 1, 5);
     return { why: [] };

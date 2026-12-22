@@ -29,10 +29,11 @@ export function ear({ evaluate }, server, at, line) {
     .filter((el) => !el.closest('[data-slot=agility-publish]') && el.innerText.trim()
       && el.getBoundingClientRect().width > 2).map((el) => el.innerText.trim())`);
   /** Writes down everything the page says of saving, with the words on it and in an open box at that moment. */
-  const listen = () => evaluate(`(() => { const said = document.querySelector('${line}');
+  const listen = () => evaluate(`(() => { const said = document.querySelector('${line}'), was = new WeakMap();
     window.heard = [];
+    addEventListener('focusin', ({ target }) => was.has(target) || was.set(target, target.value), true);
     const note = () => { const box = document.activeElement.closest('${BOX}, ${FORM} textarea');
-      heard.push({ t: Date.now(), line: said.textContent, box: Boolean(box && box.value !== box.defaultValue),
+      heard.push({ t: Date.now(), line: said.textContent, box: Boolean(box && box.value !== (was.get(box) ?? '')),
         texts: ${EDITOR}.section.blocks.map((block) => block.heading ?? block.text ?? '') }); };
     note();
     new MutationObserver(note).observe(said, { childList: true, characterData: true, subtree: true }); })()`);
