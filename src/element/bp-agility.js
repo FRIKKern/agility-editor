@@ -11,7 +11,7 @@ import {
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
-import { afterStep, chromeState, revealBlock, publishBlock, settleSteps } from './history-view.js';
+import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
 import { sayKey } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
@@ -53,7 +53,7 @@ export class BpAgility extends ReflectedAttrs {
       },
       onSay: (text, section) => sayKey(this.#canvas, text, false, section),
       onEmit: (name, detail) => {
-        if (name === 'ops') settleSteps(this, detail);
+        if (name === 'ops') settleFieldSteps(this, detail);
         this.emit(name, detail);
         const side = name === 'ops' && /** @type {{ history?: 'undo' | 'redo' }} */ (detail).history;
         if (side) afterStep(this.#canvas, this.#ctrl, side, () => revealBlock(this.#canvas));
@@ -70,7 +70,7 @@ export class BpAgility extends ReflectedAttrs {
       this.#canvas.setAttribute('style', CANVAS_WORDS);
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
-        commit: (ops, label) => this.#ctrl.apply(ops, label, null, true),
+        commit: this.#ctrl.drag,
         click: (id) => this.#ctrl.focusBlock(id),
       });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);

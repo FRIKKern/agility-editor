@@ -47,6 +47,15 @@ function compactStack(section, includeDerived = false) {
   return { slots, different, kind, order, follows };
 }
 
+/** A layout's blocks from the top down, then from the left. Blocks in one spot always come in the same order.
+ * @param {Section} section @param {string} name */
+export function drawnOrder(section, name) {
+  const { rows } = canvasRows(section, name, frameAt(section, name)?.cols);
+  return section.blocks.map(({ id }, i) => ({ id, area: rows[i].area }))
+    .sort((a, b) => a.area[0] - b.area[0] || a.area[1] - b.area[1] || (a.id < b.id ? -1 : 1))
+    .map(({ id }) => id).join('\0');
+}
+
 /** Only an article with ordered Wide slots can offer Follow or change keyboard order.
  * @param {Section} section */
 export function compactOrder(section) {
@@ -60,13 +69,6 @@ export function articleFlow(section, frameName = 'wide', moving = '') {
   if (frameName !== 'compact') return frameName === 'wide';
   const compact = compactStack(section);
   return !compact || compact.kind === 'overlay' || (compact.kind === 'stack' && compact.order === 'article');
-}
-
-/** Whether the wide page and the phone show one reading order, so a move in either shows in both.
- * @param {Section} section @param {string[]} moved the blocks just moved, which may stand out of the column */
-export function sharedOrder(section, moved) {
-  const compact = wideFlow(section, moved) ? compactStack(section, true) : null;
-  return !!compact?.follows && !compact.different;
 }
 
 /** Reserve the extra rows at resize time, while the stack is still unambiguous. Closing a negative

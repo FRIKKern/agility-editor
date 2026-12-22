@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { startPage } from '../../scripts/lib/start-page.mjs';
+import { reorderArticle } from '../canvas/article-flow.js';
 import { dispatchFrom, mount } from './embed-harness.mjs';
 
 const OTHER = { wide: 'The phone page follows.', compact: 'The wide page follows.' };
@@ -103,13 +104,38 @@ test('a phone with its own order does not follow: a key says only the move, and 
   }
 });
 
-test('a phone composed with a picture under the words keeps its places, so nothing follows', () => {
+test('a phone composed with a picture under the words stays, and a move made on it changes the wide page', () => {
+  const composed = frame => {
+    const page = startPage();
+    page.layout.frames.compact.places.a1.area = [10, 1, 12, 9];
+    return open(frame, page);
+  };
+  const wide = composed('wide');
+  wide.choose(['p1']);
+  wide.key('ArrowDown');
+  assert.match(wide.note(), /^Moved Paragraph .+\. Block 3 of 4\.$/);
+  for (const way of ['key', 'drag']) {
+    const phone = composed('compact'), { compact } = phone.el.section.layout.frames;
+    phone.choose(['h1']);
+    if (way === 'key') phone.key('ArrowDown', 2); else phone.drag();
+    assert.equal(phone.order(), 'p1,img,h1,a1');
+    assert.deepEqual(phone.el.section.layout.frames.compact, compact);
+    assert.match(phone.note(), NAMES.h1);
+    assert.ok(phone.note().endsWith(OTHER.compact), way);
+  }
+});
+
+test('a block without a place of its own on the phone: moved past it and back, the phone stays', () => {
   const page = startPage();
-  page.layout.frames.compact.places.a1.area = [10, 1, 12, 9];
-  const { choose, key, note } = open('wide', page);
-  choose(['p1']);
-  key('ArrowDown');
-  assert.match(note(), /^Moved Paragraph .+\. Block 3 of 4\.$/);
+  delete page.layout.frames.compact.places.a1;
+  const { el, choose, key, note, order } = open('wide', page), { compact } = el.section.layout.frames;
+  choose(['img']);
+  for (const [arrow, now] of [['ArrowDown', 'h1,p1,a1,img'], ['ArrowUp', 'h1,p1,img,a1']]) {
+    key(arrow);
+    assert.equal(order(), now);
+    assert.deepEqual(el.section.layout.frames.compact, compact);
+    assert.match(note(), /^Moved Image .+\. Block [34] of 4\.$/);
+  }
 });
 
 test('a phone without saved places follows', () => {
@@ -164,9 +190,38 @@ for (const [answer, words] of /** @type {const} */ ([
   });
 }
 
-test('a move from elsewhere, with focus outside the page, adds no note', () => {
-  const page = open('wide');
-  page.el.select(['h1']);
-  assert.ok(page.el.apply({ op: 'move-block', section: 's1', id: 'h1', to: 2 }, 'Moved Heading'));
-  assert.equal(page.note(), '');
+test('a layout changed during a slow save: the move is told once, for the page it was made on', async () => {
+  for (const way of ['key', 'drag']) {
+    const page = open('wide', startPage(), { contract: '0.2' });
+    /** @type {any} */ let done;
+    page.el.accept = () => new Promise(yes => { done = () => yes({ rev: '2', field_revs: {} }); });
+    page.choose(['h1']);
+    if (way === 'key') page.key('ArrowDown'); else page.drag();
+    page.el.frame = 'compact';
+    const told = [], note = page.el.querySelector('[data-slot="agility-key-note"]');
+    let text = note.textContent;
+    Object.defineProperty(note, 'textContent', { get: () => text, set: value => {
+      text = value;
+      if (value) told.push(value);
+    } });
+    done();
+    await setImmediate();
+    assert.equal(told.length, 1, way + ': ' + told.join(' | '));
+    assert.ok(told[0].endsWith(OTHER.wide), told[0]);
+  }
+});
+
+test('a move by the host adds no note, wherever the focus is', () => {
+  const label = 'Moved Heading “Welcome”';
+  for (const focus of ['', 'h1', 'a1']) {
+    const { el, order, note, choose } = open('wide');
+    if (focus) choose([focus]);
+    assert.ok(el.apply(reorderArticle(el.section, ['h1'], 2), label));
+    assert.equal(order(), 'p1,img,h1,a1');
+    assert.equal(note(), '', 'focus: ' + focus);
+  }
+  const { el, choose, note } = open('wide');
+  choose(['h1']);
+  el.apply({ op: 'move-block', section: 's1', id: 'h1', to: 0 }, label);
+  assert.equal(note(), '', 'a move that changes nothing');
 });
