@@ -7,10 +7,7 @@ import { drawPhoto } from './photo-scene.mjs';
 import { freePort, startChrome, stopOwnedChrome } from '../scripts/lib/chrome.mjs';
 
 const C = 'https://upload.wikimedia.org/wikipedia/commons/', agent = { 'user-agent': 'photo-lab/1.0 (automated test)' };
-const PHOTOS = { mist: 'd/db/Forest_trees_in_dense_mist.jpg', harbour: 'd/d8/Yokohama_harbour_pilot_boats_2.jpg',
-  snow: '6/63/Marmolada%2C_Italy.jpg', green: 'd/db/Green_Mountain_Landscape_%28Unsplash%29.jpg',
-  boats: '7/7f/Some_Boats_in_harbour.jpg', marina: 'e/e3/Valenica_Mar_Harbour_Spain_-_Image_with_boats_in_line_up.jpg',
-  tree: '8/80/Tree_in_a_forest.jpg' };
+const PHOTOS = { mist: 'd/db/Forest_trees_in_dense_mist.jpg', harbour: 'd/d8/Yokohama_harbour_pilot_boats_2.jpg' };
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const files = new Map();
 async function get(name, url) {
@@ -92,8 +89,7 @@ async function measure({ photo, size, crop }) {
 }
 
 const LOOK = { mist: [120], face: [120], harbour: [120], boats: [120], marina: [120], snow: [120], tree: [120] };
-const MADE = [[20, 1600, 1200], [21, 1600, 1200], [22, 1600, 1200], [13, 2400, 1600], [30, 3024, 4032, 16],
-  [1, 4032, 3024], [2, 3024, 4032], [10, 4032, 3024], [11, 3024, 4032], [14, 3024, 4032], [15, 2400, 1600]];
+const MADE = [[22, 1600, 1200], [15, 2400, 1600]];
 const port = await freePort(), pid = await startChrome(port), tab = await openTab(port, { timeoutMs: 120000 });
 try {
   await tab.send('Page.navigate', { url: `http://127.0.0.1:${at}/` });

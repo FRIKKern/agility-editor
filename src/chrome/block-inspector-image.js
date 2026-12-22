@@ -1,8 +1,9 @@
 import { embeddedImageWords } from '../model/embedded-image.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
-import { LOAD_ERROR, MAIL_HIDES, mailHides, PAGE_TIGHT, readImageFile, sizeWords } from './image-file.js';
+import { LOAD_ERROR } from './image-file.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
+import { createPictureJobs } from './picture-jobs.js';
 import { createPictureNotes } from './picture-words.js';
 
 export { picturePlace } from './picture-words.js';
@@ -10,21 +11,15 @@ export { picturePlace } from './picture-words.js';
 const EMBEDDED_NOTE = 'Saved inside the page. Choose another image, or use a web address instead.';
 const embeddedNote = (source) => safePageUrl(source, true) ? EMBEDDED_NOTE
   : "This image saved in the page can't be shown. Choose another image, or paste a web address.";
-const REFUSED = 'The image was not added: the editor is busy or read-only. Try again.';
-const CHANGED = 'The image was not added: the picture here changed while it was made ready. Choose it again.';
-const SAME = 'This picture is already here.';
-/** How long a picture that is ready waits for a save that is running, in ms, and how often it asks. */
-const SAVE_WAIT = 5000, SAVE_ASK = 200;
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
 /** @typedef {import('./picture-words.js').PicturePlace} ImagePlace */
 
 /**
- * Choose image… reads a file from the author's computer into the page as one patch-block, its own undo step, then
- * hands focus to Alt text, unless the author has gone on to something else. It says what it is doing while a large
- * one is made smaller, and how small it became. What goes wrong (not an image, no room, an address that does not
- * load) shows under the field until the source changes or the author types a new address. The author may select
- * another block meanwhile: the picture still goes where it was chosen, and its words wait there.
+ * Choose image… puts a file from the author's computer in the page (picture-jobs.js), then hands focus to Alt text,
+ * unless the author has gone on to something else. What it is doing, how small the picture became and what goes wrong
+ * (not an image, no room, an address that does not load) show under the field until the source changes or the author
+ * types a new address. Each block keeps its own words, so they wait there while another one is selected.
  * @param {Document} doc
  * @param {{ field: HTMLElement, input: HTMLInputElement | HTMLTextAreaElement, note: HTMLElement,
  *   error: HTMLElement | null, hint: string, bound: boolean, source: string, baseline: string }} draft
@@ -32,9 +27,7 @@ const SAVE_WAIT = 5000, SAVE_ASK = 200;
  */
 export function createInspectorImage(doc, draft, refresh, locked, composing, place) {
   let words = '', replacing = false, checked = '';
-  /** What is being made ready, and what was last said, each by its block's id. */
-  const jobs = new Map(), told = new Map();
-  /** @type {{ src: string, mark?: string } | undefined} */ let last;
+  /** What was last said, by the block's id. */ const told = new Map();
   const win = /** @type {Window & typeof globalThis} */ (doc.defaultView);
   const group = /** @type {HTMLElement} */ (draft.field.parentElement);
   const file = /** @type {HTMLInputElement} */ (group.querySelector('input[type="file"]'));
@@ -72,59 +65,29 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     event.stopPropagation();
     edit(false);
   });
-  draft.input.addEventListener('input', () => tell(place.block()?.id));
+  const jobs = createPictureJobs(win, place, alt, {
+    tell, locked,
+    landed(id) {
+      notes();
+      const at = doc.activeElement;
+      if (place.block()?.id !== id) return;
+      if (at && at !== doc.body && !draft.field.contains(at)) return; // the author is busy somewhere else
+      alt.focus();
+      alt.select();
+    },
+  });
+  // The last thing the author does wins: an address begun meanwhile stops a picture on its way.
+  draft.input.addEventListener('input', () => jobs.stop(place.block()?.id));
   file.addEventListener('change', () => {
     const [chosen] = file.files ?? [], block = place.block();
-    if (chosen && block && !locked()) void add(chosen, block);
+    if (chosen && block && !locked()) void jobs.add(chosen, block);
   });
 
-  /** @param {File} chosen @param {import('../model/types.js').Block} block */
-  async function add(chosen, { id, src: before }) {
-    const job = {}, page = place.page();
-    const patch = (/** @type {string} */ src) => /** @type {Patch} */ ({ op: 'patch-block', id, set: { src } });
-    jobs.set(id, job);
-    tell(id, '', `Getting “${chosen.name}” ready for the page…`);
-    const made = await readImageFile(win, chosen, (src) => !place.imageIssue?.(patch(src)));
-    if (jobs.get(id) !== job) return; // another file was chosen for this block meanwhile
-    const now = place.page() === page ? place.find(id) : null;
-    const src = made.src ?? '', same = src === before
-      || (last !== undefined && last.src === before && last.mark === made.mark);
-    let issue = made.issue || (now && now.src !== before ? CHANGED : '');
-    if (now && !issue && !same) issue = await put(patch(src));
-    jobs.delete(id);
-    if (!now) return told.delete(id); // the block is gone, and its picture with it
-    if (!issue && !same) last = { src, mark: made.mark };
-    const smaller = made.from && made.to && made.to < made.from
-      ? `Saved inside the page as a smaller copy: ${sizeWords(made.from)} is now ${sizeWords(made.to)}.` : '';
-    const news = [same ? SAME : smaller, made.worse && !same ? PAGE_TIGHT : '', mailHides(src) ? MAIL_HIDES : '']
-      .filter(Boolean).join(' ');
-    tell(id, issue, issue ? '' : news);
-    notes();
-    if (issue || place.block()?.id !== id) return;
-    const at = doc.activeElement;
-    if (at && at !== doc.body && !draft.field.contains(at)) return; // the author is busy somewhere else
-    alt.focus();
-    alt.select();
-  }
-
-  /** Puts the picture in, once a save that is running has ended. Words the author wrote for it meanwhile go along.
-   * @param {Patch} patch @returns {Promise<string>} what went wrong, or '' */
-  async function put(patch) {
-    for (let waited = 0; ; waited += SAVE_ASK) {
-      const block = place.block(), here = block?.id === patch.id;
-      const stored = here && typeof block?.alt === 'string' ? block.alt.replace(/[\r\n]+/g, ' ') : '';
-      const typed = here && !alt.readOnly && alt.value.trim() && alt.value !== stored;
-      const set = typed ? { ...patch.set, alt: alt.value } : patch.set;
-      if (place.onPatch({ ...patch, set }, false) !== false) return '';
-      if (waited >= SAVE_WAIT || (here && locked())) return REFUSED;
-      await new Promise((done) => win.setTimeout(done, SAVE_ASK));
-    }
-  }
-
-  /** Keeps what a block's picture has to say, and shows it while that block is the selected one.
-   * @param {string | undefined} id */
+  /** Keeps what a block's picture has to say, and shows it while that block is the selected one. A block that is gone
+   * has nothing to say. @param {string | undefined} id */
   function tell(id, issue = '', news = '') {
-    if (id !== undefined) told.set(id, { issue, news, src: place.find(id)?.src ?? '' });
+    if (id !== undefined && !place.find(id)) told.delete(id);
+    else if (id !== undefined) told.set(id, { issue, news, src: place.find(id)?.src ?? '' });
     show();
   }
 

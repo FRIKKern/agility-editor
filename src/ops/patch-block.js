@@ -1,11 +1,13 @@
 import { boundSlots } from '../model/bound-display.js';
 import { anchorIssue, anchorShapeIssue } from '../model/heading-anchor.js';
 import { isDataRecord } from '../model/intent.js';
-import { canParseHttp, safeContactUrl } from '../model/page-url.js';
 import { validateSection } from '../model/place.js';
 import { COLLECTION_FIELDS, boundCollectionEdit, sameData } from './collection-fields.js';
+import { isActionHref, isImageSrc } from './patch-url.js';
 import { swapped } from './picture-swap.js';
 import { applyOp, isArrangeVerb, OpRefused } from './place.js';
+
+export { isActionHref, isImageSrc };
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/types.js').Section} Section */
@@ -68,23 +70,6 @@ function copy(value, code, ancestors = new Set()) {
   ancestors.delete(value);
   return next;
 }
-
-const UNSAFE_URL = /[\s\\<>"`\p{Cc}\p{Cf}\p{Cs}]|%(?:[01][\da-f]|7f)/iu;
-const HTTP_URL = /^https?:\/\/[^/?#]/i;
-const RASTER_DATA = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,([a-z\d+/]+)(={0,2})$/i;
-
-function safeUrl(value, image) {
-  if (typeof value !== 'string' || UNSAFE_URL.test(value)) return false;
-  if (/^\/(?!\/)/.test(value) || (!image && value.startsWith('#'))) return true;
-  if (HTTP_URL.test(value)) return canParseHttp(value);
-  const raster = image && RASTER_DATA.exec(value);
-  if (!raster) return false;
-  const [, payload, padding] = raster;
-  return payload.length % 4 !== 1 && (!padding || (payload.length + padding.length) % 4 === 0);
-}
-
-export const isActionHref = (value) => safeUrl(value, false) || !!safeContactUrl(value);
-export const isImageSrc = (value) => safeUrl(value, true);
 
 /** @param {import('../model/types.js').Block} block */
 export const actionTextKey = (block) => typeof block.text === 'string' ? 'text' : 'label';
