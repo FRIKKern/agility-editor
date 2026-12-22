@@ -9,19 +9,22 @@ import { startPage } from './lib/start-page.mjs';
 const SHOTS = 'shots', page = startPage(), { wide, compact } = page.layout.frames;
 const START = page.blocks.map(b => ({ ...b, wide: wide.places[b.id].area, compact: compact.places[b.id].area }));
 const words = 'The water comes from the harbour and is warmed by the old engine before it reaches the pool. ';
-const LONG = Array.from({ length: 14 }, (_, i) => i % 4
-  ? { id: 'b' + i, type: 'paragraph', text: words.repeat(1 + i % 3) }
-  : { id: 'b' + i, type: 'heading', level: i ? 2 : 1, heading: i ? 'Part ' + i / 4 : 'A year at the bathhouse' })
+const part = i => i % 4 ? { id: 'b' + i, type: 'paragraph', text: words.repeat(1 + i % 3) }
+  : { id: 'b' + i, type: 'heading', level: i ? 2 : 1, heading: i ? 'Warm water from the harbour and the old engine'
+    : 'A year at the bathhouse' };
+const LONG = Array.from({ length: 14 }, (_, i) => part(i))
   .map((b, i) => ({ ...b, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
+const COLUMNS = LONG.slice(0, 5).map((b, i) => ({ ...b, wide: i && i < 4 ? [2, 1 + (i - 1) * 8, 3, 1 + i * 8]
+  : [i ? 3 : 1, 1, i ? 4 : 2, 25] }));
 const editor = query('bp-agility'), canvas = '[data-slot=agility-canvas]';
 const node = id => query(`${canvas} [data-block-id=${id}]`);
 
 for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
-  test(`${width} ${theme}`, { timeout: 150000 }, async t => {
+  test(`${width} ${theme}`, { timeout: 170000 }, async t => {
     await mkdir(SHOTS, { recursive: true });
     const tab = await lookTab(t, START), { view, open, evaluate, send, key } = tab;
     const shot = async name => {
-      await pause(250);
+      await pause(200);
       const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 82 });
       await writeFile(join(SHOTS, `${width}-${theme}-${name}.jpg`), Buffer.from(data, 'base64'));
     };
@@ -33,53 +36,84 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     };
     const saved = () => until(() => evaluate(`fetch('/api/draft', { cache: 'no-store' }).then(r => r.json())
       .then(d => ${editor}.readOnly === false && String(d.rev) === ${editor}.rev)`), Boolean);
-    const click = async id => {
-      const at = await evaluate(`(() => { const r = ${node(id)}.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
-      for (const type of ['mousePressed', 'mouseReleased'])
-        await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+    const mouse = (type, at, buttons = 0) => send('Input.dispatchMouseEvent',
+      { type, ...at, buttons, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
+    const middle = id => evaluate(`(() => { const r = ${node(id)}.getBoundingClientRect();
+      return { x: r.left + r.width / 3, y: r.top + r.height / 2 }; })()`);
+    const click = async (id, modifiers = 0) => {
+      const at = { ...await middle(id), modifiers };
+      await mouse('mouseMoved', at);
+      await mouse('mousePressed', at, 1);
+      await mouse('mouseReleased', at);
       await pause(200);
     };
-    const away = () => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 3, y: 3 });
+    const away = () => mouse('mouseMoved', { x: 3, y: 3 });
     const where = async (name, id) => t.diagnostic(name + ' ' + JSON.stringify(await evaluate(`(() => {
-      const r = ${node(id)}.getBoundingClientRect(), bar = ${query('[data-slot=agility-bar]')}.getBoundingClientRect();
-      const sheet = ${query('.inspector')}.getBoundingClientRect();
-      const n = ${query('[data-slot=agility-key-note]')}, q = n?.getBoundingClientRect();
-      return { scroll: Math.round(scrollY), block: [r.top, r.bottom].map(Math.round), bar: [bar.top, bar.bottom].map(Math.round),
-        sheet: Math.round(sheet.top), window: innerHeight, note: n?.textContent, at: q && [q.top, q.bottom].map(Math.round) };
+      const round = r => r && [r.top, r.bottom].map(Math.round), box = s => round(document.querySelector(s)?.getBoundingClientRect());
+      return { scroll: Math.round(scrollY), block: round(${node(id)}.getBoundingClientRect()),
+        canvas: box('${canvas}'), bar: box('[data-slot=agility-bar]'), panel: box('.inspector'), window: innerHeight,
+        note: document.querySelector('[data-slot=agility-key-note]')?.textContent, at: box('[data-slot=agility-key-note]') };
     })()`)));
     await view(width, theme, width === 390 ? 844 : 900);
     await fresh(START, 'rest');
-    await shot('1-rest');
+    await shot('01-rest');
     await click('p1');
-    await shot('2-one-near');
+    await shot('02-one-mouse-near');
     await away();
-    await shot('3-one');
+    await shot('03-one-mouse-away');
     await where('one', 'p1');
     await click('img');
-    await shot('4-picture');
-    await fresh(START, 'two');
+    await shot('04-picture');
+    await fresh(START, 'keys');
     await evaluate(`${editor}.focusBlock('h1')`);
+    await key('ArrowDown', 'ArrowDown');
+    await away();
+    await shot('05-one-keyboard');
+    await key('ArrowUp', 'ArrowUp');
     await key('ArrowDown', 'ArrowDown', 8);
-    await shot('5-two');
-    await where('two', 'h1');
+    await shot('06-two-keyboard');
     await key('ArrowDown', 'ArrowDown', 1);
     await saved();
-    await shot('6-moved');
+    await shot('07-moved-keyboard');
     await where('moved', 'h1');
+    if (width === 1440) {
+      await fresh(COLUMNS, 'columns');
+      await click('b1');
+      await click('b3', 8);
+      await away();
+      await shot('08-first-and-third');
+      await click('b2', 8);
+      await away();
+      await shot('09-whole-row');
+    }
     await fresh(LONG, 'long');
     await evaluate(`${node('b5')}.scrollIntoView({ block: 'center' }); true`);
-    await click('b5');
+    await click('b4');
+    await click('b5', 8);
     await away();
-    await where('long, chosen', 'b5');
-    await shot('7-long-one');
-    for (let i = 0; i < 4; i++) {
-      await key('ArrowDown', 'ArrowDown', 1);
+    await shot('10-long-two-mouse');
+    await where('long, before the drag', 'b4');
+    const from = await middle('b5'), to = await middle('b6');
+    await mouse('mouseMoved', from);
+    await mouse('mousePressed', from, 1);
+    await mouse('mouseMoved', { x: from.x, y: from.y + 12 }, 1);
+    await mouse('mouseMoved', { x: from.x, y: to.y }, 1);
+    await shot('11-dragging');
+    await where('long, dragging', 'b4');
+    await mouse('mouseReleased', { x: from.x, y: to.y });
+    await saved();
+    await shot('12-dropped');
+    await where('long, dropped', 'b4');
+    for (let i = 0; i < 3; i++) {
+      await key('ArrowUp', 'ArrowUp', 1);
       await saved();
       await pause(150);
-      await where('long, down ' + (i + 1), 'b5');
+      await where('long, up ' + (i + 1), 'b4');
     }
-    await shot('8-long-moved');
+    await shot('13-long-moved-keys');
+    await fresh(START, 'writing');
+    await click('p1');
+    await key('Enter', 'Enter');
+    await shot('14-writing');
   });
 }

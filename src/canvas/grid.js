@@ -57,6 +57,8 @@ function appendResizeHandles(node, label, place, cols) {
       handle.setAttribute('aria-valuemax', toText(cols + 1 - c0));
       handle.setAttribute('aria-valuenow', toText(c1 - c0));
     } else handle.setAttribute('aria-hidden', 'true');
+    // On a block lower than 48 px only the width has a handle: the others go far above it, out of reach.
+    if (edge !== 'e') handle.style.top = 'min(100% - 4px,(100% - 46px)*9999)';
     // Presses land on 24px square (WCAG 2.5.8) round the small handle. Inline, for layout.css's byte budget.
     const hit = node.ownerDocument.createElement('span');
     hit.style.cssText = 'position:absolute;inset:-9px';
