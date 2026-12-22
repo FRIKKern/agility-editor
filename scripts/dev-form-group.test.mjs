@@ -128,13 +128,13 @@ test('"+ Block → Form group" adds one form with its own words, and it reads so
   // faults (an image URL and a missing anchor) are fixed so the Email preview renders.
   const form = saved.section.blocks.find(({ id }) => id === ID);
   Object.assign(form, {
-    title: 'Garden\^[ party',
-    intro: 'Tell\^[ us if you can come.',
-    submit: { label: 'Send\^[\^G\u202eRSVP', href: PAGE },
+    title: 'Garden\u001b party',
+    intro: 'Tell\u001b us if you can come.',
+    submit: { label: 'Send\u001b\u0007\u202eRSVP', href: PAGE },
     questions: [
-      { id: 'q1', type: 'text', prompt: 'Your\^[\^G\u202ename' },
+      { id: 'q1', type: 'text', prompt: 'Your\u001b\u0007\u202ename' },
       { id: 'q2', type: 'yesno', prompt: 'Will you come to the garden party?' },
-      { id: 'q3', type: 'single', prompt: 'Meal', options: ['Fish\^[', '\^G\u202eVegetarian'] },
+      { id: 'q3', type: 'single', prompt: 'Meal', options: ['Fish\u001b', '\u0007\u202eVegetarian'] },
     ],
   });
   saved.section.blocks.find(({ id }) => id === 'img').src = '/favicon.svg';

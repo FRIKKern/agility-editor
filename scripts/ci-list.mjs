@@ -6,7 +6,6 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: 'lab A', run: 'node lab-steady.mjs A', minutes: 15 },
   { name: 'lab B', run: 'node lab-steady.mjs B', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).

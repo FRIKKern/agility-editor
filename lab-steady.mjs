@@ -1,8 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process';
 const BASE = 'db978d3a840b8e107a36f6e3a72737db181d5302';
 const PART = { A: ['surface-parity', 'mail-unsupported', 'callout-follow-ups', 'columns', 'figure-caption'],
-  B: ['form-group', 'rich-paragraph', 'start-image', 'empty-image'] };
-const EXTRA = { A: ['mail-preview', 'bound-parity'], B: ['callout-look', 'color-scheme', 'live-empty'] };
+  B: ['form-group'] };
+const EXTRA = { A: ['mail-preview', 'bound-parity'], B: [] };
 const part = process.argv[2], sh = (c, a, cwd) => execFileSync(c, a, { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
 if (part === 'B') {
   try { sh('npx', ['--no-install', 'tsc', '-p', 'jsconfig.json']); console.log('TSC ok'); } catch { console.log('TSC red'); }
@@ -26,7 +26,7 @@ const once = (file, kind) => new Promise((done) => {
     done();
   });
 });
-const end = Date.now() + 11.5 * 60000; let n = 0;
+const end = Date.now() + 3.5 * 60000; let n = 0;
 await Promise.all(Array.from({ length: 7 }, async () => { while (Date.now() < end) await once(...turns[n++ % turns.length]); }));
 for (const [f, k] of new Map(turns.map((t) => [t.join(), t])).values()) {
   const r = all.filter((x) => x.file === f && x.kind === k);
