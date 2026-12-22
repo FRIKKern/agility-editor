@@ -8,6 +8,7 @@ import { createPictureNotes } from './picture-words.js';
 
 export { picturePlace } from './picture-words.js';
 
+let problems = 0;
 const EMBEDDED_NOTE = 'Saved inside the page. Choose another image, or use a web address instead.';
 const embeddedNote = (source) => safePageUrl(source, true) ? EMBEDDED_NOTE
   : "This image saved in the page can't be shown. Choose another image, or paste a web address.";
@@ -32,8 +33,11 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   const group = /** @type {HTMLElement} */ (draft.field.parentElement);
   const file = /** @type {HTMLInputElement} */ (group.querySelector('input[type="file"]'));
   const alt = /** @type {HTMLInputElement} */ (group.querySelector('[name="alt"]'));
-  const problem = doc.createElement('ui-field-error');
+  // Not a <ui-field-error>: this field isn't marked, so BarkUI would hide that again when focus moves.
+  const problem = doc.createElement('p');
   problem.dataset.slot = 'field-error';
+  problem.style.margin = '0';
+  problem.id = `agility-picture-problem-${++problems}`;
   problem.setAttribute('role', 'alert');
   problem.hidden = true;
   const status = doc.createElement('ui-field-description');
@@ -95,6 +99,12 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     const { issue = '', news = '' } = told.get(place.block()?.id) ?? {};
     if (problem.textContent !== issue) problem.textContent = issue;
     problem.hidden = !issue;
+    // BarkUI keeps the ids it finds here beside its own.
+    const ids = (draft.input.getAttribute('aria-describedby') ?? '').split(/\s+/)
+      .filter((id) => id && id !== problem.id);
+    if (issue) ids.push(problem.id);
+    if (ids.length) draft.input.setAttribute('aria-describedby', ids.join(' '));
+    else draft.input.removeAttribute('aria-describedby');
     if (status.textContent !== news) status.textContent = news;
     status.hidden = !news;
     // In place of the hint, not under it, so the buttons below stay in view.
