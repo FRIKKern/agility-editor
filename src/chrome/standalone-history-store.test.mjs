@@ -113,3 +113,50 @@ test('blocked storage keeps nothing and says so', () => {
   assert.equal(store.save(a, { undo: steps(2), redo: [], fields: [] }), 'blocked');
   assert.deepEqual(store.load(a), {});
 });
+
+test('steps kept beside a save come back only for exactly that page at the very next revision', () => {
+  const { data, store } = fixture();
+  const a = draft('page-a', '10');
+  const field = { name: 'title', title: 'Title', type: 'string' };
+  const sent = { section: a.section, fields: [field], values: { title: 'Harbour', lead: 'Notes' } };
+  const answered = { undo: steps(1), redo: [], fields: [] }, history = { undo: steps(2), redo: [], fields: [] };
+  const stored = { ...a, rev: '11', fields: /** @type {any} */ ([{ type: 'string', title: 'Title', name: 'title' }]),
+    values: { lead: 'Notes', title: 'Harbour' } };
+  const send = () => { store.save(a, answered); store.sending(a, sent, history); };
+
+  send();
+  assert.deepEqual(store.load(a).history, answered, 'the save never got there: the steps from before it');
+  assert.deepEqual(store.load(stored).history, history, 'the same page, whatever order its keys come in');
+  assert.equal(data.size, 1);
+  assert.deepEqual(store.load(stored).history, history, 'and again at the next load');
+
+  const section = structuredClone(a.section);
+  section.blocks[0].heading = 'Theirs';
+  for (const [what, other] of Object.entries({
+    'a later revision': { ...stored, rev: '12' }, 'an earlier revision': { ...stored, rev: '9' },
+    'no counter': { ...stored, rev: 'b' }, 'other words': { ...stored, section },
+    'other fields': { ...stored, fields: [] }, 'other values': { ...stored, values: { title: 'Harbour' } },
+  })) {
+    send();
+    assert.deepEqual(store.load(other), { changed: true }, what);
+    assert.equal(data.size, 0, what);
+  }
+});
+
+test('a full browser keeps the steps it had, and never takes our own save for an outside change', () => {
+  const { data, store } = fixture();
+  let room = Infinity;
+  const set = data.set.bind(data);
+  data.set = (key, value) => {
+    if (value.length > room) throw new DOMException('Full', 'QuotaExceededError');
+    return set(key, value);
+  };
+  const a = draft('page-a', '10');
+  const answered = { undo: steps(1), redo: [], fields: [] };
+  store.save(a, answered);
+  room = 120;
+  store.sending(a, a, { undo: steps(2), redo: [], fields: [] });
+  assert.deepEqual(store.load(a).history, answered);
+  assert.deepEqual(store.load({ ...a, rev: '11' }), { lost: true });
+  assert.equal(data.size, 0);
+});
