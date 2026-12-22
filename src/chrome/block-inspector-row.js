@@ -22,13 +22,24 @@ const RING = 16;
  * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
  * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
  * handler would move the block.
- * @param {Document} doc @param {ShellEditor} editor @param {Element} aside
+ * @param {Document} doc @param {ShellEditor} editor
  */
-function keepSelectedClear(doc, editor, aside) {
+function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   const win = doc.defaultView;
   if (!win) return;
   let pressed = false;
   let pending = false;
+  // A drag has the panel low, so that the page is in view. It stays so after the drop, until the author does
+  // something else than move: a panel that grew at once would push the blocks just moved out of the window.
+  const low = (/** @type {boolean} */ on) => {
+    Object.assign(aside.style, { position: on ? 'static' : '', maxHeight: '' });
+  };
+  const other = (/** @type {Event} */ event) => {
+    const { key = '', altKey = false } = /** @type {KeyboardEvent} */ (event);
+    if (key !== 'Alt' && !(altKey && key.startsWith('Arrow'))) low(false);
+  };
+  editor.addEventListener('bp-agility:ops', () => { if (pressed) low(true); });
+  for (const type of ['pointerdown', 'keydown']) win.addEventListener(type, other, true);
   const reveal = () => {
     pending = false;
     const [id, other] = editor.selected;
