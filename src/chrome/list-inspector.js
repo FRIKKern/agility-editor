@@ -5,6 +5,7 @@ import { listLines, listOf } from '../model/list-items.js';
 import { createChromeButton } from './button.js';
 import { inspectorField, inspectorGroup } from './inspector-field.js';
 import { check, checked, listCheckbox } from './list-checkbox.js';
+import { toSample } from './list-next.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -116,15 +117,14 @@ export function createListInspector(doc, options) {
     }
     node.append(actions);
     const row = { draft, node, box, done, up, down, remove, added, label: '' };
-    // Enter applies the list, as it does in every inspector, then opens the next item.
-    // Enter on a blank item drops it instead, so a run of items ends without leaving a blank behind.
+    // Enter applies the list, then opens the next item. On a blank item it drops that one instead.
     input.addEventListener('keydown', (event) => {
       if (event.defaultPrevented || event.key !== 'Enter' || event.isComposing || event.keyCode === 229
         || input.readOnly) return;
       event.preventDefault();
       if (!words(row).empty) {
         submit();
-        addAfter(rows.indexOf(row));
+        if (!toSample(rows, row)) addAfter(rows.indexOf(row));
         return;
       }
       const from = rows.indexOf(row);

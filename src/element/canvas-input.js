@@ -1,5 +1,5 @@
 import {
-  deepActiveElement, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
+  liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { canvasRows } from '../canvas/frames.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
@@ -7,6 +7,7 @@ import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
+import { canvasTyping } from './canvas-typing.js';
 import { backspaceHint } from './edit-hint.js';
 import { canvasWriter } from './canvas-writing.js';
 import { sayKey, syncKeyNote } from './key-note.js';
@@ -120,29 +121,8 @@ export function createCanvas(doc, ctrl) {
     const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
     if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
   });
-  // Like Enter, a palette quote needs its caret before the host hears the new batch and locks the canvas.
-  /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
-   * @param {string} label @param {string} id @param {HTMLElement} [trigger] */
-  function insertQuote(ops, label, id, trigger) {
-    const from = deepActiveElement(canvas);
-    const result = ctrl.applyText(ops, label, {
-      after: [id],
-      // A slow host can accept after the palette closes. Respect focus that has left the palette.
-      get focus() {
-        const active = deepActiveElement(canvas);
-        return active === from || active === trigger;
-      },
-      report(error) {
-        if (error) { say(`Could not add Quote. ${error.message}`); return; }
-        const target = selectionFocusTarget(canvas, id, null);
-        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) open(target, '', 'quote');
-        else say('Added Quote.');
-      },
-    });
-    return typeof result !== 'string' || !result;
-  }
   return Object.assign(canvas, {
-    insertQuote, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
+    ...canvasTyping(canvas, ctrl, say, open), deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
   });
 }
 
@@ -233,10 +213,11 @@ function handleCanvasKey(ev, ctrl, canvas) {
   if (ctrl.handleKey(ev)) ev.preventDefault();
 }
 
-/** @param {import('./bp-agility.js').BpAgility} editor @param {HTMLElement} canvas @param {Controller} ctrl
- * @param {() => boolean} cancelPointer */
+/** @param {import('./bp-agility.js').BpAgility} editor @param {ReturnType<typeof createCanvas>} canvas
+ * @param {Controller} ctrl @param {() => boolean} cancelPointer */
 export function bindCanvasKeys(editor, canvas, ctrl, cancelPointer) {
   editor.addEventListener('keyup', ctrl.releaseKey);
+  editor.addEventListener('bp-agility:ops', canvas.keysSent);
   editor.addEventListener('keydown', (ev) => {
     if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !editor.contains(ev.target)) return;
     if (isTextInput(ev)) return;

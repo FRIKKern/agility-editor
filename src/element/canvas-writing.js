@@ -73,9 +73,13 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       return true;
     }
     const epoch = ctrl.epoch, multiline = continuation || field === 'text' || field === 'quote';
+    // A heading from + Block leads into the sample paragraph that came with it.
+    const { blocks: page } = context.section, below = page[page.indexOf(block) + 1];
+    const sampleBelow = below?.type === 'paragraph' && starterWords(below).size > 0;
     // Free-grid headings keep Enter-to-save. Only the article's first H1 leads into the body.
-    const title = field === 'heading' && block.level === 1 && articleColumn(context.section)
-      && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
+    const title = field === 'heading' && (mode === 'quote' && sampleBelow
+      || block.level === 1 && articleColumn(context.section)
+      && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id);
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
       : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
@@ -156,7 +160,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
       empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote', !!inlineField),
+      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, !!inlineField),
     });
   }
   return open;
