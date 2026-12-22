@@ -38,7 +38,7 @@ export const twice = (/** @type {string} */ name) => [`${name}, page`, `${name},
 
 /** The case, what is broken, and what the case must then say. @type {[string, object, RegExp][]} */
 export const BREAKS = [
-  ['writing on, answers one paragraph late, page', BLUR, /closed/],
+  ['writing on, answers one paragraph late, page', BLUR, /closed|no save is sent/],
   ['writing on, someone else’s version, page', BLIND, /what is stored/],
   ['a letter is being composed when the answer comes, page', BLUR, /the page/],
   ['the host locks the page in the middle of a save, with a text open, page',
@@ -53,9 +53,10 @@ export const BREAKS = [
     /leaving does not ask/],
   ['Undo after a save that nobody confirmed, app', line('sdk.js',
     "if (kind === 'save' && error.unconfirmed) unconfirmed = true;", ''), /leaving does not ask|all is saved/],
-  ...each(BLUR, /closed/, 'writing on, an answer at once, page',
+  // A text that closes takes the keys, and then nothing more is sent.
+  ...each(BLUR, /closed|no save is sent/, 'writing on, an answer at once, page',
     'writing on, answers one paragraph late, in a narrow window, page'),
-  ...each(BLUR_APP, /closed|lost|the page/, 'writing on, an answer at once, app',
+  ...each(BLUR_APP, /closed|lost|the page|no save is sent/, 'writing on, an answer at once, app',
     'writing on, answers one paragraph late, app',
     'writing on, answers three paragraphs late, app', 'writing on, answers one paragraph late, in a narrow window, app',
     'a letter is being composed when the answer comes, app', 'a save is answered while the form is open, app',

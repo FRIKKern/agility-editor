@@ -15,6 +15,8 @@ const MEANINGS = [
   ['NOT_SAVED', ['Draft not saved. No room.', 'Your last edit wasn’t saved.', 'The save is not confirmed.',
     'Couldn’t reach the editor’s server.', 'The save failed.', 'Unsaved', 'We could not confirm the save.',
     'The connection was lost.'], ['Saving…', 'Saved.', 'Try again.']],
+  ['REASON', ['Draft not saved. No room.', 'Barkpark had a problem, so the save isn’t confirmed.',
+    'Barkpark rejected this page.'], ['Draft not saved. Your edits are still here.', 'Not saved. Try again.']],
   ['LOCKED', ['The page is locked.', 'This page is view-only.', 'Read only', 'You can’t edit this page right now.',
     'The page cannot be changed now.'], ['Your words are still here.', 'Saving…', 'Editing.']],
   ['KEPT', ['Your words are still here.', 'Your changes are kept.', 'What you wrote is safe.',

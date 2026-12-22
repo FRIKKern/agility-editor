@@ -36,14 +36,16 @@
   "fails": ["it is sent again"], "cases": [
   "a new edit after someone else’s version sends nothing, app" ] },
 { "row": 20, "why": "Nobody waits for a picture that is being read, or checks which page it is for.",
-  "fails": ["the picture is dropped without a word"], "cases": [
+  "fails": ["the author is not told"], "cases": [
   "another block is chosen while a picture is being read, page" ] },
 { "row": 20, "why": "Nobody waits for a picture that is being read, or checks which page it is for.",
   "fails": ["the picture lands in the new page", "the author is not told"], "cases": [
   "the page is replaced while a picture is being read, page" ] },
+{ "row": 23, "why": "Nothing tells the author that the page is locked and the words are safe, and leaving asks only while the field has the caret.",
+  "fails": ["the author is not told of the lock", "the author is not told of the words", "leaving does not ask once the box is left"], "cases": [
+  "a lock while words are in a panel field, page" ] },
 { "row": 23, "why": "Nothing tells the author that the page is locked and the words are safe.",
   "fails": ["the author is not told of the lock", "the author is not told of the words"], "cases": [
-  "a lock while words are in a panel field, page",
   "a lock while words are in a text, app",
   "a lock while words are in a text, page" ] },
 { "row": 24, "why": "The step is in the page, but nobody is told to save it.",

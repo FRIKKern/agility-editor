@@ -2,7 +2,7 @@
 // that do; test/text-owner-words.test.mjs shows what they take and what they don't.
 
 const not = "(?:can|could|was|is|has|did|does|do|were|have|won)(?:n['’]t| ?not)\\b|\\bcan['’]t\\b";
-const any = (/** @type {string} */ ...ways) => new RegExp(ways.join('|'), 'i');
+const any = (/** @type {string[]} */ ...ways) => new RegExp(ways.join('|'), 'i');
 const both = (/** @type {string} */ one, /** @type {string} */ other) =>
   `\\b(?:${one})\\b[^.!\\n]*\\b(?:${other})\\b|\\b(?:${other})\\b[^.!\\n]*\\b(?:${one})\\b`;
 
@@ -17,6 +17,8 @@ export const SAVED = /(^|\n|· )\s*(all |everything )?(changes |is |are )*saved(
 export const NOT_SAVED = any('\\b(?:not|never|un)[ -]?(?:yet |been )*(?:saved|stored|confirmed|sent)\\b',
   `(?:${not})[^.!\\n]*\\b(?:save[ds]?|stored?|confirm(?:ed)?|reach(?:ed)?|sent|send)\\b`,
   both('save|saving|connection', 'failed|fails|broke|lost'));
+/** Why it isn't: the server's own word, or that it was the server that refused it or had trouble. */
+export const REASON = any('no room', '\\brejected\\b', '\\brefused\\b', '\\bhad (?:a )?(?:problem|trouble)\\b');
 /** The page can't be edited now. */
 export const LOCKED = any('\\blocked\\b', '\\b(?:read|view)[ -]?only\\b',
   `(?:${not})[^.!\\n]*\\b(?:edit(?:ed)?|changed?|writ(?:e|ten))\\b`);
