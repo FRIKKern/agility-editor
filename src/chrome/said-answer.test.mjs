@@ -108,6 +108,30 @@ test('a photo that was dropped by a Reset is told of once, and what Reset said i
   equal(heard.at(-1), 'Reset undone.', 'and what Reset says next is read');
 });
 
+const fix = (...names) => ({ text: 'Too long.', blocks: names.map(name => ({ id: name.toLowerCase(), name })) });
+test('a “Go to …” button with focus: the same one keeps it, else the first, else it goes back to the page', async t => {
+  const { doc, editor, state } = open(t), at = () => doc.activeElement?.textContent;
+  let page = 0;
+  Object.assign(editor, { selected: ['p1'], focusBlock: () => { page += 1; return true; } });
+  const save = toFix => { state.start(true); state.succeeded(toFix); };
+  save(fix('Title', 'Second'));
+  // BarkUI's part makes them take focus.
+  for (const node of doc.querySelectorAll('[data-slot=agility-go-to-fix] [data-slot=button]')) node.tabIndex = 0;
+  doc.querySelectorAll('[data-slot=agility-go-to-fix] [data-slot=button]')[1].focus();
+  equal(at(), 'Go to Second');
+  save(fix('Title', 'Second', 'Third'));
+  equal(at(), 'Go to Second');
+  save(fix('Title', 'Third'));
+  equal(at(), 'Go to Title');
+  equal(page, 0);
+  save();
+  equal(page, 1, 'nothing is left to fix: back to the chosen block');
+  // Focus elsewhere is left alone.
+  save(fix('Title'));
+  save();
+  equal(page, 1);
+});
+
 test('Reset on a page that is already the first one is answered each time', async t => {
   const { window, byId, heard } = open(t), words = 'Nothing to reset: the page already has its 4 blocks.';
   for (let i = 0; i < 2; i++) {

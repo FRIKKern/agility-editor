@@ -104,16 +104,29 @@ export function createSaveState(editor, retry, region) {
     return true;
   }
 
-  /** A button for each block to fix, which puts focus on it. @param {ToFix['blocks']} [blocks] */
+  /** Focus was on a button that goes: to the chosen block, or the canvas. */
+  function toPage() {
+    if (!editor.selected.length || !editor.focusBlock(editor.selected[0])) editor.focus();
+  }
+  /** The buttons that are offered, by block and name. @type {Map<string, ReturnType<typeof createChromeButton>>} */
+  let offered = new Map();
+  /** A button for each block to fix, which puts focus on it. One that has focus keeps it while it is still offered.
+   * @param {ToFix['blocks']} [blocks] */
   function offer(blocks = []) {
-    goTo.hidden = !blocks.length;
-    goTo.replaceChildren(...blocks.map(({ id, name }) => {
-      const button = createChromeButton(doc, `Go to ${name}`, () => {
+    const had = [...offered.values()].find(({ host }) => host.contains(doc.activeElement));
+    offered = new Map(blocks.map(({ id, name }) => {
+      const button = offered.get(`${id} ${name}`) ?? createChromeButton(doc, `Go to ${name}`, () => {
         if (!editor.focusBlock(id)) editor.focus();
       }, true);
       button.setDisabled(false);
-      return button.host;
+      return [`${id} ${name}`, button];
     }));
+    const now = [...offered.values()];
+    goTo.hidden = !now.length;
+    goTo.replaceChildren(...now.map(({ host }) => host));
+    if (!had) return;
+    (now.includes(had) ? had : now[0])?.slot.focus();
+    if (!goTo.contains(doc.activeElement)) toPage();
   }
 
   /** @param {BeforeUnloadEvent} event */
@@ -215,7 +228,7 @@ export function createSaveState(editor, retry, region) {
       const hide = !saveError || conflicted;
       if (hide && doc.activeElement && retry.contains(doc.activeElement)) {
         if (conflicted) region.focus();
-        else if (!editor.selected.length || !editor.focusBlock(editor.selected[0])) editor.focus();
+        else toPage();
       }
       retry.hidden = hide;
       retry.toggleAttribute('disabled', locked);
