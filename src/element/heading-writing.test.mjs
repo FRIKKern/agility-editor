@@ -158,7 +158,7 @@ test('a slow save opens the paragraph once accepted; a refused one keeps the wor
     type(area, 'Opening hours');
     key(area, 'Enter');
     await flush();
-    assert.equal(box(el, 's').value, 'Opening hours\n', 'the words stay in sight while it is saved');
+    assert.equal(box(el, 's').value, 'Opening hours\n\n', 'the words stay in sight while it is saved');
     if (refuse) answer.reject({ code: 'stale', message: 'No.' });
     else answer.resolve({ rev: '2', field_revs: {} });
     await flush();

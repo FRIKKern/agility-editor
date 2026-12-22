@@ -7,15 +7,17 @@
  *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
- *   commit: (value: string, advance?: boolean, tail?: string[], quiet?: boolean) => string | Promise<string>,
- *   wait: (run: () => void) => boolean, busy: () => boolean, again: (kept: Kept) => boolean,
- *   go: (own: Kept | null, rest: Kept | null, count: number, blank: boolean) => void }} TextEdit
+ *   commit: (value: string, advance?: boolean, tail?: string[], split?: boolean,
+ *     late?: boolean) => string | Promise<string>,
+ *   wait: (run: () => void) => boolean, tell: (text: string) => void, waits: (asked: boolean) => boolean,
+ *   blocked: () => boolean, go: (rest: Kept) => void, reopen: () => void }} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why not (`tail`: paragraphs below,
- * `quiet`: it opens no other box); `say` announces a message and returns the id of the element that holds it; `wait`
- * takes a blur commit that must wait (a press in progress) and returns false when it may run now. `busy`: another step
- * has no answer yet; `again` opens the box anew where it was; `go` opens `own` in the block it was in, and `rest` where
- * the step has led: after `count` of its paragraphs, below them when `blank`.
+ * `split`: Enter made them of one, `late`: it opens no other box); `say` announces a message and returns the id of the
+ * element that holds it, `tell` shows it too; `wait` takes a blur commit that must wait (a press in progress) and
+ * returns false when it may run now. `waits`: a step has no answer yet, this box's own (`asked`) or another; `blocked`:
+ * nothing can be sent now; `go` opens the next box where the step has led, with what was written meanwhile, and
+ * `reopen` this one's block.
  */
 // Above the selected block's resize handles, whose 24 px press areas reach into the block (grid.js).
 const BOX = 'display:block;box-sizing:border-box;width:100%;margin:0;padding:0;border:0;background:none;'
@@ -31,9 +33,14 @@ export function cleanText(/** @type {string} */ value, /** @type {boolean} */ mu
   return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
 }
 
+/** Boxes that a drawing is about to take away: the author hasn't left them. */
+export const drawnAnew = /** @type {WeakSet<Element>} */ (new WeakSet());
 /** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
 export function flushText(/** @type {HTMLElement} */ canvas) {
-  for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) box.dispatchEvent(new Event('blur'));
+  for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) {
+    drawnAnew.add(box);
+    box.dispatchEvent(new Event('blur'));
+  }
 }
 
 /** @param {Document} doc @param {TextEdit} edit @param {string} value @param {string} hint

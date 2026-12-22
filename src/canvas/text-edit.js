@@ -3,10 +3,10 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
-import { cleanText, clearRefusal, refuseEmpty, sayRefused, textBox } from './text-box.js';
-import { deleteKey, enterAt, splitAt, undoKey, waitingKey } from './text-keys.js';
+import { cleanText, clearRefusal, drawnAnew, refuseEmpty, sayRefused, textBox } from './text-box.js';
+import { deleteKey, splitAt, undoKey, waitingKey } from './text-keys.js';
 import { seatIn } from './text-seat.js';
-import { openTexts, paragraphsIn, sentWords } from './text-wait.js';
+import { BREAK, paragraphsIn, sentWords, startOf } from './text-wait.js';
 
 export { applyBoundNote, boundNote } from './bound-note.js';
 export { cleanText, flushText } from './text-box.js';
@@ -14,13 +14,14 @@ export { textField, textHost } from './text-host.js';
 
 /** @typedef {import('./text-box.js').TextEdit} TextEdit */
 /** @typedef {import('./text-wait.js').Kept} Kept */
+/** @typedef {import('./text-wait.js').Wish} Wish */
 
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
  * words selected. An empty article paragraph can be removed. Escape cancels a blank prose edit.
  * A refused commit reopens on the same block after a repaint, without taking focus back from another control.
  * @param {HTMLElement} node the block on the canvas @param {TextEdit} edit
- * @param {Kept} [draft] what was in the box before, untrimmed @returns {HTMLTextAreaElement | null}
+ * @param {Kept} [draft] what was written while a step waited, untrimmed @returns {HTMLTextAreaElement | null}
  */
 export function editText(node, edit, draft) {
   const { multiline, label, words, starter, say, commit, wait } = edit;
@@ -29,15 +30,17 @@ export function editText(node, edit, draft) {
   if (!seat) return null;
   const hint = !words && seat.host.localName !== 'figure' ? seat.shown : '';
   const { box, error } = textBox(doc, edit, draft?.value ?? words, hint);
-  /** 'open'; 'asked': its step has no answer yet; 'turn': its finish waits for another step's answer; or 'over'. */
-  let state = 'open', typed = Boolean(draft && draft.value !== words), answered = false;
-  let { several = false, head = '', wish = null } = draft ?? /** @type {Partial<Kept>} */ ({});
-  const way = sentWords(box, say);
+  /** 'open'; 'asked': its step has no answer yet; or 'over'. After a refusal only the author sends it again. */
+  let state = 'open', refused = false, typed = Boolean(draft);
+  /** Whether a blank line ends a paragraph here, as in a text that was written on while a step waited. */
+  let several = Boolean(draft?.value.includes(BREAK));
+  let drawing = false, returned = false;
+  /** @type {Wish} */ let wish = '';
+  const tell = () => edit.tell('These words are being saved. Change them in a moment.');
+  const way = sentWords(box, tell);
   const caretAt = (/** @type {number} */ at) => box.setSelectionRange(at, at);
   const focused = () => deepActiveElement(box) === box;
   const holds = () => deepActiveElement(seat.node) === seat.node;
-  const keep = (/** @type {Partial<Kept>} */ more = {}) => /** @type {Kept} */ ({ value: box.value,
-    start: box.selectionStart, end: box.selectionEnd, several, head, wish, focus: focused(), ...more });
   const close = (/** @type {boolean} */ refocus) => {
     const back = refocus && focused(); // A delayed save can finish after focus has left.
     state = 'over';
@@ -45,134 +48,96 @@ export function editText(node, edit, draft) {
     seat.clear();
     if (back && seat.node.isConnected) seat.node.focus({ preventScroll: true });
   };
+  /** The canvas was drawn anew: the same box stands there again. */
+  const putBack = () => {
+    if (!seat.put(box, edit.current())) return false;
+    if (holds() && wish !== 'left') box.focus({ preventScroll: true });
+    return true;
+  };
   const cancelDraft = () => { close(true); edit.resume?.(); };
-  /** Finishes the box, unless its paragraph is to be deleted. */
-  const leaves = (refocus = false) => {
-    if (wish?.how !== 'leave' && (wish?.how !== 'remove' || box.value.trim())) wish = { how: 'leave', refocus };
-  };
-  const leaveBox = (/** @type {boolean} */ refocus) => {
-    leaves(refocus);
-    if (refocus && focused()) seat.node.focus({ preventScroll: true });
-  };
+  /** Ends the paragraph at the caret, unless it has no words. */
   const breakAt = (/** @type {number} */ from, to = from) => {
-    if (!several) head = box.value.slice(0, from);
-    several = true;
-    box.value = `${box.value.slice(0, from)}\n${box.value.slice(to)}`;
-    caretAt(from + 1);
+    const { value } = box;
+    if (!value.slice(startOf(value, from), from).trim()) return false;
+    box.value = value.slice(0, from) + BREAK + value.slice(to);
+    caretAt(from + BREAK.length);
+    return true;
   };
-  /** Does what the author asked for while the box waited. */
-  const goOn = () => {
-    if (state !== 'open' || !wish) return;
-    if (edit.busy()) state = 'turn';
-    else if (wish.how === 'leave') finish(Boolean(wish.refocus));
-    else if (wish.how === 'enter' || !box.value.trim()) finish(true, true);
-    else wish = null;
-  };
-  /** @param {boolean} refocus */
+  /** Sends the words, or on Enter (`advance`) those that are finished. @param {boolean} refocus
+   * @param {number} [split] where Enter splits a paragraph: both halves are sent */
   const finish = async (refocus, advance = false, split = 0) => {
     if (state !== 'open') return;
-    if (edit.busy()) {
-      state = 'turn';
-      if (!advance) leaveBox(refocus);
-      else if (!box.value.trim()) wish = { how: 'remove' };
-      else {
-        breakAt(split || box.value.length);
-        wish = { how: 'enter' };
-      }
-      return;
-    }
     // Save the exact input before calling the host, which can replace the canvas even before returning.
     const raw = box.value, was = several;
-    const all = was || !split ? paragraphsIn(raw, was, head) : [raw.slice(0, split), raw.slice(split)];
-    const [first = '', ...tail] = was ? all.filter((each) => each.trim()) : all;
-    const value = cleanText(first, multiline);
+    let sent = was && advance ? raw.slice(0, startOf(raw, box.selectionStart)) : raw, shown = '';
+    const parts = was ? paragraphsIn(sent) : split ? [raw.slice(0, split), raw.slice(split)] : [raw];
+    if (was && advance && !parts.length) return;
+    const [first = '', ...tail] = parts, value = cleanText(first, multiline);
     state = 'asked'; // a commit renders, and the render's blur must not end the box a second time
     // A repaint also flushes the box. Never interpret that synthetic blur as a request to delete a block.
     const remove = !value && edit.empty && (advance || (!refocus && box.isConnected && edit.empty === 'commit'));
-    let late = was, sent = raw;
-    /** From here on, `several` and `wish` are about what the author does meanwhile. */
-    const writeOn = () => {
-      wish = null;
-      if (advance && value && !was) breakAt(split || raw.length);
-      else if (!advance) leaveBox(refocus);
-      sent = box.value;
-      way.send(was || tail.length ? all : [], advance && !remove ? sent.slice(0, box.selectionStart) : null);
-      several = typed = false;
+    const grows = advance && !split && Boolean(value);
+    /** The author may write on, after what is sent. */
+    const hold = () => {
+      if (!was && advance && value && breakAt(split || raw.length)) {
+        several = true;
+        sent = box.value;
+      }
+      way.hold(sent, grows);
+      [shown, wish, typed, returned] = [box.value, box.isConnected && !focused() ? 'left' : '', false, false];
     };
-    if (was) writeOn();
+    if (was) hold();
     let why = value || edit.field === 'caption' || remove
-      ? commit(value, advance, tail.map((each) => cleanText(each, true)), was) : '';
+      ? commit(value, advance, tail.map((each) => cleanText(each, true)), split > 0, was) : '';
+    const late = was || typeof why !== 'string';
     if (typeof why !== 'string') {
-      late = true;
-      if (!was) writeOn();
-      const own = head;
+      if (!was) hold();
       why = await why;
-      head = own;
     }
+    way.release();
     if (why) {
-      several ||= was || (advance && Boolean(value));
-      if (late && !was && box.value === sent) {
+      if (!was && shown && box.value === shown) {
         box.value = raw;
         caretAt(split || raw.length);
         several = false;
       }
-      const back = wish?.refocus && holds();
-      wish = null;
-      answered = false;
-      way.send([], null);
-      state = box.isConnected ? 'open' : 'over';
-      if (back && state === 'open') box.focus({ preventScroll: true });
-      const current = state === 'over' ? edit.current() : null;
-      if (state === 'over') seat.uncover();
-      const retry = state === 'open' ? box : current && editText(current, edit, keep({ focus: undefined }));
-      if (retry) return sayRefused(retry, edit, why);
+      [state, refused, wish] = ['open', !edit.blocked(), ''];
+      if (box.isConnected || putBack()) return sayRefused(box, edit, why);
+      state = 'over';
+      seat.uncover();
       say(`${label} not saved: ${why}. Dropped: ${cleanText(box.value, multiline)}`);
-    } else if (late) {
-      const here = wish?.how !== 'leave', now = keep({ focus: here });
-      const { rest, place, lines } = way.rest(now, here, remove);
-      close(false);
-      const own = !rest && (here || now.value !== sent) ? { ...now, several: several || lines } : null;
-      edit.go(own, rest, place?.count ?? 1, place?.blank ?? true);
       return;
     }
+    const at = (/** @type {number} */ caret) => Math.max(0, caret - sent.length);
+    const rest = { value: grows ? box.value.slice(sent.length) : '', start: at(box.selectionStart),
+      end: at(box.selectionEnd), wish, focus: wish !== 'left' };
     close(refocus && !advance);
+    if (late && advance) edit.go(rest);
+    else if (returned) edit.reopen();
   };
-  openTexts.set(box, () => {
-    answered = state === 'asked'; // from here on a blur is the drawing's
-    if (state !== 'open' && state !== 'turn') return null;
-    const kept = keep();
-    state = 'over';
-    return () => {
-      if (box.isConnected) {
-        state = 'open';
-        goOn();
-      } else if (!edit.again(kept)) say(`${label} not saved. Dropped: ${kept.value}`);
-    };
-  });
   box.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229 || state === 'over') return; // 229: an IME is still composing (Safari)
-    const waits = state !== 'open' || several ? waitingKey(ev, edit) : '';
+    const waits = state === 'asked' || several ? waitingKey(ev, edit) : '';
     if (waits) {
       ev.preventDefault();
       ev.stopPropagation();
       if (ev.repeat) return;
-      if (waits === 'enter') {
-        const { selectionStart: from, selectionEnd: to } = box;
-        const next = from === to ? enterAt(box.value, from) : 0;
-        if (next < 0 || (!next && !way.free(from, to))) return;
-        if (next) caretAt(next);
-        else breakAt(from, to);
-        several = true;
-        wish = { how: 'enter' };
-      } else if (edit.field && state === 'turn' && ev.key === 'Escape') return close(true);
-      else leaveBox(true);
-      return goOn();
+      const { selectionStart: from, selectionEnd: to } = box, asked = state === 'asked';
+      if (waits === 'leave') {
+        if (asked) wish = 'escape';
+        else finish(true);
+      } else if (!way.after(from)) tell();
+      else if (breakAt(from, to)) {
+        typed = true;
+        if (asked) wish = 'enter';
+        else finish(true, true);
+      }
+      return;
     }
     if (state === 'asked') {
-      if (!typed && undoKey(ev)) {
-        ev.preventDefault();
-        say('These words are being saved. Undo them in a moment.');
-      } else if (edit.empty && deleteKey(ev) && !box.value.trim()) wish = { how: 'remove' };
+      if (!undoKey(ev)) return;
+      ev.preventDefault();
+      tell();
       return;
     }
     // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
@@ -190,11 +155,10 @@ export function editText(node, edit, draft) {
     if ((edit.continuation || edit.empty) && deleteKey(ev) && !box.selectionEnd && !box.value.trim()) {
       ev.preventDefault();
       if (edit.continuation) cancelDraft();
-      else if (state === 'turn') wish = { how: 'remove' };
       else finish(true, true);
       return;
     }
-    if (ev.key !== 'Enter' || ev.altKey || state !== 'open') return;
+    if (ev.key !== 'Enter' || ev.altKey) return;
     if (ev.repeat) { ev.preventDefault(); return; }
     const advance = !ev.metaKey && !ev.ctrlKey && !ev.shiftKey;
     const split = splitAt(ev, edit, box);
@@ -218,32 +182,28 @@ export function editText(node, edit, draft) {
   // press's own drag is never cut short.
   const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
   box.addEventListener('blur', (ev) => {
-    // At once, since an answer can come before `leave`. A drawing that takes the box away is no leaving.
-    const before = wish;
-    if (state !== 'open' && !answered && (ev.relatedTarget || doc.hasFocus?.() !== false)) leaves();
-    const left = wish !== before;
+    if (state === 'over' || drawing) return;
+    const drawn = drawing = drawnAnew.delete(box);
+    // At once, since an answer can come before `leave`.
+    if (!drawing && state === 'asked' && (ev.relatedTarget || doc.hasFocus?.() !== false)) wish = 'left';
     const leave = () => {
-      if (left && !ev.relatedTarget && !box.isConnected) wish = before;
+      drawing = false;
       if (state === 'over' || (box.isConnected && doc.hasFocus?.() === false)) return;
-      if (state !== 'open' && box.isConnected) {
-        if (!focused()) leaves();
-        return;
-      }
-      // The canvas was drawn anew, but not by an answer: the box is put back as it is.
-      if (edit.busy() && seat.put(box, edit.current())) {
-        if (holds()) box.focus({ preventScroll: true });
-        return;
-      }
-      if (state === 'turn') state = 'open'; // Another page has come, and nobody will answer.
-      if (!wait(held)) finish(false);
+      if (!box.isConnected && (refused || edit.waits(state === 'asked')) && putBack()) return;
+      if (refused && box.isConnected && (drawn || focused())) return; // it was put back meanwhile
+      if (state === 'open' && !wait(held)) finish(false);
     };
     // Leaving ends a letter that was being composed: its last form comes first.
-    if (state !== 'over') box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
+    box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
   });
-  box.addEventListener('focus', () => { if (wish?.how === 'leave') wish = null; });
+  box.addEventListener('focus', () => {
+    if (state !== 'asked' || wish !== 'left') return;
+    wish = '';
+    returned = true;
+  });
   markComposing(box);
   seat.put(box);
-  if (draft?.focus ?? (!draft || holds())) {
+  if (draft?.focus ?? true) {
     box.focus({ preventScroll: true });
     edit.hint(box);
     if (edit.atStart || edit.continuation || edit.undo) {
@@ -252,8 +212,8 @@ export function editText(node, edit, draft) {
   }
   const end = edit.atStart && !starter ? 0 : box.value.length;
   box.setSelectionRange(draft ? draft.start : starter ? 0 : end, draft ? draft.end : end);
-  wish = draft?.wish ?? null;
-  if (wish) queueMicrotask(goOn);
+  const how = draft?.wish;
+  if (how) queueMicrotask(() => finish(how !== 'left', how === 'enter'));
   // As words that are written: what counts unsaved words hears of them (../element/open-words.js).
   if (typed) box.dispatchEvent(new (doc.defaultView?.Event ?? Event)('input', { bubbles: true }));
   return box;

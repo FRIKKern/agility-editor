@@ -16,13 +16,6 @@ export function splitAt(ev, { multiline, paragraph, empty }, { value, selectionS
   return value.slice(0, at).trim() && value.slice(at).trim() ? at : -1;
 }
 
-/** Enter at `from`: where the caret goes when the next paragraph is there already without words, -1 when no words stand
- * before it on the line, so that nothing ends there, else 0. @param {string} value @param {number} from */
-export function enterAt(value, from) {
-  if (!value.slice(value.lastIndexOf('\n', from - 1) + 1, from).trim()) return -1;
-  return /^\n[^\S\n]*(\n|$)/.test(value.slice(from)) ? from + 1 : 0;
-}
-
 /** What a key does in a box that waits: '' leaves it to the browser. @param {KeyboardEvent} ev
  * @param {import('./text-box.js').TextEdit} edit @returns {'' | 'enter' | 'leave'} */
 export function waitingKey(ev, { multiline, paragraph, title }) {

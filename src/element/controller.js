@@ -209,10 +209,8 @@ export function createController(host) {
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
     history: () => ({ ...history, receive, epoch }),
-    /** 'text': also while an answer waits. 'again': chosen or not. */
-    pointerContext(id, text = '') {
-      if (!section || keys.lifted() || (text !== 'again' && (!selected.includes(id)
-        || (text ? host.isReadOnly() : locked())))) return null;
+    pointerContext(/** @type {string} */ id) {
+      if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
         fields: host.getFields?.(), flow: history.canReorder() };
     },
@@ -232,7 +230,7 @@ export function createController(host) {
     set fieldRevs(value) { request.fieldRevs = value; },
     get epoch() { return epoch; },
     get selGen() { return selGen; },
-    hasBlock: (id) => !!section?.blocks.some((b) => b.id === id),
+    hasBlock: (/** @type {string} */ id) => Boolean(section?.blocks?.some((b) => b.id === id)),
     busy, isReadOnly: () => host.isReadOnly(), activeFrame,
     availableFrames: () => availableFrames(section),
     lifted: () => keys.lifted(),
@@ -245,10 +243,11 @@ export function createController(host) {
     cancelWaiting: input.cancelWaiting,
     disconnectKeys() { input.clear(); run.clear(); },
     proof, setSelection,
-    select(ids) {
-      setSelection(section?.blocks.map((block) => block.id).filter((id) => ids.includes(id)) ?? []);
+    select(/** @type {string[]} */ ids) {
+      const wanted = new Set(ids);
+      setSelection(section?.blocks.map((block) => block.id).filter((id) => wanted.has(id)) ?? []);
     },
-    toggleBlock(id) {
+    toggleBlock(/** @type {string} */ id) {
       if (section) setSelection(toggleSelection(section, selected, id));
     },
     cancelLift, dropLift, drag: input.drag,
@@ -279,8 +278,9 @@ export function createController(host) {
     applyText(op, label, follow = null) {
       return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
     },
-    undo: () => input.history('undo'), redo: () => input.history('redo'),
-    focusBlock(id) {
+    undo: () => input.history('undo'),
+    redo: () => input.history('redo'),
+    focusBlock(/** @type {string} */ id) {
       if (!this.hasBlock(id)) return false;
       input.end();
       const startEpoch = epoch, gen = selGen;
