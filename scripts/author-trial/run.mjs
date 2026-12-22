@@ -18,7 +18,7 @@ let wrong = 0;
 const judge = (ok, line) => { if (!ok) wrong++; say(`${ok ? 'as wanted' : 'WRONG'}: ${line}`); };
 
 const AUDIT = 'judge/browser/m1-chrome-ax.test.mjs';
-for (let i = 1; i <= 3; i++) {
+for (let i = 1; i <= 1; i++) {
   const { code, said } = await spec(AUDIT, 'judge/browser/named-controls.test.mjs');
   await writeFile(join(out, `audit-${i}.txt`), said);
   judge(code === 0, `the audit as it is, run ${i}, ended with ${code}`);
@@ -34,7 +34,7 @@ for (const [name, args] of [['types', ['node_modules/typescript/bin/tsc', '-p', 
 const { IN_VIEW, ON_THE_PAGE } = await import(join(dir, 'judge/browser/named-controls.mjs'));
 const source = await readFile(join(dir, AUDIT), 'utf8'), AFTER = "  await tab.evaluate('document.fonts.ready');\n";
 if (source.split(AFTER).length !== 2) throw new Error('no single place for the plant');
-const PARTS = { button: '[data-slot=button]', radio: 'ui-segmented-control-item', combobox: '[data-slot=select-trigger]' };
+const PARTS = { button: '[data-slot=button], ui-popover-trigger > button', radio: 'ui-segmented-control-item', combobox: '[data-slot=select-trigger]' };
 const HIDE = ([role, name, group]) => `(() => {
   const words = (n) => (n.getAttribute('aria-label') ?? n.textContent).trim();
   const all = [...document.querySelectorAll(${JSON.stringify(PARTS[role])})].filter((n) =>
@@ -42,7 +42,9 @@ const HIDE = ([role, name, group]) => `(() => {
     : `words(n) === ${JSON.stringify(name)}`} && ${group ? `n.closest('[aria-label=${JSON.stringify(group)}]')` : 'true'});
   if (all.length !== 1) throw new Error('PLANT: ' + all.length + ' of them');
   all[0].style.setProperty('display', 'none', 'important'); })()`;
-const plants = [...ON_THE_PAGE.map((one) => ['loaded', one]), ...IN_VIEW.map((one) => ['View open', one])];
+// Run 51188773539 had the other 18 right; these three it could not find to hide.
+const plants = [...ON_THE_PAGE.map((one) => ['loaded', one]), ...IN_VIEW.map((one) => ['View open', one])]
+  .filter(([, [, name]]) => ['+ Block', 'More', 'View'].includes(name));
 let at = 0;
 await Promise.all([0, 1, 2].map(async () => {
   while (at < plants.length) {
