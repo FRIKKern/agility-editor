@@ -124,12 +124,43 @@ export async function author({ port, url, out, name, width = 1440, files }) {
       await me.clickAt(x, y, { times, mods });
       return true;
     },
+    /** The middle and the edges of the block that holds these words, scrolled into view as a reader does. */
+    async box(words, nth = 0) {
+      if (!await evaluate(textAt(words, nth))) return null;
+      for (let i = 0; i < 20; i++) {
+        const at = await evaluate(textAt(words, nth));
+        if (at.top > 90 && at.bottom < at.high - 380) break;
+        const by = Math.max(-600, Math.min(600, Math.round(at.top - 300)));
+        const from = await evaluate('scrollY');
+        await me.wheel(by);
+        if (await evaluate('scrollY') === from) break;
+        work.scrolled += Math.abs(by);
+      }
+      const at = await evaluate(textAt(words, nth));
+      return evaluate(`(() => { let el = document.elementFromPoint(${at.left + 2}, ${(at.top + at.bottom) / 2});
+        el = el?.closest('[data-block-id]'); if (!el) return null; const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, x: (r.left + r.right) / 2,
+          y: (r.top + r.bottom) / 2 }; })()`);
+    },
+    /** Where every block stands on the canvas, in the order of the page: what the author sees as the layout. */
+    async layout(what) {
+      await log(`LAYOUT ${what}: ${await evaluate(`[...document.querySelectorAll('[data-slot=agility-canvas] '
+        + '[data-block-id]')].map((el) => { const r = el.getBoundingClientRect();
+        return (el.getAttribute('aria-label') || '').slice(0, 26) + ' ' + [r.left, r.top + scrollY, r.width, r.height]
+          .map(Math.round).join(','); }).join(' | ')`)}`);
+    },
+    /** What the editor says to the author right now, outside the page and the panel. */
+    async notes(what) {
+      await log(`NOTE ${what}: ${await evaluate(`[...document.querySelectorAll('[data-slot=agility-key-note],'
+        + '#draft-error,[role=alert]')].map((el) => el.textContent.trim()).filter(Boolean).join(' // ')`) || '-'}`);
+    },
     /** The clicks, keys and scrolling since last time. */
     async cost(what) {
       await log(`COST ${what}: ${work.clicks} clicks, ${work.keys} keys, ${work.scrolled} px of scrolling`);
       work.clicks = work.keys = work.scrolled = 0;
     },
-    async drag([x1, y1], [x2, y2], { steps = 12, drop = true } = {}) {
+    async drag([x1, y1], [x2, y2], { steps = 12, drop = true, held = '' } = {}) {
+      work.clicks += 1;
       await log(`drag ${x1},${y1} -> ${x2},${y2}`);
       await me.mouse('mouseMoved', x1, y1);
       await me.mouse('mousePressed', x1, y1, { button: 'left', clickCount: 1 });
@@ -137,6 +168,7 @@ export async function author({ port, url, out, name, width = 1440, files }) {
         await me.mouse('mouseMoved', x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps, { button: 'left' });
         await pause(25);
       }
+      if (held) await me.see(held);
       if (drop) { await me.mouse('mouseReleased', x2, y2, { button: 'left', clickCount: 1 }); await pause(400); }
     },
     /** Drags a file from a folder on the computer and lets go of it over the page. */

@@ -1,12 +1,12 @@
-// The author trial, round two (O1-AG-AUTHOR-TRIAL-02): plays stories against the editor's own dev server, on main and
-// on #958's head in one job, and saves a picture after every step in trial-out/. It judges nothing: a person reads
+// The author trial, round three (O1-AG-AUTHOR-TRIAL-03): plays stories against the editor's own dev server, on main and
+// on what it will be today in one job, and saves a picture after every step in trial-out/. It judges nothing: a person reads
 // the pictures. A story that cannot go on takes one last picture and the run goes on with the next.
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { freePort, startChrome, stopOwnedChrome } from '../lib/chrome.mjs';
 import { author } from './author.mjs';
-import { stories } from './now8.mjs';
+import { stories } from './visits.mjs';
 import { makePictures } from './sources.mjs';
 import { openTab } from './tab.mjs';
 import { trees } from './trees.mjs';
@@ -22,7 +22,7 @@ try {
   const { files, said } = await makePictures(desk, out);
   console.log(said);
   await desk.close();
-  for (const [name, { on = ['958'], width, play }] of Object.entries(stories)) for (const site of on) {
+  for (const [name, { on = ['new'], width, play }] of Object.entries(stories)) for (const site of on) {
     const server = await sites[site].startDevServer(0);
     const me = await author({ port, url: server.url, out, name: `${name}.${site}`, width, files });
     played++;
