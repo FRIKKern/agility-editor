@@ -50,7 +50,8 @@ export function mountFieldWords(editor, panel, flow, fields) {
   panel.querySelector('[data-slot=agility-current-binding]')?.after(root);
 
   /** @type {Words | null} */ let now = null;
-  /** A change made while a save runs waits for it. @type {{ words: Words, value: string } | null} */ let waiting = null;
+  /** A change made while a save runs waits for it. @type {{ words: Words, value: string } | null} */
+  let waiting = null;
   /** Words the box could not save when its block was left, by field. @type {Map<string, string>} */
   const kept = new Map();
   const dirty = () => Boolean(now && !now.closed && input.value !== now.source);
@@ -121,7 +122,7 @@ export function mountFieldWords(editor, panel, flow, fields) {
       now = null;
       if (issue(left, value) || send(left, value)) kept.set(left.name, value);
     }
-    now = next;
+    now = moved && unsaved ? read() : next;
     if (waiting && !editor.readOnly) {
       const { words, value } = waiting;
       waiting = null;

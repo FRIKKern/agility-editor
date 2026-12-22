@@ -75,9 +75,12 @@ export function mountBindingPanel(editor, parent, {
       const held = flow.valueOf(field), own = flow.own(id, chosen);
       const same = JSON.stringify(held) === JSON.stringify(own);
       if (editor.accept) bind(id, field);
-      // An empty field takes the block's words, so none leave the page. One that holds others is the author's to settle.
+      // An empty field takes the block's words, so none leave the page. If it holds others, the author settles it.
       else if (held == null || held === '' || own === undefined || same) pick(!same && own !== undefined);
-      else return inspector.confirmField(choiceWords(fieldTitle(field, fields), valueWords(held), valueWords(own)), pick);
+      else {
+        const title = fieldTitle(field, fields);
+        return inspector.confirmField(choiceWords(title, valueWords(held), valueWords(own)), pick);
+      }
       sync();
       if (words.empty) words.focus();
     },

@@ -77,8 +77,9 @@ export function keepOps(block, value) {
   if (type === 'figure') {
     const picture = typeof value === 'string' ? { src: value } : /** @type {any} */ (value) ?? {};
     if (!isImageSrc(picture.src)) return [];
+    const alt = typeof picture.alt === 'string' && picture.alt.trim() !== '' && picture.alt !== block.alt;
     return patch({ ...(picture.src !== figureSource(block) && { src: picture.src }),
-      ...(typeof picture.alt === 'string' && picture.alt.trim() && picture.alt !== block.alt && { alt: picture.alt }) });
+      ...(alt && { alt: picture.alt }) });
   }
   if (!own.trim()) return [];
   if (type === 'action') return isActionHref(own) && own !== block.href ? patch({ href: own }) : [];
@@ -116,8 +117,15 @@ export function selectedBlock({ section, selected, values }, fields) {
   const block = selected.length === 1 ? section?.blocks.find(({ id }) => id === selected[0]) : undefined;
   if (!block) return null;
   const field = block.binding?.field, label = canvasLabel(displayBlock(block, values, fields));
-  return { id: block.id, label, binding: typeof field === 'string' ? field : null,
-    compatibleTypes: fillTypes(block, block.binding?.mode) };
+  const types = fillTypes(block, block.binding?.mode);
+  // A block saved with a field its type doesn't take still names that field and can have it added back.
+  if (block.binding) {
+    const held = fields?.find(({ name }) => name === field)?.type;
+    for (const type of compatibleTypes(block, block.binding.mode)) {
+      if (!types.includes(type) && (type === held || (!held && !types.length))) types.push(type);
+    }
+  }
+  return { id: block.id, label, binding: typeof field === 'string' ? field : null, compatibleTypes: types };
 }
 
 /** The panel's sentence for a selected block with no field. @param {{ blocks: BindingBlock[] } | null} section
