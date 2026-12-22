@@ -71,6 +71,8 @@ test('a request left with the browser is taken back as the page opens, and someb
   await evaluate("scrollTo({ top: 900, behavior: 'instant' })");
   await still();
   deepEqual(await reload(), ['auto', 900, null], 'and the browser finds the way again');
+  await evaluate("sessionStorage.setItem('agility-canvas-asked:/', '1')");
+  deepEqual(await reload(), ['auto', 900, null], 'the note goes, also where it was taken back in time');
   await evaluate("history.scrollRestoration = 'manual'");
   equal((await reload())[0], 'manual', 'another script asked for that one');
 });

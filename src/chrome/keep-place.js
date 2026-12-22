@@ -29,9 +29,9 @@ export function keepPlace(doc, editor) {
     } catch { return false; }
   };
   try {
-    if (win.sessionStorage.getItem(asked) && win.history.scrollRestoration === 'manual') {
-      win.history.scrollRestoration = 'auto';
-      note(false);
+    if (win.sessionStorage.getItem(asked)) {
+      if (win.history.scrollRestoration === 'manual') win.history.scrollRestoration = 'auto';
+      note(false); // also where it was taken back in time: a later 'manual' is somebody else's
     }
   } catch { /* no storage, so nothing was asked */ }
   /** @type {{ wide: number, high?: number, down?: number } | null} */ let was = null;
