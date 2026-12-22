@@ -112,7 +112,7 @@ test('network failure keeps the draft for retry and emits the translated patch o
   const draft = box(el, 'h1');
   draft.value = 'Kept locally';
   key(draft, 'Enter');
-  assert.equal(draft.readOnly, true);
+  assert.ok(!draft.readOnly, 'the author can write on');
   await setImmediate();
   assert.deepEqual(details('error'), [{
     code: 'rejected', message: 'Offline', fields: [], rev: null, current: null, path: null, retryable: true,
@@ -120,7 +120,7 @@ test('network failure keeps the draft for retry and emits the translated patch o
   assert.deepEqual(details('ops'), []);
   assert.equal(field(el, 'h1', 'heading'), 'Welcome');
   assert.equal(box(el, 'h1'), draft);
-  assert.equal(draft.readOnly, false);
+  assert.ok(!draft.readOnly);
   assert.equal(draft.value, 'Kept locally');
   assert.match(status(el).textContent, /not saved/);
   el.accept = async () => tokens(2);
@@ -145,7 +145,8 @@ test('0.2 restores the exact inline draft after a frame change and rejection, re
   key(original, 'Enter');
   el.frame = 'compact';
   assert.equal(original.isConnected, false);
-  original.value = ''; // Recovery must not read the detached textarea.
+  await setImmediate();
+  assert.equal(box(el, 'h1'), original, 'the text is there in the new drawing too');
   reject(new Error('Conflict'));
   await setImmediate();
   assert.deepEqual(calls, [[wire('Still editing', 'r1')]]);
@@ -157,7 +158,7 @@ test('0.2 restores the exact inline draft after a frame change and rejection, re
   const restored = box(el, 'h1');
   assert.ok(restored);
   assert.equal(restored.value, raw);
-  assert.equal(restored.readOnly, false);
+  assert.ok(!restored.readOnly);
   assert.equal(doc.activeElement, restored);
   assert.match(status(el).textContent, /words stay in the box/);
   el.acceptor = async () => tokens(2);

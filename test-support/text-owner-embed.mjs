@@ -103,6 +103,15 @@ export const EMBEDDED = [
     await a.type(' too');
     return [];
   }, [TITLE, `${ONE} abc`, 'Tea 日本 too', TWO]),
+  embedded('the host changes the layout before it has answered', 'acceptor', async (a, at) => {
+    await step(a, at, ' abc\ndeg');
+    await a.press('ArrowLeft');
+    await a.evaluate(`editor.frame = 'compact'`);
+    await a.react();
+    const why = await a.writing() ? [] : ['the text is closed'];
+    await a.type('f');
+    return [...why, ...await at.seen('defg')];
+  }, [TITLE, `${ONE} abc`, 'defg', TWO]),
   embedded('a heading that is written anew is refused first', 'acceptor', async (a, at) => {
     await a.open('h1');
     await a.press('a', CTRL);

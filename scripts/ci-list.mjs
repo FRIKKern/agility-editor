@@ -16,7 +16,9 @@ export const JOBS = [
   { name: 'the proof', run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs', minutes: 15 },
   {
     name: 'the new cases with the first try, must be red',
-    run: 'git fetch -q --depth=1 origin cd43d490945c6d6035983c943174370643e2960d; rm -rf src; git checkout -q cd43d490945c6d6035983c943174370643e2960d -- src;'
+    run: 'mkdir keep; cp test-support/text-owner-embed.mjs test-support/embed-host.mjs keep;'
+      + ' git fetch -q --depth=1 origin cd43d490945c6d6035983c943174370643e2960d;'
+      + ' git checkout -q -f cd43d490945c6d6035983c943174370643e2960d; cp keep/* test-support/;'
       + ' node scripts/text-owner.mjs --only "somebody else"',
     minutes: 10,
   },
