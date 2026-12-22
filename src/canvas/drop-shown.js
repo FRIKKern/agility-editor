@@ -2,12 +2,10 @@
 // it, so the place can't be read off the page as it is drawn now. While the drag lasts, the page after the drop stands
 // out of sight beside the canvas, drawn by the same renderer, and the block's box is read there. The canvas the author
 // sees is not touched, so nothing moves while they carry.
-import { applyInsertAfter } from '../ops/insert-after.js';
-import { applyOp } from '../ops/place.js';
 import { closeGestureRows } from '../ops/remove-block.js';
 import { dropDragOps } from '../core/gesture/drag.js';
 import { articleColumn, canvasRows } from './frames.js';
-import { frameAt, keepRoom, paintArea, renderCanvas } from './grid.js';
+import { frameAt, keepRoom, paintArea, renderCanvas, resolvePlaces } from './grid.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** @typedef {import('../core/gesture/drag.js').Drag} Drag */
@@ -17,14 +15,26 @@ import { frameAt, keepRoom, paintArea, renderCanvas } from './grid.js';
 // Its frame has no height, so it makes no page longer, whatever it stands in. The page inside has its own.
 const FRAME = { position: 'fixed', top: '0', left: '0', height: '0', overflow: 'hidden', visibility: 'hidden' };
 
+/** `page` with the places and the new blocks of `ops` in it. Not step by step: when a row closes, all that stands below
+ * gets a step, and each would copy the page. @param {Section} page @param {string} frame @param {any[]} ops
+ * @returns {Section} */
+function placed(page, frame, ops) {
+  const places = { ...resolvePlaces(page, frame) }, blocks = [...page.blocks];
+  for (const { op, id, area, z, afterId, block } of ops) {
+    if (op === 'place') places[id] = { ...places[id], area, ...(z !== undefined && { z }) };
+    else if (op === 'insert-after') blocks.splice(blocks.findIndex((each) => each.id === afterId) + 1, 0, block);
+  }
+  const frames = { ...page.layout.frames, [frame]: { ...frameAt(page, frame), places } };
+  return { ...page, blocks, layout: { ...page.layout, frames } };
+}
+
 /** The section once `state` is dropped, as the editor's own commit plans it, and the blocks that were carried. Planned
  * on the places alone: the words don't change, and copying them for each new place is most of the work.
  * @param {Context} context @param {Drag} state */
-function dropped({ section, ids }, state) {
+function dropped({ section, frame, ids }, state) {
   const bare = { ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) };
   const ops = /** @type {any[]} */ (dropDragOps(bare, state)), copies = ops.some(({ op }) => op === 'insert-after');
-  const plan = ops.length && !copies ? closeGestureRows(bare, ops) : ops;
-  const next = plan.reduce((page, op) => (op.op === 'place' ? applyOp : applyInsertAfter)(page, op).section, bare);
+  const next = placed(bare, frame, ops.length && !copies ? closeGestureRows(bare, ops) : ops);
   const landed = copies ? ops.filter(({ op }) => op === 'place').map(({ id }) => id) : null;
   const from = new Map(ops.filter(({ op }) => op === 'insert-after').map(({ block, afterId }) => [block.id, afterId]));
   const words = new Map(section.blocks.map((block) => [block.id, block]));
