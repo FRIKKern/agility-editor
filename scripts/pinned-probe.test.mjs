@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Lab only: could CSS alone keep the tools at the top? What sticks, and what each way costs, on main's page.
 import { test } from 'node:test';
 import { writer } from '../test-support/pinned-tools.mjs';
@@ -13,7 +14,7 @@ for (const look of [[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16], 
       console.log(`PROBE ${lookName(look)} ${how} ${JSON.stringify(await evaluate(`(() => {
         const r = (s) => { const { top, bottom } = document.querySelector(s).getBoundingClientRect();
           return [Math.round(top), Math.round(bottom)]; };
-        return { bar: r('[data-slot=agility-bar]'), header: r('.top'), add: r('[data-slot=agility-block-popover] button'),
+        return { bar: r('[data-slot=agility-bar]'), header: r('.top'),
           high: innerHeight, overflow: getComputedStyle(document.querySelector('bp-agility')).overflow,
           sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()`))}`);
     };

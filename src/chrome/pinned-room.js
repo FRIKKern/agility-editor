@@ -79,8 +79,9 @@ export function keepClear(doc, win, editor, inspector, press, place) {
   win.addEventListener('scroll', () => { y = win.scrollY; }, { passive: true });
   win.addEventListener('pointerdown', () => { pressedAt = win.scrollY; }, true);
   press.onEnd(() => win.requestAnimationFrame(() => clear(win.scrollY !== pressedAt)));
-  // A save has landed: scrollY is ahead of the last scroll event only if the page moved in this same turn.
+  // A save has landed (save-lock.js): scrollY is ahead of the last scroll event only if the page moved in this turn.
+  const busy = ['readonly', 'draft-saving'];
   new win.MutationObserver(() => {
-    if (!editor.hasAttribute('readonly') && win.scrollY !== y) queue();
-  }).observe(editor, { attributes: true, attributeFilter: ['readonly'] });
+    if (!busy.some((name) => editor.hasAttribute(name)) && win.scrollY !== y) queue();
+  }).observe(editor, { attributes: true, attributeFilter: busy });
 }
