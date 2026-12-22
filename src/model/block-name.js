@@ -147,12 +147,16 @@ export function blockLabel(block) {
  * @param {import('./types.js').Block} block @param {string} [fallback]
  */
 export function canvasLabel(block, fallback) {
-  const data = ownBlock(block);
+  const data = ownBlock(block), plain = plainName(data);
+  return plain === undefined ? labelOf(data, fallback) : plain || (fallback ?? olderName(data.type));
+}
+
+/** The name the block's own fields give it, for a block Web draws itself and for every message about a block.
+ * @param {Record<string, unknown>} data @param {string} [fallback] */
+function labelOf(data, fallback) {
   const named = fallback === undefined ? typeName(data.type) : fallback;
   if (isImageBlock(data)) return imageName(data, named);
   if (data.type === 'form') return formName(data, named);
-  const plain = plainName(data);
-  if (plain !== undefined) return plain || (fallback ?? olderName(data.type));
   if (isMetric(data)) {
     // A metric is named by its figure and its label together, in plain words: "48%, Readers who finish the page".
     const { title, text } = /** @type {import('./block-words.js').BlockWords} */ (blockWords(data));
@@ -175,14 +179,15 @@ export function canvasLabel(block, fallback) {
 /** @typedef {import('./binding.js').DocValues} DocValues */
 /** @typedef {import('./bound-display.js').FieldTitles} FieldTitles */
 
-/** A short canvas name for controls and findings.
+/** A short name for controls and findings, Email's among them.
  * @param {unknown} block @param {DocValues} [doc] @param {FieldTitles} [fields] */
 export function blockName(block, doc, fields) {
   let type;
   try {
     const data = ownBlock(block);
     type = data.type;
-    return shortLabel(canvasLabel(displayBlock(/** @type {import('./types.js').Block} */ (data), doc, fields)));
+    const shown = displayBlock(/** @type {import('./types.js').Block} */ (data), doc, fields);
+    return shortLabel(labelOf(ownBlock(shown)));
   } catch {
     return typeName(type);
   }

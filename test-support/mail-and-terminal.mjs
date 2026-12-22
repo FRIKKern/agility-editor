@@ -1,4 +1,5 @@
-// What Email, its text part, Terminal and the export give for one block, as a short hash each. mail-and-terminal.json
+// What Email, its text part, Terminal and the export give for one block, and the name their messages have for it, as a
+// short hash each. mail-and-terminal.json
 // holds the hashes from the code before old types got their words on Web; `node test-support/mail-and-terminal.mjs`
 // prints them anew. Used by old-types-untouched.test.mjs.
 import { createHash } from 'node:crypto';
@@ -8,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { project } from '../src/chrome/tui-project.js';
 import { buildSurfaceExport } from '../src/core/surface-export.js';
+import { blockName } from '../src/model/block-name.js';
 import { readerState } from '../src/model/bound-display.js';
 import { renderMailPlainText } from '../src/ops/mail-envelope.js';
 import { renderTuiFrame } from '../src/ops/tui-render.js';
@@ -49,6 +51,7 @@ const routes = ([block, values = {}]) => {
   const page = pageOf(block, values), [section] = page.sections;
   const state = () => readerState(/** @type {any} */ (section), page.fields, page.values);
   return {
+    names: () => section.blocks.map((/** @type {any} */ each) => blockName(each, page.values, page.fields)),
     email: () => { const { section: shown, context, gaps } = state();
       return inspectSection(shown, context, /** @type {any[]} */ (shown.blocks), gaps); },
     'email, text part': () => [renderMailPlainText({ blocks: section.blocks, values: page.values }),

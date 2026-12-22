@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BLOCKS, hashesBefore, hashesNow } from '../test-support/mail-and-terminal.mjs';
 
-test('Email, its text part, Terminal and the export are what they were, byte for byte', () => {
+test('Email, its text part, Terminal, the export and their names for blocks are what they were', () => {
   const before = hashesBefore(), now = hashesNow(), names = Object.keys(BLOCKS);
   assert.ok(names.length > 190, `${names.length} blocks`);
-  assert.deepEqual(Object.keys(before), ['email', 'email, text part', 'terminal', 'export']);
+  assert.deepEqual(Object.keys(before), ['names', 'email', 'email, text part', 'terminal', 'export']);
   const changed = Object.entries(before).flatMap(([route, all]) => {
     assert.equal(all.length, 8 * names.length, `one hash for each block, ${route}`);
     return names.filter((_, i) => all.slice(8 * i, 8 * i + 8) !== now[route].slice(8 * i, 8 * i + 8))
