@@ -148,8 +148,8 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
     const { wide, compact } = saved.section.layout.frames;
     deepEqual([wide.places[id].area, compact.places[id].area],
       [[10, 5, 11, 21], [14, 1, 15, 9]], kind + ' fills one row aligned with the article');
-    await until(() => evaluate(`document.activeElement?.closest('[data-block-id]')?.dataset.blockId`), (active) => active === id,
-      'focus did not land on the new ' + kind);
+    await until(() => evaluate("document.activeElement?.closest('[data-block-id]')?.dataset.blockId"),
+      (active) => active === id, 'focus did not land in the new ' + kind);
     equal(await evaluate(`${q(TRIGGER)}.getAttribute('aria-expanded')`), 'false');
     equal(await evaluate(`getComputedStyle(${q('[data-slot=agility-canvas]')}).rowGap`), '0px');
   }

@@ -16,7 +16,8 @@ const HEARD = `(() => {
   const note = ${q(NOTE)}, r = note?.getBoundingClientRect(), el = document.activeElement;
   return { said: note?.textContent ?? '', role: note?.getAttribute('role') ?? '',
     shown: Boolean(r && r.width > 1 && r.top >= 0 && r.bottom <= innerHeight),
-    focus: el?.closest('[data-block-id]')?.dataset.blockId ?? el?.localName ?? '', typing: el?.localName === 'textarea' };
+    focus: el?.closest('[data-block-id]')?.dataset.blockId ?? el?.localName ?? '',
+    typing: el?.localName === 'textarea' };
 })()`;
 
 for (const [width, height] of [[390, 844], [1440, 900]]) {
@@ -46,8 +47,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await idle();
       const hero = await evaluate(HEARD);
       t.diagnostic(`hero: ${JSON.stringify(hero)}`);
-      deepEqual(hero, { said: 'Added Hero: heading, paragraph, action. Enter saves and goes to the first paragraph below.'
-        + ' Esc saves here.', role: 'status', shown: true, focus: 'hero-title-1', typing: true },
+      deepEqual(hero, { said: 'Added Hero: heading, paragraph, action. Enter saves and goes to '
+        + 'the first paragraph below. Esc saves here.', role: 'status', shown: true, focus: 'hero-title-1', typing: true },
       'the Hero is named with its parts, and its title is open');
       await shot('palette-said-hero');
 
