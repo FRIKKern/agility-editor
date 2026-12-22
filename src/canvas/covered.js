@@ -30,3 +30,11 @@ export function refusal(was, now, frame, ids, fields) {
  * @param {import('../model/bound-display.js').FieldTitles} [fields] */
 export const wouldCover = (section, ops, frame, ids, fields) =>
   ops.length ? refusal(section, runSteps(section, ops), frame, ids, fields) : '';
+
+/** Whether `ops` give a block another size: a lifted one that is made larger may cover others, as it may otherwise.
+ * @param {Section} section @param {string} frame @param {import('../ops/place.js').PlaceOp[]} ops */
+export function resized(section, frame, ops) {
+  const places = resolvePlaces(section, frame);
+  const size = (/** @type {number[]} */ [top, left, bottom, right]) => `${bottom - top} ${right - left}`;
+  return ops.some(({ id, area }) => size(area) !== size(places[id].area));
+}

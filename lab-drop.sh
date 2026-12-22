@@ -1,5 +1,5 @@
 . ./lab-run.sh; set +e
-git fetch -q --depth 1 origin 660b146e7f1101de56d95ab0f18fb12bea4555f3; git worktree add -q --detach /tmp/drop 660b146e7f1101de56d95ab0f18fb12bea4555f3; cp -r node_modules /tmp/drop/; cd /tmp/drop
+git fetch -q --depth 1 origin bbd776b951a76b023fb62b08febe2b7768051e0c; git worktree add -q --detach /tmp/drop bbd776b951a76b023fb62b08febe2b7768051e0c; cp -r node_modules /tmp/drop/; cd /tmp/drop
 G='^ *not ok|error:|^# (pass|fail)|expected:|actual:|^ *[+-] '
 say types . npx --no-install tsc -p jsconfig.json; say checks '^check|FAIL' node scripts/check.mjs
 say drops "$G" node --test --test-reporter=tap scripts/dev-drop-where-shown.test.mjs
