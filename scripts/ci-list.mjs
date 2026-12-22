@@ -32,15 +32,15 @@ export const JOBS = [
   // come to 680 s at worst, too near the limit.
   {
     name: 'checks',
-    run: 'git fetch -q --depth=1 origin e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; git checkout -q -f e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
+    run: 'git fetch -q --depth=1 origin b1465d92c6774b160cf0b0ebc1972e2de47b5758; git checkout -q -f b1465d92c6774b160cf0b0ebc1972e2de47b5758; s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
     minutes: 5,
   },
-  { name: 'tests 1 of 6', run: 'git fetch -q --depth=1 origin e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; git checkout -q -f e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; node --test --test-shard=1/6', minutes: 12 },
-  { name: 'tests 2 of 6', run: 'git fetch -q --depth=1 origin e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; git checkout -q -f e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; node --test --test-shard=2/6', minutes: 12 },
-  { name: 'tests 3 of 6', run: 'git fetch -q --depth=1 origin e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; git checkout -q -f e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; node --test --test-shard=3/6', minutes: 12 },
-  { name: 'tests 4 of 6', run: 'git fetch -q --depth=1 origin e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; git checkout -q -f e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; node --test --test-shard=4/6', minutes: 12 },
-  { name: 'tests 5 of 6', run: 'git fetch -q --depth=1 origin e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; git checkout -q -f e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; node --test --test-shard=5/6', minutes: 12 },
-  { name: 'tests 6 of 6', run: 'git fetch -q --depth=1 origin e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; git checkout -q -f e725f9b7fdf1bc7cf5873b02aa9822ff0643457f; node --test --test-shard=6/6', minutes: 12 },
+  { name: 'tests 1 of 6', run: 'git fetch -q --depth=1 origin b1465d92c6774b160cf0b0ebc1972e2de47b5758; git checkout -q -f b1465d92c6774b160cf0b0ebc1972e2de47b5758; node --test --test-shard=1/6', minutes: 12 },
+  { name: 'tests 2 of 6', run: 'git fetch -q --depth=1 origin b1465d92c6774b160cf0b0ebc1972e2de47b5758; git checkout -q -f b1465d92c6774b160cf0b0ebc1972e2de47b5758; node --test --test-shard=2/6', minutes: 12 },
+  { name: 'tests 3 of 6', run: 'git fetch -q --depth=1 origin b1465d92c6774b160cf0b0ebc1972e2de47b5758; git checkout -q -f b1465d92c6774b160cf0b0ebc1972e2de47b5758; node --test --test-shard=3/6', minutes: 12 },
+  { name: 'tests 4 of 6', run: 'git fetch -q --depth=1 origin b1465d92c6774b160cf0b0ebc1972e2de47b5758; git checkout -q -f b1465d92c6774b160cf0b0ebc1972e2de47b5758; node --test --test-shard=4/6', minutes: 12 },
+  { name: 'tests 5 of 6', run: 'git fetch -q --depth=1 origin b1465d92c6774b160cf0b0ebc1972e2de47b5758; git checkout -q -f b1465d92c6774b160cf0b0ebc1972e2de47b5758; node --test --test-shard=5/6', minutes: 12 },
+  { name: 'tests 6 of 6', run: 'git fetch -q --depth=1 origin b1465d92c6774b160cf0b0ebc1972e2de47b5758; git checkout -q -f b1465d92c6774b160cf0b0ebc1972e2de47b5758; node --test --test-shard=6/6', minutes: 12 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

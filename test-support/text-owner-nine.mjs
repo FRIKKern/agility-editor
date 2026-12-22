@@ -112,9 +112,12 @@ export const NINE = [
       ['picture-page.js', 'mark: () => editor()?.[STANDALONE_HISTORY]?.().prepare,', 'mark: () => 1,'],
       ['picture-jobs.js', 'place.page() === section ? place.find(id) : null;', 'place.find(id);']] },
     /lands in the new page/],
-  ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open'), line(
-    'standalone-conflict.js', 'unsavedText(el.section, hooks.saved()?.section)', 'unsavedText(hooks.saved()?.section)'),
-    /left out/],
+  ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open',
+    'Copy my edit takes a formatted paragraph'), line('standalone-conflict.js', 'unsavedWords(el, hooks.saved())',
+    'unsavedWords(hooks.saved(), hooks.saved())'), /left out/],
+  ['8.2', 'Load asks for nothing', page('Load the newer version with words only in an open form'), line(
+    'standalone-conflict.js', 'const mine = unsaved(), open = unapplied();', 'const mine = false, open = false;'),
+    /Load does not ask/],
   ['8.2', 'Copy leaves out fields', page('Copy my edit takes a panel field that can’t be applied'), AS_IT_IS,
     /left out/],
   ['8.3', 'the press closes the text without its words', [...twice('Canvas text shows longer words with a text open'),
