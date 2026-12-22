@@ -226,3 +226,77 @@ test('Follow article order in the toolbar is taken during a save', async (t) => 
   assert.deepEqual([follow(), waiting()], [null, 1], 'at once, and it goes with the next save');
   await agree(['Draft', 'One', LAST]);
 });
+
+/** Another Row, not applied. @param {Awaited<ReturnType<typeof during>>} page */
+async function layout({ panel, fill }) {
+  panel.querySelector('[data-slot=agility-place-toggle] [data-slot=button]').click();
+  await fill('row', '7');
+}
+/** Ways to have words that aren't in the page yet. */
+const BOXES = {
+  /** @param {Awaited<ReturnType<typeof during>>} page */
+  async 'Edit paragraph'({ doc }) {
+    doc.querySelector('#field-binding ui-button[aria-label="Edit paragraph"] [data-slot=button]').click();
+    await quiet();
+    const text = doc.querySelector('[data-slot=agility-canvas] [aria-label="Edit paragraph"] textarea');
+    text.value = 'Two';
+    text.dispatchEvent(new view.Event('input', { bubbles: true }));
+  },
+  /** @param {Awaited<ReturnType<typeof during>>} page */
+  'a field in Block content': ({ fill }) => fill('text', 'Two'),
+  /** @param {Awaited<ReturnType<typeof during>>} page */
+  'a Layout number': (page) => layout(page),
+  /** @param {Awaited<ReturnType<typeof during>>} page */
+  async 'a Layout number, its field left'(page) { await layout(page); page.field('row').blur(); },
+  /** @param {Awaited<ReturnType<typeof during>>} page */
+  async 'a text on the canvas'({ key, type }) { await key('Enter'); await type('Two'); },
+};
+const FIX = 'This must be fixed before the page can be published:\nA title is missing.';
+for (const [name, write] of Object.entries(BOXES)) {
+  test(`“Saved.” isn’t said after an error while words wait in ${name}`, async (t) => {
+    const page = await during(t), { doc, editor, answer, fail, warns } = page;
+    page.fail('500');
+    await answer();
+    fail('');
+    assert.ok(editor.apply({ op: 'patch-block', id: 'h1', set: { text: 'Second' } }));
+    await quiet();
+    await write(page);
+    await answer();
+    assert.deepEqual([doc.getElementById('draft-error').textContent, warns()], ['', true]);
+  });
+
+  test(`“Saved.” isn’t said above what must be fixed while words wait in ${name}`, async (t) => {
+    const page = await during(t, { toFix: { text: 'A title is missing.', blocks: [] } }), { doc, answer, warns } = page;
+    await write(page);
+    await answer();
+    assert.deepEqual([doc.getElementById('draft-error').textContent, warns()], [FIX, true]);
+  });
+}
+
+test('a picture being read isn’t saved yet: leaving asks, and “Saved.” isn’t said', async (t) => {
+  /** @type {(value?: unknown) => void} */ let read, begun;
+  const { Image } = view, reading = new Promise((done) => { begun = done; });
+  t.after(() => { view.Image = Image; });
+  view.Image = /** @type {any} */ (class extends view.EventTarget {
+    decode() { begun(); return new Promise((done) => { read = done; }); } });
+  const { doc, editor, panel, answer, settle, fail, warns, stored } = await during(t);
+  await answer();
+  assert.ok(editor.apply({ op: 'patch-block', id: 'h1', set: { text: 'Second' } }));
+  fail('500');
+  await answer();
+  fail('');
+  const image = { id: 'pic', type: 'image', src: 'https://example.org/a.png', alt: 'A lamp' };
+  assert.ok(editor.apply({ op: 'insert-after', afterId: 'h1', block: image }));
+  editor.focusBlock('pic');
+  const file = panel.querySelector('input[type=file]');
+  Object.defineProperty(file, 'files', { value: [new view.File(['x'], 'a.png', { type: 'image/png' })] });
+  file.dispatchEvent(new view.Event('change', { bubbles: true }));
+  await reading;
+  await answer();
+  assert.deepEqual([doc.getElementById('draft-error').textContent, warns()], ['', true]);
+  read();
+  await quiet();
+  await settle();
+  assert.match(stored().blocks.find((/** @type {any} */ block) => block.id === 'pic').src, /^data:image\/png/);
+  assert.equal(warns(), false);
+});
