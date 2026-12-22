@@ -1,6 +1,6 @@
 // Tab reaches the email in the Email preview, in headless Chrome against the dev server. The sandboxed frame is no
-// Tab stop of its own, so an email without a link was skipped whole: from Open at 100% (or Load images, where the
-// email is drawn at 100 %), Tab went straight on to View HTML source. Now the region the email is drawn in is the
+// Tab stop of its own, so an email without a link was skipped whole: from Open at 100% (or Dark-mode checks,
+// where the email is drawn at 100 %), Tab went straight on to View HTML source. Now the region the email is drawn in is the
 // stop, named for a screen reader and ringed; Tab goes on through the email's link and back to the editor, and
 // Shift+Tab comes back. 390 and 1440 px, light and dark, 200 % text in dark. With AGILITY_MAIL_TAB_SHOTS set it
 // saves a shot of each ringed stop there.
@@ -78,12 +78,12 @@ for (const [width, scheme, link, large] of CASES) {
     // The last of the preview's controls before the email: Open at 100% while the email is scaled down.
     const start = await evaluate(`(() => {
       const open = document.querySelector('${PANEL} ui-button[aria-label="Open at 100%"] button');
-      const images = document.querySelector('${PANEL} [aria-label="Load images"] [data-slot=button]');
-      const from = open?.checkVisibility() ? open : images;
+      const dark = document.querySelector('${PANEL} [aria-label="Dark-mode checks"] [aria-checked=true]');
+      const from = open?.checkVisibility() ? open : dark;
       from.focus();
       return from.closest('[aria-label]').getAttribute('aria-label');
     })()`);
-    assert.equal(start, width < 600 ? 'Open at 100%' : 'Load images');
+    assert.equal(start, width < 600 ? 'Open at 100%' : 'Dark-mode checks');
     const { press } = keyboard(tab);
     // The ring follows focus into and out of the sandboxed email a task later: wait up to 2 s for the stop expected.
     const stop = async (name, expected) => {

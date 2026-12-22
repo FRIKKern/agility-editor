@@ -31,13 +31,13 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   const widthControl = element.querySelector('[aria-label="Email width"]');
   const darkControl = element.querySelector('[aria-label="Dark-mode checks"]');
   const darkField = darkControl.parentNode;
-  const darkDescription = doc.createElement('p');
+  const part = (name) => /** @type {HTMLElement} */ (element.querySelector(`[data-slot=agility-mail-${name}]`));
+  const settings = part('settings');
+  const darkDescription = part('dark-description');
   darkDescription.id = `agility-mail-dark-description-${++nextDarkDescriptionId}`;
   darkDescription.textContent = DARK_DESCRIPTION;
   darkControl.setAttribute('aria-describedby', darkDescription.id);
-  darkField.appendChild(darkDescription);
   const status = element.querySelector('p[role="status"]');
-  const part = (name) => /** @type {HTMLElement} */ (element.querySelector(`[data-slot=agility-mail-${name}]`));
   const controls = part('controls');
   const sheet = part('sheet');
   const title = sheet.querySelector('h3');
@@ -102,9 +102,9 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
       } else element.removeAttribute('tabindex');
     }
   });
-  content.before(fullSize.element);
+  title.after(fullSize.element);
   const imagesButton = createChromeButton(doc, 'Load images', () => {
-    if (owns(sheet, images, imagesButton.host, imagesButton.slot) && !images.hidden) {
+    if (owns(images, imagesButton.host, imagesButton.slot) && !images.hidden) {
       loadImages = !loadImages;
       updateSheet();
     }
@@ -195,7 +195,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
 
   /** @param {Event} event */
   function changeWidth(event) {
-    if (!owns(widthControl) || widthControl.hasAttribute('disabled')) return;
+    if (!owns(settings, widthControl) || widthControl.hasAttribute('disabled')) return;
     const value = /** @type {CustomEvent} */ (event).detail?.value;
     if (value !== 'desktop' && value !== 'mobile') return;
     mode = value;
@@ -204,7 +204,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
 
   /** @param {Event} event */
   function changeDarkMode(event) {
-    if (!owns(darkField, darkControl) || darkControl.hasAttribute('disabled')) return;
+    if (!owns(settings, darkField, darkControl) || darkControl.hasAttribute('disabled')) return;
     const value = /** @type {CustomEvent} */ (event).detail?.value;
     if (value !== 'on' && value !== 'off') return;
     darkMode = value === 'on';
@@ -269,7 +269,6 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     element.remove();
   }
 
-  darkDescription.hidden = true;
   sync();
-  return { element, after: sheet, sync, destroy };
+  return { element, after: controls, sync, destroy };
 }
