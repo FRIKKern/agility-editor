@@ -109,7 +109,8 @@ for (const [width, theme] of /** @type {[number, 'light' | 'dark'][]} */ ([[1440
     await ui.select('lead');
     await ui.shot('2-filled', BOX);
     const { state, summary } = await ui.check();
-    match(state, /^Clean/, summary);
+    match(state, /^Clean on Web/, summary);
+    ok(!state.includes('gaps'), `${state}: readers get every block`);
     const { bundle, headingWarnings } = ui.proof();
     deepEqual(bundle.diffs.map((diff) => diff.width).sort((a, b) => a - b), WIDTHS);
     deepEqual(headingWarnings, [], 'and no word of a heading that is missing');

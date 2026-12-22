@@ -45,9 +45,9 @@ const figure = { type: 'figure', id: 'img', alt: 'A fork in the trail', caption:
 const action = { type: 'action', id: 'a1', label: 'Trail map', href: '#map' };
 const bound = (/** @type {Block} */ block, field = 'title') => ({ ...block, binding: { field } });
 // The words a field keeps are changed there; a slot no box in Fill from a field holds is the block's once it stops.
-const note = (/** @type {string} */ field, label = 'Heading') => `Filled from ${field}. ` + (label === 'Heading'
-  || label === 'Text' ? 'To change these words, press Show document field.'
-  : 'Stop filling this block to edit these words here.');
+const note = (/** @type {string} */ field, label = 'Heading') => label === 'Heading' || label === 'Text'
+  ? `These words are kept in the field ${field}. Press Show document field to change them.`
+  : `Filled from ${field}. Stop filling this block to edit these words here.`;
 const FOREGROUND = 'var(--ui-foreground)';
 
 test('a bound slot shows the surfaces\' words read-only, says why, and leaves the other slots editable', () => {
@@ -128,7 +128,8 @@ test('Apply never writes a bound slot\'s stored words, but still applies its unb
   assert.equal(i.control('Link text').value, '[cta: no value yet]');
   assert.equal(i.control('Link URL').value, '');
   assert.equal(i.control('Link URL').readOnly, true);
-  assert.equal(i.note('Link URL').textContent, 'Filled from cta. To change this link, press Show document field.');
+  assert.equal(i.note('Link URL').textContent,
+    'This link is kept in the field cta. Press Show document field to change it.');
   i.sync({ block: action });
   assert.equal(i.control('Link URL').value, action.href);
   assert.equal(i.control('Link URL').readOnly, false);

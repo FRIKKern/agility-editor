@@ -8,6 +8,7 @@ const { window } = new JSDOM('<!doctype html><main></main>', { url: 'https://exa
 const { document, HTMLElement, customElements, Event, CustomEvent, DOMParser } = window;
 Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, DOMParser, CSS: { escape: (id) => id } });
 await import('../src/element/bp-agility.js');
+const { displayBlock, readerGap } = await import('../src/model/bound-display.js');
 const { mountBindingPanel } = await import('../src/chrome/binding-mount.js');
 
 /** What each type's field takes over: its words, or a button's link. */
@@ -73,3 +74,11 @@ export function mountWords(t, blocks, { fields = [], values = {} } = {}) {
     },
   };
 }
+
+/** What a reader gets from the block: its words and a button's link. */
+export const read = (/** @type {any} */ ui, id = 'b0') => {
+  const shown = /** @type {any} */ (displayBlock(ui.block(id), ui.editor.values, ui.editor.fields));
+  return { gap: readerGap(ui.block(id), ui.editor.values, ui.editor.fields).message, href: shown.href,
+    canvas: ui.canvas(id).textContent };
+};
+export const state = (/** @type {any} */ { editor: { section, values } }) => structuredClone({ section, values });

@@ -1,3 +1,4 @@
+test/field-words-stop.test.mjs
 test/field-words.test.mjs
 scripts/dev-check-filled.test.mjs
 scripts/dev-field-words.test.mjs
@@ -17,3 +18,5 @@ scripts/dev-field-name-whole.test.mjs
 scripts/dev-add-field-back.test.mjs
 scripts/dev-missing-field-words.test.mjs
 test/sdk-paper.test.mjs
+src/chrome/standalone-leave.test.mjs
+src/chrome/proof-headline.test.mjs

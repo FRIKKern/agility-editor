@@ -3,7 +3,7 @@ import { applyBoundFieldEdit, createFieldLiveHistory } from '../core/field-live-
 import { fieldPath, projectBlock, resolveBlockValue } from '../model/binding.js';
 import { shortLabel } from '../model/short-label.js';
 import { planInlineBindFlow } from '../ops/inline-bind-flow.js';
-import { fillMode, keepOps, ownValue } from './filled-block.js';
+import { fillMode, keepOps, losesFormat, ownValue, valueWords } from './filled-block.js';
 
 /** @typedef {import('../model/doc-fields.js').DocField} Field */
 /** @typedef {import('./binding-mount.js').Editor} Editor */
@@ -90,11 +90,16 @@ export function fieldFlow(editor, fields) {
       { op: 'set-block-binding', id, field: field.name, mode: fillMode(target(id), field.type) }, step(field));
   }
 
+  /** What the block's field shows in it now, undefined when that is nothing. */
+  const held = block => !editor.accept && shown(block.id) !== block
+    ? valueOf(block.binding.field) ?? block.binding.fallback : undefined;
+  /** The words the block goes back to where Stop filling takes formatting off the page: the author hears it first. */
+  const loses = id => losesFormat(target(id), held(target(id))) ? valueWords(ownValue(target(id), 'text')) : null;
+
   /** Stops filling the block, which keeps what its field showed. */
   function stop(id, label) {
-    const block = target(id), value = !editor.accept && shown(id) !== block
-      ? valueOf(block.binding.field) ?? block.binding.fallback : undefined;
+    const block = target(id), value = held(block);
     return editor.apply([{ op: 'clear-block-binding', id }, ...(value == null ? [] : keepOps(block, value))], label);
   }
-  return { suggest, prose, target, valueOf, own, create, pick, stop, edit };
+  return { suggest, prose, target, valueOf, own, create, pick, loses, stop, edit };
 }
