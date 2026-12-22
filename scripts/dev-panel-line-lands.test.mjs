@@ -28,7 +28,10 @@ test('at 390 with 200 % text the line is low again after Reset from two blocks',
   async (t) => {
     const { evaluate, open, still, click, wait } = await devLooks(t);
     await open([390, 'compact', 'light', 32]);
-    const high = async () => { await still(); return evaluate(`${query('.inspector')}.getBoundingClientRect().height`); };
+    const high = async () => {
+      await still();
+      return evaluate(`${query('.inspector')}.getBoundingClientRect().height`);
+    };
     const none = await high();
     await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Mine' } })`);
     await wait(`!${EDITOR}.readOnly`);
