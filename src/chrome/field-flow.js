@@ -1,28 +1,27 @@
 import { suggestFieldBindings } from '../core/field-suggest.js';
 import { applyBoundFieldEdit, createFieldLiveHistory } from '../core/field-live-sync.js';
-import { blockWords } from '../model/block-words.js';
 import { fieldPath, resolveBlockValue } from '../model/binding.js';
+import { blockWords } from '../model/block-words.js';
 import { shortLabel } from '../model/short-label.js';
-import { planInlineBindFlow } from '../ops/inline-bind-flow.js';
-import { fillMode, keepOps, losesFormat, ownValue, seenBlock, valueWords } from './filled-block.js';
+import { cannotHold, choiceWords, FILL_ANYWAY, loseWords, plainWords, STOP_ANYWAY } from './field-choice.js';
+import { carry, fillMode, keepOps, losesFormat, seenBlock, valueWords } from './filled-block.js';
 
 /** @typedef {import('../model/doc-fields.js').DocField} Field */
 /** @typedef {import('./binding-mount.js').Editor} Editor */
+
+/** `root` with `value` at `path` below it, its siblings kept. @param {any} root @param {string[]} path */
+function placed(root, path, value) {
+  if (!path.length) return value;
+  const [key, ...rest] = path, own = root && typeof root === 'object' && !Array.isArray(root) ? root : {};
+  return { ...own, [key]: placed(own[key], rest, value) };
+}
 
 /** @param {Editor} editor @param {Field[]} fields */
 export function fieldFlow(editor, fields) {
   const state = () => ({ section: editor.section, schema: { type: 'page', fields }, doc: editor.values ?? {} });
   const target = id => editor.section?.blocks.find(b => b.id === id);
   const prose = block => ['paragraph', 'rich-text'].includes(block?.type);
-  const quotes = block => blockWords(block) !== null;
   const valueOf = name => resolveBlockValue({ id: '', type: 'paragraph', binding: { field: name } }, state().doc);
-
-  const step = field => `Filled from ${shortLabel(field.title)}`;
-  /** What the author sees in the block, as a value for `field`; undefined when that is nothing. */
-  const own = (id, field) => {
-    const seen = seenBlock(target(id), state().doc);
-    return seen ? ownValue(seen, field.type) : undefined;
-  };
 
   function suggest(id) {
     const block = target(id);
@@ -42,25 +41,32 @@ export function fieldFlow(editor, fields) {
     return { op: 'field-value', id, name, before, after: { value: doc[key], ...(created && { created }) } };
   }
 
-  /** @param {string} id @param {Field} field */
-  function create(id, field) {
-    const { section, schema, doc } = state();
-    const [key] = fieldPath(field.name);
-    if (Object.hasOwn(doc, key) || section.blocks.some(b => fieldPath(b.binding?.field)?.[0] === key))
+  /**
+   * Fills the block from `field`, a new one or one that exists, in one step. What the page shows in the block goes into
+   * a field with nothing in it, so nothing leaves the page. Where something would, `ask` puts it to the author first.
+   * @param {string} id @param {Field} field @param {boolean} created
+   * @param {(question: string, apply: (answer: boolean) => void, answers?: [string, boolean | null][]) => void} ask */
+  function fill(id, field, created, ask) {
+    const { section, doc } = state(), { name, title, type } = field, path = fieldPath(name), [key] = path;
+    if (created && (Object.hasOwn(doc, key) || section.blocks.some(b => fieldPath(b.binding?.field)?.[0] === key)))
       throw new Error('That name already holds a value or binding. Choose another name.');
-    const block = target(id), value = own(id, field);
-    // Nothing to put in it: the field starts empty, and the panel opens the box for its words.
-    if (value === undefined) return editor.apply([
-      { op: 'set-block-binding', id, field: field.name, mode: fillMode(block, field.type) },
-      { op: 'field-value', id, name: field.name, before: {}, after: { created: field } }], step(field));
-    if (!prose(block)) return fill(id, field, value, [...fields, field], field);
-    // All three readers take the same section. Plan against it before committing the author's exact key.
-    const surfaces = { web: section, email: structuredClone(section), tui: structuredClone(section) };
-    const plan = planInlineBindFlow({ surfaces, schema, doc }, id,
-      { label: field.title, type: field.type === 'portableDoc' ? 'rich-text' : 'text' }).preview();
-    const op = { op: 'set-block-binding', id, field: field.name, mode: plan.binding.mode };
-    const next = write(id, field, plan.initialValue, op.mode, [...fields, field]);
-    return editor.apply([op, delta(id, field.name, next.doc, field)], step(field));
+    const block = target(id), { value, lost } = carry(seenBlock(block, doc), type);
+    const bind = (next = undefined) => {
+      const ops = [{ op: 'set-block-binding', id, field: name, mode: fillMode(block, type) }];
+      if (next !== undefined) ops.push(delta(id, name, { ...doc, [key]: placed(doc[key], path.slice(1), next) },
+        created ? field : undefined));
+      else if (created) ops.push({ op: 'field-value', id, name, before: {}, after: { created: field } });
+      return editor.apply(ops, `Filled from ${shortLabel(title)}`);
+    };
+    const held = valueOf(name);
+    if (held == null || held === '') {
+      if (!lost) return bind(value);
+      return ask(lost === 'all' ? cannotHold(title) : plainWords(title), () => bind(value), FILL_ANYWAY);
+    }
+    if ((value === undefined && !lost) || JSON.stringify(held) === JSON.stringify(value)) return bind();
+    if (value === undefined) return ask(cannotHold(title, false), () => bind(), FILL_ANYWAY);
+    const words = choiceWords(title, valueWords(held), valueWords(value));
+    return ask(lost ? `${words} ${plainWords(title)}` : words, overwrite => bind(overwrite ? value : undefined));
   }
 
   function write(id, field, value, mode, list = fields) {
@@ -76,41 +82,25 @@ export function fieldFlow(editor, fields) {
       'Edited paragraph');
     const field = fields.find(f => f.name === block.binding.field);
     const next = write(id, field, value, block.binding.mode);
-    // A quote or callout whose saved binding names no mode shows its own words: name it, so it shows these.
-    const named = editor.section.blocks.filter(b => quotes(b) && b.binding?.field === field.name && !b.binding.mode)
-      .map(b => ({ op: 'set-block-binding', id: b.id, ...b.binding, mode: fillMode(b, field.type) }));
-    return editor.apply([...named, delta(id, field.name, next.doc)], `Edited ${shortLabel(field.title)}`);
-  }
-
-  /** Binds the block and puts `value` in its field, as one step. */
-  function fill(id, field, value, list = fields, created = undefined) {
-    const mode = fillMode(target(id), field.type);
-    const next = write(id, field, value, mode, list);
-    return editor.apply([{ op: 'set-block-binding', id, field: field.name, mode },
-      delta(id, field.name, next.doc, created)], step(field));
-  }
-
-  /** Fills the block from a field that exists: `overwrite` puts the block's own content in it first. */
-  function pick(id, field, overwrite) {
-    const value = overwrite ? own(id, field) : undefined;
-    return value !== undefined ? fill(id, field, value) : editor.apply(
-      { op: 'set-block-binding', id, field: field.name, mode: fillMode(target(id), field.type) }, step(field));
+    return editor.apply(delta(id, field.name, next.doc), `Edited ${field.title}`);
   }
 
   /** What the block's field shows in it now, undefined when that is nothing. */
   function held(block) {
     const now = seenBlock(block, state().doc);
     if (editor.accept || !block.binding || !now) return;
-    if (quotes(block) && blockWords(now).text === blockWords(block).text) return;
+    // A quote or callout whose saved binding names no mode shows its own words, not the field's.
+    if (blockWords(block) && blockWords(now).text === blockWords(block).text) return;
     return valueOf(block.binding.field) ?? block.binding.fallback;
   }
-  /** The words the block goes back to where Stop filling takes formatting off the page: the author hears it first. */
-  const loses = id => losesFormat(target(id), held(target(id))) ? valueWords(ownValue(target(id), 'text')) : null;
 
-  /** Stops filling the block, which keeps what its field showed. */
-  function stop(id, label) {
+  /** Stops filling the block, which keeps what its field showed; asks first where it can't. */
+  function stop(id, label, title, ask) {
     const block = target(id), value = held(block);
-    return editor.apply([{ op: 'clear-block-binding', id }, ...(value == null ? [] : keepOps(block, value))], label);
+    const clear = () => editor.apply([{ op: 'clear-block-binding', id },
+      ...(value == null ? [] : keepOps(block, value))], label);
+    if (!losesFormat(block, value)) return clear();
+    return ask(loseWords(title, valueWords(carry(block, 'text').value)), clear, STOP_ANYWAY);
   }
-  return { suggest, prose, target, valueOf, own, create, pick, loses, stop, edit };
+  return { suggest, prose, target, valueOf, fill, stop, edit };
 }

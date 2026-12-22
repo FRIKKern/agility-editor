@@ -1,13 +1,10 @@
 import { shortLabel } from '../model/block-name.js';
 import { fieldTitle } from '../model/bound-display.js';
-import { compatibleTypes, docFields, fieldIssue } from '../model/doc-fields.js';
+import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { mountParagraphEditor } from './paragraph-editor.js';
-import { createBindingPanel } from './binding-panel.js';
-import { choiceWords, loseWords, STOP_ANYWAY } from './field-choice.js';
 import { fieldFlow } from './field-flow.js';
-import { followFields } from './field-list.js';
-import { mountFieldWords } from './field-words.js';
-import { movesWords, selectedBlock, stoppedLabel, valueWords } from './filled-block.js';
+import { createBindingPanel } from './binding-panel.js';
+import { selectedBlock, stoppedLabel } from './filled-block.js';
 
 export { compatibleTypes, fieldIssue, selectedBlock, stoppedLabel };
 
@@ -45,12 +42,10 @@ const WRAP = { boxSizing: 'border-box', maxWidth: '100%', height: 'auto', minHei
  * a new section emits no event.
  * @param {Editor} editor @param {Element} parent
  * @param {{ panelId?: string, fields?: DocField[], values?: Record<string, unknown>,
- *   onFields?: (fields: DocField[]) => void, saving?: () => boolean }} [options] `saving`: whether the editor is
- *   read-only only while a save runs, so the author can go on writing
+ *   onFields?: (fields: DocField[]) => void }} [options]
  */
 export function mountBindingPanel(editor, parent, {
   panelId = 'field-binding', fields: seed = [], values, onFields = () => {},
-  saving = () => false,
 } = {}) {
   const doc = parent.ownerDocument;
   /** @type {DocField[]} */
@@ -60,7 +55,10 @@ export function mountBindingPanel(editor, parent, {
   if (values) editor.values = values;
   const flow = fieldFlow(editor, fields);
   function attempt(run) {
-    try { run(); } catch (error) { inspector.error(error.message); }
+    try { run(); } catch (error) {
+      sync();
+      inspector.error(error.message);
+    }
   }
   const report = () => onFields(fields.map((field) => ({ ...field })));
 
@@ -70,46 +68,82 @@ export function mountBindingPanel(editor, parent, {
     editor.apply({ op: 'set-block-binding', id, field,
       mode: editor.section?.blocks.find((block) => block.id === id)?.binding?.mode },
     label || `Filled from ${shortLabel(fieldTitle(field, fields))}`);
-  const list = followFields(editor, fields, report, bind);
   const inspector = createBindingPanel(doc, {
     onBind: (id, field) => {
       const chosen = fields.find(f => f.name === field);
       if (!chosen) return;
-      const pick = overwrite => attempt(() => flow.pick(id, chosen, overwrite));
-      const held = flow.valueOf(field), own = flow.own(id, chosen);
-      const same = JSON.stringify(held) === JSON.stringify(own);
-      if (editor.accept) bind(id, field);
-      // An empty field takes the block's words, so none leave the page. If it holds others, the author settles it.
-      else if (held == null || held === '' || own === undefined || same) pick(!same && own !== undefined);
-      else {
-        const title = fieldTitle(field, fields);
-        return inspector.confirmField(choiceWords(title, valueWords(held), valueWords(own)), pick);
-      }
-      sync();
-      if (words.empty) words.focus();
+      if (editor.accept) return void bind(id, field);
+      attempt(() => flow.fill(id, chosen, false, inspector.confirmField));
     },
     onUnbind: (id) => {
       const field = flow.target(id)?.binding?.field;
-      if (!field) return;
-      const stop = () => { flow.stop(id, stoppedLabel(field, fields)); };
-      const was = flow.loses(id);
-      if (was != null) return inspector.confirmField(loseWords(fieldTitle(field, fields), was), stop, STOP_ANYWAY);
-      stop();
-      sync();
+      if (field) flow.stop(id, stoppedLabel(field, fields), fieldTitle(field, fields), inspector.confirmField);
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {
       const field = { name, title: title.trim(), type: /** @type {DocField['type']} */ (type) };
       // Only local drafts can commit a field value. With an acceptor, let addField report and roll back the bind.
-      if (!editor.accept) attempt(() => flow.create(bindBlockId, field));
-      else list.add(field, bindBlockId);
+      if (!editor.accept) return attempt(() => flow.fill(bindBlockId, field, true, inspector.confirmField));
+      addField(field, bindBlockId);
       sync();
-      if (words.empty) words.focus();
     },
+    // The field comes back with the title and type it last had here, else titled by its name, as "Add field" makes it.
     onAddBack: (id, name) => {
-      list.addBack(id, name);
+      const types = selectedBlock(editor, fields)?.compatibleTypes ?? [];
+      const last = known.get(name);
+      const type = /** @type {DocField['type']} */ (types.includes(last?.type) ? last.type : types[0]);
+      const field = { name, title: last?.title ?? name, type };
+      if (addField(field, id, `Added field “${name}” back`)) backs.push({ field, step: steps, undone: false });
       sync();
     },
   });
+
+  /** Adds `field` and binds the block to it, as one step. @param {DocField} field @param {string} id */
+  function addField(field, id, label = '') {
+    const block = selectedBlock(editor, fields);
+    if (fields.length >= MAX_DOC_FIELDS || block?.id !== id || !block.compatibleTypes.includes(field.type)
+      || fieldIssue(fields, field)) return false;
+    fields.push(field);
+    // Reported before the bind, so the save its ops event starts carries the new field. One step: a refused
+    // binding takes its new field back out. With no acceptor an apply settles at once (an acceptor refuses the
+    // verb outright), so no pending apply can leave the field behind.
+    report();
+    if (bind(id, field.name, label)) return true;
+    fields.pop();
+    report();
+    return false;
+  }
+
+  // Add field back binds a block that was bound already, so its Undo leaves the section bound as before and only the
+  // list tells the two apart. The list follows that step here: steps are counted from the editor's ops events, and
+  // capture on the editor runs before host bubble listeners, including inside a shadow root.
+  let steps = 0;
+  /** @type {{ field: DocField, step: number, undone: boolean }[]} */ let backs = [];
+  /** @param {Event} event */
+  const onStep = (event) => {
+    if (event.target !== editor) return;
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    for (const { op, before, after } of detail?.ops ?? []) {
+      if (op !== 'field-value' || !(before.created || after.created)) continue;
+      const { name } = before.created ?? after.created, at = fields.findIndex(field => field.name === name);
+      if (after.created) fields.splice(at < 0 ? fields.length : at, Number(at >= 0), { ...after.created });
+      else if (at >= 0) fields.splice(at, 1);
+      report();
+    }
+    const side = detail?.history;
+    steps += side === 'undo' ? -1 : 1;
+    backs = backs.filter(({ undone }) => side || !undone);
+    for (const back of backs) {
+      const at = fields.findIndex(({ name }) => name === back.field.name);
+      if (side === 'undo' && !back.undone && steps < back.step && at >= 0) fields.splice(at, 1);
+      else if (side === 'redo' && back.undone && steps === back.step && at < 0) fields.push({ ...back.field });
+      else continue;
+      back.undone = !back.undone;
+      report();
+    }
+  };
+  editor.addEventListener('bp-agility:ops', onStep, true);
+  /** @type {Map<string, DocField>} The title and type each field last had here. */
+  const known = new Map();
 
   const host = doc.createElement('section');
   host.className = 'panel';
@@ -121,11 +155,9 @@ export function mountBindingPanel(editor, parent, {
   // The region's heading names it; a second "Fill from a field" name would be read twice.
   inspector.panel.removeAttribute('aria-label');
   const empty = doc.createElement('p');
-  empty.textContent = 'Select one block on the canvas to fill it from a document field. '
-    + 'Several blocks can show the same field, so you change its words once.';
+  empty.textContent = 'Select one block on the canvas to fill it from a document field.';
   host.append(heading, empty, inspector.panel);
   parent.append(host);
-  const words = mountFieldWords(editor, inspector.panel, flow, fields, saving);
   // Its one column follows the window, so nothing scrolls sideways on a phone at 200 % text (WCAG 1.4.10): the
   // fields narrow, and a button's words wrap inside it, growing it down rather than out.
   const creation = /** @type {HTMLElement} */ (inspector.panel.querySelector('[data-slot=agility-field-creation]'));
@@ -141,15 +173,12 @@ export function mountBindingPanel(editor, parent, {
   const paragraph = mountParagraphEditor(editor, inspector.panel, flow, fields);
   function sync() {
     paragraph.sync();
-    words.sync();
-    list.remember();
+    for (const field of fields) known.set(field.name, { ...field });
     const block = selectedBlock(editor, fields);
     if (block && flow.prose(flow.target(block.id))) {
       const suggestion = flow.suggest(block.id);
-      if (suggestion?.type === 'portableDoc') block.compatibleTypes = ['portableDoc'];
       Object.assign(block, { suggestion });
     }
-    if (block) Object.assign(block, { moves: movesWords(editor.section, block.id) });
     inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: editor.readOnly });
     empty.hidden = Boolean(block);
   }
@@ -169,16 +198,15 @@ export function mountBindingPanel(editor, parent, {
     host,
     sync,
     load,
-    setFields(next) {
-      fields.splice(0, fields.length, ...next);
+    setFields(list) {
+      fields.splice(0, fields.length, ...list);
       sync();
     },
     get fields() { return fields.map((field) => ({ ...field })); },
     destroy() {
       paragraph.destroy();
-      words.destroy();
       for (const name of EVENTS) editor.removeEventListener(name, sync);
-      list.destroy();
+      editor.removeEventListener('bp-agility:ops', onStep, true);
       host.remove();
     },
   };

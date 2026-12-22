@@ -57,10 +57,8 @@ test('a field name breaks only where it cannot fit a line', { skip: !findChrome(
       assert.ok(long.lines > 1 && long.inside && !long.clipped, `the long name wraps inside: ${JSON.stringify(long)}`);
       assert.equal(await sideways(), true, 'no sideways page');
       await shot('field-long');
-      // By keys: Tab from the line that names the field, past the box for its words.
+      // By keys: Tab from the line above it, which names the field the block is filled from.
       await evaluate(`(document.querySelector('[data-slot=agility-current-binding]').focus(), true)`);
-      await key('Tab');
-      assert.equal(await evaluate('document.activeElement.getAttribute("aria-label")'), 'Words in Summary');
       await key('Tab');
       await still();
       const ring = await evaluate(`(() => { const el = document.querySelector('${TRIGGER}'), style =

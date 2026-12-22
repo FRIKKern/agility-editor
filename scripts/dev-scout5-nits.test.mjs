@@ -82,8 +82,6 @@ for (const width of [390, 1280]) {
         deepEqual(await style(show), ['solid', true, true]);
         await shot('03-show-field-binding');
         await press('Enter');
-        ok(await evaluate(active(`${FIELD_BINDING} [aria-label="Words in Title"]`)), 'the box for the field’s words');
-        await press('Tab');
         ok(await evaluate(active(`${FIELD_BINDING} [aria-label="Document field"][data-slot=select-trigger]`)));
         await press('Tab');
         ok(await evaluate(active(unbind)));

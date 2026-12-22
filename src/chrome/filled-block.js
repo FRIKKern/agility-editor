@@ -1,5 +1,5 @@
-// What a document field can fill in a block, what of the block goes into a new field, and what the block keeps when it
-// stops: its words, a button's link or a picture. The panel "Fill from a field" and its steps (field-flow.js) ask here.
+// A filled block as the author sees it, what of a block goes into a field, and what the block keeps when it stops: its
+// words, a button's link or a picture. The panel "Fill from a field" and its steps (field-flow.js) ask here.
 import { fieldIssue, patchSet } from '../core/block-content.js';
 import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { blockWords, headingWords, paragraphWords } from '../model/block-words.js';
@@ -8,6 +8,7 @@ import { boundField, displayBlock, fieldTitle, figureSource } from '../model/bou
 import { compatibleTypes } from '../model/doc-fields.js';
 import { fieldGone } from '../model/missing-field.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
+import { liveReaderBlock } from '../model/reader-words.js';
 import { getTypeContract } from '../model/type-contracts.js';
 import { isActionHref, isImageSrc } from '../ops/patch-block.js';
 
@@ -20,9 +21,6 @@ const MODES = { string: 'text', text: 'text', portableDoc: 'rich', image: 'media
 // A block of these types has one slot a field can fill, so its saved binding names no mode.
 const SETTLED = new Set(['heading', 'figure', 'image', 'action', 'button', 'link']);
 const PARAGRAPHS = new Set(['paragraph', 'rich-text']);
-
-/** @param {DocField['type']} type */
-export const modeOf = (type) => MODES[type];
 
 /** The block as the author sees it: with its field's content while it is filled, null while its field has none. The
  * words it had before it was filled are stored in it all the time, but on no surface: nothing may offer, copy or say
@@ -46,14 +44,6 @@ export const asShown = (blocks, values = {}, fields = undefined) => blocks.map((
 export const asLinked = (blocks, values) => blocks.map((block) => seenBlock(block, values)
   ?? { ...block, heading: '', text: undefined, content: undefined });
 
-/** The field types that fill this block, as its type contract says: words for a text, the link for a button. A list, a
- * form or a card set shows no field, so it takes none. @param {BindingBlock} block */
-export function fillTypes(block, mode = undefined) {
-  const contract = getTypeContract(block.type), types = compatibleTypes(block, mode);
-  return contract ? types.filter((type) => /** @type {readonly unknown[]} */ (contract.bindingModes)
-    .includes(MODES[type])) : types;
-}
-
 /** The mode a new binding names, or undefined where the block's type settles it.
  * @param {BindingBlock} block @param {DocField['type']} type */
 export const fillMode = (block, type) => block.binding?.mode ?? (SETTLED.has(block.type) ? undefined : MODES[type]);
@@ -65,25 +55,45 @@ function words(block) {
   return blockWords(block)?.text ?? block.text ?? block.content;
 }
 
-/** The block's own words, link or picture as a value for a field of `type`; undefined when it has none.
- * @param {BindingBlock} block @param {DocField['type']} type @returns {unknown} */
-export function ownValue(block, type) {
+/** Whether words are more than a plain paragraph: italic, a link, or a shape past one. @param {unknown} value */
+function formatted(value) {
+  const runs = paragraphRuns(value);
+  return !runs || runs.some(({ italic, href }) => italic || href);
+}
+
+/** What the block shows, as a value for a field of `type`, whole where the field can hold it.
+ * @param {BindingBlock} block @param {DocField['type']} type @returns {{ value?: unknown, format?: boolean }} `format`: some of it stays behind */
+function valueFor(block, type) {
   const mode = MODES[type];
+  if (block.type === 'action' || block.type === 'button' || block.type === 'link') {
+    // A field fills the link, whichever text type it has. Judged as Link URL judges it: one no reader gets stays out.
+    const { href } = block, fits = mode === 'link' || mode === 'text';
+    return fits && typeof href === 'string' && !fieldIssue('href', href) && acceptsFieldValue(type, href)
+      ? { value: href } : {};
+  }
   if (mode === 'media') {
     const src = figureSource(block);
-    return acceptsFieldValue('image', src) ? { src, ...(typeof block.alt === 'string' && { alt: block.alt }) }
-      : undefined;
+    return acceptsFieldValue('image', src)
+      ? { value: { src, ...(typeof block.alt === 'string' && { alt: block.alt }) } } : {};
   }
-  if (mode === 'link') {
-    const { href } = block;
-    // Judged as Link URL judges it: a link no reader gets doesn't go into a field.
-    return typeof href === 'string' && !fieldIssue('href', href) && acceptsFieldValue('url', href) ? href : undefined;
-  }
-  const own = mode ? words(block) : undefined;
-  if (typeof own !== 'string' || !own.trim()) return undefined;
-  if (mode === 'text') return own;
-  return typeof block.text !== 'string' && paragraphRuns(block.content) ? block.content
-    : portableParagraph([{ text: own }]);
+  // A list, a form or a card set shows no field's words.
+  const own = getTypeContract(block.type)?.bindingModes.length === 0 ? '' : words(block);
+  if ((mode !== 'text' && mode !== 'rich') || typeof own !== 'string' || !own.trim()) return {};
+  const source = block.text ?? block.content, rich = typeof source === 'object';
+  if (mode === 'rich' && rich && acceptsFieldValue('portableDoc', source)) return { value: source };
+  return { value: mode === 'text' ? own : portableParagraph([{ text: own }]),
+    format: rich && PARAGRAPHS.has(block.type) && formatted(source) };
+}
+
+/** What goes along when a block as the author sees it (`seenBlock`) is filled from a field of `type`, and what is lost:
+ * `format`, or `all` when the field can't hold what readers get from the block now.
+ * @param {BindingBlock | null} seen @param {DocField['type']} type
+ * @returns {{ value?: unknown, lost: '' | 'format' | 'all' }} */
+export function carry(seen, type) {
+  if (!seen) return { lost: '' };
+  const { value, format } = valueFor(seen, type);
+  if (value !== undefined) return { value, lost: format ? 'format' : '' };
+  return { lost: liveReaderBlock(/** @type {any} */ ({ ...seen, binding: undefined })) ? 'all' : '' };
 }
 
 /** A field value's plain words, '' for a picture, a number or none. @param {unknown} value */
@@ -123,20 +133,10 @@ export function keepOps(block, value) {
 }
 
 /** Whether the block, once it stops, can't hold a field's words as they are: more than one paragraph, or formatting
- * past italic and links. @param {BindingBlock} block @param {unknown} value */
+ * past italic and links. What it already stores it holds. @param {BindingBlock} block @param {unknown} value */
 export const losesFormat = (block, value) => PARAGRAPHS.has(block.type) && typeof value === 'object'
-  && valueWords(value).trim() !== '' && !paragraphRuns(value);
-
-/** What a new field does with this block, said before the author makes one. @param {BindingBlock} block */
-function moves(block) {
-  const [type] = fillTypes(block), mode = MODES[type], own = type && ownValue(block, type) !== undefined;
-  if (mode === 'link') return 'A field keeps a link that several buttons can use. '
-    + (own ? 'This button’s link goes into the new field. Its words stay here.' : 'You add the link next.');
-  if (mode === 'media') return 'A field keeps a picture that several blocks can show. '
-    + (own ? 'This block’s picture goes into the new field.' : 'This block has no picture to put in it yet.');
-  return mode ? 'A field keeps words that several blocks can show. '
-    + (own ? 'This block’s words go into the new field and stay on the page.' : 'You write the words next.') : '';
-}
+  && valueWords(value).trim() !== '' && !paragraphRuns(value)
+  && (block.text != null || JSON.stringify(value) !== JSON.stringify(block.content));
 
 /**
  * What the panel shows for the editor's current selection: one selected block, or nothing.
@@ -148,23 +148,8 @@ export function selectedBlock({ section, selected, values }, fields) {
   const block = selected.length === 1 ? section?.blocks.find(({ id }) => id === selected[0]) : undefined;
   if (!block) return null;
   const field = block.binding?.field, label = canvasLabel(displayBlock(block, values, fields));
-  const held = block.binding && fields?.find(({ name }) => name === field)?.type;
-  // A paragraph with formatted words on the page moves to a formatted field only, also when its binding names no mode.
-  const types = fillTypes(block, block.binding?.mode ?? (held === 'portableDoc' ? 'rich' : undefined));
-  // A block saved with a field its type doesn't take still names that field and can have it added back.
-  if (block.binding) {
-    for (const type of compatibleTypes(block, block.binding.mode)) {
-      if (!types.includes(type) && (type === held || (!held && !types.length))) types.push(type);
-    }
-  }
+  const types = block.type === 'cards' || block.type === 'divider' ? [] : compatibleTypes(block, block.binding?.mode);
   return { id: block.id, label, binding: typeof field === 'string' ? field : null, compatibleTypes: types };
-}
-
-/** The panel's sentence for a selected block with no field. @param {{ blocks: BindingBlock[] } | null} section
- * @param {string} id */
-export function movesWords(section, id) {
-  const block = section?.blocks.find((each) => each.id === id);
-  return !block || block.binding ? '' : moves(block);
 }
 
 /** Stop filling's step, by the field's title, or in quotes when `fields` lacks it, as the panel names it.

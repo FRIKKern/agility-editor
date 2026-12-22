@@ -11,7 +11,7 @@ const HEADING = `${INSPECTOR} input[name=heading]`;
 const SHOW = `${INSPECTOR} ui-button[aria-label="Show document field"]:not([hidden]) [data-slot=button]`;
 const BUTTON = (label) => `#field-binding ui-button[aria-label="${label}"] [data-slot=button]`;
 const CREATION = '#field-binding [data-slot=agility-field-creation]';
-const NOTE = 'These words are kept in the field Title. Press Show document field to change them.';
+const NOTE = 'Filled from Title. Stop filling this block to edit these words here.';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;
@@ -95,26 +95,23 @@ test('binding a block in the Fill from a field panel makes its words read-only i
     [true, NOTE]);
   equal(box?.properties?.find(({ name }) => name === 'disabled')?.value.value, undefined);
 
-  // Focus order: the read-only words, then the way to the field, which lands in the box for its words.
+  // Focus order: the read-only words, then the way to the field, which lands on the panel's field choice.
   await evaluate(`document.querySelector(${JSON.stringify(HEADING)}).focus()`);
   await key('Tab');
   equal(await evaluate(`document.activeElement?.closest('ui-button')?.getAttribute('aria-label')`),
     'Show document field');
   await key('Enter');
-  const WORDS = '#field-binding [data-slot=agility-field-words] textarea';
-  deepEqual(await until(() => evaluate(`[document.activeElement?.getAttribute('aria-label'),
-    document.activeElement?.value]`), ([name]) => name === 'Words in Title'), ['Words in Title', 'Welcome']);
-  // A locked box and choice take no focus: the panel takes it, and a screen reader names where focus went.
-  await evaluate(`document.querySelector('${WORDS}').disabled = true;
-    document.querySelector('#field-binding [data-slot=select-trigger]').disabled = true;
+  await until(() => evaluate(`document.activeElement?.closest('#field-binding [data-slot=select-trigger]')
+    ?.textContent.trim()`), (text) => text === 'Title');
+  // A locked choice takes no focus: the panel takes it, and a screen reader names where focus went.
+  await evaluate(`document.querySelector('#field-binding [data-slot=select-trigger]').disabled = true;
     document.querySelector(${JSON.stringify(HEADING)}).focus();
     document.querySelector(${JSON.stringify(SHOW)}).click()`);
   equal(await evaluate('document.activeElement.id'), 'field-binding');
   const { result: { objectId } } = await send('Runtime.evaluate', { expression: 'document.activeElement' });
   const [focused] = (await send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false })).nodes;
   deepEqual([focused?.role?.value, focused?.name?.value], ['region', 'Fill from a field']);
-  await evaluate(`document.querySelector('${WORDS}').disabled = false;
-    document.querySelector('#field-binding [data-slot=select-trigger]').disabled = false`);
+  await evaluate(`document.querySelector('#field-binding [data-slot=select-trigger]').disabled = false`);
 
   // Typing past the lock writes nothing: Apply stays off and the stored words stay.
   await evaluate(`(() => {

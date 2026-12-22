@@ -28,9 +28,8 @@ if (editor instanceof BpAgility && editor.contract === '0.1') {
     { id: 'check-skip', mount: ({ doc, inspector }) => { mountCheckSkip(doc, inspector); } },
     {
       id: 'binding',
-      mount({ editor: el, details, setFields, onBusy, isBusy, getDraft }) {
-        const saving = () => isBusy() && Boolean(getDraft());
-        const binding = mountBindingPanel(el, details, { onFields: setFields, saving });
+      mount({ editor: el, details, setFields, onBusy }) {
+        const binding = mountBindingPanel(el, details, { onFields: setFields });
         onBusy((busy) => busy ? binding.sync() : binding.setFields(el.fields ?? []));
         return binding.load;
       },

@@ -24,8 +24,7 @@ const status = '[data-slot=agility-surface-status]';
 
 const cases = [
   { id: 'empty-link', message: 'No URL yet.', field: 'Link URL', value: 'https://example.test/guide' },
-  { id: 'intro', message: 'intro — No value yet.', field: 'Words in intro', value: 'Notes from the garden',
-    lines: true },
+  { id: 'intro', message: 'intro — No value yet.', field: 'Document field' },
   { id: 'title', message: 'Still uses starter words.', field: 'Heading', value: 'Notes from the garden' },
 ];
 const emailOnly = [
@@ -87,7 +86,7 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
       active.getAttribute('aria-label'), inView(active), inView(control),
       !field || field.getBoundingClientRect().top >= 0];
   })()`);
-  const visit = async (surface, panel, list, { id, message, field, value = '', lines = false }, at) => {
+  const visit = async (surface, panel, list, { id, message, field, value = '' }, at) => {
     const { index } = await activateRow(list, message);
     deepEqual(await visibleFocus(back), ['web', id, field, true, true, true], at);
     equal(await evaluate(`${query(back)}.textContent`), surface === 'email' ? 'Back to Email' : 'Back to Terminal', at);
@@ -96,9 +95,11 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
     if (value) {
       await evaluate(`document.activeElement.select()`);
       await send('Input.insertText', { text: value });
-      // A paragraph's words take lines, so Enter adds one: leaving the box saves them.
-      if (lines) await evaluate('document.activeElement.blur()');
-      else await key('Enter');
+      await key('Enter');
+    } else {
+      const unbind = '#field-binding ui-button[aria-label="Stop filling this block"] [data-slot=button]';
+      await evaluate(`${query(unbind)}.focus()`);
+      await key('Enter');
     }
     // The fix saves, and the inspector above redraws shorter, moving Back up: press it once the page has settled,
     // as a person would, not while it moves.
@@ -140,9 +141,6 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
         const at = `${surface}-${width}-${theme}`;
         await t.test(at, async (lookCase) => {
           await view(width, theme, 900);
-          // The case before wrote words in the field: a reset takes the field's words out too.
-          await evaluate(`location.protocol === 'http:' && fetch('/api/reset', { method: 'POST', body: '{}',
-            headers: { 'content-type': 'application/json' } }).then(() => true)`);
           await look.seed(blocks);
           await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
           await choose(surface);

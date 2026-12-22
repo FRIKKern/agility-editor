@@ -26,7 +26,7 @@ const blocks = [
 
 /** The three lines that had no Show: how each starts, its block, and the field Show lands on. */
 const LINES = [
-  { start: 'intro has no value yet.', id: 'intro', field: 'Words in intro' },
+  { start: 'intro has no value yet.', id: 'intro', field: 'Document field' },
   { start: 'Action “Read the growing guide” has no URL yet.', id: 'empty-link', field: 'Link URL' },
   { start: 'Heading “Write a heading” still says its starter words.', id: 'title', field: 'Heading' },
 ];

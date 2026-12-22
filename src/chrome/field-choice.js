@@ -12,6 +12,14 @@ export function choiceWords(title, theirs, own) {
     + `Overwrite it, and every block filled from “${title}” shows ${said(own)}.`;
 }
 
+/** @param {string} title a field of plain words */
+export const plainWords = (title) => `“${title}” keeps plain words. This block’s italics, links or separate `
+  + 'paragraphs don’t go with them.';
+/** @param {string} title a field that has something, or nothing yet, and can't hold what the block shows */
+export const cannotHold = (title, empty = true) => empty
+  ? `“${title}” can’t hold what this block shows. Readers don’t see the block until the field has something for it.`
+  : `“${title}” already has content, and what this block shows can’t go into it.`;
+
 /** Said before a block stops showing formatted words it can't hold by itself. @param {string} title
  * @param {string} own the block's words from before it was filled */
 export const loseWords = (title, own) => `This block can’t keep the formatting of “${title}” by itself. `
@@ -19,6 +27,8 @@ export const loseWords = (title, own) => `This block can’t keep the formatting
 
 const KEEP = /** @type {[string, boolean | null][]} */ ([['Keep existing value', false],
   ['Overwrite with this block', true], ['Cancel', null]]);
+export const FILL_ANYWAY = /** @type {[string, boolean | null][]} */ (
+  [['Fill anyway', true], ['Cancel', null]]);
 export const STOP_ANYWAY = /** @type {[string, boolean | null][]} */ (
   [['Stop filling anyway', true], ['Cancel', null]]);
 
@@ -44,7 +54,7 @@ export function createFieldChoice(doc, locked, after) {
       prompt.style.cssText = 'flex:1 0 100%;margin:0';
       node.replaceChildren(prompt);
       node.setAttribute('aria-label', answers === KEEP ? 'Existing field content'
-        : 'Formatting this block can’t keep');
+        : 'Before this block changes');
       for (const [label, value] of answers) {
         const option = createChromeButton(doc, label, () => {
           node.replaceChildren();

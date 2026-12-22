@@ -11,7 +11,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const FIELD = 'someVeryLongGroupName.anotherLongSectionName.andOneMoreLongSection.aFinalLongFieldName';
 const TITLE = 'Take note';
 const PLACEHOLDER = `[${FIELD}: no value yet]`;
-const NOTE = `These words are kept in the field ${FIELD}. Press Show document field to change them.`;
+const NOTE = `Filled from ${FIELD}. Stop filling this block to edit these words here.`;
 const SUMMARY = '#field-binding [data-slot=agility-current-binding]';
 const BODY = '[data-block-type=callout] textarea[name=body]';
 const LOCK = '[data-block-type=callout] ui-field:has(textarea[name=body]) ui-field-description';

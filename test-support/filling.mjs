@@ -1,5 +1,5 @@
 // The editor with "Fill from a field" in a jsdom page: the block types an author can fill, and the panel's controls
-// pressed as an author presses them. No shell, so an edit settles at once; `saving` stands in for a save that runs.
+// pressed as an author presses them. No shell, so an edit settles at once.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
@@ -17,10 +17,8 @@ export const FILLED = [
   { type: 'paragraph', words: 'The first boats leave at six.', block: { text: 'The first boats leave at six.' } },
   { type: 'quote', words: 'The sea sets the clock.', block: { text: 'The sea sets the clock.', attribution: 'Ada' } },
   { type: 'callout', words: 'Bring a coat.', block: { title: 'Cold mornings', slots: { body: 'Bring a coat.' } } },
-  { type: 'action', words: '#boats', block: { label: 'See the boats', href: '#boats' }, next: '/boats' },
+  { type: 'action', words: '#boats', block: { label: 'See the boats', href: '#boats' } },
 ];
-export const EMPTY = { heading: { heading: '', level: 1 }, paragraph: { text: '' }, quote: { text: '' },
-  callout: { title: 'Cold mornings', text: '' }, action: { label: 'See the boats' } };
 
 /** @param {{ id: string, type: string, [key: string]: unknown }[]} blocks */
 export function sectionOf(blocks) {
@@ -31,7 +29,7 @@ export function sectionOf(blocks) {
 
 /** @param {import('node:test').TestContext} t @param {any[]} blocks
  * @param {{ fields?: any[], values?: Record<string, unknown> }} [draft] */
-export function mountWords(t, blocks, { fields = [], values = {} } = {}) {
+export function mountFilling(t, blocks, { fields = [], values = {} } = {}) {
   const main = document.querySelector('main'), editor = /** @type {any} */ (document.createElement('bp-agility'));
   const details = document.createElement('div');
   main.replaceChildren(editor, details);
@@ -40,7 +38,6 @@ export function mountWords(t, blocks, { fields = [], values = {} } = {}) {
   const panel = mountBindingPanel(editor, details, { fields });
   t.after(() => { panel.destroy(); main.replaceChildren(); });
   const get = (/** @type {string} */ selector) => /** @type {any} */ (details.querySelector(selector));
-  const box = () => get('[data-slot=agility-field-words] textarea');
   const type = (/** @type {any} */ input, /** @type {string} */ words) => {
     input.focus();
     input.value = words;
@@ -52,15 +49,13 @@ export function mountWords(t, blocks, { fields = [], values = {} } = {}) {
     button.click();
   };
   return {
-    editor, panel, get, box, type, click, document, window,
+    editor, panel, get, click, document, window,
     block: (id = 'b0') => editor.section.blocks.find((/** @type {any} */ each) => each.id === id),
     canvas: (id = 'b0') => editor.querySelector(`[data-block-id=${id}]`),
-    note: () => get('[data-slot=agility-field-words] ui-field-description').textContent,
-    error: () => get('[data-slot=agility-field-words] ui-field-error:not([hidden])')?.textContent ?? '',
-    boxShown: () => !get('[data-slot=agility-field-words]').hidden,
-    key: (/** @type {any} */ node, /** @type {string} */ key, more = {}) => node.dispatchEvent(
-      new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })),
-    create(name = 'story', title = 'Story') {
+    asked: () => get('[data-slot=agility-field-question]')?.textContent ?? '',
+    create(kind = '', name = 'story', title = 'Story') {
+      const kinds = get('ui-select[aria-label="Field type"]');
+      if (kind) kinds.value = kind;
       type(get('input[aria-label="Field name"]'), name);
       type(get('input[aria-label="Field title"]'), title);
       click('Add field and fill this block');

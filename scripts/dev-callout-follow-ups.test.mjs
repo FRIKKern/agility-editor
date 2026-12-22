@@ -105,7 +105,7 @@ test('the dev surfaces agree on callout content; an unresolved action is a place
         await ready(`!${query(INSPECTOR)}.hidden`);
         deepEqual(await boxes(), [[true, PLACEHOLDER], [true, '']]);
         match(await evaluate(`${query(INSPECTOR + ' [name=href]')}.closest('ui-field').textContent`),
-          /This link is kept in the field Guide URL\. Press Show document field to change it\./);
+          /Filled from Guide URL\. Stop filling this block to edit the URL here\./);
         await shoot(`web-${label}`, width < 768 ? INSPECTOR : '');
         // On a phone the inspector's sheet covers the blocks below the selection: scroll to the next one first.
         await evaluate(`${query('[data-block-id=backed]')}.scrollIntoView({ block: 'nearest' })`);

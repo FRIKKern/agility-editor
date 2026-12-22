@@ -14,7 +14,7 @@ let titleHints = 0;
 /** @typedef {import('./binding-select.js').SelectPart} SelectPart */
 /** @typedef {{ name: string, title?: string, type: string }} Field */
 /** @typedef {{ id: string, label: string, binding?: string | null, compatibleTypes: string[],
- * suggestion?: Field, moves?: string }} Block */
+ * suggestion?: Field }} Block */
 /** @typedef {{ block: Block | null, fields?: Field[], readOnly?: boolean }} BindingState */
 /** @typedef {{ name: string, title: string, type: string, bindBlockId: string }} FieldRequest */
 
@@ -37,7 +37,6 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   const nameField = nameInput.closest('ui-field');
   const nameError = nameField.querySelector('ui-field-error');
   const creation = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-field-creation"]'));
-  const moves = /** @type {HTMLElement} */ (creation.querySelector('[data-slot=agility-field-moves]'));
   const limitHint = doc.createElement('p');
   limitHint.dataset.slot = 'agility-field-limit';
   limitHint.textContent = TOO_MANY_FIELDS;
@@ -45,6 +44,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   limitHint.hidden = true;
 
   /** @type {Block | null} */ let block = null;
+  /** @type {string | undefined} */ let suggested;
   let locked = true, gone = false;
   let atLimit = false;
   let fieldNames = new Set();
@@ -165,8 +165,6 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));
     atLimit = fields.length >= MAX_DOC_FIELDS;
     limitHint.hidden = !atLimit;
-    moves.textContent = block?.moves ?? '';
-    moves.hidden = !moves.textContent || atLimit;
     compatibleTypes = new Set(block?.compatibleTypes ?? []);
     const focusWasInCreation = creation.contains(doc.activeElement);
     creation.hidden = Boolean(boundName) || !compatibleTypes.size;
@@ -184,7 +182,9 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     addBack.host.setAttribute('aria-label', back);
     const field = changedBlock || changedBinding ? block?.binding : fieldSelect.value;
     const suggestion = block?.suggestion;
-    const type = changedBlock ? suggestion?.type : typeSelect.value;
+    // Words that gain or lose their formatting change what is suggested, and the type with it.
+    const type = changedBlock || (suggestion && suggestion.type !== suggested) ? suggestion?.type : typeSelect.value;
+    suggested = suggestion?.type;
 
     syncSelect(fieldSelect, fieldsForBlock.map(({ name }) => ({ value: name, label: labels.get(name) })),
       compatibleNames.has(field) ? field : null, locked, changedBlock);
