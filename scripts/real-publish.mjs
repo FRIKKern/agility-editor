@@ -14,13 +14,14 @@ if (!['next', 'in-use'].includes(version)) {
 }
 const [, workspace, project] = /^\/w\/([^/]+)\/p\/([^/]+)\/v1\/?$/.exec(new URL(api).pathname) ?? [];
 /** @type {Map<string, any>} one answer of each kind, for the record */ const answers = new Map();
-/** @type {string[]} */ let codes = [];
+/** @type {string[]} */ const codes = [];
+let compared = 0;
 
 /** The editor's handle on a page, with a record of what it sends. `wire.on` may step in at a publish.
  * @param {string} id */
 function handle(id, key = publisher, type = 'page') {
-  /** @type {{ on: ((send: () => Promise<Response>) => Promise<Response>) | null, sent: string[] }} */
-  const wire = { on: null, sent: [] };
+  /** @type {{ on: ((send: () => Promise<Response>) => Promise<Response>) | null, sent: string[], key: string }} */
+  const wire = { on: null, sent: [], key };
   const request = async (/** @type {any} */ address, /** @type {any} */ init) => {
     const url = new URL(address), query = url.searchParams.get('query');
     if (query && type !== 'page') url.searchParams.set('query', query.replace('"page"', `"${type}"`));
@@ -38,8 +39,16 @@ function handle(id, key = publisher, type = 'page') {
     };
     return kind === 'publish' && wire.on ? wire.on(send) : send();
   };
-  return { wire, ...barkparkDraft({ origin: new URL(api).origin, workspace, project, dataset, id, token: () => key,
+  return { wire, ...barkparkDraft({ origin: new URL(api).origin, workspace, project, dataset, id, token: () => wire.key,
     request: /** @type {any} */ (request) }) };
+}
+/** A refused request, with the published page compared whole before and after it.
+ * @param {string} id @param {() => Promise<any>} run */
+async function refused(id, run, type = 'page') {
+  const before = JSON.stringify(await row(id, type)), error = await refusal(run());
+  assert.equal(JSON.stringify(await row(id, type)), before, 'refused, but the published page is not the same');
+  compared += 1;
+  return error;
 }
 /** A published page with a saved draft of it, opened with this key. */
 async function drafted(text = 'New words', key = publisher) {
@@ -89,7 +98,7 @@ const next = [
   }],
   ['a key that may not publish: refused at the review, and at the publish itself', async () => {
     const { id, opened, review, untouched, wire } = await drafted('New words', editor);
-    assert.equal((await refusal(review(opened))).reason, 'forbidden');
+    assert.equal((await refused(id, () => review(opened))).reason, 'forbidden');
     assert.deepEqual(wire.sent, ['read', 'review']);
     const other = handle(id), again = await other.load();
     await other.review(again);
@@ -99,22 +108,36 @@ const next = [
     assert.equal(status, 403, 'the publisher’s review doesn’t help another key');
     await untouched();
   }],
+  ['a key that lost the right after the review: refused when the method is called directly', async () => {
+    const { id, opened, review, publish, wire, untouched } = await drafted();
+    const seen = await review(opened);
+    wire.key = editor;
+    assert.equal((await refused(id, () => publish(opened, seen))).reason, 'forbidden');
+    assert.equal(wire.sent.at(-1), 'publish', 'the server said no');
+    await untouched();
+  }],
+  ['words that aren’t saved, and no review at all: nothing is sent', async () => {
+    const { id, opened, review, publish, wire, untouched } = await drafted();
+    const seen = await review(opened), sent = wire.sent.length;
+    assert.equal((await refused(id, () => publish(edited(opened, 'Not saved'), seen))).reason, 'outdated');
+    assert.equal((await refused(id, () => publish(opened, { ...seen }))).reason, 'outdated');
+    assert.equal(wire.sent.length, sent);
+    await untouched();
+  }],
   ['somebody else saved after the review: nothing is published, then the author is told to reload', async () => {
     const { id, opened, review, publish, theirDraft } = await drafted();
     const seen = await review(opened), before = JSON.stringify(await row(id));
     await theirDraft();
-    assert.equal((await refusal(publish(opened, seen))).reason, 'outdated');
-    assert.equal((await refusal(review(opened))).reason, 'changed');
+    assert.equal((await refused(id, () => publish(opened, seen))).reason, 'outdated');
+    assert.equal((await refused(id, () => review(opened))).reason, 'changed');
     assert.equal(JSON.stringify(await row(id)), before);
   }],
   ['somebody else published after the review: nothing is published', async () => {
     const { id, opened, review, publish, publishAgain } = await drafted();
     const seen = await review(opened);
     await publishAgain();
-    const before = JSON.stringify(await row(id));
-    assert.equal((await refusal(publish(opened, seen))).reason, 'outdated');
-    assert.equal((await refusal(review(opened))).reason, 'changed');
-    assert.equal(JSON.stringify(await row(id)), before);
+    assert.equal((await refused(id, () => publish(opened, seen))).reason, 'outdated');
+    assert.equal((await refused(id, () => review(opened))).reason, 'changed');
   }],
   ...[true, false].map((worked) => /** @type {[string, () => Promise<void>]} */ ([
     `an answer that is lost, and the publish ${worked ? 'worked' : 'never arrived'}: asked first, public once`,
@@ -122,7 +145,8 @@ const next = [
       const { id, opened, review, publish, wire, draft } = await drafted();
       const seen = await review(opened);
       wire.on = async (send) => { wire.on = null; if (worked) await send(); return lost(); };
-      assert.equal((await refusal(publish(opened, seen))).unconfirmed, true);
+      const lose = () => publish(opened, seen);
+      assert.equal((await (worked ? refusal(lose()) : refused(id, lose))).unconfirmed, true);
       const at = wire.sent.length, done = await publish(opened, seen), published = await row(id);
       assert.deepEqual(wire.sent.slice(at), worked ? ['rows'] : ['rows', 'publish']);
       assert.equal(done.rev, published._rev);
@@ -135,22 +159,20 @@ const next = [
     assert.equal(wire.sent.filter((kind) => kind === 'publish').length, 1);
   }],
   ['liveEdit: there is no draft, and nothing is asked or sent', async () => {
-    const id = 'live-home', before = JSON.stringify(await row(id, 'livePage'));
-    const { load, review, wire } = handle(id, publisher, 'livePage');
-    assert.equal((await refusal(review(await load()))).reason, 'nothing');
+    const { load, review, wire } = handle('live-home', publisher, 'livePage'), opened = await load();
+    assert.equal((await refused('live-home', () => review(opened), 'livePage')).reason, 'nothing');
     assert.deepEqual(wire.sent, ['read']);
-    assert.equal(JSON.stringify(await row(id, 'livePage')), before);
   }],
 ];
 /** @type {[string, () => Promise<void>][]} */
 const inUse = [editor, publisher].map((key) => [
   `no reviews here, ${key === editor ? 'a key that may only save' : 'a key that may publish'}: no publish is sent`,
   async () => {
-    const { opened, review, publish, untouched, wire } = await drafted('New words', key);
-    const error = await refusal(review(opened));
+    const { id, opened, review, publish, untouched, wire } = await drafted('New words', key);
+    const error = await refused(id, () => review(opened));
     assert.equal(error.reason, 'unsupported');
     assert.match(error.message, /Publish the page in Barkpark instead/);
-    assert.equal((await refusal(publish(opened, undefined))).reason, 'outdated');
+    assert.equal((await refused(id, () => publish(opened, undefined))).reason, 'outdated');
     assert.deepEqual(wire.sent, ['read', 'review', 'read']);
     await untouched();
   }]);
@@ -176,5 +198,6 @@ for (const [kind, data] of answers) {
     document: { _id: one.document?._id, _rev: one.document?._rev } }] } : {}) };
   console.log(`answer  ${kind}: ${clean(JSON.stringify(short)).slice(0, 2000)}`);
 }
+console.log(`${compared} refusals, each with the published page compared whole before and after`);
 console.log(`${checks.length - failed} of ${checks.length} checks passed`);
 process.exit(failed ? 1 : 0);
