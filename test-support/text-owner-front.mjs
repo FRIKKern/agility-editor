@@ -35,17 +35,15 @@ export async function front(behind, content, blind) {
   };
   /** @type {{ t: number, texts: string[] }[]} */ const answered = [];
   /** @type {[string, string, string][]} */ let breaks = [];
-  let blinded = false, eager = false, lost = '';
+  let blinded = false, eager = false;
   const server = createServer(async (req, res) => {
     const save = isSave(req), load = !save && isLoad(req), asked = save ? saves : load ? loads : {};
     let { how = '', body: refusal, change } = asked;
+    // When a connection that was used before breaks, Chrome sends the request again by itself, and the page never hears of
+    // it. So each has its own.
+    res.shouldKeepAlive = false;
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    // Chrome itself sends a request once more when the connection breaks. The author's page doesn't know, and that one
-    // is lost too.
-    const words = Buffer.concat(chunks).toString(), again = save && words === lost;
-    lost = '';
-    if (again) return void req.socket.destroy();
     if (save) {
       seen++;
       underway++;
@@ -61,10 +59,7 @@ export async function front(behind, content, blind) {
     if (how === 'never') return;
     // A save that is refused or lost never reaches the server. One that waits can still be answered in another way.
     if (how && how !== 'stored') ({ how = '', body: refusal, change } = await late ?? { how, body: refusal, change });
-    if (how === 'lost') {
-      lost = words;
-      return void req.socket.destroy();
-    }
+    if (how === 'lost') return void req.socket.destroy();
     if (typeof how === 'number') {
       res.writeHead(how, { 'content-type': 'application/json' });
       return void res.end(JSON.stringify(refusal ?? { error: 'No room.' }));
@@ -103,7 +98,7 @@ export async function front(behind, content, blind) {
         res.writeHead(answer.statusCode, { 'content-type': 'application/json' });
         return void res.end(JSON.stringify(body));
       }
-      res.writeHead(answer.statusCode, answer.headers);
+      res.writeHead(answer.statusCode, { ...answer.headers, connection: 'close' });
       if (/\/events\?/.test(req.url)) answer.on('data', (part) => { if (/^data:/m.test(String(part))) events++; });
       answer.pipe(res);
     });
