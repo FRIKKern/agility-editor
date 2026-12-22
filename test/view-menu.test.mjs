@@ -78,6 +78,12 @@ test('a phone says the first alone, and a screen reader hears them all', () => {
   assert.deepEqual([button.textContent, button.getAttribute('aria-label')], ['View: test text, 768 px, grid', null]);
 });
 
+test('a phone calls the grid by its name in the menu', () => {
+  const { button, sync } = mount({ phone: true });
+  sync({ ...REST, showGuides: true });
+  assert.equal(button.textContent, 'View: guides');
+});
+
 test('its place keeps its size whatever is on, so the buttons after it stay put', () => {
   for (const phone of [false, true]) {
     const { sync, room } = mount({ phone });

@@ -74,7 +74,7 @@ test('at 200 % text in a phone window the panels give their words the width', {
     const [width, , scheme] = at;
     await t.test(`${width}-${scheme}, then 768`, async () => {
       await open(at);
-      assert.deepEqual(await evaluate(INSETS), [16, 16, 16, 16, 16], `${width}: every inset is 1rem`);
+      assert.deepEqual(await evaluate(INSETS), [12, 16, 16, 16, 16], `${width}: the header's 12 px, the rest 1rem`);
       if (width !== 1440) return;
       const metrics = { width: 768, height: 900, deviceScaleFactor: 1, mobile: false };
       await send('Emulation.setDeviceMetricsOverride', metrics);
