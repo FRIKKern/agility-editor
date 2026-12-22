@@ -8,6 +8,17 @@
 /** The least width of a column that is read, and of one that only has numbers. */
 export const LEAST_PX = 200, NUMBERS_PX = 120;
 
+/** Where columns stand one below the other: whether each belongs to the one before it. A column of nothing but pictures
+ * goes with the words before it, and a first one with the words after it; other columns stand alone.
+ * @param {readonly boolean[]} pictures whether each column is only pictures @returns {boolean[]} */
+export function belongs(pictures) {
+  /** @type {boolean[]} */ const out = [];
+  for (let i = 0; i < pictures.length; i += 1) {
+    put(out, i, i > 0 && pictures[i] !== pictures[i - 1] && (pictures[i] || !out[i - 1]));
+  }
+  return out;
+}
+
 /** @typedef {[number, number, number, number]} Area */
 /** @typedef {{ id: string, area?: unknown }} Placed */
 /** @typedef {{ columns: string[][], spans: number[] }} Band */

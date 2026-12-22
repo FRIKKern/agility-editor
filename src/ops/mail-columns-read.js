@@ -122,7 +122,8 @@ export function listed(b, value, what) {
 }
 
 /** A band read as own data: a nonempty list of nonempty columns of block ids, and a number width per column or none at
- * all. Anything else is no band. @param {Budget} b @param {unknown} value @returns {MailBand | null} */
+ * all; `air` is the space over them when it isn't the usual (mail-columns-markup.js).
+ * Anything else is no band. @param {Budget} b @param {unknown} value @returns {MailBand | null} */
 export function bandOf(b, value) {
   const band = recordOf(b, value);
   const columns = band && listOf(b, band.columns), widths = band && listOf(b, band.widths);
@@ -134,5 +135,6 @@ export function bandOf(b, value) {
     for (let j = 0; j < column.length; j += 1) if (typeof column[j] !== 'string') return null;
     put(out, i, column);
   }
-  return { columns: out, widths: /** @type {number[]} */ (widths) };
+  const air = typeof band.air === 'number' ? { air: band.air } : {};
+  return { columns: out, widths: /** @type {number[]} */ (widths), ...air };
 }

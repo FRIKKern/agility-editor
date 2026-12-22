@@ -1,12 +1,12 @@
 // Whether a mail's columns are as mail-columns.js writes them: the validator (mail-markup.js) reads each row of them,
 // and the compatibility check (mail-compat.js) walks their tables.
 import {
-  BAND_CLOSE, BAND_STYLE, bandOpen, COLUMN_AIR, columnClose, columnOpen, GHOST_BAND, GHOST_CLOSE, ghostColumn,
-  ghostNext, GUTTER_PX, MAIL_BAND_PX, NUMBERS_AIR,
+  AIRS, BAND_CLOSE, BAND_STYLE, bandOpen, columnClose, columnOpen, GHOST_BAND, GHOST_CLOSE, ghostColumn,
+  ghostNext, GUTTER_PX, MAIL_BAND_PX,
 } from './mail-columns-markup.js';
 import { NUMBERS_PX } from './side-by-side.js';
 
-const WIDTH = '([1-9]\\d{0,2})', AIR = `(${NUMBERS_AIR}|${COLUMN_AIR})`;
+const WIDTH = '([1-9]\\d{0,2})', AIR = `(${AIRS.join('|')})`;
 const source = (/** @type {string} */ html, /** @type {string[]} */ groups) =>
   html.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/§/g, () => groups.shift() ?? '');
 const pattern = (/** @type {string} */ html, /** @type {string[]} */ groups) => new RegExp(source(html, groups), 'y');

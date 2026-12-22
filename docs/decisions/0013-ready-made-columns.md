@@ -23,11 +23,14 @@ had columns in their names and gave rows, since in an article every part got a r
   each, and a "Metric strip" stays beside each other wherever Wide shows.
 - **Air:** a row gets one gap more above and below, 32 px in all (`src/geometry/row-air.js`). Where its columns stand
   one below the other, each gets 48 px above it and so does what comes after the last, and a picture stands at most
-  16 px above its own heading: otherwise it looks as if it belongs to the text above it. Numbers keep the page's gap.
+  16 px above its own heading: otherwise it looks as if it belongs to the text above it. Numbers keep the
+  page's gap between them and get 32 px round them all. A column that is only a picture stays by the words before it,
+  or by those after it when it comes first.
 - **The email** has 536 px for a row. Two columns get 256 px each. Three would get 163, so they come one below the
   other, but numbers stay beside each other. The row starts at the text's own edge, and columns start level. There are
-  48 px over each column and after the last, and 12 from a picture to its own heading. It needs no media query. Two
-  pictures right after each other get 12 px between them, as two callouts do, unless the first has a caption.
+  48 px over each column and after the last, and 12 from a picture to its own heading. Beside a column that is only a
+  picture the 48 stand over the row instead, so the picture is by its words on a phone too. It needs no media query.
+  Two pictures right after each other get 12 px between them, as two callouts do, unless the first has a caption.
 - **What opens for typing stays open.** Where the page then fits another layout, that waits until the author is done.
 - **After a row of columns,** new blocks start at the text's own edge again.
 

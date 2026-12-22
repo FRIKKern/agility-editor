@@ -1,12 +1,13 @@
 // The space round blocks that stand side by side in an article, worked out from the places each time and never stored
 // (decision 0013). Everything else there is one gap apart, less than the columns are from each other, so a row looked
 // as if it belonged to the picture over it: it gets one gap more above and below, 32 px in all. Where its columns
-// stand one below the other instead, on a phone, each gets 48 px above it and so does what comes after the last, and a
-// picture stands 8 px over its own heading, so nobody takes it for the text above. All of it is space above a block:
-// a reader's page has a rule of its own for the space below one.
+// stand one below the other instead, on a phone, each gets 48 px above it and so does what comes after the last, and
+// a picture stands close to its own words, so nobody takes it for another text's: 8 px over its heading, and right
+// under or over them where it is a column of its own. Numbers are read together, so they get a row's space round them
+// all. All of it is space above a block: a reader's page has a rule of its own for the space below one.
 import { articleLook } from '../model/article.js';
 import { isMetric } from '../model/block-words.js';
-import { sideBySide } from '../ops/side-by-side.js';
+import { belongs, sideBySide } from '../ops/side-by-side.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {{ id: string, area: number[] }} Placed */
@@ -23,6 +24,8 @@ const placedIn = (section, places) => section.blocks.flatMap((block) => {
   return Array.isArray(area) && area.length === 4 ? [{ id: block.id, area }] : [];
 });
 
+/** @param {Map<string, any>} blocks @param {string} id */
+const isPicture = (blocks, id) => /^(figure|image)$/.test(blocks.get(id).type);
 /** @param {Map<string, any>} blocks @param {string} id */
 const isQuote = (blocks, id) => blocks.get(id).type === 'quote';
 /** Whether all that stands right above a block is quotes. @param {Placed[]} placed @param {Map<string, any>} blocks
@@ -48,22 +51,26 @@ function beside(rows, placed, air) {
 }
 
 /** What opens each column where they stand one below the other, each whole and with nothing beside it, and what comes
- * after the last. Numbers stay as close as they were: they are read together.
+ * after the last. Between numbers there is only the page's own gap.
  * @param {string[][][]} rows @param {Placed[]} placed @param {Map<string, string>} air
  * @param {Map<string, any>} blocks @param {boolean} editor which draws a box for a picture not chosen yet */
 function below(rows, placed, air, blocks, editor) {
   const order = [...placed].sort((a, b) => a.area[0] - b.area[0]);
   for (const columns of rows) {
     const ids = columns.flat(), from = order.findIndex(({ id }) => ids.includes(id)), to = from + ids.length;
-    if (ids.every((id) => isMetric(blocks.get(id))) || ids.some((id, i) => order[from + i]?.id !== id)) continue;
+    if (ids.some((id, i) => order[from + i]?.id !== id)) continue;
     const first = Math.max(from, 1), near = order.slice(first, to + 1);
     if (near.some(({ area }, i) => area[0] < order[first + i - 1].area[2])) continue;
-    const opens = new Set(columns.map(([first]) => first));
+    const numbers = ids.every((id) => isMetric(blocks.get(id)));
+    const joined = belongs(columns.map((column) => column.every((id) => isPicture(blocks, id))));
+    const opens = new Set(columns.filter((_, c) => !joined[c]).map(([first]) => first));
     for (const [at, { id }] of near.entries()) {
       const i = first + at, over = blocks.get(order[i - 1].id);
-      if (i === to || opens.has(id)) air.set(id, COLUMN_AIR);
+      if (numbers) {
+        if (i === to || (i === from && !air.has(id))) air.set(id, ROW_AIR);
+      } else if (i === to || opens.has(id)) air.set(id, COLUMN_AIR);
       // A picture with words of its own under it keeps the page's gap. One not chosen yet is nothing to a reader.
-      else if (/^(figure|image)$/.test(over.type) && (editor || over.src || over.binding) && !over.caption
+      else if (isPicture(blocks, over.id) && (editor || over.src || over.binding) && !over.caption
         && blocks.get(id).type === 'heading') air.set(id, OWN_AIR);
     }
   }

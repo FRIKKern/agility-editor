@@ -5,12 +5,14 @@
 // gutter is padding inside the column before it, so a stacked column never overflows. Classic Outlook ignores the
 // divs, so a fixed-width ghost table in conditional comments holds the same columns there, top-aligned.
 import { isMetric } from '../model/block-words.js';
-import { columnWidths, LEAST_PX, NUMBERS_PX } from './side-by-side.js';
+import { belongs, columnWidths, LEAST_PX, NUMBERS_PX } from './side-by-side.js';
 import { webColumns, webPlacementLoss } from './web-placement-loss.js';
 import {
-  BAND_CLOSE, bandOpen, COLUMN_AIR, columnClose, columnOpen, GUTTER_PX, MAIL_BAND_PX, NUMBERS_AIR,
+  AIRS, BAND_CLOSE, bandOpen, COLUMN_AIR, columnClose, columnOpen, GUTTER_PX, MAIL_BAND_PX, NUMBERS_AIR, PICTURE_AIR,
+  WORDS_AIR,
 } from './mail-columns-markup.js';
 import { bandOf, budget, listed, listOf, put } from './mail-columns-read.js';
+import { CALLOUT_GAP, COLUMN_GAP } from './mail-callout-gap.js';
 import { METRIC_CELL } from './mail-metric.js';
 
 /** @typedef {import('./mail-columns-read.js').Budget} Budget */
@@ -18,7 +20,8 @@ import { METRIC_CELL } from './mail-metric.js';
 const SavedTypeError = TypeError;
 const apply = Reflect.apply, includes = String.prototype.includes;
 /** Columns beside each other, or one below the other when it has no widths.
- * @typedef {{ columns: string[][], widths: number[] }} MailBand */
+ * @typedef {{ columns: string[][], widths: number[], air?: number }} MailBand */
+const isPicture = (/** @type {string} */ kind) => kind === 'figure' || kind === 'image';
 /** Whether a rendered row is a number over its label. @param {string} row */
 export const isNumber = (row) => apply(includes, row, [METRIC_CELL]);
 
@@ -36,7 +39,19 @@ export function mailBands(section, chunks) {
     const numbers = sent.slice(start, start + ids.length).every(({ content, sourceType, type }) =>
       isMetric({ .../** @type {object} */ (content), type: sourceType ?? type }));
     const widths = columnWidths(spans, MAIL_BAND_PX, GUTTER_PX, numbers ? NUMBERS_PX : LEAST_PX);
-    return widths || !numbers ? [{ columns, widths: widths ?? [] }] : [];
+    const kinds = columns.map((column) => column.map((id) => sent[order.indexOf(id)].sourceType ?? ''));
+    const pictures = kinds.map((column) => column.every(isPicture));
+    // A callout has no space of its own under it, so a picture after one keeps its distance.
+    const joined = belongs(pictures).map((yes, i) => yes && !(pictures[i] && kinds[i - 1].at(-1) === 'callout'));
+    if (!widths) {
+      // A picture and the words it belongs to are one column where they stand one below the other.
+      /** @type {string[][]} */ const below = [];
+      columns.forEach((column, i) => joined[i] ? below.at(-1)?.push(...column) : below.push([...column]));
+      return numbers ? [] : [{ columns: below, widths: [] }];
+    }
+    const ends = pictures[0] || isPicture(kinds[0].at(-1) ?? ''); // The first of the two ends on a picture.
+    const air = numbers ? NUMBERS_AIR : !joined.includes(true) ? undefined : ends ? WORDS_AIR : PICTURE_AIR;
+    return [{ columns, widths, ...(air !== undefined && { air }) }];
   });
 }
 
@@ -67,7 +82,7 @@ function placed(b, ids, bands) {
       const column = band.columns[c];
       for (let r = 0; fits && r < column.length; r += 1) fits = next < ids.length && ids[next++] === column[r];
     }
-    if (fits) put(out, out.length, { columns: band.columns, widths: band.widths, at });
+    if (fits) put(out, out.length, { ...band, at });
   }
   return out;
 }
@@ -103,14 +118,14 @@ export function joinColumnRows(ids, rows, bands) {
   const found = placed(b, list, bands);
   for (let f = 0; f < found.length; f += 1) {
     const { columns, widths } = found[f];
-    let at = found[f].at, air = NUMBERS_AIR;
+    let at = found[f].at, air = COLUMN_AIR;
     if (!widths.length) continue;
-    for (let c = 0, i = at; c < columns.length; c += 1) {
-      for (let r = 0; r < columns[c].length; r += 1) if (!isNumber(/** @type {string} */ (out[i++]))) air = COLUMN_AIR;
-    }
+    for (let i = 0; i < AIRS.length; i += 1) if (AIRS[i] === found[f].air) air = AIRS[i];
+    // What the columns don't carry stands over the row, also when it comes after another; never first in the mail.
+    const over = !at || air === COLUMN_AIR ? '' : air === NUMBERS_AIR ? CALLOUT_GAP : COLUMN_GAP;
     for (let index = 0; index < columns.length; index += 1) {
       const last = index === columns.length - 1, width = widths[index];
-      put(out, at, (index ? '' : bandOpen(columns.length)) +
+      put(out, at, (index ? '' : over + bandOpen(columns.length)) +
         columnOpen(width, width + (last ? 0 : GUTTER_PX), last, air) + out[at]);
       at += columns[index].length;
       put(out, at - 1, out[at - 1] + columnClose(last) + (last ? BAND_CLOSE : ''));

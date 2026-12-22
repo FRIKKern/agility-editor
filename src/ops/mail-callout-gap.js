@@ -5,8 +5,8 @@ const apply = Reflect.apply, exec = RegExp.prototype.exec;
 export const CALLOUT_GAP = '<tr><td height="12" style="font-size: 12px; line-height: 12px; '
   + 'mso-line-height-rule: exactly;">&nbsp;</td></tr>';
 
-/** The space over a column that stands below another, and over what comes after the last. */
-export const COLUMN_GAP = CALLOUT_GAP.replaceAll('12', '48');
+/** The space over a column that stands below another, and over what comes after the last; and after numbers. */
+export const COLUMN_GAP = CALLOUT_GAP.replaceAll('12', '48'), NUMBERS_GAP = CALLOUT_GAP.replaceAll('12', '32');
 
 /** A row that opens on a picture, or a heading with no space over it, after its field markers. mail-markup.js reads it
  * at a place in the mail. */

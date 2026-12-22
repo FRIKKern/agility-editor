@@ -6,7 +6,7 @@ import { LEAD_ACTION, LEAD_INTRO, LEAD_TITLE } from './mail-lead.js';
 import { calloutFits } from './mail-metric.js';
 import { ARTICLE, CALLOUT, CHECKPOINT, CLOSE, END_ROW, OPEN, REF } from './mail-patterns.js';
 import { LEADING_PREHEADER } from './mail-preheader.js';
-import { CALLOUT_GAP, COLUMN_GAP, PICTURE_ROW } from './mail-callout-gap.js';
+import { CALLOUT_GAP, COLUMN_GAP, NUMBERS_GAP, PICTURE_ROW } from './mail-callout-gap.js';
 import { columnState, readColumns } from './mail-columns-check.js';
 import { decode } from './mail-entities.js';
 import { readList } from './mail-list-style.js';
@@ -67,9 +67,16 @@ export function validateMailHtml(input, expectedSpec) {
     if (at !== from) previousRuled = previousPicture = false;
     if (at >= html.length - CLOSE.length) break;
     // A column's own space stands between two rows of the mail itself: beside each other, columns carry theirs.
-    const wide = starts(html, COLUMN_GAP, at);
+    let wide = starts(html, COLUMN_GAP, at) || starts(html, NUMBERS_GAP, at);
     if (wide && (columns.count || !sizeOf(seen))) return malformed();
     if (wide) at += COLUMN_GAP.length;
+    // The space over a row of columns comes before it.
+    const over = !wide && !columns.count && sizeOf(seen) > 0 && starts(html, CALLOUT_GAP, at) ? CALLOUT_GAP.length : 0;
+    if (wide || over) {
+      const open = readColumns(html, at + over, columns);
+      if (open < 0) return malformed();
+      if (open !== at + over) [at, wide, previousRuled, previousPicture] = [open, true, false, false];
+    }
     const gap = !wide && starts(html, CALLOUT_GAP, at);
     if (gap) at += CALLOUT_GAP.length;
     const row = run(ROW, html, at);

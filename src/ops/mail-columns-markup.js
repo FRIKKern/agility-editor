@@ -3,9 +3,11 @@ import { MAIL_GUTTER_PX } from './mail-article.js';
 
 export const MAIL_BAND_PX = 600 - 2 * MAIL_GUTTER_PX;
 export const GUTTER_PX = 24;
-/** The space over a row of numbers, and over a column that is read: there the same on a phone, where each stands below
- * the one before it. */
-export const NUMBERS_AIR = 20, COLUMN_AIR = 48;
+/** The space over each column, the same beside each other and on a phone, where each stands below the one before it:
+ * over one that is read, over numbers, and where one of the two is a picture that belongs to the other's words: none
+ * over the picture, as words end with their own, and a little over the words. The row then has the rest over it. */
+export const COLUMN_AIR = 48, NUMBERS_AIR = 20, PICTURE_AIR = 0, WORDS_AIR = 12;
+export const AIRS = Object.freeze([COLUMN_AIR, NUMBERS_AIR, PICTURE_AIR, WORDS_AIR]);
 const TABLE = 'role="presentation" cellpadding="0" cellspacing="0" border="0"';
 const mso = (/** @type {string} */ html) => `<!--[if mso]>${html}<![endif]-->`;
 

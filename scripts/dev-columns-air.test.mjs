@@ -46,6 +46,8 @@ const PAGES = {
   uneven: three([5, 9, 15, 21]),
   split: page([[5, 13, [...parts('Feature title').slice(1)]], [13, 21, [[{ type: 'figure', src: SRC, alt: 'A shape',
     caption: '' }, 3]]]]),
+  turned: page([[5, 13, [[{ type: 'figure', src: SRC, alt: 'A shape', caption: '' }, 3]]],
+    [13, 21, parts('Feature title').slice(1)]]),
   numbers: page([[4, 10, number('42')], [10, 16, number('3.1 t')], [16, 22, number('18')]]),
 };
 /** The widths each is read at, and whether its columns stand beside each other there; then in the email's two. */
@@ -54,6 +56,7 @@ const WIDTHS = {
   three: { 984: true, 983: false, 390: false, desktop: false, mobile: false },
   uneven: { 1280: true, 984: true, 768: false, desktop: false, mobile: false },
   split: { 1440: true, 768: true, 390: false, desktop: true, mobile: false },
+  turned: { 768: true, 390: false, desktop: true, mobile: false },
   numbers: { 1440: true, 768: true, 390: false, desktop: true, mobile: false },
 };
 
@@ -93,7 +96,7 @@ test('columns have air round them, and a picture belongs to what stands under it
       const above = round(top - box.photo.bottom);
       const under = round(box.after.top - Math.max(...columns.map((column) => box[column.at(-1) ?? ''].bottom)));
       say.push(`${above} over the row, ${under} under it`);
-      const right = (/** @type {number} */ n) => mail ? n >= (numbers ? 0 : 47.5) : Math.abs(n - 32) <= 1;
+      const right = (/** @type {number} */ n) => mail ? n >= (numbers ? 31 : 47.5) : Math.abs(n - 32) <= 1;
       if (!right(above) || !right(under)) wrong.push(`${where}: ${say}`);
     } else {
       const all = [...columns.map(([first]) => over(first)), over('after')];
@@ -101,7 +104,13 @@ test('columns have air round them, and a picture belongs to what stands under it
         && blocks.find(({ id }) => id === first)?.type === 'figure')
         .map(([first, second]) => round(box[second].top - (box[first].picture ?? box[first].bottom)));
       say.push(`over each column and after the last ${all}`, `from a picture to its heading ${own}`);
-      if (!numbers && (all.some((n) => n < 47.5) || own.some((n) => n < 4 || n > 16.5))) wrong.push(`${where}: ${say}`);
+      // A column that is only a picture stays by its words, and numbers get a row's space round them all.
+      const near = name === 'split' || name === 'turned' ? all.splice(1, 1) : [];
+      if (name === 'turned') near[0] = round(box['c1-0'].top - box['c0-0'].picture);
+      const right = numbers ? all.every((n, i) => i % 3 ? mail || Math.abs(n - 16) <= 1 : n >= 31 && (mail || n <= 33))
+        : all.every((n) => n >= 47.5) && own.every((n) => n > 4 && n <= 16.5) && near.every((n) => n > 4 && n <= 20.5);
+      if (near.length) say.push(`between the picture and its words ${near}`);
+      if (!right) wrong.push(`${where}: ${say}`);
     }
     t.diagnostic(`${where}: ${say.join('; ')}`);
   };

@@ -38,20 +38,20 @@ function metricStrip() {
 test('the starting page keeps its text and figure side by side as two top-aligned columns', () => {
   const { ir, html } = mail(createM1Page());
   assert.equal(ir.columns, 2);
-  assert.deepEqual(ir.bands, [{ columns: [['p1'], ['img']], widths: [284, 228] }]);
+  assert.deepEqual(ir.bands, [{ columns: [['p1'], ['img']], widths: [284, 228], air: 0 }]);
   assert.deepEqual(ir.ledger.losses, [], 'no placement is lost, so the preview lists no stack difference');
   const band = /<tr><td data-columns="2">(.*?)<\/td><\/tr><tr><td data-block-id="a1">/.exec(html)?.[1] ?? '';
   // It starts where the text above it starts: the 600 px body less its 32 px gutters, in Outlook's ghost table too.
   assert.ok(band.startsWith('<div style="max-width: 536px;"><!--[if mso]><table role="presentation"'
     + ' cellpadding="0" cellspacing="0" border="0" width="536"><tr><![endif]-->'));
-  const each = /<td width="(\d+)" valign="top" style="padding-top: 48px;">.*?<div style="([^"]+)">(.*?)<\/div>/g;
+  const each = /<td width="(\d+)" valign="top" style="padding-top: 0px;">.*?<div style="([^"]+)">(.*?)<\/div>/g;
   const columns = [...band.matchAll(each)];
   assert.deepEqual(columns.map(([, width]) => Number(width)), [284, 228]);
   // The gutter is padding inside the first column, so a stacked column is never wider than the screen.
   assert.deepEqual(columns.map(([, , style]) => style), [
-    'display: inline-block; width: 100%; max-width: 308px; margin-top: 48px; vertical-align: top;'
+    'display: inline-block; width: 100%; max-width: 308px; margin-top: 0px; vertical-align: top;'
       + ' box-sizing: border-box; padding-right: 24px;',
-    'display: inline-block; width: 100%; max-width: 228px; margin-top: 48px; vertical-align: top;',
+    'display: inline-block; width: 100%; max-width: 228px; margin-top: 0px; vertical-align: top;',
   ]);
   assert.match(columns[0][3], /data-block-id="p1"><p style="margin-top: 0;" dir="auto">Start with a shape/);
   assert.match(columns[1][3], /"img"><p style="font-style: italic; margin-top: 0;" dir="auto">Image: A triangle/);
@@ -102,12 +102,12 @@ test('the validator reads columns only as the renderer writes them', () => {
     'a column under 120 px': html.replace('width="284"', 'width="393"')
       .replace('max-width: 308px', 'max-width: 417px')
       .replace('width="228"', 'width="119"').replace('max-width: 228px', 'max-width: 119px'),
-    'one column higher than the other': html.replace('228px; margin-top: 48px;', '228px; margin-top: 20px;'),
+    'one column higher than the other': html.replace('228px; margin-top: 0px;', '228px; margin-top: 20px;'),
     'one column': html.replace('data-columns="2"', 'data-columns="1"'),
     'a column without blocks': html.replace(/(<tbody>)<tr><td data-block-id="img">.*?<\/td><\/tr>/, '$1'),
     'a band left open': html.replace('<!--[if mso]></tr></table><![endif]--></div></td></tr>', ''),
-    'the last column with a gutter': html.replace('228px; margin-top: 48px; vertical-align: top;',
-      '228px; margin-top: 48px; vertical-align: top;'
+    'the last column with a gutter': html.replace('228px; margin-top: 0px; vertical-align: top;',
+      '228px; margin-top: 0px; vertical-align: top;'
       + ' box-sizing: border-box; padding-right: 24px;'),
     'a centred band': html.replace('max-width: 536px;', 'max-width: 536px; margin: 0 auto;'),
     'a stray script in the ghost table': html.replace('<td width="24"></td>', '<td width="24"><script></script></td>'),
@@ -122,7 +122,7 @@ test('the validator reads columns only as the renderer writes them', () => {
 test('compatibility accepts the band as written and refuses each looser ghost or column', () => {
   const { html } = mail(createM1Page());
   assert.deepEqual(compat(html), []);
-  const ghost = '<!--[if mso]><td width="284" valign="top" style="padding-top: 48px;"><![endif]-->';
+  const ghost = '<!--[if mso]><td width="284" valign="top" style="padding-top: 0px;"><![endif]-->';
   const cell = '<td data-columns="2">';
   const band = html.split(cell)[1].split(`</td></tr>${COLUMN_GAP}<tr>`)[0];
   assert.ok(band.startsWith('<div') && band.endsWith('</div>'));
@@ -139,7 +139,7 @@ test('compatibility accepts the band as written and refuses each looser ghost or
       html.replace('<td width="24"></td>', '<td width="24" background="https://x.test/a.png"></td>'),
     'a ghost far wider than the band': html.replace('<td width="284" valign', '<td width="5000" valign'),
     'a ghost style':
-      html.replace(ghost, ghost.replace('padding-top: 48px;', 'width:9000px;mso-hide:all')),
+      html.replace(ghost, ghost.replace('padding-top: 0px;', 'width:9000px;mso-hide:all')),
     'ghost widths short of the band': html.replace(ghost, ghost.replace('284', '283')),
     'an unbalanced ghost close':
       html.replace('<!--[if mso]></tr></table>', '<!--[if mso]></td><![endif]--><!--[if mso]></tr></table>'),
@@ -190,7 +190,7 @@ test('blocks the email cannot keep side by side still stack and report the loss'
   const narrow = createM1Page();
   narrow.layout.frames.wide.places.img.area = [4, 13, 8, 15];
   narrow.layout.frames.wide.places.p1.area = [4, 1, 7, 13];
-  assert.deepEqual(mail(narrow).ir.bands, [{ columns: [['p1'], ['img']], widths: [] }], 'a column under 200 px');
+  assert.deepEqual(mail(narrow).ir.bands, [{ columns: [['p1', 'img']], widths: [] }], 'a column under 200 px');
   assert.deepEqual(mail(narrow).ir.ledger.losses.map(({ blockId }) => blockId), ['p1']);
 });
 

@@ -130,10 +130,29 @@ test('below each other, each column has 48 px over it, and a picture stands righ
   const one = `calc(6*var(--agility-gap-s) - ${GAP} - var(--agility-gap-m))`;
   assert.deepEqual([over([2]), over([3])], [one, ''], 'under a quote, and a quote under a quote');
   // Numbers are read together.
+  const ROW = 'var(--agility-gap-m)';
   const strip = mount(), numbers = add(strip, 'metric-strip', 'img'), { section } = strip;
   assert.deepEqual([...numbers, 'a1'].map(rowSpace(section, 'compact', section.layout.frames.compact.places)),
-    ['', '', '', '']);
+    [ROW, '', '', ROW], 'with a row’s space round them all');
   assert.equal(columnLimit(section), 0, 'and stand beside each other wherever Wide shows');
+});
+
+test('a column that is only a picture stays by the words it belongs to: those before it, else those after', () => {
+  const ctrl = mount(), [title, detail, media] = add(ctrl, 'split-feature', 'img');
+  const [column, own] = [COLUMN, OWN].map((rule) => rule.replace(';margin-block-start:', ''));
+  const read = (/** @type {any} */ section, /** @type {string[]} */ ids) =>
+    ids.map(rowSpace(section, 'compact', section.layout.frames.compact.places));
+  assert.deepEqual(read(ctrl.section, [title, detail, media, 'a1']), [column, '', '', column]);
+  const turned = ctrl.section, { wide, compact } = turned.layout.frames;
+  const at = (/** @type {string} */ id) => turned.blocks.findIndex((/** @type {any} */ block) => block.id === id);
+  const [picture] = turned.blocks.splice(at(media), 1), top = compact.places[title].area[0];
+  turned.blocks.splice(at(title), 0, Object.assign(picture, { src: '/media/start-shape.png', alt: 'A shape' }));
+  [media, title, detail].forEach((id, i) => { compact.places[id].area = [top + i, 1, top + i + 1, 9]; });
+  for (const [id, left] of /** @type {[string, number][]} */ ([[media, 5], [title, 13], [detail, 13]])) {
+    const [from, , to] = wide.places[id].area;
+    wide.places[id].area = [from, left, to, left + 8];
+  }
+  assert.deepEqual(read(turned, [media, title, detail, 'a1']), [column, own, '', column]);
 });
 
 test('every surface draws that space, and a quote’s own stands for it where readers have one', () => {

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { blockName, canvasLabel } from '../model/block-name.js';
 import { createM1Page } from '../model/m1-page.js';
+import { CALLOUT_GAP } from '../ops/mail-callout-gap.js';
 import { CALLOUT_CELL } from '../ops/mail-cells.js';
 import { FIGURE, METRIC_CELL } from '../ops/mail-metric.js';
 import { renderMailHtml, validateMailHtml } from '../ops/mail-render.js';
@@ -49,6 +50,7 @@ test('Email keeps three metric columns, each figure large over its label on a ti
   equal(ir.columns, 3);
   deepEqual(ir.bands.at(-1)?.widths, [163, 162, 163]);
   equal(html.split('margin-top: 20px;').length - 1, 3);
+  ok(html.includes(`${CALLOUT_GAP}<tr><td data-columns="3">`), '12 px and their own 20 over them all');
   for (const figure of FIGURES) {
     ok(html.includes(`<p${FIGURE} dir="auto"><strong>${figure}</strong></p><p dir="auto">${LABEL}</p>`), figure);
   }

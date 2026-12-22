@@ -49,6 +49,38 @@ test('pictures from + Block, their captions empty or only spaces, have it too, a
   assert.ok(html.includes(`${COLUMN_GAP}<tr><td data-block-id="after"`), 'what comes after the row has 48 px over it');
 });
 
+test('a picture beside words stays by them on a phone too: the space stands over the row, not over the picture', () => {
+  const picture = { id: 'pic', type: 'image', src: SRC, alt: 'A boat', caption: '' };
+  const words = [{ id: 'head', type: 'heading', level: 2, heading: 'Boats' },
+    { id: 'text', type: 'paragraph', text: 'Rent.' }];
+  const sent = (/** @type {any[][]} */ columns, /** @type {number[]} */ edges) => {
+    const page = createM1Page(), { wide, compact } = page.layout.frames;
+    let low = 14;
+    columns.forEach((column, c) => column.forEach((block, r) => {
+      page.blocks.push(structuredClone(block));
+      wide.places[block.id] = { area: [10 + r, edges[c], 11 + r, edges[c + 1]] };
+      compact.places[block.id] = { area: [low, 1, ++low, 9] };
+    }));
+    const ir = transformWebToMail(page), nodes = ir.chunks.flatMap((/** @type {any} */ chunk) => chunk.nodes);
+    const html = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands });
+    assert.equal(validateMailHtml(html, ir.ledger).ok, true);
+    return { band: ir.bands.at(-1), html };
+  };
+  const after = sent([words, [picture]], [5, 13, 21]), before = sent([[picture], words], [5, 13, 21]);
+  assert.deepEqual([after.band?.air, before.band?.air], [0, 12]);
+  for (const { html } of [after, before]) {
+    assert.ok(html.slice(html.indexOf('data-block-id="a1"')).includes(`${COLUMN_GAP}<tr><td data-columns="2">`));
+  }
+  // Too narrow to stand beside each other, they are one column.
+  const low = sent([words, [picture]], [5, 17, 21]);
+  assert.deepEqual(low.band, { columns: [['head', 'text', 'pic']], widths: [] });
+  assert.ok(low.html.includes('</p></td></tr><tr><td data-block-id="pic"'), 'only the text’s own space');
+  // A callout has none under it, and two pictures beside each other belong to no words.
+  const note = { id: 'note', type: 'callout', text: 'Mind the ice.' };
+  assert.equal(sent([[note], [picture]], [5, 13, 21]).band?.air, undefined);
+  assert.equal(sent([[{ ...picture, id: 'one' }], [picture]], [5, 13, 21]).band?.air, undefined);
+});
+
 test('three pictures beside each other come one below the other, 48 px over each', () => {
   const page = createM1Page();
   for (const [index, id] of ['m1', 'm2', 'm3'].entries()) {
