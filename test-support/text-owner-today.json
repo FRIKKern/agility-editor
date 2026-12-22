@@ -170,7 +170,7 @@
   { "row": null, "why": "The button leads to a block whose words come from a field and cannot be edited there.",
    "fails": ["the button leads to words that can’t be edited"], "cases": [
  "a button to words that can’t be edited here, app" ] },
-  { "row": 2, "why": "Undo waits for the save that the open box starts, and takes what is last by then.",
+  { "row": 26, "why": "The press applies the box, but often misses Undo.",
    "fails": ["Undo takes something else"], "varies": true, "cases": [
  "Undo in the bar with a text open, page",
  "Undo in the bar with a panel field open, page" ] },
