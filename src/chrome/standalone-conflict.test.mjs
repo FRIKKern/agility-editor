@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
 import { LOST, mountConflict, unsavedText } from './standalone-conflict.js';
+import { HOLDS_CHANGES } from './standalone-save-state.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -86,6 +87,23 @@ test('Copy my edit says so when the clipboard refuses or the page has no words',
   assert.deepEqual(empty.copied, []);
   assert.equal(empty.part('[data-slot=agility-conflict] [role=status]').textContent,
     'Nothing to copy: the page has no words.');
+});
+
+test('the note says what is not in the copy: words not applied yet, and a picture from the computer', async () => {
+  const words = 'words in a form or field you haven’t applied', picture = 'the picture from your computer';
+  for (const [open, src, want] of /** @type {[boolean, string, string][]} */ ([[false, '', 'Copied.'],
+    [true, '', `Copied. Not in the copy: ${words}.`],
+    [false, 'data:image/png;base64,AAAA', `Copied. Not in the copy: ${picture}.`],
+    [true, 'data:image/png;base64,AAAA', `Copied. Not in the copy: ${words}, and ${picture}.`]])) {
+    const { el, conflict, copied, part, press } = mount();
+    Object.assign(el, { [HOLDS_CHANGES]: () => open });
+    if (src) Object.assign(el.section.blocks.find((block) => block.type === 'figure'), { src });
+    conflict.sync(true, false);
+    press('copy-edit');
+    await setImmediate();
+    assert.equal(part('[data-slot=agility-conflict] [role=status]').textContent, want);
+    assert.match(copied[0], /Welcome, edited here/);
+  }
 });
 
 test('Load asks first, says the edit is lost for good, and moves focus to the first block once loaded', async () => {

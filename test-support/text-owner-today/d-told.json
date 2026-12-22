@@ -27,7 +27,6 @@
 { "row": 15, "why": "Copy takes only plain words that are in the page.",
   "fails": ["words are left out"], "cases": [
   "Copy my edit takes a form that is open, page",
-  "Copy my edit takes a formatted paragraph, page",
   "Copy my edit takes a panel field that can’t be applied, page" ] },
 { "row": 15, "why": "Load asks only for changes in the page.",
   "fails": ["Load does not ask"], "cases": [
