@@ -1,0 +1,36 @@
+# real-barkpark: tries the first save against a real Barkpark started inside this job, with made-up pages.
+# It runs only on a push to the branch real-barkpark, never on main or on a pull request. GitHub-hosted runner only.
+name: real-barkpark
+on:
+  push:
+    branches: [real-barkpark]
+permissions:
+  contents: read
+concurrency:
+  group: real-barkpark
+  cancel-in-progress: true
+jobs:
+  real:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - id: barkpark
+        uses: FRIKKern/barkpark/.github/actions/barkpark@4150f93d8f97054afa0bbe08b4bba00dcd347e5f
+        with:
+          commit: 2d0ce54a65707217cb8c4a9d48f0c561e980e542
+      - name: real Barkpark
+        run: node scripts/real-barkpark.mjs
+        timeout-minutes: 8
+        env:
+          BARKPARK_API: ${{ steps.barkpark.outputs.api-url }}
+          BARKPARK_URL: ${{ steps.barkpark.outputs.url }}
+          EDITOR_KEY: ${{ steps.barkpark.outputs.editor-key }}
+          PUBLISHER_KEY: ${{ steps.barkpark.outputs.publisher-key }}
