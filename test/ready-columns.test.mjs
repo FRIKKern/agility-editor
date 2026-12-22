@@ -109,7 +109,7 @@ test('every surface draws that space, and a quote’s own stands for it where re
     const canvas = document.createElement('div');
     renderCanvas(canvas, section, 'wide', { selected: [], lifted: null, fitContent });
     const style = (/** @type {string} */ id) =>
-      canvas.querySelector(`[data-block-id="${id}"]`)?.getAttribute('style')?.includes('margin-block-start');
+      !!/** @type {HTMLElement} */ (canvas.querySelector(`[data-block-id="${id}"]`)).style.marginBlockStart;
     assert.deepEqual([style(spaced), style('q'), style('h1')], [true, quote, false], `fit ${fitContent}`);
   }
   const published = renderPageShape({ id: 'p', draft: false, rev: '1', updatedAt: '2026-12-01T10:00:00Z',

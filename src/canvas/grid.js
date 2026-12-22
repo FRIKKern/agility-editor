@@ -9,7 +9,7 @@ import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import {
-  articleFlags, canvasInset, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
+  ROW_AIR, articleFlags, canvasInset, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
 } from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, lengthOf, listHas, put, saved, textOf,
@@ -126,7 +126,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     else delete canvas.dataset.section;
     return true;
   }
-  const { places, rows, article, air } = canvasRows(section, active, cols, fit);
+  const { places, rows, article, space } = canvasRows(section, active, cols, fit);
   const fitted = fit && article;
   const grid = field(field(section, 'layout'), 'grid');
   const row = tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m');
@@ -152,7 +152,9 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
     paintArea(node, area);
-    if (air(id)) node.style.cssText += air(id);
+    const [above, below] = space(id);
+    if (above) node.style.marginBlockStart = ROW_AIR;
+    if (below) node.style.marginBlockEnd = ROW_AIR;
     if (fitted && cols === 8) keepTallBox(node, area, row);
     const z = field(place, 'z');
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);

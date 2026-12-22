@@ -5,17 +5,18 @@ import { articleLook } from '../model/article.js';
 import { sideBySide } from '../ops/side-by-side.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
+export const ROW_AIR = 'var(--agility-gap-m)';
 
 /**
- * What a block's own rule adds in `frame`, '' for nothing. A row is what the email and the terminal lay out as columns
- * (../ops/side-by-side.js). The space above goes on the blocks that open it and the space below on those that end it.
- * Between two rows it is given once, and never at the page's own edge.
+ * Whether a block in `frame` gets that space above it and below it. A row is what the email and the terminal lay out
+ * as columns (../ops/side-by-side.js). The space above goes on the blocks that open it and the space below on those
+ * that end it. Between two rows it is given once, and never at the page's own edge.
  * Readers draw a quote with that space already (../canvas/page-css.js), so theirs and Check page's copy leave quotes
  * out. @param {Section | null} section @param {string} frame @param {boolean} [quotes] whether quotes get it too
- * @returns {(id: string) => string}
+ * @returns {(id: string) => readonly [boolean, boolean]}
  */
-export function rowAir(section, frame, quotes = false) {
-  /** @type {Map<string, string>} */ const air = new Map();
+export function rowSpace(section, frame, quotes = false) {
+  /** @type {Map<string, [boolean, boolean]>} */ const air = new Map();
   if (frame === 'wide' && section && articleLook(section)) {
     const places = section.layout.frames?.wide?.places ?? {};
     const areas = new Map(Object.entries(places).flatMap(([id, place]) =>
@@ -33,10 +34,19 @@ export function rowAir(section, frame, quotes = false) {
       for (const id of row) {
         const area = /** @type {number[]} */ (areas.get(id));
         if (own.has(id)) continue;
-        air.set(id, (above && area[0] === top ? ';margin-block-start:var(--agility-gap-m)' : '')
-          + (below && area[2] === bottom ? ';margin-block-end:var(--agility-gap-m)' : ''));
+        air.set(id, [above && area[0] === top, below && area[2] === bottom]);
       }
     }
   }
-  return (id) => air.get(id) ?? '';
+  return (id) => air.get(id) ?? [false, false];
+}
+
+/** The same as what a block's rule adds on a reader's page, '' for nothing.
+ * @param {Section | null} section @param {string} frame @returns {(id: string) => string} */
+export function rowAir(section, frame) {
+  const space = rowSpace(section, frame);
+  return (id) => {
+    const [above, below] = space(id);
+    return `${above ? `;margin-block-start:${ROW_AIR}` : ''}${below ? `;margin-block-end:${ROW_AIR}` : ''}`;
+  };
 }
