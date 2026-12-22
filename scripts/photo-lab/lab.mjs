@@ -1,62 +1,117 @@
-// Real CC0 photos and a soft skin-coloured patch through the editor's own code, at two lowest qualities.
+// Freely licensed photos through the editor's own code at 120, 160, 200 and 240 KB, with several measures of what is
+// lost, to find the one that tells a photo that looks worse from one that looks right.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { openTab } from '../../src/element/chrome-harness.mjs';
-import { comparePictures } from '../../test-support/photo-files.mjs';
+import { drawPhoto } from '../../test-support/photo-scene.mjs';
 import { freePort, startChrome, stopOwnedChrome } from '../lib/chrome.mjs';
 
-const C = 'https://upload.wikimedia.org/wikipedia/commons/';
-const PHOTOS = [['harbour', 'd/d8/Yokohama_harbour_pilot_boats_2.jpg'], ['snow', '6/63/Marmolada%2C_Italy.jpg'],
-  ['green', 'd/db/Green_Mountain_Landscape_%28Unsplash%29.jpg'], ['mist', 'd/db/Forest_trees_in_dense_mist.jpg']];
+const C = 'https://upload.wikimedia.org/wikipedia/commons/', agent = { 'user-agent': 'photo-lab/1.0 (automated test)' };
+const PHOTOS = { mist: 'd/db/Forest_trees_in_dense_mist.jpg', harbour: 'd/d8/Yokohama_harbour_pilot_boats_2.jpg',
+  snow: '6/63/Marmolada%2C_Italy.jpg', green: 'd/db/Green_Mountain_Landscape_%28Unsplash%29.jpg',
+  boats: '7/7f/Some_Boats_in_harbour.jpg', marina: 'e/e3/Valenica_Mar_Harbour_Spain_-_Image_with_boats_in_line_up.jpg',
+  beach: '4/42/Boat_Harbour_Beach_20190722-004.jpg', lake: '7/75/Lake_Mountain_Landscape.jpg',
+  clouds: '5/5b/Mountain_landscape_beneath_dense_clouds.jpg', tree: '8/80/Tree_in_a_forest.jpg',
+  stump: '9/9b/Spruce_tree_stump_in_Gullmarsskogen_ravine.jpg', fog: '0/09/Forest_trees_in_thick_fog.jpg' };
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const files = new Map();
-for (const [name, path] of PHOTOS) for (let i = 0; i < 3 && !files.has(name); i++) {
-  await new Promise((done) => setTimeout(done, 6000));
-  const res = await fetch(C + path, { headers: { 'user-agent': 'photo-lab/1.0 (automated test)' } });
-  console.log(res.status, name);
-  if (res.ok) files.set(name, Buffer.from(await res.arrayBuffer()));
+async function get(name, url) {
+  for (let i = 0; i < 3 && !files.has(name); i++) {
+    await pause(4000 + i * 6000);
+    const res = await fetch(url, { headers: agent });
+    console.log(res.status, name);
+    if (res.ok) files.set(name, Buffer.from(await res.arrayBuffer()));
+  }
 }
+const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url&pageids=';
+const { query } = await (await fetch(`${api}105440593`, { headers: agent })).json();
+await get('face', Object.values(query.pages)[0].imageinfo[0].url);
+for (const [name, path] of Object.entries(PHOTOS)) await get(name, C + path);
+
 const code = readFileSync('src/chrome/image-shrink.js', 'utf8');
 const server = createServer((req, res) => {
-  const js = req.url === '/new.js' ? code
-    : req.url === '/low.js' ? code.replace('COARSEST = 0.35', 'COARSEST = 0.2') : '';
-  const photo = files.get(req.url.slice(1));
-  res.writeHead(200, { 'content-type': js ? 'text/javascript' : photo ? 'image/jpeg' : 'text/html' });
-  res.end(js || photo || '<!doctype html><title>lab</title>');
+  const size = /^\/(\d+)\.js$/.exec(req.url)?.[1], photo = files.get(req.url.slice(1));
+  res.writeHead(200, { 'content-type': size ? 'text/javascript' : photo ? 'image/jpeg' : 'text/html' });
+  res.end(size ? code.replace('PICTURE_BYTES = 120000', `PICTURE_BYTES = ${size}000`)
+    : photo ?? '<!doctype html><title>lab</title>');
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
 const { port: at } = /** @type {import('node:net').AddressInfo} */ (server.address());
+
+/** Runs in the page. */
+async function measure({ photo, size, crop }) {
+  const { shrinkPicture } = await import(`/${size}.js`);
+  const small = await shrinkPicture(/** @type {any} */ (globalThis), photo, async () => true);
+  const [a, b] = [await createImageBitmap(photo), await createImageBitmap(small)];
+  const w = Math.min(1808, a.width), h = Math.round(w * a.height / a.width);
+  const draw = (from, x, y) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: x, height: y });
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(from, 0, 0, x, y);
+    const { data } = context.getImageData(0, 0, x, y), light = new Float32Array(x * y);
+    for (let i = 0; i < light.length; i++) {
+      light[i] = data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114;
+    }
+    return { canvas, light };
+  };
+  const one = draw(a, w, h), two = draw(b, w, h), all = [], quiet = [], kept = [];
+  for (let y = 0; y + 8 <= h; y += 8) for (let x = 0; x + 8 <= w; x += 8) {
+    let p = 0, q = 0, pp = 0, qq = 0, pq = 0;
+    for (let i = 0; i < 64; i++) {
+      const k = (y + (i >> 3)) * w + x + (i & 7), m = one.light[k], n = two.light[k];
+      p += m / 64; q += n / 64; pp += m * m / 64; qq += n * n / 64; pq += m * n / 64;
+    }
+    const va = Math.max(0, pp - p * p), vb = Math.max(0, qq - q * q);
+    const s = (2 * p * q + 6.5025) * (2 * (pq - p * q) + 58.5225) / ((p * p + q * q + 6.5025) * (va + vb + 58.5225));
+    all.push(s);
+    if (va > 4 && va < 100) quiet.push(s);
+    if (va > 9) kept.push(Math.min(1, Math.sqrt(vb / va)));
+  }
+  const mean = (list) => list.reduce((sum, v) => sum + v, 0) / (list.length || 1);
+  const share = (list, below) => list.filter((v) => v < below).length / (list.length || 1);
+  // How much stronger brightness steps at the JPEG's own 8-pixel squares are than between them, in quiet places.
+  const blocks = ({ light }, x, y) => {
+    let edge = 0, inner = 0, e = 0, n = 0;
+    for (let j = 0; j < y; j += 3) for (let i = 8; i + 8 < x; i++) {
+      const k = j * x + i, step = Math.abs(light[k] - light[k - 1]);
+      if (step > 10) continue;
+      if (i % 8) { inner += step; n++; } else { edge += step; e++; }
+    }
+    return (edge / e) / (inner / n);
+  };
+  const sheet = Object.assign(document.createElement('canvas'), { width: 1400, height: 700 });
+  const paint = sheet.getContext('2d');
+  [one, two].forEach(({ canvas }, i) => paint.drawImage(canvas, (w - 700) / 2, h * crop, 700, 700, i * 700, 0, 700, 700));
+  const n = (v) => +v.toFixed(3);
+  return { row: { size, bytes: small.size, wide: b.width, tall: b.height, mean: n(mean(all)),
+    p5: n(all.sort((x, y) => x - y)[Math.floor(all.length / 20)]), lost: n(share(all, 0.6)), quiet: n(mean(quiet)),
+    quietLost: n(share(quiet, 0.6)), quietShare: n(quiet.length / all.length), kept: n(mean(kept)),
+    keptLow: n(share(kept, 0.5)), blocks: n(blocks(draw(b, b.width, b.height), b.width, b.height)) },
+  sheet: sheet.toDataURL('image/jpeg', 0.93) };
+}
+
+const LOOK = { mist: [120, 160, 200, 240], face: [120, 200], harbour: [120, 200], tree: [120, 200], stump: [120, 200],
+  fog: [120, 200], boats: [120], marina: [120] };
+const MADE = [[1, 4032, 3024], [2, 3024, 4032], [10, 4032, 3024], [11, 3024, 4032], [14, 3024, 4032], [15, 2400, 1600]];
 const port = await freePort(), pid = await startChrome(port), tab = await openTab(port, { timeoutMs: 120000 });
 try {
   await tab.send('Page.navigate', { url: `http://127.0.0.1:${at}/` });
-  await new Promise((done) => setTimeout(done, 1000));
-  await tab.evaluate(`window.comparePictures = ${comparePictures}; window.url = (blob) => new Promise((done) => {
-    const reader = new FileReader(); reader.onload = () => done(reader.result); reader.readAsDataURL(blob); }); 0`);
-  for (const name of [...files.keys(), 'skin']) for (const file of ['new', 'low']) {
-    const seen = await tab.evaluate(`(async () => {
-      let photo;
-      if ('${name}' === 'skin') {
-        const canvas = Object.assign(document.createElement('canvas'), { width: 4032, height: 3024 });
-        const context = canvas.getContext('2d'), soft = context.createRadialGradient(2200, 1300, 100, 2000, 1500, 2600);
-        ['#f3cdb4', '#e0ab8c', '#b97f62', '#5d3b2d'].forEach((colour, i) => soft.addColorStop(i / 3, colour));
-        context.fillStyle = soft;
-        context.fillRect(0, 0, 4032, 3024);
-        const data = context.getImageData(0, 0, 4032, 3024);
-        for (let i = 0; i < data.data.length; i += 4) {
-          const v = (Math.random() + Math.random() - 1) * 6;
-          data.data[i] += v; data.data[i + 1] += v; data.data[i + 2] += v;
-        }
-        context.putImageData(data, 0, 0);
-        photo = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.93));
-      } else photo = await (await fetch('/${name}')).blob();
-      const { shrinkPicture } = await import('/${file}.js');
-      const small = await shrinkPicture(window, photo, async () => true);
-      return { type: small.type, bytes: small.size, from: photo.size,
-        ...await comparePictures({ original: await url(photo), stored: await url(small), shown: 1808 }) };
-    })()`);
-    writeFileSync(`lab-out/real-${name}-${file}.jpg`, Buffer.from(seen.sheet.split(',')[1], 'base64'));
-    console.log(`REAL ${name} ${file} ${seen.type} ${seen.from} -> ${seen.bytes} ${seen.width}x${seen.height} `
-      + `${seen.alike.toFixed(3)} ${seen.worst.toFixed(3)}`);
-  }
+  await pause(1000);
+  await tab.evaluate(`window.measure = ${measure}; window.drawPhoto = ${drawPhoto}; 0`);
+  const run = async (name, source, sizes) => {
+    for (const size of sizes) {
+      const { row, sheet } = await tab.evaluate(`(async () => measure({ photo: ${source}, size: ${size},
+        crop: ${name === 'face' ? 0.18 : 0.42} }))()`);
+      console.log(`REAL ${name} ${JSON.stringify(row)}`);
+      if (LOOK[name]?.includes(size)) {
+        writeFileSync(`lab-out/${name}-${size}.jpg`, Buffer.from(sheet.split(',')[1], 'base64'));
+      }
+    }
+  };
+  for (const name of files.keys()) await run(name, `await (await fetch('/${name}')).blob()`, [120, 160, 200, 240]);
+  for (const [seed, width, height] of MADE) await run(`made-${seed}`, `await new Promise((done) => drawPhoto({ seed: ${seed},
+    width: ${width}, height: ${height} }).toBlob(done, 'image/jpeg', 0.93))`, [120]);
 } finally {
   await tab.close();
   await stopOwnedChrome(port, pid);
