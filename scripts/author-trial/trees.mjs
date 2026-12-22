@@ -1,6 +1,6 @@
 // The trees asked for, in the runner's temp folder, with its own server code.
 import { execFileSync } from 'node:child_process';
-import { symlinkSync } from 'node:fs';
+import { cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -13,7 +13,7 @@ export async function trees() {
     const dir = join(tmpdir(), `tree-${name}`);
     git('fetch', '--depth', '1', 'origin', sha);
     git('worktree', 'add', '--detach', dir, sha);
-    symlinkSync(resolve('node_modules'), join(dir, 'node_modules'));
+    cpSync(resolve('node_modules'), join(dir, 'node_modules'), { recursive: true, verbatimSymlinks: true });
     found[name] = { dir, ...await import(join(dir, 'scripts/dev.mjs')) };
   }
   return found;
