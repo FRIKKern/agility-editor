@@ -136,6 +136,16 @@ const TOLD = [
     await a.rest();
     return { ...await copied(a, 'Mine.') };
   } },
+  { name: 'LAB copy with italic', at: 'page', async run(a) {
+    await theirs(a);
+    await a.open('p1');
+    await a.type(' Mine.');
+    for (let i = 0; i < 5; i++) await a.press('ArrowLeft', 8);
+    await a.press('i', CTRL);
+    await a.press('Escape');
+    await a.rest();
+    return { ...await copied(a, 'Mine.') };
+  } },
   { name: 'Copy my edit takes a form that is open', at: 'page', async run(a) {
     await theirs(a);
     await step(a);
