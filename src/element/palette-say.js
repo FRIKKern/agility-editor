@@ -7,7 +7,7 @@ import { sayKey } from './key-note.js';
  * @param {import('../chrome/palette-mount.js').MountContext & { editor: Element, inspector?: Element | null }} ctx */
 export function mountBlockPalette(ctx) {
   const canvas = () => /** @type {HTMLElement | null} */ (ctx.editor.querySelector('[data-slot=agility-canvas]'));
-  const palette = mount({ ...ctx, say: (text, quiet) => sayKey(canvas(), text, quiet) });
-  mountPanelAdd(ctx, palette.popover);
+  const palette = mount({ ...ctx, say: (text) => sayKey(canvas(), text) });
+  mountPanelAdd(ctx, palette);
   return palette;
 }

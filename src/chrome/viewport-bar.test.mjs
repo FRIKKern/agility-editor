@@ -89,6 +89,7 @@ function mount({ upgraded = true, acceptStress } = {}) {
   }
   const doc = {
     createElement,
+    createElementNS: (_, tag) => createElement(tag),
     defaultView: { DOMParser },
     importNode: (node) => node,
   };
@@ -102,18 +103,19 @@ function mount({ upgraded = true, acceptStress } = {}) {
     },
   });
   const root = /** @type {Element} */ (/** @type {unknown} */ (bar));
-  const [, status, { children: [width, guides, field] }] = root.children;
+  const [popover, status] = root.children, [, { children: [, tools] }] = popover.children;
+  const [{ children: [, width] }, { children: [, guides] }, field] = tools.children;
   const [label, stress] = field.children;
   return {
-    root, sync, calls, guides, field, label, status,
+    root, sync, calls, field,
+    guides: /** @type {ValuePart} */ (guides), label, status,
     width: /** @type {ValuePart} */ (width),
     stress: /** @type {ValuePart} */ (stress),
-    guideSlot: guides.children[0],
   };
 }
 
 test('builds named BarkUI parts and all canonical choices with usable defaults', async () => {
-  const { root, width, guides, guideSlot, field, label, stress, status, calls } = mount();
+  const { root, width, guides, field, label, stress, status, calls } = mount();
   assert.equal(root.dataset.slot, 'agility-viewport-bar');
   assert.equal(width.localName, 'ui-segmented-control');
   assert.equal(width.dataset.slot, 'segmented-control');
@@ -126,22 +128,18 @@ test('builds named BarkUI parts and all canonical choices with usable defaults',
     widths.map((value) => ['ui-segmented-control-item', 'segmented-control-item', String(value), `${value} px`]),
   );
 
-  assert.equal(guides.localName, 'ui-button');
+  assert.equal(guides.localName, 'ui-segmented-control');
   assert.equal(guides.getAttribute('aria-label'), 'Grid guides');
-  assert.equal(guideSlot.dataset.slot, 'button');
-  assert.equal(guideSlot.textContent, 'Grid guides');
-  assert.equal(guides.hasAttribute('disabled'), false);
-  assert.equal(guideSlot.getAttribute('aria-pressed'), 'false');
-  assert.equal(guideSlot.hasAttribute('data-pressed'), false);
+  assert.equal(guides.value, 'off');
 
   assert.equal(field.localName, 'ui-field');
   assert.equal(field.getAttribute('data-slot'), 'field');
   assert.equal(label.localName, 'ui-field-label');
   assert.equal(label.getAttribute('data-slot'), 'field-label');
-  assert.equal(label.textContent, 'Canvas text');
+  assert.equal(label.textContent, 'Test text');
   assert.equal(stress.localName, 'ui-select');
   assert.equal(stress.getAttribute('data-slot'), 'select');
-  assert.equal(stress.getAttribute('aria-label'), 'Canvas text');
+  assert.equal(stress.getAttribute('aria-label'), 'Test text');
   const [trigger] = stress.children;
   const [slot] = trigger.children;
   const [value] = slot.children;
@@ -172,25 +170,19 @@ test('sets values before BarkUI upgrades the controls', () => {
 });
 
 test('sync updates selected values, the 768 px frame boundary, and the guide slot without callbacks', async () => {
-  const { sync, width, guides, guideSlot, stress, status, calls } = mount();
+  const { sync, width, guides, stress, status, calls } = mount();
   sync({ width: 767, showGuides: true, stress: 'rtl' });
   assert.equal(width.value, null);
   assert.equal(width.hasAttribute('value'), false);
   assert.equal(stress.value, 'rtl');
   assert.equal(status.textContent, '767 px · Compact · Preview with right-to-left text · Read-only');
-  assert.equal(guideSlot.getAttribute('aria-pressed'), 'true');
-  assert.equal(guideSlot.hasAttribute('data-pressed'), true);
-  assert.equal(guideSlot.title, 'Hide grid guides');
-  assert.equal(guides.hasAttribute('aria-pressed'), false);
-  assert.equal(guides.hasAttribute('data-pressed'), false);
+  assert.equal(guides.value, 'on');
 
   sync({ width: 768, showGuides: false, stress: 'off' });
   assert.equal(width.value, '768');
   assert.equal(width.getAttribute('value'), '768');
   assert.equal(stress.value, 'off');
-  assert.equal(guideSlot.getAttribute('aria-pressed'), 'false');
-  assert.equal(guideSlot.hasAttribute('data-pressed'), false);
-  assert.equal(guideSlot.title, 'Show grid guides');
+  assert.equal(guides.value, 'off');
   assert.equal(status.textContent, '768 px · Wide');
   const writes = status.textWrites;
   sync({ width: 768, showGuides: false, stress: 'off' });
@@ -201,7 +193,7 @@ test('sync updates selected values, the 768 px frame boundary, and the guide slo
 });
 
 test('sync defaults omitted and invalid fields while keeping the last valid width', () => {
-  const { sync, width, stress, guideSlot, status } = mount();
+  const { sync, width, stress, guides, status } = mount();
   const cases = /** @type {const} */ ([
     [430, { width: 768 }],
     [768, {}],
@@ -212,8 +204,7 @@ test('sync defaults omitted and invalid fields while keeping the last valid widt
     sync(state);
     assert.equal(width.value, '768');
     assert.equal(stress.value, 'off');
-    assert.equal(guideSlot.getAttribute('aria-pressed'), 'false');
-    assert.equal(guideSlot.hasAttribute('data-pressed'), false);
+    assert.equal(guides.value, 'off');
     assert.equal(status.textContent, '768 px · Wide');
   }
 });
@@ -235,15 +226,15 @@ test('requests each canonical width as a number and waits for host sync to annou
   assert.deepEqual(calls, widths.map((value) => ['width', value]));
 });
 
-test('requests the inverse of the last synced guide state on each activation', () => {
-  const { sync, guideSlot, calls } = mount();
-  guideSlot.dispatchEvent(new Event('click'));
-  guideSlot.dispatchEvent(new Event('click'));
-  assert.equal(guideSlot.getAttribute('aria-pressed'), 'false');
+test('requests the grid on or off as chosen, once, and not what the host has synced', async () => {
+  const { sync, guides, calls } = mount();
+  guides.choose('on');
+  await Promise.resolve();
   sync({ width: 375, showGuides: true, stress: 'off' });
-  guideSlot.dispatchEvent(new Event('click'));
-  assert.equal(guideSlot.getAttribute('aria-pressed'), 'true');
-  assert.deepEqual(calls, [['guides', true], ['guides', true], ['guides', false]]);
+  await Promise.resolve();
+  guides.choose('off');
+  await Promise.resolve();
+  assert.deepEqual(calls, [['guides', true], ['guides', false]]);
 });
 
 test('requests each committed stress mode after dispatch, including turning it off', async () => {

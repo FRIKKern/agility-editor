@@ -1,63 +1,37 @@
 // One canvas text box (decision 0009). Typing costs no render (LAT-2). Prose saves on Escape, captions
 // and action labels cancel. Enter continues from the article title or splits a paragraph at the caret.
 
-import { shortLabel } from '../model/block-name.js';
-import { fieldTitle } from '../model/bound-display.js';
-import { fieldGone, NO_LONGER } from '../model/missing-field.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
+import { byTouch, EMPTY, stillOpen } from './hands.js';
 import { coverWords, textHost } from './text-host.js';
 
+export { applyBoundNote } from './bound-note.js';
 export { textField, textHost } from './text-host.js';
 
-/** @typedef {import('../model/types.js').Block} Block */
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
  *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
- *   label: string, words: string, starter?: boolean, say: (text: string) => string,
- *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
+ *   label: string, words: string, starter?: boolean, say: (text: string) => void,
+ *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement, again: boolean) => void,
+ *   refuse: (text: string, how?: { short?: string, keys: boolean, touch: string }) => string,
  *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
  *   wait: (run: () => void) => boolean }} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
- * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
- * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
- * that must wait (a press in progress) and returns false when it may run now.
+ * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why not; `say` only reads out;
+ * `refuse` shows why a text isn't taken until '' takes it back, and returns the id of what holds it; `wait` takes a
+ * blur commit that must wait (a press in progress) and returns false when it may run now.
  */
 
 // Above the selected block's resize handles, whose 24 px press areas reach into the block (grid.js).
 const BOX = 'display:block;box-sizing:border-box;width:100%;margin:0;padding:0;border:0;background:none;'
   + 'font:inherit;line-height:inherit;letter-spacing:inherit;text-align:inherit;color:inherit;resize:none;'
-  + 'overflow:hidden;field-sizing:content;cursor:text;position:relative;z-index:1';
+  + 'overflow:hidden;field-sizing:content;cursor:text;position:relative;z-index:1;--ui-ring:transparent';
 const SLOT = 'agility-text';
 const ERROR = 'display:block;margin:calc(var(--ui-spacing, 0.25rem)*1.5) 0 0;font-size:0.8125rem;font-weight:400;'
   + 'font-style:normal;line-height:1.25;letter-spacing:normal;text-align:start';
 let errors = 0;
-
-/** Why `block` is read-only on the canvas, or '' when it is not. A field binding owns its block's words; the note
- * names the field by its title in `fields`, else by its path, and a field `fields` lacks in quotes, as Block content.
- * @param {Block | undefined} block @param {import('../model/bound-display.js').FieldTitles} [fields]
- * @param {boolean} [full] */
-export function boundNote(block, fields, full = false) {
-  const binding = block?.binding;
-  if (binding === undefined || binding === null) return '';
-  const field = typeof binding === 'object' ? /** @type {{ field?: unknown }} */ (binding).field : undefined;
-  if (typeof field === 'string' && field && fieldGone(field, fields)) {
-    return `Filled from “${field}”, ${NO_LONGER}. Stop filling this block to edit these words.`;
-  }
-  const name = typeof field === 'string' && field ? fieldTitle(field, fields) : 'a document field';
-  const label = full || name === field ? name : shortLabel(name);
-  return `Filled from ${label}: edit the field, not the canvas`;
-}
-
-/** @param {HTMLElement} node @param {Block} block @param {import('../model/bound-display.js').FieldTitles} [fields] */
-export function applyBoundNote(node, block, fields) {
-  const note = boundNote(block, fields);
-  if (note) {
-    node.title = boundNote(block, fields, true);
-    node.setAttribute('aria-description', note);
-  }
-}
 
 /** The words a commit would set: one line for a heading, trimmed; '' when blank. */
 export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
@@ -79,7 +53,7 @@ export function flushText(/** @type {HTMLElement} */ canvas) {
 export function editText(node, edit, draft) {
   const { multiline, label, words, starter, say, commit, wait } = edit;
   const doc = node.ownerDocument;
-  // The next line borrows the paragraph's column until it has text. No block or place exists yet.
+  // The next line borrows the paragraph's column. It has no block or place until it has text.
   const host = edit.continuation ? doc.createElement('p') : textHost(node);
   if (!host) return null;
   const shown = host.textContent ?? '';
@@ -94,7 +68,7 @@ export function editText(node, edit, draft) {
   const shortcuts = multiline ? 'Meta+Enter Control+Enter Escape' : 'Enter Escape';
   box.setAttribute('aria-keyshortcuts', (edit.paragraph ? 'Enter Shift+Enter ' : '') + shortcuts);
   box.style.cssText = BOX;
-  // Prose errors appear below the words. A button keeps its size and uses the canvas alert.
+  // Prose errors appear below the words. A button keeps its size, and the bar has them.
   const error = doc.createElement('span');
   error.dataset.slot = 'field-error';
   error.id = `${SLOT}-error-${++errors}`;
@@ -103,8 +77,9 @@ export function editText(node, edit, draft) {
   let open = true, typed = draft !== undefined;
   const focused = () => deepActiveElement(box) === box;
   const close = (/** @type {boolean} */ refocus) => {
-    const back = refocus && focused(); // A delayed save can finish after focus has left.
+    const back = refocus && focused(); // focus can have left during a slow save
     open = false;
+    edit.refuse('');
     box.remove();
     if (restore) restore();
     else if (edit.continuation) host.remove();
@@ -115,15 +90,17 @@ export function editText(node, edit, draft) {
   /** @param {boolean} refocus */
   const finish = async (refocus, advance = false, split = 0) => {
     if (!open) return;
-    // Save the exact input before calling the host, which can replace the canvas even before returning.
+    // Keep the exact input: the host can replace the canvas even before it returns.
     const raw = box.value, value = cleanText(split ? raw.slice(0, split) : raw, multiline);
     const tail = split ? cleanText(raw.slice(split), true) : '';
-    open = false; // a commit renders, and the render's blur must not end the box a second time
+    open = false; // the blur of the render that follows must not end the box a second time
     // A repaint also flushes the box. Never interpret that synthetic blur as a request to delete a block.
     const remove = !value && edit.empty && (advance || (!refocus && box.isConnected && edit.empty === 'commit'));
     let why = value || edit.field === 'caption' || remove ? commit(value, advance, tail) : '';
     if (typeof why !== 'string') {
       box.readOnly = true;
+      edit.refuse(''); // sent again: what was wrong before is not what holds it now
+      if (box.title) box.title = `${label} is being saved`; // it stays unsaved work (element/open-words.js)
       why = await why;
     }
     if (why) {
@@ -138,17 +115,16 @@ export function editText(node, edit, draft) {
         retry.readOnly = false;
         if (split) retry.setSelectionRange(split, split);
         retry.title = `${label} not saved: ${why}`;
-        const key = !value && edit.empty ? 'Backspace' : edit.field ? 'Enter' : 'Esc';
-        say(`${retry.title}. The words stay in the box. Press ${key} to retry.`);
+        edit.refuse(...stillOpen(retry.title, value, edit));
         return;
       }
-      say(`${label} not saved: ${why}. Dropped: ${cleanText(raw, multiline)}`);
+      edit.refuse(`${label} not saved: ${why}. Dropped: ${cleanText(raw, multiline)}`);
     }
     close(refocus && !advance);
   };
   box.addEventListener('keydown', (ev) => {
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: an IME is still composing (Safari)
-    // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
+    // The fresh box has no undo of its own yet. Once typing starts, it has.
     if (edit.undo && !typed && box.value === words && (ev.metaKey || ev.ctrlKey)
       && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 'z') {
       if (ev.repeat || edit.undo()) ev.preventDefault();
@@ -185,15 +161,14 @@ export function editText(node, edit, draft) {
       finish(true, advance && (multiline || !!edit.title), split);
       return;
     }
-    // Plain Enter changes the paragraph structure. Ctrl/Cmd+Enter validates the existing field in place.
+    // Plain Enter changes the paragraphs. Ctrl/Cmd+Enter only checks the text that is there.
     if (advance && edit.empty === 'commit') { finish(true, true); return; }
     if (edit.continuation && !advance) { cancelDraft(); return; }
-    const reason = ' cannot be empty';
-    const instruction = `${reason}: type words, or Esc to cancel.`;
-    box.title = label + reason;
+    const [keys, touch] = EMPTY, instruction = byTouch(doc) ? touch : keys;
+    box.title = `${label} cannot be empty`;
     box.setAttribute('aria-invalid', 'true');
     if (edit.field) {
-      box.setAttribute('aria-errormessage', say(label + instruction));
+      box.setAttribute('aria-errormessage', edit.refuse(label + keys, { keys: true, touch: label + touch }));
       return;
     }
     const name = doc.createElement('bdi'), message = doc.createElement('span');
@@ -209,10 +184,10 @@ export function editText(node, edit, draft) {
     if (!box.hasAttribute('aria-invalid')) return;
     for (const name of ['aria-invalid', 'aria-errormessage', 'title']) box.removeAttribute(name);
     error.remove();
+    if (edit.field) edit.refuse('');
   });
-  // A blur can come from a render that is clearing the canvas: commit after it, never inside it. A blur from
-  // leaving the window keeps the box; a blur from a press on the canvas commits once the press ends, so the
-  // press's own drag is never cut short.
+  // A blur can come from a render that is clearing the canvas: commit after it, never inside it. One from leaving
+  // the window keeps the box; one from a press on the canvas commits once the press and its drag have ended.
   const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
   box.addEventListener('blur', () => {
     const leave = () => {
@@ -231,7 +206,7 @@ export function editText(node, edit, draft) {
   }
   if (draft === undefined || deepActiveElement(node) === node) {
     box.focus({ preventScroll: true });
-    edit.hint(box);
+    edit.hint(box, draft !== undefined);
     if (edit.atStart || edit.continuation || edit.undo) {
       box.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     }

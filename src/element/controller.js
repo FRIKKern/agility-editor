@@ -231,9 +231,7 @@ export function createController(host) {
     get epoch() { return epoch; },
     get selGen() { return selGen; },
     hasBlock: (/** @type {string} */ id) => Boolean(section?.blocks?.some((b) => b.id === id)),
-    busy,
-    isReadOnly: () => host.isReadOnly(),
-    activeFrame,
+    busy, isReadOnly: () => host.isReadOnly(), activeFrame,
     availableFrames: () => availableFrames(section),
     lifted: () => keys.lifted(),
     ...historyControls(() => history, busy),
@@ -244,8 +242,7 @@ export function createController(host) {
     finishKeyRun, cancelKeyRun: run.clear, endKeys: input.end, moveUndo: input.undoTitle, moveRedo: input.redoTitle,
     cancelWaiting: input.cancelWaiting,
     disconnectKeys() { input.clear(); run.clear(); },
-    proof,
-    setSelection,
+    proof, setSelection,
     select(/** @type {string[]} */ ids) {
       const wanted = new Set(ids);
       setSelection(section?.blocks.map((block) => block.id).filter((id) => wanted.has(id)) ?? []);
@@ -253,8 +250,7 @@ export function createController(host) {
     toggleBlock(/** @type {string} */ id) {
       if (section) setSelection(toggleSelection(section, selected, id));
     },
-    cancelLift,
-    dropLift,
+    cancelLift, dropLift, drag: input.drag,
     rebind() {
       epoch += 1; proof.clear(); request.clear(true); input.clear();
       return run.clear() || cancelLift();

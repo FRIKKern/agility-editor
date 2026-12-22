@@ -92,7 +92,7 @@ test('every other drop is answered, and changes nothing', OPTIONS, async (t) => 
   await answered([['shape.svg', Buffer.from('<svg/>')]], block('img'), /SVG files can’t be added/);
   await answered([['IMG_1.HEIC', Buffer.from('x')]], block('p1'), /HEIC photo/);
   await answered('https://example.org/a.png', block('img'), WORDS.link);
-  await answered(one, '.top nav', WORDS.elsewhere);
+  await answered(one, '.top', WORDS.elsewhere);
   await evaluate(`${EDITOR}.focusBlock('p1')`); // a text has no picture fields
   await answered(one, PANEL, WORDS.elsewhere);
   for (const [name, value] of [['readonly', ''], ['draft-saving', 'load']]) {

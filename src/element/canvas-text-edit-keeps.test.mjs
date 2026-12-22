@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { test } from 'node:test';
+import { byTouch } from '../canvas/hands.js';
 import {
-  box, createM1Page, dispatchFrom, edits, editing, field, flush, key, node, status,
+  box, createM1Page, dispatchFrom, edits, editing, field, flush, key, node, notTaken, status,
 } from './text-edit-harness.mjs';
 
 // The in-place text box never loses words: a render, a refusal or a press on another block mid-edit.
@@ -29,7 +31,9 @@ test('mid-edit: a selection keeps the box, a frame change commits, a new section
   await flush();
   assert.deepEqual(replaced.details('ops'), []);
   assert.equal(field(replaced.el, 'h1', 'heading'), 'Welcome');
-  assert.equal(status(replaced.el).textContent, 'Hero not saved: the document was replaced. Dropped: Hello');
+  assert.equal(replaced.el.querySelector('[data-slot="agility-key-note"]').textContent,
+    'Hero not saved: the document was replaced. Dropped: Hello');
+  assert.ok(!notTaken(replaced.el)?.textContent, 'no box is left to mend');
 });
 
 test('read-only mid-edit keeps the box and its words, says why, and commits once writable again', async () => {
@@ -39,7 +43,7 @@ test('read-only mid-edit keeps the box and its words, says why, and commits once
   assert.equal(key(area, 'Enter').defaultPrevented, true);
   assert.equal(box(el, 'h1'), area);
   assert.equal(area.value, 'Hello');
-  assert.match(status(el).textContent, /^Hero not saved: the editor is read-only\. The words stay in the box/);
+  assert.match(notTaken(el).textContent, /^Hero not saved: the editor is read-only\. The words stay in the box/);
   assert.deepEqual(details('error'), [], 'refused before apply, so no error event');
   dispatchFrom(area, 'blur');
   await flush();
@@ -48,6 +52,35 @@ test('read-only mid-edit keeps the box and its words, says why, and commits once
   key(area, 'Enter');
   assert.equal(field(el, 'h1', 'heading'), 'Hello');
   assert.equal(details('ops').length, 1);
+  assert.equal(notTaken(el).textContent, '', 'saved, there is nothing to say');
+});
+
+test('by touch a refused text says to tap in it and outside it, and that sends it again', async () => {
+  const { el, doc, area } = editing('h1');
+  doc.defaultView.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+  area.value = 'Hello';
+  el.readOnly = true;
+  dispatchFrom(area, 'blur');
+  await flush();
+  assert.match(notTaken(el).textContent, /The words stay in the box\. Tap in the text, then outside it, to retry\.$/);
+  el.readOnly = false;
+  area.focus();
+  area.blur();
+  await flush();
+  assert.equal(field(el, 'h1', 'heading'), 'Hello');
+});
+
+test('an editor taken down with a text open follows nothing on the page any more', () => {
+  const { el, doc, area } = editing('h1'), win = doc.defaultView;
+  const keys = () => getEventListeners(win, 'keydown').length;
+  const said = area.getAttribute('aria-description');
+  assert.ok(said && keys() > 0, 'open, it follows what the author uses');
+  el.remove();
+  el.disconnectedCallback();
+  assert.equal(keys(), 0);
+  win.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+  assert.equal(area.getAttribute('aria-description'), said);
+  assert.equal(byTouch(/** @type {any} */ (doc)), false);
 });
 
 test('a commit while a save is in flight keeps the words, and the save landing commits them', async () => {
@@ -58,7 +91,7 @@ test('a commit while a save is in flight keeps the words, and the save landing c
   assert.equal(el.apply({ op: 'patch-block', id: 'p1', set: { text: 'Saving' } }), true);
   key(area, 'Enter');
   assert.equal(box(el, 'h1'), area);
-  assert.match(status(el).textContent, /^Hero not saved: a save is still in progress\./);
+  assert.match(notTaken(el).textContent, /^Hero not saved: a save is still in progress\./);
   assert.deepEqual(details('ops'), []);
   el.accept = null;
   land({ rev: '1' });

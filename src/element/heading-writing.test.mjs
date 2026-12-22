@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startPage } from '../../scripts/lib/start-page.mjs';
-import { box, dispatchFrom, editing, flush, key, mount, node, status } from './text-edit-harness.mjs';
+import { box, dispatchFrom, editing, flush, key, mount, node, notTaken } from './text-edit-harness.mjs';
 
 const draft = (el) => el.querySelector('[data-slot="agility-text"]');
 const note = (el) => el.querySelector('[data-slot="agility-key-note"]').textContent;
@@ -166,7 +166,7 @@ test('a slow save opens the paragraph once accepted; a refused one keeps the wor
     if (refuse) {
       assert.equal(box(el, 's').value, 'Opening hours');
       assert.equal(box(el, 's').readOnly, false);
-      assert.match(status(el).textContent, /not saved/);
+      assert.match(notTaken(el).textContent, /not saved/);
       assert.deepEqual(el.section, page);
     } else {
       at(doc, draft(el));

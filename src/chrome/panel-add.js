@@ -1,8 +1,8 @@
 // + Block beside "Block content", for the author who works far down an article: the one in the header is a scroll to
 // the top and back away, 34,000 px for five blocks through 1,540 words. The panel is in view while a block is chosen,
 // and a new block lands after the chosen one, which is the block the panel is about.
-// It is a second trigger of the header's popover (palette-mount.js), so the palette, what it adds and how it waits for
-// a save are the same, and Escape or a press outside gives focus back to the button that opened it.
+// It is a second trigger of the header's popover (palette-mount.js), so the palette and what it adds are the same, and
+// Escape, a press outside or a block that can't be shown yet gives focus back to the button that opened it.
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
 /** Under 17 of the browser's text size, the heading leaves room for the sign alone. */
@@ -22,11 +22,24 @@ const STITCHED = `polygon(0 ${C}, ${S} ${C}, ${S} ${S}, ${C} ${S}, ${C} 0, ${FC}
   100% ${C}, 100% ${FC}, ${FS} ${FC}, ${FS} ${FS}, ${FC} ${FS}, ${FC} 100%, ${C} 100%, ${C} ${FS}, ${S} ${FS},
   ${S} ${FC}, 0 ${FC})`;
 
+/** Cuts a trigger's corners. The cut would take the focus ring with it, and the edge in forced colours.
+ * @param {HTMLElement} button @returns {() => void} stops looking at the colours, for a button that is taken down */
+export function stitch(button) {
+  const forced = button.ownerDocument?.defaultView?.matchMedia?.('(forced-colors: active)');
+  const cut = () => {
+    button.style.clipPath = forced?.matches || button.matches?.(':focus-visible') ? 'none' : STITCHED;
+  };
+  for (const type of ['focus', 'blur']) button.addEventListener(type, cut);
+  forced?.addEventListener?.('change', cut);
+  cut();
+  return () => forced?.removeEventListener?.('change', cut);
+}
+
 /**
  * @param {{ doc: Document, inspector?: Element | null }} ctx
- * @param {HTMLElement & { open?: boolean }} popover the palette's
+ * @param {{ popover: HTMLElement & { open?: boolean }, triggers: HTMLElement[] }} palette
  */
-export function mountPanelAdd({ doc, inspector }, popover) {
+export function mountPanelAdd({ doc, inspector }, { popover, triggers }) {
   const title = /** @type {HTMLElement | null | undefined} */ (inspector?.querySelector('#block-inspector-label'));
   if (!title) return;
   popover.id ||= 'agility-block-add';
@@ -39,14 +52,8 @@ export function mountPanelAdd({ doc, inspector }, popover) {
   button.title = 'Add a block after this one';
   button.setAttribute('aria-label', '+ Block after this one');
   trigger.append(button);
-  // The cut would take the focus ring with it, and the edge in forced colours.
-  const forced = doc.defaultView?.matchMedia?.('(forced-colors: active)');
-  const cut = () => {
-    button.style.clipPath = forced?.matches || button.matches(':focus-visible') ? 'none' : STITCHED;
-  };
-  for (const type of ['focus', 'blur']) button.addEventListener(type, cut);
-  forced?.addEventListener?.('change', cut);
-  cut();
+  triggers.push(button);
+  stitch(button);
   const row = doc.createElement('div');
   row.dataset.slot = 'agility-panel-add';
   row.style.cssText = ROW;

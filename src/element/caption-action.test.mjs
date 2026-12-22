@@ -121,7 +121,7 @@ for (const [id, field, name, selector] of [
     assert.equal(document.activeElement, box());
     assert.equal(box().readOnly, false);
     assert.equal(box().value, 'Not accepted');
-    assert.match(el.querySelector('[role=alert]').textContent, /Enter to retry/);
+    assert.match(el.querySelector('[data-slot=agility-not-taken]').textContent, /Enter to retry/);
     key('Escape');
     assert.equal(document.activeElement, block());
     assert.deepEqual(el.section, before);

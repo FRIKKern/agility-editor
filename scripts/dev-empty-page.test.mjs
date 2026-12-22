@@ -26,7 +26,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       await shot('empty-page-load');
       const { press, presses } = keyboard(send);
       const wait = waiter(evaluate);
-      await evaluate(`document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]').focus()`);
+      await evaluate(`document.querySelector('ui-button[aria-label=Undo] [data-slot=button]').focus()`);
       while (presses() < 8 && !(await evaluate(is(`${EMPTY} *`)))) await press('Tab');
       assert.ok(await evaluate(is(`${EMPTY} ui-button [data-slot=button]`)), 'Tab from the bar reaches Start again');
       await evaluate(`document.activeElement.scrollIntoView({ block: 'nearest' })`);

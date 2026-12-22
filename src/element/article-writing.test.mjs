@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { articleFlow, compactOrder } from '../canvas/article-order.js';
 import { startPage } from '../../scripts/lib/start-page.mjs';
-import { box, dispatchFrom, editing, flush, key, mount, node, status } from './text-edit-harness.mjs';
+import { box, dispatchFrom, editing, flush, key, mount, node, notTaken, status } from './text-edit-harness.mjs';
 
 const draft = el => el.querySelector('[data-slot="agility-text"]');
 
@@ -202,7 +202,7 @@ for (const id of ['h1', 'p1']) {
     assert.ok(key(area, 'Enter').defaultPrevented);
     assert.equal(doc.activeElement, area);
     assert.equal(area.value, 'Just typing');
-    assert.match(status(el).textContent, /read-only/);
+    assert.match(notTaken(el).textContent, /read-only/);
     assert.deepEqual(details('ops'), []);
     assert.deepEqual(el.section, page);
   });

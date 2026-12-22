@@ -3,7 +3,7 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { readerProofNotes } from '../../scripts/lib/dev-live-page.mjs';
-import { boundNote } from '../canvas/text-edit.js';
+import { boundNote } from '../canvas/bound-note.js';
 import { createM1Page } from '../model/m1-page.js';
 import { stoppedLabel } from './binding-mount.js';
 

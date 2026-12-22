@@ -48,9 +48,11 @@ export const BACKDROP = `(node) => { for (let at = node; at; at = at.parentEleme
 /**
  * A dev server holding `blocks` (each with its wide and compact area) and a tab on it.
  * @param {import('node:test').TestContext} t @param {{ id: string, wide: number[], compact: number[] }[]} blocks
- * @param {string} [captures] @param {{ prove?: Function }} [opts] `prove` (dev.mjs) lets Check page run the proof
+ * @param {string} [captures]
+ * @param {{ prove?: Function, mouse?: boolean }} [opts] `prove` (dev.mjs) lets Check page run
+ * the proof; `mouse`: Chrome says it has one, where it otherwise says it has none, as a phone does
  */
-export async function lookTab(t, blocks, captures, { prove } = {}) {
+export async function lookTab(t, blocks, captures, { prove, mouse } = {}) {
   const port = await freePort();
   const server = await startDevServer(0, prove && ((origin, draft) => prove(origin, draft, undefined, port)));
   let pid, tab;
@@ -72,7 +74,7 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
   };
   await seed(blocks);
   if (captures) await mkdir(captures, { recursive: true });
-  pid = await startTestChrome(t, port);
+  pid = await startTestChrome(t, port, { mouse });
   tab = await openTab(port);
   const { send, evaluate, key } = tab;
 
@@ -80,8 +82,12 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
   };
+  // Every visit is to a new page. The one before may stand at the same address and be just as ready, so a test could go
+  // on in it until it is gone. It is left first, and what it kept in the tab's own storage stays.
   const open = async (path, ready, theme) => {
     const url = new URL(path, server.url).href;
+    equal((await send('Page.navigate', { url: 'about:blank' })).errorText, undefined);
+    await until(() => evaluate('location.href'), (href) => href === 'about:blank');
     equal((await send('Page.navigate', { url })).errorText, undefined);
     await until(() => evaluate(`location.href === ${JSON.stringify(url)}
       && document.readyState === 'complete' && (${ready})`), Boolean);

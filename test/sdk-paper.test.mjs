@@ -264,7 +264,7 @@ test('a shadow host saves its own field list after create and undo', async t => 
   assert.deepEqual((await app.save()).fields, []);
 });
 
-test('destroy releases the viewport listener and an aborted mount leaves the host intact', async t => {
+test('destroy releases the listeners on width and colours, and an aborted mount leaves the host intact', async t => {
   const listeners = new Set();
   window.matchMedia = () => ({
     matches: true,
@@ -273,7 +273,7 @@ test('destroy releases the viewport listener and an aborted mount leaves the hos
   });
   t.after(() => { delete window.matchMedia; });
   const app = await mountAgilityEditor(host);
-  assert.equal(listeners.size, 1);
+  assert.equal(listeners.size, 2, 'View listens for a phone\'s width and for forced colours');
   app.destroy();
   assert.equal(listeners.size, 0);
   await assert.rejects(mountAgilityEditor(host, { signal: AbortSignal.abort() }), { name: 'AbortError' });

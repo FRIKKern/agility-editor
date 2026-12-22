@@ -145,3 +145,25 @@ test('a width the window picks takes the focus from the width that had it, and o
   await resize(390);
   assert.equal(document.activeElement.dataset.slot, 'agility-canvas', 'focus elsewhere stays where it is');
 });
+
+test('at large text, View says the width beside Wide layout, and none the author never picked', async t => {
+  document.body.style.fontSize = '32px';
+  t.after(() => { document.body.style.fontSize = ''; });
+  const { editor, choose } = await open(t);
+  const said = () => editor.querySelector('[data-slot=agility-view] button').textContent;
+  assert.deepEqual([editor.frame, said()], ['compact', 'View']);
+  await choose('Wide layout', 'on');
+  assert.deepEqual([editor.frame, said()], ['wide', 'View: wide']);
+  await choose('Preview width', '768');
+  assert.deepEqual([editor.frame, said()], ['wide', 'View: 768 px, wide']);
+  await choose('Preview width', '1440');
+  assert.equal(said(), 'View: wide');
+});
+
+test('the bar reads Wide or Compact, Undo and Redo, then View, on the screen and by Tab', async t => {
+  const { editor } = await open(t);
+  const bar = editor.querySelector('[data-slot=agility-bar]');
+  const found = [...bar.querySelectorAll('[aria-label="Screen size"], [aria-label=Undo], [aria-label=Redo], '
+    + '[data-slot=agility-view] > ui-popover-trigger')].map(node => node.getAttribute('aria-label') ?? 'View');
+  assert.deepEqual(found, ['Screen size', 'Undo', 'Redo', 'View']);
+});

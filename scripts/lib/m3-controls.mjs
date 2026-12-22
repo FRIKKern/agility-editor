@@ -47,17 +47,23 @@ export async function enterCanvas(tab, row) {
     if (await tab.evaluate('document.activeElement.dataset.blockId')) return;
     const node = await visit(tab, row);
     const name = node.name.value;
+    // One that waits is a stop where its reason is read. It is operated once it can be, or stays listed as disabled.
+    if (axProperty(node, 'disabled')) {
+      ok(row.disabled.includes(indexOf(row, node)), name + ' was enabled before');
+      ok(node.description?.value, name + ' is disabled and does not say why');
+      continue;
+    }
     if (node.role.value === 'link') {
       await activateLink(tab, row, node);
     } else if (node.role.value === 'radio') {
       await radios(tab, row, name);
-    } else if (name === 'Width' || name === 'Grid guides') {
-      const attribute = name === 'Width' ? 'ariaExpanded' : 'ariaPressed';
+    } else if (name === 'View') {
+      const attribute = 'ariaExpanded';
       const state = 'document.activeElement.' + attribute;
       const before = await tab.evaluate(state);
       await press('Enter');
-      if (name === 'Width' && before === 'false') {
-        await until(() => tab.evaluate("document.activeElement.matches('[role=radio]')"), 'Width opened');
+      if (name === 'View' && before === 'false') {
+        await until(() => tab.evaluate("document.activeElement.matches('[role=radio]')"), 'View opened');
         // The narrow toolbar starts collapsed. Include all the controls it reveals in the same tour.
         const { nodes } = await tab.send('Accessibility.getFullAXTree');
         const extra = named(nodes).filter((n) => n.role.value !== 'link' && indexOf(row, n) === undefined);
