@@ -31,7 +31,9 @@ const COVER = `(() => {
   };
   const name = (node) => (node.getAttribute('aria-label') || node.textContent).trim().slice(0, 24);
   const controls = [...document.querySelectorAll('button, a[href], input, textarea, [tabindex]:not([tabindex="-1"])')]
-    .filter((node) => !tools.contains(node) && !node.closest('[data-slot$=canvas]') && node.checkVisibility());
+    .filter((node) => !tools.contains(node) && !node.closest('[data-slot$=canvas]') && node.checkVisibility()
+      // Drawn only while it has the focus (check-skip.js), and its panel is always in the window.
+      && !node.closest('#check-skip:not(:focus-within)'));
   const active = document.activeElement;
   const view = document.querySelector(${JSON.stringify(VIEW)}).getBoundingClientRect();
   return {

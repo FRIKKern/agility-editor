@@ -18,6 +18,8 @@ const note = `<div data-slot="agility-picture-note"><p>${NO_DESCRIPTION}</p>
 const heading = field('heading', 'Heading') + field('level', 'Level') + field('anchor', 'Link target');
 const picture = `<ui-field><ui-field-label>Image URL</ui-field-label>
   <ui-input><input data-slot="input" name="src"></ui-input>
+  <ui-field-error role="alert" hidden>Wrong.</ui-field-error><p role="status"></p><p role="alert" hidden></p>
+  <ui-field-description role="status" hidden></ui-field-description>
   <div>${button('Choose image…')}</div></ui-field>${field('alt', 'Alt text', note)}`;
 
 /** @param {import('node:test').TestContext} t
@@ -197,6 +199,18 @@ test('a new picture without a description is said before an answer; one that nev
   answer.textContent = 'Moved up.';
   await heardOf();
   equal(said(), 'Moved up.');
+});
+
+test('a photo on its way is said where the form is closed, and only there', async (t) => {
+  const { one, press, said, heardOf } = page(t, { fields: picture });
+  one('[data-slot=agility-picture-note]').hidden = true;
+  const news = one('ui-field-description[role=status]');
+  news.textContent = 'Getting “a.jpg” ready for the page…';
+  news.hidden = false;
+  await heardOf();
+  equal(said(), news.textContent);
+  press('Details');
+  equal(said(), '');
 });
 
 test('why the only block is not deleted is said where the form is closed', (t) => {

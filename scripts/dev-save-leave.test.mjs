@@ -2,6 +2,7 @@
 // something could be lost, and never when all is saved. The page has no navigation of its own.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { keepFormOpen } from '../test-support/details.mjs';
 import { openLeaveTab } from '../test-support/leave-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { MOD, PANEL } from './lib/keyboard-journey.mjs';
@@ -79,7 +80,7 @@ test('leaving with words in an open text box asks first', options, async (t) => 
 });
 
 test('leaving with words in a block content field asks first, also when they are not valid yet', options, async (t) => {
-  const tab = await openLeaveTab(t);
+  const tab = await keepFormOpen(await openLeaveTab(t));
   const { evaluate, wait, press, type, leave, ready } = tab;
   const field = (/** @type {string} */ name) => `document.querySelector('${PANEL} [name=${name}]')`;
   await evaluate(`editor.focusBlock('h1')`);

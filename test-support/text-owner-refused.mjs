@@ -3,6 +3,7 @@
 // (docs/TEXT-OWNER.md, rules 1, 5 and 7).
 import { isDeepStrictEqual } from 'node:util';
 import { START_IMAGE } from '../scripts/lib/start-page.mjs';
+import { OPEN_DETAILS } from './details.mjs';
 import { ONE, TITLE, TWO } from './text-owner-author.mjs';
 import { must, soon } from './text-owner-order.mjs';
 import { both, failure } from './text-owner-saving.mjs';
@@ -47,6 +48,7 @@ const PLACES = [
   { name: 'a list item', id: 'list', words: ITEM, async open(a) {
     await a.pressOn(`document.querySelector('[data-block-id=list] li')`);
     must(await soon(() => a.evaluate(`document.querySelectorAll('${ITEMS}').length === 2`)), 'the panel has no items');
+    await a.evaluate(OPEN_DETAILS);
     await a.evaluate(`document.querySelectorAll('${ITEMS}')[1].focus()`);
     await a.press('End');
   }, async done(a) {

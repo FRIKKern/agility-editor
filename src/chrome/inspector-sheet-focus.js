@@ -53,10 +53,12 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
     const bottom = free ? box.bottom - RING : Math.min(row.getBoundingClientRect().top - fadeOf(row), box.bottom);
     // A field that fits shows whole, from above or below. One taller than the room keeps its label in view, as far
     // as the focused control stays whole: a control near the field's end brings that end up to the row.
+    // One taller than the room itself, as a long name at 200 % text, comes up under the fade rather than be cut.
     const control = target.getBoundingClientRect();
+    const highest = control.height > bottom - top ? box.top + aside.clientTop : top;
     const delta = field.bottom - field.top <= bottom - top
       ? Math.min(Math.max(0, field.bottom - bottom), field.top - top)
-      : Math.min(Math.max(field.top - top, control.bottom - bottom), control.top - top);
+      : Math.min(Math.max(field.top - top, control.bottom - bottom), control.top - highest);
     if (delta > 0.5 || (!down && delta < -0.5)) aside.scrollBy({ top: delta, behavior: 'instant' });
   }
   /** @param {Element} target */

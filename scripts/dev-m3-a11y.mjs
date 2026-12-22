@@ -6,8 +6,7 @@ import { test } from 'node:test';
 import { axProperty, blocksSaid, headingOutline, saysType, saysWords } from '../judge/browser/ax-said.mjs';
 import { canvasWalk, placesSaid, settle } from '../judge/browser/canvas-walk.mjs';
 import { auditUniversalA11y } from '../src/core/a11y-audit.js';
-import { openTab } from '../src/element/chrome-harness.mjs';
-import { keepFormOpen } from '../test-support/details.mjs';
+import { openTab } from '../test-support/details.mjs';
 import { EDITOR, keyboard, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
@@ -90,7 +89,6 @@ async function reader(tab, url, blocks, width, scheme) {
 }
 
 async function editor(tab, url, rev, blocks, width, scheme) {
-  await keepFormOpen(tab);
   const ready = `${EDITOR}?.readOnly === false && ${EDITOR}.rev === ${JSON.stringify(rev)}`;
   const { nodes, controls } = await load(tab, url, ready, width, scheme);
   for (const name of ['Check page', 'Publish request', 'Undo']) {

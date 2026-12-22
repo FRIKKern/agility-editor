@@ -2,8 +2,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { OPEN_DETAILS } from './details.mjs';
-import { EDITOR, openEditor, until } from './dev-editor-tab.mjs';
+import { openEditor } from './details.mjs';
+import { EDITOR, until } from './dev-editor-tab.mjs';
 
 export const PANEL = '[data-slot=agility-block-inspector]';
 export const ALT = `${PANEL} [name=alt]`, CAPTION = `${PANEL} [name=caption]`;
@@ -25,8 +25,7 @@ export async function openPhotoTab(t, edit, width = 1440, scheme = 'light') {
   const saved = async (id = 'img') => (await draft()).section.blocks.find((block) => block.id === id);
   const select = async (/** @type {string} */ id) => {
     await evaluate(`${EDITOR}.select([${JSON.stringify(id)}])`);
-    await until(() => evaluate(`${OPEN_DETAILS}
-      && ${query(ALT)}?.checkVisibility() && ${EDITOR}.selected[0] === ${JSON.stringify(id)}`),
+    await until(() => evaluate(`${query(ALT)}?.checkVisibility() && ${EDITOR}.selected[0] === ${JSON.stringify(id)}`),
       `the panel for ${id}`);
   };
   const said = () => evaluate(`[...${query(FIELD)}.querySelectorAll('[role=alert], [role=status]')]
