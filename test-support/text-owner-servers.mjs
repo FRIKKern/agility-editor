@@ -21,19 +21,29 @@ const ENV = { BARKPARK_URL: 'https://example.org', BARKPARK_WORKSPACE: 'w', BARK
 const listen = (/** @type {import('node:http').Server} */ server) => new Promise((done) =>
   server.listen(0, '127.0.0.1', () => done(/** @type {any} */ (server.address()).port)));
 
-/** @param {() => string} behind the address of the server behind it */
-async function front(behind) {
+/** The words a save carries. @param {any} body */
+const textsOf = (body) => (body.section ?? body.mutations[0].patch.set.sections[0]).blocks
+  .map((/** @type {any} */ each) => each.heading ?? each.text ?? '');
+
+/** @param {() => string} behind the address of the server behind it @param {Content} content the page it starts with */
+async function front(behind, content) {
   /** @type {Answer} */ let saves = {}, loads = {};
   const isSave = (/** @type {any} */ req) => (req.method === 'PUT' && req.url === '/api/draft')
     || (req.method === 'POST' && /\/mutate\//.test(req.url));
   const isLoad = (/** @type {any} */ req) => (req.method === 'GET' && (req.url === '/api/draft'
     || /\/query\//.test(req.url))) || req.url === '/api/reset';
-  let seen = 0;
+  let seen = 0, underway = 0;
+  /** @type {{ t: number, texts: string[] }[]} */ const answered = [];
+  /** @type {[string, string, string][]} */ let breaks = [];
   const server = createServer(async (req, res) => {
     const save = isSave(req), { after = 0, how = '', body: refusal, change } = save ? saves : isLoad(req) ? loads : {};
+    if (save) {
+      seen++;
+      underway++;
+      res.on('close', () => { underway--; });
+    }
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    if (save) seen++;
     if (how === 'never') return;
     const late = sleep(after);
     if (how === 'lost') { await late; return void req.socket.destroy(); }
@@ -48,6 +58,20 @@ async function front(behind) {
     const next = forward(new URL(req.url, to), { method: req.method, headers }, async (answer) => {
       await late;
       if (how === 'stored') return void req.socket.destroy();
+      if (save && answer.statusCode === 200)
+        answered.push({ t: Date.now(), texts: textsOf(JSON.parse(Buffer.concat(chunks).toString())) });
+      const broken = breaks.filter(([file]) => req.url.split('?')[0].endsWith(`/${file}`));
+      if (broken.length) {
+        const parts = [];
+        for await (const part of answer) parts.push(part);
+        let code = Buffer.concat(parts).toString();
+        for (const [file, find, put] of broken) {
+          if (!code.includes(find)) code = `throw new Error(${JSON.stringify(`${file} has no such line to break`)});`;
+          code = code.replace(find, () => put);
+        }
+        res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+        return void res.end(code);
+      }
       if (change) {
         const parts = [];
         for await (const part of answer) parts.push(part);
@@ -68,7 +92,12 @@ async function front(behind) {
     url: `http://127.0.0.1:${port}/`,
     answer: (/** @type {Answer} */ next = {}) => { saves = next; },
     loading: (/** @type {Answer} */ next = {}) => { loads = next; },
-    /** How many saves have been sent. */ get saves() { return seen; },
+    /** How many saves have been sent, and how many of them have no answer yet. */
+    get saves() { return seen; }, get underway() { return underway; },
+    /** What each save that was answered had in it, and the words before the first. */
+    answered, first: textsOf(content),
+    /** For scripts/text-owner-proof.mjs: serves a file of the editor's with one line changed. */
+    broken: (/** @type {[string, string, string][]} */ list) => { breaks = list; },
     close() { server.closeAllConnections(); server.close(); },
   };
 }
@@ -82,9 +111,10 @@ export async function ownPage(content, agent) {
     assert.equal(res.status, 200, await res.text());
   };
   await put(content);
-  const gate = await front(() => dev.url);
+  const gate = await front(() => dev.url, content);
   return {
-    ...gate, get saves() { return gate.saves; }, stored: async () => (await draft()).section,
+    ...gate, get saves() { return gate.saves; }, get underway() { return gate.underway; },
+    stored: async () => (await draft()).section, version: async () => (await draft()).rev,
     /** Another tab saves the page. @param {(section: any, draft: any) => void} change */
     async elsewhere(change) {
       const page = await draft();
@@ -128,9 +158,11 @@ export async function appPage({ section, fields = [], values = {} }) {
     return answer;
   };
   const app = createServer(paperHandler(ENV, /** @type {any} */ (request)));
-  const port = await listen(app), gate = await front(() => `http://127.0.0.1:${port}/`);
+  const port = await listen(app), gate = await front(() => `http://127.0.0.1:${port}/`,
+    { section, fields });
   return {
-    ...gate, get saves() { return gate.saves; }, stored: async () => structuredClone(backend.page.sections[0]),
+    ...gate, get saves() { return gate.saves; }, get underway() { return gate.underway; },
+    stored: async () => structuredClone(backend.page.sections[0]), version: async () => backend.page.rev,
     async elsewhere(/** @type {(section: any, page: any) => void} */ change) {
       const page = structuredClone(backend.page);
       change(page.sections[0], page);

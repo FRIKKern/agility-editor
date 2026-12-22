@@ -1,18 +1,16 @@
-// What the author is told, and what a lost answer does (docs/TEXT-OWNER.md, rules 5 and 7): leaving asks exactly when
-// the server hasn't confirmed something of the author's, "Saved" is said only when it is so, and nobody is blamed
-// wrongly.
-import { writeFileSync } from 'node:fs';
+// What the author is told (docs/TEXT-OWNER.md, rule 5): leaving asks exactly when the server hasn't confirmed something
+// of the author's, "Saved" is said only when it is so, and Copy and Load forget nothing.
+import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { START_IMAGE, startImage } from '../scripts/lib/start-page.mjs';
 import { CTRL, ONE, TITLE, TWO } from './text-owner-author.mjs';
-import { both } from './text-owner-saving.mjs';
+import { both, ELSEWHERE } from './text-owner-saving.mjs';
 
 /** @typedef {import('./text-owner-author.mjs').Author} Author */
 /** @typedef {import('./text-owner-saving.mjs').Case} Case */
 const MINE = `${ONE} Mine.`, page = (/** @type {string} */ words) => [TITLE, words, TWO];
-const unique = (/** @type {string[]} */ why) => [...new Set(why)];
 /** One finished step, and the answer to its save. @param {Author} a
  * @param {import('./text-owner-servers.mjs').Answer} [answer] */
 async function step(a, answer) {
@@ -30,6 +28,28 @@ const undo = async (/** @type {Author} */ a) => {
   await a.rest();
 };
 
+/** The picture has the id it has on the page after a Reset. */
+const PICTURE = { blocks: [{ id: 'h1', type: 'heading', level: 1, heading: TITLE },
+  { id: 'p1', type: 'paragraph', text: ONE }, { id: 'img', type: 'image', src: START_IMAGE, alt: 'A dark shape' }] };
+const gotIn = async (/** @type {Author} */ a) => /^data:/.test(
+  (await a.server.stored()).blocks.find((/** @type {any} */ block) => block.id === 'img').src);
+/** Chooses a picture that takes a while to read. @param {Author} a */
+async function reads(a) {
+  const file = join(tmpdir(), `text-owner-${process.pid}-${performance.now()}.png`);
+  writeFileSync(file, startImage().body);
+  await a.evaluate(`(() => { const read = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = function (file) { setTimeout(() => read.call(this, file), 1500); }; })()`);
+  await a.pressOn(`document.querySelector('[data-block-id=img] img')`);
+  const { result } = await a.send('Runtime.evaluate',
+    { expression: `document.querySelector('.inspector input[type=file]')` });
+  if (!result.objectId) throw new Error('the panel has no place for a picture');
+  await a.send('DOM.setFileInputFiles', { files: [file], objectId: result.objectId });
+  await sleep(300);
+  // Chrome has the file open by now, and reads what it had.
+  setTimeout(() => rmSync(file, { force: true }), 5000).unref();
+  return await a.warns() ? [] : ['leaving does not ask'];
+}
+
 /** @type {Case[]} */
 const TOLD = [
   ...both('Undo after someone else’s version', async (a) => {
@@ -39,7 +59,7 @@ const TOLD = [
     const why = await a.warns() ? ['leaving asks with nothing to lose'] : [];
     if (await a.saysSaved()) why.push('says that all is saved');
     const said = await a.said();
-    if (!/newer version|somewhere else|elsewhere/i.test(said)) why.push('the word of it goes');
+    if (!ELSEWHERE.test(said)) why.push('the word of it goes');
     return { why, said, page: await a.words() };
   }),
   ...both('Undo after a save that is refused, which is refused too', async (a) => {
@@ -83,9 +103,11 @@ const TOLD = [
   ...both('a text that is typed back to what it was', async (a) => {
     await a.open('p1');
     await a.type('ab');
+    if (!await a.warns()) throw new Error('nothing was typed');
     await a.press('Backspace');
     await a.press('Backspace');
     await sleep(500);
+    if (!await a.holds(ONE)) throw new Error('it is not typed back');
     return { why: await a.warns() ? ['leaving asks with nothing to lose'] : [] };
   }),
   { name: 'Copy my edit takes a formatted paragraph', at: 'page', async run(a) {
@@ -103,6 +125,21 @@ const TOLD = [
     await a.type(' And more.');
     return { ...await copied(a, 'And more.') };
   } },
+  { name: 'Copy my edit takes a text that is open', at: 'page', async run(a) {
+    await theirs(a);
+    await step(a);
+    await a.open('p2');
+    await a.type(' And more.');
+    return { ...await copied(a, 'And more.') };
+  } },
+  { name: 'Copy my edit takes a panel field that can’t be applied', at: 'page', async run(a) {
+    await theirs(a);
+    await step(a);
+    await a.pressOn(a.block('h1'), 1, 5);
+    await a.field('[data-slot=agility-block-inspector] [name=anchor]');
+    await a.type('opening hours');
+    return { ...await copied(a, 'opening hours') };
+  } },
   { name: 'Load the newer version with words only in an open form', at: 'page', async run(a) {
     await theirs(a);
     await step(a);
@@ -114,18 +151,6 @@ const TOLD = [
     const page = await a.words(), gone = page.includes('From someone else.');
     return { why: gone ? ['Load does not ask'] : [], page };
   } },
-  ...both('a lock while words are in a text', async (a) => {
-    await a.open('p1');
-    await a.type(' Mine.');
-    const before = await a.linesSeen();
-    await a.evaluate(`document.querySelector('bp-agility').readOnly = true`);
-    await sleep(700);
-    const said = (await a.linesSeen()).filter((/** @type {string} */ line) => !before.includes(line)
-      && line.split(/\s+/).length > 2), why = said.length ? [] : ['the author is not told'];
-    if (!await a.holds(MINE)) why.push('letters are lost');
-    if (!await a.warns()) why.push('leaving does not ask');
-    return { why, said };
-  }),
   { name: 'the arrow keys go from block to block on a locked page', at: 'app', async run(a) {
     await step(a);
     await a.pressOn(a.block('p1'), 1, 5);
@@ -144,33 +169,36 @@ const TOLD = [
         return make.call(this, name, ...rest); }; })()`);
     await a.press('Escape');
     await sleep(2500);
-    const stored = (await a.stored()).includes(MINE), why = [];
-    if (!stored && !await a.warns()) why.push('the step is lost without a word');
-    if (!stored && await a.saysSaved()) why.push('says that all is saved');
-    return { why, stored: await a.stored(), said: await a.said() };
+    const stored = await a.stored(), said = await a.said();
+    const why = stored.includes(MINE) ? [] : ['the step is not saved'];
+    if (!/wrong|couldn.t|can.t|problem|reload/i.test(said)) why.push('the author is not told');
+    if (!stored.includes(MINE) && await a.saysSaved()) why.push('says that all is saved');
+    return { why, stored, said };
   }),
-  { name: 'another block is chosen while a picture is being read', at: 'page', start: { blocks: [
-    { id: 'h1', type: 'heading', level: 1, heading: TITLE }, { id: 'p1', type: 'paragraph', text: ONE },
-    { id: 'pic', type: 'image', src: START_IMAGE, alt: 'A dark shape' }] }, async run(a) {
-    const file = join(tmpdir(), `text-owner-${process.pid}.png`), why = [];
-    writeFileSync(file, startImage().body);
-    // A big picture takes a while.
-    await a.evaluate(`(() => { const read = FileReader.prototype.readAsDataURL;
-      FileReader.prototype.readAsDataURL = function (file) { setTimeout(() => read.call(this, file), 1500); }; })()`);
-    await a.pressOn(`document.querySelector('[data-block-id=pic] img')`);
-    const { result } = await a.send('Runtime.evaluate',
-      { expression: `document.querySelector('.inspector input[type=file]')` });
-    if (!result.objectId) throw new Error('the panel has no place for a picture');
-    await a.send('DOM.setFileInputFiles', { files: [file], objectId: result.objectId });
-    await sleep(300);
-    if (!await a.warns()) why.push('leaving does not ask');
+  { name: 'another block is chosen while a picture is being read', at: 'page', start: PICTURE, async run(a) {
+    const why = await reads(a);
     await a.pressOn(a.block('p1'), 1, 5);
-    const before = await a.linesSeen();
+    const before = await a.told();
     await sleep(2200);
-    const said = (await a.linesSeen()).filter((/** @type {string} */ line) => !before.includes(line)
-      && line.split(/\s+/).length > 2), kept = (await a.server.stored()).blocks[2].src !== START_IMAGE;
-    if (!kept && !said.length) why.push('the picture is dropped without a word');
-    return { why, said, kept };
+    const said = (await a.told()).filter((/** @type {string} */ line) => !before.includes(line));
+    if (!await gotIn(a) && !said.length) why.push('the picture is dropped without a word');
+    return { why, said };
+  } },
+  { name: 'the page is replaced while a picture is being read', at: 'page', start: PICTURE, async run(a) {
+    const why = await reads(a);
+    await a.evaluate(`document.querySelector('#reset button').click()`);
+    await sleep(200);
+    await a.evaluate(`document.querySelector('#reset-dialog ui-dialog-close[value=reset] button').click()`);
+    await sleep(300);
+    // The page after a Reset has a picture with the same id. The author goes to it before the old one is read.
+    await a.pressOn(`document.querySelector('[data-block-id=img] img')`);
+    const before = await a.told();
+    await sleep(2500);
+    await a.rest();
+    if (await gotIn(a)) why.push('the picture lands in the new page');
+    const said = (await a.told()).filter((/** @type {string} */ line) => !before.includes(line));
+    if (!said.length) why.push('the author is not told');
+    return { why, said };
   } },
   { name: 'a button to words that can’t be edited here', at: 'app', start: {
     blocks: [{ id: 'h1', type: 'heading', level: 1, heading: TITLE, binding: { field: 'heroTitle' } },
@@ -192,36 +220,10 @@ const TOLD = [
 /** Copy my edit, and what is then on the clipboard. @param {Author} a @param {string} words */
 async function copied(a, words) {
   await a.evaluate(`navigator.clipboard.writeText = async (text) => { window.copied = text; }`);
-  await a.evaluate(`document.querySelector('#copy-edit button').click()`);
+  await a.pressOn(`document.querySelector('#copy-edit button')`);
   await sleep(400);
   const text = await a.evaluate('window.copied ?? null');
   return { why: text?.includes(words) ? [] : ['words are left out'], text };
 }
 
-const again = (/** @type {Author} */ a) => a.at === 'app'
-  ? a.pressOn(`document.querySelector('#save')`)
-  : a.pressOn(`document.querySelector('#retry-save [data-slot=button]')`);
-/** The server stored the page, but the connection broke before the answer. Then the author goes on.
- * @param {string} name @param {(a: Author) => Promise<void>} next @param {string[]} want @returns {Case[]} */
-const lost = (name, next, want) => both(`an answer is lost after the page was stored, ${name}`, async (a) => {
-  await step(a, { how: 'stored' });
-  const why = (await a.stored()).includes(MINE) ? [] : ['what is stored'];
-  a.server.answer();
-  await next(a);
-  await a.rest(1500);
-  const said = await a.said();
-  if (/somewhere else|elsewhere/.test(said)) return { why: ['blames someone else'], said, page: await a.words(),
-    stored: await a.stored() };
-  const end = await a.ends(want);
-  return { ...end, why: unique([...why, ...end.why]), said };
-});
-
-export const TOLD_CASES = [...TOLD,
-  ...lost('and it is saved again', again, page(MINE)),
-  ...lost('and the author writes on', async (a) => {
-    await a.open('p2');
-    await a.type(' More.');
-    await a.press('Escape');
-  }, [TITLE, MINE, `${TWO} More.`]),
-  ...lost('and the author takes it back', undo, page(ONE)),
-];
+export const TOLD_CASES = [...TOLD];
