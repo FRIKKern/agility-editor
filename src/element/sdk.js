@@ -6,6 +6,7 @@ import { createFieldLedger } from '../chrome/field-ledger.js';
 import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { createM1Page } from '../model/m1-page.js';
 import { sameData } from '../ops/collection-fields.js';
+import { openWords } from './open-words.js';
 
 export { portableParagraph } from '../model/paragraph-runs.js';
 
@@ -88,6 +89,9 @@ export async function mountAgilityEditor(container, options = {}) {
   let baseline = structuredClone(current());
   const editing = () => Boolean(editor.querySelector('[aria-label="Edit paragraph"][role=group]'));
   const dirty = () => !sameData(current(), baseline);
+  const open = openWords(root, () => editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true })));
+  // Whether a save may have reached Barkpark although no answer came back.
+  let unconfirmed = false;
   // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
   async function request(kind, signal, discard = false) {
     if (busy) throw new Error('A draft request is already in progress.');
@@ -97,7 +101,7 @@ export async function mountAgilityEditor(container, options = {}) {
     const check = () => {
       if (editing())
         throw new Error('Apply or cancel the paragraph edit first.');
-      if (kind === 'load' && ((!discard && dirty()) || !sameData(current(), before)))
+      if (kind === 'load' && ((!discard && (dirty() || open.changed)) || !sameData(current(), before)))
         throw new Error('Save your changes before reopening.');
     };
     check();
@@ -119,7 +123,11 @@ export async function mountAgilityEditor(container, options = {}) {
         baseline = before;
         if (!dirty()) editor.rev = saved.rev;
       }
+      unconfirmed = false;
       return structuredClone(saved);
+    } catch (error) {
+      if (kind === 'save' && error.unconfirmed) unconfirmed = true;
+      throw error;
     } finally {
       busy = false;
     }
@@ -129,6 +137,10 @@ export async function mountAgilityEditor(container, options = {}) {
     editor, undo, redo,
     get editing() { return editing(); },
     get dirty() { return dirty(); },
+    /** Whether an editor that is still open holds words that aren't in the document yet. */
+    get typing() { return open.changed; },
+    /** Whether leaving now could lose words: unsaved edits, words in an open editor, or a save nobody confirmed. */
+    get unsaved() { return !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed); },
     /** @param {AbortSignal} [signal] */
     save: signal => request('save', signal),
     /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */
@@ -142,6 +154,7 @@ export async function mountAgilityEditor(container, options = {}) {
     destroy() {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
+      open.destroy();
       binding.destroy();
       viewport.destroy();
       root.remove();

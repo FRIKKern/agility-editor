@@ -40,7 +40,35 @@ await app.save(); // Optionally pass an AbortSignal.
 
 Mount and reopen read the draft. Save patches the first section, retaining later sections, fields and values
 in one revision-checked mutation. Apply paragraph edits before saving. A failed save leaves the local history
-intact. A conflict exposes the current revision on `error.rev`. Check `app.dirty` before leaving.
+intact. A conflict exposes the current revision on `error.rev`.
+
+A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
+draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
+`app.editor.focusBlock(id)`. Show it calmly, as something to fix before publishing. It is gone after a save without
+findings. Treat a save that rejects as not saved. Its `error.message` can be shown to the author as it is, and never
+holds the server's own text. A refused save has `error.toFix` in the same form, a limited one has `error.retryAfter` in
+seconds, and `error.unconfirmed` means the save may have reached Barkpark although no answer came back.
+Put either `text` in the page as text, never as HTML. The editor doesn't retry by itself.
+
+Warn before the page is left only while something is unsaved. `app.unsaved` is true for edits that aren't saved, for
+words in an editor that is still open, and after a save nobody confirmed. `app.dirty` counts only the edits, and
+`app.typing` only the words in an open editor, so don't say "Saved" from one of them alone. The answer is worked out
+when you ask. `bp-agility:unsaved` is emitted when `app.typing` turns. Remove the listener when you destroy the editor.
+
+```js
+const warn = event => { if (app.unsaved) event.preventDefault(); };
+addEventListener('beforeunload', warn);
+
+function close() {
+  removeEventListener('beforeunload', warn);
+  app.destroy();
+}
+```
+
+An editor you put on the canvas takes part with one attribute on its own element: `data-agility-unsaved="true"` while
+it holds changes that aren't in the document, and `"false"` while it doesn't. Set `"false"` when it opens and keep the
+attribute until it closes. No event is needed, so formatting by keyboard counts too.
+
 Reopen starts a new history and refuses unsaved changes unless you explicitly call `app.reopen({ discard: true })`.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
@@ -96,7 +124,9 @@ field title and `ingress` as its name. On the second paragraph, pick that field 
 Paper accepts both `home` and `drafts.home` for `BARKPARK_PAGE_ID`.
 
 Paper autosaves 350 ms after a committed change. Apply or cancel the paragraph preview first.
-Save retries a failed write. At 1440 px the inspectors sit alongside the canvas. At 390 px they stack below it.
+Save retries a failed write. After a refused or lost save, `#status` says so until a save succeeds, and leaving the
+page warns. When Barkpark limits saves, the next automatic one waits as long as it asked.
+At 1440 px the inspectors sit alongside the canvas. At 390 px they stack below it.
 For headless checks, set the width before opening the page, wait for `#status[data-state=ready]` and check
 `bp-agility[frame]` for `wide` or `compact`. After an edit, wait for `data-state` on `#status` to be `saved` or `error`.
 

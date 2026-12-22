@@ -22,8 +22,9 @@ export function paperHandler(env, request = fetch) {
   const routes = live && draftRoutes(config);
   const local = '127.0.0.1';
   return async (req, res) => {
-    const send = (status, body, type = 'application/json') => {
-      res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+    const send = (status, body, type = 'application/json', more = {}) => {
+      res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+        ...more });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
     try {
@@ -64,7 +65,8 @@ export function paperHandler(env, request = fetch) {
       }
       const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
       const result = await request(target, { method: req.method, headers, body, redirect: 'error' });
-      send(result.status, await result.text());
+      const wait = result.headers.get('retry-after');
+      send(result.status, await result.text(), undefined, /^\d{1,9}$/.test(wait) ? { 'retry-after': wait } : {});
     } catch { send(502, '{}'); }
   };
 }
