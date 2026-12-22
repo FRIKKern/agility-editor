@@ -96,14 +96,14 @@ export function mountPictureDrop(doc, editor) {
     const box = to.at?.getBoundingClientRect(), { innerWidth: wide, innerHeight: high } = win;
     // Kept inside the window, so a tall picture's frame and words are seen whole.
     const edge = (/** @type {number} */ value, /** @type {number} */ most) => Math.min(Math.max(value, 4), most);
-    const place = { left: event.clientX + 16, top: event.clientY + 16, right: wide - 4, bottom: high - 4 };
+    const place = { left: event.clientX + 16, top: event.clientY + 16, right: 0, bottom: 0 }; // words alone
     if (box && to.does === 'replace') Object.assign(place, { left: edge(box.left, wide), top: edge(box.top, high - 48),
       right: edge(box.right, wide - 4), bottom: edge(box.bottom, high - 4) });
     if (box && to.does === 'after') Object.assign(place, { left: edge(box.left, wide), top: edge(box.bottom, high - 48),
       right: edge(box.right, wide - 4), bottom: edge(box.bottom, high - 48) + 6 });
     if (to.does === 'no') place.left = edge(place.left, Math.max(4, wide - 360));
-    frame.style.cssText = `${MARK};left:${place.left}px;top:${edge(place.top, high - 72)}px;`
-      + `width:${Math.max(0, place.right - place.left)}px;height:${Math.max(4, place.bottom - place.top)}px;`
+    frame.style.cssText = `${to.does === 'no' ? MARK.replace(/outline.*/, '') : MARK + ';'}left:${place.left}px;top:${edge(place.top, high - 72)}px;`
+      + `width:${Math.max(0, place.right - place.left)}px;height:${Math.max(0, place.bottom - place.top)}px;`
       + `border-width:${to.does === 'replace' ? '4px' : to.does === 'after' ? '6px 0 0' : 0}`;
     label.style.cssText = LABEL + (to.does === 'after' ? ON_LINE : IN_CORNER);
     frame.dataset.does = to.does;
