@@ -173,3 +173,17 @@ test('an edit from someone else leaves the words in a field beside the canvas al
   await quiet();
   assert.deepEqual(words(), ['Draft', 'Mine', LAST]);
 });
+
+test('Undo in the toolbar is ready after a new visit, for a step written during a save', async (t) => {
+  const { open, type, key, settle, reopened, stored, doc } = await during(t);
+  await open('p1');
+  await type('!');
+  await key('Escape');
+  await settle();
+  assert.deepEqual(await reopened(), ['Draft', 'One', `${LAST}!`]);
+  const undo = /** @type {any} */ (doc.querySelector('ui-button[aria-label="Undo"] [data-slot=button]'));
+  assert.equal(undo.hasAttribute('data-disabled'), false);
+  undo.click();
+  await settle();
+  assert.deepEqual(stored().blocks.map((/** @type {any} */ block) => block.text), ['Draft', 'One', LAST]);
+});

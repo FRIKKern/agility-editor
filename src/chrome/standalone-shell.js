@@ -268,8 +268,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
 
   try {
     setDraft(await load());
-    el.readOnly = false;
     const note = history?.load(saved);
+    el.readOnly = false; // The bar shows the kept steps then.
     if (note) reset.note(note);
     syncControls();
     notifySaved(saved);
