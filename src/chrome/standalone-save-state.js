@@ -1,6 +1,9 @@
 import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
+import { createChromeButton } from './button.js';
 
-export class DraftConflict extends Error {}
+/** @typedef {import('../core/save-findings.js').ToFix} ToFix */
+
+export class DraftConflict extends Error { name = 'DraftConflict'; }
 
 /** As Check page says it: the editor's server, not a "save service" the author never chose. */
 export const UNREACHABLE = 'Couldn’t reach the editor’s server. Try again in a moment.';
@@ -42,6 +45,30 @@ export function createSaveState(editor, retry, region) {
   let saveError = '';
   let conflicted = false;
   let saving = false;
+  /** What a saved page must have fixed before it can be published. */
+  let notes = '';
+  /** Whether the author pressed Retry save, as against a save an edit starts by itself. */
+  let pressed = false;
+  let said = '';
+  retry.addEventListener('action', () => { pressed = true; });
+  const goTo = doc.createElement('div');
+  goTo.setAttribute('data-slot', 'agility-go-to-fix');
+  goTo.setAttribute('style', 'display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 1rem 0.75rem;');
+  goTo.hidden = true;
+  region.after(goTo);
+  region.style.whiteSpace = 'pre-line';
+
+  /** A button for each block to fix, which puts focus on it. @param {ToFix['blocks']} [blocks] */
+  function offer(blocks = []) {
+    goTo.hidden = !blocks.length;
+    goTo.replaceChildren(...blocks.map(({ id, name }) => {
+      const button = createChromeButton(doc, `Go to ${name}`, () => {
+        if (!editor.focusBlock(id)) editor.focus();
+      }, true);
+      button.setDisabled(false);
+      return button.host;
+    }));
+  }
 
   /** @param {BeforeUnloadEvent} event */
   function warnUnsaved(event) {
@@ -49,11 +76,18 @@ export function createSaveState(editor, retry, region) {
     event.returnValue = true;
   }
 
-  /** @param {string} message */
-  function show(message, calm = false) {
+  /** `standing` lines follow the message, and are read out once, not again after each edit.
+   * @param {string} message @param {string} [standing] */
+  function show(message, calm = false, standing = '') {
     region.style.color = 'var(--ui-foreground)';
     region.toggleAttribute('data-saving', calm);
-    region.textContent = message;
+    const text = standing ? `${message}\n${standing}` : message;
+    if (region.textContent === text) return;
+    // The same problem with a new count ("now 611") is the same news.
+    const news = (standing || message).replace(/\d+/g, '#');
+    region.setAttribute('aria-live', news && news === said ? 'off' : 'polite');
+    said = news;
+    region.textContent = text;
   }
 
   return {
@@ -61,17 +95,24 @@ export function createSaveState(editor, retry, region) {
     get conflicted() { return conflicted; },
     start(isSave) {
       saving = isSave;
-      show(isSave ? 'Saving…' : '', isSave);
+      // An error stays in view while a save an edit started is on its way.
+      if (!isSave || pressed || !saveError) show(isSave ? 'Saving…' : '', isSave, isSave ? notes : '');
+      pressed = false;
     },
-    succeeded() {
+    /** @param {ToFix} [toFix] */
+    succeeded(toFix) {
+      notes = toFix ? `This must be fixed before the page can be published:\n${toFix.text}` : '';
+      offer(toFix?.blocks);
       // A save that follows a failed one says it worked, once: the next save or error takes its place.
-      if (saving) show(saveError ? 'Saved.' : '', Boolean(saveError));
+      if (notes) show('Saved.', true, notes);
+      else if (saving) show(saveError ? 'Saved.' : '', Boolean(saveError));
       saving = false;
       saveError = '';
       conflicted = false;
       win.removeEventListener('beforeunload', warnUnsaved);
     },
-    /** @param {Error} error @param {import('./standalone-shell.js').SaveKind} kind */
+    /** @param {import('./barkpark-answer.js').DraftError} error
+     * @param {import('./standalone-shell.js').SaveKind} kind */
     failed(error, kind) {
       saving = false;
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
@@ -84,6 +125,8 @@ export function createSaveState(editor, retry, region) {
         // A conflict is said plainly: its way forward is Load and Copy (standalone-conflict.js), not Retry save.
         saveError = conflicted ? error.message : `Draft not saved. Your edits are still here. ${error.message}`;
         win.addEventListener('beforeunload', warnUnsaved);
+        notes = '';
+        offer(error.toFix?.blocks);
         show(saveError);
       } else {
         const what = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' }[kind];

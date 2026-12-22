@@ -15,7 +15,8 @@ import { createSaveState, requestStandalone } from './standalone-save-state.js';
 /** @typedef {import('../ops/patch-block.js').PatchBlockOp} PatchBlockOp */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
 /** @typedef {{ id?: string, section: Section, rev: string, fields?: DocField[], start?: boolean,
- *   watch?: boolean, values?: Record<string, unknown>, sections?: Section[] }} Draft */
+ *   watch?: boolean, values?: Record<string, unknown>, sections?: Section[],
+ *   toFix?: import('../core/save-findings.js').ToFix }} Draft */
 /** @typedef {'save' | 'reset' | 'restore' | 'load'} SaveKind */
 /** @typedef {(draft: Draft) => void} OnSaved */
 /** @typedef {(busy: boolean) => void} OnBusy */
@@ -151,7 +152,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       setDraft(next, !isSave);
       const note = isSave ? history?.save(next) : undefined;
       draft = next;
-      saveState.succeeded();
+      saveState.succeeded(next.toFix);
       if (isSave) reset.edited(note);
     } catch (error) {
       if (isSave && runId) showProof(UNCHECKED);
