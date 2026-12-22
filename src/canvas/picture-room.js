@@ -1,7 +1,7 @@
 // The canvas is drawn anew after each step, and a picture may have to be fetched again before the browser knows its
 // shape. Without one it has no height until then: the page gets shorter for a moment, the browser scrolls up to fit,
 // and what the author was working in below the canvas is gone from the window. So a picture drawn before keeps the
-// room it had. `auto` leaves the shape to the picture itself once it is there.
+// room it had until it is there again.
 import { saved } from './grid-read.js';
 
 const { apply, weakGet, weakSet } = saved, slice = String.prototype.slice;
@@ -27,15 +27,31 @@ function remember(doc, key, shape) {
   table.shapes[key] = shape;
 }
 
-/** The style that keeps room for the picture at `src` while it loads again, or '' the first time. A picture that
- * failed keeps the room of the frame that says so.
- * @param {HTMLImageElement} img @param {string} src */
-export function roomFor(img, src) {
-  const doc = img.ownerDocument, key = keyOf(src);
-  img.addEventListener('load', () => {
-    if (img.naturalWidth && img.naturalHeight) remember(doc, key, `${img.naturalWidth} / ${img.naturalHeight}`);
-  });
-  img.addEventListener('error', () => remember(doc, key, '2 / 1'));
-  const shape = /** @type {Seen | undefined} */ (apply(weakGet, seen, [doc]))?.shapes[key];
-  return shape ? ` aspect-ratio: auto ${shape};` : '';
+/** Keeps the room of each picture on the editor's own canvas, just drawn, until it is there or has failed. A crop, a
+ * shape lock or a stored size keeps it already. Only the editor asks for this: what Check page and a reader's page
+ * draw is compared, and stays as it is. A picture that failed keeps the room of the frame that says so.
+ * @param {HTMLElement} canvas */
+export function keepRoom(canvas) {
+  const doc = canvas.ownerDocument;
+  for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (canvas.querySelectorAll('figure > img'))) {
+    if (img.hasAttribute('width') || img.getAttribute('style')?.includes('aspect-ratio')) continue;
+    const key = keyOf(img.getAttribute('src') ?? '');
+    const known = /** @type {Seen | undefined} */ (apply(weakGet, seen, [doc]))?.shapes[key];
+    const learn = () => {
+      if (img.naturalWidth && img.naturalHeight) remember(doc, key, `${img.naturalWidth} / ${img.naturalHeight}`);
+    };
+    if (img.complete && img.naturalWidth) {
+      learn();
+      continue;
+    }
+    if (known) img.style.setProperty('aspect-ratio', `auto ${known}`);
+    img.addEventListener('load', () => {
+      img.style.removeProperty('aspect-ratio');
+      learn();
+    }, { once: true });
+    img.addEventListener('error', () => {
+      img.style.removeProperty('aspect-ratio');
+      remember(doc, key, '2 / 1');
+    }, { once: true });
+  }
 }

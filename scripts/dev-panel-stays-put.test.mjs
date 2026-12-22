@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
-import { startDevServer } from './dev.mjs';
+import { prove, startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const button = (/** @type {string} */ name) => `#field-binding ui-button[aria-label="${name}"] [data-slot=button]`;
@@ -25,7 +25,7 @@ async function until(read, matches, what) {
 }
 
 test('a panel stays where the author works in it when a step is saved', {
-  timeout: 90000, skip: !findChrome(),
+  timeout: 150000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
   equal(await chromeUp(port), false);
@@ -118,20 +118,59 @@ test('a panel stays where the author works in it when a step is saved', {
 
   await t.test('a picture that has another shape now takes its own once it is there', async () => {
     await slow(200);
-    const [held, shown] = await evaluate(`(async () => {
+    const [held, shown, ratio] = await evaluate(`(async () => {
       const { buildFigure } = await import('/src/canvas/figure.js');
-      const draw = () => buildFigure(document, { type: 'figure', src: '/favicon.svg?now', alt: '' });
-      const before = draw().querySelector('img');
+      const { keepRoom } = await import('/src/canvas/picture-room.js');
+      const draw = () => {
+        const canvas = document.createElement('div');
+        canvas.append(buildFigure(document, { type: 'figure', src: '/favicon.svg?now', alt: '' }));
+        keepRoom(canvas);
+        return canvas.querySelector('img');
+      };
+      const before = draw();
       Object.defineProperties(before, { naturalWidth: { value: 800 }, naturalHeight: { value: 200 } });
       before.dispatchEvent(new Event('load'));
-      const figure = draw(), img = figure.querySelector('img');
-      figure.style.cssText = 'width: 400px; margin: 0';
-      document.body.append(figure);
+      const img = draw();
+      img.parentElement.style.cssText = 'width: 400px; margin: 0';
+      document.body.append(img.parentElement);
       const held = img.getBoundingClientRect().height;
       await new Promise((done, failed) => { img.onload = done; img.onerror = failed; });
-      return [held, img.getBoundingClientRect().height];
+      return [held, img.getBoundingClientRect().height, getComputedStyle(img).aspectRatio];
     })()`);
     equal(held, 100, 'the room it had');
     equal(shown, 400, 'its own shape');
+    equal(ratio, 'auto', 'nothing of the room is left');
+    await slow(0);
+  });
+
+  await t.test('Check page finds no difference on a page with a missing picture the editor drew again', async () => {
+    const page = await (await fetch(url)).json();
+    page.section.blocks.find((/** @type {any} */ { id }) => id === 'photo').src = '/missing.png';
+    equal((await fetch(url, { method: 'PUT', body: JSON.stringify(page) })).status, 200);
+    await send('Emulation.setDeviceMetricsOverride',
+      { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
+    await send('Page.navigate', { url: server.url });
+    const failed = "!!document.querySelector('[data-block-id=photo] [data-slot=agility-unloaded-image]')";
+    await until(() => evaluate(`document.querySelector('bp-agility')?.readOnly === false && ${failed}`)
+      .catch(() => false), Boolean, 'the frame of the missing picture');
+    // Check page draws the page with renderCanvas in a document that holds an editor.
+    const same = await evaluate(`(async () => {
+      const { renderCanvas } = await import('/src/canvas/grid.js');
+      const editor = document.querySelector('bp-agility');
+      const draw = (doc) => {
+        const canvas = doc.createElement('div');
+        renderCanvas(canvas, editor.section, 'wide', { selected: [], lifted: null, showTypeNames: false });
+        return canvas.innerHTML;
+      };
+      for (const frame of ['compact', 'wide', 'compact', 'wide']) {
+        editor.frame = frame;
+        await new Promise((done) => setTimeout(done, 100));
+      }
+      return draw(document) === draw(document.implementation.createHTMLDocument(''));
+    })()`);
+    equal(same, true, 'drawn as in a document no editor has been in');
+    const { bundle } = await prove(new URL(server.url).origin, await (await fetch(url)).json(), undefined, port);
+    ok(bundle.diffs.length > 0, 'Check page compared the canvas with the live page');
+    equal(bundle.diffs.filter((/** @type {any} */ { changed_px: changed }) => changed).length, 0);
   });
 });

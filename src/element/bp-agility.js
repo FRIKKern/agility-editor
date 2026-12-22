@@ -2,6 +2,7 @@ import {
   canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
+import { keepRoom } from '../canvas/picture-room.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createChromeBar } from '../chrome/bar.js';
@@ -183,6 +184,7 @@ export class BpAgility extends ReflectedAttrs {
         lifted: this.#ctrl.lifted(), fields: this.fields, values: this.values, fitContent: true,
       });
       if (!painted || gen !== this.#renderGen) return;
+      keepRoom(canvas);
       this.#syncSelection();
       this.#syncChrome();
       if (gen !== this.#renderGen) return;
