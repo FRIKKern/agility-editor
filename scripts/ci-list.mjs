@@ -8,7 +8,8 @@ export const CAP = 15;
 export const JOBS = [
   { name: 'address unit', run: 's=0; for f in src/core/web-address.test.mjs src/core/block-content-contact.test.mjs'
     + ' src/chrome/block-inspector-link.test.mjs; do node --test $f || s=1; done; exit $s', minutes: 5 },
-  { name: 'address browser', run: 's=0; for f in scripts/dev-address-start.test.mjs scripts/dev-mail-alt-mailto.test.mjs'
+  { name: 'address browser', run: 's=0; for f in scripts/dev-address-start.test.mjs'
+    + ' scripts/dev-mail-alt-mailto.test.mjs'
     + ' scripts/dev-mail-relative-action.test.mjs scripts/dev-link-*.test.mjs scripts/dev-image-from-computer.test.mjs;'
     + ' do AGILITY_EVIDENCE_DIR=evidence node --test $f || s=1; done; exit $s', minutes: 14 },
   { name: 'checks', run: 'node scripts/check.mjs && npx --no-install tsc -p jsconfig.json', minutes: 5 },
