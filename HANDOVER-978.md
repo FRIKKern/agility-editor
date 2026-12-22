@@ -67,3 +67,20 @@ Not checked: Retry pressed in the middle of a move by key, other browsers, a rea
 4. **PR text:** take out "Typing during a save" and its table. It no longer waits for #956, which won't be merged. Then one review, of the rest and of the merge.
 5. **Waits for the published Barkpark package and its owner's yes:** pin the package in place of the temporary file. Remove the fetching script and the temporary CI jobs, and move their cases into the ordinary tests. Make the TODO case (no box over a link) an ordinary one, and drop the line that hides that box if it isn't needed. #958 stays a draft until then. Never switch off a red case, and never count a waiting one as passed.
 6. **Afterwards, each on its own:** the new editor in `mountAgilityEditor`, bold, and the link field under 640 px.
+
+## Two faults in #958 to fix before it is merged
+
+An ordinary author's trial hit both, 5 of 5 times. Neither is on main. Nothing has been built for them. What follows is read from the code at `ef9238c7`, not tried. Write a red Chrome test first for each.
+
+**A. After several paragraphs are pasted into a paragraph that was there, the next block lands after the first of them.**
+- Where: `src/element/canvas-writing.js:131`. When the box is left without Enter, `applyText(ops, step)` runs without `after`, so the first paragraph stays chosen. `:148-149` do choose `next`, but only after Enter or in a new paragraph.
+- Likely fix: when paragraphs were added (`more.length`) and this block is still the only one chosen, pass `after: [next], focus: false` there too. If the author has pressed another block, that choice must stand.
+- Test: paste three paragraphs, leave the box by "+ Block" itself, by Escape and by a press outside, and add a block each time. "+ Block" may read the choice before the box has closed: `finish` runs in a microtask after the blur (`rich-text.js:214-221`), and `palette-mount.js:153` reads `selected`. Also: one Undo takes back the whole paste, and the same during a slow save.
+
+**B. Words are chosen, the author copies something in another tab, comes back and pastes: the old words stay at the end instead of being replaced.**
+- The cause isn't known. Pasted text in front of the old words suggests that the choice had shrunk to its start before the paste.
+- Look first at what is there on the way out and back. Log `document.hasFocus()`, `box.isConnected`, `box.state().selection` and the page's own selection at `blur`, `focusout`, `visibilitychange`, `focus` and just before `paste`. That tells these apart:
+  1. The box was closed or made anew. `left` (`rich-text.js:214-221`) keeps it only if `document.hasFocus()` is already false in the microtask after the blur. A redraw while the author was away can also remake it.
+  2. The box is the same, but its choice is gone. Then something set it again on the way back: `focusSelection` and `placeCaret` (`:229-231`), or the shared editor's own focus handling.
+- Try the same steps with the shared editor alone, without Agility. If it fails there too, it is Barkpark's fault to fix: no workaround here.
+- Test: with the page really in the background (a second tab brought to the front), not only a `blur` event. Paste over chosen words in the middle of a paragraph, over all of it, and over words in italic and in a link.
