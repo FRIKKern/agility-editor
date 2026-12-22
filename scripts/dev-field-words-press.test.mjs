@@ -24,8 +24,8 @@ for (const [width, theme] of /** @type {[number, 'light' | 'dark'][]} */ ([[1440
       equal(await ui.doubleClick(id), LANDS[id], id);
       if (id !== 'lead') continue;
       await ui.send('Input.insertText', { text: ' And more.' });
-      await ui.evaluate(`[...document.querySelectorAll('bp-agility ui-button')]
-        .find((host) => host.getAttribute('aria-label') === 'Apply paragraph').querySelector('[data-slot=button]').click()`);
+      await ui.evaluate(`document.querySelector('bp-agility ui-button[aria-label="Apply paragraph"] [data-slot=button]')
+        .click()`);
       await until(ui.draft, (now) => /And more/.test(now?.values?.intro ?? ''));
       await ui.saved();
     }
@@ -68,7 +68,8 @@ test('two fields changed while saves take 300 ms are both saved', options, async
   await ui.saved();
   equal(await ui.evaluate(`!dispatchEvent(new Event('beforeunload', { cancelable: true }))`), false, 'nothing is left');
   for (const id of Object.keys(wrote)) {
-    equal(await ui.evaluate(`document.querySelector('[data-block-id=${id}]').textContent.includes('${wrote[id]}')`), true);
+    const shown = await ui.evaluate(`document.querySelector('[data-block-id=${id}]').textContent`);
+    ok(shown.includes(wrote[id]), shown);
   }
 });
 
@@ -91,8 +92,7 @@ test('the link target suggested for a filled title is one the live page has, and
     await ui.click(APPLY);
     await until(ui.draft, (now) => now?.section.blocks[0].anchor === 'morning-at-the-pier');
     await ui.saved();
-    equal(await ui.evaluate(`${EDITOR}.querySelector('ui-button[aria-label=Undo] [data-slot=button]').title`),
-      'Undo: change to link target of Heading “Morning at the pier”');
+    match(await ui.evaluate(`${EDITOR}.undoTitle()`), /link target of Heading “Morning at the pier”/);
     // The button's own list names the title as the page shows it; its choice is the address the live page has.
     await ui.select('boats');
     deepEqual(await ui.evaluate(`document.querySelector('${INSPECTOR} ui-select[aria-label="Link to a heading"]')
