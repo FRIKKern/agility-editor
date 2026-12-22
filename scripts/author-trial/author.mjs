@@ -1,0 +1,140 @@
+// The author's hands and eyes: move and click the mouse, type, paste, tap, and take a picture after each step.
+// Clicks go where the words are on the screen; nothing here reaches into the editor.
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { CONTROLS, find } from './look.mjs';
+import { CLIPS } from './sources.mjs';
+import { openTab } from './tab.mjs';
+
+const KEYS = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46, Space: 32, ArrowLeft: 37, ArrowUp: 38,
+  ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
+const BITS = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+
+/** @param {{ port: number, url: string, out: string, name: string, width?: number, files: any }} setup */
+export async function author({ port, url, out, name, width = 1440, files }) {
+  const dir = join(out, name);
+  await mkdir(dir, { recursive: true });
+  const log = (line) => { console.log(`[${name}] ${line}`); return appendFile(join(dir, 'log.txt'), `${line}\n`); };
+  const tab = await openTab(port, log);
+  const { send, evaluate } = tab;
+  const phone = width < 600;
+  let shots = 0;
+  const size = (w, h = w < 600 ? 844 : 900) => send('Emulation.setDeviceMetricsOverride',
+    { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
+  await size(width);
+  if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+
+  const me = {
+    files, log, tab, size, evaluate,
+    wait: (ms) => pause(ms),
+    async open(path = '/') {
+      await log(`open ${path}`);
+      await send('Page.navigate', { url: new URL(path, url).href });
+      await pause(1500);
+    },
+    async reload() { await log('reload'); await send('Page.reload'); await pause(1800); },
+    /** A picture, the controls on the screen, and the stored page beside it. */
+    async see(what, { full = false } = {}) {
+      await pause(350);
+      const id = `${String(++shots).padStart(2, '0')}-${what.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
+      await log(`see ${id}`);
+      const { cssContentSize: all } = await send('Page.getLayoutMetrics');
+      const { data } = await send('Page.captureScreenshot', full ? { format: 'png', captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width: all.width, height: Math.min(all.height, 6000), scale: 1 } } : { format: 'png' });
+      await writeFile(join(dir, `${id}.png`), Buffer.from(data, 'base64'));
+      const stored = await (await fetch(new URL('/api/draft', url))).text();
+      await writeFile(join(dir, `${id}.txt`), `${await evaluate(CONTROLS)}\n\n--- words ---\n`
+        + `${await evaluate('document.body.innerText')}\n\n--- stored page ---\n${stored.slice(0, 20000)}\n`);
+    },
+    async mouse(type, x, y, extra = {}) {
+      await send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...extra });
+    },
+    async clickAt(x, y, { times = 1, mods = 0 } = {}) {
+      if (phone) {
+        for (let i = 0; i < times; i++) {
+          await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+          await pause(40);
+          await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await pause(60);
+        }
+      } else {
+        await me.mouse('mouseMoved', x, y);
+        for (let clickCount = 1; clickCount <= times; clickCount++) {
+          for (const type of ['mousePressed', 'mouseReleased'])
+            await me.mouse(type, x, y, { button: 'left', clickCount, modifiers: mods });
+        }
+      }
+      await pause(300);
+    },
+    async where(words, how) { return evaluate(find(words, how)); },
+    /** Clicks the control or text that reads `words`. Says so, and goes on, when it is not on the screen. */
+    async click(words, how = {}) {
+      const at = await me.where(words, how);
+      if (!at) { await log(`NOT ON SCREEN: "${words}"`); return false; }
+      await log(`click "${words}" -> "${at.name}" @${Math.round(at.x)},${Math.round(at.y)}`
+        + `${at.count > 1 ? ` (1 of ${at.count})` : ''}${at.covered ? ` COVERED BY "${at.covered}"` : ''}`);
+      await me.clickAt(at.x + (how.dx ?? 0), at.y + (how.dy ?? 0), how);
+      return true;
+    },
+    async drag([x1, y1], [x2, y2], { steps = 12, drop = true } = {}) {
+      await log(`drag ${x1},${y1} -> ${x2},${y2}`);
+      await me.mouse('mouseMoved', x1, y1);
+      await me.mouse('mousePressed', x1, y1, { button: 'left', clickCount: 1 });
+      for (let i = 1; i <= steps; i++) {
+        await me.mouse('mouseMoved', x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps, { button: 'left' });
+        await pause(25);
+      }
+      if (drop) { await me.mouse('mouseReleased', x2, y2, { button: 'left', clickCount: 1 }); await pause(400); }
+    },
+    async wheel(dy, x = width / 2, y = 450) {
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy });
+      await pause(400);
+    },
+    /** One key or a chord: 'Enter', 'Control+z', 'Alt+ArrowRight'. */
+    async key(chord, times = 1) {
+      const parts = chord.split('+');
+      const key = parts.pop();
+      const modifiers = parts.reduce((sum, m) => sum + BITS[m], 0);
+      const letter = key.length === 1;
+      const base = { key: key === 'Space' ? ' ' : key, code: letter ? `Key${key.toUpperCase()}` : key, modifiers,
+        windowsVirtualKeyCode: KEYS[key] ?? key.toUpperCase().charCodeAt(0) };
+      const text = key === 'Enter' ? '\r' : key === 'Space' ? ' ' : letter && !(modifiers & 7) ? key : undefined;
+      for (let i = 0; i < times; i++) {
+        await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...base, text });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+        await pause(60);
+      }
+      await log(`key ${chord}${times > 1 ? ` x${times}` : ''}`);
+      await pause(150);
+    },
+    async type(words) {
+      await log(`type "${words.slice(0, 70)}${words.length > 70 ? '...' : ''}"`);
+      for (const char of words) {
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: char, text: char });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: char });
+      }
+      await pause(200);
+    },
+    /** Copies one of the sources in another tab, as that program would, and presses Ctrl+V here. */
+    async paste(source) {
+      const { html, text } = CLIPS[source];
+      const other = await openTab(port, log);
+      await other.send('Page.navigate', { url: new URL('/live', url).href });
+      await pause(700);
+      await other.send('Page.bringToFront');
+      const done = await other.evaluate(`(() => { document.addEventListener('copy', (e) => { e.preventDefault();
+        ${html ? `e.clipboardData.setData('text/html', ${JSON.stringify(html)});` : ''}
+        e.clipboardData.setData('text/plain', ${JSON.stringify(text)}); }, { once: true });
+        return document.execCommand('copy'); })()`);
+      await other.close();
+      await send('Page.bringToFront');
+      await log(`copied from ${source}: ${done}`);
+      await me.key('Control+v');
+      await pause(500);
+    },
+    choose(...paths) { tab.state.files = paths; },
+    close: () => tab.close(),
+  };
+  return me;
+}
