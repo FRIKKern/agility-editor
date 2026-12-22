@@ -54,7 +54,7 @@ export function compactOrder(section) {
 }
 
 /** The reference may move while a separate Compact composition stays in place.
- * @param {Section} section */
+ * @param {Section} section @param {string} [frameName] @param {string | string[]} [moving] */
 export function articleFlow(section, frameName = 'wide', moving = '') {
   if (!wideFlow(section, moving)) return false;
   if (frameName !== 'compact') return frameName === 'wide';
@@ -126,7 +126,8 @@ export function followArticle(section) {
   return [...ops, { op: 'set-compact-order', section: section.id, order: 'article' }];
 }
 
-/** In an ordered stack the sum of the crossed heights and gaps is invariant. The last bottom
+/** The places for `order`, which differs from the document only from `from` to `to`.
+ * In an ordered stack the sum of the crossed heights and gaps is invariant. The last bottom
  * therefore stays fixed in either direction. Never unpack an overlay as part of this operation.
  * @param {Section} section @param {string[]} order @param {number} from @param {number} to
  * @returns {OrderOp[]} */
