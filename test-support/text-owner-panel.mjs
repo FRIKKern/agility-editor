@@ -59,9 +59,6 @@ export const PANEL = both('a press on a panel control right after a save', async
     await a.server.elsewhere((section) => {
       section.blocks.find((/** @type {any} */ { id }) => id === 'photo').src = host.src;
     });
-    // Now and then the browser loads a picture again when the canvas is drawn anew. Here it always does.
-    await a.send('Network.enable');
-    await a.send('Network.setCacheDisabled', { cacheDisabled: true });
     await a.reload();
     const shown = () => until(() => a.evaluate(
       `[...document.images].some((img) => img.src === '${host.src}' && img.naturalWidth)`), 'the picture');
@@ -71,6 +68,12 @@ export const PANEL = both('a press on a panel control right after a save', async
     await a.evaluate(`addEventListener('pointerdown', ({ target }) => {
       window.landed = ${BUTTON}.contains(target) ? '' : target.outerHTML.split('>')[0].slice(0, 80) + '>';
     }, true)`);
+    await a.send('Network.enable');
+    /** Now and then the browser loads a picture again when the canvas is drawn anew. Now it does: turning its cache
+     * off drops the pictures it keeps. */
+    const forget = async () => {
+      for (const cacheDisabled of [false, true]) await a.send('Network.setCacheDisabled', { cacheDisabled });
+    };
     const place = () => a.evaluate(`(() => { const r = ${BUTTON}.getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     /** Presses there, and says what was hit instead of the button. */
@@ -86,6 +89,7 @@ export const PANEL = both('a press on a panel control right after a save', async
     let beside = 0, unsaved = 0, moved = 0;
     /** @type {Record<string, number>} */ const landed = {};
     for (let i = 0; i < PRESSES; i++) {
+      await forget();
       host.hold();
       const at = await place(), first = await press(at);
       if (first) throw new Error(`the button can't be pressed where it is: ${first}`);
