@@ -1,18 +1,25 @@
+import { completeAddressBox, completeOnPressOutside, prepareAddressBox, syncAddressBox } from './address-box.js';
+
 const PANEL = '[data-slot="agility-block-inspector"]';
 // An address or link target error (Link URL, Image URL, a heading's Link target) waits until the author leaves the
 // field, presses Enter or tries Apply, then follows each edit until it is right. An emptied field says so at once,
 // like every required field.
 const WAITS = ['href', 'src', 'anchor'];
+const isAddress = (/** @type {{ name?: string }} */ input) => input.name === 'href' || input.name === 'src';
 const SEEN = 'data-issue-seen';
 const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
 /** @param {ParentNode} panel */
 export const revealIssues = (panel) => WAITS.forEach((name) =>
-  panel.querySelectorAll(`[name="${name}"]`).forEach(reveal));
+  panel.querySelectorAll(`[name="${name}"]`).forEach((/** @type {HTMLInputElement} */ input) => {
+    if (isAddress(input)) completeAddressBox(input);
+    reveal(input);
+  }));
 
 /** Marks a field with its issue, or clears it; returns 1 if an issue shows. A pasted image's size shows `atOnce`.
  * @param {{ field: Element, input: HTMLInputElement | HTMLTextAreaElement, error: HTMLElement | null,
  *   key: string }} draft @param {string} issue @param {boolean} [atOnce] */
 export function showIssue({ field, input, error, key }, issue, atOnce = false) {
+  syncAddressBox(input);
   if (!issue) input.toggleAttribute(SEEN, false);
   const wait = !atOnce && WAITS.includes(key) && input.value && !input.hasAttribute(SEEN);
   const shown = wait ? '' : issue;
@@ -38,6 +45,10 @@ function rememberField(panel, target) {
 /** @param {{ composing: Set<Element>, refresh: () => void, submit: () => boolean, canBlur: () => boolean }} options */
 export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
   return (/** @type {HTMLInputElement | HTMLTextAreaElement} */ input) => {
+    if (isAddress(input)) {
+      prepareAddressBox(input);
+      completeOnPressOutside(input, PANEL);
+    }
     input.addEventListener('compositionstart', () => { composing.add(input); refresh(); });
     input.addEventListener('compositionend', () => { composing.delete(input); refresh(); });
     input.addEventListener('blur', (/** @type {FocusEvent} */ event) => {
@@ -49,6 +60,7 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       // A pointer press on one holds the apply until its click (list-inspector.js).
       const next = /** @type {Element | null} */ (event.relatedTarget);
       if (next?.closest('[data-inspector-cancel], [data-inspector-hold]')) return;
+      if (isAddress(input)) completeAddressBox(input);
       const panel = input.closest(PANEL);
       const nextField = rememberField(panel, next);
       // Tab onto Apply applies, and focus stays on Apply, dimmed: nothing is left to apply. It never jumps on to
@@ -64,6 +76,7 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
       // A List item handles plain Enter itself: it applies, then opens the next item.
       if ((multiline || input.name === 'list-item') && !event.metaKey && !event.ctrlKey) return;
       event.preventDefault();
+      if (isAddress(input)) completeAddressBox(input);
       reveal(input);
       const field = rememberField(input.closest(PANEL), input);
       if (submit() && !input.isConnected) field()?.focus();

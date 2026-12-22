@@ -2,6 +2,7 @@ import { buildProse } from '../canvas/prose.js';
 import { displayBlock } from '../model/bound-display.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
+import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { locked } from './save-lock.js';
 
@@ -81,6 +82,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const mark = (kind) => {
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
+      if (kind === 'link') completeAddressBox(link);
       try { runs = formatRuns(runs, a, b, kind, link.value); }
       catch (error) { note.textContent = error.message; return; }
       note.textContent = '';
