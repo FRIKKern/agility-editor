@@ -13,9 +13,9 @@ const CORNER = `polygon(
 )`;
 // Beside Check page, what the check found, in a place of one size, so a new result moves no button: two lines, the
 // first words if there are more (Proof has them all), and as wide as one row of controls leaves free.
-const FOUND = 'flex:none;margin:0 0 0 8px;font-size:0.875rem;line-height:1.25;text-align:end;overflow:hidden;'
-  + 'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;'
-  + 'inline-size:clamp(76px, 100vw - 884px, 240px)';
+const FOUND = 'flex:none;margin:0 0 0 8px;font-size:0.8125rem;line-height:1.25;max-block-size:2.5em;text-align:end;'
+  + 'overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;'
+  + 'inline-size:clamp(76px, 100vw - 884px, 300px)';
 /** Where the header is two rows, and where Live page goes into More so that a wider one still is one row. */
 const PHONE = '(width < 600px)', TIGHT = '(width < 960px)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -66,7 +66,7 @@ function sayFound(editor, found, tight) {
     const text = [...found.childNodes].map((node) => /** @type {HTMLElement} */ (node).style?.display === 'none' ? ''
       : node.textContent).join('').trim();
     const next = busy || !tight?.matches ? '' : text === 'Not checked yet' ? 'Page not checked yet' : text;
-    words.style.display = next ? '' : 'none';
+    words.style.display = next ? 'flex' : 'none';
     if (next === shown) return;
     shown = next;
     writeLine(words, next);
@@ -116,7 +116,7 @@ export function mountHeader({ doc, editor, nav }) {
   if (add) nav.prepend(add);
   const last = doc.createElement('div');
   last.dataset.slot = 'agility-header-end';
-  last.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0.5rem;'
+  last.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;'
     + 'margin-inline-start:auto';
   nav.append(last);
   last.append(...[more, found, check, publish].filter((node) => node !== null));

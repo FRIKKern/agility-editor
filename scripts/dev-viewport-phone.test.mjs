@@ -11,6 +11,7 @@ import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { VIEW } from '../test-support/view-tools.mjs';
+import { keyboard } from './lib/keyboard-journey.mjs';
 
 const LAST = `[...document.querySelectorAll('bp-agility [data-slot=agility-canvas] [data-slot=agility-block]')].at(-1)`;
 
@@ -124,7 +125,7 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   // View is at the top of the editor: scroll up to it, as a person would, and open it with the keyboard.
   await evaluate(`document.querySelector(${JSON.stringify(VIEW)}).scrollIntoView({ block: 'nearest' })`);
   await evaluate(`document.querySelector(${JSON.stringify(VIEW)}).focus()`);
-  await key('Enter');
+  await keyboard(send).press('Enter');
   await until(() => evaluate(`${SIGHT}.expanded === 'true'`), 'View to open');
   await frame();
   const view = await evaluate(SIGHT);

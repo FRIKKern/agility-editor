@@ -108,6 +108,11 @@ for (const width of [390, 1280]) {
           deepEqual(await evaluate(`[${query(LIVE)}.target, ${query(LIVE)}.rel]`), ['_blank', 'noopener']);
           deepEqual(await ax(LIVE), ['Live page', 'Opens in a new tab', 'Open the live page in a new tab']);
           await evaluate('window.scrollTo(0, 0)');
+          // On a phone the link is in More.
+          if (!(await evaluate(`${query(LIVE)}.checkVisibility()`))) {
+            await evaluate(`${query('#more button')}.click()`);
+            await until(() => evaluate(`${query(LIVE)}.checkVisibility()`), Boolean);
+          }
           await evaluate(`${query(LIVE)}.focus()`);
           ok(await evaluate(`${query(LIVE)}.matches(':focus-visible')`));
           const ring = await evaluate(`(() => {

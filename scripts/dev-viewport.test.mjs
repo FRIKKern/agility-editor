@@ -149,7 +149,7 @@ test('at 375 px no width overflows the page; a Compact width fits, a Wide one sc
     const shown = editor.querySelector('[data-slot$=canvas]:not([hidden])');
     const bar = document.querySelector('[data-slot=agility-viewport-bar]');
     const page = document.documentElement;
-    // The bar's controls share the editor's own bar, so the editor's padding is their gutter.
+    // The bar spans the editor, and its controls keep the editor's padding as their gutter.
     const gutter = parseFloat(getComputedStyle(editor).paddingInlineStart);
     const inBar = gutter > 0 && [...bar.querySelectorAll('*')].every((node) => {
       // Open over the window under 600 px, the tools span it and keep the gutter as their padding.
@@ -164,7 +164,10 @@ test('at 375 px no width overflows the page; a Compact width fits, a Wide one sc
     const inGutter = () => {
       const { left, right } = own.getBoundingClientRect();
       const box = editor.getBoundingClientRect();
-      return pad > 0 && left >= box.left + pad - 0.5 && right <= box.left + editor.clientWidth - pad + 0.5;
+      const ends = [...own.querySelectorAll('button, [data-slot=button], [role=radio]')].map((node) =>
+        node.getBoundingClientRect()).filter(({ width }) => width);
+      return pad > 0 && Math.abs(left - box.left) < 1 && Math.abs(right - box.left - editor.clientWidth) < 1
+        && ends.every((end) => end.left >= left + pad - 0.5 && end.right <= right - pad + 0.5);
     };
     const editorBar = inGutter();
     const scrolled = editor.scrollLeft;
@@ -206,7 +209,7 @@ for (const window of [375, 1280]) {
         .map((node) => node.getBoundingClientRect().right);
       return { width: Number(shown.dataset.viewport), canvas: shown.getBoundingClientRect().width,
         editor: editor.scrollWidth - editor.clientWidth, page: document.documentElement.scrollWidth - innerWidth,
-        gutter: pad > 0 && bar.left >= box.left + pad && bar.right <= box.right - pad
+        gutter: pad > 0 && bar.left === box.left && bar.right === box.right
           && ends.length > 0 && ends.every((right) => right <= box.right - pad) };
     })()`), { width: window, canvas: window, editor: 0, page: 0, gutter: true });
   });

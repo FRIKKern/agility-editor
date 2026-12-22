@@ -15,6 +15,7 @@ import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { VIEW } from '../test-support/view-tools.mjs';
+import { keyboard } from './lib/keyboard-journey.mjs';
 
 // What the open tools lie over: each visible control outside them and the canvas (in the header, the editor's bar
 // or the inspector) that they share a point with and paint over there, and whether the focus or View is one.
@@ -126,7 +127,7 @@ for (const scheme of ['light', 'dark']) {
     const { tab, load, cover, draft, check, misses } = await looker(t);
     const open = async () => {
       await tab.evaluate(`document.querySelector(${JSON.stringify(VIEW)}).focus()`);
-      await tab.key('Enter');
+      await keyboard(tab.send).press('Enter');
       for (let i = 0; i < 40 && (await tab.evaluate(COVER)).open !== 'true'; i++) await pause(50);
     };
     for (const [label, section] of pages()) {

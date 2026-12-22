@@ -4,7 +4,7 @@ import { renderCanvas } from '../canvas/grid.js';
 import { createM1Page } from '../model/m1-page.js';
 import { frameForWidth, mountViewport, VIEWPORT_WIDTHS } from './viewport-mount.js';
 
-// A small DOM for the bar, the canvas renderer and the guides, with records.
+// A small DOM for the bar, the canvas renderer and guides, with records.
 class Stub extends EventTarget {
   nodeType = 1; dataset = {}; children = []; parentNode = null; hidden = false; inert = false; dir = ''; text = '';
   style = {

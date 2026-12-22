@@ -118,7 +118,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         if (width >= 960) {
           assert.ok(first.found.right <= first.check.left && first.check.left - first.found.right <= 16, at);
         }
-        assert.ok(first.heights.length > 8 && first.heights.every((high) => Math.abs(high - 36) < 1),
+        assert.ok(first.heights.length >= 8 && first.heights.every((high) => Math.abs(high - 36) < 1),
           `${at}: one height ${first.heights}`);
         assert.ok(Math.abs(first.edges[0] - first.edges[1]) < 1, `${at}: one left edge ${first.edges}`);
         assert.equal(first.reset, null, `${at}: Reset is not drawn until More opens`);

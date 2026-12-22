@@ -37,7 +37,7 @@ test('over a canvas that scrolls sideways it is fixed while the editor passes un
   assert.equal(bar.style.insetBlockStart, 'auto', 'the box that scrolls would push it down');
   scroll(-400);
   assert.deepEqual([bar.style.position, bar.style.insetBlockStart, bar.style.inlineSize], ['fixed', '0', '390px']);
-  assert.match(editor.style.paddingBlockStart, /49px/);
+  assert.deepEqual([editor.style.paddingBlockStart, bar.style.margin], ['49px', '0px']);
   scroll(20);
   assert.deepEqual([bar.style.position, bar.style.inlineSize, editor.style.paddingBlockStart], ['sticky', '', '']);
   scroll(-980);

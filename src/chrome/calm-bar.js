@@ -45,7 +45,8 @@ export function keepBarInView(editor, bar) {
     // In a box that scrolls, sticky counts from inside its padding, so there the bar gives the padding back.
     bar.style.insetBlockStart = stays && (next || !scrolls) ? '0' : 'auto';
     if (next !== fixed) {
-      editor.style.paddingBlockStart = next ? `calc(var(--pad) + ${high}px)` : '';
+      editor.style.paddingBlockStart = next ? `${high}px` : '';
+      bar.style.margin = next ? '0' : pad;
       bar.style.position = next ? 'fixed' : 'sticky';
       fixed = next;
     }
