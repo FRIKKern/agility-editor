@@ -6,7 +6,8 @@ npx --no-install tsc -p jsconfig.json || true
 node scripts/check.mjs | grep -v '^ok' || true
 export AGILITY_EVIDENCE_DIR=$PWD/evidence
 echo "== new"; node $R scripts/dev-drop-where-shown.test.mjs | grep -E "$G" | head -150 || true
-echo "== red on before"; mkdir -p /tmp/before/evidence; cp scripts/dev-drop-where-shown.test.mjs /tmp/before/scripts/; (cd /tmp/before && AGILITY_EVIDENCE_DIR= node $R scripts/dev-drop-where-shown.test.mjs | grep -E '^not ok|^# (pass|fail)') || true
+cp speed.test.mjs scripts/; node $R scripts/speed.test.mjs | grep -E "SPEED|not ok|error:" || true; cp speed.test.mjs /tmp/before/scripts/; (cd /tmp/before && node $R scripts/speed.test.mjs | grep -E "SPEED|not ok|error:" | sed "s/^/before /") || true
+echo "== red on before"; mkdir -p /tmp/before/evidence; cp test-support/drops.mjs /tmp/before/test-support/; cp scripts/dev-drop-where-shown.test.mjs /tmp/before/scripts/; (cd /tmp/before && AGILITY_EVIDENCE_DIR= node $R scripts/dev-drop-where-shown.test.mjs | grep -E '^not ok|^# (pass|fail)') || true
 echo "== units"; node $R src/canvas/*.test.mjs src/element/*.test.mjs src/core/gesture/*.test.mjs src/geometry/*.test.mjs test/*.test.mjs | grep -E "$G" | grep -v draft-error | head -120 || true
 echo "== browser"; node $R scripts/dev-move-drag-rows.test.mjs scripts/dev-beside-block-moves.test.mjs scripts/dev-top-block-moves.test.mjs scripts/dev-article-order.test.mjs scripts/dev-m1-draft.test.mjs scripts/dev-inspector-reach.test.mjs scripts/dev-move-says-both.test.mjs scripts/dev.test.mjs | grep -E "$G" | head -60 || true
 echo "== m2"; node $R scripts/m2-traces.mjs scripts/m2-captures.mjs | grep -E "$G" | head -40 || true

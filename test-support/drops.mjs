@@ -64,9 +64,17 @@ export function dropper({ send, evaluate }, url) {
     if (!el) return null; const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height, scroll: scrollY }; })()`);
   const block = (/** @type {string} */ id) => box(`[data-block-id=${id}]`);
+  /** The place right beside block `id`, or right under it, a gap away.
+   * @param {string} id @param {string} [side] */
+  async function next(id, side = 'beside') {
+    const { x, y, w, h } = await block(id), [across, down] = await evaluate(`(() => {
+      const css = getComputedStyle(document.querySelector('${CANVAS}'));
+      return [parseFloat(css.columnGap), parseFloat(css.rowGap)]; })()`);
+    return side === 'below' ? { x, y: y + h + down, down } : { x: x + w + across, y, down };
+  }
   const mouse = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y, buttons = 0,
-    modifiers = 0) => send('Input.dispatchMouseEvent', { type, x, y, buttons, modifiers, button: buttons || type === 'mouseReleased' ? 'left'
-      : 'none', clickCount: 1 });
+    modifiers = 0) => send('Input.dispatchMouseEvent', { type, x, y, buttons, modifiers,
+    button: buttons || type === 'mouseReleased' ? 'left' : 'none', clickCount: 1 });
   /** Carries `id`, with all of `chosen`, until its top left corner stands at `to`, and says where the dashed box is
    * then. `modifiers` are held from the press on.
    * @param {string} id @param {{ x: number, y: number }} to */
@@ -87,15 +95,13 @@ export function dropper({ send, evaluate }, url) {
   /** One drop: how far the block landed from the dashed box, on the page and in the window.
    * @param {string} id @param {string} at @param {string} side */
   async function drop(id, at, side) {
-    const near = await block(at), rev = await evaluate(`document.querySelector('bp-agility').rev`);
-    const to = side === 'below' ? { x: near.x, y: near.y + near.h } : { x: near.x + near.w, y: near.y };
+    const to = await next(at, side), rev = await evaluate(`document.querySelector('bp-agility').rev`);
     const held = await carry(id, to);
     await held.let();
     await wait(`!document.querySelector('${GHOST}')`);
     await sleep(150);
     await wait(`document.querySelector('bp-agility').readOnly === false`);
     await sleep(150);
-    const gap = await evaluate(`parseFloat(getComputedStyle(document.querySelector('${CANVAS}')).rowGap)`);
     const landed = await block(id), now = await block(at), { shown } = held;
     const saved = await evaluate(`document.querySelector('bp-agility').rev`) !== rev;
     const note = await evaluate(`document.querySelector('[data-slot=agility-key-note]')?.textContent ?? ''`);
@@ -103,10 +109,10 @@ export function dropper({ send, evaluate }, url) {
       page: shown && Math.round(landed.y + landed.scroll - shown.y - shown.scroll),
       window: shown && Math.round(landed.y - shown.y), across: shown && Math.round(landed.x - shown.x),
       // Beside: the two tops are level. Below: it starts a gap under the other.
-      off: Math.round(side === 'below' ? landed.y - now.y - now.h - gap : landed.y - now.y),
-      wanted: Math.round(near.y), area: (await evaluate(`(() => { const e = document.querySelector('bp-agility');
+      off: Math.round(side === 'below' ? landed.y - now.y - now.h - to.down : landed.y - now.y),
+      area: (await evaluate(`(() => { const e = document.querySelector('bp-agility');
         return JSON.stringify([e.section.layout.frames[e.frame].places['${id}'].area,
           e.section.layout.frames[e.frame].places['${at}'].area]); })()`)) };
   }
-  return { open, box, block, carry, drop, mouse, wait, draft };
+  return { open, box, block, next, carry, drop, mouse, wait, draft };
 }

@@ -50,7 +50,7 @@ for (const [width, font] of [[1440, 16], [390, 16], [1440, 32], [390, 32]]) {
 test('in an ordinary window: scrolled, over other words, and one Undo', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
-  const { tab: { evaluate }, open, block, box, carry, draft, wait, shot } = await start(t);
+  const { tab: { evaluate }, open, block, next, box, carry, draft, wait, shot } = await start(t);
   const editor = "document.querySelector('bp-agility')";
   const note = () => evaluate("document.querySelector('[data-slot=agility-key-note]')?.textContent ?? ''");
   const areas = async () => (await draft()).section.layout.frames;
@@ -59,11 +59,11 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
     await evaluate(`${editor}.select(['blue'])`); // The panel comes up, and the page settles, before anything is held.
     await evaluate(`document.querySelector('[data-block-id=red]').scrollIntoView({ block: 'start' });
       scrollBy(0, -120)`);
-    const near = await block('red'), before = await areas(), kept = () => evaluate(`[scrollY,
+    const before = await areas(), kept = () => evaluate(`[scrollY,
       document.querySelector('${CANVAS}').getBoundingClientRect().height,
       document.querySelector('[data-block-id=red]').getBoundingClientRect().top]`);
     const still = await kept(), drawn = [];
-    const held = await carry('blue', { x: near.x + near.w, y: near.y },
+    const held = await carry('blue', await next('red'),
       { during: async () => { drawn.push(await kept()); } });
     for (const each of drawn) deepEqual(each, still, `${width}: nothing moves while a block is carried`);
     await shot(`carried-${width}`);
@@ -92,15 +92,17 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
 test('several at once, a copy, and a page stored as an article land where they were shown', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
-  const { tab: { evaluate }, open, block, box, carry, wait } = await start(t);
+  const { tab: { evaluate }, open, block, next, box, carry, draft, wait } = await start(t);
   const settled = `document.querySelector('bp-agility').readOnly === false && !document.querySelector('${GHOST}')`;
   const near = (/** @type {any} */ a, /** @type {any} */ b, /** @type {string} */ what) => {
-    for (const side of ['x', 'y', 'w', 'h']) ok(Math.abs(a[side] - b[side]) <= 1, `${what}: ${side} ${a[side]} ${b[side]}`);
+    for (const side of ['x', 'y', 'w', 'h']) {
+      ok(Math.abs(a[side] - b[side]) <= 1, `${what}: ${side} ${a[side]} ${b[side]}`);
+    }
   };
   for (const width of [1440, 390]) {
     await open(width);
-    const red = await block('red'), note = await block('note');
-    const two = await carry('note', { x: red.x + red.w, y: red.y }, { chosen: ['note', 'last'] });
+    const note = await block('note');
+    const two = await carry('note', await next('red'), { chosen: ['note', 'last'] });
     equal(await evaluate(`document.querySelectorAll('${GHOST}').length`), 2);
     const second = await box(`${GHOST} ~ ${GHOST}`);
     await two.let();
@@ -110,14 +112,16 @@ test('several at once, a copy, and a page stored as an article land where they w
     ok(Math.abs((await block('note')).y - note.y) > 100, 'they were carried far');
 
     await open(width);
-    const lead = await block('lead'), copy = await carry('note', { x: lead.x + lead.w, y: lead.y }, { modifiers: 1 });
+    const areas = async () => { const { section } = await draft(); return section.layout.frames; };
+    const before = await areas(), copy = await carry('note', await next('lead'), { modifiers: 1 });
     await copy.let();
     await wait(`${settled} && !!document.querySelector('[data-block-id=note-copy]')`);
     near(await block('note-copy'), copy.shown, `${width}: a copy`);
-    near(await block('note'), copy.from, `${width}: the one it was made from stays`);
+    const frame = width === 390 ? 'compact' : 'wide';
+    deepEqual((await areas())[frame].places.note, before[frame].places.note, 'the one it was made from stays');
 
     await open(width, 3600, 16, true);
-    const beside = await block('red'), held = await carry('blue', { x: beside.x + beside.w, y: beside.y });
+    const held = await carry('blue', await next('red'));
     await held.let();
     await wait(settled);
     near(await block('blue'), held.shown, `${width}: on a page stored as an article`);
