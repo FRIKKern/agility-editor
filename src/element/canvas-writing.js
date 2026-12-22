@@ -172,8 +172,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
       refuse: notTaken(canvas), current, empty, resume, atStart: mode === 'start',
       undo: undoable ? ctrl.undo : undefined,
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
-        mode === 'quote', !!inlineField),
+      hint: (box, again) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
+        mode === 'quote', !!inlineField, again),
     });
   }
   return open;

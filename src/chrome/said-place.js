@@ -158,7 +158,7 @@ function settle(line, refit = false) {
       part.box.hidden = hide;
       part.box.style.cssText = hide ? 'display:none' : SHOWN;
     }
-    if (!hide && part.fits && (turned || refit || fresh.has(part))) fit(part, hold);
+    if (part.fits && (turned || refit || fresh.has(part))) fit(part, hold);
   }
   if (kept && first?.fits) return;
   // What is never shortened, or stands together, can need more room than the buttons beside it: a row of its own.
@@ -169,10 +169,17 @@ function settle(line, refit = false) {
   if (line.offsetHeight > beside) hold.style.flexBasis = '100%';
 }
 
-/** @param {Part} part @param {HTMLElement} hold */
+/** Where the part isn't drawn there is no room to fit, but its words still follow the hands: a text may point at
+ * them. @param {Part} part @param {HTMLElement} hold */
 function fit(part, hold) {
   const { nodes: [node], fewer, given, last } = part;
-  if (!last || !(node.offsetHeight > 0)) return;
+  if (!last) return;
+  if (!(node.offsetHeight > 0)) {
+    const full = given ?? last, words = forTouch(node.ownerDocument, full, fewer) || full;
+    if (words !== last) write(node, words);
+    part.last = words;
+    return;
+  }
   const free = parseFloat(hold.ownerDocument.defaultView?.getComputedStyle(hold).minHeight ?? '') || 0;
   fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free);
   part.last = node.textContent ?? '';

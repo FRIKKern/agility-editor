@@ -14,7 +14,7 @@ export { textField, textHost } from './text-host.js';
  *   empty?: 'commit' | 'backspace', resume?: () => void,
  *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => void,
- *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
+ *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement, again: boolean) => void,
  *   refuse: (text: string, how?: { short?: string, keys: boolean, touch: string }) => string,
  *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
  *   wait: (run: () => void) => boolean }} TextEdit
@@ -99,6 +99,7 @@ export function editText(node, edit, draft) {
     let why = value || edit.field === 'caption' || remove ? commit(value, advance, tail) : '';
     if (typeof why !== 'string') {
       box.readOnly = true;
+      edit.refuse(''); // sent again: what was wrong before is not what holds it now
       why = await why;
     }
     if (why) {
@@ -204,7 +205,7 @@ export function editText(node, edit, draft) {
   }
   if (draft === undefined || deepActiveElement(node) === node) {
     box.focus({ preventScroll: true });
-    edit.hint(box);
+    edit.hint(box, draft !== undefined);
     if (edit.atStart || edit.continuation || edit.undo) {
       box.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     }

@@ -34,9 +34,11 @@ export function editHintShort(multiline, paragraph, leads) {
 
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
  * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline
- * @param {boolean} [paragraph] @param {boolean | 'heading'} [title] */
+ * @param {boolean} [paragraph] @param {boolean | 'heading'} [title]
+ * @param {boolean} [quoteAdded] @param {boolean} [cancel]
+ * @param {boolean} [again] the box is put back after a refusal: the bar says why, and the box alone how it ends */
 export function showEditHint(canvas, box, multiline, paragraph = false, title = false, quoteAdded = false,
-  cancel = false) {
+  cancel = false, again = false) {
   const doc = canvas.ownerDocument, platform = doc.defaultView?.navigator?.platform ?? '';
   const added = quoteAdded ? 'Added Quote. ' : '';
   const text = cancel ? 'Enter saves. Esc cancels.' : added + editHintText(multiline, platform, paragraph, title);
@@ -46,7 +48,7 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   describe();
   const leave = followHands(doc, describe);
   stopWith(canvas, leave);
-  sayKey(canvas, text, how);
+  if (!again) sayKey(canvas, text, how);
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);
