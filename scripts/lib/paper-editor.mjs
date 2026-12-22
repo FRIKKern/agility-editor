@@ -7,8 +7,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-const COMMIT = '9b423c8098a667319b1009ec8710451cc34b3bf7';
-export const SHA256 = 'e76f9dcb9694443d345e417b574542b0c39ad1622e79f124f2267cf16865510e';
+const COMMIT = 'b62de5010302f5ac0d923fabb9bf96ea16e2fe81';
+export const SHA256 = 'aad793e391e00492b93ae3b77196b7f04e8409c3c470ab856cde26b44e2c68dc';
 export const ADDRESS = `https://raw.githubusercontent.com/FRIKKern/barkpark/${COMMIT}/api/priv/static/assets/`
   + 'bp-paper-editor.bundle.js';
 

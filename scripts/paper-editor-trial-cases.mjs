@@ -1,4 +1,4 @@
-// What paper-editor-trial-tables.mjs pastes.
+// What paper-editor-trial-tables.mjs pastes, and what must come of it.
 import { readFileSync } from 'node:fs';
 
 export const SHARED = JSON.parse(
@@ -11,7 +11,6 @@ const own = (name, where, html, plain, words, marks = []) => ({ name, where, htm
 export const OWN = [
   own('plain text only, in the middle of a sentence', 'middle', '', TABS, ROWS),
   own('plain text only, over selected words', 'over selection', '', TABS, ROWS),
-  own('a plain word in an italic link', 'in italic link', '', 'NEW', ['NEW']),
   own('heading and nested list', 'alone', LIST, LINES, PACK),
   own('heading and nested list, in the middle of a sentence', 'middle', LIST, LINES, PACK),
   own('heading and nested list, over selected words', 'over selection', LIST, LINES, PACK),
@@ -44,3 +43,27 @@ export const NOTHING = [
   ['a picture by its address', PICTURE, '', ''], ['cells and a picture file', ROW, TABS, PNG],
   ['a rule', '<hr>', '', ''], ['empty cells', '<table><tr><td></td><td></td></tr></table>', '\t', ''],
   ['another kind of file', '', '', 'application/pdf']];
+
+/** One plain word pasted into "Read the guide first.", where "the guide" is a link or italic. It takes the formatting
+ * around it. Name, formatting, selection, the runs saved. */
+const LINK = { href: 'https://example.org/guide' }, ITALIC = { italic: true };
+const into = (name, look, from, to, middle) => ({ name, look, from, to,
+  want: [{ text: 'Read ' }, ...middle, { text: ' first.' }] });
+export const INTO = [
+  into('the start of a link', LINK, 5, 5, [{ text: 'NEW' }, { text: 'the guide', ...LINK }]),
+  into('the middle of a link', LINK, 9, 9, [{ text: 'the NEWguide', ...LINK }]),
+  into('the end of a link', LINK, 14, 14, [{ text: 'the guide', ...LINK }, { text: 'NEW' }]),
+  into('the first word of a link, selected', LINK, 5, 8, [{ text: 'NEW' }, { text: ' guide', ...LINK }]),
+  into('a selected part inside a link', LINK, 9, 12, [{ text: 'the NEWde', ...LINK }]),
+  into('the start of italic', ITALIC, 5, 5, [{ text: 'NEW' }, { text: 'the guide', ...ITALIC }]),
+  into('the middle of italic', ITALIC, 9, 9, [{ text: 'the NEWguide', ...ITALIC }]),
+  into('the end of italic', ITALIC, 14, 14, [{ text: 'the guideNEW', ...ITALIC }]),
+].map((c) => ({ ...c, want: c.want.reduce((runs, run) => {
+  const last = runs.at(-1);
+  if (last && last.href === run.href && last.italic === run.italic) last.text += run.text;
+  else runs.push({ ...run });
+  return runs;
+}, /** @type {{ text: string, href?: string, italic?: boolean }[]} */ ([])) }));
+/** Lines of plain text, and the paragraphs they become: a line end is a line break, a blank line ends the paragraph. */
+export const LINES_PASTED = /** @type {const} */ ([['one\ntwo', ['one\ntwo']], ['one\ntwo\nthree', ['one\ntwo\nthree']],
+  ['one\n\ntwo', ['one', 'two']], ['one\n\n\ntwo\nthree', ['one', 'two\nthree']]]);
