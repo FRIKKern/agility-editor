@@ -1,7 +1,7 @@
 // Barkpark as one page meets it: a published row, a draft row or both, and the rules for which of them a request reads
 // or writes. The rules are read from Barkpark's code (api/lib/barkpark/content/mutations.ex, live_edit.ex and
 // mutations/added_item_types.ex) and its docs/api-v1.md; the refusal of an old version is one of its recorded answers.
-// scripts/first-save-real.mjs asks a real server the same questions.
+// scripts/real-barkpark.mjs asks a real server the same questions.
 import { evaluate, parse } from 'groq-js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { ANSWERS } from './save-answers.mjs';

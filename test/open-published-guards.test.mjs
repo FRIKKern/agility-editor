@@ -1,6 +1,7 @@
 // What keeps a first save away from the published page. Servers that run today answer 200 to the wrong save and change
 // the page, so the stand-in does too: nothing but these guards stops it.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { barkparkDraft, draftRoutes, draftWrite } from '@agility/editor/barkpark';
 import { barkpark, DATED, FIRST, fullPage, theirDraft, unsafe } from '../test-support/barkpark-rows.mjs';
@@ -113,6 +114,15 @@ test('a type without drafts is known from the rehearsal, before anything is stor
   assert.deepEqual(server.rows.published, fullPage());
 });
 
+test('a type without drafts is known also when the key may not publish', async () => {
+  const { server, store, page } = await edited({ liveEdit: true });
+  const forbidden = { error: { code: 'forbidden', reason: 'publish_not_permitted' } };
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+    call.method === 'POST' ? Response.json(forbidden, { status: 403 }) : run();
+  assert.match((await refusal(store.save(page))).message, /no drafts in Barkpark.*Nothing was saved/);
+  assert.equal(server.posts().length, 1);
+});
+
 test('an answer that doesn’t name the draft stops all saving, and says so', async () => {
   for (const [results, message] of /** @type {[any, RegExp][]} */ ([
     [[{ id: 'story', document: { _rev: 'x' } }], /changed the published page instead of making a draft/],
@@ -186,6 +196,47 @@ test('a refused field is named also when Barkpark sends no findings, as before v
   server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
     call.method === 'POST' ? refused() : run();
   const error = await refusal(store.save(page));
-  assert.match(error.message, /Barkpark rejected this page\. Fix this, then save again:\nParagraph “My words”: the/);
+  assert.match(error.message, /rejected this page\. Fix this, then save again:\nParagraph “My words”: the/);
   assert.deepEqual(error.toFix.blocks.map((/** @type {any} */ block) => block.id), ['p1']);
 });
+
+// Recorded by scripts/real-barkpark.mjs from the next Barkpark and from the one servers run today, with the page's id
+// changed and its content left out.
+const REAL = JSON.parse(readFileSync(new URL('../test-support/first-save-answers.json', import.meta.url), 'utf8'));
+/** An answer's keys and kinds, without its values. @param {any} value @returns {any} */
+const shape = (value) => Array.isArray(value) ? value.map(shape) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, shape(value[key])])) : typeof value;
+
+for (const [version, answers] of Object.entries(REAL)) {
+  test(`recorded answers, Barkpark ${version}: saved, somebody else was first, and no drafts`, async () => {
+    const replay = async (/** @type {any} */ rehearsal, /** @type {any} */ save, status = 200) => {
+      const { server, store, page } = await edited();
+      server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) => call.method !== 'POST' ? run()
+        : call.dry ? Response.json(rehearsal, { status: save ? 200 : status }) : Response.json(save, { status });
+      return store.save(page).then((saved) => ({ saved, error: null }), (error) => ({ saved: null, error }));
+    };
+    const ready = answers['rehearsal 200'], stored = answers['save 200'];
+    const { saved } = /** @type {any} */ (await replay(ready, stored));
+    assert.deepEqual([saved.draft, saved.rev, saved.toFix], [true, stored.results[0].document._rev, undefined]);
+    for (const refused of [await replay(answers['rehearsal 412'], null, 412),
+      await replay(ready, answers['save 412'], 412)]) assert.equal(refused.error.name, 'DraftConflict');
+    if (answers['rehearsal 403']) {
+      const { error } = await replay(answers['rehearsal 403'], null, 403);
+      assert.match(error.message, /no drafts in Barkpark/);
+    }
+    // The stand-in answers in the same form.
+    const { server, store, page } = await edited();
+    /** @type {any} */ const seen = {};
+    server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+      const response = await run();
+      if (call.method === 'POST') seen[call.dry ? 'rehearsal 200' : 'save 200'] = await response.clone().json();
+      return response;
+    };
+    await store.save(page);
+    for (const kind of ['rehearsal 200', 'save 200']) {
+      const { _id, _rev } = seen[kind].results[0].document;
+      seen[kind].results[0].document = { _id, _rev };
+      assert.deepEqual(shape(seen[kind]), shape(answers[kind]), kind);
+    }
+  });
+}
