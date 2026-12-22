@@ -6,6 +6,7 @@ import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
+import { PIXEL } from '../test-support/picture-panel.mjs';
 
 const LAST = 'Another paragraph', FIELDS = [{ name: 'place', title: 'Place', type: 'text' }];
 
@@ -289,7 +290,8 @@ test('a picture being read isn’t saved yet: leaving asks, and “Saved.” isn
   assert.ok(editor.apply({ op: 'insert-after', afterId: 'h1', block: image }));
   editor.focusBlock('pic');
   const file = panel.querySelector('input[type=file]');
-  Object.defineProperty(file, 'files', { value: [new view.File(['x'], 'a.png', { type: 'image/png' })] });
+  // A real picture, one pixel: a file that is none is refused before it is opened.
+  Object.defineProperty(file, 'files', { value: [new view.File([PIXEL], 'a.png', { type: 'image/png' })] });
   file.dispatchEvent(new view.Event('change', { bubbles: true }));
   await reading;
   await answer();
