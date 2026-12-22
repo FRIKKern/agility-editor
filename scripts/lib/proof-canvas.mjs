@@ -11,7 +11,7 @@ import { LARGE_FRAMES, LARGE_PX } from './large-text.mjs';
 export { FRAMES };
 export { LARGE_LAW, largeTextFindings, withLargeText } from './large-text.mjs';
 
-async function captureCanvases(origin, port, { section, fields }) {
+async function captureCanvases(origin, port, { section, fields, values = {} }) {
   const page = await openPage(port);
   try {
     const url = `${origin}/`;
@@ -23,12 +23,13 @@ async function captureCanvases(origin, port, { section, fields }) {
       if (Date.now() > until) throw new Error('Editor did not load.');
       await new Promise((done) => setTimeout(done, 50));
     }
-    return await page.evaluate(`(async (section, fields) => {
+    return await page.evaluate(`(async (section, fields, values) => {
   const { REFUSED_SLOT, renderCanvas, unshownFrame } = await import('/src/canvas/grid.js');
   const { EMPTY_SLOT } = await import('/src/canvas/empty-page.js');
   const { liveReaderBlock } = await import('/src/model/reader-words.js');
+  // Filled blocks are drawn with their fields' values, as the author's canvas and the live page draw them.
   // The live page leaves individual gaps as empty cells and gives a wholly empty page a reader message.
-  const gone = new Set(section.blocks.filter((block) => !liveReaderBlock(block, fields)).map(({ id }) => id));
+  const gone = new Set(section.blocks.filter((block) => !liveReaderBlock(block, fields, values)).map(({ id }) => id));
   if (gone.size && gone.size === section.blocks.length) {
     section.blocks = [];
     section.layout.relations = [];
@@ -43,14 +44,14 @@ async function captureCanvases(origin, port, { section, fields }) {
     const canvas = el.querySelector('[data-slot=agility-canvas]').cloneNode(false);
     // Take content, placement and the article marker from the renderer. Discard editor viewport and type overrides.
     canvas.removeAttribute('style');
-    renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false, fields });
+    renderCanvas(canvas, section, frame, { selected: [], lifted: null, showTypeNames: false, fields, values });
     for (const chrome of canvas.querySelectorAll('[data-resize]')) chrome.remove();
     // The live page draws a refused picture's frame with words for readers, not the canvas's fix.
     const escape = (text) => String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
     for (const frame of canvas.querySelectorAll('[data-slot=' + REFUSED_SLOT + ']')) {
       const id = frame.closest('[data-block-id]')?.dataset.blockId;
-      frame.outerHTML = unshownFrame(section.blocks.find((block) => block.id === id) ?? {}, escape);
+      frame.outerHTML = unshownFrame(liveReaderBlock(section.blocks.find((block) => block.id === id) ?? {}, fields, values) ?? {}, escape);
     }
     for (const item of canvas.children) {
       if (item.dataset.slot === EMPTY_SLOT) {
@@ -67,7 +68,7 @@ async function captureCanvases(origin, port, { section, fields }) {
     frames[frame] = canvas.outerHTML;
   }
   return { frames, empty: !section.blocks.length };
-})(${JSON.stringify(section)}, ${JSON.stringify(fields)})`);
+})(${JSON.stringify(section)}, ${JSON.stringify(fields)}, ${JSON.stringify(values)})`);
   } finally {
     await page.close();
   }
