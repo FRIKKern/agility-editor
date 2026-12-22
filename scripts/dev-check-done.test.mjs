@@ -83,7 +83,7 @@ for (const [width, theme, text] of /** @type {const} */ ([[1440, 'light', 16], [
     await still();
     const changed = await evaluate(STATE);
     ok(changed.note.startsWith(`Check page is done: ${NOW}. `), changed.note);
-    ok([changed.note, 'Checked. Terminal: 1 difference from Web.'].includes(changed.drawn), changed.drawn);
+    ok([changed.note, 'Checked. Terminal: 1 difference.'].includes(changed.drawn), changed.drawn);
     if (width < 1000) {
       // Here the bar also has what the check found. It may come after, and doesn't cover the answer.
       const line = query('[data-slot=agility-said-line] [data-slot=agility-found]');

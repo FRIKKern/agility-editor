@@ -2,6 +2,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { columnsPage, overlaps } from '../../test-support/columns-page.mjs';
+import { wouldCover } from '../canvas/covered.js';
 import { lying, open, uneven } from './rows-harness.mjs';
 
 test('a part of a row, by key or by drag: nothing changes, and it says why', () => {
@@ -166,4 +167,14 @@ test('every shape, one block or two, by key and by drag: never a new overlap, an
     }
   }
   ok(seen.moved > 100 && seen.refused > 100, JSON.stringify(seen));
+});
+
+test('in little room a refused move is said without names: one block by its type, several by their number', () => {
+  const page = columnsPage(3), moved = (/** @type {string} */ id, /** @type {number[]} */ area) =>
+    wouldCover(page, [{ op: 'place', section: 's', frame: 'wide', id, area }], 'wide', [id]);
+  deepEqual(moved('c0p', [3, 6, 4, 12]), { text: 'That would cover Image “c1p”.',
+    how: { short: 'That would cover Image.' } });
+  deepEqual(moved('quote', [5, 5, 6, 21]), { text: 'That would cover Paragraph “c0t” and 2 more blocks.',
+    how: { short: 'That would cover 3 blocks.' } });
+  equal(moved('button', [8, 5, 9, 21]), null);
 });

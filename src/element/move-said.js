@@ -18,6 +18,7 @@ export { landedSaid, landingSaid };
 
 const count = (/** @type {number} */ n, /** @type {string} */ unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
+const ESCAPE = 'Escape takes it back.';
 const MOVE = { ArrowLeft: 'at the left edge', ArrowRight: 'at the right edge', ArrowUp: 'in row 1',
   ArrowDown: 'at the bottom' };
 const SIZE = { ArrowLeft: '1 column wide', ArrowUp: '1 row tall', ArrowRight: 'as wide as it can go' };
@@ -30,6 +31,14 @@ export function stuckSaid(section, ids, ev, fields) {
   const who = group ? 'The selected blocks' : stepName(block, undefined, fields);
   const why = /** @type {Record<string, string>} */ (resize ? SIZE : MOVE)[ev.key];
   return why ? `${who} ${group ? 'are' : 'is'} already ${why}.` : `${who} can't ${resize ? 'grow' : 'move'} that way.`;
+}
+
+/** What stands for `stuckSaid` in little room: the page shows which block it is.
+ * @param {string[]} ids @param {{ key: string, shiftKey?: boolean }} ev */
+export function stuckShort(ids, ev) {
+  const resize = !!ev.shiftKey && ids.length < 2;
+  const why = /** @type {Record<string, string>} */ (resize ? SIZE : MOVE)[ev.key];
+  return { short: why ? `Already ${why}.` : `Can't ${resize ? 'grow' : 'move'} that way.` };
 }
 
 /** Whether `next` places every block in `frame` where `section` does: a move whose rows closed back under it.
@@ -52,5 +61,14 @@ export function moveSaid(section, frame, ids, resize, fields, before, open, lift
     : resize ? `${count(c1 - c0, 'column')} wide, ${count(r1 - r0, 'row')} tall.`
       : (open && landedSaid(section, frame, ids[0], open)) || `Row ${r0}, column ${c0}.`;
   return [where, overlapSaid(section, frame, ids, before, fields, false, false,
-    lifted ? 'Escape takes it back.' : undefined)].filter(Boolean).join(' ');
+    lifted ? ESCAPE : undefined)].filter(Boolean).join(' ');
+}
+
+/** What stands for `moveSaid` where there is little room: an overlap alone, without names. Undefined without one.
+ * @param {Section} section @param {string} frame @param {string[]} ids @param {FieldTitles} [fields]
+ * @param {Section} [before] @param {boolean} [lifted]
+ * @returns {{ short: string } | undefined} */
+export function moveShort(section, frame, ids, fields, before, lifted = false) {
+  const short = overlapSaid(section, frame, ids, before, fields, 'count', false, lifted ? ESCAPE : undefined);
+  return short ? { short } : undefined;
 }
