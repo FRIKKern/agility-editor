@@ -129,6 +129,42 @@ const checks = [
       assert.deepEqual(contentOf(draft), expected(before, 'My words'));
       await same();
     }])),
+  ['three saves in a row without an answer: the next one goes on top, and somebody else’s change still stands',
+    async () => {
+      const { draftId, save, opened, wire, before, same } = await page();
+      wire.on = async ({ dry, send }) => { const response = await send(); return dry ? response : lost(); };
+      for (const text of ['One', 'Two', 'Three'])
+        assert.equal((await refusal(save(edited(opened, text)))).unconfirmed, true, text);
+      wire.on = null;
+      await save(edited(opened, 'Last words'));
+      assert.equal((await row(draftId)).sections[0].blocks[1].text, 'Last words');
+      // From the second save on it is a draft like any other: every section is sent, as the editor reads it.
+      assert.deepEqual((await row(draftId)).sections[1], opened.sections[1]);
+      wire.on = async ({ dry, send }) => { const response = await send(); return dry ? response : lost(); };
+      await refusal(save(edited(opened, 'Lost words')));
+      const { status } = await ask(`/data/mutate/${dataset}`, { mutations: [{ patch: { id: draftId, type: 'page',
+        set: { sections: expected(before, 'Theirs').sections } } }] });
+      assert.equal(status, 200);
+      const theirs = await row(draftId);
+      wire.on = null;
+      assert.equal((await refusal(save(edited(opened, 'Mine')))).name, 'DraftConflict');
+      assert.deepEqual(await row(draftId), theirs);
+      await same();
+    }],
+  ['back at words that are stored, a save on its way can’t arrive after “Saved”', async () => {
+    const { draftId, save, opened, wire, same } = await page();
+    wire.on = async ({ dry, send }) => { const response = await send(); return dry ? response : lost(); };
+    await refusal(save(edited(opened, 'One')));
+    /** @type {any} */ let late;
+    wire.on = async ({ dry, send }) => { if (dry) return send(); late = send; return lost(); };
+    await refusal(save(edited(opened, 'Two')));
+    wire.on = null;
+    const saved = await save(edited(opened, 'One'));
+    assert.equal((await late()).status, 412);
+    const draft = await row(draftId);
+    assert.deepEqual([draft._rev, draft.sections[0].blocks[1].text], [saved.rev, 'One']);
+    await same();
+  }],
   ['liveEdit: the rehearsal shows it, and nothing is saved with either key', async () => {
     const id = 'live-home', before = JSON.stringify(await row(id, 'livePage'));
     for (const key of [editor, publisher]) {

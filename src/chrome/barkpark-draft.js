@@ -35,17 +35,22 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     if (refused) throw refused;
     return data;
   }
-  const first = firstSaves({ routes, contentOf: content, load, save, send });
+  const first = firstSaves({ routes, contentOf: content, read, save, send });
   /** The mounted canvas edits the first section. Carry the rest through each atomic patch.
    * @param {AbortSignal} [signal] @returns {Promise<Draft>} */
-  async function load(signal) {
+  async function read(signal) {
     const data = await send(readUrl, signal);
     if (data.result === null)
       throw problem('Barkpark has no page here that you can open. Check the address, or ask for access.');
     const { page } = readPageShape(data.result ?? data);
     const known = page && (page.id === id || (page.draft && page.id === draftId));
     if (!known || !page.sections.length) throw new Error('Could not open the requested page.');
-    const draft = { ...page, id: `${writeUrl}/${draftId}`, section: page.sections[0], values: page.values ?? {} };
+    return { ...page, id: `${writeUrl}/${draftId}`, section: page.sections[0], values: page.values ?? {} };
+  }
+  /** Opens the page. What was sent before and never answered is no longer the author's.
+   * @param {AbortSignal} [signal] */
+  async function load(signal) {
+    const draft = await read(signal);
     if (!draft.draft) first.open(draft);
     return draft;
   }
@@ -58,7 +63,7 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     return { sections, fields, values };
   }
   async function readBack(set, signal) {
-    const fresh = await load(signal);
+    const fresh = await read(signal);
     return sameData(structuredClone(content(fresh)), structuredClone(set)) ? fresh : null;
   }
   /** Compare the attempted snapshot without issuing another mutation.
