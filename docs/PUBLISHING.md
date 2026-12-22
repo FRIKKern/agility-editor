@@ -62,9 +62,13 @@ a timer, a retry or an autosave.
 
 Pressed while the page is being saved or opened, both methods wait for that first, and are then about the page as it is.
 
-`mountPublishPanel(app, sidebar, { onPublished })` calls `onPublished` once for each publish from the panel that is known
-to have worked, also when that is found out later, by Ask Barkpark or a reopen. In your own panel,
-`app.publishLanded` says it. Don't work it out from `app.published`: that may be somebody else's version.
+`mountPublishPanel(app, sidebar, { onPublished })` calls `onPublished` once for each publish from the panel, when it is
+known to have worked and the published version is the one shown. That may be later: by Ask Barkpark, a reopen or a save.
+If the author has written on and saved a new draft before anyone knew, it isn't called.
+
+In your own panel, `app.publishLanded` says the same, for as long as that version is shown. Don't work it out from
+`app.published`: that may be somebody else's version. Read it again on `bp-agility:reopen` from `app.editor`, which
+comes when a reopen has ended, also one that failed, and when a save or a press finds out that the publish worked.
 
 ## If your host passes requests on
 

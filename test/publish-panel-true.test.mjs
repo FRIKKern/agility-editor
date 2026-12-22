@@ -175,6 +175,32 @@ test('a Reopen that fails, or a save, finds out that the publish worked: told on
   }
 });
 
+test('a request that fails after it found the publish tells it, also when the author has written on', async (t) => {
+  for (const [name, more, act, says] of /** @type {[string, string, (app: any) => Promise<any>, RegExp][]} */ ([
+    ['reopen', 'More', (app) => app.reopen({ discard: true }), /^The version you published is public\./],
+    ['save', '', (app) => app.save(), /^Published\. Readers see this page now\.$/]])) {
+    const panel = await mount(t), { server, app, status, buttons, write, published } = panel;
+    await unsure(panel);
+    if (more) await write(more);
+    away(server, ({ kind }) => !kind);
+    await assert.rejects(act(app), name);
+    assert.match(status.textContent, says, name);
+    assert.deepEqual([buttons(), published(), app.publishLanded, app.unsaved], [[], 1, true, Boolean(more)], name);
+    assert.equal(server.sent().length, 1);
+  }
+});
+
+test('an editor that is taken away during a reopen says nothing more', async (t) => {
+  const { server, app } = await mount(t), go = holdRead(server);
+  let heard = 0;
+  app.editor.addEventListener('bp-agility:reopen', () => { heard += 1; });
+  const opening = app.reopen();
+  app.destroy();
+  go();
+  await assert.rejects(opening, { name: 'AbortError' });
+  assert.equal(heard, 0);
+});
+
 test('Ask Barkpark without an answer keeps its button, and the next press finds out', async (t) => {
   const panel = await mount(t), { server, status, buttons, press, published } = panel;
   await unsure(panel);
