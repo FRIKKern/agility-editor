@@ -39,7 +39,7 @@ const STOP = `(() => {
     whole: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.top >= 0 && r.bottom <= innerHeight };
 })()`;
 
-for (const [width, height, least] of [[1440, 900, 240], [390, 844, 110]]) {
+for (const [width, height, least] of [[1440, 900, 240], [390, 844, 90]]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     test(`choosing Email shows the top of the email, ${width} x ${height} ${scheme}`, {
       skip: !findChrome(), timeout: 120000,

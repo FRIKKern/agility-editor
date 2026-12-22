@@ -18,7 +18,7 @@ const LINE = `display: flex; flex-wrap: wrap; gap: ${SPACE}*2) ${SPACE}*3);`;
 
 export const MAIL_PREVIEW_MARKUP = `
 <section data-slot="agility-mail-preview-panel" aria-label="Email preview">
-  <div data-slot="agility-mail-settings" style="${LINE} align-items: end; ${ROOM}">
+  <div data-slot="agility-mail-settings" style="${LINE} align-items: end; margin-block-end: ${SPACE}*2);">
     <ui-segmented-control data-slot="segmented-control" aria-label="Email width" value="desktop"
       style="flex-wrap: wrap;">
       <ui-segmented-control-indicator data-slot="segmented-control-indicator"></ui-segmented-control-indicator>
@@ -38,7 +38,7 @@ export const MAIL_PREVIEW_MARKUP = `
   </div>
   <div data-slot="agility-mail-sheet" hidden>
     <div style="${LINE} align-items: center; margin-block-end: ${SPACE}*2);">
-      <h3 style="${H3} flex: 1 1 8rem; margin: 0;"></h3>
+      <h3 style="${H3} flex: 1 1 8rem; margin: 0; text-wrap: balance;"></h3>
     </div>
     <div data-slot="agility-mail-content" role="region" aria-label="Email content preview"></div>
     <div data-slot="agility-mail-source" hidden style="position: relative; ${ROOM}">
