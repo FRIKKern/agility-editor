@@ -31,7 +31,8 @@ test('a blocked check names a filled block by its field’s words', () => {
 
 test('Check page looks at the picture a field holds, not the one the block had before', async () => {
   const picture = (/** @type {string} */ src) => ({ src, alt: 'The pier' });
-  const block = { id: 'x', type: 'figure', alt: 'Before', src: 'https://example.org/before.png', binding: { field: 'a' } };
+  const block = { id: 'x', type: 'figure', alt: 'Before', src: 'https://example.org/before.png',
+    binding: { field: 'a' } };
   const section = { id: 's', type: 'section', blocks: [block] }, fields = [{ name: 'a', title: 'A' }];
   const view = /** @type {any} */ ({ Image: class { set src(_) { throw new Error('nothing to load here'); } } });
   const found = await unseenImages(view, section, fields, 1, { a: picture('http://example.org/now.png') });
