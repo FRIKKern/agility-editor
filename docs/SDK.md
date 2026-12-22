@@ -49,9 +49,9 @@ or `values` is sent, so what the editor doesn't know stays as Barkpark has it.
 
 The first save is two requests. The first one is a rehearsal (`dryRun=true`) that stores nothing and tells which
 document Barkpark would store. When it isn't a draft, the type has `liveEdit` and a save would be published at once.
-Then nothing is saved, and `error.message` says why. If someone made a draft or published since the page was opened, theirs stands and
-the save rejects as a conflict. After a save without an answer, the next one reads the page before it sends anything.
-If an answer ever says that something else than the draft was stored, that mount sends nothing more.
+Then nothing is saved, and `error.message` says why. If someone made a draft or published since the page was opened,
+theirs stands and the save rejects as a conflict. After a save without an answer, the next one reads the page before
+it sends anything. If an answer ever says that something else than the draft was stored, that mount sends nothing more.
 
 **If your host passes requests on to Barkpark,** let these four through unchanged, address, query and body, and refuse
 the rest. `draftRoutes(settings)` from `@agility/editor/barkpark` returns the addresses.
@@ -60,7 +60,7 @@ the rest. `draftRoutes(settings)` from `@agility/editor/barkpark` returns the ad
 |---|---|---|
 | Read | `GET readUrl` | |
 | Save a draft | `POST writeUrl`, on `/v2025-02-19/data/mutate` | a patch on `drafts.<id>` |
-| Rehearse the first save | `POST tryUrl`, on `/v1/data/mutate` with `?dryRun=true` | a patch on `<id>`, and `dryRun: true` |
+| Rehearse the first save | `POST tryUrl`, on `/v1/data/mutate?dryRun=true` | a patch on `<id>`, `dryRun: true` |
 | First save | `POST firstUrl`, on `/v1/data/mutate` | a patch on `<id>` |
 
 Never send a patch on `<id>` to `writeUrl`: on that route it changes the published page. Every patch must keep its
@@ -69,6 +69,10 @@ anything else. If your host refuses the first save, the author is told that noth
 
 The first save works with Barkpark v0.2.42 and newer. Before v0.2.44, Barkpark also stores the `_type` that a read adds
 to blocks in the section you changed, as it does for every save of a draft.
+
+**If you call the handle yourself,** `load()` from `barkparkDraft` returns a published page with `draft: false`, where it
+used to reject. Keep `draft: false` on what you pass to `store.save()` for the first save. That is how the handle knows
+to make a draft. Pass on what each save returns: after the first one it has `draft: true`.
 
 ### Saving a draft
 

@@ -55,7 +55,9 @@ test('one place builds a save: no published id outside /v1, and none without a v
     for (const rev of [undefined, null, '', 7]) {
       assert.throws(() => draftWrite(routes, url, rev, set), /no version from Barkpark.*Nothing was sent/);
     }
-    assert.throws(() => draftWrite(routes, url, 'p1', { title: 'x' }), /only the page’s content/);
+    for (const wrong of /** @type {any[]} */ ([{ title: 'x' }, [], [set], true, 7, 'sections', null, undefined])) {
+      assert.throws(() => draftWrite(routes, url, 'p1', wrong), /only the page’s content/, JSON.stringify(wrong));
+    }
   }
 });
 
