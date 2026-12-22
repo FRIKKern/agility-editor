@@ -68,25 +68,29 @@ const survey = (make) => async (me, { url }) => {
   await me.wait(800);
   await me.see('editor 1440', { full: true });
 };
+/** The starting page, whose title spans three rows, with its text and picture side by side: the worst case for a drag. */
+const start = (url) => put(url, ({ section }) => {
+  const { places } = section.layout.frames.wide;
+  places.p1.area = [4, 5, 5, 13];
+  places.img.area = [4, 13, 5, 21];
+  places.a1.area = [5, 5, 6, 21];
+  section.blocks.push({ id: 'last', type: 'paragraph', text: 'Come early for the best boats.' });
+  places.last = { area: [6, 5, 7, 21] };
+  section.layout.frames.compact.places.last = { area: [20, 1, 21, 9] };
+});
 export const stories = {
-  'three-columns': { play: survey(three) },
-  'the-trial-page': { play: survey(trial) },
-  'drags-on-columns': { play: async (me, { url }) => {
+  'drags-on-the-starting-page': { play: async (me, { url }) => {
     const { eye, bring } = hands(me);
-    for (const [label, dx, dy] of [['Small sails', 0, 60], ['Rowing boats', 0, -80], ['See prices', 0, -90],
-      ['Canoes', 0, 150]]) {
-      await three(url);
+    for (const [label, dy] of [['Come early', -60], ['Come early', -120], ['Return to', 60], ['Start with', 60]]) {
+      await start(url);
       await me.open('/');
       await me.wait(900);
-      const from = await bring(label, 0, 250);
-      const start = [from.left + 40, from.top + 12];
-      await me.drag(start, [start[0] + dx, start[1] + dy], { steps: 16 });
+      const from = await bring(label, 0, 300), at = [from.left + 40, from.top + 12];
+      await me.drag(at, [at[0], at[1] + dy], { steps: 16 });
       await me.wait(700);
       const to = await eye(label, 0);
       await me.log(`DRAG ${label} by ${dy} px: landed ${Math.round(to.top - from.top)} px from where it was`);
-      const { section } = await (await fetch(new URL('/api/draft', url))).json();
-      await me.log(`ROWS ${JSON.stringify(Object.fromEntries(Object.entries(section.layout.frames.wide.places)
-        .map(([id, { area }]) => [id, area[0]])))}`);
     }
+    await me.see('after the last drag', { full: true });
   } },
 };
