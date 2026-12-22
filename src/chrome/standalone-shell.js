@@ -3,11 +3,12 @@ import { checkRunning } from './bar.js';
 import { frameAt } from './canvas-fit.js';
 import { createFieldLedger, unlisted } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
+import { markSaving } from './save-lock.js';
 import { mountConflict } from './standalone-conflict.js';
 import { mountStandaloneHistory } from './standalone-history.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
-import { createSaveState, requestStandalone } from './standalone-save-state.js';
+import { createSaveState, notChecked, requestStandalone, sendDraft } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {{ status: 'pass' | 'fail', rev: string | number, [key: string]: unknown }} ProofBundle */
@@ -64,7 +65,9 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const retry = byId('retry-save');
   const saveState = createSaveState(el, retry, byId('draft-error'));
   /** @type {SaveKind | false} */ let saving = false;
-  /** Whether the author wrote on while a save was on its way: the next save takes it. */ let more = false;
+  /** @type {{ section: Section, page?: number } | null} the page after the last step taken during a save */
+  let more = null;
+  /** @type {Section | null} */ let sending = null;
   let busy = true;
   /** @type {{ id: string, cb: OnBusy }[]} */
   const busySubscribers = [];
@@ -85,10 +88,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     const locked = !saved || !!saving;
     el.toggleAttribute('draft-unsaved', saveState.hasError);
     conflict.sync(saveState.conflicted, locked);
-    // During a save the author's steps go on, and the next save takes them (../element/host-attrs.js).
-    el.toggleAttribute('draft-saving', saving === 'save');
-    el.readOnly = locked;
-    history?.sync(locked);
+    markSaving(el, saving && (saving === 'save' ? 'save' : 'load')); // save-lock.js
+    history?.sync(locked, sending ?? undefined);
     if (locked !== busy) {
       busy = locked;
       for (const { id, cb } of [...busySubscribers]) {
@@ -133,8 +134,10 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   /** @param {Section | null} section @param {SaveKind} [kind] */
   async function save(section, kind = section ? 'save' : 'reset', fields = el.fields, values = el.values) {
     const handle = doc.activeElement?.closest?.('[data-resize=e]');
+    const page = history?.page(), replaced = () => history?.page() !== page;
     saving = kind;
-    more = false;
+    sending = section;
+    more = null;
     syncControls();
     const isSave = kind === 'save';
     saveState.start(isSave);
@@ -147,9 +150,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
       const next = kind === 'load' ? await load() : store
         ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
-        : await requestStandalone(
-        section ? '/api/draft' : '/api/reset', { method: section ? 'PUT' : 'POST',
-          headers: { 'content-type': 'application/json' }, body: payload ?? JSON.stringify({ rev: saved.rev }) });
+        : await sendDraft(section, payload ?? JSON.stringify({ rev: saved.rev }));
+      if (replaced()) throw new Error('Another page');
       if (!isSave) history?.drop(saved);
       setDraft(next, !isSave);
       const note = isSave ? history?.save(next) : undefined;
@@ -159,15 +161,16 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (isSave) reset.edited(note);
     } catch (error) {
       if (isSave && runId) showProof(UNCHECKED);
-      saveState.failed(error, kind);
+      if (replaced()) saveState.forget(); // The answer was to the page before.
+      else saveState.failed(error, kind);
     } finally {
-      saving = draft && more ? 'save' : false;
+      saving = more && more.page === history?.page() && (draft || replaced()) ? 'save' : false;
       syncControls();
       if (handle && doc.activeElement === doc.body && el.contains(handle)) {
         /** @type {HTMLElement} */ (handle).focus({ preventScroll: true });
       }
     }
-    if (saving) return save(el.section);
+    if (saving) return save(more.section);
     if (draft) notifySaved(draft);
     return draft;
   }
@@ -178,7 +181,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     const section = el.section;
     if (!section) return;
     el.fields = ledger.settle(el.fields, section, /** @type {CustomEvent} */ (event).detail?.history);
-    if (saving) more = true;
+    if (saving) more = { section, page: history?.page() };
     else void save(section);
   });
   el.addEventListener('bp-agility:error', (event) => {
@@ -213,11 +216,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       show(() => showBundle(saved, result));
       el.setProof(bundle);
     } catch (error) {
-      const why = error.cause instanceof TypeError
-        ? 'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.'
-        : `This version wasn’t checked. ${error.message}`;
       failed = true;
-      if (run === runId) show(() => showProof('Couldn’t check', why));
+      if (run === runId) show(() => showProof('Couldn’t check', notChecked(error)));
     } finally {
       if (run === runId) checkRunning(publish, false, failed);
     }
@@ -268,6 +268,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
 
   try {
     setDraft(await load());
+    el.readOnly = false;
     const note = history?.load(saved);
     if (note) reset.note(note);
     syncControls();

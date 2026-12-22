@@ -8,7 +8,7 @@ import { historyStore, STORED_STEPS } from './standalone-history-store.js';
 /** @typedef {ReturnType<typeof import('./field-ledger.js').createFieldLedger>} Ledger */
 /** @typedef {import('./standalone-shell.js').ShellEditor & {
  *   [STANDALONE_HISTORY]?: () => ReturnType<typeof import('../history/stack.js').createStack> & {
- *     receive?: (edit: AgentEdit) => boolean },
+ *     epoch?: number, receive?: (edit: AgentEdit) => boolean },
  * }} HistoryEditor */
 
 // Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
@@ -21,6 +21,9 @@ export const HISTORY_NOT_KEPT = {
   blocked: "Your edit is saved. Undo can't be kept after a reload: the browser doesn't let this page store it.",
 };
 export const HISTORY_LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
+
+/** Where words are written that aren't in the page yet: a text on the canvas, or a field beside it. */
+const WRITING = '[data-slot=agility-text], [data-slot=agility-block-inspector] :is(input, textarea)';
 
 /** @param {HistoryEditor} el @param {Ledger} ledger */
 export function mountStandaloneHistory(el, ledger) {
@@ -44,10 +47,10 @@ export function mountStandaloneHistory(el, ledger) {
   panel.style.margin = '1rem min(1rem, 5vw)';
   doc.querySelector('.details')?.after(panel);
   return {
-    sync(/** @type {boolean} */ busy) {
+    sync(/** @type {boolean} */ busy, section = el.section) {
       // The shell turns busy right before it sends a save, with the edited page on the canvas (standalone-shell.js).
       sent = busy ? steps() : undefined;
-      if (sent && known) store.sending(known, { section: el.section, fields: el.fields, values: el.values }, sent);
+      if (sent && known) store.sending(known, { section, fields: el.fields, values: el.values }, sent);
       sync({ undoSteps: stack().steps('undo').slice(0, STORED_STEPS),
         redoSteps: stack().steps('redo').slice(0, STORED_STEPS), currentRev: el.rev, busy });
     },
@@ -78,10 +81,10 @@ export function mountStandaloneHistory(el, ledger) {
       const live = stream = new doc.defaultView.EventSource(
         `/api/draft/events?after=${encodeURIComponent(draft.rev)}`);
       live.onmessage = ({ data }) => {
-        const text = doc.activeElement?.closest?.('[data-slot=agility-text]');
+        const text = doc.activeElement?.closest?.(WRITING);
         if (!text) return onEdit(JSON.parse(data));
-        // It would take the open text away, words and all. Once the text closes, it's asked for again. If words were
-        // written there, they're being saved by then, and the page says that it changed somewhere else too.
+        // It would take the open text away, words and all. Once the author leaves it, it's asked for again. If words
+        // were written there, they're being saved by then, and the page says that it changed somewhere else too.
         live.close();
         const again = () => {
           if (doc.activeElement === text) return;
@@ -92,6 +95,8 @@ export function mountStandaloneHistory(el, ledger) {
         for (const type of ['focusin', 'focusout']) doc.addEventListener(type, later);
       };
     },
+    /** Which page is open: another number once it is replaced. */
+    page: () => stack().epoch,
     receive: (/** @type {AgentEdit} */ edit) => stack().receive?.(edit),
     drop: store.drop,
   };

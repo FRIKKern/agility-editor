@@ -63,25 +63,16 @@ export async function slowWriter(t, mounted = false) {
       assert.ok(performance.now() < end, 'the page never came to rest');
     }
   };
-  /** A double-click by hand, `between` ms from press to press. */
+  /** A double-click by hand, `between` ms from press to press. It follows the words: in the Paper app a press elsewhere
+   * can move the page a line, when it makes the paragraph that was being written. */
   const open = async (/** @type {string} */ id, between = 120) => {
-    const place = await evaluate(`(() => { const p = document.querySelector('[data-block-id=${id}] p');
-      const range = document.createRange(); range.selectNodeContents(p); const r = range.getClientRects()[0];
-      return { x: r.left + 5, y: r.top + r.height / 2 }; })()`);
-    const look = async (/** @type {string} */ when) => console.log('# at', id, when, JSON.stringify(place), await evaluate(
-      `(() => { const at = document.elementFromPoint(${place.x}, ${place.y}), p = document.querySelector('[data-block-id=${id}] p');
-        const a = document.activeElement;
-        return JSON.stringify({ under: at?.closest('[data-block-id]')?.dataset.blockId, tag: at?.localName, p: p?.getBoundingClientRect(),
-          scroll: scrollY, active: a.localName + ':' + a.closest('[data-block-id]')?.dataset.blockId + ':' + a.value,
-          status: document.querySelector('#status')?.textContent, blocks: [...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id]')]
-          .map((b) => [b.dataset.blockId, Math.round(b.getBoundingClientRect().top), b.textContent.slice(0, 12)].join(' ')) }); })()`));
-    await look('before');
     for (const clickCount of [1, 2]) {
+      const place = await evaluate(`(() => { const p = document.querySelector('[data-block-id=${id}] p');
+        const range = document.createRange(); range.selectNodeContents(p); const r = range.getClientRects()[0];
+        return { x: r.left + 5, y: r.top + r.height / 2 }; })()`);
       for (const type of ['mousePressed', 'mouseReleased'])
         await send('Input.dispatchMouseEvent', { type, ...place, button: 'left', clickCount });
-      await look('press ' + clickCount);
       await sleep(between);
-      await look('after ' + clickCount);
     }
   };
   /** Types at one key each `gap` ms, whatever the page does. A line end is Enter. */

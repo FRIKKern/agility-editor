@@ -34,6 +34,15 @@ export async function requestStandalone(path, options) {
   throw new Error(data.error || 'The editor’s server refused the request.');
 }
 
+/** Why Check page has no result. @param {Error} error */
+export const notChecked = (error) => error.cause instanceof TypeError
+  ? 'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.'
+  : `This version wasn’t checked. ${error.message}`;
+
+/** Stores the page, or resets it when there is none. @param {object | null} section @param {string} body */
+export const sendDraft = (section, body) =>
+  requestStandalone(section ? '/api/draft' : '/api/reset', { method: section ? 'PUT' : 'POST', body });
+
 /**
  * @param {import('./standalone-shell.js').ShellEditor} editor
  * @param {HTMLElement} retry
@@ -114,9 +123,11 @@ export function createSaveState(editor, retry, region) {
     succeeded(toFix) {
       notes = toFix ? `This must be fixed before the page can be published:\n${toFix.text}` : '';
       offer(toFix?.blocks);
-      // A save that follows a failed one says it worked, once: the next save or error takes its place.
+      // A save that follows a failed one says it worked, once: the next save or error takes its place. Not while a text
+      // is open: what is written in it isn't saved.
+      const open = editor.querySelector?.('[data-slot=agility-text]');
       if (notes) show('Saved.', true, notes);
-      else if (saving) show(saveError ? 'Saved.' : '', Boolean(saveError));
+      else if (saving) show(saveError && !open ? 'Saved.' : '', Boolean(saveError));
       saving = false;
       saveError = '';
       conflicted = false;
@@ -146,6 +157,14 @@ export function createSaveState(editor, retry, region) {
         const what = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' }[kind];
         show(`Could not ${what}. The page is unchanged. ${error.message} ${saveError}`.trim());
       }
+    },
+    /** The page it was about is no longer open. */
+    forget() {
+      saveError = notes = '';
+      saving = conflicted = sent = unsaved = false;
+      offer();
+      guard();
+      show('');
     },
     showEditorError(message) {
       if (!saving) show(saveError ? `${saveError} ${message}` : message);
