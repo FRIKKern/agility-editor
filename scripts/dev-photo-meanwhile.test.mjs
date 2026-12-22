@@ -5,6 +5,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { tooManyPixels } from '../src/chrome/image-file.js';
+import { readPicture } from '../src/model/picture-file.js';
 import { MAX_DRAFT_BYTES } from '../src/model/draft-size.js';
 import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
 import { CAMERA, drawPhotos, exif } from '../test-support/photo-files.mjs';
@@ -14,12 +15,13 @@ import { findChrome } from './lib/chrome.mjs';
 const OPTIONS = { timeout: 240000, skip: !findChrome() };
 const large = { type: 'image/jpeg', quality: 0.93, width: 4032, height: 3024 };
 const small = { type: 'image/jpeg', quality: 0.7, width: 300, height: 200 };
-const url = (/** @type {Buffer} */ file) => `data:image/jpeg;base64,${file.toString('base64')}`;
+/** A small JPEG as the page stores it. @param {Buffer} file */
+const url = (file) => `data:image/jpeg;base64,${Buffer.from(readPicture(file)?.clean ?? []).toString('base64')}`;
 
 test('the last file chosen wins, also during a save, as one step', OPTIONS, async (t) => {
   const tab = await openPhotoTab(t), { evaluate, saved, select, choose, settled } = tab;
-  const [slow, quick, other] = await drawPhotos(tab.port, [{ ...large, seed: 40 }, { ...small, seed: 41 },
-    { ...small, seed: 42 }]);
+  const [slow, quick, other, early] = await drawPhotos(tab.port, [{ ...large, seed: 40 }, { ...small, seed: 41 },
+    { ...small, seed: 42 }, { ...small, seed: 48 }]);
   const start = await saved();
   await select('img');
   await choose('slow.jpg', slow);
@@ -42,9 +44,10 @@ test('the last file chosen wins, also during a save, as one step', OPTIONS, asyn
     ${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Held' } });
   })()`);
   await until(() => evaluate(`Boolean(window.release) && ${EDITOR}.readOnly`), 'the held save');
-  await choose('slow.jpg', slow);
+  await choose('early.jpg', early); // ready at once, so it waits for the save when the next one is chosen
+  await setTimeout(1000);
   await choose('other.jpg', other);
-  await setTimeout(3000);
+  await setTimeout(1000);
   equal((await saved()).src, url(quick));
   await evaluate('window.release()');
   await until(async () => (await saved()).src === url(other), 'the last file, once the save has ended');
@@ -132,7 +135,7 @@ test('far too many pixels, a very tall picture and a moving one with camera data
   };
   // A frame: no offset, 300 × 200, a tenth of a second, then the picture's own part.
   const frame = (/** @type {Buffer} */ file) => piece('ANMF', Buffer.concat([
-    Buffer.from([0, 0, 0, 0, 0, 0, 43, 1, 0, 199, 0, 0, 100, 0, 0, 0]), file.subarray(12)]));
+    Buffer.from([0, 0, 0, 0, 0, 0, 43, 1, 0, 199, 0, 0, 100, 0, 0, 0]), file.subarray(file.indexOf('VP8 '))]));
   const parts = Buffer.concat([Buffer.from('WEBP'), piece('VP8X', Buffer.from([0x0a, 0, 0, 0, 43, 1, 0, 199, 0, 0])),
     piece('ANIM', Buffer.alloc(6)), frame(one), frame(two), piece('EXIF', exif(1))]);
   const size = Buffer.alloc(4);

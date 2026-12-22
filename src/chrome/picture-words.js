@@ -109,7 +109,7 @@ function fieldNote(doc, field, words, actions) {
 /** The notes under Alt text and Caption. @param {Document} doc @param {Element} group @param {PicturePlace} place
  * @param {() => boolean} locked */
 export function createPictureNotes(doc, group, place, locked) {
-  place.site = doc.defaultView?.location.origin ?? '';
+  place.site = doc.defaultView?.location?.origin ?? '';
   const alt = /** @type {HTMLInputElement} */ (group.querySelector('[name="alt"]'));
   const caption = /** @type {HTMLInputElement} */ (group.querySelector('[name="caption"]'));
   /** @param {Record<string, unknown>} set @param {HTMLInputElement} input */

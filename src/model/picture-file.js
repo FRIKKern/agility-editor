@@ -6,6 +6,7 @@
 // one is refused, since drawing it would stop it. Pure, and it never throws.
 
 import { big16, big32, little16, little24, little32, upright, words } from './picture-bytes.js';
+import { isSrgb } from './srgb-profile.js';
 
 /** @typedef {{ type: string, width: number, height: number, moving: boolean, clean: Uint8Array | null }} Picture
  * 0 × 0 when no size was found. */
@@ -18,8 +19,8 @@ const PNG_KEPT = { __proto__: null, IHDR: 13, PLTE: 768, IDAT: ANY, IEND: 0, tRN
 /** The same for WebP, and for one frame of a moving one. @type {Record<string, number>} */
 const WEBP_KEPT = { __proto__: null, VP8X: 10, 'VP8 ': ANY, VP8L: ANY, ALPH: ANY, ANIM: 6, ANMF: ANY };
 const FRAME_KEPT = new Set(['VP8 ', 'VP8L', 'ALPH']);
-// Colours of its own (a profile can also name the device), so only the browser can carry them over.
-const PROFILES = new Set(['iCCP', 'cICP', 'ICCP']);
+// A PNG with colours of its own. Its profile is packed, so it isn't read here: the browser carries the colours over.
+const PNG_COLOURS = new Set(['iCCP', 'cICP']);
 // The JPEG parts that draw the picture: its tables, frame, scan and restarts.
 const JPEG_DRAWS = new Set([0xc4, 0xcc, 0xda, 0xdb, 0xdd]);
 
@@ -59,7 +60,10 @@ function readJpeg(b, found) {
     const adobe = mark === 0xee && words(b, at + 4, 5) === 'Adobe';
     if (adobe && length !== 14) found.known = false;
     if (mark === 0xe1 && words(b, at + 4, 6) === EXIF && !upright(b, at + 10, end)) found.known = false;
-    if (mark === 0xe2 && words(b, at + 4, 11) === 'ICC_PROFILE') found.known = false;
+    if (mark === 0xe2 && words(b, at + 4, 11) === 'ICC_PROFILE') {
+      // One whole sRGB profile (part 1 of 1) says nothing new and is left out.
+      if (b[at + 16] !== 1 || b[at + 17] !== 1 || !isSrgb(b, at + 18, end)) found.known = false;
+    }
     if (frame || JPEG_DRAWS.has(mark) || jfif || adobe) found.parts.push([at, end]);
     else if (mark < 0xe0 || mark > 0xfe || (mark > 0xef && mark < 0xfe)) found.known = false;
     at = end;
@@ -78,7 +82,7 @@ function readPng(b, found) {
     if (name in PNG_KEPT) {
       if (length > PNG_KEPT[name]) found.known = false;
       found.parts.push([at, end]);
-    } else if (PROFILES.has(name) || name[0] < 'a' || (name === 'eXIf' && !upright(b, at + 8, end - 4))) {
+    } else if (PNG_COLOURS.has(name) || name[0] < 'a' || (name === 'eXIf' && !upright(b, at + 8, end - 4))) {
       found.known = false; // an unknown part in capitals is one the picture can't be drawn without
     }
     if (name === 'IEND') return true;
@@ -119,7 +123,7 @@ function readWebp(b, found) {
     found.moving ||= name === 'ANIM' || name === 'ANMF';
     const tiff = words(b, data, 6) === EXIF ? data + 6 : data;
     if (name === 'EXIF' && !upright(b, tiff, data + length)) found.known = false;
-    if (PROFILES.has(name)) found.known = false;
+    if (name === 'ICCP' && !isSrgb(b, data, data + length)) found.known = false;
     if (!(name in WEBP_KEPT)) return;
     if (length > WEBP_KEPT[name]) found.known = false;
     if (name === 'ANMF' && !webpParts(b, data + 16, to, (inner, at) => {
