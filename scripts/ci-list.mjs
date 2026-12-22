@@ -5,44 +5,15 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
+// LAB, never merge.
 export const JOBS = [
-  // Who owns the author's words while the page saves, loads, undoes or changes size: red when a case is wrong that is
-  // not listed in test-support/text-owner-today, or passes and is still listed.
-  {
-    name: 'who owns the words',
-    run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known',
-    minutes: 15,
-  },
-  // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
-  // (max-parallel: 2) and at most 2 runs go at once (held by hand; GitHub cannot cap runs without cancelling them).
-  // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run), and
-  // node --test runs as six shards. In the 13 green runs up to 2026-12-22 it ran as four: 1916 to 2438 s a run in all,
-  // the slowest shard 519 to 707 s, 1.14 times the mean (1.39 at worst). On a slow machine one was then stopped at the
-  // 12-minute limit with nearly all its tests done. The slowest of six is about 405 s, and 565 s at worst. Five would
-  // come to 680 s at worst, too near the limit.
-  {
-    name: 'checks',
-    run: 's=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
-    minutes: 5,
-  },
-  { name: 'tests 1 of 6', run: 'node --test --test-shard=1/6', minutes: 12 },
-  { name: 'tests 2 of 6', run: 'node --test --test-shard=2/6', minutes: 12 },
-  { name: 'tests 3 of 6', run: 'node --test --test-shard=3/6', minutes: 12 },
-  { name: 'tests 4 of 6', run: 'node --test --test-shard=4/6', minutes: 12 },
-  { name: 'tests 5 of 6', run: 'node --test --test-shard=5/6', minutes: 12 },
-  { name: 'tests 6 of 6', run: 'node --test --test-shard=6/6', minutes: 12 },
-  { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5 },
-  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5 },
-  { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15 },
-  // M4.3: next build and astro build of both starters against a stand-in Barkpark on 127.0.0.1, pages, redirects,
-  // the sitemap, a drafts preview and both refusals (scripts/m4-starters-build.mjs). Pure Node, no browser.
-  {
-    name: 'M4.3 starter builds',
-    run: 'npm --prefix starters/next ci --ignore-scripts --no-audit --no-fund'
-      + ' && npm --prefix starters/astro ci --ignore-scripts --no-audit --no-fund'
-      + ' && node scripts/m4-starters-build.mjs',
-    minutes: 10,
-  },
+  { name: 'who owns the words', run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known', minutes: 15 },
+  { name: 'lab part 1 of 6', run: 'node --test --test-concurrency=3 scripts/dev-add-field-back.test.mjs scripts/dev-block-palette-order.test.mjs scripts/dev-canvas-block-state.test.mjs scripts/dev-chosen-hold.test.mjs scripts/dev-delete-block.test.mjs scripts/dev-empty-image.test.mjs scripts/dev-first-visit.test.mjs scripts/dev-history-reload-undo.test.mjs scripts/dev-inspector-list-apply.test.mjs scripts/dev-inspector-words.test.mjs scripts/dev-keyboard-resize-undo.test.mjs scripts/dev-list-room.test.mjs scripts/dev-m3-a11y-rsvp.test.mjs scripts/dev-mail-preview.test.mjs scripts/dev-move-says-both.test.mjs scripts/dev-only-heading.test.mjs scripts/dev-photo-email.test.mjs scripts/dev-preview-controls-tabs.test.mjs scripts/dev-proof-note-show.test.mjs scripts/dev-publish-panel.test.mjs scripts/dev-refused-image.test.mjs scripts/dev-said-in-use.test.mjs scripts/dev-server.test.mjs scripts/dev-surface-show-field.test.mjs scripts/dev-tui-pane-in-view.test.mjs scripts/dev-viewport-phone.test.mjs scripts/m3-a11y-recordings.test.mjs src/chrome/field-border.test.mjs src/element/bp-agility-pointer.test.mjs', minutes: 15 },
+  { name: 'lab part 2 of 6', run: 'node --test --test-concurrency=3 scripts/dev-address-start.test.mjs scripts/dev-bound-callout.test.mjs scripts/dev-canvas-roving.test.mjs scripts/dev-chosen-mark.test.mjs scripts/dev-delete-rows.test.mjs scripts/dev-empty-page-held.test.mjs scripts/dev-focus-scroll.test.mjs scripts/dev-image-block-name.test.mjs scripts/dev-inspector-long-path.test.mjs scripts/dev-keyboard-edit.test.mjs scripts/dev-large-text-frame.test.mjs scripts/dev-live-action-url.test.mjs scripts/dev-m3-a11y-starter.test.mjs scripts/dev-mail-row.test.mjs scripts/dev-narrow-insets.test.mjs scripts/dev-palette-basics.test.mjs scripts/dev-photo-replaced.test.mjs scripts/dev-preview-dock-room.test.mjs scripts/dev-proof-plain.test.mjs scripts/dev-publish-request.test.mjs scripts/dev-replace-sample-words.test.mjs scripts/dev-save-conflict.test.mjs scripts/dev-start-image.test.mjs scripts/dev-tall-block-top.test.mjs scripts/dev-tui-width-fits.test.mjs scripts/dev-viewport-width.test.mjs src/chrome/bar-publish-wrap.test.mjs src/chrome/mail-preview-panel.test.mjs src/element/bp-agility.test.mjs', minutes: 15 },
+  { name: 'lab part 3 of 6', run: 'node --test --test-concurrency=3 scripts/dev-article-order.test.mjs scripts/dev-bound-figure.test.mjs scripts/dev-canvas-text-phone.test.mjs scripts/dev-color-scheme.test.mjs scripts/dev-docked-tab.test.mjs scripts/dev-empty-page.test.mjs scripts/dev-form-check.test.mjs scripts/dev-image-from-computer.test.mjs scripts/dev-inspector-reach.test.mjs scripts/dev-keyboard-journey.test.mjs scripts/dev-large-text.test.mjs scripts/dev-live-empty.test.mjs scripts/dev-mail-alt-mailto.test.mjs scripts/dev-mail-unsupported.test.mjs scripts/dev-no-block-ids.test.mjs scripts/dev-palette-said.test.mjs scripts/dev-photo-words.test.mjs scripts/dev-preview-dock-states.test.mjs scripts/dev-proof-quiet-edit.test.mjs scripts/dev-quote-look.test.mjs scripts/dev-reset-block-focus.test.mjs scripts/dev-save-leave.test.mjs scripts/dev-starter-note.test.mjs scripts/dev-tap-outside.test.mjs scripts/dev-tui-width-stable.test.mjs scripts/dev-viewport.test.mjs src/chrome/bar-said.test.mjs src/chrome/surface-switch-canvas.test.mjs src/element/fit-frame-chrome.test.mjs', minutes: 15 },
+  { name: 'lab part 4 of 6', run: 'node --test --test-concurrency=3 scripts/dev-bar-undo-reach.test.mjs scripts/dev-bound-parity.test.mjs scripts/dev-check-filled-page.test.mjs scripts/dev-columns.test.mjs scripts/dev-draft-size.test.mjs scripts/dev-error-words.test.mjs scripts/dev-form-group.test.mjs scripts/dev-inspector-apply.test.mjs scripts/dev-inspector-save-fails.test.mjs scripts/dev-keyboard-move-past.test.mjs scripts/dev-layout-landed.test.mjs scripts/dev-live-layout.test.mjs scripts/dev-mail-anchor-heading.test.mjs scripts/dev-missing-field-words.test.mjs scripts/dev-note-place.test.mjs scripts/dev-panel-add-focus.test.mjs scripts/dev-picture-drop-edges.test.mjs scripts/dev-preview-sheet-focus.test.mjs scripts/dev-publish-focus.test.mjs scripts/dev-reader-polish-4.test.mjs scripts/dev-reset-undo.test.mjs scripts/dev-scout5-nits.test.mjs scripts/dev-summary-row.test.mjs scripts/dev-top-block-moves.test.mjs scripts/dev-undo-note.test.mjs scripts/dev-wide-choice.test.mjs src/chrome/bar.test.mjs src/chrome/surface-switch.test.mjs test/block-palette-popover.test.mjs', minutes: 15 },
+  { name: 'lab part 5 of 6', run: 'node --test --test-concurrency=3 scripts/dev-beside-block-moves.test.mjs scripts/dev-callout-follow-ups.test.mjs scripts/dev-check-says-result.test.mjs scripts/dev-conflict-phone.test.mjs scripts/dev-edit-note-words.test.mjs scripts/dev-figure-caption.test.mjs scripts/dev-heading-enter.test.mjs scripts/dev-inspector-collections.test.mjs scripts/dev-inspector-short-window.test.mjs scripts/dev-keyboard-move-top.test.mjs scripts/dev-left-edge.test.mjs scripts/dev-m3-a11y-lamp.test.mjs scripts/dev-mail-budget-wrap.test.mjs scripts/dev-move-a-part.test.mjs scripts/dev-note-sentences.test.mjs scripts/dev-panel-add.test.mjs scripts/dev-picture-drop.test.mjs scripts/dev-proof-headline.test.mjs scripts/dev-publish-next-in-view.test.mjs scripts/dev-reader-polish.test.mjs scripts/dev-rich-paragraph.test.mjs scripts/dev-scout6-nits.test.mjs scripts/dev-surface-arrows.test.mjs scripts/dev-tui-fit.test.mjs scripts/dev-unseen-image.test.mjs scripts/dev-width-tools-text.test.mjs src/chrome/binding-add-back.test.mjs src/element/bp-agility-edge.test.mjs', minutes: 15 },
+  { name: 'lab part 6 of 6', run: 'node --test --test-concurrency=3 scripts/dev-binding-name-phone.test.mjs scripts/dev-callout-look.test.mjs scripts/dev-check-to-publish.test.mjs scripts/dev-copy-keeps-words.test.mjs scripts/dev-email-first.test.mjs scripts/dev-first-save-stays-put.test.mjs scripts/dev-hero-look.test.mjs scripts/dev-inspector-last-field.test.mjs scripts/dev-inspector-tall-field.test.mjs scripts/dev-keyboard-move-words.test.mjs scripts/dev-link-header-layout.test.mjs scripts/dev-m3-a11y-newsletter.test.mjs scripts/dev-mail-form-proof.test.mjs scripts/dev-move-drag-rows.test.mjs scripts/dev-note-standing.test.mjs scripts/dev-panel-stays-put.test.mjs scripts/dev-place-fields.test.mjs scripts/dev-proof-measurement.test.mjs scripts/dev-publish-pair.test.mjs scripts/dev-reflow-320.test.mjs scripts/dev-rtl-words.test.mjs scripts/dev-scout7-finish.test.mjs scripts/dev-surface-parity.test.mjs scripts/dev-tui-next-whole.test.mjs scripts/dev-view-still.test.mjs scripts/m3-a11y-followups.test.mjs src/chrome/binding-mount.test.mjs src/element/bp-agility-m1.test.mjs', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
