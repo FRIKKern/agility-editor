@@ -24,6 +24,9 @@ test('standalone saves the horizontal nudge and the next slot when Alt stays hel
   for (const key of ['section', 'rev', 'readOnly']) {
     Object.defineProperty(editor, key, { get: () => el[key], set: value => { el[key] = value; } });
   }
+  for (const name of ['toggleAttribute', 'setAttribute', 'removeAttribute', 'getAttribute', 'hasAttribute']) {
+    editor[name] = el[name].bind(el);
+  }
   el.addEventListener('bp-agility:ops', () => editor.dispatchEvent(new Event('bp-agility:ops')));
   await bootStandalone(editor);
   const { press, release } = keys(el, 'h1');
