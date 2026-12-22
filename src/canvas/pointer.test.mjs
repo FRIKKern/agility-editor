@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPointer, measureGrid } from './pointer.js';
 
-function setup() {
-  const handlers = new Map(), commits = [], ghosts = new Set();
+/** @param {boolean} [frames] whether the window draws in frames, each one drawn by `frame()` */
+function setup(frames = false) {
+  const handlers = new Map(), commits = [], ghosts = new Set(), queue = [], view = new Map();
   const style = { gridTemplateColumns: '30px '.repeat(10), gridTemplateRows: '30px 30px 30px 30px',
     borderLeftWidth: '3px', borderTopWidth: '2px', paddingLeft: '13px', paddingTop: '19px',
     columnGap: '10px', rowGap: '10px' };
@@ -13,22 +14,27 @@ function setup() {
     getBoundingClientRect: () => ({ left: left + 136, top: top + 61, width: 110, height: 110 }) };
   const canvas = /** @type {any} */ ({
     ownerDocument: {
-      defaultView: { getComputedStyle: () => style },
+      defaultView: { getComputedStyle: () => style,
+        addEventListener: (name, listener) => view.set(name, listener),
+        removeEventListener: (name) => view.delete(name),
+        ...(frames && { requestAnimationFrame: (run) => queue.push(run) }) },
       createElement: () => ({ dataset: {}, style: {}, setAttribute() {}, remove() { ghosts.delete(this); } }),
     },
-    dataset: { cols: '10' }, getBoundingClientRect: rect,
+    dataset: { cols: '10' }, style: {}, getBoundingClientRect: rect,
     contains: (node) => node === block, append: (ghost) => ghosts.add(ghost),
     addEventListener: (name, listener) => handlers.set(name, listener),
     setPointerCapture: (id) => { capture = id; }, hasPointerCapture: (id) => id === capture,
     releasePointerCapture: () => { capture = undefined; },
   });
   /** @type {import('../model/types.js').Section} */
-  const section = { type: 'section', id: 's', blocks: [{ type: 'heading', id: 'hero', heading: 'Welcome' }],
+  const section = { type: 'section', id: 's', blocks: [{ type: 'heading', id: 'hero', heading: 'Welcome' },
+    { type: 'paragraph', id: 'top', text: 'Above it.' }],
     layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [], frames: {
-      wide: { cols: 10, ref: true, places: { hero: { area: [2, 4, 5, 7] } } },
+      wide: { cols: 10, ref: true, places: { hero: { area: [2, 4, 5, 7] }, top: { area: [1, 1, 2, 2] } } },
     } } };
   let context = { section, frame: 'wide', epoch: 1, ids: ['hero'], selGen: 1 };
-  const pointer = createPointer(canvas, { context: () => context, commit: (op, label) => commits.push({ op, label }) });
+  const pointer = createPointer(canvas, { context: () => context,
+    commit: (op, label) => commits.push({ op, label }) });
   const event = (clientX, clientY, overrides = {}) => /** @type {any} */ ({
     isPrimary: true, button: 0, pointerId: 4, clientX, clientY, defaultPrevented: false,
     target: { closest: (selector) => selector === '[data-resize]' ? null : block },
@@ -40,7 +46,9 @@ function setup() {
   }), 'hero');
   const send = (name, dx, dy, overrides = {}) => handlers.get(name)(event(180 + dx, 160 + dy, overrides));
   return { canvas, style, pointer, ghosts, commits, start, send, capture: () => capture,
-    scroll() { top -= 20; left -= 5; }, rebind() { context = { ...context, epoch: 2 }; }, lock() { context = null; } };
+    scroll(up = 20, across = 5) { top -= up; left -= across; view.get('scroll')?.(); },
+    frame() { for (const run of queue.splice(0)) run(); },
+    rebind() { context = { ...context, epoch: 2 }; }, lock() { context = null; } };
 }
 
 test('grid measurement reads CSS tracks, gaps, border, padding and current scroll position', () => {
@@ -97,9 +105,9 @@ test('a press waits for the threshold and tracks only its captured pointer', () 
   assert.equal(f.ghosts.size, 1);
   assert.equal([...f.ghosts][0].style.left, '173px');
   assert.equal(f.commits.length, 0);
-  f.send('pointerup', 80, 0);
+  f.send('pointerup', 40, 0);
   assert.deepEqual(f.commits, [{ label: 'Moved Heading “Welcome”',
-    op: { op: 'place', section: 's', frame: 'wide', id: 'hero', area: [2, 6, 5, 9] } }]);
+    op: { op: 'place', section: 's', frame: 'wide', id: 'hero', area: [2, 5, 5, 8] } }]);
   assert.equal(f.ghosts.size, 0);
   assert.equal(f.capture(), undefined);
 });
@@ -110,6 +118,7 @@ test('an unsnapped drop and a drag back to the starting area both produce zero o
   f.send('pointerup', 2, 0);
   f.start();
   f.send('pointermove', 40, 0);
+  f.send('pointermove', 0, 0);
   f.send('pointerup', 0, 0);
   assert.equal(f.ghosts.size, 0);
   assert.deepEqual(f.commits, []);
@@ -171,4 +180,48 @@ test('Shift on a corner keeps the original square instead of the free pull heigh
     f.send('pointerup', 80, 0, { shiftKey });
   }
   assert.deepEqual(f.commits.map(({ op }) => op.area), [[2, 4, 5, 9], [2, 4, 7, 9]]);
+});
+
+test('letting go stores what was last drawn, however far the pointer or the page has gone since', () => {
+  const landed = (/** @type {(f: ReturnType<typeof setup>) => void} */ after) => {
+    const f = setup(true);
+    f.start();
+    f.send('pointermove', 80, 0);
+    const shown = [...f.ghosts][0].style.left;
+    after(f);
+    assert.equal(shown, '213px');
+    return f.commits.map(({ op }) => op.area);
+  };
+  assert.deepEqual(landed((f) => f.send('pointerup', 160, 0)), [[2, 6, 5, 9]], 'the pointer slid as it was lifted');
+  assert.deepEqual(landed((f) => { f.scroll(0, 80); f.send('pointerup', 80, 0); }), [[2, 6, 5, 9]], 'the page slid');
+  assert.deepEqual(landed((f) => { f.scroll(0, 80); f.frame(); f.frame(); f.send('pointerup', 80, 0); }),
+    [[2, 8, 5, 11]], 'the page slid, and the box went along on the next frame');
+  const f = setup(true);
+  f.start();
+  f.send('pointerup', 80, 0);
+  assert.deepEqual(f.commits.map(({ op }) => op.area), [[2, 6, 5, 9]], 'nothing was drawn yet: worked out once');
+});
+
+test('a drag is worked out once a frame, at the newest pointer', () => {
+  const f = setup(true);
+  f.start();
+  let reads = 0;
+  const left = () => [...f.ghosts][0].style.left;
+  f.send('pointermove', 40, 0);
+  const { style } = [...f.ghosts][0];
+  [...f.ghosts][0].style = new Proxy(style, { set(on, key, value) { if (key === 'left') reads++;
+    return Reflect.set(on, key, value); } });
+  for (const x of [80, 120, 160, 200]) f.send('pointermove', x, 0);
+  assert.deepEqual([reads, left()], [0, '173px'], 'the first move of a frame is drawn, the others wait');
+  f.frame();
+  assert.equal(reads, 0, 'the frame it was drawn for');
+  f.frame();
+  assert.deepEqual([reads, left()], [1, '333px'], 'then the newest, once');
+  f.send('pointermove', 40, 0);
+  assert.equal(reads, 1, 'that frame has its drawing');
+  f.frame();
+  assert.deepEqual([reads, left()], [2, '173px'], 'and the next one draws it');
+  f.pointer.cancel();
+  f.frame();
+  assert.equal(f.ghosts.size, 0);
 });

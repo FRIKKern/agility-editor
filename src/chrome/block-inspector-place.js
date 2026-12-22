@@ -2,7 +2,7 @@ import { resolvePlaces } from '../canvas/grid.js';
 import { landingSaid } from '../canvas/landed-said.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
-import { closeGestureRows } from '../ops/remove-block.js';
+import { closeGestureRows } from '../ops/close-rows.js';
 import { createChromeButton } from './button.js';
 import { createPlaceInspector } from './place-inspector.js';
 

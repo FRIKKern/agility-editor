@@ -32,7 +32,7 @@ export class BpAgility extends ReflectedAttrs {
     super();
     this.#ctrl = fenceReviews(this, createController({
       getDocument: () => this.ownerDocument,
-      getFrame: () => this.frame, getFields: () => this.fields,
+      getFrame: () => this.frame, getFields: () => this.fields, getValues: () => this.values,
       isReadOnly: () => locked(this),
       getContract: () => this.contract,
       requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),
@@ -55,8 +55,7 @@ export class BpAgility extends ReflectedAttrs {
       onEmit: (name, detail) => {
         if (name === 'ops') settleFieldSteps(this, detail);
         this.emit(name, detail);
-        const side = name === 'ops' && /** @type {{ history?: 'undo' | 'redo' }} */ (detail).history;
-        if (side) afterStep(this.#canvas, this.#ctrl, side, () => revealBlock(this.#canvas));
+        if (name === 'ops') afterStep(this.#canvas, this.#ctrl, detail, () => revealBlock(this.#canvas));
       },
     }));
   }

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createBesidePage } from '../../test-support/beside-page.mjs';
 import { createM1Page } from '../model/m1-page.js';
-import { applyRemoveBlock, closeEmptyRows, closeGestureRows } from './remove-block.js';
+import { closeGestureRows } from './close-rows.js';
+import { applyRemoveBlock, closeEmptyRows } from './remove-block.js';
 
 // Loose arrays, as stored drafts hold them.
 const close = (/** @type {any} */ places) => closeEmptyRows(places);

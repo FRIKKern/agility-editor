@@ -59,8 +59,15 @@ export function replacePage(canvas, ctrl, section) {
   if (canvas && ctrl.epoch !== was) emptySaid(canvas.parentElement);
 }
 
+/** What an open text on each canvas follows the page with. @type {WeakMap<HTMLElement, () => void>} */
+const following = new WeakMap();
+/** `stop` runs when the editor is taken down with the text still open: it gets no blur then.
+ * @param {HTMLElement} canvas @param {() => void} stop */
+export const stopWith = (canvas, stop) => { following.set(canvas, stop); };
+
 /** The editor is taken down: nothing of it looks at the page any more. @param {HTMLElement | null} canvas */
 export function stopLooking(canvas) {
+  if (canvas) following.get(canvas)?.();
   if (canvas) stopMark(canvas);
   if (canvas) stopSaid(canvas.parentElement);
 }

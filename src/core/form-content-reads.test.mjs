@@ -141,10 +141,10 @@ test('valid forms give the same boxes and patch as before', () => {
   assert.deepEqual(formBoxes(block, []), [
     { name: 'form-title', label: 'Title', value: 'Join' },
     { name: 'form-intro', label: 'Intro', value: 'Old', locked: false },
-    { name: 'form-label-0', label: 'Field 1 label', value: 'Email?', required: true },
-    { name: 'form-placeholder-0', label: 'Field 1 placeholder', value: '' },
-    { name: 'form-label-2', label: 'Field 2 label', value: 'Q', required: true },
-    { name: 'form-placeholder-2', label: 'Field 2 placeholder', value: 'p' },
+    { name: 'form-label-0', label: 'Question 1', value: 'Email?', required: true },
+    { name: 'form-placeholder-0', label: 'Question 1 example', value: '' },
+    { name: 'form-label-2', label: 'Question 2', value: 'Q', required: true },
+    { name: 'form-placeholder-2', label: 'Question 2 example', value: 'p' },
     { name: 'form-submit', label: 'Submit label', value: 'Go', required: true },
   ]);
   const words = { 'form-intro': '', 'form-placeholder-2': 'q', 'form-submit': 'S' };
