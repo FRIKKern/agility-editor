@@ -1,5 +1,4 @@
 import { resolvePlaces } from '../canvas/grid.js';
-import { overlapSaid } from '../canvas/landed-said.js';
 import { createGroupKeyLift, groupPlaceOps } from '../core/keys/group-lift.js';
 import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
 import { createStack } from '../history/stack.js';
@@ -28,10 +27,22 @@ export function keyFlags({ key, shiftKey, metaKey, ctrlKey, altKey }) {
 const landed = (section, ops) =>
   closeGestureRows(section, ops).reduce((next, op) => applyOp(next, op).section, section);
 
-/** Whether `ops` would lay `ids` over a block when nothing is covered yet.
- * @param {Section} section @param {string} frame @param {string[]} ids @param {PlaceOp[]} ops */
-export const covers = (section, frame, ids, ops) =>
-  ops.length > 0 && overlapSaid(landed(section, ops), frame, ids, section).startsWith('Overlaps');
+/** Whether `a` and `b` share a cell. @param {ReturnType<typeof resolvePlaces>} places */
+function meet(places, a, b) {
+  const p = places[a]?.area, q = places[b]?.area;
+  return !!p && !!q && p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
+}
+
+/** Whether `ops` would lay one of `ids` over a block it doesn't lie over now. During a lift the rows it leaves are
+ * still open. @param {Section} section @param {string} frame @param {string[]} ids @param {PlaceOp[]} ops
+ * @param {boolean} [lifted] */
+export function covers(section, frame, ids, ops, lifted = false) {
+  if (!ops.length) return false;
+  const next = lifted ? ops.reduce((open, op) => applyOp(open, op).section, section) : landed(section, ops);
+  const was = resolvePlaces(section, frame), now = resolvePlaces(next, frame);
+  return Object.keys(now).some(other => !ids.includes(other)
+    && ids.some(id => meet(now, id, other) && !meet(was, id, other)));
+}
 
 /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
  * @param {FieldTitles} [fields] */
