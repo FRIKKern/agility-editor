@@ -89,9 +89,21 @@ export async function mountAgilityEditor(container, options = {}) {
   let baseline = structuredClone(current());
   const editing = () => Boolean(editor.querySelector('[aria-label="Edit paragraph"][role=group]'));
   const dirty = () => !sameData(current(), baseline);
-  const open = openWords(root, () => editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true })));
+  const open = openWords(root, () => tell());
   // Whether a save may have reached Barkpark although no answer came back.
   let unconfirmed = false;
+  // Whether a changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
+  let sending = false;
+  const unsaved = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
+  let told = String([false, false]);
+  /** Says once that `typing` or `unsaved` has turned: by an edit, words in an open editor, or an answer. */
+  function tell() {
+    const now = String([open.changed, unsaved()]);
+    if (lifetime.signal.aborted || now === told) return;
+    told = now;
+    editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
+  }
+  editor.addEventListener('bp-agility:ops', tell);
   // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
   async function request(kind, signal, discard = false) {
     if (busy) throw new Error('A draft request is already in progress.');
@@ -106,6 +118,7 @@ export async function mountAgilityEditor(container, options = {}) {
     };
     check();
     busy = true;
+    sending = kind === 'save' && !sameData(before, baseline);
     try {
       if (kind === 'load') {
         const draft = store ? await store.load(pending) : saved;
@@ -129,7 +142,8 @@ export async function mountAgilityEditor(container, options = {}) {
       if (kind === 'save' && error.unconfirmed) unconfirmed = true;
       throw error;
     } finally {
-      busy = false;
+      busy = sending = false;
+      tell();
     }
   }
 
@@ -139,8 +153,9 @@ export async function mountAgilityEditor(container, options = {}) {
     get dirty() { return dirty(); },
     /** Whether an editor that is still open holds words that aren't in the document yet. */
     get typing() { return open.changed; },
-    /** Whether leaving now could lose words: unsaved edits, words in an open editor, or a save nobody confirmed. */
-    get unsaved() { return !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed); },
+    /** Whether leaving now could lose words: unsaved edits, words in an open editor, a changed page on its way to
+     * Barkpark, or a save nobody confirmed. */
+    get unsaved() { return unsaved(); },
     /** @param {AbortSignal} [signal] */
     save: signal => request('save', signal),
     /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */
