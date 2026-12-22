@@ -5,8 +5,9 @@
 // whether the page still has room.
 import { cleanWords } from '../model/block-words.js';
 import { MAIL_HIDES, mailHides, PAGE_FULL } from './image-file.js';
-import { landedWords, readInTurn } from './picture-line.js';
+import { readInTurn } from './picture-line.js';
 import { picturePage, replacedWords } from './picture-page.js';
+import { CHANGED, comingWords, FAILED, landedWords, READY, REFUSED, SAME, STOPPED } from './picture-said.js';
 import { withShort } from './said-fit.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
@@ -14,18 +15,7 @@ import { withShort } from './said-fit.js';
 /** @typedef {{ alt: boolean, caption: boolean, page: unknown, stop: AbortController }} Job which words the
  * author has written since the file was chosen, the page it was chosen for, and what gives it up */
 
-export const REFUSED = withShort('The image was not added: the editor is busy or read-only. Try again.',
-  'The image was not added. Try again.');
-export const CHANGED = withShort(
-  'The image was not added: the picture here changed while it was made ready. Choose it again.',
-  'Not added: the picture here changed.');
-export const STOPPED = withShort('The chosen image was not added, since you began to write an address.',
-  'Not added: you began an address.');
-export const FAILED = withShort('The image was not added: something went wrong on the way. Choose it again.',
-  'The image was not added. Choose it again.');
-export const SAME = 'This picture is already here.';
-export const READY = withShort('The image is ready. It goes in when you have finished the text you are writing.',
-  'Ready. It goes in after the open text.');
+export { CHANGED, FAILED, READY, REFUSED, SAME, STOPPED, TOO_SLOW } from './picture-said.js';
 /** How often a finished picture asks whether it can go in, in ms. It waits while the page is replaced or the author
  * writes, for as long as that takes; an editor that refuses it for another reason gets this long. */
 const ASK = 200, REFUSAL_WAIT = 5000;
@@ -146,7 +136,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     const known = marks.get(id);
     stopped.delete(id);
     page.clear();
-    tell(id, '', withShort(`Getting “${chosen.name}” ready for the page…`, 'Getting the picture ready…'));
+    tell(id, '', comingWords(chosen.name));
     let made = await ready(chosen, fits, job, wanted), became = '', same = false;
     for (let tries = 1; ; tries++) {
       const src = made.src ?? '', now = find();
@@ -166,7 +156,8 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     if (became !== 'in') return tell(id, became === 'gone' ? '' : became === 'full' ? PAGE_FULL : became);
     const { src = '', mark } = made;
     if (!same) marks.set(id, { src, mark });
-    tell(id, '', same ? [SAME, mailHides(src) ? MAIL_HIDES : ''].filter(Boolean).join(' ') : landedWords(made));
+    tell(id, '', same ? withShort([SAME, mailHides(src) ? MAIL_HIDES : ''].filter(Boolean).join(' '), SAME)
+      : landedWords(made));
     if (!same) landed(id);
   }
 

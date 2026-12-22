@@ -6,8 +6,9 @@
 // until it has answered the picture is on its way, and what became of it is said after that.
 import { PAGE_FULL } from '../chrome/image-file.js';
 import { insertionOps } from '../chrome/palette-insertion.js';
-import { landedWords, readInTurn } from '../chrome/picture-line.js';
+import { readInTurn } from '../chrome/picture-line.js';
 import { picturePage, replacedWords } from '../chrome/picture-page.js';
+import { comingWords, landedWords } from '../chrome/picture-said.js';
 import { putSaid, sayIn } from '../chrome/said-place.js';
 import { withShort, shortOf } from '../chrome/said-fit.js';
 import { instantiateTemplate, templateGroupAt } from '../core/block-templates.js';
@@ -26,9 +27,9 @@ const FAILED = 'The picture was not added. Try again.';
 /** @param {string} name @param {string} why the host's own words */
 export const refusedWords = (name, why) => withShort(`“${name}” was not added. ${why}`, `“${name}” was not added.`);
 export const hereWords = (/** @type {string} */ name) => `“${name}” is on the page now.`;
-export const comingWords = (/** @type {string[]} */ names) => names.length > 1
-  ? withShort(`Getting ${names.length} pictures ready for the page…`, `Getting ${names.length} pictures ready…`)
-  : names.length ? withShort(`Getting “${names[0]}” ready for the page…`, 'Getting the picture ready…') : '';
+export const allComing = (/** @type {string[]} */ [name, ...more]) => more.length
+  ? withShort(`Getting ${more.length + 1} pictures ready for the page…`, `Getting ${more.length + 1} pictures ready…`)
+  : name === undefined ? '' : comingWords(name);
 const READY = withShort('The picture is ready. It goes in when you have finished the text you are writing.',
   'Ready. It goes in after the open text.');
 /** How often a finished picture asks whether it can go in, how long an editor that refuses it gets, both in ms, and how
@@ -57,7 +58,7 @@ export function newPictures(doc, editor, say, show, read = readInTurn) {
   function tell(words = '') {
     const empty = () => { told = ''; sayIn(note, ''); stopLost(); };
     placed ||= putSaid(editor, [note], 'stands', { fits: true, empty });
-    const some = coming.length > 0, text = words || comingWords(coming.map(({ name }) => name));
+    const some = coming.length > 0, text = words || allComing(coming.map(({ name }) => name));
     note.toggleAttribute(COMING, some);
     win[some ? 'addEventListener' : 'removeEventListener']('beforeunload', leaving);
     // The place may write fewer words than these, so what it was told is kept here.

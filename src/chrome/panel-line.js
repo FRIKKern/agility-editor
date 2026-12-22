@@ -10,10 +10,13 @@ import { createChromeButton } from './button.js';
 import { NARROW } from './panel-add.js';
 import { markForm } from './panel-line-fields.js';
 import { mountLineSaid } from './panel-line-said.js';
+import { withShort } from './said-fit.js';
+import { ONLY_BLOCK } from '../ops/remove-block.js';
 
 /** 700 px, and more as the text gets larger. */
 const WIDE = '(width >= 43.75em)';
 const GAP = 8;
+withShort(ONLY_BLOCK, 'Add another block before deleting it.');
 /** The name's row where it stands alone, and the line's height with it. With nothing chosen there is no name. */
 const NAME = '1.75rem', TALL = `calc(${NAME} + 0.5rem + var(--ui-spacing)*9)`;
 /** @type {WeakMap<Element, () => void>} */ const forms = new WeakMap();

@@ -42,12 +42,21 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
         await until(() => evaluate(`${node(selector)}.matches(':hover')`), `${selector} to be hovered`);
       };
+      // One lap of the page at most. How many stops it has isn't this test's matter: Tab into the canvas chooses a
+      // block, whose fields are stops too.
       const tabTo = async (selector) => {
-        for (let step = 0; step < 20; step++) {
+        /** @type {string[]} */ const stops = [];
+        await evaluate('window.lapFrom = document.activeElement; true');
+        for (let step = 0; step < 60; step++) {
           await key('Tab');
-          if (await evaluate(`${node(selector)}.matches(':focus-visible')`)) return;
+          const { there, lap, name } = await evaluate(`(() => { const at = document.activeElement;
+            return { there: ${node(selector)}.matches(':focus-visible'), lap: at !== document.body && at === lapFrom,
+              name: (at.getAttribute('aria-label') || at.textContent).trim().slice(0, 24) || at.localName }; })()`);
+          stops.push(name);
+          if (there) { t.diagnostic(`${width} ${scheme}, ${stops.length} Tabs: ${stops.join(' › ')}`); return; }
+          if (lap) break;
         }
-        ok(false, `Tab did not reach ${selector}`);
+        ok(false, `Tab did not reach ${selector}: ${stops.join(' › ')}`);
       };
 
       const rest = await styles(CHECK);

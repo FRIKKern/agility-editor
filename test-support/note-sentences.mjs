@@ -3,19 +3,14 @@
 // since it asks for something or warns, and has no shorter form.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
-import { kindIssue, LOAD_ERROR, MOVING_HELD, MOVING_TOO_LARGE, PAGE_FULL, tooManyPixels, unreadable }
-  from '../src/chrome/image-file.js';
-import { addedSaid } from '../src/chrome/palette-mount.js';
-import { deletedSaid } from '../src/element/key-note.js';
+import { kindIssue } from '../src/chrome/image-file.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid } from '../src/element/move-said.js';
-import * as jobs from '../src/chrome/picture-jobs.js';
-import { landedWords, TOO_SLOW } from '../src/chrome/picture-line.js';
-import { NO_DESCRIPTION, OLD_CAPTION, OLD_DESCRIPTION } from '../src/chrome/picture-words.js';
 import { WORDS } from '../src/element/picture-drop.js';
-import { comingWords, goneWords, hereWords, REFUSED, refusedWords } from '../src/element/picture-new.js';
+import { barSentences } from './bar-sentences.mjs';
+import { panelSentences } from './panel-sentences.mjs';
 
 const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
@@ -49,10 +44,10 @@ export function sentences(page, touch) {
     add(`Moved ${HEADING} out of the row, to a line of its own ${end}.${page2}`,
       new RegExp(`^Moved .*out of the row.*${alone}`), movedShown(page, [ids[1]], page2, 'wide', left));
   }
-  // A move that would lay a block over another is not made. That warns, and says all it knows.
+  // A move that would lay a block over another is not made.
   const back = ['', `${HEADING} put back. `, '12 blocks put back. '];
-  for (const what of back) for (const n of ['', ' and 12 more blocks']) {
-    add(`${what}That would cover ${QUOTE}${n}.`, /That would cover Quote .*\.$/, {}, true);
+  for (const what of back) for (const [n, few] of [['', 'Quote'], [' and 12 more blocks', '13 blocks']]) {
+    add(`${what}That would cover ${QUOTE}${n}.`, /That would cover .*\.$/, { short: `That would cover ${few}.` });
   }
   for (const step of [-1, 1]) for (const part of [[ids[0]], ids]) add(partStuck(page, part, step, 'wide'), /lready/,
     { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` });
@@ -82,16 +77,29 @@ export function sentences(page, touch) {
     add(`Dropped ${what}`, /^Dropped/);
     add(`${what} put back`, /put back$/);
   }
-  // On a free grid a move can cover other blocks. That is a warning, and says all it knows.
+  // On a free grid a move can cover other blocks.
   add('Row 12, column 12.', /^Row 12, column 12\.$/);
   add('16 columns wide, 12 rows tall.', /^16 columns wide, 12 rows tall\.$/);
-  add(`Row 12, column 2. The 3 empty rows above it close. No longer overlaps ${HEADING}.`,
-    /^Row 12, column 2\. The 3 empty rows above it close\. No longer overlaps /, {}, true);
+  add(`Row 12, column 2. The 3 empty rows above it close. No longer overlaps ${HEADING}.`, /No longer overlaps .*\.$/,
+    { short: 'No longer overlaps Heading.' });
   for (const key of ['Undo', 'Escape']) for (const did of [`Dropped ${HEADING}. Row 12, column 2.`,
-    'Row 12, column 2.', `Moved ${HEADING}.`]) {
+    'Row 12, column 2.', '16 columns wide, 12 rows tall.']) {
+    add(`${did} Covers ${QUOTE}. ${key} takes it back.`, /Covers .*\. (Undo|Escape) takes it back\.$/,
+      { short: `Covers Quote. ${key} takes it back.` });
     add(`${did} Covers ${QUOTE} and ${HEADING}. Lies under ${QUOTE}. ${key} takes it back.`,
-      /Covers .*\. Lies under .*\. (Undo|Escape) takes it back\.$/, {}, true);
+      /(Lies under|Overlaps) .*\. (Undo|Escape) takes it back\.$/,
+      { short: `Overlaps 3 blocks. ${key} takes it back.` });
   }
+  // After a drop only the overlap is shown, and in little room without names: it never takes a line more.
+  for (const [over, short] of [[`Covers ${QUOTE}.`, 'Covers Quote.'], [`Lies under ${QUOTE}.`, 'Lies under Quote.'],
+    [`Covers ${QUOTE} and ${HEADING}.`, 'Covers 2 blocks.'], [`Covers ${QUOTE}. Lies under ${HEADING}.`,
+      'Overlaps 2 blocks.']]) for (const did of [`Moved ${HEADING}.`, 'Duplicated a block by dragging.']) {
+    const undo = 'Undo takes it back.';
+    add(`${did} ${over} ${undo}`, /(Covers|Lies under|Overlaps) .*\. Undo takes it back\.$/,
+      { shown: `${over} ${undo}`, short: `${short} ${undo}` });
+  }
+  add(`Moved ${HEADING}. No longer overlaps ${QUOTE}.`, /No longer overlaps .*\.$/,
+    { shown: `No longer overlaps ${QUOTE}.`, short: 'No longer overlaps Quote.' });
   for (const text of ['Cancelled waiting moves.', 'Cancelled 2 queued Undo and Redo requests.',
     'Save failed. The move has not been undone.', 'Save failed. Cancelled waiting moves.',
     'Finish saving the moves before using Redo.', 'Cannot use Undo while the editor is locked.',
@@ -119,25 +127,11 @@ export function sentences(page, touch) {
     const words = kindIssue(/** @type {File} */ ({ type, name }));
     add(words, /SVG .*PNG|HEIC photo.*JPEG|not an image/, { short: shortOf(words) });
   }
-  // What becomes of a picture that is read first, and what the panel's closed form says of one.
-  const file = 'Warm water from the pier.jpg', kept = { src: 'data:image/jpeg;base64,A', from: 9e6, to: 4e5 };
-  for (const words of [unreadable(file), tooManyPixels(file, 12000, 9000), PAGE_FULL, MOVING_TOO_LARGE, MOVING_HELD,
-    TOO_SLOW, REFUSED, goneWords(file), refusedWords(file, 'The page is closed for changes.'), jobs.REFUSED,
-    jobs.CHANGED, jobs.STOPPED, jobs.FAILED, jobs.SAME, jobs.READY, LOAD_ERROR, NO_DESCRIPTION, OLD_DESCRIPTION,
-    OLD_CAPTION, hereWords(file), comingWords([file]), comingWords([file, file]), landedWords(kept),
-    landedWords({ ...kept, worse: true }), landedWords({ src: 'data:image/webp;base64,A' })]) {
-    add(words, /[Aa]dded|opened|pixels|room|already|eady|load|description|caption|on the page|show it|too big|GIF/,
-      { short: shortOf(words) });
-  }
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
     add(stepSaid(side, 'Undo ' + label), /^(Undid|Redid|Undone|Redone)/);
-  for (const block of page.blocks) {
-    const [words, short] = deletedSaid(block);
-    add(words, /^Deleted .+\. Undo takes it back\.$/, { short });
-  }
-  for (const blockIds of [ids, ids.slice(0, 1)]) add(addedSaid(/** @type {any} */ (
-    { label: 'Inserted Hero', blockIds, state: { section: page } })), /^Added Hero[.:]/, {}, true);
+  barSentences(page, add);
+  panelSentences(page, add);
   return out;
 }
 

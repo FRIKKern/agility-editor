@@ -11,7 +11,7 @@ import { handleMoveKey } from './keyboard.js';
 import { liftRules } from './lift-rules.js';
 import { moveWrites } from './move-writes.js';
 import { moveGesture } from './move-gesture.js';
-import { moveSaid } from './move-said.js';
+import { moveSaid, moveShort } from './move-said.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { Key } from './keyboard.js' */
@@ -73,7 +73,11 @@ export function editorKeys(host, run, commit, read, callbacks) {
     const label = `Moved ${partName(drawn, ids, fields)}`;
     const batch = run.take(page);
     send(page, label, [...(batch?.ops ?? []), ...ops], group, (accepted) => {
-      if (!step) { say(moveSaid(accepted, frame, ids, false, fields, page, accepted)); return; }
+      if (!step) {
+        say(moveSaid(accepted, frame, ids, false, fields, page, accepted),
+          moveShort(accepted, frame, ids, fields, page));
+        return;
+      }
       const said = movedSaid(page, accepted, frame, ids, label, { grid, left });
       say(said.text, said.how);
     });
@@ -83,11 +87,12 @@ export function editorKeys(host, run, commit, read, callbacks) {
     end: gesture.end, cancelWaiting: writes.cancel,
     /** The pointer's step. No steps: `label` is why it was not made.
      * @param {any} ops one, or a list @param {string} label
-     * @param {{ left?: number }} [planned] they are the very steps the dashed box was drawn from */
+     * @param {import('../canvas/pointer.js').Planned} [planned] they are the very steps the dashed box was drawn
+     * from */
     drag(ops, label, planned) {
       const { section, ids, frame, locked } = read(), list = [ops].flat();
       if (!section || locked) return;
-      if (!list.length) { say(label); return; }
+      if (!list.length) { say(label, planned?.how); return; }
       commit(section, label, list, '', planned ? 'planned' : true, { report(error) {
         const said = error ? null
           : dropWords(section, read().section, frame, ids, list, label, planned, host.getFields?.());
