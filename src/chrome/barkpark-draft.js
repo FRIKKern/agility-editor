@@ -62,9 +62,11 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     const sections = [section, ...draft.sections.slice(1)];
     return { sections, fields, values };
   }
+  /** The draft, when it holds `set`. A published page is no draft of the author's, also with the same words: somebody
+   * has published or deleted theirs. */
   async function readBack(set, signal) {
     const fresh = await read(signal);
-    return sameData(structuredClone(content(fresh)), structuredClone(set)) ? fresh : null;
+    return fresh.draft && sameData(structuredClone(content(fresh)), structuredClone(set)) ? fresh : null;
   }
   /** Compare the attempted snapshot without issuing another mutation.
    * @param {Draft} draft @param {AbortSignal} [signal] */

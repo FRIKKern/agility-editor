@@ -313,6 +313,74 @@ test('an answer to the rehearsal that can’t be read is no save that may have a
   assert.equal(server.rows.draft, null);
 });
 
+/** The next real save is stored and answered without a version. Then `change` happens, before the page is read. */
+function answerWithoutVersion(/** @type {any} */ server, /** @type {() => void} */ change) {
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method !== 'POST' || call.dry) return run();
+    server.hooks.answer = null;
+    await run();
+    change();
+    return Response.json({ results: [{ id: 'drafts.story' }] });
+  };
+}
+const publishDraft = (/** @type {any} */ server) => {
+  server.rows.published = { ...server.rows.draft, _id: 'story', _rev: 'p3' };
+  server.rows.draft = null;
+};
+const deleteDraft = (/** @type {any} */ server) => { server.rows.draft = null; };
+
+for (const [what, change, words] of /** @type {[string, (server: any) => void, string][]} */ ([
+  ['published', publishDraft, 'Mine'],
+  ['deleted', deleteDraft, fullPage().sections[0].blocks[1].text],
+])) {
+  // As Agility sends a page: with `fields` and `values`, so that what is read back can be the same.
+  const whole = () => ({ ...fullPage(), fields: [], values: {} });
+  const drafted = () => open({ published: whole(), draft: { ...theirDraft(), fields: [], values: {} } });
+  test(`a draft ${what} right after a save without a version: a conflict, not “Saved”, and not stuck`, async () => {
+    const { server, store, write } = await drafted();
+    answerWithoutVersion(server, () => change(server));
+    const error = await store.save(write(words)).then((saved) => assert.fail(`saved: ${saved.rev}`), (reason) => reason);
+    assert.equal(error.name, 'DraftConflict');
+    assert.doesNotMatch((await refusal(store.save(write('After')))).message, /Open the page before saving/);
+    const again = /** @type {any} */ (await store.load());
+    assert.equal((await store.save(write('After', again))).rev, server.rows.draft._rev);
+  });
+  test(`a draft ${what} after a lost answer: reconcile says it isn’t there as a draft`, async () => {
+    const { server, store, write } = await drafted();
+    loseSave(server, true);
+    const mine = write(words);
+    await refusal(store.save(mine));
+    change(server);
+    const { landed, draft } = await store.reconcile(mine);
+    assert.deepEqual([landed, draft], [false, mine]);
+  });
+}
+
+test('a draft deleted right after a save without a version: a late save can’t make “Saved” untrue', async () => {
+  const { server, store, page, write } = await open({ published: { ...fullPage(), fields: [], values: {} } });
+  const held = holdSave(server);
+  await refusal(store.save(write('One')));
+  loseSave(server, true);
+  await refusal(store.save(page));
+  loseSave(server, false);
+  await refusal(store.save(write('Two')));
+  answerWithoutVersion(server, () => deleteDraft(server));
+  assert.equal((await refusal(store.save(page))).name, 'DraftConflict');
+  await held.late();
+  const before = server.log.length;
+  assert.equal((await refusal(store.save(page))).name, 'DraftConflict');
+  assert.equal(server.log.length, before);
+});
+
+test('a first draft deleted right after an answer without a version is not made again', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, false);
+  await refusal(store.save(write('One')));
+  answerWithoutVersion(server, () => deleteDraft(server));
+  assert.equal((await refusal(store.save(write('Two')))).name, 'DraftConflict');
+  assert.equal(server.rows.draft, null);
+});
+
 test('a second save that arrives late, on top of the draft, is no conflict', async () => {
   const { server, store, write } = await open();
   loseSave(server, true);

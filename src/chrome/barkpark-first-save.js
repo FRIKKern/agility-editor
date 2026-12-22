@@ -106,7 +106,7 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
         late.add(at.rev);
       }
       // The unanswered save may have arrived after the page was read. Then the newer version is the author's own.
-      else if (!again && waiting && error instanceof DraftConflict) return first(draft, signal, true);
+      else if (!again && waiting && !at.past && error instanceof DraftConflict) return first(draft, signal, true);
       throw error;
     }
   }
@@ -130,7 +130,8 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
     const rev = stored.rev ?? stored.document?._rev;
     if (typeof rev === 'string' && rev) return { rev, toFix };
     const found = await held(signal);
-    if (!found.draft || !sameStored(now, asSent(contentOf(found)))) throw conflict(found.rev);
+    // It was stored, so whatever stands there instead was put there after it.
+    if (!found.draft || !sameStored(now, asSent(contentOf(found)))) throw conflict(at.past = found.rev);
     return { rev: found.rev, toFix };
   }
 

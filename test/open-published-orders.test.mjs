@@ -1,11 +1,12 @@
 // Thousands of random orders of saving, losing answers, undoing, opening again and somebody else's changes, against the
 // stand-in for Barkpark, where every save lands only on the version it names. After each order everything that was
-// delayed lands, and then five things must hold:
+// delayed lands, and then six things must hold:
 //   overwritten   nobody else's version was replaced, unless the author had opened that version
 //   not saved     when "Saved" or "No changes" was the last thing said and nobody else came after, the page is as on
 //                 the screen
 //   not told      no save goes through as if nothing had happened after somebody deleted the author's own draft, when
 //                 the author's app had seen that draft
+//   stuck         no save fails here, before anything is asked of Barkpark, unless it is for a conflict
 //   sent anyway   after "changed elsewhere", nothing is sent before the page is opened again
 //   false alarm   "changed elsewhere" is said only when somebody else did something, or an old save of the author's
 //                 arrived after they had opened the page again. Counted apart for a page that has a draft already,
@@ -42,7 +43,7 @@ async function run(seed, state) {
   const start = fullPage(), server = barkpark(state === 'draft'
     ? { draft: { ...start, _id: 'drafts.story', _rev: 'd0' } } : {});
   const { rows, hooks } = server, store = barkparkDraft(server.options), steps = /** @type {string[]} */ ([]);
-  const found = { overwritten: 0, 'not saved': 0, 'not told': 0, 'sent anyway': 0,
+  const found = { overwritten: 0, 'not saved': 0, 'not told': 0, 'sent anyway': 0, stuck: 0,
     'false alarm': 0, 'false alarm on a draft': 0,
     accepted: 0, published: 0 };
   const current = () => rows.draft ?? rows.published;
@@ -51,7 +52,7 @@ async function run(seed, state) {
   /** What the author sent without an answer, by the version it was for. @type {{ rev: string, words: string }[]} */
   let unanswered = [];
   /** @type {(() => Promise<void>)[]} */ let delayed = [];
-  let others = 0, made = 0, reopened = false, deleted = false, refused = false, seen = current()._rev;
+  let others = 0, during = 0, made = 0, reopened = false, deleted = false, refused = false, seen = current()._rev;
   const opened = new Set([seen]);
   // The author's app: what it has on the screen, what it last heard, and what it says.
   /** @type {any} */ let page = await store.load();
@@ -92,6 +93,14 @@ async function run(seed, state) {
     if (fate === 'refused') return Response.json({}, { status: 422 });
     if (fate === 'no version') {
       const response = await store1(call, run), body = await response.json();
+      // The app now reads the page to learn its version. Somebody can be there first.
+      const between = response.ok && pick(['', 'publish', 'deleteDraft']);
+      if (between) {
+        steps.push(`${between} meanwhile`);
+        if (between === 'deleteDraft') deleted ||= Boolean(rows.published) && !theirs.has(rows.draft?._rev);
+        await does[between]();
+        during += 1;
+      }
       for (const result of body.results ?? []) { delete result.document; delete result.rev; }
       return Response.json(body, { status: response.status });
     }
@@ -114,7 +123,7 @@ async function run(seed, state) {
     // All the way back is what an author does most, and what a late save or a deleted draft can disturb.
     undo() { screen = next() < 0.5 ? texts[0] : pick(texts); },
     async save() {
-      const sent = structuredClone(page), count = others;
+      const sent = structuredClone(page), asked = server.log.length;
       sent.section.blocks[1].text = screen;
       try {
         const saved = /** @type {any} */ (await store.save(sent));
@@ -127,9 +136,10 @@ async function run(seed, state) {
         saidAt = others;
       } catch (error) {
         said = error.name === 'DraftConflict' ? 'conflict' : 'not saved';
+        if (said === 'not saved' && server.log.length === asked) found.stuck += 1;
         // A page that has a draft already sends again after a conflict, as before this change.
         if (said === 'conflict' && !page.draft) refused = true;
-        if (said === 'conflict' && !count && !reopened)
+        if (said === 'conflict' && !others && !reopened)
           found[page.draft ? 'false alarm on a draft' : 'false alarm'] += 1;
       }
       steps.push(`-> ${said}`);
@@ -178,10 +188,11 @@ async function run(seed, state) {
   const often = next() < 0.5 ? [...mine, ...mine, ...mine, ...someone, 'reopen']
     : [...mine, ...someone, 'same', 'publish', 'deleteDraft', 'unpublish', 'reopen'];
   for (let i = 4 + Math.floor(next() * 12); i > 0; i -= 1) {
-    const step = pick(often), before = JSON.stringify(rows.published), publishes = /publish/.test(step);
+    const step = pick(often), before = JSON.stringify(rows.published), then = during;
     steps.push(step);
     await does[step]();
-    if (!publishes && JSON.stringify(rows.published) !== before) found.published += 1;
+    // What somebody else did, in this step or during it, is not a change by a save.
+    if (!/publish/.test(step) && during === then && JSON.stringify(rows.published) !== before) found.published += 1;
   }
   const published = JSON.stringify(rows.published);
   while (delayed.length) await does.land();
@@ -208,6 +219,7 @@ for (const state of /** @type {const} */ (['published', 'draft'])) {
     assert.equal(all.overwritten, 0, `somebody else’s version was overwritten: ${first.overwritten}`);
     assert.equal(all['not saved'], 0, `“Saved” was said and isn’t true: ${first['not saved']}`);
     assert.equal(all['not told'], 0, `the author’s draft was deleted, and nobody said so: ${first['not told']}`);
+    assert.equal(all.stuck, 0, `the author can’t save any more: ${first.stuck}`);
     assert.equal(all['sent anyway'], 0, `somebody else’s version stood there: ${first['sent anyway']}`);
     assert.equal(all.published, 0, `the published page was changed: ${first.published}`);
     assert.equal(all['false alarm'], 0, `nobody else was there: ${first['false alarm']}`);
