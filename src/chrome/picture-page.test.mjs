@@ -32,10 +32,23 @@ test('a picture chosen for a page that was replaced never lands in the new one',
   assert.ok(app.window.document.body.textContent.includes(replacedWords('market.png')), 'an app says it in the panel');
 });
 
-test('a save with no answer is waited for as long as it takes', async () => {
+test('during a save of an edit the picture goes in at once, with the words written for it', async () => {
+  const i = mount(), at = await i.choose(picture(1));
+  const reading = () => i.window.document.querySelector('[data-agility-unsaved=true]');
+  assert.equal(reading()?.contains(i.field), true, 'not saved yet');
+  i.editor.setAttribute('draft-saving', 'save');
+  i.editor.readOnly = true;
+  i.type('alt', 'A new boat');
+  await i.open(at);
+  assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'img', set: { src: url(picture(1)), alt: 'A new boat' } }]);
+  assert.equal(reading(), null);
+});
+
+test('a page being replaced is waited for as long as it takes', async () => {
   const i = mount(), at = await i.choose(picture(1));
   let asked = 0;
   i.window.setTimeout = (/** @type {() => void} */ then) => { asked++; return globalThis.setTimeout(then, 1); };
+  i.editor.setAttribute('draft-saving', 'load');
   i.editor.readOnly = true;
   await i.open(at);
   for (let n = 0; n < 400 && asked < 400; n++) await setTimeout(5); // 80 seconds, had they been real

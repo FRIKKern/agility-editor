@@ -18,7 +18,25 @@ const small = { type: 'image/jpeg', quality: 0.7, width: 300, height: 200 };
 /** A small JPEG as the page stores it. @param {Buffer} file */
 const url = (file) => `data:image/jpeg;base64,${Buffer.from(readPicture(file)?.clean ?? []).toString('base64')}`;
 
-test('the last file chosen wins, also during a save, as one step', OPTIONS, async (t) => {
+/** Edits the heading and holds that save until `window.release()`. @param {(js: string) => Promise<any>} evaluate */
+async function holdSave(evaluate) {
+  await evaluate(`(() => {
+    const send = window.fetch;
+    window.sent = [];
+    window.fetch = async (to, init) => {
+      if (to === '/api/draft' && init?.method === 'PUT') {
+        window.sent.push(init.body);
+        if (window.sent.length === 1) await new Promise((go) => { window.release = go; });
+      }
+      return send(to, init);
+    };
+    ${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Held' } });
+  })()`);
+  await until(() => evaluate(`Boolean(window.release) && ${EDITOR}.getAttribute('draft-saving') === 'save'`),
+    'the held save');
+}
+
+test('the last file chosen wins, and during a save each one is taken at once', OPTIONS, async (t) => {
   const tab = await openPhotoTab(t), { evaluate, saved, select, choose, settled } = tab;
   const [slow, quick, other, early] = await drawPhotos(tab.port, [{ ...large, seed: 40 }, { ...small, seed: 41 },
     { ...small, seed: 42 }, { ...small, seed: 48 }]);
@@ -30,27 +48,17 @@ test('the last file chosen wins, also during a save, as one step', OPTIONS, asyn
   await setTimeout(5000);
   equal((await saved()).src, url(quick), 'the first never comes after it');
 
-  // Hold a save, choose twice, then let it through.
-  await evaluate(`(() => {
-    const send = window.fetch;
-    window.fetch = async (to, init) => {
-      if (to === '/api/draft' && init?.method === 'PUT' && window.hold) {
-        window.hold = false;
-        await new Promise((go) => { window.release = go; });
-      }
-      return send(to, init);
-    };
-    window.hold = true;
-    ${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Held' } });
-  })()`);
-  await until(() => evaluate(`Boolean(window.release) && ${EDITOR}.readOnly`), 'the held save');
-  await choose('early.jpg', early); // ready at once, so it waits for the save when the next one is chosen
-  await setTimeout(1000);
+  // Hold a save and choose twice.
+  await holdSave(evaluate);
+  const shows = (/** @type {Buffer} */ file) => until(() => evaluate(`${EDITOR}.section.blocks
+    .find(({ id }) => id === 'img').src === ${JSON.stringify(url(file))}`), 'the picture on the page');
+  await choose('early.jpg', early);
+  await shows(early);
   await choose('other.jpg', other);
-  await setTimeout(1000);
-  equal((await saved()).src, url(quick));
+  await shows(other);
+  equal((await saved()).src, url(quick), 'the save in between is still held');
   await evaluate('window.release()');
-  await until(async () => (await saved()).src === url(other), 'the last file, once the save has ended');
+  await until(async () => (await saved()).src === url(other), 'the last file, in the next save');
   await setTimeout(3000);
   equal((await saved()).src, url(other));
   await settled();
@@ -59,11 +67,42 @@ test('the last file chosen wins, also during a save, as one step', OPTIONS, asyn
     await until(async () => (await saved()).src === src, 'one step back');
     await settled();
   };
+  await undo(url(early));
   await undo(url(quick));
   equal(await evaluate(`${EDITOR}.undo()`), true, 'the heading');
   await settled();
   await undo(start.src);
   deepEqual(await saved(), start);
+});
+
+test('a photo added during a save, and words written meanwhile, are both in the next save', OPTIONS, async (t) => {
+  const tab = await openPhotoTab(t), { evaluate, saved, select, choose, send, settled, draft } = tab;
+  const [photo] = await drawPhotos(tab.port, [{ ...large, seed: 49 }]);
+  const start = await saved();
+  await select('img');
+  await holdSave(evaluate);
+  await choose('market.jpg', photo);
+  const onPage = `${EDITOR}.section.blocks.find(({ id }) => id === 'img')`;
+  await until(() => evaluate(`${onPage}.src.startsWith('data:image/jpeg')`), 'the photo on the page', 30000);
+  await until(() => evaluate(`document.activeElement === ${query(ALT)}`), 'the empty description');
+  await send('Input.insertText', { text: 'A market by the hills' });
+  await evaluate(`${query(CAPTION)}.focus(); ${query(CAPTION)}.select()`);
+  await send('Input.insertText', { text: 'Saturday' });
+  await evaluate(`${query(CAPTION)}.blur()`);
+  await until(() => evaluate(`${onPage}.caption === 'Saturday'`), 'the words on the page');
+  const page = await evaluate(`${EDITOR}.section`);
+  deepEqual(await saved(), start, 'the first save is still held');
+  await evaluate('window.release()');
+  await until(async () => JSON.stringify((await draft()).section) === JSON.stringify(page), 'all of it saved');
+  await settled();
+  const { src, alt, caption } = await saved();
+  deepEqual([src.startsWith('data:image/jpeg'), alt, caption], [true, 'A market by the hills', 'Saturday']);
+  equal((await saved('h1')).heading, 'Held');
+  // What was sent: the held edit alone, then everything after it.
+  deepEqual(await evaluate(`window.sent.map((body) => JSON.parse(body).section.blocks
+    .find(({ id }) => id === 'img').src.startsWith('data:'))`), [false, true]);
+  await tab.reload();
+  deepEqual(await evaluate(`${EDITOR}.section`), page);
 });
 
 test('a description and caption written while the photo is made ready are its own', OPTIONS, async (t) => {

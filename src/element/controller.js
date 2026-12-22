@@ -208,7 +208,7 @@ export function createController(host) {
     },
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
-    history: () => ({ ...history, receive }),
+    history: () => ({ ...history, receive, epoch }),
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
@@ -221,7 +221,8 @@ export function createController(host) {
       if (next === rev) return;
       if (request.core()) request.clear(true);
       rev = next; proof.clear();
-      if (run.clear()) host.onRender(); else host.onSyncChrome();
+      // A save's answer brings only a new number: a move by key that is still shown goes on.
+      if (request.core() && run.clear()) host.onRender(); else host.onSyncChrome();
     },
     get accept() { return request.accept; },
     set accept(fn) { request.accept = fn; },

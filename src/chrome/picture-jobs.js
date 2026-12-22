@@ -1,6 +1,6 @@
-// A chosen file on its way into the page. Reading it, making it smaller and waiting for a save all take time, and the
-// author goes on working. So nothing decided before a wait is trusted after it: at the moment the picture is put on the
-// page, in one go with no wait between, this asks again whether it is still the last thing chosen for its block,
+// A chosen file on its way into the page. Reading it, making it smaller and waiting for its turn all take time, and
+// the author goes on working. So nothing decided before a wait is trusted after it: at the moment the picture is put
+// on the page, in one go with no wait between, this asks again whether it is still the last thing chosen for its block,
 // whether the page, the block and its old picture are still there, whether the author is in the middle of a text, and
 // whether the page still has room.
 import { MAIL_HIDES, mailHides, PAGE_FULL, PAGE_TIGHT, readImageFile, sizeWords } from './image-file.js';
@@ -16,8 +16,8 @@ export const CHANGED = 'The image was not added: the picture here changed while 
 export const STOPPED = 'The chosen image was not added, since you began to write an address.';
 export const SAME = 'This picture is already here.';
 export const READY = 'The image is ready. It goes in when you have finished the text you are writing.';
-/** How often a finished picture asks whether it can go in, in ms. It waits for a save or for the author's own writing
- * for as long as that takes; an editor that refuses it for another reason gets this long. */
+/** How often a finished picture asks whether it can go in, in ms. It waits while the page is replaced or the author
+ * writes, for as long as that takes; an editor that refuses it for another reason gets this long. */
 const ASK = 200, REFUSAL_WAIT = 5000;
 /** How often a picture is made ready again when the page has filled up meanwhile. */
 const TRIES = 3;
@@ -51,6 +51,9 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     if (job) jobs.set(id, job);
     else jobs.delete(id);
     win[jobs.size ? 'addEventListener' : 'removeEventListener']('beforeunload', leaving);
+    // Until it is in the page it isn't saved (../element/standalone-leave.js).
+    if (jobs.size) group?.setAttribute('data-agility-unsaved', 'true');
+    else group?.removeAttribute('data-agility-unsaved');
   }
 
   /** The words the author has written for this picture since choosing it: the ones in the field, or already applied.
@@ -66,7 +69,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     return words;
   }
 
-  /** Puts the picture on the page once no save is running and no text is open.
+  /** Puts the picture on the page once the editor takes steps and no text is open.
    * @param {Block} start the block as the file was chosen @param {Job} job @param {string} src
    * @param {() => Block | null | undefined} find
    * @returns {Promise<'in' | 'stopped' | 'replaced' | 'gone' | 'full' | string>} what became of it, or what is wrong */
@@ -78,14 +81,14 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
       if (!now) return 'gone';
       if (now.src !== start.src) return CHANGED;
       if (writing) tell(start.id, '', READY);
-      else if (!page.saving()) {
+      else if (!page.locked()) {
         const set = { src, ...written(job, start, now) };
         /** @type {Patch} */ const patch = { op: 'patch-block', id: start.id, set };
         if (place.imageIssue?.(patch)) return 'full';
         if (place.onPatch(patch, false) !== false) return 'in';
       }
       if (waited >= REFUSAL_WAIT || (!writing && place.block()?.id === start.id && locked())) return REFUSED;
-      if (!writing && !page.saving()) waited += ASK;
+      if (!writing && !page.locked()) waited += ASK;
       await new Promise((done) => win.setTimeout(done, ASK));
     }
   }

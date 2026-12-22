@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { setTimeout } from 'node:timers/promises';
 import { createBlockInspector } from '../src/chrome/block-inspector.js';
+import { locked } from '../src/chrome/save-lock.js';
 import { STANDALONE_HISTORY } from '../src/history/stack.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -34,7 +35,7 @@ export function mount(id = 'img') {
       imageIssue: ({ set }) => String(set.src).startsWith('data:') && room <= 0 ? 'too big' : '',
       onPatch: (patch) => {
         tried.push(patch);
-        if (editor.readOnly) return false;
+        if (locked(editor)) return false;
         calls.push(patch);
         blocks = blocks.map((block) => block.id === patch.id ? { ...block, ...patch.set } : block);
         sync();
@@ -52,7 +53,8 @@ export function mount(id = 'img') {
   sync();
   const file = panel.querySelector('input[type=file]'), field = panel.querySelector('ui-field:has([name=src])');
   return {
-    calls, tried, window, editor, opened: () => opened, block: (which = 'img') => blocks.find((b) => b.id === which),
+    calls, tried, window, editor, field, opened: () => opened,
+    block: (which = 'img') => blocks.find((b) => b.id === which),
     set: (next) => { blocks = next; sync(); },
     /** Another page in its place, as Reset and Load do. */
     replace: (next) => { prepare = () => {}; blocks = next; selected = ''; sync(); },
