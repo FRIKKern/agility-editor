@@ -86,10 +86,10 @@ export function openLinkField({ box, range, href, save, remove, typed, closed })
   next.style.cssText = 'margin:0;font-size:0.8125rem;line-height:1.4';
   next.hidden = true;
   const submit = () => {
+    input.focus(); // Also after a press on the button, and first: focus takes the box's note away.
     if (completeAddressBox(input)) {
       next.hidden = false;
       next.textContent = `Press Enter or ${href ? 'Save link' : 'Add link'} to use it.`;
-      input.focus();
       place();
       return;
     }
@@ -116,7 +116,8 @@ export function openLinkField({ box, range, href, save, remove, typed, closed })
     row.append(room);
     button('Remove link', () => { remove(); close('saved'); });
   }
-  field.append(frame, next, row);
+  frame.append(next);
+  field.append(frame, row);
   prepareAddressBox(input); // before this field's own listener: its note is gone when the field finds its place
 
   function place() {

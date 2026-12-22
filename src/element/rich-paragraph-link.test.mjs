@@ -121,7 +121,7 @@ test('a wrong address gets the answer the panel gives, in the field\'s own error
   assert.equal(input().getAttribute('aria-invalid'), 'true');
   await write('w');
   assert.deepEqual([error(), input().hasAttribute('aria-invalid')], ['', false]);
-  /** @type {[string, RegExp][]} */ const wrong = [['www.example.org', /Add https:/],
+  /** @type {[string, RegExp][]} */ const wrong = [['www.example', /Add https:/],
     ['example lamp', /Start the address with/], ['https://exam ple.org', /spaces or typing mistakes/],
     ['javascript:alert(1)', /Start the address with/]];
   for (const [value, words] of wrong) {
