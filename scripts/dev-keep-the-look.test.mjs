@@ -170,13 +170,13 @@ test('two blocks of the same kind side by side start at the same height, in the 
       const off = Math.round((at[b][0] - at[a][0]) * 10) / 10;
       if (width > 390 ? Math.abs(off) > 0.5 : off <= 0) wrong.push(`${where}, ${kind}: ${off} px apart`);
     }
-    // Stacked quotes still share the air between them: one gap less than a quote has over and under it.
+    // On a page with columns no quote gives up its air, stacked or not: 48 px, against 32 on a page in one column.
     if (path === '/live') {
       const pairs = width === 390 ? [['under-1', 'under-2'], ['quote-0', 'quote-1'], ['left-end', 'right-start']]
         : [['under-1', 'under-2']];
       for (const [a, b] of pairs) {
         const air = at[b][0] - at[a][1];
-        if (Math.abs(air - 32) > 8) wrong.push(`${where}: ${air} px between the stacked quotes ${a} and ${b}`);
+        if (Math.abs(air - 48) > 1) wrong.push(`${where}: ${air} px between the stacked quotes ${a} and ${b}`);
       }
     }
   }

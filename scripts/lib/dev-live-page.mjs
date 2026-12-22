@@ -1,8 +1,9 @@
 import { failedAltCss, figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
-  DIVIDER_STYLE, EMPTY_BOX_STYLE, articleLook, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
+  DIVIDER_STYLE, EMPTY_BOX_STYLE, articleAttribute, effectiveFrame, frameAt, resolvePlaces,
+  sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
-import { actionCss, lineCss, quoteAir, quoteAirCss } from '../../src/canvas/page-css.js';
+import { actionCss, lineCss, quoteAirCss } from '../../src/canvas/page-css.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
 import { ARTICLE_WORDS, FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
 import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
@@ -161,13 +162,12 @@ export function frameCss(section, frameName, scope = '.canvas') {
   const frame = frameAt(section, effectiveFrame(section, frameName));
   const places = resolvePlaces(section, frameName);
   let next = Math.max(1, ...Object.values(places).map(({ area }) => area[2]));
-  const air = quoteAir(places);
   const rules = section.blocks.map((block, i) => {
     const place = Object.hasOwn(places, block.id) ? places[block.id] : undefined;
     const [r0, c0, r1, c1] = place?.area ?? [next, 1, ++next, frame.cols + 1];
     const item = `${scope} > :nth-child(${i + 1})`;
     const crop = figureCropStyle(place, block);
-    return `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${place?.z ?? 'auto'}${air(r0, c0, r1, c1)}}` +
+    return `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${place?.z ?? 'auto'}}` +
       (crop ? `${item} > figure > img{${crop}}` : '');
   });
   return `${scope}{--agility-cols:${frame.cols}}\n${rules.join('\n')}${narrowCss(section, frameName, scope)}`;
@@ -191,8 +191,8 @@ export function renderLive({ section, fields, values }, frame, links) {
   // Blocks and the tab's name as a site page draws them (src/canvas/page-render.js): one copy of the markup.
   const title = pageTitle(shown, [section]) || undefined;
   const anchors = uniqueAnchors(shown.filter(Boolean), section.id);
-  const inArticle = articleLook(section);
-  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, inArticle));
+  const article = articleAttribute(section);
+  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article));
   const padding = sectionPadding(section);
   const css = LIVE_CSS + (padding ? `main[data-live] [data-section] { padding-inline: ${padding}; }` : '');
   if (!content.some(Boolean)) return assetDocument(liveSurface(liveEmptySection(section)), { css, links, title });
@@ -205,7 +205,6 @@ ${layout}`;
   const id = escapeHtml(section.id);
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`)
     .join('\n');
-  const article = inArticle ? ' data-article' : '';
   const body = `<section data-section="${id}" data-slot="agility-canvas" id="${id}" class="canvas"${article}>
 ${blocks}
 </section>`;

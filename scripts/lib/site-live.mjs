@@ -3,7 +3,7 @@
 // the site renderer's blockHtml (src/canvas/page-render.js). The header and footer are the page's banner and
 // contentinfo landmarks, outside its main.
 import { columnLimit } from '../../src/canvas/narrow-page.js';
-import { articleLook, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
+import { articleAttribute, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { blockHtml } from '../../src/canvas/page-render.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
 import { liveReaderBlock } from '../../src/model/reader-words.js';
@@ -22,16 +22,15 @@ const SITE_CSS = LIVE_CSS.replaceAll('main[data-live]', '[data-live]');
  * @param {ReadonlySet<string>} anchors */
 function drawPart({ section }, index, fields, anchors) {
   const scope = `[data-part="${index}"].canvas`;
-  const inArticle = articleLook(section);
+  const article = articleAttribute(section);
   const content = section.blocks.map((block) => blockHtml(liveReaderBlock(block, fields), fields, anchors,
-    section.pageUrl, section.id, inArticle));
+    section.pageUrl, section.id, !!article));
   const padding = sectionPadding(section);
   const css = padding ? [`[data-part="${index}"] { padding-inline: ${padding}; }`] : [];
   if (!content.some(Boolean)) {
     return { html: liveEmptySection(section).replace('<section ', `<section data-part="${index}" `), css };
   }
   const id = escapeHtml(section.id);
-  const article = inArticle ? ' data-article' : '';
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`).join('\n');
   css.push(`${scope} { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }`);
   return {

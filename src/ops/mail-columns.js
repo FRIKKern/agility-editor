@@ -22,7 +22,8 @@ const mso = (/** @type {string} */ html) => `<!--[if mso]>${html}<![endif]-->`;
 const BAND_STYLE = `max-width: ${MAIL_BAND_PX}px;`;
 // Outlook's ghost table, written and read back (`§` is a column's width).
 const GHOST_BAND = mso(`<table ${TABLE} width="${MAIL_BAND_PX}"><tr>`);
-const ghostColumn = (/** @type {number | string} */ width) => mso(`<td width="${width}" valign="top" style="padding-top: ${AIR_PX}px;">`);
+const ghostColumn = (/** @type {number | string} */ width) =>
+  mso(`<td width="${width}" valign="top" style="padding-top: ${AIR_PX}px;">`);
 const ghostNext = (/** @type {boolean} */ last) => mso(`</td>${last ? '' : `<td width="${GUTTER_PX}"></td>`}`);
 const GHOST_CLOSE = mso('</tr></table>');
 

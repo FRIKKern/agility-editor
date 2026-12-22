@@ -3,7 +3,9 @@
 // frame-reads.js: a getter never runs, an inherited, hidden or symbol key names no frame, each (object, key) and each
 // key list is read once per call, and a throwing or revoked proxy holds nothing and throws nothing.
 import { compactSuggestion } from '../geometry/compact-policy.js';
-import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn, articleLook } from '../model/article.js';
+import {
+  ARTICLE_LEFT, ARTICLE_RIGHT, articleAttribute, articleColumn, articleLook, articleMark,
+} from '../model/article.js';
 import { COMPACT_COLS, frameAt, isImpliedFrame } from '../model/place.js';
 import { fresh, isRecord, itemsOf, keysOf, numbersOf, own, slot } from './frame-reads.js';
 import { field, larger, lengthOf, put, saved, textOf } from './grid-read.js';
@@ -11,7 +13,7 @@ import { columnLimit } from './narrow-page.js';
 export { canvasInset, sectionPadding } from './narrow-page.js';
 export { startOnLine } from './text-line.js';
 
-export { articleColumn, articleLook, frameAt };
+export { articleAttribute, articleColumn, articleLook, frameAt };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -197,7 +199,7 @@ export function wideFlow(section, moving = '') {
 /** The look and the order each have their own mark. @param {HTMLElement} canvas @param {Section | null} section
  * @param {boolean} [article] whether the canvas has the article look */
 export function articleFlags(canvas, section, article = false) {
-  if (article) canvas.dataset.article = '';
+  if (section && article) canvas.dataset.article = articleMark(section) ?? '';
   else delete canvas.dataset.article;
   if (section && wideFlow(section)) canvas.dataset.articleFlow = '';
   else delete canvas.dataset.articleFlow;

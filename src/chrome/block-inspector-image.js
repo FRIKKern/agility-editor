@@ -8,7 +8,8 @@ import { createPictureNotes } from './picture-words.js';
 
 export { picturePlace } from './picture-words.js';
 
-const EMBEDDED_NOTE = 'Saved inside the page. Choose another image, or use a web address instead.';
+let problems = 0;
+const EMBEDDED_NOTE = 'The picture is inside the page. Choose another image, or use a web address instead.';
 const embeddedNote = (source) => safePageUrl(source, true) ? EMBEDDED_NOTE
   : "This image saved in the page can't be shown. Choose another image, or paste a web address.";
 
@@ -32,8 +33,13 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   const group = /** @type {HTMLElement} */ (draft.field.parentElement);
   const file = /** @type {HTMLInputElement} */ (group.querySelector('input[type="file"]'));
   const alt = /** @type {HTMLInputElement} */ (group.querySelector('[name="alt"]'));
-  const problem = doc.createElement('ui-field-error');
+  // Not a <ui-field-error>: this field isn't marked, so BarkUI would hide that again when focus moves.
+  const problem = doc.createElement('p');
   problem.dataset.slot = 'field-error';
+  problem.style.margin = '0';
+  problem.id = `agility-picture-problem-${++problems}`;
+  // Read with the field while it says something. BarkUI keeps the ids it finds here beside its own.
+  draft.input.setAttribute('aria-describedby', problem.id);
   problem.setAttribute('role', 'alert');
   problem.hidden = true;
   const status = doc.createElement('ui-field-description');
@@ -71,16 +77,23 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
       notes();
       const at = doc.activeElement;
       if (place.block()?.id !== id) return;
-      if (at && at !== doc.body && !draft.field.contains(at)) return; // the author is busy somewhere else
+      if (away || (at && at !== doc.body && !draft.field.contains(at))) return; // the author is busy somewhere else
       alt.focus();
       alt.select();
     },
   });
+  /** Whether the author has pressed elsewhere since a file was chosen, also where nothing takes the focus. */
+  let away = false;
+  doc.addEventListener?.('pointerdown', ({ target }) => {
+    if (!draft.field.contains(/** @type {Node} */ (target))) away = true;
+  }, true);
   // The last thing the author does wins: an address begun meanwhile stops a picture on its way.
   draft.input.addEventListener('input', () => jobs.stop(place.block()?.id));
   file.addEventListener('change', () => {
     const [chosen] = file.files ?? [], block = place.block();
-    if (chosen && block && !locked()) void jobs.add(chosen, block);
+    if (!chosen || !block || locked()) return;
+    away = false;
+    void jobs.add(chosen, block);
   });
 
   /** Keeps what a block's picture has to say, and shows it while that block is the selected one. A block that is gone
@@ -129,6 +142,7 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   }
 
   function edit(open) {
+    if (open) jobs.stop(place.block()?.id);
     replacing = open;
     words = open ? '' : embeddedImageWords(draft.source);
     draft.baseline = draft.input.value = words;
@@ -144,7 +158,8 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     sync(/** @type {string} */ source, /** @type {boolean} */ reset, /** @type {boolean} */ restore) {
       if (jobs.replaced()) {
         told.clear();
-        Object.assign(place, { swap: undefined, broken: '' });
+        place.swaps.clear();
+        place.broken = '';
         show();
       }
       const stored = draft.bound ? '' : embeddedImageWords(source);

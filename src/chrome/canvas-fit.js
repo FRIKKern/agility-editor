@@ -41,6 +41,14 @@ const narrowFor = (width, node) => width < SITE_BREAKPOINT.em * textOf(node);
 export const frameAt = (width, node) =>
   narrowFor(width, node) || width < limitOf(node) ? 'compact' : 'wide';
 
+/** Which of `widths` to show in `available` px. The layout a reader gets in that room comes first: between a page's
+ * column limit and 1280 px that is Wide. @template {number} T @param {readonly T[]} widths @param {number} available
+ * @param {(width: number) => string} frameOf */
+export function widthFor(widths, available, frameOf) {
+  const same = widths.filter((width) => frameOf(width) === frameOf(available)), fitting = same.length ? same : widths;
+  return fitting.findLast((width) => width <= available) ?? fitting[0];
+}
+
 /** The canvas's widest size at `width`: the room there is for a Compact width, none for a Wide one. */
 export const fitCap = (/** @type {number} */ width, /** @type {Element} */ node) =>
   frameAt(width, node) === 'compact' ? ROOM : '';

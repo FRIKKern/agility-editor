@@ -5,6 +5,7 @@ import { barkuiBaseCss } from '../scripts/lib/barkui-serve.mjs';
 import { renderLiveCss, renderLiveHtml } from '../scripts/lib/live-page.mjs';
 import starter from '../starters/site.mjs';
 import { CI_FONT_CSS } from './chrome-env.mjs';
+import { VIEW } from './view-tools.mjs';
 
 export async function siteHtml(sections) {
   const seam = (path) => import(new URL('../starters/' + path + '/lib/agility.mjs', import.meta.url).href);
@@ -81,8 +82,16 @@ export async function show(tab, name, section, root, width, scale = 1) {
 export async function previewWidth(tab, width) {
   const target = width <= 375 ? 375 : width < 430 ? 430 : width;
   const drawn = await tab.evaluate(`(async () => {
-    document.querySelector('[aria-label="Preview width"] [value="${target}"]').click();
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const painted = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const view = document.querySelector('${VIEW}');
+    view.click();
+    for (let i = 0; i < 60 && view.getAttribute('aria-expanded') !== 'true'; i++) await painted();
+    const item = document.querySelector('[aria-label="Preview width"] [value="${target}"]');
+    if (!item.checkVisibility()) throw new Error('View does not open');
+    item.click();
+    await painted();
+    view.click();
+    await painted();
     const grid = document.querySelector('bp-agility [data-slot=agility-canvas]');
     return [grid.dataset.viewport, grid.getBoundingClientRect().width];
   })()`);

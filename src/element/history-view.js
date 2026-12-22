@@ -63,21 +63,19 @@ export function stepSaid(side, title) {
   if (!label) return side === 'redo' ? 'Redone.' : 'Undone.';
   const [word = ''] = label.split(/\s/, 1);
   let said = isStepVerb(word) ? word.toLowerCase() + label.slice(word.length) : label;
-  if (said.length > LONGEST) said = `${said.slice(0, LONGEST - 1).trimEnd()}…`;
+  if (said.length > LONGEST) said = `${said.slice(0, LONGEST - 1).replace(/\s+\S*$/, '')}…`;
   return `${side === 'redo' ? 'Redid' : 'Undid'}: ${said}${/[.!?]$/.test(said) ? '' : '.'}`;
 }
 
 /** After an Undo or Redo went through: brings the block with focus whole into view (on a phone it can be far above
  * the window, or under the header or sheet), then says what was done in the canvas's polite note. A press from
- * outside the canvas (the bar's Undo or Redo) keeps the page and the note still: the words are said but not shown,
- * so no box lies over the button just pressed or its neighbours, and the page doesn't scroll it away.
+ * outside the canvas (the bar's Undo or Redo) keeps the page still, so it doesn't scroll the button away.
  * @param {HTMLElement | null} canvas @param {Controller} ctrl @param {'undo' | 'redo'} side
  * @param {() => void} reveal */
 export function afterStep(canvas, ctrl, side, reveal) {
   if (!canvas) return;
-  const inCanvas = hasCanvasFocus(canvas);
-  if (inCanvas) reveal();
-  sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()), !inCanvas);
+  if (hasCanvasFocus(canvas)) reveal();
+  sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()));
 }
 
 /** Whether the canvas must repaint for a new list of field titles: a Redo can bring a field's title back after the

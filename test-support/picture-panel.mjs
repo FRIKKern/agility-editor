@@ -20,6 +20,7 @@ export function mount(id = 'img') {
   const editor = window.document.querySelector('bp-agility'), waiting = [], calls = [], tried = [];
   // A picture opens only when the test says so.
   window.Image = class extends window.EventTarget {
+    naturalWidth = 30; naturalHeight = 40;
     decode() { return new Promise((open) => waiting.push(open)); }
   };
   let opened = 0;

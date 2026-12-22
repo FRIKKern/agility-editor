@@ -10,11 +10,11 @@ import {
 import { actionHref } from './action.js';
 import { figureCropStyle } from './figure.js';
 import {
-  articleLook, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding, tokenVar,
+  articleAttribute, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding, tokenVar,
 } from './grid.js';
 import { measureStyle } from './reader-type.js';
 import { headingStyle, leadStyle } from './lead.js';
-import { byText, narrowCss, PAGE, quoteAir, SITE_CSS } from './page-css.js';
+import { byText, narrowCss, PAGE, SITE_CSS } from './page-css.js';
 import { catalogHtml, usesCatalog } from './page-render-catalog.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -87,14 +87,13 @@ function frameCss(section, scope, frameName) {
   const places = resolvePlaces(section, frameName);
   const cols = line(frame?.cols);
   let next = Math.max(1, ...Object.values(places).map(({ area }) => line(area?.[2])));
-  const air = quoteAir(places);
   const rules = section.blocks.map(({ id }, i) => {
     const place = Object.hasOwn(places, id) ? places[id] : undefined;
     const [r0, c0, r1, c1] = place?.area ? place.area.map(line) : [next, 1, ++next, cols + 1];
     const item = `${scope} > :nth-child(${i + 1})`;
     const z = Number.isInteger(place?.z) ? place.z : 'auto';
     const crop = figureCropStyle(place);
-    const rule = `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${z}${air(r0, c0, r1, c1)}}`;
+    const rule = `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${z}}`;
     return crop ? `${rule}\n${item} > figure > img{${crop}}` : rule;
   });
   return [`${scope}{--agility-cols:${cols}}`, ...rules].join('\n');
@@ -104,8 +103,8 @@ function frameCss(section, scope, frameName) {
  * @param {Section} section @param {number} at @param {(Block | undefined)[]} shown the blocks readers see
  * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: unknown }} page */
 function sectionParts(section, at, shown, { anchors, fields, frame }) {
-  const article = articleLook(section);
-  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, article));
+  const article = articleAttribute(section);
+  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article));
   const id = escapeHtml(section.id);
   if (!content.some(Boolean)) {
     const title = readerSectionTitle(section);
@@ -122,7 +121,7 @@ function sectionParts(section, at, shown, { anchors, fields, frame }) {
     : byText(pick('compact'), pick('wide'), section);
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`).join('\n');
   return { css: `${gap}\n${grid}`, html: `<section data-section="${id}" data-agility-at="${at}" `
-    + `data-slot="agility-canvas" id="${id}"${article ? ' data-article' : ''}>\n${blocks}\n</section>` };
+    + `data-slot="agility-canvas" id="${id}"${article}>\n${blocks}\n</section>` };
 }
 
 /** A page's landmarks in drawing order; a section in no other is in the main. */

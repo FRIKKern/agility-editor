@@ -5,6 +5,7 @@ import {
   block, button, CANVAS, CAPTURES, EDITOR, open, READY, shot, tabTo, visibleFocus,
 } from '../test-support/focus-scroll.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { VIEW } from '../test-support/view-tools.mjs';
 
 const field = (name) => `.inspector [data-slot=agility-block-inspector] input[name=${name}]:not([type=hidden])`;
 const CHECK = '#check [data-slot=button]';
@@ -31,7 +32,7 @@ for (const width of [1440, 390]) {
       const look = await lookTab(t, CANVAS, CAPTURES);
       const { evaluate } = look;
       await open(look, width, theme);
-      const view = button('Width');
+      const view = VIEW;
       await tabTo(look, view);
       deepEqual(await evaluate(`${EDITOR}.selected`), []);
       await visibleFocus(look, view);

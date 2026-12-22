@@ -13,7 +13,7 @@ test('a clean offline consumer installs the private tarball and uses only packag
   const [pack] = JSON.parse(npm(new URL('../', import.meta.url), 'pack', '--json', '--pack-destination', cwd));
   assert.equal(pack.name, '@agility/editor');
   const files = pack.files.map(file => file.path);
-  for (const path of ['docs/SDK.md', 'LICENSE', 'NOTICE']) assert.ok(files.includes(path), path);
+  for (const path of ['docs/SDK.md', 'docs/PUBLISHING.md', 'LICENSE', 'NOTICE']) assert.ok(files.includes(path), path);
   assert.deepEqual(files.filter(path => /^(judge|test|test-support|feel|fe|examples|goldens|starters)\//.test(path)
     || /\.test\.m?js$|^docs\/roadmap\.json$|^scripts\/checks\//.test(path)), []);
   writeFileSync(join(cwd, 'package.json'), '{"private":true,"type":"module"}');
