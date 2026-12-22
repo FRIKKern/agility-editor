@@ -20,6 +20,16 @@ export function rowHeight(node) {
   if (node) Object.assign(node.style, { boxSizing: 'border-box', minBlockSize: ROW_HEIGHT, alignItems: 'center' });
 }
 
+/** Little room in a window under 600 px, so that the editor's bar keeps to one row there, also in an app; from there on
+ * `wide`, what BarkUI and layout.css give. @param {string} wide */
+const narrow = (wide) => `clamp(var(--ui-spacing, 0.25rem), (100vw - 599px)*1000, ${wide})`;
+/** @param {HTMLElement} bar @param {Iterable<HTMLElement>} sizes Wide and Compact @param {HTMLElement[]} buttons */
+export function narrowBar(bar, sizes, buttons) {
+  bar.style.columnGap = narrow('var(--pad, 0.75rem)');
+  for (const item of sizes) item.style.paddingInline = narrow('calc(var(--ui-spacing, 0.25rem)*3)');
+  for (const slot of buttons) slot.style.paddingInline = narrow('var(--bark-button-pad, 0.875rem)');
+}
+
 /** Read out, never drawn: what another control on the screen already shows. */
 export const UNSEEN = 'position:absolute;margin:0;inline-size:1px;overflow:hidden;clip-path:inset(50%);'
   + 'white-space:nowrap';

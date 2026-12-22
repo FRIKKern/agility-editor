@@ -4,7 +4,7 @@ import { isTextInput } from '../canvas/canvas-focus.js';
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
-import { ROW_HEIGHT, rowHeight } from './calm-bar.js';
+import { narrowBar, ROW_HEIGHT, rowHeight } from './calm-bar.js';
 
 let publishNotes = 0;
 /** Why Publish request waits on a version no one has checked: an embed has no Check page of its own, so it waits on
@@ -116,6 +116,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
 
   toolbar.append(undo.host, redo.host);
   bar.append(frameControl, toolbar, publishGroup);
+  narrowBar(bar, frameItems.values(), [undo.slot, redo.slot]);
   const showOrder = articleOrderNotice(doc, bar);
   mountUndoKeys(undoKeysTarget ?? bar, () => press('undo'), onRedo && (() => press('redo')));
   lent.set(bar, { lend(side, next) { steps[side] = next; if (last) sync(last); }, press });
