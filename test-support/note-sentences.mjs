@@ -4,14 +4,12 @@
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
-import { addedSaid, addedShort } from '../src/chrome/palette-mount.js';
-import { LEADS } from '../src/chrome/publish-why.js';
 import { shortOf } from '../src/chrome/said-fit.js';
-import { wordsFor } from '../src/element/check-done.js';
 import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
+import { barSentences } from './bar-sentences.mjs';
 
 const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
@@ -130,21 +128,7 @@ export function sentences(page, touch) {
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
     add(stepSaid(side, 'Undo ' + label), /^(Undid|Redid|Undone|Redone)/);
-  for (const blockIds of [ids, ids.slice(0, 1)]) {
-    const hero = /** @type {any} */ ({ label: 'Inserted Hero', blockIds, state: { section: page } });
-    add(addedSaid(hero), /^Added Hero[.:]/, { short: addedShort(hero) });
-  }
-  // Why Publish request waits, and what Check page found, stand in the same place (publish-why.js, check-done.js).
-  for (const why of Object.keys(LEADS)) add(why.replace(/\.?$/, '.'), /./);
-  for (const [how, fixes] of /** @type {[string, number][]} */ ([
-    ['Couldn’t check', 0], ['Blocked', 1], ['Blocked', 12],
-    ['Clean on Web, Email and Terminal', 0], ['Clean on Web and Email · Terminal: 12 differences from Web', 0],
-    ['Clean on Web, with gaps · Email: 12 differences from Web · Terminal: 12', 0],
-    ['12 problems on Web · Email and Terminal not checked', 0], ['Clean on Web · Email and Terminal not checked', 0],
-  ])) {
-    const [text, short] = wordsFor(how, fixes);
-    add(`${text}. The result is at the bottom of the page.`, /^Check(ed\.| page )/, { short });
-  }
+  barSentences(page, add);
   return out;
 }
 

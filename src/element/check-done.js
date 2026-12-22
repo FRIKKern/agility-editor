@@ -2,21 +2,25 @@
 // the press is taken to the result (../chrome/standalone-proof.js). One who has scrolled, pressed or typed stays where
 // they are: the bar's place for words (../chrome/said-place.js) says how it went, and until the result is seen, Check
 // page in the header is Show result.
+import { NOTHING_TO_CHECK } from '../chrome/bar.js';
 import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
 
 const ACTS = ['pointerdown', 'wheel', 'touchmove', 'keydown'];
 const FAILED = 'Couldn’t check', CLEAN = 'Clean on Web, Email and Terminal';
 const isClean = (/** @type {string} */ part) => part.startsWith('Clean') && !part.endsWith('with gaps');
 
-/** What the bar says of a result, and the same for little room. Of several parts the short one has the first that found
- * something. @param {string} how the result's first line @param {number} fixes how many things are listed to fix */
+/** What the bar says of a result, and the same for little room, where it fits the line the bar keeps free: a second
+ * would push the page down. Of several parts the short one has the first that found something.
+ * @param {string} how the result's first line @param {number} fixes how many things are listed to fix */
 export function wordsFor(how, fixes) {
   if (how === FAILED) return ['Check page couldn’t finish', 'Check page couldn’t finish.'];
-  const all = how === 'Blocked' && fixes ? `${fixes} ${fixes === 1 ? 'thing' : 'things'} to fix`
-    : how.replace(/\.$/, '');
+  if (how === NOTHING_TO_CHECK) return [how.replace(/\.$/, ''), 'Nothing to check yet.'];
+  const all = how === 'Blocked' && fixes ? `${fixes} ${fixes === 1 ? 'thing' : 'things'} to fix` : how;
   const parts = all.split(' · '), rest = parts.filter((part) => !isClean(part));
   const first = rest.find((part) => !part.endsWith(' not checked')) ?? rest[0] ?? parts[0];
-  const short = all === CLEAN ? 'All clean' : rest.length > 1 ? `${first.replace(/ from Web$/, '')}, and more` : first;
+  const few = first.replace(/^Clean .*, with gaps$/, 'Gaps on Web').replace(/ from Web$|, with gaps$/, '');
+  const more = rest.length > 1 || /^\d.*, with gaps$/.test(first);
+  const short = all === CLEAN ? 'All clean' : `${few}${more ? ', and more' : ''}`;
   return [`Check page is done: ${all}`, `Checked. ${short}.`];
 }
 
