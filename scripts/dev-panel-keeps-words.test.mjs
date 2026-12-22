@@ -59,7 +59,8 @@ const PAIRS = [
   ['heading', { type: 'heading', level: 2, heading: 'Oil' }, { heading: 'Wick' }, 'heading', 'anchor', 'opening hours'],
   ['action', { type: 'action', label: 'Oil', href: 'https://example.org/oil' }, { label: 'Wick' }, 'label', 'href',
     'not an address'],
-  ['image', { type: 'image', src: 'https://example.org/oil.png', alt: 'Oil' }, { alt: 'Wick' }, 'alt', 'src', 'not a picture'],
+  ['image', { type: 'image', src: 'https://example.org/oil.png', alt: 'Oil' }, { alt: 'Wick' }, 'alt', 'src',
+    'not a picture'],
 ];
 for (const [kind, block, other, good, bad, words] of PAIRS) {
   test(`words for one ${kind} that can’t be applied outlive a visit to another ${kind}`, options, async (t) => {
