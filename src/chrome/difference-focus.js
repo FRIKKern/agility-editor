@@ -88,6 +88,10 @@ export function focusDifference(inspector, { fix, fieldIndex = 0 }, putBackIn) {
   }
 }
 
+/** In the inspector it stays at the top while the fields scroll under it (index.html has its top padding). */
+const PINNED = 'flex-basis:100%;position:sticky;top:-0.625rem;z-index:2;padding-block:0.25rem;'
+  + 'background:var(--ui-background)';
+
 /** @param {Element} home */
 export function mountDifferenceReturn(home) {
   const doc = home.ownerDocument;
@@ -115,7 +119,9 @@ export function mountDifferenceReturn(home) {
       onBack = run;
       back.host.setAttribute('aria-label', label);
       back.slot.textContent = label;
-      if (row.parentElement !== parent) parent.prepend(row);
+      if (row.parentElement === parent) return;
+      row.style.cssText = parent.matches('.inspector') ? PINNED : 'flex-basis:100%;margin-block-end:0.75rem';
+      parent.prepend(row);
     },
     hide,
   };

@@ -60,8 +60,8 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   said.setAttribute('role', 'status');
   said.style.margin = '0.5rem 0 0';
   const say = (/** @type {string} */ words) => { if (said.textContent !== words) said.textContent = words; };
-  // A disclosure. Its button sits in the Apply row after Delete block (short, so the row stays one line in the 22rem
-  // column), so the sheet keeps its height, and its fields
+  // A disclosure. Its button sits in the Apply row, so the sheet keeps its height, before Delete block, which stands
+  // last and by itself, where a press meant for another button doesn't land. Its fields
   // end the panel: the row, pinned at the sheet's foot, never sits over them, and Row is the next stop after it.
   const region = doc.createElement('div');
   region.id = `agility-place-fields-${++nextRegion}`;
@@ -80,8 +80,9 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   toggle.slot.setAttribute('aria-controls', region.id);
   open(false);
   const row = panel.querySelector(':scope > [data-slot=agility-block-actions]');
-  const note = row?.querySelector(':scope > p');
-  if (note) note.before(toggle.host);
+  const remove = /** @type {HTMLElement | null | undefined} */ (row?.querySelector('[aria-label="Delete block"]'));
+  if (remove) Object.assign(remove.style, { marginInlineStart: 'auto', paddingInlineStart: '1rem' });
+  if (remove) remove.before(toggle.host);
   else (row ?? panel).append(toggle.host);
   panel.append(region);
   /** The pressed button hides and the other takes its place, so focus goes there. @param {PinFrameOp} op */

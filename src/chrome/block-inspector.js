@@ -44,7 +44,6 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
       const key = input.name;
       const show = onShowBinding && note ? createChromeButton(doc, 'Show document field', onShowBinding) : null;
       if (show) {
-        show.slot.dataset.size = 'sm';
         show.host.hidden = true;
         field.appendChild(doc.createElement('div')).append(show.host);
       }
@@ -136,7 +135,6 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const remove = onDelete ? createChromeButton(doc, 'Delete block', onDelete) : null;
   const deleteNote = doc.createElement('p');
   if (remove) {
-    remove.slot.dataset.variant = 'destructive';
     remove.host.setAttribute('focusable-when-disabled', '');
     deleteNote.id = `agility-delete-note-${++nextDeleteNoteId}`;
     actions.append(remove.host);
