@@ -47,7 +47,7 @@ const LAYOUT = `(() => {
       + '.top [data-slot=segmented-control], [data-slot=agility-bar] [data-slot=button], '
       + '[data-slot=agility-bar] > [data-slot=segmented-control]')].filter((node) => node.getClientRects().length)
       .map((node) => node.getBoundingClientRect().height),
-    // How far from Redo to View, and from the surfaces to Live page: no hole in either row.
+    // From Redo to View, and from the surfaces to Live page.
     holes: [[${q('ui-button[aria-label=Redo] [data-slot=button]')}, ${q(VIEW)}],
       [${q('.top [data-slot=segmented-control]')}, ${q('.top a[href="/live"]')}]].map(([a, b]) =>
       b.checkVisibility() ? Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right) : 0),
@@ -166,13 +166,13 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         await evaluate('scrollTo(0, 0)');
         await click(CHECK);
         await until(`${q(PUBLISH)}.getAttribute('aria-disabled') !== 'true'`, `${at} a clean check`);
-        // Check page moves focus to the Proof result, scrolling it into view; the layout itself stays put.
+        // Check page scrolls to the Proof result; the layout itself stays put.
         await evaluate('scrollTo(0, 0)');
         const checked = await evaluate(LAYOUT);
         assert.equal(checked.canvas.top, first.canvas.top, `${at}: enabling Publish request moves nothing`);
         await shot('after-check');
 
-        // Tab walks the header and the editor's bar in the order they are drawn.
+        // Tab walks the header and the bar in the order they are drawn.
         if (scheme !== 'light') continue;
         await evaluate(`${q('.top [data-slot=agility-block-popover] button')}.focus()`);
         const stops = [await evaluate(STOP)];
