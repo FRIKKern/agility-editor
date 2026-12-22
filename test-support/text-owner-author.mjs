@@ -27,11 +27,13 @@ export const blocks = () => /** @type {any[]} */ ([{ id: 'h1', type: 'heading', 
   { id: 'p1', type: 'paragraph', text: ONE }, { id: 'p2', type: 'paragraph', text: TWO }]);
 
 /** @param {number} port of a Chrome that runs @param {'page' | 'app'} at
- * @param {{ blocks?: any[], fields?: any[], values?: any, width?: number, agent?: { name: string, token: string } }}
- *   [start] */
-export async function author(port, at, { blocks: list = blocks(), fields = [], values, width = 1440, agent } = {}) {
+ * @param {{ blocks?: any[], fields?: any[], values?: any, width?: number, agent?: { name: string, token: string },
+ *   broken?: { files?: [string, string, string][], blind?: boolean } }} [start] */
+export async function author(port, at, start = {}) {
+  const { blocks: list = blocks(), fields = [], values, width = 1440, agent, broken } = start;
   const content = { section: sectionOf(list), fields, ...(values && { values }) };
   const server = await (at === 'page' ? ownPage(content, agent) : appPage(content));
+  if (broken) server.broken(broken);
   const tab = await openTab(port, { timeoutMs: 8000 }), { send, evaluate } = tab, keys = keyboard(tab);
   /** @param {string} key @param {number} [modifiers] */
   const press = async (key, modifiers) => {

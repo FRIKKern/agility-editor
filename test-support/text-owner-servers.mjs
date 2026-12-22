@@ -25,8 +25,9 @@ const listen = (/** @type {import('node:http').Server} */ server) => new Promise
 const textsOf = (body) => (body.section ?? body.mutations[0].patch.set.sections[0]).blocks
   .map((/** @type {any} */ each) => each.heading ?? each.text ?? '');
 
-/** @param {() => string} behind the address of the server behind it @param {Content} content the page it starts with */
-async function front(behind, content) {
+/** @param {() => string} behind the address of the server behind it @param {Content} content the page it starts with
+ * @param {(body: any) => void} blind makes a save forget which version it builds on */
+async function front(behind, content, blind) {
   /** @type {Answer} */ let saves = {}, loads = {};
   const isSave = (/** @type {any} */ req) => (req.method === 'PUT' && req.url === '/api/draft')
     || (req.method === 'POST' && /\/mutate\//.test(req.url));
@@ -35,6 +36,7 @@ async function front(behind, content) {
   let seen = 0, underway = 0;
   /** @type {{ t: number, texts: string[] }[]} */ const answered = [];
   /** @type {[string, string, string][]} */ let breaks = [];
+  let blinded = false;
   const server = createServer(async (req, res) => {
     const save = isSave(req), { after = 0, how = '', body: refusal, change } = save ? saves : isLoad(req) ? loads : {};
     if (save) {
@@ -51,6 +53,12 @@ async function front(behind, content) {
       await late;
       res.writeHead(how, { 'content-type': 'application/json' });
       return void res.end(JSON.stringify(refusal ?? { error: 'No room.' }));
+    }
+    if (save && blinded) {
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      blind(body);
+      chunks.splice(0, chunks.length, Buffer.from(JSON.stringify(body)));
+      delete req.headers['content-length'];
     }
     const to = new URL(behind()), headers = { ...req.headers, host: to.host };
     // A script's request, not another site's: the front is the only one who may call what stands behind it.
@@ -96,8 +104,9 @@ async function front(behind, content) {
     get saves() { return seen; }, get underway() { return underway; },
     /** What each save that was answered had in it, and the words before the first. */
     answered, first: textsOf(content),
-    /** For scripts/text-owner-proof.mjs: serves a file of the editor's with one line changed. */
-    broken: (/** @type {[string, string, string][]} */ list) => { breaks = list; },
+    /** For scripts/text-owner-proof.mjs: serves files of the editor's with one line changed, or lets each save be
+     * written over whatever is there. @param {{ files?: [string, string, string][], blind?: boolean }} how */
+    broken({ files = [], blind: over = false }) { breaks = files; blinded = over; },
     close() { server.closeAllConnections(); server.close(); },
   };
 }
@@ -111,7 +120,7 @@ export async function ownPage(content, agent) {
     assert.equal(res.status, 200, await res.text());
   };
   await put(content);
-  const gate = await front(() => dev.url, content);
+  const gate = await front(() => dev.url, content, (body) => { delete body.rev; });
   return {
     ...gate, get saves() { return gate.saves; }, get underway() { return gate.underway; },
     stored: async () => (await draft()).section, version: async () => (await draft()).rev,
@@ -159,7 +168,7 @@ export async function appPage({ section, fields = [], values = {} }) {
   };
   const app = createServer(paperHandler(ENV, /** @type {any} */ (request)));
   const port = await listen(app), gate = await front(() => `http://127.0.0.1:${port}/`,
-    { section, fields });
+    { section, fields }, (body) => { body.mutations[0].patch.ifRevisionID = backend.page.rev; });
   return {
     ...gate, get saves() { return gate.saves; }, get underway() { return gate.underway; },
     stored: async () => structuredClone(backend.page.sections[0]), version: async () => backend.page.rev,
