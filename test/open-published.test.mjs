@@ -119,6 +119,17 @@ for (const stored of [true, false]) {
     });
 }
 
+test('a type the read adds to a new block is no conflict after a lost answer', async () => {
+  const { server, store, write } = await open();
+  const mine = write('My words');
+  mine.section.blocks[2] = { id: 'img', type: 'acme-chart', kind: 'bar' };
+  loseSave(server, true);
+  await refusal(store.save(mine));
+  const saved = await store.save(mine);
+  assert.equal(saved.rev, server.rows.draft._rev);
+  assert.equal(server.saves().length, 1);
+});
+
 test('after a lost answer, words written since are saved on top of the draft that arrived', async () => {
   const { server, store, write } = await open();
   loseSave(server, true);
