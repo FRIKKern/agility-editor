@@ -43,6 +43,12 @@ for (const look of LOOKS) {
       await me.settle();
       ok(await evaluate(focused(PANEL)), `${how}: focus is on the panel's button`);
       equal(await evaluate('scrollY'), y, `${how}: the page stands still`);
+      if (how === 'Escape') {
+        await me.shot('panel-add-focus');
+        ok(await evaluate(`(() => { const { outlineStyle, boxShadow } = getComputedStyle(document.activeElement);
+          return document.activeElement.matches(':focus-visible') && (outlineStyle !== 'none' || boxShadow !== 'none');
+        })()`), 'with its ring');
+      }
     }
     await press('Enter');
     await wait(`!!document.activeElement?.closest('${PALETTE}')`);
