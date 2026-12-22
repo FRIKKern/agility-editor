@@ -95,7 +95,8 @@ const turned = (name, kinds, turn) => kinds.flatMap((box) => {
     const { why: wrong, hit } = await turn(a, box);
     await a.react();
     if (!await soon(() => a.holds(box.after))) wrong.push('letters are lost');
-    if ((await a.seen()).form !== null) wrong.push('the form is not applied');
+    // What is left of it is the author's to find again: the case doesn't look for a way.
+    if ((await a.seen()).form !== null) return { why: [...wrong, 'the form is not applied'], hit };
     return { ...await settle(a, box.page(box.after), wrong), hit };
   });
   return box === PANEL ? cases.slice(0, 1) : cases;

@@ -2,7 +2,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ONE, TITLE, TWO } from './text-owner-author.mjs';
 import { must } from './text-owner-order.mjs';
-import { ELSEWHERE, KEPT, NOT_SAVED, SAVING as BUSY } from './text-owner-words.mjs';
+import { ELSEWHERE, KEPT, NOT_SAVED, REASON, SAVING as BUSY } from './text-owner-words.mjs';
 
 /** @typedef {import('./text-owner-author.mjs').Author} Author */
 /** What a case found wrong, each in the same few words every time, and what it saw.
@@ -30,7 +30,7 @@ export async function failure(a, how) {
   const said = await a.hears(), why = [];
   if (BUSY.test(said)) why.push('goes on saying that it saves');
   if (!NOT_SAVED.test(said)) why.push('does not say that it is not saved');
-  if (typeof how === 'number' && !said.includes('No room')) why.push('does not say why');
+  if (typeof how === 'number' && !REASON.test(said)) why.push('does not say why');
   if (how === 422 && !KEPT.test(said)) why.push('does not say that the words are here');
   return why;
 }

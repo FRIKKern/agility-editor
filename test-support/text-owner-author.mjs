@@ -87,9 +87,16 @@ export async function author(port, at, start = {}) {
   };
   /** Presses the middle of what `find` gives, by mouse. @param {string} find a JavaScript expression */
   const pressOn = async (find, times = 1, dx = 0) => {
-    const spot = await evaluate(`(() => { const el = ${find}; if (!el) return null;
+    const where = () => evaluate(`(() => { const el = ${find}; if (!el) return null;
       el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect();
       return { x: ${dx ? `r.left + ${dx}` : 'r.left + r.width / 2'}, y: r.top + Math.min(r.height / 2, 14) }; })()`);
+    let spot = null;
+    // Nobody presses what is still moving.
+    await soon(async () => {
+      const before = spot;
+      spot = await where();
+      return spot && isDeepStrictEqual(spot, before);
+    });
     assert.ok(spot, `there is something to press: ${find}`);
     for (let clickCount = 1; clickCount <= times; clickCount++) {
       for (const type of ['mousePressed', 'mouseReleased'])
