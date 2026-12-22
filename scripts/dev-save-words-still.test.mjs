@@ -15,8 +15,8 @@ const REASON = 'The second paragraph is longer than this page allows. Make it sh
 /** Where every control in the header and the bar stands in the page, by name, and the canvas. */
 const PLACES = `(() => {
   const at = (node) => { const r = node.getBoundingClientRect(); return [r.left, r.top + scrollY].map(Math.round); };
-  const controls = document.querySelectorAll('.top :is(a, button, [role=radio]), '
-    + 'bp-agility > [data-slot=agility-bar] :is(button, [role=radio])');
+  const controls = document.querySelectorAll('.top :is(a, [data-slot=button], [role=radio]), '
+    + 'bp-agility > [data-slot=agility-bar] :is([data-slot=button], [role=radio])');
   return { controls: Object.fromEntries([...controls].filter((node) => node.getClientRects().length)
     .map((node) => [node.textContent.trim(), at(node)])),
   canvas: at(document.querySelector('[data-slot=agility-canvas]')) };
@@ -28,7 +28,7 @@ const CLEAR = `(() => {
   const said = box(document.querySelector('#draft-error')), meets = (r) => r.left < said.right && said.left < r.right
     && r.top < said.bottom && said.top < r.bottom;
   return said.width > 20 && said.left >= 0 && said.right <= innerWidth
-    && ![...document.querySelectorAll('bp-agility > [data-slot=agility-bar] :is(button, [role=radio]), '
+    && ![...document.querySelectorAll('bp-agility > [data-slot=agility-bar] :is([data-slot=button], [role=radio]), '
       + '[data-block-id] :is(h1, p)')].some((node) => meets(box(node)) || meets(node.getBoundingClientRect()));
 })()`;
 

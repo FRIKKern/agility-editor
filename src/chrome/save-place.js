@@ -27,10 +27,11 @@ export function mountSavePlace(editor, parts) {
     // What comes meanwhile lies over the canvas for as long as the press lasts, and the press goes through it.
     Object.assign(place.style, { height: `${place.getBoundingClientRect().height}px`, pointerEvents: 'none' });
   };
-  // After the click, which comes right after the release. A finger's press sends the mouse events after its own.
+  // After the click, which comes right after the release. A finger's press sends the mouse events after its own, and a
+  // press that opens the browser's menu may never tell of its end.
   const free = () => setTimeout(() => Object.assign(place.style, { height: '', pointerEvents: '' }));
   for (const type of ['pointerdown', 'mousedown']) doc.addEventListener(type, hold, true);
-  for (const type of ['pointerup', 'pointercancel', 'mouseup']) doc.addEventListener(type, free, true);
+  for (const type of ['pointerup', 'pointercancel', 'mouseup', 'contextmenu']) doc.addEventListener(type, free, true);
 }
 
 /** Puts the first `length` letters in the strip that takes no room. What stands after them stays below.
