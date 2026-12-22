@@ -4,9 +4,9 @@ import { acceptsFieldValue, fieldPath } from '../model/binding.js';
 import { budget, preheaderHtml, spacer } from './mail-inbox-copy.js';
 import { isMailbox } from './mail-address.js';
 import { boundValue, CONTROL, plainText } from './mail-plain-text.js';
-import { displayBlock } from '../model/bound-display.js';
-import { readerBlock } from '../model/plain-block.js';
 import { listed, names } from '../model/plain-tools.js';
+import { readableValues } from '../model/readable-values.js';
+import { readerShown } from '../model/reader-shown.js';
 import { OpRefused } from './place.js';
 
 const { apply, construct, defineProperty: define, getOwnPropertyDescriptor: describe, getPrototypeOf, ownKeys } =
@@ -149,8 +149,7 @@ const WORDED = names(['doc', 'section', 'list-item', 'listItem', 'bullet-list', 
 /** Any other type as its words, with the document's values in them, a section's own blocks too. */
 function worded(block, fields) {
   if (!isRecord(block) || typeof block.type !== 'string') return block;
-  let next = listed(WORDED, block.type) ? block : readerBlock(block);
-  if (next.type !== block.type) next = readerBlock(displayBlock(block, fields));
+  const next = listed(WORDED, block.type) ? block : readerShown(block, fields);
   if (!isArray(next.blocks)) return next;
   const blocks = [];
   for (let i = 0; i < next.blocks.length; i++) put(blocks, i, worded(next.blocks[i], fields));
@@ -159,7 +158,7 @@ function worded(block, fields) {
 
 function readDocument(doc) {
   const source = copy(doc, 'doc');
-  const fields = source.values ?? (source.fields === undefined ? { __proto__: null } : source.fields);
+  const fields = readableValues(source.values ?? (source.fields === undefined ? { __proto__: null } : source.fields));
   if (!isRecord(fields)) refuse('mail-data', 'doc.fields', 'expected a field record');
   if (isArray(source.blocks)) put(source, 'blocks', worded({ type: 'doc', blocks: source.blocks }, fields).blocks);
   return { source, fields };

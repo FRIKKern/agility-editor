@@ -3,25 +3,27 @@
 import { isList } from './own-data.js';
 import { paragraphRuns } from './paragraph-runs.js';
 import { plainRuns, richText, textOf } from './plain-runs.js';
-import { listItems, push, recordOf, sizeOf } from './plain-tools.js';
+import { itemAt, listItems, push, recordOf, sizeOf } from './plain-tools.js';
 
 /** @typedef {import('./plain-tools.js').Data} Data */
 
-/** The most cards read here. */
-const MOST = 2000;
+/** The most cards read here, and the most nodes of one value. */
+const MOST = 2000, MOST_NODES = 20000;
 const WORD_KEYS = ['title', 'heading', 'text', 'content', 'body', 'label', 'attribution', 'caption'];
 
-/** Whether Email reads the value's words as it is stored (ops/mail-text.js). @param {unknown} value
- * @returns {boolean} */
-function mailReads(value, depth = 0) {
+/** Whether Email reads the value's words as it is stored (ops/mail-text.js). A value of more nodes than are asked
+ * here is not: it is respelled, within the limits of plain-read.js. `bound` stands for a node that a field fills and
+ * nothing else. @param {unknown} value @param {boolean} [bound] @returns {boolean} */
+export function mailReads(value, bound = false, depth = 0, budget = { left: MOST_NODES }) {
   if (value === null || typeof value !== 'object') return true;
-  if (depth > 32) return false;
+  if (depth > 32 || budget.left-- <= 0) return false;
   const d = recordOf(value);
   if (d && !isList(d.blocks)) {
-    return d.text != null ? mailReads(d.text, depth + 1) : d.content !== undefined && mailReads(d.content, depth + 1);
+    if (d.text == null && d.content === undefined) return bound && !!recordOf(d.binding);
+    return mailReads(d.text ?? d.content, bound, depth + 1, budget);
   }
-  const items = listItems(d ? d.blocks : value);
-  for (let i = 0; i < items.length; i++) if (!mailReads(items[i], depth + 1)) return false;
+  const list = d ? d.blocks : value, size = sizeOf(list);
+  for (let i = 0; i < size; i++) if (!mailReads(itemAt(list, i), bound, depth + 1, budget)) return false;
   return true;
 }
 
@@ -31,7 +33,7 @@ export function respelled(block, d) {
   if (d.type === 'paragraph' || d.type === 'rich-text' || d.type === 'text') {
     const value = d.text ?? d.content;
     if (mailReads(value) || paragraphRuns(value)) return block;
-    const { content: _, binding: __, ...rest } = d;
+    const { content: _, ...rest } = d;
     return { ...rest, text: richText(plainRuns(value), false) };
   }
   /** @type {Data} */ const next = { ...d };
@@ -52,8 +54,6 @@ export function respelled(block, d) {
     const key = WORD_KEYS[i];
     if (mailReads(d[key])) continue;
     next[key] = textOf(plainRuns(d[key]));
-    // The value is in the words now. Email would read it again from the field, as it is stored.
-    delete next.binding;
     same = false;
   }
   return same ? block : next;

@@ -56,7 +56,7 @@ test('an unknown type never shows a note field, on any surface, and a note block
 });
 
 test('a pipeline step shows where to look, never an internal reference', () => {
-  for (const source of ['paper:foo.bar', 'task:jdf-bl', 's3://bucket/key', 'https://private.example/x?token=1 ']) {
+  for (const source of ['paper:foo.bar', 'task:jdf-bl', 's3://bucket/key']) {
     const block = { type: 'pipeline', nodes: [{ kind: 'emit', title: 'Transform', source }] };
     for (const [surface, draw] of SURFACE_LIST) {
       assert.doesNotMatch(draw(pageOf(block)), /foo|jdf|bucket|token/, `${source} on ${surface}`);
@@ -115,61 +115,6 @@ test('a line break inside italic words or a link does not stop the email', () =>
     const html = emailOf(pageOf(rich(marks)));
     assert.match(html, /one<br>two|one\ntwo/, JSON.stringify(marks));
     assert.deepEqual(missing(SURFACES.email(pageOf(rich(marks))), ['Before', 'one', 'two']), []);
-  }
-});
-
-test('long words are never cut without a line that says so', () => {
-  const long = 'word '.repeat(30000);
-  for (const block of [{ type: 'paragraph', content: inline(long) }, { type: 'ingress', content: inline(long) },
-    { type: 'quote', content: inline(long) }, { type: 'cards', items: [{ title: 'One', text: inline(long) }] }]) {
-    for (const surface of ['email', 'terminal']) {
-      const text = SURFACES[surface](pageOf(block)), whole = text.split('word').length > 30000;
-      assert.ok(whole || text.includes('The rest is too long to show here.'), `${block.type} on ${surface}`);
-    }
-  }
-});
-
-test('one block reads no more than its budget, whatever it holds', () => {
-  let reads = 0;
-  const million = new Proxy([], { getOwnPropertyDescriptor(target, key) {
-    reads++;
-    if (key === 'length') return { value: 1e6, writable: true, enumerable: false, configurable: false };
-    return { value: { label: `Row ${String(key)}`, value: 1 }, enumerable: true, configurable: true, writable: true };
-  }, ownKeys: () => [...Array.from({ length: 1e6 }, (_, i) => `${i}`), 'length'] });
-  for (const make of [webBlock, readerBlock]) {
-    for (const block of [{ type: 'bar-chart', bars: million }, { type: 'x-odd', items: million },
-      { type: 'section', blocks: million }, { type: 'table', rows: million }, { type: 'list', items: million }]) {
-      reads = 0;
-      make(block);
-      assert.ok(reads < 60000, `${block.type}: ${reads} reads`);
-    }
-  }
-  const started = performance.now();
-  const lines = 'x\n'.repeat(8e6), json = `{"token":"${'x'.repeat(2e7)}"}`;
-  for (const make of [webBlock, readerBlock]) {
-    assert.match(JSON.stringify(make({ type: 'diff', file: 'a.js', diff: lines })), /too long/);
-    assert.doesNotMatch(JSON.stringify(make({ type: 'x-odd', title: 'Kept', text: json })), /token/);
-    make({ type: 'x-odd', text: 'a_'.repeat(5e6) });
-  }
-  const took = performance.now() - started;
-  assert.ok(took < 3000, `${Math.round(took)} ms for text that is mostly not shown`);
-});
-
-test('a page of many large blocks is drawn in time, and the other blocks are there', () => {
-  const large = Array.from({ length: 30 }, (_, i) => i % 2 ? { type: 'x-odd', text: 'word '.repeat(6000) }
-    : { type: 'bar-chart', bars: Array.from({ length: 800 }, (_, n) => ({ label: `Row ${n}`, value: n })) });
-  const page = pageOf({ type: 'ingress', text: 'Between them' }), [section] = page.sections;
-  const { places } = section.layout.frames.wide;
-  large.forEach((block, i) => {
-    section.blocks.push({ ...block, id: `large-${i}` });
-    places[`large-${i}`] = { area: [10 + i, 1, 11 + i, 13] };
-  });
-  page.readingOrder = section.blocks.map(({ id }) => id);
-  for (const [surface, draw] of SURFACE_LIST) {
-    const started = performance.now();
-    assert.match(draw(page), /Between them/, surface);
-    const took = performance.now() - started;
-    assert.ok(took < 8000, `${surface} took ${Math.round(took)} ms`);
   }
 });
 

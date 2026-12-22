@@ -114,8 +114,8 @@ export function renderContent(node, value, row, pageUrl) {
     }
     default: {
       // A type with no row of its own is sent as its words (model/plain-block.js), never dropped or refused.
-      const words = value == null ? content : { ...content, content: value };
-      const shown = readerBlock({ ...words, id: node.id, type: typeOf(node) });
+      const field = boundField(content), words = value ?? (field && noValueText(field, fieldsOf(node.boundFields)));
+      const shown = readerBlock({ ...content, ...(words && { content: words }), id: node.id, type: typeOf(node) });
       if (shown.type !== 'paragraph' || typeOf(node) === 'video')
         return refuse('mail-node', 'unsupported mail node type');
       return renderContent({ id: node.id, type: 'paragraph', content: shown }, undefined, row, pageUrl);

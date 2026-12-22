@@ -1,6 +1,6 @@
 import { isDataRecord } from '../model/intent.js';
-import { displayBlock } from '../model/bound-display.js';
-import { readerBlock } from '../model/plain-block.js';
+import { readableValues } from '../model/readable-values.js';
+import { readerShown } from '../model/reader-shown.js';
 import { mailLayout } from './mail-columns.js';
 import { field, MailTransformError, refuse } from './mail-context.js';
 import { readContext } from './mail-transform-context.js';
@@ -9,7 +9,7 @@ import { append, cloneSpent, newReader, put, spendOutput, STEPS } from './mail-t
 import { readArg } from './mail-transform-read.js';
 import { verifyMail } from './mail-transform-verify.js';
 
-export { MailTransformError };
+export { MailTransformError, readableValues };
 
 /** @import { BindingBlock, DocSchema, DocValues, FieldSchema } from '../model/binding.js' */
 /** @import { AuthorIntent } from '../model/intent.js' */
@@ -42,10 +42,7 @@ function withReader(body) {
 
 /** A type with no row of its own as its words, with the document's values in them. A film is left out, as the ledger
  * says. @param {any} block @param {DocValues} [doc] */
-export function sent(block, doc) {
-  const type = field(block, 'type'), next = type === 'video' ? block : readerBlock(block);
-  return field(next, 'type') === type ? next : readerBlock(displayBlock(block, doc));
-}
+export const sent = (block, doc) => field(block, 'type') === 'video' ? block : readerShown(block, doc);
 
 /** The section as one mail table, refused with a MailTransformError. `context` is read once: null or none is no
  * document, and its `doc` and `schema` must be own data properties.
@@ -69,7 +66,7 @@ function mailOf(reader, section, context) {
     const key = /** @type {string} */ (keys[i]);
     if (key !== 'id' && key !== 'type' && key !== 'blocks' && key !== 'layout') put(sectionData, key, field(web, key));
   }
-  const state = readContext(reader, context);
+  const given = readContext(reader, context), state = { ...given, doc: readableValues(given.doc) };
   const ids = construct(SavedSet, []);
   /** @type {{ path: string, blockId: string, reason: string }[]} */ const omissions = [];
   /** @type {MailNode[]} */ const nodes = [];

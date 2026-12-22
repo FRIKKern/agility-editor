@@ -47,9 +47,11 @@ function holdsWords(d) {
 /** The blocks after a callout's first paragraph, as PortableDoc keeps them, which no surface draws. @param {Data} d */
 const laterBlocks = (d) => d.type === 'callout' ? listItems(recordOf(d.slots)?.body) : [];
 
-/** Whether the table's surface draws all of the block's words. @param {Readonly<Record<string, true>>} table
+/** Whether the table's surface draws all of the block's words. Cards have no place for a field's value, so filled
+ * from one they are its words. @param {Readonly<Record<string, true>>} table
  * @param {Data} d */
-const draws = (table, d) => listed(table, d.type) && !holdsWords(d) && !laterBlocks(d).length;
+const draws = (table, d) => listed(table, d.type) && !holdsWords(d) && !laterBlocks(d).length
+  && !(d.type === 'cards' && d.binding);
 
 /** Whether a figure's child is words, so nothing is missing from it. @param {unknown} block */
 export const figureOfWords = (block) => holdsWords(recordOf(block) ?? {});
@@ -70,12 +72,16 @@ function noteOf(d, { lines, lossy }) {
 }
 
 /** The block as one paragraph. Its mail intent stays. Its binding does not: the value is in the words by now, and
- * would push them out again. Email says "Uses plain text" to the author of a type Web draws, or of a film.
+ * would push out the rest. Only cards, which are nothing but the value, keep it, for the field's mark. Email says
+ * "Uses plain text" to the author of a type Web draws, or of a film.
  * @param {Data} d @param {boolean} web @param {boolean} [short] */
 function asParagraph(d, web, short = false) {
   const read = plainLines(d), note = noteOf(d, read), intent = recordOf(d.intent);
   /** @type {Data} */ const out = { ...sameId(d), type: 'paragraph' };
   if (d.intent !== undefined) out.intent = d.intent;
+  const mode = recordOf(d.binding)?.mode;
+  if (d.type === 'cards' && d.binding && (mode === undefined || mode === 'text' || mode === 'rich'))
+    out.binding = d.binding;
   const differs = !web && (draws(WEB, d) || d.type === 'video');
   if (differs && (d.intent === undefined || (intent && intent.fallbackKind === undefined)))
     out.intent = { ...intent, fallbackKind: 'plain-text' };

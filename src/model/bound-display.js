@@ -1,47 +1,31 @@
 // Shared field projection, placeholders and omissions for Web, Email and Terminal.
-import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js';
+import { isRecord, projectBlock } from './binding.js';
 import { actionWords } from './block-words.js';
-import { BLOCK_CONTRACTS } from './contracts.js';
+import { displaySchema } from './display-schema.js';
+import { boundField, noValueText, shortFieldTitle } from './field-names.js';
 import { imageName, isImageBlock } from './image-name.js';
 import { fieldGone, GONE, goneText, goneWords } from './missing-field.js';
 import { ownRecord } from './own-data.js';
 import { actionUrlIssue } from './page-url.js';
 import { liveParts } from './live-parts.js';
 import { figureOfWords, readerSection } from './plain-block.js';
+import { plainWords, readableValues } from './readable-values.js';
 import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./binding.js').BindingBlock} BindingBlock */
 /** @typedef {import('./binding.js').DocValues} DocValues */
 /** @typedef {import('./binding.js').DocSchema} DocSchema */
-/** @typedef {import('./binding.js').FieldSchema} FieldSchema */
-/** @typedef {readonly { name: string, title?: string }[]} FieldTitles */
+/** @typedef {import('./field-names.js').FieldTitles} FieldTitles */
 
-const RICH_TYPES = /** @type {FieldSchema['type'][]} */ (['portableDoc', 'string', 'text']);
-const TYPES = /** @type {FieldSchema['type'][]} */ (['string', 'text', 'portableDoc', 'image', 'url', 'boolean',
-  'number']);
+export { displaySchema } from './display-schema.js';
+export { boundField, fieldTitle, noValueText, shortFieldTitle } from './field-names.js';
 
-/** @param {string} field @param {FieldTitles} [fields] */
-export function fieldTitle(field, fields) {
-  const title = fields?.find(({ name }) => name === field)?.title;
-  return (typeof title === 'string' && title.replace(/[\s\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim()) || field;
-}
-
-/** The display title, preserving raw paths for fields whose titles have yet to be set.
- * @param {string} field @param {FieldTitles} [fields] */
-export function shortFieldTitle(field, fields) {
-  const title = fieldTitle(field, fields);
-  return title === field ? field : shortLabel(title);
-}
-
-/** The words a bound field with no value shows on every surface. @param {string} field @param {FieldTitles} [fields] */
-export function noValueText(field, fields) {
-  return `[${shortFieldTitle(field, fields)}: no value yet]`;
-}
-
-/** The field a block is bound to, or '' when it is not bound to a safe field path. @param {unknown} block */
-export function boundField(block) {
-  const field = ownRecord(ownRecord(block).binding).field;
-  return typeof field === 'string' && fieldPath(field) ? field : '';
+/** A heading takes plain words only. A rich value gives it its words, and a binding it can't have goes.
+ * @param {any} block */
+function headingOf({ binding, ...block }) {
+  if (block.content === null || typeof block.content !== 'object') return { ...block, binding };
+  const words = plainWords(block.content);
+  return { ...block, content: words, text: words, heading: words };
 }
 
 /**
@@ -55,7 +39,7 @@ export function displayBlock(block, doc = {}, fields) {
   const field = boundField(block);
   if (!field) return liveParts(block, doc);
   const projected = projectBlock(block, doc);
-  if (projected !== block) return /** @type {B} */ (projected);
+  if (projected !== block) return /** @type {B} */ (block.type === 'heading' ? headingOf(projected) : projected);
   const words = fieldGone(field, fields) ? goneText(field) : noValueText(field, fields);
   if (block.type === 'figure' || block.type === 'image') {
     // A figure binds only in media mode: the field owns its picture and alt, the caption stays the figure's. No
@@ -87,41 +71,12 @@ export function frameWords(block) {
   return typeof words === 'string' && words.trim() ? words : 'No image yet';
 }
 
-/** Whether the block's binding fits the schema as the email checkpoint checks it: by the block's contract modes, when
- * it has a contract, else by the binding alone. @param {BindingBlock} block @param {DocSchema} schema */
-function fits(block, schema) {
-  const contract = Object.hasOwn(BLOCK_CONTRACTS, block.type)
-    ? BLOCK_CONTRACTS[/** @type {keyof typeof BLOCK_CONTRACTS} */ (block.type)] : undefined;
-  if (!contract) return !bindingFinding(block, schema, 'binding');
-  const { mode } = block.binding;
-  return contract.bindingModes.some((each) => (mode === undefined || mode === each) && !bindingFinding(
-    { ...block, binding: { ...block.binding, mode: /** @type {any} */ (each) } }, schema, 'binding'));
-}
-
 /** @template {{ blocks?: unknown }} S @param {S} section @param {DocValues} [doc]
  * @param {FieldTitles} [fields] @returns {S} */
 export function displaySection(section, doc = {}, fields) {
   if (!isRecord(section) || !Array.isArray(section.blocks)) return section;
   return { ...section, blocks: section.blocks.map((block) =>
     isRecord(block) ? displayBlock(/** @type {BindingBlock} */ (block), doc, fields) : block) };
-}
-
-/**
- * Infer an empty preview schema from bindings. A mode-less rich-text block still defaults to portableDoc.
- * @param {unknown} section @param {FieldTitles} [titles] @returns {DocSchema}
- */
-export function displaySchema(section, titles) {
-  /** @type {Map<string, FieldSchema>} */ const fields = new Map();
-  const blocks = isRecord(section) && Array.isArray(section.blocks) ? section.blocks : [];
-  for (const block of blocks) {
-    const name = boundField(block);
-    if (!name || fields.has(name)) continue;
-    const title = fieldTitle(name, titles);
-    const types = block.type === 'rich-text' ? RICH_TYPES : TYPES;
-    const type = types.find((each) => fits(block, { type: 'document', fields: [{ name, title, type: each }] }));
-    if (type) fields.set(name, { name, title, type });
-  }
-  return { type: 'document', fields: [...fields.values()] };
 }
 
 // A value no field, fallback or placeholder holds: a slot `displayBlock` writes over it is the binding's.
@@ -218,7 +173,7 @@ export function readerState(section, fields, doc = {}) {
     return !gap?.message;
   });
   // The schema still names every bound field, so a preview names a left-out block by its field's title.
-  const context = { doc, schema: displaySchema(section, fields) };
-  const web = displaySection({ ...section, blocks }, doc, fields);
+  const values = readableValues(doc), context = { doc: values, schema: displaySchema(section, fields, values) };
+  const web = displaySection({ ...section, blocks }, values, fields);
   return { section: readerSection(web), web, context, gaps };
 }

@@ -7,6 +7,9 @@ import { isList, ownData, ownLength } from './own-data.js';
 
 const call = Reflect.apply, define = Reflect.defineProperty, exec = RegExp.prototype.exec;
 const describe = Reflect.getOwnPropertyDescriptor, hasOwn = Object.hasOwn;
+const LETTERS = new Intl.Segmenter('und', { granularity: 'grapheme' }), segment = Intl.Segmenter.prototype.segment;
+const containing = Object.getPrototypeOf(LETTERS.segment('')).containing, LOOK_BACK = 60;
+const FLAG = /[\ud83c\udde6-\uddff]/;
 const trimText = String.prototype.trim, sliceText = String.prototype.slice;
 const MAX_ITEMS = 20000, WEB = /^https?:\/\//i;
 
@@ -16,6 +19,16 @@ export const matches = (pattern, text) => call(exec, pattern, [text]) !== null;
 export const trimmed = (text) => call(trimText, text, []);
 /** @param {string} text @param {number} from @param {number} [to] @returns {string} */
 export const cut = (text, from, to) => call(sliceText, text, [from, to]);
+/** The text up to `end`. A letter keeps its accent and an emoji its parts: one that `end` falls inside is left out.
+ * @param {string} text @param {number} end @returns {string} */
+export function cutLetters(text, end) {
+  let from = end > LOOK_BACK ? end - LOOK_BACK : 0;
+  // Flags are pairs with nothing between them, so a row of them is counted from its first.
+  while (from > 0 && matches(FLAG, text[from - 1])) from--;
+  const near = cut(text, from, end + LOOK_BACK);
+  const letter = call(containing, call(segment, LETTERS, [near]), [end - from]);
+  return cut(text, 0, letter ? from + letter.index : end);
+}
 /** @template T @param {T[]} list @param {T} value */
 export const push = (list, value) => {
   call(define, undefined, [list, list.length,

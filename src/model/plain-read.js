@@ -6,9 +6,8 @@ import { cleanWords, hasText } from './block-words.js';
 import { isInternal } from './internal-text.js';
 import { isList } from './own-data.js';
 import { safeActionUrl } from './page-url.js';
-import {
-  cut, isInline, isWeb, itemAt, joined, listed, listItems, matches, names, push, recordOf, rowsOf, sizeOf, trimmed,
-} from './plain-tools.js';
+import { cut, cutLetters, isInline, isWeb, itemAt, joined, listed, listItems, matches, names, push, recordOf, rowsOf,
+  sizeOf, trimmed } from './plain-tools.js';
 
 /** @typedef {{ text: string, href?: string, italic?: boolean }} Run */
 /** @typedef {Record<string, any>} Data */
@@ -24,7 +23,7 @@ import {
 const call = Reflect.apply, finite = Number.isFinite;
 const trimStart = String.prototype.trimStart, trimEnd = String.prototype.trimEnd;
 const MAX_DEPTH = 48, MAX_STEPS = 20000, MAX_CHARS = 100000;
-const EDGE = /^\s/, END = /\s$/, HIGH = /[\ud800-\udbff]$/, SLASH = /\/$/;
+const EDGE = /^\s/, END = /\s$/, SLASH = /\/$/, UNSHOWN = /[\s\p{Cc}\p{Cf}]/u;
 // What cleanWords would change, besides the space at either end: controls but a line break, and direction marks.
 const DIRTY = /[\0-\x09\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/, GAPS = /[^\S ]|\s\s/;
 
@@ -58,8 +57,7 @@ export function readItems(out, list, read) {
 function within(text, out) {
   if (text.length <= out.chars) return text;
   out.cut = true;
-  const short = cut(text, 0, out.chars);
-  return matches(HIGH, short) ? cut(short, 0, short.length - 1) : short;
+  return cutLetters(text, out.chars);
 }
 
 /** One stored string as a run: controls folded, line breaks and the space at either end kept. @param {Run[]} to
@@ -144,7 +142,7 @@ function sitsInLine(item) {
     && (typeof d.text === 'string' || typeof d.value === 'string'));
 }
 
-/** A walk through one block. `line`, `join` and `link` say words; `block`, `many` and `each` read its parts. */
+/** A walk through one block: `line`, `join` and `link` say words; `block`, `many` and `each` read its parts. */
 export class Walk {
   /** @param {Types} types @param {Out} out @param {number} [depth] */
   constructor(types, out, depth = 0) {
@@ -209,7 +207,7 @@ export class Walk {
   many(value) {
     if (!isList(value)) return sitsInLine(value) ? this.line(value) : this.block(value);
     let lists = false, inline = true;
-    // Asked of the first items only: a list that starts as a line and goes on as blocks is read as blocks.
+    // Asked of the first items only.
     for (let i = 0; i < sizeOf(value) && i < 200; i++) {
       lists ||= isList(itemAt(value, i));
       inline &&= sitsInLine(itemAt(value, i));
@@ -251,8 +249,10 @@ export class Walk {
 
   /** A source a reader can open; an internal reference is left out. @param {unknown} source */
   source(source) {
-    if (!isWeb(source) || !safeActionUrl(source)) return;
-    const bare = cut(source, source[4] === ':' ? 7 : 8);
-    this.link(matches(SLASH, bare) ? cut(bare, 0, bare.length - 1) : bare, source, 'Source: ');
+    const text = this.words(source);
+    // Read like any other text. Cut short, or with a character a reader can't see, it is no address to open.
+    if (typeof source !== 'string' || text !== trimmed(source) || !isWeb(text) || matches(UNSHOWN, text)) return;
+    const bare = cut(text, text[4] === ':' ? 7 : 8);
+    this.link(matches(SLASH, bare) ? cut(bare, 0, bare.length - 1) : bare, text, 'Source: ');
   }
 }

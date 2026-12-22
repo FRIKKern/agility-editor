@@ -6,7 +6,7 @@ import { projectBlock, projectSectionWithDoc, validateBindings } from '../model/
 import { isDataRecord } from '../model/intent.js';
 import { analyzeMailCompatibility } from '../ops/mail-compat.js';
 import { renderMailArticle } from '../ops/mail-render.js';
-import { sent, verifyMailIntegrity } from '../ops/mail-transform.js';
+import { readableValues, sent, verifyMailIntegrity } from '../ops/mail-transform.js';
 import { mediaStandIn, paneDetail, paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transform.js';
 import { auditSurfaceParity } from './surface-parity.js';
@@ -69,10 +69,10 @@ export function buildSurfaceExport(input, options = {}) {
       refuse('nested-section', 'section.blocks', 'Export takes one placed section of surface blocks');
     }
     // Both text surfaces send a type they do not draw as its words. A video is left out of both.
-    const doc = settings.doc === undefined ? {} : settings.doc;
+    const doc = isDataRecord(settings.doc) ? readableValues(settings.doc) : settings.doc ?? {};
     section = { ...section, blocks: each(section.blocks, (block) => {
-      const next = sent(block, isDataRecord(doc) ? doc : {});
-      if (own(next, 'type') !== own(block, 'type')) add(plain, own(block, 'id'));
+      const next = sent(block, isDataRecord(doc) ? /** @type {any} */ (doc) : {});
+      if (own(next, 'type') !== own(block, 'type') || !own(next, 'binding')) add(plain, own(block, 'id'));
       return next;
     }) };
   } catch (error) {
@@ -81,7 +81,7 @@ export function buildSurfaceExport(input, options = {}) {
   }
 
   // A default fills only an option left out: an explicit null is passed on, to be refused as before.
-  const doc = settings.doc === undefined ? {} : settings.doc;
+  const doc = settings.doc === undefined ? {} : readableValues(settings.doc);
   const schema = settings.schema === undefined ? { type: 'page', fields: [] } : settings.schema;
   const emailTheme = settings.emailTheme, terminal = settings.tui === undefined ? {} : settings.tui;
   const context = { doc, schema }, textOf = textReader();
