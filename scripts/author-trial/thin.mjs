@@ -15,35 +15,52 @@ const SEE = `(() => { const r = (s) => { const el = document.querySelector(s); i
     ro: ${editor}.readOnly, sel: ${editor}.selected.join(), ghost: !!document.querySelector('[data-slot=agility-ghost]'),
     said: document.querySelector('[data-slot=agility-bar]')?.innerText.replace(/\\s+/g, ' ').slice(-90),
     area: ${editor}.section.layout.frames.compact.places.thin.area.join() }); })()`;
-for (const wait of [0, 1200]) test(`thin, ${wait} ms after Escape`, options, async (t) => {
+
+const LOG = `(() => { window.seen = []; const name = (n) => n?.dataset?.slot ?? n?.localName ?? 'window';
+  const put = (what) => seen.push(Math.round(performance.now() * 10) / 10 + ' ' + what);
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'gotpointercapture',
+    'lostpointercapture', 'dragstart', 'selectstart', 'focusin', 'focusout', 'bp-agility:ops', 'scroll', 'keydown'])
+    window.addEventListener(type, (e) => put(type + ' ' + name(e.target) + ' ' + [e.clientX, e.clientY, e.buttons,
+      e.pointerId, e.isPrimary].join()), true);
+  const canvas = document.querySelector('[data-slot=agility-canvas]'), { releasePointerCapture } = Element.prototype;
+  Element.prototype.releasePointerCapture = function (id) {
+    put('RELEASE ' + new Error().stack.split('\\n').slice(2, 7).map((l) => l.trim().replace(/https?:\\/\\/[^/]+/, '')).join(' < '));
+    return releasePointerCapture.call(this, id); };
+  new MutationObserver((all) => put('canvas ' + all.map((m) => m.type === 'attributes' ? name(m.target) + '@'
+    + m.attributeName : '+' + [...m.addedNodes].map(name) + ' -' + [...m.removedNodes].map(name)).join(' | ')
+    .slice(0, 200))).observe(canvas, { childList: true, subtree: true, attributes: true });
+  return true; })()`;
+const HAND = `(() => { const b = ${node('thin')}, c = b.parentElement, r = b.getBoundingClientRect();
+  const g = getComputedStyle(c); return JSON.stringify({ arrange: b.hasAttribute('data-arrangeable'),
+  cols: g.gridTemplateColumns, rows: g.gridTemplateRows, data: c.dataset.cols, w: r.width, h: r.height,
+  handles: [...b.querySelectorAll('[data-resize]')].map((h) => { const q = h.getBoundingClientRect();
+    return [h.dataset.resize, h.checkVisibility(), q.left, q.top, q.width, q.height].join(); }) }); })()`;
+for (const [name, writes, slow] of [['wrote, steps apart', true, 60], ['wrote, steps at once', true, 0],
+  ['only chosen, steps apart', false, 60], ['only chosen, steps at once', false, 0]]) test(name, options, async (t) => {
   const { evaluate, mouse, paint, key } = await openPage(t, LIST, 390, (s) => { s.layout.article = false; });
-  const see = async (what) => t.diagnostic(`${what}: ${await evaluate(SEE)}`);
   const rest = (ms) => evaluate(`new Promise((done) => setTimeout(() => done(true), ${ms}))`);
   const middle = () => evaluate(`(() => { const r = ${node('thin')}.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: Math.round(r.width) }; })()`);
-  await evaluate(`(() => { window.seen = []; for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'focusin',
-    'bp-agility:ops', 'scroll', 'bp-agility:select']) window.addEventListener(type, (e) => seen.push(type + '@'
-      + Math.round(performance.now()) + ' ' + (e.target.dataset?.slot ?? e.target.localName ?? '') + ' '
-      + Math.round(scrollY)), true); return true; })()`);
-  await see('start');
   const { w, ...first } = await middle();
   const press = async (clickCount) => {
     await mouse('mousePressed', { ...first, clickCount }, 1);
     await mouse('mouseReleased', { ...first, clickCount });
     await paint();
   };
-  await press(1); await see('chosen');
-  await rest(700); await see('chosen, later');
-  await press(1); await press(2); await see('writing');
-  await key('Escape', 'Escape');
-  await see('Escape');
-  await rest(wait); await see('before the drag');
+  await press(1); await rest(700);
+  if (writes) { await press(1); await press(2); await key('Escape', 'Escape'); await rest(300); }
   const { x, y } = await middle();
-  t.diagnostic(`presses ${x},${y}, ${w} wide`);
-  await mouse('mousePressed', { x, y }, 1); await see('pressed');
-  for (const dx of [12, 2 * w + 24]) { await mouse('mouseMoved', { x: x + dx, y }, 1); await see(`moved ${dx}`); }
+  t.diagnostic(`presses ${x},${y} ${await evaluate(HAND)}`);
+  await evaluate(LOG);
+  await mouse('mousePressed', { x, y }, 1);
+  if (slow) await rest(slow);
+  const ghosts = [];
+  for (const dx of [12, 2 * w + 24]) {
+    await mouse('mouseMoved', { x: x + dx, y }, 1);
+    if (slow) { await rest(slow); ghosts.push(await evaluate("document.querySelectorAll('[data-slot=agility-ghost]').length")); }
+  }
   await mouse('mouseReleased', { x: x + 2 * w + 24, y });
-  await see('released');
-  for (const ms of [100, 400, 1500]) { await rest(ms); await see(`+${ms}`); }
-  for (const line of await evaluate('seen')) t.diagnostic(line);
+  await rest(1500);
+  t.diagnostic(`ghosts ${ghosts}; ${await evaluate(SEE)}`);
+  for (const line of await evaluate('seen')) t.diagnostic(line.slice(0, 600));
 });
