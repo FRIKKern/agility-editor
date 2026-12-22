@@ -5,7 +5,9 @@ import { mountPlaceFields } from '../chrome/block-inspector-place.js';
 import { createFieldLedger } from '../chrome/field-ledger.js';
 import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { sameData } from '../ops/collection-fields.js';
-import { invalidSection, localPage, refuseSecond, tellWithoutStyles } from './host-check.js';
+import {
+  holdsEditor, invalidSection, localPage, nextTask, refuseSecond, tellWithoutStyles,
+} from './host-check.js';
 import { openWords } from './open-words.js';
 import { publishApp, saveTurns } from './publish-app.js';
 
@@ -29,6 +31,7 @@ export async function mountAgilityEditor(container, options = {}) {
   const { BpAgility } = await import('./bp-agility.js');
   /** @type {Draft} */
   let saved = store ? await store.load(signal) : localPage(options);
+  if (holdsEditor(container)) await nextTask();
   signal?.throwIfAborted();
   if (!container.isConnected) throw new Error('Connect the editor container before mounting.');
   const doc = container.ownerDocument;

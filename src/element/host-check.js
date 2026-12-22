@@ -19,9 +19,24 @@ const SHAPE = { section: 'an object with type, id, blocks and layout', type: '"s
 export const localPage = ({ section, fields, values }) => structuredClone({ section: section ?? createM1Page(),
   fields, values: values ?? {}, rev: '0' });
 
+/** @param {Element} container */
+export const holdsEditor = container =>
+  [...container.children].some(child => child.getAttribute('data-slot') === 'agility-workspace');
+
+/** Lets clean-up that is already in line run. An app may mount, give that up and mount again, as React does in
+ * development, and destroy the first editor once its mount is over. With `.then` or `await` that is one promise step
+ * later, but each function of the app's own around the mount adds one, so no number of steps is enough for all. A new
+ * task comes after every one of them. A message starts it, as a timer could be held back.
+ * @returns {Promise<void>} */
+export const nextTask = () => new Promise(done => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => { port1.close(); done(); };
+  port2.postMessage('');
+});
+
 /** A container holds one live editor. Asked right before the next one would go in. @param {Element} container */
 export function refuseSecond(container) {
-  if ([...container.children].some(child => child.getAttribute('data-slot') === 'agility-workspace'))
+  if (holdsEditor(container))
     throw new Error('This container already holds an editor. Call `app.destroy()` on that one first.');
 }
 

@@ -1,6 +1,6 @@
 // Four mistakes a developer makes when putting the editor in an app, and what they are told: no styles, a second editor
-// in a container, a page of the wrong shape and a wrong setting. A mount that is given up with its signal leaves room
-// for the next. No message holds a setting's value or anything from the page.
+// in a container, a page of the wrong shape and a wrong setting. A mount that is given up, with its signal or
+// without, leaves room for the next. No message holds a setting's value or anything from the page.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -97,6 +97,39 @@ for (const order of ['in memory', 'the given up one is answered first', 'the giv
     assert.equal(first.made.error.name, 'AbortError');
     assert.ok(second.made.app.editor.isConnected);
     assert.equal(host.children.length, 1, 'the one that was given up left nothing');
+  });
+}
+
+/** The same without the signal: the clean-up sets a flag, and the first editor is destroyed when it comes. */
+const APPS = {
+  'with then': host => mountAgilityEditor(host, { section: whole() }),
+  'with functions of its own around it': async host => {
+    const start = async () => { const app = await mountAgilityEditor(host, { section: whole() }); return app; };
+    const app = await start();
+    return app;
+  },
+};
+for (const [way, mount] of Object.entries(APPS)) {
+  test(`mounted, given up without a signal and mounted again, ${way}: one live editor`, async t => {
+    for (const times of [2, 3]) {
+      const host = container(t);
+      const run = () => {
+        let app, gone = false;
+        const ready = mount(host).then(made => { if (gone) made.destroy(); else app = made; });
+        return { ready, live: () => app, stop() { gone = true; app?.destroy(); } };
+      };
+      const effects = Array.from({ length: times }, (_, i) => {
+        const effect = run();
+        if (i < times - 1) effect.stop();
+        return effect;
+      });
+      await Promise.all(effects.map(({ ready }) => ready));
+      const last = effects.at(-1);
+      assert.ok(last.live().editor.isConnected, `${times} mounts`);
+      assert.equal(host.children.length, 1);
+      last.stop();
+      assert.equal(host.children.length, 0);
+    }
   });
 }
 
