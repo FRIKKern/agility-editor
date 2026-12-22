@@ -7,7 +7,7 @@ const PANEL = '[data-slot="agility-block-inspector"]';
 const WAITS = ['href', 'src', 'anchor'];
 const isAddress = (/** @type {{ name?: string }} */ input) => input.name === 'href' || input.name === 'src';
 const SEEN = 'data-issue-seen';
-const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
+export const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
 // Apply takes a completed address as it is pressed: a longer address can move the button from under the pointer.
 const applyNow = new WeakMap();
 /** @param {ParentNode} panel */

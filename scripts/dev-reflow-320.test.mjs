@@ -4,13 +4,13 @@
 // At 200 % text (Chrome's font size at 32 px), at 320 and 390, the field-binding panel a selected block brings fits
 // the window, and "Live page" stays one box beside or under the editor's name. (The surface switch's own overflow
 // there is #515's; once it lands the whole page can be held to nothing sideways at 200 % too.) There Tab and Shift+Tab
-// through the inspector sheet find every stop with its ring, whole and on top, never under the Apply row (2.4.11).
+// through the inspector sheet find every stop with its ring, whole and on top, never under the panel's foot (2.4.11).
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { openTab } from '../src/element/chrome-harness.mjs';
+import { openTab } from '../test-support/details.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';

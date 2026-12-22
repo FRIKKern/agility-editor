@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { instantiateTemplate } from '../src/core/block-templates.js';
-import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
+import { openTab } from '../test-support/details.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -148,7 +148,7 @@ test('Check page names starter blocks one by one up to three, then in one senten
     })()`);
     // The sheet refits to the edited fields a frame later (inspector-sheet-room.js), which can move Apply: a press
     // measured before then lands on the control under it. Press Apply once it holds still for two frames.
-    await pressWhenStill(tab, 'ui-button[aria-label=Apply] [data-slot=button]', { name: 'Apply' });
+    await pressInView(tab, 'ui-button[aria-label=Apply] [data-slot=button]');
     const saved = await until(get, (d) => d?.rev !== rev, 'Apply did not save', t.signal);
     const action = saved.section.blocks.find((block) => block.id === id);
     equal(`${action.label} ${action.href}`, 'Plan a visit https://trail.example.test/visit');

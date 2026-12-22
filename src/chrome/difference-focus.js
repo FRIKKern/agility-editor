@@ -1,4 +1,5 @@
 import { createChromeButton } from './button.js';
+import { openForm } from './panel-line.js';
 
 /** @typedef {{ fix?: string, fieldIndex?: number }} FixTarget */
 
@@ -84,6 +85,7 @@ export function focusDifference(inspector, { fix, fieldIndex = 0 }, putBackIn) {
   if (fix === 'binding' || bound) {
     focusBinding(doc, putBackIn);
   } else if (field && !field.matches(LOCKED)) {
+    openForm(inspector);
     revealField(field, inspector);
   }
 }

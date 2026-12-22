@@ -3,6 +3,7 @@ import { landingSaid } from '../canvas/landed-said.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows } from '../ops/remove-block.js';
+import { keepsWords } from './block-inspector-keyboard.js';
 import { createChromeButton } from './button.js';
 import { createPlaceInspector } from './place-inspector.js';
 
@@ -113,7 +114,8 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   // Escape that discards the block's words discards the numbers typed here too, before the panel moves focus.
   panel.addEventListener('keydown', (event) => {
     const key = /** @type {KeyboardEvent} */ (event);
-    if (key.key === 'Escape' && !key.isComposing && key.keyCode !== 229) place.discard();
+    if (key.key === 'Escape' && !key.isComposing && key.keyCode !== 229
+      && !keepsWords(panel, /** @type {Element} */ (key.target))) place.discard();
   }, true);
   editor.addEventListener('bp-agility:select', sync);
   editor.addEventListener('bp-agility:ops', sync);

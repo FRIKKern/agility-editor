@@ -1,5 +1,6 @@
 // Undo that outlives a reload, and one page after another in the same tab (docs/TEXT-OWNER.md, rules 4 and 6): nothing
 // of the old page may reach the new one.
+import { field } from './details.mjs';
 import { blocks, CTRL, ONE, sectionOf, soon, TITLE, TWO } from './text-owner-author.mjs';
 import { must } from './text-owner-order.mjs';
 import { ELSEWHERE } from './text-owner-words.mjs';
@@ -113,7 +114,7 @@ export const PAGES = [
     await a.sent();
     await a.during(async () => {
       await a.pressOn(a.block('h1'), 1, 5);
-      await a.field('[data-slot=agility-block-inspector] [name=heading]');
+      await field(a, '[data-slot=agility-block-inspector] [name=heading]');
       await a.type(' waiting');
       await a.press('Tab');
     });
@@ -147,7 +148,7 @@ export const PAGES = [
     await a.sent();
     await a.during(async () => {
       await a.pressOn(a.block('h1'), 1, 5);
-      await a.field('[data-slot=agility-block-inspector] [name=heading]');
+      await field(a, '[data-slot=agility-block-inspector] [name=heading]');
       await a.type(' later');
       await a.press('Tab');
       await a.pressOn(a.block('h1'), 1, 5);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { openTab } from '../src/element/chrome-harness.mjs';
+import { FOOT, openTab } from '../test-support/details.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome } from './lib/chrome.mjs';
@@ -11,9 +11,9 @@ import { chromeUp, findChrome, startTestChrome } from './lib/chrome.mjs';
 const SIZES = [[1280, 800], [1280, 720], [1440, 900], [390, 844], [1920, 720]];
 const PANEL = '.inspector [data-slot=agility-block-inspector]';
 const FIELDS = `${PANEL} > [data-block-type]:not([hidden])`;
-const ROW = `${PANEL} > [data-slot=agility-block-actions]`;
-const ACTIONS = ['Apply', 'Delete block']
-  .map((label) => `${PANEL} ui-button[aria-label="${label}"] [data-slot=button]`);
+/** What stands at the foot: Apply's row in the column, the line under the page, which on a phone has less. */
+const atFoot = (width) => (width >= 1660 ? ['Apply', 'Layout', 'Delete block'] : width >= 700
+  ? ['+ Block after this one', 'Details', 'Layout', 'Delete block'] : ['+ Block after this one', 'Details']);
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const PAINT = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
@@ -68,7 +68,7 @@ async function selectList(tab) {
 // whether there is more past either edge.
 const READ = `(() => {
   const aside = document.querySelector('.inspector');
-  const row = ${query(ROW)};
+  const row = ${query(FOOT)};
   const fade = (node) => {
     const style = getComputedStyle(node, '::before');
     return Number(style.opacity) > 0 ? parseFloat(style.blockSize) : 0;
@@ -85,7 +85,7 @@ const SEEN = (expression) => `(() => {
   const r = node.getBoundingClientRect();
   const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
   return { name: node.getAttribute('aria-label') || node.name || node.textContent.trim().slice(0, 30),
-    top: r.top, bottom: r.bottom, inFields: !node.closest(${JSON.stringify(ROW)}),
+    top: r.top, bottom: r.bottom, inFields: !node.closest(${JSON.stringify(FOOT)}),
     whole: r.top >= -0.5 && r.bottom <= innerHeight + 0.5 && r.left >= -0.5 && r.right <= innerWidth + 0.5,
     hit: !!hit && (node === hit || node.contains(hit) || hit.contains(node)) };
 })()`;
@@ -97,7 +97,7 @@ function assertEdges(edges, where) {
 }
 
 for (const [width, height] of SIZES) {
-  test(`at ${width}×${height}, a long List inspector scrolls its fields and keeps Apply and Delete whole`, {
+  test(`at ${width}×${height}, a long List inspector scrolls its fields and keeps its foot whole`, {
     timeout: 90000, skip: !findChrome(),
   }, async (t) => {
     const tab = await openEditor(t, width, height);
@@ -110,8 +110,9 @@ for (const [width, height] of SIZES) {
     assert.ok(sheet.top >= 0 && sheet.bottom <= height + 0.5, `the inspector spans ${sheet.top}–${sheet.bottom}`);
     // The fields overflow, so the inspector takes all the height it is allowed before it scrolls.
     assert.ok(sheet.height >= sheet.cap - 0.5, `the inspector is ${sheet.height} px of its ${sheet.cap} px`);
-    for (const action of ACTIONS) {
-      const seen = await tab.evaluate(SEEN(query(action)));
+    for (const label of atFoot(width)) {
+      const seen = await tab.evaluate(SEEN(query(`${PANEL} ui-button[aria-label="${label}"] [data-slot=button],
+        ${PANEL} button[aria-label="${label}"]`)));
       assert.deepEqual([seen.whole, seen.hit, seen.inFields], [true, true, false], `${seen.name}: ${seen.top}`);
     }
     const rest = await tab.evaluate(READ);
@@ -144,8 +145,7 @@ for (const [width, height] of SIZES) {
     }
     assert.deepEqual(['Ordered', 'Item 12', 'Add item'].filter((name) => !stops.includes(name)), [],
       `Tab went through every field: ${stops.join(', ')}`);
-    // Delete block stands last in the row, after Layout.
-    assert.deepEqual(stops.slice(-2), ['Layout', 'Delete block']);
+    assert.deepEqual(stops.slice(-atFoot(width).length), atFoot(width));
   });
 }
 
@@ -160,5 +160,5 @@ test('with no block selected, the inspector shows its note in place and nothing 
       open: aside.querySelectorAll('[data-block-type]:not([hidden])').length,
       over: aside.scrollHeight - aside.clientHeight };
   })()`);
-  assert.deepEqual(empty, { position: 'static', note: true, open: 0, over: 0 });
+  assert.deepEqual(empty, { position: 'sticky', note: true, open: 0, over: 0 });
 });

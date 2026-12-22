@@ -120,11 +120,11 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await until(() => evaluate(`${editor}.readOnly === false && ${editor}.rev !== '${rev}'`), Boolean);
     await mark('dropped', { lines: [1], handles: ['e', 's', 'se'] });
     equal((await evaluate(place)).scroll, held.scroll, 'the page stays');
-    const position = `getComputedStyle(${query('.inspector')}).position`;
-    equal(await evaluate(position), 'static', 'the panel stays low');
+    const low = `${query('.inspector')}.hasAttribute('data-low')`;
+    equal(await evaluate(low), true, 'the panel stays low');
     await click('b5');
     await paint();
-    equal(await evaluate(`${query('.inspector')}.style.position`), '', 'until the author does something else');
+    equal(await evaluate(low), false, 'until the author does something else');
   });
 }
 

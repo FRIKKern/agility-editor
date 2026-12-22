@@ -1,6 +1,6 @@
 // + Block beside Block content, in a long article in headless Chrome: five blocks cost no trip to the top, each lands
 // after the chosen block and is chosen and in view, the palette is the header's and fits a phone with large text, and
-// the panel is no higher. With AGILITY_EVIDENCE_DIR set it saves panel-add-<what>-<look>.png there.
+// the panel is one line under the page. With AGILITY_EVIDENCE_DIR set it saves panel-add-<what>-<look>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { author, block, box, EDITOR, PALETTE, PANEL, TOP } from '../test-support/article-author.mjs';
@@ -52,7 +52,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
 for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, 'wide', 'dark', 16],
   [390, 'compact', 'light', 16], [390, 'compact', 'dark', 16], [390, 'compact', 'light', 32],
   [320, 'compact', 'light', 16], [320, 'compact', 'light', 32], [1900, 'wide', 'light', 16]])) {
-  test(`at ${lookName(look)} the button and its palette fit, and the panel is no higher`, {
+  test(`at ${lookName(look)} the button and its palette fit, and the panel is one line`, {
     skip, timeout: 120000,
   }, async (t) => {
     const me = await author(t, look), { evaluate } = me, scale = look[3] / 16;
@@ -65,16 +65,17 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
       const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
       const field = title.closest('.panel').querySelector('[data-block-type]:not([hidden])').getBoundingClientRect();
       const line = title.getBoundingClientRect();
-      return { heading: line.right, words: words.right, start: field.top, beside: field.left,
+      return { heading: line.right, words: words.right, start: field.top,
+        high: title.closest('.inspector').getBoundingClientRect().height,
         left, right, top, bottom, width, height,
         text: button.textContent, wide: document.documentElement.clientWidth,
         sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     })()`);
     console.log(`PANEL ${lookName(look)} ${JSON.stringify(panel)}`);
-    // From 1088 px the fields stand beside the name, on its row; else right under it.
-    const row = look[0] >= 1088 && look[0] < 1660;
-    ok(row ? panel.beside >= panel.right : Math.abs(panel.start - panel.bottom - 8 * scale) <= 1,
-      row ? 'the fields stand beside the button' : 'the fields start right under the button');
+    // Under the page it is one line: a button, half a rem over and under it, and the edge. In the column the fields
+    // start right under the button.
+    const under = look[0] < 1660, off = under ? panel.high - 52 * scale - 1 : panel.start - panel.bottom - 8 * scale;
+    ok(Math.abs(off) <= 1, `${under ? 'one line' : 'the fields right under the button'}: ${off} px off`);
     ok(panel.left >= panel.heading + 4 && panel.right <= panel.wide - 4, 'the button is beside the heading, whole');
     if (look[0] !== 320 || scale === 1) ok(panel.words <= panel.heading + 0.5, 'the heading is whole');
     ok(Math.abs(panel.height - 36 * scale) <= 0.5 && panel.width >= 24, `as high as the others: ${panel.height} px`);

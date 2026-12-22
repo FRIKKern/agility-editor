@@ -1,5 +1,5 @@
-// While a block is dragged, the panel under the page is out of the way (index.html). It stays low after the drop, so
-// that the page doesn't jump under the blocks just moved, until the author does something else than move.
+// While a block is dragged, an open form under the page goes down to the panel's one line (index.html). It stays down
+// after the drop, so that the page doesn't jump under the blocks just moved, until the author does something else.
 
 const BLOCK = '[data-slot=agility-block]';
 const QUIET = ['Alt', 'Shift', 'Control', 'Meta'];
@@ -22,7 +22,7 @@ export function keepLow(win, editor, aside, reveal) {
   const set = (/** @type {boolean} */ on, still = false) => {
     if (on === low) return;
     low = on;
-    Object.assign(aside.style, { position: on ? 'static' : '', maxHeight: '' });
+    aside.toggleAttribute('data-low', on);
     if (on) {
       watch?.observe(aside, { subtree: true, childList: true, characterData: true,
         attributeFilter: ['aria-invalid', 'hidden'] });
@@ -38,9 +38,8 @@ export function keepLow(win, editor, aside, reveal) {
   }, true);
   editor.addEventListener('bp-agility:ops', () => {
     if (!dragged || wrong()) return;
-    // Beside the canvas, in a wide window, it never lies over the page.
-    const { position, bottom } = win.getComputedStyle(aside);
-    if (position === 'sticky' && bottom !== 'auto') set(true);
+    // Closed, or beside the canvas in a wide window, it has nowhere to go.
+    if (aside.hasAttribute('data-open')) set(true);
   });
   // What was pressed is done first: another drag leaves the panel low, and nothing moves under the pointer.
   // A press in the page's head or the bar scrolls nothing: the button pressed stays under the pointer.

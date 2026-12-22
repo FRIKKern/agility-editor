@@ -2,6 +2,7 @@
 // focus lands.
 import assert from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
+import { FOOT } from '../../test-support/details.mjs';
 
 export const EDITOR = 'document.querySelector("bp-agility")';
 export const NOTE = 'bp-agility [data-slot=agility-key-note]';
@@ -29,16 +30,16 @@ export const SEEN = `(() => {
   return [el.matches(':focus-visible'), r.top >= 0 && r.bottom <= innerHeight && r.height > 0,
     !!hit && (el.contains(hit) || hit.contains(el))];
 })()`;
-// The focused field's last line, its hint or its error: [it ends above the pinned Apply row, and it is on top].
+// The focused field's last line, its hint or its error: [it ends above the panel's foot, and it is on top].
 export const HINT = `(() => {
   const field = document.activeElement.closest('ui-field');
   const last = [...field.querySelectorAll('ui-field-description, ui-field-error')].filter((n) => !n.hidden).at(-1);
   const range = document.createRange();
   range.selectNodeContents(last);
   const line = [...range.getClientRects()].at(-1);
-  const row = document.querySelector('.inspector [data-slot=agility-block-actions]').getBoundingClientRect();
+  const row = document.querySelector('${FOOT}').getBoundingClientRect();
   const hit = document.elementFromPoint(line.left + 4, (line.top + line.bottom) / 2);
-  return [line.bottom <= row.top || line.right <= row.left, !!hit && last.contains(hit)];
+  return [line.bottom <= row.top, !!hit && last.contains(hit)];
 })()`;
 export const TOP = 'document.activeElement.getBoundingClientRect().top';
 export const PAINT = 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))';

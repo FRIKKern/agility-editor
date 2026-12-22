@@ -1,14 +1,10 @@
-const FIELD = '[data-slot=field]';
-const ACTIONS = '[data-slot=agility-block-actions]';
-const BACK = ':scope > [data-slot=agility-difference-return]';
+import { BACK, fadeOf, FIELD, follows, keepRowPinned, pinnedRow, RING } from './inspector-pinned-row.js';
+
 const CANVAS = '[data-slot=agility-canvas]';
 const GAP = 16;
-const RING = 8; // a focus ring, 2px with a 2px gap, and some ground under it
 
 /** @param {Element} el */
 const fieldOf = (el) => el.closest(FIELD) ?? el;
-/** @param {Element} row @param {Element} el after the row, not in it */
-const follows = (row, el) => !row.contains(el) && Boolean(row.compareDocumentPosition(el) & 4);
 
 /**
  * Keeps keyboard focus in view whole while the inspector is a sheet pinned over the bottom of the window (index.html).
@@ -35,41 +31,13 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
     const style = win.getComputedStyle(aside);
     return style.position === 'sticky' && style.bottom !== 'auto';
   };
-  /** @param {Element} el @returns {number} the height of its fade, its ::before */
-  const fadeOf = (el) => parseFloat(win.getComputedStyle(el, '::before').height) || 0;
-  // The row stays pinned while the sheet has room above it, under the panel's fade and Back to Proof, for every field.
-  function pinRowIfRoom() {
-    const row = aside.querySelector(ACTIONS);
-    // Never while focus is in it: a note said beside Apply grows the row, which must not then leave the author.
-    if (!(row instanceof win.HTMLElement) || row.contains(doc.activeElement)) return;
-    row.style.removeProperty('bottom');
-    // The sheet's end scroll padding (index.html) keeps a typed caret above the pinned row. With the row gone with the
-    // fields, or with focus after the row (Layout's fields), it left a caret 25 px at 200 % text on a phone, and
-    // the first key lifted the field under the top fade. 0 px cut Apply layout's ring at the window's edge.
-    const sheet = /** @type {HTMLElement} */ (aside), focus = doc.activeElement;
-    sheet.style.scrollPaddingBlockEnd = focus && aside.contains(focus) && follows(row, focus) ? `${RING}px` : '';
-    if (!pinned()) return;
-    const panel = row.closest('.panel'), back = aside.querySelector(BACK);
-    const height = (/** @type {Element | null} */ el) => el?.getBoundingClientRect().height ?? 0;
-    const room = height(aside) - height(row) - fadeOf(row) - (panel ? fadeOf(panel) : 0) - height(back);
-    const fields = Array.from(aside.querySelectorAll(FIELD), height);
-    if (Math.max(0, ...fields) <= room) return;
-    row.style.bottom = 'auto';
-    sheet.style.scrollPaddingBlockEnd ||= '1rem';
-  }
-  let queued = false;
-  const queuePin = () => {
-    if (!queued) win.requestAnimationFrame(() => { queued = false; pinRowIfRoom(); });
-    queued = true;
-  };
-  win.addEventListener('resize', queuePin);
-  doc.addEventListener('bp-agility:select', queuePin, true);
-  if (win.ResizeObserver) new win.ResizeObserver(queuePin).observe(aside);
+  const pinRowIfRoom = keepRowPinned(win, aside, pinned);
   /** @param {Element} target @param {boolean} [down] only down, as while the author types */
   function fitInSheet(target, down = false) {
     pinRowIfRoom();
-    const row = aside.querySelector(ACTIONS);
-    if (!row || row.contains(target)) return;
+    const row = pinnedRow(aside);
+    // In the closed line nothing scrolls (panel-line.js).
+    if (!row || row.contains(target) || aside.matches('[data-line]:not([data-open])')) return;
     const box = aside.getBoundingClientRect();
     // The panel's fade (its ::before, stuck to the sheet's top edge) and Back to Proof's row, when it shows, cover
     // the sheet's top, so the field starts below both.
@@ -80,10 +48,9 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
       back?.getClientRects().length ? back.getBoundingClientRect().bottom : -Infinity);
     const field = fieldOf(target).getBoundingClientRect();
     // The row's fade (its ::before) dims what is just above it, so the field ends above the fade. A row that goes
-    // with the fields, is beside them or before them (Layout's) leaves the sheet's whole height, but for the last ring.
-    const at = row.getBoundingClientRect(), beside = at.left > field.left && at.left >= field.right;
-    const free = beside || win.getComputedStyle(row).bottom === 'auto' || follows(row, target);
-    const bottom = free ? box.bottom - RING : Math.min(at.top - fadeOf(row), box.bottom);
+    // with the fields, or is before them (Layout's), leaves the sheet's whole height, but for the last ring.
+    const free = win.getComputedStyle(row).bottom === 'auto' || follows(row, target);
+    const bottom = free ? box.bottom - RING : Math.min(row.getBoundingClientRect().top - fadeOf(row), box.bottom);
     // A field that fits shows whole, from above or below. One taller than the room keeps its label in view, as far
     // as the focused control stays whole: a control near the field's end brings that end up to the row.
     const control = target.getBoundingClientRect();

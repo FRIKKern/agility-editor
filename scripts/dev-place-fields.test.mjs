@@ -1,11 +1,11 @@
 // A block moves and resizes without a drag (WCAG 2.5.7), and each resize handle is big enough to press (2.5.8), in
 // headless Chrome at 390 and 1440, light and dark, 100 % and 200 % text.
-// - Handles: each selected block's handles are scanned point by point (the sheet hidden) for the box that takes their
-//   presses. Each takes a whole 24 px square, and in a block 70 px or more each way the three never share a point.
-// - Fields: a click on the heading and on Layout (it keeps the focus; Row is after Delete block), then clicks and
+// - Handles: each selected block's handles are scanned point by point (the sheet hidden). Each takes a whole 24 px
+//   square, and in a block 70 px or more each way the three never share a point.
+// - Fields: a click on the heading and on Layout (it keeps the focus; by key it goes on to Row), then clicks and
 //   typing in its fields: Column span, then Column, each with a click on Apply layout. Each lands in the frame being
 //   edited, and one click on Undo takes each back. A field focused by a click shows whole below the inspector's top
-//   fade, clear of the pinned Apply row; typing, its control stays whole below the fade. Tab from Column span shows
+//   fade, clear of the panel's foot; typing, its control stays whole below the fade. Tab from Column span shows
 //   Apply layout's ring whole in the window. A column past the last and an empty row keep their field's own words
 //   and apply nothing.
 // AGILITY_EVIDENCE_DIR: place-fields-<width>-<font>-<scheme>-<step>.png, handles-<case>.json,
@@ -15,6 +15,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
+import { FOOT, OPEN_DETAILS } from '../test-support/details.mjs';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { EDITOR, MOD, PAINT, is, keyboard, waiter } from './lib/keyboard-journey.mjs';
@@ -46,12 +47,12 @@ const HANDLES = `(() => {
 })()`;
 
 // The focused field and control: the inspector's edge, the line under its top fade (when scrolled), its bottom, and
-// whether a pinned Apply row overlaps the field.
+// whether the panel's foot overlaps the field.
 const FOCUS = `(() => {
   const control = document.activeElement.getBoundingClientRect();
   const field = document.activeElement.closest('[data-slot=field]').getBoundingClientRect();
   const sheet = document.querySelector('.inspector'), aside = sheet.getBoundingClientRect();
-  const row = document.querySelector('[data-slot=agility-block-actions]').getBoundingClientRect();
+  const row = document.querySelector('${FOOT}').getBoundingClientRect();
   const panel = document.activeElement.closest('.panel');
   const fade = sheet.scrollTop > 0 ? parseFloat(getComputedStyle(panel, '::before').height) || 0 : 0;
   const edge = Math.max(0, aside.top + sheet.clientTop), bottom = Math.min(innerHeight, aside.bottom);
@@ -148,7 +149,6 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       if (words) await send('Input.insertText', { text: words });
       else await press('Delete');
       await evaluate(PAINT);
-      // Typed: the control stays whole too.
       const typed = await evaluate(FOCUS);
       seen.push({ step: `${name}=${words}`, clicked: at, typed });
       assert.ok(whole(typed, typed.control), `${name} typed ${JSON.stringify(typed)}`);
@@ -161,10 +161,11 @@ test('Placement fields move and resize the heading with clicks and typing, and U
     const toggle = '.inspector [data-slot=agility-place-toggle] > span';
     await wait(`!document.querySelector(${JSON.stringify(toggle)}).parentElement.hidden`);
     assert.equal(await evaluate(`document.querySelector('${toggle}').getAttribute('aria-expanded')`), 'false');
+    if (c.width < 700) await evaluate(OPEN_DETAILS); // it is in the form
     await click(toggle);
     await wait(`document.querySelector('${toggle}').getAttribute('aria-expanded') === 'true'`);
     assert.ok(await evaluate(is(toggle)), 'focus stays');
-    for (const _ of [1, 2]) await press('Tab');
+    for (const _ of ['closed', 'open']) await press('Enter');
     await wait(is(`${PLACE} input[name=row]`));
     const [frame, start] = await evaluate(area);
     assert.equal(await evaluate(`document.querySelector('${PLACE} [data-slot=agility-place-status]').textContent`),
@@ -189,7 +190,6 @@ test('Placement fields move and resize the heading with clicks and typing, and U
     assert.deepEqual(steps.map((s) => JSON.parse(s)), [[r0, c0, r1, c0 + 4],
       [r0, 3, r1, 7]]);
     await saveEvidence(tab, `place-fields-${c.name}-moved`);
-    // One Undo a step: the move, then the resize.
     for (const back of [steps[0], start]) {
       await click(UNDO);
       await wait(`${area}[1] === ${JSON.stringify(back)}`);

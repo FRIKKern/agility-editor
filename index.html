@@ -89,38 +89,48 @@
       .inspector :is([data-slot=input], textarea, [data-slot=select-trigger]) { width: 100%; }
     }
     .inspector:has(> [data-slot=agility-difference-return]:not([hidden])) { scroll-padding-block-start: 4rem; }
-    /* Pin block actions and fade the edges of the inspector as it scrolls. */
+    /* Pin the buttons and fade the edges as it scrolls. */
     .inspector {
       scroll-timeline: --inspector y; scroll-padding-block: 2rem calc(var(--ui-spacing)*9 + 3.5rem);
-      & > .panel::before, & [data-slot=agility-block-actions]::before {
+      & > .panel::before, & [data-slot$=-actions]::before {
         content: ''; display: block; block-size: 2rem; pointer-events: none; opacity: 0;
         background: linear-gradient(var(--ui-background), transparent);
       }
       & > .panel::before { position: sticky; top: -0.625rem; z-index: 1; flex: 0 0 100%; margin-block-end: -2rem; }
-      & [data-slot=agility-block-actions] {
-        position: sticky; bottom: -0.625rem; z-index: 1; padding-block: 0.5rem 0.625rem; margin-block-end: -0.625rem;
-        background: var(--ui-background);
+      --pad: 0.625rem;
+      & [data-slot$=-actions] {
+        position: sticky; bottom: calc(-1*var(--pad)); z-index: 2; padding-block: 0.5rem var(--pad);
+        margin-block-end: calc(-1*var(--pad)); background: var(--ui-background);
       }
-      & [data-slot=agility-block-actions]::before { position: absolute; inset: auto 0 100%; rotate: 180deg; }
+      & [data-slot$=-actions]::before { position: absolute; inset: auto 0 100%; rotate: 180deg; }
     }
-    /* Where there is room, the buttons stand on the fields' row, but for a list and a form, which scroll. */
-    @media (68em <= width < 1660px) {
-      .inspector > .panel:not(:has(> :is([data-block-type=list], [data-block-type=form]))) {
-        & > [data-slot=agility-panel-add] { flex: none; }
-        & > [data-block-type] { flex: 3 1 20rem; }
-        & > [data-slot=agility-block-actions] {
-          flex: 1 1 auto; top: 0; padding-block-start: 1.375rem;
-          & > p { width: 0; min-width: 100%; }
-          & ~ * { order: 1; }
+    /* Under the page it is one line, and its form opens over the page (panel-line.js). */
+    .inspector[data-line] {
+      --line: calc(var(--ui-spacing)*9); --pad: 0.5rem;
+      position: sticky; bottom: 0; z-index: 1; max-height: 38dvh; overflow: auto; padding-block: 0.5rem;
+      border-top: 1px solid var(--ui-input); background: var(--ui-background);
+      & [data-slot=agility-block-actions] { position: static; padding: 0; margin: 0; &::before { display: none; } }
+      & [data-slot=agility-line-actions] { display: flex; align-items: center; gap: 1rem; }
+      &:not([data-open]) {
+        & :is([data-form], [data-block-type]:not([data-in-line])), &[data-line=phone] [data-block-type] {
+          display: none !important;
         }
-        & > p { order: 1; }
+        & > .panel { flex-wrap: nowrap; align-items: center; margin: 0; min-height: var(--line); }
+        & > .panel::before { display: none; }
+        & > .panel > * { flex: none; }
+        & > .panel > [data-block-type] { flex: 1 1 0; flex-wrap: nowrap; align-items: center; }
+        & [data-slot=agility-line-actions] { padding: 0; margin: 0 0 0 auto; }
+      }
+      &[data-low], main:has([data-slot=agility-ghost]) > & {
+        max-height: calc(var(--line) + 1rem + 1px) !important; overflow: hidden;
+        & [data-slot=agility-line-actions] { bottom: -0.5rem !important; }
       }
     }
     @supports (animation-timeline: scroll()) {
       .inspector > .panel::before {
         animation: inspector-fade linear both reverse; animation-timeline: --inspector; animation-range: 0 2rem;
       }
-      .inspector [data-slot=agility-block-actions]::before {
+      .inspector [data-slot$=-actions]::before {
         animation: inspector-fade linear both; animation-timeline: --inspector; animation-range: calc(100% - 2rem) 100%;
       }
     }
@@ -133,13 +143,9 @@
     /* The sheet needs scroll margin on focused blocks. */
     .inspector { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; padding: 0.625rem min(1rem, 5vw); }
     .inspector > .panel { flex: 1 1 17rem; border: 0; padding: 0; margin-block-start: -0.5rem; }
-    @media (width < 1660px) {
-      .inspector { border-top: 1px solid var(--ui-input); }
-      main:has([data-slot=agility-block][aria-selected=true]):not(:has([data-slot=agility-ghost])) > .inspector {
-        position: sticky; bottom: 0; z-index: 1; max-height: 38dvh; overflow: auto; background: var(--ui-background);
-      }
-      main:has([data-slot=agility-block][aria-selected=true])
-        :is([data-slot=agility-block], [data-slot=agility-block] *) { scroll-margin: 4px 0 38dvh; }
+    bp-agility :is([data-slot=agility-block], [data-slot=agility-block] *) { scroll-margin: 4px 0 4rem; }
+    main:has(> .inspector[data-open]) :is([data-slot=agility-block], [data-slot=agility-block] *) {
+      scroll-margin-block-end: 38dvh;
     }
     @media (width >= 1660px) {
       main { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; align-items: start; }
@@ -154,14 +160,7 @@
     @media (1660px <= width < 1820px) {
       main:has([data-viewport="1440"]:not([hidden])) {
         display: block;
-        & > .inspector {
-          position: static; max-height: none; border-inline-start: 0; border-top: 1px solid var(--ui-input);
-        }
-        &:has([data-slot=agility-block][aria-selected=true]):not(:has([data-slot=agility-ghost])) > .inspector {
-          position: sticky; top: auto; bottom: 0; z-index: 1; max-height: 38dvh; background: var(--ui-background);
-        }
-        &:has([data-slot=agility-block][aria-selected=true])
-          :is([data-slot=agility-block], [data-slot=agility-block] *) { scroll-margin: 4px 0 38dvh; }
+        & > .inspector { top: auto; border-inline-start: 0; }
       }
     }
   </style>
