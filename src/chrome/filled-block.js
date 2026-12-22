@@ -48,9 +48,23 @@ export const asLinked = (blocks, values) => blocks.map((block) => seenBlock(bloc
  * @param {BindingBlock} block @param {DocField['type']} type */
 export const fillMode = (block, type) => block.binding?.mode ?? (SETTLED.has(block.type) ? undefined : MODES[type]);
 
+/** A field value's plain words as the page shows them, '' for a picture, a number or none. The shared reader puts a
+ * space after each paragraph to keep them apart; the last one's is on no page. @param {unknown} value */
+export function valueWords(value) {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object' || 'src' in value) return '';
+  const runs = paragraphRuns(value);
+  if (runs) return runs.map(({ text }) => text).join('');
+  const plain = paragraphWords(/** @type {any} */ ({ type: 'paragraph', content: value }));
+  return typeof plain === 'string' ? plain.trimEnd() : '';
+}
+
 /** @param {BindingBlock} block */
 function words(block) {
   if (block.type === 'heading') return headingWords(block);
+  // A paragraph's empty text is its own; a quote or callout with none shows its content.
+  const source = PARAGRAPHS.has(block.type) ? block.text ?? block.content : block.text || block.content;
+  if (source && typeof source === 'object') return valueWords(source);
   if (PARAGRAPHS.has(block.type)) return paragraphWords(block);
   return blockWords(block)?.text ?? block.text ?? block.content;
 }
@@ -95,14 +109,6 @@ export function carry(seen, type) {
   const { value, format } = valueFor(seen, type);
   if (value !== undefined) return { value, lost: format ? 'format' : '' };
   return { lost: liveReaderBlock(/** @type {any} */ ({ ...seen, binding: undefined })) ? 'all' : '' };
-}
-
-/** A field value's plain words, '' for a picture, a number or none. @param {unknown} value */
-export function valueWords(value) {
-  if (typeof value === 'string') return value;
-  const plain = value && typeof value === 'object' && !('src' in value)
-    ? paragraphWords(/** @type {any} */ ({ type: 'paragraph', content: value })) : '';
-  return typeof plain === 'string' ? plain : '';
 }
 
 /** The ops that leave the block with what its field showed, so readers see no change when it stops being filled. None

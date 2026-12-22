@@ -107,7 +107,7 @@ for (const [name, body] of /** @type {[string, any][]} */ ([['italic and a link'
     plain.create('string');
     assert.match(plain.asked(), /^“Story” keeps plain words\./);
     plain.click('Fill anyway');
-    assert.match(plain.editor.values.story, /^Boats leave at six from the pier/);
+    assert.equal(plain.editor.values.story, `Boats leave at six from the pier${body === LONG ? ' Bring a coat.' : ''}`);
     assert.equal(plain.editor.undo(), true);
     assert.deepEqual(state(plain), before, 'one step');
   });
@@ -140,6 +140,16 @@ test('Stop filling asks first about formatting the block can’t hold', (t) => {
   assert.equal(ui.block().binding, undefined);
   ui.editor.undo();
   assert.deepEqual(state(ui), before);
+});
+
+test('words from a formatted field are kept as the page shows them, with no space added', (t) => {
+  for (const [type, key] of [['quote', 'text'], ['callout', 'text']]) {
+    const block = { id: 'b0', type, [key]: 'Before', binding: { field: 'a', mode: 'rich' } };
+    const ui = mountFilling(t, [block], { fields: [field('a', 'portableDoc')], values: { a: PLAIN } });
+    ui.editor.select(['b0']);
+    ui.click('Stop filling this block');
+    assert.equal(ui.block()[key], 'Hello world', type);
+  }
 });
 
 test('a field that can’t hold what the block shows asks before the block leaves the page', async (t) => {
