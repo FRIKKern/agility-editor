@@ -79,8 +79,9 @@ export function createPointer(canvas, host) {
 
   function cancel() {
     if (!press) return false;
-    const { id, previews } = press;
+    const { id, previews, shown } = press;
     press = null;
+    shown?.end();
     for (const { ghost } of previews) ghost?.remove();
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     return true;
@@ -165,7 +166,7 @@ export function createPointer(canvas, host) {
     const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
     // A free drop closes the rows it leaves, and a row is as tall as what stands in it: the box is where it will land.
     const landing = 'dir' in state || active.flow ? null
-      : (active.shown ??= rehearsal(canvas))(active.context, state);
+      : (active.shown ??= rehearsal(canvas)).boxes(active.context, state);
     previews.forEach((preview, i) => {
       // One slot, one outline, however many blocks are on their way there.
       if (active.slot && i) { preview.ghost?.remove(); preview.ghost = null; return; }

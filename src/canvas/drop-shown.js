@@ -1,60 +1,107 @@
 // Where a carried block will land. A drop closes the rows it leaves empty, and each row is as tall as what stands in
-// it, so the place can't be read off the page as it is drawn now. The page after the drop is drawn once for each new
-// place, out of sight and beside the canvas, by the same renderer, and the block's box is read there. The canvas the
-// author sees is not touched, so nothing moves while they carry.
-import { applyInsertAfter } from '../ops/insert-after.js';
-import { applyOp } from '../ops/place.js';
+// it, so the place can't be read off the page as it is drawn now. While the drag lasts, the page after the drop stands
+// out of sight beside the canvas, drawn by the same renderer, and the block's box is read there. The canvas the author
+// sees is not touched, so nothing moves while they carry.
 import { closeGestureRows } from '../ops/remove-block.js';
 import { dropDragOps } from '../core/gesture/drag.js';
-import { keepRoom, renderCanvas } from './grid.js';
+import { articleColumn, canvasRows } from './frames.js';
+import { frameAt, keepRoom, paintArea, renderCanvas, resolvePlaces } from './grid.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** @typedef {import('../core/gesture/drag.js').Drag} Drag */
 /** @typedef {import('./pointer.js').Context} Context */
+/** @typedef {import('../model/types.js').Section} Section */
 
-const HIDDEN = { position: 'fixed', top: '0', left: '0', boxSizing: 'border-box', visibility: 'hidden' };
+// Its frame has no height, so it makes no page longer, whatever it stands in. The page inside has its own.
+const FRAME = { position: 'fixed', top: '0', left: '0', height: '0', overflow: 'hidden', visibility: 'hidden' };
 
-/** The section once `state` is dropped, as the editor's own commit plans it, and the blocks that were carried.
+/** `page` with the places and the new blocks of `ops` in it. Not step by step: when a row closes, all that stands below
+ * gets a step, and each would copy the page. @param {Section} page @param {string} frame @param {any[]} ops
+ * @returns {Section} */
+function placed(page, frame, ops) {
+  const places = { ...resolvePlaces(page, frame) }, blocks = [...page.blocks];
+  for (const { op, id, area, z, afterId, block } of ops) {
+    if (op === 'place') places[id] = { ...places[id], area, ...(z !== undefined && { z }) };
+    else if (op === 'insert-after') blocks.splice(blocks.findIndex((each) => each.id === afterId) + 1, 0, block);
+  }
+  const frames = { ...page.layout.frames, [frame]: { ...frameAt(page, frame), places } };
+  return { ...page, blocks, layout: { ...page.layout, frames } };
+}
+
+/** The section once `state` is dropped, as the editor's own commit plans it, and the blocks that were carried. Planned
+ * on the places alone: the words don't change, and copying them for each new place is most of the work.
  * @param {Context} context @param {Drag} state */
-function dropped({ section, ids }, state) {
-  const ops = /** @type {any[]} */ (dropDragOps(section, state)), copies = ops.some(({ op }) => op === 'insert-after');
-  const plan = ops.length && !copies ? closeGestureRows(section, ops) : ops;
-  const next = plan.reduce((page, op) => (op.op === 'place' ? applyOp : applyInsertAfter)(page, op).section, section);
+function dropped({ section, frame, ids }, state) {
+  const bare = { ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) };
+  const ops = /** @type {any[]} */ (dropDragOps(bare, state)), copies = ops.some(({ op }) => op === 'insert-after');
+  const next = placed(bare, frame, ops.length && !copies ? closeGestureRows(bare, ops) : ops);
   const landed = copies ? ops.filter(({ op }) => op === 'place').map(({ id }) => id) : null;
-  return { next, ids: landed ?? ('members' in state ? state.members.map(({ id }) => id) : ids) };
+  const from = new Map(ops.filter(({ op }) => op === 'insert-after').map(({ block, afterId }) => [block.id, afterId]));
+  const words = new Map(section.blocks.map((block) => [block.id, block]));
+  return {
+    next, ids: landed ?? ('members' in state ? state.members.map(({ id }) => id) : ids),
+    /** With the words, to draw. */
+    whole: () => ({ ...next,
+      blocks: next.blocks.map(({ id }) => words.get(id) ?? { ...words.get(from.get(id)), id }) }),
+  };
 }
 
-/** The boxes the carried blocks will have on the canvas, or null where nothing is laid out. The hidden page is gone
- * again before anyone else can look. @param {HTMLElement} canvas the one the author sees @param {Context} context
- * @param {Drag} state @returns {Box[] | null} */
-function rehearse(canvas, context, state) {
-  const { next, ids } = dropped(context, state), { frame, fields, values } = context;
-  const stage = /** @type {HTMLElement} */ (canvas.cloneNode(false));
-  Object.assign(stage.style, HIDDEN, { width: `${canvas.getBoundingClientRect().width}px` });
-  canvas.after(stage);
-  try {
-    renderCanvas(stage, next, frame, { selected: [], lifted: null, fields, values, fitContent: true });
-    keepRoom(stage);
-    const from = stage.getBoundingClientRect(), nodes = [...stage.children];
-    if (!from.width) return null;
-    return ids.map((id) => {
-      const node = nodes.find((each) => /** @type {HTMLElement} */ (each).dataset.blockId === id);
-      const { left, top, width, height } = node.getBoundingClientRect();
-      return { x: left - from.left - stage.clientLeft, y: top - from.top - stage.clientTop, width, height };
-    });
-  } finally { stage.remove(); }
-}
-
-/** Reads the boxes again only when the drop would land somewhere else; null when it can't be drawn ahead.
- * @param {HTMLElement} canvas */
+/** The page after a drop, drawn once out of sight when the drag begins. After that only the places in it change, so a
+ * new place costs one small layout and no new page. @param {HTMLElement} canvas the one the author sees */
 export function rehearsal(canvas) {
+  // One, or two: a page can lose or get back the look of an article when blocks stand beside each other. A copy is one
+  // block more once it is off its place.
+  /** @type {Map<string, HTMLElement>} */ const stages = new Map();
+  /** @type {HTMLElement | null} */ let hidden = null;
   let last = '';
   /** @type {Box[] | null} */ let boxes = null;
-  return (/** @type {Context} */ context, /** @type {Drag} */ state) => {
-    const at = `${state.copy} ${state.target}`;
-    if (at === last) return boxes;
-    last = at;
-    try { boxes = rehearse(canvas, context, state); } catch { boxes = null; }
-    return boxes;
+
+  /** @param {Section} next @param {() => Section} whole @param {Context} context */
+  function drawn(next, whole, { frame, fields, values }) {
+    const look = `${articleColumn(next)} ${next.blocks.length}`, made = stages.get(look);
+    if (made) return made;
+    if (!hidden) {
+      hidden = canvas.ownerDocument.createElement('div');
+      hidden.inert = true;
+      hidden.setAttribute('aria-hidden', 'true');
+      Object.assign(hidden.style, FRAME);
+      canvas.after(hidden);
+    }
+    const stage = /** @type {HTMLElement} */ (canvas.cloneNode(false));
+    stages.set(look, stage);
+    Object.assign(stage.style, { boxSizing: 'border-box', width: `${canvas.getBoundingClientRect().width}px` });
+    hidden.append(stage);
+    renderCanvas(stage, whole(), frame, { selected: [], lifted: null, fields, values, fitContent: true });
+    keepRoom(stage);
+    // A picture that arrives meanwhile can make its row taller.
+    stage.addEventListener('load', () => { last = ''; }, true);
+    return stage;
+  }
+
+  /** @param {Context} context @param {Drag} state */
+  function read(context, state) {
+    const { next, ids, whole } = dropped(context, state), stage = drawn(next, whole, context);
+    const { rows } = canvasRows(next, context.frame, frameAt(next, context.frame).cols);
+    const nodes = /** @type {HTMLElement[]} */ ([...stage.children]);
+    nodes.forEach((node, i) => { if (node.dataset.area !== rows[i].area.join()) paintArea(node, rows[i].area); });
+    const from = stage.getBoundingClientRect();
+    if (!from.width) return null;
+    return ids.map((id) => {
+      const { left, top, width, height } = nodes.find((node) => node.dataset.blockId === id).getBoundingClientRect();
+      return { x: left - from.left - stage.clientLeft, y: top - from.top - stage.clientTop, width, height };
+    });
+  }
+
+  return {
+    /** The boxes the carried blocks will have on the canvas, read again only when the drop would land somewhere else;
+     * null when nothing is laid out or the drop can't be drawn ahead. @param {Context} context @param {Drag} state */
+    boxes(context, state) {
+      const at = `${state.target}`;
+      if (at === last) return boxes;
+      last = at;
+      try { boxes = read(context, state); } catch { boxes = null; }
+      return boxes;
+    },
+    end() { hidden?.remove(); },
   };
 }

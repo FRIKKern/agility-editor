@@ -122,9 +122,9 @@ export function editorKeys(host, run, commit, read, callbacks) {
         const follows = moved && pageFollows(section, now, frame);
         if (follows) say(`${label}. ${partPlace(now, ids)}${follows}`);
         else if (!error) {
-          // A free drop can land on other words, or leave them clear: said as a key says it, once.
-          const at = list.filter(({ op }) => op === 'place').map(({ id }) => id), fields = host.getFields?.();
-          const over = overlapSaid(now, frame, at, undefined, fields) || overlapSaid(now, frame, at, section, fields);
+          // A free drop can land on words it didn't cover before, or leave them clear: said as a key says it, once.
+          const at = list.filter(({ op }) => op === 'place').map(({ id }) => id);
+          const over = overlapSaid(now, frame, at, section, host.getFields?.(), false, true);
           if (over) say(`${label}. ${over}`);
         }
       } });
