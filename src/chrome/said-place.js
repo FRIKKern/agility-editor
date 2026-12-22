@@ -19,7 +19,7 @@ export const ORDER = ['error', 'answer', 'stands', 'saving', 'check'];
 /** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what was read last.
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,
  *   empty?: () => void, fewer?: Fewer, given?: string, last?: string, at: number }} Part */
-/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, turn: number,
+/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, stood?: boolean, turn: number,
  *   width: number, timers: Set<ReturnType<typeof setTimeout>>, frame?: number, stop?: () => void }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
 const places = new WeakMap();
@@ -166,10 +166,12 @@ function settle(line, refit = false) {
       || (top === 'error' && kinds.get(part) === 'answer' && offers(part))))));
   const hold = /** @type {HTMLElement} */ (line.parentElement), bar = /** @type {HTMLElement} */ (hold.parentElement);
   const stands = now.some((part) => kinds.get(part) === 'stands');
+  // What stands keeps the room it was seen in while something else speaks, so the page stays still.
+  if (place.stood) place.tall = hold.offsetHeight;
   if (!stands) place.tall = 0;
-  // What stands keeps its room while something else speaks, so the page stays still.
-  const kept = top !== 'stands' && place.tall > 0;
-  hold.style.minHeight = kept ? `max(${HEIGHT}, ${place.tall}px)` : HEIGHT;
+  place.stood = top === 'stands';
+  const kept = !place.stood && place.tall > 0;
+  hold.style.minHeight = kept ? `max(${HEIGHT}, min(${place.tall}px, 50dvh))` : HEIGHT;
   for (const part of parts) {
     const hide = !shown.has(part), turned = part.box.hidden !== hide;
     if (turned) {
@@ -178,7 +180,6 @@ function settle(line, refit = false) {
     }
     if (!hide && part.fits && (turned || refit || fresh.has(part))) fit(part, hold);
   }
-  if (top === 'stands') place.tall = line.offsetHeight;
   if (kept && first?.fits) return;
   // What is never shortened, or stands together, can need more room than the buttons beside it. On its own row it
   // leaves them where they are.
@@ -187,7 +188,6 @@ function settle(line, refit = false) {
   const beside = Math.max(0, ...[...bar.children ?? []].map((node) => node === hold ? 0
     : /** @type {HTMLElement} */ (node).offsetHeight));
   if (line.offsetHeight > beside) hold.style.flexBasis = '100%';
-  if (top === 'stands') place.tall = line.offsetHeight;
 }
 
 /** @param {Part} part @param {HTMLElement} hold */

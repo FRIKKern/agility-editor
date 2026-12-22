@@ -129,6 +129,10 @@ test('in a narrow bar the result shows whole parts only, and says there is more'
     '7 problems on Web · more in Proof');
   assert.equal(await says('Clean on Web · Email: 7 differences · Terminal: 8'), 'Email: 7 differences · more in Proof');
   assert.equal(await says('Clean on Web · Terminal: 2'), 'Clean on Web · Terminal: 2', 'what fits stays whole');
+  // More is said to be there only when it found something, or was not checked.
+  assert.equal(await says('Clean on Web · Clean on Email · Clean on Terminal'), 'Clean on Web, Email and Terminal');
+  assert.equal(await says('Email: 7 differences from Web · Clean on Terminal'), 'Email: 7 differences from Web');
+  assert.equal(await says('Clean on Web and Email · Terminal not checked'), 'Clean on Web and Email · more in Proof');
 });
 
 test('Publish request stands right after Check page', () => {

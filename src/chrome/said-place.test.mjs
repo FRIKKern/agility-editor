@@ -1,6 +1,6 @@
 // What stands in the bar's one place for words: the most important first, and what is covered comes back. What is in
 // use is not covered, and what is covered is out of reach. One live region reads each message once.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -127,4 +127,27 @@ test('a new page takes away what belongs to the one before', async t => {
   stands.words.textContent = 'Must be fixed.';
   emptySaid(editor);
   deepEqual([note.words.textContent, stands.words.textContent], ['', 'Must be fixed.']);
+});
+
+test('what stands keeps the room seen while an answer speaks, and never more than half the window', async t => {
+  const { window, document, put } = open(t), stands = put('stands'), note = put('answer', { fits: true });
+  const hold = document.querySelector('[data-slot=agility-said]');
+  // 600 px of standing messages in a place that shows 422 of them.
+  let shown = 422;
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { get() {
+    return this === hold ? shown : this.dataset.slot === 'agility-said-line' && stands.seen() ? 600 : 20;
+  } });
+  const real = window.getComputedStyle.bind(window);
+  window.getComputedStyle = node => node === hold ? { minHeight: '20px' } : real(node);
+  stands.words.textContent = 'Three things must be fixed.';
+  await pause();
+  sayIn(note.words, 'Moved to block 2 of 4.');
+  deepEqual([stands.seen(), note.seen()], [false, true]);
+  match(hold.style.minHeight, /min\(422px, 50dvh\)/);
+  // What is seen of the answer is not what stood.
+  shown = 80;
+  sayIn(note.words, 'Moved to block 3 of 4.');
+  match(hold.style.minHeight, /min\(422px, 50dvh\)/);
+  sayIn(note.words, '');
+  ok(stands.seen() && !hold.style.minHeight.includes('422'));
 });
