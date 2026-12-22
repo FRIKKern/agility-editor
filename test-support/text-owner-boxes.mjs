@@ -75,20 +75,18 @@ async function compact(a) {
   await a.pressOn(`document.querySelector('[data-slot=agility-bar] ui-segmented-control-item[value=compact]')`);
 }
 
-/** What the last press landed on, for the log. @type {string[]} */
-const hits = [];
 /** The author turns to something else: the box is applied as one step first.
- * @param {string} name @param {Box[]} kinds @param {(a: Author, box: Box) => Promise<unknown>} turn
+ * @param {string} name @param {Box[]} kinds @param {(a: Author, box: Box) => Promise<{ why: string[], hit?: string } | void>} turn
  * @returns {Case[]} */
 const turned = (name, kinds, turn) => kinds.flatMap((box) => {
   const cases = both(`${name} with ${box.kind} open`, async (a) => {
     await box.open(a);
     await a.type(' And more');
-    const found = await turn(a, box), wrong = Array.isArray(found) ? found : [];
+    const { why: wrong, hit } = await turn(a, box) ?? { why: [] };
     await sleep(500);
     if (!await a.holds(box.after)) wrong.push('letters are lost');
     if ((await a.seen()).form !== null) wrong.push('the form is not applied');
-    return { ...await settle(a, box.page(box.after), wrong), hit: hits.pop() };
+    return { ...await settle(a, box.page(box.after), wrong), hit };
   });
   return box === PANEL ? cases.slice(0, 1) : cases;
 });
@@ -98,9 +96,8 @@ const TURNED = [
   ...turned('Compact is pressed', [TEXT, FORM, PANEL], async (a) => {
     await compact(a);
     await sleep(500);
-    if (await a.view() === 'compact') return [];
-    hits.push(await a.evaluate('window.hit ?? "no click"'));
-    return ['the view does not change'];
+    const hit = await a.evaluate('window.hit ?? "no click"');
+    return { why: await a.view() === 'compact' ? [] : ['the view does not change'], hit };
   }),
   ...turned('another block is chosen', [TEXT, FORM, PANEL], (a) => a.pressOn(a.block('p2'), 1, 5)),
   ...both('Compact is pressed with an empty form', async (a) => {
