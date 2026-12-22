@@ -63,6 +63,13 @@ function read(win, file, how) {
  * `mark` knows the same file again. `from` and `to` are its sizes when it was made smaller, and `worse` says that the
  * page had no room for it to look right. */
 
+/** What is wrong with the file by its name and stated kind, before anything is read, or ''. @param {File} file */
+export function kindIssue({ type, name }) {
+  if (type === 'image/svg+xml') return 'SVG files can’t be added from your computer. ' + FORMATS;
+  if (/^image\/hei[cf]/.test(type) || /\.hei[cf]$/i.test(name)) return heicPhoto(name);
+  return IMAGE_TYPES.split(',').includes(type) ? '' : notAnImage(name);
+}
+
 /**
  * The chosen file as `{ src }`, or `{ issue }` saying what is wrong with it. Never rejects.
  * @param {Window & typeof globalThis} win @param {File} file
@@ -70,9 +77,8 @@ function read(win, file, how) {
  * @returns {Promise<Chosen>}
  */
 export async function readImageFile(win, file, fits = () => true) {
-  if (file.type === 'image/svg+xml') return { issue: 'SVG files can’t be added from your computer. ' + FORMATS };
-  if (/^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name)) return { issue: heicPhoto(file.name) };
-  if (!IMAGE_TYPES.split(',').includes(file.type)) return { issue: notAnImage(file.name) };
+  const wrong = kindIssue(file);
+  if (wrong) return { issue: wrong };
   const bytes = await read(win, file, 'readAsArrayBuffer');
   const picture = bytes && readPicture(new Uint8Array(bytes));
   if (!picture) return { issue: unreadable(file.name) };
