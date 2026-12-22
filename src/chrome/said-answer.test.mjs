@@ -4,25 +4,27 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
+import { createM1Page } from '../model/m1-page.js';
 import { putSaid, sayIn, saidPlace, stopSaid } from './said-place.js';
 import { HISTORY_NOT_KEPT } from './standalone-history.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState } from './standalone-save-state.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const SLOT = 'type="button" data-slot="button"';
 
 /** @param {any} t */
 function open(t) {
   const { window } = new JSDOM(`<main><p id="draft-error" role="status"></p>
-    <ui-button id="retry-save"><button ${SLOT}>Retry save</button></ui-button><p id="reset-status" role="status"></p>
-    <ui-button id="undo-reset"><button ${SLOT}>Undo reset</button></ui-button><ui-button id="reset"></ui-button>
+    <ui-button id="retry-save"><button type="button" data-slot="button">Retry save</button></ui-button>
+    <p id="reset-status" role="status"></p>
+    <ui-button id="undo-reset"><button type="button" data-slot="button">Undo reset</button></ui-button>
+    <ui-button id="reset"><button type="button" data-slot="button">Reset</button></ui-button>
     <ui-dialog id="reset-dialog"></ui-dialog><p id="reset-detail"></p>
     <bp-agility><div data-slot="agility-bar"><a>Undo</a></div></bp-agility></main>`);
   t.after(() => window.close());
   const { document: doc } = window, byId = id => doc.getElementById(id), editor = doc.querySelector('bp-agility');
   const state = createSaveState(editor, byId('retry-save'), byId('draft-error'));
-  const page = { section: { blocks: [{ id: 'h1' }] } };
+  const page = { section: createM1Page(), fields: [] };
   const reset = mountReset(doc, { isBusy: () => false, isStart: () => true, current: () => page,
     reset: async () => undefined, restore: async () => undefined, focusEditor() {} });
   const aloud = doc.querySelector('[data-slot=agility-said-aloud]'), heard = [];
@@ -52,7 +54,7 @@ for (const toFix of [{ text: 'The second paragraph is too long.', blocks: [] }, 
 }
 
 test('Reset on a page that is already the first one is answered each time', async t => {
-  const { window, byId, heard } = open(t), words = 'Nothing to reset: the page already has its 1 block.';
+  const { window, byId, heard } = open(t), words = 'Nothing to reset: the page already has its 4 blocks.';
   for (let i = 0; i < 2; i++) {
     byId('reset').dispatchEvent(new window.Event('click'));
     equal(byId('reset-status').textContent, words);
