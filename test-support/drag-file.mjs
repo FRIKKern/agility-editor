@@ -39,13 +39,7 @@ export async function dragger(t, { send, evaluate }) {
       await event('dragEnter');
       await event('dragOver');
       if (!marked) return null;
-      await until(() => evaluate(`Boolean(${query(MARK)})`), 'the mark').catch(async (error) => {
-        console.log('DIAG', selector, JSON.stringify(point), await evaluate(`(() => {
-          const at = document.elementFromPoint(${point.x}, ${point.y});
-          return [at?.outerHTML.slice(0, 160), innerWidth, innerHeight, JSON.stringify(${query(selector)}
-            .getBoundingClientRect()), document.documentElement.outerHTML.slice(0, 200)].join(' | '); })()`));
-        throw error;
-      });
+      await until(() => evaluate(`Boolean(${query(MARK)})`), 'the mark');
       return evaluate(`(() => { const mark = ${query(MARK)}; return [mark.dataset.does, mark.textContent]; })()`);
     },
     drop: () => event('drop'),
