@@ -1,0 +1,458 @@
+{
+ "production-required-in-block": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "warnings": [
+    {
+     "code": "schema_validation",
+     "message": "builtPage/drafts.refusal-page: sections — /sections/0/blocks/1/type: Required (schema advisory; this dataset does not enforce schema validation)",
+     "severity": "warning",
+     "findings": [
+      {
+       "code": "required",
+       "message": "/sections/0/blocks/1/type: Required",
+       "path": "/sections/0/blocks/1/type",
+       "params": {}
+      }
+     ]
+    }
+   ],
+   "results": [
+    {
+     "id": "drafts.refusal-page",
+     "operation": "update",
+     "document": {
+      "_id": "drafts.refusal-page",
+      "_rev": "5e47113d20a15afe858729c07a2aea9e"
+     }
+    }
+   ],
+   "transactionId": "f33e68314f855975c9fdd1893668d678"
+  }
+ },
+ "production-required-top": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "warnings": [
+    {
+     "code": "schema_validation",
+     "message": "builtPage/drafts.refusal-page: title — Required (schema advisory; this dataset does not enforce schema validation)",
+     "severity": "warning",
+     "findings": [
+      {
+       "code": "required",
+       "message": "Required",
+       "path": "/title",
+       "params": {}
+      }
+     ]
+    }
+   ],
+   "results": [
+    {
+     "id": "drafts.refusal-page",
+     "operation": "update",
+     "document": {
+      "_id": "drafts.refusal-page",
+      "_rev": "29618e30dac04cf33a54503a76559387"
+     }
+    }
+   ],
+   "transactionId": "b07a25316f7955f103c23972fceea5a3"
+  }
+ },
+ "production-too-long": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "warnings": [
+    {
+     "code": "schema_validation",
+     "message": "builtPage/drafts.refusal-page: sections — /sections/0/title: Must be at most 80 characters (schema advisory; this dataset does not enforce schema validation)",
+     "severity": "warning",
+     "findings": [
+      {
+       "code": "string_too_long",
+       "message": "/sections/0/title: Must be at most 80 characters",
+       "path": "/sections/0/title",
+       "params": {
+        "max": 80
+       }
+      }
+     ]
+    }
+   ],
+   "results": [
+    {
+     "id": "drafts.refusal-page",
+     "operation": "update",
+     "document": {
+      "_id": "drafts.refusal-page",
+      "_rev": "75b77cecde176b88c1a965a75dea4f54"
+     }
+    }
+   ],
+   "transactionId": "59ad18c6c018a184862626087cf52544"
+  }
+ },
+ "production-several": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "warnings": [
+    {
+     "code": "schema_validation",
+     "message": "builtPage/drafts.refusal-page: sections — /sections/0/title: Must be at most 80 characters; /sections/0/blocks/1/text: Must be at most 500 characters; /sections/0/blocks/3/type: Required (schema advisory; this dataset does not enforce schema validation)",
+     "severity": "warning",
+     "findings": [
+      {
+       "code": "string_too_long",
+       "message": "/sections/0/title: Must be at most 80 characters",
+       "path": "/sections/0/title",
+       "params": {
+        "max": 80
+       }
+      },
+      {
+       "code": "string_too_long",
+       "message": "/sections/0/blocks/1/text: Must be at most 500 characters",
+       "path": "/sections/0/blocks/1/text",
+       "params": {
+        "max": 500
+       }
+      },
+      {
+       "code": "required",
+       "message": "/sections/0/blocks/3/type: Required",
+       "path": "/sections/0/blocks/3/type",
+       "params": {}
+      }
+     ]
+    },
+    {
+     "code": "schema_validation",
+     "message": "builtPage/drafts.refusal-page: title — Must be at least 3 characters (schema advisory; this dataset does not enforce schema validation)",
+     "severity": "warning",
+     "findings": [
+      {
+       "code": "string_too_short",
+       "message": "Must be at least 3 characters",
+       "path": "/title",
+       "params": {
+        "min": 3
+       }
+      }
+     ]
+    }
+   ],
+   "results": [
+    {
+     "id": "drafts.refusal-page",
+     "operation": "update",
+     "document": {
+      "_id": "drafts.refusal-page",
+      "_rev": "1d1d7d25c4a23e3f353591d8dd995f5b"
+     }
+    }
+   ],
+   "transactionId": "a183d3c00968fced8140b07d4872deca"
+  }
+ },
+ "production-several-then-publish": {
+  "status": 422,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "error": {
+    "code": "validation_failed",
+    "message": "document content failed schema validation",
+    "hint": "Fix the listed validation errors to match the schema, then resubmit.",
+    "details": {
+     "sections": [
+      "/sections/0/title: Must be at most 80 characters",
+      "/sections/0/blocks/1/text: Must be at most 500 characters",
+      "/sections/0/blocks/3/type: Required"
+     ],
+     "title": [
+      "Must be at least 3 characters"
+     ]
+    },
+    "request_id": "GPNnq-FWlcKTtq0AAO6C"
+   }
+  }
+ },
+ "production-wrong-shape": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "warnings": [
+    {
+     "code": "schema_validation",
+     "message": "builtPage/drafts.refusal-page: sections — expected a list (schema advisory; this dataset does not enforce schema validation)",
+     "severity": "warning",
+     "findings": [
+      {
+       "code": "expected_list",
+       "message": "expected a list",
+       "path": "/sections",
+       "params": {}
+      }
+     ]
+    }
+   ],
+   "results": [
+    {
+     "id": "drafts.refusal-page",
+     "operation": "update",
+     "document": {
+      "_id": "drafts.refusal-page",
+      "_rev": "a53582b43b786096e3de6c83aa02460a"
+     }
+    }
+   ],
+   "transactionId": "01396f37955a4a348e786fff04e3239e"
+  }
+ },
+ "production-old-revision": {
+  "status": 412,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "error": {
+    "code": "precondition_failed",
+    "message": "document revision mismatch",
+    "hint": "Re-fetch the document and retry with the current revision — it changed under you.",
+    "details": {
+     "id": "drafts.refusal-page",
+     "index": 0,
+     "actual": "b428fd05d64ddfe294e01215cb9a5b8f",
+     "expected": "00000000000000000000000000000000"
+    },
+    "request_id": "GPNnrXFbnN17AikAAMlD"
+   }
+  }
+ },
+ "production-too-large": {
+  "status": 413,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "error": {
+    "code": "document_too_large",
+    "message": "the document is 11535375 bytes of JSON (title + content), over this server's 10000000-byte limit per document",
+    "hint": "One document may hold at most details.limit_bytes of JSON (title + content); this one is details.size_bytes. Split it into several documents, move large files to media assets, or ask the operator to raise BARKPARK_MAX_DOCUMENT_BYTES.",
+    "details": {
+     "limit_bytes": 10000000,
+     "size_bytes": 11535375
+    },
+    "request_id": "GPNnsBHqbjE2cqAAAO_i"
+   }
+  }
+ },
+ "production-too-many": {
+  "status": 429,
+  "headers": {
+   "content-type": "application/json; charset=utf-8",
+   "retry-after": "1"
+  },
+  "response": {
+   "error": {
+    "code": "rate_limited",
+    "message": "too many requests: this token's write budget (60 per minute, production) is spent; a request is admitted again in 1 s",
+    "hint": "Back off and retry after the Retry-After header's value; reduce request rate.",
+    "details": {
+     "budget": {
+      "scope": "production",
+      "class": "write",
+      "principal": "token",
+      "per_minute": 60
+     },
+     "retry_after": 1,
+     "resets_at": "2026-12-21T23:11:24Z"
+    },
+    "request_id": "GPNnsFplgMaJhYIAAMTh"
+   }
+  }
+ },
+ "strict-required-in-block": {
+  "status": 422,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "error": {
+    "code": "validation_failed",
+    "message": "document content failed schema validation",
+    "hint": "Fix the listed validation errors to match the schema, then resubmit.",
+    "details": {
+     "sections": [
+      "/sections/0/blocks/1/type: Required"
+     ]
+    },
+    "request_id": "GPNnrnuMk0zKHx4AAMmj",
+    "findings": [
+     {
+      "code": "required",
+      "message": "/sections/0/blocks/1/type: Required",
+      "path": "/sections/0/blocks/1/type",
+      "params": {}
+     }
+    ]
+   }
+  }
+ },
+ "strict-required-top": {
+  "status": 422,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "error": {
+    "code": "validation_failed",
+    "message": "document content failed schema validation",
+    "hint": "Fix the listed validation errors to match the schema, then resubmit.",
+    "details": {
+     "title": [
+      "Required"
+     ]
+    },
+    "request_id": "GPNnrsILFW6owkAAAMoD",
+    "findings": [
+     {
+      "code": "required",
+      "message": "Required",
+      "path": "/title",
+      "params": {}
+     }
+    ]
+   }
+  }
+ },
+ "strict-several": {
+  "status": 422,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "error": {
+    "code": "validation_failed",
+    "message": "document content failed schema validation",
+    "hint": "Fix the listed validation errors to match the schema, then resubmit.",
+    "details": {
+     "sections": [
+      "/sections/0/title: Must be at most 80 characters",
+      "/sections/0/blocks/1/text: Must be at most 500 characters",
+      "/sections/0/blocks/3/type: Required"
+     ],
+     "title": [
+      "Must be at least 3 characters"
+     ]
+    },
+    "request_id": "GPNnr0e8jq8OODEAAJKk",
+    "findings": [
+     {
+      "code": "string_too_short",
+      "message": "Must be at least 3 characters",
+      "path": "/title",
+      "params": {
+       "min": 3
+      }
+     },
+     {
+      "code": "string_too_long",
+      "message": "/sections/0/title: Must be at most 80 characters",
+      "path": "/sections/0/title",
+      "params": {
+       "max": 80
+      }
+     },
+     {
+      "code": "string_too_long",
+      "message": "/sections/0/blocks/1/text: Must be at most 500 characters",
+      "path": "/sections/0/blocks/1/text",
+      "params": {
+       "max": 500
+      }
+     },
+     {
+      "code": "required",
+      "message": "/sections/0/blocks/3/type: Required",
+      "path": "/sections/0/blocks/3/type",
+      "params": {}
+     }
+    ]
+   }
+  }
+ },
+ "strict-too-long": {
+  "status": 422,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "error": {
+    "code": "validation_failed",
+    "message": "document content failed schema validation",
+    "hint": "Fix the listed validation errors to match the schema, then resubmit.",
+    "details": {
+     "sections": [
+      "/sections/0/title: Must be at most 80 characters"
+     ]
+    },
+    "request_id": "GPNnrwScj3yAaZsAAO7i",
+    "findings": [
+     {
+      "code": "string_too_long",
+      "message": "/sections/0/title: Must be at most 80 characters",
+      "path": "/sections/0/title",
+      "params": {
+       "max": 80
+      }
+     }
+    ]
+   }
+  }
+ },
+ "strict-wrong-shape": {
+  "status": 422,
+  "headers": {
+   "content-type": "application/json; charset=utf-8"
+  },
+  "response": {
+   "error": {
+    "code": "validation_failed",
+    "message": "document content failed schema validation",
+    "hint": "Fix the listed validation errors to match the schema, then resubmit.",
+    "details": {
+     "sections": [
+      "expected a list"
+     ]
+    },
+    "request_id": "GPNnr4pVu0W6WksAAO-C",
+    "findings": [
+     {
+      "code": "expected_list",
+      "message": "expected a list",
+      "path": "/sections",
+      "params": {}
+     }
+    ]
+   }
+  }
+ }
+}
