@@ -65,8 +65,18 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       && document.readyState === 'complete' && (${ready})`), Boolean);
   };
   const scroll = (selector) => evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
-  // Pressed once the scroll is drawn. Before that, the press can still land in the email that was there.
-  const press = async (selector) => { await scroll(selector); await pressWhenStill(tab, selector); };
+  // As an author does: the pointer is over the control before it is pressed. Until the browser has drawn a scroll, the
+  // mouse still goes to what was there before it, such as the email in its own frame.
+  const press = async (selector) => {
+    await scroll(selector);
+    await until(async () => {
+      const at = await evaluate(`(() => { const r = ${query(selector)}.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+      return evaluate(`${query(selector)}.matches(':hover')`);
+    }, Boolean);
+    await pressWhenStill(tab, selector);
+  };
   const choose = (surface) => press(`[data-slot=agility-surface-bar] [value=${surface}]`);
   const capture = async (name, selector) => {
     if (!CAPTURES) return;

@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-const MAIN = '60efd6fd1298fb79245a135dc5286534fb3e0497', FIX = '8abfe2a953caf05ee28ccdcd42fe53a50266e77a';
+const MAIN = '60efd6fd1298fb79245a135dc5286534fb3e0497', FIX = 'fc7252afbf5b61e1f11c97e5dbc4cb0b12763a92';
 const base = '/tmp/show'; mkdirSync(base, { recursive: true });
 function watch(SHOW) {
   const lab = window.lab = { log: [], seen: '' };
@@ -87,11 +87,11 @@ const once = (kind, sha, load) => new Promise((done) => {
     done();
   });
 });
-const K = [['main-raw', MAIN], ['main-still', MAIN], ['before980-raw', FIX], ['main-control', MAIN], ['before980-control', FIX]];
+const K = [['main-still', MAIN], ['stack-still', FIX]];
 const phase = async (load, min) => { const end = Date.now() + min * 60000; let turn = 0;
   await Promise.all(Array.from({ length: load }, async () => { while (Date.now() < end) { const [k, s] = K[turn++ % K.length]; await once(k, s, load); } })); };
-await phase(7, 10.5);
-for (const load of [7]) for (const [kind] of K) {
+await phase(3, 2); await phase(7, 5);
+for (const load of [3, 7]) for (const [kind] of K) {
   const runs = all.filter((r) => r.kind === kind && r.load === load), p = runs.flatMap((r) => r.recs), n = (f) => p.filter(f).length;
   console.log('TOTAL', JSON.stringify({ kind, atOnce: load, runs: runs.length, redRuns: runs.filter((r) => r.code).length, presses: p.length, failed: n((r) => !r.ok), jumpedWithoutPress: n((r) => r.jumped),
     downBeside: n((r) => r.down !== 'SHOW'), upBeside: n((r) => r.up !== 'SHOW'), clickOther: n((r) => r.click !== 'SHOW'), movedAfterMeasure: n((r) => r.moved),
