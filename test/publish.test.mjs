@@ -130,6 +130,17 @@ test('somebody published meanwhile: a new review shows what would be replaced', 
   assert.equal(server.rows.published.sections[0].blocks[1].text, 'New words');
 });
 
+test('somebody took the page away from readers meanwhile: a new review says that they can’t see it', async () => {
+  const { server, store, page } = await open({ draft: null });
+  const saved = await store.save({ ...page, values: { ingress: 'Words' } });
+  const old = await store.review(saved);
+  server.rows.published = null;
+  assert.equal((await refusal(store.publish(saved, old))).reason, 'outdated');
+  assert.equal(server.rows.published, null);
+  const review = await store.review(saved);
+  assert.deepEqual([review.first, review.replaced], [true, false]);
+});
+
 test('a review is good for 30 minutes', async () => {
   const { server, store, page } = await open();
   const review = await store.review(page);
