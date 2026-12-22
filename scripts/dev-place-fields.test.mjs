@@ -83,14 +83,14 @@ async function everyCase(t, each) {
   }
 }
 
-test('each resize handle takes presses on a 24 px square, apart from the others in a block 70 px or more', {
+test('each resize handle takes presses on a 24 px square, one on a low block', {
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
   await everyCase(t, async ({ evaluate }, c) => {
     await evaluate("document.querySelector('.inspector').style.visibility = 'hidden'");
     const found = [];
     for (const id of await evaluate(`${EDITOR}.section.blocks.map((b) => b.id)`)) {
-      await evaluate(`${EDITOR}.select([${JSON.stringify(id)}]);
+      await evaluate(`${EDITOR}.focusBlock(${JSON.stringify(id)});
         document.querySelector('bp-agility [data-block-id="${id}"]').scrollIntoView({ block: 'center' })`);
       await evaluate(PAINT);
       const handles = await evaluate(HANDLES);
@@ -103,7 +103,10 @@ test('each resize handle takes presses on a 24 px square, apart from the others 
     if (dir) await mkdir(dir, { recursive: true }).then(() =>
       writeFile(join(dir, `handles-${c.name}.json`), JSON.stringify(found, null, 1)));
     for (const { id, block: [w, h], handles, shared } of found) {
-      for (const handle of handles) assert.ok(handle.w >= 24 && handle.h >= 24, `${id} ${JSON.stringify(handle)}`);
+      for (const handle of handles) {
+        assert.ok(h < 48 && handle.edge !== 'e' ? !handle.points : handle.w >= 24 && handle.h >= 24,
+          `${id} ${JSON.stringify(handle)}`);
+      }
       if (w >= 70 && h >= 70) assert.deepEqual(shared, [], `${id} ${w}×${h}`);
     }
   });

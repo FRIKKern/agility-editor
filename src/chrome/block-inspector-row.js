@@ -6,6 +6,7 @@ import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
+import { keepLow } from './inspector-low.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 import { locked } from './save-lock.js';
 
@@ -22,9 +23,9 @@ const RING = 16;
  * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
  * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
  * handler would move the block.
- * @param {Document} doc @param {ShellEditor} editor @param {Element} aside
+ * @param {Document} doc @param {ShellEditor} editor
  */
-function keepSelectedClear(doc, editor, aside) {
+function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   const win = doc.defaultView;
   if (!win) return;
   let pressed = false;
@@ -68,6 +69,7 @@ function keepSelectedClear(doc, editor, aside) {
     node.scrollIntoView({ block: 'start', behavior: 'instant' });
     node.style.scrollMarginTop = margin;
   };
+  keepLow(win, editor, aside, reveal);
   const release = () => {
     pressed = false;
     if (pending) reveal();
@@ -190,7 +192,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
     });
   });
   wireInspectorKeyboard(editor, panel, () => sync(false, true));
-  const revealSaved = keepSelectedClear(doc, editor, aside);
+  const revealSaved = keepSelectedClear(doc, editor, /** @type {HTMLElement} */ (aside));
   if (doc.defaultView?.requestAnimationFrame) {
     let settle = () => {};
     keepSheetFocusInView(doc.defaultView, aside, () => settle());
