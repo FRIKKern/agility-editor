@@ -37,11 +37,12 @@ export function imageLoads(view, src, wait = LOAD_WAIT) {
  * address, and an address that doesn't load. Loads them all at once. Never rejects.
  * @param {ProbeView} view @param {unknown} section
  * @param {import('../model/bound-display.js').FieldTitles} [fields] @param {number} [wait]
+ * @param {object} [values] what the fields hold, a filled image's address too
  * @returns {Promise<import('../model/refused-image.js').ImageProblem[]>}
  */
-export async function unseenImages(view, section, fields, wait) {
+export async function unseenImages(view, section, fields, wait = LOAD_WAIT, values = {}) {
   try {
-    const blocks = directBlocks(readerState(/** @type {any} */ (section), fields).section);
+    const blocks = directBlocks(readerState(/** @type {any} */ (section), fields, values).section);
     const found = await Promise.all(blocks.map(async (block) => {
       const src = isImageBlock(block) ? safePageUrl(figureSource(/** @type {any} */ (block)), true) : '';
       if (!src || !imageProblem(block, 'failed').length) return [];

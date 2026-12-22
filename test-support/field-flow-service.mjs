@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createM1Page } from '../src/model/m1-page.js';
+import { readingOrder } from '../src/model/place.js';
 import { barkparkDraft } from '../src/chrome/barkpark-draft.js';
 
 export function initialPage() {
@@ -48,7 +49,8 @@ export function service(page = initialPage()) {
         request_id: 'test-request',
       } }, { status: 412 });
       if (failure) return Response.json({ rev: 'newer' }, { status: failure });
-      page = { ...page, ...patch.set, rev: page.rev + 'a' };
+      page = { ...page, ...patch.set, rev: page.rev + 'a',
+        readingOrder: patch.set.sections.flatMap(readingOrder) };
       return Response.json({ results: [{ rev: page.rev }] });
     } };
   return { store: barkparkDraft(options), options, posts,
