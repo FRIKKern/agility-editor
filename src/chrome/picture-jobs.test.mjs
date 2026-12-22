@@ -56,8 +56,8 @@ function mount(id = 'img') {
     calls, tried, window, editor, opened: () => opened, block: (which = 'img') => blocks.find((b) => b.id === which),
     set: (next) => { blocks = next; sync(); }, select: (next) => { selected = next; sync(); },
     room: (left) => { room = left; },
-    said: () => [...field.querySelectorAll('[role=alert], [role=status]')].filter((node) => !node.hidden)
-      .map((node) => node.textContent).join(' '),
+    said: () => [...field.querySelectorAll('[role=alert], [role=status]')]
+      .filter((/** @type {any} */ node) => !node.hidden).map((node) => node.textContent).join(' '),
     async choose(bytes, name = 'a.png', type = 'image/png') {
       Object.defineProperty(file, 'files', { configurable: true, value: [new window.File([bytes], name, { type })] });
       const before = waiting.length;
@@ -67,7 +67,7 @@ function mount(id = 'img') {
     },
     async open(n) { waiting[n](); await setTimeout(30); },
     type(name, value) {
-      const input = panel.querySelector(`[name=${name}]`);
+      const input = /** @type {HTMLInputElement} */ (panel.querySelector(`[name=${name}]`));
       input.value = value;
       input.dispatchEvent(new window.Event('input', { bubbles: true }));
       return input;
