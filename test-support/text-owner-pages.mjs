@@ -155,7 +155,7 @@ export const PAGES = [
     });
     return a.ends([TITLE, `${ONE} First.`, TWO]);
   } },
-  { name: 'keys pressed after + Block was given up', at: 'page', async run(a) {
+  { name: 'keys pressed after + Block during a save', at: 'page', async run(a) {
     await a.open('p1');
     a.hold();
     await a.type(' More.');

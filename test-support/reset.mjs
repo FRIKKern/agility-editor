@@ -53,13 +53,18 @@ export async function resetPage(/** @type {(expression: string) => Promise<any>}
   await pressInDialog(evaluate, click, CONFIRM_RESET);
 }
 
-/** After a save conflict, presses Load the newer version with `click`, confirms, and waits until the page has it:
- * Reset waits for Load while a conflict stands. */
-export async function loadNewer(/** @type {(expression: string) => Promise<any>} */ evaluate,
+/** After a save conflict, presses Load the newer version with `click` and confirms. The page is then on its way. */
+export async function askForNewer(/** @type {(expression: string) => Promise<any>} */ evaluate,
   /** @type {(selector: string) => Promise<void>} */ click) {
   await click('#load-newer [data-slot=button]');
   await frames(evaluate, "!!document.querySelector('ui-dialog-content:not([hidden])')", 'the Load dialog did not open');
   await pressInDialog(evaluate, click, 'ui-dialog-close[value=load] button');
+}
+
+/** The same, and waits until the page is there: Reset waits for Load while a conflict stands. */
+export async function loadNewer(/** @type {(expression: string) => Promise<any>} */ evaluate,
+  /** @type {(selector: string) => Promise<void>} */ click) {
+  await askForNewer(evaluate, click);
   const loaded = "!document.querySelector('bp-agility').hasAttribute('draft-unsaved')";
   await frames(evaluate, loaded, 'the newer version did not load');
 }

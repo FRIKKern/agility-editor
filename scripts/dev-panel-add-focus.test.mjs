@@ -78,16 +78,17 @@ for (const look of LOOKS) {
       await me.openWith(button);
       await me.type('hea');
       await press('Enter');
-      said.push(await evaluate(`[${EDITOR}.readOnly, document.querySelector('${PALETTE} [role=status]').textContent]`));
+      said.push(await evaluate(`[${EDITOR}.readOnly, document.querySelector('${PALETTE} [role=status]').textContent,
+        ${EDITOR}.section.blocks.length - ${length}]`));
       for (let i = 0; (await me.draft()).section.blocks.length === length && i < 100; i++) await me.settle();
       await wait(`!${EDITOR}.readOnly`);
       const added = await me.after('p5-3');
-      equal(added.type, 'heading', `${button}: it lands after the chosen block once the save is done`);
+      equal(added.type, 'heading', `${button}: it lands after the chosen block`);
       equal(await evaluate(`${EDITOR}.selected.join()`), added.id);
     }
     console.log(`SAVING ${JSON.stringify(said)}`);
     deepEqual(said[1], said[0]);
-    equal(said[0][0], true, 'a save was running');
+    deepEqual(said[0], [true, '', 1], 'a save was running, and the block was there at once');
   });
 }
 
