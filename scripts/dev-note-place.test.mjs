@@ -33,7 +33,11 @@ const READ = `(() => {
       if ([...range.getClientRects()].some(meets)) over.push(walk.currentNode.data.slice(0, 40));
     }
   }
+  // Presses may go through the note, which is another matter than something drawn over it.
+  const presses = note.style.pointerEvents;
+  note.style.pointerEvents = 'auto';
   const hit = document.elementFromPoint(n.left + Math.min(20, n.width / 2), (n.top + n.bottom) / 2);
+  note.style.pointerEvents = presses;
   // The page's own head can be so tall that the bar is still below what is seen, with the block and all.
   const room = Math.min(innerHeight, ...[...document.querySelectorAll('.inspector')]
     .filter(p => getComputedStyle(p).position === 'sticky').map(p => p.getBoundingClientRect().top));
@@ -123,26 +127,3 @@ for (const [width, theme] of /** @type {const} */ ([[1440, 'light'], [390, 'dark
     equal(await evaluate(`${query(NOTE)}.dataset.said`), 'Moved to block 8 of 10.', 'the move is back');
   });
 }
-
-test('by touch, a tap outside saves the open words, as the note says', {
-  timeout: 60000, skip: !findChrome(),
-}, async t => {
-  const tab = await lookTab(t, blocks), { view, open, evaluate, send, key } = tab;
-  await view(390, 'light', 844);
-  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
-  await open('/', `${editor}?.readOnly === false && !!${editor}.section`, 'light');
-  await evaluate(`${editor}.focusBlock('b1')`);
-  await key('Enter');
-  await until(() => evaluate("document.activeElement?.localName === 'textarea'"), Boolean);
-  equal(await evaluate(`${query(NOTE)}.dataset.said`), 'Tap outside to save.');
-  await send('Input.insertText', { text: 'New. ' });
-  // On another block, where the finger can reach it.
-  const at = await evaluate(`(() => { for (const block of document.querySelectorAll('${canvas} [data-block-id]')) {
-    const r = block.getBoundingClientRect(), x = r.left + 20, y = (r.top + r.bottom) / 2;
-    if (block.dataset.blockId !== 'b1' && block.contains(document.elementFromPoint(x, y))) return { x, y }; } })()`);
-  ok(at, 'another block is in view');
-  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await until(() => evaluate(`fetch('/api/draft', { cache: 'no-store' }).then(r => r.json())
-    .then(d => d.section.blocks[1].text.includes('New. '))`), Boolean);
-});

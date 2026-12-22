@@ -1,8 +1,7 @@
 // The one place where the page says something: how saving went, what the author just did, and what else there is to
 // know. It is the last thing in the bar: beside the buttons where there is room, else on a line of its own under them.
-// It has its height also when nothing is said, so nothing moves when it speaks. It stays in view with the bar, or
-// alone where the bar is too high (calm-bar.js). One thing is shown at a time: the first in ORDER that has something
-// to say. What it covers comes back when it is done. A screen reader hears each of them.
+// It has its height also when nothing is said, so nothing moves when it speaks. One thing is shown at a time: the
+// first in ORDER that has something to say. What it covers comes back when it is done. A screen reader hears each.
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 /** What went wrong; moves and choices; the page as a whole, such as that Undo starts over; "Saving…" and "Saved.";
@@ -13,7 +12,7 @@ export const ORDER = ['error', 'note', 'page', 'saving', 'check'];
 /** `kind` may change with the words. `refit` writes the words again for another width. `fits`: for words somebody else
  * writes, so they are fitted when they change.
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, refit?: () => void, fits: boolean,
- *   last?: string | null }} Part */
+ *   last?: string | null, tall?: number }} Part */
 /** @type {WeakMap<HTMLElement, Part[]>} */
 const parts = new WeakMap();
 
@@ -51,8 +50,14 @@ export function saidPlace(editor) {
   return made;
 }
 
-const speaks = (/** @type {Part} */ { nodes }) => nodes.some((node) => node.textContent
+const speaks = (/** @type {Part} */ { nodes }) => nodes.some((node) => node.textContent && node.dataset?.said !== ''
   && !node.querySelector?.('button'));
+
+/** Shows what `node` says at once, for whoever moves focus to it next. @param {HTMLElement} node */
+export function settleSaid(node) {
+  const line = /** @type {HTMLElement | null | undefined} */ (node.closest?.('[data-slot="agility-said-line"]'));
+  if (line) settle(line);
+}
 
 /** Shows the first in order that has something to say. @param {HTMLElement} line */
 function settle(line) {
@@ -70,12 +75,18 @@ function settle(line) {
     part.refit?.();
   }
   if (!hold || !bar) return;
+  // What stands until something is done about it keeps its room while something else speaks, so the page stays still.
+  const standing = now?.refit ? all.find((part) => part.tall && speaks(part)) : undefined;
+  hold.style.minHeight = standing ? `max(${HEIGHT}, ${standing.tall}px)` : HEIGHT;
+  if (standing) return;
   // What is never shortened, as an error, can need more room than the buttons beside it. On its own row it leaves them
   // where they are.
   hold.style.flexBasis = '20rem';
   const beside = Math.max(0, ...[...bar.children ?? []].map((node) => node === hold ? 0
     : /** @type {HTMLElement} */ (node).offsetHeight));
-  if (now && !now.refit && line.offsetHeight > beside) hold.style.flexBasis = '100%';
+  if (!now || now.refit) return;
+  if (line.offsetHeight > beside) hold.style.flexBasis = '100%';
+  now.tall = now.kind() === 'page' ? now.box.offsetHeight : 0;
 }
 
 /** Puts `nodes` in the place, to be shown when nothing before them in ORDER has words. The first of them has the words.
@@ -97,7 +108,8 @@ export const byTouch = (doc) => doc.defaultView?.matchMedia?.('(hover: none)').m
 
 /** How to show words. `shown`: what stands on the screen, where that is less than what is read out. `short` says the
  * same in fewer words, for little room, and never leaves out what happened or what the author must do. `keys`: the
- * words after what happened are about keys. @typedef {{ shown?: string, short?: string, keys?: boolean }} Fewer */
+ * words after what happened are about keys, and by touch only `short` is shown, or nothing.
+ * @typedef {{ shown?: string, short?: string, keys?: boolean }} Fewer */
 
 /** `text` with every quoted name cut to at most `most` words. @param {string} text @param {number} most */
 const cut = (text, most) => text.replace(/“([^”]*)”/g, (whole, /** @type {string} */ name) => {
@@ -129,7 +141,12 @@ export function writeLine(node, text, { shown = text, short = '', keys = false }
   if (!text || !hold || !win || !(node.offsetHeight > 0)) return;
   const free = parseFloat(win.getComputedStyle(hold).minHeight) || 0;
   const fits = (/** @type {string} */ words) => { show(words); return node.offsetHeight <= free + 1; };
-  for (const words of short ? keys && byTouch(doc) ? [short] : [shown, short] : [shown]) {
+  if (keys && !short && byTouch(doc)) {
+    show('');
+    if (line) settle(line);
+    return;
+  }
+  for (const words of !short ? [shown] : keys && byTouch(doc) ? [short] : [shown, short]) {
     if (fits(words)) return;
     const names = [...words.matchAll(/“([^”]*)”/g)].map(([, name]) => name.split(' ').length);
     for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most))) return;

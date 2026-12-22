@@ -1,6 +1,6 @@
 import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
 import { createChromeButton } from './button.js';
-import { putSaid, writeLine } from './said-place.js';
+import { putSaid, settleSaid, writeLine } from './said-place.js';
 import { pageShort } from './standalone-history.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
@@ -129,6 +129,7 @@ export function createSaveState(editor, retry, region) {
     region.setAttribute('aria-live', news && news === said ? 'off' : 'polite');
     said = news;
     region.textContent = text;
+    settleSaid(region);
   }
 
   return {

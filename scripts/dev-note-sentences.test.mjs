@@ -1,6 +1,6 @@
 // In Chrome: every sentence the note can say (test-support/note-sentences.mjs), in the room it has at 1440 and 390 px,
 // with text at 100 and 200 %, by mouse and by touch. Only names, whole sentences and advice give way, and never what
-// happened. A screen reader gets all of it.
+// happened. By touch, advice about keys isn't shown. A screen reader gets all of it.
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query } from '../test-support/look-tab.mjs';
@@ -39,7 +39,9 @@ for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [39
       equal(whole, text, 'a screen reader gets it all');
       must(drawn, 'nothing runs out at the side: ' + shown);
       must(keeps.test(shown), `what happened is there: ${shown}`);
-      must([text, how?.shown, how?.short].map(words => bare(words || text)).includes(bare(shown)),
+      // By touch, advice about keys alone isn't shown.
+      must((touch && how?.keys && !how.short && !shown)
+        || [text, how?.shown, how?.short].map(words => bare(words || text)).includes(bare(shown)),
         `cut in the middle: ${shown}`);
       if (touch && how?.keys && how.short) must(!/\b(Alt|Ctrl|Esc|Shift|Space)\b/.test(shown), shown);
       if (height <= free + 1) return;

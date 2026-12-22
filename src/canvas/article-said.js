@@ -29,9 +29,9 @@ export function partPlace(section, ids) {
 export function movedShown(section, ids, other = '') {
   const at = partPlace(section, ids).replace(/^Blocks /, '').replace(/^B/, 'b');
   const [, page] = /The (\w+) page stays/.exec(other) ?? [];
-  const end = page ? `${at.slice(0, -1)}, but not on the ${page} page.` : at;
+  const end = page ? `${at} Not on the ${page} page.` : at;
   return ids.length > 1 ? { shown: `Moved ${ids.length} blocks, now ${end}`, short: `Now ${end}` }
-    : { shown: `Moved to ${end}` };
+    : { shown: `Moved to ${end}`, short: `Moved to ${end.replace('block ', '')}` };
 }
 
 /** Whether a move made in `frame` changed the order in the other layout too.
