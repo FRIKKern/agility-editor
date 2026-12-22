@@ -14,7 +14,7 @@ export { textField, textHost } from './text-host.js';
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
- *   field?: 'caption' | 'label', title?: boolean, closed?: () => void, atStart?: boolean, undo?: () => boolean,
+ *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
  *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
@@ -182,7 +182,7 @@ export function editText(node, edit, draft) {
     }
     ev.preventDefault();
     if (edit.field === 'caption' || cleanText(value, multiline)) {
-      finish(true, advance && (multiline || !!edit.title), split).then(edit.closed);
+      finish(true, advance && (multiline || !!edit.title), split);
       return;
     }
     // Plain Enter changes the paragraph structure. Ctrl/Cmd+Enter validates the existing field in place.
