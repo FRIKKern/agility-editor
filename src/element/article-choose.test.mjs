@@ -199,6 +199,25 @@ test('a click forgets where the keys began, and a block added past a gap can be 
   assert.deepEqual(el.selected, ['h1', 'img']);
 });
 
+test('Undo and Redo bring back the end the keys last went to, with the selection', () => {
+  const { el, press } = open();
+  el.focusBlock('h1');
+  press('ArrowDown');
+  press('ArrowDown', { shiftKey: false, altKey: true });
+  dispatchFrom(el, 'keyup', { key: 'Alt' });
+  press('ArrowUp');
+  assert.deepEqual(el.selected, ['h1']);
+  for (const step of ['undo', 'redo', 'undo']) {
+    assert.ok(el[step]());
+    assert.deepEqual(el.selected, ['h1', 'p1'], step);
+  }
+  press('ArrowDown');
+  assert.deepEqual(el.selected, ['h1', 'p1', 'img'], 'the next one is added, none is dropped');
+  press('ArrowUp');
+  press('ArrowUp');
+  assert.deepEqual(el.selected, ['h1']);
+});
+
 function dragging(ids, accept) {
   const { el, doc, details, block, page } = open();
   if (accept) el.accept = accept;
