@@ -15,11 +15,17 @@ import { DraftConflict } from './standalone-save-state.js';
 const AGAIN = 'Try again in a moment.';
 const WRONG_FORM = 'This page has a form Barkpark can’t use, so it wasn’t sent. '
   + 'Undo your last change, then save again.';
+const NO_RIGHT = 'You are not authorized to save a draft of this page, so nothing was saved. '
+  + 'Sign in again, or ask for the right to change it. Your edits are still here.';
+const NOT_PASSED_ON = 'Barkpark didn’t take this page as a draft, so nothing was saved. It may have been deleted, or '
+  + 'the server this editor runs on doesn’t let the first save through. Your edits are still here.';
+/** Barkpark's note that a save made a draft of a published page, which is what was asked for. */
+const DRAFT_MADE = 'patch.forked_published';
 /** Longest wait a server can ask of the author's next automatic save, in seconds. */
 const MAX_WAIT = 300;
 
 /** @param {string} message @param {Partial<DraftError>} [more] @returns {DraftError} */
-const problem = (message, more = {}) => Object.assign(new Error(message), more);
+export const problem = (message, more = {}) => Object.assign(new Error(message), more);
 /** @param {unknown} value */
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 /** @param {unknown} value */
@@ -53,10 +59,12 @@ export function unreachable(cause, aborted, write) {
 
 /** The error an answer stands for, or null when Barkpark did what it was asked.
  * @param {Response} response @param {any} data its JSON, or null when it has none
- * @param {SentPage} [sent] the page a save sent; none for a read @returns {DraftError | null} */
-export function answerError(response, data, sent) {
+ * @param {SentPage} [sent] the page a save sent; none for a read
+ * @param {'try' | 'first'} [step] of the save that makes a draft of a published page: its rehearsal, which stores
+ *   nothing, or the save itself @returns {DraftError | null} */
+export function answerError(response, data, sent, step) {
   const { status } = response;
-  const unconfirmed = Boolean(sent);
+  const unconfirmed = Boolean(sent) && step !== 'try';
   const details = data?.error?.details;
   if (status === 409 || status === 412) {
     const rev = details?.actual ?? data?.rev;
@@ -64,6 +72,8 @@ export function answerError(response, data, sent) {
       'This page changed elsewhere, so your last edit wasn’t saved. Your edits are still here.'), { rev });
   }
   if (status === 401 || status === 403) {
+    if (step) return problem(NO_RIGHT);
+    if (!sent) return problem('You are not authorized to open this page. Sign in again, or ask for access.');
     return problem('You are not authorized to access this draft. Sign in again, or ask for access.');
   }
   if (status === 413) return tooBig(details);
@@ -75,14 +85,16 @@ export function answerError(response, data, sent) {
         + 'Check the fields and words, then save again.');
   }
   if (status >= 500) {
-    return problem(`Barkpark had a problem${sent ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`, { unconfirmed });
+    const why = `Barkpark had a problem${unconfirmed ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`;
+    return problem(why, { unconfirmed });
   }
   if (!response.ok) {
+    if (step) return problem(NOT_PASSED_ON);
     return problem('Barkpark refused the request. Check that this page still exists and that you can edit it.');
   }
   if (!isRecord(data) || data.error) {
     return problem(`Barkpark’s answer couldn’t be read${sent ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`,
-      { unconfirmed });
+      { unconfirmed: Boolean(sent) });
   }
   return null;
 }
@@ -90,8 +102,9 @@ export function answerError(response, data, sent) {
 /** What a saved page must have fixed before it can be published, or undefined. A warning whose findings can't be read
  * still says there is one. @param {any} receipt @param {SentPage} sent @returns {ToFix | undefined} */
 export function savedToFix(receipt, sent) {
-  const { warnings } = receipt;
-  if (!Array.isArray(warnings) || !warnings.length) return undefined;
+  if (!Array.isArray(receipt.warnings)) return undefined;
+  const warnings = receipt.warnings.filter((/** @type {any} */ warning) => warning?.code !== DRAFT_MADE);
+  if (!warnings.length) return undefined;
   const findings = warnings.slice(0, 50).flatMap((warning) =>
     Array.isArray(warning?.findings) ? warning.findings.slice(0, 200) : []);
   return toFix(findings, sent) ?? toFix([{}], sent) ?? undefined;
