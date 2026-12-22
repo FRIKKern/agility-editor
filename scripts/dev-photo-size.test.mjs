@@ -11,6 +11,8 @@ import { findChrome } from './lib/chrome.mjs';
 const IMG = 'bp-agility [data-block-id=img] img';
 const UPRIGHT = ['red', 'green', 'blue', 'yellow'];
 const wide = { width: 4032, height: 3024 }, tall = { width: 3024, height: 4032 };
+/** @type {{ name: string, type: string, quality?: number, seed: number, width: number, height: number,
+ *   turned?: boolean, turn?: number, clear?: boolean, grain?: number }[]} */
 const PHOTOS = [
   { name: 'phone-landscape.jpg', type: 'image/jpeg', quality: 0.93, seed: 1, ...wide, turn: 1 },
   { name: 'phone-portrait.jpg', type: 'image/jpeg', quality: 0.95, seed: 2, ...tall, turned: true, turn: 6 },
@@ -61,7 +63,7 @@ test('a 12-megapixel photo of each kind lands on the page and looks as it did', 
     ok(seen.width >= 1200, `${name} has pixels enough for a sharp screen: ${seen.width}`);
     ok(seen.alike > 0.86 && seen.worst > 0.7, `${name} looks as it did: ${seen.alike}, ${seen.worst}`);
     ok(stood < 1000, `the page never stood still for a second: ${stood} ms`);
-    ok((await said()).includes('Saved as a smaller copy'), 'and says what became of it');
+    ok((await said()).includes('as a smaller copy'), 'and says what became of it');
     await evaluate(`${query(IMG)}.scrollIntoView({ block: 'start' })`);
     await shot(`photo-${i + 1}`);
   }

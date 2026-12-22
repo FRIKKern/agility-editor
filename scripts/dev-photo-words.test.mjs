@@ -34,7 +34,7 @@ function drawing(size) {
     chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 // Two frames, one pixel each, looping.
-const MOVING = Buffer.from('474946383961010001008000000000ffffff21ff0b4e45545343415045322e300301000000'
+const MOVING = Buffer.from('47494638396101000100800000000000ffffff21ff0b4e45545343415045322e300301000000'
   + '21f90400640000002c000000000100010000020244010021f90400640000002c00000000010001000002024c01003b', 'hex');
 
 for (const width of [1440, 390]) {
