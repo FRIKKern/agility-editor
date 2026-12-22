@@ -1,14 +1,14 @@
 // Which shared paper editor the page loads: the one place that holds its address and hash (decision 0011).
 // TEMPORARY: the editor has no published package yet, so a run that wants it names a file with these exact bytes in
 // AGILITY_PAPER_EDITOR (node scripts/paper-editor-fetch.mjs <file> fetches it). Without it the page keeps its plain
-// text box. These bytes (contract 1.27.0) are a trial, not a release. Once it is a pinned package this reads
+// text box. These bytes are a trial, not a release. Once it is a pinned package this reads
 // node_modules, and the variable goes.
 // The path the browser fetches holds the hash, so a switch or a rollback never meets an old copy in a cache.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-const COMMIT = 'f9b8a5bd9bf9f418279de8742141c63680fa4843';
-export const SHA256 = '0060430034f606e60f4f288f40ce548ac54ac6b61e648a404588d9880c92dddf';
+const COMMIT = '2fec77a7a1e6ca9f26429029b9c0cd382bcd1152';
+export const SHA256 = '245c14b913880b649d1a68b51567dd1fb5b2c133d216dc2f16740186d4819e26';
 export const ADDRESS = `https://raw.githubusercontent.com/FRIKKern/barkpark/${COMMIT}/api/priv/static/assets/`
   + 'bp-paper-editor.bundle.js';
 

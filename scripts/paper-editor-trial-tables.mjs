@@ -2,54 +2,13 @@
 // (test-support/paste-cases.json) are shared with the editor's own tests; OWN adds Agility's. Nothing here is expected
 // to fail or skipped: until the editor keeps a pasted table's words, this job is red and says which cases lose them.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { keyboard, openEditor } from '../test-support/dev-editor-tab.mjs';
 import { cleanRuns, editorParagraphs } from '../src/model/editor-runs.js';
 import { ID, serve, VOCABULARY } from './paper-editor-trial.mjs';
+import { NOTHING, OWN, SHARED, SIGNS } from './paper-editor-trial-cases.mjs';
 import { PAGE } from './paper-editor-trial-page.mjs';
-
-const SHARED = JSON.parse(readFileSync(new URL('../test-support/paste-cases.json', import.meta.url), 'utf8')).cases;
-const ROW = '<table><tr><td>North</td><td>12 rooms</td></tr><tr><td>South</td><td>9 rooms</td></tr></table>';
-const ROWS = ['North', '12 rooms', 'South', '9 rooms'], TABS = 'North\t12 rooms\nSouth\t9 rooms';
-const LIST = '<h2>Pack</h2><ul><li>Coat<ul><li>Wool</li></ul></li><li>Boots</li></ul>';
-const PACK = ['Pack', 'Coat', 'Wool', 'Boots'], LINES = 'Pack\nCoat\nWool\nBoots';
-const own = (name, where, html, plain, words, marks = []) => ({ name, where, html, plain, words, marks });
-const OWN = [
-  own('plain text only, in the middle of a sentence', 'middle', '', TABS, ROWS),
-  own('plain text only, over selected words', 'over selection', '', TABS, ROWS),
-  own('heading and nested list', 'alone', LIST, LINES, PACK),
-  own('heading and nested list, in the middle of a sentence', 'middle', LIST, LINES, PACK),
-  own('heading and nested list, over selected words', 'over selection', LIST, LINES, PACK),
-  own('numbered list with italic, a link and bold', 'alone',
-    '<ol><li><em>Quiet</em> room</li><li><a href="https://example.org/plan">The plan</a></li><li><b>Loud</b></li></ol>',
-    'Quiet room\nThe plan\nLoud', ['Quiet room', 'The plan', 'Loud'], [{ words: 'Quiet', italic: true },
-      { words: 'The plan', href: 'https://example.org/plan' }, { words: 'Loud', plain: true }]),
-  own('two tables with a list between', 'alone', ROW + '<ul><li>Coat</li></ul><table><tr><td>East</td></tr></table>',
-    TABS + '\nCoat\nEast', [...ROWS, 'Coat', 'East']),
-  own('quote, code and picture in cells', 'alone', '<table><tr><td><blockquote>Said</blockquote></td><td><pre><code>'
-    + 'let a = 1</code></pre></td><td><img src="https://example.org/a.png" alt="">Seen</td></tr></table>',
-  'Said\tlet a = 1\tSeen', ['Said', 'let a = 1', 'Seen']),
-  own('desktop spreadsheet', 'alone', '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><style>'
-    + '.xl65{font-style:italic}</style></head><body><!--StartFragment--><table><col width=64><tr>'
-    + '<td class=xl65>Tea</td>'
-    + '<td align=right>4,50</td></tr><tr><td>Cake</td><td></td></tr></table><!--EndFragment--></body></html>',
-  'Tea\t4,50\nCake\t', ['Tea', '4,50', 'Cake']),
-];
-
-/** Plain text with Markdown signs: a sign is a character the writer copied. The marked ones wait for Barkpark. */
-const WAITS = 'waits for Barkpark', SIGNS = /** @type {const} */ ([['- [ ] task', WAITS], ['# head', WAITS],
-  ['1. first', WAITS], ['*word*', WAITS], ['a_b_c', ''], ['> said', WAITS], ['```', ''], ['```\nlet a\n```', WAITS],
-  ['Intro\n- [ ] task\n# head\n1. first\n*word*\na_b_c\n> said\n```\nlet a\n```', WAITS]])
-  .map(([text, waits]) => own(`${JSON.stringify(text)}${waits && `, ${waits}`}`, 'alone', '', text, text.split('\n'),
-    text.includes('\n') ? [] : [{ words: text }]));
-/** Pastes with no words to add: the page stays as it was, and the writer is told. Name, HTML, plain text, file. */
-const PNG = 'image/png', PICTURE = '<img src="https://example.org/a.png" alt="A">';
-const NOTHING = [[`a picture file alone, ${WAITS}`, '', '', PNG], ['a picture file and its HTML', PICTURE, '', PNG],
-  ['a picture by its address', PICTURE, '', ''], ['cells and a picture file', ROW, TABS, PNG],
-  ['a rule', '<hr>', '', ''], ['empty cells', '<table><tr><td></td><td></td></tr></table>', '\t', ''],
-  ['another kind of file', '', '', 'application/pdf']];
 
 const LINKED = { text: 'Read the guide', italic: true, href: 'https://example.org/guide' };
 const PLACES = {
@@ -155,7 +114,7 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
   // The editor's own cases, not Agility's setup: a list where lists are allowed and bold is not, and bold's shortcut
   // reaching the editor.
   const some = { ...VOCABULARY, lists: ['bullet', 'number'] };
-  await t.test('editor: list in three levels with bold, lists allowed, bold not, ' + WAITS, async (s) => {
+  await t.test('editor: list in three levels with bold, lists allowed, bold not', async (s) => {
     await T(`mount('bp-paper-canvas', [{ text: '' }], undefined, ${JSON.stringify(some)})`);
     await T('el.focusSelection()');
     const plain = 'Coat warm\nWool grey\nThin lined\nBoots';
@@ -169,19 +128,31 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
     assert.ok(all.some((leaf) => leaf.text.trim()) || said.note, 'a paste that adds nothing says so');
     assert.equal(bare(all.map((leaf) => leaf.text).join('')), bare(plain), 'none lost, none twice, in order');
     assert.ok(!all.some((leaf) => leaf.bold), 'no bold');
+    assert.equal(await T(`el.querySelector('.ProseMirror ul ul ul')?.innerText.trim()`), 'Thin lined', 'three levels');
   });
-  for (const [name, to, want] of /** @type {const} */ ([[`at the caret, ${WAITS}`, 4, 'The xylamp stands'],
-    ['on a selected word', 8, 'The xy stands']])) await t.test(`editor: Mod+B ${name}, then typing`, async (s) => {
-    await T(`mount('bp-paper-canvas', [{ text: 'The lamp stands' }])`);
-    await T('el.focusSelection()');
-    await T(`select(4, ${to})`);
-    await sleep(300);
-    await press('b', 2);
-    for (const c of 'xy') await press(c);
-    await sleep(600);
-    const blocks = await live();
-    s.diagnostic(JSON.stringify({ ...await report('Mod+B, xy', blocks), html: await T('html()'), blocks }));
-    assert.deepEqual(leaves(blocks), [{ text: want }, { text: '\n' }], 'the words, and no bold');
-    assert.deepEqual(await T('words()'), [want]);
-  });
+  const CTRL = 2, SHIFT = 8, KEPT = [{ text: 'The xylamp stands' }];
+  /** Name, the end of the selection from 4, the letter, its modifiers, how often, then typed, and what is left. */
+  const MARKS = /** @type {const} */ ([
+    ['Mod+B at the caret', 4, 'b', CTRL, 1, 'xy', KEPT], ['Mod+B twice at the caret', 4, 'b', CTRL, 2, 'xy', KEPT],
+    ['Mod+B on a selected word', 8, 'b', CTRL, 1, '', [{ text: 'The lamp stands' }]],
+    ['Mod+B on a selected word', 8, 'b', CTRL, 1, 'xy', [{ text: 'The xy stands' }]],
+    ['Mod+E at the caret', 4, 'e', CTRL, 1, 'xy', KEPT], ['Mod+U at the caret', 4, 'u', CTRL, 1, 'xy', KEPT],
+    ['Mod+Shift+S at the caret', 4, 's', CTRL | SHIFT, 1, 'xy', KEPT],
+    ['Mod+I at the caret', 4, 'i', CTRL, 1, 'xy', [{ text: 'The ' }, { italic: true, text: 'xy' },
+      { text: 'lamp stands' }]]]);
+  for (const [name, to, key, modifiers, times, typed, want] of MARKS) {
+    await t.test(`editor: ${name}, then ${JSON.stringify(typed)}`, async (s) => {
+      await T(`mount('bp-paper-canvas', [{ text: 'The lamp stands' }])`);
+      await T('el.focusSelection()');
+      await T(`select(4, ${to})`);
+      await sleep(300);
+      for (let i = 0; i < times; i++) await press(key, modifiers);
+      for (const c of typed) await press(c);
+      await sleep(600);
+      const blocks = await live();
+      s.diagnostic(JSON.stringify({ ...await report(typed, blocks), html: await T('html()') }));
+      assert.deepEqual(leaves(blocks), [...want, { text: '\n' }], 'the words, and only allowed formatting');
+      assert.deepEqual(await T('words()'), [want.map((leaf) => leaf.text).join('')]);
+    });
+  }
 });

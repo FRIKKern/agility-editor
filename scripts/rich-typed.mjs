@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
 import { CTRL, writing } from '../test-support/rich-writing.mjs';
+import { portableParagraph } from '../src/model/paragraph-runs.js';
 
 const WORDS = 'The lamp stands here';
 /** Typed before the words. */
@@ -39,8 +40,9 @@ test('typed characters are saved as they were typed', { timeout: 240000 }, async
     ...NEW.map((typed) => /** @type {[string, string, string[]]} */ ([typed, 'Enter', [WORDS, typed]])),
     ...LAST.map((typed) => /** @type {[string, string, string[]]} */ ([typed, 'End', [WORDS + typed]])),
   ];
-  /** @param {string} name @param {string} typed @param {string[]} want @param {() => Promise<void>} place */
-  const one = (name, typed, want, place) => t.test(name, async (s) => {
+  /** @param {string} name @param {string} typed @param {unknown[]} want what is saved
+   * @param {() => Promise<void>} place @param {unknown} [shown] the words in the open box, the last paragraph */
+  const one = (name, typed, want, place, shown = want.at(-1)) => t.test(name, async (s) => {
     await open(3);
     await place();
     await type(typed);
@@ -60,8 +62,7 @@ test('typed characters are saved as they were typed', { timeout: 240000 }, async
     const words = blocks.filter((b) => b.type === 'paragraph').map((b) => b.text ?? b.content);
     s.diagnostic(JSON.stringify({ typed, page, saved: words }));
     assert.deepEqual(words, want);
-    // The open box holds the paragraph being typed in, the last one.
-    assert.deepEqual(page.map((text) => text.trimEnd()), [want.at(-1)?.trimEnd()], 'as the page showed');
+    assert.deepEqual(page.map((text) => text.trimEnd()), [String(shown).trimEnd()], 'as the page showed');
     assert.equal(blocks.length, count + want.length - 1, 'no block of another kind');
   });
   for (const [typed, key, want] of cases) await one(`${key}, then ${JSON.stringify(typed)}`, typed, want, async () => {
@@ -74,4 +75,21 @@ test('typed characters are saved as they were typed', { timeout: 240000 }, async
     if (word) await move('ArrowRight', 'lamp'.length, SHIFT);
     await move(key, 1, modifiers);
   });
+  const here = async () => { await move('Home', 1); await move('ArrowRight', MID); };
+  const kept = 'The lampxy stands here';
+  await one('bold twice at the caret, then typing', 'xy', [kept], async () => {
+    await here();
+    await move('b', 2, CTRL);
+  });
+  await one('bold on a selected word, then typing after it', 'xy', [kept], async () => {
+    await here();
+    await move('ArrowLeft', 'lamp'.length, SHIFT);
+    await move('b', 1, CTRL);
+    await move('ArrowRight', 1);
+  });
+  await one('italic at the caret, then typing', 'xy', [portableParagraph([{ text: 'The lamp' },
+    { text: 'xy', italic: true }, { text: ' stands here' }])], async () => {
+    await here();
+    await move('i', 1, CTRL);
+  }, kept);
 });
