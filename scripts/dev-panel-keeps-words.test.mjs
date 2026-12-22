@@ -70,12 +70,15 @@ for (const [kind, block, other, good, bad, words] of PAIRS) {
     const at = (/** @type {string} */ name) => `${PANEL} div:not([hidden]) > ui-field [name=${name}], `
       + `${PANEL} div[data-block-type]:not([hidden]) [name=${name}]`;
     const stored = async (/** @type {string} */ name) => (await a.server.stored()).blocks[0][name];
-    /** The words are there, with the reason, and leaving asks. @param {string} when */
+    /** All that goes wrong, so that one fault doesn't hide the next. @type {string[]} */ const wrong = [];
+    const must = (/** @type {boolean} */ ok, /** @type {string} */ what) => { if (!ok) wrong.push(what); };
+    /** The words are there, with the reason in sight, and leaving asks. @param {string} when */
     const held = async (when) => {
-      assert.equal(await a.evaluate(`document.querySelector('${at(bad)}').value`), words, `the words, ${when}`);
-      assert.ok(await a.evaluate(`document.querySelector('${at(bad)}').closest('ui-field')
-        .querySelector('ui-field-error').innerText.trim().length > 0`), `the reason, ${when}`);
-      assert.equal(await a.warns(), true, `leaving asks, ${when}`);
+      must(await a.evaluate(`document.querySelector('${at(bad)}').value`) === words, `the words are gone ${when}`);
+      must(await a.evaluate(`(() => { const why = document.querySelector('${at(bad)}').closest('ui-field')
+        .querySelector('ui-field-error'); return why.getClientRects().length > 0 && !!why.innerText.trim(); })()`),
+      `the reason isn’t shown ${when}`);
+      must(await a.warns(), `leaving doesn’t ask ${when}`);
     };
     await choose('one');
     await a.field(at(good));
@@ -96,14 +99,15 @@ for (const [kind, block, other, good, bad, words] of PAIRS) {
     }
     await a.pressOn(a.button('Undo'));
     await a.rest();
-    assert.equal(await stored(good), 'Oil lamp', 'Undo waits');
-    assert.equal(await a.evaluate(`document.activeElement === document.querySelector('${at(bad)}')`), true,
-      'the caret is in the field');
+    must(await stored(good) === 'Oil lamp', 'Undo doesn’t wait');
+    must(await a.evaluate(`document.activeElement === document.querySelector('${at(bad)}')`),
+      'the caret isn’t in the field');
     await held('after Undo');
     await a.pressOn(COMPACT);
     await a.react();
-    assert.equal(await a.view(), 'wide', 'so does Compact');
+    must(await a.view() === 'wide', 'Compact doesn’t wait');
     await held('after Compact');
+    assert.deepEqual(wrong, []);
 
     // The author gives the words up. Then Undo has nothing to wait for, and nothing to tell of.
     await a.evaluate(`document.querySelector('${at(bad)}').focus()`);
