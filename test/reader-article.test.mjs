@@ -27,13 +27,12 @@ const canvas = document.createElement('div');
 renderCanvas(canvas, section, 'wide', { selected: [], lifted: null, showTypeNames: false });
 const layout = readFileSync(new URL('../src/chrome/layout.css', import.meta.url), 'utf8');
 const faces = replay(units, labels);
-// The title and a link end with the column too. So do words from right to left, which only a browser can tell.
-const TITLE = /:has\(>\s?:is\(a,h1,\[dir\]:dir\(rtl\)\)\)\s?\{\s?padding-inline:\s?var\(--inset\)/;
-const titled = css => TITLE.test(css) && ':is(a,h1)';
+// The title and a link end with the column too. So does a block with words from right to left, for a browser to tell.
+const TITLE = /:has\(>\s?(:is\(a,h1\))\),[^{]*:has\(:dir\(rtl\)\)\s?\{\s?padding-inline-end:\s?var\(--inset\)/;
 
 for (const [name, css] of Object.entries({ canvas: layout, live: LIVE_CSS, site: site.css })) {
   test(name + ' keeps the measured subheading and quote outside the title inset', () => {
-    const selector = titled(css);
+    const selector = TITLE.exec(css)?.[1];
     ok(selector);
     const cell = type => name === 'canvas' ? canvas.querySelector(`[data-block-id="kind-${type}"]`).firstElementChild
       : (name === 'site' ? page : document).querySelector(`[data-block="kind-${type}"]`);
@@ -110,7 +109,7 @@ test('a nested paragraph keeps the body measure while preceding labels use plain
 
 test('the title takes its inset from the regular body font on every surface', () => {
   for (const css of [layout, LIVE_CSS, site.css]) {
-    const selector = titled(css);
+    const selector = TITLE.exec(css)?.[1];
     ok(selector);
     ok(document.createElement('h1').matches(selector), 'H1 must use the body inset before its font doubles');
     ok(!document.createElement('p').matches(selector));

@@ -31,6 +31,8 @@ export function quoteAirCss(scope) {
 ${scope} [data-article] ${quote} + ${quote} { padding-block-start: 0; }`;
 }
 
+export { lineCss };
+
 /** The page element every site rule is scoped to. */
 export const PAGE = '[data-agility-page]';
 // The /live look (scripts/lib/dev-live-page.mjs), scoped to a site page: BarkUI colours, no colour values.

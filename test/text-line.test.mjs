@@ -1,5 +1,5 @@
-// The editor puts lists and quotes on an article's line inline and readers get it from a stylesheet. Hold the two
-// together, and leave every other block and every other page alone. scripts/dev-left-edge.test.mjs measures the pixels.
+// The editor puts words, lists and quotes on an article's line inline, and readers get it from a stylesheet. Hold the
+// two together, and leave every other block and every other page alone. dev-left-edge.test.mjs measures the pixels.
 import { equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -47,11 +47,12 @@ test('a list and a quote get the same rule in the editor as for readers', () => 
       }
     }
   }
-  equal(at('quote')[0].style.getPropertyValue('padding-inline-start'), 'var(--inset)');
+  for (const id of ['quote', 'words']) equal(at(id)[0].style.getPropertyValue(SIDES[1]), 'var(--inset)', id);
+  for (const { id } of BLOCKS) equal('line' in at(id)[0].dataset, !['card', 'photo'].includes(id), id);
 });
 
 test('pictures and cards keep their place, and a page without the article look keeps all of them', () => {
-  for (const [article, ids] of /** @type {[boolean, string[]][]} */ ([[true, ['card', 'photo', 'words']],
+  for (const [article, ids] of /** @type {[boolean, string[]][]} */ ([[true, ['card', 'photo']],
     [false, BLOCKS.map(({ id }) => id)]])) {
     const at = draw(article);
     for (const id of ids) for (const side of SIDES) equal(at(id)[0].style.getPropertyValue(side), '', `${id} ${side}`);
@@ -61,7 +62,7 @@ test('pictures and cards keep their place, and a page without the article look k
 test('only an article starts its quotes on the line', () => {
   const canvas = document.createElement('div');
   canvasType(canvas, true);
-  equal(canvas.style.getPropertyValue('--quote'), 'start');
+  equal(canvas.style.getPropertyValue('--quote'), 'self-start');
   canvasType(canvas, false);
   equal(canvas.style.getPropertyValue('--quote'), '');
 });

@@ -2,11 +2,10 @@ import { failedAltCss, figureCropStyle, UNSHOWN } from '../../src/canvas/figure.
 import {
   DIVIDER_STYLE, EMPTY_BOX_STYLE, articleColumn, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
-import { actionCss, quoteAirCss } from '../../src/canvas/page-css.js';
+import { actionCss, lineCss, quoteAirCss } from '../../src/canvas/page-css.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
 import { ARTICLE_WORDS, FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
 import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
-import { lineCss } from '../../src/canvas/text-line.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
 import { boundField, readerGap } from '../../src/model/bound-display.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';

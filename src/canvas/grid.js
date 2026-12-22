@@ -5,11 +5,12 @@ import { appendActionHint, buildBlockContent, contentSummary } from './block-con
 import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
 import { canvasType, proseHtml } from './prose.js';
-import { startOnLine } from './text-line.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
-import { articleFlags, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, tokenVar } from './frames.js';
+import {
+  articleFlags, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
+} from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
