@@ -38,7 +38,7 @@ export const HINT = `(() => {
   const line = [...range.getClientRects()].at(-1);
   const row = document.querySelector('.inspector [data-slot=agility-block-actions]').getBoundingClientRect();
   const hit = document.elementFromPoint(line.left + 4, (line.top + line.bottom) / 2);
-  return [line.bottom <= row.top, !!hit && last.contains(hit)];
+  return [line.bottom <= row.top || line.right <= row.left, !!hit && last.contains(hit)];
 })()`;
 export const TOP = 'document.activeElement.getBoundingClientRect().top';
 export const PAINT = 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))';
