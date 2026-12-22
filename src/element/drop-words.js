@@ -1,8 +1,10 @@
 // What a drop says once it is saved. The page shows where the blocks went, but not that the other page changed too,
 // that they went out of a row, or that they cover others.
+import { drawnOrder } from '../canvas/article-order.js';
 import { movedSaid, partName } from '../canvas/article-said.js';
 import { overlapSaid } from '../canvas/landed-said.js';
 import { rowFlow } from '../canvas/row-groups.js';
+import { moveSaid } from './move-said.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 
@@ -15,12 +17,17 @@ import { rowFlow } from '../canvas/row-groups.js';
  * @returns {{ text: string, how?: import('../chrome/said-fit.js').Fewer } | null} */
 export function dropWords(before, now, frame, ids, ops, label, planned, fields) {
   const copies = ops.flatMap(({ op, block }) => op === 'insert-after' ? [block.id] : []);
-  const landed = copies.length ? copies : ids, rows = planned && rowFlow(before, frame, ids);
+  // A copy has not moved, and the page shows it.
+  const rows = planned && !copies.length && rowFlow(before, frame, ids);
+  if (rows && !planned.left && drawnOrder(before, frame) === drawnOrder(now, frame)) {
+    const text = moveSaid(now, frame, ids, false, fields, before, now);
+    return text ? { text } : null;
+  }
   if (rows || planned?.left || ops.some(({ op }) => op === 'move-block')) {
-    const said = rows && !copies.length ? `Moved ${partName(before, ids, fields)}` : label;
-    return movedSaid(before, now, frame, landed, said, { grid: Boolean(planned), left: planned?.left });
+    const said = rows ? `Moved ${partName(before, ids, fields)}` : label;
+    return movedSaid(before, now, frame, ids, said, { grid: Boolean(planned), left: planned?.left });
   }
   // A free drop can land on words it didn't cover before, or leave them clear: said as a key says it, once.
-  const over = overlapSaid(now, frame, landed, before, fields, false, true);
+  const over = overlapSaid(now, frame, copies.length ? copies : ids, before, fields, false, true);
   return over ? { text: `${label}. ${over}` } : null;
 }
