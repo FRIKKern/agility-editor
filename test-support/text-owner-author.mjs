@@ -90,10 +90,11 @@ export async function author(port, at, start = {}) {
     const where = () => evaluate(`(() => { const el = ${find}; if (!el) return null;
       el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect();
       return { x: ${dx ? `r.left + ${dx}` : 'r.left + r.width / 2'}, y: r.top + Math.min(r.height / 2, 14) }; })()`);
-    let spot = null;
+    let spot = await where();
     // Nobody presses what is still moving.
     await soon(async () => {
       const before = spot;
+      await sleep(40);
       spot = await where();
       return spot && isDeepStrictEqual(spot, before);
     });
