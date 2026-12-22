@@ -1,0 +1,65 @@
+// Dragging files from the computer into the editor as Chrome gets them from the desktop, and pasting a picture.
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { EDITOR, until } from './dev-editor-tab.mjs';
+import { query } from './photo-tab.mjs';
+
+export const MARK = '[data-slot=agility-drop-mark]';
+export const block = (/** @type {string} */ id) => `[data-slot=agility-canvas] [data-block-id="${id}"]`;
+
+/** @param {import('node:test').TestContext} t @param {any} tab from openPhotoTab */
+export async function dragger(t, { send, evaluate }) {
+  const dir = await mkdtemp(join(tmpdir(), 'agility-drag-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  /** @type {any} */ let data, point;
+  const event = (/** @type {string} */ type) => send('Input.dispatchDragEvent', { type, ...point, data });
+  return {
+    /** Holds files, or a link from another page, over a place: a part of an element's width and height.
+     * @param {[string, Buffer][] | string} what @param {string} selector @param {number} [x] @param {number} [y] */
+    async over(what, selector, x = 0.5, y = 0.5) {
+      data = { items: [], files: [], dragOperationsMask: 1 };
+      if (typeof what === 'string') data.items.push({ mimeType: 'text/uri-list', data: what });
+      else {
+        for (const [name, bytes] of what) {
+          await writeFile(join(dir, name), bytes);
+          data.files.push(join(dir, name));
+        }
+      }
+      point = await evaluate(`(() => {
+        const node = ${query(selector)};
+        node.scrollIntoView({ block: 'center' });
+        const box = node.getBoundingClientRect();
+        return { x: Math.max(3, box.left + box.width * ${x}),
+          y: Math.min(innerHeight - 3, box.top + box.height * ${y}) };
+      })()`);
+      await event('dragEnter');
+      await event('dragOver');
+      await until(() => evaluate(`Boolean(${query(MARK)})`), 'the mark');
+      return evaluate(`(() => { const mark = ${query(MARK)}; return [mark.dataset.does, mark.textContent]; })()`);
+    },
+    drop: () => event('drop'),
+    leave: () => event('dragCancel'),
+    /** What the editor says at the bottom of the canvas. */
+    note: () => evaluate(`document.querySelector('[data-slot=agility-key-note]')?.textContent ?? ''`),
+    /** Pastes a picture, as after a screenshot. @param {Buffer} png */
+    async paste(png) {
+      const { origin } = new URL(await evaluate('location.href'));
+      await send('Browser.grantPermissions',
+        { origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+      await send('Page.bringToFront');
+      await evaluate(`(async () => {
+        const blob = await (await fetch('data:image/png;base64,${png.toString('base64')}')).blob();
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      })()`);
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'v', code: 'KeyV', commands: ['Paste'] });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'v', code: 'KeyV' });
+    },
+    ids: () => evaluate(`${EDITOR}.section.blocks.map(({ id }) => id)`),
+    /** Pages the browser opened for a file or an address. */
+    async opened() {
+      const { targetInfos } = await send('Target.getTargets');
+      return targetInfos.filter((/** @type {any} */ { url }) => /^file:|example\.org/.test(url)).length;
+    },
+  };
+}

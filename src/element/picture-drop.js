@@ -1,0 +1,176 @@
+// A picture file dragged in from the computer, or pasted. Dropped on a picture it takes that one's place; on anything
+// else in the page it becomes a new picture after that block, as + Block adds one. From there it goes the same road as
+// Choose image…: the file is put in that button's own file field. A frame or a line shows where it will land, and the
+// words beside it say what will happen or why nothing will.
+// No file or address dropped anywhere on the page is ever left to the browser, which would open it: in a new tab at
+// best, and in place of the editor at worst.
+import { instantiateTemplate, templateGroupAt } from '../core/block-templates.js';
+import { kindIssue } from '../chrome/image-file.js';
+import { insertionOps } from '../chrome/palette-insertion.js';
+import { locked } from '../chrome/save-lock.js';
+import { sayKey } from './key-note.js';
+
+/** @typedef {import('./bp-agility.js').BpAgility} BpAgility */
+/** @typedef {{ does: 'replace' | 'after' | 'no', words: string, id?: string, at?: Element }} Aim */
+
+const PANEL = '[data-slot=agility-block-inspector]', FILE = `${PANEL} input[type=file]`;
+const FIELDS = `${PANEL} [data-block-type=figure]`, BLOCK = '[data-slot=agility-block]';
+const OPEN = '[data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
+export const WORDS = {
+  replace: 'Replace this picture', after: 'Add the picture here',
+  several: 'Drop one picture at a time.', oneOnly: 'Paste one picture at a time.',
+  elsewhere: 'Drop the picture on the page, on a picture or below a block.',
+  locked: 'The page can’t be changed right now, so the picture was not added.',
+  bound: 'This picture is filled from a field. Stop filling the block to choose another picture here.',
+  link: 'That is an address, not a file. Save the picture to your computer and drop it here, or paste its address '
+    + 'in Image URL.',
+  choose: 'Choose a picture on the page first, then paste. Or drop the file where you want it.',
+  busy: 'The picture was not added: finish or cancel what is open first.',
+};
+const MARK = 'position:fixed;z-index:4;pointer-events:none;box-sizing:border-box;border:0 solid var(--ui-ring-border)';
+const LABEL = 'position:absolute;inset-inline-start:0;inset-block-start:0;margin:0;max-inline-size:min(22rem,80vw);'
+  + 'inline-size:max-content;padding:calc(var(--ui-spacing)*1.5) calc(var(--ui-spacing)*3);font-size:0.875rem;'
+  + 'background-color:var(--ui-foreground);color:var(--ui-background)';
+
+/** Whether words can be put in what a drop or a paste landed on. @param {Element} at */
+const takesWords = (at) => Boolean(at.closest?.(`input, textarea, [role=textbox], ${OPEN}`));
+const isPicture = (/** @type {any} */ block) => block?.type === 'figure' || block?.type === 'image';
+
+/** @param {Document} doc @param {BpAgility} editor */
+export function mountPictureDrop(doc, editor) {
+  const win = /** @type {Window & typeof globalThis} */ (doc.defaultView);
+  const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
+  const say = (/** @type {string} */ words) => sayKey(canvas(), words);
+  const mark = doc.createElement('div'), label = mark.appendChild(doc.createElement('p'));
+  mark.dataset.slot = 'agility-drop-mark';
+  mark.setAttribute('aria-hidden', 'true');
+  label.style.cssText = LABEL;
+  /** Something dragged from this page itself (a picture, a link) is not ours to take. */ let own = false;
+
+  /** The block a point belongs to: the one under it, or beside a block, the last one that starts above it.
+   * @param {Element} under @param {number} y @returns {Element | undefined} */
+  function blockAt(under, y) {
+    const hit = under.closest(BLOCK);
+    if (hit) return hit;
+    const all = [...canvas()?.querySelectorAll(BLOCK) ?? []];
+    return all.filter((block) => block.getBoundingClientRect().top <= y)
+      .sort((a, b) => a.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom).at(-1) ?? all[0];
+  }
+
+  /** What dropping here would do. @param {DragEvent} event @returns {Aim} */
+  function aim(event) {
+    const no = (/** @type {string} */ words) => /** @type {Aim} */ ({ does: 'no', words });
+    const { types, items } = /** @type {DataTransfer} */ (event.dataTransfer);
+    if (!types.includes('Files')) return no(WORDS.link);
+    const files = [...items].filter(({ kind }) => kind === 'file');
+    if (files.length > 1) return no(WORDS.several);
+    if (locked(editor) || !editor.section) return no(WORDS.locked);
+    const under = /** @type {Element} */ (event.target), blocks = editor.section.blocks;
+    const chosen = under.closest?.(FIELDS) ? blocks.find(({ id }) => id === editor.selected[0]) : undefined;
+    const at = chosen ? under.closest(FIELDS) : canvas()?.contains(under) ? blockAt(under, event.clientY) : undefined;
+    const index = blocks.findIndex(({ id }) => id === (chosen?.id ?? at?.getAttribute('data-block-id')));
+    if (!at || index < 0) return no(WORDS.elsewhere);
+    const { id } = blocks[index], over = chosen || under.closest(BLOCK) === at;
+    if (over && isPicture(blocks[index]))
+      return blocks[index].binding == null ? { does: 'replace', words: WORDS.replace, id, at } : no(WORDS.bound);
+    // The parts of one layout stay together, as + Block keeps them.
+    const last = templateGroupAt(blocks, index).at(-1) ?? id;
+    return { does: 'after', words: WORDS.after, id,
+      at: canvas()?.querySelector(`[data-block-id="${CSS.escape(last)}"]`) ?? at };
+  }
+
+  /** @param {Aim | null} to @param {DragEvent} [event] */
+  function show(to, event) {
+    if (!to || !event) return mark.remove();
+    const box = to.at?.getBoundingClientRect(), { innerWidth: wide, innerHeight: high } = win;
+    // Kept inside the window, so a tall picture's frame and words are seen whole.
+    const edge = (/** @type {number} */ value, /** @type {number} */ most) => Math.min(Math.max(value, 4), most);
+    const place = { left: event.clientX + 16, top: event.clientY + 16, right: wide - 4, bottom: high - 4 };
+    if (box && to.does === 'replace') Object.assign(place, { left: edge(box.left, wide), top: edge(box.top, high - 48),
+      right: edge(box.right, wide - 4), bottom: edge(box.bottom, high - 4) });
+    if (box && to.does === 'after') Object.assign(place, { left: edge(box.left, wide), top: edge(box.bottom, high - 48),
+      right: edge(box.right, wide - 4), bottom: edge(box.bottom, high - 48) + 4 });
+    if (to.does === 'no') place.left = edge(place.left, Math.max(4, wide - 360));
+    mark.style.cssText = `${MARK};left:${place.left}px;top:${edge(place.top, high - 72)}px;`
+      + `width:${Math.max(0, place.right - place.left)}px;height:${Math.max(4, place.bottom - place.top)}px;`
+      + `border-width:${to.does === 'replace' ? '4px' : to.does === 'after' ? '4px 0 0' : 0}`;
+    mark.dataset.does = to.does;
+    if (label.textContent !== to.words) label.textContent = to.words;
+    if (!mark.isConnected) doc.body.append(mark);
+  }
+
+  /** Chooses the block, which finishes a text that is open. One that can't be finished keeps its words, and nothing is
+   * added. @param {string} id */
+  const choose = (id) => editor.focusBlock(id) && editor.selected[0] === id && !canvas()?.querySelector(OPEN);
+
+  /** The same road as Choose image…, for this block. @param {string} id @param {File} file */
+  function give(id, file) {
+    const input = /** @type {HTMLInputElement | null} */ (doc.querySelector(FILE));
+    if (!choose(id) || !input) return say(WORDS.busy);
+    const one = new win.DataTransfer();
+    one.items.add(file);
+    input.files = one.files;
+    input.dispatchEvent(new win.Event('change', { bubbles: true }));
+  }
+
+  /** @param {string} after @param {File} file */
+  function add(after, file) {
+    if (!choose(after)) return say(WORDS.busy);
+    const { section } = editor, frame = editor.frame === 'compact' ? 'compact' : 'wide';
+    let id = '';
+    try {
+      const insertion = instantiateTemplate('image',
+        /** @type {any} */ ({ section, doc: {}, schema: { type: 'page', fields: [] } }), { frame });
+      if (editor.apply(insertionOps(section, insertion, after), insertion.label)) [id] = insertion.blockIds;
+    } catch { /* a page + Block can't add to either */ }
+    if (id) give(id, file);
+    else say(WORDS.busy);
+  }
+
+  /** Files and addresses from outside; words may still be dropped in a field. @param {DragEvent} event */
+  function ours(event) {
+    const types = own ? [] : event.dataTransfer?.types ?? [];
+    if (types.includes('Files')) return true;
+    return types.includes('text/uri-list') && !takesWords(/** @type {Element} */ (event.target));
+  }
+
+  doc.addEventListener('dragstart', () => { own = true; });
+  doc.addEventListener('dragend', () => { own = false; });
+  for (const type of /** @type {const} */ (['dragenter', 'dragover'])) {
+    win.addEventListener(type, (event) => {
+      if (!ours(event)) return;
+      event.preventDefault();
+      /** @type {DataTransfer} */ (event.dataTransfer).dropEffect = 'copy';
+      show(aim(event), event);
+    });
+  }
+  win.addEventListener('dragleave', ({ relatedTarget }) => { if (!relatedTarget) show(null); });
+  win.addEventListener('drop', (event) => {
+    if (!ours(event)) return;
+    event.preventDefault();
+    show(null);
+    const to = aim(event), [file, more] = /** @type {DataTransfer} */ (event.dataTransfer).files;
+    if (to.does === 'no' || !to.id) return say(to.words);
+    if (!file || more) return say(more ? WORDS.several : WORDS.link);
+    const wrong = kindIssue(file);
+    if (wrong) return say(wrong);
+    if (to.does === 'replace') give(to.id, file);
+    else add(to.id, file);
+  });
+
+  doc.addEventListener('paste', (event) => {
+    const [file, more] = event.clipboardData?.files ?? [], target = /** @type {Element} */ (event.target);
+    // Words copied with a picture are words, and a text that is open takes its own paste.
+    if (!file || event.defaultPrevented || event.clipboardData?.types.includes('text/plain')) return;
+    if (takesWords(target) && !target.closest(FIELDS)) return;
+    event.preventDefault();
+    if (more) return say(WORDS.oneOnly);
+    if (locked(editor) || !editor.section) return say(WORDS.locked);
+    const [id, other] = editor.selected, block = editor.section.blocks.find((one) => one.id === id);
+    if (other || !block || !isPicture(block)) return say(WORDS.choose);
+    if (block.binding != null) return say(WORDS.bound);
+    const wrong = kindIssue(file);
+    if (wrong) return say(wrong);
+    give(id, file);
+  });
+}
