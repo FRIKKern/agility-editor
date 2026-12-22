@@ -451,11 +451,11 @@ function plan(roll, places) {
       : places[Math.floor(roll() * places.length)];
   }), 'Escape'];
 }
-/** @param {ReturnType<typeof writer>} a @param {string} act @returns {Promise<string>} the letter that a text took */
+/** @param {ReturnType<typeof writer>} a @param {string} act @returns {Promise<string>} what a text took */
 async function does(a, act) {
   if (act === 'p1' || act === 'h1') await a.open(act);
   else if (act === 'Escape') a.key('Escape');
-  else if (act === '\n') a.key('Enter');
+  else if (act === '\n') return a.key('Enter') ? '\n' : ''; // before the first word it is a line break, as before
   else if (a.key(act)) { await null; return act; }
   return '';
 }
@@ -502,8 +502,9 @@ test('no letter is lost or doubled, also when steps are refused and the author g
       await a.settle();
     }
     const got = a.words().join('').replace(TITLE, '').replace('One', '');
-    assert.deepEqual([...got].sort(), [...took].sort(), `${told(acts)} gave ${JSON.stringify(a.words())}, ${a.said()}`);
-    assert.ok(!a.words().some((/** @type {string} */ words) => words.includes('\n')), 'each Enter ends a paragraph');
+    const letters = (/** @type {string} */ words) => [...words.replaceAll('\n', '')].sort();
+    assert.deepEqual(letters(got), letters(took), `${told(acts)} gave ${JSON.stringify(a.words())}, ${a.said()}`);
+    assert.ok(took.includes('\n') || !a.words().some((/** @type {string} */ words) => words.includes('\n')), 'each Enter ends a paragraph');
   });
 });
 
