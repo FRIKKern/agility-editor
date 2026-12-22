@@ -153,6 +153,9 @@ function show(note, text, canvas = null, quiet = false) {
   watch(note, text && !quiet ? canvas : null);
 }
 
+/** What the note says now. @param {HTMLElement} canvas */
+export const keyNote = (canvas) => notes.get(canvas)?.note.textContent ?? '';
+
 /** Says `text` beside `canvas`, polite and visible, or `quiet`: said, not shown.
  * @param {HTMLElement | null} canvas @param {string} text @param {boolean} [quiet] */
 export function sayKey(canvas, text, quiet = false) {

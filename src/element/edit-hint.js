@@ -17,13 +17,16 @@ export function editHintText(multiline, platform, paragraph = false, title = fal
   return `${mod}Enter saves your words. Esc saves too. Enter adds a line.`;
 }
 
+/** @type {WeakMap<HTMLElement, string>} */ const added = new WeakMap();
+/** Words the next hint starts with: what + Block added. @param {HTMLElement} canvas @param {string} words */
+export const noteAdded = (canvas, words) => { added.set(canvas, words); };
+
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
  * @param {HTMLElement} canvas @param {HTMLElement} box @param {boolean} multiline */
-export function showEditHint(canvas, box, multiline, paragraph = false, title = false, quoteAdded = false,
-  cancel = false) {
+export function showEditHint(canvas, box, multiline, paragraph = false, title = false, cancel = false) {
   const platform = canvas.ownerDocument.defaultView?.navigator?.platform ?? '';
-  const text = cancel ? 'Enter saves. Esc cancels.'
-    : (quoteAdded ? 'Added Quote. ' : '') + editHintText(multiline, platform, paragraph, title);
+  const ends = cancel ? 'Enter saves. Esc cancels.' : editHintText(multiline, platform, paragraph, title);
+  const text = [added.get(canvas), ends].filter(Boolean).join(' ');
   box.setAttribute('aria-description', text);
   sayWhile(canvas, box, text);
 }

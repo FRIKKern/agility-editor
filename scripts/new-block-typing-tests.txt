@@ -1,0 +1,17 @@
+scripts/dev-new-block-typing.test.mjs
+scripts/dev-palette-said.test.mjs
+scripts/dev-palette-basics.test.mjs
+scripts/dev-inspector-collections.test.mjs
+scripts/dev-inspector-apply.test.mjs
+scripts/dev-canvas-roving.test.mjs
+scripts/dev-keyboard-edit.test.mjs
+scripts/dev-focus-scroll.test.mjs
+src/element/writing-palette.test.mjs
+src/element/palette-mount.test.mjs
+src/element/edit-hint.test.mjs
+test/block-palette-popover.test.mjs
+src/chrome/list-inspector-apply.test.mjs
+scripts/dev-rich-writing.test.mjs
+scripts/dev-rich-leave.test.mjs
+src/element/rich-paragraph.test.mjs
+src/element/rich-paragraph-unsaved.test.mjs

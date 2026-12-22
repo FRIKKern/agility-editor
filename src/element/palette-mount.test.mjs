@@ -4,7 +4,7 @@ import { addedSaid, mount as mountPalette } from '../chrome/palette-mount.js';
 import { createM1Page } from '../model/m1-page.js';
 import { createMockDoc, MockElement, paletteHandles } from '../../test-support/palette-dom.mjs';
 import { idTree, patchPage } from '../../test-support/barkpark-patch.mjs';
-import { mount } from './embed-harness.mjs';
+import { mount } from './text-edit-harness.mjs';
 
 const HERO = ['hero-title-1', 'hero-intro-1', 'hero-action-1'];
 const ids = (section) => section.blocks.map(({ id }) => id);
@@ -35,8 +35,11 @@ test('+ Block through the element: one ops batch, one labelled undo step, focus 
   assert.ok(batches[0].ops.every(({ section, ifRev }) => section === 's1' && ifRev === '0'));
   assert.equal(undoSlot().title, 'Undo: insert Hero', 'apply(ops, label) names the step');
   assert.deepEqual(el.selected, ['hero-title-1']);
-  assert.equal(doc.activeElement?.getAttribute('data-block-id'), 'hero-title-1', 'focus lands where the Hero starts');
-  assert.deepEqual(said, [['Added Hero: heading, paragraph, action.', false]], 'it says what was added, once');
+  const box = /** @type {any} */ (doc.activeElement);
+  assert.equal(box?.closest('[data-block-id]')?.getAttribute('data-block-id'), 'hero-title-1', 'where the Hero starts');
+  assert.deepEqual([box.value, box.selectionStart, box.selectionEnd], ['Introduce your page', 0, 19], 'selected');
+  assert.match(box.getAttribute('aria-description'), /^Added Hero: heading, paragraph, action\. Enter saves/);
+  assert.deepEqual(said, [], 'the open box says what was added, so the palette does not say it too');
 
   assert.equal(el.undo(), true);
   assert.deepEqual(el.section, before, 'one undo takes every new block and place back');

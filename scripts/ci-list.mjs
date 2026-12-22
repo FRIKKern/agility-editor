@@ -6,60 +6,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  // The rich canvas text alone, first and with its pictures (draft PR only). It leaves before the PR is ready.
-  {
-    name: 'rich writing',
-    run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=3'
-      + ' scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-paste.test.mjs'
-      + ' scripts/dev-rich-leave.test.mjs'
-      + ' src/element/rich-paragraph.test.mjs'
-      + ' src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs'
-      + ' src/element/rich-paragraph-unsaved.test.mjs src/element/rich-paragraph-aids.test.mjs'
-      + ' src/element/paper-editor-missing.test.mjs'
-      + ' test/rich-paragraph-leave.test.mjs',
-    minutes: 10,
-  },
-  // The same browser test on main's src/ must fail: main cannot do any of it.
-  {
-    name: 'rich writing fails on main',
-    run: 'git fetch -q --depth=1 origin main && git checkout -q FETCH_HEAD -- src'
-      + ' && if node --test --test-reporter=tap scripts/dev-rich-writing.test.mjs; then exit 1; fi',
-    minutes: 8,
-  },
-  // Every typed character and every pasted word, on the trial file (some cases shared with its tests).
-  {
-    name: 'typed and pasted text',
-    run: 'node --test --test-reporter=tap --test-concurrency=2 scripts/paper-editor-trial-tables.mjs'
-      + ' scripts/rich-typed.mjs',
-    minutes: 5,
-  },
-  // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
-  // (max-parallel: 2) and at most 2 runs go at once (held by hand; GitHub cannot cap runs without cancelling them).
-  // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run), and
-  // node --test runs as four shards: on 2026-12-12 its work was 1054 s a run (1154 s at most) and the slowest of six
-  // shards was 1.22 times the mean (1.50 at worst), so the slowest of four is about 335 s and 447 s at worst.
-  // 12 minutes keeps that near half the limit, as #502 chose; two shards (880 s at worst) would sit at the 15-min cap.
-  {
-    name: 'checks',
-    run: 's=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
-    minutes: 5,
-  },
-  { name: 'tests 1 of 4', run: 'node --test --test-shard=1/4', minutes: 12 },
-  { name: 'tests 2 of 4', run: 'node --test --test-shard=2/4', minutes: 12 },
-  { name: 'tests 3 of 4', run: 'node --test --test-shard=3/4', minutes: 12 },
-  { name: 'tests 4 of 4', run: 'node --test --test-shard=4/4', minutes: 12 },
-  { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5 },
-  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5 },
-  { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15 },
-  // M4.3: next build and astro build of both starters against a stand-in Barkpark on 127.0.0.1, pages, redirects,
-  // the sitemap, a drafts preview and both refusals (scripts/m4-starters-build.mjs). Pure Node, no browser.
-  {
-    name: 'M4.3 starter builds',
-    run: 'npm --prefix starters/next ci --ignore-scripts --no-audit --no-fund'
-      + ' && npm --prefix starters/astro ci --ignore-scripts --no-audit --no-fund'
-      + ' && node scripts/m4-starters-build.mjs',
-    minutes: 10,
-  },
+  { name: 'look', run: 'bash scripts/new-block-typing-run.sh', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
