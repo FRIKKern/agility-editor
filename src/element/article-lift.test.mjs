@@ -16,7 +16,7 @@ function open(ids, page = startPage(), attrs = {}) {
   return {
     el, doc, details, block, page, note: () => el.querySelector('[data-slot="agility-key-note"]')?.textContent,
     press: (key, props = {}) => dispatchFrom(doc.activeElement, 'keydown', { key, ...props }).defaultPrevented,
-    lifted: () => el.querySelectorAll('[aria-grabbed="true"]').map(b => b.getAttribute('data-block-id')),
+    lifted: () => [...el.querySelectorAll('[aria-grabbed="true"]')].map(b => b.getAttribute('data-block-id')),
   };
 }
 
@@ -82,8 +82,8 @@ for (const ids of [['h1', 'p1'], ['h1', 'p1', 'img']]) {
 test('up and down stop before other words, and the note names the keys that go past them', () => {
   const { el, press, lifted, page, note } = open(['p1', 'img']);
   press(' ');
-  for (const [key, props] of /** @type {const} */ ([['ArrowDown', {}], ['ArrowUp', {}], ['ArrowUp', { altKey: true }]])) {
-    assert.ok(press(key, props));
+  for (const [key, altKey] of /** @type {const} */ ([['ArrowDown', false], ['ArrowUp', false], ['ArrowUp', true]])) {
+    assert.ok(press(key, { altKey }));
     assert.equal(note(), HELP);
     assert.deepEqual(el.section, page);
     assert.deepEqual(lifted(), ['p1', 'img'], 'still lifted');
