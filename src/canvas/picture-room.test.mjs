@@ -93,11 +93,11 @@ test('what Check page and others draw is the same, whatever the editor remembers
   const draw = () => {
     const canvas = document.createElement('div');
     renderCanvas(canvas, section, 'wide', { selected: [], lifted: null });
-    return canvas.innerHTML;
+    return canvas;
   };
   const before = draw();
   arrives(picture({ src: '/there.png' }), 800, 600);
   picture({ src: '/gone.png' }).dispatchEvent(new Event('error'));
   equal(style(picture({ src: '/gone.png' })), ratio('2 / 1'), 'the editor remembers it');
-  equal(draw() === before, true);
+  equal(draw().isEqualNode(before), true);
 });

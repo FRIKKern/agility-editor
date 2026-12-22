@@ -160,13 +160,13 @@ test('a panel stays where the author works in it when a step is saved', {
       const draw = (doc) => {
         const canvas = doc.createElement('div');
         renderCanvas(canvas, editor.section, 'wide', { selected: [], lifted: null, showTypeNames: false });
-        return canvas.innerHTML;
+        return canvas;
       };
       for (const frame of ['compact', 'wide', 'compact', 'wide']) {
         editor.frame = frame;
         await new Promise((done) => setTimeout(done, 100));
       }
-      return draw(document) === draw(document.implementation.createHTMLDocument(''));
+      return draw(document).isEqualNode(draw(document.implementation.createHTMLDocument('')));
     })()`);
     equal(same, true, 'drawn as in a document no editor has been in');
     const { bundle } = await prove(new URL(server.url).origin, await (await fetch(url)).json(), undefined, port);

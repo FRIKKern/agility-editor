@@ -1,4 +1,4 @@
-// The canvas is drawn anew after each step, and a picture may have to be fetched again before the browser knows its
+// The canvas is drawn anew after each step. Now and then the browser then loads a picture again before it knows its
 // shape. Without one it has no height until then: the page gets shorter for a moment, the browser scrolls up to fit,
 // and what the author was working in below the canvas is gone from the window. So a picture drawn before keeps the
 // room it had until it is there again.
@@ -33,8 +33,8 @@ function remember(doc, key, shape) {
  * @param {HTMLElement} canvas */
 export function keepRoom(canvas) {
   const doc = canvas.ownerDocument;
-  for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (canvas.querySelectorAll('figure > img'))) {
-    if (img.hasAttribute('width') || img.getAttribute('style')?.includes('aspect-ratio')) continue;
+  for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (canvas.querySelectorAll('[src]'))) {
+    if (img.localName !== 'img' || img.hasAttribute('width') || img.getAttribute('style')?.includes('aspect-ratio')) continue;
     const key = keyOf(img.getAttribute('src') ?? '');
     const known = /** @type {Seen | undefined} */ (apply(weakGet, seen, [doc]))?.shapes[key];
     const learn = () => {
