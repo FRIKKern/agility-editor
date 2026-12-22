@@ -6,7 +6,7 @@ import { createChromeButton } from './button.js';
 
 /** @typedef {import('./barkpark-publish.js').Review} Review */
 /** The mounted editor. @typedef {{ editor: HTMLElement & { focusBlock(id: string): boolean }, publishBlock: string,
- *   unsaved: boolean, publishUnconfirmed: boolean, reviewPublish(): Promise<Review>,
+ *   unsaved: boolean, publishLanded: boolean, publishUnconfirmed: boolean, reviewPublish(): Promise<Review>,
  *   publish(review: Review): Promise<unknown> }} App */
 
 const READY = 'This page is saved as a draft.';
@@ -70,7 +70,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
 
   /** @type {Review | undefined} */ let review;
   /** What the last press came to, until the page changes. */ let said = '';
-  let busy = false, gone = false, block = '';
+  /** `owed`: the author has published, and hasn't been told that it worked. */
+  let busy = false, gone = false, block = '', owed = false;
 
   /** Moves to what happened, unless the author has gone on to something else meanwhile. */
   function land() {
@@ -82,6 +83,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   /** Only the buttons that can do something are there. @param {(typeof look)[]} [shown] */
   function offer(shown = []) {
     const held = actions.contains(doc.activeElement);
+    name(look, app.publishUnconfirmed ? 'Ask Barkpark' : START);
     for (const button of buttons) {
       button.host.hidden = !shown.includes(button);
       button.setDisabled(busy || button.host.hidden);
@@ -108,14 +110,18 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     }));
     fixes.hidden = !blocks.length;
   }
-  /** Nothing is being looked at. */
+  /** Nothing is being looked at. A publish that worked is told here only, once, whoever found out. The app knows it
+   * from `standing` in barkpark-publish.js. */
   function idle() {
+    const landed = owed && app.publishLanded, unsure = app.publishUnconfirmed;
+    if (landed) said = app.unsaved ? OLDER : DONE;
     review = undefined;
+    owed = unsure;
     block = app.publishBlock;
-    const first = block === SAY.checkFirst ? checkFirst : block, unsure = app.publishUnconfirmed;
-    name(look, unsure ? 'Ask Barkpark' : START);
+    const first = block === SAY.checkFirst ? checkFirst : block;
     say(said || (unsure ? `${UNSURE} ${first || FIND}` : first || READY));
     offer(block || said ? [] : [look]);
+    if (landed) onPublished?.();
   }
   /** The page or its check changed. What was looked at no longer holds. */
   function changed() {
@@ -134,8 +140,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     idle();
     status.focus();
   }
-  /** Check page answers without an event of its own. */
-  function checked() { if (app.publishBlock !== block) changed(); }
+  /** Check page answers without an event of its own, and a reopen or a save may have found something out. */
+  function checked() { if (app.publishBlock !== block || (owed && app.publishLanded)) changed(); }
 
   /** @param {string} [why] what stopped the publish before this */
   async function show(why = '') {
@@ -176,25 +182,31 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
       return land();
     }
     if (error?.reason === 'unconfirmed') {
+      owed = true;
       say(error.message);
       name(send, 'Publish again');
       name(cancel, 'Not now');
       return offer([send, cancel]);
     }
     if (error) return failed(error);
-    said = app.unsaved ? OLDER : DONE;
+    owed = true;
     idle();
     land();
-    onPublished?.();
   }
   /** @param {any} error */
   function failed(error) {
+    if (owed && app.publishLanded) {
+      idle();
+      return land();
+    }
     review = undefined;
+    // What has to be done first may have changed while Barkpark was asked.
+    block = app.publishBlock;
     said = error.message.replace(SAY.checkFirst, checkFirst);
     say(said);
     fix(error.toFix?.blocks);
     // Trying again helps only when Barkpark was busy or away.
-    offer(error.reason === 'failed' ? [look] : []);
+    offer(['failed', 'unconfirmed'].includes(error.reason) ? [look] : []);
     land();
   }
 
@@ -205,6 +217,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   watch?.observe(bar, { attributes: true, attributeFilter: ['data-disabled', 'title'] });
   app.editor.addEventListener('bp-agility:ops', changed);
   app.editor.addEventListener('bp-agility:unsaved', changed);
+  app.editor.addEventListener('bp-agility:reopen', checked);
   // The bar's Publish request goes on to here.
   const requested = () => { if (!busy && !review) void show(); };
   app.editor.addEventListener('bp-agility:publish-request', requested);
@@ -215,6 +228,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     watch?.disconnect();
     app.editor.removeEventListener('bp-agility:ops', changed);
     app.editor.removeEventListener('bp-agility:unsaved', changed);
+    app.editor.removeEventListener('bp-agility:reopen', checked);
     app.editor.removeEventListener('bp-agility:publish-request', requested);
     root.remove();
   } };
