@@ -2,6 +2,7 @@
 // or over them when there is no room, and the text box stays open behind it. Windows under NARROW wait for the field
 // in the panel. Structure is inline, as layout.css is at its byte budget; colour and type are BarkUI's.
 import { fieldIssue } from '../core/block-content.js';
+import { completeAddressBox, prepareAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 
 export const NARROW = 640;
@@ -78,7 +79,20 @@ export function openLinkField({ box, range, href, save, remove, typed, closed })
     shade.remove();
     closed(how);
   };
+  // Under the address with https:// put in front. The field stays open so the author sees it, and says what stores it.
+  const next = doc.createElement('p');
+  next.dataset.slot = 'agility-address-next';
+  next.setAttribute('role', 'status');
+  next.style.cssText = 'margin:0;font-size:0.8125rem;line-height:1.4';
+  next.hidden = true;
   const submit = () => {
+    if (completeAddressBox(input)) {
+      next.hidden = false;
+      next.textContent = `Press Enter or ${href ? 'Save link' : 'Add link'} to use it.`;
+      input.focus();
+      place();
+      return;
+    }
     const value = input.value.trim(), issue = value ? fieldIssue('href', value) : EMPTY;
     if (issue) say(issue);
     else if (value === href) close('cancelled');
@@ -102,7 +116,8 @@ export function openLinkField({ box, range, href, save, remove, typed, closed })
     row.append(room);
     button('Remove link', () => { remove(); close('saved'); });
   }
-  field.append(frame, row);
+  field.append(frame, next, row);
+  prepareAddressBox(input); // before this field's own listener: its note is gone when the field finds its place
 
   function place() {
     if (!open || !box.isConnected) return;
@@ -137,6 +152,7 @@ export function openLinkField({ box, range, href, save, remove, typed, closed })
   }
   input.addEventListener('input', () => {
     if (!error.hidden) say('');
+    if (!next.hidden) { next.hidden = true; next.textContent = ''; place(); }
     typed(input.value.trim() !== href);
   });
   field.addEventListener('keydown', (ev) => {
