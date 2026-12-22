@@ -10,12 +10,18 @@ const BOX = `[data-slot=agility-text], ${FORM}, [${UNSAVED}]`;
 /** @type {WeakMap<Element, (ask: boolean) => boolean>} */ const forms = new WeakMap();
 
 /** Makes the change now, or once no box is open in the editor. The same change waits only once.
- * @param {Element} editor @param {() => void} change */
+ * @param {Element} editor @param {() => void} change @returns {boolean} whether it was made */
 export function whenClosed(editor, change) {
   const Observer = editor.ownerDocument?.defaultView?.MutationObserver;
-  if (!Observer || !editor.querySelector(BOX)) return change();
+  if (!Observer || !editor.querySelector(BOX)) {
+    change();
+    return true;
+  }
   const others = waiting.get(editor);
-  if (others) return void others.add(change);
+  if (others) {
+    others.add(change);
+    return false;
+  }
   const changes = new Set([change]);
   waiting.set(editor, changes);
   // It is told once the step that closed the box is over. By then Enter has opened the next one.
@@ -26,6 +32,7 @@ export function whenClosed(editor, change) {
     for (const each of changes) each();
   });
   watch.observe(editor, { childList: true, subtree: true, attributeFilter: [UNSAVED] });
+  return false;
 }
 
 /** How a form puts its words in the page. `close` returns whether it is closed. @param {Element} form

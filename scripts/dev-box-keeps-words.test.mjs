@@ -79,10 +79,10 @@ test('the layout waits for an app’s own box, and when a scroll bar comes near 
     assert.equal(wide, 'wide');
     await a.evaluate(`document.querySelector('[data-block-id=p2]').append(Object.assign(document.createElement('div'),
       { id: 'own' })), own.setAttribute('data-agility-unsaved', 'false')`);
-    await a.evaluate(`document.head.append(Object.assign(document.createElement('style'),
-      { textContent: 'html { overflow-y: scroll } html::-webkit-scrollbar { width: 15px }' }))`);
+    // Chrome runs here without scroll bars, so the page gives up the room of one.
+    await a.evaluate(`document.body.style.marginInlineEnd = '15px'`);
     await a.react(300);
-    assert.ok(await a.evaluate('document.documentElement.clientWidth < 768'), 'the scroll bar takes its room');
+    assert.ok(await a.evaluate(`document.querySelector('bp-agility').clientWidth < 768`), 'it takes its room');
     assert.equal(await a.view(), wide, 'it waits for the app’s box');
     await a.evaluate('own.remove()');
     assert.ok(await soon(async () => await a.view() === 'compact'), 'and follows when that is gone');

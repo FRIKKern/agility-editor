@@ -1,7 +1,9 @@
 // Mounts the viewport bar on a standalone <bp-agility>. A width picks the canvas frame and shows the canvas at that
 // many CSS pixels (1:1 with the live page); the guides toggle paints the column overlay; copy stress shows a read-only,
 // stressed copy of the section in place of the canvas. The caller loads the BarkUI parts the bar uses.
-import { availableFrames, effectiveFrame, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
+import {
+  availableFrames, deepActiveElement, effectiveFrame, hasCanvasFocus, renderCanvas,
+} from '../canvas/grid.js';
 import { applyOpen, whenClosed } from '../canvas/open-box.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
 import { renderCanvasGuides } from '../canvas/guides.js';
@@ -111,7 +113,12 @@ export function mountViewport(editor, { width, parent } = {}) {
     onToggleGuides: (next) => { setGuides(next); },
     onStressChange: asked((next) => { setStress(next); }),
   });
-  const fit = canvasFit(editor, [canvas, preview], (resized) => whenClosed(editor, resized ? resize : refit));
+  const fit = canvasFit(editor, [canvas, preview], (resized) => {
+    if (whenClosed(editor, resized ? resize : refit) || !resized) return;
+    // The canvas keeps its width meanwhile. In a window that got narrow, the open box comes into it.
+    const box = deepActiveElement(canvas);
+    if (box && canvas.contains(box)) box.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  });
   // The width line says when the canvas is drawn narrower than its width.
   function show() { sync({ ...state, narrowed: fit.narrowed, wide: fit.offered, frame: activeFrame() }); }
   if (parent) parent.append(bar);
