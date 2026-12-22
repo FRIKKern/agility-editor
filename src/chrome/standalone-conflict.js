@@ -147,7 +147,8 @@ export function mountConflict(el, retry, hooks) {
       if (resetButton) resetButton.title = on ? HELD : resetTitle;
       hooks.hold?.(on ? `${HELD}, then run Check page.` : '');
       track();
-      if (!appears) return;
+      // Nobody who is writing loses the caret, and the letters after it. The line is announced as it stands.
+      if (!appears || doc.activeElement?.closest?.('[data-slot=agility-text]')) return;
       // At phone width the line sits at the top of the page, far above the block being edited.
       const region = doc.getElementById('draft-error');
       region?.focus();

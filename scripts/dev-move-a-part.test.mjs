@@ -33,14 +33,14 @@ function passed(presses) {
   return [...others.slice(0, at), ...PART, ...others.slice(at)];
 }
 
-async function start(t) {
-  const tab = await lookTab(t, blocks);
+async function start(t, page = blocks) {
+  const tab = await lookTab(t, page);
   const { view, open, evaluate, send } = tab;
   const shot = async (name) => {
     if (!SHOTS) return;
     await mkdir(SHOTS, { recursive: true });
-    const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
-    await writeFile(join(SHOTS, `${name}.png`), Buffer.from(data, 'base64'));
+    const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 60 });
+    await writeFile(join(SHOTS, `${name}.jpg`), Buffer.from(data, 'base64'));
   };
   const click = async (id, modifiers = 0) => {
     const at = await evaluate(`(async () => {
@@ -58,7 +58,7 @@ async function start(t) {
   // Give the inspector its own column, so its sheet can't scroll the page during a click.
   await view(1920, 'light', 1300);
   const fresh = async (name) => {
-    await tab.seed(blocks);
+    await tab.seed(page);
     await open('/?case=' + name, ready, 'light');
     await evaluate('document.fonts.ready.then(() => true)');
   };
@@ -69,11 +69,14 @@ async function start(t) {
   const live = async (width, name) => {
     await view(width, 'light', 1300);
     await open('/live', `!!${query('[data-block=last]')}`, 'light');
-    await evaluate(`document.fonts.ready.then(() => new Promise(requestAnimationFrame)).then(() => true)`);
+    await evaluate(`Promise.all([...document.images].map(i => i.decode())).then(() => document.fonts.ready)
+      .then(() => new Promise(requestAnimationFrame)).then(() => true)`);
     await shot(`${name}-live-${width}`);
     return evaluate(`(() => {
       const boxes = [...document.querySelectorAll('[data-article] [data-block]')].map(n => {
-        const parts = [...n.querySelectorAll('img')].map(i => i.getBoundingClientRect());
+        // A picture carries its own block id on the live page, so look at the block itself too.
+        const parts = [n, ...n.querySelectorAll('*')].filter(e => e.matches('img, button'))
+          .map(e => e.getBoundingClientRect());
         const walk = document.createTreeWalker(n, 4);
         while (walk.nextNode()) {
           const range = document.createRange();
@@ -95,6 +98,15 @@ async function start(t) {
   return { ...tab, shot, click, fresh, settled, live, back };
 }
 
+test('the measuring itself sees a heading that is hidden behind a picture', {
+  timeout: 90000, skip: !findChrome(),
+}, async t => {
+  const boat = blocks.find(b => b.id === 'boat');
+  const { live } = await start(t, blocks.map(b => b.id === 'warm' ? { ...b, wide: boat.wide } : b));
+  deepEqual((await live(1440, 'hidden')).covered, ['boat/warm']);
+  deepEqual((await live(390, 'hidden')).covered, []);
+});
+
 test('a chosen part goes past one block a press, and readers never see words on words', {
   timeout: 240000, skip: !findChrome(),
 }, async t => {
@@ -113,13 +125,13 @@ test('a chosen part goes past one block a press, and readers never see words on 
     seen.push(row);
     t.diagnostic(JSON.stringify(row));
   }
-  for (const { presses, said, wide, phone } of seen) {
+  for (const { presses, said, wide, phone } of seen) await t.test(presses + ' presses', () => {
     const want = { covered: [], order: passed(presses) };
     deepEqual(wide, want, presses + ' at 1440');
     deepEqual(phone, want, presses + ' at 390');
     if (presses < 7) match(said, /^Moved Heading “Warm water from the harbour” and 3 more blocks\. Blocks \d to \d of/);
     else match(said, /is already the first block, so the selected blocks stay/);
-  }
+  });
 });
 
 test('Shift+Down chooses the next block on the page, and one Undo takes the move back', {
@@ -158,4 +170,7 @@ test('Shift+Down chooses the next block on the page, and one Undo takes the move
   equal(await evaluate(note), 'Undid: moved Heading “Warm water from the harbour” and 3 more blocks.');
   await key('z', 'KeyZ', 2 | SHIFT);
   await reads(passed(2));
+  await key('Escape');
+  deepEqual(await evaluate(`${editor}.selected`), [PART[0]]);
+  equal(await evaluate(note), 'Only Heading “Warm water from the harbour” is selected now.');
 });
