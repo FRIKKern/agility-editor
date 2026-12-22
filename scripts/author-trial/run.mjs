@@ -41,14 +41,14 @@ try {
     }
   }
 } finally { await stopOwnedChrome(port, pid); }
-// The judge on today's page and on the new one.
-for (const [name, files] of [['main', ['m3-derived-default']], ['now', ['m3-derived-default', 'm2-a11y', 'm1-journeys', 'm3-site-styles']]])
-  await new Promise((done) => {
-    const log = createWriteStream(resolve(out, `judge-${name}.txt`));
-    const run = spawn(process.execPath, ['--test', '--test-concurrency=2', '--test-reporter=spec',
-      ...files.map((f) => `judge/browser/${f}.test.mjs`)], { cwd: sites[name].dir, env: { ...process.env, CI: '1' } });
-    run.stdout.pipe(log); run.stderr.pipe(log);
-    run.on('close', (code) => { console.log(`${name}: ended with ${code}`); if (code) stopped++; done(); });
-  });
+// The branch's own browser tests that touch the bar, three files at a time, in its own tree.
+import { tests } from './tests.mjs';
+if (tests.length) await new Promise((done) => {
+  const log = createWriteStream(resolve(out, 'tests.txt'));
+  const run = spawn(process.execPath, ['--test', '--test-concurrency=3', '--test-reporter=spec', ...tests],
+    { cwd: sites.now.dir, env: { ...process.env, CI: '1' } });
+  run.stdout.pipe(log); run.stderr.pipe(log);
+  run.on('close', (code) => { console.log(`the tests ended with ${code}`); if (code) stopped++; done(); });
+});
 console.log(`${played} stories played, ${stopped} stopped early`);
 process.exit(stopped ? 1 : 0);
