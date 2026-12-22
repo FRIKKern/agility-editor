@@ -174,7 +174,8 @@ test('the real standalone page passes seam 5 in its accessibility tree', { timeo
       assert.ok(r.landmarks.some(([role, name]) => role === want[0] && name === want[1]),
         `${state}: no ${want[0]} landmark${want[1] ? ` named "${want[1]}"` : ''}`);
     }
-    assert.equal(lacks(r.controls, wanted).map((line) => `${state}: ${line}`).join('\n'), '');
+    const gone = lacks(r.controls, wanted).map((line) => `${state}: ${line}`);
+    assert.ok(!gone.length, gone.join('\n'));
     return r;
   };
   const reads = [await read('loaded')];
