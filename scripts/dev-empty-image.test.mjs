@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { columnDraft } from '../test-support/column-draft.mjs';
 import { startDevServer } from './dev.mjs';
@@ -57,7 +57,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
   await columnDraft(server);
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  const { send, evaluate, click } = tab;
+  const { send, evaluate } = tab;
   const open = async (path, ready) => {
     const url = new URL(path, server.url).href;
     equal((await send('Page.navigate', { url })).errorText, undefined);
@@ -65,7 +65,8 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       && document.readyState === 'complete' && (${ready})`), Boolean);
   };
   const scroll = (selector) => evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
-  const press = async (selector) => { await scroll(selector); await click(selector); };
+  // Pressed once the scroll is drawn. Before that, the press can still land in the email that was there.
+  const press = async (selector) => { await scroll(selector); await pressWhenStill(tab, selector); };
   const choose = (surface) => press(`[data-slot=agility-surface-bar] [value=${surface}]`);
   const capture = async (name, selector) => {
     if (!CAPTURES) return;

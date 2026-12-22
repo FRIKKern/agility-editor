@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-const MAIN = '60efd6fd1298fb79245a135dc5286534fb3e0497', FIX = '200307a4b7758d1c0fef22fbb7429088ee48dbc5';
+const MAIN = '60efd6fd1298fb79245a135dc5286534fb3e0497', FIX = '8abfe2a953caf05ee28ccdcd42fe53a50266e77a';
 const base = '/tmp/show'; mkdirSync(base, { recursive: true });
 function watch(SHOW) {
   const lab = window.lab = { log: [], seen: '' };
@@ -47,12 +47,14 @@ const sh = (c, a, cwd) => execFileSync(c, a, { cwd, stdio: ['ignore', 'ignore', 
 sh('git', ['fetch', '-q', '--depth', '1', 'origin', MAIN, FIX]);
 for (const sha of [MAIN, FIX]) {
   const dir = join(base, sha); sh('git', ['worktree', 'add', '-q', '--detach', dir, sha]); sh('cp', ['-r', 'node_modules', dir]);
+  writeFileSync(join(dir, 'scripts/lab-still.test.mjs'), readFileSync('scripts/dev-empty-image.test.mjs'));
   writeFileSync(join(dir, 'scripts/lab-show.test.mjs'), plant(readFileSync(join(dir, 'scripts/dev-empty-image.test.mjs'), 'utf8')));
 }
 const all = []; let seq = 0, details = 0;
+const FILES = { raw: 'dev-empty-image', still: 'lab-still' };
 const once = (kind, sha, load) => new Promise((done) => {
   const out = join(base, `${++seq}.jsonl`); let text = '';
-  const c = spawn(process.execPath, ['--test', '--test-reporter=tap', 'scripts/lab-show.test.mjs'], { cwd: join(base, sha), env: { ...process.env, LAB_OUT: out } });
+  const c = spawn(process.execPath, ['--test', '--test-reporter=tap', `scripts/${FILES[kind.split('-')[1]] ?? 'lab-show'}.test.mjs`], { cwd: join(base, sha), env: { ...process.env, LAB_OUT: out } });
   c.stdout.on('data', (d) => { text += d; });
   c.on('close', (code) => {
     const recs = existsSync(out) ? readFileSync(out, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
@@ -63,15 +65,15 @@ const once = (kind, sha, load) => new Promise((done) => {
       if (!r.ok || r.down !== 'SHOW' || r.moved) { if (details++ < 14) console.log('DETAIL', JSON.stringify(r)); }
     }
     all.push({ kind, load, code, recs });
-    if (code && !recs.some((r) => !r.ok)) console.log('OTHER', kind, text.split('\n').filter((l) => /error:|mjs:\d+/.test(l)).slice(0, 3).join(' '));
+    if (code && !recs.some((r) => !r.ok)) console.log('OTHER', kind, text.split('\n').filter((l) => /error:|image.*mjs:\d+|still.*mjs:\d+/.test(l)).slice(0, 4).join(' '));
     done();
   });
 });
-const K = [['main', MAIN], ['fix', FIX]];
+const K = [['main-raw', MAIN], ['main-still', MAIN], ['before980-raw', FIX], ['before980-logged', FIX]];
 const phase = async (load, min) => { const end = Date.now() + min * 60000; let turn = 0;
-  await Promise.all(Array.from({ length: load }, async () => { while (Date.now() < end) { const [k, s] = K[turn++ % 2]; await once(k, s, load); } })); };
-await phase(3, 4); await phase(7, 7);
-for (const load of [3, 7]) for (const [kind] of K) {
+  await Promise.all(Array.from({ length: load }, async () => { while (Date.now() < end) { const [k, s] = K[turn++ % K.length]; await once(k, s, load); } })); };
+await phase(7, 10.5);
+for (const load of [7]) for (const [kind] of K) {
   const runs = all.filter((r) => r.kind === kind && r.load === load), p = runs.flatMap((r) => r.recs), n = (f) => p.filter(f).length;
   console.log('TOTAL', JSON.stringify({ kind, atOnce: load, runs: runs.length, redRuns: runs.filter((r) => r.code).length, presses: p.length, failed: n((r) => !r.ok),
     downBeside: n((r) => r.down !== 'SHOW'), upBeside: n((r) => r.up !== 'SHOW'), clickOther: n((r) => r.click !== 'SHOW'), movedAfterMeasure: n((r) => r.moved),
