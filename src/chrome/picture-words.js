@@ -7,19 +7,32 @@ import { createChromeButton } from './button.js';
 /** @typedef {import('./block-inspector.js').Patch} Patch */
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {{ blocks: readonly Block[], sectionId?: string }} Page */
-/** @typedef {{ id: string, src: string, alt: string, caption: string }} Swap */
+/** @typedef {{ id: string, src: string, alt: string, caption: string,
+ *   kept: string }} Swap `alt` was taken out, `kept` was left for a repaired address */
 
 export const NO_DESCRIPTION = 'This picture has no description yet. Write what it shows.';
+export const OLD_DESCRIPTION = 'This description was written for the old address. Does it still fit?';
 export const OLD_CAPTION = 'This caption was written for the old picture. Does it still fit?';
 
 const filled = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() !== '';
 const decorative = (/** @type {Block} */ { decorative: mark }) => mark === true || mark === 'yes';
 
-/** Whether a new address repairs the old picture's: the page refused that one, it did not load, or only https:// is
- * new. The words are still for the picture the author means. @param {string} old @param {unknown} next
- * @param {string} broken the source that did not load */
-const repairs = (old, next, broken) => old === broken || !safePageUrl(old, true)
-  || (/^http:/i.test(old) && next === old.replace(/^http:/i, 'https:'));
+/** Where a web address points on its own site, or ''. @param {string} url */
+function pathOf(url) {
+  try {
+    const { protocol, pathname, search } = new URL(url, 'https://page.invalid');
+    return /^https?:$/.test(protocol) ? pathname + search : '';
+  } catch { return ''; }
+}
+
+/** What a new address means for the words: the 'same' picture reached a safer way (http:// gives way to the same path),
+ * a 'repair' of one that was refused or did not load, or 'another' picture. A chosen file is always another.
+ * @param {string} old @param {string} next @param {string} broken the source that did not load */
+function change(old, next, broken) {
+  if (/^data:/i.test(next)) return 'another';
+  if (/^http:/i.test(old) && pathOf(old) === pathOf(next)) return 'same';
+  return old === broken || !safePageUrl(old, true) ? 'repair' : 'another';
+}
 
 /**
  * Where the panel's picture edits go: every edit that puts in another picture passes `onPatch` here, so a chosen file
@@ -38,10 +51,13 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     /** @param {Patch} patch @param {boolean} explicit */
     onPatch(patch, explicit) {
       const old = place.find(patch.id), { src, alt } = patch.set, was = place.swap;
-      if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null
-        || repairs(String(old.src), src, place.broken)) return onPatch(patch, explicit);
-      const empties = alt === undefined && filled(old.alt) && !decorative(old);
+      if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null) return onPatch(patch, explicit);
+      const kind = change(String(old.src), String(src), place.broken);
+      if (kind === 'same') return onPatch(patch, explicit);
+      const stale = alt === undefined && filled(old.alt) && !decorative(old);
+      const empties = stale && kind === 'another';
       place.swap = { id: patch.id, src: String(src), alt: empties ? String(old.alt) : '',
+        kept: stale && !empties ? String(old.alt) : '',
         caption: patch.set.caption === undefined && filled(old.caption) ? String(old.caption) : '' };
       const done = onPatch(empties ? { ...patch, set: { ...patch.set, alt: '' } } : patch, explicit);
       if (done === false) place.swap = was;
@@ -99,6 +115,12 @@ export function createPictureNotes(doc, group, place, locked) {
   };
   const asks = fieldNote(doc, /** @type {Element} */ (alt.closest('ui-field')), NO_DESCRIPTION,
     [['Use the old description', () => place.swap && put({ alt: place.swap.alt }, alt)]]);
+  const kept = fieldNote(doc, /** @type {Element} */ (alt.closest('ui-field')), OLD_DESCRIPTION,
+    [['Keep description', () => {
+      if (place.swap) place.swap.kept = '';
+      sync();
+      alt.focus();
+    }]]);
   const old = fieldNote(doc, /** @type {Element} */ (caption.closest('ui-field')), OLD_CAPTION,
     [['Keep caption', () => {
       if (place.swap) place.swap.caption = '';
@@ -114,6 +136,7 @@ export function createPictureNotes(doc, group, place, locked) {
     const same = Boolean(picture && swap && swap.id === block?.id && swap.src === block?.src);
     const empty = picture && !filled(block?.alt) && !decorative(/** @type {Block} */ (block)) && !filled(alt.value);
     asks.show(empty, same && filled(swap?.alt) && !locked());
+    kept.show(same && filled(swap?.kept) && block?.alt === swap?.kept, !locked());
     old.show(same && filled(swap?.caption) && block?.caption === swap?.caption, !locked());
   }
   // After the panel has filled its fields: Image URL comes before the two these read.

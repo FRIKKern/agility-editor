@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createBlockInspector } from './block-inspector.js';
-import { NO_DESCRIPTION, OLD_CAPTION } from './picture-words.js';
+import { NO_DESCRIPTION, OLD_CAPTION, OLD_DESCRIPTION } from './picture-words.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const FIGURE = { type: 'figure', id: 'img', src: '/old.png', alt: 'An old boat', caption: 'By the quay' };
@@ -103,20 +103,38 @@ test('words written in the same edit stay, and a refused edit changes nothing', 
   assert.deepEqual(await no.notes(), []);
 });
 
-test('repairing an address keeps the words: it was refused, did not load, or only gains https', async () => {
-  for (const [src, next] of [['javascript:alert(1)', '/new.png'], ['http://example.com/a.png',
-    'https://example.com/a.png']]) {
-    const i = mount({ src });
+test('the same picture at a safer address keeps its words in silence', async () => {
+  for (const next of ['https://example.com/a.png?w=2', '/a.png?w=2']) {
+    const i = mount({ src: 'http://example.com/a.png?w=2' });
     i.type('src', next);
     i.press('Apply');
     assert.deepEqual(i.calls, [{ src: next }]);
     assert.deepEqual(await i.notes(), []);
   }
-  const i = mount({ src: '/missing.png' });
+  const other = mount({ src: 'http://example.com/a.png' });
+  other.type('src', 'https://example.com/b.png');
+  other.press('Apply');
+  assert.deepEqual(other.calls, [{ src: 'https://example.com/b.png', alt: '' }]);
+});
+
+test('repairing an address that showed nothing keeps the words and asks whether they fit', async () => {
+  for (const src of ['javascript:alert(1)', '/missing.png']) {
+    const i = mount({ src });
+    if (src === '/missing.png') i.fail();
+    i.type('src', '/found.png');
+    i.press('Apply');
+    assert.deepEqual(i.calls, [{ src: '/found.png' }]);
+    assert.deepEqual(await i.notes(), [[OLD_DESCRIPTION, 'Keep description'],
+      [OLD_CAPTION, 'Keep caption', 'Remove caption']]);
+    i.press('Keep description');
+    assert.deepEqual(await i.notes(), [[OLD_CAPTION, 'Keep caption', 'Remove caption']]);
+  }
+  // A picture put in its place is another picture, whatever happened to the old one.
+  const i = mount({ src: '/missing.png' }), src = 'data:image/png;base64,AAAA';
   i.fail();
-  i.type('src', '/found.png');
+  i.type('src', src);
   i.press('Apply');
-  assert.deepEqual(i.calls, [{ src: '/found.png' }]);
+  assert.deepEqual(i.calls, [{ src, alt: '' }]);
 });
 
 test('a first picture, a decorative one and one filled from a field behave as before', async () => {
