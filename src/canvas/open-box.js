@@ -54,6 +54,6 @@ export function askFirst(editor, gate) {
   return () => { all.delete(gate); };
 }
 
-/** Puts the words of an open form in the page, before something the author asks for. False when they can't be, or a
- * panel field's can't: then nothing else is to happen. @param {Element} editor */
+/** Puts the words of an open form in the page, before something the author asks for. False when they can't be: then
+ * nothing else is to happen. @param {Element} editor */
 export const applyOpen = (editor) => [...gates.get(editor) ?? []].every((gate) => gate());
