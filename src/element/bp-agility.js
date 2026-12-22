@@ -70,7 +70,7 @@ export class BpAgility extends ReflectedAttrs {
       this.#canvas.setAttribute('style', CANVAS_WORDS);
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
-        commit: (ops, label) => this.#ctrl.apply(ops, label, null, true),
+        commit: this.#ctrl.drag,
         click: (id) => this.#ctrl.focusBlock(id),
       });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
