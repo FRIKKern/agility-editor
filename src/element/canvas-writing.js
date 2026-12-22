@@ -1,4 +1,5 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
+import { leadsOn } from './block-insert.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { boundNote, cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
@@ -74,8 +75,9 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     }
     const epoch = ctrl.epoch, multiline = continuation || field === 'text' || field === 'quote';
     // Free-grid headings keep Enter-to-save. Only the article's first H1 leads into the body.
-    const title = field === 'heading' && block.level === 1 && articleColumn(context.section)
-      && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
+    const title = field === 'heading' && (mode === 'quote' && leadsOn(context.section.blocks, id)
+      || block.level === 1 && articleColumn(context.section)
+      && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id);
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
       : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
@@ -156,7 +158,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
       empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote', !!inlineField),
+      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, !!inlineField),
     });
   }
   return open;

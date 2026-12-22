@@ -22,6 +22,14 @@ export function wireInspectorKeyboard(editor, panel, discard) {
   const clearStatus = () => status.replaceChildren();
   editor.addEventListener('bp-agility:select', clearStatus);
   editor.addEventListener('bp-agility:ops', clearStatus);
+  /** The template's words the selected block still holds. */
+  const samples = (/** @type {string} */ id) =>
+    starterWords(editor.section?.blocks.find((block) => block.id === id), undefined, editor.fields);
+  // Tab selects a one-line field's words by itself. A longer field does so only while they are the template's.
+  panel.addEventListener('focusin', ({ target }) => {
+    const field = /** @type {HTMLTextAreaElement} */ (target);
+    if (field.localName === 'textarea' && samples(editor.selected[0]).has(field.value.trim())) field.select();
+  });
   editor.addEventListener('bp-agility:edit-block', (/** @type {EditRequest} */ event) => {
     const [id, other] = editor.selected;
     if (!id || other || id !== event.detail?.id || event.defaultPrevented) return;
@@ -31,7 +39,7 @@ export function wireInspectorKeyboard(editor, panel, discard) {
     const fields = /** @type {HTMLElement[]} */ ([...group?.querySelectorAll(FIELD) ?? []])
       .filter((field) => !field.closest('[hidden]'));
     // A field still holding its template's words opens first, with them selected, so typing replaces them.
-    const starters = starterWords(editor.section?.blocks.find((block) => block.id === id), undefined, editor.fields);
+    const starters = samples(id);
     const open = fields.filter((field) => !field.matches(LOCKED));
     const starter = /** @type {HTMLInputElement | undefined} */ (open.find((field) => 'select' in field
       && starters.has(String(/** @type {HTMLInputElement} */ (field).value).trim())));
