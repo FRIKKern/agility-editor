@@ -1,6 +1,7 @@
 // Where focus is on the canvas, and where it goes: grid.js re-exports these, so callers keep one import.
 export { drawingWaits } from './composing.js';
 export { keepRoom } from './picture-room.js';
+export { keepTexts } from './text-wait.js';
 
 /** Deepest activeElement in `node`'s root (walking open ShadowRoots), or null. */
 export function deepActiveElement(/** @type {Node} */ node) {

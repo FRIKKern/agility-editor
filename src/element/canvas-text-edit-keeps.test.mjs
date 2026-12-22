@@ -50,7 +50,7 @@ test('read-only mid-edit keeps the box and its words, says why, and commits once
   assert.equal(details('ops').length, 1);
 });
 
-test('a commit while a save is in flight keeps the words, and the save landing commits them', async () => {
+test('a commit while a step has no answer yet waits in its box, and becomes the next step', async () => {
   const { el, details, area } = editing('h1');
   /** @type {(value: unknown) => void} */ let land = () => {};
   el.accept = () => new Promise((resolve) => { land = resolve; });
@@ -58,7 +58,7 @@ test('a commit while a save is in flight keeps the words, and the save landing c
   assert.equal(el.apply({ op: 'patch-block', id: 'p1', set: { text: 'Saving' } }), true);
   key(area, 'Enter');
   assert.equal(box(el, 'h1'), area);
-  assert.match(status(el).textContent, /^Hero not saved: a save is still in progress\./);
+  assert.ok(!status(el)?.textContent, 'nothing went wrong');
   assert.deepEqual(details('ops'), []);
   el.accept = null;
   land({ rev: '1' });

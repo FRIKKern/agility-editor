@@ -1,6 +1,6 @@
 import {
-  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, keepRoom, liveBlock, renderCanvas,
-  selectionFocusTarget,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, keepRoom, keepTexts, liveBlock,
+  renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
@@ -51,6 +51,7 @@ export class BpAgility extends ReflectedAttrs {
         this.#focusSelected();
         if (reveal) revealBlock(this.#canvas);
       },
+      onAnswer: (run) => keepTexts(this.#canvas, run),
       onSay: (text, section) => sayKey(this.#canvas, text, false, section),
       onEmit: (name, detail) => {
         if (name === 'ops') settleFieldSteps(this, detail);
@@ -128,7 +129,7 @@ export class BpAgility extends ReflectedAttrs {
   get fieldRevs() { return this.#ctrl.fieldRevs; }
   set fieldRevs(v) { this.#ctrl.fieldRevs = v; }
   get selected() { return this.#ctrl.selected; }
-  select(/** @type {string[]} */ ids) { this.#ctrl.select(ids); }
+  select(ids) { this.#ctrl.select(ids); }
 
   get section() { return this.#ctrl.section; }
   set section(value) { this.#ctrl.setSection(value); }
