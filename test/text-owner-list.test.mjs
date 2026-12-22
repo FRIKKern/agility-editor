@@ -27,3 +27,7 @@ test('a wrong case that is not listed is refused', () => {
 test('a listed case that is gone is refused', () => {
   assert.deepEqual(against([wrong(), right], LIST, [ALL[1]]), ['On the list, but no such case: a form closes, page']);
 });
+test('a case that is listed twice is refused', () => {
+  assert.deepEqual(against([wrong(), right], [...LIST, { cases: [ALL[0]], fails: ['a reload'] }], ALL),
+    ['Listed twice: a form closes, page']);
+});

@@ -6,6 +6,7 @@ import { LOST } from './text-owner-lost.mjs';
 import { MEANWHILE, MOVES } from './text-owner-meanwhile.mjs';
 import { PAGES } from './text-owner-pages.mjs';
 import { SAVING } from './text-owner-saving.mjs';
+import { STEPS } from './text-owner-steps.mjs';
 import { TOLD_CASES } from './text-owner-told.mjs';
 
 /** @typedef {import('./text-owner-saving.mjs').Case} Case */
@@ -14,7 +15,7 @@ export const titleOf = (each) => `${each.name}, ${each.at}`;
 
 /** @returns {Case[]} */
 export function casesOf({ TEXT_OWNER_ONLY: only } = process.env) {
-  const all = [...SAVING, ...HOSTED, ...MOVES, ...BOXES, ...MEANWHILE, ...PAGES, ...TOLD_CASES,
+  const all = [...SAVING, ...STEPS, ...HOSTED, ...MOVES, ...BOXES, ...MEANWHILE, ...PAGES, ...TOLD_CASES,
     ...LOST], wanted = new RegExp(only || '');
   if (new Set(all.map(titleOf)).size !== all.length) throw new Error('Two cases share a name.');
   return all.filter((each) => wanted.test(titleOf(each)));

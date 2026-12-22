@@ -12,7 +12,7 @@ const HOST = `(async () => {
   const store = (id, section) => {
     const page = { id, draft: true, rev: 'r1', updatedAt: null, sections: [section], fields: [], values: {},
       readingOrder: section.blocks.map((block) => block.id) };
-    const at = { page, after: 0, abort: undefined };
+    const at = { page, after: 0, abort: undefined, asked: false, wait: undefined };
     at.options = { origin: location.origin, workspace: 'w', project: 'p', dataset: 'test', id, token: () => 't',
       request: async (url, init) => {
         if (init.method !== 'POST') return Response.json({ result: at.page });
@@ -20,7 +20,8 @@ const HOST = `(async () => {
         at.page = { ...at.page, ...patch.set, rev: at.page.rev + 'x',
           readingOrder: patch.set.sections.flatMap((each) => each.blocks.map((block) => block.id)) };
         const { rev } = at.page;
-        await sleep(at.after);
+        at.asked = true;
+        await (at.wait ?? sleep(at.after));
         at.abort?.();
         return Response.json({ results: [{ rev }] });
       } };
@@ -45,16 +46,18 @@ const page = (/** @type {string} */ title) => sectionOf([{ id: 'h1', type: 'head
 export const HOSTED = [
   hosted('a save’s answer comes after another page is opened', { one: page(TITLE), two: page('Another page') }, `
     const one = store('one', data.one), two = store('two', data.two), why = [];
-    one.after = 700;
+    let answer = () => {};
+    one.wait = new Promise((done) => { answer = done; });
     const first = await mountAgilityEditor(host, { barkpark: one.options });
     write(first.editor, 'p1', 'Written on the first page');
     const saved = first.save().then(() => '', () => '');
-    await sleep(100);
+    while (!one.asked) await sleep(10);
     first.destroy();
     const second = await mountAgilityEditor(host, { barkpark: two.options });
     const before = JSON.stringify([words(second.editor.section), second.editor.rev]);
+    answer();
     await saved;
-    await sleep(900);
+    await sleep(500);
     if (JSON.stringify([words(second.editor.section), second.editor.rev]) !== before) why.push('the page');
     if (second.unsaved) why.push('leaving asks with nothing to lose');
     if (words(one.page.sections[0])[1] !== 'Written on the first page') why.push('what is stored');

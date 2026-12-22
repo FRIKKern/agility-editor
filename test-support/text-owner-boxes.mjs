@@ -1,7 +1,6 @@
 // A box that is open while something else happens (docs/TEXT-OWNER.md, rules 2, 3 and 6): a text on the canvas, the
 // "Edit paragraph" form, or a field in the panel. Only the author closes it, and turning to something else applies it.
-import { setTimeout as sleep } from 'node:timers/promises';
-import { CTRL, ONE, TITLE, TWO } from './text-owner-author.mjs';
+import { CTRL, ONE, soon, TITLE, TWO } from './text-owner-author.mjs';
 import { both } from './text-owner-saving.mjs';
 
 /** @typedef {import('./text-owner-author.mjs').Author} Author */
@@ -50,7 +49,7 @@ export async function through(a, box, happens) {
 const resized = (box, from, to) => both(`the window goes from ${from} to ${to} with ${box.kind} open`, async (a) => {
   const old = await a.view(), why = await through(a, box, async () => {
     await a.resize(to);
-    await sleep(700);
+    await a.react(700);
     return await a.view() === old ? [] : ['the layout does not wait'];
   });
   return settle(a, box.page(box.after), why);
@@ -64,21 +63,23 @@ const SIZE = [
     await a.open('p1');
     await a.type(' And more');
     await a.resize(700);
-    await sleep(500);
+    await a.react(500);
     if (await a.writing()) await a.press('Escape');
     await a.rest();
-    const why = await a.view() === 'compact' ? [] : ['the layout never follows'];
+    const why = await soon(async () => await a.view() === 'compact') ? [] : ['the layout never follows'];
     return settle(a, paragraph(MORE), why);
   }),
 ];
 
-/** Presses a view with the mouse. Every save answers after 300 ms, so what it moves on the page has moved before the
- * button is let go. @param {Author} a @param {string} find */
+/** Presses a view with the mouse. A save that the press starts waits, so what it moves on the page has moved before the
+ * button is let go, and hasn't moved back. @param {Author} a @param {string} find */
 async function choose(a, find) {
-  a.server.answer({ after: 300 });
+  a.server.hold();
   await a.evaluate(`addEventListener('click', ({ target }) => { window.hit = target.outerHTML.slice(0, 160); }, true)`);
   await a.pressOn(`document.querySelector('${find}')`);
-  await sleep(700);
+  await a.react(700);
+  a.server.answer();
+  await a.react();
   return a.evaluate('window.hit ?? "no click"');
 }
 const COMPACT = '[data-slot=agility-bar] ui-segmented-control-item[value=compact]';
@@ -92,8 +93,8 @@ const turned = (name, kinds, turn) => kinds.flatMap((box) => {
     await box.open(a);
     await a.type(' And more');
     const { why: wrong, hit } = await turn(a, box);
-    await sleep(500);
-    if (!await a.holds(box.after)) wrong.push('letters are lost');
+    await a.react();
+    if (!await soon(() => a.holds(box.after))) wrong.push('letters are lost');
     if ((await a.seen()).form !== null) wrong.push('the form is not applied');
     return { ...await settle(a, box.page(box.after), wrong), hit };
   });
@@ -104,25 +105,26 @@ const turned = (name, kinds, turn) => kinds.flatMap((box) => {
 const TURNED = [
   ...turned('Compact is pressed', [TEXT, FORM, PANEL], async (a) => {
     const hit = await choose(a, COMPACT);
-    return { why: await a.view() === 'compact' ? [] : ['the view does not change'], hit };
+    return { why: await soon(async () => await a.view() === 'compact') ? [] : ['the view does not change'], hit };
   }),
   ...turned('a width is pressed', [TEXT, FORM, PANEL], async (a) => {
     const hit = await choose(a, '[data-slot=agility-viewport-bar] ui-segmented-control-item[value="430"]');
-    return { why: await a.view() === 'compact' ? [] : ['the view does not change'], hit };
+    return { why: await soon(async () => await a.view() === 'compact') ? [] : ['the view does not change'], hit };
   }),
   ...turned('the email preview is pressed', [TEXT, FORM, PANEL], async (a) => {
     const hit = await choose(a, '[data-slot=agility-surface-bar] ui-segmented-control-item[value=email]');
-    const shown = await a.evaluate(`document.querySelector('#mail-preview')?.getClientRects().length > 0`);
+    const shown = await soon(() => a.evaluate(
+      `document.querySelector('#mail-preview')?.getClientRects().length > 0`));
     return { why: shown ? [] : ['the view does not change'], hit };
   }).filter(({ at }) => at === 'page'),
   ...turned('Canvas text shows longer words', [TEXT, FORM, PANEL], async (a) => {
     await choose(a, '[data-slot=agility-viewport-bar] [data-slot=select-trigger]');
     const option = `[...document.querySelectorAll('[role=option]')].find((at) => /40%/.test(at.textContent))`;
-    if (!await a.evaluate(`!!${option}`)) return { why: ['the list does not open'] };
+    if (!await soon(() => a.evaluate(`!!${option}`))) return { why: ['the list does not open'] };
     await a.pressOn(option);
-    await sleep(500);
-    const own = await a.evaluate(`document.querySelector('[data-slot=agility-canvas]').getClientRects().length > 0`);
-    return { why: own ? ['the view does not change'] : [] };
+    const shown = await soon(() => a.evaluate(
+      `!document.querySelector('[data-slot=agility-canvas]').getClientRects().length`));
+    return { why: shown ? [] : ['the view does not change'] };
   }),
   ...turned('another block is chosen', [TEXT, FORM, PANEL], async (a) => {
     await a.pressOn(a.block('p2'), 1, 5);
@@ -145,7 +147,7 @@ const TURNED = [
     await a.openForm('p1');
     await a.type(' And more');
     await a.press('Escape');
-    await sleep(200);
+    await a.react(200);
     return a.ends(paragraph(ONE));
   }),
 ];
@@ -158,8 +160,10 @@ const UNDONE = [TEXT, FORM, PANEL].flatMap((box) => both(`Undo in the bar with $
   await a.rest();
   await box.open(a);
   await a.type(' And more');
-  a.server.answer({ after: 300 });
+  a.server.hold();
   await a.pressOn(a.button('Undo'));
+  await a.react();
+  a.server.answer();
   await a.rest();
   const p2 = `${TWO} Earlier.`, page = (/** @type {string} */ words) => box.page(words).map((each) =>
     each === TWO ? p2 : each), why = [], undone = await a.words();
@@ -210,9 +214,9 @@ const KEPT = [
     await a.openForm('p1');
     await a.type(' And more');
     await a.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
-    await sleep(150);
+    await a.react(150);
     await a.press('Escape');
-    await sleep(200);
+    await a.react(200);
     const form = (await a.seen()).form, why = form?.startsWith(MORE) ? [] : ['the form is closed'];
     return { why, form };
   }),

@@ -1,7 +1,8 @@
 // Undo that outlives a reload, and one page after another in the same tab (docs/TEXT-OWNER.md, rules 4 and 6): nothing
 // of the old page may reach the new one.
-import { setTimeout as sleep } from 'node:timers/promises';
-import { blocks, CTRL, ONE, sectionOf, TITLE, TWO } from './text-owner-author.mjs';
+import { blocks, CTRL, ONE, sectionOf, soon, TITLE, TWO } from './text-owner-author.mjs';
+import { must } from './text-owner-order.mjs';
+import { ELSEWHERE } from './text-owner-words.mjs';
 
 /** @typedef {import('./text-owner-author.mjs').Author} Author */
 /** @typedef {import('./text-owner-saving.mjs').Case} Case */
@@ -52,9 +53,9 @@ async function refused(a) {
 }
 const load = async (/** @type {Author} */ a) => {
   await a.evaluate(`document.querySelector('#load-newer button').click()`);
-  await sleep(300);
-  const asked = await a.evaluate(`[...document.querySelectorAll('ui-dialog-content')].some((dialog) =>
-    dialog.getClientRects().length > 0 && !!dialog.querySelector('ui-dialog-close[value=load]'))`);
+  const asked = await soon(() => a.evaluate(`[...document.querySelectorAll('ui-dialog-content')].some((dialog) =>
+    dialog.getClientRects().length > 0 && !!dialog.querySelector('ui-dialog-close[value=load]'))`));
+  await a.react(200);
   if (asked) await a.evaluate(`document.querySelector('ui-dialog-close[value=load] button').click()`);
   return asked;
 };
@@ -72,13 +73,12 @@ export const PAGES = [
   } },
   { name: 'a reload in the middle of Reset', at: 'page', async run(a) {
     await twoSteps(a);
-    a.server.loading({ after: 1500 });
+    a.server.holdLoad();
     await a.reset();
-    await sleep(500);
-    a.server.loading();
+    must(await soon(() => a.server.loadWaits), 'no Reset is on its way');
     await a.reload();
     const said = await a.evaluate(`document.querySelector('#reset-status').textContent`);
-    const why = /outside this tab|somewhere else/.test(said) ? ['blames someone else'] : [];
+    const why = (/outside this tab/.test(said) || ELSEWHERE.test(said)) ? ['blames someone else'] : [];
     const before = await a.words();
     await undoAll(a);
     const old = (await a.words()).some((text) => /First words|Second words/.test(text));
@@ -106,15 +106,18 @@ export const PAGES = [
   } },
   { name: 'words waiting in a panel field when the newer version is loaded', at: 'page', async run(a) {
     await a.server.elsewhere((section) => { section.blocks[2].text = 'From someone else.'; });
-    a.server.answer({ after: 1500 });
     await a.open('p1');
+    a.hold();
     await a.type(' Mine.');
     await a.press('Escape');
-    await a.pressOn(a.block('h1'), 1, 5);
-    await a.field('[data-slot=agility-block-inspector] [name=heading]');
-    await a.type(' waiting');
-    await a.press('Tab');
-    await sleep(2200);
+    await a.sent();
+    await a.during(async () => {
+      await a.pressOn(a.block('h1'), 1, 5);
+      await a.field('[data-slot=agility-block-inspector] [name=heading]');
+      await a.type(' waiting');
+      await a.press('Tab');
+    });
+    await a.answered();
     a.server.answer();
     await load(a);
     await a.rest(1500);
@@ -126,44 +129,52 @@ export const PAGES = [
   } },
   { name: 'keys pressed while the newer version is on its way', at: 'page', async run(a) {
     await refused(a);
-    a.server.loading({ after: 2000 });
+    a.server.holdLoad();
     await load(a);
-    await sleep(200);
+    must(await soon(() => a.server.loadWaits), 'no newer version is on its way');
     await a.type('\nabc', 60);
+    await a.react();
+    must(a.server.loadWaits, 'the newer version came before the keys');
+    a.server.letLoadGo();
     await a.rest();
-    a.server.loading();
     return a.ends(NEWER);
   } },
   { name: 'words waiting in a panel field, and then Undo', at: 'page', async run(a) {
     await a.open('p1');
-    a.server.answer({ after: 1500 });
+    a.hold();
     await a.type(' First.');
     await a.press('Escape');
-    await a.pressOn(a.block('h1'), 1, 5);
-    await a.field('[data-slot=agility-block-inspector] [name=heading]');
-    await a.type(' later');
-    await a.press('Tab');
-    await a.pressOn(a.block('h1'), 1, 5);
-    await a.press('z', CTRL);
+    await a.sent();
+    await a.during(async () => {
+      await a.pressOn(a.block('h1'), 1, 5);
+      await a.field('[data-slot=agility-block-inspector] [name=heading]');
+      await a.type(' later');
+      await a.press('Tab');
+      await a.pressOn(a.block('h1'), 1, 5);
+      await a.press('z', CTRL);
+    });
     return a.ends([TITLE, `${ONE} First.`, TWO]);
   } },
   { name: 'keys pressed after + Block was given up', at: 'page', async run(a) {
     await a.open('p1');
-    a.server.answer({ after: 1500 });
+    a.hold();
     await a.type(' More.');
     await a.press('Escape');
+    await a.sent();
     const add = `document.querySelector('ui-popover[data-slot=agility-block-popover] ui-popover-trigger button')`;
     const pick = `document.querySelector('li[data-template-id=paragraph] [data-slot=button]')`;
-    await a.pressOn(add);
-    await sleep(300);
-    await a.pressOn(pick);
-    await a.type('wrong');
-    await a.press('Escape');
+    await a.during(async () => {
+      await a.pressOn(add);
+      await a.react(300);
+      await a.pressOn(pick);
+      await a.type('wrong');
+      await a.press('Escape');
+    });
     a.server.answer();
     await a.rest(1800);
     const count = (await a.words()).length;
     await a.pressOn(add);
-    await sleep(300);
+    await a.react(300);
     await a.pressOn(pick);
     await a.rest();
     const page = await a.words(), why = page.some((text) => text.includes('wrong')) ? ['old words come back'] : [];
