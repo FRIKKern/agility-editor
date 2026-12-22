@@ -181,6 +181,18 @@ test('the note goes when the box holds something else, and a stored address is n
   assert.deepEqual([i.input.value, i.calls.length], [TYPED, 0], 'stored that way before, and not typed now');
 });
 
+test('words typed in one block never stand for another block that was stored like that', (t) => {
+  const i = mount(t);
+  i.sync({ block: i.action });
+  i.edit(TYPED);
+  i.sync({ block: i.action, cancel: true }); // Escape
+  i.sync({ block: { ...i.action, id: 'a2', href: TYPED } });
+  i.calls.length = 0;
+  i.pressApply();
+  i.outside.focus();
+  assert.deepEqual([i.input.value, i.note.textContent, i.calls.length], [TYPED, '', 0]);
+});
+
 test('a refused or waiting edit keeps the completed address in the box', (t) => {
   const i = mount(t, () => false);
   i.sync({ block: i.action });
