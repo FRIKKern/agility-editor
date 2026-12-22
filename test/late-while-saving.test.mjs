@@ -6,7 +6,7 @@ import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 
-const LAST = 'Another paragraph', FIELDS = [{ name: 'place', title: 'Place', type: 'string' }];
+const LAST = 'Another paragraph', FIELDS = [{ name: 'place', title: 'Place', type: 'text' }];
 
 /** What the page follows someone else's edits with. @param {any} t @param {unknown} EventSource */
 function mock(t, EventSource) {
@@ -165,8 +165,7 @@ test('a field is named and made during a save, and then writing goes on', async 
     input.value = value;
     input.dispatchEvent(new view.Event('input', { bubbles: true }));
   }
-  [...doc.querySelectorAll('#field-binding ui-button')].find((button) => button.textContent.includes('Add field'))
-    .querySelector('[data-slot=button]').click();
+  doc.querySelector('#field-binding ui-button[aria-label="Add field and fill this block"] [data-slot=button]').click();
   await quiet();
   const bound = () => editor.section.blocks[1].binding?.field;
   assert.equal(bound(), 'greeting');

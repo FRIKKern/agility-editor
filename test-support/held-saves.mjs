@@ -36,6 +36,14 @@ function gate() {
   };
 }
 
+/** Lets go of a text a test left open, before the next test. First of its `after`s. @param {any} t */
+const clear = (t) => t.after(async () => {
+  /** @type {any} */ (document.activeElement)?.blur();
+  await new Promise((done) => { setTimeout(done, 1); });
+  document.body.replaceChildren();
+  await quiet();
+});
+
 /** @param {any} editor */
 function writer(editor) {
   const box = () => /** @type {any} */ (document.activeElement);
@@ -67,6 +75,7 @@ function writer(editor) {
 /** Agility's own page. @param {import('node:test').TestContext} t
  * @param {Parameters<typeof bootStandalone>[1]} [panels] @param {{ watch?: boolean }} [also] */
 export async function own(t, panels = [], also = {}) {
+  clear(t);
   const hold = gate(), warns = leaving(window, t);
   /** @type {any} */
   let page = { id: 'story', rev: '1', section: initialPage().sections[0], fields: [], values: {}, ...also };
@@ -102,11 +111,20 @@ export async function own(t, panels = [], also = {}) {
     unsaved: () => editor.hasAttribute('draft-unsaved'),
     /** What a new visit shows. */
     reopened: async () => wordsOf((await mount()).section),
+    /** Load newer version, and yes to losing what isn't saved. */
+    async renew() {
+      const dialog = document.querySelector('#load-newer ~ ui-dialog, [data-slot=agility-conflict] + ui-dialog');
+      document.querySelector('#load-newer').dispatchEvent(new Event('action'));
+      await quiet();
+      dialog.dispatchEvent(new CustomEvent('openchange', { detail: { value: false, returnValue: 'load' } }));
+      await quiet();
+    },
   };
 }
 
 /** An app over a fake Barkpark. @param {import('node:test').TestContext} t */
 async function app(t) {
+  clear(t);
   const hold = gate(), warns = leaving(window, t), backend = service();
   let failure = '';
   const request = async (/** @type {any} */ url, /** @type {any} */ init) => {
@@ -144,6 +162,7 @@ async function app(t) {
     fail(/** @type {string} */ how) { failure = how; },
     unsaved: () => refused && mounted.unsaved,
     reopened: async () => { await mounted.reopen(); return wordsOf(editor.section); },
+    async renew() { await mounted.reopen({ discard: true }); await quiet(); },
   };
 }
 export const WAYS = { 'Agility’s own page': own, 'an app': app };
