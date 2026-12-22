@@ -26,12 +26,42 @@ await app.reopen();
 app.destroy();
 ```
 
-Pass an existing section or omit the options for a starter. Local saves last for the lifetime of the mount.
-Select a paragraph to edit links, change its lead style or fill it from a field. Layout edits affect the selected
-frame. Use `wide`, `compact` or a preset pixel width. The element emits `bp-agility:ops` after each committed edit.
+Pass a section of your own, as [below](#a-whole-section), or omit the options for a starter. Local saves last for the
+lifetime of the mount. Select a paragraph to edit links, change its lead style or fill it from a field. Layout edits
+affect the selected frame. Use `wide`, `compact` or a preset pixel width. The element emits `bp-agility:ops` after each
+committed edit.
 
-Set `layout.article` to `true` on a section of text in one column. A block that is moved up or down then changes places
-with the next one. Without it, blocks move freely and can cover each other.
+A container holds one editor, and a second mount there is refused. Call `app.destroy()` on the first one before you
+mount the next. To be able to give up a mount before it is ready, as a framework may in development, pass a `signal`
+in the options and abort it: the mount rejects and leaves nothing.
+
+## A whole section
+
+A section holds blocks and says where each one stands. This is all it needs:
+
+```js
+const section = {
+  type: 'section', id: 's1',
+  blocks: [ // In the order they are read. Each has an id of its own.
+    { id: 'h1', type: 'heading', level: 1, heading: 'A day by the sea' },
+    { id: 'p1', type: 'paragraph', text: 'Take the first boat.' },
+  ],
+  layout: {
+    mode: 'place', article: true, relations: [],
+    grid: { row: 'token:row.m', gap: 'token:gap.m' },
+    frames: { // The wide page and the phone.
+      wide: { cols: 24, ref: true, places: { h1: { area: [1, 5, 2, 21] }, p1: { area: [2, 5, 3, 21] } } },
+      compact: { cols: 8, places: { h1: { area: [1, 1, 2, 9] }, p1: { area: [2, 1, 3, 9] } } },
+    },
+  },
+};
+```
+
+`area` is the grid lines the block stands between, counted from 1: top, left, bottom, right. A section that can't be
+read is refused, and `error.message` names up to three places and what should be there.
+
+`article: true` is for text in one column: a block that is moved up or down changes places with the next one. Without
+it, blocks move freely and can cover each other.
 
 ## Barkpark pages
 
@@ -52,9 +82,6 @@ up. `app.reopen()` still rejects while a save is on its way or waits.
 
 Mount and reopen read the draft, or the published page when it has no draft. `app.published` is true for the published
 page, so you can tell the author which one they see.
-
-A container holds one editor, and a second mount there is refused. To give up a mount before it is ready, as a framework
-may in development, abort the `signal` you gave it: it rejects and leaves nothing. Later, call `app.destroy()`.
 
 ### A page that has no draft
 
@@ -105,7 +132,7 @@ intact.
 
 **When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`.
 So does every later save. The only way on is to open their version, and **discard can't be undone**, not by Undo either.
-So put the author's version beside it first, in an editor of its own, to read and copy from:
+So put the author's version beside it first, in a container of its own, to read and copy from:
 
 ```js
 const { section, fields, values } = app.editor;
@@ -150,39 +177,13 @@ An editor you put on the canvas takes part with one attribute on its own element
 it holds changes that aren't in the document, and `"false"` while it doesn't. Set `"false"` when it opens and keep the
 attribute until it closes. No event is needed, so formatting by keyboard counts too.
 
-Reopen starts a new history and refuses unsaved changes unless you explicitly call `app.reopen({ discard: true })`,
-which throws them away for good.
+Reopen starts a new history. It refuses unsaved changes unless you pass `{ discard: true }`, as above.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 `const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.
 This reads once without writing. A newer revision with matching sections, fields and values returns the server draft.
 Otherwise you get the original snapshot and revision. A mismatch cannot rule out a later writer or a pending commit.
 Keep any subsequent local edits separate.
-
-## A whole section
-
-A section holds blocks and says where each one stands. This is all it needs:
-
-```js
-const section = {
-  type: 'section', id: 's1',
-  blocks: [ // In the order they are read. Each has an id of its own.
-    { id: 'h1', type: 'heading', level: 1, heading: 'A day by the sea' },
-    { id: 'p1', type: 'paragraph', text: 'Take the first boat.' },
-  ],
-  layout: {
-    mode: 'place', article: true, relations: [],
-    grid: { row: 'token:row.m', gap: 'token:gap.m' },
-    frames: { // The wide page and the phone.
-      wide: { cols: 24, ref: true, places: { h1: { area: [1, 5, 2, 21] }, p1: { area: [2, 5, 3, 21] } } },
-      compact: { cols: 8, places: { h1: { area: [1, 1, 2, 9] }, p1: { area: [2, 1, 3, 9] } } },
-    },
-  },
-};
-```
-
-`area` is the grid lines the block stands between, counted from 1: top, left, bottom, right. A section that can't be
-read is refused, and `error.message` names up to three places and what should be there.
 
 ## Edit rich text alone
 
