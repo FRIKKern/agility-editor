@@ -4,6 +4,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookName } from '../test-support/dev-looks.mjs';
+import { longArticle } from '../test-support/long-article.mjs';
 import { block, EDITOR, TOOLS, writer } from '../test-support/pinned-tools.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
@@ -126,26 +127,32 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
 
 for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16]])) {
   test(`at ${lookName(look)} the caret is never written up under the strip`, { skip, timeout: 120000 }, async (t) => {
-    const me = await writer(t, look), { evaluate, press } = me;
-    await me.choose('p5-3');
-    await press('Escape');
-    // The paragraph's first lines stand above the window's top as its words open.
-    await evaluate(`scrollBy({ top: ${block('p5-3')}.getBoundingClientRect().bottom - 110, behavior: 'instant' })`);
+    // A paragraph taller than the room between the strip and the sheet, so its first lines have to scroll in.
+    const section = longArticle();
+    const long = /** @type {{ text: string }} */ (/** @type {unknown} */ (section.blocks.find((b) => b.id === 'p5-3')));
+    long.text = `${long.text} `.repeat(8).trim();
+    const me = await writer(t, look, section), { evaluate, press } = me;
+    await evaluate(`${EDITOR}.focusBlock('p5-3')`);
     await me.settle();
-    const [x, y] = await evaluate(`(() => { const r = ${block('p5-3')}.getBoundingClientRect();
-      return [(r.left + r.right) / 2, r.bottom - 24]; })()`);
-    await me.mouse(x, y, 2);
-    await me.wait(`document.activeElement?.isContentEditable || document.activeElement?.localName === 'textarea'`);
-    await me.settle();
+    await press('Enter');
+    await me.wait(`document.activeElement?.isContentEditable`);
+    await evaluate(`(() => { const s = getSelection(); s.selectAllChildren(document.activeElement);
+      s.collapseToEnd(); })()`);
     const caret = `(() => { const s = getSelection(), r = s.rangeCount && s.getRangeAt(0).getClientRects()[0];
-      return r ? r.top : null; })()`;
-    for (let i = 0; i < 12; i++) {
+      return r ? [r.top, r.bottom] : null; })()`;
+    /** @type {number[]} */ const tops = [];
+    for (let i = 0; i < 60; i++) {
       await press('ArrowUp');
       await me.settle();
-      const top = await evaluate(caret), { over } = await me.see();
-      if (top !== null) ok(top >= over, `line ${i}: the caret is at ${top}, under a strip to ${over}`);
-      if (i === 11) console.log(`CARET ${lookName(look)} ${top}, strip to ${over}`);
+      const at = await evaluate(caret), { over, end } = await me.see();
+      if (!at) continue;
+      tops.push(Math.round(at[0]));
+      ok(at[0] >= over && at[1] <= end + 1, `line ${i}: the caret at ${at}, the strip to ${over}, the sheet at ${end}`);
     }
+    const { over, end } = await me.see();
+    console.log(`CARET ${lookName(look)} strip to ${over}, sheet from ${end}, line tops ${tops}`);
+    ok(tops.length > 20, 'the caret was read');
+    ok(await evaluate(`${block('p5-3')}.getBoundingClientRect().height`) > end - over, 'the words are taller');
     await me.shot('pinned-writing');
   });
 }

@@ -28,10 +28,10 @@ export const SEEN = `(() => {
 })()`;
 
 /** @param {import('node:test').TestContext} t @param {Look} look */
-export async function writer(t, look) {
+export async function writer(t, look, section = longArticle()) {
   const tab = await devLooks(t), { evaluate, send, still, wait } = tab;
   const { press } = keyboard(send);
-  await tab.open(look, longArticle());
+  await tab.open(look, section);
   const settle = async () => { await still(); await still(); };
   const mouse = async (/** @type {number} */ x, /** @type {number} */ y, times = 1) => {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });

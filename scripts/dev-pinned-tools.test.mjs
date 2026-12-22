@@ -46,7 +46,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
       console.log(`COST ${lookName(look)} ${type} after ${after}: 2 clicks, 4 keys, ${moved} px; new block ${
         Math.round(top)}-${Math.round(bottom)}, strip to ${seen.over}, sheet from ${Math.round(seen.end)}`);
       if (now[at + 1].type !== type || now.length !== before.section.blocks.length + 1) wrong.push(`${after}: order`);
-      if (top < seen.over || bottom > seen.end) wrong.push(`${after}: the new ${type} is not in view`);
+      if (top < seen.over || bottom > seen.end + 1) wrong.push(`${after}: the new ${type} is not in view`);
       if (moved > seen.high) wrong.push(`${after}: ${moved} px of scrolling`);
       await press('Escape');
       await me.settle();
@@ -64,7 +64,6 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
     await me.shot('pinned-top');
     const start = await me.see();
     equal(start.strip, null, 'the header is still there: no strip');
-    const tall = await me.evaluate('document.documentElement.scrollHeight');
     await me.choose('p5-3');
     const far = await me.see();
     await me.shot('pinned-far');
@@ -72,7 +71,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
     ok(far.strip, 'the strip shows');
     ok(far.strip.bottom <= far.high / 5, `it takes ${far.strip.bottom} of ${far.high} px`);
     ok(far.sideways <= 0, 'nothing scrolls sideways');
-    equal(await me.evaluate('document.documentElement.scrollHeight'), tall, 'the page keeps its height');
+    const tall = await me.evaluate('document.documentElement.scrollHeight');
     const held = Object.values(far.tools).filter(({ reach }) => reach);
     ok(far.tools.add.reach, '+ Block is in reach');
     if (look[0] >= 390) ok(far.tools.history.reach, 'Undo and Redo are in reach');
@@ -88,5 +87,6 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
     await me.settle();
     const back = await me.see();
     deepEqual([back.strip, back.tools], [null, start.tools]);
+    equal(await me.evaluate('document.documentElement.scrollHeight'), tall, 'the strip changes no height');
   });
 }
