@@ -18,7 +18,8 @@ const TWO_LINES = 'overflow: hidden; display: -webkit-box; -webkit-box-orient: v
 const ROOM = `margin-block: 0 ${SPACE}*3);`;
 const LINE = 'display: flex; flex-wrap: wrap;';
 // Dark mode's field ends at the row's right edge, so its note starts at the left one and takes the whole row.
-const WHOLE_ROW = 'width: 100cqi; margin: 0; margin-inline-start: calc(100% - 100cqi);';
+const NOTE = 'margin: 0; font-size: 0.8125rem; line-height: 1.4;';
+const WHOLE_ROW = `${NOTE} width: 100cqi; margin-inline-start: calc(100% - 100cqi);`;
 const UNSEEN = 'position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);'
   + ' white-space: nowrap;';
 
@@ -42,9 +43,10 @@ export function showImages(images, shown) {
   images.style.display = shown ? 'contents' : 'none';
 }
 
-/** A button in that row, as tall as a choice in the switches above it. @param {HTMLElement} slot */
+/** A button in that row, as tall as a choice in the switches above it, and narrow enough that the heading and both
+ * buttons share one row in the narrowest column beside the settings (303 px), so the note is always next. @param {HTMLElement} slot */
 export function lowButton(slot) {
-  Object.assign(slot.style, { minHeight: '1.75rem', paddingBlock: '0.125rem' });
+  Object.assign(slot.style, { minHeight: '1.75rem', paddingBlock: '0.125rem', paddingInline: '0.5rem' });
 }
 
 export const MAIL_PREVIEW_MARKUP = `
@@ -78,7 +80,7 @@ export const MAIL_PREVIEW_MARKUP = `
     <div style="${LINE} gap: ${SPACE}*1) ${SPACE}*2); align-items: center; margin-block-end: ${SPACE}*1.5);">
       <h3 style="${H3} margin: 0;"></h3>
       <div data-slot="agility-mail-images" hidden>
-        <p style="order: 1; margin: 0; font-size: 0.8125rem; line-height: 1.4;"></p>
+        <p style="${NOTE} order: 1;"></p>
       </div>
     </div>
     <div data-slot="agility-mail-content" role="region" aria-label="Email content preview"></div>
