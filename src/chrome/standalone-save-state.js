@@ -113,7 +113,7 @@ export function createSaveState(editor, retry, region) {
     said = news;
     region.textContent = text;
     // One line alone fits in the strip under the bar, and moves nothing.
-    region.style.margin = calm && !standing ? '0 1rem' : '';
+    region.style.margin = calm && message && !standing ? '0 1rem' : '';
   }
 
   return {

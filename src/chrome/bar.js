@@ -1,5 +1,6 @@
 // Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
 
+import { applyOpen } from '../canvas/open-box.js';
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
@@ -31,7 +32,7 @@ const FRAMES = [
 /**
  * @typedef {object} BarOptions
  * @property {string} frame
- * @property {(frame: string) => void} onFrame
+ * @property {(frame: string) => unknown} onFrame returns false when the frame stays as it is
  * @property {() => void} onUndo
  * @property {() => void} [onRedo]
  * @property {() => void} [onPublishRequest]
@@ -80,7 +81,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   }
   frameControl.addEventListener('valuechange', (ev) => {
     const next = /** @type {CustomEvent} */ (ev).detail?.value;
-    if (typeof next === 'string') onFrame(next);
+    if (typeof next === 'string' && onFrame(next) === false) ev.preventDefault();
   });
 
   const toolbar = doc.createElement('ui-toolbar');
@@ -93,6 +94,8 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const borrowed = (/** @type {Side} */ side) => (last && !last.readOnly && !last.canUndo
     && !(side === 'redo' && last.canRedo) ? steps[side] : null);
   const press = (/** @type {Side} */ side) => {
+    // Undo takes back the words of an open form, as one step. When they can't be one, it takes nothing.
+    if (!applyOpen(bar.parentElement ?? bar)) return;
     const borrow = borrowed(side);
     borrow ? borrow.run() : side === 'undo' ? onUndo() : onRedo?.();
   };
@@ -112,6 +115,10 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   bar.append(frameControl, toolbar, publishGroup);
   const showOrder = articleOrderNotice(doc, bar);
   mountUndoKeys(undoKeysTarget ?? bar, () => press('undo'), onRedo && (() => press('redo')));
+  // The canvas takes the key before the bar: an open form is asked first.
+  (undoKeysTarget ?? bar).addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
+    if (askedSide(ev) && !applyOpen(bar.parentElement ?? bar)) ev.preventDefault();
+  }, true);
   lent.set(bar, { lend(side, next) { steps[side] = next; if (last) sync(last); }, press });
 
   /**
@@ -180,6 +187,18 @@ export function barUndo(host, side = 'undo') {
   press ? press(side) : side === 'undo' ? host.undo() : host.redo?.();
 }
 
+/** What a key asks for, unless words are being written. @param {KeyboardEvent} ev @returns {Side | ''} */
+function askedSide(ev) {
+  if (ev.defaultPrevented || ev.isComposing || ev.altKey || !(ev.metaKey || ev.ctrlKey)) return '';
+  const key = ev.key.toLowerCase();
+  if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return '';
+  if (ev.composedPath().some((target) => {
+    const node = /** @type {Element} */ (target);
+    return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
+  })) return '';
+  return key === 'y' || ev.shiftKey ? 'redo' : 'undo';
+}
+
 /** The canvas gets the key first, and passes on one it has no step for. An embedded editor listens on its host, the
  * standalone page on the document too.
  * @param {Document | HTMLElement} target
@@ -187,14 +206,8 @@ export function barUndo(host, side = 'undo') {
  */
 export function mountUndoKeys(target, undo, redo) {
   target.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
-    if (ev.defaultPrevented || ev.isComposing || ev.altKey || !(ev.metaKey || ev.ctrlKey)) return;
-    const key = ev.key.toLowerCase();
-    if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return;
-    const run = key === 'y' || ev.shiftKey ? redo : undo;
-    if (!run || ev.composedPath().some((target) => {
-      const node = /** @type {Element} */ (target);
-      return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
-    })) return;
+    const side = askedSide(ev), run = side === 'redo' ? redo : undo;
+    if (!side || !run) return;
     ev.preventDefault();
     if (!ev.repeat) run();
   });

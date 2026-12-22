@@ -1,7 +1,10 @@
 // Mounts the viewport bar on a standalone <bp-agility>. A width picks the canvas frame and shows the canvas at that
 // many CSS pixels (1:1 with the live page); the guides toggle paints the column overlay; copy stress shows a read-only,
 // stressed copy of the section in place of the canvas. The caller loads the BarkUI parts the bar uses.
-import { availableFrames, effectiveFrame, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
+import {
+  availableFrames, deepActiveElement, effectiveFrame, hasCanvasFocus, renderCanvas,
+} from '../canvas/grid.js';
+import { applyOpen, whenClosed } from '../canvas/open-box.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
 import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
@@ -86,7 +89,8 @@ export function mountViewport(editor, { width, parent } = {}) {
   const bleed = 'calc(var(--editor-unit, var(--ui-spacing, 0.25rem))*-3)';
 
   // A width the author picks (here, in the editor's own bar, or by the host) holds through any resize. Until then a
-  // resize re-picks the width a fresh mount in that window would, so Wide and Compact follow the window.
+  // resize re-picks the width a fresh mount in that window would, so Wide and Compact follow the window: at once, or
+  // when the author closes the text or form that is open.
   let destroyed = false, pinned = false;
   /** @param {unknown} next */
   const pick = (next) => setWidth(next) && (pinned = true);
@@ -95,14 +99,26 @@ export function mountViewport(editor, { width, parent } = {}) {
     const next = resized && !pinned && fittingWidth(editor.clientWidth, availableFrames(editor.section));
     if (!setWidth(next || state.width) && !destroyed) show();
   };
+  const resize = () => follow(true), refit = () => follow(false);
+  /** What the author picks here. When an open form can't be closed, it stays, and so does the view. @template T
+   * @param {(next: T) => void} pick */
+  const asked = (pick) => (/** @type {T} */ next) => { if (applyOpen(editor)) pick(next); else show(); };
   // A Compact width clears the choice of Wide; choosing Wide at one moves to the Wide frame's width.
   const { bar, sync, destroy: releaseBar } = createViewportBar(doc, {
-    onWidthChange: (next) => { fit.wide &&= frameForWidth(next) === 'wide'; onWidth(next); },
-    onWideChange: (next) => { fit.wide = next; onWidth(frameForWidth(state.width) === 'wide' ? state.width : 1280); },
+    onWidthChange: asked((next) => { fit.wide &&= frameForWidth(next) === 'wide'; onWidth(next); }),
+    onWideChange: asked((next) => {
+      fit.wide = next;
+      onWidth(frameForWidth(state.width) === 'wide' ? state.width : 1280);
+    }),
     onToggleGuides: (next) => { setGuides(next); },
-    onStressChange: (next) => { setStress(next); },
+    onStressChange: asked((next) => { setStress(next); }),
   });
-  const fit = canvasFit(editor, [canvas, preview], follow);
+  const fit = canvasFit(editor, [canvas, preview], (resized) => {
+    if (whenClosed(editor, resized ? resize : refit) || !resized) return;
+    // The canvas keeps its width meanwhile. In a window that got narrow, the open box comes into it.
+    const box = deepActiveElement(canvas);
+    if (box && canvas.contains(box)) box.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  });
   // The width line says when the canvas is drawn narrower than its width.
   function show() { sync({ ...state, narrowed: fit.narrowed, wide: fit.offered, frame: activeFrame() }); }
   if (parent) parent.append(bar);
