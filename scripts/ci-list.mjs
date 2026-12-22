@@ -13,7 +13,7 @@ export const JOBS = [
       + ' scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-paste.test.mjs'
       + ' scripts/dev-rich-leave.test.mjs scripts/dev-rich-links.test.mjs'
       + ' scripts/dev-rich-after-paste.test.mjs scripts/dev-rich-paste-over.test.mjs scripts/dev-rich-holds.test.mjs'
-      + ' scripts/dev-rich-open.test.mjs'
+      + ' scripts/dev-rich-open.test.mjs scripts/dev-rich-address.test.mjs'
       + ' src/element/rich-paragraph.test.mjs src/element/rich-paragraph-kept.test.mjs'
       + ' src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs'
       + ' src/element/rich-paragraph-unsaved.test.mjs src/element/rich-paragraph-aids.test.mjs'
