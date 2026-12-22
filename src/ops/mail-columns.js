@@ -1,10 +1,9 @@
 // Side-by-side Web blocks as email columns. A band (side-by-side.js) becomes one row of the mail stack holding a
 // column per Web column: an inline-block div, fluid up to its share of the band, around its own stack of block rows.
-// Centre the band with 8 px to spare on each side inside the 600 px preview's reading gutters.
-// Its columns stay side by side on a desktop. Where a screen is
-// narrower (mobile, 375 px) they wrap and stack in reading order, at the left, with no media query. A gutter is padding
-// inside the column before it, so a stacked column never overflows. Classic Outlook ignores the divs, so a fixed-width
-// ghost table in conditional comments holds the same columns there (as mail-vml.js does for its boxes), top-aligned.
+// It starts where the text above it starts and is as wide as the text's room in a 600 px body, its columns side by
+// side. Where a screen is narrower (mobile, 375 px) they wrap and stack in reading order, with no media query. A
+// gutter is padding inside the column before it, so a stacked column never overflows. Classic Outlook ignores the
+// divs, so a fixed-width ghost table in conditional comments holds the same columns there, top-aligned.
 import { MAIL_GUTTER_PX } from './mail-article.js';
 import { columnWidths } from './side-by-side.js';
 import { webColumns, webPlacementLoss } from './web-placement-loss.js';
@@ -14,16 +13,16 @@ import { bandOf, budget, listed, listOf, put } from './mail-columns-read.js';
 const SavedTypeError = TypeError;
 /** @typedef {{ columns: string[][], widths: number[] }} MailBand */
 
-export const MAIL_BAND_PX = 600 - 2 * (MAIL_GUTTER_PX + 8);
+export const MAIL_BAND_PX = 600 - 2 * MAIL_GUTTER_PX;
 export const GUTTER_PX = 24;
-const LEAST_PX = 120;
+const LEAST_PX = 200, AIR_PX = 20;
 const TABLE = 'role="presentation" cellpadding="0" cellspacing="0" border="0"';
 const mso = (/** @type {string} */ html) => `<!--[if mso]>${html}<![endif]-->`;
 
-const BAND_STYLE = `max-width: ${MAIL_BAND_PX}px; margin: 0 auto;`;
+const BAND_STYLE = `max-width: ${MAIL_BAND_PX}px;`;
 // Outlook's ghost table, written and read back (`§` is a column's width).
-const GHOST_BAND = mso(`<table ${TABLE} width="${MAIL_BAND_PX}" align="center"><tr>`);
-const ghostColumn = (/** @type {number | string} */ width) => mso(`<td width="${width}" valign="top">`);
+const GHOST_BAND = mso(`<table ${TABLE} width="${MAIL_BAND_PX}"><tr>`);
+const ghostColumn = (/** @type {number | string} */ width) => mso(`<td width="${width}" valign="top" style="padding-top: ${AIR_PX}px;">`);
 const ghostNext = (/** @type {boolean} */ last) => mso(`</td>${last ? '' : `<td width="${GUTTER_PX}"></td>`}`);
 const GHOST_CLOSE = mso('</tr></table>');
 
@@ -31,14 +30,16 @@ const GHOST_CLOSE = mso('</tr></table>');
 const bandOpen = (count) => `<tr><td data-columns="${count}"><div style="${BAND_STYLE}">${GHOST_BAND}`;
 /** @param {number | string} width @param {number | string} cap the width and its gutter @param {boolean} last */
 const columnOpen = (width, cap, last) => ghostColumn(width) +
-  `<div style="display: inline-block; width: 100%; max-width: ${cap}px; vertical-align: top;` +
+  `<div style="display: inline-block; width: 100%; max-width: ${cap}px; margin-top: ${AIR_PX}px;` +
+  ` vertical-align: top;` +
   `${last ? '' : ` box-sizing: border-box; padding-right: ${GUTTER_PX}px;`}"><table ${TABLE} width="100%"><tbody>`;
 /** @param {boolean} last */
 const columnClose = (last) => `</tbody></table></div>${ghostNext(last)}`;
 const BAND_CLOSE = `${GHOST_CLOSE}</div></td></tr>`;
 
 /** The bands the email lays out as columns: Web's side-by-side bands whose blocks keep their order in the mail stack
- * and share no keep-together group with a block outside, while each column keeps at least 120 px.
+ * and share no keep-together group with a block outside, while each column keeps at least 200 px, as on Web
+ * (column-limit.js): three stand one below the other.
  * @param {unknown} section @param {readonly { nodes: readonly { id: string }[] }[]} chunks @returns {MailBand[]} */
 export function mailBands(section, chunks) {
   const order = chunks.flatMap(({ nodes }) => nodes.map(({ id }) => id));
@@ -140,7 +141,7 @@ const CLOSE = pattern(BAND_CLOSE, []);
 export const columnState = () => ({ count: 0, index: 0, rows: -1, sum: 0 });
 
 /** Read the column markup at `at` for the mail validator (mail-markup.js). Returns the offset after it, or -1 when
- * it is out of place: a band of two to nine columns, none empty or under 120 px, whose widths and gutters fill the
+ * it is out of place: a band of two to nine columns, none empty or under 200 px, whose widths and gutters fill the
  * band.
  * Block rows inside a column are the validator's own; it counts them in `state.rows`.
  * @param {string} html @param {number} at @param {ColumnState} state */
@@ -180,8 +181,8 @@ const display = (style = '') => style.split(';').map((rule) => rule.split(':'))
   .filter(([name]) => name.trim().toLowerCase() === 'display').at(-1)?.[1]?.trim().toLowerCase();
 
 /** @type {WeakMap<Part, boolean>} */ const bands = new WeakMap();
-/** Whether `node` is a band's centred div as the renderer writes it: the ghost table's four shapes in order around
- * two to nine column divs, whose widths of at least 120 px and gutters fill the band. @param {Part} node */
+/** Whether `node` is a band's div as the renderer writes it: the ghost table's four shapes in order around
+ * two to nine column divs, whose widths of at least 200 px and gutters fill the band. @param {Part} node */
 function isBand(node) {
   if (node.tag !== 'div' || node.attrs.get('style') !== BAND_STYLE) return false;
   if (!bands.has(node)) {

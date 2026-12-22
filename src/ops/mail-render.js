@@ -4,6 +4,7 @@ import { fieldPath } from '../model/binding.js';
 import { isMetric } from '../model/block-words.js';
 import { ARTICLE_OPEN, PULL } from './mail-article.js';
 import { renderContent, typeOf } from './mail-render-content.js';
+import { flatTop } from './mail-column-top.js';
 import { columnStacks, joinColumnRows } from './mail-columns.js';
 import { anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor } from './mail-links.js';
 import { cellOf, RULED } from './mail-cells.js';
@@ -65,7 +66,7 @@ function renderRow(node, index, refusals, row, pageUrl) {
     // Keep the row's anchor and field markers while validating the other rows. This table is never returned.
     body = '<p></p>';
   }
-  return `<tr><td data-block-id="${escape(id)}"${target}${cell}>${markers}${body}${END_ROW}`;
+  return `<tr><td data-block-id="${escape(id)}"${target}${cell}>${markers}${row.top ? flatTop(body) : body}${END_ROW}`;
 }
 
 /** Serialize flattened mail transform nodes in their supplied order. Invalid content throws before HTML is returned.
@@ -89,8 +90,11 @@ function render(mailNodes, opts = {}, pictures = undefined) {
     const node = nodes[index];
     const gap = index > 0 && RULED.has(typeOf(node)) && RULED.has(typeOf(nodes[index - 1]))
       && index < stacks.length && stacks[index] === stacks[index - 1];
+    // the first row of a column: a callout and a quote keep the space inside their own cell
+    const top = index < stacks.length && stacks[index] !== '' && !RULED.has(typeOf(node))
+      && (index === 0 || stacks[index] !== stacks[index - 1]);
     append(rows, (gap ? CALLOUT_GAP : '') + renderRow(node, index, refusals, {
-      sectionId, targets, pageUrl, pictures, note: (reason) =>
+      sectionId, targets, pageUrl, pictures, top, note: (reason) =>
         report(fallbacks,
           { blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
     }, pageUrl));
