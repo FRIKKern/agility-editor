@@ -1,9 +1,11 @@
 // The message's text/plain part: each block's words in order, a bound field's value (or its no-value words), and a
-// cycle between fields refused. It says what the HTML says (mail-render.js): a list keeps its items and markers
-// (list-items.js); a link keeps its address only where a reader can open it from the message, not a fragment or a
-// relative address.
+// cycle between fields refused. Its helpers serve the envelope too. It says what the HTML says (mail-render.js), by
+// the same rules: a list keeps its nested and task items with the same markers (list-items.js); a link keeps its
+// address only where a reader can open it from the message, so a fragment or a relative address (a website-only
+// link) reads as its words. An Action with no address yet is left out.
 // The document, fields and titles are read once per call as own data (mail-plain-read.js), and every built-in is
-// taken at load. Reading and rendering share one budget and depth cap.
+// taken at load: no live array, string or set member, no spread or destructuring of what the caller gave. Reading
+// and rendering share one budget and depth cap per call (mail-plain-read.js).
 import { acceptsFieldValue, fieldPath, resolveBlockValue } from '../model/binding.js';
 import { attributionLine, titleWords } from '../model/block-words.js';
 import { noValueText } from '../model/bound-display.js';
@@ -12,9 +14,8 @@ import { listLines, listOf } from '../model/list-items.js';
 import { FORM_NOTE, mailFormWords } from './mail-form.js';
 import { relativeMailUrl } from './mail-markup.js';
 import { OpRefused } from './place.js';
-import { append, blank, charge, construct, cut, enter, holds, isList, keys, leave, lines, matches, once, PARAGRAPH,
-  PROSE, put, repeat, runPart, setOf, snapshot, startsWith, steps, titlesOf, trimmed, trimmedEnd, weightOf }
-  from './mail-plain-read.js';
+import { append, blank, charge, construct, cut, enter, holds, isList, keys, leave, lines, matches, once, put,
+  repeat, setOf, snapshot, startsWith, steps, titlesOf, trimmed, trimmedEnd, weightOf } from './mail-plain-read.js';
 
 /** @typedef {Record<string, unknown>} Data @typedef {import('./mail-plain-read.js').Budget} Budget */
 
@@ -100,13 +101,12 @@ export function plainText(source, givenFields, givenTitles) {
   const spent = steps(), own = snapshot(spent), doc = record(own(source)), fields = record(own(givenFields));
   const titles = titlesOf(own(givenTitles));
   const active = construct(SavedSet, []), bound = once((field, fallback) => boundValue(fields, field, fallback));
-  let level = 0, prose = false, runs = false;
+  let level = 0;
 
   /** Each render is a step, and its nesting is held to the depth cap. @param {unknown} value @returns {string} */
   function render(value) {
-    const outer = runs;
     charge(spent, 1, ++level);
-    try { return rendered(value); } finally { level--, runs = outer; }
+    try { return rendered(value); } finally { level--; }
   }
 
   /** @param {unknown} value @returns {string} */
@@ -140,7 +140,6 @@ export function plainText(source, givenFields, givenTitles) {
     const content = node.content, text = node.text, slots = node.slots;
     const type = typeof node.type === 'string' ? node.type : '';
     const attrs = record(node.attrs);
-    if (level === 1) prose = holds(PROSE, type);
     const inline = text ?? node.value ?? node.inline ?? node.runs ?? node.children ?? content;
     if (type === 'section') return blocks(node.blocks);
     if (holds(LINK, type)) {
@@ -212,9 +211,6 @@ export function plainText(source, givenFields, givenTitles) {
       const by = render(node.attribution);
       return join([render(bound ?? inline), by && attributionLine(by)], '\n');
     }
-    const part = runs ? runPart(node) : undefined;
-    if (part !== undefined) return render(part);
-    runs ||= prose && holds(PARAGRAPH, type) && (bound ?? text ?? content) != null;
     const line = render(bound ?? inline ?? node.label), mark = record(linkMark(node.marks, spent));
     return linked(line, node.href ?? record(mark.attrs).href ?? mark.href);
   }

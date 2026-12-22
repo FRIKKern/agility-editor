@@ -6,7 +6,7 @@ import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { buildSurfaceExport } from '../src/core/surface-export.js';
 import { readerState } from '../src/model/bound-display.js';
 import { validateMailHtml } from '../src/ops/mail-render.js';
-import { runsMarkup } from '../src/ops/mail-runs.js';
+import { renderMailPlainText } from '../src/ops/mail-envelope.js';
 
 const LINK = 'https://example.com/a';
 const run = (value, ...marks) => ({ type: 'text', value, ...(marks.length && { marks }) });
@@ -165,10 +165,7 @@ test('long and deep content is bounded', () => {
   assert.deepEqual([nested.html, nested.stops], ['', ['section nests deeper than 64 levels']]);
   const many = mail(stored(...Array.from({ length: 60_000 }, () => run('x', mark('bold')))));
   assert.deepEqual([many.html, many.stops], ['', ['section takes more than 100000 reads']]);
-  // The runs' own reader holds without the section's limits before it.
-  assert.throws(() => runsMarkup([deep]), /nested past 64 levels/);
-  assert.throws(() => runsMarkup([run('x'.repeat(600_000)), run('x'.repeat(600_000))]), /longer than 1000000/);
-  let shared = [run('')];
-  for (let i = 0; i < 40; i++) shared = /** @type {any} */ ([shared, shared]);
-  assert.throws(() => runsMarkup(shared), /1000000/);
+  // The text part on its own keeps its limits too.
+  assert.throws(() => renderMailPlainText({ blocks: [stored(...Array.from({ length: 200_000 }, () => run('x')))] }),
+    RangeError);
 });

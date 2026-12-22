@@ -1,6 +1,6 @@
 // The email of every block "+ Block" makes and of every email page the tests share, byte for byte: a digest of its
-// HTML and its text part, taken before stored paragraphs were read (mail-runs.js). A change to these on purpose
-// replaces the digests: the failure prints them.
+// HTML, its text part and its findings, taken on the code before stored paragraphs were cleaned (mail-stored.js). A
+// change to these on purpose replaces the digests: the failure prints them.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
@@ -20,6 +20,10 @@ const BEFORE = {
   'the cards': 'c14af88101b9bcd2',
   'the rich letter': '371adf9aaef4f6d8',
   'formatted paragraphs': '0fa01e9d02050490',
+  'a section, a card and columns': '6556db56ecf8eb6c',
+  'bound blocks': '54ffd6d8a6cb3047',
+  'a long page': 'a14956ba2db57d46',
+  'a long paragraph with long links': 'c3d3acf5a85beb36',
   '+ heading': '32e98db2638accde',
   '+ paragraph': '3be08a42e4feda04',
   '+ image': '59c07a54c793aa46',
@@ -43,15 +47,42 @@ pages['formatted paragraphs'] = { ...createM1Page(), blocks: [
     word(' and a link', { type: 'link', href: 'https://example.com/a' })],
   [word('Bold', { type: 'bold' }), 'and bare\nwords', 7]].map((content, i) => ({ id: `p${i}`, type: 'paragraph',
   text: i ? content : { blocks: [{ type: 'paragraph', content }] } })) };
+const block = (type, more) => ({ id: type, type, ...more });
+const bind = (type, field, more) => block(type, { id: `${type}-${field}`, binding: { field, ...more } });
+const inner = [{ type: 'paragraph', text: 'Inner words' }];
+pages['a section, a card and columns'] = { ...createM1Page(), blocks: [block('paragraph', { text: 'Above' }),
+  block('section', { title: 'Part', blocks: inner }), block('card', { slots: { title: 'Card', body: inner } }),
+  block('columns', { columns: [inner, inner] }), block('quote', { text: { blocks: inner } }),
+  block('cards', { items: [{ title: 'One', body: { blocks: inner } }] }),
+  block('list', { items: [{ content: inner }, 'Two'] }), block('callout', { title: 'Note', content: inner })] };
+pages['bound blocks'] = { ...createM1Page(), blocks: [bind('paragraph', 'words'), bind('heading', 'words'),
+  bind('quote', 'words'), bind('callout', 'words', { mode: 'text' }), bind('action', 'site'),
+  bind('image', 'photo', { alt: 'A boat' }),
+  ...['paragraph', 'rich-text', 'callout', 'quote', 'list'].map((type) => bind(type, 'rich', { mode: 'rich' })),
+  bind('field-bound', 'rich', { mode: 'rich' }), bind('paragraph', 'none', { fallback: 'Fallback' }),
+  bind('paragraph', 'gone')] };
+const VALUES = { words: 'Field words', site: 'https://example.com/a', photo: 'https://example.com/a.png',
+  rich: { blocks: [
+  { type: 'paragraph', content: [word('Rich '), word('words', { type: 'italic' })] },
+  { type: 'paragraph', text: 'Second\nline' }] } };
+const FIELDS = [['words', 'string'], ['site', 'url'], ['photo', 'image'], ['rich', 'portableDoc'],
+  ['none', 'string'], ['gone', 'string']].map(([name, type]) => ({ name, type, title: `The ${name}` }));
+pages['a long page'] = { ...createM1Page(), blocks: Array.from({ length: 300 }, (_, i) => ({ id: `p${i}`,
+  type: ['paragraph', 'heading', 'quote'][i % 3], text: `${i} ${'words '.repeat(i)}` })) };
+// Large in its addresses, small in its email: an ordinary paragraph with such marks is sent as its words.
+pages['a long paragraph with long links'] = { ...createM1Page(), blocks: [block('paragraph', {
+  content: Array.from({ length: 2000 }, (_, i) =>
+    word('a', { type: 'link', href: `https://example.com/${i}${'x'.repeat(500)}` })) })] };
 for (const { id } of listBlockTemplates()) {
   pages[`+ ${id}`] = instantiateTemplate(id, { section: createM1Page(), doc: {}, schema }).state.section;
 }
 
 /** @param {any} section */
 function email(section) {
-  const { section: shown, context, gaps } = readerState(section, []);
+  const { section: shown, context, gaps } = readerState(section, FIELDS, VALUES);
   const { html, envelope, findings } = inspectSection(shown, context, shown.blocks, gaps);
-  const sent = buildSurfaceExport(section, { emailTheme }).email;
+  const sent = buildSurfaceExport(section, { emailTheme, doc: VALUES,
+    schema: { type: 'page', fields: /** @type {any} */ (FIELDS) } }).email;
   return [html, envelope?.multipart.plainText.body, findings, sent.html, sent.findings];
 }
 
@@ -59,7 +90,7 @@ test('ordinary emails are byte for byte what they were', () => {
   let exported = 0;
   const now = Object.fromEntries(Object.entries(pages).map(([name, page]) => {
     const parts = email(page);
-    assert.ok(parts[0], `${name} is an email`);
+    assert.ok(parts[0], `${name} is an email: ${JSON.stringify(parts[2])}`);
     if (parts[3]) exported++;
     return [name, createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16)];
   }));

@@ -9,11 +9,11 @@ const freeze = Object.freeze, isArray = Array.isArray, isFinite = Number.isFinit
 const SavedMap = Map, SavedString = String, mapGet = Map.prototype.get, mapSet = Map.prototype.set;
 const mapHas = Map.prototype.has, toWellFormed = String.prototype.toWellFormed;
 // Objects nested deeper than this are refused, so content inside itself cannot exhaust the stack.
-export const MAX_DEPTH = 64;
+const MAX_DEPTH = 64;
 // A longer list is refused, so a list's own length cannot make a loop run for ever.
 const MAX_LENGTH = 65535;
 // Longer words or escaped text are refused before they are joined, so shared content cannot double them past memory.
-export const MAX_TEXT = 1_000_000;
+const MAX_TEXT = 1_000_000;
 // Map keys beside an object's property keys: whether it is a list, and that a trap threw.
 const LIST = freeze({ __proto__: null }), HOSTILE = freeze({ __proto__: null });
 // The same references as mail-markup.js `escape`, looked up in a record with no prototype.
@@ -35,9 +35,6 @@ export class MailRenderRefusal extends TypeError {
 export function refuse(code, message) {
   throw new MailRenderRefusal(code, message);
 }
-
-/** Whether an inline node is a line break. @param {unknown} type */
-export const isBreak = (type) => type === 'hardBreak' || type === 'hard_break' || type === 'break';
 
 /** @returns {never} */
 const notText = () => refuse('mail-text', 'expected plain text or text-bearing content');
@@ -91,19 +88,6 @@ export function plain(value) {
     }
     return out;
   };
-  // Set inside a paragraph, whose runs may keep their words in `value` or `children`, as PortableDoc stores them.
-  let runs = false;
-  /** A paragraph's part with neither text nor content; a part of another kind says nothing. @param {object} from
-   * @param {number} depth @returns {string} */
-  const run = (from, depth) => {
-    const type = read(from, 'type'), own = read(from, 'value'), children = read(from, 'children');
-    if (isBreak(type)) return '\n';
-    if ((type === 'text' || type === 'code') && typeof own === 'string') return text(own, depth + 1);
-    if (children !== null && typeof children === 'object' && read(children, LIST) === true) {
-      return join(children, depth + 1, '');
-    }
-    return typeof type === 'string' ? '' : notText();
-  };
   /** An object's words: a list's places, a record's blocks, else its text or content. @param {object} from
    * @param {number} depth @returns {string} */
   const words = (from, depth) => {
@@ -115,12 +99,7 @@ export function plain(value) {
     const own = read(from, 'text');
     if (own != null) return text(own, depth + 1);
     const other = read(from, 'content');
-    if (own !== null && other === undefined) return runs ? run(from, depth) : notText();
-    const outer = runs;
-    runs ||= read(from, 'type') === 'paragraph';
-    const inner = text(other, depth + 1);
-    runs = outer;
-    return inner;
+    return own === null || other !== undefined ? text(other, depth + 1) : notText();
   };
   /** Each object's words are worked out once per depth, so shared content is read and joined once.
    * @param {unknown} from @param {number} depth @returns {string} */
@@ -140,7 +119,7 @@ export function plain(value) {
 }
 
 /** `text` with markup characters written as references, one character at a time. @param {string} text */
-export function escapeText(text, breaks = false) {
+function escapeText(text, breaks = false) {
   const whole = apply(toWellFormed, text, []);
   let out = '';
   for (let i = 0; i < whole.length; i += 1) {
