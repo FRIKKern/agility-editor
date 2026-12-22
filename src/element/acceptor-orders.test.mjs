@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dispatchFrom, flush, mount } from './text-edit-harness.mjs';
 
-const BOX = '[data-slot="agility-text"]', LETTERS = 'abcdfghijkpqrsuvxyz0123456789ABCDEFGHIJKLMNPQRSUVXYZ';
+// No letter of the page's own words is among those that are typed.
+const BOX = '[data-slot="agility-text"]', LETTERS = 'abdfghijkpqrsuvxyz0123456789ABCDEFGHIJKLMNPQRSUVXYZ';
 const SAVING = /being saved/;
 
 /** Three texts, one below the other; `loose`: the last one has no place, so it can be deleted. */
@@ -18,8 +19,9 @@ function page(/** @type {boolean} */ loose) {
     relations: [], frames: { wide: { cols: 24, ref: true, places } } } });
 }
 
-/** An editor at such a host, and an author. @param {string} contract @param {boolean} loose */
-function author(contract, loose) {
+/** An editor at such a host, and an author. `empties`: they may take the last letter of a text away too.
+ * @param {string} contract @param {boolean} loose @param {boolean} empties */
+function author(contract, loose, empties) {
   const { el, doc } = /** @type {any} */ (mount({}, page(loose)));
   doc.hasFocus = () => true;
   el.contract = contract;
@@ -44,7 +46,7 @@ function author(contract, loose) {
   const change = (inputType, from, to, put) => {
     const area = box();
     // An emptied text is closed by Escape without a change, as with any host: that is not asked about here.
-    if (!(area.value.slice(0, from) + put + area.value.slice(to)).trim()) return false;
+    if (!empties && !(area.value.slice(0, from) + put + area.value.slice(to)).trim()) return false;
     const event = Object.assign(new Event('beforeinput', { bubbles: true, cancelable: true }), { inputType });
     if (!area.dispatchEvent(event)) return false;
     area.value = area.value.slice(0, from) + put + area.value.slice(to);
@@ -91,16 +93,17 @@ const dice = (/** @type {number} */ seed) => () => {
 const STEPS = /** @type {const} */ ([['letter', 40], ['Enter', 54], ['line', 56], ['Backspace', 62], ['word', 64],
   ['undo', 67], ['caret', 74], ['open', 82], ['Escape', 88], ['frame', 93], ['answer', 100]]);
 
-/** One author. @param {number} seed @param {string[]} log */
-async function writes(seed, log) {
-  const roll = dice(seed * 7919), a = author(seed % 5 ? '0.2' : '0.1', seed % 3 === 0);
+/** One author. `bar`: they press Undo and Redo in the bar too, so what is seen may change.
+ * @param {number} seed @param {string[]} log @param {boolean} bar */
+async function writes(seed, log, bar) {
+  const roll = dice(seed * 7919), a = author(seed % 5 ? '0.2' : '0.1', seed % 3 === 0, bar);
   let letter = 0;
   /** Nothing the author sees may change by it, and `sends` says whether it may send. */
   const quietly = async (/** @type {string} */ what, /** @type {boolean} */ sends, /** @type {() => any} */ run) => {
     const before = a.seen(), { calls } = a;
     await run();
     log.push(what);
-    assert.equal(a.seen(), before, `${what} changes what is seen`);
+    if (!bar || /^(NO|frame)$/.test(what)) assert.equal(a.seen(), before, `${what} changes what is seen`);
     if (!sends) assert.equal(a.calls, calls, `${what} sends a step`);
   };
   const show = () => process.env.ORDERS_SHOW && console.log(log.at(-1), a.waiting.length, JSON.stringify(a.words()),
@@ -109,7 +112,11 @@ async function writes(seed, log) {
   await a.open('p1');
   for (let step = 0; step < 30; step += 1) {
     const at = roll() * 100, what = STEPS.find(([, upTo]) => at < upTo)?.[0] ?? 'answer', area = a.box();
-    if (what === 'letter') {
+    if (bar && roll() < 0.1) {
+      const side = roll() < 0.65 ? 'undo' : 'redo';
+      a.el[side]();
+      log.push(`${side} in the bar`);
+    } else if (what === 'letter') {
       const each = LETTERS[letter++ % LETTERS.length], before = a.seen(), took = a.key(each);
       log.push(took ? each : `(${each})`);
       if (!took) assert.equal(a.seen(), before);
@@ -148,7 +155,8 @@ async function writes(seed, log) {
     for (let i = 0; i < 20 && a.boxes().length; i += 1) { a.boxes()[0].focus(); a.key('Escape'); await a.settle(); }
   });
   assert.equal(a.boxes().length, 0, 'no text is left open');
-  const words = a.words();
+  const words = a.words(), typed = [...words.join('')].filter((each) => LETTERS.includes(each));
+  assert.equal(new Set(typed).size, typed.length, 'no letter is there twice');
   assert.equal(words.join('').replace(/\s/g, ''), a.seen(), 'the page is what is seen');
   let steps = 0;
   for (; steps < 60 && a.el.undo(); steps += 1) await a.settle();
@@ -158,14 +166,15 @@ async function writes(seed, log) {
 }
 
 const FROM = Number(process.env.ORDERS_FROM ?? 1), COUNT = Number(process.env.ORDERS ?? 1000);
-for (let first = FROM; first < FROM + COUNT; first += 100) {
+for (const bar of [false, true]) for (let first = FROM; first < FROM + COUNT / (bar ? 4 : 1); first += 100) {
   const last = Math.min(first + 99, FROM + COUNT - 1);
-  test(`authors ${first} to ${last}: no letter is lost, doubled or put elsewhere`, async () => {
-    const wrong = [];
-    for (let seed = first; seed <= last; seed += 1) {
-      /** @type {string[]} */ const log = [];
-      await writes(seed, log).catch(({ message }) => wrong.push(`${seed}: ${log.join(' ')}\n${message}`));
-    }
-    assert.equal(wrong.length, 0, `${wrong.length} wrong\n${wrong.slice(0, 5).join('\n\n')}`);
-  });
+  test(`authors ${first} to ${last}${bar ? ', with Undo in the bar' : ''}: no letter is lost, doubled or put elsewhere`,
+    async () => {
+      const wrong = [];
+      for (let seed = first; seed <= last; seed += 1) {
+        /** @type {string[]} */ const log = [];
+        await writes(seed, log, bar).catch(({ message }) => wrong.push(`${seed}: ${log.join(' ')}\n${message}`));
+      }
+      assert.equal(wrong.length, 0, `${wrong.length} wrong\n${wrong.slice(0, 5).join('\n\n')}`);
+    });
 }

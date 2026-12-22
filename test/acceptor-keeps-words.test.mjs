@@ -337,7 +337,6 @@ test('a refused paragraph stays below those that go in at the same place later',
   await a.answer(true);
   await a.open('p1');
   await a.type('\nfirst');
-  await a.answer();
   assert.equal(a.seen(), [TITLE, 'One abc', 'first', 'late'].join('\n'));
   a.key('Escape');
   await a.settle();
