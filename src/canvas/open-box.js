@@ -18,11 +18,15 @@ const isOpen = (/** @type {Element} */ editor) => Boolean(editor.querySelector(B
 /** @type {WeakMap<Element, Set<() => void>>} */ const waiting = new WeakMap();
 /** @type {WeakMap<Element, Set<() => boolean>>} */ const gates = new WeakMap();
 
-/** Makes the change now, or once no box is open in the editor. The same change waits only once.
+/** How often it is looked for whether the box is closed, in ms. */
+const LOOK = 100;
+
+/** Makes the change now, or once no box is open in the editor. The same change waits only once. It looks at the page
+ * itself: a field that is drawn away tells nobody that it lost the focus. An editor that is taken down lets go.
  * @param {Element} editor @param {() => void} change @returns {boolean} whether it was made */
 export function whenClosed(editor, change) {
-  const doc = editor.ownerDocument, Observer = doc?.defaultView?.MutationObserver;
-  if (!Observer || !isOpen(editor)) {
+  const win = editor.ownerDocument?.defaultView;
+  if (!win?.setInterval || !isOpen(editor)) {
     change();
     return true;
   }
@@ -33,19 +37,12 @@ export function whenClosed(editor, change) {
   }
   const changes = new Set([change]);
   waiting.set(editor, changes);
-  // It is told once the step that closed the box is over. By then Enter has opened the next one.
-  const look = () => {
-    if (isOpen(editor) || waiting.get(editor) !== changes) return;
-    watch.disconnect();
-    doc.removeEventListener('focusin', left);
-    doc.removeEventListener('focusout', left);
+  const timer = win.setInterval(() => {
+    if (editor.isConnected && isOpen(editor)) return;
+    win.clearInterval(timer);
     waiting.delete(editor);
-    for (const each of changes) each();
-  };
-  const left = () => { setTimeout(look); }, watch = new Observer(look);
-  doc.addEventListener('focusin', left);
-  doc.addEventListener('focusout', left);
-  watch.observe(editor, { childList: true, subtree: true, attributeFilter: [UNSAVED] });
+    if (editor.isConnected) for (const each of changes) each();
+  }, LOOK);
   return false;
 }
 

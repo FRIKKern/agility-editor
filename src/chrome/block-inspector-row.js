@@ -146,6 +146,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   aside.prepend(panel);
   // A field that is marked can't be applied. Undo, or another width, waits until the author has put it right.
   askFirst(editor, () => {
+    inspector.mark();
     const wrong = /** @type {HTMLElement | undefined} */ ([...panel.querySelectorAll('[data-invalid]')]
       .find((field) => field.matches('input, textarea') && !field.closest('[hidden]')));
     wrong?.focus();
@@ -175,11 +176,13 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   note.style.cssText = 'flex-basis: 100%; margin: 0; color: var(--ui-foreground)';
   panel.querySelector('[data-slot=agility-block-actions]')?.append(note);
   const say = (/** @type {string} */ words = '') => { note.textContent = words; note.hidden = !words; };
-  /** What was said of the words kept for the block the author came back to. */ let back = '';
+  /** What was said of words kept for the block that is chosen just now. Undo chooses the block it changes, and tells of
+   * its step right after. */ let back = '';
   editor.addEventListener('bp-agility:select', () => {
     say();
     back = inspector.kept(editor.selected[0]) ?? '';
     sync(true);
+    if (back) queueMicrotask(() => { back = ''; });
   });
   editor.addEventListener('bp-agility:ops', () => say());
   // The save has ended: apply what waited, unless the author is still in a field, whose own Tab or Enter applies it.
@@ -216,7 +219,6 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
     /** @type {string[]} */ const undone = history ? ops.map((/** @type {{ id: string }} */ { id }) => id) : [];
     const lost = undone.map((id) => id === chosen && back || inspector.kept(id)).find(Boolean);
     sync(false, Boolean(back) && undone.includes(chosen), undone);
-    back = '';
     const words = lost?.split(' wasn’t applied')[0], by = history === 'redo' ? 'Redo' : 'Undo';
     if (words) say(`${words} is gone: ${by} changed that block.`);
   });

@@ -6,6 +6,7 @@ import { box, dispatchFrom, editing, flush, key, mount, node, status } from './t
 
 const draft = (el) => el.querySelector('[data-slot="agility-text"]');
 const note = (el) => el.querySelector('[data-slot="agility-key-note"]').textContent;
+const PARAGRAPH = /^Esc or (⌘|Ctrl\+)Enter saves\. Enter splits or adds a paragraph\./;
 const said = (section) => section.blocks.map((b) => b.heading ?? b.text ?? b.type);
 const type = (area, text) => {
   area.value = text;
@@ -46,12 +47,15 @@ function columns() {
 for (const level of [1, 2, 3]) for (const index of [2, 4]) {
   test(`level ${level}, ${index === 2 ? 'high' : 'low'} on the page: two sentences go in, one Undo each`, () => {
     const page = withHeading(level, index), { el, area, doc, details } = editing('s', page), before = said(page);
-    assert.match(area.getAttribute('aria-description'), /goes on in a paragraph below\. Esc saves here\./);
+    assert.match(area.getAttribute('aria-description'), /^Enter saves and goes on below\. Esc saves\.$/);
     type(area, 'Opening hours');
     key(area, 'Enter');
     at(doc, draft(el));
+    assert.match(draft(el).getAttribute('aria-description'), PARAGRAPH, 'the new box says how a paragraph ends');
+    assert.match(note(el), PARAGRAPH);
     type(draft(el), 'Nine to five.');
     key(draft(el), 'Enter');
+    assert.match(note(el), PARAGRAPH);
     at(doc, draft(el));
     type(draft(el), 'Closed on Mondays.');
     key(draft(el), 'Escape');
@@ -78,6 +82,7 @@ test('an empty paragraph below is used, and one that still has sample words is r
     key(area, 'Enter');
     const body = box(el, 'p1');
     at(doc, body);
+    assert.match(note(el), PARAGRAPH);
     assert.deepEqual([body.selectionStart, body.selectionEnd], [0, text.length]);
     type(body, 'Nine to five.');
     key(body, 'Escape');
@@ -125,7 +130,7 @@ test('a heading in a column of its own goes on in that column', () => {
   assert.ok(places[added].area[0] >= places.h1.area[2] && places.p1.area[0] >= places[added].area[2]);
 });
 
-test('where another box crosses its column, and on a free grid, Enter saves and says where letters go', async () => {
+test('where another box crosses its column, and on a free grid, Enter saves and stays', async () => {
   const crossed = columns(), free = withHeading(2, 2);
   crossed.layout.frames.wide.places.h0.area = [1, 1, 2, 12];
   crossed.layout.frames.wide.places.h1.area = [1, 9, 2, 17];
@@ -138,9 +143,6 @@ test('where another box crosses its column, and on a free grid, Enter saves and 
     assert.ok(!draft(el));
     assert.equal(doc.activeElement.dataset.blockId, id);
     assert.equal(el.section.blocks.find((b) => b.id === id).heading, 'Saved');
-    assert.match(note(el), /Letters typed now go nowhere\. Press Enter to write in it again\./);
-    key(doc.activeElement, 'Enter');
-    assert.doesNotMatch(note(el), /go nowhere/);
   }
 });
 
