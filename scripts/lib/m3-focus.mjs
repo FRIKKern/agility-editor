@@ -59,7 +59,9 @@ export async function ring(tab, id) {
   const style = await tab.evaluate(`(() => {
     const el = document.activeElement, r = el.getBoundingClientRect(), s = getComputedStyle(el);
     if (!el.matches(':focus-visible') || !r.width || !r.height) throw new Error('No keyboard focus');
-    const x = Math.round((Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2);
+    // A handle stands on the line round its block, which runs into the middle of its ring: look beside the line.
+    const x = el.matches('[data-resize]') ? Math.round(r.left) + 1
+      : Math.round((Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2);
     const bottom = r.top < 8;
     const y = Math.round(bottom ? r.bottom : r.top);
     return { x, y, bottom, selected: el.hasAttribute('data-block-id'), left: scrollX, top: scrollY,
