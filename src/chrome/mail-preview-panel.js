@@ -5,9 +5,9 @@ import { createChromeButton } from './button.js';
 import { createInboxRow } from './mail-inbox-row.js';
 import { createMailFrameDialog } from './mail-frame-dialog.js';
 import { createMailFrame } from './mail-frame.js';
-import { MAIL_PREVIEW_MARKUP } from './mail-preview-markup.js';
+import { fillSheetHeading, lowButton, MAIL_PREVIEW_MARKUP, showImages } from './mail-preview-markup.js';
 import {
-  clientSupport, compatibilityCopy, DARK_DESCRIPTION, exportCopy, gmailSizeCopy, IMAGES_COPY, inspectSection,
+  clientSupport, compatibilityCopy, exportCopy, gmailSizeCopy, IMAGES_COPY, inspectSection,
   own,
 } from './mail-preview-view.js';
 
@@ -30,21 +30,19 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   const element = doc.importNode(/** @type {HTMLElement} */ (page.body.firstElementChild), true);
   const widthControl = element.querySelector('[aria-label="Email width"]');
   const darkControl = element.querySelector('[aria-label="Dark-mode checks"]');
+  const widthField = widthControl.parentNode;
   const darkField = darkControl.parentNode;
-  const darkDescription = doc.createElement('p');
-  darkDescription.id = `agility-mail-dark-description-${++nextDarkDescriptionId}`;
-  darkDescription.textContent = DARK_DESCRIPTION;
-  darkControl.setAttribute('aria-describedby', darkDescription.id);
-  darkField.appendChild(darkDescription);
-  const status = element.querySelector('p[role="status"]');
   const part = (name) => /** @type {HTMLElement} */ (element.querySelector(`[data-slot=agility-mail-${name}]`));
+  const settings = part('settings'), sheet = part('sheet');
+  const darkDescription = part('dark-description');
+  darkDescription.id = `agility-mail-dark-description-${++nextDarkDescriptionId}`;
+  darkControl.setAttribute('aria-describedby', darkDescription.id);
+  const status = element.querySelector('p[role="status"]');
   const controls = part('controls');
-  const sheet = part('sheet');
   const title = sheet.querySelector('h3');
   const inbox = createInboxRow(part('snippet'), part('inbox-note'));
   const content = part('content');
-  const images = part('images');
-  const imagesNote = images.querySelector('p');
+  const images = part('images'), row = images.parentNode, imagesNote = images.querySelector('p');
   Object.assign(content.dataset, { skin: 'neutral', colorScheme: 'light' });
   content.style.marginBlockEnd = 'calc(var(--ui-spacing, 0.25rem)*3)';
   const source = part('source');
@@ -102,14 +100,15 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
       } else element.removeAttribute('tabindex');
     }
   });
-  content.before(fullSize.element);
+  images.after(fullSize.element);
   const imagesButton = createChromeButton(doc, 'Load images', () => {
-    if (owns(sheet, images, imagesButton.host, imagesButton.slot) && !images.hidden) {
+    if (owns(sheet, row, images, imagesButton.host, imagesButton.slot) && !images.hidden) {
       loadImages = !loadImages;
       updateSheet();
     }
   }, true);
-  images.append(imagesButton.host);
+  lowButton(imagesButton.slot);
+  images.prepend(imagesButton.host);
 
   function setSourceExpanded(expanded) {
     code.hidden = !expanded;
@@ -119,11 +118,11 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
   function updateSheet() {
     const current = preview?.checkpoint?.sheets[mode];
     sheet.hidden = !current;
-    title.textContent = current ? `${mode === 'mobile' ? 'Mobile' : 'Desktop'} preview (${current.width} px)` : '';
+    fillSheetHeading(title, mode, current?.width);
     sheet.style.maxWidth = current ? `${current.width}px` : '';
     inbox.show(current && preview);
     const html = (current && preview?.html) || '';
-    images.hidden = !/<img src="(?!cid:)/.test(html);
+    showImages(images, /<img src="(?!cid:)/.test(html));
     imagesButton.setDisabled(images.hidden);
     imagesButton.slot.setAttribute('aria-pressed', String(loadImages));
     imagesNote.textContent = loadImages ? IMAGES_COPY.loaded : IMAGES_COPY.blocked;
@@ -195,7 +194,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
 
   /** @param {Event} event */
   function changeWidth(event) {
-    if (!owns(widthControl) || widthControl.hasAttribute('disabled')) return;
+    if (!owns(settings, widthField, widthControl) || widthControl.hasAttribute('disabled')) return;
     const value = /** @type {CustomEvent} */ (event).detail?.value;
     if (value !== 'desktop' && value !== 'mobile') return;
     mode = value;
@@ -204,7 +203,7 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
 
   /** @param {Event} event */
   function changeDarkMode(event) {
-    if (!owns(darkField, darkControl) || darkControl.hasAttribute('disabled')) return;
+    if (!owns(settings, darkField, darkControl) || darkControl.hasAttribute('disabled')) return;
     const value = /** @type {CustomEvent} */ (event).detail?.value;
     if (value !== 'on' && value !== 'off') return;
     darkMode = value === 'on';
@@ -269,7 +268,6 @@ export function createMailPreviewPanel(doc, { onSelectBlock, onExportHtml, listD
     element.remove();
   }
 
-  darkDescription.hidden = true;
   sync();
-  return { element, after: sheet, sync, destroy };
+  return { element, after: controls, sync, destroy };
 }
