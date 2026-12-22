@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 const T = (name) => `scripts/dev-${name}.test.mjs`, U = (name) => `test/${name}.test.mjs`;
-export const tests = [resolve('scripts/author-trial/repo.mjs'), T('ready-columns'), T('columns-check'), T('columns'), T('block-palette-order'),
+export const tests = [resolve('scripts/author-trial/repo.mjs'), T('ready-columns'), T('columns-check'), T('columns'), T('block-palette-order'), T('keep-the-look'), T('live-layout'), T('quote-look'), T('empty-image'),
   ...['ready-columns', 'column-limit', 'keep-the-look', 'article-mode', 'article-parity', 'article-edits', 'article-frames', 'reader-article',
     'canvas-fit', 'block-palette-popover', 'starter-palette', 'mail-ordinary-unchanged', 'note-sentences'].map(U),
   ...['chrome/block-palette', 'chrome/block-palette-groups', 'chrome/block-palette-keys', 'chrome/block-palette-words', 'chrome/palette-insertion',
