@@ -3,9 +3,9 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
-import { cleanText, clearRefusal, nextLine, refuseEmpty, sayRefused, textBox } from './text-box.js';
-import { coverWords, textHost } from './text-host.js';
+import { cleanText, clearRefusal, refuseEmpty, sayRefused, textBox } from './text-box.js';
 import { deleteKey, enterAt, splitAt, undoKey, waitingKey } from './text-keys.js';
+import { seatIn } from './text-seat.js';
 import { openTexts, paragraphsIn, sentWords } from './text-wait.js';
 
 export { applyBoundNote, boundNote } from './bound-note.js';
@@ -25,26 +25,25 @@ export { textField, textHost } from './text-host.js';
 export function editText(node, edit, draft) {
   const { multiline, label, words, starter, say, commit, wait } = edit;
   const doc = node.ownerDocument;
-  const host = edit.continuation ? nextLine(doc) : textHost(node);
-  if (!host) return null;
-  const shown = host.textContent ?? '';
-  const { box, error } = textBox(doc, edit, draft?.value ?? words, !words && host.localName !== 'figure' ? shown : '');
+  const seat = seatIn(node, edit);
+  if (!seat) return null;
+  const hint = !words && seat.host.localName !== 'figure' ? seat.shown : '';
+  const { box, error } = textBox(doc, edit, draft?.value ?? words, hint);
   /** 'open'; 'asked': its step has no answer yet; 'turn': its finish waits for another step's answer; or 'over'. */
   let state = 'open', typed = Boolean(draft && draft.value !== words), answered = false;
   let { several = false, head = '', wish = null } = draft ?? /** @type {Partial<Kept>} */ ({});
   const way = sentWords(box, say);
   const caretAt = (/** @type {number} */ at) => box.setSelectionRange(at, at);
   const focused = () => deepActiveElement(box) === box;
+  const holds = () => deepActiveElement(seat.node) === seat.node;
   const keep = (/** @type {Partial<Kept>} */ more = {}) => /** @type {Kept} */ ({ value: box.value,
     start: box.selectionStart, end: box.selectionEnd, several, head, wish, focus: focused(), ...more });
   const close = (/** @type {boolean} */ refocus) => {
     const back = refocus && focused(); // A delayed save can finish after focus has left.
     state = 'over';
     box.remove();
-    if (restore) restore();
-    else if (edit.continuation) host.remove();
-    else host.textContent = shown;
-    if (back && node.isConnected) node.focus({ preventScroll: true });
+    seat.clear();
+    if (back && seat.node.isConnected) seat.node.focus({ preventScroll: true });
   };
   const cancelDraft = () => { close(true); edit.resume?.(); };
   /** Finishes the box, unless its paragraph is to be deleted. */
@@ -53,7 +52,7 @@ export function editText(node, edit, draft) {
   };
   const leaveBox = (/** @type {boolean} */ refocus) => {
     leaves(refocus);
-    if (refocus && focused()) node.focus({ preventScroll: true });
+    if (refocus && focused()) seat.node.focus({ preventScroll: true });
   };
   const breakAt = (/** @type {number} */ from, to = from) => {
     if (!several) head = box.value.slice(0, from);
@@ -117,14 +116,14 @@ export function editText(node, edit, draft) {
         caretAt(split || raw.length);
         several = false;
       }
-      const back = wish?.refocus && deepActiveElement(node) === node;
+      const back = wish?.refocus && holds();
       wish = null;
       answered = false;
       way.send([], null);
       state = box.isConnected ? 'open' : 'over';
       if (back && state === 'open') box.focus({ preventScroll: true });
       const current = state === 'over' ? edit.current() : null;
-      if (state === 'over') restore?.();
+      if (state === 'over') seat.uncover();
       const retry = state === 'open' ? box : current && editText(current, edit, keep({ focus: undefined }));
       if (retry) return sayRefused(retry, edit, why);
       say(`${label} not saved: ${why}. Dropped: ${cleanText(box.value, multiline)}`);
@@ -208,7 +207,7 @@ export function editText(node, edit, draft) {
     // Plain Enter changes the paragraph structure. Ctrl/Cmd+Enter validates the existing field in place.
     if (advance && edit.empty === 'commit') { finish(true, true); return; }
     if (edit.continuation && !advance) { cancelDraft(); return; }
-    refuseEmpty(box, error, host, edit);
+    refuseEmpty(box, error, seat.host, edit);
   });
   box.addEventListener('input', () => {
     typed = true;
@@ -230,6 +229,11 @@ export function editText(node, edit, draft) {
         if (!focused()) leaves();
         return;
       }
+      // The canvas was drawn anew, but not by an answer: the box is put back as it is.
+      if (edit.busy() && seat.put(box, edit.current())) {
+        if (holds()) box.focus({ preventScroll: true });
+        return;
+      }
       if (state === 'turn') state = 'open'; // Another page has come, and nobody will answer.
       if (!wait(held)) finish(false);
     };
@@ -238,10 +242,8 @@ export function editText(node, edit, draft) {
   });
   box.addEventListener('focus', () => { if (wish?.how === 'leave') wish = null; });
   markComposing(box);
-  const restore = edit.field && coverWords(host, box);
-  if (!restore) host.replaceChildren(box);
-  if (edit.continuation) node.append(host);
-  if (draft?.focus ?? (!draft || deepActiveElement(node) === node)) {
+  seat.put(box);
+  if (draft?.focus ?? (!draft || holds())) {
     box.focus({ preventScroll: true });
     edit.hint(box);
     if (edit.atStart || edit.continuation || edit.undo) {

@@ -17,6 +17,8 @@ export const EMBED_BREAKS = [
     'the host answers in the middle of a word'),
   ...broken('text-wait.js', 'if (composing) {', 'if (!canvas) {', /the page/,
     'a letter is being composed when the host answers'),
+  ...broken('text-edit.js', 'if (edit.busy() && seat.put(', 'if (!edit.busy() && seat.put(', /the text is closed/,
+    'the host changes the layout before it has answered'),
   ...broken('text-edit.js', 'several ||= was || (advance && Boolean(value));', 'several = false;', /the page/,
     'a heading that is written anew is refused first'),
   ...broken('text-edit.js', '      wish = null;\n      answered = false;', "      wish = { how: 'enter' };",
@@ -30,6 +32,6 @@ export const EMBED_BREAKS = [
   ...broken('canvas-writing.js', 'undo: undoable ? ctrl.undo : undefined', 'undo: undefined', /the page/,
     'Undo in the empty text after an answer'),
   ...broken('canvas-writing.js', 'const paragraphs = continuation',
-    'if (tail.length > 1) tail.pop(); const paragraphs = continuation', /letters are lost/,
+    'if (tail.length) tail.pop(); const paragraphs = continuation', /letters are lost/,
     'one Undo takes back all that was written before the answer'),
 ];

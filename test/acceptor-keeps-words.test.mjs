@@ -393,6 +393,25 @@ test('a letter that is being composed is finished before the answer changes anyt
   assert.deepEqual(a.words(), [TITLE, 'One abc', 'def']);
 });
 
+for (const typed of ['before', 'after']) test(`the other layout is drawn while a step waits: words written ${typed} it are kept`, async (t) => {
+  const a = writer(t);
+  a.el.frame = 'wide';
+  await a.open('p1');
+  await a.type(' abc\nde');
+  await a.open('h1');
+  if (typed === 'before') await a.type(' x');
+  a.el.frame = 'compact';
+  await flush();
+  if (typed === 'after') { await a.open('h1'); await a.type(' x'); a.key('Escape'); }
+  await a.settle();
+  for (let i = 0; i < 3 && a.el.querySelector(BOX); i++) {
+    a.el.querySelector(BOX).focus();
+    a.key('Escape');
+    await a.settle();
+  }
+  assert.deepEqual(a.words(), [`${TITLE} x`, 'One abc', 'de']);
+});
+
 test('another page while a step waits takes the words, and says so', async (t) => {
   const a = writer(t);
   await a.open('p1');
