@@ -111,7 +111,8 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     const frame = activeFrame(), usual = fittingWidth(editor.clientWidth, [frame]) ?? state.width;
     sync({ ...state, narrowed: fit.narrowed, wide: fit.offered, frame, usual });
   }
-  const undo = parent && parent === editorBar ? editorBar.querySelector('[data-slot=toolbar]') : null;
+  const undo = /** @type {HTMLElement | null} */ (
+    parent && parent === editorBar ? editorBar.querySelector('[data-slot=toolbar]') : null);
   if (undo) undo.before(bar);
   else if (parent) parent.append(bar);
   else editor.before(bar);
@@ -119,6 +120,8 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   if (parent && parent === editorBar) {
     bar.style.display = 'contents';
     Object.assign(editorBar.style, { alignItems: 'center', justifyContent: 'flex-start' });
+    // Some air between what changes the view and what changes the page.
+    if (undo) undo.style.marginInlineStart = 'min(1rem, 1vw)';
   }
 
   const stressTrigger = /** @type {HTMLButtonElement} */ (bar.querySelector('[data-slot="select-trigger"]'));

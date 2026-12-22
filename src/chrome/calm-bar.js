@@ -9,7 +9,7 @@ const LINE = '1px solid var(--ui-border)';
 /** A switch or a toolbar as high as the buttons beside it: its frame counts in the height.
  * @param {HTMLElement | null | undefined} node */
 export function rowHeight(node) {
-  if (node) Object.assign(node.style, { boxSizing: 'border-box', minBlockSize: ROW_HEIGHT, alignItems: 'stretch' });
+  if (node) Object.assign(node.style, { boxSizing: 'border-box', minBlockSize: ROW_HEIGHT, alignItems: 'center' });
 }
 
 /** Read out, never drawn: what another control on the screen already shows. */
@@ -29,19 +29,20 @@ export function keepBarInView(editor, bar) {
   const doc = editor.ownerDocument, win = doc.defaultView, root = doc.documentElement;
   const pad = 'calc(var(--pad)*-1)';
   Object.assign(bar.style, { zIndex: '2', background: 'var(--ui-background)', borderBottom: LINE,
-    margin: pad, padding: 'calc(var(--u)*1.5) var(--pad)', rowGap: 'var(--u)' });
+    margin: pad, padding: 'calc(var(--u)*1.5) var(--pad)', rowGap: 'calc(var(--u)/2)' });
   let fixed = false;
   const fit = () => {
     const high = bar.getBoundingClientRect().height, stays = high > 0 && high * 5 <= win.innerHeight;
     const box = editor.getBoundingClientRect(), scrolls = editor.style.overflowX === 'auto';
     const next = stays && scrolls && box.top < 0 && box.bottom > high;
-    bar.style.insetBlockStart = stays ? '0' : 'auto';
+    // In a box that scrolls, sticky counts from inside its padding, so there the bar gives the padding back.
+    bar.style.insetBlockStart = stays && (next || !scrolls) ? '0' : 'auto';
     if (next !== fixed) {
       editor.style.paddingBlockStart = next ? `calc(var(--pad) + ${high}px)` : '';
       bar.style.position = next ? 'fixed' : 'sticky';
       fixed = next;
     }
-    Object.assign(bar.style, { insetInlineStart: next ? `${box.left}px` : '0',
+    Object.assign(bar.style, { insetInlineStart: next ? `${box.left}px` : scrolls ? pad : '0',
       inlineSize: next ? `${editor.clientWidth}px` : '', boxSizing: next ? 'border-box' : '' });
     const room = stays ? `${Math.ceil(high)}px` : '';
     root.style.scrollPaddingBlockStart = room;

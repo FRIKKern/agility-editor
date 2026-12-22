@@ -18,8 +18,8 @@ const CORNER = `polygon(
 // Beside Check page, what the check found: two lines at most, and never so wide that a button goes to a row of its own.
 const FOUND = 'margin:0;font-size:0.875rem;line-height:1.25;max-block-size:2.5em;overflow:hidden;text-align:end;'
   + 'max-inline-size:clamp(4.75rem, 100vw - 52rem, 22rem)';
-/** Where the header is two rows, and Live page is in More. */
-const PHONE = '(width < 600px)';
+/** Where the header is two rows, and where Live page goes into More so that a wider one still is one row. */
+const PHONE = '(width < 600px)', TIGHT = '(width < 960px)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
@@ -97,19 +97,19 @@ export function mountHeader({ doc, editor, nav }) {
   if (!header) return;
   const brand = /** @type {HTMLElement} */ (header.firstElementChild);
   if (brand !== nav) brand.style.cssText = `display:flex;align-items:center;min-block-size:${ROW_HEIGHT}`;
-  const phone = doc.defaultView?.matchMedia?.(PHONE);
+  const phone = doc.defaultView?.matchMedia?.(PHONE), tight = doc.defaultView?.matchMedia?.(TIGHT);
   const fit = () => {
-    const small = Boolean(phone?.matches);
-    header.style.cssText = `align-items:center;justify-content:flex-start;gap:${small ? '6px 8px' : '0.5rem'};`
+    const small = Boolean(phone?.matches), away = Boolean(tight?.matches);
+    header.style.cssText = `align-items:center;justify-content:flex-start;gap:${small ? '4px 8px' : '0.5rem'};`
       + `padding:${small ? '6px 12px 0' : '0.5rem 1rem 0'}`;
     if (found) found.style.cssText = small ? UNSEEN : FOUND;
     for (const item of /** @type {NodeListOf<HTMLElement>} */ (surfaces?.querySelectorAll('[value]') ?? [])) {
       item.style.paddingInline = small ? '6px' : '';
     }
-    if (live && small) more?.querySelector('ui-popover-title')?.after(live);
+    if (live && away) more?.querySelector('ui-popover-title')?.after(live);
     else if (live) last.prepend(live);
-    if (live) live.style.cssText = small ? 'display:block;padding-block:0.5rem' : 'margin-inline-end:0.5rem';
+    if (live) live.style.cssText = away ? 'display:block;padding-block:0.5rem' : 'margin-inline-end:0.5rem';
   };
   fit();
-  phone?.addEventListener?.('change', fit);
+  for (const width of [phone, tight]) width?.addEventListener?.('change', fit);
 }
