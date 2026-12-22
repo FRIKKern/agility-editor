@@ -30,10 +30,11 @@ async function mount(t, fields) {
 
 const LINK = { type: 'link', href: 'https://example.org/guide', title: 'The guide', rel: 'next' };
 /** Keys no reader of ours knows, on the document, its paragraph, a piece of text and a mark. */
-const stored = () => ({ version: 3, meta: { by: 'x' }, blocks: [{ type: 'paragraph', id: 'inner', align: 'end', content: [
+const stored = () => ({ version: 3, meta: { by: 'x' }, blocks: [{ type: 'paragraph', id: 'inner', align: 'end',
+  content: /** @type {any[]} */ ([
   { type: 'text', text: 'Read ', id: 'r1' }, { type: 'text', text: 'the guide', marks: [LINK], attrs: { size: 2 } },
   { type: 'text', text: ' first, and then ' }, { type: 'text', text: 'rest', marks: [{ type: 'italic', _key: 'm' }] },
-  { type: 'text', text: '.', _key: 'k5', note: null }] }] });
+  { type: 'text', text: '.', _key: 'k5', note: null }]) }] });
 
 test('a word typed in an old paragraph changes that word and nothing else', async (t) => {
   for (const field of ['content', 'text']) {
@@ -59,7 +60,8 @@ test('italic, a new address, a split and no formatting left keep the other keys'
   await key('i', CTRL);
   await key('Escape');
   const want = stored(), [first, ...rest] = want.blocks[0].content;
-  want.blocks[0].content = [{ ...first, text: 'Read', marks: [{ type: 'italic' }] }, { type: 'text', text: ' ' }, ...rest];
+  want.blocks[0].content = [{ ...first, text: 'Read', marks: [{ type: 'italic' }] }, { type: 'text', text: ' ' },
+    ...rest];
   assert.deepEqual(italic.block().content, want);
   italic.el.remove();
 
@@ -71,7 +73,7 @@ test('italic, a new address, a split and no formatting left keep the other keys'
   const all = paragraphs.flatMap((b) => b.content.blocks[0].content);
   assert.deepEqual({ ...paragraphs[0].content, blocks: 0 }, { ...stored(), blocks: 0 });
   assert.deepEqual(all.filter((run) => run.marks?.[0]?.href).map((run) => [run.text, run.marks, run.attrs]),
-    [['the ', [LINK], { size: 2 }], ['guide', [LINK], { size: 2 }]].map(([text, ...more]) => [text.trim(), ...more]));
+    [['the', [LINK], { size: 2 }], ['guide', [LINK], { size: 2 }]]);
   assert.deepEqual(all.slice(-2), stored().blocks[0].content.slice(-2));
   split.el.remove();
 
@@ -84,7 +86,8 @@ test('italic, a new address, a split and no formatting left keep the other keys'
 });
 
 test('a paragraph with two texts keeps both: plain words can be written, and the author is told why', async (t) => {
-  const content = { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Bold', marks: [{ type: 'strong' }] }] }] };
+  const bold = { type: 'text', text: 'Bold', marks: [{ type: 'strong' }] };
+  const content = { blocks: [{ type: 'paragraph', content: [bold] }] };
   const { block, box, el } = await mount(t, { text: 'Plain', content });
   assert.equal(box().localName, 'textarea');
   assert.match(said(), /second stored text/);
@@ -140,7 +143,7 @@ test('no link in the open text opens an address', async (t) => {
   assert.equal(opened.mock.callCount(), 0);
 });
 
-test('unsaved follows the editor at once, and a letter typed and taken away again leaves nothing unsaved', async (t) => {
+test('unsaved follows the editor at once, and a letter typed and taken away leaves nothing unsaved', async (t) => {
   const { box } = await mount(t, { text: 'A lamp' });
   const unsaved = () => box().getAttribute('data-agility-unsaved');
   const { view } = box()._editor;

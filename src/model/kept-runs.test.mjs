@@ -11,9 +11,11 @@ const HREF = 'https://example.org/a', OTHER = 'https://example.org/b';
 /** The same numbers in every run. @param {number} seed */
 function random(seed) {
   const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let i = 0; i < 3; i++) next(); // The first ones of a small seed are all near 0.
   const upTo = (/** @type {number} */ n) => Math.floor(next() * n);
   const name = () => Array.from({ length: 6 }, () => 'abcdefghijklmnopqrstuvwxyz'[upTo(26)]).join('');
-  const VALUES = [() => null, () => upTo(99), () => name(), () => false, () => ({ [name()]: [name(), null] }), () => []];
+  const VALUES = [() => null, () => upTo(99), () => name(), () => false, () => ({ [name()]: [name(), null] }),
+    () => []];
   const extras = () => ({ ...(upTo(2) && { id: name() }), ...(upTo(3) === 0 && { _key: name() }),
     ...Object.fromEntries(Array.from({ length: upTo(3) }, () => [`x${name()}`, VALUES[upTo(VALUES.length)]()])) });
   return { upTo, name, extras };
@@ -21,15 +23,18 @@ function random(seed) {
 
 /** A stored paragraph where every piece has words of its own. @param {ReturnType<typeof random>} made */
 function document({ upTo, name, extras }) {
-  const content = Array.from({ length: 1 + upTo(6) }, () => {
+  const content = Array.from({ length: 1 + upTo(6) }, (_, i) => {
     const marks = [...(upTo(3) === 0 ? [{ type: 'italic', ...extras() }] : []),
       ...(upTo(3) === 0 ? [{ ...extras(), type: 'link', href: `https://example.org/${name()}` }] : [])];
     if (upTo(9) === 0) marks.push({ type: 'link', href: `https://example.org/${name()}`, ...extras() });
-    return { type: 'text', ...extras(), text: upTo(8) ? `${upTo(3) ? '' : ' '}${name()} ${name()}` : '',
+    return { type: 'text', ...extras(), text: upTo(8) ? `${'αβγδεζ'[i]}${name()} ${name()}` : '',
       ...((marks.length || upTo(2)) && { marks }) };
   });
   return { ...extras(), blocks: [{ type: 'paragraph', ...extras(), content }] };
 }
+/** A piece that holds nothing but what Agility writes: it may be joined with one like it. */
+const own = (piece) => JSON.stringify(strip(piece, 'type', 'text')) === JSON.stringify(piece.marks
+  ? { marks: piece.marks.map(({ type, href }) => ({ type, ...(href && { href }) })) } : {});
 const list = (body) => (body.text?.blocks ?? body.content.blocks)[0].content;
 const words = (runs) => runs.map((run) => run.text).join('');
 const strip = (value, ...keys) => Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
@@ -59,7 +64,13 @@ test('an edit anywhere leaves every other piece, and every unknown key, exactly 
     const next = cleanRuns(edit(runs, from, to, look ? '' : 'ÆØÅ'.slice(made.upTo(4)), look));
     if (!next.length) continue;
     const field = made.upTo(2) ? 'text' : 'content', block = { id: 'p', type: 'paragraph', [field]: doc };
-    const [body] = keptBodies(block, [next]), now = body[field].blocks[0], say = `seed ${seed}`;
+    const [body] = keptBodies(block, [next]), say = `seed ${seed}`;
+    if (typeof body.text === 'string') {
+      const { blocks: [inner], ...rest } = doc;
+      assert.deepEqual([body, rest, strip(inner, 'type', 'content')], [{ text: words(next) }, {}, {}], say);
+      continue;
+    }
+    const now = body[field].blocks[0];
     assert.deepEqual(doc, was, `${say}: the stored one is not touched`);
     assert.deepEqual(strip(body[field], 'blocks'), strip(doc, 'blocks'), `${say}: the document's keys`);
     assert.deepEqual(strip(now, 'content'), strip(doc.blocks[0], 'content'), `${say}: the paragraph's keys`);
@@ -68,11 +79,12 @@ test('an edit anywhere leaves every other piece, and every unknown key, exactly 
     for (const piece of doc.blocks[0].content) {
       const end = at + piece.text.length, found = now.content.filter((p) => 'id' in piece ? p.id === piece.id
         : JSON.stringify(p) === JSON.stringify(piece));
-      if (end <= from || at >= to) {
+      const alone = end <= from || at >= to;
+      if (alone && !own(piece)) {
         assert.ok(now.content.some((p) => JSON.stringify(p) === JSON.stringify(piece)),
           `${say}: ${JSON.stringify(piece)} in ${JSON.stringify(now.content)}`);
         whole++;
-      } else if ('id' in piece && found.length) {
+      } else if (!alone && 'id' in piece && found.length) {
         assert.equal(found.length, 1, `${say}: one name, one piece`);
         assert.deepEqual(strip(found[0], 'text', 'marks'), strip(piece, 'text', 'marks'), `${say}: a changed piece`);
         for (const mark of piece.marks ?? []) if (!look?.href || mark.type !== 'link') {
@@ -83,7 +95,7 @@ test('an edit anywhere leaves every other piece, and every unknown key, exactly 
       at = end;
     }
   }
-  assert.ok(whole > 800 && keys > 200, `${whole} left alone, ${keys} changed`);
+  assert.ok(whole > 500 && keys > 100, `${whole} left alone, ${keys} changed`);
 });
 
 const TITLED = { type: 'link', href: HREF, title: 'T', rel: 'x', target: '_blank' };
@@ -109,6 +121,12 @@ test('a new address keeps the link\'s other keys, and words over a link keep the
     attrs: { c: 3 } });
   assert.deepEqual(at([{ text: 'Read the guide first.' }]).map((p) => [p.text, p.id, p.attrs?.c, p.marks]),
     [['Read ', 'r1', undefined, undefined], ['the guide', undefined, 3, []], [' first.', undefined, undefined, []]]);
+});
+
+test('words typed beside a piece with a name are a piece of their own, and inside it part of it', () => {
+  const at = (runs) => list(keptBodies(block, [runs])[0]).map((p) => [p.text, p.id]);
+  assert.deepEqual(at([{ text: 'Now ' }, ...RUNS]).slice(0, 2), [['Now ', undefined], ['Read ', 'r1']]);
+  assert.deepEqual(at([{ text: 'Reread ' }, ...RUNS.slice(1)])[0], ['Reread ', 'r1']);
 });
 
 test('the same words twice: the one that is left keeps its own keys', () => {
@@ -138,7 +156,10 @@ test('an old single text, the space around a paragraph, and a very long one', ()
     { content: { v: 1, blocks: [{ type: 'text', text: ' Older', id: 'i' }] } });
   assert.deepEqual(keptBodies(old, [[{ text: 'Old', italic: true }]])[0].content.blocks[0],
     { type: 'paragraph', id: 'i', content: [{ type: 'text', text: ' ' },
-      { type: 'text', text: 'Old', marks: [{ type: 'italic' }] }].map((p) => ({ marks: [], ...p })) });
+      { type: 'text', text: 'Old', marks: [{ type: 'italic' }] }] });
+  const spaced = portableParagraph([{ text: ' Old ' }, { text: 'one ', italic: true }]);
+  assert.deepEqual(keptParagraph(spaced, [{ text: ' Older ' }, { text: 'one ', italic: true }]),
+    portableParagraph([{ text: ' Older ' }, { text: 'one ', italic: true }]), 'the form shows that space itself');
   const long = Array.from({ length: 300 }, (_, i) => ({ type: 'text', text: `${i} word `.repeat(9), id: `r${i}` }));
   const doc = { blocks: [{ type: 'paragraph', content: long }] }, runs = paragraphRuns(doc);
   const next = keptParagraph(doc, [{ text: 'New ' }, ...runs.slice(0, 200), { text: 'New ' }, ...runs.slice(202),

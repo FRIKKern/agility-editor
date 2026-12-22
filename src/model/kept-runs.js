@@ -68,8 +68,8 @@ function pair(was, a, aEnd, now, b, bEnd, same) {
   }
 }
 
-/** Finds the stored piece of every character now in the paragraph. New words join a piece beside them that looks the
- * same, or one they were written over. @param {Piece[]} pieces @param {Char[]} was @param {Char[]} now */
+/** Finds the stored piece of every character now in the paragraph. New words join the piece they were written in or
+ * over, when they look the same. @param {Piece[]} pieces @param {Char[]} was @param {Char[]} now */
 function trace(pieces, was, now) {
   pair(was, 0, was.length, now, 0, now.length, alike);
   for (let j = 0, end = 0; j < now.length; j = end + 1) {
@@ -77,14 +77,18 @@ function trace(pieces, was, now) {
     // The same characters in between, formatted in another way.
     if (end > j) pair(was, j ? now[j - 1].from + 1 : 0, now[end]?.from ?? was.length, now, j, end, () => true);
   }
-  for (let j = 0, last = -1; j < now.length; last = Math.max(last, now[j++].piece)) {
-    if (now[j].piece >= 0) continue;
-    let end = j;
-    while (end < now.length && now[end].piece < 0) end++;
-    const fits = (/** @type {number} */ piece) => pieces[piece] && alike(pieces[piece], now[j]);
-    let piece = last;
-    if (!fits(piece)) for (piece = now[end]?.piece ?? pieces.length; piece > last && !fits(piece);) piece--;
-    if (piece > last || fits(piece)) now[j].piece = piece;
+  for (let j = 0, end = 0; j < now.length; j = end + 1) {
+    for (end = j; end < now.length && now[end].from < 0;) end++;
+    if (end === j) continue;
+    const left = j ? now[j - 1].from : -1, right = now[end]?.from ?? was.length;
+    // The pieces the new words were written in or over. Beside a whole piece they are a piece of their own.
+    const open = [...new Set(was.slice(left + 1, right).map((char) => char.piece))];
+    if (!open.length && was[left]?.piece === was[right]?.piece) open.push(was[left]?.piece ?? -1);
+    let next = 0;
+    for (let k = j; k < end; k++) {
+      const at = open.findIndex((piece, i) => i >= next && pieces[piece] && alike(pieces[piece], now[k]));
+      if (at >= 0) now[k].piece = open[next = at];
+    }
   }
 }
 
@@ -110,13 +114,14 @@ const bare = (raw) => only(raw, ['type', 'text', 'marks'])
   && marksOf(raw).every((mark) => only(mark, mark.type === 'link' ? ['type', 'href'] : ['type']))
   && new Set(marksOf(raw).map((mark) => mark.type)).size === marksOf(raw).length;
 
-/** The pieces each paragraph now holds. @param {Piece[]} pieces @param {Run[][]} rows @returns {Part[][]} */
-function parts(pieces, rows) {
+/** The pieces each paragraph now holds. @param {Piece[]} pieces @param {Run[][]} rows
+ * @param {boolean} [trimmed] the space around the words was dropped from the rows @returns {Part[][]} */
+function parts(pieces, rows, trimmed = false) {
   const was = pieces.flatMap((piece, i) => charsOf(piece, 0, i)), stored = pieces.map(({ text }) => text).join('');
   was.forEach((char, i) => { char.from = i; });
   const words = rows.map((runs, row) => runs.flatMap((run) => charsOf(run, row)));
-  // A save drops the space around a paragraph. What was stored around it stays.
-  if (stored.trim()) {
+  // What was stored around the words stays.
+  if (trimmed && stored.trim()) {
     const fresh = (/** @type {Char[]} */ chars, /** @type {number} */ row) =>
       chars.map((char) => ({ ...char, piece: -1, from: -1, row }));
     words[0]?.unshift(...fresh(was.slice(0, stored.length - stored.trimStart().length), 0));
@@ -177,7 +182,7 @@ function filled(inner, row) {
 export function keptBodies(block, rows) {
   const { text, content } = ownRecord(block), doc = typeof text === 'object' && text ? text : content;
   const { inner, pieces } = doc && typeof doc === 'object' ? read(doc) : { inner: null, pieces: [] };
-  return parts(pieces, rows).map((row, i) => {
+  return parts(pieces, rows, true).map((row, i) => {
     const old = !i && inner;
     const words = plain(row) && (!old || (only(doc, ['blocks'])
       && only(inner, inner.type === 'text' ? ['type', 'text'] : ['type', 'content'])));

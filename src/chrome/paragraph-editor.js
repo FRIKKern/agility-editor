@@ -1,5 +1,6 @@
 import { paperState } from '../canvas/paper-editor.js';
 import { buildProse } from '../canvas/prose.js';
+import { fieldIssue } from '../core/block-content.js';
 import { displayBlock } from '../model/bound-display.js';
 import { keptParagraph } from '../model/kept-runs.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
@@ -104,6 +105,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const mark = (kind) => {
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
+      // The rule of the link field on the page.
+      if (kind === 'link' && link.value && fieldIssue('href', link.value)) {
+        return void (note.textContent = 'Enter a valid link.');
+      }
       try { runs = formatRuns(runs, a, b, kind, link.value); }
       catch (error) { note.textContent = error.message; return; }
       note.textContent = '';
