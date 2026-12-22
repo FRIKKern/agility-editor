@@ -129,7 +129,7 @@ test('Email preview keeps its controls usable across widths and sections', { ski
       assert.deepEqual(await evaluate(`(() => {
         const control = q('[aria-label="Dark-mode checks"]');
         const note = document.getElementById(control.getAttribute('aria-describedby'));
-        return [note.checkVisibility(), note.hidden, note.textContent];
+        return [note === control.nextElementSibling, note.hidden, note.textContent];
       })()`), [true, false, 'Shows the email’s dark colors in clients like Apple Mail. ' +
         'Gmail and Outlook use their own color inversion.']);
     } finally {

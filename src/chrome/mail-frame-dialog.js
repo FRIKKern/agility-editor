@@ -1,4 +1,5 @@
 import { BUTTON_WRAP } from './button.js';
+import { lowButton } from './mail-preview-markup.js';
 
 const MARKUP = `
 <ui-dialog data-slot="dialog" hidden>
@@ -36,6 +37,7 @@ export function createMailFrameDialog(source, parser, focusPreview) {
   const element = /** @type {Dialog} */ (doc.importNode(parsed.body.firstElementChild, true));
   const wrap = /** @type {HTMLElement} */ (element.querySelector('ui-dialog-trigger'));
   const trigger = element.querySelector('button');
+  lowButton(trigger);
   const close = /** @type {HTMLButtonElement} */ (element.querySelector('ui-dialog-close button'));
   const content = /** @type {HTMLElement} */ (element.querySelector('ui-dialog-content'));
   const scroll = /** @type {HTMLElement} */ (element.querySelector('[data-slot=agility-mail-full-size]'));

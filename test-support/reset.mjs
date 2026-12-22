@@ -10,17 +10,28 @@ async function frames(evaluate, /** @type {string} */ condition, /** @type {stri
   }
 }
 
-/** Presses `selector` in a dialog that has just opened, until the press reaches it. For a frame or so Chrome can still
- * send a press to the sandboxed email frame the dialog covers (see pointerClick in mail-frame.mjs), which ignores it.
+const PAINTED = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
+
+/** Presses `selector` in a dialog that has just opened. Once drawn, the button must be on top where it is pressed:
+ * anything over it fails the test at once. Only the sandboxed email under a dialog can still take a press the page
+ * itself gives the button, until Chrome catches up (see pointerClick in mail-frame.mjs): that press is tried again.
  * @param {(expression: string) => Promise<any>} evaluate @param {(selector: string) => Promise<void>} click
  * @param {string} selector */
 async function pressInDialog(evaluate, click, selector) {
-  await evaluate(`document.querySelector('${selector}').addEventListener('pointerdown',
-    () => { window.dialogPressed = true; }, { once: true }), window.dialogPressed = false`);
   for (let attempt = 0; attempt < 30; attempt++) {
+    await evaluate(PAINTED);
+    const cover = await evaluate(`(() => {
+      const button = document.querySelector('${selector}'), r = button.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      window.dialogPressed = false;
+      button.addEventListener('pointerdown', () => { window.dialogPressed = true; }, { once: true });
+      return button.contains(top) ? '' : top?.outerHTML.slice(0, 120) ?? 'nothing: it is out of the window';
+    })()`);
+    if (cover) throw new Error(`${selector} is covered by ${cover}`);
     await click(selector);
     if (await evaluate('window.dialogPressed')) return;
-    await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
+    const at = await evaluate('document.activeElement?.localName');
+    if (at !== 'iframe') throw new Error(`The press on ${selector} went elsewhere; focus on ${at}`);
   }
   throw new Error(`No press reached ${selector}`);
 }

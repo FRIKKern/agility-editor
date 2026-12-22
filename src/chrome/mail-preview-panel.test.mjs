@@ -122,14 +122,14 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       panel.element.after(other);
       const width = q('[aria-label="Email width"]');
       const dark = q('[aria-label="Dark-mode checks"]');
-      const field = dark.parentNode;
+      const field = dark.parentNode, home = width.parentNode;
       width.remove();
       other.append(dark);
       for (const [control, value] of [[width, 'mobile'], [dark, 'on']]) {
         control.dispatchEvent(new CustomEvent('valuechange', { detail: { value } }));
       }
       const result = [part('sheet').style.maxWidth, part('dark-note').hidden];
-      field.parentNode.prepend(width);
+      home.append(width);
       field.append(dark);
       other.remove();
       return result;
