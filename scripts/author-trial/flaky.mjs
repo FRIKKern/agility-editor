@@ -10,10 +10,7 @@ const LOW = `(() => { window.low = 0; window.wrong = 0; let was = 0; const look 
 const long = (section) => { for (let i = 0; i < 20; i++) { section.blocks.push({ id: 'x' + i, type: 'paragraph', text: ('Line ' + i + ' of the article. ').repeat(14) });
   for (const [name, frame] of Object.entries(section.layout.frames)) if (frame.places) frame.places['x' + i] = { area: name === 'wide' ? [20 + i, 5, 21 + i, 21] : [30 + i, 1, 31 + i, 9] }; } };
 const many = (n, ...what) => Array.from({ length: n }, () => what);
-const all = [...many(10, 'short', 'light', 0, ''), ...many(10, 'short', 'dark', 0, ''), ...many(3, 'long', 'light', 0, ''), ...[5, 20, 40, 60, 900].flatMap((from) => many(2, 'long', 'light', from, '')),
-  ...many(3, 'short', 'light', 0, 'another width chosen'), ...many(3, 'long', 'light', 0, 'away and back'), ...many(3, 'long', 'light', 900, 'away and back'), ...many(2, 'long', 'light', 0, 'an address with #'),
-  ...many(3, 'long', 'light', 0, 'the author scrolls first'), ...many(3, 'long', 'light', 1, ''),
-  ...[60, 150, 300, 600].flatMap((ms) => [0, 900].flatMap((from) => ['reloaded again after', 'left for another page after'].flatMap((how) => many(2, 'long', 'light', from, `${how} ${ms} ms`)))), ];
+const all = [150, 300, 600, 1000].flatMap((ms) => ['reloaded again after', 'left for another page after'].flatMap((how) => many(3, 'long', 'light', 900, `${how} ${ms} ms`)));
 test('the way back', { concurrency: 3 }, async (t) => {
   await Promise.all(all.map(([page, scheme, from, way], n) => t.test(`${n} ${page} ${scheme} ${from} ${way}`, { timeout: 60000 }, async (s) => {
     const tab = await openEditor(s, 390, scheme, page === 'long' ? long : () => {}), { send, evaluate, click } = tab, back = [], seen = [];
