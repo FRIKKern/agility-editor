@@ -46,6 +46,7 @@ export function mountPictureDrop(doc, editor) {
   mark.setAttribute('aria-hidden', 'true');
   label.style.cssText = LABEL;
   /** Something dragged from this page itself (a picture, a link) is not ours to take. */ let own = false;
+  /** What the drag last came into: it has left the page when it leaves that. @type {EventTarget | null} */ let over;
 
   /** The block a point belongs to: the one under it, or beside a block, the last one that starts above it.
    * @param {Element} under @param {number} y @returns {Element | undefined} */
@@ -99,9 +100,13 @@ export function mountPictureDrop(doc, editor) {
     if (!mark.isConnected) doc.body.append(mark);
   }
 
-  /** Chooses the block, which finishes a text that is open. One that can't be finished keeps its words, and nothing is
-   * added. @param {string} id */
-  const choose = (id) => editor.focusBlock(id) && editor.selected[0] === id && !canvas()?.querySelector(OPEN);
+  /** Chooses the block. A text that is open is finished first, as when the author presses anywhere else. One that can't
+   * be finished keeps its words, and nothing is added. @param {string} id */
+  function choose(id) {
+    const writing = /** @type {HTMLElement | null} */ (doc.activeElement);
+    if (writing?.closest(OPEN)) writing.blur();
+    return editor.focusBlock(id) && editor.selected[0] === id && !canvas()?.querySelector(OPEN);
+  }
 
   /** The same road as Choose image…, for this block. @param {string} id @param {File} file */
   function give(id, file) {
@@ -140,11 +145,12 @@ export function mountPictureDrop(doc, editor) {
     win.addEventListener(type, (event) => {
       if (!ours(event)) return;
       event.preventDefault();
+      over = event.target;
       /** @type {DataTransfer} */ (event.dataTransfer).dropEffect = 'copy';
       show(aim(event), event);
     });
   }
-  win.addEventListener('dragleave', ({ relatedTarget }) => { if (!relatedTarget) show(null); });
+  win.addEventListener('dragleave', ({ target }) => { if (target === over) show(null); });
   win.addEventListener('drop', (event) => {
     if (!ours(event)) return;
     event.preventDefault();
