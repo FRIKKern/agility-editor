@@ -1,12 +1,13 @@
 // The words Copy my edit takes (standalone-conflict.js): what the author has changed and no save has stored, as plain
 // text that can be pasted anywhere. Each block is read from what readers see of it (../canvas/page-render.js), so
 // formatted words, lists and nested blocks come along, a line for each. A link has its address after it.
+import { FORM_PREVIEW } from '../canvas/form.js';
 import { blockHtml } from '../canvas/page-render.js';
 import { liveReaderBlock } from '../model/reader-words.js';
 
 /** @typedef {import('./standalone-shell.js').Section} Section */
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
-/** @typedef {{ fields?: any[], values?: Record<string, unknown> }} Fields */
+/** @typedef {{ fields?: any, values?: Record<string, unknown> }} Fields */
 
 const WORDS = new Set(['heading', 'title', 'text', 'content', 'body', 'alt', 'caption', 'attribution', 'items', 'slots',
   'media', 'action']);
@@ -16,15 +17,16 @@ const LETTER = /[\p{L}\p{N}]/u, CUT = '\u0000';
 const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Our own markup as lines of text. @param {string} html */
-const linesOf = (html) => html.replace(/<p id="[^"]*-preview-note"[^]*?<\/p>/g, '')
+const linesOf = (html) => html
   .replace(/<img\b[^>]*?\salt="([^"]*)"[^>]*>/g, `${CUT}$1${CUT}`)
   // An address inside the page says nothing anywhere else.
   .replace(/<a\b[^>]*?\shref="([^"#][^"]*)"[^>]*>([^]*?)<\/a>/g, (_, href, words) =>
     words.trim() === href ? words : `${words.trimEnd()} (${href})${words.slice(words.trimEnd().length)}`)
   .replace(/<\/?(?:a|em|strong|span|small|i|b|code)\b[^>]*>/g, '').replace(/<br>/g, '\n').replace(/<[^>]*>/g, CUT)
   .replace(/&(lt|gt|quot|#39|amp);/g, (_, sign) => SIGNS[sign])
-  // A dash alone is where a form's answer goes.
-  .split(CUT).map((line) => line.trim()).filter((line) => line && line !== '—').join('\n');
+  // What a form says of itself, and the dash where an answer goes, aren't the author's.
+  .split(CUT).map((line) => line.trim()).filter((line) => line && line !== '—' && line !== FORM_PREVIEW)
+  .join('\n');
 
 /** The words and addresses a block is stored with. `runs`: also those of its formatted text, one by one.
  * @param {any} value @param {boolean} runs @param {string} [key] @returns {string[]} */
@@ -73,7 +75,7 @@ export function unsavedText(page, saved, fields = {}) {
  * @param {Fields & { section: Section | null }} now @param {Draft} [saved] */
 export function unsavedWords({ section, fields, values }, saved) {
   const was = new Map((saved?.fields ?? []).map((field) => [field.name, field]));
-  const lines = (fields ?? []).filter((field) => !same(field, was.get(field.name))
+  const lines = (/** @type {any[]} */ (fields ?? [])).filter((field) => !same(field, was.get(field.name))
     || !same(values?.[field.name], saved?.values?.[field.name])).map(({ name, title }) => {
     const value = values?.[name], words = typeof value === 'object' && value
       ? wordsOf({ id: '', type: 'paragraph', content: value }, {}) : `${value ?? ''}`;
