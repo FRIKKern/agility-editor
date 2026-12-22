@@ -102,6 +102,7 @@ test('leaving by Tab, Apply or another block stores it; one Undo takes back the 
     await evaluate(`${EDITOR}.focusBlock('a1')`);
     await press('z', MOD);
     assert.equal(await evaluate(`${block('a1')}.href`), before, `${name}: one Undo`);
+    await evaluate(`${EDITOR}.focusBlock('a1')`); // Undo selects the block that was selected then
     assert.deepEqual(await box(HREF), [before, '', ''], `${name}: the box after Undo`);
   }
   // Undo inside the box is the browser's own, and never leaves half a change stored.
