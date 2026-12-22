@@ -38,7 +38,9 @@ export function draftRoutes({ origin, workspace, project, dataset, id }) {
  * @param {Routes} routes @param {string} url @param {unknown} rev @param {Record<string, unknown>} set */
 export function draftWrite(routes, url, rev, set) {
   if (typeof rev !== 'string' || !rev) throw new Error(NO_REV);
-  if (!Object.keys(set).every(key => SETTABLE.test(key))) throw new Error('A save holds only the page’s content.');
+  const plain = set !== null && typeof set === 'object' && !Array.isArray(set);
+  if (!plain || !Object.keys(set).every(key => SETTABLE.test(key)))
+    throw new Error('A save holds only the page’s content.');
   if (url === routes.writeUrl) {
     if (routes.draftId !== `drafts.${routes.id}`) throw new Error('A save on this route names a draft.');
     return JSON.stringify({ mutations: [{ patch: { id: routes.draftId, ifRevisionID: rev, set } }] });

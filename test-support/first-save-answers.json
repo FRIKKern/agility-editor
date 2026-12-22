@@ -1,0 +1,148 @@
+{
+ "in-use": {
+  "rehearsal 200": {
+   "warnings": [
+    {
+     "code": "patch.forked_published",
+     "message": "this patch names a published document but writes a DRAFT twin (`drafts.story`): this patch minted a NEW draft twin off the published row. Every canonical reader (/v1/data/doc, /v1/tasks/:id, the board, the queue) is published-first and will keep serving the OLD row until the draft is published — `bp doc publish page story` (or the sanctioned verb for this type) is what makes the edit visible.",
+     "severity": "warning"
+    }
+   ],
+   "results": [
+    {
+     "id": "drafts.story",
+     "operation": "update",
+     "document": {
+      "_id": "drafts.story",
+      "_rev": "d65410f89fef49686445a7a4bb08951c"
+     }
+    }
+   ],
+   "transactionId": "636c97954a09dbd69618fe61fb55d692",
+   "dryRun": true
+  },
+  "save 200": {
+   "warnings": [
+    {
+     "code": "patch.forked_published",
+     "message": "this patch names a published document but writes a DRAFT twin (`drafts.story`): this patch minted a NEW draft twin off the published row. Every canonical reader (/v1/data/doc, /v1/tasks/:id, the board, the queue) is published-first and will keep serving the OLD row until the draft is published — `bp doc publish page story` (or the sanctioned verb for this type) is what makes the edit visible.",
+     "severity": "warning"
+    }
+   ],
+   "results": [
+    {
+     "id": "drafts.story",
+     "operation": "update",
+     "document": {
+      "_id": "drafts.story",
+      "_rev": "a65313d95afbb21fbfe78a182b425c9e"
+     }
+    }
+   ],
+   "transactionId": "aa8bab13f08fc19332fdef6f27417ca1"
+  },
+  "rehearsal 412": {
+   "error": {
+    "code": "precondition_failed",
+    "message": "document revision mismatch",
+    "hint": "Re-fetch the document and retry with the current revision — it changed under you.",
+    "details": {
+     "id": "drafts.story",
+     "index": 0,
+     "actual": "3a460e8a007763d4cc218bf205f011a5",
+     "expected": "87af6a2fc62f85d2a474bd139cb59193"
+    }
+   }
+  },
+  "save 412": {
+   "error": {
+    "code": "precondition_failed",
+    "message": "document revision mismatch",
+    "hint": "Re-fetch the document and retry with the current revision — it changed under you.",
+    "details": {
+     "id": "drafts.story",
+     "index": 0,
+     "actual": "d318793eea81dcc46ec5cbcb7f1d219d",
+     "expected": "8ef85dca77d86d5a67c185a502fb0ac8"
+    }
+   }
+  }
+ },
+ "next": {
+  "rehearsal 200": {
+   "warnings": [
+    {
+     "code": "patch.forked_published",
+     "message": "this patch names a published document but writes a DRAFT twin (`drafts.story`): this patch minted a NEW draft twin off the published row. Every canonical reader (/v1/data/doc, /v1/tasks/:id, the board, the queue) is published-first and will keep serving the OLD row until the draft is published — `bp doc publish page story` (or the sanctioned verb for this type) is what makes the edit visible.",
+     "severity": "warning"
+    }
+   ],
+   "results": [
+    {
+     "id": "drafts.story",
+     "operation": "update",
+     "document": {
+      "_id": "drafts.story",
+      "_rev": "4b813f1373154cdcf2081fd9fceca4fb"
+     }
+    }
+   ],
+   "transactionId": "b99807e612fb906c802ae503fa898f7a",
+   "dryRun": true
+  },
+  "save 200": {
+   "warnings": [
+    {
+     "code": "patch.forked_published",
+     "message": "this patch names a published document but writes a DRAFT twin (`drafts.story`): this patch minted a NEW draft twin off the published row. Every canonical reader (/v1/data/doc, /v1/tasks/:id, the board, the queue) is published-first and will keep serving the OLD row until the draft is published — `bp doc publish page story` (or the sanctioned verb for this type) is what makes the edit visible.",
+     "severity": "warning"
+    }
+   ],
+   "results": [
+    {
+     "id": "drafts.story",
+     "operation": "update",
+     "document": {
+      "_id": "drafts.story",
+      "_rev": "af3d1b1dd4044b1e944b184b8bfb13c1"
+     }
+    }
+   ],
+   "transactionId": "dc82055003ae70890c7090a13dbc4d1d"
+  },
+  "rehearsal 412": {
+   "error": {
+    "code": "precondition_failed",
+    "message": "document revision mismatch",
+    "hint": "Re-fetch the document and retry with the current revision — it changed under you.",
+    "details": {
+     "id": "drafts.story",
+     "index": 0,
+     "actual": "8f41525494043846d9c1108bdb8861fb",
+     "expected": "9e1809c1808ddbdc3c4b85875ab06362"
+    }
+   }
+  },
+  "save 412": {
+   "error": {
+    "code": "precondition_failed",
+    "message": "document revision mismatch",
+    "hint": "Re-fetch the document and retry with the current revision — it changed under you.",
+    "details": {
+     "id": "drafts.story",
+     "index": 0,
+     "actual": "5008570aed7b9413fd38412017ade20e",
+     "expected": "cd3a28196b90a5a024d197f0159595a7"
+    }
+   }
+  },
+  "rehearsal 403": {
+   "error": {
+    "code": "forbidden",
+    "message": "this token or seat can write drafts but cannot publish",
+    "reason": "publish_not_permitted",
+    "hint": "Publishing, unpublishing and deleting a published document need two things: a member, admin or owner seat (a contributor seat edits drafts only), and a token that holds `publish` or `admin` (a token with `write` alone edits drafts only). Ask a workspace admin to publish the draft, to change your role, or to mint you a token with `bp token create <label> --permissions read,write,publish`. `GET /v1/auth/token` shows both (`permissions`, `seat.can.publish`)."
+   }
+  }
+ }
+}

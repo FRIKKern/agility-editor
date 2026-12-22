@@ -1,4 +1,4 @@
-import { mountAgilityEditor, portableParagraph } from '@agility/editor';
+import { mountAgilityEditor, mountPublishPanel, portableParagraph } from '@agility/editor';
 
 const section = {
   type: 'section', id: 'paper',
@@ -172,6 +172,9 @@ try {
     if (!paper.dirty && !unconfirmed) schedule();
     else if (!save.disabled) allowReopen();
   });
+  if (config) {
+    mountPublishPanel(paper, document.querySelector('#publish'), { onPublished: () => settle('Published') });
+  }
   paper.editor.select([paper.editor.section.blocks[0]?.id].filter(Boolean));
   save.disabled = reopen.disabled = false;
   save.addEventListener('click', () => run(paper.save, 'Saved', true));
