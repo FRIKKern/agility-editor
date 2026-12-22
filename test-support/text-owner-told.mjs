@@ -139,7 +139,7 @@ const TOLD = [
         if (left && name === 'div') { left--; throw new Error('It can’t be drawn.'); }
         return make.call(this, name, ...rest); }; })()`);
     await a.press('Escape');
-    await a.rest(1500);
+    await sleep(2500);
     const stored = (await a.stored()).includes(MINE), why = [];
     if (!stored && !await a.warns()) why.push('the step is lost without a word');
     if (!stored && await a.saysSaved()) why.push('says that all is saved');

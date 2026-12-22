@@ -84,6 +84,160 @@
    "why": "Letters typed after Enter are dropped while the last save has no answer."
   },
   {
+   "case": "an app that chooses Compact before it mounts the width tools",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "the view does not stay"
+   ],
+   "row": "",
+   "why": "The width tools choose for themselves when they are mounted."
+  },
+  {
+   "case": "the window goes from 1440 to 700 with the form open",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "letters are lost",
+    "the layout does not wait",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 3,
+   "why": "The new size redraws the canvas, and the form goes with its words."
+  },
+  {
+   "case": "Compact is pressed with the form open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 3,
+   "why": "The new view redraws the canvas, and the form goes with its words."
+  },
+  {
+   "case": "Compact is pressed with an empty form",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the view changes anyway",
+    "the form is closed"
+   ],
+   "row": 3,
+   "why": "The new view redraws the canvas, and the form goes with its words."
+  },
+  {
+   "case": "Undo in the bar with a panel field open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "Undo takes something else"
+   ],
+   "row": 2,
+   "why": "Undo waits for the save that the open box starts, and takes what is last by then."
+  },
+  {
+   "case": "a letter is being composed in the form, and Escape gives it up",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "the form is closed"
+   ],
+   "row": 18,
+   "why": "Escape belongs to the letter, but closes the form."
+  },
+  {
+   "case": "someone else’s version is told of while a text is open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the text of p1 does not open"
+   ],
+   "row": 1,
+   "why": "Nothing opens during a save."
+  },
+  {
+   "case": "an agent changes another paragraph while the form is open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost"
+   ],
+   "row": 14,
+   "why": "The agent's step redraws the canvas, and the form goes with its words."
+  },
+  {
+   "case": "Undo after someone else’s version",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "leaving asks with nothing to lose"
+   ],
+   "row": 9,
+   "why": "The refused save counts as unsaved until a load."
+  },
+  {
+   "case": "Layout numbers that are not applied",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "leaving does not ask, valid",
+    "leaving does not ask, valid and left",
+    "leaving does not ask, invalid",
+    "leaving does not ask, invalid and left"
+   ],
+   "row": 8,
+   "why": "Unapplied numbers are not counted."
+  },
+  {
+   "case": "Copy my edit takes a form that is open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "words are left out"
+   ],
+   "row": 15,
+   "why": "Copy leaves out what is in an open form."
+  },
+  {
+   "case": "an answer is lost after the page was stored, and it is saved again",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "blames someone else"
+   ],
+   "row": 13,
+   "why": "The next save meets the author's own version, and the page blames someone else."
+  },
+  {
+   "case": "an answer is lost after the page was stored, and the author takes it back",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "blames someone else"
+   ],
+   "row": 13,
+   "why": "The next save meets the author's own version, and the page blames someone else."
+  },
+  {
    "case": "writing on in a new paragraph that is itself being saved",
    "at": [
     "page"
@@ -142,6 +296,187 @@
    ],
    "row": 14,
    "why": "The agent's step closes the open text, and its words are dropped."
+  },
+  {
+   "case": "the window goes from 1440 to 700 with a text open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the layout does not wait",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 5,
+   "why": "The new size closes the text, and the letters after that go nowhere."
+  },
+  {
+   "case": "the window goes from 390 to 800 with a text open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the layout does not wait",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 5,
+   "why": "The new size closes the text, and the letters after that go nowhere."
+  },
+  {
+   "case": "Compact is pressed with the form open",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 3,
+   "why": "The new view redraws the canvas, and the form goes with its words."
+  },
+  {
+   "case": "another block is chosen with the form open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 4,
+   "why": "The form closes and throws its words away."
+  },
+  {
+   "case": "Compact is pressed with an empty form",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "the view changes anyway",
+    "the form is closed"
+   ],
+   "row": 3,
+   "why": "The new view redraws the canvas, and the form goes with its words."
+  },
+  {
+   "case": "Undo in the bar with words in a panel field that can’t be applied",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "Undo goes on without the words"
+   ],
+   "row": 19,
+   "why": "Undo does not wait for words that cannot be applied."
+  },
+  {
+   "case": "a save is answered while the form is open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the form of p1 does not open"
+   ],
+   "row": 1,
+   "why": "No form opens during a save."
+  },
+  {
+   "case": "someone else’s version is told of while the form is open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the form of p1 does not open"
+   ],
+   "row": 1,
+   "why": "Nothing opens during a save."
+  },
+  {
+   "case": "a reload in the middle of Reset",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "blames someone else"
+   ],
+   "row": 7,
+   "why": "Steps are set aside for Reset too, and do not fit the page after it."
+  },
+  {
+   "case": "Undo after someone else’s version",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "says that all is saved",
+    "the word of it goes"
+   ],
+   "row": 10,
+   "why": "The app forgets the refusal when nothing differs any more."
+  },
+  {
+   "case": "a text that is typed back to what it was",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "leaving asks with nothing to lose"
+   ],
+   "row": 12,
+   "why": "A text counts as changed once it is touched."
+  },
+  {
+   "case": "Load the newer version with words only in an open form",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "Load does not ask"
+   ],
+   "row": 15,
+   "why": "Load asks only for changes in the page."
+  },
+  {
+   "case": "the page can’t be drawn after a step",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "says that all is saved"
+   ],
+   "row": 24,
+   "why": "The step is in the page, but nobody is told to save it."
+  },
+  {
+   "case": "an answer is lost after the page was stored, and it is saved again",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "blames someone else"
+   ],
+   "row": 13,
+   "why": "The next save meets the author's own version, and the page blames someone else."
+  },
+  {
+   "case": "an answer is lost after the page was stored, and the author takes it back",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "blames someone else"
+   ],
+   "row": 13,
+   "why": "The next save meets the author's own version, and the page blames someone else."
   },
   {
    "case": "writing on, answers after 300 ms",
@@ -230,6 +565,179 @@
    "why": "No text opens during a save."
   },
   {
+   "case": "the window goes from 1440 to 700 with a text open",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "letters are lost",
+    "the layout does not wait",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 5,
+   "why": "The new size closes the text, and the letters after that go nowhere."
+  },
+  {
+   "case": "the window goes from 390 to 800 with a text open",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "letters are lost",
+    "the layout does not wait",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 5,
+   "why": "The new size closes the text, and the letters after that go nowhere."
+  },
+  {
+   "case": "Compact is pressed with a text open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the view does not change"
+   ],
+   "row": 26,
+   "why": "The words are applied, but the press does not reach Compact."
+  },
+  {
+   "case": "Compact is pressed with a panel field open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the view does not change"
+   ],
+   "row": 3,
+   "why": "The new view redraws the canvas, and the form goes with its words."
+  },
+  {
+   "case": "another block is chosen with the form open",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 4,
+   "why": "The form closes and throws its words away."
+  },
+  {
+   "case": "Undo in the bar with the form open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "Undo takes something else",
+    "Redo does not bring the words back",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 3,
+   "why": "Undo redraws the canvas, and the form goes with its words."
+  },
+  {
+   "case": "words kept for a block that Undo changes",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "old words come back",
+    "leaving asks with nothing to lose"
+   ],
+   "row": 19,
+   "why": "Kept words come back in a block that Undo has changed."
+  },
+  {
+   "case": "someone else’s version is told of while a panel field is open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost"
+   ],
+   "row": 16,
+   "why": "The message takes the caret out of the field."
+  },
+  {
+   "case": "Undo after a reload that opens another page, at the same revision number",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "Undo writes the other page’s words",
+    "and they are stored"
+   ],
+   "row": 6,
+   "why": "Undo steps are kept by revision number alone."
+  },
+  {
+   "case": "words waiting in a panel field, and then Undo",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 2,
+   "why": "Undo and the waiting words are taken in another order than the author gave them."
+  },
+  {
+   "case": "Undo after a save that is refused, which is refused too",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "leaving asks with nothing to lose"
+   ],
+   "row": 9,
+   "why": "The refused save counts as unsaved although the page is as the server has it."
+  },
+  {
+   "case": "a new edit after someone else’s version sends nothing",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "it is sent again"
+   ],
+   "row": 17,
+   "why": "The app sends the page again after a 412."
+  },
+  {
+   "case": "a text that is typed back to what it was",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "leaving asks with nothing to lose"
+   ],
+   "row": 12,
+   "why": "A text counts as changed once it is touched."
+  },
+  {
+   "case": "an answer is lost after the page was stored, and the author writes on",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "blames someone else"
+   ],
+   "row": 13,
+   "why": "The next save meets the author's own version, and the page blames someone else."
+  },
+  {
    "case": "another paragraph is chosen during a save",
    "at": [
     "page"
@@ -239,6 +747,138 @@
    ],
    "row": 1,
    "why": "No text opens during a save."
+  },
+  {
+   "case": "a save is stopped just after the page was stored",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "leaving does not ask"
+   ],
+   "row": 11,
+   "why": "A stored save that is stopped counts as nothing to save."
+  },
+  {
+   "case": "a move by key is under way when the next save starts",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the text of p1 does not open"
+   ],
+   "row": 1,
+   "why": "No text opens during a save."
+  },
+  {
+   "case": "the window goes from 1440 to 700 with the form open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the layout does not wait",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 3,
+   "why": "The new size redraws the canvas, and the form goes with its words."
+  },
+  {
+   "case": "the window goes from 1440 to 700 with a panel field open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the layout does not wait"
+   ],
+   "row": 3,
+   "why": "The layout changes at once instead of waiting."
+  },
+  {
+   "case": "Undo in the bar with the form open",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "Undo takes something else",
+    "Redo does not bring the words back",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 3,
+   "why": "Undo redraws the canvas, and the form goes with its words."
+  },
+  {
+   "case": "a letter is being composed in the form, and Escape gives it up",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the form is closed"
+   ],
+   "row": 18,
+   "why": "Escape belongs to the letter, but closes the form."
+  },
+  {
+   "case": "a field gets another title while a text is open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the text is closed",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 21,
+   "why": "The answer redraws the canvas, and the text closes."
+  },
+  {
+   "case": "Layout numbers that are not applied",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "leaving does not ask, invalid and left"
+   ],
+   "row": 8,
+   "why": "Unapplied numbers are not counted."
+  },
+  {
+   "case": "Copy my edit takes a formatted paragraph",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "words are left out"
+   ],
+   "row": 15,
+   "why": "Copy leaves out paragraphs with formatting."
+  },
+  {
+   "case": "a button to words that can’t be edited here",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "the button leads to words that can’t be edited"
+   ],
+   "row": "",
+   "why": "The button leads to a block whose words come from a field and cannot be edited there."
+  },
+  {
+   "case": "an answer is lost after the page was stored, and the author writes on",
+   "at": [
+    "app"
+   ],
+   "fails": [
+    "blames someone else"
+   ],
+   "row": 13,
+   "why": "The next save meets the author's own version, and the page blames someone else."
   }
  ]
 }
