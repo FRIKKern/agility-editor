@@ -11,9 +11,10 @@ import { pictureLikeness } from '../model/picture-likeness.js';
 export const PICTURE_BYTES = 120000;
 // A page with less room left takes a picture this much smaller. Below the last one the loss would show.
 const ROOMS = [PICTURE_BYTES, 96000, 72000];
-// A photo less alike than this at PICTURE_BYTES has so much detail that the loss shows (leaves in mist, water): it
-// takes what it needs of these instead. Most photos are well over it.
-const CLEAR = 0.84, DETAILED_ROOMS = [240000, 200000, 160000];
+// A photo less alike than this at PICTURE_BYTES shows what it lost, as thin leaves in mist do: it takes one of these
+// instead. The two are compared small, where grain nobody misses evens out and lost detail does not. Of the real photos
+// measured, that forest was 0.949, a harbour that still looks right 0.955 and a face 0.979.
+const CLEAR = 0.952, COMPARED = 678, DETAILED_ROOMS = [240000, 200000, 160000];
 const WIDTHS = [1808, 1600, 1356, 1200, 1085, 904];
 // Under this quality a sky or a face shows blocks, and a narrower picture looks better than a coarser one.
 const COARSEST = 0.35, FINEST = 0.92, TRIES = 6;
@@ -59,17 +60,20 @@ async function finest(canvas, type, most) {
   return best;
 }
 
-/** How alike the picture and its smaller file look at the full width. @param {Window & typeof globalThis} win
+/** How alike the picture and its smaller file look. @param {Window & typeof globalThis} win
  * @param {HTMLCanvasElement} full @param {Blob} blob */
 async function alike(win, full, blob) {
-  const small = await win.createImageBitmap(blob), { width, height } = full;
-  const canvas = Object.assign(win.document.createElement('canvas'), { width, height });
-  const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-  context.imageSmoothingQuality = 'high';
-  context.drawImage(small, 0, 0, width, height);
+  const small = await win.createImageBitmap(blob), scale = Math.min(1, COMPARED / full.width);
+  const width = Math.max(1, Math.round(full.width * scale)), height = Math.max(1, Math.round(full.height * scale));
+  const [one, two] = [full, small].map((from) => {
+    const canvas = Object.assign(win.document.createElement('canvas'), { width, height });
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { willReadFrequently: true }));
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(from, 0, 0, width, height);
+    return context.getImageData(0, 0, width, height).data;
+  });
   small.close();
-  const { data } = /** @type {CanvasRenderingContext2D} */ (full.getContext('2d')).getImageData(0, 0, width, height);
-  return pictureLikeness(data, context.getImageData(0, 0, width, height).data, width, height);
+  return pictureLikeness(one, two, width, height);
 }
 
 /** @typedef {{ blob: Blob, worse: boolean }} Smaller `worse`: the page had no room for it to look right */
