@@ -116,7 +116,6 @@ for (const [way, mount] of Object.entries(WAYS)) {
 
   test(`${way}: Undo and Redo in the toolbar can be pressed during a save, and Publish request not`, async (t) => {
     const page = await during(t), { words } = page;
-    t.diagnostic(page.editor.querySelector('[data-slot=agility-bar]').outerHTML);
     assert.deepEqual([usable(page, 'Undo'), usable(page, 'Redo')], [true, false]);
     button(page, 'Undo').click();
     await quiet();

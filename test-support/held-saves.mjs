@@ -17,9 +17,10 @@ const { document, HTMLElement, customElements, Event, CustomEvent, DOMParser } =
 document.hasFocus = () => true;
 Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, DOMParser,
   CSS: { escape: (/** @type {string} */ id) => id } });
+// Before the editor is known here: it fills in its bar when it starts.
+const body = document.body.cloneNode(true);
 await import('../src/element/bp-agility.js');
 const { mountPage } = await import('../src/element/standalone-leave.js');
-const body = document.body.cloneNode(true);
 export const FAILURES = /** @type {const} */ (['500', 'lost', 'refused', 'conflict']);
 export const quiet = async () => { for (let i = 0; i < 4; i++) await setImmediate(); };
 const wordsOf = (/** @type {any} */ section) => section.blocks.map((/** @type {any} */ block) => block.text);
