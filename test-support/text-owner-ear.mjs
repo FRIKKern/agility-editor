@@ -2,6 +2,7 @@
 // a case runs, held up against what the server had answered at that moment.
 import { isDeepStrictEqual } from 'node:util';
 import { EDITOR } from './dev-editor-tab.mjs';
+import { SAVED, SAVING } from './text-owner-words.mjs';
 
 const BOX = '[data-slot=agility-text]', FORM = '[aria-label="Edit paragraph"][role=group]';
 
@@ -41,8 +42,8 @@ export function ear({ evaluate }, server, at, line) {
   const falseWords = async () => {
     const heard = /** @type {{ t: number, line: string, box: boolean, texts: string[] }[]} */ (await evaluate('heard'));
     const wrong = heard.filter(({ t, line, box, texts }, i) => {
-      const claim = at === 'app' ? /· Saved/.test(line) : /(^|\n)Saved\./.test(line);
-      const quiet = at === 'page' && !line && i > 0 && /^Saving/.test(heard[i - 1].line);
+      const claim = SAVED.test(line);
+      const quiet = at === 'page' && !line && i > 0 && SAVING.test(heard[i - 1].line);
       const known = server.answered.findLast((each) => each.t <= t + 5)?.texts ?? server.first;
       return (claim && box) || ((claim || quiet) && !isDeepStrictEqual(texts, known));
     });

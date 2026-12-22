@@ -97,8 +97,11 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
           const heading = region.querySelector(':scope > h2').getBoundingClientRect();
           region.scrollTop += heading.bottom - box.top + 40;
           await ${PAINT};
+          // In two columns the email stands beside what the content arrives above: look in the heading's own column.
+          const sheet = region.querySelector('[data-slot=agility-mail-sheet]');
+          const beside = sheet?.getBoundingClientRect().left > heading.left + 1;
           const shown = [...region.querySelectorAll('*')].find((node) => node.getBoundingClientRect().top > box.top
-            && node.getBoundingClientRect().height > 0);
+            && node.getBoundingClientRect().height > 0 && !(beside && sheet.contains(node)));
           const was = shown.getBoundingClientRect().top;
           ${LATE(id)};
           await ${PAINT};

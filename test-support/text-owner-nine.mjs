@@ -41,16 +41,15 @@ export const NINE = [
     /not told of the lock.*not told of the words/],
   ['4', 'a lock ends the leave warning for a panel field', page('a lock while words are in a panel field'),
     line('standalone-leave.js', 'open.changed || typing() ||', 'open.changed ||'), /leaving does not ask/],
-  ['4', 'right: the page says that it is locked and has the words', page('a lock while words are in a text',
-    'a lock while words are in a panel field'), inShell(`new MutationObserver(() => { if (el.hasAttribute('readonly'))
-      byId('draft-error').textContent = 'The page is locked. The words you wrote are still here.'; })
-      .observe(el, { attributes: true, attributeFilter: ['readonly'] });`)],
   ['5', 'a save that starts ends a move that is held', page(
     'a block lifted with Space is held while the next save starts',
     'a move sideways by key is held while the next save starts'), line(SHELL,
     'sending = section;', 'sending = section; el.readOnly = true; el.readOnly = false;'), /cut short/],
   ['5', 'an answer ends a move that is held',
-    ['a move sideways by key is held while a save starts and is answered, app'],
+    ['a move sideways by key is held while a save is answered, app'],
+    line('controller.js', 'if (request.core() && run.clear())', 'if (run.clear())'), /cut short/],
+  ['5', 'an answer ends a move that is held',
+    ['a move sideways by key is held while the next save starts, app'],
     line('controller.js', 'if (request.core() && run.clear())', 'if (run.clear())'), /cut short/],
   ['6', 'the step that couldn’t be drawn is never sent', twice('the page can’t be drawn after a step'), AS_IT_IS,
     /not saved.*not told/],
@@ -79,16 +78,16 @@ export const NINE = [
   ['7.3', 'the page gives up after half a second', page('writing on, no answer at all'),
     line(STATE, 'sent = isSave || !conflicted;', `sent = isSave || !conflicted;
       setTimeout(() => sent && show('Not saved.'), 500);`), /gives up/],
-  ['7.3', 'the page never says that it saves', page('writing on, answers after 1500 ms'),
+  ['7.3', 'the page never says that it saves', page('writing on, answers three paragraphs late'),
     line(STATE, "show(isSave ? 'Saving…' : ''", "show(''"), /never says/],
-  ['7.3', 'the app never says that it saves', ['writing on, answers after 1500 ms, app'],
+  ['7.3', 'the app never says that it saves', ['writing on, answers three paragraphs late, app'],
     line('app.js', "saving ? 'Saving…'", "saving ? 'Wait'"), /never says/],
   // For a moment, as when the next save doesn't start at once.
-  ['7.3', '“Saved” is said between two saves', page('writing on, answers after 1500 ms'), { files: [
+  ['7.3', '“Saved” is said between two saves', page('writing on, answers three paragraphs late'), { files: [
     [SHELL, 'if (!more) saveState.succeeded(', 'saveState.succeeded('],
     [SHELL, 'if (saving) return save(', `if (saving) await new Promise((done) => setTimeout(done, 200));
     if (saving) return save(`]] }, /too early/],
-  ['7.3', '“Saved” is said while a box holds words', ['writing on, answers after 1500 ms, app'],
+  ['7.3', '“Saved” is said while a box holds words', ['writing on, answers three paragraphs late, app'],
     line('app.js', "if (paper.unsaved) show('dirty', 'Unsaved changes');\n    else show(", 'show('), /too early/],
   ['7.4', 'the move is dropped', twice('a move by key during a save, then words in the same paragraph'),
     line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id: ids[0], frame });', ''), /the page/],

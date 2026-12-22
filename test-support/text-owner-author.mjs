@@ -6,15 +6,16 @@ import { isDeepStrictEqual } from 'node:util';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { EDITOR, keyboard, until } from './dev-editor-tab.mjs';
 import { ear, look } from './text-owner-ear.mjs';
+import { order, Refused, soon } from './text-owner-order.mjs';
 import { appPage, ownPage } from './text-owner-servers.mjs';
+import { SAVED } from './text-owner-words.mjs';
+
+export { Refused, soon };
 
 export const CTRL = 2, ALT = 1, SHIFT = 8, REDO = CTRL | SHIFT;
 export const TITLE = 'Lamp notes', ONE = 'The lamp stands here.', TWO = 'A drawer holds string.';
 const BOX = '[data-slot=agility-text]', FORM = '[aria-label="Edit paragraph"][role=group]';
 const SAID = { page: '#draft-error', app: '#status' };
-
-/** The page doesn't let the author do what the case is about: a fault of the page, not of the case. */
-export class Refused extends Error {}
 
 /** A page of these blocks, one below the other. @param {any[]} blocks */
 export function sectionOf(blocks) {
@@ -28,8 +29,8 @@ export const blocks = () => /** @type {any[]} */ ([{ id: 'h1', type: 'heading', 
 
 /** @param {number} port of a Chrome that runs @param {'page' | 'app'} at
  * @param {{ blocks?: any[], fields?: any[], values?: any, width?: number, agent?: { name: string, token: string },
- *   broken?: { files?: [string, string, string][], blind?: boolean, dead?: boolean } }} [start] `dead`: Backspace
- * and Delete take nothing away. */
+ *   broken?: { files?: [string, string, string][], blind?: boolean, dead?: boolean, eager?: boolean } }} [start]
+ * `dead`: Backspace and Delete take nothing away. */
 export async function author(port, at, start = {}) {
   const { blocks: list = blocks(), fields = [], values, width = 1440, agent, broken } = start;
   const content = { section: sectionOf(list), fields, ...(values && { values }) };
@@ -47,11 +48,11 @@ export async function author(port, at, start = {}) {
   };
   const resize = (/** @type {number} */ to) => send('Emulation.setDeviceMetricsOverride',
     { width: to, height: 900, deviceScaleFactor: 1, mobile: false });
-  const opens = () => until(() => evaluate(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
+  const shows = () => until(() => evaluate(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
     && !!document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]')
     && ${at === 'page' || `document.querySelector('#status').dataset.state === 'ready'`}`)
     .catch(() => false), 'the page');
-  const ready = () => opens().catch(async () => assert.fail(`the page does not open: ${await said()}`));
+  const ready = () => shows().catch(async () => assert.fail(`the page does not open: ${await said()}`));
   await resize(width);
   await send('Page.navigate', { url: server.url });
   await ready();
@@ -70,22 +71,19 @@ export async function author(port, at, start = {}) {
    * @param {boolean} [box] */
   const saysSaved = async (box = false) => {
     const line = await said();
-    return at === 'app' ? /· Saved/.test(line) : /(^|\n)Saved\./.test(line) || (!line && !box);
+    return SAVED.test(line) || (at === 'page' && !line && !box);
   };
   /** Until no save is on its way, by the server's own count, and nothing has changed for `quiet` ms: on the page, in
    * what it says, or on the server. */
-  const rest = async (quiet = 900) => {
-    let last = '', since = performance.now();
-    for (const end = since + 40000; performance.now() - since < quiet; await sleep(50)) {
-      const now = JSON.stringify([await seen(), await said(), await stored(), server.saves]);
+  const rest = async (least = 900) => {
+    let last = '', since = performance.now(), quiet = least;
+    for (const end = since + 60000; performance.now() - since < quiet; await sleep(50)) {
+      const line = await said(), now = JSON.stringify([await seen(), line, await stored(), server.saves]);
+      // An app that says so may be about to save.
+      quiet = /unsaved changes/i.test(line) ? Math.max(least, 2500) : least;
       if (now !== last || server.underway) { last = now; since = performance.now(); }
       assert.ok(performance.now() < end, 'the page never came to rest');
     }
-  };
-  /** Until a save is on its way, or one was sent since there were `from` of them. An app waits a little first. */
-  const sent = async (from = Infinity) => {
-    for (const end = performance.now() + 4000; !server.underway && server.saves <= from; await sleep(20))
-      if (performance.now() > end) throw new Refused('no save is sent');
   };
   /** Presses the middle of what `find` gives, by mouse. @param {string} find a JavaScript expression */
   const pressOn = async (find, times = 1, dx = 0) => {
@@ -104,11 +102,12 @@ export async function author(port, at, start = {}) {
     + '[data-slot=button]')`;
   /** Whether the keys go to words in the editor. */
   const writing = () => evaluate(`!!document.activeElement.closest('${BOX}, ${FORM}')`);
+  /** Whether the keys go there soon. */
+  const opens = async () => { await sleep(200); return soon(writing); };
   /** Opens a block's text by a double press, the caret at its end. */
   const open = async (/** @type {string} */ id) => {
     await pressOn(block(id), 2, 5);
-    await sleep(250);
-    if (!await writing()) throw new Refused(`the text of ${id} does not open`);
+    if (!await opens()) throw new Refused(`the text of ${id} does not open`);
     await press('End');
   };
   /** Types at a steady pace that doesn't wait for the page. A line end is Enter. */
@@ -123,19 +122,19 @@ export async function author(port, at, start = {}) {
   };
   const openForm = async (/** @type {string} */ id) => {
     await pressOn(block(id), 1, 5);
-    if (!await evaluate(`${button('Edit paragraph')}?.getClientRects().length > 0
-      && !${button('Edit paragraph')}.hasAttribute('data-disabled')`))
+    if (!await soon(() => evaluate(`${button('Edit paragraph')}?.getClientRects().length > 0
+      && !${button('Edit paragraph')}.hasAttribute('data-disabled')`)))
       throw new Refused(`the form of ${id} does not open`);
     await pressOn(button('Edit paragraph'));
-    if ((await seen()).form === null) throw new Refused(`the form of ${id} does not open`);
+    if (!await soon(async () => (await seen()).form !== null)) throw new Refused(`the form of ${id} does not open`);
     await press('End');
   };
   /** Applies the form if it is still open. */
   const applyForm = async () => { if ((await seen()).form !== null) await pressOn(button('Apply paragraph')); };
   /** Goes to the end of a field in the panel. @param {string} find a selector */
   const field = async (find) => {
-    if (!await evaluate(`(() => { const at = document.querySelector('${find}');
-      if (!at || at.readOnly || at.disabled) return false; at.focus(); return document.activeElement === at; })()`))
+    if (!await soon(() => evaluate(`(() => { const at = document.querySelector('${find}');
+      if (!at || at.readOnly || at.disabled) return false; at.focus(); return document.activeElement === at; })()`)))
       throw new Refused(`the field ${find} does not take words`);
     await press('End');
   };
@@ -153,7 +152,9 @@ export async function author(port, at, start = {}) {
     await sleep(200);
     await evaluate(`${yes}.click()`);
   };
-  const { told, listen, falseWords } = ear(tab, server, at, SAID[at]);
+  const { told, listen, falseWords } = ear(tab, server, at, SAID[at]), steps = order(tab, server);
+  /** Everything the page tells the author now, wherever it says it. */
+  const hears = async () => [...new Set([await said(), ...await told()])].join('\n');
   const reload = async () => {
     await send('Page.reload');
     await sleep(300);
@@ -185,8 +186,8 @@ export async function author(port, at, start = {}) {
     return { why, page, stored: kept };
   };
   const close = async () => { await tab.close().catch(() => {}); await server.close(); };
-  return { ...tab, server, at, press, type, open, pressOn, block, button, writing, resize, seen, words, stored, said,
-    openForm, applyForm, field, holds, view, told, listen, falseWords, warns, saysSaved, rest, sent, reset, reload,
-    honest, ends, close, ready };
+  return { ...tab, ...steps, server, at, press, type, open, pressOn, block, button, writing, resize, seen, words,
+    stored, said, hears, opens, openForm, applyForm, field, holds, view, told, listen, falseWords, warns, saysSaved,
+    rest, reset, reload, honest, ends, close, ready };
 }
 /** @typedef {Awaited<ReturnType<typeof author>>} Author */

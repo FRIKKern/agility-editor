@@ -47,6 +47,7 @@ export function mountPreviewRegion(dock, { label, failed: FAILED, createPanel },
   heading.id = `${regionId}-heading`;
   heading.tabIndex = -1;
   heading.textContent = label;
+  heading.style.marginBlockEnd = '0.5rem'; // the preview's box is low: the room goes to the preview
   region.setAttribute('aria-labelledby', heading.id);
   const note = doc.createElement('p');
   note.setAttribute('role', 'status');
