@@ -189,8 +189,11 @@ for (const width of [1280, 1700]) {
     await mouse('mouseReleased', end, 0);
     await until(async () => (await read()).ghostBottom === null, 'the drop');
     assert.equal((await read()).position, 'static', 'the blocks just moved stay in view');
-    await tab.key('Tab');
-    await until(async () => (await read()).position === 'sticky', 'the sheet to return');
+    // A press in the header brings the panel back and scrolls nothing.
+    const scrolled = await tab.evaluate('scrollY');
+    await tab.click('#more button');
+    await until(async () => (await read()).position === 'sticky', 'the sheet to return on a press in the header');
+    assert.equal(await tab.evaluate('scrollY'), scrolled, 'the button stays under the pointer');
   });
 }
 

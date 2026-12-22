@@ -130,3 +130,44 @@ test('at 390 px and 200 % text the line of messages alone stays at the top, what
     [true, true, 0], button);
   }
 });
+
+test('at 390 px and 200 % text three messages that stand take at most half the window, and scroll inside it', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const { evaluate, key, still, open, shot } = await devLooks(t);
+  await open([390, 'compact', 'light', 32]);
+  const SAID = '[data-slot=agility-said]';
+  await evaluate(`import('/src/chrome/said-place.js').then(({ putSaid }) => {
+    const editor = ${q('bp-agility')};
+    for (const [words, name] of [['The second paragraph is too long. Fix it before you publish.', 'Go to Paragraph'],
+      ['Undo starts over from the page as it was saved, since it changed somewhere else.', ''],
+      ['“warm-water-by-the-pier.jpg” was not added, since the page it was chosen for was replaced.', '']]) {
+      const line = document.createElement('p');
+      line.style.margin = '0';
+      line.textContent = words;
+      const more = name ? [Object.assign(document.createElement('ui-button'), { id: 'go' })] : [];
+      for (const host of more) host.innerHTML = '<button type="button" data-slot="button">' + name + '</button>';
+      putSaid(editor, [line, ...more], 'stands');
+    }
+  })`);
+  for (const y of [0, 700]) {
+    await evaluate(`${q('#go button')}.blur(); ${q(SAID)}.scrollTop = 0; scrollTo(0, ${y})`);
+    await still();
+    await still();
+    const seen = await evaluate(`(() => { const said = ${q(SAID)}, r = said.getBoundingClientRect();
+      const first = said.querySelector('p').getBoundingClientRect();
+      return { half: r.height <= innerHeight / 2 + 1, scrolls: said.scrollHeight > said.clientHeight,
+        first: first.top >= r.top && first.height > 0,
+        wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+    assert.deepEqual(seen, { half: true, scrolls: true, first: true, wide: true }, `scrolled ${y}`);
+    await shot(`three-stand-${y}`);
+    // By keys, from the button before it: its button comes whole into the place.
+    await evaluate(`${q(VIEW)}.focus({ preventScroll: true })`);
+    for (let i = 0; i < 6 && !(await evaluate(`document.activeElement === ${q('#go button')}`)); i++) await key('Tab');
+    await still();
+    assert.equal(await evaluate(`(() => { const at = document.activeElement, r = at.getBoundingClientRect();
+      return at === ${q('#go button')} && r.top >= 0 && r.bottom <= innerHeight
+        && at.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`), true,
+    'its button is reached by key, whole and on top');
+  }
+});

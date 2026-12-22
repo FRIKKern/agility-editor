@@ -15,11 +15,11 @@ function moves({ key, altKey, target }) {
 /** @param {Window & typeof globalThis} win @param {HTMLElement} editor @param {HTMLElement} aside
  * @param {() => void} reveal brings the chosen block clear of the panel */
 export function keepLow(win, editor, aside, reveal) {
-  let low = false, dragged = false, pressed = false;
+  let low = false, dragged = false, pressed = false, elsewhere = false;
   // A panel with something wrong in it is where the author must look.
   const wrong = () => [...aside.querySelectorAll('[aria-invalid=true], [role=alert]')].some((node) =>
     !node.closest('[hidden]') && (node.matches('[aria-invalid=true]') || node.textContent?.trim()));
-  const set = (/** @type {boolean} */ on) => {
+  const set = (/** @type {boolean} */ on, still = false) => {
     if (on === low) return;
     low = on;
     Object.assign(aside.style, { position: on ? 'static' : '', maxHeight: '' });
@@ -29,7 +29,7 @@ export function keepLow(win, editor, aside, reveal) {
       return;
     }
     watch?.disconnect();
-    reveal();
+    if (!still) reveal();
   };
   const watch = win.MutationObserver && new win.MutationObserver(() => { if (wrong()) set(false); });
   // The dashed box is there until the canvas hears of the release, so only a drag has it.
@@ -43,9 +43,14 @@ export function keepLow(win, editor, aside, reveal) {
     if (position === 'sticky' && bottom !== 'auto') set(true);
   });
   // What was pressed is done first: another drag leaves the panel low, and nothing moves under the pointer.
-  win.addEventListener('pointerdown', () => { pressed = true; }, true);
+  // A press in the page's head or the bar scrolls nothing: the button pressed stays under the pointer.
+  win.addEventListener('pointerdown', ({ target }) => {
+    const at = /** @type {Element} */ (target);
+    pressed = true;
+    elsewhere = !aside.contains(at) && !at.closest?.('[data-slot$=canvas]');
+  }, true);
   for (const type of ['pointerup', 'pointercancel']) win.addEventListener(type, () => {
-    if (pressed && !dragged) set(false);
+    if (pressed && !dragged) set(false, elsewhere);
     pressed = dragged = false;
   });
   win.addEventListener('keydown', (event) => { if (low && !moves(event)) set(false); }, true);

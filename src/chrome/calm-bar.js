@@ -42,8 +42,16 @@ export function keepBarInView(editor, bar) {
   saidPlace(editor);
   const said = /** @type {HTMLElement | null} */ (bar.querySelector('[data-slot=agility-said]'));
   if (said) said.style.marginBlock = '-2px';
+  const line = said?.firstElementChild;
   let fixed = false;
   const fit = () => {
+    // Several messages that stand at one time, at large text on a phone: at most half the window is theirs. Past that
+    // the place scrolls inside itself, with room for a button's ring. Tab and the arrow keys scroll it.
+    if (said && line) {
+      const most = win.innerHeight / 2, full = /** @type {HTMLElement} */ (line).offsetHeight > most - 16;
+      Object.assign(said.style, full ? { maxBlockSize: `${Math.floor(most)}px`, overflowY: 'auto', padding: '8px',
+        marginInline: '-8px' } : { maxBlockSize: '', overflowY: '', padding: '', marginInline: '' });
+    }
     const high = bar.getBoundingClientRect().height;
     // How much of the bar is let out over the window's top: all above the line of messages, so that no edge of a
     // button is left there, or nothing. In the browser's own steps, so the line is never cut by a part of a pixel.
@@ -75,7 +83,7 @@ export function keepBarInView(editor, bar) {
   };
   bar.addEventListener('focusin', back);
   const Observer = win?.ResizeObserver, sized = Observer && new Observer(fit);
-  for (const node of [bar, editor]) sized?.observe(node);
+  for (const node of [bar, editor, line]) if (node) sized?.observe(node);
   win.addEventListener('scroll', fit, { passive: true });
   win.addEventListener('resize', fit);
   fit();
