@@ -198,7 +198,7 @@ export function editText(node, edit, draft) {
     if (split < 0) return;
     ev.preventDefault();
     if (edit.field === 'caption' || cleanText(box.value, multiline)) {
-      finish(true, advance && (multiline || !!edit.title), split).then(edit.closed);
+      finish(true, advance && (multiline || !!edit.title), split);
       return;
     }
     // Plain Enter changes the paragraph structure. Ctrl/Cmd+Enter validates the existing field in place.

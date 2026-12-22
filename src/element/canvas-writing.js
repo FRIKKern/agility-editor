@@ -7,15 +7,12 @@ import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { goesOn } from './answered-text.js';
 import { showEditHint } from './edit-hint.js';
-import { sayKey } from './key-note.js';
 import { insertParagraphs } from './paragraph-insert.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 /** @typedef {import('../canvas/text-wait.js').Kept} Kept */
-
-const CLOSED = 'The heading is closed. Letters typed now go nowhere. Press Enter to write in it again.';
 
 /** The paragraph right below heading `id`, in its own column, if it still waits for the author's words.
  * @param {Section} section @param {string} id */
@@ -67,9 +64,10 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const epoch = ctrl.epoch, multiline = continuation || field === 'text' || field === 'quote';
     // The article's first H1 leads into the body as it is. Any other heading goes on in a new or empty paragraph.
     // Where other boxes cross its column, a heading keeps Enter-to-save.
-    const title = field === 'heading' && block.level === 1 && articleColumn(context.section)
+    const heading = !continuation && field === 'heading';
+    const title = heading && block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
-    const leads = title || (field === 'heading' && writesOn(context.section, id));
+    const leads = title || (heading && writesOn(context.section, id));
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
       : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
@@ -123,7 +121,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const set = patchSet(block, field, value);
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
       const paragraphs = continuation ? [value, ...tail] : tail;
-      const first = !leads || continuation || !advance || tail.length ? null : !title ? waiting(section, id)
+      const first = !leads || !advance || tail.length ? null : !title ? waiting(section, id)
         : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
       const added = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : [];
       const next = added.at(-1) ?? first?.id ?? id;
@@ -161,8 +159,6 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       busy: () => ctrl.busy() && !ctrl.isReadOnly(), again, go,
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
-      closed: field !== 'heading' || leads ? undefined
-        : () => { if (deepActiveElement(canvas) === current()) sayKey(canvas, CLOSED); },
       hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
         mode === 'quote', !!inlineField),
     }, kept);

@@ -2,7 +2,7 @@
 // stored and there after a reload, at 1440 and 390, with a quick, a slow and a failed save, and in a column of its
 // own. Before, Enter only closed the heading: the first sentence went nowhere, the second was added to the heading.
 // With AGILITY_EVIDENCE_DIR set it saves heading-enter-<step>-<width>-<scheme>.png there.
-import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
@@ -91,10 +91,13 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
       const page = await writer(t, width, scheme, withHeading(level, low));
       const { evaluate, press, race, rest, shot, shown, stored, open } = page, before = await shown();
       await open();
-      match(await evaluate(NOTE), /Enter saves and goes on in a paragraph below\. Esc saves here\./);
+      equal(await evaluate(NOTE), 'Enter saves and goes on below. Esc saves.');
       if (!wait) await shot(`heading-enter-1-heading-${low ? 'last' : 'high'}`);
       await evaluate(`window.wait = ${wait}`);
-      await race(WORDS);
+      await race(LINES[0] + '\n');
+      await until(() => evaluate(NOTE).then((said) => said.includes('Enter splits or adds a paragraph.')),
+        'the hint of a paragraph');
+      await race(LINES.slice(1).join('\n'));
       if (!wait) await shot(`heading-enter-2-written-${low ? 'last' : 'high'}`);
       equal(await page.warns(), true, 'words on their way count as unsaved');
       await press('Escape');
