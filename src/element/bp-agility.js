@@ -50,7 +50,7 @@ export class BpAgility extends ReflectedAttrs {
         this.#focusSelected();
         if (reveal) revealBlock(this.#canvas);
       },
-      onSay: (text) => sayKey(this.#canvas, text),
+      onSay: (text) => sayKey(this.#canvas, text, false, this.#ctrl.rawSection),
       onEmit: (name, detail) => {
         if (name === 'ops') settleFieldSteps(this, detail);
         this.emit(name, detail);
@@ -164,6 +164,7 @@ export class BpAgility extends ReflectedAttrs {
     if (!this.#canvas) return;
     syncSelection(this.#canvas, {
       selected: this.#ctrl.selected,
+      section: this.#ctrl.rawSection,
       lifted: this.#ctrl.lifted(),
       frameName: this.#ctrl.activeFrame(),
     });

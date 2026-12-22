@@ -96,8 +96,11 @@ function place(note, canvas) {
   if (best !== undefined) Object.assign(note.style, { top: `${best}px`, bottom: 'auto' });
 }
 
-/** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string }>} */
+/** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string }>} */
 const notes = new WeakMap();
+// What Alt does depends on the layout, so a note that names it (outside a block's own quoted words) holds only for the
+// section and frame it was written for. A note about a lift ends with the lift, which says so itself.
+const namesAlt = (/** @type {string} */ text) => /\bAlt\b/.test(text.replace(/“[^”]*”/g, ''));
 /** @type {WeakMap<HTMLElement, { again: () => void, sized?: ResizeObserver }>} */
 const watching = new WeakMap();
 
@@ -155,16 +158,19 @@ function show(note, text, canvas = null, quiet = false) {
 
 /** Says `text` beside `canvas`, polite and visible, or `quiet`: said, not shown.
  * @param {HTMLElement | null} canvas @param {string} text @param {boolean} [quiet] */
-export function sayKey(canvas, text, quiet = false) {
-  if (canvas?.parentNode) show(noteOf(canvas).note, text, canvas, quiet);
+export function sayKey(canvas, text, quiet = false, /** @type {object | null} */ section = null) {
+  if (!canvas?.parentNode) return;
+  const entry = Object.assign(noteOf(canvas), { section, frame: canvas.dataset.frame });
+  show(entry.note, text, canvas, quiet);
 }
 
-/** Puts the note in place and empties it once the selected ids change. @param {HTMLElement} canvas
- * @param {string[]} selected */
-export function syncKeyNote(canvas, selected) {
+/** Puts the note in place and empties it once the selected ids change, or the layout under a note that names Alt.
+ * @param {HTMLElement} canvas @param {string[]} selected @param {object | null} [section] the one shown now */
+export function syncKeyNote(canvas, selected, section = null) {
   if (!canvas.parentNode) return;
-  const entry = noteOf(canvas), ids = selected.join('\0');
-  if (ids !== entry.ids && entry.note.textContent) show(entry.note, '');
+  const entry = noteOf(canvas), ids = selected.join('\0'), text = entry.note.textContent;
+  const moved = section !== entry.section || canvas.dataset.frame !== entry.frame;
+  if (text && (ids !== entry.ids || (moved && namesAlt(text)))) show(entry.note, '');
   // A render can move the focused block under the words; they find their spot again.
   else if (entry.note.textContent) place(entry.note, canvas);
   entry.ids = ids;
