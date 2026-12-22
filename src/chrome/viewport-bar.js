@@ -1,5 +1,6 @@
 import { selectFrame } from '../geometry/breakpoints.js';
 import { createChromeButton } from './button.js';
+import { rowHeight, UNSEEN } from './calm-bar.js';
 import { ROOMY } from './header-room.js';
 import { onCommittedValue, syncValue } from './value-part.js';
 import { revealWidth } from './viewport-reveal.js';
@@ -8,7 +9,7 @@ import { isStressMode, STRESS_LABELS, STRESS_MARKUP } from './viewport-stress.js
 /** @typedef {ReturnType<typeof import('../core/copy-stress.js').synthesizeCopyStressVariants>[number]['name']} Case */
 /** @typedef {'off' | Case} StressMode */
 /** @typedef {{ width: number, showGuides: boolean, stress: StressMode }} ViewportState */
-/** @typedef {ViewportState & { narrowed?: boolean, frame?: string, wide?: boolean }} ViewportShown */
+/** @typedef {ViewportState & { narrowed?: boolean, frame?: string, wide?: boolean, usual?: number }} ViewportShown */
 /** @typedef {HTMLElement & { value?: string | null }} ValuePart */
 /** @typedef {ValuePart & { items: { value: string, label: string }[] }} SelectPart */
 
@@ -29,12 +30,14 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const bar = doc.createElement('div');
   bar.dataset.slot = 'agility-viewport-bar';
   const space = 'calc(var(--ui-spacing, 0.25rem)*3)';
-  Object.assign(bar.style, { display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: space, paddingInline: space });
+  Object.assign(bar.style,
+    { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space, paddingInline: space });
 
   const widthControl = doc.createElement('ui-segmented-control');
   widthControl.dataset.slot = 'segmented-control';
   widthControl.setAttribute('aria-label', 'Preview width');
   widthControl.style.flexWrap = 'wrap';
+  rowHeight(widthControl);
   const indicator = doc.createElement('ui-segmented-control-indicator');
   indicator.dataset.slot = 'segmented-control-indicator';
   widthControl.append(indicator);
@@ -78,16 +81,16 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const status = doc.createElement('p');
   status.dataset.slot = 'agility-viewport-status';
   status.setAttribute('aria-live', 'polite');
-  Object.assign(status.style, { margin: '0', fontSize: '0.875rem', lineHeight: `calc(${space}*3)` });
-  // Keep the width beside the toggle even when the tools fold. The fold follows the window until first use.
+  const SEEN = `margin:0;font-size:0.875rem;line-height:calc(${space}*3)`;
+  status.style.cssText = SEEN;
+  // What most authors seldom use waits behind View, folded until asked for.
   const tools = doc.createElement('div');
   tools.dataset.slot = 'agility-viewport-tools';
   tools.id = `${labelId}-tools`;
   tools.append(widthControl, guides.host, stressField, wide.host);
-  const toggle = createChromeButton(doc, 'Width', () => {
-    chosen = true;
+  const toggle = createChromeButton(doc, 'View', () => {
     fold(!open);
-    // Lying over the canvas, the tools take focus as a popover does, since the page may scroll Width out of sight.
+    // Lying over the canvas, the tools take focus as a popover does, since the page may scroll View out of sight.
     if (over) /** @type {HTMLElement | null} */ (widthControl.querySelector('[tabindex="0"]'))?.focus();
     reveal();
   });
@@ -95,9 +98,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   toggle.slot.setAttribute('aria-controls', tools.id);
   toggle.slot.title = 'Canvas width, grid guides and test page text';
   bar.append(toggle.host, status, tools);
-  let open = true;
-  let chosen = false;
-  tools.addEventListener('focusin', () => { chosen = true; });
+  let open = false;
   /** @param {boolean} next */
   function fold(next) {
     open = next;
@@ -108,12 +109,15 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const view = doc.defaultView;
   const roomy = view?.matchMedia?.(ROOMY);
 
-  // Where they start folded, the open tools lie over the canvas: under the bar (its box, or the editor's bar it joins;
-  // at the window's top they covered it at 200 % text), at the top once the page scrolls the bar away, and never past
-  // the editor, which keeps room below for them so what follows is never under them. The page scrolls to show them
-  // whole and keep the selected block between them and the inspector. Escape, or a press or focus outside, folds them.
-  const OVER = { position: 'fixed', insetInline: '0', zIndex: '2', flexWrap: 'wrap', alignItems: 'end',
-    gap: space, padding: space, background: 'var(--ui-background)', borderBottom: '1px solid var(--ui-border)' };
+  // The open tools lie over the canvas: under the bar (its box, or the editor's bar it joins; at the window's top they
+  // covered it at 200 % text), at the top once the page scrolls the bar away, and never past the editor, which keeps
+  // room below for them so what follows is never under them. In a small window they take its width, and the page
+  // scrolls to show them whole and keep the selected block between them and the inspector. In a roomy one they are a
+  // card under View, one control to a line. Escape, or a press or focus outside, folds them.
+  const edge = '1px solid var(--ui-border)';
+  const OVER = { position: 'fixed', zIndex: '2', gap: space, padding: space, background: 'var(--ui-background)' };
+  const SHEET = { insetInline: '0', flexFlow: 'row wrap', alignItems: 'end', border: '0', borderBottom: edge };
+  const CARD = { insetInline: '0 auto', flexFlow: 'column', alignItems: 'start', border: edge };
   let over = false;
   const box = () => (bar.style.display === 'contents' ? bar.parentElement ?? bar : bar).getBoundingClientRect();
   const pin = () => {
@@ -124,6 +128,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     const gap = Math.max(0, high - (end - at));
     if (ed && gap) ed.style.marginBlockEnd = `${gap}px`;
     tools.style.top = `${Math.min(Math.max(0, at), end + gap - high)}px`;
+    if (roomy?.matches) tools.style.left = `${toggle.host.getBoundingClientRect().left}px`;
   };
   /** @param {Event} event */
   const outside = (event) => { if (!bar.contains(/** @type {Node} */ (event.target))) fold(false); };
@@ -138,14 +143,10 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     toggle.slot.focus();
   };
   function place() {
-    const next = open && !!roomy && !roomy.matches;
-    const styles = Object.entries(OVER).map(([key, value]) => [key, next ? value : '']);
-    Object.assign(tools.style, Object.fromEntries(styles));
+    const next = open && !!roomy;
+    if (next) Object.assign(tools.style, OVER, roomy.matches ? CARD : SHEET);
     tools.style.display = !open ? 'none' : next ? 'flex' : 'contents';
     if (next !== over) {
-      // The editor's bar is sticky, so its stacking order, not the tools', decides whether the canvas paints over them.
-      const host = /** @type {HTMLElement | null} */ (bar.parentElement);
-      if (host) host.style.zIndex = next ? '2' : '';
       const on = next ? 'addEventListener' : 'removeEventListener';
       for (const type of ['pointerdown', 'focusin']) doc[on](type, outside, true);
       for (const type of ['scroll', 'resize']) view?.[on](type, pin);
@@ -157,9 +158,9 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     if (over) pin();
     else reveal();
   }
-  const reveal = () => revealWidth(doc, bar, tools, over, pin, box);
-  fold(roomy ? roomy.matches : true);
-  const resize = () => { if (chosen) place(); else fold(roomy.matches); };
+  const reveal = () => { if (over && roomy.matches) pin(); else revealWidth(doc, bar, tools, over, pin, box); };
+  fold(false);
+  const resize = () => place();
   roomy?.addEventListener?.('change', resize);
   function destroy() {
     roomy?.removeEventListener?.('change', resize);
@@ -204,13 +205,18 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     const message = stress === 'off'
       ? `${width} px · ${frame}`
       : `${width} px · ${frame} · Preview with ${STRESS_LABELS[stress].toLowerCase()} · Read-only`;
+    // In the editor's bar the switch says which layout it is, and View what is switched on in it, so an author never
+    // takes the test text for their own words gone: "View: test text", "View: 768 px".
+    status.style.cssText = bar.closest?.('[data-slot=agility-bar]') ? UNSEEN : SEEN;
+    const on = stress !== 'off' ? 'test text' : width !== (state.usual ?? width) ? `${width} px`
+      : pressed ? 'Wide layout' : showGuides ? 'grid guides' : '';
+    const name = on ? `View: ${on}` : 'View';
+    if (toggle.slot.textContent !== name) {
+      toggle.slot.textContent = name;
+      toggle.host.setAttribute('aria-label', name);
+    }
     if (status.textContent !== message) {
-      // The standalone phone bar already shows the frame. Keep warnings and stress messages in full.
-      if (bar.closest?.('[data-slot=agility-bar]') && !pressed && !state.narrowed && stress === 'off') {
-        const name = doc.createElement('span');
-        name.textContent = ` · ${frame}`;
-        status.replaceChildren(`${width} px`, name);
-      } else status.textContent = message;
+      status.textContent = message;
     }
     reveal();
   }

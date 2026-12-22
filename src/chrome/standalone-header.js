@@ -1,12 +1,12 @@
 // The standalone page's header. Publishing is one pair, Check page then Publish request, and Reset waits in More so
 // it never sits beside them. Undo and Redo stay in the editor's own bar, over the canvas they change.
 import { besideCheckPage } from './bar.js';
-import { headerRoom } from './header-room.js';
+import { ROW_HEIGHT, rowHeight, UNSEEN } from './calm-bar.js';
 
 // UI SDK draws popover triggers smaller than BarkUI buttons and gives them rounded corners. The page's nav gives
 // its triggers the button's size and stepped clip. The standalone stylesheet applies the clip and focus ring.
 const TRIGGER = {
-  height: 'calc(var(--ui-spacing)*9)', paddingInline: 'calc(var(--ui-spacing)*3.5)',
+  height: ROW_HEIGHT, paddingInline: 'calc(var(--ui-spacing)*3.5)',
   gap: 'calc(var(--ui-spacing)*2)', fontSize: '0.875rem', lineHeight: '1',
 };
 const CORNER = `polygon(
@@ -15,12 +15,11 @@ const CORNER = `polygon(
   100% var(--fc), var(--fs) var(--fc), var(--fs) var(--fs), var(--fc) var(--fs), var(--fc) 100%,
   var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
 )`;
-// The summary lines start a row under the controls, whose empty break they pull back over, so the two stack as one
-// paragraph. Both start at the row's top, so the status line sits on the summary's first line.
-const SUMMARY = { alignSelf: 'flex-start', order: '1', margin: '-0.75rem 0 0' };
-const LINES = '[data-slot=agility-surface-parity], [data-slot=agility-surface-status]';
-// Two lines while the window is under 1024 px wide (100vw, as the media width), none from there.
-export const TWO_LINES_NARROW = 'max(0px, min(2lh, (1024px - 100vw) * 1000))';
+// Beside Check page, what the check found: two lines at most, and never so wide that a button goes to a row of its own.
+const FOUND = 'margin:0;font-size:0.875rem;line-height:1.25;max-block-size:2.5em;overflow:hidden;text-align:end;'
+  + 'max-inline-size:clamp(4.75rem, 100vw - 52rem, 22rem)';
+/** Where the header is two rows, and Live page is in More. */
+const PHONE = '(width < 600px)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
@@ -53,29 +52,26 @@ export function mountMore(doc) {
 }
 
 /**
- * Lays out the page nav after its panels have joined it.
+ * Lays out the header after its panels have joined it, in one row: what you make to the left (the name, + Block and
+ * the surfaces), what you end with to the right (Live page, More, what the check found, Check page, Publish request).
+ * On a phone it is two rows. index.html breaks the nav in two with an empty line, whose gap is the space at the foot.
  * @param {{ doc: Document, editor: Element, nav: Element | null }} ctx
  */
 export function mountHeader({ doc, editor, nav }) {
   if (!nav) return;
-  headerRoom(doc);
-  const check = doc.getElementById('check');
+  const header = /** @type {HTMLElement | null} */ (nav.closest('.top'));
+  const check = doc.getElementById('check'), more = doc.getElementById('more');
   const publish = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-publish]'));
-  // Publish request follows Check page, its reason under it at the pair's start.
-  if (check && publish) {
-    check.after(publish);
+  const find = (/** @type {string} */ part) => /** @type {HTMLElement | null} */ (nav.querySelector(part));
+  const add = find('[data-slot=agility-block-popover]'), surfaces = find('[data-slot=segmented-control]');
+  const found = find('[data-slot=agility-surface-parity]'), shown = find('[data-slot=agility-surface-status]');
+  const live = /** @type {HTMLElement | null} */ (header?.querySelector('a[href="/live"]') ?? null);
+  if (publish) {
     besideCheckPage(publish);
-    // Beside Check page, not pushed to the row's end as in the editor's own bar. The column is the button's own width,
-    // so More follows it with the nav's gap: a wider column left 55 px empty at 1024 to 1280.
-    Object.assign(publish.style, {
-      marginInlineStart: '0', justifyItems: 'start', gridTemplateColumns: 'max-content', rowGap: '0.125rem',
-    });
-    // The reason wraps under the button, in two lines at most, without changing the column width or pushing the other
-    // controls down.
+    publish.style.cssText = 'display:grid;position:relative';
+    // Why it is off: "Not checked yet" stands right beside it, so the sentence is only read out, and in its tooltip.
     const note = publish.querySelector('small');
-    if (note) Object.assign(note.style, {
-      contain: 'inline-size', justifySelf: 'stretch', lineHeight: '1.15', minBlockSize: '2lh',
-    });
+    if (note) note.style.cssText = UNSEEN;
   }
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll('ui-popover-trigger > button'))) {
     Object.assign(node.style, TRIGGER);
@@ -86,16 +82,34 @@ export function mountHeader({ doc, editor, nav }) {
     node.style.setProperty('--trigger-corner', CORNER);
   }
   // The surface switch wraps rather than run past a narrow window: at 390 px and 200 % text Terminal was 57 px out.
-  const surfaces = /** @type {HTMLElement | null} */ (nav.querySelector('[data-slot=segmented-control]'));
   if (surfaces) surfaces.style.flexWrap = 'wrap';
-  for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll(LINES))) {
-    Object.assign(node.style, SUMMARY);
-  }
-  // The summary takes the row's room left of the status line and wraps inside it, so the status line never drops to a
-  // row of its own. Under 1024 px the counts a check shows can take a second line, so it keeps room for two: a new
-  // result never moves the canvas. Wider, the counts fit one row beside the status line and take no more room.
-  // The rule is one expression, 2lh below 1024 px and 0 from there, so it holds in the layout a new window size
-  // makes. A listener on the width set it a frame later, and everything under the header moved 24 px after a resize.
-  const summary = /** @type {HTMLElement | null} */ (nav.querySelector('[data-slot=agility-surface-parity]'));
-  if (summary) Object.assign(summary.style, { flex: '1 1 0', minInlineSize: '0', minBlockSize: TWO_LINES_NARROW });
+  rowHeight(surfaces);
+  // The switch says which surface it is.
+  if (shown) shown.style.cssText = UNSEEN;
+  if (add) nav.prepend(add);
+  const last = doc.createElement('div');
+  last.dataset.slot = 'agility-header-end';
+  last.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0.5rem;'
+    + 'margin-inline-start:auto';
+  nav.append(last);
+  last.append(...[more, found, check, publish].filter((node) => node !== null));
+  /** @type {HTMLElement} */ (nav).style.display = 'contents';
+  if (!header) return;
+  const brand = /** @type {HTMLElement} */ (header.firstElementChild);
+  if (brand !== nav) brand.style.cssText = `display:flex;align-items:center;min-block-size:${ROW_HEIGHT}`;
+  const phone = doc.defaultView?.matchMedia?.(PHONE);
+  const fit = () => {
+    const small = Boolean(phone?.matches);
+    header.style.cssText = `align-items:center;justify-content:flex-start;gap:${small ? '6px 8px' : '0.5rem'};`
+      + `padding:${small ? '6px 12px 0' : '0.5rem 1rem 0'}`;
+    if (found) found.style.cssText = small ? UNSEEN : FOUND;
+    for (const item of /** @type {NodeListOf<HTMLElement>} */ (surfaces?.querySelectorAll('[value]') ?? [])) {
+      item.style.paddingInline = small ? '6px' : '';
+    }
+    if (live && small) more?.querySelector('ui-popover-title')?.after(live);
+    else if (live) last.prepend(live);
+    if (live) live.style.cssText = small ? 'display:block;padding-block:0.5rem' : 'margin-inline-end:0.5rem';
+  };
+  fit();
+  phone?.addEventListener?.('change', fit);
 }

@@ -1,0 +1,62 @@
+// One row, one height: the editor's bar as an author sees it all day. Wide or Compact, View, Undo and Redo, then room
+// for what the page has to say. It stays at the top of the window while the page scrolls and while a block is moved.
+// index.html and layout.css are at their byte budgets, so the styles are inline, as header-room.js does it.
+
+/** A BarkUI button's height, which every control in a row shares. */
+export const ROW_HEIGHT = 'calc(var(--ui-spacing, 0.25rem)*9)';
+const LINE = '1px solid var(--ui-border)';
+
+/** A switch or a toolbar as high as the buttons beside it: its frame counts in the height.
+ * @param {HTMLElement | null | undefined} node */
+export function rowHeight(node) {
+  if (node) Object.assign(node.style, { boxSizing: 'border-box', minBlockSize: ROW_HEIGHT, alignItems: 'stretch' });
+}
+
+/** Read out, never drawn: what another control on the screen already shows. */
+export const UNSEEN = 'position:absolute;margin:0;inline-size:1px;overflow:hidden;clip-path:inset(50%);'
+  + 'white-space:nowrap';
+
+/**
+ * Keeps the bar at the window's top while its canvas scrolls under it. Sticky does it, unless the canvas is wider than
+ * the editor, which then scrolls sideways and so catches the bar's sticky: there it is fixed for as long as the
+ * editor's top is above the window's, with its room kept. At large text on a phone, where the rows would take more than
+ * a fifth of the window, it scrolls away as before.
+ * The page's scroll padding is as high as the bar, so a block brought into view never lands under it, and
+ * --agility-bar-height says that height to what works out a scroll itself.
+ * @param {HTMLElement} editor @param {HTMLElement} bar @returns {{ fit: () => void, destroy: () => void }}
+ */
+export function keepBarInView(editor, bar) {
+  const doc = editor.ownerDocument, win = doc.defaultView, root = doc.documentElement;
+  const pad = 'calc(var(--pad)*-1)';
+  Object.assign(bar.style, { zIndex: '2', background: 'var(--ui-background)', borderBottom: LINE,
+    margin: pad, padding: 'calc(var(--u)*1.5) var(--pad)', rowGap: 'var(--u)' });
+  let fixed = false;
+  const fit = () => {
+    const high = bar.getBoundingClientRect().height, stays = high > 0 && high * 5 <= win.innerHeight;
+    const box = editor.getBoundingClientRect(), scrolls = editor.style.overflowX === 'auto';
+    const next = stays && scrolls && box.top < 0 && box.bottom > high;
+    bar.style.insetBlockStart = stays ? '0' : 'auto';
+    if (next !== fixed) {
+      editor.style.paddingBlockStart = next ? `calc(var(--pad) + ${high}px)` : '';
+      bar.style.position = next ? 'fixed' : 'sticky';
+      fixed = next;
+    }
+    Object.assign(bar.style, { insetInlineStart: next ? `${box.left}px` : '0',
+      inlineSize: next ? `${editor.clientWidth}px` : '', boxSizing: next ? 'border-box' : '' });
+    const room = stays ? `${Math.ceil(high)}px` : '';
+    root.style.scrollPaddingBlockStart = room;
+    editor.style.setProperty('--agility-bar-height', room || '0px');
+  };
+  const Observer = win?.ResizeObserver, sized = Observer && new Observer(fit);
+  for (const node of [bar, editor]) sized?.observe(node);
+  win.addEventListener('scroll', fit, { passive: true });
+  win.addEventListener('resize', fit);
+  fit();
+  return { fit, destroy() {
+    sized?.disconnect();
+    win.removeEventListener('scroll', fit);
+    win.removeEventListener('resize', fit);
+    root.style.scrollPaddingBlockStart = '';
+    editor.style.removeProperty('--agility-bar-height');
+  } };
+}

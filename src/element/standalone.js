@@ -54,7 +54,7 @@ if (editor instanceof BpAgility && editor.contract === '0.1') {
     {
       id: 'viewport',
       mount({ editor }) {
-        mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') ?? undefined });
+        mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') ?? undefined, stay: true });
       },
     },
   ], (id, onBack, fix) => showIssue(id, onBack, fix), () => checkImages());
