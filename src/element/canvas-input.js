@@ -1,6 +1,7 @@
 import {
   deepActiveElement, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
 } from '../canvas/grid.js';
+import { frameChosen } from '../canvas/chosen-frame.js';
 import { canvasRows } from '../canvas/frames.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { blockDeleteLock } from '../core/block-content.js';
@@ -184,6 +185,7 @@ export function syncSelection(canvas, state) {
   syncRoving(canvas);
   sayCount(canvas, state.selected.length);
   syncKeyNote(canvas, state.selected, state.section);
+  frameChosen(canvas);
 }
 
 /** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
@@ -204,6 +206,7 @@ export function previewPlaces(canvas, section, frame, ids) {
     width?.setAttribute('aria-valuenow', String(area[3] - area[1]));
     width?.setAttribute('aria-valuemax', String(cols + 1 - area[1]));
   }
+  frameChosen(canvas);
 }
 
 /** Navigate within the canvas. Consume boundary keys to keep the page from scrolling.
