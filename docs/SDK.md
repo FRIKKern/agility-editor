@@ -38,6 +38,12 @@ const app = await mountAgilityEditor(container, {
 await app.save(); // Optionally pass an AbortSignal.
 ```
 
+You can call `app.save()` as often as you like, also while a save is on its way: the author may write on. All calls that
+come meanwhile share one save. It starts when the first is over and takes the page as it is then. Each promise tells
+how its own save ended, so a save that failed is heard by the one who asked for it. `app.unsaved` stays true until
+everything is stored. A signal ends only its own caller's waiting; the save stops once all who wait for it have given
+up. `app.reopen()` still rejects while a save is on its way or waits.
+
 Mount and reopen read the draft, or the published page when it has no draft. `app.published` is true for the published
 page, so you can tell the author which one they see.
 
