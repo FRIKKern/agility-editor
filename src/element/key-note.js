@@ -15,9 +15,6 @@ const SHOWN = 'position:fixed;inset-inline:16px;bottom:16px;z-index:3;margin:0 a
   + 'color:var(--ui-foreground);font-size:0.875rem;pointer-events:none';
 const EMPTY = `position:absolute;${VISUALLY_HIDDEN}`;
 const GAP = 16;
-/** Where the page says how saving goes, between the bar and the canvas (../chrome/save-place.js). An app has none. */
-const savePlace = (/** @type {HTMLElement} */ canvas) => [...canvas.parentElement?.children ?? []]
-  .find((el) => el.getAttribute('data-slot') === 'agility-save-place');
 const CONTROLS = 'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [role=button]';
 
 /** @param {DOMRect} a @param {DOMRect} b */
@@ -64,8 +61,7 @@ function wordsOf(canvas, focus) {
  * window's top, or else in a gap between lines of words, lowest first. If no spot is clear, the first that hides no
  * control or focus, then the first that leaves the focus in view (WCAG 2.4.11). If none does (a tall open box at
  * 200 % text on a phone), it lies over the host's sheet: its controls are past the focus, and leaving the box for
- * them takes the words away. It never hides what the page says of saving: with no other room, it is said and not
- * shown, until there is. @param {HTMLElement} note @param {HTMLElement} canvas */
+ * them takes the words away. @param {HTMLElement} note @param {HTMLElement} canvas */
 function place(note, canvas) {
   const doc = note.ownerDocument, win = doc.defaultView;
   // A page with no layout (a test's mock document) has nothing to cover.
@@ -84,12 +80,8 @@ function place(note, canvas) {
     // The canvas's blocks and the boxes that hold the canvas (the editor, the page) are not what the words may hide.
     .filter((c) => c !== focus && !canvas.contains(c) && !c.contains(canvas)).map((c) => c.getBoundingClientRect())
     .filter((r) => r.width && r.height);
-  const region = savePlace(canvas), saving = region ? [...wordsOf(/** @type {HTMLElement} */ (region), null),
-    ...[...region.querySelectorAll('button')].map((b) => b.getBoundingClientRect()).filter((r) => r.width)] : [];
-  controls.push(...saving);
   const box = (/** @type {number} */ top) => /** @type {DOMRect} */ ({ left, right, top, bottom: top + h });
-  const clearOfSaving = (/** @type {number} */ top) => !saving.some((r) => meets(box(top), r));
-  const clearOfFocus = (/** @type {number} */ top) => (!f || !meets(box(top), f)) && clearOfSaving(top);
+  const clearOfFocus = (/** @type {number} */ top) => !f || !meets(box(top), f);
   const clearOfControls = (/** @type {number} */ top) => clearOfFocus(top) && !controls.some((r) => meets(box(top), r));
   // A large edit hint may fit over the sheet only if we give up some of the bottom margin.
   const editing = focus?.localName === 'textarea';
@@ -101,8 +93,7 @@ function place(note, canvas) {
   const below = editing && sheet[0] >= floor + GAP ? sheet[0] : undefined;
   const best = spots.find((top) => clearOfControls(top) && !words.some((r) => meets(box(top), r)))
     ?? below ?? spots.find(clearOfControls) ?? spots.find(clearOfFocus) ?? sheet[0] ?? spots[0];
-  if (!clearOfSaving(best ?? win.innerHeight - GAP - h)) note.style.cssText = EMPTY;
-  else if (best !== undefined) Object.assign(note.style, { top: `${best}px`, bottom: 'auto' });
+  if (best !== undefined) Object.assign(note.style, { top: `${best}px`, bottom: 'auto' });
 }
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string }>} */
@@ -120,8 +111,6 @@ function watch(note, canvas) {
     const again = () => { if (note.textContent) place(note, canvas); };
     const sized = win.ResizeObserver ? new win.ResizeObserver(again) : undefined;
     sized?.observe(note.ownerDocument.documentElement);
-    // "Saving…" comes and goes without changing the page's height.
-    for (const line of savePlace(canvas)?.querySelectorAll('[role=status]') ?? []) sized?.observe(line);
     // An inline error changes the paragraph even if its grid row stays the same height.
     const box = note.ownerDocument.activeElement;
     if (box?.localName === 'textarea' && canvas.contains(box) && box.parentElement) sized?.observe(box.parentElement);

@@ -1,4 +1,8 @@
+import { deepActiveElement } from '../canvas/canvas-focus.js';
+import { COMPOSING, markComposing } from '../canvas/composing.js';
+import { askFirst } from '../canvas/open-box.js';
 import { buildProse } from '../canvas/prose.js';
+import { STANDALONE_HISTORY } from '../history/stack.js';
 import { displayBlock } from '../model/bound-display.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
@@ -26,7 +30,29 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   panel.append(control);
   const nodeFor = id => [...editor.querySelectorAll('[data-block-id]')]
     .find(n => n.getAttribute('data-block-id') === id);
-  let editing;
+  /** The form that is open: `close` puts its words in the page as one step, and returns whether it could.
+   * @type {{ id: string, form: HTMLElement, finish: () => void, close: (asked?: boolean) => boolean } | null} */
+  let editing = null;
+  /** Which page is open, by its Undo, as picture-page.js knows it. Another one never takes the words. */
+  const page = () => /** @type {any} */ (editor)[STANDALONE_HISTORY]?.().prepare;
+  // The author turns to something else, or the canvas is drawn anew. As an open text, the form then waits until a press
+  // on the canvas is over, so the press's own drag isn't cut short, and never acts in the middle of a drawing.
+  let pressed = false;
+  const leave = () => {
+    const was = editing, run = () => { if (was === editing && !pressed) was.close(); };
+    // Leaving ends a letter that was being composed: its last form comes first.
+    if (was) was.form.querySelector(`[${COMPOSING}]`) ? setTimeout(run) : queueMicrotask(run);
+  };
+  const press = event => {
+    if (!event.target.closest?.('[data-slot=agility-canvas]') || !editing || editing.form.contains(event.target)) {
+      return;
+    }
+    pressed = true;
+    const end = () => setTimeout(() => { pressed = false; leave(); });
+    for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, end, { once: true, capture: true });
+  };
+  editor.addEventListener('pointerdown', press, true);
+  const forget = askFirst(editor, () => editing?.close(true) ?? true);
   function open() {
     const block = current();
     if (!block || locked(editor) || !flow.prose(block) || editing) return false;
@@ -52,6 +78,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     input.style.cssText = 'font:inherit;width:100%;box-sizing:border-box;min-height:5em';
     input.value = runs.map(run => run.text).join('');
     let words = input.value;
+    const opened = JSON.stringify(runs), from = page();
+    markComposing(input);
     link.type = 'url';
     link.placeholder = 'https://…';
     link.setAttribute('aria-label', 'Link URL');
@@ -61,9 +89,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const value = () => rich ? portableParagraph(runs) : words;
     const peers = editor.section.blocks.filter(b => flow.prose(b) &&
       (b.id === block.id || (name && b.binding?.field === name)));
-    const originals = peers.map(b => nodeFor(b.id)?.querySelector('p'));
-    const preview = () => peers.forEach((b, i) => {
-      const original = originals[i];
+    const shownAt = b => nodeFor(b.id)?.querySelector('p');
+    const preview = () => peers.forEach(b => {
+      const original = shownAt(b);
       if (!original) return;
       const shown = { ...b, text: undefined, content: value() };
       const next = buildProse(doc, shown, '');
@@ -72,21 +100,44 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const finish = () => {
       form.remove();
       editing = null;
-      peers.forEach((b, i) => {
-        const shown = displayBlock(b, editor.values, fields);
+      peers.forEach(b => {
+        const shown = displayBlock(flow.target(b.id) ?? b, editor.values, fields);
         const next = buildProse(doc, shown, '');
-        originals[i]?.replaceChildren(...next.childNodes);
+        shownAt(b)?.replaceChildren(...next.childNodes);
       });
     };
-    editing = { id: block.id, form, finish };
-    const mark = (kind) => {
+    let refused = '', linked = '';
+    /** `asked`: for something that waits when the words can't be put in the page. */
+    const close = (asked = false) => {
+      // The author is still in it, or only looks at another window.
+      const here = form.contains(deepActiveElement(form)) || (form.isConnected && doc.hasFocus?.() === false);
+      if (here && !asked && current()?.id === block.id) return false;
+      if (page() !== from || !flow.target(block.id)) { finish(); return true; }
+      // An address that was typed belongs to the words that were selected for it.
+      const address = rich && link.value && link.value !== linked;
+      if (!address || mark('link', false)) {
+        const now = JSON.stringify(runs);
+        if (now === opened) { finish(); return true; }
+        if (asked || refused !== now) apply();
+        if (editing?.form !== form) return true;
+        refused = now;
+      }
+      // A drawing took it away: it goes back to its paragraph, and stays until the words can be used.
+      if (!form.isConnected) shownAt(block)?.after(form);
+      if (asked) (address && link.value !== linked ? link : input).focus();
+      return false;
+    };
+    editing = { id: block.id, form, finish, close };
+    const mark = (kind, stay = true) => {
       if (kind === 'link') completeAddressBox(link);
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
       try { runs = formatRuns(runs, a, b, kind, link.value); }
       catch (error) { note.textContent = error.message; return; }
+      if (kind === 'link') linked = link.value;
       note.textContent = '';
       preview();
+      if (!stay) return true;
       input.focus();
       input.setSelectionRange(a, b);
     };
@@ -103,8 +154,17 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       } catch (error) { note.textContent = error.message; }
     };
     form.addEventListener('pointerdown', event => event.stopPropagation());
+    // A press on a button here leaves the caret and the selection in the words, and is no turn to something else.
+    form.addEventListener('mousedown', event => {
+      if (!(/** @type {Element} */ (event.target).closest('input, textarea'))) event.preventDefault();
+    });
+    form.addEventListener('focusout', event => {
+      if (!form.contains(/** @type {Node} */ (event.relatedTarget))) leave();
+    });
     form.addEventListener('keydown', event => {
       event.stopPropagation();
+      // Escape and Enter belong to a letter that is being composed (229: Safari).
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') finish();
       if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') apply();
     });
@@ -139,9 +199,13 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       look.setDisabled(locked(editor) || control.hidden);
       edit.setDisabled(locked(editor) || control.hidden || (Boolean(block?.binding) &&
         !fields.some(f => f.name === block.binding.field)));
-      if (editing && !editor.contains(editing.form)) editing = null;
-      if (editing && editing.id !== block?.id) editing.finish();
+      if (editing && (editing.id !== block?.id || !editor.contains(editing.form))) leave();
     },
-    destroy() { editing?.finish(); editor.removeEventListener('bp-agility:edit-block', request, true); },
+    destroy() {
+      editing?.finish();
+      forget();
+      editor.removeEventListener('pointerdown', press, true);
+      editor.removeEventListener('bp-agility:edit-block', request, true);
+    },
   };
 }

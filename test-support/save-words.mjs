@@ -16,7 +16,7 @@ export const MEET = `(() => {
   const lines = [], editor = document.querySelector('bp-agility');
   const parts = [...document.querySelectorAll('#draft-error, #retry-save, #reset-status, #undo-reset, '
     + '[data-slot=agility-go-to-fix]'), editor.querySelector('[data-slot=agility-bar]'),
-    editor.querySelector('[data-block-id] h1')];
+    editor.querySelector('[data-block-id] :is(h1, h2)')];
   for (const part of parts) {
     const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
@@ -77,4 +77,28 @@ export async function open(t, width = 1440, px = 16, blocks = undefined) {
 export async function clear(a, name) {
   await a.shot(name);
   assert.deepEqual(await a.evaluate(MEET), [], name);
+}
+
+/** The same with the page scrolled a little at a time, from its top until the place has left the window.
+ * @param {SavePage} a @param {string} name */
+export async function clearAnywhere(a, name) {
+  await clear(a, name);
+  const found = await a.evaluate(`(async () => {
+    const place = document.querySelector('[data-slot=agility-save-place]'), found = [];
+    for (let y = 0; place.getBoundingClientRect().bottom > 0 && y < 2000; y += 6) {
+      scrollTo(0, y);
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const met = ${MEET};
+      if (met.length) found.push([y, ...met]);
+      if (scrollY < y) break;
+    }
+    return found;
+  })()`);
+  if (found.length) {
+    await a.evaluate(`scrollTo(0, ${found[Math.floor(found.length / 2)][0]})`);
+    await a.react(200);
+    await a.shot(`${name}-met`);
+  }
+  assert.deepEqual(found, [], name);
+  await a.evaluate('scrollTo(0, 0)');
 }

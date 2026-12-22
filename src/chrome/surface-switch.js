@@ -1,3 +1,4 @@
+import { applyOpen } from '../canvas/open-box.js';
 import { focusDifference, mountDifferenceReturn } from './difference-focus.js';
 import { unseenImages } from './image-probe.js';
 import { keepRoom } from './keep-room.js';
@@ -63,7 +64,8 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
   const bar = createSurfaceBar(nav.ownerDocument, {
     presets: false,
     controls: { web: editor.id, email: previews.email.region.id, tui: previews.tui.region.id },
-    onSurfaceChange: choose,
+    // An open form is put in the page first. When it can't be, the surface stays.
+    onSurfaceChange: (next) => { if (applyOpen(editor)) choose(next); else syncBar(); },
   });
   nav.append(bar.bar);
   const status = bar.bar.querySelector('[data-slot=agility-surface-status]');
