@@ -50,28 +50,29 @@ test('a height is kept for its own address and the width the page opens with, an
 }, async (t) => {
   const me = await reader(t, [1440, 'wide', 'light', 16]), { evaluate, send } = me;
   const kept = () => evaluate(`Object.fromEntries(Object.entries(sessionStorage)
-    .filter(([key]) => key.startsWith('agility-canvas-height')).map(([key, value]) => [key, JSON.parse(value).high])
-    .filter(([, high]) => high))`);
+    .filter(([key]) => key.startsWith('agility-canvas-height')).map(([key, value]) => [key, JSON.parse(value)]))`);
   await me.reload();
   await me.ready();
   const first = await kept();
   deepEqual(Object.keys(first), ['agility-canvas-height:/']);
-  ok(first['agility-canvas-height:/'] > 5000);
+  const { wide, high, down } = first['agility-canvas-height:/'];
+  ok(wide === 1440 && high > 5000 && down > 1000, JSON.stringify(first));
   // A phone's width is chosen: the article is higher than the page opens with.
   await evaluate(`[...document.querySelectorAll('[data-slot=agility-viewport-tools] [role=radio]')]
     .find((item) => item.textContent.trim() === '375 px').click()`);
   await me.wait(`document.querySelector('[data-slot=agility-canvas]').dataset.viewport === '375'`);
   await me.reload();
   await me.ready();
-  deepEqual(await kept(), {}, 'no height after a chosen width');
+  const chosen = (await kept())['agility-canvas-height:/'];
+  deepEqual(Object.keys(chosen), ['wide', 'down'], 'no height after a chosen width, only how far down');
   // The next reload keeps one again, and a full storage then takes it away.
   await me.reload();
   await me.ready();
-  deepEqual(Object.keys(await kept()), ['agility-canvas-height:/']);
+  ok((await kept())['agility-canvas-height:/'].high > 5000);
   await evaluate(`Storage.prototype.setItem = () => { throw new DOMException('Full.', 'QuotaExceededError'); }`);
   await me.reload();
   await me.ready();
-  deepEqual(await kept(), {}, 'nor after a full storage');
+  deepEqual(await kept(), {}, 'nothing at all after a full storage');
   // Another address has a height of its own.
   await evaluate('sessionStorage.clear()');
   await send('Page.navigate', { url: new URL('/?other', me.url).href });

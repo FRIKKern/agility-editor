@@ -25,7 +25,7 @@ for (const look of /** @type {Look[]} */ ([[390, 'compact', 'light', 32], [390, 
       await send('Page.addScriptToEvaluateOnNewDocument', { source: LOW });
       await open(look, section);
       equal(await evaluate('scrollY'), 0, 'a first visit opens at the top');
-      for (const place of section ? [0, 5, 20, 40, 60, 900] : [0]) {
+      for (const place of section ? [0, 1, 5, 20, 40, 60, 900] : [0]) {
         await evaluate(`scrollTo({ top: ${place}, behavior: 'instant' })`);
         await still();
         for (const turn of [1, 2, 3]) {
