@@ -242,3 +242,46 @@ for (const [version, answers] of Object.entries(REAL)) {
     }
   });
 }
+
+/** The first save changes the published page and its answer is lost: `liveEdit` was turned on right after the rehearsal.
+ * @param {any} server @param {boolean} stays whether it is still on afterwards */
+function goesLive(server, stays) {
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method === 'GET' || call.dry) return run();
+    server.hooks.live = true;
+    await run();
+    server.hooks.live = stays;
+    return lost();
+  };
+}
+for (const stays of [true, false]) {
+  test(`a first save changed the published page and had no answer, liveEdit ${stays ? 'on' : 'off again'}: only once`,
+    async () => {
+      const { server, store, page } = await edited();
+      goesLive(server, stays);
+      await refusal(store.save(page));
+      assert.equal(server.rows.draft, null);
+      assert.equal(server.rows.published.sections[0].blocks[1].text, 'My words', 'it went public');
+      const once = JSON.stringify(server.rows.published), sent = server.saves().length;
+      const more = structuredClone(page);
+      more.section.blocks[1].text = 'More words';
+      for (const next of [page, more, page]) {
+        const error = await refusal(store.save(next));
+        assert.match(error.message, /An edit you saved here is public/, 'and the author is told');
+        assert.equal(error.name, 'DraftConflict');
+      }
+      assert.equal(JSON.stringify(server.rows.published), once, 'nothing more is published');
+      assert.equal(server.saves().length, sent);
+    });
+}
+
+test('reconcile takes only a draft for the save that arrived, and the page can be saved again', async () => {
+  const { server, store, page } = await edited();
+  server.rows.published = { ...fullPage(), _rev: 'p2' };
+  server.rows.published.sections[0].blocks[1].text = 'My words';
+  const { landed, draft } = await store.reconcile(page);
+  assert.deepEqual([landed, draft.rev], [false, 'p1']);
+  const opened = structuredClone(await store.load());
+  opened.section.blocks[1].text = 'More words';
+  assert.equal((await store.save(opened)).draft, true);
+});

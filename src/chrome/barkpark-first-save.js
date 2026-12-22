@@ -5,7 +5,9 @@
 //    That is how a type without drafts (`liveEdit`) is known, where the same save would be published at once.
 // 3. The save itself names the published version it starts from. Barkpark refuses it when somebody has made a draft or
 //    published since, so theirs stands.
-// 4. The answer must name the draft. If it doesn't, nothing more is sent from here.
+// 4. The answer must name the draft. If it doesn't, nothing more is sent from here. Without an answer, only a draft
+//    with those words is the save that arrived. If they are public and there is no draft, nothing is sent before the
+//    page is opened again: somebody published the draft, or the save changed the published page itself.
 //
 // After a save nobody confirmed, the page is read before anything is sent again. Every save names the version it is
 // for, and Barkpark takes it only while the page is at that version. So a save without an answer can still arrive as
@@ -26,6 +28,8 @@ const NOT_A_DRAFT = 'Barkpark’s answer doesn’t say that a draft was saved. N
 const NOT_REHEARSED = 'The server this editor runs on changed the save on its way to Barkpark. Nothing more is saved '
   + `from here. Check the page in Barkpark, then reload.${HERE}`;
 const NO_ANSWER = `Barkpark’s answer couldn’t be read, so nothing was saved. Try again in a moment.${HERE}`;
+const PUBLIC = 'An edit you saved here is public: the published page holds it, and there is no draft. Nothing newer is '
+  + `saved until the page is opened again. Check the published page in Barkpark.${HERE}`;
 const CHANGED = `This page changed elsewhere, so your last edit wasn’t saved.${HERE}`;
 
 /** The one document an answer says was stored, or undefined. @param {any} answer */
@@ -44,7 +48,7 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
    * what was sent for this very version without an answer; null for one the author has given up by opening the page
    * again. `past` is somebody else's version, once one was seen: theirs stands until the page is opened again.
    * @type {{ rev: string, draft: boolean, content: SentPage, starts: string[],
-   *   unanswered: (SentPage | null)[], past?: string } | undefined} */
+   *   unanswered: (SentPage | null)[], past?: { rev: string, why?: string } } | undefined} */
   let at;
   /** Versions something was sent for without an answer. A deleted draft can bring one of them back. */
   const late = /** @type {Set<string>} */ (new Set());
@@ -60,7 +64,7 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
     stopped = why;
     throw problem(why, { unconfirmed: true });
   }
-  const conflict = (/** @type {string} */ rev) => Object.assign(new DraftConflict(CHANGED), { rev });
+  const conflict = (/** @type {string} */ rev, why = CHANGED) => Object.assign(new DraftConflict(why), { rev });
   /** What Barkpark holds, after a save nobody confirmed. @param {AbortSignal} [signal] */
   const held = (signal) => read(signal).catch(error => { throw Object.assign(error, { unconfirmed: true }); });
 
@@ -74,6 +78,7 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
     const arrived = at.unanswered.some(one => one && sameStored(one, content));
     const published = at.draft && !found.draft && sameStored(at.content, content);
     if (at.starts.includes(found.rev) || !(arrived || published)) throw conflict(found.rev);
+    if (!at.draft && !found.draft) throw conflict(found.rev, PUBLIC);
     move(found.rev, Boolean(found.draft), content);
   }
 
@@ -146,16 +151,18 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
     async save(draft, signal) {
       if (!at) throw new Error('Open the page before saving.');
       contentOf(draft); // Refuses a page without a version, or with a form that can't be stored.
-      if (at.past || !at.starts.includes(draft.rev)) throw conflict(at.past ?? at.rev);
-      return first(draft, signal).catch(error => {
-        if (error instanceof DraftConflict) at.past = /** @type {any} */ (error).rev || at.rev;
+      if (at.past || !at.starts.includes(draft.rev)) throw conflict(at.past?.rev ?? at.rev, at.past?.why);
+      return first(draft, signal).catch((/** @type {any} */ error) => {
+        const { rev, message: why } = error;
+        if (error instanceof DraftConflict) at.past = { rev: rev || at.rev, why };
         throw error;
       });
     },
     /** @param {Draft} draft @param {AbortSignal} [signal] */
     async reconcile(draft, signal) {
       const found = await read(signal);
-      const landed = found.rev !== draft.rev && sameStored(asSent(contentOf(draft)), asSent(contentOf(found)));
+      const landed = Boolean(found.draft) && found.rev !== draft.rev
+        && sameStored(asSent(contentOf(draft)), asSent(contentOf(found)));
       return { landed, draft: landed ? found : draft };
     },
   };
