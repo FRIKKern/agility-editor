@@ -18,7 +18,7 @@ test('looking shows the change with its words before and after; only Publish now
   assert.deepEqual(buttons(), [SEND, STOP]);
   assert.equal(document.activeElement, status);
   assert.equal(status.textContent, 'Readers will see 1 change. Nothing is published yet.');
-  assert.deepEqual(items(), ['Changed · Paragraph “New words”: the text'
+  assert.deepEqual(items(), ['Changed · Paragraph “New words”'
     + `Readers see now${fullPage().sections[0].blocks[1].text}After you publishNew words`]);
   const button = place.querySelector(`ui-button[aria-label="${SEND}"] [data-slot=button]`);
   assert.match(place.querySelector(`#${button?.getAttribute('aria-describedby')}`)?.textContent ?? '',

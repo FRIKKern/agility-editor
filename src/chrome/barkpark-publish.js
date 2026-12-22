@@ -8,21 +8,21 @@
 //
 // Without a review nothing is ever sent, so a server that can't give one can't be published to from here. A review is
 // good for one publish. After a publish without an answer, both rows are read before anything is sent again.
-import { publishChanges } from '../core/publish-changes.js';
-import { changed, publishError, reviewError, SAY, stopped } from './barkpark-publish-answer.js';
+import { changed, publishError, reviewError, SAY, stopped, unclear } from './barkpark-publish-answer.js';
 import { publishWrite } from './barkpark-publish-write.js';
 import { isRecord, isVersion, sameAsStored, samePublished, shownOf } from './barkpark-published.js';
 import { asSent } from './barkpark-write.js';
+import { publishChanges } from './publish-changes.js';
 
 /** @typedef {import('./barkpark-draft.js').Draft} Draft */
 /** @typedef {import('../core/save-findings.js').SentPage} SentPage */
 /** @typedef {import('./barkpark-published.js').Version} Version */
 /** What readers have and what they would get. `first`: readers can't see the page now. `replaced`: someone else
  * published since this page was opened here, so theirs is what would be replaced. `changes` leaves nothing out.
- * @typedef {{ first: boolean, replaced: boolean, changes: import('../core/publish-changes.js').Change[],
+ * @typedef {{ first: boolean, replaced: boolean, changes: import('./publish-changes.js').Change[],
  *   before: Version | null, after: Version }} Review */
 /** @typedef {{ draft: Draft, sent: SentPage, code: string, base: string | null, after: Version, unsure?: boolean,
- *   over?: boolean, done?: Draft, sending?: Promise<Draft> }} Record_ */
+ *   over?: boolean, lost?: boolean, done?: Draft, sending?: Promise<Draft> }} Record_ */
 
 const isText = (/** @type {unknown} */ value) => typeof value === 'string' && value !== '';
 
@@ -44,6 +44,7 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
     if ((await settle(draft, signal)).draft === false) {
       throw stopped('nothing', noDrafts ? SAY.noDrafts : SAY.nothing);
     }
+    if (latest?.lost && latest.draft.rev === draft.rev) throw unclear();
     const sent = asSent(contentOf(draft));
     const { response, data } = await reach(routes.reviewUrl, signal, publishWrite(routes, routes.reviewUrl), false)
       .catch((error) => { throw failedToReach(error); });
@@ -64,6 +65,7 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
     if (draftRevision !== draft.rev) throw changed(draftRevision);
     if (!samePublished(sent, shownOf(result))) throw stopped('changed', SAY.different);
     const changes = publishChanges(before, result);
+    if (!changes) throw stopped('failed', SAY.undrawn);
     if (!changes.length) throw stopped('nothing', SAY.nothing);
     const replaced = before !== null && base !== undefined && base !== publishedRevision;
     const seen = Object.freeze({ first: before === null, replaced, changes, before, after: result });
@@ -105,7 +107,10 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
         return 'landed';
       }
     }
-    return draft?._rev === record.draft.rev && (page?._rev ?? null) === record.base ? 'waiting' : 'changed';
+    if (draft?._rev === record.draft.rev && (page?._rev ?? null) === record.base) return 'waiting';
+    record.unsure = false;
+    record.over = record.lost = true;
+    return 'changed';
   }
   /** Whether this version was sent to be published, or is on its way. @param {Draft} draft */
   const unsettled = (draft) => latest !== undefined && draft.draft !== false && latest.draft.rev === draft.rev
@@ -126,7 +131,7 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
     if (again) {
       const found = await ask(record, signal);
       if (found === 'landed') return record.done;
-      if (found === 'changed') { record.over = true; throw stopped('outdated', SAY.outdated); }
+      if (found === 'changed') throw unclear();
     }
     signal?.throwIfAborted();
     const body = publishWrite(routes, routes.publishUrl, record.draft.rev, record.code);
@@ -147,7 +152,9 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
       throw refused ?? stopped('unconfirmed', SAY.unconfirmed, { unconfirmed: true });
     }
     // The one before this may have arrived after it was asked about. Then the refusal is about a page that is public.
-    if (again && await ask(record, signal) === 'landed') return record.done;
+    const found = again ? await ask(record, signal) : undefined;
+    if (found === 'landed') return record.done;
+    if (found === 'changed') throw unclear();
     if (refused.reason === 'outdated') { record.unsure = false; record.over = true; }
     throw refused;
   }
@@ -159,6 +166,7 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
     check();
     const record = seen !== null && typeof seen === 'object' ? records.get(seen) : undefined;
     if (!record) throw stopped('outdated', SAY.notReviewed);
+    if (record.lost) throw unclear();
     if (record.sending) return record.sending;
     if (record.done && [record.done.rev, record.draft.rev].includes(draft.rev)) return record.done;
     const same = record === latest && !record.over && draft.rev === record.draft.rev && draft.draft !== false;
@@ -169,6 +177,12 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
 
   return { review, publish, settle, unsettled,
     get noDrafts() { return noDrafts; },
+    /** Whether the page has changed since a publish that nobody confirmed. @param {Draft} draft */
+    lost: (draft) => latest !== undefined && latest.draft.rev === draft.rev && Boolean(latest.lost),
+    /** Whether what this review showed has been published. @param {object} seen */
+    settled: (seen) => Boolean(records.get(seen)?.done),
+    /** Whether nobody knows if this version was published. @param {Draft} draft */
+    unsure: (draft) => latest !== undefined && latest.draft.rev === draft.rev && Boolean(latest.unsure),
     /** A save showed that this type has no drafts. */
     live() { noDrafts = true; },
     /** A published page that was read. @param {Draft} page */

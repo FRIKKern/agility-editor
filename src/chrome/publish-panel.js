@@ -6,21 +6,25 @@ import { createChromeButton } from './button.js';
 import { changeRow, make } from './publish-row.js';
 
 /** @typedef {import('./barkpark-publish.js').Review} Review */
-/** @typedef {import('../core/publish-changes.js').Change} Change */
+/** @typedef {import('./publish-changes.js').Change} Change */
 /** The mounted editor. @typedef {{ editor: HTMLElement & { focusBlock(id: string): boolean }, publishBlock: string,
- *   unsaved: boolean, reviewPublish(): Promise<Review>, publish(review: Review): Promise<unknown> }} App */
+ *   unsaved: boolean, publishUnconfirmed: boolean, reviewPublish(): Promise<Review>,
+ *   publish(review: Review): Promise<unknown> }} App */
 
 const READY = 'This page has changes that readers don’t see yet.';
 const NOT_YET = 'Nothing is published yet.';
 const FIRST = `Readers can’t see this page now. This is what they will get. ${NOT_YET}`;
-const SAME = 'Readers will see no difference. Only parts that they don’t see are different.';
+const SAME = 'Readers will see no difference.';
 const REPLACED = 'Someone else published this page after you opened it. If you publish, yours replaces theirs.';
 const AGAIN = 'Nothing was published. The page changed, or you waited more than 30 minutes. '
   + 'These are the changes as they are now.';
 const DONE = 'Published. Readers see this page now.';
 const OLDER = 'The version you looked at is published. What you have written since isn’t. '
   + 'Save it and look at the changes again to publish that too.';
-const LEFT = 'It isn’t clear whether this page was published. See what changes to find out. That publishes nothing.';
+const UNSURE = 'It isn’t clear whether this page was published.';
+const FIND = 'Press See what changes to find out. That publishes nothing.';
+const LATE = 'Nothing was published. The page changed, or you waited more than 30 minutes. '
+  + 'Save what you have written since, then look at the changes again.';
 const GONE = 'That block is no longer on the page.';
 const LAST = 'When you publish, this takes the place of what readers see now. Agility can’t undo a publish. '
   + 'To change the page again, edit it and publish once more.';
@@ -89,18 +93,22 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   }
   /** @param {readonly Change[]} [changes] */
   function draw(changes = []) {
-    const seen = changes.filter(({ kind }) => kind !== 'stored'), kept = changes.length - seen.length;
+    const seen = changes.filter(({ kind }) => kind !== 'unseen'), kept = changes.find(({ kind }) => kind === 'unseen');
     list.replaceChildren(...seen.map((change) => changeRow(doc, change)));
     list.hidden = !seen.length;
     rest.hidden = !kept;
-    rest.textContent = kept ? `${seen.length ? 'Also, ' : ''}${kept} ${kept === 1 ? 'part' : 'parts'} that `
-      + `readers don’t see ${kept === 1 ? 'is' : 'are'} different.` : '';
+    rest.textContent = kept?.what ?? '';
   }
   /** @param {{ id: string, name: string }[]} [blocks] */
   function fix(blocks = []) {
     fixes.replaceChildren(...blocks.map(({ id, name }) => {
       const button = createChromeButton(doc, `Go to ${name}`, () => {
-        if (!app.editor.focusBlock(id)) say(GONE);
+        if (app.editor.focusBlock(id)) return;
+        // What there is to fix stays in view.
+        const gone = make(doc, 'span', GONE);
+        gone.tabIndex = -1;
+        button.host.replaceWith(gone);
+        gone.focus();
       }, true);
       button.setDisabled(false);
       return button.host;
@@ -112,7 +120,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     review = undefined;
     draw();
     block = app.publishBlock;
-    say(said || (block === SAY.checkFirst ? checkFirst : block) || READY);
+    const first = block === SAY.checkFirst ? checkFirst : block, unsure = app.publishUnconfirmed;
+    say(said || (unsure ? `${UNSURE} ${first || FIND}` : first || READY));
     offer(block || said ? [] : [look]);
   }
   /** The page or its check changed. What was looked at no longer holds. */
@@ -128,14 +137,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     slot.textContent = label;
     host.setAttribute('aria-label', label);
   }
-  /** The author doesn't publish. After a publish without an answer, that alone doesn't tell what happened. */
   function leave() {
-    const unsure = cancel.slot.textContent === 'Not now';
     idle();
-    if (unsure && !block) {
-      say(LEFT);
-      offer([look]);
-    }
     status.focus();
   }
   /** Check page answers without an event of its own. */
@@ -150,7 +153,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     name(send, 'Publish now');
     name(cancel, 'Don’t publish');
     say(`${why ? `${why}\n\n` : ''}Asking Barkpark what would change…`);
-    status.focus();
+    // Only a press moves focus. The author may have gone back to writing meanwhile.
+    if (why) land(); else status.focus();
     offer([look]);
     /** @type {any} */ let error;
     try { review = await app.reviewPublish(); } catch (reason) { error = reason; }
@@ -175,7 +179,12 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     try { await app.publish(review); } catch (reason) { error = reason; }
     busy = false;
     if (gone) return;
-    if (error?.reason === 'outdated') return void show(AGAIN);
+    if (error?.reason === 'outdated') {
+      if (!app.unsaved) return void show(AGAIN);
+      said = LATE;
+      idle();
+      return land();
+    }
     if (error?.reason === 'unconfirmed') {
       say(error.message);
       name(send, 'Publish again');

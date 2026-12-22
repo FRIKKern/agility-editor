@@ -22,28 +22,34 @@ export const SAY = Object.freeze({
     + 'Reload the page to see the newer version, then publish.',
   outdated: 'What you looked at is out of date, so nothing was published. The page changed, or more than 30 minutes '
     + 'went by. Look at the changes again.',
+  unclear: 'The page has changed since, so it isn’t clear whether your version was published. '
+    + 'Reload the page to see what it holds now.',
+  landed: 'The version you looked at is published. Save what you have written since, then look at the changes again.',
+  slow: 'Barkpark didn’t answer in time. Nothing was published. Try again in a moment.',
   notReviewed: 'Look at what will change for readers before you publish. Nothing was published.',
   unsupported: 'Agility can’t publish here, because this Barkpark can’t show first what readers would get. '
-    + 'Nothing was published, and your draft is saved. Publish the page in Barkpark instead, or ask for Barkpark to '
-    + 'be updated.',
-  forbidden: 'Barkpark says you can’t publish this page, so nothing was published. Your draft is saved. '
-    + 'Ask someone who can publish to look it over and publish it in Barkpark.',
-  signedOut: 'You are signed out of Barkpark, so nothing was published. Your draft is saved. '
-    + 'Sign in again, then publish.',
+    + 'Nothing was published. What you looked at is saved as a draft. Publish the page in Barkpark instead, or ask '
+    + 'for Barkpark to be updated.',
+  forbidden: 'Barkpark says you can’t publish this page, so nothing was published. '
+    + 'What you looked at is saved as a draft. Ask someone who can publish to look it over and publish it in Barkpark.',
+  signedOut: 'You are signed out of Barkpark, so nothing was published. '
+    + 'What you looked at is saved as a draft. Sign in again, then publish.',
   closeFirst: 'Apply or cancel the paragraph edit first, then publish.',
   readOnly: 'This page can’t be edited now, so it can’t be published from here either.',
   saveFirst: 'Save your changes first, then publish.',
   checkFirst: 'Check the page first, then publish.',
   different: 'Barkpark would publish something else than the page you see here, so nothing was published. '
     + 'Reload the page and look it over, or publish it in Barkpark.',
+  undrawn: 'Agility can’t draw this page as readers would get it, so it can’t show what would change. Nothing was '
+    + 'published. Look the page over, or publish it in Barkpark.',
   unread: 'Barkpark’s answer couldn’t be read, so nothing was published. '
     + 'Try again in a moment, or publish the page in Barkpark.',
   unconfirmed: 'No clear answer came back, so the page may or may not be published. Nothing is sent again by itself. '
     + 'When you publish again, Agility first asks Barkpark what happened.',
-  refused: 'Barkpark refused to publish this page, so nothing was published. Your draft is saved. '
-    + 'Open the page in Barkpark to see what it needs.',
+  refused: 'Barkpark refused to publish this page, so nothing was published. '
+    + 'What you looked at is saved as a draft. Open the page in Barkpark to see what it needs.',
   notPassedOn: 'The server this editor runs on didn’t let the publish through, so nothing was published. '
-    + 'Your draft is saved. Publish the page in Barkpark instead.',
+    + 'What you looked at is saved as a draft. Publish the page in Barkpark instead.',
 });
 
 /** @param {Reason} reason @param {string} message @param {object} [more] @returns {PublishError} */
@@ -51,6 +57,8 @@ export const stopped = (reason, message, more = {}) =>
   /** @type {PublishError} */ (problem(message, /** @type {any} */ ({ reason, ...more })));
 /** @param {unknown} [rev] the version Barkpark has now */
 export const changed = (rev) => Object.assign(new DraftConflict(SAY.changed), { reason: 'changed', rev });
+/** The page is another now, after a publish that nobody confirmed. Nobody can say whether ours was there between. */
+export const unclear = () => Object.assign(new DraftConflict(SAY.unclear), { reason: 'changed' });
 
 /** Barkpark is busy, down or has too many requests. @param {Response} response @param {any} data */
 function troubled(response, data) {
@@ -66,6 +74,7 @@ export function reviewError(response, data) {
   const { status } = response;
   if (status === 401) return stopped('forbidden', SAY.signedOut);
   if (status === 403) return stopped('forbidden', SAY.forbidden);
+  if (status === 408) return stopped('failed', SAY.slow);
   if (status === 429 || status >= 500) return troubled(response, data);
   return response.ok ? null : stopped('unsupported', SAY.unsupported);
 }

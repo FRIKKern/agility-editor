@@ -36,16 +36,20 @@ export function sameAsStored(row, version) {
   return (row.title ?? null) === version.title && samePublished(content, version.content);
 }
 
-/** The parts of a stored page that the editor holds, read as it reads a page, or null when it can't be read.
- * @param {Version} version */
-export function shownOf({ content }) {
+/** A stored page in the shape that a site gets (PAGE_QUERY), not checked yet. @param {Version} version */
+export function pageOf({ content }) {
   const { sections, fields, values } = content;
   const list = sections ?? [];
   const blocks = (/** @type {any} */ section) => Array.isArray(section?.blocks) ? section.blocks : [];
   const readingOrder = Array.isArray(list)
     ? list.flatMap((section) => blocks(section).map((/** @type {any} */ block) => block?.id)) : [];
-  const { page } = readPageShape({ id: 'page', draft: true, rev: 'r', updatedAt: null, sections: list,
-    fields: fields ?? [], ...(values == null ? {} : { values }), readingOrder });
+  return { id: 'page', draft: true, rev: 'r', updatedAt: null, sections: list, fields: fields ?? [],
+    ...(values == null ? {} : { values }), readingOrder };
+}
+/** The parts of a stored page that the editor holds, read as it reads a page, or null when it can't be read.
+ * @param {Version} version */
+export function shownOf(version) {
+  const { page } = readPageShape(pageOf(version));
   return page && { sections: page.sections, fields: page.fields, values: page.values ?? {} };
 }
 

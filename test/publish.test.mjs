@@ -30,7 +30,7 @@ test('the author sees what changes for readers, and nothing is published yet', a
   assert.equal(review.first, false);
   assert.equal(review.replaced, false);
   assert.deepEqual(review.changes.map(({ kind, what, from, to }) => [kind, what, from, to]),
-    [['changed', 'Paragraph “New words”: the text', fullPage().sections[0].blocks[1].text, 'New words']]);
+    [['changed', 'Paragraph “New words”', fullPage().sections[0].blocks[1].text, 'New words']]);
   assert.deepEqual([review.before, review.after], [stored(fullPage()), stored(savedDraft())]);
   assert.deepEqual(server.kinds(), ['read', 'review']);
   untouched(server);
@@ -59,7 +59,7 @@ test('a page that was never published is shown as new, whole', async () => {
   const { store, page, server } = await open({ published: null });
   const review = await store.review(page);
   assert.deepEqual([review.first, review.before], [true, null]);
-  assert.ok(review.changes.every(({ kind }) => kind === 'added'));
+  assert.ok(review.changes.every(({ kind }) => kind === 'added' || kind === 'unseen'));
   assert.ok(review.changes.some(({ to }) => to === 'A made-up page'));
   await store.publish(page, review);
   assert.equal(server.rows.published.title, 'A made-up page');

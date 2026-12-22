@@ -100,7 +100,8 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
       await key('Enter');
       await wait("document.querySelectorAll('#publish li').length > 3");
       const words = await evaluate("document.querySelector('#publish ul').textContent");
-      assert.match(words, /now come from the field “Headline”/);
+      assert.match(words, /Heading “Welcome aboard”/, 'filled from a field');
+      assert.match(words, /It has a new place or size on wide screens\./);
       assert.doesNotMatch(words, /token:|frames|"|\bcols\b/, `${name}: nothing internal is shown`);
       await evaluate("document.querySelector('#publish').scrollIntoView()");
       await shot(`${name}-2-review`);

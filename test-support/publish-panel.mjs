@@ -6,8 +6,8 @@ import { mountAgilityEditor, mountPublishPanel } from '@agility/editor';
 import { publisher } from './barkpark-publish.mjs';
 
 const { window } = new JSDOM('<main></main>', { url: 'https://example.org' });
-export const { document, HTMLElement, customElements, Event, CustomEvent, DOMParser } = window;
-Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, DOMParser,
+export const { document, HTMLElement, customElements, Event, CustomEvent, DOMParser, MutationObserver } = window;
+Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, DOMParser, MutationObserver,
   CSS: { escape: (/** @type {string} */ id) => id } });
 
 /** @param {any} t @param {Parameters<typeof publisher>[0]} [setup] @param {boolean} [checked] */

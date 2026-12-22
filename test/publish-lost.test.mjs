@@ -100,8 +100,12 @@ test('a publish without an answer, and then somebody else’s: nothing is sent',
   losePublish(server, false);
   await refusal(store.publish(page, review));
   server.rows.published = publishedAgain();
-  assert.equal((await refusal(store.publish(page, review))).reason, 'outdated');
+  const error = await refusal(store.publish(page, review));
+  assert.match(error.message, /it isn’t clear whether your version was published\. Reload/);
   assert.equal(server.sent().length, 1);
+  for (const again of [() => store.review(page), () => store.publish(page, review)]) {
+    assert.doesNotMatch((await refusal(again())).message, /nothing was published/i, 'and nobody claims to know later');
+  }
   untouched(server, publishedAgain());
 });
 
@@ -112,7 +116,7 @@ test('after a publish without an answer, a title somebody else changed is not ta
   await refusal(store.publish(page, review));
   server.rows.published = { ...server.rows.draft, _id: 'story', _rev: 'p2', title: 'Another title' };
   server.rows.draft = null;
-  assert.equal((await refusal(store.publish(page, review))).reason, 'outdated');
+  assert.equal((await refusal(store.publish(page, review))).reason, 'changed');
 });
 
 test('a publish that arrives late, after a new review, is still found before a save', async () => {

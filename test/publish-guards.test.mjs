@@ -23,7 +23,7 @@ test('a server without reviews: the stand-in would publish, and Agility sends no
   const { server, store, page } = await open({ version: 'in-use', mayPublish: false });
   const error = await refusal(store.review(page));
   assert.equal(error.reason, 'unsupported');
-  assert.match(error.message, /Nothing was published, and your draft is saved\. Publish the page in Barkpark instead/);
+  assert.match(error.message, /Nothing was published\. What you looked at is saved as a draft\. Publish the page in/);
   for (const review of [undefined, null, {}, { review: CODE }, 'x', { first: false, changes: [] }]) {
     assert.equal((await refusal(store.publish(page, review))).reason, 'outdated');
   }
@@ -38,7 +38,7 @@ test('no right to publish: refused at the review, and by the server when the met
   const { server, store, page } = await open({ mayPublish: false });
   const error = await refusal(store.review(page));
   assert.equal(error.reason, 'forbidden');
-  assert.match(error.message, /you can’t publish this page, so nothing was published\. Your draft is saved\. Ask/);
+  assert.match(error.message, /you can’t publish this page, so nothing was published\. What you looked at is saved/);
   server.state.mayPublish = true;
   const review = await store.review(page);
   server.state.mayPublish = false;
@@ -71,8 +71,8 @@ test('what Barkpark would publish must be what is on the screen, all of it that 
   const { store, page } = await open({ result: version => ({ title: 'New title',
     content: { ...version.content, main_tag: 'news' } }) });
   const { changes: seen } = await store.review(page);
-  assert.deepEqual(seen.map(({ what }) => what), ['The page’s title', 'Paragraph “New words”: the text',
-    'Something else on the page']);
+  assert.deepEqual(seen.map(({ what }) => what), ['The page’s title', 'Paragraph “New words”',
+    'Something else in the page changed that readers don’t see.']);
 });
 
 test('a reference that waited for its page is no difference', async () => {
