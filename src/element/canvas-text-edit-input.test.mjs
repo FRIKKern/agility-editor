@@ -75,6 +75,19 @@ test('Esc stops at the box, and a blank Enter is announced and shown under the b
   assert.equal(esc.cancelBubble, true);
 });
 
+test('by touch a blank text says to tap outside, and that puts the old words back', async () => {
+  const { el, doc, details, area } = editing('h1');
+  doc.defaultView.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
+  area.value = ' ';
+  key(area, 'Enter');
+  assert.equal(status(el).textContent, 'Hero cannot be empty: type words, or tap outside to cancel.');
+  area.blur();
+  await flush();
+  assert.equal(box(el, 'h1'), undefined);
+  assert.equal(field(el, 'h1', 'heading'), 'Welcome');
+  assert.deepEqual(details('ops'), []);
+});
+
 test('leaving the window keeps the box open; coming back and pressing Enter commits', async () => {
   const { el, doc, details, area } = editing('h1');
   area.value = 'Hello';

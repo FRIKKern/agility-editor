@@ -4,8 +4,9 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
+import { byTouch } from '../canvas/hands.js';
 import { withShort } from './said-fit.js';
-import { emptySaid, ORDER, putSaid, sayIn } from './said-place.js';
+import { emptySaid, ORDER, putSaid, sayIn, stopSaid } from './said-place.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -150,4 +151,49 @@ test('what stands keeps the room seen while an answer speaks, and never more tha
   match(hold.style.minHeight, /min\(422px, 50dvh\)/);
   sayIn(note.words, '');
   ok(stands.seen() && !hold.style.minHeight.includes('422'));
+});
+
+test('advice follows what the author used last, touch or keys, also while it stands there', async t => {
+  const { window, document, editor, put, heard, listen } = open(t), note = put('answer', { fits: true });
+  const field = editor.appendChild(document.createElement('textarea'));
+  // No layout here, and no room for more than the fewest words until the note is said to be low.
+  let high = 20;
+  Object.defineProperty(note.words, 'offsetHeight', { get: () => high });
+  const use = (at, type, how) => at.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), how));
+  const finger = () => use(document.body, 'pointerdown', { pointerType: 'touch' });
+  /** What is drawn, and what is there for a screen reader that comes upon it. */
+  const says = () => [note.words.dataset.said ?? note.words.textContent, note.words.textContent];
+  listen();
+  const KEYS = 'Esc or Ctrl+Enter saves.', TAP = 'Tap outside to save.';
+  const advice = { keys: true, short: 'Esc saves.', touch: TAP };
+  sayIn(note.words, KEYS, advice);
+  deepEqual(says(), ['Esc saves.', KEYS]);
+  finger();
+  deepEqual(says(), [TAP, TAP], 'no keys beside the words for touch');
+  use(document.body, 'mousedown', {});
+  // A keyboard on the screen: letters, Enter and the arrows of its own in a text, and what it still composes.
+  for (const key of ['a', 'Enter', 'Backspace', 'ArrowLeft']) use(field, 'keydown', { key });
+  for (const how of [{ key: 'Unidentified' }, { key: 'Process' }, { key: 'a', isComposing: true },
+    { key: 'Enter', keyCode: 229 }]) for (const at of [field, document.body]) use(at, 'keydown', how);
+  equal(byTouch(document), true);
+  // A real one: a key outside a text, or one that no keyboard on the screen has.
+  for (const [at, how] of [[document.body, { key: 'ArrowDown' }], [field, { key: 'Escape' }], [field, { key: 'Tab' }],
+    [field, { key: 'b', ctrlKey: true }]]) {
+    finger();
+    use(at, 'keydown', how);
+    deepEqual([byTouch(document), ...says()], [false, 'Esc saves.', KEYS], how.key);
+  }
+  high = 1;
+  finger();
+  use(document.body, 'pointerdown', { pointerType: 'mouse' });
+  deepEqual([byTouch(document), ...says()], [false, KEYS, KEYS], 'with room, all of it');
+  await pause(80);
+  deepEqual(heard, [KEYS], 'a change of hands is not read out');
+  finger();
+  sayIn(note.words, KEYS, advice);
+  await pause(80);
+  deepEqual([heard.slice(1), ...says()], [[TAP], TAP, TAP], 'nor are keys, by touch');
+  stopSaid(editor);
+  use(document.body, 'keydown', { key: 'Escape' });
+  equal(byTouch(document), true, 'taken down, it follows nothing');
 });

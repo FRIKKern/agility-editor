@@ -6,7 +6,7 @@ import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
 import { addedSaid } from '../src/chrome/palette-mount.js';
 import { shortOf } from '../src/chrome/said-fit.js';
-import { backspaceHint, editHintShort, editHintText } from '../src/element/edit-hint.js';
+import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid } from '../src/element/move-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
@@ -83,10 +83,10 @@ export function sentences(page, touch) {
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
     [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of ['', 'Added Quote. ']) {
     add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
-      { short: (quote + editHintShort(multiline, paragraph, !!title, touch)).trim(), keys: true });
+      { short: quote + editHintShort(multiline, paragraph, !!title), keys: true, touch: quote + TAP_SAVES });
   }
   add('Enter saves. Esc cancels.', touch ? /^Tap outside to save\.$/ : /^Enter saves\. Esc cancels\.$/,
-    { short: touch ? editHintShort(false, false, false, touch) : '', keys: true });
+    { keys: true, touch: TAP_SAVES });
   // What a picture dropped or pasted gets for an answer. Two of the words only stand beside the pointer.
   const { replace, after, ...answers } = WORDS;
   for (const words of Object.values(answers)) {
