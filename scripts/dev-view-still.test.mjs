@@ -72,3 +72,57 @@ test('the bar stays at the window\'s top over a page wider than the window, at t
   await still();
   assert.deepEqual(await evaluate(bar), rest);
 });
+
+test('at 390 px and 200 % text the line of messages alone stays at the top, whatever changes its place', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const { evaluate, send, wait, still, open, shot } = await devLooks(t);
+  await open([390, 'compact', 'light', 32]);
+  const SAID = '[data-slot=agility-said]', BAR = '[data-slot=agility-bar]';
+  // What stands at the window's top: the whole bar (its top at 0), or the line of messages, 6 px under the edge.
+  const place = async () => {
+    await evaluate('scrollTo(0, 0)');
+    await still();
+    await evaluate('scrollTo(0, document.documentElement.scrollHeight / 2)');
+    await still();
+    await still();
+    return evaluate(`(() => {
+      const bar = ${q(BAR)}.getBoundingClientRect(), said = ${q(SAID)}.getBoundingClientRect();
+      const room = Math.round(parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
+      return { bar: Math.round(bar.top) === 0, line: Math.round(said.top) === 6,
+        room: Math.abs(room - bar.bottom) <= 1 }; })()`);
+  };
+  const LINE = { bar: false, line: true, room: true }, WHOLE = { bar: true, line: false, room: true };
+  assert.deepEqual(await place(), LINE, 'the line alone');
+  await shot('line-alone');
+  const say = (/** @type {string} */ text) => evaluate(`import('/src/element/key-note.js').then(({ sayKey }) =>
+    sayKey(${q('[data-slot=agility-canvas]')}, ${JSON.stringify(text)}))`);
+  await say('These words are long, so that they take many more lines in the bar than the ones that stood there before.');
+  assert.deepEqual(await place(), LINE, 'after a higher message');
+  await say('');
+  assert.deepEqual(await place(), LINE, 'after a lower one');
+  const view = (/** @type {number} */ width, /** @type {number} */ height) => send('Emulation.setDeviceMetricsOverride',
+    { width, height, deviceScaleFactor: 1, mobile: false });
+  await view(430, 844);
+  assert.deepEqual(await place(), LINE, 'in a wider window');
+  await send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } });
+  await wait(`${q(BAR)}.getBoundingClientRect().height < 100`);
+  assert.deepEqual(await place(), WHOLE, 'at 100 % text the whole bar stays');
+  await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+  await wait(`${q(BAR)}.getBoundingClientRect().height > 170`);
+  assert.deepEqual(await place(), LINE, 'back at 200 %');
+
+  // A button that slid out over the edge comes back whole with the keyboard's focus, with nothing over it.
+  await evaluate(`${q('bp-agility')}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Changed' } })`);
+  await wait(`!${q('[data-slot=agility-bar] ui-button[aria-label=Undo]')}.hasAttribute('disabled')`);
+  for (const button of ['[data-slot=agility-bar] ui-button[aria-label=Undo] [data-slot=button]', VIEW]) {
+    assert.deepEqual(await place(), LINE);
+    await evaluate(`${q(button)}.focus()`);
+    for (let i = 0; i < 6; i++) await still();
+    assert.deepEqual(await evaluate(`(() => { const node = ${q(button)}, r = node.getBoundingClientRect();
+      const over = [[2, 2], [r.width - 2, r.height - 2], [r.width / 2, r.height / 2]].map(([x, y]) =>
+        document.elementFromPoint(r.left + x, r.top + y)).filter((hit) => !hit?.closest('[data-slot=agility-bar]'));
+      return [document.activeElement === node, r.top >= 0 && r.bottom <= innerHeight, over.length]; })()`),
+    [true, true, 0], button);
+  }
+});
