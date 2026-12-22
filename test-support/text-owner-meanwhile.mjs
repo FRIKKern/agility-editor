@@ -45,7 +45,10 @@ const ANSWERED = [
     a.server.answer({ after: 2500 });
     await a.type(' Earlier.');
     await a.press('Escape');
-    const why = await through(a, box, () => sleep(3000));
+    // An app waits a little before it saves, and doesn't save with the form open.
+    await a.sent();
+    const answered = a.server.answered.length, why = await through(a, box, () => sleep(3000));
+    if (a.server.answered.length === answered) throw new Error('no answer came');
     return settle(a, box.page(box.after).map((each) => each === TWO ? `${TWO} Earlier.` : each), why);
   }).slice(0, box === PANEL ? 1 : 2)),
   ...[TEXT, FORM, PANEL].map((box) => /** @type {Case} */ ({ at: 'page',
