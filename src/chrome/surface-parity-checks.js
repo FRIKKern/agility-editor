@@ -1,7 +1,6 @@
 import { starterNotes } from '../core/starter-words.js';
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { readerState } from '../model/bound-display.js';
-import { deadAnchorLinks } from '../model/heading-anchor.js';
 import { inPageOrder, refusedImagesIn } from '../model/refused-image.js';
 import { tuiBands } from '../ops/tui-bands.js';
 import { actionDestination } from '../ops/tui-destination.js';
@@ -10,6 +9,7 @@ import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { referenceFrame, webStackGroups } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
 import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
+import { deadAnchorLinks, deadLinksIn, hiddenIn, webGaps } from './web-problems.js';
 
 /** `groups`: the blocks a page-wide difference is about, by id, in groups; the row names them (surface-parity.js).
  * `stops`: it stops Email being built. */
@@ -132,6 +132,7 @@ function tuiParity(section, cols, fields, artIds, gaps) {
 export function createSurfaceParity(section, fields, values = {}) {
   /** @type {ReturnType<typeof readerState> | undefined} */ let shown;
   /** @type {Parity | undefined} */ let email;
+  /** @type {import('./proof-note.js').WebProblem[] | undefined} */ let hidden;
   /** @param {(section: unknown, context: unknown, gaps: ReaderGap[]) => Parity} check @returns {Parity} */
   const run = (check) => {
     try {
@@ -156,18 +157,10 @@ export function createSurfaceParity(section, fields, values = {}) {
     const deadLinks = deadLinksIn(blocks, own(shown?.section, 'id'));
     const doc = shown?.context.doc;
     const refusedImages = inPageOrder([...refusedImagesIn(blocks), ...unseen], blocks);
-    return { email: withWords(email), tui: withWords(tui), doc, gaps: shown?.gaps ?? [], starters, deadLinks,
-      refusedImages };
+    hidden ??= hiddenIn(directBlocks(section), values, fields);
+    return { email: withWords(email), tui: withWords(tui), doc, gaps: webGaps(shown?.gaps), starters, deadLinks,
+      refusedImages, hidden };
   };
-}
-
-/** The page's links to a missing link target, named as the Web proof names a block, with Show at Link URL. Never
- * throws. @param {unknown[]} blocks @param {unknown} sectionId @returns {import('./proof-note.js').WebProblem[]} */
-function deadLinksIn(blocks, sectionId) {
-  try {
-    return deadAnchorLinks(/** @type {any[]} */ (blocks), sectionId)
-      .map(({ blockId, message }) => ({ blockId, message: `Action ${message}`, fix: 'href' }));
-  } catch { return []; }
 }
 
 /** @param {unknown} section @param {number} [cols] */

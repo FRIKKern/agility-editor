@@ -116,7 +116,7 @@ test('every block kind is drawn the same on a site page, /live and /site, titled
     /^<blockquote data-block="said"/m, /^<ul data-block="steps"/m,
     /^<div data-block="signup" data-slot="agility-form"/m,
   ]) assert.match(drawn, kind);
-  assert.ok(mine.includes(''), 'a block readers miss (the video) leaves its cell empty everywhere');
+  assert.match(drawn, /data-block="clip"[^>]*><em>Video: can’t be shown here\.<\/em>/, 'a film says so');
   assert.equal(drawn.includes('<b>'), false);
 });
 

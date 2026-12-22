@@ -37,6 +37,16 @@ declared ledger is the contracts' promise, not what one block loses. The turn-in
 Turning `{ heading: 'Welcome', level: 2 }` into a paragraph with `map: { heading: 'text' }` keeps `heading` (as `text`)
 and drops only `level`, though the declared ledger lists `heading`, `label` and `level` as dropped.
 
+## Before Turn into is connected
+
+Turn into is built, not connected. An author can't reach it in the editor: the two parts that offer it,
+`src/chrome/layers-panel.js` and `src/chrome/command-palette.js`, are imported only by tests (checked on `15db1816`).
+
+Before it is connected, two things must work in the editor itself, and be tested there in a browser:
+
+- the notice of what will be lost, shown before the author confirms;
+- Undo, which brings the block back as it was.
+
 ## How the 30 were chosen
 
 No usage numbers exist yet, so "most-used" is not measured. The list is:

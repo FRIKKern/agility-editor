@@ -136,7 +136,8 @@ export function readerProofNotes({ section, fields, values }, measured, explainS
   const headingWarnings = noHeadingWarnings(section.blocks, fields);
   let omitted = 0, videoOmitted = 0, previous = 0, missing = '';
   for (const block of section.blocks) {
-    if (!liveReaderBlock(block, fields, values)) {
+    // Readers get a line that says a video can't be shown, so the video itself still counts as left out.
+    if (block.type === 'video' || !liveReaderBlock(block, fields, values)) {
       omitted++;
       if (block.type === 'video') videoOmitted++;
       else if (explainSkips && !missing && headingLevel(block) === previous + 1

@@ -1,0 +1,103 @@
+{
+  "source": "FRIKKern/portable-doc goldens/blocks/*.golden.json, the `input` of each, at commit 8577a51928a5bbdfc6e17732ecdee837c9cce4df",
+  "changed": "Synthetic data. The two personal names are replaced: byline items[0] and blockquote cite.",
+  "words": "What a reader must find, in this order, read by hand from each example and the HTML its golden expects.",
+  "examples": {
+    "action": {
+      "block": {"href": "https://example.com/docs", "label": "Read the docs", "priority": "primary", "type": "action"},
+      "words": ["Read the docs"]
+    },
+    "api-endpoint": {
+      "block": {"method": "POST", "params": [{"in": "path", "name": "dataset", "required": true, "type": "string"}], "path": "/v1/data/mutate", "type": "api-endpoint"},
+      "words": ["POST", "/v1/data/mutate", "dataset", "path", "string", "required"]
+    },
+    "asciicast": {
+      "block": {"caption": "A terminal walkthrough", "poster": "npt:0:12", "src": "https://example.com/casts/demo.cast", "type": "asciicast"},
+      "words": ["A terminal walkthrough"]
+    },
+    "bar-chart": {
+      "block": {"bars": [{"label": "paragraph", "value": 40}, {"label": "heading", "value": 25}, {"label": "list", "value": 10}], "type": "bar-chart", "values": true},
+      "words": ["paragraph", "40", "heading", "25", "list", "10"]
+    },
+    "blockquote": {
+      "block": {"cite": "Sam Example", "content": [{"type": "text", "value": "The best way to predict the future is to invent it."}], "type": "blockquote"},
+      "words": ["The best way to predict the future is to invent it.", "Sam Example"]
+    },
+    "byline": {
+      "block": {"items": ["Ada Example", "2026-07-16"], "type": "byline"},
+      "words": ["Ada Example", "2026-07-16"]
+    },
+    "callout": {
+      "block": {"content": [{"type": "text", "value": "This is a warning callout body."}], "title": "Heads up", "tone": "warn", "type": "callout"},
+      "words": ["Heads up", "This is a warning callout body."]
+    },
+    "card": {
+      "block": {"slots": {"action": [{"href": "https://example.com/board", "label": "Open the board", "type": "action"}], "body": [{"content": [{"type": "text", "value": "Card body text."}], "type": "paragraph"}], "title": [{"text": "Card title", "type": "heading"}]}, "tone": "info", "type": "card"},
+      "words": ["Card title", "Card body text.", "Open the board"]
+    },
+    "cards": {
+      "block": {"items": [{"text": "The first rule body.", "title": "Rule one", "tone": "info"}, {"text": "The second rule body.", "title": "Rule two", "tone": "warn"}], "type": "cards"},
+      "words": ["Rule one", "The first rule body.", "Rule two", "The second rule body."]
+    },
+    "chart": {
+      "block": {"axes": {"xLabels": ["W1", "W2", "W3", "W4"]}, "caption": "Coverage over time", "kind": "line", "series": [{"label": "Covered", "points": [10, 20, 35, 42]}], "type": "chart"},
+      "words": ["Coverage over time", "Covered", "W1", "10", "W2", "20", "W3", "35", "W4", "42"]
+    },
+    "code": {
+      "block": {"type": "code", "value": "def hello do\n  :world\nend"},
+      "words": ["def hello do", ":world", "end"]
+    },
+    "code-tabs": {
+      "block": {"syncKey": "lang", "tabs": [{"label": "JS", "language": "js", "value": "console.log(1)"}, {"label": "Go", "language": "go", "value": "fmt.Println(1)"}], "type": "code-tabs"},
+      "words": ["JS", "console.log(1)", "Go", "fmt.Println(1)"]
+    },
+    "columns": {
+      "block": {"columns": [[{"content": [{"type": "text", "value": "Left column body."}], "type": "paragraph"}, {"content": [], "type": "paragraph"}, {"content": [{"type": "text", "value": "Left column, after the scaffold."}], "type": "paragraph"}], [{"content": [{"type": "text", "value": "Right column body."}], "type": "paragraph"}]], "type": "columns"},
+      "words": ["Left column body.", "Left column, after the scaffold.", "Right column body."]
+    },
+    "diagram": {
+      "block": {"caption": "The three-stage pipeline", "source": "graph TD; A[Ingest] --> B[Render] --> C[Publish]", "type": "diagram"},
+      "words": ["graph TD; A[Ingest] --> B[Render] --> C[Publish]", "The three-stage pipeline"]
+    },
+    "diff": {
+      "block": {"diff": "diff --git a/lib/render/compose.ex b/lib/render/compose.ex\nindex 3f9c2d1..8a41b7e 100644\n--- a/lib/render/compose.ex\n+++ b/lib/render/compose.ex\n@@ -1,4 +1,5 @@\n defmodule Render.Compose do\n-  def compose(block), do: starter(block)\n+  def compose(block), do: grown(block)\n+  defp grown(block), do: block\n end", "file": "lib/render/compose.ex", "lang": "elixir", "type": "diff"},
+      "words": ["lib/render/compose.ex", "@@ -1,4 +1,5 @@", "defmodule Render.Compose do", "- def compose(block), do: starter(block)", "+ def compose(block), do: grown(block)", "+ defp grown(block), do: block", "end"]
+    },
+    "divider": {
+      "block": {"type": "divider"},
+      "words": []
+    },
+    "duel": {
+      "block": {"legendA": "Med katalogen", "legendB": "Bare hendene", "rows": [{"delta": "−30 %", "label": "add-error-shape", "valueA": "1 478", "valueB": "2 121"}, {"delta": "−34,8 %", "label": "add-oban-worker", "source": "task:jdf-bl-historiene", "valueA": "1 788", "valueB": "2 743"}], "sourceDefault": "commit:591fdcd53", "type": "duel"},
+      "words": ["add-error-shape", "−30 %", "Med katalogen", "1 478", "Bare hendene", "2 121", "add-oban-worker", "−34,8 %", "Med katalogen", "1 788", "Bare hendene", "2 743"]
+    },
+    "equation": {
+      "block": {"display": true, "tex": "E = mc^2", "type": "equation"},
+      "words": ["E = mc^2"]
+    },
+    "expandable": {
+      "block": {"blocks": [{"content": [{"type": "text", "value": "Hidden detail."}], "type": "paragraph"}], "open": false, "summary": "Show the full trace", "type": "expandable"},
+      "words": ["Show the full trace", "Hidden detail."]
+    },
+    "eyebrow": {
+      "block": {"text": "Dispatches", "type": "eyebrow"},
+      "words": ["Dispatches"]
+    },
+    "figure": {
+      "block": {"caption": "Figure with a captioned child", "child": {"content": [{"type": "text", "value": "The figure body."}], "type": "paragraph"}, "type": "figure"},
+      "words": ["The figure body.", "Figure with a captioned child"]
+    },
+    "filetree": {
+      "block": {"legend": "● created · ○ injected · ✕ removed", "text": "api/lib/barkpark/portable_doc/render/\n├── components.ex ● diff_html/1 + filetree_html/1\n├── compose.ex ○ grew the diff + filetree clauses\n└── starter_stub.ex ✕ removed", "type": "filetree"},
+      "words": ["api/lib/barkpark/portable_doc/render/", "├── components.ex ● diff_html/1 + filetree_html/1", "├── compose.ex ○ grew the diff + filetree clauses", "└── starter_stub.ex ✕ removed", "● created · ○ injected · ✕ removed"]
+    },
+    "footnote": {
+      "block": {"notes": [{"id": "fn1", "text": "The board updates live."}, {"id": "fn2", "text": "You always feel progress."}], "type": "footnote"},
+      "words": ["The board updates live.", "You always feel progress."]
+    },
+    "gauge-list": {
+      "block": {"rows": [{"label": "Elixir", "note": "source of truth", "value": 2}, {"label": "Go", "value": 1}, {"label": "JS", "value": 1}], "title": "Coverage by surface", "type": "gauge-list"},
+      "words": ["Coverage by surface", "Elixir", "2", "source of truth", "Go", "1", "JS", "1"]
+    }
+  }
+}

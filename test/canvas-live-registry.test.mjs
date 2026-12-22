@@ -60,7 +60,7 @@ const expected = {
   link: ['Details'], list: ['Boots', 'Map'], media: ['Beach'], paragraph: ['Peak to sea'],
   pullquote: ['Keep going'], quote: ['Turn left', '— Guide'], 'rich-text': ['A short walk'],
   steps: ['First', 'Body of step'], table: ['Noon'], tabs: ['Arrival', 'Body of tab'], text: ['By the river'],
-  toc: ['Overview'], video: [],
+  toc: ['Overview'], video: ['Video: can’t be shown here.'],
 };
 
 const catalog = {
@@ -103,17 +103,10 @@ test('canvas and /live keep the same block order, structure and reader words acr
   for (const handle of canvas.querySelectorAll('[data-resize]')) handle.remove();
   const live = [...document.querySelectorAll('main[data-live] [data-slot="agility-block"]')];
   assert.deepEqual([...canvas.children].map(tile => tile.dataset.blockId), types);
-  // The live reader intentionally leaves video cells empty (reader-words.js).
-  assert.deepEqual(live.map(tile => tile.querySelector('[data-block]')?.dataset.block),
-    types.map(type => type === 'video' ? undefined : type));
+  assert.deepEqual(live.map(tile => tile.querySelector('[data-block]')?.dataset.block), types);
   const mismatches = [];
   for (const [i, type] of types.entries()) {
     const tile = canvas.children[i];
-    if (type === 'video') {
-      assert.equal(live[i].childNodes.length, 0);
-      assert.deepEqual(runs(content(tile.firstElementChild)), expected.video);
-      continue;
-    }
     assert.equal(tile.childNodes.length, 1, type);
     assert.equal(live[i].childNodes.length, 1, type);
     const drawn = content(tile.firstElementChild), published = content(live[i].firstElementChild);
@@ -166,7 +159,7 @@ test('expandables describe their own summary alongside position and selection', 
     const id = group.getAttribute('aria-describedby');
     return group.ownerDocument.getElementById(id)?.textContent;
   });
-  assert.deepEqual(descriptions, ['1 of 6, selected. Shipping', '2 of 6. Returns']);
+  assert.deepEqual(descriptions, ['1 of 6, selected. Shipping. Read-only', '2 of 6. Returns. Read-only']);
 });
 
 test('the plain pullquote keeps its paragraph and accessible name', t => {

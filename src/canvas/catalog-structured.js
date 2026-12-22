@@ -2,6 +2,7 @@
 // and the same depth-limited nested blocks used by galleries and steps.
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
+import { isInline } from '../model/plain-tools.js';
 import { shortLabel } from '../model/short-label.js';
 import { measuredStyle } from './reader-type.js';
 import { apply, copy, figureOf, put, words } from './page-render-catalog-read.js';
@@ -66,7 +67,10 @@ function projected(data, c) {
       if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
     }
     let output = block;
-    if (depth && (block.type || own.data.binding)) {
+    // A run or a mark is part of a line, never a block to show in words.
+    const mark = slot === 'marks' || (isInline(block.type) && !own.data.binding && block.type !== 'text'
+      && block.type !== 'link');
+    if (depth && !mark && (block.type || own.data.binding)) {
       if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
         : slot === 'action' ? 'action' : 'paragraph');
       if (own.data.binding) put(block, 'binding', own.data.binding);
@@ -173,7 +177,7 @@ function columns(data, c) {
     const items = c.read(blocks).items;
     for (let j = 0; !label && j < items.length; j++) label = words(items[j]);
   }
-  return named(root, label || 'Columns');
+  return named(root, label || (list.length === 1 ? 'Section' : 'Columns'));
 }
 
 /** @param {unknown} value @param {Ctx} c */
