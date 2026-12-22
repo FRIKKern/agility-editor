@@ -132,6 +132,37 @@ test('after a drag the note counts the blocks as they are drawn, and says that o
     'Moved Paragraph “c1t” out of the row, to a line of its own below it. The phone page follows.');
 });
 
+test('a drop with the mouse says what a key says, also when the phone has an order of its own', () => {
+  for (const ids of [['quote'], ['quote', 'button']]) for (const order of ['article', 'separate']) {
+    const [dragged, pressed] = [0, 1].map(() => {
+      const page = columnsPage(2);
+      page.layout.compactOrder = order;
+      return open(page);
+    });
+    dragged.drag(ids, 0, -120);
+    pressed.alt(ids, 'ArrowUp');
+    equal(dragged.note(), pressed.note());
+    ok(/^Moved .+\. Blocks? 2/.test(dragged.note()), dragged.note());
+  }
+});
+
+test('an old overlap on an article that gets larger is said; one that stays or shrinks is not', () => {
+  const page = columnsPage(2), { places } = page.layout.frames.wide;
+  places.quote.area = [5, 5, 6, 8];
+  places.button.area = [7, 5, 8, 9];
+  const on = open(page);
+  on.drag(['quote'], 80, 0);
+  equal(on.note(), '');
+  const less = open(on.el.section);
+  less.alt(['quote'], 'ArrowRight');
+  equal(on.note(), '');
+  places.quote.area = [6, 5, 8, 9];
+  places.button.area = [7, 8, 8, 12];
+  const more = open(page);
+  more.drag(['quote'], 40, 0);
+  equal(more.note(), 'Moved Paragraph “quote”. Lies under Paragraph “button”. Undo takes it back.');
+});
+
 test('every shape, one block or two, by key and by drag: never a new overlap, and what is refused stays', () => {
   const seen = { moved: 0, refused: 0 };
   for (const make of [() => columnsPage(4), uneven, lying]) {

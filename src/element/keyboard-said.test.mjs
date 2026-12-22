@@ -11,7 +11,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const space = { key: ' ' };
 const altDown = { key: 'ArrowDown', altKey: true };
 const P = 'Paragraph “Start with a shape. See how it fits on a wide…”';
-const OVERLAP = /Overlaps Action “Return to the top”: one hides part of the other\.$/;
+const OVERLAP = /(Covers|Lies under) Action “Return to the top”\. (Undo|Escape) takes it back\.$/;
 
 /** The M1 page in its wide frame with the paragraph selected; `said` is everything the editor says, in order. */
 function mount(frame = 'wide') {
@@ -74,7 +74,7 @@ test('a lifted move onto another block says the overlap too, and a resize says i
   assert.deepEqual(said, ['9 columns wide, 3 rows tall.'], 'a resize that keeps the overlap does not say it again');
 });
 
-// Window 8 (PR 487) left out 4: moving a block past others said "Overlaps …" on every key until it was clear.
+// Window 8 (PR 487) left out 4: moving a block past others said an overlap on every key until it was clear.
 test('moved past three blocks, the overlap is said once as it begins and once as it ends', () => {
   const { ctrl, said } = mount('compact');
   ctrl.select(['h1']);
@@ -85,7 +85,7 @@ test('moved past three blocks, the overlap is said once as it begins and once as
     return words ? [`${i + 1} ${words}`] : [];
   });
   assert.deepEqual(overlaps, [
-    `1 Overlaps ${P}: one hides part of the other.`,
+    `1 Lies under ${P}. Undo takes it back.`,
     '13 The 2 empty rows above it close. No longer overlaps Action “Return to the top”.',
   ]);
 });
@@ -97,8 +97,8 @@ test('an overlap begun on two blocks names both; moving between blocks says noth
     return section;
   };
   const [clear, onTwo, onOne] = [at([4, 14, 8, 22]), at([4, 4, 10, 12]), at([7, 4, 10, 12])];
-  assert.equal(moveSaid(onTwo, 'wide', ['img'], false, undefined, clear), `Row 4, column 4. Overlaps ${P} and `
-    + 'Action “Return to the top”: one hides part of the other.');
+  assert.equal(moveSaid(onTwo, 'wide', ['img'], false, undefined, clear), `Row 4, column 4. Covers ${P}. `
+    + 'Lies under Action “Return to the top”. Undo takes it back.');
   assert.equal(moveSaid(onOne, 'wide', ['img'], false, undefined, onTwo), 'Row 7, column 4.');
   assert.equal(moveSaid(onOne, 'wide', ['img'], true, undefined, onOne), '8 columns wide, 3 rows tall.');
   assert.equal(moveSaid(clear, 'wide', ['img'], false, undefined, onOne),
@@ -116,7 +116,7 @@ test('the key note is a polite status after the canvas, shown while it has words
     assert.equal(note.textContent, '');
     assert.equal(note.style.position, 'absolute', 'empty, it takes no room');
 
-    sayKey(canvas, 'Row 6, column 2. Overlaps Action “Return to the top”: one hides part of the other.');
+    sayKey(canvas, 'Row 6, column 2. Lies under Action “Return to the top”. Undo takes it back.');
     assert.match(note.textContent ?? '', OVERLAP);
     assert.equal(note.style.position, 'fixed');
     assert.match(note.style.top, /^\d+px$/, 'placed by its top edge in the window');

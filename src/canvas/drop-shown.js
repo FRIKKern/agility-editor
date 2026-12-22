@@ -51,8 +51,8 @@ export function rehearsal(canvas, changed) {
   /** @type {HTMLElement | null} */ let hidden = null;
   /** @type {Section | undefined} */ let bare;
   /** @type {Map<string, Section>} */ const copied = new Map();
-  let last = '';
-  /** @type {Proposal | undefined} */ let proposal;
+  /** The places the drag has been at: a hand goes back and forth. @type {Map<string, Proposal>} */
+  const known = new Map();
 
   /** @param {Section} next @param {Context} context */
   function drawn(next, { section, frame, fields, values }) {
@@ -74,10 +74,19 @@ export function rehearsal(canvas, changed) {
     const whole = { ...next, blocks: next.blocks.map((block) => words.get(block.id) ?? block) };
     renderCanvas(stage, whole, frame, { selected: [], lifted: null, fields, values, fitContent: true });
     keepRoom(stage);
-    const again = () => { last = ''; changed(); };
+    const again = () => { known.clear(); changed(); };
     stage.addEventListener('load', again, true);
     stage.addEventListener('error', again, true);
     return stage;
+  }
+
+  /** Where `ids` stand among the blocks of `on`. @param {HTMLElement} on @param {string[]} ids */
+  function boxesIn(on, ids) {
+    const from = on.getBoundingClientRect(), nodes = /** @type {HTMLElement[]} */ ([...on.children]);
+    return !from.width ? null : ids.map((id) => {
+      const { left, top, width, height } = nodes.find((node) => node.dataset.blockId === id).getBoundingClientRect();
+      return { x: left - from.left - on.clientLeft, y: top - from.top - on.clientTop, width, height };
+    });
   }
 
   /** @param {Section} next @param {Context} context @param {string[]} ids */
@@ -89,12 +98,7 @@ export function rehearsal(canvas, changed) {
       const area = at.get(node.dataset.blockId);
       if (node.dataset.area !== area.join()) paintArea(node, area);
     }
-    const from = stage.getBoundingClientRect();
-    if (!from.width) return null;
-    return ids.map((id) => {
-      const { left, top, width, height } = nodes.find((node) => node.dataset.blockId === id).getBoundingClientRect();
-      return { x: left - from.left - stage.clientLeft, y: top - from.top - stage.clientTop, width, height };
-    });
+    return boxesIn(stage, ids);
   }
 
   /** @param {Context} context @param {Drag} state @param {ReturnType<typeof dropRows>} past @returns {Proposal} */
@@ -107,29 +111,27 @@ export function rehearsal(canvas, changed) {
     // Steps the editor refuses are stored as they are: that says why.
     try { plan = planned(steps, bare, copied); } catch { return { ops: steps, boxes: null, refused: true }; }
     const own = 'members' in state ? state.members.map(({ id }) => id) : context.ids;
-    const landing = state.copy && plan.ops.length
-      ? plan.ops.filter(({ op }) => op === 'place').map(({ id }) => id) : own;
+    const landing = state.copy ? plan.ops.filter(({ op }) => op === 'place').map(({ id }) => id) : own;
     // In one column a host that takes no new order can only go over the others.
     const apart = context.flow !== false || !articleFlow(section, frame, own);
     const why = apart && plan.ops.length ? refusal(section, plan.page, frame, landing, fields) : '';
     let boxes = null;
-    // Nothing is laid out: the plain outline stays.
-    try { boxes = why ? read(bare, context, own) : read(plan.page, context, landing); } catch {}
+    // Nothing is stored: it stays where it stands. Nothing is laid out: the plain outline stays.
+    try { boxes = why || !plan.ops.length ? boxesIn(canvas, own) : read(plan.page, context, landing); } catch {}
     return { ops: why ? [] : plan.ops, boxes, refused: false, why, left: past?.left };
   }
 
   return {
-    /** What letting go now would do, and where it would show. Worked out again only when the drop would land somewhere
-     * else. @param {Context} context @param {Drag} state @returns {Proposal} */
+    /** What letting go now would do, and where it would show. Worked out once for each place.
+     * @param {Context} context @param {Drag} state @returns {Proposal} */
     propose(context, state) {
       const { section, frame, ids, flow } = context, { pitch } = 'members' in state ? state.grid : state.m;
       const past = state.copy ? null
         : dropRows(section, ids, state.target, state.ghost.y / pitch + 1, frame, flow !== false);
       // Over a row the same place on the grid can mean above it or below.
       const at = `${state.target} ${past?.ops.map((op) => `${op.op} ${'area' in op ? `${op.id} ${op.area}` : ''}`)}`;
-      if (proposal && at === last) return proposal;
-      last = at;
-      return proposal = propose(context, state, past);
+      if (!known.has(at)) known.set(at, propose(context, state, past));
+      return known.get(at);
     },
     end() { hidden?.remove(); },
   };

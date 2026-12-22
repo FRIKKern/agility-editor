@@ -104,7 +104,7 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
     const title = await block('title'), over = await carry('blue', { x: title.x, y: title.y });
     await over.let();
     await wait(`${editor}.readOnly === false && !document.querySelector('${GHOST}')`);
-    equal(await note(), 'Moved Image “Picture blue”. Overlaps Heading “A quiet day”: one hides part of the other.',
+    equal(await note(), 'Moved Image “Picture blue”. Covers Heading “A quiet day”. Undo takes it back.',
       `${width}: said once, as a key says it`);
     const on = await box('[data-block-id=blue]');
     ok(Math.abs(on.y - over.shown.y) <= 1, `${width}: over the title, as shown`);
@@ -198,12 +198,19 @@ test('letting go stores the box that was last drawn, and the box follows the pag
     // The picture above it gets its size, and then fails: the box moves with it, and the pointer rests.
     await open(width);
     const waits = await carry('last', await next('note'));
-    for (const [event, more] of /** @type {[string, number][]} */ ([['load', 200], ['error', 60]])) {
+    // What a picture that fails shows instead is lower than the picture.
+    let top = waits.shown.y;
+    for (const [event, down] of /** @type {[string, number][]} */ ([['load', 1], ['error', -1]])) {
       await evaluate(`(() => { const image = document.querySelector('bp-agility > [inert] [data-block-id=red] img');
-        image.style.marginBottom = '${more}px'; image.dispatchEvent(new Event('${event}')); })()`);
+        image.style.marginBottom = '200px'; image.dispatchEvent(new Event('${event}')); })()`);
       await frames();
-      const now = await box(GHOST);
-      ok(Math.abs(now.y - waits.shown.y - more) <= 1, `${width}: ${event}, ${now.y - waits.shown.y} px further down`);
+      const now = await box(GHOST), by = (now.y - top) * down;
+      ok(by > 20, `${width}: ${event}, ${by} px`);
+      top = now.y;
+      const ahead = await evaluate(`(() => { const top = (at) => document.querySelector(at).getBoundingClientRect().top;
+        return top('bp-agility > [inert] [data-block-id=last]') - top('bp-agility > [inert] > *')
+          + top('${CANVAS}'); })()`);
+      ok(Math.abs(now.y - ahead) <= 1, `${width}: ${event}, where the block will stand`);
     }
     await waits.let();
     await wait(settled);

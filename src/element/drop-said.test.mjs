@@ -41,15 +41,17 @@ test('an overlap that was there before is not said again: moved, pulled at the e
 });
 
 test('a block it did not cover before is said, alone, and so is leaving the others clear', () => {
-  const only = (/** @type {string} */ name) => `Overlaps Paragraph “Words ${name}”: one hides part of the other.`;
+  const only = (/** @type {string} */ name, how = 'Covers') =>
+    `${how} Paragraph “Words ${name}”. Undo takes it back.`;
   equal(drag('c', 0, -3), `Moved Paragraph “Words c”. ${only('a')}`);
-  equal(drag('b', 5, 2), `Moved Paragraph “Words b”. ${only('d')}`, 'from one to another: only the new one');
+  equal(drag('b', 5, 2), `Moved Paragraph “Words b”. ${only('d', 'Lies under')}`,
+    'from one to another: only the new one');
   equal(drag('b', 9, 0), 'Moved Paragraph “Words b”. No longer overlaps Paragraph “Words a”.');
   equal(drag('d', 1, 0), '');
 });
 
 test('each of several blocks counts for itself: a new pair is said, an old one is not, not even more of it', () => {
-  const on = 'Moved selected blocks. Overlaps Paragraph “Words b”: one hides part of the other.';
+  const on = 'Moved selected blocks. Covers Paragraph “Words b”. Undo takes it back.';
   const said = (/** @type {number[]} */ a, /** @type {number[]} */ b, /** @type {number[]} */ c,
     /** @type {number} */ cols, chosen = ['a', 'c']) => drag('a', cols, 0, { chosen, places: { a, b, c } });
   equal(said([1, 4, 3, 13], [1, 11, 3, 17], [1, 18, 3, 23], -3), on, 'one lay on it, and now both do');

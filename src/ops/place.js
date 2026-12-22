@@ -94,9 +94,10 @@ export function applyOps(section, ops) {
     if (target !== undefined) put(body, 'section', target);
     put(inverses, k, clone(body));
   }
-  const before = construct(SavedSet, []), found = validateSection(/** @type {any} */ (s));
-  for (let i = 0; i < found.length; i++) apply(setAdd, before, [key(found[i])]);
   const all = validateSection(/** @type {any} */ (next)), faults = [];
+  // Only a page with faults is held against the one it was: most have none, and a drag asks on every frame.
+  const before = construct(SavedSet, []), found = all.length ? validateSection(/** @type {any} */ (s)) : [];
+  for (let i = 0; i < found.length; i++) apply(setAdd, before, [key(found[i])]);
   for (let i = 0; i < all.length; i++) if (!apply(setHas, before, [key(all[i])])) put(faults, faults.length, all[i]);
   if (faults.length) throw new OpRefused('invalid', `${name} would break seam 1: ${faults[0].message}`, faults);
   return { section: /** @type {Section} */ (clone(next)), inverses };
