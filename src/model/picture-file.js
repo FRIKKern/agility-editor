@@ -173,7 +173,9 @@ function readGif(b, found) {
 function readAvif(b, found) {
   found.moving = words(b, 8, Math.min(big32(b, 0), 256) - 8).includes('avis');
   for (let at = 0; at + 8 <= b.length;) {
-    const length = big32(b, at), end = Math.min(at + length, b.length);
+    // 0 runs to the end of the file, and 1 says that the length follows in 64 bits.
+    const said = big32(b, at), length = said === 0 ? b.length - at : said === 1 ? big32(b, at + 12) : said;
+    const end = Math.min(at + length, b.length);
     if (length < 8) return false;
     if (words(b, at + 4, 4) === 'meta') {
       for (let i = b.indexOf(0x69, at); i >= 0 && i + 16 <= end; i = b.indexOf(0x69, i + 1)) {

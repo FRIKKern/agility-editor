@@ -9,8 +9,8 @@ export const JOBS = [
   { name: 'the proof', run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs', minutes: 15 },
   { name: 'who owns the words', run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known', minutes: 15 },
   { name: 'publish, Paper, SDK and checks', minutes: 15,
-    run: 'git fetch -q --depth=1 origin c7c4c7ab940df3c427d764c2caf9a8626abb1de2; git checkout -q -f c7c4c7ab940df3c427d764c2caf9a8626abb1de2; s=0; node --test test/publish*.test.mjs test/open-published*.test.mjs test/paper-*.test.mjs test/sdk-*.test.mjs'
-      + ' test/save-turns.test.mjs test/undo-reload*.test.mjs || s=1; node scripts/check.mjs || s=1;'
+    run: 'git fetch -q --depth=1 origin fcabc37b614863c8b346740afe48cebfc8b7e0c4; git checkout -q -f fcabc37b614863c8b346740afe48cebfc8b7e0c4; s=0; node --test test/publish*.test.mjs test/open-published*.test.mjs test/paper-*.test.mjs test/sdk-*.test.mjs'
+      + ' test/save-turns*.test.mjs test/undo-reload*.test.mjs || s=1; node scripts/check.mjs || s=1;'
       + ' npx --no-install tsc -p jsconfig.json || s=1; echo ======; git fetch -q --depth=1 origin 5d22e34c09cb70966cb27e4cafcb397e4619400d; git checkout -q -f 5d22e34c09cb70966cb27e4cafcb397e4619400d; node scripts/check.mjs || s=1;'
       + ' node --test test/check*.test.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s' },
   { name: 'letters, then the new cases without the change, must be red', minutes: 15,

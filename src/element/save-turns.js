@@ -1,40 +1,50 @@
-// A host may call save() while a save is on its way (docs/SDK.md). All calls that come meanwhile share one save: it
-// starts when the first is over, and takes the page as it is then. Each call hears how its own save ended.
+// A host may call save() while a save is on its way (docs/SDK.md). All calls that come meanwhile share the next one: it
+// starts in the same step as the running one ends, and takes the page as it is then.
 
-/** `promise`, or the reason of `signal` as soon as the caller gives up. @template T @param {Promise<T>} promise
- * @param {AbortSignal} [signal] @returns {Promise<T>} */
-function unless(promise, signal) {
-  if (!signal) return promise;
-  return new Promise((done, fail) => {
-    const stop = () => fail(signal.reason);
-    if (signal.aborted) return stop();
-    signal.addEventListener('abort', stop, { once: true });
-    promise.then(done, fail).finally(() => signal.removeEventListener('abort', stop));
-  });
-}
-
-/** @template T @param {(signal?: AbortSignal) => Promise<T>} save sends the page as it is now
- * @param {() => T | null} stored what a save that went well has stored, when nothing has changed since
- * @returns {(signal?: AbortSignal) => Promise<T>} */
+/** @template T @param {(signal: AbortSignal) => Promise<T>} save sends the page as it is now
+ * @param {() => T | null} stored what the last save has stored, when that is all there is */
 export function saveTurns(save, stored) {
-  /** @type {{ promise: Promise<T>, signal?: AbortSignal } | null} */ let running = null;
-  const start = (/** @type {AbortSignal | undefined} */ signal) => {
-    const mine = { promise: save(signal), signal }, over = () => { if (running === mine) running = null; };
+  /** One save and those who wait for it. @typedef {{ callers: number, stop: AbortController, ended: Promise<T>,
+   *   end: (answer: T | Promise<T>) => void }} Turn */
+  /** @type {Turn | null} */ let running = null;
+  /** @type {Turn | null} */ let next = null;
+  function turn() {
+    let end = /** @type {Turn['end']} */ (() => {});
+    const ended = /** @type {Promise<T>} */ (new Promise((done) => { end = done; }));
+    return { callers: 0, stop: new AbortController(), ended, end };
+  }
+  /** @param {Turn} mine */
+  function run(mine) {
     running = mine;
-    mine.promise.then(over, over);
-    return mine.promise;
-  };
-  return async function turn(signal) {
-    const before = running;
-    if (!before) return start(signal);
-    const well = await unless(before.promise.then(() => true, () => false), signal); // its own caller hears why not
-    const shared = running; // it started after this call, so it has these words
-    // After one that failed, an unchanged page isn't known to be stored: it may be someone else's by now.
-    if (!shared) return (well && stored()) || start(signal);
-    try { return structuredClone(await unless(shared.promise, signal)); } catch (error) {
-      // Whoever started it gave up. The others still want theirs.
-      if (shared.signal?.aborted && !signal?.aborted) return turn(signal);
-      throw error;
-    }
+    const answer = save(mine.stop.signal), over = (/** @type {boolean} */ well) => {
+      const after = next, same = well && after ? stored() : null;
+      running = next = null;
+      if (same) after?.end(same); else if (after) run(after);
+    };
+    mine.end(answer);
+    answer.then(() => over(true), () => over(false));
+  }
+  return {
+    /** Whether a save is on its way or waits. */ get pending() { return running !== null; },
+    /** `signal` ends the caller's own waiting. The save is stopped once every caller has given up.
+     * @param {AbortSignal} [signal] @returns {Promise<T>} a copy of its own for each caller */
+    save(signal) {
+      if (signal?.aborted) return Promise.reject(signal.reason);
+      const mine = running ? next ??= turn() : turn();
+      mine.callers += 1;
+      if (!running) run(mine);
+      return new Promise((done, fail) => {
+        const quit = () => {
+          mine.callers -= 1;
+          // The last one hears how the request itself ended: the page may be stored already.
+          if (!mine.callers && mine !== next) return mine.stop.abort(signal?.reason);
+          if (!mine.callers) next = null;
+          fail(signal?.reason);
+        };
+        signal?.addEventListener('abort', quit, { once: true });
+        mine.ended.then((answer) => done(structuredClone(answer)), fail)
+          .finally(() => signal?.removeEventListener('abort', quit));
+      });
+    },
   };
 }

@@ -9,12 +9,13 @@ const soon = () => new Promise((done) => setTimeout(done, 0));
 function page() {
   let words = '', stored = '';
   /** @type {{ sent: string, answer: (error?: Error) => void }[]} */ const sends = [];
-  const save = saveTurns((signal) => new Promise((done, fail) => {
+  const turns = saveTurns((signal) => new Promise((done, fail) => {
     const sent = words;
     signal?.addEventListener('abort', () => fail(signal.reason), { once: true });
     sends.push({ sent, answer(error) { if (error) return fail(error); stored = sent; done({ words: sent }); } });
   }), () => stored === words ? { words: stored } : null);
-  return { save, sends, type(/** @type {string} */ more) { words += more; }, back() { words = stored; },
+  return { save: turns.save, turns, sends,
+    type(/** @type {string} */ more) { words += more; }, back() { words = stored; },
     get stored() { return stored; } };
 }
 
@@ -78,7 +79,7 @@ test('without changes since, nothing more is sent', async () => {
   assert.equal(a.sends.length, 1);
 });
 
-test('words taken back after a save that failed: the next one asks the server, and says nothing by itself', async () => {
+test('words taken back after a save that failed: the next one asks the server', async () => {
   const a = page();
   a.type('a');
   const first = a.save(), second = a.save();
@@ -91,22 +92,105 @@ test('words taken back after a save that failed: the next one asks the server, a
   await assert.rejects(second, /elsewhere/);
 });
 
-test('one caller who gives up takes nothing from the others', async () => {
-  const a = page(), waits = new AbortController(), starts = new AbortController();
-  const stays = new AbortController().signal;
+test('one caller who gives up ends their own waiting, and nothing else', async () => {
+  const a = page(), quits = new AbortController(), stays = new AbortController().signal;
   a.type('a');
   const first = a.save();
   a.type('b');
-  const starter = a.save(starts.signal), waiter = a.save(waits.signal), other = a.save(stays);
-  waits.abort(new Error('left'));
-  await assert.rejects(waiter, /left/);
+  const starter = a.save(quits.signal), others = [a.save(stays), a.save()];
   a.sends[0].answer();
   await first;
+  assert.equal(a.sends.length, 2, 'their save is on its way');
+  quits.abort(new Error('left'));
+  await assert.rejects(starter, /left/);
   await soon();
-  starts.abort(new Error('gone'));
-  await assert.rejects(starter, /gone/);
+  assert.equal(a.sends.length, 2, 'it goes on, and nothing is sent again');
+  a.sends[1].answer();
+  assert.deepEqual(await Promise.all(others), [{ words: 'ab' }, { words: 'ab' }]);
+});
+
+test('the save stops once all who wait for it have given up, and one that hasn’t started is never sent', async () => {
+  const a = page(), one = new AbortController(), two = new AbortController(), three = new AbortController();
+  a.type('a');
+  const first = a.save(one.signal), waits = [two, three].map(({ signal }) => a.save(signal));
+  for (const each of [two, three]) each.abort(new Error('left'));
+  for (const each of waits) await assert.rejects(each, /left/);
+  one.abort(new Error('gone'));
+  await assert.rejects(first, /gone/, 'as the request itself ended');
   await soon();
-  assert.equal(a.sends.length, 3);
-  a.sends[2].answer();
-  assert.deepEqual(await other, { words: 'ab' });
+  assert.equal(a.sends.length, 1);
+  assert.equal(a.turns.pending, false);
+});
+
+test('there is no moment between two saves', async () => {
+  const a = page();
+  a.type('a');
+  const first = a.save();
+  a.type('b');
+  const second = a.save();
+  a.sends[0].answer();
+  for (let i = 0; i < 30; i += 1) {
+    assert.equal(a.turns.pending, true, `after ${i} turns`);
+    await null;
+  }
+  await first;
+  a.sends[1].answer();
+  await second;
+  assert.equal(a.turns.pending, false);
+});
+
+test('each caller has a copy of its own', async () => {
+  const a = page();
+  a.type('a');
+  const first = a.save();
+  a.type('b');
+  const others = [a.save(), a.save(new AbortController().signal), a.save()].map((each) => each.then((answer) => {
+    const { words } = answer;
+    answer.words = 'changed';
+    return words;
+  }));
+  a.sends[0].answer();
+  await first;
+  a.sends[1].answer();
+  assert.deepEqual(await Promise.all(others), ['ab', 'ab', 'ab']);
+});
+
+test('500 random schedules: one at a time, all are told, and “saved” means that their words are stored', async () => {
+  for (let seed = 1; seed <= 500; seed += 1) {
+    let at = seed, letter = 0;
+    const roll = () => { at = (at * 1103515245 + 12345) % 2147483648; return at / 2147483648; };
+    let words = '', stored = '', underway = 0;
+    /** @type {((how: number) => void) | undefined} */ let answer;
+    const turns = saveTurns((signal) => new Promise((done, fail) => {
+      const sent = words;
+      assert.equal(underway += 1, 1, `seed ${seed}`);
+      let open = true;
+      const over = (/** @type {() => void} */ how) => {
+        if (!open) return;
+        open = false;
+        underway -= 1;
+        how();
+      };
+      answer = (how) => over(how < 0.75 ? () => { stored = sent; done({ words: sent }); }
+        : () => fail(new Error('No room')));
+      signal.addEventListener('abort', () => over(() => fail(signal.reason)), { once: true });
+    }), () => stored === words ? { words: stored } : null);
+    /** @type {Promise<void>[]} */ const calls = [];
+    /** @type {AbortController[]} */ const stops = [];
+    for (let step = 0; step < 25; step += 1) {
+      const act = roll();
+      if (act < 0.35) words += String.fromCharCode(97 + letter++ % 26);
+      else if (act < 0.65) {
+        const stop = roll() < 0.4 ? new AbortController() : null, asked = words;
+        if (stop) stops.push(stop);
+        calls.push(turns.save(stop?.signal).then((saved) => {
+          assert.ok(saved.words.startsWith(asked), `seed ${seed}: ${asked} is saved, not ${saved.words}`);
+        }, ({ message }) => assert.match(message, stop?.signal.aborted ? /left|No room/ : /No room/, `seed ${seed}`)));
+      } else if (act < 0.75) stops[Math.floor(roll() * stops.length)]?.abort(new Error('left'));
+      else answer?.(roll());
+      if (roll() < 0.5) await null;
+    }
+    while (turns.pending) { answer?.(0); await null; }
+    await Promise.all(calls);
+  }
 });
