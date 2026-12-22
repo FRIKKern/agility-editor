@@ -42,20 +42,28 @@ const STOP = `(() => {
     whole: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.top >= 0 && r.bottom <= innerHeight };
 })()`;
 
-// How far each note is from its control, down and across, and whether it is whole in the box.
+// What an author needs of a note: it is close to its control, under it or to its right (the gap in px), it is whole in
+// the box, and nothing else stands in the gap between them.
 const NOTES = `(() => {
   const box = document.getElementById('mail-preview').getBoundingClientRect();
+  const parts = [...document.querySelectorAll('#mail-preview :is([data-slot=button], [role=radio], p, h3, iframe)')];
   const far = (note, control) => {
     const n = document.querySelector('#mail-preview ' + note).getBoundingClientRect();
     const c = document.querySelector('#mail-preview ' + control).getBoundingClientRect();
-    return { down: Math.round(Math.max(0, n.top - c.bottom)), across: Math.round(Math.max(0, n.left - c.right)),
-      above: n.bottom <= c.top, whole: n.height > 0 && n.top >= box.top - 1 && n.bottom <= box.bottom + 1
+    const under = n.top >= c.bottom, gap = under ? n.top - c.bottom : n.left - c.right;
+    const [left, top, right, bottom] = under ? [Math.max(n.left, c.left), c.bottom, Math.min(n.right, c.right), n.top]
+      : [c.right, Math.max(n.top, c.top), n.left, Math.min(n.bottom, c.bottom)];
+    const between = parts.filter((part) => { const r = part.getBoundingClientRect();
+      return part.checkVisibility() && r.width > 0 && r.left < right - 1 && r.right > left + 1 && r.top < bottom - 1
+        && r.bottom > top + 1; }).map((part) => part.textContent.trim() || part.localName);
+    return { gap: Math.round(gap), under, between, lined: right > left && bottom >= top, whole: n.height > 0 && n.top >= box.top - 1 && n.bottom <= box.bottom + 1
         && n.left >= box.left && n.right <= box.right };
   };
   return { images: far('[data-slot=agility-mail-images] p', '[aria-label="Load images"] [data-slot=button]'),
     dark: far('[data-slot=agility-mail-dark-description]', '[data-slot=segmented-control][aria-label^=Dark]') };
 })()`;
-const near = (/** @type {any} */ { down, across, above, whole }) => whole && !above && down <= 12 && across <= 12;
+const near = (/** @type {any} */ { gap, between, lined, whole }) => whole && lined && gap >= 0 && gap <= 16
+  && !between.length;
 const DARK = (/** @type {string} */ value) => `#mail-preview [aria-label="Dark-mode checks"] [value=${value}]`;
 
 for (const [width, height, least, schemes] of /** @type {[number, number, number, ('light' | 'dark')[]][]} */ ([
@@ -116,8 +124,8 @@ for (const [width, height, least, schemes] of /** @type {[number, number, number
       await pointerClick(tab, DARK('on'));
       await settle();
       const notes = await evaluate(NOTES);
-      t.diagnostic(`${width} ${scheme} notes ${JSON.stringify(notes)}, dark on: ${
-        JSON.stringify(await evaluate(LOOK('mail-preview', '[data-slot=agility-mail-stage]')))}`);
+      const dark = await evaluate(LOOK('mail-preview', '[data-slot=agility-mail-stage]'));
+      t.diagnostic(`${width} ${scheme} notes ${JSON.stringify(notes)}, dark on: ${JSON.stringify(dark)}`);
       await shot('first-dark-on');
 
       equal(heading, 'Desktop preview (600 px)');
@@ -125,6 +133,7 @@ for (const [width, height, least, schemes] of /** @type {[number, number, number
       deepEqual(stops.filter(({ whole }) => !whole), [], 'every stop is whole in the box');
       deepEqual(back, [], 'Tab never goes back up');
       ok(email.topInView && email.scrolled === 0, `the top of the email shows: ${JSON.stringify(email)}`);
+      ok(dark.topInView, `with dark mode on too: ${JSON.stringify(dark)}`);
       ok(email.seen >= least, `${email.seen} px of the email show, at least ${least}`);
       const scaled = stops.some(({ name }) => name === 'Open at 100%');
       equal(scaled, await evaluate(`!!document.querySelector('#mail-preview iframe').style.transform`));
