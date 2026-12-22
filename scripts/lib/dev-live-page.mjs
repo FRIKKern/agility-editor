@@ -6,6 +6,7 @@ import { actionCss, quoteAirCss } from '../../src/canvas/page-css.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
 import { ARTICLE_WORDS, FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
 import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
+import { lineCss } from '../../src/canvas/text-line.js';
 import { proofFindings } from '../../src/core/proof-findings.js';
 import { boundField, readerGap } from '../../src/model/bound-display.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
@@ -63,12 +64,7 @@ main[data-live] [data-slot=agility-block] {
   padding-inline: var(--pad);
   overflow-wrap: anywhere;
 }
-main[data-live] [data-article] [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
-  margin-inline: auto; max-inline-size: var(--agility-column);
-}
-main[data-live] [data-article] [data-slot=agility-block]:has(> :is(a,h1)) {
-  padding-inline: var(--inset);
-}
+${lineCss('main[data-live]')}
 main[data-live] [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }

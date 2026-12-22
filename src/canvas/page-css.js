@@ -6,6 +6,7 @@ import { failedAltCss, UNSHOWN } from './figure.js';
 import { DIVIDER_STYLE } from './grid.js';
 import { ARTICLE_WORDS, FIT_WORDS, PAPER } from './prose.js';
 import { readerType, TYPE_TOKENS } from './reader-type.js';
+import { lineCss } from './text-line.js';
 
 export { SITE_BREAKPOINT };
 
@@ -75,12 +76,7 @@ ${PAGE} [data-slot=agility-block] {
   padding-inline: var(--pad);
   overflow-wrap: anywhere;
 }
-${PAGE} [data-article] [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
-  margin-inline: auto; max-inline-size: var(--agility-column);
-}
-${PAGE} [data-article] [data-slot=agility-block]:has(> :is(a,h1)) {
-  padding-inline: var(--inset);
-}
+${lineCss(PAGE)}
 ${PAGE} [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }

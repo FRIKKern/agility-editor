@@ -40,7 +40,9 @@ export const ARTICLE_WORDS = `font-family: ${SERIF}; line-height: 1.65; `
   + `--cap: 0.85em/1.45 ${SERIF}; --ink: var(--bark-inverse-muted-pressed, var(--ui-foreground)); `
   // Short prose inherits a column. Longer runs override it in their own face, and titles share the action inset.
   + preferredColumn('regular')
-  + '--inset: calc(var(--agility-gutter, var(--pad)) + max(0px, 50% - var(--pad) - var(--agility-column) / 2)); ';
+  + '--inset: calc(var(--agility-gutter, var(--pad)) + max(0px, 50% - var(--pad) - var(--agility-column) / 2)); '
+  // An article's quote starts where its text does. Elsewhere, and in an email, a quote is centred.
+  + '--quote: start; ';
 export const FIT_WORDS = 'hyphens: if(style(1rem > 16px): auto); overflow-wrap: if(style(1rem > 16px): anywhere); '
   + 'container-type: if(style(1rem > 16px): inline-size);';
 export const CANVAS_WORDS = `${FIT_WORDS} ${ARTICLE_WORDS} background: ${PAPER};`;
@@ -75,8 +77,8 @@ export const METRIC = 'background: var(--ui-muted-hover, var(--ui-muted)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
 const FIGURE = 'font-size: 2rem; line-height: 1.25; font-variant-numeric: tabular-nums;';
 // The block supplies the outer gap. Only the attribution needs space inside the quote.
-export const QUOTE = 'display: grid; justify-items: center; text-align: center; margin: 0; '
-  + `gap: calc(${UNIT}*2); font-size: 1.5em; line-height: 1.3;`;
+export const QUOTE = 'display: grid; justify-items: var(--quote, center); text-align: var(--quote, center); '
+  + `margin: 0; gap: calc(${UNIT}*2); font-size: 1.5em; line-height: 1.3;`;
 const SLANT = 'margin: 0; font-style: italic;';
 
 /**
