@@ -76,13 +76,14 @@ async function compact(a) {
 }
 
 /** The author turns to something else: the box is applied as one step first.
- * @param {string} name @param {Box[]} kinds @param {(a: Author, box: Box) => Promise<{ why: string[], hit?: string } | void>} turn
+ * @param {string} name @param {Box[]} kinds
+ * @param {(a: Author, box: Box) => Promise<{ why: string[], hit?: string }>} turn `hit`: what the press landed on
  * @returns {Case[]} */
 const turned = (name, kinds, turn) => kinds.flatMap((box) => {
   const cases = both(`${name} with ${box.kind} open`, async (a) => {
     await box.open(a);
     await a.type(' And more');
-    const { why: wrong, hit } = await turn(a, box) ?? { why: [] };
+    const { why: wrong, hit } = await turn(a, box);
     await sleep(500);
     if (!await a.holds(box.after)) wrong.push('letters are lost');
     if ((await a.seen()).form !== null) wrong.push('the form is not applied');
@@ -99,7 +100,10 @@ const TURNED = [
     const hit = await a.evaluate('window.hit ?? "no click"');
     return { why: await a.view() === 'compact' ? [] : ['the view does not change'], hit };
   }),
-  ...turned('another block is chosen', [TEXT, FORM, PANEL], (a) => a.pressOn(a.block('p2'), 1, 5)),
+  ...turned('another block is chosen', [TEXT, FORM, PANEL], async (a) => {
+    await a.pressOn(a.block('p2'), 1, 5);
+    return { why: [] };
+  }),
   ...both('Compact is pressed with an empty form', async (a) => {
     await a.openForm('p1');
     await a.press('a', CTRL);

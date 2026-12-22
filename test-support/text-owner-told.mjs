@@ -1,7 +1,11 @@
 // What the author is told, and what a lost answer does (docs/TEXT-OWNER.md, rules 5 and 7): leaving asks exactly when
 // the server hasn't confirmed something of the author's, "Saved" is said only when it is so, and nobody is blamed
 // wrongly.
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { START_IMAGE, startImage } from '../scripts/lib/start-page.mjs';
 import { CTRL, ONE, TITLE, TWO } from './text-owner-author.mjs';
 import { both } from './text-owner-saving.mjs';
 
@@ -145,6 +149,29 @@ const TOLD = [
     if (!stored && await a.saysSaved()) why.push('says that all is saved');
     return { why, stored: await a.stored(), said: await a.said() };
   }),
+  { name: 'another block is chosen while a picture is being read', at: 'page', start: { blocks: [
+    { id: 'h1', type: 'heading', level: 1, heading: TITLE }, { id: 'p1', type: 'paragraph', text: ONE },
+    { id: 'pic', type: 'image', src: START_IMAGE, alt: 'A dark shape' }] }, async run(a) {
+    const file = join(tmpdir(), `text-owner-${process.pid}.png`), why = [];
+    writeFileSync(file, startImage().body);
+    // A big picture takes a while.
+    await a.evaluate(`(() => { const read = FileReader.prototype.readAsDataURL;
+      FileReader.prototype.readAsDataURL = function (file) { setTimeout(() => read.call(this, file), 1500); }; })()`);
+    await a.pressOn(`document.querySelector('[data-block-id=pic] img')`);
+    const { result } = await a.send('Runtime.evaluate',
+      { expression: `document.querySelector('.inspector input[type=file]')` });
+    if (!result.objectId) throw new Error('the panel has no place for a picture');
+    await a.send('DOM.setFileInputFiles', { files: [file], objectId: result.objectId });
+    await sleep(300);
+    if (!await a.warns()) why.push('leaving does not ask');
+    await a.pressOn(a.block('p1'), 1, 5);
+    const before = await a.linesSeen();
+    await sleep(2200);
+    const said = (await a.linesSeen()).filter((/** @type {string} */ line) => !before.includes(line)
+      && line.split(/\s+/).length > 2), kept = (await a.server.stored()).blocks[2].src !== START_IMAGE;
+    if (!kept && !said.length) why.push('the picture is dropped without a word');
+    return { why, said, kept };
+  } },
   { name: 'a button to words that can’t be edited here', at: 'app', start: {
     blocks: [{ id: 'h1', type: 'heading', level: 1, heading: TITLE, binding: { field: 'heroTitle' } },
       { id: 'p1', type: 'paragraph', text: ONE }, { id: 'p2', type: 'paragraph', text: TWO }],

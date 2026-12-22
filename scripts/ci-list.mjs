@@ -8,14 +8,14 @@ export const CAP = 15;
 export const JOBS = [
   {
     name: 'who owns the words',
-    run: 's=0; export AGILITY_EVIDENCE_DIR=evidence; node scripts/text-owner.mjs --only "Compact is pressed with a text|drawn after" || s=1;'
+    run: 's=0; export AGILITY_EVIDENCE_DIR=evidence; node scripts/text-owner.mjs --known || s=1;'
       + ' node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
     minutes: 15,
   },
   {
     name: 'the same on the typing branch',
     run: 'git fetch -q --depth=1 origin typing-during-save-wip && git checkout -q FETCH_HEAD -- src'
-      + ' && AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --only "Compact is pressed with a text|drawn after"',
+      + ' && AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs',
     minutes: 15,
   },
 ];
