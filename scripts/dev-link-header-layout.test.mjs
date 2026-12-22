@@ -22,6 +22,16 @@ const positions = `[...document.querySelectorAll('.top :is(a, button, [data-slot
     const { left, top } = control.getBoundingClientRect();
     return [control.textContent.trim(), left + scrollX, top + scrollY];
   })`;
+// + Block and Check page are held in the strip at the window's top once the page has scrolled down (pinned-tools.js).
+const HELD = ['Check page', '+ Block'];
+const held = `(() => {
+  const box = (node) => node.getBoundingClientRect(), strip = ${q('[data-slot=agility-pinned-bar]')};
+  if (!strip?.checkVisibility()) return null;
+  const add = box(${q('[data-slot=agility-block-popover] ui-popover-trigger button')}), check = box(${q(CHECK)});
+  const { left, right, top, bottom } = box(strip);
+  return { start: add.left - left, end: right - check.right,
+    centred: [add, check].map((r) => Math.abs(r.top + r.bottom - top - bottom) <= 2), top };
+})()`;
 const focusRing = (selector) => `document.activeElement === ${q(selector)} && ${q(selector)}.matches(':focus-visible')
   && getComputedStyle(${q(selector)}).boxShadow !== 'none'`;
 
@@ -87,7 +97,11 @@ test('the Publish request reason keeps the header still and Link URL shows the w
         const after = await evaluate(positions);
         t.diagnostic(`${at}: header (left, top) before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
         await shot('header-after');
-        assert.deepEqual(after, before, 'every header control stays put');
+        const still = (list) => list.filter(([name]) => !HELD.includes(name));
+        assert.equal(still(before).length, before.length - HELD.length);
+        assert.deepEqual(still(after), still(before), 'every header control the strip does not hold stays put');
+        assert.deepEqual(await evaluate(held), { start: 16, end: 16, centred: [true, true], top: 0 },
+          '+ Block and Check page stand at the two ends of the strip');
         assert.ok(await evaluate(`document.activeElement === ${q(RESULT)} && ${q(RESULT)}.matches(':focus-visible')
           && getComputedStyle(${q(RESULT)}).outlineStyle !== 'none'`), 'the Proof result takes focus with its ring');
         assert.equal(await evaluate('document.documentElement.scrollWidth'), width);
@@ -99,6 +113,9 @@ test('the Publish request reason keeps the header still and Link URL shows the w
           })()`);
           assert.ok(lines > 1, 'the longer reason wraps at 390px');
         }
+        await evaluate("scrollTo({ top: 0, behavior: 'instant' })");
+        await wait(`!${q('[data-slot=agility-pinned-bar]')}.checkVisibility()`, 'the strip to let go');
+        assert.deepEqual(await evaluate(positions), before, 'back at the top every header control is where it was');
       });
 
       await t.test(`${at} Link URL`, async () => {

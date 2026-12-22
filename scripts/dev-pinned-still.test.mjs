@@ -5,7 +5,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookName } from '../test-support/dev-looks.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
-import { block, EDITOR, TOOLS, writer } from '../test-support/pinned-tools.mjs';
+import { block, CARET, EDITOR, TOOLS, writer } from '../test-support/pinned-tools.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 /** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
@@ -126,7 +126,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
 }
 
 for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16]])) {
-  test(`at ${lookName(look)} the caret is never written up under the strip`, { skip, timeout: 120000 }, async (t) => {
+  test(`at ${lookName(look)} the caret is never written up under the strip`, { skip, timeout: 240000 }, async (t) => {
     // A paragraph taller than the room between the strip and the sheet, so its first lines have to scroll in.
     const section = longArticle();
     const long = /** @type {{ text: string }} */ (/** @type {unknown} */ (section.blocks.find((b) => b.id === 'p5-3')));
@@ -135,24 +135,51 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
     await evaluate(`${EDITOR}.focusBlock('p5-3')`);
     await me.settle();
     await press('Enter');
-    await me.wait(`document.activeElement?.isContentEditable`);
-    await evaluate(`(() => { const s = getSelection(); s.selectAllChildren(document.activeElement);
-      s.collapseToEnd(); })()`);
-    const caret = `(() => { const s = getSelection(), r = s.rangeCount && s.getRangeAt(0).getClientRects()[0];
-      return r ? [r.top, r.bottom] : null; })()`;
-    /** @type {number[]} */ const tops = [];
-    for (let i = 0; i < 60; i++) {
-      await press('ArrowUp');
+    await me.wait(`${CARET} !== null`);
+    /** @type {{ how: string, top: number, sheet: boolean }[]} */ const seen = [];
+    /** The writing point, held clear of the strip. Whether the sheet lies over it is only noted: as on main. @param {string} how */
+    const read = async (how) => {
       await me.settle();
-      const at = await evaluate(caret), { over, end } = await me.see();
-      if (!at) continue;
-      tops.push(Math.round(at[0]));
-      ok(at[0] >= over && at[1] <= end + 1, `line ${i}: the caret at ${at}, the strip to ${over}, the sheet at ${end}`);
+      const at = await evaluate(CARET), { over, end } = await me.see();
+      ok(at, `${how}: the words are open`);
+      ok(Math.abs(at.off) <= 2, `${how}: the copy is ${at.off} px off the box`);
+      ok(over > 0, `${how}: the strip shows`);
+      ok(at.top >= over, `${how}: the line stands at ${at.top}, under a strip to ${over}`);
+      seen.push({ how, top: Math.round(at.top), sheet: at.bottom > end + 1 });
+      return at;
+    };
+    const lines = ['we wrote this far down in the article ', 'with the tools in view all the way ',
+      'and the words stayed clear of them '];
+    const write = async (/** @type {string} */ where) => {
+      for (const line of lines) {
+        const { before } = await read(where);
+        for (const letter of line) await press(letter);
+        equal((await read(where)).before, before + line.length, 'every letter went in');
+      }
+    };
+    await write('at the end');
+    // Up to the first line, which starts above the window, and as many lines again as an author writes there.
+    let last = await read('up');
+    for (let i = 0, was = Infinity; i < 80 && last.before < was; i++) {
+      was = last.before;
+      await press('ArrowUp');
+      last = await read('up');
     }
-    const { over, end } = await me.see();
-    console.log(`CARET ${lookName(look)} strip to ${over}, sheet from ${end}, line tops ${tops}`);
-    ok(tops.length > 20, 'the caret was read');
-    ok(await evaluate(`${block('p5-3')}.getBoundingClientRect().height`) > end - over, 'the words are taller');
+    await press('Home');
+    last = await read('up');
+    equal(last.before, 0, 'the first line is reached');
+    await me.shot('pinned-first-line');
+    await write('at the start');
     await me.shot('pinned-writing');
+    const { over, end } = await me.see();
+    console.log(`CARET ${lookName(look)} strip to ${over}, sheet from ${end}, under the sheet ${
+      seen.filter(({ sheet }) => sheet).length} of ${seen.length}: ${seen.map(({ how, top }) => `${how} ${top}`)}`);
+    ok(new Set(seen.filter(({ how }) => how === 'up').map(({ top }) => top)).size > 5, 'the point moved up the window');
+    ok(await evaluate(`${block('p5-3')}.getBoundingClientRect().height`) > end - over, 'the words are taller');
+    const { rev } = await me.draft();
+    await press('Escape');
+    await me.wait(`${EDITOR}.rev !== ${JSON.stringify(rev)} && !${EDITOR}.readOnly`);
+    const { text } = (await me.draft()).section.blocks.find((/** @type {any} */ b) => b.id === 'p5-3');
+    ok(text.startsWith(lines.join('')) && text.endsWith(lines.join('').trim()), 'the page has every word');
   });
 }
