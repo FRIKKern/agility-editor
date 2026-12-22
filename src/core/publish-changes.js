@@ -35,7 +35,7 @@ const lower = (/** @type {string} */ text) => /^(?:The|Section) /.test(text)
 const upper = (/** @type {string} */ text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** @param {any} a @param {any} b @returns {boolean} */
-export function sameStoredData(a, b) {
+function sameStoredData(a, b) {
   if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((item, i) =>
     sameStoredData(item, b[i]));
   if (!isRecord(a)) return a === b;
