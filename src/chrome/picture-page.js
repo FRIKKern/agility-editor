@@ -19,6 +19,11 @@ const WRITING = '[data-agility-unsaved]:not([data-block-type]), [data-slot=agili
 export const replacedWords = (name) => withShort(
   `“${name}” was not added, since the page it was chosen for was replaced.`, `“${name}” was not added.`);
 
+/** That, after what the page says already. In little room the new words stand alone: the others have been seen.
+ * @param {string | null} before @param {string} words */
+export const wordsAfter = (before, words) =>
+  withShort([before, words].filter(Boolean).join(' '), shortOf(words) || words);
+
 /** @param {Document | undefined} doc none in a panel that stands alone @param {Element} panel the block inspector */
 export function picturePage(doc, panel) {
   const editor = () => /** @type {PictureEditor | null} */ (doc?.querySelector?.('bp-agility') ?? null);
@@ -45,15 +50,14 @@ export function picturePage(doc, panel) {
       if (!doc) return;
       const line = doc.getElementById('reset-status');
       if (line) {
-        const both = [line.textContent, words].filter(Boolean);
+        const before = line.textContent, all = wordsAfter(before, words);
         // Alone it stands until the next edit. After what Reset says, it is part of that answer.
-        if (both.length < 2) line.toggleAttribute('data-stands', true);
-        const all = withShort(both.join(' '), both.map((text) => shortOf(text) || text).join(' '));
-        if (both.length > 1 && !voice) {
+        if (!before) line.toggleAttribute('data-stands', true);
+        if (before && !voice) {
           const made = doc.createElement('p');
           if (putSaid(editor(), [made], 'stands', { speaks: () => false })) voice = made;
         }
-        line.toggleAttribute('data-quiet', both.length > 1 && Boolean(voice));
+        line.toggleAttribute('data-quiet', Boolean(before && voice));
         line.textContent = all;
         settleSaid(line);
         if (line.hasAttribute('data-quiet')) sayIn(voice, words);

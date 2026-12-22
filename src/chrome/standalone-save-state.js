@@ -20,6 +20,14 @@ export const AFTER_RESET = 'This page changed somewhere else after the reset, so
 /** A Reset, or a Redo of one, the server refused because the page changed after this tab last saw it. */
 export const NOT_RESET = 'This page changed somewhere else, so it wasn’t reset.';
 
+const WHAT = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' };
+/** What is said when that failed, and in little room: the reason where it fits, and always what didn't happen.
+ * @param {keyof typeof WHAT} kind @param {string} why */
+export function couldNot(kind, why) {
+  const first = `Could not ${WHAT[kind]}.`;
+  return { text: `${first} The page is unchanged. ${why}`, how: { shown: `${first} ${why}`, short: first } };
+}
+
 /** @param {string} path @param {RequestInit} [options] */
 export async function requestStandalone(path, options) {
   // A write says JSON: the dev server refuses a browser write that does not (scripts/lib/draft.mjs writeRefusal).
@@ -78,7 +86,8 @@ export function createSaveState(editor, retry, region) {
   goTo.hidden = true;
   region.after(goTo);
   region.style.whiteSpace = 'pre-line';
-  /** Says it where Reset speaks. @type {((text: string, short: string) => void) | undefined} */ let answer;
+  /** Says it where Reset speaks.
+   * @type {((text: string, how: import('./said-fit.js').Fewer) => void) | undefined} */ let answer;
   const placed = mountStatus();
 
   /** The page says how saving went, and what Reset did, in the bar's own place for words. */
@@ -92,9 +101,9 @@ export function createSaveState(editor, retry, region) {
       // Undo reset is offered also when it was tried and refused, and the line has no words.
       putSaid(editor, own, () => status.hasAttribute('data-stands') ? 'stands' : 'answer', { fits: true,
         speaks: () => !!status.textContent || !!undo && !undo.hidden, empty() { status.textContent = ''; } });
-      answer = (text, short) => {
+      answer = (text, how) => {
         status.removeAttribute('data-stands');
-        sayIn(status, text, { short });
+        sayIn(status, text, how);
       };
     }
     // index.html gives them margins for the place they had, above the bar.
@@ -206,11 +215,9 @@ export function createSaveState(editor, retry, region) {
         offer(error.toFix?.blocks);
         show(saveError);
       } else {
-        const what = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' }[kind];
-        const words = `Could not ${what}. The page is unchanged. ${error.message}`;
+        const { text, how } = couldNot(kind, error.message);
         // It answers what the author did, and nothing is wrong with the page: what they do next is answered too.
-        if (answer && !saveError) answer(words, `Could not ${what}. ${error.message}`);
-        else show(`${words} ${saveError}`.trim());
+        if (answer && !saveError) answer(text, how); else show(`${text} ${saveError}`.trim());
       }
     },
     /** The page it was about is no longer open. */

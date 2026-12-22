@@ -1,10 +1,13 @@
-// The sentences of + Block, Publish request and Check page in the bar's place for words, for the list that is measured
-// in the room there is (note-sentences.mjs). Each has a form that fits the line the bar keeps free.
+// The sentences of + Block, Publish request, Check page, a Reset that failed and a picture that a Reset left behind, in
+// the bar's place for words, for the list that is measured in the room there is (note-sentences.mjs). Each has a form
+// that fits the line the bar keeps free.
 import { NOTHING_TO_CHECK } from '../src/chrome/bar.js';
 import { addedSaid } from '../src/chrome/palette-mount.js';
+import { replacedWords, wordsAfter } from '../src/chrome/picture-page.js';
 import { CLEAN, CLEAN_WITH_GAPS, surfacesHeadline, warningsOnWeb } from '../src/chrome/proof-headline.js';
 import { LEADS } from '../src/chrome/publish-why.js';
 import { shortOf } from '../src/chrome/said-fit.js';
+import { couldNot, UNREACHABLE } from '../src/chrome/standalone-save-state.js';
 import { COMPOSITIONS } from '../src/core/block-template-catalog.js';
 import { wordsFor } from '../src/element/check-done.js';
 
@@ -29,6 +32,19 @@ export function barSentences(page, add) {
   for (const why of [...Object.keys(LEADS), 'Waiting for Check page', 'The editor is read-only',
     'Finish the current edit first', 'Fix the site styles first', 'Publish requests are unavailable']) {
     add(why.replace(/\.?$/, '.'), new RegExp('^' + why.replaceAll('.', '\\.')));
+  }
+  // An error that stands, such as an edit that isn't saved, has its buttons and says all it knows: it isn't here.
+  for (const kind of /** @type {const} */ (['reset', 'restore'])) for (const why of [UNREACHABLE, 'The disk is full.',
+    'The editor’s server refused the request.']) {
+    const { text, how } = couldNot(kind, why);
+    add(text, /^Could not (reset the page|undo the reset)\./, how);
+  }
+  for (const before of ['', 'The page is back to its 12 blocks. Undo reset brings back your 17 blocks. ⌘Z (or Ctrl+Z) '
+    + 'works too.', 'Reset undone: the page has its 17 blocks again.']) {
+    for (const name of ['IMG_4032.jpg', 'Warm water from the harbour and the old engine.jpg']) {
+      const words = wordsAfter(before, replacedWords(name));
+      add(words, /“[^”]*” was not added/, { short: shortOf(words) });
+    }
   }
   for (const [text, short] of results()) add(`${text}. The result is at the bottom of the page.`,
     /^(Check page (is done|couldn’t finish)|Checked\.|Nothing to check yet)/, { short });
