@@ -37,7 +37,7 @@ async function open(t, agent = undefined, width = 1920, scheme = 'light') {
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
   await until(() => evaluate(`document.readyState === 'complete' && ${query(canvas)}?.innerText.includes('Welcome')
-    && ${query(undo)}?.hasAttribute('data-disabled') && !document.querySelector('bp-agility[readonly]')`), 'M1');
+    && ${query(undo)}?.hasAttribute('data-disabled') && !document.querySelector('bp-agility[data-readonly]')`), 'M1');
   await evaluate('document.fonts.ready.then(() => true)');
   const { nodes } = await send('Accessibility.getFullAXTree');
   for (const [role, name] of [['radiogroup', 'Screen size'], ['radio', 'Wide'], ['radio', 'Compact'],
@@ -134,7 +134,7 @@ test('A01: a named draft patch reaches the canvas and keyboard Undo restores it'
   const restored = await get();
   deepEqual(restored, { ...before, _rev: String(Number(result.rev) + 1), _updatedAt: restored._updatedAt });
   await until(() => evaluate(`${query(undo)}.hasAttribute('data-disabled')
-    && !document.querySelector('bp-agility[readonly]')`), 'no remaining Undo');
+    && !document.querySelector('bp-agility[data-readonly]')`), 'no remaining Undo');
   deepEqual(await rows(), ['copy-agent · Agent copy-agent · Undone', 'Before your edits · Current revision']);
   await checkFrame(tab, 'compact');
   equal(await evaluate(held), true);

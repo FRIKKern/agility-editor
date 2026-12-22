@@ -5,9 +5,12 @@
 import { titlesChanged } from './history-view.js';
 import { reviewProposal } from './proposal-door.js';
 
+export { locked } from '../chrome/save-lock.js';
 export { fenceReviews } from './proposal-door.js';
 
 export class ReflectedAttrs extends HTMLElement {
+  static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly', 'draft-unsaved',
+    'draft-saving'];
   /** @type {import('../model/bound-display.js').FieldTitles} */ #fields;
   /** @type {Record<string, unknown> | undefined} */ #values;
   refreshValues() {}
@@ -28,7 +31,9 @@ export class ReflectedAttrs extends HTMLElement {
   get contract() { return this.getAttribute('contract') ?? '0.1'; }
   set contract(v) { this.setAttribute('contract', v); }
   get supported() { return this.contract === '0.1' || this.contract === '0.2'; }
-  get readOnly() { return !this.supported || this.hasAttribute('readonly'); }
+  get readOnly() {
+    return !this.supported || this.hasAttribute('readonly') || this.hasAttribute('draft-saving');
+  }
   set readOnly(v) { this.toggleAttribute('readonly', !!v); }
   #announced = null;
   disconnectedCallback() { this.#announced = null; }

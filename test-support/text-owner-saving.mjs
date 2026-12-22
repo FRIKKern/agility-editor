@@ -7,6 +7,8 @@ import { ALT, CTRL, ONE, REDO, Refused, TITLE, TWO } from './text-owner-author.m
  * @typedef {{ why: string[], [saw: string]: unknown }} Found */
 /** @typedef {{ name: string, at: 'page' | 'app', start?: object, run: (a: Author) => Promise<Found> }} Case */
 const FIVE = ['Oil', 'Wick', 'Tea', 'Rye', 'Jam'], LATE = 1500;
+/** What the page says of another version. */
+export const ELSEWHERE = /newer version|somewhere else|elsewhere/i;
 const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
 const lines = (/** @type {string[]} */ ...between) => [TITLE, ONE, ...between, TWO];
 
@@ -29,6 +31,7 @@ const writesOn = (name, answer) => both(`writing on, ${name}`, async (a) => {
   await begin(a);
   if (how === 409) await a.server.elsewhere((section) => { section.blocks[0].heading = 'Someone else’s title'; });
   a.server.answer(how === 409 ? { after } : answer);
+  await a.listen();
   await a.type(FIVE.join('\n'));
   // The answers come while the last paragraph is still open, one for each save.
   await sleep(after * 3 + 900);
@@ -37,9 +40,13 @@ const writesOn = (name, answer) => both(`writing on, ${name}`, async (a) => {
   if (!same(page, want)) why.push('letters are lost');
   if (!await a.writing()) why.push('the text is closed');
   why.push(...await a.honest({ box: true }));
+  const { why: early, heard } = await a.falseWords(), saving = /Saving…/;
+  why.push(...early);
+  if (after && !heard.some((line) => saving.test(line))) why.push('never says that it saves');
+  if (how === 'never' && !saving.test(await a.said())) why.push('gives up saying that it saves');
   if (!stays) {
     const end = await a.ends(want);
-    return { ...end, why: [...new Set([...why, ...end.why])], written: page };
+    return { ...end, why: [...new Set([...why, ...end.why])], written: page, heard };
   }
   if (await a.writing()) await a.press('Escape');
   await sleep(after + 1200);
@@ -47,16 +54,19 @@ const writesOn = (name, answer) => both(`writing on, ${name}`, async (a) => {
   if (!same(now, want)) why.push('the page');
   if (stored[0] !== (how === 409 ? 'Someone else’s title' : TITLE) || stored.length !== 3) why.push('what is stored');
   why.push(...await a.honest({ sent: how === 'never' }));
-  return { why: [...new Set(why)], page: now, stored };
+  if (how === 409 && !ELSEWHERE.test(await a.said())) why.push('the author is not told');
+  return { why: [...new Set(why)], page: now, stored, heard };
 });
 
 /** One paragraph is written and its save has no answer yet. @param {Author} a */
 async function oneSaving(a, words = 'Oil', answer = /** @type {import('./text-owner-servers.mjs').Answer} */ (
   { after: LATE })) {
   await begin(a);
+  const from = a.server.saves;
   a.server.answer(answer);
   await a.type(words);
   await a.press('Escape');
+  await a.sent(from);
   await sleep(120);
 }
 
@@ -98,6 +108,7 @@ const UNDO = [
     a.server.answer({ after: LATE });
     await a.type(' First');
     await a.press('Escape');
+    await a.sent();
     await a.press('ArrowDown', ALT);
     await a.press('Enter');
     await sleep(200);
@@ -112,7 +123,8 @@ const UNDO = [
     const page = await a.words(), stored = await a.stored(), want = `${ONE} First and last.`;
     const why = await a.honest();
     if (!page.includes(want)) why.push('letters are lost');
-    if (!same([...page].sort(), [...stored].sort())) why.push('what is stored');
+    if (!same(page, [TITLE, TWO, want])) why.push('the page');
+    if (!same(stored, [TITLE, TWO, want])) why.push('what is stored');
     return { why, page, stored };
   }),
   ...both('one Undo and one Redo for each paragraph written during saves', async (a) => {
@@ -182,6 +194,7 @@ const NEW = [
     await begin(a);
     a.server.answer({ after: LATE });
     await a.type('Oil\nWick\nworld');
+    await a.sent();
     await a.press('Home');
     await a.type('Big ');
     return a.ends(lines('Oil', 'Wick', 'Big world'));
@@ -190,6 +203,7 @@ const NEW = [
     await begin(a);
     a.server.answer({ after: LATE });
     await a.type('Oil\nWick\n');
+    await a.sent();
     await a.press('Escape');
     return a.ends(lines('Oil', 'Wick'));
   }),
@@ -199,7 +213,9 @@ const NEW = [
     await a.type('Oil\nWick\nTea');
     await a.press('a', CTRL);
     await sleep(2500);
-    return a.ends(lines('Oil', 'Wick', 'Tea'));
+    // What is selected goes when the author writes on.
+    await a.type('New');
+    return a.ends(lines('Oil', 'Wick', 'New'));
   }),
   ...both('a letter is being composed when the answer comes', async (a) => {
     await begin(a);
@@ -219,16 +235,22 @@ const NEW = [
   ...both('the host locks the page in the middle of a save, with a text open', async (a) => {
     await oneSaving(a);
     await a.open('p2');
+    await a.type(' done.');
+    await a.press('Escape');
+    await a.open('p1');
     await a.type(' More');
     await a.evaluate(`document.querySelector('bp-agility').readOnly = true`);
     await sleep(LATE * 2 + 400);
     const why = await a.evaluate(`document.querySelector('bp-agility').readOnly`) ? [] : ['the save lifts the lock'];
-    if (!(await a.words()).includes(`${TWO} More`)) why.push('letters are lost');
+    if (!(await a.words()).includes(`${ONE} More`)) why.push('letters are lost');
     if (!await a.warns()) why.push('leaving does not ask');
-    if ((await a.stored()).includes(`${TWO} More`)) why.push('a locked page is changed');
+    const stored = await a.stored();
+    if (stored.includes(`${ONE} More`)) why.push('a locked page is changed');
+    if (!stored.includes('Oil') || !stored.includes(`${TWO} done.`))
+      why.push('steps from before the lock are not sent');
     await a.evaluate(`document.querySelector('bp-agility').readOnly = false`);
-    if (!await a.writing()) await a.open('p2');
-    const end = await a.ends([TITLE, ONE, 'Oil', `${TWO} More`]);
+    if (!await a.writing()) await a.open('p1');
+    const end = await a.ends([TITLE, `${ONE} More`, 'Oil', `${TWO} done.`]);
     return { ...end, why: [...new Set([...why, ...end.why])] };
   }),
   ...both('another paragraph is chosen during a save', async (a) => {
@@ -236,27 +258,12 @@ const NEW = [
     a.server.answer({ after: LATE });
     await a.type('Oil\nWick\nTea');
     await a.open('p2');
-    await a.type(' More of it.');
-    const end = await a.ends([TITLE, ONE, 'Oil', 'Wick', 'Tea', `${TWO} More of it.`]);
-    return end;
+    await a.type(' More');
+    await sleep(LATE * 2);
+    await a.type(' of it.');
+    return a.ends([TITLE, ONE, 'Oil', 'Wick', 'Tea', `${TWO} More of it.`]);
   }),
 ];
-
-/** @type {Case[]} */
-const AGENT = [{ name: 'an agent changes another paragraph while a text is open', at: 'page',
-  start: { agent: { name: 'helper', token: 'test-only' } }, async run(a) {
-    await a.open('p1');
-    await a.type(' First');
-    await a.server.agent('p2', 'From the agent.');
-    await sleep(1200);
-    await a.type(' and last.');
-    const why = await a.writing() ? [] : ['the text is closed'];
-    if (await a.writing()) await a.press('Escape');
-    await a.rest();
-    const page = await a.words();
-    if (!page.includes(`${ONE} First and last.`)) why.push('letters are lost');
-    return { why: [...why, ...await a.honest()], page, stored: await a.stored(), said: await a.said() };
-  } }];
 
 export const SAVING = [
   ...writesOn('an answer at once', {}), ...writesOn('answers after 300 ms', { after: 300 }),
@@ -268,5 +275,5 @@ export const SAVING = [
   ...writesOn('no answer at all', { how: 'never' }),
   ...writesOn('answers after 300 ms, in a narrow window', { after: 300 }).map((each) =>
     ({ ...each, start: { width: 390 } })),
-  ...UNDO, ...NEW, ...AGENT,
+  ...UNDO, ...NEW,
 ];

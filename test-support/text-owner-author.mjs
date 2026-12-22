@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { EDITOR, keyboard, until } from './dev-editor-tab.mjs';
+import { ear, look } from './text-owner-ear.mjs';
 import { appPage, ownPage } from './text-owner-servers.mjs';
 
 export const CTRL = 2, ALT = 1, SHIFT = 8, REDO = CTRL | SHIFT;
@@ -25,27 +26,24 @@ export function sectionOf(blocks) {
 export const blocks = () => /** @type {any[]} */ ([{ id: 'h1', type: 'heading', level: 1, heading: TITLE },
   { id: 'p1', type: 'paragraph', text: ONE }, { id: 'p2', type: 'paragraph', text: TWO }]);
 
-/** What is seen in the editor: each block's words, with the words of an open box in their place, and an open form. */
-function look() {
-  const canvas = document.querySelector('[data-slot=agility-canvas]');
-  const words = (/** @type {any} */ el) => el.localName === 'textarea' ? el.value : el.innerText;
-  const list = [...canvas.querySelectorAll('[data-block-id]')].flatMap((block) => {
-    const form = block.querySelector('[aria-label="Edit paragraph"][role=group]');
-    return [...block.querySelectorAll('h1, h2, h3, p')].filter((el) => !form?.contains(el) && !el.querySelector('p'))
-      .map((el) => ({ id: /** @type {HTMLElement} */ (block).dataset.blockId,
-        text: words(el.querySelector('textarea') ?? el).trim() })).filter(({ text }) => text);
-  });
-  return { list, form: /** @type {any} */ (document.querySelector('[aria-label="Edit paragraph"][role=group] textarea'))
-    ?.value ?? null };
-}
-
 /** @param {number} port of a Chrome that runs @param {'page' | 'app'} at
- * @param {{ blocks?: any[], fields?: any[], values?: any, width?: number, agent?: { name: string, token: string } }}
- *   [start] */
-export async function author(port, at, { blocks: list = blocks(), fields = [], values, width = 1440, agent } = {}) {
+ * @param {{ blocks?: any[], fields?: any[], values?: any, width?: number, agent?: { name: string, token: string },
+ *   broken?: { files?: [string, string, string][], blind?: boolean } }} [start] */
+export async function author(port, at, start = {}) {
+  const { blocks: list = blocks(), fields = [], values, width = 1440, agent, broken } = start;
   const content = { section: sectionOf(list), fields, ...(values && { values }) };
   const server = await (at === 'page' ? ownPage(content, agent) : appPage(content));
-  const tab = await openTab(port, { timeoutMs: 8000 }), { send, evaluate } = tab, { press } = keyboard(tab);
+  if (broken) server.broken(broken);
+  const tab = await openTab(port, { timeoutMs: 8000 }), { send, evaluate } = tab, keys = keyboard(tab);
+  /** @param {string} key @param {number} [modifiers] */
+  const press = async (key, modifiers) => {
+    const erase = { Backspace: [8, 'DeleteBackward'], Delete: [46, 'DeleteForward'] }[key];
+    if (!erase) return keys.press(key, modifiers);
+    // Without its number and its command Chrome takes nothing away.
+    const event = { key, code: key, windowsVirtualKeyCode: erase[0], modifiers };
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event, commands: [erase[1]] });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+  };
   const resize = (/** @type {number} */ to) => send('Emulation.setDeviceMetricsOverride',
     { width: to, height: 900, deviceScaleFactor: 1, mobile: false });
   const opens = () => until(() => evaluate(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
@@ -71,20 +69,22 @@ export async function author(port, at, { blocks: list = blocks(), fields = [], v
    * @param {boolean} [box] */
   const saysSaved = async (box = false) => {
     const line = await said();
-    if (at === 'app') return /· Saved/.test(line);
-    return (line === 'Saved.' || (!line && !box)) && !await evaluate(`${EDITOR}.readOnly`);
+    return at === 'app' ? /· Saved/.test(line) : /(^|\n)Saved\./.test(line) || (!line && !box);
   };
-  /** Whether a save is on its way, or is waiting to be sent. Words in an open box are waiting for the author. */
-  const saving = async () => at === 'page' ? evaluate(`${EDITOR}.readOnly`)
-    : /^(pending|dirty)$/.test(await evaluate(`document.querySelector('#status').dataset.state`)) && !await writing();
-  /** Until nothing has changed for `quiet` ms: on the page, in what it says, or on the server. */
+  /** Until no save is on its way, by the server's own count, and nothing has changed for `quiet` ms: on the page, in
+   * what it says, or on the server. */
   const rest = async (quiet = 900) => {
     let last = '', since = performance.now();
     for (const end = since + 40000; performance.now() - since < quiet; await sleep(50)) {
       const now = JSON.stringify([await seen(), await said(), await stored(), server.saves]);
-      if (now !== last || await saving()) { last = now; since = performance.now(); }
+      if (now !== last || server.underway) { last = now; since = performance.now(); }
       assert.ok(performance.now() < end, 'the page never came to rest');
     }
+  };
+  /** Until a save is on its way, or one was sent since there were `from` of them. An app waits a little first. */
+  const sent = async (from = Infinity) => {
+    for (const end = performance.now() + 4000; !server.underway && server.saves <= from; await sleep(20))
+      if (performance.now() > end) throw new Refused('no save is sent');
   };
   /** Presses the middle of what `find` gives, by mouse. @param {string} find a JavaScript expression */
   const pressOn = async (find, times = 1, dx = 0) => {
@@ -144,8 +144,15 @@ export async function author(port, at, { blocks: list = blocks(), fields = [], v
       JSON.stringify(text)} && at.getClientRects().length > 0)`);
   /** Wide or Compact, as it is drawn. */
   const view = () => evaluate(`document.querySelector('[data-slot=agility-canvas]').dataset.frame`);
-  /** Every line of text in sight, for what the page says. */
-  const linesSeen = () => evaluate(`document.body.innerText.split('\\n').map((line) => line.trim()).filter(Boolean)`);
+  /** Resets the page, and says yes. It isn't over when this returns. */
+  const reset = async () => {
+    const yes = `document.querySelector('#reset-dialog ui-dialog-close[value=reset] button')`;
+    await evaluate(`document.querySelector('#reset button').click()`);
+    await until(() => evaluate(`${yes}?.getClientRects().length > 0`), 'the question');
+    await sleep(200);
+    await evaluate(`${yes}.click()`);
+  };
+  const { told, listen, falseWords } = ear(tab, server, at, SAID[at]);
   const reload = async () => {
     await send('Page.reload');
     await sleep(300);
@@ -178,6 +185,7 @@ export async function author(port, at, { blocks: list = blocks(), fields = [], v
   };
   const close = async () => { await tab.close().catch(() => {}); await server.close(); };
   return { ...tab, server, at, press, type, open, pressOn, block, button, writing, resize, seen, words, stored, said,
-    openForm, applyForm, field, holds, view, linesSeen, warns, saysSaved, rest, reload, honest, ends, close, ready };
+    openForm, applyForm, field, holds, view, told, listen, falseWords, warns, saysSaved, rest, sent, reset, reload,
+    honest, ends, close, ready };
 }
 /** @typedef {Awaited<ReturnType<typeof author>>} Author */

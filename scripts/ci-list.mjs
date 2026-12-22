@@ -7,7 +7,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 export const CAP = 15;
 export const JOBS = [
   // Who owns the author's words while the page saves, loads, undoes or changes size: red when a case is wrong that is
-  // not on the list in test-support/text-owner-today.json, or passes and is still on it.
+  // not listed in test-support/text-owner-today, or passes and is still listed.
   {
     name: 'who owns the words',
     run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known',

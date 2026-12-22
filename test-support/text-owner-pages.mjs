@@ -73,9 +73,7 @@ export const PAGES = [
   { name: 'a reload in the middle of Reset', at: 'page', async run(a) {
     await twoSteps(a);
     a.server.loading({ after: 1500 });
-    await a.evaluate(`document.querySelector('#reset button').click()`);
-    await sleep(300);
-    await a.evaluate(`document.querySelector('#reset-dialog ui-dialog-close[value=reset] button').click()`);
+    await a.reset();
     await sleep(500);
     a.server.loading();
     await a.reload();
@@ -90,9 +88,7 @@ export const PAGES = [
   { name: 'Undo takes back a Reset, all of it', at: 'page', async run(a) {
     await twoSteps(a);
     const mine = await a.words();
-    await a.evaluate(`document.querySelector('#reset button').click()`);
-    await sleep(300);
-    await a.evaluate(`document.querySelector('#reset-dialog ui-dialog-close[value=reset] button').click()`);
+    await a.reset();
     await a.rest();
     const why = same(await a.words(), mine) ? ['Reset does nothing'] : [];
     await a.pressOn(a.button('Undo'));
