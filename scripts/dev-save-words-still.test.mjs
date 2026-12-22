@@ -68,7 +68,8 @@ for (const [width, scheme, px] of RUNS) {
   }, async (t) => {
     const a = await open(t, width, scheme, px);
     const before = await a.places();
-    assert.ok(before.controls.Undo && before.controls['+ Block'] && before.controls.Wide, 'the controls are measured');
+    const names = Object.keys(before.controls);
+    for (const name of ['Undo', 'Wide', '+ Block', 'Check page']) assert.ok(names.includes(name), names.join(', '));
     a.hold({ how: 422, body: { error: REASON } });
     await a.write(' More');
     await a.sent();

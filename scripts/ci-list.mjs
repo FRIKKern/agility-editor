@@ -6,6 +6,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
+  { name: 'two together', run: 'sh scripts/lab.sh new', minutes: 15 },
   {
     name: 'who owns the words',
     run: 's=0; AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known || s=1;'
@@ -19,7 +20,6 @@ export const JOBS = [
       + ' AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known || s=1; kill $p; exit $s',
     minutes: 15,
   },
-  { name: 'the state keeps still', run: 'sh scripts/lab.sh new', minutes: 15 },
   { name: 'what stands near', run: 'sh scripts/lab.sh near', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).

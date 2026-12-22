@@ -1,5 +1,6 @@
 // Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
 
+import { applyOpen } from '../canvas/open-box.js';
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
@@ -31,7 +32,7 @@ const FRAMES = [
 /**
  * @typedef {object} BarOptions
  * @property {string} frame
- * @property {(frame: string) => void} onFrame
+ * @property {(frame: string) => unknown} onFrame returns false when the frame stays as it is
  * @property {() => void} onUndo
  * @property {() => void} [onRedo]
  * @property {() => void} [onPublishRequest]
@@ -80,7 +81,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   }
   frameControl.addEventListener('valuechange', (ev) => {
     const next = /** @type {CustomEvent} */ (ev).detail?.value;
-    if (typeof next === 'string') onFrame(next);
+    if (typeof next === 'string' && onFrame(next) === false) ev.preventDefault();
   });
 
   const toolbar = doc.createElement('ui-toolbar');
@@ -93,6 +94,8 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const borrowed = (/** @type {Side} */ side) => (last && !last.readOnly && !last.canUndo
     && !(side === 'redo' && last.canRedo) ? steps[side] : null);
   const press = (/** @type {Side} */ side) => {
+    // Undo takes back the words of an open form, as one step. When they can't be one, it takes nothing.
+    if (!applyOpen(bar.parentElement ?? bar)) return;
     const borrow = borrowed(side);
     borrow ? borrow.run() : side === 'undo' ? onUndo() : onRedo?.();
   };
