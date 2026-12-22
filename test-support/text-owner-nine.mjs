@@ -1,6 +1,6 @@
-// Nine ways these tests once let a wrong page through, or would have stopped a right one. For each: what is
-// changed, the case that must see it, and what the case then says. Without words the case must pass: the page is right, only made
-// in another way (scripts/text-owner-proof.mjs).
+// Nine ways these tests once let a wrong page through, or would have stopped a right one. For each: what is changed,
+// the case that must see it, and what it then says. Without words the case must pass: the page is right, only made in
+// another way (scripts/text-owner-proof.mjs).
 import { BLIND, CARET, DROPPED, line, SHELL, STATE, twice } from './text-owner-breaks.mjs';
 
 /** @typedef {[point: string, what: string, names: string[], broken: object, wrong?: RegExp]} Nine */
@@ -47,8 +47,8 @@ export const NINE = [
       .observe(el, { attributes: true, attributeFilter: ['readonly'] });`)],
   ['5', 'a save that starts ends a move that is held', page(
     'a block lifted with Space is held while the next save starts',
-    'a move sideways by key is held while the next save starts'), line('bp-agility.js',
-    "(name === 'readonly' && this.readOnly)", '(/^readonly$|saving/.test(name) && this.readOnly)'), /cut short/],
+    'a move sideways by key is held while the next save starts'), line(SHELL,
+    'sending = section;', 'sending = section; el.readOnly = true; el.readOnly = false;'), /cut short/],
   ['5', 'an answer ends a move that is held',
     ['a move sideways by key is held while a save starts and is answered, app'],
     line('controller.js', 'if (request.core() && run.clear())', 'if (run.clear())'), /cut short/],
@@ -58,12 +58,15 @@ export const NINE = [
     BLIND, /written over/],
   ['7.1', 'the page is written again although it was stored',
     twice('an answer is lost, the page was stored, and it is saved again'), BLIND, /written twice/],
-  ['7.2', 'a save writes over someone else’s version', page(...KINDS.flatMap((kind) => [
-    `someone else’s version is told of while ${kind} is open`,
-    `an agent changes another paragraph while ${kind} is open`,
-  ])), BLIND, /written over/],
+  ['7.2', 'a save writes over someone else’s version', page(
+    ...KINDS.map((kind) => `someone else’s version is told of while ${kind} is open`),
+    'an agent changes another paragraph while a text is open',
+    'an agent changes another paragraph while a panel field is open'), BLIND, /written over/],
+  ['7.2', 'the agent’s step closes the form', page('an agent changes another paragraph while the form is open'),
+    AS_IT_IS, /letters are lost.*not told/],
   ['7.2', 'nobody says that the page changed somewhere else', page(
-    'someone else’s version is told of while a text is open', 'an agent changes another paragraph while a text is open'),
+    'someone else’s version is told of while a text is open',
+    'an agent changes another paragraph while a text is open'),
     line(STATE, 'This page changed somewhere else, so your last', 'Your last'), /not told/],
   ['7.2', 'the agent’s step is dropped',
     page('an agent changes another paragraph while a text is open that nobody writes in'),
