@@ -18,6 +18,8 @@ test('nothing that ships connects Agility’s own page to Barkpark', () => {
   const naming = [...files, 'index.html'].filter((path) => read(path).includes('draftStore'));
   assert.deepEqual(naming, ['src/chrome/standalone-shell.js'], 'only the shell knows of `draftStore`');
   assert.doesNotMatch(read(naming[0]), /draftStore\s*=[^=>]/, 'and it only reads it');
+  const runs = read(naming[0]).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  assert.doesNotMatch(runs, /barkpark-(?:draft|write|first-save)|barkparkDraft/, 'and it makes no handle itself');
   for (const path of ['index.html', 'src/element/standalone.js']) {
     assert.doesNotMatch(read(path), /barkpark-(?:draft|write|first-save)/, `${path} loads no Barkpark handle`);
   }

@@ -180,6 +180,66 @@ for (const when of ['after the two', 'between the two']) {
   }
 }
 
+/** The next real save is lost before it is stored, or held back until `late()`. */
+function holdSave(/** @type {any} */ server) {
+  /** @type {any} */ const held = { late: async () => {} };
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method !== 'POST' || call.dry) return run();
+    held.late = run;
+    server.hooks.answer = null;
+    return lost();
+  };
+  return held;
+}
+
+test('back at words that are stored already, a save on its way can’t arrive after “Saved”', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, true);
+  await refusal(store.save(write('One')));
+  const held = holdSave(server);
+  await refusal(store.save(write('Two')));
+  const saved = await store.save(write('One'));
+  await held.late();
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'One');
+  assert.equal(saved.rev, server.rows.draft._rev);
+});
+
+test('back at the published words, a save on its way can’t arrive after “Saved” either', async () => {
+  const { server, store, page, write } = await open();
+  const held = holdSave(server);
+  await refusal(store.save(write('One')));
+  const saved = await store.save(page);
+  await held.late();
+  assert.equal(saved.rev, server.rows.draft._rev);
+  assert.deepEqual(contentOf(server.rows.draft), contentOf(fullPage()));
+  assert.deepEqual(server.rows.published, fullPage());
+});
+
+test('words of a save that can never arrive any more are somebody else’s when they turn up', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, false);
+  await refusal(store.save(write('One')));
+  loseSave(server, true);
+  await refusal(store.save(write('Two')));
+  loseSave(server, false);
+  await refusal(store.save(write('Three')));
+  server.rows.draft = { ...withWords(server.rows.draft, 'One'), _rev: 'd9' };
+  const theirs = structuredClone(server.rows.draft);
+  assert.equal((await refusal(store.save(write('Four')))).name, 'DraftConflict');
+  assert.deepEqual(server.rows.draft, theirs);
+});
+
+test('words given up by opening the page again are somebody else’s when they turn up', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, false);
+  await refusal(store.save(write('One')));
+  const again = await store.load();
+  server.rows.draft = { ...withWords(fullPage(), 'One'), _id: 'drafts.story', _rev: 'd9' };
+  const theirs = structuredClone(server.rows.draft);
+  assert.equal((await refusal(store.save(write('Two', again)))).name, 'DraftConflict');
+  assert.deepEqual(server.rows.draft, theirs);
+});
+
 test('a second save that arrives late, on top of the draft, is no conflict', async () => {
   const { server, store, write } = await open();
   loseSave(server, true);
