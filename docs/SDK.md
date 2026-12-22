@@ -94,9 +94,9 @@ app.editor.proofProvider = async ({ rev }) => ({ rev, status: await myCheck(rev)
 await app.editor.proof(); // Again after each save. An edit makes the answer void.
 ```
 
-`review.changes` holds every difference: `kind`, `what`, `from`, `to`, and a `note` when words don't say it.
-`stored`: readers see the same. `before` and `after`: both pages. `first`: readers can't see the page now. `replaced`: someone else published
-after it was opened here. Put the words in as text.
+`review.changes` holds every difference: `kind`, `what`, `from`, `to`, and a `note` when words don't say it. Readers
+see no difference in `stored` ones. `before` and `after` are both pages. `first`: readers can't see the page now.
+`replaced`: someone else published after it was opened here. Put the words in as text.
 
 Both reject without publishing, with an `error.message` for the author and an `error.reason`: `unsaved`, `unchecked`,
 `nothing`, `changed` (reload), `outdated` (show a new review), `forbidden`, `unsupported`, `to-fix` or `failed`. Only
