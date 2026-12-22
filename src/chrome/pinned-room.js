@@ -43,10 +43,11 @@ export function trackPress(win) {
 
 /**
  * Brings what takes focus out from under the strip, before that frame is drawn and once per arrival: never after the
- * author's own scroll. A chosen block too tall for the room between the strip and the inspector sheet starts just below
- * the strip; other things too tall are left alone (an open text follows its caret). What was pressed is already in the
- * author's sight, so it moves only when it is a block too tall, or when the page moved it itself (keepSelectedClear in
- * block-inspector-row.js brings a block in as the press ends, and again once a save lands).
+ * author's own scroll. What is too tall for the room between the strip and the inspector sheet, a chosen block or a
+ * long result, starts just below the strip; only an open text is left alone, since it follows its caret. What was
+ * pressed is already in the author's sight, so it moves only when it is a block too tall, or when the page moved it
+ * itself (keepSelectedClear in block-inspector-row.js brings a block in as the press ends, and again once a save
+ * lands).
  * @param {Document} doc @param {Window & typeof globalThis} win @param {HTMLElement} editor
  * @param {Element | null | undefined} inspector @param {ReturnType<typeof trackPress>} press
  * @param {(target: Element | null) => number} place puts the strip where this scroll wants it, and says how far right
@@ -63,7 +64,8 @@ export function keepClear(doc, win, editor, inspector, press, place) {
     const sheet = inspector && !inspector.contains(target) && win.getComputedStyle(inspector).bottom !== 'auto'
       ? inspector.getBoundingClientRect().top : Infinity;
     const tall = bottom - top > Math.min(win.innerHeight, sheet) - from;
-    if (tall ? !target.matches('[data-slot=agility-block]') : !asked) return;
+    if (!asked && !(tall && target.matches('[data-slot=agility-block]'))) return;
+    if (tall && target.matches('textarea, :read-write, [data-slot=agility-text]')) return;
     win.scrollBy({ top: Math.floor(top - from), behavior: 'instant' });
     place(target);
   };
