@@ -2,10 +2,11 @@
 // the author wrote after it. Agility's own page, with the block's fields beside the canvas.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 
-const LAST = 'Another paragraph';
+const LAST = 'Another paragraph', FIELDS = [{ name: 'place', title: 'Place', type: 'string' }];
 
 /** What the page follows someone else's edits with. @param {any} t @param {unknown} EventSource */
 function mock(t, EventSource) {
@@ -15,7 +16,13 @@ function mock(t, EventSource) {
 
 /** "One" is on its way to the server, and its paragraph has the focus. @param {any} t @param {any} [also] */
 async function during(t, also) {
-  const page = await own(t, [{ id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) }], also);
+  // As ../src/element/standalone.js mounts them.
+  const page = await own(t, [{ id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) }, { id: 'binding',
+    mount({ editor: el, details, setFields, onBusy }) {
+      const binding = mountBindingPanel(el, details, { onFields: setFields });
+      onBusy((busy) => busy ? binding.sync() : binding.setFields(el.fields ?? []));
+      return binding.load;
+    } }], { fields: FIELDS, ...also });
   const doc = page.editor.ownerDocument, window = doc.defaultView;
   await page.open('h1');
   await page.key('Enter');
@@ -147,4 +154,30 @@ test('Check page and Publish request wait until the last save is stored', async 
   assert.deepEqual(held(), [true, true], 'the first is stored, the second not');
   await settle();
   assert.equal(editor.readOnly, false);
+});
+
+test('a field is named and made during a save, and then writing goes on', async (t) => {
+  const { doc, editor, type, key, open, answer, caret, agree, reopened } = await during(t);
+  for (const [name, value] of [['name', 'greeting'], ['title', 'Greeting']]) {
+    const input = doc.querySelector(`#field-binding input[aria-label="Field ${name}"]`);
+    assert.equal(input.disabled, false, 'it takes letters');
+    input.focus();
+    input.value = value;
+    input.dispatchEvent(new view.Event('input', { bubbles: true }));
+  }
+  [...doc.querySelectorAll('#field-binding ui-button')].find((button) => button.textContent.includes('Add field'))
+    .querySelector('[data-slot=button]').click();
+  await quiet();
+  const bound = () => editor.section.blocks[1].binding?.field;
+  assert.equal(bound(), 'greeting');
+  await open('p1');
+  await type('!');
+  await answer();
+  await type('!');
+  assert.deepEqual(caret().slice(0, 2), ['p1', `${LAST}!!`], 'the page’s fields come with each answer');
+  await key('Escape');
+  await agree(['Draft', 'One', `${LAST}!!`]);
+  assert.deepEqual([bound(), editor.fields.map((/** @type {any} */ field) => field.name)],
+    ['greeting', ['place', 'greeting']]);
+  assert.deepEqual(await reopened(), ['Draft', 'One', `${LAST}!!`]);
 });

@@ -101,7 +101,7 @@ for (const [way, mount] of Object.entries(WAYS)) {
       await key('Escape');
       await page.settle();
       assert.deepEqual(new Set(page.words()), new Set(['Draft', 'One more words', LAST]));
-      assert.notDeepEqual([editor.section.layout, page.words()], [from, ['Draft', 'One more words', LAST]], 'moved too');
+      assert.notDeepEqual([editor.section.layout, page.words()], [from, ['Draft', 'One more words', LAST]], 'moved');
       await agree(page, page.words());
     });
 

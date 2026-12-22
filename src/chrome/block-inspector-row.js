@@ -7,6 +7,7 @@ import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
+import { locked } from './save-lock.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 const CANVAS = '[data-slot=agility-canvas]';
@@ -104,15 +105,14 @@ function keepSelectedClear(doc, editor, aside) {
  */
 export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, isBusy, onBusy }) {
   // While a save runs the fields stay open, so keys typed then are kept. An apply (a Tab out of a field, or Apply) is
-  // taken at once, as every step is during a save (../element/host-attrs.js): later it could land on words written
+  // taken at once, as every step is during a save (save-lock.js): later it could land on words written
   // after it. While the page is being replaced it waits for that. Loading has no draft yet: that stays locked.
   const saving = () => Boolean(isBusy?.() && getDraft());
-  const locked = () => editor.readOnly && !editor.hasAttribute('draft-saving');
   /** @type {boolean | undefined} */ let waiting;
   const inspector = createBlockInspector(doc, {
-    onDelete: editor.deleteBlock && (() => !locked() && editor.deleteBlock(true)),
+    onDelete: editor.deleteBlock && (() => !locked(editor) && editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
-      if (saving() && locked()) {
+      if (saving() && locked(editor)) {
         waiting = waiting || explicit;
         return false;
       }
@@ -143,7 +143,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   panel.classList.add('panel');
   panel.prepend(title);
   aside.prepend(panel);
-  const place = mountPlaceFields(doc, editor, panel, locked);
+  const place = mountPlaceFields(doc, editor, panel, () => locked(editor));
   mountEmptyPage(doc, editor, panel);
 
   const sync = (selectionChanged = false, cancel = false) => {

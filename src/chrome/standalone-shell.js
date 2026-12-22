@@ -85,7 +85,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     const locked = !saved || !!saving;
     el.toggleAttribute('draft-unsaved', saveState.hasError);
     conflict.sync(saveState.conflicted, locked);
-    // During a save the author's steps go on, and the next save takes them (../element/host-attrs.js).
+    // During a save the author's steps go on, and the next save takes them (save-lock.js).
     el.toggleAttribute('draft-saving', saving === 'save');
     el.readOnly = locked;
     history?.sync(locked);
