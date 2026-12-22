@@ -110,7 +110,7 @@ const checks = [
     }
   }],
   ...[true, false].map((stored) => /** @type {[string, () => Promise<void>]} */ ([
-    `a lost answer, and the save ${stored ? 'arrived' : 'arrives late, after the page was read'}: no conflict`,
+    `a lost answer, and the save ${stored ? 'arrived: no conflict' : 'arrives after the reading: one try, a 412'}`,
     async () => {
       const { draftId, save, opened, wire, before, same } = await page();
       /** @type {any} */ let late;
@@ -123,9 +123,15 @@ const checks = [
       assert.equal((await refusal(save(mine))).unconfirmed, true);
       const posts = wire.posts;
       wire.on = async ({ send }) => { if (late) { await late(); late = null; } return send(); };
-      const saved = await save(mine), draft = await row(draftId);
-      if (stored) assert.equal(wire.posts, posts, 'nothing was sent again');
-      assert.equal(saved.rev, draft._rev);
+      if (stored) {
+        const { rev } = await save(mine);
+        assert.equal(wire.posts, posts, 'nothing was sent again');
+        assert.equal(rev, (await row(draftId))._rev);
+      } else {
+        assert.equal((await refusal(save(mine))).name, 'DraftConflict');
+        assert.equal(wire.posts, posts + 1, 'nothing is sent again by itself');
+      }
+      const draft = await row(draftId);
       assert.deepEqual(contentOf(draft), expected(before, 'My words'));
       await same();
     }])),

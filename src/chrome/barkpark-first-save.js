@@ -77,17 +77,18 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
     move(found.rev, Boolean(found.draft), content);
   }
 
-  /** @param {Draft} draft @param {AbortSignal} [signal] @param {boolean} [again] @returns {Promise<Draft>} */
-  async function first(draft, signal, again = false) {
+  /** One press on Save, one try. If an unanswered save arrives right after the page was read, this one is refused, and
+   * the author is told that the page changed, though it was their own. Trying again here could take somebody else's
+   * version for theirs. @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Draft>} */
+  async function first(draft, signal) {
     const content = contentOf(draft), now = asSent(content);
     const done = (/** @type {Draft['toFix']} */ toFix = undefined) => ({ ...draft, toFix, draft: at.draft, rev: at.rev,
       sections: /** @type {any} */ (content.sections) });
     // Without a change nothing is sent, but nothing is said either before the page is known to be as it was.
     if (at.unanswered.length || at.rev !== draft.rev || sameStored(now, at.content)) await look(signal);
-    const waiting = at.unanswered.length > 0;
     let set = changesIn(at.content, now);
     if (sameStored(now, at.content)) {
-      if (!waiting) return done();
+      if (!at.unanswered.length) return done();
       // The page holds this already, but an unanswered save may still change it. Only a newer version keeps that out.
       set = { 'sections[0]': now.sections[0] };
     }
@@ -105,8 +106,6 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
         at.unanswered.push(now);
         late.add(at.rev);
       }
-      // The unanswered save may have arrived after the page was read. Then the newer version is the author's own.
-      else if (!again && waiting && !at.past && error instanceof DraftConflict) return first(draft, signal, true);
       throw error;
     }
   }
@@ -130,8 +129,7 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
     const rev = stored.rev ?? stored.document?._rev;
     if (typeof rev === 'string' && rev) return { rev, toFix };
     const found = await held(signal);
-    // It was stored, so whatever stands there instead was put there after it.
-    if (!found.draft || !sameStored(now, asSent(contentOf(found)))) throw conflict(at.past = found.rev);
+    if (!found.draft || !sameStored(now, asSent(contentOf(found)))) throw conflict(found.rev);
     return { rev: found.rev, toFix };
   }
 
