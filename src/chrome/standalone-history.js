@@ -1,5 +1,6 @@
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createHistoryPanel } from './history-panel.js';
+import { withShort } from './said-fit.js';
 import { historyStore, STORED_STEPS } from './standalone-history-store.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
@@ -13,20 +14,21 @@ import { historyStore, STORED_STEPS } from './standalone-history-store.js';
 
 // Shown on load when the kept Undo and Redo steps belong to an older page: another tab or window saved since, or
 // the editor’s server started over. The page itself is the newer one, so nothing needs doing: a note, not an error.
-export const HISTORY_CLEARED = 'Undo starts over: the page was changed outside this tab since your last edit here.';
+export const HISTORY_CLEARED = withShort(
+  'Undo starts over: the page was changed outside this tab since your last edit here.',
+  'Undo starts over: page changed elsewhere.');
 // A save that cannot keep the Undo steps says so once: the note stays while saves keep failing, and once one
 // succeeds it never comes back. The page itself is saved either way, so it is a note too.
 export const HISTORY_NOT_KEPT = {
-  full: "Your edit is saved. Undo can't be kept after a reload: the browser has no room left for it.",
-  blocked: "Your edit is saved. Undo can't be kept after a reload: the browser doesn't let this page store it.",
+  full: withShort("Your edit is saved. Undo can't be kept after a reload: the browser has no room left for it.",
+    "Saved, but Undo can't be kept after a reload."),
+  blocked: withShort(
+    "Your edit is saved. Undo can't be kept after a reload: the browser doesn't let this page store it.",
+    "Saved, but Undo can't be kept after a reload."),
 };
-export const HISTORY_LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
-/** What a line of words about the page says in little room. @param {string} words */
-export const pageShort = (words) => words === HISTORY_CLEARED ? 'Undo starts over: page changed elsewhere.'
-  : words === HISTORY_LOST ? 'Undo starts over: the browser had no room.'
-    : Object.values(HISTORY_NOT_KEPT).includes(words) ? "Undo can't be kept after a reload."
-      // What happened comes first. The button beside it, or a second sentence, says how to go back.
-      : /^[^.]+\./.exec(words)?.[0] ?? words;
+export const HISTORY_LOST = withShort(
+  'Undo starts over: the browser had no room to keep your steps through the reload.',
+  'Undo starts over: the browser had no room.');
 
 /** Where words are written that aren't in the page yet: a text on the canvas, or a field beside it. */
 const WRITING = '[data-slot=agility-text], [data-slot=agility-block-inspector] :is(input, textarea)';
