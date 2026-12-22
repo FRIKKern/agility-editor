@@ -3,7 +3,21 @@
 s=0; mkdir -p evidence
 export AGILITY_EVIDENCE_DIR=evidence
 t() { node --test --test-reporter=tap --test-concurrency="$1" $2 || s=1; }
+# The cases about + Block of who owns the words, and that they refuse a page that is wrong.
+block() {
+  node scripts/text-owner.mjs --only '[+] Block' || s=1
+  sed "s/^];\$/].filter(({ title }) => title.includes('+ Block'));/" scripts/text-owner-proof.mjs > scripts/lab-proof.mjs
+  node --test --test-reporter=tap scripts/lab-proof.mjs || s=1
+  rm scripts/lab-proof.mjs; }
 case "$1" in
+mends)
+  node scripts/check.mjs || s=1
+  npx --no-install tsc -p jsconfig.json || s=1
+  t 2 "src/chrome/said-*.test.mjs src/element/edit-hint.test.mjs src/element/key-note-*.test.mjs
+    src/element/canvas-text-edit*.test.mjs src/chrome/form-*.test.mjs src/chrome/list-*.test.mjs
+    src/chrome/block-inspector*.test.mjs"
+  t 1 "scripts/dev-tap-outside.test.mjs scripts/dev-form-questions.test.mjs scripts/dev-inspector-list-apply.test.mjs"
+  block ;;
 publish)
   node scripts/check.mjs || s=1
   npx --no-install tsc -p jsconfig.json || s=1
@@ -28,7 +42,7 @@ add)
   t 1 "scripts/dev-add-during-save.test.mjs scripts/dev-panel-add.test.mjs scripts/dev-panel-add-focus.test.mjs
     scripts/dev-palette-basics.test.mjs scripts/dev-palette-said.test.mjs scripts/dev-block-palette-order.test.mjs
     scripts/dev-photo-meanwhile.test.mjs scripts/dev-photo-replaced.test.mjs scripts/dev-reset-undo.test.mjs"
-  TEXT_OWNER_ONLY='\+ Block' node --test --test-reporter=tap scripts/text-owner-proof.mjs || s=1 ;;
+  block ;;
 form)
   t 2 "src/chrome/form-*.test.mjs src/chrome/list-*.test.mjs src/chrome/block-inspector*.test.mjs
     src/core/form-*.test.mjs src/core/block-content*.test.mjs src/ops/collection-*.test.mjs

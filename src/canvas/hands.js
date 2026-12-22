@@ -27,8 +27,10 @@ export function followHands(doc, changed) {
     was = now;
     changed();
   };
-  for (const type of ['pointerdown', 'keydown']) win?.addEventListener?.(type, use, true);
-  return () => { for (const type of ['pointerdown', 'keydown']) win?.removeEventListener?.(type, use, true); };
+  // Written out: Node's own page, in the tests, takes nothing away for a plain `true`.
+  const how = { capture: true }, types = ['pointerdown', 'keydown'];
+  for (const type of types) win?.addEventListener?.(type, use, how);
+  return () => { for (const type of types) win?.removeEventListener?.(type, use, how); };
 }
 
 /** How to send a refused text again. Leaving the box does it too, but takes no empty block away in a free grid.

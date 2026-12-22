@@ -181,8 +181,12 @@ test('another box that must be mended doesn’t hold the rows', (t) => {
 
 test('the last question stays, and says why under its button', (t) => {
   const i = mount(t, [MEAL]), remove = () => i.slot('Remove question 1');
+  const why = () => {
+    const id = remove().getAttribute('aria-describedby');
+    return id ? i.panel.querySelector(`[id="${id}"]`)?.textContent : undefined;
+  };
   const held = () => [remove().hasAttribute('data-disabled'), Boolean(remove().closest('[focusable-when-disabled]')),
-    i.panel.querySelector(`[id="${remove().getAttribute('aria-describedby')}"]`)?.textContent];
+    why()];
   deepEqual(held(), [true, true, LAST]);
   i.press('Remove question 1');
   deepEqual(i.rows(), ['Question 1']);
