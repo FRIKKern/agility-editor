@@ -18,3 +18,5 @@ scripts/dev-field-name-whole.test.mjs
 scripts/dev-add-field-back.test.mjs
 scripts/dev-missing-field-words.test.mjs
 test/sdk-paper.test.mjs
+src/chrome/standalone-leave.test.mjs
+src/chrome/proof-headline.test.mjs

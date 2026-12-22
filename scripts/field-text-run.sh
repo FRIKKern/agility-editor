@@ -5,7 +5,7 @@ mkdir -p look
 export AGILITY_EVIDENCE_DIR="$PWD/look"
 if [ "$1" = red ]; then
   node scripts/field-text-main.mjs
-  node --test test/field-words.test.mjs scripts/dev-check-filled.test.mjs scripts/dev-field-words.test.mjs \
+  node --test test/field-words.test.mjs test/field-words-stop.test.mjs scripts/dev-check-filled.test.mjs scripts/dev-field-words.test.mjs \
     > look/tests.txt 2>&1 || s=1
 else
   rm scripts/field-text-main.*
