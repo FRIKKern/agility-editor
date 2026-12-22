@@ -1,2 +1,2 @@
-export const tests = ['scripts/dev-view-still.test.mjs', 'scripts/dev-note-place.test.mjs', 'scripts/dev-note-sentences.test.mjs', 'scripts/dev-tall-block-top.test.mjs', 'scripts/dev-surface-parity.test.mjs', 'scripts/dev-inspector-reach.test.mjs', 'scripts/dev-chosen-mark.test.mjs', 'scripts/dev-note-standing.test.mjs', 'scripts/dev-tap-outside.test.mjs', 'scripts/dev-publish-pair.test.mjs'];
-export const words = true;
+export const tests = ['scripts/dev-wide-choice.test.mjs', 'scripts/dev-summary-row.test.mjs', 'scripts/dev-publish-pair.test.mjs', 'scripts/dev-link-header-layout.test.mjs', 'scripts/dev-viewport-phone.test.mjs', 'scripts/dev-large-text-frame.test.mjs', 'scripts/dev-view-still.test.mjs', 'scripts/dev-scout7-finish.test.mjs', 'scripts/dev-reset-block-focus.test.mjs', 'scripts/dev-viewport.test.mjs', 'scripts/dev-viewport-width.test.mjs', 'scripts/dev-inspector-short-window.test.mjs'];
+export const words = false;
