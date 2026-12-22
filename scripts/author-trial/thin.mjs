@@ -35,9 +35,9 @@ const HAND = `(() => { const b = ${node('thin')}, c = b.parentElement, r = b.get
   cols: g.gridTemplateColumns, rows: g.gridTemplateRows, data: c.dataset.cols, w: r.width, h: r.height,
   handles: [...b.querySelectorAll('[data-resize]')].map((h) => { const q = h.getBoundingClientRect();
     return [h.dataset.resize, h.checkVisibility(), q.left, q.top, q.width, q.height].join(); }) }); })()`;
-for (const [name, writes, slow] of [['wrote, steps apart', true, 60], ['wrote, steps at once', true, 0],
-  ['only chosen, steps apart', false, 60], ['only chosen, steps at once', false, 0]]) test(name, options, async (t) => {
-  const { evaluate, mouse, paint, key } = await openPage(t, LIST, 390, (s) => { s.layout.article = false; });
+for (const [name, writes, slow, button] of [1, 2, 3].flatMap((n) => [['none', 60], ['left', 60], ['none', 0],
+  ['left', 0]].map(([held, ms]) => [`${n}: wrote, ${ms} ms, button ${held}`, true, ms, held]))) test(name, options, async (t) => {
+  const { evaluate, mouse, paint, key, send } = await openPage(t, LIST, 390, (s) => { s.layout.article = false; });
   const rest = (ms) => evaluate(`new Promise((done) => setTimeout(() => done(true), ${ms}))`);
   const middle = () => evaluate(`(() => { const r = ${node('thin')}.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: Math.round(r.width) }; })()`);
@@ -56,11 +56,12 @@ for (const [name, writes, slow] of [['wrote, steps apart', true, 60], ['wrote, s
   if (slow) await rest(slow);
   const ghosts = [];
   for (const dx of [12, 2 * w + 24]) {
-    await mouse('mouseMoved', { x: x + dx, y }, 1);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + dx, y, buttons: 1, button });
     if (slow) { await rest(slow); ghosts.push(await evaluate("document.querySelectorAll('[data-slot=agility-ghost]').length")); }
   }
   await mouse('mouseReleased', { x: x + 2 * w + 24, y });
   await rest(1500);
+  t.diagnostic(`MOVED ${await evaluate(`${editor}.section.layout.frames.compact.places.thin.area.join()`) !== '1,1,3,2'}`);
   t.diagnostic(`ghosts ${ghosts}; ${await evaluate(SEE)}`);
   for (const line of await evaluate('seen')) t.diagnostic(line.slice(0, 600));
 });
