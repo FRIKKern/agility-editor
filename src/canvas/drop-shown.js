@@ -31,22 +31,24 @@ function dropped({ section, ids }, state) {
   return {
     next, ids: landed ?? ('members' in state ? state.members.map(({ id }) => id) : ids),
     /** With the words, to draw. */
-    whole: () => ({ ...next, blocks: next.blocks.map(({ id }) => words.get(id) ?? { ...words.get(from.get(id)), id }) }),
+    whole: () => ({ ...next,
+      blocks: next.blocks.map(({ id }) => words.get(id) ?? { ...words.get(from.get(id)), id }) }),
   };
 }
 
 /** The page after a drop, drawn once out of sight when the drag begins. After that only the places in it change, so a
  * new place costs one small layout and no new page. @param {HTMLElement} canvas the one the author sees */
 export function rehearsal(canvas) {
-  // Two at the most: a page can lose or get back the look of an article when blocks stand beside each other.
-  /** @type {Map<boolean, HTMLElement>} */ const stages = new Map();
+  // One, or two: a page can lose or get back the look of an article when blocks stand beside each other. A copy is one
+  // block more once it is off its place.
+  /** @type {Map<string, HTMLElement>} */ const stages = new Map();
   /** @type {HTMLElement | null} */ let hidden = null;
   let last = '';
   /** @type {Box[] | null} */ let boxes = null;
 
   /** @param {Section} next @param {() => Section} whole @param {Context} context */
   function drawn(next, whole, { frame, fields, values }) {
-    const look = articleColumn(next), made = stages.get(look);
+    const look = `${articleColumn(next)} ${next.blocks.length}`, made = stages.get(look);
     if (made) return made;
     if (!hidden) {
       hidden = canvas.ownerDocument.createElement('div');

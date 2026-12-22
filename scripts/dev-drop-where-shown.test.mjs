@@ -66,9 +66,15 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
     const held = await carry('blue', await next('red'),
       { during: async () => { drawn.push(await kept()); } });
     for (const each of drawn) deepEqual(each, still, `${width}: nothing moves while a block is carried`);
-    const hidden = `[document.querySelectorAll('bp-agility > [inert]').length, document.documentElement.scrollHeight]`;
-    const [stages, tall] = await evaluate(hidden);
-    equal(stages, 1, `${width}: one page out of sight, however far it was carried`);
+    // How many pages stand out of sight, and how much longer they make the one the author sees.
+    const hidden = `(() => {
+      const all = [...document.querySelectorAll('bp-agility > [inert]')], root = document.documentElement;
+      const tall = root.scrollHeight;
+      for (const each of all) each.style.display = 'none';
+      const without = root.scrollHeight;
+      for (const each of all) each.style.display = '';
+      return [all.length, tall - without]; })()`;
+    deepEqual(await evaluate(hidden), [1, 0], `${width}: one page out of sight, however far it was carried`);
     await shot(`carried-${width}`);
     await held.let();
     await wait(`${editor}.readOnly === false && !document.querySelector('${GHOST}')`);
@@ -87,8 +93,7 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
     'a page that is drawn anew': () => evaluate(`${editor}.section = ${editor}.section`) };
     for (const [how, end] of Object.entries(ends)) {
       const { let: drop } = await carry('blue', await next('red'));
-      const [count, height] = await evaluate(hidden);
-      deepEqual([count, height <= tall + 1], [1, true], `${width}, ${how}: there while it is carried`);
+      deepEqual(await evaluate(hidden), [1, 0], `${width}, ${how}: there while it is carried`);
       await end();
       equal((await evaluate(hidden))[0], 0, `${width}: gone after ${how}`);
       await drop();
