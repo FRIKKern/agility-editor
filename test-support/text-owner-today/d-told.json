@@ -28,9 +28,6 @@
   "fails": ["words are left out"], "cases": [
   "Copy my edit takes a form that is open, page",
   "Copy my edit takes a panel field that can’t be applied, page" ] },
-{ "row": 15, "why": "Load asks only for changes in the page.",
-  "fails": ["Load does not ask"], "cases": [
-  "Load the newer version with words only in an open form, page" ] },
 { "row": 17, "why": "The app sends the page again after a 412.",
   "fails": ["it is sent again"], "cases": [
   "a new edit after someone else’s version sends nothing, app" ] },

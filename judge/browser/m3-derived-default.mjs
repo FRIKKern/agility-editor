@@ -20,6 +20,8 @@ import { CANVAS, EDITOR, READ_CANVAS, READ_LIVE } from './m3-derived-default-cas
 
 const EDIT = 'ui-toolbar[role=toolbar][aria-label="Edit"]';
 const STEP = (name) => `${EDIT} ui-button[aria-label="${name}"] [data-slot=button]`;
+/** The button of View, the menu in the editor's bar that holds the preview widths. Without it they lie in the bar. */
+const VIEW = '[data-slot=agility-view] > ui-popover-trigger > button';
 const LINKS = stylesheets(loadBarkuiAssets(new URL('../..', import.meta.url).pathname, PARTS).baseCss);
 /** CDP modifier bits. */
 const ALT = 1, SHIFT = 8;
@@ -128,10 +130,23 @@ function editor(port, url, tab, reader, dir, setPlant) {
         'the editor page loads');
       return settled();
     },
-    /** Press the viewport bar's width `w`, as an author picks a screen size, and give the editor up to 5 s to draw
-     * `frame`. Whatever it draws then is what the proof asserts on, so an editor that never draws it fails there. */
+    /** Press the preview width `w`, in the bar or in View, as an author picks a screen size, and give the editor up
+     * to 5 s to draw `frame`. Whatever it draws then is what the proof asserts on, so an editor that never draws it
+     * fails there. */
     async pick(/** @type {number} */ w, /** @type {string} */ frame) {
+      const view = await evaluate(`!!document.querySelector(${JSON.stringify(VIEW)})`);
+      const open = (/** @type {boolean} */ now) => until(() => evaluate(
+        `document.querySelector(${JSON.stringify(VIEW)}).getAttribute('aria-expanded')`),
+      (is) => is === String(now), `View is ${now ? 'open' : 'shut'}`);
+      if (view) {
+        await press(VIEW);
+        await open(true);
+      }
       await press(`[data-slot=agility-viewport-bar] ui-segmented-control [value="${w}"]`);
+      if (view) {
+        await press(VIEW);
+        await open(false);
+      }
       await until(() => evaluate(`${CANVAS}.dataset.frame`), (now) => now === frame, frame, 5000).catch(() => {});
     },
     /** What the editor canvas draws now. */

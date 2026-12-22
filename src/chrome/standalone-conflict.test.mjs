@@ -129,6 +129,28 @@ test('Load asks first, says the edit is lost for good, and moves focus to the fi
   assert.deepEqual(el.focused, ['p1'], 'focus on the newer page’s first block');
 });
 
+test('Load asks about words that are only in an open form or field, and says that they will be lost', async () => {
+  const { el, conflict, part, press, loads } = mount();
+  let open = true;
+  Object.assign(el, { section: createM1Page(), [HOLDS_CHANGES]: () => open });
+  conflict.sync(true, false);
+  assert.equal(part('#copy-edit').hidden, true, 'the page itself has nothing to copy');
+  press('load-newer');
+  const dialog = /** @type {HTMLElement & { open?: boolean }} */ (part('ui-dialog'));
+  assert.equal(dialog.open, true);
+  assert.match(part('ui-dialog-description').textContent, /^The words in a form or field .* will be lost\./);
+  assert.equal(loads(), 0);
+  el.section.blocks[0].heading = 'Mine';
+  press('load-newer');
+  assert.equal(part('ui-dialog-description').textContent,
+    `${LOST} It can’t take what you haven’t applied in a form or field.`);
+  dialog.open = open = false;
+  el.section = createM1Page();
+  press('load-newer');
+  await setImmediate();
+  assert.deepEqual([dialog.open, loads()], [false, 1], 'nothing to lose, nothing to ask');
+});
+
 test('a load that fails keeps focus on Load', async () => {
   const { el, conflict, press, answer, doc, part } = mount({ load: async () => undefined });
   conflict.sync(true, false);

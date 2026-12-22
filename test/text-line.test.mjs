@@ -11,7 +11,8 @@ import { SITE_CSS } from '../src/canvas/page-css.js';
 import { blockHtml } from '../src/canvas/page-render.js';
 
 const { document } = new JSDOM('').window;
-const START = 'padding-inline-start', SIDES = ['margin-inline-start', START];
+const START = 'padding-inline-start', END = 'padding-inline-end';
+const SIDES = ['margin-inline-start', START, 'margin-inline-end'];
 const items = (/** @type {number} */ count) => Array.from({ length: count }, (_, i) => `Item ${i + 1}`);
 const steps = items(10).map((text) => ({ title: 'Step', text }));
 const quote = { type: 'quote', text: 'Words.' };
@@ -48,7 +49,8 @@ test('a list gets the same rule in the editor as for readers', () => {
   const at = draw(true);
   for (const id of ['dots', 'numbers', 'steps']) {
     const [node, list] = at(id);
-    deepEqual(SIDES.map((side) => node.style.getPropertyValue(side)), ['', 'var(--inset)'], id);
+    deepEqual([...SIDES, END].map((side) => node.style.getPropertyValue(side)),
+      ['', 'var(--inset)', '', 'var(--agility-gutter, var(--pad))'], id);
     for (const css of [LIVE_CSS, SITE_CSS]) {
       for (const side of SIDES) {
         const value = list.style.getPropertyValue(side);
@@ -57,6 +59,7 @@ test('a list gets the same rule in the editor as for readers', () => {
     }
   }
   equal(at('words')[0].style.getPropertyValue(START), 'var(--inset)');
+  equal(at('words')[0].style.getPropertyValue(END), '', 'layout.css has the end of everything but a list');
   equal(at('tasks')[1].style.getPropertyValue(START), '0px');
 });
 
@@ -76,7 +79,7 @@ test('pictures, cards and quotes keep their place, and without the article look 
     [false, BLOCKS.map(({ id }) => id)]])) {
     const at = draw(article);
     for (const id of ids) {
-      ok(!('line' in at(id)[0].dataset), id);
+      ok(!('l' in at(id)[0].dataset), id);
       for (const key of SIDES) equal(at(id)[0].style.getPropertyValue(key), '', `${id} ${key}`);
     }
   }

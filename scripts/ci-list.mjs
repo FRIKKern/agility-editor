@@ -6,26 +6,20 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: "the copy", minutes: 10,
-    run: "node --test --test-reporter=tap --test-concurrency=2 src/chrome/unsaved-words.test.mjs src"
-      + "/chrome/unsaved-fields.test.mjs src/chrome/unsaved-technical.test.mjs src/chrome/standalon"
-      + "e-conflict.test.mjs src/chrome/standalone-conflict-edit.test.mjs src/chrome/empty-page-hel"
-      + "d.test.mjs scripts/dev-copy-keeps-words.test.mjs scripts/dev-save-conflict.test.mjs script"
-      + "s/dev-conflict-phone.test.mjs" },
-  { name: "the copy, checks", minutes: 6,
+  { name: "before and after", minutes: 12,
+    run: "F='src/canvas/text-line.js src/chrome/layout.css'; T='node --test --test-reporter=tap scri"
+      + "pts/dev-list-direction.test.mjs'; git fetch -q --depth=1 origin main; git checkout -q FETC"
+      + "H_HEAD -- $F; echo BEFORE; AGILITY_EVIDENCE_DIR=before $T || true; git checkout -q HEAD --"
+      + " $F; echo \"AFTER $(git diff HEAD --name-only | wc -l)\"; r=0; AGILITY_EVIDENCE_DIR=after $T"
+      + " || r=1; for f in before/plain-*.png; do cmp $f after/${f#before/} && echo \"SAME $f\" || r="
+      + "1; done; echo PICTURES; tar cz before after | base64 -w 4000; echo END-PICTURES; exit $r" },
+  { name: "neighbours", minutes: 14,
+    run: "node --test --test-reporter=tap --test-concurrency=2 test/text-line.test.mjs test/reader-a"
+      + "rticle.test.mjs test/block-outline-contrast.test.mjs test/article-parity.test.mjs test/rea"
+      + "der-heading-scale.test.mjs scripts/dev-left-edge.test.mjs scripts/dev-list-room.test.mjs s"
+      + "cripts/dev-text-box-still.test.mjs scripts/dev-rtl-words.test.mjs" },
+  { name: "repo checks", minutes: 6,
     run: "s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s" },
-  { name: "both parts", minutes: 10,
-    run: "git fetch -q --depth=1 origin load-asks-open-boxes; git checkout -q FETCH_HEAD -- src scri"
-      + "pts test-support; r=0; node --test --test-reporter=tap --test-concurrency=2 src/chrome/uns"
-      + "aved-words.test.mjs src/chrome/unsaved-fields.test.mjs src/chrome/unsaved-technical.test.m"
-      + "js src/chrome/standalone-conflict.test.mjs src/chrome/standalone-conflict-edit.test.mjs sr"
-      + "c/chrome/empty-page-held.test.mjs scripts/dev-copy-keeps-words.test.mjs scripts/dev-save-c"
-      + "onflict.test.mjs scripts/dev-conflict-phone.test.mjs || r=1; node scripts/text-owner.mjs -"
-      + "-only '^(Copy|Load)' || true; exit $r" },
-  { name: "both parts, checks", minutes: 6,
-    run: "git fetch -q --depth=1 origin load-asks-open-boxes; git checkout -q FETCH_HEAD -- src scri"
-      + "pts test-support; s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.jso"
-      + "n || s=1; exit $s" },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
