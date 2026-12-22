@@ -49,7 +49,7 @@ Not in Chrome before the full run on this head: the fix for "Saved.".
 ## Left for #978
 
 1. Read the full run on this head. Fix a real fault with a red test first.
-2. The short review of what is new since `77fc9552`. Answer each finding as confirmed, partly or rejected, with proof.
+2. Both reviews are done. The second says merge after CI. The merge is set for exactly this head and happens by itself when the run is green, so don't push to `typing-during-save`.
 3. Nothing more is added to #978. The author doesn't merge it.
 4. The shared tests' own branch still has the two move cases in `text-owner-boxes.mjs`. Here they are in `text-owner-moves.mjs`. Take them out of the first when the branches meet, or the runner stops because two cases share a name.
 
@@ -84,3 +84,7 @@ An ordinary author's trial hit both, 5 of 5 times. Neither is on main. Nothing h
   2. The box is the same, but its choice is gone. Then something set it again on the way back: `focusSelection` and `placeCaret` (`:229-231`), or the shared editor's own focus handling.
 - Try the same steps with the shared editor alone, without Agility. If it fails there too, it is Barkpark's fault to fix: no workaround here.
 - Test: with the page really in the background (a second tab brought to the front), not only a `blur` event. Paste over chosen words in the middle of a paragraph, over all of it, and over words in italic and in a link.
+
+## For part D, with fault 20
+
+- **Two pictures read at the same time:** the first that finishes takes the mark away while the second is still being read, so leaving doesn't ask and "Saved." can be said (`src/chrome/block-inspector-image.js:64-68`, the `data-agility-unsaved` mark). Count the readings, and take the mark away with the last. Solve it together with fault 20 in `docs/FAULTS.md`. Test: choose two pictures, let the first finish, and check the leave warning and "Saved." before the second does.
