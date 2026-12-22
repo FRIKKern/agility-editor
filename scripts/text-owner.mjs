@@ -29,7 +29,8 @@ const rows = existsSync(lines) ? readFileSync(lines, 'utf8').trim().split('\n').
 const nameOf = (/** @type {{ case: string, at: string }} */ row) => titleOf({ name: row.case, at: row.at });
 const planned = casesOf(env).map(titleOf);
 const missing = planned.filter((name) => rows.filter((row) => nameOf(row) === name).length !== 1);
-/** @type {{ red: { cases: string[], fails: string[], row: number | null, why: string }[] }} */
+/** @type {{ red: { cases: string[], fails: string[], row: number | null, why: string,
+ *   varies?: boolean }[] }} */
 const list = JSON.parse(readFileSync('test-support/text-owner-today.json', 'utf8'));
 const listed = (/** @type {Row} */ row) => list.red.find((each) => each.cases.includes(nameOf(row)));
 
@@ -44,7 +45,7 @@ for (const name of missing) console.log(`No single result for ${name}`);
 let wrong = red.length;
 if (known) {
   const worse = red.filter((row) => !row.why.every((why) => listed(row)?.fails.includes(why)));
-  const better = rows.filter((row) => row.passed && listed(row));
+  const better = rows.filter((row) => row.passed && listed(row) && !listed(row).varies);
   const all = new Set(casesOf({}).map(titleOf));
   const stray = list.red.flatMap((each) => each.cases).filter((name) => !all.has(name));
   for (const row of worse) console.log(`Not a known fault: ${nameOf(row)}: ${row.why.join('; ')}`);

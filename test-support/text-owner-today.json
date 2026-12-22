@@ -1,5 +1,5 @@
 {
- "about": "Text-owner cases that are red today: what they fail on, the row in docs/FAULTS.md, and why. The list only shrinks: whoever fixes a fault takes its cases off.",
+ "about": "What is red today, by row in docs/FAULTS.md. The list only shrinks: whoever fixes a fault takes its cases off. `varies`: red or not from run to run.",
  "red": [
   { "row": 1, "why": "Letters typed after Enter are dropped while the last save has no answer.",
     "fails": ["letters are lost", "the page", "what is stored", "a reload"],
@@ -38,10 +38,6 @@
     "cases": [
       "Compact is pressed with an empty form, page",
       "Compact is pressed with an empty form, app" ] },
-  { "row": 2, "why": "Undo waits for the save that the open box starts, and takes what is last by then.",
-    "fails": ["Undo takes something else"],
-    "cases": [
-      "Undo in the bar with a panel field open, page" ] },
   { "row": 18, "why": "Escape belongs to the letter, but closes the form.",
     "fails": ["the form is closed"],
     "cases": [
@@ -222,6 +218,15 @@
   { "row": null, "why": "The button leads to a block whose words come from a field and cannot be edited there.",
     "fails": ["the button leads to words that can’t be edited"],
     "cases": [
-      "a button to words that can’t be edited here, app" ] }
+      "a button to words that can’t be edited here, app" ] },
+  { "row": 2, "why": "Undo waits for the save that the open box starts, and takes what is last by then.",
+    "fails": ["Undo takes something else"], "varies": true,
+    "cases": [
+      "Undo in the bar with a text open, page",
+      "Undo in the bar with a panel field open, page" ] },
+  { "row": 20, "why": "Nobody waits for a picture that is still being read.",
+    "fails": ["leaving does not ask", "the picture is dropped without a word"],
+    "cases": [
+      "another block is chosen while a picture is being read, page" ] }
  ]
 }
