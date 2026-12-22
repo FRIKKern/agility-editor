@@ -72,7 +72,8 @@ test('Check page unlocks Publish request for the saved revision only',
       await writeFile(join(dir, name), Buffer.from(data, 'base64'));
     };
 
-    const checkFirst = [true, 'true', -1, 'Run Check page first', true, 'visible'];
+    // A Tab stop while it waits: its reason is read there, and a press goes to what comes first.
+    const checkFirst = [true, 'true', 0, 'Run Check page first', true, 'visible'];
     assert.deepEqual(await publishState(), checkFirst);
     assert.equal(await evaluate('note.textContent'), 'Run Check page first');
     const { nodes } = await send('Accessibility.getFullAXTree');

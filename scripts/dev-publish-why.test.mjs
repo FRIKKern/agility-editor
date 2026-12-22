@@ -1,0 +1,95 @@
+// Publish request that waits, in the browser: with the mouse and the keyboard, a press says why in the bar and moves
+// focus to the one next thing, at 1440 and 390 px, with normal text and text twice as large. Nothing in the header
+// moves, the page doesn't scroll sideways, and nothing is published.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { keyboard } from '../test-support/dev-editor-tab.mjs';
+import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { findChrome } from './lib/chrome.mjs';
+import { is } from './lib/keyboard-journey.mjs';
+
+const EVIDENCE = process.env.AGILITY_EVIDENCE_DIR;
+const EDITOR = query('bp-agility');
+const CHECK = '#check [data-slot=button]';
+const PUBLISH = '[data-slot=agility-publish] [data-slot=button]';
+const SHOW = '#proof-issues [data-slot=button]';
+const WHY = '[data-slot=agility-publish-why]';
+const PAGE = [
+  { id: 'main', type: 'heading', heading: 'Trail guide', level: 1, wide: [1, 1, 3, 12], compact: [1, 1, 3, 9] },
+  { id: 'notes', type: 'heading', heading: 'Trail notes', level: 3, wide: [3, 1, 5, 12], compact: [3, 1, 5, 9] },
+  { id: 'body', type: 'paragraph', text: 'Start at the gate and keep left at the fork.', wide: [5, 1, 7, 12],
+    compact: [5, 1, 8, 9] },
+];
+/** The heading that skips a level blocks the page. */
+function prove(/** @type {string} */ _origin, /** @type {any} */ { rev }) {
+  return { bundle: { rev, status: 'fail', laws: [{ id: 'skipped-heading-level', status: 'fail', measured: 1 }],
+    diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })) },
+  findings: [{ law: 'skipped-heading-level', blockId: 'notes', level: 3, previous: 1 }] };
+}
+const PLACES = `['.top', '#check [data-slot=button]', '[data-slot=agility-publish] [data-slot=button]',
+  'ui-button[aria-label=Undo] [data-slot=button]', '[data-slot=agility-canvas]'].map((part) => {
+  const { left, top, width } = document.querySelector(part).getBoundingClientRect();
+  return [left, top + scrollY, width].map(Math.round);
+})`;
+const SAID = `(() => { const node = ${query(WHY)}, bar = ${query('[data-slot=agility-bar]')};
+  return { text: node.textContent, seen: node.checkVisibility() && node.getBoundingClientRect().height > 0,
+    inside: node.getBoundingClientRect().right <= innerWidth && bar.contains(node),
+    page: document.documentElement.scrollWidth <= innerWidth }; })()`;
+
+test('a waiting Publish request says why and leads to what comes first', { timeout: 240000, skip: !findChrome() },
+  async (t) => {
+    const look = await lookTab(t, PAGE, undefined, { prove });
+    const { view, open, evaluate, send, click } = look, { press } = keyboard(look);
+    const paint = () => evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    for (const [width, large, theme] of /** @type {[number, boolean, string][]} */ ([[1440, false, 'light'],
+      [1440, true, 'light'], [390, false, 'light'], [390, true, 'light'], [390, false, 'dark']])) {
+      const at = `${width}-${large ? 200 : 100}-${theme}`;
+      const shot = async (/** @type {string} */ name) => {
+        await paint();
+        if (!EVIDENCE) return;
+        await mkdir(EVIDENCE, { recursive: true });
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(EVIDENCE, `why-${at}-${name}.png`), Buffer.from(data, 'base64'));
+      };
+      await send('Page.setFontSizes', { fontSizes: large ? { standard: 32, fixed: 26 } : { standard: 16, fixed: 13 } });
+      await view(width, theme, 844);
+      await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, theme);
+      await evaluate('document.fonts.ready.then(() => true)');
+      await paint();
+      const before = await evaluate(PLACES);
+      await shot('1-before');
+
+      // With the keyboard: one Tab on from Check page, and Enter goes back to it.
+      await evaluate(`${query(CHECK)}.focus()`);
+      await press('Tab');
+      ok(await evaluate(is(PUBLISH)), `${at}: Tab reaches it while it waits`);
+      deepEqual(await evaluate(`(({ ariaDisabled, title }) => [ariaDisabled, title])(${query(PUBLISH)})`),
+        ['true', 'Run Check page first'], at);
+      await shot('2-focus');
+      await press('Enter');
+      ok(await evaluate(is(CHECK)), `${at}: focus is on Check page`);
+      const said = await until(() => evaluate(SAID), ({ seen }) => seen);
+      deepEqual(said, { text: 'Run Check page first.', seen: true, inside: true, page: true }, at);
+      deepEqual(await evaluate(PLACES), before, `${at}: nothing moves`);
+      await shot('3-check-first');
+
+      await press('Enter');
+      await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => text === 'Blocked');
+      equal(await evaluate(`${query(WHY)}.textContent`), '', `${at}: that answer is over`);
+      await evaluate('scrollTo(0, 0)');
+      await click(PUBLISH);
+      ok(await evaluate(is(SHOW)), `${at}: focus is on the first thing to mend`);
+      const next = await until(() => evaluate(SAID), ({ text }) => text);
+      deepEqual([next.text, next.inside, next.page], ['Fix the issue in Proof first.', true, true], at);
+      const [top, bottom, high] = await evaluate(`(({ top, bottom }) => [top, bottom, innerHeight])(
+        ${query(SHOW)}.getBoundingClientRect())`);
+      ok(top >= 0 && bottom <= high, `${at}: it is whole in the window (${top}–${bottom} of ${high})`);
+      equal(await evaluate(`${query('#proof-next')}.hidden`), true, `${at}: nothing is published`);
+      await shot('4-blocked');
+      await evaluate('scrollTo(0, 0)');
+      await paint();
+      deepEqual(await evaluate(PLACES), before, `${at}: nothing moves`);
+    }
+  });
