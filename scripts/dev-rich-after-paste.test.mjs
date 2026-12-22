@@ -60,7 +60,7 @@ for (const { from, clip, how, leave, slow } of all)
       await press('Escape');
       await sleep(100);
       assert.ok(await evaluate(`${EDITOR}.readOnly`), 'a save is on its way');
-      start += 'Ok. ';
+      start += 'Ok.'; // A paragraph is stored without its outer spaces.
     }
     await pasted(page, clip);
     await leave(page);
