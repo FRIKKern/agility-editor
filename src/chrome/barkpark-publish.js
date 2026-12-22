@@ -104,11 +104,14 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
     }
     return draft?._rev === record.draft.rev && (page?._rev ?? null) === record.base ? 'waiting' : 'changed';
   }
+  /** Whether this version was sent to be published, or is on its way. @param {Draft} draft */
+  const unsettled = (draft) => latest !== undefined && draft.draft !== false && latest.draft.rev === draft.rev
+    && Boolean(latest.unsure || latest.sending || latest.done);
   /** The page `draft` has become, when a publish of it without an answer turns out to have worked; else `draft`.
    * @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Draft>} */
   async function settle(draft, signal) {
     const record = latest;
-    if (!record || draft.draft === false || record.draft.rev !== draft.rev) return draft;
+    if (!unsettled(draft)) return draft;
     if (record.sending) await record.sending.catch(() => {});
     if (record.unsure) await ask(record, signal);
     return record.done ? { ...draft, draft: false, rev: record.done.rev } : draft;
@@ -161,7 +164,7 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
     return record.sending;
   }
 
-  return { review, publish, settle,
+  return { review, publish, settle, unsettled,
     /** A published page that was read. @param {Draft} page */
     saw(page) { base = page.rev; } };
 }

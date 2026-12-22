@@ -149,3 +149,17 @@ test('words that aren’t saved are never published, and stop a publish', async 
   assert.equal((await refusal(store.publish(saved, review))).reason, 'outdated');
   assert.deepEqual([server.sent(), server.rows.published], [[], fullPage()]);
 });
+
+test('the same words in another version of the draft need a review of their own', async () => {
+  const { server, store, page } = await open();
+  const review = await store.review(page);
+  assert.equal((await refusal(store.publish({ ...page, rev: 'd2' }, review))).reason, 'outdated');
+  assert.deepEqual(server.sent(), []);
+});
+
+test('a page opened as published says so when somebody published after that', async () => {
+  const { server, store, page, write } = await open({ draft: null });
+  const saved = await store.save(write('My words', page));
+  server.rows.published = publishedAgain();
+  assert.equal((await store.review(saved)).replaced, true);
+});

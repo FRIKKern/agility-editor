@@ -115,6 +115,45 @@ test('after a publish without an answer, a title somebody else changed is not ta
   assert.equal((await refusal(store.publish(page, review))).reason, 'outdated');
 });
 
+test('a publish that arrives late, after a new review, is still found before a save', async () => {
+  const { server, store, page, write } = await open();
+  /** @type {any} */ let late;
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.kind !== 'publish') return run();
+    late = run;
+    return lost();
+  };
+  await refusal(store.publish(page, await store.review(page)));
+  await store.review(page);
+  await late();
+  await store.save(write('Written since'));
+  assert.equal(server.rows.published.sections[0].blocks[1].text, 'New words');
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Written since');
+});
+
+test('a save during a publish waits for it, and makes a new draft', async () => {
+  const { server, store, page, write } = await open();
+  const review = await store.review(page);
+  const [, saved] = await Promise.all([store.publish(page, review), store.save(write('Written meanwhile'))]);
+  assert.equal(saved.draft, true);
+  assert.equal(server.rows.published.sections[0].blocks[1].text, 'New words');
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Written meanwhile');
+});
+
+test('a publish that did not arrive is not taken for done when only a type was added', async () => {
+  const result = (/** @type {any} */ version) => {
+    version.content.sections[0].blocks[1]._type = 'paragraph';
+    return version;
+  };
+  const { server, store, page } = await open({ draft: savedDraft(fullPage().sections[0].blocks[1].text), result });
+  const review = await store.review(page);
+  losePublish(server, false);
+  await refusal(store.publish(page, review));
+  await store.publish(page, review);
+  assert.equal(server.sent().length, 2);
+  assert.equal(server.rows.published.sections[0].blocks[1]._type, 'paragraph');
+});
+
 test('a double press is one publish, and a third press later sends nothing', async () => {
   const { server, store, page } = await open();
   const review = await store.review(page);

@@ -74,6 +74,31 @@ to blocks in the section you changed, as it does for every save of a draft.
 used to reject. Keep `draft: false` on what you pass to `store.save()` for the first save. That is how the handle knows
 to make a draft. Pass on what each save returns: after the first one it has `draft: true`.
 
+### Publishing
+
+Publishing takes two presses. **No Barkpark server in use supports it yet:** it needs v0.2.44, which can show a review.
+On an older one `reviewPublish()` rejects, says that the author can publish in Barkpark instead, and sends no publish.
+
+```js
+const review = await app.reviewPublish(); // Publishes nothing. Show review.changes to the author.
+// Only when the author presses:
+await app.publish(review);
+```
+
+Each of `review.changes` has `kind`, `what`, `from` and `to`. `stored` ones look the same to readers. Nothing that
+differs is left out, and `before` and `after` hold both pages whole. `first` is true for a page that was never
+published, and `replaced` when someone else published after it was opened here. Put the words in the page as text.
+
+Both reject without publishing, with an `error.message` for the author and an `error.reason`: `unsaved`, `unchecked`
+(this version hasn't passed Check page, so call `app.editor.setProof(bundle)` first), `nothing`, `changed` (reload),
+`outdated` (show a new review), `forbidden`, `unsupported`, `to-fix` (with `toFix`) or `failed`. Only `unconfirmed`
+means that the page may be public. Then call `app.publish(review)` again when the author asks: it reads what happened
+before it sends anything. Never call `publish` from a timer, a retry or an autosave.
+
+A host that passes requests on lets these three through too. `publishRoutes(settings)` returns the addresses, and
+`publishWrite(routes, url, rev, review)` builds the two bodies: `POST reviewUrl`, `POST publishUrl` (the address of
+`firstUrl`, with one `publish`) and `GET rowsUrl`. `barkparkDraft` has `review(draft)` and `publish(draft, review)`.
+
 ### Saving a draft
 
 Save patches the first section, retaining later sections, fields and values

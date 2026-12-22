@@ -1,4 +1,5 @@
 import { barkparkDraft } from '../chrome/barkpark-draft.js';
+import { SAY, stopped } from '../chrome/barkpark-publish-answer.js';
 import { mountUndoKeys } from '../chrome/bar.js';
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountPlaceFields } from '../chrome/block-inspector-place.js';
@@ -12,6 +13,7 @@ export { portableParagraph } from '../model/paragraph-runs.js';
 
 /** @typedef {import('../chrome/barkpark-draft.js').Draft} Draft */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
+/** @typedef {import('../chrome/barkpark-publish.js').Review} Review */
 /** @typedef {{section?: Draft['section'], fields?: DocField[], values?: Draft['values'],
  *   barkpark?: Parameters<typeof barkparkDraft>[0], signal?: AbortSignal}} Options */
 
@@ -105,7 +107,9 @@ export async function mountAgilityEditor(container, options = {}) {
   }
   editor.addEventListener('bp-agility:ops', tell);
   // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
-  async function request(kind, signal, discard = false) {
+  /** @param {'load' | 'save' | 'review' | 'publish'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
+   * @param {Review} [seen] @returns {Promise<any>} */
+  async function request(kind, signal, discard = false, seen) {
     if (busy) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
@@ -115,6 +119,12 @@ export async function mountAgilityEditor(container, options = {}) {
         throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'load' && ((!discard && (dirty() || open.changed)) || !sameData(current(), before)))
         throw new Error('Save your changes before reopening.');
+      if (kind !== 'review' && kind !== 'publish') return;
+      if (!store) throw new Error('Only a page in Barkpark can be published.');
+      if (unsaved()) throw stopped('unsaved', SAY.unsaved);
+      // Publish request waits for a clean check of this very version, and so does this.
+      if (!saved.draft) return;
+      if (!editor.isProofClean()) throw stopped('unchecked', SAY.unchecked);
     };
     check();
     busy = true;
@@ -128,6 +138,16 @@ export async function mountAgilityEditor(container, options = {}) {
         syncLayout();
         saved = draft;
         baseline = structuredClone(current());
+      } else if (kind === 'review') {
+        saved = await store.settle(saved, pending);
+        if (!dirty()) editor.rev = saved.rev;
+        const review = await store.review(saved, pending);
+        check();
+        return review;
+      } else if (kind === 'publish') {
+        // Words written while it is on its way stay unsaved, and are saved as a new draft of what is public then.
+        saved = await store.publish(saved, seen, pending);
+        if (!dirty()) editor.rev = saved.rev;
       } else {
         const next = { ...saved, ...before, sections: [before.section, ...(saved.sections ?? []).slice(1)] };
         const receipt = store ? await store.save(next, pending) : { ...next, rev: editor.rev };
@@ -147,6 +167,17 @@ export async function mountAgilityEditor(container, options = {}) {
     }
   }
 
+  /** @type {{ seen: Review, answer: Promise<Draft> } | undefined} */ let publishing;
+  /** Two presses on the same review are one publish. @param {Review} seen @param {AbortSignal} [signal] */
+  function publish(seen, signal) {
+    if (publishing && publishing.seen === seen) return publishing.answer;
+    const answer = request('publish', signal, false, seen).finally(() => {
+      if (publishing?.answer === answer) publishing = undefined;
+    });
+    if (!publishing) publishing = { seen, answer };
+    return answer;
+  }
+
   return {
     editor, undo, redo,
     get editing() { return editing(); },
@@ -160,6 +191,11 @@ export async function mountAgilityEditor(container, options = {}) {
     get unsaved() { return unsaved(); },
     /** @param {AbortSignal} [signal] */
     save: signal => request('save', signal),
+    /** What a publish would change for readers. It publishes nothing. Show it to the author before `publish`.
+     * @param {AbortSignal} [signal] @returns {Promise<Review>} */
+    reviewPublish: signal => request('review', signal),
+    /** Makes the page public, exactly as `review` showed it. Call it only when the author presses. */
+    publish,
     /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */
     reopen: ({ signal, discard } = {}) => request('load', signal, discard),
     /** @param {'wide' | 'compact' | number} size */

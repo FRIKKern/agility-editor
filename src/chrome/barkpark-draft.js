@@ -91,9 +91,9 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   async function save(edited, signal) {
     first.check();
     // After a publish without an answer, this version may be public by now. Then the save makes a new draft of it.
-    const draft = await publishes.settle(edited, signal).catch(({ cause }) => {
+    const draft = publishes.unsettled(edited) ? await publishes.settle(edited, signal).catch(({ cause }) => {
       throw problem(PUBLISH_UNKNOWN, { cause });
-    });
+    }) : edited;
     if (draft.draft === false) return first.save(draft, signal);
     const set = content(draft);
     const receipt = await send(writeUrl, signal, set, draft.rev, set);

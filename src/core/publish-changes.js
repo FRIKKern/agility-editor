@@ -23,6 +23,8 @@ const PARTS = new Map(Object.entries({ text: 'text', content: 'text', body: 'tex
   title: 'title', label: 'label', alt: 'image description', caption: 'caption', src: 'image', href: 'link',
   attribution: 'attribution', items: 'list', type: 'kind', layout: 'layout',
   binding: 'field it is filled from' }));
+/** Where a site reads nothing, null and empty as the same (PAGE_QUERY in page-shape.js). */
+const READ_ALIKE = new Set(['/sections', '/fields', '/values']);
 /** Names and measures, which say nothing to a reader. */
 const SILENT = new Set(['id', '_id', '_key', '_type', 'type', 'layout', 'binding']);
 
@@ -84,7 +86,8 @@ export function publishChanges(before, after) {
   /** @param {Place} place @param {any} from @param {any} to @param {boolean} had @param {boolean} has */
   function put({ what, path, block }, from, to, had, has) {
     const a = had ? wordsIn(from) : '', b = has ? wordsIn(to) : '';
-    const kind = !had ? 'added' : !has ? 'removed' : 'changed';
+    const same = READ_ALIKE.has(path) && [from, to].every((value) => value == null || !Object.keys(value).length);
+    const kind = same ? 'stored' : !had ? 'added' : !has ? 'removed' : 'changed';
     out.push({ kind, what, from: a, to: b, path, ...(block === undefined ? {} : { block }) });
   }
   /** @param {any} a @param {any} b @param {(key: string) => Place & { whole?: boolean }} placeOf

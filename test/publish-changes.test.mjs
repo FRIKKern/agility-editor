@@ -82,6 +82,11 @@ test('a link shows where it goes, and formatting is a change without other words
 test('another spelling of the same section is no change for readers, and is still in the list', () => {
   const list = changes((content) => { content.sections[1].layout.grid = { row: 'token:row.m', gap: 'token:gap.m' }; });
   assert.deepEqual(lines(list), [['stored', 'Section 2', '', '']]);
+  const bare = /** @type {any} */ (stored(fullPage())), full = structuredClone(bare);
+  Object.assign(full.content, { fields: [], values: {} });
+  assert.deepEqual(publishChanges(bare, full).map(({ kind, path }) => [kind, path]),
+    [['stored', '/fields'], ['stored', '/values']]);
+  assert.deepEqual(publishChanges(full, bare).map(({ kind }) => kind), ['stored', 'stored']);
 });
 
 test('a page that was never published is new in all its parts', () => {
