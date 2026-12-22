@@ -13,21 +13,35 @@ const LEAVE = new Set(list('id type binding marks tone priority size style inten
   + 'layout spans scope kind variant mode anchor'));
 /** In a document field's own data, a size or a kind is something the author wrote. */
 const OWN_DATA = new Set(list('id type binding marks'));
+/** Settings of a block, a link, a picture or a question. In a plain row, a role or a version is the author's word. */
+const TECHNICAL = new Set(list('rev revision revisions version role rel class classname dir autocomplete inputmode '
+  + 'pattern loading decoding'));
+const technical = (/** @type {string} */ key) => TECHNICAL.has(key.toLowerCase());
+/** Barkpark's own keys, and what nobody else should see. */
+const hidden = (/** @type {string} */ key) => key[0] === '_' || key === 'token' || key === 'secret';
 /** Known fields as they are read. The others come after them. */
 const ORDER = list('eyebrow title heading summary intro label text value content body slots runs inline blocks '
   + 'children items steps tabs columns head header rows cells questions media child alt caption attribution cite '
   + 'action submit src href');
 const RUNS = new Set(list('text link em strong bold italic code underline strike s strikethrough'));
 const BREAKS = new Set(list('hardBreak hard_break break')), LINKS = new Set(list('action button link'));
+const MEDIA = new Set(list('media video embed'));
 /** Where a run has its words, and what else it may hold and still be nothing but a run. */
-const INSIDE = list('text value children content runs'), RUN = new Set([...INSIDE, ...list('type marks href attrs')]);
-const DATA = /^\s*data:(?=[^\s,]*[/;])[^]*|\bdata:(?=[^\s,]*[/;])[^\s,]*,\S*/gi;
+const INSIDE = list('text value children content runs');
+const RUN = new Set([...INSIDE, ...list('id type marks href attrs target')]);
+/** A picture's data: a type, a comma, and no space after it as in a sentence. */
+const DATA = new RegExp(['^\\s*TYPE[^]*', '\\bTYPE\\S*'].join('|').replaceAll('TYPE',
+  'data:(?:image|video|audio|font|text|application)/[^\\s,]+,(?=\\S|\\s*<)'), 'gi');
 const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
 const isRecord = (/** @type {any} */ value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-/** Formatted text and not a block. */
-const isRun = (/** @type {any} */ node) => isRecord(node) && (BREAKS.has(node.type)
-  || ((RUNS.has(node.type) || (!node.type && Array.isArray(node.marks)))
-    && Object.keys(node).every((key) => RUN.has(key)) && INSIDE.filter((key) => node[key] != null).length === 1));
+/** Nothing but formatted text, all the way in. Anything else is read as a block, so none of its words are lost.
+ * @param {any} node @returns {boolean} */
+const inline = (node) => Array.isArray(node) ? node.every(inline) : !isRecord(node) || BREAKS.has(node.type)
+  || ((!node.type || RUNS.has(node.type)) && Object.keys(node).every((key) => RUN.has(key) || hidden(key)
+    || technical(key)) && INSIDE.filter((key) => node[key] != null).length === 1
+    && inline(node[INSIDE.find((key) => node[key] != null) ?? '']));
+const isRun = (/** @type {any} */ node) => isRecord(node) && !('id' in node)
+  && Boolean(node.type || Array.isArray(node.marks)) && inline(node);
 const linkOf = (/** @type {any} */ node) => {
   const link = [node, ...Array.isArray(node.marks) ? node.marks : []].find((each) => each?.type === 'link');
   return link?.href ?? link?.attrs?.href;
@@ -37,7 +51,14 @@ const place = (/** @type {string} */ key) => ORDER.includes(key) ? ORDER.indexOf
 /** Reads values as lines of words. `pictures` are those it met that no text can hold. @param {Fields} page */
 function reader({ fields, values }) {
   /** @type {Set<string>} */ const pictures = new Set();
-  let leaveOf = (/** @type {any} */ _) => LEAVE;
+  let inField = false;
+  /** Whether this key of a node is a setting. @param {any} node @param {string} key */
+  function leaves(node, key) {
+    const data = inField && !('type' in node), link = LINKS.has(node.type) || 'href' in node;
+    return hidden(key) || (data ? OWN_DATA : LEAVE).has(key) || (key === 'target' && link && node.type !== 'embed')
+      || (technical(key)
+        && list(data ? 'href src' : 'type href src label prompt question').some((each) => each in node));
+  }
   const clean = (/** @type {unknown} */ text) => `${text}`.replace(DATA, (data) => { pictures.add(data); return ''; });
   // An address inside the page says nothing anywhere else.
   const address = (/** @type {unknown} */ href) =>
@@ -67,7 +88,7 @@ function reader({ fields, values }) {
   function lines(value, key = '') {
     if (typeof value === 'string') return [key === 'href' || key === 'src' ? address(value) : clean(value).trim()];
     if (typeof value === 'number') return ORDER.includes(key) ? [`${value}`] : [];
-    if (isRun(value) || (Array.isArray(value) && (key === 'runs' || (value.some(isRun)
+    if (isRun(value) || (Array.isArray(value) && ((key === 'runs' && inline(value)) || (value.some(isRun)
       && value.every((each) => typeof each !== 'object' || isRun(each)))))) return [line(value)];
     if (Array.isArray(value)) return value.flatMap((each) => lines(each, key));
     return isRecord(value) ? record(value) : [];
@@ -76,11 +97,19 @@ function reader({ fields, values }) {
   function record(stored) {
     const field = boundField(stored), node = { ...field ? displayBlock(stored, values, fields) : stored };
     if (field) {
+      // Words that say a value is missing are nobody's.
+      const none = [noValueText(field, fields), goneText(field)];
+      const empty = Object.keys(node).filter((key) => none.includes(node[key]));
+      for (const key of empty) node[key] = '';
       // The field's value is shown in place of these.
+      delete node.child;
+      if (node.type === 'embed') delete node.target;
+      if (empty.length && MEDIA.has(node.type)) for (const key of list('src alt poster')) delete node[key];
       if (isRecord(node.slots)) node.slots = { ...node.slots, body: undefined };
       if (LINKS.has(node.type) && node.binding.mode === 'text') delete node.label;
     }
     node.href ??= linkOf(node);
+    if (isRecord(node.attrs)) node.attrs = { ...node.attrs, href: undefined };
     const words = typeof node.href === 'string'
       && ['label', 'text', 'title'].find((key) => typeof node[key] === 'string' && node[key].trim());
     if (words) {
@@ -92,15 +121,13 @@ function reader({ fields, values }) {
       : node.type === 'figure' || node.type === 'image' ? node.caption ?? node.text : undefined;
     const named = shown != null ? ['label', 'name'] : 'type' in node || 'label' in node ? ['name'] : [];
     const take = (/** @type {string[]} */ keys) => keys.flatMap((key) => lines(node[key], key)).filter(Boolean);
-    const all = take(Object.keys(node).filter((key) => !leaveOf(node).has(key) && !named.includes(key))
+    const all = take(Object.keys(node).filter((key) => !leaves(stored, key) && !named.includes(key))
       .sort((a, b) => place(a) - place(b)));
-    if (!field) return all.length ? all : take(named);
-    const none = [noValueText(field, fields), goneText(field)];
-    return [...new Set(all)].filter((each) => !none.includes(each));
+    return field ? [...new Set(all)] : all.length ? all : take(named);
   }
   /** @param {any} value @param {boolean} [data] a document field's value */
   function words(value, data = false) {
-    leaveOf = (node) => data && !('type' in node) ? OWN_DATA : LEAVE;
+    inField = data;
     return typeof value === 'boolean' ? `${value}` : lines(value, 'value').filter(Boolean).join('\n');
   }
   return { pictures, words };
@@ -119,7 +146,8 @@ export function unsavedText(page, saved, read = reader({})) {
 /** Each document field by its path, with those that only have a value. @param {Fields} page */
 function fieldsOf({ fields, values }) {
   /** @type {Map<string, { title: string, value: unknown }>} */ const all = new Map();
-  const listed = new Map((/** @type {any[]} */ (fields ?? [])).map((field) => [field.name, field.title || field.name]));
+  const listed = new Map((/** @type {any[]} */ (fields ?? [])).filter(({ name }) => name?.[0] !== '_')
+    .map((field) => [field.name, field.title || field.name]));
   const at = (/** @type {string} */ path) =>
     path.split('.').reduce((value, key) => value?.[key], /** @type {any} */ (values));
   for (const [path, title] of listed) all.set(path, { title, value: at(path) });
@@ -128,7 +156,7 @@ function fieldsOf({ fields, values }) {
     // Formatted words and a picture are one value. Anything else that holds more is a group of fields.
     if (!isRecord(value) || (path && list('type blocks runs src').some((key) => key in value)))
       all.set(path, { title: path, value });
-    else for (const key of Object.keys(value)) walk(value[key], path ? `${path}.${key}` : key);
+    else for (const key of Object.keys(value)) if (!hidden(key)) walk(value[key], path ? `${path}.${key}` : key);
   };
   walk(values ?? {}, '');
   return all;
