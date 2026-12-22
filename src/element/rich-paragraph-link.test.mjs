@@ -55,6 +55,7 @@ test('Ctrl+K links the selected words, the caret goes after them, and it is one 
   assert.equal(field(), null);
   assert.equal(document.activeElement, surface());
   assert.equal(document.getSelection().toString(), '', 'the next keystroke replaces nothing');
+  assert.ok(el.querySelector('bp-paper-canvas').state().selection.empty, 'nor in the editor\'s own mind');
   await key('Escape');
   assert.deepEqual(runs(), [['A '], ['lamp', HREF], [' here']]);
   assert.ok(el.undo());

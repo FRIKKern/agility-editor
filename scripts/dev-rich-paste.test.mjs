@@ -77,7 +77,7 @@ test('Japanese through an input method, after formatted words', { timeout: 90000
   await send('Input.imeSetComposition', { text: 'にほん', selectionStart: 3, selectionEnd: 3 });
   await sleep(80);
   assert.equal(await evaluate(`${TEXT}.textContent`), 'Read the guide first.にほん');
-  assert.equal(await evaluate(`${TEXT}.closest('bp-paper-canvas').hasAttribute('data-unsaved')`), true);
+  assert.equal(await evaluate(`${TEXT}.closest('bp-paper-canvas').getAttribute('data-agility-unsaved')`), 'true');
   assert.deepEqual(await saved(), before);
   await send('Input.insertText', { text: '日本' });
   await type('!');

@@ -1,6 +1,6 @@
 // The one place that knows whether an open paragraph differs from what the page holds. It compares the words, italic
 // and links themselves, so typing, a paste, Cmd/Ctrl+I, a link and undo are all alike, and a refused save still counts.
-// The box says it with `data-unsaved`, which goes when the box leaves the page.
+// The box says it with data-agility-unsaved, "true" or "false" (docs/SDK.md), until it leaves the page.
 import { cleanRuns } from '../model/editor-runs.js';
 
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
@@ -10,7 +10,9 @@ import { cleanRuns } from '../model/editor-runs.js';
 export function openChanges(box, from, read) {
   const words = (/** @type {Run[][]} */ rows) => JSON.stringify(rows.map(cleanRuns)), start = words([from]);
   let address = false;
-  const mark = () => { box.toggleAttribute('data-unsaved', address || words(read()) !== start); };
+  const mark = () => {
+    box.setAttribute('data-agility-unsaved', String(address || words(read()) !== start));
+  };
   for (const type of ['input', 'bp-canvas-history', 'bp-canvas-ops']) box.addEventListener(type, mark);
   mark();
   return (open) => { address = open; mark(); };

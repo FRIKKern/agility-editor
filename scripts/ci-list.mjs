@@ -23,10 +23,11 @@ export const JOBS = [
       + ' && if node --test --test-reporter=tap scripts/dev-rich-writing.test.mjs; then exit 1; fi',
     minutes: 8,
   },
-  // Red until the editor keeps the words of a pasted table (the cases are shared with its own tests).
+  // Red until the editor keeps every typed character, and every word of a pasted table (cases shared with its tests).
   {
-    name: 'pasted tables',
-    run: 'node --test --test-reporter=tap scripts/paper-editor-trial-tables.mjs',
+    name: 'typed and pasted text',
+    run: 'node --test --test-reporter=tap --test-concurrency=2 scripts/paper-editor-trial-tables.mjs'
+      + ' scripts/rich-typed.mjs',
     minutes: 5,
   },
   // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time

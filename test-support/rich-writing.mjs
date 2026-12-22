@@ -10,13 +10,15 @@ export const caret = `(() => { const s = getSelection(), r = document.createRang
 
 /** The dev page with `words` in its paragraph p1, and a writer's hands on it.
  * @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} scheme
- * @param {string | object} words plain words, or the fields of a formatted paragraph */
-export async function writing(t, width, scheme, words) {
+ * @param {string | object} words plain words, or the fields of a formatted paragraph
+ * @param {(section: any) => void} [edit] changes the rest of the page */
+export async function writing(t, width, scheme, words, edit) {
   process.env.AGILITY_PAPER_EDITOR = await paperEditorFile();
   const tab = await openEditor(t, width, scheme, (section) => {
     const block = section.blocks.find((each) => each.id === 'p1');
     delete block.text;
     Object.assign(block, typeof words === 'string' ? { text: words } : words);
+    edit?.(section);
   }, process.env.AGILITY_EVIDENCE_DIR);
   const { press } = keyboard(tab), { evaluate, send } = tab;
   const ready = () => until(() => evaluate(`!!customElements.get('bp-paper-canvas')`), 'the shared editor');
@@ -42,7 +44,9 @@ export async function writing(t, width, scheme, words) {
     for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) {
       await send('Input.dispatchMouseEvent', { type, ...place, button: 'left', clickCount });
     }
-    await sleep(150);
+    // For 200 ms after it gets focus the editor's library undoes a caret moved to the very start (Home). A writer's
+    // next key comes later than that.
+    await sleep(300);
   };
   const saved = async () => (await tab.draft()).section;
   const block = async (id = 'p1') => (await saved()).blocks.find((b) => b.id === id);

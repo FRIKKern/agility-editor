@@ -10,6 +10,13 @@ import { findChrome } from './lib/chrome.mjs';
 const LONG = 'https://example.org/lamps/desk/long-arm-with-a-deep-shade-and-a-dimmer';
 const WORDS = 'A lamp should light the page and not the room, so we made the shade deep and the arm long. The base is '
   + 'heavy, the cord is long, and the switch sits where your hand already is.';
+// The paragraph under the picture instead of over it, so it can stand low in the window.
+const LOW = (section) => {
+  const { img, p1, a1 } = section.layout.frames.wide.places;
+  [img.area, p1.area, a1.area] = [[4, 5, 7, 21], [7, 5, 9, 21], [9, 5, 10, 21]];
+  const at = section.blocks.findIndex((block) => block.id === 'p1');
+  section.blocks.splice(section.blocks.findIndex((block) => block.id === 'img'), 0, ...section.blocks.splice(at, 1));
+};
 const FIELD = `document.querySelector('[role=dialog]')`;
 const RGB = `(css) => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   c.fillStyle = css; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); }`;
@@ -42,7 +49,7 @@ function stands({ field, marks, text, floor, width }) {
 for (const scheme of /** @type {const} */ (['light', 'dark'])) test(`the link field at 1440, ${scheme}`, {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
-  const page = await writing(t, 1440, scheme, WORDS), { evaluate, press, type, move, open, shot } = page;
+  const page = await writing(t, 1440, scheme, WORDS, LOW), { evaluate, press, type, move, open, shot } = page;
   await page.loaded();
   // The last word of the first line, wherever this machine's font breaks it.
   const [end, start] = await evaluate(`(() => {
@@ -103,4 +110,14 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) test(`the link fi
   stands(low);
   await shot('link-field-above');
   assert.ok(low.field.bottom <= Math.min(...low.marks.map((mark) => mark.top)), 'over the words');
+
+  // The saved link again, from the caret inside it: a long address shows from its start.
+  await press('Enter');
+  await sleep(100);
+  await move('ArrowLeft', 3);
+  await press('k', CTRL);
+  await until(() => evaluate(`!!${FIELD}`), 'the saved link');
+  assert.deepEqual(await evaluate(`(() => { const input = ${FIELD}.querySelector('input');
+    return [${FIELD}.getAttribute('aria-label'), input.value, input.scrollLeft]; })()`), ['Edit link', LONG, 0]);
+  await shot('link-field-saved');
 });

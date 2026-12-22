@@ -4,7 +4,7 @@
 import { cleanRuns } from '../model/editor-runs.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { openChanges } from './open-changes.js';
-import { caretPlace, openPaper, paperKey, placeCaret, readPaper, surfaceOf } from './paper-editor.js';
+import { caretAfter, caretPlace, openPaper, paperKey, placeCaret, readPaper, surfaceOf } from './paper-editor.js';
 import { textHost } from './text-host.js';
 
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
@@ -98,7 +98,7 @@ export function editRich(node, edit, draft) {
         if (how === 'left') { left(); return; }
         box.focusSelection();
         // The next keystroke goes after the linked words. After a cancel they are selected as they were.
-        if (how === 'saved') doc.getSelection()?.collapseToEnd();
+        if (how === 'saved') caretAfter(box);
       },
     }) ?? null;
     linking = false;

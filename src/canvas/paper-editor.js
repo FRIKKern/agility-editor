@@ -106,6 +106,19 @@ export function placeCaret(box, from, to = from) {
     return place;
   };
   selection.setBaseAndExtent(...find(from), ...find(to));
+  heed(box);
+}
+
+/** Puts the caret after the selected words, so the next keystroke replaces none of them. @param {PaperBox} box */
+export function caretAfter(box) {
+  box.ownerDocument.getSelection?.()?.collapseToEnd();
+  heed(box);
+}
+
+/** The editor hears of a moved caret only later, and may put its own old selection back first. This tells it now.
+ * @param {PaperBox} box */
+function heed({ ownerDocument: doc }) {
+  doc.dispatchEvent(new (doc.defaultView?.Event ?? Event)('selectionchange'));
 }
 
 /** The character a press at `x`, `y` lands on in the words `host` shows, or null.

@@ -11,6 +11,7 @@ import { renderPageShape } from '../src/canvas/page-render.js';
 import { PAGE_QUERY } from '../src/core/page-shape.js';
 import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { findChrome } from './lib/chrome.mjs';
+import { DATASET } from './lib/draft.mjs';
 
 const HREF = 'https://example.org/lamps', WORDS = 'A lamp should light the page and not the room.';
 
@@ -62,7 +63,7 @@ for (const [width, scheme] of looks) test(`italic and a link typed in the paragr
   // The same words and formatting on every surface.
   const now = await saved(), at = (path) => evaluate('location.origin').then((origin) => new URL(path, origin));
   const live = await (await fetch(await at('/live'))).text();
-  const { result } = await (await fetch(await at('/v1/data/query/production?perspective=drafts'), { method: 'POST',
+  const { result } = await (await fetch(await at(`/v1/data/query/${DATASET}?perspective=drafts`), { method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ query: PAGE_QUERY, params: { id: 'm1-page' } }) })).json();
   const mail = inspectSection(now, {}, now.blocks, []);

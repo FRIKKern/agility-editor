@@ -27,7 +27,7 @@ async function mount(t) {
     input.dispatchEvent(new window.Event('input', { bubbles: true }));
     await settle();
   };
-  return { el, box, link, unsaved: () => box().hasAttribute('data-unsaved') };
+  return { el, box, link, unsaved: () => JSON.parse(box().getAttribute('data-agility-unsaved')) };
 }
 
 /** @type {[string, (link: (address: string) => Promise<void>) => Promise<unknown>][]} */ const changes = [
@@ -50,7 +50,7 @@ for (const [name, change] of changes) test(`${name} is unsaved until undone or s
   assert.equal(unsaved(), true);
   await key('Escape');
   assert.equal(box(), null, 'the editor has left the page');
-  assert.equal(el.querySelector('[data-unsaved]'), null);
+  assert.equal(el.querySelector('[data-agility-unsaved]'), null);
   assert.ok(el.undo(), 'and the words were saved');
 });
 
@@ -80,4 +80,16 @@ test('a refused save keeps the editor open with the words, still unsaved', async
   await key('Escape');
   assert.equal(box(), null);
   assert.equal(el.section.blocks.find((b) => b.id === 'p1').text, 'A lamp here!');
+});
+
+test('a refused save whose box a render took away says unsaved in the box that takes over', async (t) => {
+  const { el, box, unsaved } = await mount(t);
+  await type('!');
+  const first = box();
+  el.readOnly = true;
+  el.frame = 'compact';
+  await settle();
+  assert.notEqual(box(), first);
+  assert.match(box().textContent, /A lamp here!/);
+  assert.equal(unsaved(), true, 'from the moment it opens');
 });

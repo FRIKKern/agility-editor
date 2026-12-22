@@ -35,8 +35,9 @@ export function openLinkField({ box, range, href, save, remove, typed, closed })
   const doc = box.ownerDocument, win = /** @type {Window & typeof globalThis} */ (doc.defaultView);
   const root = box.closest('bp-agility') ?? doc.body, column = box.parentElement ?? box;
   const field = doc.createElement('div'), shade = doc.createElement('div');
-  // Named as the text box is: its words are open and unsaved too.
+  // Named as the text box is, which says for both whether anything is unsaved (`typed`).
   field.dataset.slot = 'agility-text';
+  field.dataset.agilityUnsaved = 'false';
   field.setAttribute('role', 'dialog');
   field.setAttribute('aria-label', href ? 'Edit link' : 'Add link');
   field.style.cssText = 'position:fixed;z-index:3;box-sizing:border-box;display:grid;gap:calc(var(--ui-spacing)*3);'
