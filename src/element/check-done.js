@@ -51,7 +51,7 @@ export function mountCheckDone(doc, editor) {
   };
 
   /** What the result says now: the one place its count is kept. */
-  const say = () => {
+  const follow = () => {
     const [text, short] = wordsFor(state.textContent ?? '', doc.querySelectorAll('#proof-issues > li').length);
     tell(`${text}. The result is at the bottom of the page.`, short);
   };
@@ -75,13 +75,13 @@ export function mountCheckDone(doc, editor) {
     if (!editor.isConnected || !saidPlace(editor)) return;
     placed ||= putSaid(editor, [words], 'answer', { fits: true, empty: () => tell('') });
     result.setAttribute('aria-live', 'off'); // The bar says it, once.
-    queueMicrotask(say);
+    queueMicrotask(follow);
   });
   // The result is seen, or an edit or a new check has cleared it. Until then its count can change, as with the
   // Terminal's width.
   new win.IntersectionObserver((seen) => { if (seen.at(-1)?.isIntersecting) tell(''); }, { threshold: 0.5 })
     .observe(state);
   new win.MutationObserver(() => {
-    if (told) result.getAttribute('tabindex') === '0' ? say() : tell('');
+    if (told) result.getAttribute('tabindex') === '0' ? follow() : tell('');
   }).observe(result, { subtree: true, childList: true, characterData: true, attributeFilter: ['tabindex'] });
 }
