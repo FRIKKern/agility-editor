@@ -5,10 +5,10 @@
 import { putSaid } from './said-place.js';
 
 const CUT = 'margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;';
-// As wide as one row of controls leaves free. The lines are broken by `lines`, each cut at its end if it must be:
+// As wide as the header's empty middle. The lines are broken by `lines`, each cut at its end if it must be:
 // Proof has all the words.
-const BESIDE = `${CUT}flex:none;margin-inline-start:8px;font-size:0.8125rem;line-height:1.25;max-block-size:2.5em;`
-  + 'text-align:end;white-space:pre;inline-size:clamp(76px, 100vw - 884px, 300px)';
+const BESIDE = `${CUT}flex:1 1 0;min-width:76px;margin-inline-start:8px;font-size:0.8125rem;line-height:1.25;`
+  + 'max-block-size:2.5em;text-align:end;white-space:pre';
 const DOT = ' · ', NOTHING = /^Clean| not checked$/;
 
 /** The words, without what the summary itself hides. @param {HTMLElement} found */

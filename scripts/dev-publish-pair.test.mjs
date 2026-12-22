@@ -47,6 +47,10 @@ const LAYOUT = `(() => {
       + '.top [data-slot=segmented-control], [data-slot=agility-bar] [data-slot=button], '
       + '[data-slot=agility-bar] > [data-slot=segmented-control]')].filter((node) => node.getClientRects().length)
       .map((node) => node.getBoundingClientRect().height),
+    // How far from Redo to View, and from the surfaces to Live page: no hole in either row.
+    holes: [[${q('ui-button[aria-label=Redo] [data-slot=button]')}, ${q(VIEW)}],
+      [${q('.top [data-slot=segmented-control]')}, ${q('.top a[href="/live"]')}]].map(([a, b]) =>
+      b.checkVisibility() ? Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right) : 0),
     edges: [${q('.top h1')}, bar.querySelector('ui-segmented-control')].map((node) => box(node).left),
     expanded: ${q(VIEW)}.getAttribute('aria-expanded'),
     widths: [...document.querySelectorAll('[data-slot=agility-view] [aria-label="Preview width"] [value]')].map(box),
@@ -120,6 +124,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         }
         assert.ok(first.heights.length >= 8 && first.heights.every((high) => Math.abs(high - 36) < 1),
           `${at}: one height ${first.heights}`);
+        assert.ok(first.holes.every((gap) => gap >= 0 && gap <= 20), `${at}: no hole in the rows ${first.holes}`);
         assert.ok(Math.abs(first.edges[0] - first.edges[1]) < 1, `${at}: one left edge ${first.edges}`);
         assert.equal(first.reset, null, `${at}: Reset is not drawn until More opens`);
         assert.equal(first.editsInBar, true, `${at}: Undo, Redo and View share the editor's bar`);

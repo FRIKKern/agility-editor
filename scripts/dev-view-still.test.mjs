@@ -41,7 +41,7 @@ for (const look of LOOKS) {
     await shot('view-open');
     // A phone's Compact page keeps its layout: 430 px is one of its widths.
     const width = phone ? '430' : '768';
-    for (const [name, value, said] of [['Grid guides', 'on', 'View: grid'],
+    for (const [name, value, said] of [['Grid guides', 'on', phone ? 'View: guides' : 'View: grid'],
       ['Preview width', width, `View: ${width} px${phone ? '' : ', grid'}`]]) {
       await click(item(name, value));
       await wait(`${q(VIEW)}.textContent === ${JSON.stringify(said)}`);
