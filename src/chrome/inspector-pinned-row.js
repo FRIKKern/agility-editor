@@ -1,0 +1,51 @@
+// The row that stays at the foot of the inspector while its fields scroll: Apply and Delete block in the column beside
+// the page, and the panel's line under it (panel-line.js).
+export const FIELD = '[data-slot=field]';
+export const BACK = ':scope > [data-slot=agility-difference-return]';
+export const RING = 8; // a focus ring, 2px with a 2px gap, and some ground under it
+
+/** @param {Element} aside */
+export const pinnedRow = (aside) => /** @type {HTMLElement | null} */ (
+  aside.querySelector(`[data-slot=agility-${aside.hasAttribute('data-line') ? 'line' : 'block'}-actions]`));
+/** @param {Element} row @param {Element} el after the row, not in it */
+export const follows = (row, el) => !row.contains(el) && Boolean(row.compareDocumentPosition(el) & 4);
+/** @param {Element} el @returns {number} the height of its fade, its ::before */
+export const fadeOf = (el) =>
+  parseFloat(el.ownerDocument.defaultView?.getComputedStyle(el, '::before').height ?? '') || 0;
+
+/** @param {Window & typeof globalThis} win @param {Element} aside @param {() => boolean} pinned whether the inspector
+ * lies over the page @returns {() => void} pins the row again now */
+export function keepRowPinned(win, aside, pinned) {
+  const doc = aside.ownerDocument;
+  // The row stays pinned while the sheet has room above it, under the panel's fade and Back to Proof, for every field.
+  function pinRowIfRoom() {
+    const row = pinnedRow(aside);
+    // Never while focus is in it: a note said beside Apply grows the row, which must not then leave the author.
+    if (!(row instanceof win.HTMLElement) || row.contains(doc.activeElement)) return;
+    // The line stands still, whatever is over it.
+    if (aside.hasAttribute('data-line')) return;
+    row.style.removeProperty('bottom');
+    // The sheet's end scroll padding (index.html) keeps a typed caret above the pinned row. With the row gone with the
+    // fields, or with focus after the row (Layout's fields), it left a caret 25 px at 200 % text on a phone, and
+    // the first key lifted the field under the top fade. 0 px cut Apply layout's ring at the window's edge.
+    const sheet = /** @type {HTMLElement} */ (aside), focus = doc.activeElement;
+    sheet.style.scrollPaddingBlockEnd = focus && aside.contains(focus) && follows(row, focus) ? `${RING}px` : '';
+    if (!pinned()) return;
+    const panel = row.closest('.panel'), back = aside.querySelector(BACK);
+    const height = (/** @type {Element | null} */ el) => el?.getBoundingClientRect().height ?? 0;
+    const room = height(aside) - height(row) - fadeOf(row) - (panel ? fadeOf(panel) : 0) - height(back);
+    const fields = Array.from(aside.querySelectorAll(FIELD), height);
+    if (Math.max(0, ...fields) <= room) return;
+    row.style.bottom = 'auto';
+    sheet.style.scrollPaddingBlockEnd ||= '1rem';
+  }
+  let queued = false;
+  const queuePin = () => {
+    if (!queued) win.requestAnimationFrame(() => { queued = false; pinRowIfRoom(); });
+    queued = true;
+  };
+  win.addEventListener('resize', queuePin);
+  doc.addEventListener('bp-agility:select', queuePin, true);
+  if (win.ResizeObserver) new win.ResizeObserver(queuePin).observe(aside);
+  return pinRowIfRoom;
+}
