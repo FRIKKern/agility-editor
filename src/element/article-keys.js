@@ -1,10 +1,13 @@
 // One held Alt gesture can cross multiple writes. Keep directions, never precomputed positions or
 // revision fences. Each key is planned against the last accepted section once its save has settled.
 import { articleFlow, stepArticle } from '../canvas/article-flow.js';
-import { pageFollows, partName, partPlace, partStuck } from '../canvas/article-said.js';
-import { overlapSaid } from '../canvas/landed-said.js';
+import { outOfRow, pageFollows, partName, partPlace, partStuck } from '../canvas/article-said.js';
+import { wouldCover } from '../canvas/covered.js';
+import { stepRows } from '../canvas/row-flow.js';
+import { rowFlow } from '../canvas/row-groups.js';
 import { blockChooser } from './choose-blocks.js';
 import { isArrow } from '../core/keys/lift.js';
+import { dropWords } from './drop-words.js';
 import { covers, handleMoveKey, keyChord, moveByKey } from './keyboard.js';
 import { moveWrites } from './move-writes.js';
 import { moveGesture } from './move-gesture.js';
@@ -19,7 +22,7 @@ const FIXED = "The selected blocks can't be moved up or down together here.";
 /** @param {import('./host-local.js').ControllerHost} host
  * @param {ReturnType<typeof import('./keyboard.js').createKeyRun>} run
  * @param {(base: Section, label: string, ops: import('../canvas/article-flow.js').FlowOp[],
- *   focus: string, arrange: boolean,
+ *   focus: string, arrange: import('./commit.js').Arrange,
  *   target?: import('./commit.js').FocusPlan, rollback?: () => void) => boolean} commit
  * @param {() => { section: Section | null, frame: string, epoch: number, gen: number, ids: string[],
  *   allowed: boolean, busy: boolean, locked: boolean,
@@ -89,44 +92,43 @@ export function editorKeys(host, run, commit, read, callbacks) {
     const { section: page, ids, allowed, frame: active } = read();
     const drawn = run.preview ?? page;
     if (!page || !drawn || !ids.length || !allowed || frame !== active || ids.join(JOIN) !== id ||
-      !articleFlow(drawn, frame, ids)) {
+      !(articleFlow(drawn, frame, ids) || rowFlow(drawn, frame, ids))) {
       writes.cancelWaiting();
       say('The selection or layout changed. Cancelled the waiting move.');
       return;
     }
     const fields = host.getFields?.();
     const step = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
-    const ops = step ? stepArticle(drawn, ids, step, frame) : moveByKey(drawn, frame, ids, { key }, fields).ops;
-    if (!ops.length) {
-      say(step ? partStuck(drawn, ids, step, fields) : stuckSaid(drawn, ids, { key }, fields));
+    const row = step ? stepRows(drawn, ids, step, frame) : null;
+    const ops = row?.ops ?? (step ? stepArticle(drawn, ids, step, frame)
+      : moveByKey(drawn, frame, ids, { key }, fields).ops);
+    const over = step && wouldCover(drawn, ops, frame, ids, fields);
+    if (!ops.length || over) {
+      say(over || (step ? partStuck(drawn, ids, step, frame, fields) : stuckSaid(drawn, ids, { key }, fields)));
       if (writes.waiting) queueMicrotask(writes.drain);
       return;
     }
     const label = `Moved ${partName(drawn, ids, fields)}`;
     const batch = run.take(page);
     send(page, label, [...(batch?.ops ?? []), ...ops], group, accepted =>
-      step ? `${label}. ${partPlace(accepted, ids)}${pageFollows(page, accepted, frame)}`
+      step ? `${label}${row?.left ? outOfRow(row.left) : `. ${partPlace(accepted, ids, row ? frame : '')}`}${
+        pageFollows(page, accepted, frame)}`
         : moveSaid(accepted, frame, ids, false, fields, page, accepted));
   }
 
   const input = {
     end: gesture.end, cancelWaiting: writes.cancel,
-    /** The pointer's step. It shows where the blocks went, but not that the other page changed too, or that
-     * they cover others.
-     * @param {any} ops one, or a list @param {string} label */
-    drag(ops, label) {
+    /** The pointer's step. No steps: `label` is why it was not made.
+     * @param {any} ops one, or a list @param {string} label
+     * @param {{ left?: number }} [planned] they are the very steps the dashed box was drawn from */
+    drag(ops, label, planned) {
       const { section, ids, frame, locked } = read(), list = [ops].flat();
       if (!section || locked) return;
-      commit(section, label, list, '', true, { report(error) {
-        const now = read().section, moved = !error && list.some(({ op }) => op === 'move-block');
-        const follows = moved && pageFollows(section, now, frame);
-        if (follows) say(`${label}. ${partPlace(now, ids)}${follows}`);
-        else if (!error) {
-          // A free drop can land on words it didn't cover before, or leave them clear: said as a key says it, once.
-          const at = list.filter(({ op }) => op === 'place').map(({ id }) => id);
-          const over = overlapSaid(now, frame, at, section, host.getFields?.(), false, true);
-          if (over) say(`${label}. ${over}`);
-        }
+      if (!list.length) { say(label); return; }
+      commit(section, label, list, '', planned ? 'planned' : true, { report(error) {
+        const said = error ? '' : dropWords(section, read().section, frame, ids, list, label, planned,
+          host.getFields?.());
+        if (said) say(said);
       } });
     },
     clear() { writes.clear(); chooser.reset(); },
@@ -174,6 +176,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
       else lift = ids.length > 1 && articleFlow(page, frame, ids) ? { allowed: read().allowed, left: false } : null;
       return handleMoveKey(keys, ev, {
         ...callbacks, section: page, ids, frame: () => frame, fields: host.getFields,
+        // In one column a host that takes no new order can only go over the others, a row at a time.
+        apart: read().allowed || !articleFlow(page, frame, ids),
         move(ops, label) {
           const chord = keyChord(ev);
           if (!chord) { commit(section, label, ops, 'key', true); return; }
@@ -192,12 +196,13 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!section || (locked && !busy && !writes.saving)) return false;
       if (writes.historyPending) { say('Wait for Undo or Redo to finish.'); return true; }
       const horizontal = ev.key === 'ArrowLeft' || ev.key === 'ArrowRight';
-      const flow = articleFlow(run.preview ?? section, frame, ids);
+      const page = run.preview ?? section, article = articleFlow(page, frame, ids);
+      const flow = article || (!horizontal && Boolean(rowFlow(page, frame, ids)));
       const id = ids.join(JOIN);
       if (!allowed || !ids.length || !flow || (locked && ids.length > 1 && id !== part)) {
         if (locked) say(`Wait for saving to finish before moving ${ids.length > 1 ? 'these blocks' : 'this block'}.`);
         // This host can't take a new order. Going one grid row at a time would cover other words, so stay.
-        else if (flow && ids.length > 1 && !horizontal && !keys.lifted()) {
+        else if (article && ids.length > 1 && !horizontal && !keys.lifted()) {
           say(FIXED);
           return true;
         }
