@@ -42,12 +42,11 @@ export function trackPress(win) {
 }
 
 /**
- * Brings what takes focus out from under the strip, before that frame is drawn and once per arrival: never after the
- * author's own scroll. What is too tall for the room between the strip and the inspector sheet, a chosen block or a
- * long result, starts just below the strip; only an open text is left alone, since it follows its caret. What was
- * pressed is already in the author's sight, so it moves only when it is a block too tall, or when the page moved it
- * itself (keepSelectedClear in block-inspector-row.js brings a block in as the press ends, and again once a save
- * lands).
+ * Brings what takes focus in the editor out from under the strip, before that frame is drawn and once per arrival:
+ * never after the author's own scroll. A chosen block too tall for the room between the strip and the inspector sheet
+ * starts just below the strip; an open text too tall is left alone, since it follows its caret. What was pressed is
+ * already in the author's sight, so it moves only when it is a block too tall, or when the page moved it itself
+ * (keepSelectedClear in block-inspector-row.js brings a block in as the press ends, and again once a save lands).
  * @param {Document} doc @param {Window & typeof globalThis} win @param {HTMLElement} editor
  * @param {Element | null | undefined} inspector @param {ReturnType<typeof trackPress>} press
  * @param {(target: Element | null) => number} place puts the strip where this scroll wants it, and says how far right
@@ -58,14 +57,13 @@ export function keepClear(doc, win, editor, inspector, press, place) {
   /** @type {unknown} */ let last;
   const clear = (/** @type {boolean} */ asked) => {
     const target = doc.activeElement, right = place(target), from = pinnedRoom(doc);
-    if (!from || !target?.closest('main') || target.closest('ui-popover-content')) return;
+    if (!from || !target || !editor.contains(target) || target.closest('ui-popover-content')) return;
     const { top, bottom, left } = target.getBoundingClientRect();
     if (top >= from || bottom <= 0 || left >= right) return;
-    const sheet = inspector && !inspector.contains(target) && win.getComputedStyle(inspector).bottom !== 'auto'
+    const sheet = inspector && win.getComputedStyle(inspector).bottom !== 'auto'
       ? inspector.getBoundingClientRect().top : Infinity;
     const tall = bottom - top > Math.min(win.innerHeight, sheet) - from;
-    if (!asked && !(tall && target.matches('[data-slot=agility-block]'))) return;
-    if (tall && target.matches('textarea, :read-write, [data-slot=agility-text]')) return;
+    if (tall ? !target.matches('[data-slot=agility-block]') : !asked) return;
     win.scrollBy({ top: Math.floor(top - from), behavior: 'instant' });
     place(target);
   };

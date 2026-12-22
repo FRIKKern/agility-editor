@@ -1,4 +1,4 @@
-// A long article for the browser tests: a title, then ten parts of a heading, four paragraphs and a list, about 1,400
+// A long article for the browser tests: a title, then ten parts of a heading, four paragraphs and a list, about 1,540
 // words and as many windows tall as a real one. All words are made up.
 import { startPage } from '../scripts/lib/start-page.mjs';
 
