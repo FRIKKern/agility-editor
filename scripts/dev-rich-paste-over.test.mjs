@@ -33,7 +33,7 @@ const read = (/** @type {any[]} */ blocks) => blocks.filter((block) => block.typ
   block.text ?? block.content.blocks.flatMap((/** @type {any} */ each) => each.content.map(
     (/** @type {any} */ run) => run.text)).join(''));
 
-/** What a page meets when its window loses focus and gets it back: the element keeps its place, and no other gets it. */
+/** What a page meets when its window loses focus and gets it back: the element stays the active one. */
 const LOSE = `(() => { const at = document.activeElement; document.hasFocus = () => false;
   at.dispatchEvent(new FocusEvent('blur')); at.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
   window.dispatchEvent(new FocusEvent('blur')); })()`;
