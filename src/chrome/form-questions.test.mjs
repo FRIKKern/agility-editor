@@ -1,4 +1,5 @@
-// A form's questions in the inspector: added, moved and removed as a list's items are, each step one patch.
+// A form's questions in the inspector: what list-inspector-apply.test.mjs holds for a list's items, held for them, and
+// what is a question's own. Over an app that takes an edit at once, slowly or not at all.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
@@ -7,217 +8,236 @@ import { createBlockInspector } from './block-inspector.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const MEAL = { id: 'q1', type: 'single', prompt: 'Meal', options: ['Fish'], placeholder: 'Choose' };
-const FORM = { id: 'f', type: 'form', title: 'Join', questions: [MEAL], submit: 'Send' };
+const NAME = { id: 'q2', type: 'text', prompt: 'Name' }, EMAIL = { id: 'q3', type: 'text', prompt: 'Email' };
+const LAST = 'A form keeps at least one question.';
 
-/** The inspector over a page that takes its patches, as the editor's does. */
-function mount(t, block = FORM) {
-  const { window } = new JSDOM(''), doc = window.document;
+/** @param {import('node:test').TestContext} t @param {any[] | undefined} questions
+ * @param {'at once' | 'slow' | 'refuses'} [app] */
+function mount(t, questions, app = 'at once') {
+  const { window } = new JSDOM('<div id=outside tabindex=-1>Outside</div>'), doc = window.document;
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
   t.after(() => Reflect.deleteProperty(globalThis, 'DOMParser'));
-  /** @type {any} */ let section = { id: 's', blocks: [block], layout: [] };
+  /** @type {any} */
+  let block = { id: 'f', type: 'form', title: 'Join', submit: 'Send', ...questions && { questions } };
+  const other = { id: 'p', type: 'paragraph', text: 'Elsewhere' }, available = new Set(['f', 'p']);
   /** @type {any[]} */ const undo = [];
-  const show = () => sync({ block: section.blocks[0] });
-  let held = false;
-  const { panel, sync } = createBlockInspector(doc, { onPatch(patch) {
-    if (held) return false;
-    const { section: next, inverse } = applyBlockPatch(section, patch);
-    undo.push(inverse);
-    section = next;
+  /** @type {any[]} */ const waiting = [];
+  const show = () => inspector.sync({ block }, available, false);
+  const apply = (/** @type {any} */ patch) => {
+    const { section, inverse } = applyBlockPatch({ id: 's', blocks: [block], layout: [] }, patch);
+    [block] = section.blocks;
     show();
+    return inverse;
+  };
+  const inspector = createBlockInspector(doc, { onPatch(patch) {
+    if (app === 'refuses') return false;
+    if (app === 'slow') waiting.push(patch);
+    else undo.push(apply(patch));
+    return true;
   } });
+  const { panel } = inspector;
   doc.body.append(panel);
-  show();
-  const slot = (label) => /** @type {HTMLElement} */ (panel.querySelector(
+  inspector.sync({ block }, available);
+  const slot = (/** @type {string} */ label) => /** @type {HTMLElement} */ (panel.querySelector(
     `ui-button[aria-label="${label}"] [data-slot=button]`));
-  const box = (label) => /** @type {HTMLInputElement} */ (panel.querySelector(
-    `[data-block-type=form] [aria-label="${label}"]:is(input,textarea)`));
-  const at = () => doc.activeElement?.getAttribute('aria-label');
-  return { box, slot, at, panel, steps: () => undo.length, questions: () => section.blocks[0].questions,
-    names: () => [...panel.querySelectorAll('[data-block-type=form] input')].map((each) =>
-      each.getAttribute('aria-label')),
-    edit(label, value) {
-      box(label).focus();
-      box(label).value = value;
-      box(label).dispatchEvent(new window.Event('input', { bubbles: true }));
+  const box = (/** @type {string} */ label) => /** @type {HTMLInputElement} */ (panel.querySelector(
+    `[data-block-type=form] input[aria-label="${label}"]`));
+  return {
+    panel, slot, box, show,
+    questions: () => block.questions, prompts: () => block.questions.map((/** @type {any} */ each) => each?.prompt),
+    rows: () => [...panel.querySelectorAll('[name^=form-label-]')].map((each) => each.getAttribute('aria-label')),
+    shown: () => [...panel.querySelectorAll('[name^=form-label-]')].map((each) =>
+      /** @type {HTMLInputElement} */ (each).value),
+    steps: () => undo.length, waiting,
+    /** The slow app takes the oldest edit, or says no to it. @param {boolean} takes */
+    answer(takes) {
+      const patch = waiting.shift();
+      if (takes) apply(patch);
     },
-    press(label) {
-      const button = slot(label);
-      for (const each of panel.querySelectorAll('ui-button [data-slot=button]')) each.setAttribute('tabindex', '0');
-      button.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true }));
-      button.focus();
-      button.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    undo() { apply(undo.pop()); },
+    at: () => doc.activeElement?.closest('[aria-label]')?.getAttribute('aria-label'),
+    note: () => panel.querySelector('[data-slot=agility-form-note]')?.textContent,
+    status: () => panel.querySelector('[data-slot=agility-block-errors]')?.textContent ?? '',
+    disabled: () => slot('Apply').hasAttribute('data-disabled'),
+    leaveBlock: () => inspector.sync({ block: other }, available),
+    leavePanel: () => doc.getElementById('outside')?.focus(),
+    type(/** @type {string} */ label, /** @type {string} */ value) {
+      const input = box(label);
+      input.focus();
+      input.value = value;
+      input.dispatchEvent(new window.Event('input'));
+      return input;
     },
-    /** The page takes nothing, as while another is being loaded. @param {boolean} on */
-    hold(on) { held = on; },
-    /** The block comes again, unchanged. */ show,
-    enter: (label) => box(label).dispatchEvent(new window.KeyboardEvent('keydown',
+    enter: (/** @type {string} */ label) => box(label).dispatchEvent(new window.KeyboardEvent('keydown',
       { key: 'Enter', bubbles: true, cancelable: true })),
-    undo() {
-      section = applyBlockPatch(section, undo.pop()).section;
-      show();
-    } };
+    /** A press with the mouse, which takes focus from the box before the click. @param {string} label */
+    press(label) {
+      for (const each of panel.querySelectorAll('[data-slot=button]')) each.setAttribute('tabindex', '0');
+      const button = slot(label), send = (/** @type {string} */ name) =>
+        button.dispatchEvent(new window.MouseEvent(name, { bubbles: true, cancelable: true }));
+      send('pointerdown');
+      if (send('mousedown')) button.focus();
+      send('click');
+    },
+  };
 }
-const NAME = { id: 'f-response', type: 'text', prompt: 'Your name' };
-/** Questions without the ids that were made for them, which are checked by themselves. */
-const plain = (questions) => questions.map(({ id, ...rest }) => {
-  if (!/^f-question-[a-z\d]{10,}$/.test(id)) return { id, ...rest };
-  return rest;
-});
-const { id: _id, ...ASKED } = NAME, EMAIL = { type: 'text', prompt: 'Your email' };
 
-test('an added question is blank until it has words, and then it is one step', (t) => {
-  const i = mount(t);
-  i.press('Add question');
-  deepEqual([i.at(), i.steps()], ['Blank question 1', 0]);
-  match(i.panel.textContent, /A blank question isn’t in the form\./);
-  i.edit('Blank question 1', ' Your\u202e name ');
-  equal(i.at(), 'Question 2', 'the box is the same, with its place in the form');
+test('leaving an edited question for Move down applies it and keeps the row; the move waits', (t) => {
+  const i = mount(t, [NAME, EMAIL, MEAL]);
+  const input = i.type('Question 1', ' Full\u202e name ');
+  i.slot('Move down question 1').setAttribute('tabindex', '0');
+  i.slot('Move down question 1').focus();
+  deepEqual(i.prompts(), ['Full name', 'Email', 'Meal'], 'Tab to Move down applies the edit');
+  equal(i.at(), 'Move down question 1');
+  ok(i.box('Question 1') === input, 'the row was kept, not redrawn');
+  equal(i.disabled(), true);
+  i.press('Move down question 1');
+  deepEqual([i.at(), i.disabled(), i.prompts()], ['Move down question 2', false, ['Full name', 'Email', 'Meal']]);
+  i.leavePanel();
+  deepEqual([i.prompts(), i.steps()], [['Email', 'Full name', 'Meal'], 2], 'leaving the inspector applies the move');
+});
+
+test('Enter applies, then opens the next question; Enter on that blank one drops it', (t) => {
+  const i = mount(t, [NAME, EMAIL]);
+  i.type('Question 2', 'Your email');
   i.enter('Question 2');
-  deepEqual([plain(i.questions()), i.steps()], [[MEAL, ASKED], 1]);
-  equal(i.at(), 'Blank question 1', 'Enter opens the next one');
-  i.edit('Blank question 1', 'Your email');
-  i.edit('Question 3 example', 'you@example.org');
-  deepEqual(plain(i.questions()).at(-1), EMAIL, 'leaving a box applies it');
-  const [, , { id }] = i.questions();
-  i.press('Apply');
-  deepEqual(i.questions().at(-1), { id, ...EMAIL, placeholder: 'you@example.org' }, 'and keeps its id');
-  i.press('Add question');
+  deepEqual([i.prompts(), i.at(), i.disabled()], [['Name', 'Your email'], 'Blank question 1', true]);
+  equal(i.note(), 'Blank question 1 is empty, so it will be dropped when the form is applied.');
+  i.slot('Add question').setAttribute('tabindex', '0');
   i.enter('Blank question 1');
-  deepEqual([i.names().filter((name) => name.startsWith('Blank')), i.at(), i.questions().length],
-    [[], 'Question 3', 3], 'Enter on a blank one takes it away');
+  deepEqual([i.rows(), i.at(), i.note(), i.steps()],
+    [['Question 1', 'Question 2'], 'Add question', 'Removed the blank question.', 1]);
+  i.press('Add question');
+  i.press('Add question');
+  i.type('Question 2', 'Email address');
+  match(i.note() ?? '', /^2 blank questions are empty, so they will be dropped/);
+  i.leavePanel();
+  deepEqual([i.prompts(), i.rows()], [['Name', 'Email address'], ['Question 1', 'Question 2']]);
+  equal(i.note(), 'Dropped 2 blank questions when the form was applied.');
 });
 
-test('each move and each removal is one Undo, with focus where the author can go on', (t) => {
-  const email = { ...NAME, id: 'e', prompt: 'Your email' }, block = { ...FORM, questions: [MEAL, NAME, email] };
-  const i = mount(t, block);
+test('added, moved and removed in the panel: one Apply is one step, and one Undo takes it all back', (t) => {
+  const i = mount(t, [MEAL, NAME]);
+  i.press('Add question');
+  equal(i.at(), 'Blank question 1');
+  i.type('Blank question 1', 'Email');
+  equal(i.at(), 'Question 3');
   i.press('Move up question 3');
-  deepEqual([i.questions(), i.steps(), i.at()], [[MEAL, email, NAME], 1, 'Move up question 2']);
+  equal(i.steps(), 1, 'as in a list, a press from a box applies what was written with the move');
   i.press('Move up question 2');
-  deepEqual([i.questions(), i.steps(), i.at()], [[email, MEAL, NAME], 2, 'Move down question 1']);
+  i.press('Remove question 3');
+  deepEqual([i.shown(), i.prompts()], [['Email', 'Meal'], ['Meal', 'Email', 'Name']], 'the page waits');
+  i.press('Apply');
+  deepEqual([i.prompts(), i.steps(), i.questions()[1]], [['Email', 'Meal'], 2, MEAL]);
+  i.undo();
+  deepEqual([i.prompts(), i.shown()], [['Meal', 'Email', 'Name'], ['Meal', 'Email', 'Name']]);
+  i.undo();
+  deepEqual(i.questions(), [MEAL, NAME], 'with its choices and its example');
+});
+
+test('an app that refuses: the panel keeps what the author did, and names it when they leave', (t) => {
+  const i = mount(t, [NAME, EMAIL], 'refuses');
+  i.press('Add question');
+  i.type('Question 2', 'Changed');
+  i.press('Move up question 2');
   i.press('Remove question 2');
-  deepEqual([i.questions(), i.steps(), i.at()], [[email, NAME], 3, 'Question 2']);
-  i.undo();
-  deepEqual(i.questions(), [email, MEAL, NAME], 'with its choices and its example');
-  equal(i.box('Question 2').value, 'Meal');
-  i.undo();
-  i.undo();
-  deepEqual(i.questions(), block.questions);
+  deepEqual([i.shown(), i.prompts(), i.disabled()], [['Changed', ''], ['Name', 'Email'], false]);
+  i.show();
+  deepEqual(i.shown(), ['Changed', ''], 'also when the block comes again');
+  i.leaveBlock();
+  match(i.status(), /^Your edit to Question 1 on “.+” wasn’t applied\. The editor could not apply the change\./);
 });
 
-test('words not applied yet are a step before the removal, so Undo brings them back', (t) => {
-  const i = mount(t, { ...FORM, questions: [MEAL, NAME] });
-  i.edit('Question 2', 'Your full name');
+test('a slow app: two presses in a row are both kept, and its answer moves nothing', (t) => {
+  const i = mount(t, [MEAL, NAME, EMAIL], 'slow');
+  i.press('Move up question 3');
+  i.press('Move up question 2');
+  deepEqual([i.shown(), i.at(), i.waiting.length], [['Email', 'Meal', 'Name'], 'Move down question 1', 0]);
+  i.leavePanel();
+  equal(i.waiting.length, 1);
+  const box = i.box('Question 1');
+  i.answer(true);
+  deepEqual([i.prompts(), i.shown(), i.disabled()], [['Email', 'Meal', 'Name'], ['Email', 'Meal', 'Name'], true]);
+  ok(i.box('Question 1') === box, 'the row was kept');
   i.press('Remove question 2');
-  deepEqual([i.questions(), i.steps()], [[MEAL], 2]);
-  i.undo();
-  deepEqual(i.questions(), [MEAL, { ...NAME, prompt: 'Your full name' }]);
+  i.leavePanel();
+  i.answer(false);
+  deepEqual([i.shown(), i.prompts(), i.disabled()], [['Email', 'Name'], ['Email', 'Meal', 'Name'], false],
+    'after a no, it can be applied again');
 });
 
-test('when the words before it can’t be applied, nothing is moved or taken out, and they stay in their box', (t) => {
-  /** @typedef {(i: ReturnType<typeof mount>) => void} Act */
-  for (const [name, stop, go] of /** @type {[string, Act, Act][]} */ ([
-    ['a box that must be mended', (i) => i.edit('Submit label', ''), (i) => i.edit('Submit label', 'Send it')],
-    ['a page that takes nothing now', (i) => i.hold(true), (i) => i.hold(false)]])) {
-    const i = mount(t, { ...FORM, questions: [MEAL, NAME] });
-    stop(i);
-    i.edit('Question 2', 'Your full name');
-    for (const button of ['Remove question 2', 'Move up question 2']) {
-      i.press(button);
-      deepEqual([i.box('Question 2').value, i.questions(), i.steps()], ['Your full name', [MEAL, NAME], 0], name);
-      match(i.panel.textContent, /Not done: the page couldn’t take it yet\. Your words are still here\./);
-      equal(i.at(), button, 'focus stays on the button');
-    }
-    i.show();
-    equal(i.box('Question 2').value, 'Your full name', 'also when the block comes again');
-    go(i);
-    i.press('Remove question 2');
-    deepEqual(i.questions(), [MEAL], name);
-    i.undo();
-    deepEqual(i.questions(), [MEAL, { ...NAME, prompt: 'Your full name' }], name);
-  }
+test('another box that must be mended doesn’t hold the rows', (t) => {
+  const i = mount(t, [NAME, EMAIL]);
+  i.type('Submit label', '');
+  i.press('Add question');
+  i.press('Remove blank question 1');
+  i.type('Question 2', 'Your email');
+  i.press('Move up question 2');
+  deepEqual([i.shown(), i.prompts(), i.disabled()], [['Your email', 'Name'], ['Name', 'Email'], true]);
+  i.type('Submit label', 'Send it');
+  i.press('Apply');
+  deepEqual([i.prompts(), i.steps()], [['Your email', 'Name'], 1]);
 });
 
-test('a removal that the page refuses is not shown as done, and an emptied question can be taken out', (t) => {
-  const i = mount(t, { ...FORM, questions: [MEAL, NAME] });
-  i.hold(true);
+test('the last question stays, and says why under its button', (t) => {
+  const i = mount(t, [MEAL]), remove = () => i.slot('Remove question 1');
+  const held = () => [remove().hasAttribute('data-disabled'), Boolean(remove().closest('[focusable-when-disabled]')),
+    i.panel.querySelector(`[id="${remove().getAttribute('aria-describedby')}"]`)?.textContent];
+  deepEqual(held(), [true, true, LAST]);
+  i.press('Remove question 1');
+  deepEqual(i.rows(), ['Question 1']);
+  i.press('Add question');
+  deepEqual(held(), [true, true, LAST], 'a blank one is none');
+  i.type('Blank question 1 example', 'you@example.org');
+  deepEqual(held(), [true, true, LAST], 'nor is an example alone');
+  match(i.panel.textContent ?? '', /Question 2 cannot be empty\./);
   i.press('Remove question 2');
-  deepEqual([i.box('Question 2').value, i.at()], ['Your name', 'Remove question 2']);
-  i.hold(false);
-  i.edit('Question 2', '');
+  deepEqual([i.rows(), i.disabled(), i.steps()], [['Question 1'], true, 0], 'which goes as a new item does');
+  i.press('Add question');
+  i.type('Blank question 1', 'Name');
+  deepEqual([held(), i.panel.textContent?.includes(LAST)], [[false, false, undefined], false]);
+});
+
+test('a stored question that is emptied needs words, or is taken out as it is stored', (t) => {
+  const i = mount(t, [NAME, MEAL]);
+  i.type('Question 2', '');
+  match(i.panel.textContent ?? '', /Question 2 cannot be empty\./);
+  equal(i.disabled(), true);
   i.press('Remove question 2');
-  deepEqual([i.questions(), i.steps()], [[MEAL], 1]);
+  i.press('Apply');
+  deepEqual(i.questions(), [NAME]);
   i.undo();
-  deepEqual(i.questions(), [MEAL, NAME], 'as it was in the page');
+  deepEqual(i.questions(), [NAME, MEAL]);
 });
 
-test('Enter on a question that must be mended stays there', (t) => {
-  const i = mount(t);
-  i.edit('Question 1', '');
-  i.enter('Question 1');
-  deepEqual([i.at(), i.names().some((name) => name.startsWith('Blank'))], ['Question 1', false]);
-  match(i.panel.textContent, /Question 1 cannot be empty\./);
-});
-
-test('a new question never gets the id of one that was taken out', (t) => {
-  const i = mount(t, { ...FORM, questions: [NAME, MEAL] }), seen = new Set([NAME.id, MEAL.id]);
+test('a new question never gets the id of one that was taken out, and has a name before it takes focus', (t) => {
+  const i = mount(t, [NAME, MEAL]), seen = new Set([NAME.id, MEAL.id]);
+  /** @type {(string | null | undefined)[]} */ const names = [];
+  i.panel.addEventListener('focusin', ({ target }) => {
+    if (/** @type {Element} */ (target).matches('[name=form-label-new]')) names.push(i.at());
+  });
   for (let n = 0; n < 5; n += 1) {
     i.press('Remove question 1');
     i.press('Add question');
-    i.edit('Blank question 1', `New ${n}`);
+    i.type('Blank question 1', `New ${n}`);
     i.press('Apply');
-    const { id } = i.questions().at(-1);
+    const { id, ...rest } = i.questions().at(-1);
+    match(id, /^f-question-[a-z\d]{10,}$/);
     ok(!seen.has(id), `${id} is new`);
     seen.add(id);
+    deepEqual(rest, { type: 'text', prompt: `New ${n}` });
   }
+  ok(names.length >= 5 && names.every((name) => /^(Blank q|Q)uestion/.test(name ?? '')), names.join());
 });
 
-test('the last question stays, and says why beside its button', (t) => {
-  const i = mount(t), remove = () => i.slot('Remove question 1'), LAST = 'A form keeps at least one question.';
-  const why = () => i.panel.querySelector(`#${remove().getAttribute('aria-describedby')}`)?.textContent;
-  const held = () => [remove().hasAttribute('data-disabled'),
-    remove().closest('ui-button')?.hasAttribute('focusable-when-disabled'), i.panel.textContent?.includes(LAST)];
-  deepEqual([held(), why()], [[true, true, true], LAST]);
-  i.press('Remove question 1');
-  deepEqual([i.questions(), i.steps()], [[MEAL], 0]);
+test('a form that has none gets its first, and what is no question keeps its place', (t) => {
+  const i = mount(t, undefined);
   i.press('Add question');
-  deepEqual(held(), [true, true, true], 'a blank one is none');
-  i.edit('Blank question 1 example', 'you@example.org');
-  deepEqual(held(), [true, true, true], 'and nor is an example alone');
-  i.edit('Question 2', 'Your name');
-  deepEqual([held(), remove().hasAttribute('aria-describedby')], [[false, false, false], false]);
-});
-
-test('a new question has its name before it takes focus', (t) => {
-  const i = mount(t);
-  let name = '';
-  i.panel.addEventListener('focusin', ({ target }) => {
-    if (/** @type {Element} */ (target).matches('input')) name = `${i.at()}`;
-  });
-  i.press('Add question');
-  equal(name, 'Blank question 1');
-});
-
-test('an example without a question is marked, and other words of the form leave the questions alone', (t) => {
-  const i = mount(t);
-  i.press('Add question');
-  i.edit('Blank question 1 example', 'you@example.org');
-  match(i.panel.textContent, /Question 2 cannot be empty\./);
-  equal(i.slot('Apply').hasAttribute('data-disabled'), true);
-  i.edit('Question 2', 'Your email');
-  const box = i.box('Question 2');
-  i.edit('Title', 'Come along');
+  i.type('Blank question 1', 'Name');
   i.press('Apply');
-  ok(i.box('Question 2') === box, 'the same box');
-  deepEqual(i.questions().map(({ prompt }) => prompt), ['Meal', 'Your email']);
-});
-
-test('a form that has none gets its first, and what is no question stays', (t) => {
-  const { questions: _, ...none } = FORM, i = mount(t, none);
-  i.press('Add question');
-  i.edit('Blank question 1', 'Your name');
-  i.press('Apply');
-  deepEqual(plain(i.questions()), [ASKED]);
-  const j = mount(t, { ...FORM, questions: [null, MEAL, 'old', NAME] });
+  deepEqual(i.prompts(), ['Name']);
+  const j = mount(t, [null, MEAL, 'old', NAME]);
   j.press('Move down question 1');
+  j.press('Apply');
   deepEqual(j.questions(), [null, NAME, 'old', MEAL]);
 });

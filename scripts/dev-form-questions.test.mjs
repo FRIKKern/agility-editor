@@ -1,5 +1,5 @@
 // An author makes a form for a landing page: a name, an email address and a question, moved and removed, with the
-// mouse and the keyboard. The page, /live, Email and Terminal show all of them, and each step is one Undo.
+// mouse and the keyboard. The page, /live, Email and Terminal show all of them, and each Apply is one Undo.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -75,9 +75,11 @@ test('an author adds, moves and removes the questions of a form', { timeout: 240
       await settled();
       deepEqual(await asked(), ['Your question', 'Your email', 'Your name']);
       equal(await at(), 'Move up question 2');
+      // Moves are the panel's own until Apply.
       await key('Enter');
-      await settled();
       await press('Move down question 2');
+      deepEqual(await asked(), ['Your question', 'Your email', 'Your name']);
+      await press('Apply');
       await settled();
       deepEqual(await asked(), ['Your email', 'Your name', 'Your question']);
       await shot('2-three', BUTTON('Add question'));
@@ -100,15 +102,16 @@ test('an author adds, moves and removes the questions of a form', { timeout: 240
 
       await evaluate(`${EDITOR}.focusBlock('ask')`);
       await press('Remove question 1');
+      equal(await at(), 'Question 1', 'focus is on the one that took its place');
+      equal((await asked()).length, 3, 'the page waits');
+      await press('Apply');
       await settled();
       deepEqual(await asked(), ['Your name', 'Your question']);
-      equal(await at(), 'Question 1', 'focus is on the one that took its place');
-      // Each step back, one at a time.
-      for (const want of [['Your email', 'Your name', 'Your question'], ['Your email', 'Your question', 'Your name'],
-        ['Your question', 'Your email', 'Your name'], ['Your question', 'Your name', 'Your email']]) {
+      // One Undo for each Apply.
+      for (const want of [['Your email', 'Your name', 'Your question'], ['Your question', 'Your email', 'Your name'],
+        ['Your question', 'Your name', 'Your email']]) {
         await undo();
         deepEqual(await asked(), want);
       }
-      equal(await evaluate(`${EDITOR}.section.blocks[1].questions[2].placeholder`), 'you@example.org');
     }
   });

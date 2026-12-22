@@ -1,0 +1,171 @@
+// Rows that an author adds, moves and removes in the block inspector: a list's items and a form's questions. All of it
+// is the panel's own until the block is applied: with Apply, with Enter, or as the author leaves.
+import { createChromeButton } from './button.js';
+
+const PANEL = '[data-slot=agility-block-inspector]', HOLD = 'data-inspector-hold';
+/** @typedef {ReturnType<typeof createChromeButton>} Button */
+/** `box`: where the author writes it. `label`: what it is called now.
+ * @typedef {{ node: HTMLElement, box: { input: HTMLElement }, up?: Button, down?: Button, remove?: Button,
+ *   label: string }} Row */
+
+/** @template {Row} R @param {Document} doc @param {{ node: HTMLElement, items: HTMLElement, add: Button,
+ *   note: HTMLElement, noun: string, whole: string, typing: string, make: () => R, blank: (row: R) => boolean,
+ *   controls: () => void, locked: () => boolean, options: import('./inspector-field.js').InspectorOptions }} how
+ *   `typing`: the boxes a press on a button may leave */
+export function inspectorRows(doc, { node, items, add, note, noun, whole, typing, make, blank, controls, locked,
+  options: { refresh, submit = () => false } }) {
+  /** @type {R[]} */ let rows = [];
+  let drawing = false, dropped = '';
+  /** @type {Element | null} */ let next = null;
+  const blanks = (/** @type {number} */ n) => n === 1 ? `1 blank ${noun}` : `${n} blank ${noun}s`;
+
+  /** @type {Element | null} */ let held = null;
+  // A pointer press from a box onto a row action applies after its click: applying on mousedown redraws the
+  // canvas above, which can move the action out from under the pointer before the click lands.
+  node.addEventListener('pointerdown', (event) => {
+    held?.removeAttribute(HOLD);
+    const control = /** @type {Element} */ (event.target).closest('ui-button, ui-checkbox');
+    held = control && doc.activeElement?.matches(typing) ? control : null;
+    held?.setAttribute(HOLD, '');
+  }, true);
+  node.addEventListener('click', () => {
+    if (!held) return;
+    held.removeAttribute(HOLD);
+    held = null;
+    submit();
+  });
+  // An apply from a field's blur runs before focus lands, so remember where focus is going.
+  node.addEventListener('blur', (event) => { next = /** @type {Element | null} */ (event.relatedTarget); }, true);
+  // Leaving the inspector from a row action or a checkbox applies the draft, as leaving a field does.
+  node.addEventListener('focusout', (event) => {
+    const target = /** @type {Element} */ (event.target);
+    const to = /** @type {Element | null} */ (event.relatedTarget);
+    if (drawing || locked() || target.matches('input, textarea') || to?.closest(PANEL)) return;
+    if (!node.contains(doc.activeElement)) submit();
+  });
+
+  function draw() {
+    items.replaceChildren(...rows.map((row) => row.node));
+    controls();
+  }
+
+  /** @param {number} index */
+  function addAfter(index) {
+    const row = make();
+    rows.splice(index + 1, 0, row);
+    draw();
+    row.box.input.focus();
+    refresh();
+  }
+
+  /** @param {R} row @param {number} by 0 takes it out */
+  function move(row, by) {
+    const from = rows.indexOf(row);
+    rows.splice(from, 1);
+    if (by) rows.splice(from + by, 0, row);
+    drawing = true;
+    try { draw(); } finally { drawing = false; }
+    if (by) {
+      const [same, other] = by < 0 ? [row.up, row.down] : [row.down, row.up];
+      (same.slot.hasAttribute('data-disabled') ? other.slot : same.slot).focus();
+    } else {
+      (rows[Math.min(from, rows.length - 1)]?.box.input ?? add.slot).focus();
+    }
+    refresh();
+  }
+
+  // Enter applies the block, as it does in every inspector, then opens the next row.
+  // Enter on a blank row drops it instead, so a run of rows ends without leaving a blank behind.
+  /** @param {R} row @param {HTMLInputElement} input */
+  function onEnter(row, input) {
+    input.setAttribute('data-inspector-row', '');
+    input.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented || event.key !== 'Enter' || event.isComposing || event.keyCode === 229
+        || input.readOnly) return;
+      event.preventDefault();
+      if (!blank(row)) {
+        submit();
+        addAfter(rows.indexOf(row));
+        return;
+      }
+      const from = rows.indexOf(row);
+      rows.splice(from, 1);
+      (rows[from]?.box.input ?? add.slot).focus();
+      row.node.remove();
+      dropped = `Removed the blank ${noun}.`;
+      controls();
+      if (!submit()) refresh();
+    });
+  }
+
+  return {
+    draw, addAfter, onEnter,
+    get all() { return rows; },
+    get length() { return rows.length; },
+    /** Other rows, or another version of them. @param {R[]} made */
+    set all(made) {
+      rows = made;
+      dropped = '';
+    },
+    /** Move up, Move down and Remove, under the row's boxes. @param {R} row */
+    actions(row) {
+      const actions = doc.createElement('div');
+      actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:var(--agility-gap-s, calc(var(--ui-spacing)*2))';
+      const [up, down, remove] = [['Move up', -1], ['Move down', 1], ['Remove', 0]].map(([name, by]) => {
+        const action = createChromeButton(doc, `${name}`, () => { move(row, Number(by)); });
+        Object.assign(action.slot.dataset, { variant: 'ghost', size: 'sm' });
+        actions.append(action.host);
+        return action;
+      });
+      row.node.append(actions);
+      Object.assign(row, { up, down, remove });
+    },
+    /** @param {boolean} disabled */
+    hold(disabled) {
+      add.setDisabled(disabled);
+      rows.forEach(({ up, down, remove }, i) => {
+        up.setDisabled(disabled || i === 0);
+        down.setDisabled(disabled || i === rows.length - 1);
+        remove.setDisabled(disabled);
+      });
+    },
+    /** Whether the row is called something else now. @param {R} row @param {string} label */
+    call(row, label) {
+      if (row.label === label) return false;
+      row.label = label;
+      for (const { host, slot } of [row.up, row.down, row.remove]) {
+        const name = `${slot.textContent} ${label.toLowerCase()}`;
+        host.setAttribute('aria-label', name);
+        slot.setAttribute('aria-label', name);
+      }
+      return true;
+    },
+    /** The rows this inspector just applied came back: keep them, focus and typing; drop the blank ones.
+     * @param {(row: R) => void} take */
+    adopt(take) {
+      let gone = 0;
+      rows = rows.filter((row) => {
+        if (!blank(row)) {
+          take(row);
+          return true;
+        }
+        if (next && row.node.contains(next)) return true;
+        row.node.remove();
+        gone++;
+        return false;
+      });
+      if (gone) dropped = `Dropped ${blanks(gone)} when the ${whole} was applied.`;
+    },
+    /** Focus has landed. */
+    landed() { next = null; },
+    /** Blank rows never block Apply: the note says which are left out, then how many were dropped.
+     * @param {string[]} left @param {boolean} changed */
+    say(left, changed) {
+      if (changed) dropped = '';
+      const leftOut = left.length === 1 ? `${left[0]} is empty, so it` : `${blanks(left.length)} are empty, so they`;
+      const text = left.length ? `${leftOut} will be dropped when the ${whole} is applied.` : dropped;
+      if (note.textContent !== text) note.textContent = text;
+      note.hidden = !text;
+    },
+  };
+}
