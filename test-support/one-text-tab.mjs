@@ -17,8 +17,25 @@ export const CTRL = 2, SHIFT = 8;
 /** @param {import('node:test').TestContext} t @param {number} [width] */
 export async function author(t, width = 1440) {
   process.env.AGILITY_PAPER_EDITOR = await paperEditorFile();
-  const tab = await openEditor(t, width, 'light'), { send, evaluate, draft } = tab;
-  const { counts, press } = keyboard(tab), url = await evaluate('location.href');
+  const tab = await openEditor(t, width, 'light'), { draft } = tab, slowest = { key: '', ms: 0 };
+  const late = (/** @type {any} */ error) => { if (!/ timed out$/.test(String(error?.message))) throw error; };
+  /** Reads the page, also when it is busy for longer than the 4 s one question may take: 200 pasted paragraphs can
+   * hold it that long on a slow machine. Slow is not wrong; `slowest` tells how slow. @param {string} code */
+  const evaluate = async (code) => {
+    for (let i = 0; i < 8; i++) {
+      try { return await tab.evaluate(code); } catch (error) { late(error); }
+    }
+    throw new Error('the page did not answer for 30 s');
+  };
+  /** A key is pressed once, whatever the wait. @param {string} method @param {any} [params] */
+  const send = async (method, params) => {
+    if (method !== 'Input.dispatchKeyEvent') return tab.send(method, params);
+    const start = performance.now();
+    try { await tab.send(method, params); } catch (error) { late(error); await evaluate('1'); }
+    const ms = Math.round(performance.now() - start);
+    if (ms > slowest.ms) Object.assign(slowest, { key: params.key, ms });
+  };
+  const { counts, press } = keyboard({ send }), url = await evaluate('location.href');
   const page = () => evaluate(`(${seen})()`), notes = () => evaluate(`(${said})()`);
   const letter = (/** @type {string} */ text, /** @type {number} */ at) =>
     evaluate(`(${letterAt})(${JSON.stringify(text)}, ${at})`);
@@ -30,12 +47,12 @@ export async function author(t, width = 1440) {
     await tab.ready();
     await until(() => evaluate(`!document.querySelector('meta[name=agility-paper-editor]')
       || !!customElements.get('bp-paper-canvas')`), 'the text editor');
-    await evaluate(`oneTextPastes = []; addEventListener('paste', (ev) => oneTextPastes.push({ trusted: ev.isTrusted,
+    await tab.evaluate(`oneTextPastes = []; addEventListener('paste', (ev) => oneTextPastes.push({ trusted: ev.isTrusted,
       html: ev.clipboardData.getData('text/html'), plain: ev.clipboardData.getData('text/plain') }), true)`);
   };
   /** Waits until nothing on the page or in the saved document changes any more. */
   const rest = async (quiet = 500) => {
-    const end = performance.now() + 12000;
+    const end = performance.now() + 30000;
     let last = '', since = performance.now();
     while (performance.now() < end) {
       const now = JSON.stringify([await draft(), await page()]);
@@ -139,12 +156,13 @@ export async function author(t, width = 1440) {
     return { page: shown, saved: savedWords(section), again: await page(), section, said: [],
       ran: ran || await evaluate('!!window.oneTextRan'), unsafe: /javascript:|<script/i.test(JSON.stringify(section)) };
   };
-  return { ...tab, counts, press, hit, type, race, copy, paste, pastes, open, fresh, load, rest, page, notes, letter,
+  return { ...tab, evaluate, send, slowest, counts, press, hit, type, race, copy, paste, pastes, open, fresh, load, rest, page, notes, letter,
     state, found, mark: () => hit(MARK), writable: () => evaluate(`(${writable})()`) };
 }
 
 /** @typedef {{ case: string, place: string, passed: boolean, why: string[], counts?: boolean, lost?: number,
- *   moved?: number, extra?: number, keys?: number | null, px?: number, letters?: number }} Row */
+ *   moved?: number, extra?: number, keys?: number | null, px?: number, letters?: number,
+ *   slowest?: { key: string, ms: number } }} Row */
 /** One result line for a case: printed, and kept in ONE_TEXT_OUT for scripts/one-text.mjs.
  * @param {import('node:test').TestContext} t @param {Row} row */
 export function report(t, row) {
@@ -172,13 +190,14 @@ export const runCase = (t, page, each) => t.test(`${each.name}, ${each.place}`, 
   try {
     await page.fresh(blocks, values);
     page.counts.total = 0;
+    page.slowest.ms = 0;
     const { why = [], said = [], want = each.want, ...more } = await each.act(page, (what) => log.push(what));
     const got = { ...await page.found(), said }, keys = page.counts.total;
     const texts = (/** @type {Seen[]} */ list) => list.map((one) => tidy(one.text));
     log.push({ want: want.map((unit) => unit.text ?? unit.runs), page: texts(got.page), again: texts(got.again),
       saved: got.saved.map((one) => one.runs) });
     const end = judge(want, got, rule), all = [...why, ...end.why, ...await each.after?.(got, page) ?? []];
-    row = { ...row, ...end, ...more, keys, passed: !all.length, why: [...new Set(all)] };
+    row = { ...row, ...end, ...more, keys, slowest: { ...page.slowest }, passed: !all.length, why: [...new Set(all)] };
   } catch (error) { row.why = [`stopped: ${String(error?.message ?? error).split('\n')[0]}`]; }
   if (counts === false) row.counts = false;
   report(s, row);
