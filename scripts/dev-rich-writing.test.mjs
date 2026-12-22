@@ -68,6 +68,20 @@ for (const [width, scheme] of looks) test(`italic and a link typed in the paragr
   if (link) assert.deepEqual(runs.find((run) => run.marks.some((m) => m.href)),
     { type: 'text', text: 'should', marks: [{ type: 'link', href: HREF }] });
   await shot('rich-4-after');
+  if (!link) {
+    // The note's way is there: the panel's button can be scrolled to, pressed, and opens a field for the address.
+    const place = await evaluate(`(() => { const b = document.querySelector('ui-button[aria-label="Edit paragraph"]');
+      b.scrollIntoView({ block: 'center' });
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return { x, y, seen: b.contains(document.elementFromPoint(x, y)) }; })()`);
+    assert.ok(place.seen, 'Edit paragraph can be pressed');
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent',
+      { type, x: place.x, y: place.y, button: 'left', clickCount: 1 });
+    await until(() => evaluate(`!!document.querySelector('[role=group] input[aria-label="Link URL"]')`),
+      'the panel\'s own way to a link');
+    await shot('rich-4-edit-paragraph');
+    await evaluate(`document.querySelector('ui-button[aria-label="Cancel paragraph"] [data-slot=button]').click()`);
+  }
 
   // The same words and formatting on every surface.
   const now = await saved(), at = (path) => evaluate('location.origin').then((origin) => new URL(path, origin));
