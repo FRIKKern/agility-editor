@@ -1,4 +1,4 @@
-// What paper-editor-trial-tables.mjs pastes. A case with WAITS in its name fails until the editor is changed.
+// What paper-editor-trial-tables.mjs pastes.
 import { readFileSync } from 'node:fs';
 
 export const SHARED = JSON.parse(
@@ -11,6 +11,7 @@ const own = (name, where, html, plain, words, marks = []) => ({ name, where, htm
 export const OWN = [
   own('plain text only, in the middle of a sentence', 'middle', '', TABS, ROWS),
   own('plain text only, over selected words', 'over selection', '', TABS, ROWS),
+  own('a plain word in an italic link', 'in italic link', '', 'NEW', ['NEW']),
   own('heading and nested list', 'alone', LIST, LINES, PACK),
   own('heading and nested list, in the middle of a sentence', 'middle', LIST, LINES, PACK),
   own('heading and nested list, over selected words', 'over selection', LIST, LINES, PACK),
@@ -30,17 +31,16 @@ export const OWN = [
   'Tea\t4,50\nCake\t', ['Tea', '4,50', 'Cake']),
 ];
 
-/** Plain text with Markdown signs: a sign is a character the writer copied. The marked ones wait for Barkpark. */
-const WAITS = 'waits for Barkpark';
-export const SIGNS = /** @type {const} */ ([['- [ ] task', WAITS], ['# head', WAITS],
-  ['1. first', WAITS], ['*word*', WAITS], ['a_b_c', ''], ['> said', WAITS], ['```', ''], ['```\nlet a\n```', WAITS],
-  ['Intro\n- [ ] task\n# head\n1. first\n*word*\na_b_c\n> said\n```\nlet a\n```', WAITS]])
-  .map(([text, waits]) => own(`${JSON.stringify(text)}${waits && `, ${waits}`}`, 'alone', '', text, text.split('\n'),
-    text.includes('\n') ? [] : [{ words: text }]));
+/** Plain text with Markdown signs: a sign is a character the writer copied, and so is a space. */
+export const SIGNS = ['- [ ] task', '# head', '1. first', '*word*', 'a_b_c', 'A. Hansen wrote', '> said', '```',
+  '```\nlet a\n```', 'two  spaces\n  and an indent',
+  'Intro\n- [ ] task\n# head\n1. first\n*word*\na_b_c\n> said\n```\nlet a\n```']
+  .map((text) => ({ ...own(JSON.stringify(text), 'alone', '', text, text.split('\n'),
+    text.includes('\n') ? [] : [{ words: text }]), exact: true }));
 /** Pastes with no words to add: the page stays as it was, and the writer is told. Name, HTML, plain text, file. */
 const PNG = 'image/png', PICTURE = '<img src="https://example.org/a.png" alt="A">';
 export const NOTHING = [
-  [`a picture file alone, ${WAITS}`, '', '', PNG], ['a picture file and its HTML', PICTURE, '', PNG],
+  ['a picture file alone', '', '', PNG], ['a picture file and its HTML', PICTURE, '', PNG],
   ['a picture by its address', PICTURE, '', ''], ['cells and a picture file', ROW, TABS, PNG],
   ['a rule', '<hr>', '', ''], ['empty cells', '<table><tr><td></td><td></td></tr></table>', '\t', ''],
   ['another kind of file', '', '', 'application/pdf']];

@@ -1,6 +1,6 @@
 // Pasted tables, lists and headings keep every word, in real Chrome against the pinned editor bytes. The first cases
 // (test-support/paste-cases.json) are shared with the editor's own tests; OWN adds Agility's. Nothing here is expected
-// to fail or skipped: until the editor keeps a pasted table's words, this job is red and says which cases lose them.
+// to fail or skipped.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -86,6 +86,7 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
       const pasted = await live(), all = leaves(pasted), text = all.map((leaf) => leaf.text).join('');
       s.diagnostic(JSON.stringify(await report(c.plain, pasted)));
       assert.equal(bare(text), bare(place.before + c.words.join('') + place.after), 'none lost, none twice, in order');
+      if (c.exact) assert.equal(text, `${c.plain}\n`, 'sign for sign, space for space');
       assert.match(text, new RegExp(c.words.map(escape).join('\\s+')), 'no two lines or cells run together');
       for (const mark of c.marks) for (const leaf of look(all, mark.words)) {
         assert.deepEqual([!!leaf.italic, leaf.href, !!leaf.bold], [!!mark.italic, mark.href, false], mark.words);
@@ -110,6 +111,18 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
     s.diagnostic(JSON.stringify({ ...said, events: await T('events') }));
     assert.deepEqual([now, said.page], [start, ['Old words']]);
     assert.ok(said.note, 'the writer is told');
+  });
+  // Known and meant: a dragged picture is not handled as a pasted one. Whether the writer is told is printed.
+  await t.test('a picture file dragged in takes no words', async (s) => {
+    await T(`mount('bp-paper-canvas', [{ text: 'Old words' }])`);
+    await T('el.focusSelection()');
+    await sleep(60);
+    const start = await live();
+    await T(`drop('image/png')`);
+    await sleep(600);
+    const now = await live(), said = await report('a dragged picture', now);
+    s.diagnostic(JSON.stringify({ ...said, html: await T('html()'), events: await T('events') }));
+    assert.deepEqual(leaves(now), leaves(start));
   });
   // The editor's own cases, not Agility's setup: a list where lists are allowed and bold is not, and bold's shortcut
   // reaching the editor.

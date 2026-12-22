@@ -106,6 +106,30 @@ for (const width of [1440, 390]) test(`cells with a picture on the clipboard are
   assert.deepEqual((await block()).content, portableParagraph([...RUNS.slice(0, 2), { text: ' first.!' }]));
 });
 
+test('plain text with Markdown signs is saved sign for sign', { timeout: 60000, skip: !findChrome() }, async (t) => {
+  const page = await writing(t, 1440, 'light', 'Start:'), { evaluate, press, move, open, saved } = page;
+  const lines = ['- [ ] task', '# head', '1. first', '*word*', 'a_b_c', 'A. Hansen wrote', '> said', '```', 'let a',
+    '```'];
+  await page.loaded();
+  const before = await saved();
+  await open(1);
+  await move('End', 1);
+  await evaluate(`(() => { const data = new DataTransfer();
+    data.setData('text/plain', ${JSON.stringify(lines.join('\n'))});
+    ${TEXT}.dispatchEvent(new ClipboardEvent('paste',
+      { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+  await sleep(300);
+  await press('Escape');
+  await until(async () => JSON.stringify(await saved()).includes('Hansen'), 'the pasted words');
+  const { blocks } = await saved();
+  const words = blocks.filter((b) => b.type === 'paragraph').map((b) => b.text ?? b.content);
+  t.diagnostic(JSON.stringify(words));
+  assert.deepEqual(words, [`Start:${lines[0]}`, ...lines.slice(1)]);
+  await page.settled(JSON.stringify(blocks));
+  assert.ok(await evaluate(`${EDITOR}.undo()`));
+  await page.settled(JSON.stringify(before.blocks));
+});
+
 test('Japanese through an input method, after formatted words', { timeout: 90000, skip: !findChrome() }, async (t) => {
   const page = await writing(t, 1440, 'light', { content: portableParagraph(RUNS) });
   const { evaluate, send, press, type, move, open, saved, block } = page;

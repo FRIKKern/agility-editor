@@ -25,7 +25,7 @@ export const JOBS = [
       + ' && if node --test --test-reporter=tap scripts/dev-rich-writing.test.mjs; then exit 1; fi',
     minutes: 8,
   },
-  // Red until the editor keeps every word of every pasted case (cases shared with its tests).
+  // Every typed character and every pasted word, on the trial file (some cases shared with its tests).
   {
     name: 'typed and pasted text',
     run: 'node --test --test-reporter=tap --test-concurrency=2 scripts/paper-editor-trial-tables.mjs'

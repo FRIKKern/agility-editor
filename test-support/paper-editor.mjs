@@ -76,5 +76,12 @@ export function writer({ window, document }) {
     surface().dispatchEvent(event);
     await settle();
   }
-  return { surface, settle, key, select, paste, type: (words) => paste('', words) };
+  /** Typed letters take the formatting at the caret, as pasted ones need not. A page without layout has no typing of
+   * its own, so this goes straight to the editor's document. */
+  async function type(words) {
+    const { view } = surface().closest('bp-paper-canvas')._editor;
+    view.dispatch(view.state.tr.insertText(words));
+    await settle();
+  }
+  return { surface, settle, key, select, paste, type };
 }

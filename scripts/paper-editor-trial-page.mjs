@@ -96,6 +96,14 @@ export const PAGE = String.raw`function install(id, vocabulary) {
     T.el.querySelector('.ProseMirror')
       .dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   };
+  T.drop = (file) => {
+    const data = new DataTransfer(), to = T.el.querySelector('.ProseMirror p');
+    data.items.add(new File(['x'], 'dragged', { type: file }));
+    const r = to.getBoundingClientRect(), at = { clientX: r.left + 40, clientY: r.top + r.height / 2 };
+    for (const type of ['dragover', 'drop']) {
+      to.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true, ...at }));
+    }
+  };
   T.chrome = () => [...document.querySelectorAll('[class^="bp-"]')].filter((n) => n.checkVisibility()
     && n.getBoundingClientRect().height && !n.matches('.bp-paper-editor-body'))
     .map((n) => [n.className, n.textContent.trim().slice(0, 60)]);
