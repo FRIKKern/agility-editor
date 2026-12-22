@@ -30,7 +30,8 @@ async function twice(t, live) {
   const next = [app.save(), app.save()].map((each) => each.then(() => 'saved', ({ message }) => message));
   go();
   await assert.rejects(first, /Could not reach Barkpark/);
-  return { server, app, ends: await Promise.all(next), wordsOf: (/** @type {any} */ row) => row.sections[0].blocks[1].text };
+  return { server, app, ends: await Promise.all(next),
+    wordsOf: (/** @type {any} */ row) => row.sections[0].blocks[1].text };
 }
 
 test('the waiting save finds the draft that arrived, and stores the rest', async (t) => {

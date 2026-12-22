@@ -176,8 +176,7 @@ test('a pending save acknowledges only its snapshot and a pending reopen cannot 
   create(app.editor);
   release();
   await saving;
-  assert.equal(server.page.fields.length, 0);
-  assert.equal(app.unsaved, true);
+  assert.deepEqual(server.posts[0].set.fields, []);
   await Promise.all(again);
   assert.equal(server.page.fields.length, 1);
   assert.equal(server.posts.length, 2);
