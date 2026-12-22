@@ -220,7 +220,7 @@ test('what a move and its Undo said stays, through a later layout and through a 
   page.press('ArrowDown', { altKey: true });
   page.release();
   const moved = page.note();
-  assert.equal(moved, `Moved ${NAME}. Block 2 of 4.`);
+  assert.equal(moved, `Moved ${NAME}. Block 2 of 4. The phone page follows.`);
   const { area } = el.section.layout.frames.wide.places.a1;
   assert.ok(el.apply({ op: 'place', section: 's1', frame: 'wide', id: 'a1',
     area: [area[0] + 1, area[1], area[2] + 1, area[3]] }, 'Move'));

@@ -1,3 +1,0 @@
-twice();
-twice();
-right();

@@ -7,7 +7,7 @@ import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { createM1Page } from '../model/m1-page.js';
 import { sameData } from '../ops/collection-fields.js';
 import { openWords } from './open-words.js';
-import { publishApp, saveTurns } from './publish-app.js';
+import { publishApp } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
 export { portableParagraph } from '../model/paragraph-runs.js';
@@ -112,7 +112,7 @@ export async function mountAgilityEditor(container, options = {}) {
   async function request(kind, signal, discard = false, work = undefined) {
     // An autosave may come while the author publishes. It waits its turn, rather than fail.
     if (kind === 'save') while (publisher.asking) await publisher.asking.catch(() => {});
-    if (busy || (kind !== 'save' && saves.pending)) throw new Error('A draft request is already in progress.');
+    if (busy) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
     const before = structuredClone(current());
@@ -155,8 +155,6 @@ export async function mountAgilityEditor(container, options = {}) {
     }
   }
 
-  const saves = saveTurns(signal => request('save', signal),
-    () => lifetime.signal.aborted || editing() || unsaved() ? null : saved);
   const publisher = publishApp({ store, editor, unsaved, editing, page: () => saved,
     // Words written while it was on its way stay unsaved, and are saved as a new draft of what is public then.
     keep(page) { saved = page; if (!dirty()) editor.rev = saved.rev; },
@@ -173,8 +171,8 @@ export async function mountAgilityEditor(container, options = {}) {
     /** Whether leaving now could lose words: unsaved edits, words in an open editor, a changed page on its way to
      * Barkpark, or a save nobody confirmed. */
     get unsaved() { return unsaved(); },
-    /** While a save is on its way, all calls share one that starts after it. */
-    save: saves.save,
+    /** @param {AbortSignal} [signal] */
+    save: signal => request('save', signal),
     /** The step before publishing: `first` when readers can't see the page yet. It publishes nothing. */
     reviewPublish: publisher.review,
     /** What to do before the page can be published, or why it can't be, in one sentence. '' when it can be tried. */

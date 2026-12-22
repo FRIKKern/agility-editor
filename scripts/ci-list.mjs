@@ -6,17 +6,12 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: 'the proof', run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs', minutes: 15 },
-  { name: 'who owns the words', run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known', minutes: 15 },
-  { name: 'publish, Paper, SDK and checks', minutes: 15,
-    run: 'git fetch -q --depth=1 origin fcabc37b614863c8b346740afe48cebfc8b7e0c4; git checkout -q -f fcabc37b614863c8b346740afe48cebfc8b7e0c4; s=0; node --test test/publish*.test.mjs test/open-published*.test.mjs test/paper-*.test.mjs test/sdk-*.test.mjs'
-      + ' test/save-turns*.test.mjs test/undo-reload*.test.mjs || s=1; node scripts/check.mjs || s=1;'
-      + ' npx --no-install tsc -p jsconfig.json || s=1; echo ======; git fetch -q --depth=1 origin 5d22e34c09cb70966cb27e4cafcb397e4619400d; git checkout -q -f 5d22e34c09cb70966cb27e4cafcb397e4619400d; node scripts/check.mjs || s=1;'
-      + ' node --test test/check*.test.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s' },
-  { name: 'letters, then the new cases without the change, must be red', minutes: 15,
-    run: 'node --test --test-reporter=tap scripts/embed-letters.mjs; echo ======; cp test-support/text-owner-host.mjs /tmp/h.mjs;'
-      + ' git fetch -q --depth=1 origin main; git checkout -q -f FETCH_HEAD; cp /tmp/h.mjs test-support/text-owner-host.mjs;'
-      + ' node scripts/text-owner.mjs --only "an app that saves after|a save fails while"' },
+  { name: 'texts and checks', minutes: 15,
+    run: 's=0; node --test --test-reporter=tap src/element/article-writing.test.mjs src/element/continuous-writing.test.mjs src/element/caption-action.test.mjs src/element/commit.test.mjs src/element/heading-writing.test.mjs src/element/canvas-text-edit.test.mjs src/element/canvas-text-edit-keeps.test.mjs src/element/empty-paragraph.test.mjs src/element/canvas-text-edit-input.test.mjs src/element/embed-contract.test.mjs src/element/article-history-queue.test.mjs src/element/write-while-saving.test.mjs src/element/article-key-queue.test.mjs src/element/acceptor-orders.test.mjs test/acceptor-keeps-words.test.mjs || s=1; git fetch -q --depth=1 origin d4e477284440f66381ddd47ef78de5d1ab738967; git checkout -q -f d4e477284440f66381ddd47ef78de5d1ab738967; node scripts/check.mjs || s=1;'
+      + ' npx --no-install tsc -p jsconfig.json || s=1; exit $s' },
+  { name: 'the same tests on b1465d92, must be red', minutes: 15,
+    run: 'mkdir k; cp test/acceptor-keeps-words.test.mjs src/element/acceptor-orders.test.mjs k; git fetch -q --depth=1 origin b1465d92c6774b160cf0b0ebc1972e2de47b5758; git checkout -q -f b1465d92c6774b160cf0b0ebc1972e2de47b5758; cp k/acceptor-keeps-words.test.mjs test; cp k/acceptor-orders.test.mjs src/element;'
+      + ' node --test --test-reporter=tap test/acceptor-keeps-words.test.mjs; ORDERS=300 node --test --test-reporter=tap src/element/acceptor-orders.test.mjs' },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

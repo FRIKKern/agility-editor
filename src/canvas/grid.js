@@ -97,6 +97,8 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen) 
 export function renderCanvas(canvas, rawSection, frameName, state) {
   const gen = (genOf(canvas) ?? 0) + 1;
   apply(weakSet, renderGen, [canvas, gen]);
+  flushText(canvas);
+  if (genOf(canvas) !== gen) return false;
   const blurred = saved.newSet();
   while (true) {
     const focused = deepActiveElement(canvas);
@@ -106,8 +108,6 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     if (typeof blur === 'function') apply(blur, focused, []);
     if (genOf(canvas) !== gen) return false;
   }
-  flushText(canvas);
-  if (genOf(canvas) !== gen) return false;
   const copied = copyOf(rawSection), copiedState = copyOf(state);
   const section = /** @type {Section | null} */ (copied !== null && typeof copied === 'object' ? copied : null);
   const lifted = /** @type {Lifted | null} */ (field(copiedState, 'lifted') ?? null);

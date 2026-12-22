@@ -81,42 +81,6 @@ export const HOSTED = [
       app.destroy();
     }
     return { why: wrong.length ? ['leaving does not ask'] : [], wrong };`),
-  // docs/SDK.md: save() may be called as often as the app likes.
-  hosted('an app that saves after every change', { one: page(TITLE) }, `
-    const one = store('one', data.one), why = [], refused = [], saves = [];
-    const app = await mountAgilityEditor(host, { barkpark: one.options });
-    one.after = 80;
-    app.editor.addEventListener('bp-agility:ops', () => {
-      saves.push(app.save().catch((error) => refused.push(error.message)));
-    });
-    for (let i = 1; i <= 6; i++) { write(app.editor, 'p1', 'Written ' + i); await sleep(25); }
-    while (saves.length) await saves.shift();
-    if (words(one.page.sections[0])[1] !== 'Written 6') why.push('what is stored');
-    if (app.unsaved) why.push('leaving asks with nothing to lose');
-    if (refused.length) why.push('a save is refused');
-    app.destroy();
-    return { why, refused, stored: words(one.page.sections[0]) };`),
-  hosted('a save fails while the next one waits', { one: page(TITLE) }, `
-    const one = store('one', data.one), why = [], { request } = one.options;
-    let posts = 0;
-    one.options.request = async (url, init) => {
-      if (init.method !== 'POST' || ++posts > 1) return request(url, init);
-      await sleep(80);
-      return Response.json({ error: { code: 'validation_failed', message: 'Too long' } }, { status: 422 });
-    };
-    const app = await mountAgilityEditor(host, { barkpark: one.options });
-    const save = () => app.save().then(() => 'saved', () => 'failed');
-    write(app.editor, 'p1', 'Written first');
-    const first = save();
-    await sleep(20);
-    write(app.editor, 'p2', 'Written next');
-    const ends = await Promise.all([first, save(), save()]);
-    const [, ...stored] = words(one.page.sections[0]);
-    if (ends.join() !== 'failed,saved,saved') why.push('the wrong one hears that it failed');
-    if (stored.join() !== 'Written first,Written next') why.push('what is stored');
-    if (posts !== 2) why.push('it is sent again');
-    app.destroy();
-    return { why, ends, stored, posts };`),
   hosted('an app that chooses Compact before it mounts the width tools', { one: page(TITLE) }, `
     const { mountViewport } = await import('@agility/editor/layout');
     const editor = document.createElement('bp-agility');

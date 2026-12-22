@@ -149,7 +149,8 @@ touched.
 
 - **Attributes:** `doc-id` (always edited as `drafts.<id>`), `dataset`, `frame` (`wide|compact`), `skin`, `scheme`
   (`light|dark|system`), `contract` (the host's expected contract; a newer element serves older contracts' events),
-  `readonly`. `skin` takes the names of BarkUI's final theme set (its theme overhaul waits on the owner's choice).
+  `readonly`. A host that saves by itself sets `draft-saving="save"` while it does, never `readonly`: that is a lock,
+  and stops the author. `skin` takes the names of BarkUI's final theme set (its theme overhaul waits on the owner's choice).
   Adding a skin is additive; renaming or removing one is not.
 - **No `frame`:** the element takes the layout that fits the width it is given: `compact` below 768 px, `wide`
   from 768 px, and it follows a resize across 768. A `frame` the host sets (attribute or property) or the author
@@ -215,6 +216,10 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
 - `apply`, `undo` and `redo` return whether submission started. The section, history and `bp-agility:ops`
   advance only after a valid result. The host should reject with the parsed Core error on failure.
   The element also checks HTTP status when supplied and accepts a JSON fetch Response only on 2xx.
+- The author writes on while `acceptor` works, in the same text and after what was sent. Paragraphs finished with Enter
+  meanwhile are the next step, and one Undo takes them back together. The sent words can't change, and no other text
+  opens, until the answer: the editor says so, and opens the text that was pressed then. A rejected step keeps all words
+  in the box, and nothing is sent until the author asks.
 - Rejection emits `bp-agility:error {code, message, fields, rev, current, path, retryable}`. For a 422
   `field_revision_conflict`, `fields` contains the conflicting `{path, current}` entries. The first entry
   supplies missing top-level `path` and `current`. The reported server revision and values are for comparison.

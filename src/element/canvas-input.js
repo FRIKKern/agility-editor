@@ -146,7 +146,7 @@ export function createCanvas(doc, ctrl) {
     return typeof result !== 'string' || !result;
   }
   return Object.assign(canvas, {
-    insertQuote, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
+    insertQuote, answer: open.answer, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
   });
 }
 

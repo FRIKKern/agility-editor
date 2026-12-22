@@ -13,9 +13,9 @@ const NO_REDO = line('controller.js', "redo: () => input.history('redo'),", 'red
 const SILENT = line('sdk.js', 'const unsaved = () =>', 'const unsaved = () => false &&');
 export const DROPPED = { files: [['text-edit.js', 'if (!focused()) finish(false);', 'if (!focused()) close(false);'],
   ['text-edit.js', 'if (!wait(held)) finish(false);', 'if (!wait(held)) close(false);']] };
-const EXTRA = line('text-edit.js', 'raw.slice(0, split) : raw, multiline)',
-  "raw.slice(0, split) : raw, multiline) || (edit.continuation ? 'x' : '')");
-const HALF = line('text-edit.js', 'cleanText(raw.slice(split), true)', "''");
+const EXTRA = line('text-edit.js', 'value = cleanText(first, multiline);',
+  "value = cleanText(first, multiline) || (edit.continuation ? 'x' : '');");
+const HALF = line('text-edit.js', 'raw.slice(split)]', "'']");
 const ONE_COLUMN = line('article-keys.js', 'try { run.push(', 'try { if (!run.preview) run.push(');
 const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.finish(section, false);');
 const FORM_KEPT = line('paragraph-editor.js', "=== 'Escape') finish();", "=== 'Escape') apply();");
@@ -119,10 +119,6 @@ export const BREAKS = [
     ...REFUSED.map((name) => `${name}, app`)),
   ...each(line('bp-agility.js', '      keepRoom(canvas);\n', ''), /beside the button/,
     ...twice('a press on a panel control right after a save')),
-  ['an app that saves after every change, app', line('sdk.js', 'save: saves.save,',
-    "save: (signal) => request('save', signal),"), /what is stored.*a save is refused/],
-  ['a save fails while the next one waits, app', line('save-turns.js', '() => over(false)',
-    '() => { next?.end(answer); running = next = null; }'), /the wrong one hears.*what is stored/],
   ...each(late('save'), /old words come back/, 'keys pressed after + Block was given up, page'),
   // The first page is not let go of, and its answer sets a number on every editor there is.
   ['a save’s answer comes after another page is opened, app', { files: [

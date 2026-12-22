@@ -51,6 +51,7 @@ export class BpAgility extends ReflectedAttrs {
         this.#focusSelected();
         if (reveal) revealBlock(this.#canvas);
       },
+      onAnswer: (run) => this.#canvas.answer(run),
       onSay: (text, section) => sayKey(this.#canvas, text, false, section),
       onEmit: (name, detail) => {
         if (name === 'ops') settleFieldSteps(this, detail);
@@ -70,7 +71,7 @@ export class BpAgility extends ReflectedAttrs {
       this.#canvas.setAttribute('style', CANVAS_WORDS);
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
-        commit: (ops, label) => this.#ctrl.apply(ops, label, null, true),
+        commit: this.#ctrl.drag,
         click: (id) => this.#ctrl.focusBlock(id),
       });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
@@ -128,7 +129,7 @@ export class BpAgility extends ReflectedAttrs {
   get fieldRevs() { return this.#ctrl.fieldRevs; }
   set fieldRevs(v) { this.#ctrl.fieldRevs = v; }
   get selected() { return this.#ctrl.selected; }
-  select(/** @type {string[]} */ ids) { this.#ctrl.select(ids); }
+  select(ids) { this.#ctrl.select(ids); }
 
   get section() { return this.#ctrl.section; }
   set section(value) { this.#ctrl.setSection(value); }
@@ -149,7 +150,7 @@ export class BpAgility extends ReflectedAttrs {
   redo() { return this.#ctrl.redo(); }
   canRedo() { return this.#ctrl.canRedo(); }
   redoTitle() { return this.#ctrl.redoTitle(); }
-  focusBlock(/** @type {string} */ id) {
+  focusBlock(id) {
     if (!this.#ctrl.hasBlock(id)) return false;
     this.#focusGen += 1;
     return this.#ctrl.focusBlock(id);
