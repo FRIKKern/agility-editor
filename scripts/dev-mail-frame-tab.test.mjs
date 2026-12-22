@@ -1,9 +1,9 @@
-// Tab reaches the email in the Email preview, in headless Chrome against the dev server. The sandboxed frame is no
-// Tab stop of its own, so an email without a link was skipped whole: from Open at 100% (or Dark-mode checks,
-// where the email is drawn at 100 %), Tab went straight on to View HTML source. Now the region the email is drawn in is the
-// stop, named for a screen reader and ringed; Tab goes on through the email's link and back to the editor, and
-// Shift+Tab comes back. 390 and 1440 px, light and dark, 200 % text in dark. With AGILITY_MAIL_TAB_SHOTS set it
-// saves a shot of each ringed stop there.
+// Tab reaches the email in the Email preview, in headless Chrome against the dev server. The sandboxed frame is no Tab
+// stop of its own, so an email without a link was skipped whole: from Open at 100% (or Dark-mode checks, where the
+// email is drawn at 100 %), Tab went straight on to View HTML source. Now the region the email is drawn in is the stop,
+// named for a screen reader and ringed; Tab goes on through the email's link and back to the editor, and Shift+Tab
+// comes back. 390 and 1440 px, light and dark, 200 % text in dark. With AGILITY_MAIL_TAB_SHOTS set it saves a shot of
+// each ringed stop there.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contrast } from '../test-support/look-tab.mjs';

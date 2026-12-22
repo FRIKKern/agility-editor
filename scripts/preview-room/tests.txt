@@ -1,1 +1,1 @@
-scripts/dev-mail-preview.test.mjs scripts/dev-mail-frame-tab.test.mjs scripts/dev-preview-controls-tabs.test.mjs src/chrome/mail-frame-layout.test.mjs src/chrome/mail-preview-panel.test.mjs src/chrome/mail-inbox-row.test.mjs
+src/chrome/preview-dock.test.mjs src/chrome/surface-switch.test.mjs src/chrome/mail-frame.test.mjs src/chrome/mail-frame-dialog.test.mjs scripts/dev-mail-row.test.mjs scripts/dev-preview-dock-states.test.mjs scripts/dev-preview-dock-room.test.mjs
