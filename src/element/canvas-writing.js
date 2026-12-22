@@ -9,7 +9,7 @@ import { starterWords } from '../core/starter-words.js';
 import { figureCaption, isRichParagraph } from '../model/block-words.js';
 import { articleColumn } from '../model/article.js';
 import { sameRuns, storedRuns } from '../model/editor-runs.js';
-import { showEditHint } from './edit-hint.js';
+import { sayWhile, showEditHint } from './edit-hint.js';
 import { bodyOf, insertParagraphs } from './paragraph-insert.js';
 
 /** @import { EditorOp } from './proof.js' */
@@ -38,7 +38,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const state = prose && context.local ? paperState(doc) : 'none';
     const runs = state !== 'ready' ? undefined : continuation ? [] : storedRuns(block);
     if (!runs && prose && isRichParagraph(block) && (state === 'ready' || state === 'loading')) {
-      say(state === 'ready' ? UNKNOWN : LOADING);
+      sayWhile(canvas, null, state === 'ready' ? UNKNOWN : LOADING);
       return true;
     }
     if (!runs && mode === 'end' && (!['heading', 'quote', 'text'].includes(field)
@@ -154,15 +154,15 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const rich = editRich(node, {
         runs, continuation, starter, label, say, commit, wait, current, empty, resume,
         at: mode === 'start' ? 0 : at ?? undefined, undo: undoable ? ctrl.undo : undefined,
-        hint: (box) => showEditHint(canvas, box, true, true),
+        hint: (box, text) => text ? sayWhile(canvas, box, text) : showEditHint(canvas, box, true, true),
         link(ask) {
           if ((doc.defaultView?.innerWidth ?? 0) >= NARROW) return openLinkField(ask);
-          say(NARROW_LINK);
+          sayWhile(canvas, deepActiveElement(canvas), NARROW_LINK);
           return null;
         },
       });
       if (rich || isRichParagraph(block)) {
-        if (!rich) say(UNKNOWN);
+        if (!rich) sayWhile(canvas, null, UNKNOWN);
         return true;
       }
     }

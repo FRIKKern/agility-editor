@@ -16,10 +16,6 @@ const VOCABULARY = JSON.stringify({
 });
 // Words sit exactly where the paragraph's own do: src/chrome/layout.css drops the paragraphs' margins.
 const LOOK = 'display:block;position:relative;z-index:1;cursor:text';
-// The editor says here why it pasted nothing, or what it left out. It places the note; its page styles stay out.
-const NOTE = 'position:fixed;z-index:3;box-sizing:border-box;overflow:auto;padding:calc(var(--ui-spacing)*3);'
-  + 'border:1px solid var(--ui-input);border-radius:var(--ui-radius);background:var(--ui-background);'
-  + 'color:var(--ui-foreground);box-shadow:var(--ui-shadow);font:400 .875rem/1.4 var(--ui-font-sans)';
 
 /** @type {WeakMap<Document, 'loading' | 'ready' | 'failed'>} */
 const states = new WeakMap();
@@ -65,10 +61,6 @@ export function openPaper(host, words) {
   for (const part of ['helpers', 'mention-trigger']) box.setAttribute(part, 'off');
   box.setAttribute('data-vocabulary', VOCABULARY);
   box.style.cssText = LOOK;
-  for (const type of ['paste', 'drop']) box.addEventListener(type, () => {
-    const note = /** @type {HTMLElement | null} */ (box.querySelector('[data-bp-paste-notice]'));
-    if (note) note.style.cssText += NOTE;
-  });
   try {
     box.blocks = words.map((runs, i) => editorBlock(`words-${i}`, runs));
     host.replaceChildren(box);
@@ -81,6 +73,14 @@ export function openPaper(host, words) {
   } catch { /* An editor that cannot open these words leaves them on the page. */ }
   host.replaceChildren(...before);
   return null;
+}
+
+/** What the editor just said of a paste or a drop: why it added nothing, or what it left out. Its own note is hidden:
+ * a selected block is clipped to its frame, and the note with it. @param {PaperBox} box */
+export function takeNote(box) {
+  const note = /** @type {HTMLElement | null} */ (box.querySelector('[data-bp-paste-notice]'));
+  if (note) note.style.display = 'none';
+  return note?.textContent ?? '';
 }
 
 /** The words now in the box, saved or not. @param {PaperBox} box @returns {Run[][]} */

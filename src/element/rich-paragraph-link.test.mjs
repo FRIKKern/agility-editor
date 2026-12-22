@@ -174,7 +174,7 @@ test('the page hears a change in the field as open, unsaved words, and a cancell
 
 test('nothing to link opens nothing, and a narrow window says what to do instead', async (t) => {
   const { el, field } = await mount(t, 'A lamp here'), said = () => el.parentElement.querySelector(
-    '[data-slot="agility-status"]').textContent;
+    '[data-slot="agility-key-note"]').textContent;
   await select(1);
   await key('k', { ctrlKey: true });
   assert.equal(field(), null);

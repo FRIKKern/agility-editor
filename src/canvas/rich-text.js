@@ -4,14 +4,15 @@
 import { cleanRuns } from '../model/editor-runs.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { openChanges } from './open-changes.js';
-import { caretAfter, caretPlace, openPaper, paperKey, placeCaret, readPaper, surfaceOf } from './paper-editor.js';
+import { caretAfter, caretPlace, openPaper, paperKey, placeCaret, readPaper, surfaceOf,
+  takeNote } from './paper-editor.js';
 import { textHost } from './text-host.js';
 
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
 /**
  * @typedef {{ runs: Run[], continuation?: boolean, empty?: 'commit' | 'backspace', resume?: () => void,
  *   starter?: boolean, at?: number, undo?: () => boolean, label: string, say: (text: string) => string,
- *   current: () => HTMLElement | null, hint: (box: HTMLElement) => void,
+ *   current: () => HTMLElement | null, hint: (box: HTMLElement, text?: string) => void,
  *   commit: (value: Run[] | '', advance?: boolean, more?: Run[][], caret?: number) => string | Promise<string>,
  *   wait: (run: () => void) => boolean, link?: (ask: LinkAsk) => OpenLink | null }} RichEdit
  * As text-edit.js's TextEdit. `at` is the character the caret starts on, the end when unset. `more` holds the
@@ -81,7 +82,7 @@ export function editRich(node, edit, draft) {
   const openLink = () => {
     const { selection, link: at } = box.state(), here = doc.getSelection();
     if (link || saving || !open || !here?.rangeCount) return;
-    if (selection.empty && !at) { say('Select the words to link first.'); return; }
+    if (selection.empty && !at) { edit.hint(surface, 'Select the words to link first.'); return; }
     const range = here.getRangeAt(0).cloneRange(), from = range.startContainer;
     const whole = selection.empty && (from.nodeType === 1 ? /** @type {Element} */ (from) : from.parentElement)
       ?.closest('a');
@@ -192,6 +193,10 @@ export function editRich(node, edit, draft) {
   for (const type of ['beforeinput', 'paste', 'cut', 'drop']) {
     box.addEventListener(type, (ev) => { if (saving) { ev.preventDefault(); ev.stopPropagation(); } }, true);
   }
+  for (const type of ['paste', 'drop']) box.addEventListener(type, () => {
+    const said = takeNote(box);
+    if (said) edit.hint(surface, said);
+  });
   for (const type of STOPPED) box.addEventListener(type, (ev) => ev.stopPropagation());
   box.addEventListener('input', () => {
     for (const attribute of ['aria-invalid', 'aria-errormessage', 'title']) surface.removeAttribute(attribute);

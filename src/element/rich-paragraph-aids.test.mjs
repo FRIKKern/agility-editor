@@ -1,5 +1,5 @@
 // The shared editor's own aids are off in a paragraph: its shortcuts go on to the page, and its note about a refused
-// paste lies over the page. The real editor, on a page without layout.
+// paste is said where the page says everything else. The real editor, on a page without layout.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startPage } from '../../scripts/lib/start-page.mjs';
@@ -28,15 +28,15 @@ function mount(t, words) {
 test('a paste of cells with a picture changes nothing, and a note over the page says so', async (t) => {
   const { el, start, batches } = mount(t, { text: 'One' });
   await key('Enter');
-  const note = () => /** @type {HTMLElement} */ (document.querySelector('[data-bp-paste-notice]'));
+  const note = () => /** @type {HTMLElement} */ (el.querySelector('[data-slot=agility-key-note]'));
   await paste('<table><tr><td>North</td><td>12</td></tr></table>', 'North\t12',
     [new page.window.File(['x'], 'a.png', { type: 'image/png' })]);
   assert.match(note().textContent, /^Nothing was pasted\./);
   assert.equal(note().getAttribute('role'), 'status');
-  assert.equal(note().style.position, 'fixed', 'the note is no part of the paragraph');
+  assert.equal(document.querySelector('[data-bp-paste-notice]').style.display, 'none', 'the paragraph clips its own');
   assert.equal(surface().textContent, 'One');
   await key('Escape');
-  assert.equal(note(), null);
+  assert.equal(note().textContent, '', 'it goes with the box');
   assert.deepEqual([el.section, batches], [start, []]);
 });
 

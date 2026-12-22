@@ -48,6 +48,15 @@ for (const [width, scheme] of looks) test(`italic and a link typed in the paragr
     await press('Enter');
     await sleep(100);
     await type(' now');
+  } else {
+    await move('ArrowRight', 1);
+    await move('ArrowRight', 6, SHIFT);
+    await press('k', CTRL);
+    await sleep(100);
+    const note = await evaluate(`(() => { const n = document.querySelector('[data-slot=agility-key-note]');
+      return [n.textContent, n.getBoundingClientRect().height > 10]; })()`);
+    assert.deepEqual([/Edit paragraph in the panel/.test(note[0]), note[1]], [true, true], 'the way to a link is seen');
+    await shot('rich-3-no-link-here');
   }
   const link = width >= 640;
   await press('Escape');

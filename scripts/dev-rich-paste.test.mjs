@@ -86,9 +86,13 @@ for (const width of [1440, 390]) test(`cells with a picture on the clipboard are
       { clipboardData: data, bubbles: true, cancelable: true })); })()`);
   await sleep(300);
   await page.shot('rich-paste-refused');
-  const note = await evaluate(`(() => { const n = document.querySelector('[data-bp-paste-notice]');
-    const r = n.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return { text: n.textContent, onTop: n.contains(at), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth
+  const note = await evaluate(`(() => { const n = document.querySelector('[data-slot=agility-key-note]');
+    const r = n.getBoundingClientRect(), at = [];
+    n.style.pointerEvents = 'auto'; // Presses pass through it. Only so can it be found.
+    for (const x of [r.left + 2, r.right - 2]) for (const y of [r.top + 2, r.bottom - 2]) at.push([x, y]);
+    const onTop = at.every(([x, y]) => n.contains(document.elementFromPoint(x, y)));
+    n.style.pointerEvents = 'none';
+    return { text: n.textContent, onTop, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth
       && r.bottom <= innerHeight, clear: r.top >= ${TEXT}.getBoundingClientRect().bottom - 1
       || r.bottom <= ${TEXT}.getBoundingClientRect().top + 1 }; })()`);
   t.diagnostic(JSON.stringify(note));

@@ -10,7 +10,7 @@ const page = await paperPage(), { document, answer } = page;
 const { surface, settle, key, select, paste, type } = writer(page);
 const HREF = 'https://example.org/guide';
 const GUIDE = [{ text: 'Read ' }, { text: 'the guide', italic: true, href: HREF }, { text: ' first.' }];
-const said = () => document.querySelector('[data-slot="agility-status"]')?.textContent;
+const said = () => document.querySelector('[data-slot="agility-key-note"]')?.textContent;
 
 function mount(t, words, attrs = {}) {
   const el = /** @type {any} */ (document.createElement('bp-agility')), batches = [], page = startPage();

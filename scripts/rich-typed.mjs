@@ -60,7 +60,8 @@ test('typed characters are saved as they were typed', { timeout: 240000 }, async
     const words = blocks.filter((b) => b.type === 'paragraph').map((b) => b.text ?? b.content);
     s.diagnostic(JSON.stringify({ typed, page, saved: words }));
     assert.deepEqual(words, want);
-    assert.deepEqual(page.map((text) => text.trimEnd()), want.map((text) => text.trimEnd()), 'as the page showed');
+    // The open box holds the paragraph being typed in, the last one.
+    assert.deepEqual(page.map((text) => text.trimEnd()), [want.at(-1)?.trimEnd()], 'as the page showed');
     assert.equal(blocks.length, count + want.length - 1, 'no block of another kind');
   });
   for (const [typed, key, want] of cases) await one(`${key}, then ${JSON.stringify(typed)}`, typed, want, async () => {

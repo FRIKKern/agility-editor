@@ -170,7 +170,7 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
     assert.equal(bare(all.map((leaf) => leaf.text).join('')), bare(plain), 'none lost, none twice, in order');
     assert.ok(!all.some((leaf) => leaf.bold), 'no bold');
   });
-  for (const [name, to, want] of /** @type {const} */ ([['at the caret', 4, 'The xylamp stands'],
+  for (const [name, to, want] of /** @type {const} */ ([[`at the caret, ${WAITS}`, 4, 'The xylamp stands'],
     ['on a selected word', 8, 'The xy stands']])) await t.test(`editor: Mod+B ${name}, then typing`, async (s) => {
     await T(`mount('bp-paper-canvas', [{ text: 'The lamp stands' }])`);
     await T('el.focusSelection()');

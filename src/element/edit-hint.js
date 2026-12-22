@@ -25,7 +25,14 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   const text = cancel ? 'Enter saves. Esc cancels.'
     : (quoteAdded ? 'Added Quote. ' : '') + editHintText(multiline, platform, paragraph, title);
   box.setAttribute('aria-description', text);
+  sayWhile(canvas, box, text);
+}
+
+/** Shows `text` by the canvas until focus leaves `box`. With no box it stays until another block is selected.
+ * @param {HTMLElement} canvas @param {Element | null} box @param {string} text */
+export function sayWhile(canvas, box, text) {
   sayKey(canvas, text);
+  if (!box) return;
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);
