@@ -2,6 +2,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { columnsPage, overlaps } from '../../test-support/columns-page.mjs';
+import { wouldCover } from '../canvas/covered.js';
 import { lying, open, uneven } from './rows-harness.mjs';
 
 test('a part of a row, by key or by drag: nothing changes, and it says why', () => {
@@ -106,6 +107,23 @@ test('a drop with the mouse says what a key says, also when the phone has an ord
   }
 });
 
+for (const ids of [['quote'], ['quote', 'button']]) {
+  test(`${ids.length} copied with Alt: the note does not say that they moved`, () => {
+    const page = open(columnsPage(2)), { length } = page.before.blocks;
+    page.drag(ids, 0, 120, true);
+    equal(page.el.section.blocks.length, length + ids.length);
+    equal(page.note(), '');
+  });
+}
+
+test('a drag sideways says what Alt with a side arrow says', () => {
+  const [dragged, pressed] = [open(columnsPage(2)), open(columnsPage(2))];
+  dragged.drag(['quote'], -40, 0);
+  pressed.alt(['quote'], 'ArrowLeft');
+  deepEqual(dragged.el.section, pressed.el.section);
+  deepEqual([dragged.note(), pressed.note()], ['Row 6, column 4.', 'Row 6, column 4.']);
+});
+
 test('an old overlap on an article that gets larger is said; one that stays or shrinks is not', () => {
   const page = columnsPage(2), { places } = page.layout.frames.wide;
   places.quote.area = [5, 5, 6, 8];
@@ -149,4 +167,14 @@ test('every shape, one block or two, by key and by drag: never a new overlap, an
     }
   }
   ok(seen.moved > 100 && seen.refused > 100, JSON.stringify(seen));
+});
+
+test('in little room a refused move is said without names: one block by its type, several by their number', () => {
+  const page = columnsPage(3), moved = (/** @type {string} */ id, /** @type {number[]} */ area) =>
+    wouldCover(page, [{ op: 'place', section: 's', frame: 'wide', id, area }], 'wide', [id]);
+  deepEqual(moved('c0p', [3, 6, 4, 12]), { text: 'That would cover Image “c1p”.',
+    how: { short: 'That would cover Image.' } });
+  deepEqual(moved('quote', [5, 5, 6, 21]), { text: 'That would cover Paragraph “c0t” and 2 more blocks.',
+    how: { short: 'That would cover 3 blocks.' } });
+  equal(moved('button', [8, 5, 9, 21]), null);
 });
