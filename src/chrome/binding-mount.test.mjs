@@ -107,6 +107,7 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await summary(), `Hero — filled from ${short}`);
   assert.deepEqual(await read('mount.fields.map(({ name }) => name)'), ['title', 'headline']);
   assert.equal(await undoTitle(), `Undo: fill from ${short}`);
+  assert.deepEqual(await read('el.values'), { headline: 'Welcome' }, 'the field takes its words');
 
   assert.equal(await read('el.undo()'), true);
   assert.equal(await binding('h1'), null);
@@ -167,10 +168,10 @@ test('mounted beside <bp-agility>, the panel binds through the editor history', 
   assert.equal(await read(`mount.host.querySelector('${fieldSelect}').hasAttribute('disabled')`), true,
     'no image field exists yet');
 
-  // Each change to the list reaches the host (to save with its draft): the create, then the refused create and its
-  // rollback.
-  assert.deepEqual(await read('reported'),
-    [['title', 'headline'], ['title', 'headline', 'lead'], ['title', 'headline']]);
+  // Each change to the list reaches the host (to save with its draft): the create, its Undo and Redo, then the refused
+  // create and its rollback.
+  assert.deepEqual(await read('reported'), [['title', 'headline'], ['title'], ['title', 'headline'],
+    ['title', 'headline', 'lead'], ['title', 'headline']]);
   // The shell hands each saved draft to load: its list replaces the panel's. A bound field the list lacks stays out:
   // the panel says so and offers it back (binding-add-back.test.mjs). A draft with no list gets its bound fields.
   await read(`mount.load({ section: el.section, fields: [{ name: 'lead', title: 'Lead', type: 'text' }] })`);

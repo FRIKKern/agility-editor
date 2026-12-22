@@ -85,7 +85,13 @@ test('a field made with "Add field and fill this block" is still the document\'s
   await evaluate(`document.querySelector(${JSON.stringify(BUTTON('Fill this block'))})
     .scrollIntoView({ block: 'nearest' })`);
   await pressWhenStill(tab, BUTTON('Fill this block'));
+  // The field holds the heading's words by now, so the panel asks before the paragraph shows them.
+  await until(() => evaluate(`!!document.querySelector(${JSON.stringify(BUTTON('Keep existing value'))})`), Boolean);
+  await evaluate(`document.querySelector(${JSON.stringify(BUTTON('Keep existing value'))})
+    .scrollIntoView({ block: 'nearest' })`);
+  await pressWhenStill(tab, BUTTON('Keep existing value'));
   const both = await until(() => api('/api/draft'), ({ section }) =>
     section.blocks.find(({ id }) => id === 'p1').binding?.field === 'headline');
   deepEqual(both.fields, [HEADLINE]);
+  deepEqual(both.values, { headline: 'Welcome' }, 'the field keeps the words of the block it was made from');
 });
