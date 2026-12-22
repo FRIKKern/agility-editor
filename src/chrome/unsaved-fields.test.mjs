@@ -1,0 +1,71 @@
+// What Copy my edit takes of a picture, of a block that is filled from a document field, and of the fields themselves.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { copyOf as copy, HREF, OTHER, page, rich } from '../../test-support/unsaved-copy.mjs';
+import { unsavedWords } from './unsaved-words.js';
+
+const DATA = 'data:image/png;base64,AAAA';
+
+test('picture data never reaches the clipboard, wherever it stands, and is said to be missing', () => {
+  const picture = { type: 'figure', src: DATA, alt: 'Amber' }, item = { src: DATA, alt: 'Amber' };
+  for (const block of [picture, { type: 'figure', content: DATA, alt: 'Amber' }, { type: 'figure', child: item },
+    { type: 'gallery', items: [item] }, { type: 'card', media: item }, { type: 'hero', slots: { media: item } },
+    { type: 'columns', columns: [{ blocks: [{ id: 'c', ...picture }] }] },
+    { type: 'steps', steps: [{ blocks: [{ id: 'c', ...picture }] }] },
+    { type: 'tabs', tabs: [{ blocks: [{ id: 'c', ...picture }] }] },
+    { type: 'mystery', newer: DATA, title: 'Amber' }, { type: 'action', label: 'Amber', href: DATA },
+    { type: 'paragraph', text: `Amber ${DATA}` }]) {
+    assert.deepEqual(copy(block), { text: 'Amber', picture: true }, JSON.stringify(block));
+  }
+  const saved = /** @type {any} */ ({ rev: '1', section: page({ id: 'x', ...picture }) });
+  assert.deepEqual(unsavedWords({ section: page({ id: 'x', ...picture, alt: 'Birch' }) }, saved),
+    { text: 'Birch', picture: false }, 'a picture that was there before is not a part of the edit');
+});
+
+test('a block filled from a field gives what is shown, never the words behind it', () => {
+  const fields = [{ name: 'lead', title: 'Lead', type: 'text' }];
+  const bound = (/** @type {any} */ block, /** @type {any} */ value) =>
+    copy({ ...block, binding: { field: 'lead', ...block.binding } }, { fields, values: { lead: value } }).text;
+  const sample = { type: 'paragraph', text: 'Sample' };
+  assert.equal(bound(sample, 'Live'), 'Live');
+  assert.equal(bound(sample, rich('Live', HREF)), `Live softly (${HREF})`);
+  assert.equal(bound({ ...sample, binding: { fallback: 'Instead' } }, undefined), 'Instead');
+  assert.equal(bound({ type: 'heading', heading: 'Sample', label: 'Hero', binding: { mode: 'text' } }, 'Live'), 'Live');
+  assert.equal(bound({ type: 'callout', title: 'Mine', slots: { body: 'Sample' }, binding: { mode: 'rich' } },
+    rich('Live')), 'Mine\nLive softly');
+  assert.equal(bound({ type: 'figure', src: '/old.png', alt: 'Sample', caption: 'Mine', binding: { mode: 'media' } },
+    { src: '/new.png', alt: 'Live' }), 'Live\n/new.png\nMine');
+  // With no value nothing of it is shown, so there is nothing of it to copy: the page's other words are.
+  assert.equal(bound(sample, undefined), 'Unchanged');
+});
+
+test('a changed field comes in words, by its path, with a title or without one', () => {
+  const field = (/** @type {string} */ name, title = '', type = 'text') => ({ name, title, type });
+  const section = page({ id: 'x', type: 'paragraph', text: 'Stay' });
+  const fields = [field('author.name', 'Author name'), field('lead', 'Lead', 'portableDoc'), field('count', 'Count'),
+    field('hero', 'Hero photo', 'image'), field('plain'), field('old', 'Old'), field('gone', 'Gone')];
+  const values = { author: { name: 'Bob', town: 'Oslo' }, lead: rich('Before'), count: 2, hero: '/old.png',
+    title: 'Old', old: 'Same', gone: 'Away', live: false };
+  const saved = /** @type {any} */ ({ rev: '1', section, fields, values });
+  const now = (/** @type {object} */ more, list = fields) =>
+    unsavedWords({ section, fields: list, values: { ...values, ...more } }, saved);
+  assert.deepEqual(now({ author: { name: 'Ada', town: 'Bergen' }, lead: rich('Amber', HREF), count: 3, title: 'New',
+    plain: 'Birch', gone: '', live: true }, [...fields, field('extra', 'Added here')]), { picture: false,
+    text: `Author name: Ada\nLead: Amber softly (${HREF})\nCount: 3\nplain: Birch\nAdded here:\nauthor.town: Bergen\n`
+      + 'title: New\nlive: true' });
+  assert.equal(now({ hero: { src: 'https://example.org/new.png', alt: 'Cedar' } }).text,
+    'Hero photo: Cedar\nhttps://example.org/new.png');
+  assert.equal(now({ sizes: [{ name: 'Ada', size: 'XL', kind: 'Wool' }] }).text, 'sizes: Ada\nXL\nWool');
+  for (const hero of [DATA, { src: DATA, alt: 'Cedar' }]) {
+    const { text, picture } = now({ hero });
+    assert.deepEqual([text.includes('base64'), picture], [false, true]);
+  }
+  const both = unsavedWords({ section: page({ id: 'x', type: 'paragraph', text: 'Dogwood' }), fields,
+    values: { ...values, count: 3 } }, saved);
+  assert.equal(both.text, 'Dogwood\n\nCount: 3', 'the page’s own words come first');
+});
+
+test('a saved page without a section, or no saved page, is no reason to stop', () => {
+  for (const saved of [undefined, { rev: '1' }])
+    assert.equal(unsavedWords({ section: page(OTHER) }, /** @type {any} */ (saved)).text, 'Unchanged');
+});
