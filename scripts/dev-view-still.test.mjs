@@ -97,7 +97,7 @@ test('at 390 px and 200 % text the line of messages alone stays at the top, what
   await shot('line-alone');
   const say = (/** @type {string} */ text) => evaluate(`import('/src/element/key-note.js').then(({ sayKey }) =>
     sayKey(${q('[data-slot=agility-canvas]')}, ${JSON.stringify(text)}))`);
-  await say('These words are long, so that they take many more lines in the bar than the ones that stood there before.');
+  await say('These words are long, so that they take many more lines in the bar than the ones that were there before.');
   assert.deepEqual(await place(), LINE, 'after a higher message');
   await say('');
   assert.deepEqual(await place(), LINE, 'after a lower one');
