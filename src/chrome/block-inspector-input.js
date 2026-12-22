@@ -1,4 +1,4 @@
-import { completeAddressBox, completeOnPressOutside, prepareAddressBox, syncAddressBox } from './address-box.js';
+import { completeAddressBox, prepareAddressBox, syncAddressBox, watchAddressPresses } from './address-box.js';
 
 const PANEL = '[data-slot="agility-block-inspector"]';
 // An address or link target error (Link URL, Image URL, a heading's Link target) waits until the author leaves the
@@ -8,10 +8,12 @@ const WAITS = ['href', 'src', 'anchor'];
 const isAddress = (/** @type {{ name?: string }} */ input) => input.name === 'href' || input.name === 'src';
 const SEEN = 'data-issue-seen';
 const reveal = (/** @type {Element} */ input) => input.setAttribute(SEEN, '');
+// Apply takes a completed address as it is pressed: a longer address can move the button from under the pointer.
+const applyNow = new WeakMap();
 /** @param {ParentNode} panel */
 export const revealIssues = (panel) => WAITS.forEach((name) =>
   panel.querySelectorAll(`[name="${name}"]`).forEach((/** @type {HTMLInputElement} */ input) => {
-    if (isAddress(input)) completeAddressBox(input);
+    if (isAddress(input) && completeAddressBox(input)) applyNow.get(input)?.();
     reveal(input);
   }));
 
@@ -47,7 +49,8 @@ export function watchInspectorInput({ composing, refresh, submit, canBlur }) {
   return (/** @type {HTMLInputElement | HTMLTextAreaElement} */ input) => {
     if (isAddress(input)) {
       prepareAddressBox(input);
-      completeOnPressOutside(input, PANEL);
+      watchAddressPresses(input, PANEL);
+      applyNow.set(input, () => canBlur() && submit());
     }
     input.addEventListener('compositionstart', () => { composing.add(input); refresh(); });
     input.addEventListener('compositionend', () => { composing.delete(input); refresh(); });

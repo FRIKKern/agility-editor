@@ -34,7 +34,7 @@ async function open(t, width, scheme) {
     fill: async (/** @type {string} */ id, /** @type {string} */ selector, /** @type {string} */ words) => {
       if (id) await evaluate(`${EDITOR}.focusBlock('${id}')`);
       await see(selector);
-      await click(selector);
+      await evaluate(`${q(selector)}.focus()`);
       await press('a', MOD);
       await type(words);
       assert.equal(await evaluate(`${q(selector)}.value`), words, 'nothing changes while typing');
@@ -94,7 +94,8 @@ test('leaving by Tab, Apply or another block stores it; one Undo takes back the 
     await fill('a1', HREF, TYPED);
     await leave();
     assert.equal(await evaluate(`${block('a1')}.href`), ADDRESS, name);
-    if (name === 'Tab') {
+    if (name !== 'another block') {
+      await until(async () => (await box(HREF))[1], `the note after ${name}`);
       assert.deepEqual(await box(HREF), [ADDRESS, added(ADDRESS), ''], name);
       assert.ok((await heard()).includes(added(ADDRESS)), 'a screen reader has the words');
     }
@@ -127,7 +128,6 @@ test('what does not look like a web address is answered as before', { skip, time
 test('a picture and a link in a paragraph follow the same rule', { skip, timeout: 60000 }, async (t) => {
   const { evaluate, fill, press, hit, box, shot, heard } = await open(t, 1440, 'light');
   const shape = 'https://market.example/shape.png';
-  await evaluate(`${EDITOR}.focusBlock('img')`);
   await fill('img', SRC, 'market.example/shape.png');
   await press('Enter');
   await shot('picture');
