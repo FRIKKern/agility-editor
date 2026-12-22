@@ -7,6 +7,7 @@ import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn } from '../model/article.js'
 import { COMPACT_COLS, frameAt, isImpliedFrame } from '../model/place.js';
 import { fresh, isRecord, itemsOf, keysOf, numbersOf, own, slot } from './frame-reads.js';
 import { field, larger, lengthOf, put, saved, textOf } from './grid-read.js';
+export { startOnLine } from './text-line.js';
 
 export { articleColumn, frameAt };
 

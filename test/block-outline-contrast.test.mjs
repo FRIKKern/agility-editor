@@ -5,10 +5,12 @@
 import { equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
 import { LIVE_CSS } from '../scripts/lib/dev-live-page.mjs';
 import { SITE_CSS } from '../src/canvas/page-css.js';
 import { CANVAS_WORDS, CARD, ARTICLE_WORDS, METRIC, PAPER } from '../src/canvas/prose.js';
 import { NEUTRAL_TYPE } from '../src/canvas/reader-type.js';
+import { startOnLine } from '../src/canvas/text-line.js';
 import { colour, ratio, SKINS } from './bark-colour.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -50,9 +52,20 @@ test('the article uses the same paper, serif, body scale, text inset and caption
     ok(css.includes(ARTICLE_WORDS) && css.includes(PAPER));
     ok(css.includes('padding-block-start: clamp(2rem, 5vw, 5rem)'));
   }
+  // The start of the same inset: a stylesheet for readers, inline in the editor (text-line.js).
+  for (const css of [LIVE_CSS, SITE_CSS]) {
+    ok(/:has\(> :is\(\[dir\],blockquote\)\) \{ padding-inline-start: var\(--inset\); \}/.test(css));
+  }
+  const { document } = new JSDOM('').window;
+  for (const tag of ['h1', 'h2', 'p', 'a', 'blockquote']) {
+    const node = document.createElement('div'), content = document.createElement(tag);
+    if (tag !== 'blockquote') content.dir = 'auto';
+    startOnLine(node, content);
+    equal(node.style.getPropertyValue('padding-inline-start'), 'var(--inset)', tag);
+  }
   for (const css of [LAYOUT, LIVE_CSS, SITE_CSS]) {
-    ok(/:has\(>\s?:is\(a,h1,\[dir\]:dir\(rtl\)\)\)\s?\{\s?padding-inline:\s?var\(--inset\)/.test(css));
-    ok(/figcaption\s?\{[^}]*font:\s*var\(--cap\); color:\s*var\(--ink\)/.test(css));
+    ok(/:has\(>\s?:is\(a,h1\)\),[^{]*:has\(:dir\(rtl\)\)\s?\{\s?padding-inline-end:\s?var\(--inset\)/.test(css));
+    ok(/figcaption \{[^}]*font:\s*var\(--cap\); color:\s*var\(--ink\)/.test(css));
   }
 });
 

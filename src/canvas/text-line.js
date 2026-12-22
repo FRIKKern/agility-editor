@@ -1,7 +1,7 @@
 // One line for the start of an article's title, headings, text, lists and quotes, in the editor and for readers. The
-// title and a link also end with the column, as do words that run from right to left. Everything else keeps its width.
-// layout.css holds the editor's rule for text. startOnLine adds lists and quotes inline, since that file is at its byte
-// budget. lineCss is the whole rule for the live page and a site page.
+// title and a link also end with the column, and so does a block with words from right to left, which start there.
+// Everything else keeps its width. startOnLine is the editor's half of the start, inline since layout.css is at its
+// byte budget; layout.css has the end. lineCss is the whole rule for the live page and a site page.
 
 /**
  * Bullets and numbers hang outside the line, so the words line up. A marker takes the margins of the block, the canvas
@@ -24,11 +24,12 @@ function set(node, rules) {
 
 /** @param {HTMLElement} node an article's block on the canvas @param {HTMLElement} content */
 export function startOnLine(node, content) {
-  const tag = content.localName;
-  if (tag === 'blockquote') node.style.setProperty('padding-inline-start', 'var(--inset)');
-  if (tag !== 'ul' && tag !== 'ol') return;
-  set(node, LIST_ROOM);
-  set(content, HANGING);
+  const tag = content.localName, list = tag === 'ul' || tag === 'ol';
+  // Headings, text, buttons and links carry a direction. Pictures, cards and forms leave it to their parts.
+  if (!list && tag !== 'blockquote' && !content.hasAttribute('dir')) return;
+  node.dataset.line = '';
+  set(node, list ? LIST_ROOM : [['padding-inline-start', 'var(--inset)']]);
+  if (list) set(content, HANGING);
 }
 
 /** @param {string[][]} rules @param {string} [end] */
@@ -40,7 +41,8 @@ export function lineCss(scope) {
   // A list of steps carries its own margin inline.
   return `${block} > :is(p,[dir]):not([data-slot]) { max-inline-size: var(--agility-column); }
 ${block}:has(> :is([dir],blockquote)) { padding-inline-start: var(--inset); }
-${block}:has(> :is(a,h1,[dir]:dir(rtl))) { padding-inline: var(--inset); }
+${block}:has(> :is(a,h1)),
+${block}:has(> :is([dir],ul,ol,blockquote)):has(:dir(rtl)) { padding-inline-end: var(--inset); }
 ${block}:has(> :is(ul,ol)) { ${text(LIST_ROOM)} }
 ${block} > :is(ul,ol) { ${text(HANGING, ' !important')} }`;
 }

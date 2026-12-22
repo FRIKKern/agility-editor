@@ -15,7 +15,7 @@ const PASTED = 'What to buy in June\nNew potatoes come straight from the field �
   + 'know. They need no peeling, only a brush and cold water.\n· Strawberries\n· New potatoes\n· Goat’s cheese';
 const LINE = ['title', 'intro', 'part', 'text', 'pasted', 'dots', 'small', 'numbers', 'quote', 'long-quote',
   'steps', 'brow', 'long-part', 'button'];
-const RIGHT = ['arabic-part', 'arabic'];
+const RIGHT = ['arabic-part', 'arabic', 'arabic-list', 'arabic-quote'];
 const WIDER = ['photo', 'card', 'form'];
 const BLOCKS = [
   { id: 'title', type: 'heading', level: 1, heading: 'What to buy at the market in June' },
@@ -39,6 +39,8 @@ const BLOCKS = [
   { id: 'form', type: 'form', title: 'Ask a grower', questions: [{ label: 'Your question' }], submit: 'Send' },
   { id: 'arabic-part', type: 'heading', level: 2, heading: 'السوق في الصباح' },
   { id: 'arabic', type: 'paragraph', text: 'تصل الفراولة الأولى في الأسبوع الثاني من يونيو.' },
+  { id: 'arabic-list', type: 'list', items: ['فراولة', 'بطاطس جديدة'] },
+  { id: 'arabic-quote', type: 'quote', text: 'الطعام الجيد يحتاج إلى القليل.', attribution: 'مزارع' },
   { id: 'button', type: 'action', label: 'See the map', href: '/map' },
 ].map((block, i) => ({ ...block, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
 
