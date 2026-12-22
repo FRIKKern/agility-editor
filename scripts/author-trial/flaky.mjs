@@ -12,7 +12,8 @@ const long = (section) => { for (let i = 0; i < 20; i++) { section.blocks.push({
 const many = (n, ...what) => Array.from({ length: n }, () => what);
 const all = [...many(10, 'short', 'light', 0, ''), ...many(10, 'short', 'dark', 0, ''), ...many(3, 'long', 'light', 0, ''), ...[5, 20, 40, 60, 900].flatMap((from) => many(2, 'long', 'light', from, '')),
   ...many(3, 'short', 'light', 0, 'another width chosen'), ...many(3, 'long', 'light', 0, 'away and back'), ...many(3, 'long', 'light', 900, 'away and back'), ...many(2, 'long', 'light', 0, 'an address with #'),
-  ...many(3, 'long', 'light', 0, 'the author scrolls first')];
+  ...many(3, 'long', 'light', 0, 'the author scrolls first'), ...many(3, 'long', 'light', 1, ''),
+  ...[60, 150, 300, 600].flatMap((ms) => [0, 900].flatMap((from) => ['reloaded again after', 'left for another page after'].flatMap((how) => many(2, 'long', 'light', from, `${how} ${ms} ms`)))), ];
 test('the way back', { concurrency: 3 }, async (t) => {
   await Promise.all(all.map(([page, scheme, from, way], n) => t.test(`${n} ${page} ${scheme} ${from} ${way}`, { timeout: 60000 }, async (s) => {
     const tab = await openEditor(s, 390, scheme, page === 'long' ? long : () => {}), { send, evaluate, click } = tab, back = [], seen = [];
@@ -25,6 +26,10 @@ test('the way back', { concurrency: 3 }, async (t) => {
     for (let i = 0; i < 3; i++) {
       if (way === 'away and back') { await send('Page.navigate', { url: 'about:blank' }); await pause(400); const { currentIndex, entries } = await send('Page.getNavigationHistory');
         await send('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id }); } else await send('Page.reload');
+      const early = /(\d+) ms$/.exec(way);
+      if (early) { await pause(Number(early[1])); if (way.startsWith('reloaded')) await send('Page.reload'); else {
+        await send('Page.navigate', { url: 'about:blank' }); await pause(400); const { currentIndex, entries } = await send('Page.getNavigationHistory');
+        await send('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id }); } }
       if (way.startsWith('the author')) { for (let k = 0; k < 60 && !(await evaluate(`!!document.querySelector('[data-slot=agility-block]')`).catch(() => false)); k++) await pause(10);
         await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 300, deltaX: 0, deltaY: 250 }); }
       await pause(300); await tab.ready(); await pause(900);
