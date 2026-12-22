@@ -68,7 +68,10 @@ export function keepPlace(doc, editor) {
     if (waits) return;
     watch.disconnect();
     for (const type of ['load', 'error']) editor.removeEventListener(type, look, true);
-    release();
+    // The last picture has come, or failed. The browser holds the words still under an author who has scrolled, but not
+    // in a layout where this height changes too. So the first frame lays the picture out, and the height goes before
+    // the second is laid out. A hidden window draws no frames: then `limit` is still running, and lets go.
+    win.requestAnimationFrame(() => win.requestAnimationFrame(release));
   };
   const watch = new win.MutationObserver(look);
   watch.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ['readonly'] });
