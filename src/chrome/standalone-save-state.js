@@ -1,5 +1,6 @@
 import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
 import { createChromeButton } from './button.js';
+import { mountSavePlace, sayShort } from './save-place.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 
@@ -74,6 +75,7 @@ export function createSaveState(editor, retry, region) {
   goTo.setAttribute('style', 'display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 1rem 0.75rem;');
   goTo.hidden = true;
   region.after(goTo);
+  mountSavePlace(editor, [region, goTo, retry, ...['reset-status', 'undo-reset'].map((id) => doc.getElementById(id))]);
   region.style.whiteSpace = 'pre-line';
 
   /** A button for each block to fix, which puts focus on it. @param {ToFix['blocks']} [blocks] */
@@ -110,6 +112,8 @@ export function createSaveState(editor, retry, region) {
     region.setAttribute('aria-live', news && news === said ? 'off' : 'polite');
     said = news;
     region.textContent = text;
+    // "Saving…" and "Saved." take no room, so they move nothing.
+    sayShort(region, calm ? message.length + Number(Boolean(message && standing)) : 0);
   }
 
   return {
