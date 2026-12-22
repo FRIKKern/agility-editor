@@ -12,9 +12,9 @@ const hex = (pixel) => '#' + pixel.map((n) => n.toString(16).padStart(2, '0')).j
 // are ordered edge then gap when inset, gap then edge otherwise. A native outline uses the outer ground.
 export function stripes({ shadow, border, width, offset, outline, selected = false }) {
   if (selected) {
-    // The persistent 2 + 2 px inset selection shadows end just inside the border. Focus has its own outline.
-    ok(width > 0 && rgb(outline) && -offset >= border + 4 + width / 2, 'no separate block focus outline');
-    return [[-offset - width / 2, rgb(outline)], [-offset + 1.5, null]];
+    // What is chosen has a 1 px border. Focus has an outline of its own right outside it, so 2 px in all.
+    ok(width > 0 && rgb(outline) && offset === 0 && border + width >= 2, 'no separate block focus outline');
+    return [[-width / 2, rgb(outline)], [-width - 1.5, null]];
   }
   // The mail region draws a page-coloured outline over its light sandbox shadow.
   if (width > 0 && rgb(outline) && offset === 2) {

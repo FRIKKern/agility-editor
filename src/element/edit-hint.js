@@ -1,5 +1,5 @@
 // The key note describes the current text box and disappears when editing ends.
-import { byTouch } from '../chrome/said-place.js';
+import { byTouch } from '../chrome/said-fit.js';
 import { sayKey } from './key-note.js';
 
 const NOTE = 'agility-key-note';

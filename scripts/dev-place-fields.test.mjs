@@ -83,7 +83,7 @@ async function everyCase(t, each) {
   }
 }
 
-test('each resize handle takes presses on a 24 px square, one on a low block', {
+test('each resize handle takes presses on a 24 px square, apart from the others in a block 70 px or more', {
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
   await everyCase(t, async ({ evaluate }, c) => {

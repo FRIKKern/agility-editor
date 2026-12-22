@@ -15,7 +15,7 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 export const PLACES = { 'article-keys.js': 16, 'choose-blocks.js': 2, 'keyboard.js': 6, 'move-writes.js': 7,
   'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1, 'controller.js': 1 };
 
-/** @typedef {import('../src/chrome/said-place.js').Fewer} Fewer
+/** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp, lines?: boolean }} Said */
 
 /** @param {import('../src/model/types.js').Section} page an article @param {boolean} touch @returns {Said[]} */
@@ -27,8 +27,8 @@ export function sentences(page, touch) {
   for (const part of parts) for (const other of ['phone', 'wide']) for (const alone of [true, false]) {
     const page2 = ` The ${other} page ${alone ? 'stays as it was' : 'follows'}.`;
     const label = `Moved ${HEADING}${part.length > 1 ? ` and ${part.length - 1} more blocks` : ''}`;
-    const end = alone ? `(\\. Not on the ${other} page\\.|\\.${page2})$` : `\\.(${page2})?$`;
-    add(`${label}. ${partPlace(page, part)}${page2}`, new RegExp(`^(Moved|Now) .*\\d of ${ids.length}${end}`),
+    const end = alone ? `(, not on the ${other} page\\.|\\.${page2})$` : `\\.(${page2})?$`;
+    add(`${label}. ${partPlace(page, part)}${page2}`, new RegExp(`^Moved .*\\d of ${ids.length}${end}`),
       movedShown(page, part, page2));
   }
   for (const step of [-1, 1]) for (const part of [[ids[0]], ids]) add(partStuck(page, part, step), /lready/,

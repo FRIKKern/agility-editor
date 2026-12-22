@@ -37,6 +37,8 @@ export function sectionPadding(section) {
   return field(section, 'variant') === 'inset' ? 'var(--agility-gap-l)' : '';
 }
 
+/** @type {Record<string, string>} */
+const HITS = { e: '-11px 3px -6px -20px', s: '-20px -6px 3px -11px', se: '-20px 3px 3px -20px' };
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */
 function appendResizeHandles(node, label, place, cols) {
   const area = field(place, 'area');
@@ -48,8 +50,8 @@ function appendResizeHandles(node, label, place, cols) {
     const handle = node.ownerDocument.createElement('span');
     handle.dataset.resize = edge;
     if (edge === 'e') {
-      // Halfway down the line. On a block of one row it goes up, so its target stays off the corner's.
-      handle.style.cssText = 'top:min(50% - 4px,100% - 32px)';
+      // Halfway down, or higher: its target ends where the corner's begins.
+      handle.style.cssText = 'top:min(50% - 4px,100% - 37px)';
       handle.tabIndex = -1;
       handle.setAttribute('role', 'slider');
       handle.setAttribute('aria-label', `${label} width`);
@@ -57,11 +59,11 @@ function appendResizeHandles(node, label, place, cols) {
       handle.setAttribute('aria-valuemax', toText(cols + 1 - c0));
       handle.setAttribute('aria-valuenow', toText(c1 - c0));
     } else handle.setAttribute('aria-hidden', 'true');
-    // On a block lower than 48 px only the width has a handle: the others go far above it, out of reach.
-    if (edge !== 'e') handle.style.top = 'min(100% - 4px,(100% - 46px)*9999)';
-    // Presses land on 24px square (WCAG 2.5.8) round the small handle. Inline, for layout.css's byte budget.
+    // A low block has only the width's (chosen-frame.js).
+    if (edge !== 'e') handle.style.bottom = '-5px';
+    // Presses land on 24px square (WCAG 2.5.8) inside the block, so never on a neighbour.
     const hit = node.ownerDocument.createElement('span');
-    hit.style.cssText = 'position:absolute;inset:-9px';
+    hit.style.cssText = `position:absolute;inset:${HITS[edge]}`;
     handle.append(hit);
     node.append(handle);
   }
