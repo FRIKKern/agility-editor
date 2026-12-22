@@ -4,7 +4,7 @@ import { copyFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const SHAS = { before: 'f69bc0027990777858ab984268f29dba098eddbf', after: 'b7e88ed4d5448a76a6618f0a38da0d96b3160c7a' };
+const SHAS = { before: 'f69bc0027990777858ab984268f29dba098eddbf', after: '2fb0f55bbfcaf189d3c3d80b25389fdd3f6ac4cf' };
 const TEST = 'scripts/dev-keep-the-look.test.mjs';
 
 export async function trees() {
