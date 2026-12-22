@@ -54,7 +54,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
     const stop = 'The selected blocks would cover other words there.';
     if (!lift.allowed || !articleFlow(page, frame, ids)) say(stop);
     else say(stop + ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.',
-      { section: page, short: stop, keys: true });
+      { section: page, short: 'They would cover other words there.', keys: true });
     return true;
   }
 

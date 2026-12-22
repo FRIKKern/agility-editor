@@ -52,7 +52,8 @@ const UNDER = `(() => {
 test('the edit note covers none of the canvas\'s words, no control and not the box, at 390 and 320', {
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
-  const tab = await journeyTab(t);
+  // By touch the note shows no advice about keys.
+  const tab = await journeyTab(t, { mouse: true });
   const { evaluate, send, server } = tab;
   const wait = waiter(evaluate);
   const { press } = keyboard(send);
