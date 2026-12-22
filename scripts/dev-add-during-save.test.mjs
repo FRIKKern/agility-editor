@@ -9,7 +9,7 @@ import { lookName } from '../test-support/dev-looks.mjs';
 import { until } from '../test-support/dev-editor-tab.mjs';
 import { drawPhotos } from '../test-support/photo-files.mjs';
 import { openPhotoTab } from '../test-support/photo-tab.mjs';
-import { loadNewer, resetPage } from '../test-support/reset.mjs';
+import { askForNewer, resetPage } from '../test-support/reset.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 /** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
@@ -147,7 +147,8 @@ for (const way of ['Reset', 'Load']) {
       await wait(`${EDITOR}.hasAttribute('draft-unsaved') && !${EDITOR}.readOnly`);
     }
     await evaluate(HOLD);
-    const replaced = (way === 'Reset' ? resetPage : loadNewer)(evaluate, plain);
+    // Both are over once the dialog is confirmed. The answer comes when the test lets go.
+    await (way === 'Reset' ? resetPage : askForNewer)(evaluate, plain);
     await wait(`${EDITOR}.getAttribute('draft-saving') === 'load'`);
     await evaluate("scrollTo({ top: 0, behavior: 'instant' })");
     await me.settle();
@@ -160,8 +161,7 @@ for (const way of ['Reset', 'Load']) {
     await me.shot(`add-while-${way.toLowerCase()}`);
     const still = await evaluate(`${EDITOR}.section.blocks.length`);
     await evaluate('window.go()');
-    await replaced;
-    await wait(`!${EDITOR}.readOnly`);
+    await wait(`!${EDITOR}.readOnly && !${EDITOR}.hasAttribute('draft-unsaved')`);
     await me.settle();
     deepEqual([said, still], ['Read-only. Blocks cannot be added.', count]);
     if (!await evaluate(LISTED)) {
