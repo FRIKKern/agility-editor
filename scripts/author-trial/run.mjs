@@ -42,7 +42,14 @@ try {
   }
 } finally { await stopOwnedChrome(port, pid); }
 // The branch's own browser tests that touch the bar, three files at a time, in its own tree.
-import { tests } from './tests.mjs';
+import { tests, words } from './tests.mjs';
+if (words) await new Promise((done) => {
+  const log = createWriteStream(resolve(out, 'words.txt'));
+  const run = spawn(process.execPath, ['scripts/text-owner.mjs', '--known'],
+    { cwd: sites.now.dir, env: { ...process.env, CI: '1', AGILITY_EVIDENCE_DIR: resolve(out, 'words') } });
+  run.stdout.pipe(log); run.stderr.pipe(log);
+  run.on('close', (code) => { console.log(`the words ended with ${code}`); if (code) stopped++; done(); });
+});
 if (tests.length) await new Promise((done) => {
   const log = createWriteStream(resolve(out, 'tests.txt'));
   const run = spawn(process.execPath, ['--test', '--test-concurrency=3', '--test-reporter=spec', ...tests],
