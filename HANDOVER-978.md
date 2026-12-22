@@ -1,6 +1,6 @@
 # Handover: #978, and #958 after it
 
-Written 22 December 2026. #978's head is `86338b808ca390447c1e20a0565d1cb2ce3a171f`, with main at `27caa4ef` merged in. The first full run, 51023558014, was on `77fc9552`: green but for 11 older tests, which expected steps to wait for a save or used a stand-in without the new mark. They are corrected in this head. Review 1's one fault, "Saved." said while a box held changes, is fixed here too.
+Written 22 December 2026. #978's head is `86338b808ca390447c1e20a0565d1cb2ce3a171f`, with main at `27caa4ef` merged in. Its full run is 51029874020. The run before, 51023558014, was on `77fc9552`. It was red only in 11 older tests, and the new push stopped it before the Fluid section box law was done. The 11 tests expected steps to wait for a save or used a stand-in without the new mark, and are corrected in this head. Review 1's one fault, "Saved." said while a box held changes, is fixed here too.
 
 | Branch | Holds |
 |---|---|
@@ -42,7 +42,6 @@ Written 22 December 2026. #978's head is `86338b808ca390447c1e20a0565d1cb2ce3a17
 | The same | The slow-save cases in an app | 0 of 19 red | 0 of 19 red |
 | The same | 69 neighbouring cases | not run | 4 red, all the Undo fault above, fixed after that run |
 | The lead's run, on `6a8e84c9` | The shared cases, 51 | 19 red | 0 red |
-
 | Run 51023558014, on `77fc9552` | The shared cases, 55 | not run | 0 red |
 
 Not in Chrome before the full run on this head: the fix for "Saved.".
