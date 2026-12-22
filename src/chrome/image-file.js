@@ -60,9 +60,9 @@ function read(win, file, how) {
 }
 
 /** @typedef {{ src?: string, issue?: string, mark?: string, from?: number, to?: number,
- *   worse?: boolean }} Chosen
+ *   worse?: boolean, width?: number, height?: number }} Chosen
  * `mark` knows the same file again. `from` and `to` are its sizes when it was made smaller, and `worse` says that the
- * page had no room for it to look right. */
+ * page had no room for it to look right. `width` and `height` are the size readers draw it at. */
 
 /** What is wrong with the file by its name and stated kind, before anything is read, or ''. @param {File} file */
 export function kindIssue({ type, name }) {
@@ -78,9 +78,10 @@ export function kindIssue({ type, name }) {
  * The chosen file as `{ src }`, or `{ issue }` saying what is wrong with it. Never rejects.
  * @param {Window & typeof globalThis} win @param {File} file
  * @param {(src: string) => boolean} [fits] whether the page can be saved with it
+ * @param {AbortSignal} [given] aborts when it is given up: then the answer is of no use
  * @returns {Promise<Chosen>}
  */
-export async function readImageFile(win, file, fits = () => true) {
+export async function readImageFile(win, file, fits = () => true, given = undefined) {
   const wrong = kindIssue(file);
   if (wrong) return { issue: wrong };
   const bytes = await read(win, file, 'readAsArrayBuffer');
@@ -92,20 +93,26 @@ export async function readImageFile(win, file, fits = () => true) {
     return { issue: tooManyPixels(file.name, width, height) };
   if (moving && !clean) return { issue: MOVING_HELD };
   const url = async (/** @type {Blob} */ blob) => safePageUrl(await read(win, blob, 'readAsDataURL'), true);
+  /** Opened as a reader's browser will. @param {string} src */
+  const opened = async (src) => {
+    const probe = new win.Image();
+    probe.src = src;
+    await probe.decode();
+    return { src, width: probe.naturalWidth, height: probe.naturalHeight };
+  };
   try {
     const mark = pictureMark(new Uint8Array(bytes));
     if (clean && (moving || (clean.length <= PICTURE_BYTES && width * height <= KEPT_PIXELS))) {
-      const src = await url(new win.Blob([/** @type {any} */ (clean)], { type })), probe = new win.Image();
-      probe.src = src;
-      await probe.decode();
-      if (fits(src)) return { src, mark };
+      const shown = await opened(await url(new win.Blob([/** @type {any} */ (clean)], { type })));
+      if (fits(shown.src)) return { ...shown, mark };
       if (moving) return { issue: MOVING_TOO_LARGE };
     }
     // The browser reads the whole file here, since what says which way up it goes is not in the clean one.
-    const small = await shrinkPicture(win, new win.Blob([bytes], { type }), async (blob) => fits(await url(blob)));
+    const small = await shrinkPicture(win, new win.Blob([bytes], { type }), async (blob) => fits(await url(blob)),
+      given);
     if (!small) return { issue: PAGE_FULL };
     const { blob, worse } = small;
-    return { src: await url(blob), mark, from: file.size, to: blob.size, worse };
+    return { ...await opened(await url(blob)), mark, from: file.size, to: blob.size, worse };
   } catch {
     return { issue: unreadable(file.name) };
   }
