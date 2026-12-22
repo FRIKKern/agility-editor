@@ -30,7 +30,7 @@ function gate() {
   const answer = async () => { waiting.shift()?.(); await quiet(); };
   return {
     held: () => new Promise((done) => waiting.push(() => done(undefined))), answer,
-    waiting: () => waiting.length, settle: async () => { while (waiting.length) await answer(); },
+    waiting: () => waiting.length, settle: async () => { await quiet(); while (waiting.length) await answer(); },
   };
 }
 

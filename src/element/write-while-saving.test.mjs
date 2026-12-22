@@ -227,11 +227,10 @@ test('a reload between two saves keeps the steps of the page that was stored, an
   assert.equal(again.editor.undo(), false);
 });
 
-test('only a writer’s step goes on during a save: everything else, and any other lock, still waits', async () => {
-  const { store, editor, key } = await during();
-  const before = editor.section;
-  assert.equal(editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'No' } }), false);
-  assert.deepEqual(editor.section, before);
+test('every step is taken during a save, and none while the editor is locked for another reason', async () => {
+  const { store, editor, key, words } = await during();
+  assert.equal(editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Yes' } }), true);
+  assert.deepEqual([words(), editor.readOnly], [['Draft', 'One', 'Yes'], true]);
   await key('Backspace');
   await key('Escape');
   await store.settle();

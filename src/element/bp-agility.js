@@ -34,7 +34,7 @@ export class BpAgility extends ReflectedAttrs {
     this.#ctrl = fenceReviews(this, createController({
       getDocument: () => this.ownerDocument,
       getFrame: () => this.frame, getFields: () => this.fields,
-      isReadOnly: (strict) => locked(this, strict),
+      isReadOnly: () => locked(this),
       getContract: () => this.contract,
       requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),
       hasFocus: () => hasCanvasFocus(this.#canvas),
@@ -202,7 +202,7 @@ export class BpAgility extends ReflectedAttrs {
   #focusSelected(/** @type {Element | null} */ prev = null) {
     const ids = this.#ctrl.selected;
     if (!this.#canvas) return;
-    const node = ids.length ? selectionFocusTarget(this.#canvas, ids[0], this.readOnly ? null : prev) : this.#canvas;
+    const node = ids.length ? selectionFocusTarget(this.#canvas, ids[0], locked(this) ? null : prev) : this.#canvas;
     if (typeof node?.focus !== 'function') return;
     const beforeGen = this.#renderGen;
     node.focus({ preventScroll: true });

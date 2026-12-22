@@ -7,7 +7,6 @@ import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
-import { asWriter } from './write-on.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -49,10 +48,7 @@ function insertParagraphs(section, afterId, texts, ops) {
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
   /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode] */
-  const open = (node, key = '', mode = 'edit', undoable = mode === 'quote') =>
-    asWriter(() => openBox(node, key, mode, undoable));
-  /** @type {typeof open} */
-  function openBox(node, key, mode, undoable) {
+  function open(node, key = '', mode = 'edit', undoable = mode === 'quote') {
     const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
@@ -97,7 +93,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
     };
     /** @param {string} value @param {boolean} [advance] @param {string} [tail] @returns {string | Promise<string>} */
-    const commit = (value, advance = false, tail = '') => asWriter(() => {
+    const commit = (value, advance = false, tail = '') => {
       const remove = !value && removable;
       if (!value && !remove && field !== 'caption') return '';
       const changed = value !== cleanText(words, multiline);
@@ -155,11 +151,11 @@ export function canvasWriter(canvas, ctrl, say, wait) {
           if (advance && !error && target && deepActiveElement(canvas) === target) enter(target);
         },
       });
-    });
+    };
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
-      empty, resume, atStart: mode === 'start', undo: undoable ? () => asWriter(ctrl.undo) : undefined,
+      empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
       hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote', !!inlineField),
     });
   }
