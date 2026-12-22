@@ -51,7 +51,7 @@ export class BpAgility extends ReflectedAttrs {
         this.#focusSelected();
         if (reveal) revealBlock(this.#canvas);
       },
-      onSay: (text, section) => sayKey(this.#canvas, text, false, section),
+      onSay: (text, section) => sayKey(this.#canvas, text, section),
       onEmit: (name, detail) => {
         if (name === 'ops') settleFieldSteps(this, detail);
         this.emit(name, detail);
