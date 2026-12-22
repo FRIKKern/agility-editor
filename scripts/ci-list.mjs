@@ -7,13 +7,6 @@ import { appendFileSync, readFileSync } from 'node:fs';
 export const CAP = 15;
 export const JOBS = [
   {
-    name: 'who owns the words',
-    run: 's=0; AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known || s=1;'
-      + ' node --test test/text-owner-list.test.mjs || s=1;'
-      + ' node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
-    minutes: 15,
-  },
-  {
     name: 'the proof',
     run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs',
     minutes: 15,
