@@ -1,0 +1,21 @@
+// Every text-owner case, dealt out to the browsers that run at the same time. TEXT_OWNER_ONLY picks cases by name: a
+// pattern, such as "^Undo.* app$".
+import { BOXES, MOVES } from './text-owner-boxes.mjs';
+import { HOSTED } from './text-owner-host.mjs';
+import { PAGES } from './text-owner-pages.mjs';
+import { SAVING } from './text-owner-saving.mjs';
+import { TOLD_CASES } from './text-owner-told.mjs';
+
+/** @typedef {import('./text-owner-saving.mjs').Case} Case */
+/** @param {{ name: string, at: string }} each */
+export const titleOf = (each) => `${each.name}, ${each.at}`;
+
+/** @returns {Case[]} */
+export function casesOf({ TEXT_OWNER_ONLY: only } = process.env) {
+  const all = [...SAVING, ...HOSTED, ...MOVES, ...BOXES, ...PAGES, ...TOLD_CASES], wanted = new RegExp(only || '');
+  if (new Set(all.map(titleOf)).size !== all.length) throw new Error('Two cases share a name.');
+  return all.filter((each) => wanted.test(titleOf(each)));
+}
+/** @param {number} count @returns {Case[][]} */
+export const dealt = (count, all = casesOf()) => Array.from({ length: count }, (_, at) =>
+  all.filter((_, i) => i % count === at)).filter((part) => part.length);

@@ -1,0 +1,183 @@
+// An author in a real Chrome for the text-owner cases (docs/TEXT-OWNER.md): real keys and presses, and what can be
+// seen, what is stored, what the page says and whether leaving it asks. The same on Agility's own page and in an app.
+import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { EDITOR, keyboard, until } from './dev-editor-tab.mjs';
+import { appPage, ownPage } from './text-owner-servers.mjs';
+
+export const CTRL = 2, ALT = 1, SHIFT = 8, REDO = CTRL | SHIFT;
+export const TITLE = 'Lamp notes', ONE = 'The lamp stands here.', TWO = 'A drawer holds string.';
+const BOX = '[data-slot=agility-text]', FORM = '[aria-label="Edit paragraph"][role=group]';
+const SAID = { page: '#draft-error', app: '#status' };
+
+/** The page doesn't let the author do what the case is about: a fault of the page, not of the case. */
+export class Refused extends Error {}
+
+/** A page of these blocks, one below the other. @param {any[]} blocks */
+export function sectionOf(blocks) {
+  const places = Object.fromEntries(blocks.map(({ id }, i) => [id, { area: [i * 2 + 1, 5, i * 2 + 3, 21] }]));
+  return { type: 'section', id: 's1', blocks, layout: { mode: 'place', article: true,
+    compactOrder: 'article', grid: { row: 'token:row.m', gap: 'token:gap.m' }, relations: [],
+    frames: { wide: { cols: 24, ref: true, places } } } };
+}
+export const blocks = () => /** @type {any[]} */ ([{ id: 'h1', type: 'heading', level: 1, heading: TITLE },
+  { id: 'p1', type: 'paragraph', text: ONE }, { id: 'p2', type: 'paragraph', text: TWO }]);
+
+/** What is seen in the editor: each block's words, with the words of an open box in their place, and an open form. */
+function look() {
+  const canvas = document.querySelector('[data-slot=agility-canvas]');
+  const words = (/** @type {any} */ el) => el.localName === 'textarea' ? el.value : el.innerText;
+  const list = [...canvas.querySelectorAll('[data-block-id]')].flatMap((block) => {
+    const form = block.querySelector('[aria-label="Edit paragraph"][role=group]');
+    return [...block.querySelectorAll('h1, h2, h3, p')].filter((el) => !form?.contains(el) && !el.querySelector('p'))
+      .map((el) => ({ id: /** @type {HTMLElement} */ (block).dataset.blockId,
+        text: words(el.querySelector('textarea') ?? el).trim() })).filter(({ text }) => text);
+  });
+  return { list, form: /** @type {any} */ (document.querySelector('[aria-label="Edit paragraph"][role=group] textarea'))
+    ?.value ?? null };
+}
+
+/** @param {number} port of a Chrome that runs @param {'page' | 'app'} at
+ * @param {{ blocks?: any[], fields?: any[], values?: any, width?: number, agent?: { name: string, token: string } }}
+ *   [start] */
+export async function author(port, at, { blocks: list = blocks(), fields = [], values, width = 1440, agent } = {}) {
+  const content = { section: sectionOf(list), fields, ...(values && { values }) };
+  const server = await (at === 'page' ? ownPage(content, agent) : appPage(content));
+  const tab = await openTab(port, { timeoutMs: 8000 }), { send, evaluate } = tab, { press } = keyboard(tab);
+  const resize = (/** @type {number} */ to) => send('Emulation.setDeviceMetricsOverride',
+    { width: to, height: 900, deviceScaleFactor: 1, mobile: false });
+  const opens = () => until(() => evaluate(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
+    && !!document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]')
+    && ${at === 'page' || `document.querySelector('#status').dataset.state === 'ready'`}`)
+    .catch(() => false), 'the page');
+  const ready = () => opens().catch(async () => assert.fail(`the page does not open: ${await said()}`));
+  await resize(width);
+  await send('Page.navigate', { url: server.url });
+  await ready();
+
+  const seen = () => /** @type {Promise<{ list: { id: string, text: string }[], form: string | null }>} */ (
+    evaluate(`(${look})()`));
+  const words = async () => (await seen()).list.map(({ text }) => text);
+  const textOf = (/** @type {any} */ section) => section.blocks.map((/** @type {any} */ block) => (block.heading
+    ?? (typeof block.text === 'string' ? block.text : (block.text ?? block.content)?.blocks
+      ?.flatMap((/** @type {any} */ each) => each.content.map((/** @type {any} */ run) => run.text)).join('') ?? ''))
+    .trim());
+  const stored = async () => textOf(await server.stored());
+  const said = () => evaluate(`document.querySelector('${SAID[at]}').textContent`);
+  const warns = () => evaluate(`!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))`);
+  /** Whether the page says that all is saved. Agility's own page says so with an empty line, when no text is open.
+   * @param {boolean} [box] */
+  const saysSaved = async (box = false) => {
+    const line = await said();
+    if (at === 'app') return /· Saved/.test(line);
+    return (line === 'Saved.' || (!line && !box)) && !await evaluate(`${EDITOR}.readOnly`);
+  };
+  /** Whether a save is on its way, or is waiting to be sent. Words in an open box are waiting for the author. */
+  const saving = async () => at === 'page' ? evaluate(`${EDITOR}.readOnly`)
+    : /^(pending|dirty)$/.test(await evaluate(`document.querySelector('#status').dataset.state`)) && !await writing();
+  /** Until nothing has changed for `quiet` ms: on the page, in what it says, or on the server. */
+  const rest = async (quiet = 900) => {
+    let last = '', since = performance.now();
+    for (const end = since + 40000; performance.now() - since < quiet; await sleep(50)) {
+      const now = JSON.stringify([await seen(), await said(), await stored(), server.saves]);
+      if (now !== last || await saving()) { last = now; since = performance.now(); }
+      assert.ok(performance.now() < end, 'the page never came to rest');
+    }
+  };
+  /** Presses the middle of what `find` gives, by mouse. @param {string} find a JavaScript expression */
+  const pressOn = async (find, times = 1, dx = 0) => {
+    const spot = await evaluate(`(() => { const el = ${find}; if (!el) return null;
+      el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect();
+      return { x: ${dx ? `r.left + ${dx}` : 'r.left + r.width / 2'}, y: r.top + Math.min(r.height / 2, 14) }; })()`);
+    assert.ok(spot, `there is something to press: ${find}`);
+    for (let clickCount = 1; clickCount <= times; clickCount++) {
+      for (const type of ['mousePressed', 'mouseReleased'])
+        await send('Input.dispatchMouseEvent', { type, ...spot, button: 'left', clickCount });
+      await sleep(120); // as a hand does
+    }
+  };
+  const block = (/** @type {string} */ id) => `document.querySelector('[data-block-id="${id}"] :is(h1, h2, p)')`;
+  const button = (/** @type {string} */ label) => `document.querySelector('ui-button[aria-label="${label}"] '
+    + '[data-slot=button]')`;
+  /** Whether the keys go to words in the editor. */
+  const writing = () => evaluate(`!!document.activeElement.closest('${BOX}, ${FORM}')`);
+  /** Opens a block's text by a double press, the caret at its end. */
+  const open = async (/** @type {string} */ id) => {
+    await pressOn(block(id), 2, 5);
+    await sleep(250);
+    if (!await writing()) throw new Refused(`the text of ${id} does not open`);
+    await press('End');
+  };
+  /** Types at a steady pace that doesn't wait for the page. A line end is Enter. */
+  const type = async (/** @type {string} */ text, gap = 50) => {
+    const start = performance.now(), sent = [];
+    for (const [i, c] of [...text].entries()) {
+      await sleep(Math.max(0, start + i * gap - performance.now()));
+      sent.push(press(c === '\n' ? 'Enter' : c));
+    }
+    await Promise.all(sent);
+    await sleep(60);
+  };
+  const openForm = async (/** @type {string} */ id) => {
+    await pressOn(block(id), 1, 5);
+    if (!await evaluate(`${button('Edit paragraph')}?.getClientRects().length > 0
+      && !${button('Edit paragraph')}.hasAttribute('data-disabled')`))
+      throw new Refused(`the form of ${id} does not open`);
+    await pressOn(button('Edit paragraph'));
+    if ((await seen()).form === null) throw new Refused(`the form of ${id} does not open`);
+    await press('End');
+  };
+  /** Applies the form if it is still open. */
+  const applyForm = async () => { if ((await seen()).form !== null) await pressOn(button('Apply paragraph')); };
+  /** Goes to the end of a field in the panel. @param {string} find a selector */
+  const field = async (find) => {
+    if (!await evaluate(`(() => { const at = document.querySelector('${find}');
+      if (!at || at.readOnly || at.disabled) return false; at.focus(); return document.activeElement === at; })()`))
+      throw new Refused(`the field ${find} does not take words`);
+    await press('End');
+  };
+  /** Whether these words can be seen on the page, or in a form or field that is open. */
+  const holds = async (/** @type {string} */ text) => (await words()).includes(text) || (await seen()).form === text
+    || evaluate(`[...document.querySelectorAll('.inspector :is(input, textarea)')].some((at) => at.value === ${
+      JSON.stringify(text)} && at.getClientRects().length > 0)`);
+  /** Wide or Compact, as it is drawn. */
+  const view = () => evaluate(`document.querySelector('[data-slot=agility-canvas]').dataset.frame`);
+  /** Every line of text in sight, for what the page says. */
+  const linesSeen = () => evaluate(`document.body.innerText.split('\\n').map((line) => line.trim()).filter(Boolean)`);
+  const reload = async () => {
+    await send('Page.reload');
+    await sleep(300);
+    await ready();
+  };
+  /** Another way to be wrong than losing words: what the page says of them. `box`: an open box holds changes.
+   * `sent`: a save has no answer yet. */
+  const honest = async ({ box = false, sent = false } = {}) => {
+    const here = await evaluate(`${EDITOR}.section.blocks`), there = (await server.stored()).blocks, why = [];
+    const all = !box && !sent && isDeepStrictEqual(here, there), asks = await warns();
+    if (all && asks) why.push('leaving asks with nothing to lose');
+    if (!all && !asks) why.push('leaving does not ask');
+    if (!all && await saysSaved(box)) why.push('says that all is saved');
+    return why;
+  };
+  /** Ends the writing, lets the saves through, and compares the page, what is stored and a reload with `want`. */
+  const ends = async (/** @type {string[]} */ want, { reloaded = true } = {}) => {
+    server.answer();
+    if (await writing()) await press('Escape');
+    await rest();
+    const why = [], page = await words(), kept = await stored();
+    if (!isDeepStrictEqual(page, want)) why.push('the page');
+    if (!isDeepStrictEqual(kept, want)) why.push('what is stored');
+    why.push(...await honest());
+    if (reloaded) {
+      await reload();
+      if (!isDeepStrictEqual(await words(), want)) why.push('a reload');
+    }
+    return { why, page, stored: kept };
+  };
+  const close = async () => { await tab.close().catch(() => {}); await server.close(); };
+  return { ...tab, server, at, press, type, open, pressOn, block, button, writing, resize, seen, words, stored, said,
+    openForm, applyForm, field, holds, view, linesSeen, warns, saysSaved, rest, reload, honest, ends, close, ready };
+}
+/** @typedef {Awaited<ReturnType<typeof author>>} Author */
