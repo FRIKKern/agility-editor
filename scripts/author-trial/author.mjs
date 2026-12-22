@@ -45,6 +45,10 @@ export async function author({ port, url, out, name, width = 1440, files }) {
       await writeFile(join(dir, `${id}.png`), Buffer.from(data, 'base64'));
       const stored = (await (await fetch(new URL('/api/draft', url))).text())
         .replace(/data:image[^"]+/g, (data) => `(a picture, ${data.length} characters)`);
+      const { section, fields } = JSON.parse(stored);
+      const say = ({ id: _id, type, ...rest }) => `${type} ${JSON.stringify(rest).slice(0, 170)}`;
+      await log(`  saved: ${section.blocks.map(say).join(' | ')}${fields.length ? ` FIELDS ${JSON.stringify(fields)
+        .slice(0, 300)}` : ''}`);
       await writeFile(join(dir, `${id}.txt`), `${await evaluate(CONTROLS)}\n\n--- words ---\n`
         + `${await evaluate('document.body.innerText')}\n\n--- stored page ---\n${stored.slice(0, 20000)}\n`);
     },

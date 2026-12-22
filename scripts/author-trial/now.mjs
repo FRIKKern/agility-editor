@@ -1,119 +1,114 @@
-// The stories the next run plays. Fourth look: which part of a line opens on a double-click, and where words get lost.
-const LEAD = 'Start with a shape';
+// The stories the next run plays. Fifth look: words typed in new blocks, old picture words, fields, undo, moving.
+const add = async (me, name) => { await me.click('+ Block'); await me.click(name); await me.wait(600); };
 export const stories = {
-  'where-double-click-opens': {
-    async play(me) {
-      for (const x of [470, 600, 680, 700, 710, 720, 730, 740, 760, 860]) {
-        await me.open('/');
-        await me.clickAt(x, 316, { times: 2 });
-        await me.wait(500);
-        await me.at(`double-click at x=${x}`);
-        if (x === 470 || x === 720) await me.see(`x ${x}`);
-      }
-    },
-  },
-  'panel-without-apply': {
-    async play(me) {
-      await me.open('/');
-      await me.click(LEAD, { any: true });
-      await me.click('Text', { role: 'textarea' });
-      await me.key('Control+a');
-      await me.type('I wrote this in the panel and did not press Apply.');
-      await me.see('written in the panel');
-      await me.click('Welcome', { any: true });
-      await me.see('then chose the title');
-      await me.click(LEAD, { any: true });
-      await me.see('back on the lead');
-      await me.click('Text', { role: 'textarea' });
-      await me.key('Control+a');
-      await me.type('Second try, then Email.');
-      await me.click('Email');
-      await me.wait(600);
-      await me.see('then chose email');
-      await me.click('Web');
-      await me.click('Check page');
-      await me.wait(14000);
-      await me.see('then checked');
-      await me.reload();
-      await me.see('then reloaded');
-    },
-  },
-  'writing-interrupted': {
-    async play(me) {
-      const write = async (words) => {
-        await me.clickAt(480, 316, { times: 2 });
-        await me.wait(400);
-        await me.key('Control+a');
-        await me.type(words);
-      };
-      await me.open('/');
-      await write('Half a sentence, then Check page');
-      await me.click('Check page');
-      await me.wait(14000);
-      await me.see('check page while writing');
-      await write('Half a sentence, then Email');
-      await me.click('Email');
-      await me.wait(600);
-      await me.see('email while writing');
-      await me.click('Web');
-      await write('Half a sentence, then reload');
-      await me.reload();
-      await me.see('reload while writing');
-      await write('Half a sentence, then a new block');
-      await me.click('+ Block');
-      await me.click('Paragraph');
-      await me.wait(500);
-      await me.see('new block while writing');
-      await me.type('Typed at once in the new paragraph');
-      await me.see('typed at once');
-      await me.click('More');
-      await me.click('Reset');
-      await me.wait(900);
-      await me.see('reset pressed');
-      await me.key('Control+z');
-      await me.wait(600);
-      await me.see('undo after reset');
-    },
-  },
-  'list-form': {
+  'list-slowly': {
     async play(me) {
       await me.open('/');
       await me.clickAt(480, 316);
-      await me.click('+ Block');
-      await me.click('Add List');
-      await me.wait(700);
-      await me.see('list added');
+      await add(me, 'Add List');
+      await me.at('after adding');
       await me.type('Strawberries');
+      await me.at('after typing');
+      await me.see('one word typed');
       await me.key('Enter');
+      await me.wait(600);
+      await me.at('after Enter');
+      await me.see('after enter');
       await me.type('New potatoes');
-      await me.see('list typed');
-      await me.key('Escape');
-      await me.click('+ Block');
-      await me.click('Add Form group');
-      await me.wait(700);
-      await me.see('form added');
-      await me.see('whole', { full: true });
+      await me.see('second word typed');
+      await me.click('Welcome', { any: true });
+      await me.wait(600);
+      await me.see('chose the title');
+      await me.click('First point', { any: true, times: 2 });
+      await me.at('double-click on a list');
+      await me.click('New potatoes', { any: true, times: 2 });
+      await me.at('double-click on a list item');
+      await me.see('double clicked a list item');
     },
   },
-  move: {
+  'paragraph-at-once': {
     async play(me) {
       await me.open('/');
       await me.clickAt(480, 316);
-      await me.key('Alt+ArrowDown');
-      await me.wait(400);
-      await me.see('lead moved by keys');
-      await me.key('Control+z');
-      await me.drag([480, 260], [480, 500], { drop: false });
+      await add(me, 'Paragraph');
+      await me.at('after adding a paragraph');
+      await me.type('The market opens at nine.');
+      await me.see('typed at once');
+      await me.key('Escape');
+      await add(me, 'Heading');
+      await me.at('after adding a heading');
+      await me.type('Opening hours');
+      await me.see('typed in the heading');
+      await me.key('Escape');
+      await add(me, 'Action');
+      await me.at('after adding an action');
+      await me.type('See the map');
+      await me.see('typed in the action');
+      await me.key('Escape');
+      await me.see('after escape', { full: true });
+    },
+  },
+  'old-picture-words': {
+    async play(me) {
+      await me.open('/');
+      await me.clickAt(720, 600);
+      me.choose(me.files.small);
+      await me.click('Choose image');
+      await me.wait(1500);
+      await me.see('own picture');
+      await me.clickAt(1380, 400);
+      await add(me, 'Image');
+      await me.see('empty picture');
+      await me.clickAt(1380, 400);
+      await add(me, 'Add Form group');
+      await me.see('form');
+      await me.click('Check page');
+      await me.wait(16000);
+      await me.see('checked', { full: true });
+      await me.open('/live');
+      await me.see('live', { full: true });
+    },
+  },
+  'drag-field-undo': {
+    async play(me) {
+      await me.open('/');
+      await me.drag([480, 260], [480, 335], { drop: false });
       await me.see('dragging the title');
-      await me.mouse('mouseReleased', 480, 500, { button: 'left', clickCount: 1 });
+      await me.mouse('mouseReleased', 480, 335, { button: 'left', clickCount: 1 });
       await me.wait(600);
       await me.see('title dropped');
-      await me.click('Compact');
-      await me.wait(600);
-      await me.see('compact');
-      await me.click('375 px');
-      await me.wait(600);
-      await me.see('at 375');
+      await me.click('Undo');
+      await me.see('undone');
+      await me.clickAt(480, 316);
+      await me.click('Field name');
+      await me.see('field panel');
+      await me.click('Use “Body”');
+      await me.wait(300);
+      await me.see('used suggestion');
+      await me.click('Add field and fill this block');
+      await me.wait(900);
+      await me.see('field added', { full: true });
+      await me.clickAt(480, 316, { times: 2 });
+      await me.at('double-click on a filled text');
+      await me.see('double clicked the filled text');
+      await me.reload();
+      await me.see('reloaded', { full: true });
+    },
+  },
+  'first-page-phone': {
+    width: 390,
+    async play(me) {
+      await me.open('/');
+      await me.click('Start with a shape', { any: true });
+      await me.see('tapped the lead');
+      await me.clickAt(120, 376, { times: 2 });
+      await me.at('double tap');
+      await me.see('double tapped the lead');
+      await add(me, 'Add List');
+      await me.see('list added');
+      await me.click('Email');
+      await me.wait(700);
+      await me.see('email', { full: true });
     },
   },
 };
