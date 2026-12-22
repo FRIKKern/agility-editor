@@ -48,7 +48,8 @@ function open(ids, { frame = 'wide', contract = '0.1', page = article() } = {}) 
   });
   ctrl.setSection(page);
   ctrl.select(ids);
-  const press = (/** @type {string} */ key, /** @type {object} */ props = { altKey: true }) => ctrl.handleKey({ key, ...props });
+  const press = (/** @type {string} */ key, /** @type {object} */ props = { altKey: true }) =>
+    ctrl.handleKey({ key, ...props });
   const release = () => ctrl.releaseKey({ key: 'Alt', altKey: false });
   return { ctrl, page, said, errors, ops, press, release };
 }
