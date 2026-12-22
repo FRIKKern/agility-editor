@@ -31,7 +31,7 @@ const landed = (section, ops) =>
 /** Whether `ops` would lay `ids` over a block when nothing is covered yet.
  * @param {Section} section @param {string} frame @param {string[]} ids @param {PlaceOp[]} ops */
 export const covers = (section, frame, ids, ops) =>
-  overlapSaid(landed(section, ops), frame, ids, section).startsWith('Overlaps');
+  ops.length > 0 && overlapSaid(landed(section, ops), frame, ids, section).startsWith('Overlaps');
 
 /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
  * @param {FieldTitles} [fields] */
