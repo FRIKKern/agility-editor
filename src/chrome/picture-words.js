@@ -148,7 +148,7 @@ export function createPictureNotes(doc, group, place, locked) {
     const empty = picture && !filled(block?.alt) && !decorative(/** @type {Block} */ (block)) && !filled(alt.value);
     asks.show(empty, same && filled(swap?.alt) && !locked());
     kept.show(same && filled(swap?.kept) && block?.alt === swap?.kept, !locked());
-    // Not over words the author has begun: Remove caption would take them.
+    // Not under words the author has begun: they are not the old picture's.
     old.show(same && filled(swap?.caption) && block?.caption === swap?.caption
       && cleanWords(caption.value) === cleanWords(swap?.caption ?? ''), !locked());
   }
