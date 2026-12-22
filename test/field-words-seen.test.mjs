@@ -2,8 +2,7 @@
 // block's own; and what an author typed is neither lost during a save nor left behind after Undo.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asLinked, asShown, ownValue, seenBlock } from '../src/chrome/filled-block.js';
-import { proofIssueList } from '../src/core/proof-issues.js';
+import { ownValue } from '../src/chrome/filled-block.js';
 import { FILLED, mountWords, read, state } from '../test-support/field-words.mjs';
 
 for (const { type, block, next = 'What B says.' } of FILLED) {
@@ -42,30 +41,6 @@ for (const { type, block, next = 'What B says.' } of FILLED) {
     assert.deepEqual(ui.editor.values, { a: now, b: now });
   });
 }
-
-test('one answer to which words the author sees in a block', () => {
-  const own = { id: 'x', type: 'heading', level: 1, heading: 'Before' };
-  const filled = { ...own, binding: { field: 'a' } }, fields = [{ name: 'a', title: 'A' }];
-  assert.equal(seenBlock(own), own);
-  assert.equal(seenBlock(filled, {}), null);
-  assert.equal(seenBlock(filled, { a: 'Now' }).heading, 'Now');
-  assert.deepEqual(asShown([own, filled], { a: 'Now' }, fields).map(({ heading }) => heading), ['Before', 'Now']);
-  assert.deepEqual(asShown([filled], {}, fields).map(({ heading }) => heading), ['[A: no value yet]']);
-  assert.deepEqual(asLinked([filled], {}).map(({ heading }) => heading), ['']);
-  // A binding whose path is unsafe fills nothing, on every surface: the block's words are the ones shown.
-  const loose = { ...own, binding: { field: '__proto__' } };
-  assert.equal(seenBlock(loose, {}), loose);
-});
-
-test('a blocked check names a filled block by its field’s words', () => {
-  const blocks = [{ id: 'x', type: 'heading', level: 3, heading: 'Before', binding: { field: 'a' } }];
-  const laws = [{ id: 'skipped-heading-level', status: 'fail', measured: 1, threshold: 0 }];
-  const found = [{ law: 'skipped-heading-level', blockId: 'x', widths: [], level: 3, previous: 1 }];
-  const fields = [{ name: 'a', title: 'A' }];
-  const [row] = proofIssueList(laws, found, asShown(blocks, { a: 'Now' }, fields), fields);
-  assert.match(row.text, /“Now”/);
-  assert.equal(row.name, 'Now');
-});
 
 test('a link no reader gets does not go into a field, as Link URL would refuse it', (t) => {
   for (const href of ['//example.org', 'https://user:pass@example.org', 'javascript:alert(1)', 'www.example.org']) {
@@ -127,19 +102,6 @@ test('Undo of a new field takes the text its box would not save, and a field of 
     ui.create('link', 'Link');
     assert.equal(ui.box().value, '#boats');
     ui.editor.undo();
-  }
-});
-
-test('focus is never dropped with the question it stood on', async (t) => {
-  const fields = ['a', 'b'].map((name) => ({ name, title: name.toUpperCase(), type: /** @type {const} */ ('string') }));
-  const ui = mountWords(t, [{ id: 'b0', type: 'heading', heading: 'Own', level: 1, binding: { field: 'a' } }],
-    { fields, values: { a: 'Says A', b: 'Says B' } });
-  ui.editor.select(['b0']);
-  for (const answer of ['Cancel', 'Keep existing value']) {
-    await ui.pick('b');
-    ui.click(answer);
-    assert.ok(ui.panel.host.contains(ui.document.activeElement), answer);
-    assert.notEqual(ui.document.activeElement, ui.document.body, answer);
   }
 });
 

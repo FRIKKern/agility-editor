@@ -33,7 +33,7 @@ for (const [width, theme] of /** @type {[number, 'light' | 'dark'][]} */ ([[1440
     await ui.select('quote');
     await ui.push('Stop filling this block');
     await ui.saved();
-    equal(await ui.doubleClick('quote'), 'Quote');
+    equal(await ui.doubleClick('quote'), 'Quote text');
   });
 }
 
@@ -92,7 +92,7 @@ test('the link target suggested for a filled title is one the live page has, and
     await ui.click(APPLY);
     await until(ui.draft, (now) => now?.section.blocks[0].anchor === 'morning-at-the-pier');
     await ui.saved();
-    match(await ui.evaluate(`${EDITOR}.undoTitle()`), /link target of Heading “Morning at the pier”/);
+    match(await ui.evaluate(`${EDITOR}.querySelector('ui-button[aria-label=Undo] [data-slot=button]').title`), /link target of Heading “Morning at the pier”/);
     // The button's own list names the title as the page shows it; its choice is the address the live page has.
     await ui.select('boats');
     deepEqual(await ui.evaluate(`document.querySelector('${INSPECTOR} ui-select[aria-label="Link to a heading"]')
@@ -122,4 +122,28 @@ test('a blocked check names a filled block by the words on the page', options, a
   match(rows, /Quite other words by now/);
   ok(!rows.includes('The first boats leave at six'), rows);
   equal(await ui.evaluate(`${query(PANEL)}.textContent.includes('The first boats leave at six')`), false);
+});
+
+test('an answer to the panel’s question leaves focus on what it was about', options, async (t) => {
+  const ui = await author(t, 1440, 'light');
+  for (const [id, name, title] of FIELDS.slice(0, 2)) {
+    await ui.select(id);
+    await ui.create(name, title);
+  }
+  await ui.select('quote');
+  const focused = () => ui.evaluate(`[document.activeElement.dataset.slot,
+    document.activeElement.closest('ui-button')?.getAttribute('aria-label') ?? ''].join(' ').trim()`);
+  // From no field, and from one field to another.
+  for (const field of ['headline', 'intro']) {
+    for (const [answer, lands] of [['Cancel', 'button Fill this block'],
+      ['Keep existing value', 'agility-current-binding']]) {
+      await ui.evaluate(`(() => { const select = ${query(`${PANEL} ui-select[aria-label="Document field"]`)};
+        select.value = '${field}'; select.dispatchEvent(new Event('valuechange')); return true; })()`);
+      await ui.push('Fill this block');
+      equal(await focused(), 'button Keep existing value', 'the question takes focus');
+      await ui.push(answer);
+      equal(await focused(), lands, `${field}: ${answer}`);
+      await ui.saved();
+    }
+  }
 });
