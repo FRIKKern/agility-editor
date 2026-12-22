@@ -51,7 +51,8 @@ async function captureCanvases(origin, port, { section, fields, values = {} }) {
       .replace(/"/g, '&quot;');
     for (const frame of canvas.querySelectorAll('[data-slot=' + REFUSED_SLOT + ']')) {
       const id = frame.closest('[data-block-id]')?.dataset.blockId;
-      frame.outerHTML = unshownFrame(liveReaderBlock(section.blocks.find((block) => block.id === id) ?? {}, fields, values) ?? {}, escape);
+      const block = section.blocks.find((block) => block.id === id) ?? {};
+      frame.outerHTML = unshownFrame(liveReaderBlock(block, fields, values) ?? block, escape);
     }
     for (const item of canvas.children) {
       if (item.dataset.slot === EMPTY_SLOT) {
