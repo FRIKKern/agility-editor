@@ -1,1 +1,1 @@
-scripts/dev-photo-size.test.mjs scripts/dev-photo-six.test.mjs scripts/dev-photo-words.test.mjs
+scripts/dev-photo-size.test.mjs scripts/dev-photo-six.test.mjs scripts/dev-photo-words.test.mjs scripts/dev-image-from-computer.test.mjs src/chrome/block-inspector-file.test.mjs src/chrome/block-inspector-embedded.test.mjs src/chrome/block-inspector.test.mjs src/chrome/picture-words.test.mjs test/picture-file.test.mjs test/picture-swap.test.mjs src/ops/patch-block.test.mjs
