@@ -22,6 +22,7 @@ const restorations = new WeakMap();
 
 const nonblank = (value) => typeof value === 'string' && value.trim().length > 0;
 const optional = (value) => typeof value === 'string';
+const pixels = (value) => Number.isSafeInteger(value) && value > 0;
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isRecord = (value) => !Array.isArray(value) && isDataRecord(value);
 const own = (value, key) => {
@@ -96,6 +97,7 @@ const FIELDS = {
     alt: (v, block) => typeof v === 'string' && (nonblank(v) || own(block, 'decorative') === 'yes'),
     caption: (v) => typeof v === 'string',
     src: isImageSrc,
+    width: pixels, height: pixels, // the picture's own size, for the edit that puts another one in
     label: nonblank,
   },
   action: { label: nonblank, text: nonblank, href: isActionHref },
