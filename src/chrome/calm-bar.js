@@ -1,6 +1,7 @@
 // One row, one height: the editor's bar as an author sees it all day. Wide or Compact, View, Undo and Redo, then room
 // for what the page has to say. It stays at the top of the window while the page scrolls and while a block is moved.
 // index.html and layout.css are at their byte budgets, so the styles are inline, as visually-hidden.js does it.
+import { saidPlace } from './said-place.js';
 
 /** A BarkUI button's height, which every control in a row shares. */
 export const ROW_HEIGHT = 'calc(var(--ui-spacing, 0.25rem)*9)';
@@ -37,9 +38,13 @@ export function keepBarInView(editor, bar) {
   const pad = 'calc(var(--pad)*-1)';
   Object.assign(bar.style, { zIndex: '2', background: 'var(--ui-background)', borderBottom: LINE,
     margin: pad, padding: `calc(var(--u)*1.5) ${EDGE}`, rowGap: 'calc(var(--u)/2)' });
+  // Two lines of words beside the buttons are 4 px higher than they, and lie half over the bar's own edges.
+  saidPlace(editor);
+  const said = /** @type {HTMLElement | null} */ (bar.querySelector('[data-slot=agility-said]'));
+  if (said) said.style.marginBlock = '-2px';
   let fixed = false;
   const fit = () => {
-    const high = bar.getBoundingClientRect().height, said = bar.querySelector('[data-slot=agility-said]');
+    const high = bar.getBoundingClientRect().height;
     // How much of the bar is let out over the window's top: all above the line of messages, or nothing.
     const out = high * 5 <= win.innerHeight || !said ? 0
       : Math.max(0, said.getBoundingClientRect().top - bar.getBoundingClientRect().top - 6);

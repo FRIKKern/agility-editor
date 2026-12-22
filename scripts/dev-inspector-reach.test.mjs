@@ -150,7 +150,7 @@ for (const width of [1280, 375]) {
 }
 
 for (const width of [1280, 1700]) {
-  test(`at ${width} px, the sheet steps aside during a drag and returns on drop`, {
+  test(`at ${width} px, the sheet steps aside during a drag and returns with what the author does next`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
     const tab = await openEditor(t, width);
@@ -187,10 +187,10 @@ for (const width of [1280, 1700]) {
     assert.deepEqual(during.canvas, before.canvas, 'the canvas stays in place while the sheet steps aside');
     assert.equal(during.scroll, before.scroll);
     await mouse('mouseReleased', end, 0);
-    await until(async () => {
-      const after = await read();
-      return after.position === 'sticky' && after.ghostBottom === null;
-    }, 'the sheet to return after the drop');
+    await until(async () => (await read()).ghostBottom === null, 'the drop');
+    assert.equal((await read()).position, 'static', 'the blocks just moved stay in view');
+    await tab.key('Shift');
+    await until(async () => (await read()).position === 'sticky', 'the sheet to return');
   });
 }
 

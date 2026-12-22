@@ -29,7 +29,8 @@ for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [39
       return ${JSON.stringify(list.map(({ text, how }) => ({ text, how })))}.map(({ text, how }) => {
         sayKey(canvas, text, how);
         return { shown: note.dataset.said ?? note.textContent, whole: note.textContent, free,
-          drawn: note.scrollWidth <= note.clientWidth, height: note.offsetHeight };
+          drawn: note.scrollWidth <= note.clientWidth, height: note.offsetHeight,
+          bar: ${query('[data-slot=agility-bar]')}.offsetHeight };
       });
     })()`);
     const bare = text => text.replace(/“[^”]*”/g, '“”'), more = [], wrong = [];
@@ -50,6 +51,7 @@ for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [39
     });
     deepEqual(wrong, []);
     t.diagnostic(`${list.length} sentences, ${more.length} on more lines: ${JSON.stringify(more)}`);
-    if (width === 1440) deepEqual(more, []);
+    // Beside the buttons there is room for two lines, with the bar as high as it was.
+    if (width === 1440) deepEqual([...new Set(seen.map(({ bar }) => bar))].length, 1);
   });
 }

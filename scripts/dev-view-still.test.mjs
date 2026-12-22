@@ -83,7 +83,8 @@ test('at 390 px and 200 % text the line of messages alone stays at the top, what
   const place = async () => {
     await evaluate('scrollTo(0, 0)');
     await still();
-    await evaluate('scrollTo(0, document.documentElement.scrollHeight / 2)');
+    // Far enough for the buttons to be out, with the editor still under the line.
+    await evaluate(`scrollTo(0, ${q(BAR)}.getBoundingClientRect().bottom + 40)`);
     await still();
     await still();
     return evaluate(`(() => {
