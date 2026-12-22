@@ -1,0 +1,1 @@
+scripts/dev-photo-size.test.mjs scripts/dev-photo-six.test.mjs scripts/dev-photo-words.test.mjs
