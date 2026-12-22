@@ -102,7 +102,8 @@ for (const [who, change, says] of /** @type {[string, (server: any) => void, Reg
     const rows = structuredClone(server.rows);
     const error = await refusal(store.publish(page, review));
     assert.equal(error.reason, 'outdated');
-    assert.match(error.message, /^Nothing was published\. The page changed, or more than 30 minutes went by\. Look it over again/);
+    assert.match(error.message, 
+      /^Nothing was published\. The page changed, or more than 30 minutes went by\. Look it over again/);
     const sent = server.sent().length;
     assert.equal((await refusal(store.publish(page, review))).reason, 'outdated', 'and it stays out of date');
     assert.equal(server.sent().length, sent, 'without asking again');

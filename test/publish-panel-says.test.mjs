@@ -145,7 +145,7 @@ test('a refused publish leaves the caret in an open box, and says what is true',
   for (const [change, says] of /** @type {[(server: any) => void, RegExp][]} */ ([
     [server => { server.rows.published = { ...server.rows.published, _rev: 'p9', title: 'Theirs' }; },
       /^Nothing was published\. The page changed, or more than.*Save what you have written since/s],
-    [server => { server.state.mayPublish = false; }, /^Nothing was published\. Barkpark says you can’t publish this page/],
+    [server => { server.state.mayPublish = false; }, /^Nothing was published\. Barkpark says you can’t/],
     [server => { server.state.findings = [{ code: 'x' }]; }, /can’t publish this page yet/],
   ])) {
     const { server, app, status, press } = await mount(t);

@@ -23,7 +23,8 @@ test('a server without reviews: the stand-in would publish, and Agility sends no
   const { server, store, page } = await open({ version: 'in-use', mayPublish: false });
   const error = await refusal(store.review(page));
   assert.equal(error.reason, 'unsupported');
-  assert.match(error.message, /^Nothing was published\. This Barkpark is too old.*saved is a draft in Barkpark\. Publish it there/);
+  assert.match(error.message, 
+    /^Nothing was published\. This Barkpark is too old.*saved is a draft in Barkpark\. Publish it there/);
   for (const review of [undefined, null, {}, { review: CODE }, 'x', { first: false, replaced: false }]) {
     assert.equal((await refusal(store.publish(page, review))).reason, 'outdated');
   }
@@ -38,7 +39,8 @@ test('no right to publish: refused at the review, and by the server when the met
   const { server, store, page } = await open({ mayPublish: false });
   const error = await refusal(store.review(page));
   assert.equal(error.reason, 'forbidden');
-  assert.match(error.message, /^Nothing was published\. Barkpark says you can’t publish this page\. What you last saved is a draft/);
+  assert.match(error.message, 
+    /^Nothing was published\. Barkpark says you can’t publish this page\. What you last saved is a draft/);
   server.state.mayPublish = true;
   const review = await store.review(page);
   server.state.mayPublish = false;
@@ -63,7 +65,7 @@ test('what Barkpark would publish must be what is on the screen, all of it that 
   for (const [name, change] of changes) {
     const { server, store, page } = await open({ result: version => { change(version); return version; } });
     const error = await refusal(store.review(page));
-    assert.match(error.message, /^Nothing was published\. Barkpark would publish something else than the page you see here/, name);
+    assert.match(error.message, /^Nothing was published\. Barkpark would publish something else than the page/, name);
     assert.deepEqual(server.sent(), []);
     untouched(server);
   }

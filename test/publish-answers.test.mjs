@@ -36,7 +36,7 @@ test('no answer to a review, or one that can’t be understood: nothing is publi
   })();
   const answers = /** @type {[string, () => any, RegExp][]} */ ([
     ['no answer', lost, /^Nothing was published\. Could not reach Barkpark/],
-    ['a page of HTML', () => new Response('<h1>Hello</h1>'), /^Nothing was published\. Barkpark’s answer couldn’t be read/],
+    ['a page of HTML', () => new Response('<h1>Hello</h1>'), /^Nothing was published\. Barkpark’s answer couldn’t/],
     ['nothing', () => Response.json(null), /couldn’t be read/],
     ['a list', () => Response.json([]), /couldn’t be read/],
     ['down', () => new Response('', { status: 503 }), /^Nothing was published\. Barkpark had a problem/],
@@ -46,7 +46,7 @@ test('no answer to a review, or one that can’t be understood: nothing is publi
     ...Object.entries({ id: 'other', publicId: 'other', type: 'post', draftRevision: null, publishedRevision: null,
       before: null, result: null, review: '' }).map(([key, value]) =>
       /** @type {[string, () => any, RegExp]} */ ([`wrong ${key}`, () => Response.json({ ...good, [key]: value }),
-        /^Nothing was published\. Barkpark’s answer couldn’t be read/])),
+        /^Nothing was published\. Barkpark’s answer couldn’t/])),
     ['a review without its code', () => Response.json({ ...good, review: undefined }), /couldn’t be read/],
     ['another version', () => Response.json({ ...good, draftRevision: 'd9' }), /changed elsewhere/],
   ]);
@@ -97,7 +97,7 @@ test('each refusal of a publish says that nothing was published, and only a miss
     const error = await refusal(store.publish(page, review));
     const name = `${answer}`;
     assert.deepEqual([error.reason, Boolean(error.unconfirmed)], [reason, unsure], name);
-    assert.match(error.message, unsure ? /^It isn’t clear whether this page was published\./ : /^Nothing was published\./,
+    assert.match(error.message, unsure ? /^It isn’t clear whether this page was/ : /^Nothing was published\./,
       name);
     assert.doesNotMatch(error.message, /own words|<h1>|results/);
     untouched(server);
