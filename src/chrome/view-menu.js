@@ -7,6 +7,9 @@ import { stitch } from './panel-add.js';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 export const MISSING = 'Agility: View needs BarkUI\'s popover part, which this page has not loaded, so it cannot open. '
   + 'Load it with the other parts (docs/SDK.md, "Mount a workspace").';
+/** The same to an author, on the button. */
+export const CANT_OPEN = 'View can’t open here: this app hasn’t loaded a part of the editor that it needs.';
+const USUAL = 'Preview width, grid guides and test text';
 export const PHONE = '(width < 600px)';
 // Under its button by 8 px, its start edge on the button's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
@@ -22,7 +25,7 @@ export function menu(doc, name) {
   popover.dataset.slot = 'agility-view';
   const trigger = doc.createElement('ui-popover-trigger');
   const button = /** @type {HTMLButtonElement} */ (doc.createElementNS(XHTML, 'button'));
-  Object.assign(button, { type: 'button', textContent: name, title: 'Preview width, grid guides and test text' });
+  Object.assign(button, { type: 'button', textContent: name, title: USUAL });
   button.dataset.slot = 'button';
   // One line, cut at the end where a large text or a narrow window leaves too little.
   Object.assign(button.style, TRIGGER, { display: 'block', maxInlineSize: '100%', overflow: 'hidden',
@@ -48,7 +51,13 @@ export function menu(doc, name) {
   tools.style.cssText = 'display:grid;gap:calc(var(--ui-spacing, 0.25rem)*4);justify-items:start';
   content.append(title, tools);
   popover.append(trigger, content);
-  const stop = tellIfMissing(doc);
+  // Off with the reason, and still in reach of the keyboard, which reads it.
+  const stop = tellIfMissing(doc, (missing) => {
+    button.title = missing ? CANT_OPEN : USUAL;
+    button.toggleAttribute('data-disabled', missing);
+    if (missing) button.setAttribute('aria-disabled', 'true');
+    else button.removeAttribute('aria-disabled');
+  });
 
   /** @type {string[]} */ let on = [];
   const phone = doc.defaultView?.matchMedia?.(PHONE);
@@ -73,12 +82,16 @@ export function menu(doc, name) {
 }
 
 /** One warning to the app's builder when the part View opens with is missing. Undo and Wide/Compact work without it.
- * It is asked a while after the page has loaded, as an app may load its parts late. @param {Document} doc */
-function tellIfMissing(doc) {
+ * It is asked a while after the page has loaded, as an app may load its parts late.
+ * @param {Document} doc @param {(missing: boolean) => void} say also when the part comes after that */
+function tellIfMissing(doc, say) {
   const win = doc.defaultView;
   let timer = 0;
   const ask = () => { timer = win.setTimeout(() => {
-    if (!win.customElements.get('ui-popover')) win.console.warn(MISSING);
+    if (win.customElements.get('ui-popover')) return;
+    win.console.warn(MISSING);
+    say(true);
+    void win.customElements.whenDefined('ui-popover').then(() => say(false));
   }, 2000); };
   if (!win?.customElements) return () => {};
   if (doc.readyState === 'complete') ask();

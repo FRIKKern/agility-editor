@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { MISSING } from '../src/chrome/view-menu.js';
+import { CANT_OPEN, MISSING } from '../src/chrome/view-menu.js';
 import { createViewportBar } from '../src/chrome/viewport-bar.js';
 
 /** @param {{ phone?: boolean, forced?: boolean }} [look] */
@@ -130,4 +130,26 @@ test('without the popover part the menu stays shut, and the console says once wh
   t.mock.timers.tick(3000);
   assert.deepEqual(told, [MISSING]);
   assert.equal(bar.querySelector('ui-popover-content')?.hasAttribute('hidden'), true);
+});
+
+test('without the popover part View is off and says why; it works once the part comes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { window } = new JSDOM('<main></main>'), noop = () => {};
+  Object.assign(window.console, { warn: noop });
+  Object.assign(window, { setTimeout: globalThis.setTimeout });
+  Object.defineProperty(window.document, 'readyState', { value: 'complete' });
+  const { button, bar, destroy } = createViewportBar(window.document,
+    { onWidthChange: noop, onToggleGuides: noop, onStressChange: noop });
+  window.document.querySelector('main')?.append(bar);
+  const state = () => [button.getAttribute('aria-disabled'), button.hasAttribute('data-disabled'), button.title];
+  const usual = [null, false, 'Preview width, grid guides and test text'];
+  assert.deepEqual(state(), usual, 'an app may load its parts late');
+  t.mock.timers.tick(3000);
+  assert.deepEqual(state(), ['true', true, CANT_OPEN]);
+  button.focus();
+  assert.equal(window.document.activeElement, button, 'the keyboard still gets there, to hear why');
+  window.customElements.define('ui-popover', class extends window.HTMLElement {});
+  await window.customElements.whenDefined('ui-popover');
+  assert.deepEqual(state(), usual);
+  destroy();
 });

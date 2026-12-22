@@ -10,7 +10,7 @@ The editor's buttons and menus are BarkUI parts. In an app with a bundler, the f
 styles. Without a bundler, leave those three out and let `editorAssets()` do it (see [Run Paper](#run-paper)).
 An app that already loads BarkUI leaves out the two `parts` lines, and loads these parts itself: `button`,
 `segmented-control`, `select`, `toolbar`, `text-field`, `textarea`, `popover`, `checkbox` and `dialog`. Without
-`popover`, View in the editor's bar can't open, and the console says so.
+`popover`, View in the editor's bar is switched off, and the console says so.
 
 ```js
 import '@agility/editor/parts';
