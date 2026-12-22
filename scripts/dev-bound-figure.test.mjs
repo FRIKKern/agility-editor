@@ -113,6 +113,13 @@ test('a figure bound in the Fill from a field panel shows its placeholder on Web
     deepEqual([bound.section.blocks[2].src, bound.section.blocks[2].caption], ['/favicon.svg', CAPTION],
       'the saved figure keeps its picture and caption');
     await ready();
+    deepEqual(await walk(ALT), before, 'the field takes the picture, so no reader misses it');
+    // The field emptied, as one that never had a picture.
+    equal(await evaluate(`(() => { const el = document.querySelector('bp-agility');
+      return el.apply({ op: 'field-value', id: 'img', name: 'hero', before: { value: el.values.hero }, after: {} },
+        'Emptied Hero'); })()`), true);
+    const empty = await until(() => api('/api/draft'), ({ values }) => values && !values.hero);
+    await ready();
     const shown = await walk(NO_VALUE, 'Return to the top');
     equal(shown.web, `frame:${NO_VALUE}|${CAPTION}`, 'Web: the placeholder frame where the image was, its caption');
     for (const reader of [shown.email, shown.tui]) {
@@ -143,12 +150,15 @@ test('a figure bound in the Fill from a field panel shows its placeholder on Web
 
     // The canvas, without what readers miss, and the live page agree when measured in the published grid.
     const origin = new URL(server.url).origin;
-    const { bundle } = await prove(origin, bound, [FRAMES[0], FRAMES[3]], PORT);
+    const { bundle } = await prove(origin, empty, [FRAMES[0], FRAMES[3]], PORT);
     deepEqual(bundle.diffs.map(({ width, changed_px }) => [width, changed_px]), [[320, 0], [1280, 0]]);
     deepEqual(bundle.reading_order, ['h1', 'p1', 'a1']);
 
-    // Undo unbinds: all three surfaces show the stored figure again.
+    // Undo gives the field its picture back, and the next one unbinds: all three surfaces show the figure again.
     await choose('web');
+    await pressWhenStill(tab, UNDO, { name: 'Undo' });
+    await until(() => api('/api/draft'), ({ values }) => values?.hero);
+    await ready();
     await pressWhenStill(tab, UNDO, { name: 'Undo' });
     await until(() => api('/api/draft'), ({ section }) => section.blocks[2].binding === undefined);
     await ready();
