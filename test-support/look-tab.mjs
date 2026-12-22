@@ -9,9 +9,9 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from '../scripts/dev.mjs';
 import { startTestChrome, stopOwnedChrome } from '../scripts/lib/chrome.mjs';
 import { freePort } from './chrome-env.mjs';
+import { pressSurface } from './mail-frame.mjs';
 
 export const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
-const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 
 /** WCAG relative luminance of a computed rgb() colour. @param {string} rgb */
 export function luminance(rgb) {
@@ -74,7 +74,7 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
   if (captures) await mkdir(captures, { recursive: true });
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  const { send, evaluate, click, key } = tab;
+  const { send, evaluate, key } = tab;
 
   const view = async (width, theme, height = 1150) => {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -100,8 +100,7 @@ export async function lookTab(t, blocks, captures, { prove } = {}) {
     await writeFile(join(captures, `${name}.png`), Buffer.from(shot.data, 'base64'));
   };
   const choose = async (value) => {
-    await evaluate(`${query(SURFACE(value))}.scrollIntoView({ block: 'nearest' })`);
-    await click(SURFACE(value));
+    await pressSurface(tab, value);
     await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
       (surface) => surface === value);
   };
