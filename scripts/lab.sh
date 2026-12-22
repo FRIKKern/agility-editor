@@ -2,6 +2,7 @@
 # Lab only, never merged.
 s=0
 export AGILITY_EVIDENCE_DIR=evidence
+mkdir -p evidence
 W='(reload|Reset|newer version|page is replaced|saves that|connection that breaks|someone else|answer is lost|no answer at all).*, page$'
 C='(opens another page, at the same|middle of Reset).*, page$'
 t() { node --test --test-reporter=tap --test-concurrency=2 "$@" || s=1; }
