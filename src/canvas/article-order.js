@@ -26,7 +26,7 @@ function composition(slots) {
 
 /** Same fallback boxes and row/column ordering as drawnBlocks. A tie keeps document order.
  * @param {Section} section */
-function compactStack(section, includeDerived = false) {
+export function compactStack(section, includeDerived = false) {
   const compact = frameAt(section, 'compact');
   if (!compact || (!compact.places && !includeDerived)) return null;
   const { rows } = canvasRows(section, 'compact', compact.cols);
@@ -102,7 +102,7 @@ export function growCompact(section, ops) {
  * Only explicit Follow supplies the whole of a separate composition. Keep focal points and layers.
  * @param {Section} section @param {string} frame @param {Slot[]} slots @param {string[]} order
  * @returns {PlaceOp[]} */
-function stack(section, frame, slots, order) {
+export function stack(section, frame, slots, order) {
   const areas = new Map(slots);
   const places = section.layout.frames[frame].places;
   /** @type {PlaceOp[]} */ const ops = [];

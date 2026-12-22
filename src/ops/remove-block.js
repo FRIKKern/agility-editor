@@ -9,14 +9,13 @@
 // /live sizes rows to their content, so a row no block covers is not there for readers. A local remove therefore
 // closes the rows it leaves empty in each frame it held a place in: later blocks move up by whole rows and keep
 // their columns, so side-by-side blocks stay side by side. The inverse holds the old rows, so Undo is exact.
-// A move or resize closes the rows it leaves the same way (closeGestureRows), unless that would undo the move.
+// A move or resize closes the rows it leaves the same way (close-rows.js), unless that would undo the move.
 // Both verbs read the section and the op once per call as own data (remove-block-read.js) and call no live built-in,
 // so a getter, a proxy, a polluted prototype or a replaced built-in changes neither the result nor the refusal.
 
 import { typeName } from '../model/block-type-name.js';
 import { isPinned } from '../model/place.js';
 import { opField, refuseNewFaults } from './insert-after.js';
-import { applyOp } from './place.js';
 import { isObject, own, put, readCall, refused, shown, spliced } from './remove-block-read.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -122,44 +121,6 @@ export function closeEmptyRows(places) {
     put(place, 'area', [r0 - up, area[1], area[2] - up, area[3]]);
   }
   return moved;
-}
-
-const meets = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
-  a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-
-/**
- * Plans the final places for a move or resize in one frame. Close rows after every member lands so the
- * preview can use the original grid. The resulting place ops share one revision and one undo step.
- * The rows stay open while closing them would carry a block the gesture moved back up as it sits on another block:
- * Alt+Down on the top block then lands it a row down, over the block below and said so, not back in row 1 with that
- * block slid up under it. Once the block lands clear, the rows it left close as before.
- * They also stay open while closing them would carry a moved block that passes no other block, and blocks the gesture
- * left alone with it: Alt+Down on a block with another below it in other columns moved that block up, not the chosen
- * one down. Once the moved block is wholly below a block it was not below before, the rows close as before. A block
- * the close carries alone (Alt+Down on the bottom block) goes back, and nothing moves.
- * @param {Section} base @param {import('./place.js').PlaceOp[]} ops
- */
-export function closeGestureRows(base, ops) {
-  const { frame } = ops[0];
-  const before = /** @type {Record<string, import('../model/types.js').Place>} */ (base.layout.frames[frame]?.places
-    ?? ops[0].derived ?? {});
-  const next = ops.reduce((section, op) => applyOp(section, op).section, base);
-  const { places } = next.layout.frames[frame];
-  const moved = closeEmptyRows(places), own = new Set(ops.map(({ id }) => id));
-  const sits = (/** @type {string} */ id) => Object.entries(places)
-    .some(([other, { area }]) => !own.has(other) && meets(places[id].area, area));
-  const top = (/** @type {string} */ id) => before[id]?.area?.[0] ?? Infinity;
-  const passes = (/** @type {string} */ id) => Object.entries(before)
-    .some(([other, { area }]) => !own.has(other) && top(id) < area[2] && area[2] <= moved[id][0]);
-  const slides = (/** @type {string} */ id) => !passes(id) && Object.keys(moved).some((other) => !own.has(other));
-  if ([...own].some((id) => Object.hasOwn(moved, id) && (sits(id) || slides(id)))) return ops;
-  const planned = ops.map((op) => {
-    if (!Object.hasOwn(moved, op.id)) return op;
-    delete moved[op.id];
-    return { ...op, area: places[op.id].area };
-  });
-  for (const id of Object.keys(moved)) planned.push({ op: 'place', frame, id, area: places[id].area });
-  return planned;
 }
 
 /** @param {Section} section @param {RestoreOp} op */

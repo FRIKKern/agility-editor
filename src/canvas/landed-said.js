@@ -51,6 +51,33 @@ function holds(list, value) {
   return false;
 }
 
+/** How many cells blocks `a` and `b` share in copied `section`.
+ * @param {unknown} section @param {string} frame @param {unknown} a @param {unknown} b */
+function shared(section, frame, a, b) {
+  const one = typeof a === 'string' && areaIn(section, frame, a);
+  const two = typeof b === 'string' && areaIn(section, frame, b);
+  if (!one || !two || !meets(one, two)) return 0;
+  const least = (/** @type {number} */ x, /** @type {number} */ y) => x < y ? x : y;
+  return (least(one[2], two[2]) - (one[0] > two[0] ? one[0] : two[0]))
+    * (least(one[3], two[3]) - (one[1] > two[1] ? one[1] : two[1]));
+}
+
+/** Whether `a` is drawn over `b`: it has the higher layer, or the same one and comes later on the page.
+ * @param {unknown} section @param {string} frame @param {string} a @param {string} b */
+function over(section, frame, a, b) {
+  const places = placesIn(section, frame), blocks = items(record(section).blocks);
+  const layer = (/** @type {string} */ id) => {
+    const { z } = record(places[id]);
+    return typeof z === 'number' ? z : 0;
+  };
+  if (layer(a) !== layer(b)) return layer(a) > layer(b);
+  for (let i = 0; i < blocks.length; i += 1) {
+    const { id } = record(blocks[i]);
+    if (id === a || id === b) return id === b;
+  }
+  return true;
+}
+
 /** The other blocks the moved ones cover in copied `section`, in its block order.
  * @param {unknown} section @param {string} frame @param {unknown[]} ids @returns {Record<string, unknown>[]} */
 function covered(section, frame, ids) {
@@ -84,12 +111,14 @@ function listed(names) {
 }
 
 /** The words of `overlapSaid` over copied data. @param {unknown} section @param {unknown} frame @param {unknown} ids
- * @param {unknown} before @param {unknown} fields @param {unknown} brief */
-function overlap(section, frame, ids, before, fields, brief) {
+ * @param {unknown} before @param {unknown} fields @param {unknown} brief @param {unknown} [each]
+ * @param {string} [back] what takes it back */
+function overlap(section, frame, ids, before, fields, brief, each, back = 'Undo takes it back.') {
   if (typeof frame !== 'string') return '';
   const moved = items(ids), now = covered(section, frame, moved);
   const was = before ? covered(before, frame, moved) : /** @type {Record<string, unknown>[]} */ (listOf(0));
   const names = (/** @type {Record<string, unknown>[]} */ list) => {
+    if (brief === 'count' && list.length > 1) return `${list.length} blocks`;
     const all = /** @type {string[]} */ (listOf(list.length));
     for (let i = 0; i < list.length; i += 1) {
       const block = list[i];
@@ -99,21 +128,53 @@ function overlap(section, frame, ids, before, fields, brief) {
     }
     return listed(all);
   };
-  return now.length && !was.length ? `Overlaps ${names(now)}: one hides part of the other.`
-    : was.length && !now.length ? `No longer overlaps ${names(was)}.` : '';
+  // On an article nothing new is covered by a move, so what is left to say is that an old overlap got larger.
+  const article = record(record(section).layout).article === true;
+  const above = /** @type {Record<string, unknown>[]} */ (listOf(0));
+  const below = /** @type {Record<string, unknown>[]} */ (listOf(0));
+  for (let i = 0; i < now.length; i += 1) for (let j = 0; j < moved.length; j += 1) {
+    const mine = /** @type {string} */ (moved[j]), other = /** @type {string} */ (now[i].id);
+    const cells = shared(section, frame, mine, other), had = before ? shared(before, frame, mine, other) : 0;
+    if (!cells || (article ? cells <= had : each ? had : was.length)) continue;
+    const list = over(section, frame, mine, other) ? above : below;
+    put(list, list.length, now[i]);
+    break;
+  }
+  if (!above.length && !below.length) return was.length && !now.length ? `No longer overlaps ${names(was)}.` : '';
+  if (brief === 'count' && above.length && below.length) {
+    return `Overlaps ${above.length + below.length} blocks. ${back}`;
+  }
+  const covers = above.length ? `Covers ${names(above)}. ` : '';
+  return `${covers}${below.length ? `Lies under ${names(below)}. ` : ''}${back}`;
 }
 
 /** An overlap of `ids` that begins or ends between `before` (without it, every overlap is new) and `section`; ''
- * otherwise. `brief` names each block by its type only. @param {Section} section @param {string} frame
- * @param {string[]} ids @param {Section} [before] @param {FieldTitles} [fields] @param {boolean} [brief] */
-export function overlapSaid(section, frame, ids, before, fields, brief = false) {
+ * otherwise. It says which blocks they cover, and which they lie under. `brief` names each block by its type only,
+ * and with 'count' several by their number, for one line on a phone.
+ * `each`: also when they lay on others already, and then only where one of them lies on a block it did not lie on
+ * before. On an article it is always each, and an old overlap that got larger is said again.
+ * @param {Section} section @param {string} frame @param {string[]} ids @param {Section} [before]
+ * @param {FieldTitles} [fields] @param {boolean | 'count'} [brief] @param {boolean} [each]
+ * @param {string} [back] what takes it back, when Undo doesn't */
+export function overlapSaid(section, frame, ids, before, fields, brief = false, each = false, back = undefined) {
   try {
     const seen = seenMap();
     return overlap(own(section, seen), frame, own(ids, seen), own(before, seen), own(fields, seen),
-      brief);
+      brief, each, back);
   } catch {
     return '';
   }
+}
+
+/** An overlap as `overlapSaid` says it with names, and how it is shown: only that, on the line the bar keeps free. A
+ * second line would push the page down under the block. Null when there is none.
+ * @param {Section} section @param {string} frame @param {string[]} ids @param {Section} [before]
+ * @param {FieldTitles} [fields] @param {boolean} [each] @param {string} [back]
+ * @returns {{ text: string, how: { shown: string, short: string } } | null} */
+export function overlapShown(section, frame, ids, before, fields, each = false, back = undefined) {
+  const text = overlapSaid(section, frame, ids, before, fields, false, each, back);
+  return text ? { text,
+    how: { shown: text, short: overlapSaid(section, frame, ids, before, fields, 'count', each, back) } } : null;
 }
 
 /** What a drop or Layout's Apply says once block `id` lands in `section`: the rows that closed above it since `open`,

@@ -10,6 +10,13 @@ block() {
   node --test --test-reporter=tap scripts/lab-proof.mjs || s=1
   rm scripts/lab-proof.mjs; }
 case "$1" in
+tabs)
+  # Pictures of this one aren't needed.
+  for i in 1 2 3 4 5; do echo "SET round $i"; AGILITY_EVIDENCE_DIR= t 1 test/standalone-trigger-style.test.mjs; done
+  t 1 "scripts/dev-note-sentences.test.mjs scripts/dev-check-done.test.mjs test/note-sentences.test.mjs"
+  echo "MAIN: the same test on the calm page's own src, for the count"
+  git fetch -q --depth=1 origin f107001d18038cbc294ad26f0dd9292dc0ca8666; rm -r src; git checkout -q FETCH_HEAD -- src
+  AGILITY_EVIDENCE_DIR= node --test --test-reporter=tap test/standalone-trigger-style.test.mjs || true ;;
 mends)
   node scripts/check.mjs || s=1
   npx --no-install tsc -p jsconfig.json || s=1
