@@ -59,10 +59,39 @@ export function hands(me) {
   };
   /** + Block in the panel when it is there, else the one at the top. */
   const add = async (name) => {
-    if (!await me.click('+ Block', { nth: -1 })) return;
+    if (!await me.click(await me.where('+ Block after this one') ? '+ Block after this one' : '+ Block')) return;
     await me.wait(250);
     await me.click(name, { role: 'button' });
     await me.wait(800);
+  };
+  /** A new heading or paragraph with my own words: the sample words must be opened and chosen first. */
+  const write = async (name, text) => {
+    await add(name);
+    if (name !== 'Quote') { await me.key('Enter'); await me.wait(200); }
+    await words(text);
+    await me.key('Escape');
+    await me.wait(300);
+  };
+  /** Carries it, looks, and tries once more when it did not land where the dashed box was. */
+  const place = async (label, to, how = {}) => {
+    for (const time of [1, 2, 3]) {
+      await carry(label, -1, to, -1, { ...how, held: time === 1 ? how.held ?? '' : '' });
+      const a = await eye(label), b = await eye(to);
+      if (!a || !b) return;
+      const off = [a.left - (how.side ? b.right + 12 : b.left), a.top - b.top - (how.dy ?? 0)].map(Math.round);
+      if (Math.abs(off[0]) < 60 && Math.abs(off[1]) < 60) { await me.log(`PLACED ${label} at try ${time}`); return; }
+      await me.log(`NOT WHERE I LET GO: ${label} is ${off[0]} px sideways and ${off[1]} px down from it, try ${time}`);
+      await me.see(`${label} landed wrong ${time}`);
+    }
+  };
+  /** Chooses several blocks: a click, then Shift and a click on each of the others. */
+  const gather = async (...labels) => {
+    await choose(labels[0]);
+    for (const label of labels.slice(1)) {
+      const b = await eye(label);
+      if (b) await me.clickAt(b.left + 30, b.top + Math.min(14, b.height / 3), { mods: 8 });
+    }
+    await me.notes(`gathered ${labels.length}`);
   };
   const words = async (text) => { await me.key('Control+a'); await me.type(text); };
   const picture = async (file, alt) => {
@@ -74,5 +103,5 @@ export function hands(me) {
     await me.click('Apply');
     await me.wait(500);
   };
-  return { eye, bring, choose, wide, carry, add, words, picture };
+  return { eye, bring, choose, wide, carry, add, words, picture, write, place, gather };
 }
