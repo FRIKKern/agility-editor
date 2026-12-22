@@ -83,6 +83,7 @@ export async function ring(tab, id) {
   if (bottom) pixels.reverse();
   const scan = side ? pixels : pixels[0].map((_, i) => pixels.map((line) => line[i]));
   const value = pixelContrast(scan, bands);
-  ok(value >= law.threshold.nonText, id + ' focus contrast ' + value + ' ' + JSON.stringify({ style, line: scan[scan.length >> 1] }));
+  const line = scan[scan.length >> 1];
+  ok(value >= law.threshold.nonText, id + ' focus contrast ' + value + ' ' + JSON.stringify({ style, line }));
   return value;
 }
