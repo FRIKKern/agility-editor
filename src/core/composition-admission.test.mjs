@@ -52,7 +52,7 @@ test('four third-party compositions are admitted and land as valid sections', ()
 });
 
 test('the built-in catalogue comes in through the same door', () => {
-  assert.equal(COMPOSITIONS.length, 11);
+  assert.equal(COMPOSITIONS.length, 13);
   for (const composition of COMPOSITIONS) assert.ok(isAdmittedComposition(composition), composition.metadata.id);
   for (const { metadata: { id, title, priority, group }, members } of COMPOSITIONS) {
     const full = admitComposition(structuredClone({ id, title, priority, group, members }));

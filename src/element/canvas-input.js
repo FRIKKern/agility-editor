@@ -132,7 +132,7 @@ export function createCanvas(doc, ctrl) {
     const said = `Added ${label.replace('Inserted ', '')}.`, from = deepActiveElement(canvas);
     const result = ctrl.applyText(ops, label, {
       after: [id],
-      // A slow host can accept after the palette closes. Respect focus that has left the palette.
+      // A slow host can accept after the palette closes. Respect focus that left it.
       get focus() { return [from, trigger].includes(deepActiveElement(canvas)); },
       report(error) {
         if (error) { say(`Could not add${said.slice(5)} ${error.message}`); return; }

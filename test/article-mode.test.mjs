@@ -59,19 +59,27 @@ function replay(ctrl) {
   check(ctrl.section);
 }
 
+const TWO = [[5, 13], [13, 21]], THREE = [[4, 10], [10, 16], [16, 22]];
+/** The layouts whose parts stand beside each other, and where their columns are. */
+const BESIDE = { 'two-columns': TWO, 'split-feature': TWO, 'three-columns': THREE, 'metric-strip': THREE };
 function add(ctrl, kind, after) {
   const section = ctrl.section;
   const plan = instantiateTemplate(kind, { section, doc: {}, schema: { type: 'page', fields: [] } });
   assert.ok(ctrl.apply(insertionOps(section, plan, after), plan.label));
   for (const frame of frames) {
     const { places } = ctrl.section.layout.frames[frame];
-    let end = 1;
+    // Parts that stand beside each other get equal columns: two fill the text's width, three go a step past it.
+    const across = frame === 'wide' ? BESIDE[kind] ?? [[5, 21]] : [[1, 9]];
+    const ends = across.map(() => 1), seen = new Set();
     for (const id of plan.blockIds) {
       const [top, left, bottom, right] = places[id].area;
-      assert.deepEqual([left, right], frame === 'wide' ? [5, 21] : [1, 9], kind + ' ' + frame);
-      assert.ok(top >= end, id);
-      end = bottom;
+      const column = across.findIndex(([from, to]) => from === left && to === right);
+      assert.ok(column >= 0, `${kind} ${frame}: ${id} at ${left} to ${right}`);
+      assert.ok(top >= ends[column], id);
+      ends[column] = bottom;
+      seen.add(column);
     }
+    assert.equal(seen.size, across.length, `${kind} ${frame}: every column has something in it`);
   }
 }
 

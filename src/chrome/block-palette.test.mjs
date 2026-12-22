@@ -100,8 +100,8 @@ test('renders the catalog in order with named BarkUI controls and a slotted sear
     [input]);
   assert.equal(status.getAttribute('role'), 'status');
   assert.deepEqual(palette.visible(), templateIds);
-  const layouts = groups[1].children[1].children;
-  assert.deepEqual(layouts.map((item) => item.dataset.templateId), templateIds.slice(5));
+  const layouts = groups[2].children[1].children;
+  assert.deepEqual(layouts.map((item) => item.dataset.templateId), templateIds.slice(7));
   for (const item of layouts) {
     const template = catalog.find(({ id }) => id === item.dataset.templateId);
     const isFormGroup = template.id === 'form-group';
@@ -147,7 +147,7 @@ test('announces no matches, refuses hidden actions, and recovers when the filter
   palette.sync({ section: emptySection(), frame: 'wide' });
   palette.filter('unmatched search');
   assert.deepEqual(palette.visible(), []);
-  assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [true, true]);
+  assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [true, true, true]);
   assert.equal(palette.status.textContent, 'No block matches that. Clear the filter to see every block.');
   palette.press('hero');
   assert.deepEqual(palette.plans, []);
