@@ -41,6 +41,44 @@ test('a clean offline consumer installs the private tarball and uses only packag
     assert.throws(() => import.meta.resolve('@agility/editor/private'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
   `);
   execFileSync(process.execPath, ['consumer.mjs'], { cwd });
+  await t.test('every import in the packed documents is there, with the names it is asked for', () => {
+    writeFileSync(join(cwd, 'documents.mjs'), `
+      import assert from 'node:assert/strict';
+      import { readFileSync, statSync } from 'node:fs';
+      import { createRequire } from 'node:module';
+      import { fileURLToPath } from 'node:url';
+      globalThis.HTMLElement = class {};
+      const root = new URL('./node_modules/@agility/editor/', import.meta.url), found = new Set();
+      for (const name of ['docs/SDK.md', 'docs/PUBLISHING.md', 'README.md']) {
+        const text = readFileSync(new URL(name, root), 'utf8');
+        for (const [spec] of text.matchAll(/@agility[/]editor(?:[/][a-z.-]*[a-z])?/g)) found.add(spec);
+        for (const [, names, spec] of text.matchAll(/^import [{]([^}]+)[}] from '(@agility[/]editor[^']*)'/gm)) {
+          const module = await import(spec);
+          for (const one of names.split(',')) assert.ok(one.trim() in module, spec + ' has no ' + one.trim());
+        }
+      }
+      const { exports } = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
+      assert.deepEqual([...found].sort(), Object.keys(exports).map(at => '@agility/editor' + at.slice(1)).sort());
+      const styles = file => {
+        for (const [, next] of readFileSync(file, 'utf8').matchAll(/^@import "([^"]+)";$/gm)) {
+          const url = new URL(next, file);
+          assert.ok(statSync(url).size > 0, next);
+          styles(url);
+        }
+      };
+      for (const spec of found) {
+        const file = new URL(import.meta.resolve(spec));
+        assert.ok(statSync(file).isFile(), spec);
+        if (file.pathname.endsWith('.css')) styles(file);
+      }
+      const parts = new URL(import.meta.resolve('@agility/editor/parts')), from = createRequire(parts);
+      const asked = [...readFileSync(parts, 'utf8').matchAll(/^import '([^']+)';$/gm)].map(([, spec]) => spec);
+      assert.ok(asked.length > 0);
+      // They come with this package, not from whatever the host has.
+      for (const spec of asked) assert.ok(from.resolve(spec).startsWith(fileURLToPath(root)), spec);
+    `);
+    execFileSync(process.execPath, ['documents.mjs'], { cwd });
+  });
   await t.test('standalone rich text edits and reopens without DOM, layout or drag modules', () => {
     writeFileSync(join(cwd, 'guard.mjs'), `
       const allowed = new Set(['core/rich-text-editor.js', 'history/transactions.js', 'history/labels.js',

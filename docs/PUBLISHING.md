@@ -8,10 +8,12 @@ makes the whole saved draft public.
 
 ```js
 import { mountPublishPanel } from '@agility/editor';
-mountPublishPanel(app, sidebar); // Has both presses. Or build your own:
+const panel = mountPublishPanel(app, sidebar); // Has both presses. Or build your own:
 const review = await app.reviewPublish(); // Publishes nothing.
 await app.publish(review); // Only when the author presses.
 ```
+
+The panel stays on the page after `app.destroy()`. Take it away with `panel.destroy()`.
 
 ## Your check comes first
 

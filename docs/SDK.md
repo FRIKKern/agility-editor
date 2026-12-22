@@ -6,12 +6,14 @@ It includes the pinned BarkUI runtime and installs offline. Keep it off the regi
 
 ## Mount a workspace
 
-Load the BarkUI parts and styles in your host. The Paper server in the checkout shows
-the no-build option. For a host with CSS imports, use the layout stylesheet as follows.
+The editor's buttons and menus are BarkUI parts. In an app with a bundler, the first three imports load them with their
+styles. Without a bundler, leave those three out and let `editorAssets()` do it (see [Run Paper](#run-paper)).
 
 ```js
-import { mountAgilityEditor } from '@agility/editor';
+import '@agility/editor/parts';
+import '@agility/editor/parts.css';
 import '@agility/editor/css';
+import { mountAgilityEditor } from '@agility/editor';
 
 const app = await mountAgilityEditor(document.querySelector('main'), { section, fields, values });
 app.editor.select([section.blocks[0].id]);
@@ -26,6 +28,9 @@ app.destroy();
 Pass an existing section or omit the options for a starter. Local saves last for the lifetime of the mount.
 Select a paragraph to edit links, change its lead style or fill it from a field. Layout edits affect the selected
 frame. Use `wide`, `compact` or a preset pixel width. The element emits `bp-agility:ops` after each committed edit.
+
+Set `layout.article` to `true` on a section of text in one column. A block that is moved up or down then changes places
+with the next one. Without it, blocks move freely and can cover each other.
 
 ## Barkpark pages
 
@@ -92,7 +97,20 @@ v0.2.44, which **no Barkpark server in use has yet**. [PUBLISHING.md](PUBLISHING
 
 Save patches the first section, retaining later sections, fields and values
 in one revision-checked mutation. Apply paragraph edits before saving. A failed save leaves the local history
-intact. A conflict exposes the current revision on `error.rev`.
+intact.
+
+**When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`.
+So does every later save. The only way on is to open their version, and **discard can't be undone**, not by Undo either.
+So put the author's version beside it first, in an editor of its own, to read and copy from:
+
+```js
+const { section, fields, values } = app.editor;
+const mine = await mountAgilityEditor(besideIt, structuredClone({ section, fields, values }));
+await app.reopen({ discard: true }); // Only when the author says so.
+```
+
+Words in a text that is still open aren't in `section`, so wait until `app.typing` is false. Call `mine.destroy()` when
+the author is done.
 
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
@@ -128,7 +146,8 @@ An editor you put on the canvas takes part with one attribute on its own element
 it holds changes that aren't in the document, and `"false"` while it doesn't. Set `"false"` when it opens and keep the
 attribute until it closes. No event is needed, so formatting by keyboard counts too.
 
-Reopen starts a new history and refuses unsaved changes unless you explicitly call `app.reopen({ discard: true })`.
+Reopen starts a new history and refuses unsaved changes unless you explicitly call `app.reopen({ discard: true })`,
+which throws them away for good.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 `const { landed, draft } = await store.reconcile(snapshot)` with the attempted snapshot and a fresh signal if needed.
