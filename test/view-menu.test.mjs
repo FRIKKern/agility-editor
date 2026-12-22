@@ -45,6 +45,19 @@ test('View is a popover like More, with every control under its name', () => {
   assert.equal(wide?.style.display, 'none', 'offered only at large text');
 });
 
+test('the menu stays under its button, no higher than the room there, unless that is next to nothing', () => {
+  const { button, popover } = mount(), root = button.ownerDocument.documentElement;
+  const content = /** @type {HTMLElement} */ (popover.querySelector('ui-popover-content'));
+  let bottom = 545;
+  Object.defineProperty(root, 'clientHeight', { value: 844 });
+  button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ bottom });
+  button.click();
+  assert.equal(content.style.maxBlockSize, '275px', '8 px under the button and 16 px inside the window');
+  bottom = 700;
+  button.click();
+  assert.match(content.style.maxBlockSize, /--available-height/, 'the part finds the better side');
+});
+
 test('Grid guides shows Off or On, not a button that looks the same either way', () => {
   const { bar, sync } = mount();
   const guides = bar.querySelector('[aria-label="Grid guides"]');
