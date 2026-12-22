@@ -24,7 +24,11 @@ export function chooseStep(order, ids, step, went) {
 
 /** @param {(text: string) => void} say */
 export function blockChooser(say) {
-  let went = '';
+  // The end last gone to, for each selection made with the keys since the last click: Undo and Redo bring an
+  // earlier selection back, and its own end with it.
+  /** @type {Map<string, string>} */ const ends = new Map();
+  const nameOf = (/** @type {string[]} */ ids) => ids.join('\0');
+  let choosing = false;
 
   /** The editor a key came through, or null for a key that came from somewhere else. @param {Key} ev */
   function editorOf(ev) {
@@ -40,8 +44,9 @@ export function blockChooser(say) {
    * @param {NonNullable<ReturnType<typeof editorOf>>} at @param {string[]} ids @param {string} end
    * @param {string} words */
   function choose({ editor, canvas }, ids, end, words) {
-    editor.select(ids);
-    went = end;
+    choosing = true;
+    try { editor.select(ids); } finally { choosing = false; }
+    ends.set(nameOf(editor.selected), end);
     selectionFocusTarget(canvas, end, null)?.focus();
     const count = editor.querySelector('[data-slot="agility-count"]');
     if (count) count.textContent = '';
@@ -50,7 +55,7 @@ export function blockChooser(say) {
 
   return {
     /** A selection made any other way has no end the author went to. */
-    reset() { went = ''; },
+    reset() { if (!choosing) ends.clear(); },
     /** Shift+Up or Shift+Down in an article. @param {Key} ev
      * @param {{ section: Section, frame: string, ids: string[], movable: boolean }} state */
     step(ev, { section, frame, ids, movable }) {
@@ -58,7 +63,7 @@ export function blockChooser(say) {
       if (!step || !ev.shiftKey || ev.altKey || ev.metaKey || ev.ctrlKey) return false;
       const at = articleFlow(section, frame, ids) && editorOf(ev);
       if (!at) return false;
-      const next = chooseStep(section.blocks.map(block => block.id), ids, step, went);
+      const next = chooseStep(section.blocks.map(block => block.id), ids, step, ends.get(nameOf(ids)) ?? '');
       if (!next) { say(`The ${step < 0 ? 'first' : 'last'} block is already selected.`); return true; }
       const count = next.ids.length;
       choose(at, next.ids, next.end, count < 2 ? '1 block selected.'
