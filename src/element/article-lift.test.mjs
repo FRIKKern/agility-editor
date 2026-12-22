@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import { startPage } from '../../scripts/lib/start-page.mjs';
 import { dispatchFrom, mount } from './embed-harness.mjs';
 
-const HELP = 'The selected blocks would cover other words there. '
-  + 'Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.';
+const SHORT = 'The selected blocks would cover other words there.';
+const HELP = SHORT + ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.';
 
 function open(ids, page = startPage(), attrs = {}) {
   const { el, doc, details } = mount({ frame: 'wide', ...attrs }, page);
@@ -116,7 +116,45 @@ test('a host that cannot take a new order is not told to use Alt', () => {
   assert.ok(press(' '));
   assert.deepEqual(lifted(), ['h1', 'p1']);
   press('ArrowDown');
-  assert.equal(note(), 'The selected blocks would cover other words there.');
+  assert.equal(note(), SHORT);
+});
+
+for (const [frame, areas, keys] of /** @type {const} */ ([
+  ['wide', { h1: [1, 5, 4, 13], p1: [4, 5, 6, 13] }, ['ArrowLeft', 'ArrowDown']],
+  ['compact', { h1: [1, 1, 3, 5], p1: [3, 1, 6, 5], img: [6, 5, 12, 9] }, ['ArrowDown', 'ArrowRight']],
+])) {
+  test(frame + ': out of the text column the note no longer names Alt, which would lay words on words there', () => {
+    const page = startPage();
+    for (const [id, area] of Object.entries(areas)) page.layout.frames[frame].places[id].area = [...area];
+    const { el, press, note, lifted } = open(['h1', 'p1'], page, { frame });
+    press(' ');
+    press(keys[0]);
+    const before = el.section;
+    assert.notDeepEqual(before, page);
+    press(keys[1]);
+    assert.deepEqual(el.section, before);
+    assert.deepEqual(lifted(), ['h1', 'p1']);
+    assert.equal(note(), SHORT);
+  });
+}
+
+test('choosing names Alt only when it moves the blocks that are left', () => {
+  const page = startPage();
+  // The heading stands one column out of the text. Alt goes past blocks only while the heading is among them.
+  page.layout.frames.wide.places.h1.area = [1, 6, 4, 22];
+  const { el, press, note } = open(['h1', 'p1', 'img', 'a1'], page);
+  press('ArrowDown', { shiftKey: true });
+  assert.deepEqual(el.selected, ['p1', 'img', 'a1']);
+  assert.equal(note(), '3 blocks selected.');
+});
+
+test('a sideways move takes away the note that named Alt', () => {
+  const { el, press, note } = open(['h1']);
+  press('ArrowDown', { shiftKey: true });
+  assert.equal(note(), '2 blocks selected. Alt+Up or Alt+Down moves them together.');
+  press('ArrowRight', { altKey: true });
+  dispatchFrom(el, 'keyup', { key: 'Alt' });
+  assert.equal(note(), '');
 });
 
 test('a free grid still lifts several blocks over others', () => {
