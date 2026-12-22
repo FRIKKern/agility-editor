@@ -34,8 +34,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
       await press(' ');
       await tab.still();
       const shown = await evaluate(SHOWN);
-      console.log(`AFTER ${look[0]} ${JSON.stringify(shown)}`);
-      equal(shown.length, 1);
+      equal(shown.length, 1, JSON.stringify(shown));
       ok(!shown[0].startsWith('Could not'), shown[0]);
       await press('Escape');
     });
@@ -43,11 +42,15 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
 
 test('in a low, wide window with large text no button in the bar is cut by the window’s top', OPTIONS, async (t) => {
   const tab = await devLooks(t), { evaluate, send, still } = tab;
-  await tab.open([1440, 'wide', 'light', 32], longArticle(2));
+  // At this text size a window of 1440 px opens in Compact.
+  await tab.open([1440, 'compact', 'light', 32], longArticle(2));
   for (const height of [450, 400, 350]) {
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height, deviceScaleFactor: 1, mobile: false });
+    await evaluate(`scrollTo({ top: 0, behavior: 'instant' })`);
     await still();
-    for (const y of [0, 300, 900]) {
+    // A bar that scrolls away is cut on its way out, as it should be. So look just past it, and further down.
+    const past = Math.ceil(await evaluate(`${BAR}.getBoundingClientRect().bottom + scrollY`)) + 20;
+    for (const y of [0, past, 900]) {
       await evaluate(`scrollTo({ top: ${y}, behavior: 'instant' })`);
       await still();
       const cut = await evaluate(`[...${BAR}.querySelectorAll('button, [data-slot=button]')]
@@ -60,8 +63,8 @@ test('in a low, wide window with large text no button in the bar is cut by the w
 });
 
 test('the last block that is left is not brought in under the bar', OPTIONS, async (t) => {
+  const tab = await devLooks(t), { evaluate, send, wait, still } = tab;
   for (const look of /** @type {Look[]} */ ([[390, 'compact', 'light', 16], [768, 'wide', 'light', 16]])) {
-    const tab = await devLooks(t), { evaluate, wait, still } = tab;
     await tab.open(look, longArticle(1));
     await evaluate(`${EDITOR}.focusBlock('p1-1')`);
     for (;;) {
@@ -71,16 +74,29 @@ test('the last block that is left is not brought in under the bar', OPTIONS, asy
       await evaluate(`${EDITOR}.select(['${id}']); ${EDITOR}.deleteBlock()`);
       await wait(`${EDITOR}.section.blocks.length < ${left} && !${EDITOR}.readOnly`);
     }
-    await evaluate(`${EDITOR}.select([]); scrollTo({ top: 0, behavior: 'instant' })`);
+    const choose = async () => {
+      await evaluate(`${EDITOR}.select([]); scrollTo({ top: 0, behavior: 'instant' })`);
+      await still();
+      await evaluate(`${EDITOR}.select(['p1-1'])`);
+      await still();
+      await still();
+    };
+    await choose();
+    // A window about 550 px high: the form is so short of room that the block would end in the middle of the bar.
+    const height = await evaluate(`(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect(), px = parseFloat;
+      const style = getComputedStyle(document.querySelector('.inspector'));
+      const form = box('[data-slot=agility-block-inspector]').height + px(style.paddingTop) + px(style.paddingBottom)
+        + px(style.borderTopWidth) + px(style.marginTop);
+      const short = box('[data-block-id=p1-1]').top + scrollY - 8 - ${BAR}.getBoundingClientRect().height / 2;
+      return Math.round(box('bp-agility').bottom + scrollY + form - short); })()`);
+    await send('Emulation.setDeviceMetricsOverride', { width: look[0], height, deviceScaleFactor: 1, mobile: false });
     await still();
-    await evaluate(`${EDITOR}.select(['p1-1'])`);
-    await still();
-    await still();
+    await choose();
     const [block, bar] = await evaluate(`[document.querySelector('[data-block-id=p1-1]').getBoundingClientRect().top,
       ${BAR}.getBoundingClientRect().bottom]`);
-    console.log(`LAST ${look[0]} block ${Math.round(block)}, bar to ${Math.round(bar)}`);
     await tab.shot('last-block');
-    ok(block >= bar - 0.5, `at ${look[0]} px the block starts at ${block}, under a bar that ends at ${bar}`);
+    ok(block >= bar - 0.5, `at ${look[0]} × ${height} px the block starts at ${block}, the bar ends at ${bar}`);
   }
 });
 
