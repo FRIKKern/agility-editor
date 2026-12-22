@@ -16,7 +16,7 @@ const { document } = new JSDOM('<!doctype html>').window;
 
 const IDS = ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__'];
 const FRAMES = /** @type {const} */ ([['wide', 24], ['compact', 8]]);
-const OVERLAP = 'Overlaps Paragraph: one hides part of the other.';
+const OVERLAP = 'Covers Paragraph. Undo takes it back.';
 
 /** Block `a` across both pinned frames' first two rows, then block `id`, placed only where `box` gives its area (the
  * same in both frames). Parsed from JSON, so a placed `__proto__` is an own key, as on a loaded page.
@@ -80,7 +80,8 @@ for (const id of IDS) {
       assert.equal(landingSaid(loose, frame, 'a', loose, loose), '', frame);
       assert.equal(moveSaid(loose, frame, ['a'], false), 'Row 1, column 1.', frame);
       assert.equal(moveSaid(loose, frame, [id], false), '', frame);
-      assert.equal(overlapSaid(over, frame, ['a'], loose, undefined, true), OVERLAP, frame);
+      assert.equal(overlapSaid(over, frame, ['a'], loose, undefined, true), OVERLAP.replace('Covers', 'Lies under'),
+        frame);
       assert.equal(landingSaid(over, frame, id, over, loose), `Row 2, column 1. ${OVERLAP}`, frame);
     }
   });
