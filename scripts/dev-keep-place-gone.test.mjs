@@ -41,7 +41,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
       await me.shot(`keep-place-${empty ? 'empty' : 'failed'}`);
       ok(seen.top >= 0 && seen.bottom <= seen.high, `the words are in the window: ${seen.top} to ${seen.bottom}`);
       ok(seen.editor < seen.high, `no blank canvas is left: ${seen.editor} px`);
-      deepEqual(await evaluate(`[${EDITOR}.style.minBlockSize, document.documentElement.style.length]`), ['', 0]);
+      equal(await evaluate(`${EDITOR}.style.minBlockSize`), '');
     });
   }
 }

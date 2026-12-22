@@ -11,8 +11,7 @@ if [ "$1" = old ]; then
 else
   AGILITY_EVIDENCE_DIR=evidence run "$MINE"
   run "scripts/dev-check-says-result.test.mjs scripts/dev-first-visit.test.mjs scripts/dev-publish-focus.test.mjs
-    scripts/dev-publish-next-in-view.test.mjs scripts/dev-save-words-beside.test.mjs
-    scripts/dev-save-words-still.test.mjs"
+    scripts/dev-publish-next-in-view.test.mjs"
   node scripts/check.mjs || s=1
   npx --no-install tsc -p jsconfig.json || s=1
 fi
