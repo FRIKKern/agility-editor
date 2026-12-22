@@ -91,9 +91,9 @@ export const NINE = [
     [SHELL, 'if (saving) return save(', `if (saving) await new Promise((done) => setTimeout(done, 200));
     if (saving) return save(`]] }, /too early/],
   ['7.3', '“Saved” is said while a box holds words', ['writing on, answers three paragraphs late, app'],
-    line('app.js', "if (paper.unsaved) show('dirty', 'Unsaved changes');\n    else show(", 'show('), /too early/],
+    line('app.js', "if (paper.unsaved) show('dirty', 'Unsaved changes');\n    else if", 'if'), /too early/],
   ['7.4', 'the move is dropped', twice('a move by key during a save, then words in the same paragraph'),
-    line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id: ids[0], frame });', ''), /the page/],
+    line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id, frame });', ''), /the page/],
   ['7.4', 'the move is not in what is sent', page('a move by key during a save, then words in the same paragraph'),
     line(SHELL, 'await sendDraft(section, payload ??', `await sendDraft(section, payload && ((body) => {
           body.section.blocks.sort((a, b) => a.id < b.id ? -1 : 1);
@@ -112,9 +112,12 @@ export const NINE = [
       ['picture-page.js', 'mark: () => editor()?.[STANDALONE_HISTORY]?.().prepare,', 'mark: () => 1,'],
       ['picture-jobs.js', 'place.page() === section ? place.find(id) : null;', 'place.find(id);']] },
     /lands in the new page/],
-  ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open'), line(
-    'standalone-conflict.js', 'unsavedText(el.section, hooks.saved()?.section)', 'unsavedText(hooks.saved()?.section)'),
-    /left out/],
+  ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open',
+    'Copy my edit takes a formatted paragraph'), line('standalone-conflict.js', 'unsavedWords(el, hooks.saved())',
+    'unsavedWords(hooks.saved(), hooks.saved())'), /left out/],
+  ['8.2', 'Load asks for nothing', page('Load the newer version with words only in an open form'), line(
+    'standalone-conflict.js', 'const mine = unsaved(), open = unapplied();', 'const mine = false, open = false;'),
+    /Load does not ask/],
   ['8.2', 'Copy leaves out fields', page('Copy my edit takes a panel field that can’t be applied'), AS_IT_IS,
     /left out/],
   ['8.3', 'the press closes the text without its words', [...twice('Canvas text shows longer words with a text open'),
