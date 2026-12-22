@@ -100,7 +100,8 @@ export function fieldFlow(editor, fields) {
   /** What the block's field shows in it now, undefined when that is nothing. */
   function held(block) {
     const now = seenBlock(block, state().doc);
-    if (editor.accept || !block.binding || !now || (quotes(block) && blockWords(now).text === blockWords(block).text)) return;
+    if (editor.accept || !block.binding || !now) return;
+    if (quotes(block) && blockWords(now).text === blockWords(block).text) return;
     return valueOf(block.binding.field) ?? block.binding.fallback;
   }
   /** The words the block goes back to where Stop filling takes formatting off the page: the author hears it first. */

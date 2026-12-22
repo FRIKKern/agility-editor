@@ -2,90 +2,15 @@
 // in the box that opens, and go on to a clean Check page at all five widths. Then a title with nothing in it yet, a
 // field that already says something else, and Undo by keys. Set AGILITY_EVIDENCE_DIR for the pictures.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { keyboard } from '../test-support/dev-editor-tab.mjs';
-import { lookTab, query, until } from '../test-support/look-tab.mjs';
-import { prove } from './dev.mjs';
+import { author, BOX, EDITOR, PAGE, PANEL, SHOW } from '../test-support/field-author.mjs';
+import { query, until } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
-import { PAINT } from './lib/keyboard-journey.mjs';
 
-const EVIDENCE = process.env.AGILITY_EVIDENCE_DIR, WIDTHS = [320, 480, 768, 1280, 1440];
-const EDITOR = query('bp-agility'), READY = `${EDITOR}?.readOnly === false && !!customElements.get('ui-select')`;
-const PANEL = '#field-binding', BOX = `${PANEL} [data-slot=agility-field-words] textarea`;
-const BUTTON = (label) => `${PANEL} ui-button[aria-label="${label}"] [data-slot=button]`;
-const SHOW = '[data-slot=agility-block-inspector] ui-button[aria-label="Show document field"]:not([hidden])'
-  + ' [data-slot=button]';
-const PAGE = [
-  { id: 'title', type: 'heading', level: 1, heading: 'Harbour notes' },
-  { id: 'lead', type: 'paragraph', tone: 'lead', text: 'The first boats leave at six.' },
-  { id: 'quote', type: 'quote', text: 'The sea sets the clock.', attribution: 'Ada' },
-  { id: 'coat', type: 'callout', title: 'Cold mornings', text: 'Bring a coat.' },
-  { id: 'boats', type: 'action', label: 'Back to the top', href: '#' },
-].map((block, i) => ({ ...block, wide: [i + 1, 1, i + 2, 13], compact: [i + 1, 1, i + 2, 9] }));
+const WIDTHS = [320, 480, 768, 1280, 1440];
 const FIELDS = [['title', 'headline', 'Headline', 'Harbour notes'], ['lead', 'intro', 'Intro', PAGE[1].text],
   ['quote', 'saying', 'Saying', PAGE[2].text], ['coat', 'advice', 'Advice', PAGE[3].text],
   ['boats', 'link', 'Link', '#']];
-
-/** @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} theme */
-async function author(t, width, theme, blocks = /** @type {any[]} */ (PAGE)) {
-  /** @type {any} */ let proof;
-  const look = await lookTab(t, blocks, undefined, { prove: async (...args) => (proof = await prove(...args)) });
-  const { evaluate, send, view, open, click } = look, { press } = keyboard(look);
-  await view(width, theme, 900);
-  await open('/', READY, theme);
-  const origin = await evaluate('location.origin');
-  const draft = async () => (await fetch(`${origin}/api/draft`)).json();
-  const live = async () => (await fetch(`${origin}/live`)).text();
-  const saved = () => until(() => evaluate(`${EDITOR}.readOnly === false && !${EDITOR}.hasAttribute('draft-unsaved')`),
-    Boolean);
-  const into = async (selector) => {
-    await until(() => evaluate(`${query(selector)}?.closest('[hidden],[disabled]') === null`), Boolean);
-    await evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
-    await evaluate(PAINT);
-  };
-  const push = async (label) => {
-    await saved();
-    await into(BUTTON(label));
-    await click(BUTTON(label));
-  };
-  const type = async (selector, text) => {
-    await into(selector);
-    await evaluate(`(${query(selector)}.focus(), ${query(selector)}.select())`);
-    await send('Input.insertText', { text });
-  };
-  return {
-    ...look, press, draft, live, saved, push, type, into, proof: () => proof,
-    box: () => evaluate(`(() => { const box = ${query(BOX)};
-      return { value: box.value, name: box.getAttribute('aria-label'), focused: document.activeElement === box,
-        note: box.closest('ui-field').querySelector('ui-field-description').textContent }; })()`),
-    select: (id) => evaluate(`(${EDITOR}.select(['${id}']), true)`),
-    async create(name, title) {
-      await type(`${PANEL} input[aria-label="Field name"]`, name);
-      await type(`${PANEL} input[aria-label="Field title"]`, title);
-      await push('Add field and fill this block');
-      await until(draft, (now) => now?.fields?.some((field) => field.name === name));
-      await saved();
-    },
-    async shot(name, selector = undefined) {
-      if (!EVIDENCE) return;
-      await mkdir(EVIDENCE, { recursive: true });
-      if (selector) await into(selector);
-      await evaluate(PAINT);
-      const { data } = await send('Page.captureScreenshot', { format: 'png' });
-      await writeFile(join(EVIDENCE, `${name}-${width}-${theme}.png`), Buffer.from(data, 'base64'));
-    },
-    async check() {
-      await saved();
-      await into('#check [data-slot=button]');
-      await click('#check [data-slot=button]');
-      const state = await until(() => evaluate(`${query('#proof-state')}.textContent`),
-        (words) => /^(Clean|Blocked|Couldn)/.test(words ?? ''));
-      return { state, summary: await evaluate(`${query('#proof-summary')}.innerText`) };
-    },
-  };
-}
 
 for (const [width, theme] of /** @type {[number, 'light' | 'dark'][]} */ ([[1440, 'light'], [390, 'dark']])) {
   test(`every block's words go into a field, stay on the page and pass Check page at ${width}`, {

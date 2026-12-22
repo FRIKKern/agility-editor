@@ -181,7 +181,7 @@ test('italic and link stay when the words around them change; formatting the box
   assert.match(two.get('[data-slot=agility-field-words]').textContent, /formatting that can’t be changed here/);
 });
 
-test('Enter or a double-click on a filled block leads to its words; a paragraph opens in place', (t) => {
+test('Enter on a filled block leads to its words', (t) => {
   const ui = mountWords(t, [{ id: 'b0', type: 'heading', heading: 'Harbour notes', level: 1 }]);
   ui.editor.select(['b0']);
   ui.create();

@@ -41,7 +41,8 @@ export function createFieldChoice(doc, locked, after) {
       prompt.textContent = words;
       prompt.style.cssText = 'flex:1 0 100%;margin:0';
       node.replaceChildren(prompt);
-      node.setAttribute('aria-label', answers === KEEP ? 'Existing field content' : 'Formatting this block can’t keep');
+      node.setAttribute('aria-label', answers === KEEP ? 'Existing field content'
+        : 'Formatting this block can’t keep');
       for (const [label, value] of answers) {
         const option = createChromeButton(doc, label, () => {
           node.replaceChildren();

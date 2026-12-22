@@ -45,7 +45,7 @@ test('Stop filling keeps italic and links, and asks first about formatting the b
   two.editor.select(['b0']);
   const before = state(two);
   two.click('Stop filling this block');
-  assert.equal(two.get('[aria-label="Existing field content"] p').textContent, 'This block can’t keep the formatting '
+  assert.equal(two.get('[aria-label="Formatting this block can’t keep"] p').textContent, 'This block can’t keep the formatting '
     + 'of “Body” by itself. It goes back to “As it was”. “Body” keeps its words.');
   assert.deepEqual(state(two), before, 'nothing has gone yet');
   two.click('Cancel');
