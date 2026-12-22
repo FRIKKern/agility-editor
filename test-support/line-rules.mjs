@@ -12,10 +12,10 @@ export function readerRules(scope) {
   const block = `${scope} [data-article] [data-slot=agility-block]`;
   return [
     [`${block}:has(> :is([dir],ul,ol))`, 'padding-inline-start'],
-    [`${block}:has(> :is(a,h1)), ${block}:has(> :is([dir],ul,ol)):has(:dir(rtl))`, 'padding-inline-end'],
+    [`${block}:has(> :is(a,h1)), ${block}:has(> [dir]):has(:dir(rtl))`, 'padding-inline-end'],
   ];
 }
 
 /** The editor sets the start inline (startOnLine). @type {[string, string][]} */
-export const EDITOR_RULES = [['&:has(>:is(a,h1)),&[data-line]:has(:dir(rtl))', 'padding-inline-end']];
+export const EDITOR_RULES = [['&:has(>:is(a,h1)),&[data-l]:has(:dir(rtl))', 'padding-inline-end']];
 
