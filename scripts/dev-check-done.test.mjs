@@ -6,6 +6,7 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
@@ -29,7 +30,7 @@ const STATE = `(() => { const at = document.activeElement, button = ${query(CHEC
     return [r.left + scrollX, r.top + scrollY, r.width, r.height].map((n) => Math.round(n * 10) / 10); };
   const note = ${query('[data-slot=agility-key-note]')}, result = document.getElementById('proof-status');
   return { y: Math.round(scrollY), focus: at.id || at.dataset.slot || at.dataset.blockId || at.localName,
-    label: button.textContent, check: box(button), reset: box(${query('#reset [data-slot=button]')}),
+    label: button.textContent, check: box(button), more: box(${query('.top [data-slot=popover-trigger]')}),
     whole: button.scrollWidth <= button.clientWidth, note: note?.textContent ?? '',
     live: result.getAttribute('aria-live'), result: Math.round(result.getBoundingClientRect().top) }; })()`;
 
@@ -96,10 +97,18 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     console.log(`SIZE ${width} ${text} ${JSON.stringify([before, after])}`);
     equal(before.label, 'Check page');
     equal(after.label, 'Show result');
-    deepEqual([after.check, after.reset], [before.check, before.reset], 'nothing in the header moves');
+    deepEqual([after.check, after.more], [before.check, before.more], 'nothing in the header moves');
     ok(after.whole, 'its words fit');
     equal(after.note, 'Check page couldn’t finish. The result is at the bottom of the page.');
     await shot('header');
+    if (width === 1440 && text === 16) {
+      await wheel(10);
+      equal((await evaluate(STATE)).note, after.note, 'the note stays long enough to read');
+      await setTimeout(10100);
+      await wheel(10);
+      const later = await evaluate(STATE);
+      deepEqual([later.note, later.label], ['', 'Show result'], 'then it goes with the next act, and the way stays');
+    }
     // The author goes there with no button.
     await evaluate("document.getElementById('proof-status').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await until(() => evaluate(STATE), ({ label, note }) => label === 'Check page' && !note);
