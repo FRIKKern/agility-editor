@@ -9,13 +9,18 @@ const TIGHT = `
 .inspector [data-slot=agility-block-actions] { background: var(--ui-background); }
 .inspector > .panel::before { display: none !important; }
 .inspector h2 { margin: 0 !important; }
-.details { padding-block: 0 !important; gap: 0 !important; display: block !important; }
-.details > .panel { border: 0; border-top: 1px solid var(--ui-border); padding: 12px 0 16px; }
+.details, .details .panel { border: 0; }
+.details { padding-block: 12px !important; gap: 0 32px !important; }
+.details { border-top: 1px solid var(--ui-border); }
+.details .panel { padding: 0 0 12px; }
+.details + section { border: 0 !important; border-top: 1px solid var(--ui-border) !important; padding: 12px 0 !important; }
 `;
 // One row: what is chosen, its fields over the whole width, its buttons. Under 1000 px the fields have rows of their own.
 const FORM = (at) => `
 ${at} > .panel { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-start; }
 ${at} [data-slot=agility-panel-add] { flex: none; margin: 0 !important; min-inline-size: 7rem; flex-wrap: wrap; }
+${at} [data-block-type=form] > div { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+${at} [data-block-type=list] > div > ui-button { justify-self: start; }
 ${at} > .panel > [data-block-type] { flex: 1 1 20rem; min-inline-size: 0; margin: 0; }
 ${at} > .panel > [data-block-type]:not([hidden]) { display: flex; }
 ${at} > .panel > [data-block-type] > ui-field { flex: 1 1 11rem; max-inline-size: none; min-inline-size: 0; }
@@ -45,7 +50,7 @@ main:has(.inspector:not([data-open])) :is([data-slot=agility-block], [data-slot=
 .inspector:not([data-open]) [data-slot=agility-block-empty] { margin: 0; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; min-inline-size: 0; flex: 1 1 0; font-size: 0.875rem; }
 .inspector:not([data-open]) > .panel > [data-block-type] { display: none; flex: 1 1 0; min-inline-size: 0;
-  flex-wrap: nowrap; gap: 12px; align-items: center; }
+  flex-wrap: nowrap; gap: 16px; align-items: center; }
 .inspector:not([data-open]) [data-block-type] > ui-field { display: none; }
 .inspector:not([data-open]) [data-block-type] :is([data-slot=field-description], ui-field > div:not([data-shown])) {
   display: none; }
@@ -55,16 +60,26 @@ main:has(.inspector:not([data-open])) :is([data-slot=agility-block], [data-slot=
 .inspector [data-slot=agility-block-actions][hidden] { display: none !important; }
 .inspector:not([data-open]) [data-slot=agility-block-actions]::before,
 .inspector:not([data-open]) [data-slot=agility-block-actions] > p { display: none; }
+#all-fields[aria-expanded=true] { background: var(--bark-selected, var(--ui-muted)); box-shadow: inset 0 -2px 0 var(--ui-ring-border); }
+.inspector > .panel:not(:has([data-slot=agility-panel-add] h2:not([hidden]))) > [data-slot=agility-panel-add] { display: none; }
+main > .inspector { container: room / inline-size; }
+@container room (width < 21rem) {
+  .inspector:not([data-open]) [data-slot=agility-block-actions] > ui-button:has([data-variant=destructive]) { display: none; }
+}
 .inspector[data-open] { max-height: min(38dvh, 24rem); overflow: auto; }
-.inspector[data-open] [data-slot=agility-block-actions] { flex: 1 1 100% !important; justify-content: flex-end;
+.inspector[data-open] [data-slot=agility-block-actions] { flex: 1 1 100% !important; justify-content: flex-end; gap: 8px !important;
   padding-block: 8px !important; bottom: -10px !important; margin-block-end: -10px !important; }
 @media (width >= 700px) {
   .inspector:not([data-open]) > .panel > [data-block-type]:is([data-block-type=heading], [data-block-type=paragraph],
     [data-block-type=figure], [data-block-type=action], [data-block-type=quote]):not([hidden]) { display: flex; }
   .inspector:not([data-open]) [data-block-type] > ui-field:has([name=heading], [name=level], [name=text], [name=alt],
-    [name=label], [name=href]):not([hidden]) { display: flex; align-items: center; gap: 8px; flex: 1 1 0; width: auto;
+    [name=label], [name=href]):not([hidden]) { display: flex; flex-direction: row !important; align-items: center; gap: 8px; flex: 1 1 0; width: auto;
     max-inline-size: 34rem; min-inline-size: 0; }
   .inspector:not([data-open]) [data-block-type] > ui-field:has([name=level]) { flex: 0 0 7rem; }
+  .inspector:not([data-open]) ui-field:has([name=heading], [name=text]) > [data-slot=field-label] { display: none; }
+  .inspector:not([data-open]) [data-block-type=figure] > ui-field:has([name=src]):not([hidden]) { display: flex; flex: none; }
+  .inspector:not([data-open]) ui-field:has([name=src]) > :not([data-shown]) { display: none; }
+  .inspector:not([data-open]) [data-shown] > :not(:last-child) { display: none; }
   .inspector:not([data-open]) [data-slot=field-label] { white-space: nowrap; }
   .inspector:not([data-open]) [data-block-type] :is(ui-input, ui-textarea) { flex: 1 1 0; min-inline-size: 0;
     inline-size: auto; }
@@ -73,6 +88,8 @@ main:has(.inspector:not([data-open])) :is([data-slot=agility-block], [data-slot=
 }
 @media (width < 1000px) { .inspector:not([data-open]) [data-slot=agility-panel-add] ui-popover-trigger { display: none; } }
 @media (width < 700px) {
+  .inspector [data-slot=agility-block-actions] { gap: 6px !important; }
+  .inspector [data-slot=agility-block-actions] [data-slot=button] { padding-inline: 12px; }
   .inspector:not([data-open]) :is([data-slot=agility-place-toggle], .panel [data-lab-apply]) { display: none; }
   .inspector:not([data-open]) [data-slot=agility-panel-add] { flex: 1 1 0; min-inline-size: 0; }
   .inspector:not([data-open]) h2 { overflow: hidden; text-overflow: ellipsis; }
@@ -113,7 +130,7 @@ export function mountPanelRoom(editor) {
   if (line) {
     add(LINE);
     const host = document.createElement('ui-button'), button = document.createElement('button');
-    Object.assign(button, { type: 'button', textContent: 'All fields' });
+    Object.assign(button, { type: 'button', textContent: 'Fields' });
     button.dataset.slot = 'button';
     button.id = 'all-fields';
     button.setAttribute('aria-expanded', 'false');
@@ -122,11 +139,19 @@ export function mountPanelRoom(editor) {
     const open = (/** @type {boolean} */ on) => {
       aside.toggleAttribute('data-open', on);
       button.setAttribute('aria-expanded', String(on));
+      if (!on) return;
+      requestAnimationFrame(() => {
+        const block = editor.querySelector('[data-slot=agility-block][aria-selected=true]')?.getBoundingClientRect();
+        const bar = editor.querySelector('[data-slot=agility-bar]').getBoundingClientRect().bottom;
+        const over = block ? block.bottom + 8 - aside.getBoundingClientRect().top : 0;
+        if (over > 0) scrollBy({ top: Math.min(over, block.top - bar - 8), behavior: 'instant' });
+      });
     };
     button.addEventListener('click', () => open(!aside.hasAttribute('data-open')));
     actions.querySelector('[data-slot=agility-place-toggle]')?.addEventListener('click', () => {
       if (!aside.hasAttribute('data-open')) open(true);
     });
+    aside.querySelector('ui-field:has([name=src])')?.querySelector(':scope > div:last-of-type')?.setAttribute('data-shown', '');
     // Something wrong in a field that isn't in the line: the form opens and shows it.
     new MutationObserver(() => {
       if (aside.hasAttribute('data-open')) return;
@@ -138,8 +163,8 @@ export function mountPanelRoom(editor) {
     title.textContent = chosen.length === 1 ? NAMES[block?.type] ?? 'Block' : chosen.length ? `${chosen.length} blocks` : 'Block content';
     title.hidden = !chosen.length;
     if (chosen.length > 1) empty.textContent = 'Choose one of them to edit its content.';
-    else if (!chosen.length) empty.textContent = 'Choose a block to edit its content here, or double-click its words and write in the page.';
+    else if (!chosen.length) empty.textContent = 'Choose a block to edit it here. Double-click its words to write in the page.';
   };
-  editor.addEventListener('bp-agility:select', say);
+  editor.addEventListener('bp-agility:select', () => { say(); requestAnimationFrame(say); });
   say();
 }
