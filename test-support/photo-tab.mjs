@@ -43,6 +43,8 @@ export async function openPhotoTab(t, edit, width = 1440, scheme = 'light') {
         last = now;
       }, 10);
     })()`);
+    // As Choose image… does, so the same file can be chosen again.
+    await evaluate(`${query(FILE)}.value = ''`);
     const { result } = await send('Runtime.evaluate', { expression: query(FILE) });
     await send('DOM.setFileInputFiles', { files: [path], objectId: result.objectId });
   };
