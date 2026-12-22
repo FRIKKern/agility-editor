@@ -91,7 +91,6 @@ const PICTURE = 'To add a picture, press + Block and choose Image.';
  * @type {[RegExp, string | ((said: string) => string)][]} */
 const ADVICE = [
   [/ Add it separately: drag .*$/, (said) => /\bimage\b/.test(said) ? ` ${PICTURE}` : ''],
-  [/, or drag the image files into the editor separately\.$/, `. ${PICTURE}`],
   [/(Pictures cannot be placed in this field\.)$/, `$1 ${PICTURE}`],
   [/Copy text(?: to paste, or paste an image file without Shift| or an image file to paste)\.$/, 'Copy text to paste.'],
 ];

@@ -2,7 +2,7 @@
 // old words, as the plain box, and a double-click puts the caret at the letter it lands on, also after line breaks.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SHIFT, until } from '../test-support/dev-editor-tab.mjs';
+import { EDITOR, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
 import { caret, CTRL, writing } from '../test-support/rich-writing.mjs';
 import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { findChrome } from './lib/chrome.mjs';
@@ -29,14 +29,14 @@ for (const width of [1440, 390]) for (const scheme of /** @type {const} */ (['li
     await until(async () => (await block()).text === 'New words', 'the new words');
   });
 
-test('a paragraph that opens empty still shows its name', options, async (t) => {
-  const page = await writing(t, 1440, 'light', '');
+test('a paragraph with no words yet still shows its name', options, async (t) => {
+  const page = await writing(t, 1440, 'light', {});
   const { evaluate, press, type } = page;
   await page.loaded();
   await evaluate(`document.querySelector('bp-agility').focusBlock('p1')`);
   await press('Enter');
   await until(() => evaluate(`!!${P1}.querySelector('.ProseMirror')`), 'the open box');
-  assert.notEqual(await evaluate(`${P1}.innerText.trim()`), '');
+  assert.equal(await evaluate(`${P1}.innerText.trim()`), 'Paragraph');
   await type('Words');
   assert.equal(await evaluate(`${P1}.innerText.trim()`), 'Words');
 });
@@ -66,6 +66,7 @@ test('a double-click after a line break typed here and saved', options, async (t
   await type('second line');
   await press('Escape');
   await until(async () => (await block()).text === 'First line\nsecond line', 'both lines');
+  await until(() => evaluate(`!${EDITOR}.readOnly`), 'the save, whose own line above the page then goes');
   await page.open('First line\nsec'.length);
   assert.equal((await evaluate(caret))[0], 'First line\nsec'.length);
 });
