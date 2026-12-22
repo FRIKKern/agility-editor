@@ -1,8 +1,8 @@
 // Choosing Email shows the top of the email itself, without scrolling, at 1440 × 900 and 390 × 844, light and dark.
 // The preview's box is about a third of the window, so what stands above the email is only what changes how it is
-// drawn: its width, dark mode and Open at 100%. The pictures note with Load images and the inbox row come after it in
-// reading and Tab order, and beside it where there are two columns. The diagnostics hold the measured pixels.
-// Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
+// drawn: its width, dark mode, Load images and Open at 100%. Tab follows the eye through them, the email and its
+// source, also at 959 and 960 px where one column becomes two, and each note stands next to its control. The
+// diagnostics hold the measured pixels. Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -29,19 +29,40 @@ const LOOK = (/** @type {string} */ id, /** @type {string} */ drawn) => `(() => 
     canvas: px(Math.max(0, Math.min(c.bottom, innerHeight) - Math.max(c.top, 0))) };
 })()`;
 
-// What has the focus, and whether it is whole in the preview's box. The email's own links are 'in the email'.
+// What has the focus, whether it is whole in the preview's box, and where it is drawn, scrolled content and all.
 const STOP = `(() => {
   const el = document.activeElement, region = document.getElementById('mail-preview');
   if (!region.contains(el)) return { name: '' };
-  if (el.localName === 'iframe') return { name: 'in the email', whole: true };
-  const group = el.closest('[role=radiogroup]'), r = el.getBoundingClientRect(), box = region.getBoundingClientRect();
-  return { name: group?.getAttribute('aria-label') ?? el.getAttribute('aria-label') ?? el.textContent.trim(),
+  const group = el.closest('[role=radiogroup]'), shown = group ?? el;
+  const r = shown.getBoundingClientRect(), box = region.getBoundingClientRect(), y = region.scrollTop - box.top;
+  const at = [r.left, r.top + y, r.right, r.bottom + y].map(Math.round);
+  if (el.localName === 'iframe') return { name: 'in the email', whole: true, at };
+  return { name: group?.getAttribute('aria-label') ?? el.closest('ui-button')?.getAttribute('aria-label')
+    ?? el.getAttribute('aria-label') ?? el.textContent.trim(), at,
     whole: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.top >= 0 && r.bottom <= innerHeight };
 })()`;
 
-for (const [width, height, least] of [[1440, 900, 240], [390, 844, 90]]) {
-  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
-    test(`choosing Email shows the top of the email, ${width} x ${height} ${scheme}`, {
+// How far each note is from its control, down and across, and whether it is whole in the box.
+const NOTES = `(() => {
+  const box = document.getElementById('mail-preview').getBoundingClientRect();
+  const far = (note, control) => {
+    const n = document.querySelector('#mail-preview ' + note).getBoundingClientRect();
+    const c = document.querySelector('#mail-preview ' + control).getBoundingClientRect();
+    return { down: Math.round(Math.max(0, n.top - c.bottom)), across: Math.round(Math.max(0, n.left - c.right)),
+      above: n.bottom <= c.top, whole: n.height > 0 && n.top >= box.top - 1 && n.bottom <= box.bottom + 1
+        && n.left >= box.left && n.right <= box.right };
+  };
+  return { images: far('[data-slot=agility-mail-images] p', '[aria-label="Load images"] [data-slot=button]'),
+    dark: far('[data-slot=agility-mail-dark-description]', '[data-slot=segmented-control][aria-label^=Dark]') };
+})()`;
+const near = (/** @type {any} */ { down, across, above, whole }) => whole && !above && down <= 12 && across <= 12;
+const DARK = (/** @type {string} */ value) => `#mail-preview [aria-label="Dark-mode checks"] [value=${value}]`;
+
+for (const [width, height, least, schemes] of /** @type {[number, number, number, ('light' | 'dark')[]][]} */ ([
+  [1440, 900, 280, ['light', 'dark']], [390, 844, 90, ['light', 'dark']],
+  [959, 900, 0, ['light']], [960, 900, 0, ['light']]])) {
+  for (const scheme of schemes) {
+    test(`Email's top shows, Tab follows the eye and notes stand by their controls, ${width} x ${height} ${scheme}`, {
       skip: !findChrome(), timeout: 120000,
     }, async (t) => {
       const tab = await openEditor(t, width, scheme, undefined, EVIDENCE);
@@ -64,40 +85,51 @@ for (const [width, height, least] of [[1440, 900, 240], [390, 844, 90]]) {
       const email = await evaluate(LOOK('mail-preview', '[data-slot=agility-mail-stage]'));
       t.diagnostic(`${width} ${scheme} email ${JSON.stringify(email)}`);
       await shot('first-email');
+      const heading = await evaluate(`document.querySelector('[data-slot=agility-mail-sheet] h3').textContent`);
 
-      // From the switch, by keyboard: what changes the email, the email, then what tells about it.
+      // From the switch, by keyboard, to the end of the sheet.
       await evaluate(`document.querySelector('${SURFACE('email')}').focus()`);
-      /** @type {string[]} */ const stops = [];
-      /** @type {string[]} */ const cut = [];
-      for (let i = 0; i < 14 && stops.at(-1) !== 'Load images'; i++) {
+      /** @type {{ name: string, whole: boolean, at: number[] }[]} */ const stops = [];
+      for (let i = 0; i < 14 && stops.at(-1)?.name !== 'View HTML source'; i++) {
         await press('Tab');
         await settle();
-        const { name, whole } = await evaluate(STOP);
-        if (name) stops.push(name);
-        if (name && !whole) cut.push(name);
+        const stop = await evaluate(STOP);
+        if (stop.name) stops.push(stop);
+        if (stop.name === 'Load images') await shot('first-pictures');
       }
-      t.diagnostic(`${width} ${scheme} Tab ${stops.join(' > ')}`);
-      await shot('first-pictures');
-      await press('Enter');
-      const loaded = await evaluate(`document.querySelector('${IMAGES}').getAttribute('aria-pressed')`);
-      const note = await evaluate(`(() => { const p = document.querySelector('[data-slot=agility-mail-images] p');
-        const r = p.getBoundingClientRect(), box = document.getElementById('mail-preview').getBoundingClientRect();
-        return { words: p.textContent, whole: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 }; })()`);
+      t.diagnostic(`${width} ${scheme} Tab ${stops.map(({ name, at }) => `${name} ${at}`).join(' > ')}`);
+      // Each stop is under the one before, or to its right: never back up. A link is inside the email's own region.
+      const back = stops.filter(({ name, at }, i) => i && name !== 'in the email'
+        && at[1] < stops[i - 1].at[3] - 1 && at[0] < stops[i - 1].at[2] - 1).map(({ name }) => name);
 
-      // By mouse: back to the top, then scrolled to as a wheel would, and pressed.
+      // The picture button by keyboard and by mouse, and dark mode's note, each with its words beside it.
       await evaluate(`document.getElementById('mail-preview').scrollTop = 0`);
-      await evaluate(`document.querySelector('${IMAGES}').scrollIntoView({ block: 'nearest' })`);
+      await evaluate(`document.querySelector('${IMAGES}').focus()`);
+      await press('Enter');
+      const pressed = () => evaluate(`document.querySelector('${IMAGES}').getAttribute('aria-pressed')`);
+      equal(await pressed(), 'true', 'Enter on Load images loads them');
+      ok((await evaluate(`document.querySelector('[data-slot=agility-mail-images] p').textContent`))
+        .startsWith('Loaded images'), 'the note follows');
       await settle();
       await pointerClick(tab, IMAGES);
-      equal(await evaluate(`document.querySelector('${IMAGES}').getAttribute('aria-pressed')`), 'false', 'a press');
+      equal(await pressed(), 'false', 'a press turns them off');
+      await pointerClick(tab, DARK('on'));
+      await settle();
+      const notes = await evaluate(NOTES);
+      t.diagnostic(`${width} ${scheme} notes ${JSON.stringify(notes)}, dark on: ${
+        JSON.stringify(await evaluate(LOOK('mail-preview', '[data-slot=agility-mail-stage]')))}`);
+      await shot('first-dark-on');
 
-      equal(loaded, 'true', 'Enter on Load images loads them');
-      deepEqual([note.whole, note.words.startsWith('Remote images load from')], [true, true], 'the note is beside it');
-      deepEqual(cut, [], 'every stop is whole in the box');
+      equal(heading, 'Desktop preview (600 px)');
+      ok(near(notes.images) && near(notes.dark), JSON.stringify(notes));
+      deepEqual(stops.filter(({ whole }) => !whole), [], 'every stop is whole in the box');
+      deepEqual(back, [], 'Tab never goes back up');
       ok(email.topInView && email.scrolled === 0, `the top of the email shows: ${JSON.stringify(email)}`);
       ok(email.seen >= least, `${email.seen} px of the email show, at least ${least}`);
-      deepEqual(stops, ['Email width', 'Dark-mode checks', ...(width < 600 ? ['Open at 100%'] : []),
-        'Email content preview', 'in the email', 'View HTML source', 'Load images']);
+      const scaled = stops.some(({ name }) => name === 'Open at 100%');
+      equal(scaled, await evaluate(`!!document.querySelector('#mail-preview iframe').style.transform`));
+      deepEqual(stops.map(({ name }) => name), ['Email width', 'Dark-mode checks', 'Load images',
+        ...(scaled ? ['Open at 100%'] : []), 'Email content preview', 'in the email', 'View HTML source']);
     });
   }
 }
