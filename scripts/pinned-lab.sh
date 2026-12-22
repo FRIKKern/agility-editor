@@ -7,11 +7,11 @@ if [ "$1" = measure ]; then
   git fetch -q --depth=1 origin main && git checkout -q FETCH_HEAD -- src || exit 1
   echo "== main"
   AGILITY_EVIDENCE_DIR=evidence/main node --test --test-reporter=tap scripts/dev-pinned-tools.test.mjs \
-    && { echo "== main passed, so the test proves nothing"; s=1; }
+    scripts/dev-pinned-still.test.mjs && { echo "== main passed, so the test proves nothing"; s=1; }
   git checkout -q "$here" -- src
   echo "== change"
   AGILITY_EVIDENCE_DIR=evidence/change node --test --test-reporter=tap scripts/dev-pinned-tools.test.mjs \
-    test/pinned-tools.test.mjs || s=1
+    scripts/dev-pinned-still.test.mjs test/pinned-tools.test.mjs || s=1
   echo "== checks"
   node scripts/check.mjs || s=1
   npx --no-install tsc -p jsconfig.json || s=1
