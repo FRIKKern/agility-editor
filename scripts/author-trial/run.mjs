@@ -48,7 +48,7 @@ for (const desk of [true, false]) {
   } finally { await chrome.stopOwnedChrome(port, pid); }
 }
 // The branch's own browser tests that touch the bar, three files at a time, in its own tree.
-import { tests, words } from './tests.mjs';
+import { both, tests, words } from './tests.mjs';
 if (words) await new Promise((done) => {
   const log = createWriteStream(resolve(out, 'words.txt'));
   const run = spawn(process.execPath, ['scripts/text-owner.mjs', '--known'],
@@ -58,7 +58,7 @@ if (words) await new Promise((done) => {
 });
 for (const [name, { dir }] of tests.length ? Object.entries(sites) : []) await new Promise((done) => {
   const log = createWriteStream(resolve(out, name === 'now' ? 'tests.txt' : `tests-${name}.txt`));
-  const run = spawn(process.execPath, ['--test', '--test-concurrency=3', '--test-reporter=spec', ...tests],
+  const run = spawn(process.execPath, ['--test', '--test-concurrency=3', '--test-reporter=spec', ...(name === 'now' ? tests : both)],
     { cwd: dir, env: { ...process.env, CI: '1', AGILITY_EVIDENCE_DIR: resolve(out, 'pictures') } });
   run.stdout.pipe(log); run.stderr.pipe(log);
   run.on('close', (code) => { console.log(`the tests of ${name} ended with ${code}`); if (code) stopped++; done(); });
