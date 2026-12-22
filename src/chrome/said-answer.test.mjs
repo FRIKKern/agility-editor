@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
+import { picturePage, replacedWords } from './picture-page.js';
 import { putSaid, sayIn, saidPlace, stopSaid } from './said-place.js';
 import { HISTORY_NOT_KEPT } from './standalone-history.js';
 import { mountReset } from './standalone-reset.js';
@@ -89,6 +90,22 @@ test('could not reset the page, with an edit that isn’t saved: the error stand
   deepEqual(await seen(), [true, false]);
   equal(byId('draft-error').textContent, 'Could not reset the page. The page is unchanged. The disk is full. '
     + 'Draft not saved. Your edits are still here. No room.');
+});
+
+test('a photo that was dropped by a Reset is told of once, and what Reset said isn’t read again', async t => {
+  const { doc, byId, heard } = open(t), page = picturePage(doc, doc.body), line = byId('reset-status');
+  sayIn(line, 'The page is back to its 4 blocks.');
+  await pause(80);
+  for (const name of ['harbour.jpg', 'market.jpg']) {
+    page.say(replacedWords(name));
+    await pause(80);
+  }
+  const [one, two] = ['harbour.jpg', 'market.jpg'].map(replacedWords);
+  deepEqual(heard, ['The page is back to its 4 blocks.', one, two]);
+  equal(line.textContent, `The page is back to its 4 blocks. ${one} ${two}`, 'all of it is seen together');
+  sayIn(line, 'Reset undone.');
+  await pause(80);
+  equal(heard.at(-1), 'Reset undone.', 'and what Reset says next is read');
 });
 
 test('Reset on a page that is already the first one is answered each time', async t => {

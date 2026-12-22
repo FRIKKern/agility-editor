@@ -4,6 +4,7 @@
 // canvas again, which would close it, so the picture waits.
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { shortOf, withShort } from './said-fit.js';
+import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { locked } from './save-lock.js';
 
 /** @typedef {HTMLElement & { readOnly: boolean,
@@ -22,6 +23,8 @@ export const replacedWords = (name) => withShort(
 export function picturePage(doc, panel) {
   const editor = () => /** @type {PictureEditor | null} */ (doc?.querySelector?.('bp-agility') ?? null);
   /** @type {HTMLElement | undefined} */ let own;
+  /** Never shown, only read: words that are added to a line which has been read. @type {HTMLElement | undefined} */
+  let voice;
   return {
     /** What stays the same for as long as the page does: its Undo. The editor starts a new one exactly when a page is
      * put in, never for a save, an edit, Undo or someone else's step. */
@@ -45,7 +48,16 @@ export function picturePage(doc, panel) {
         const both = [line.textContent, words].filter(Boolean);
         // Alone it stands until the next edit. After what Reset says, it is part of that answer.
         if (both.length < 2) line.toggleAttribute('data-stands', true);
-        line.textContent = withShort(both.join(' '), both.map((text) => shortOf(text) || text).join(' '));
+        const all = withShort(both.join(' '), both.map((text) => shortOf(text) || text).join(' '));
+        if (both.length > 1 && !voice) {
+          const made = doc.createElement('p');
+          if (putSaid(editor(), [made], 'stands', { speaks: () => false })) voice = made;
+        }
+        line.toggleAttribute('data-quiet', both.length > 1 && Boolean(voice));
+        line.textContent = all;
+        settleSaid(line);
+        if (line.hasAttribute('data-quiet')) sayIn(voice, words);
+        line.removeAttribute('data-quiet');
         return;
       }
       if (!own) {
