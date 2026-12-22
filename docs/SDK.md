@@ -96,6 +96,12 @@ Save patches the first section, retaining later sections, fields and values
 in one revision-checked mutation. Apply paragraph edits before saving. A failed save leaves the local history
 intact. A conflict exposes the current revision on `error.rev`.
 
+If someone publishes the page while the author writes in its draft, the next save finds no draft and stores nothing.
+The page is then read once. When the published page holds just what the author started from, the save rejects and
+`error.message` says so, and the **next** save makes a new draft, as for [a page that has no draft](#a-page-that-has-no-draft).
+When it holds anything else, or there is a new draft, the save rejects as a conflict. The same goes for a draft that
+somebody deleted.
+
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
 `app.editor.focusBlock(id)`. Show it calmly, as something to fix before publishing. It is gone after a save without
