@@ -5,8 +5,8 @@
 // PUBLISHER_KEY (may also publish). No key is printed. The server must have the page `home` and, of a type with
 // `liveEdit`, `live-home`, and it must be on this machine, as pages are made and published here. No check is skipped.
 import assert from 'node:assert/strict';
-import { answers, ask, contentOf, dataset, edited, editor, expected, faults, handle, lost, page, publisher, refusal, row }
-  from './lib/real-barkpark.mjs';
+import { answers, ask, contentOf, dataset, edited, editor, expected, faults, handle, lost, page, publisher, refusal,
+  row } from './lib/real-barkpark.mjs';
 
 /** @type {string[]} what a check wants shown */ let notes = [];
 
@@ -159,6 +159,6 @@ for (const [name, check] of checks) {
     console.log(`        ${clean(line)}`);
   }
 }
-for (const [kind, data] of answers) console.log(`answer  ${kind}: ${clean(JSON.stringify(data)).slice(0, 700)}`);
+for (const [kind, data] of answers) console.log(`answer  ${kind}: ${clean(JSON.stringify(data)).slice(0, 2000)}`);
 console.log(`${checks.length - failed} of ${checks.length} checks passed`);
 process.exit(failed ? 1 : 0);
