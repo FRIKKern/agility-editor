@@ -31,6 +31,8 @@ try {
   let timer, rev, said;
   // `failed` stands until a save succeeds. `toFix` belongs to a saved page that can't be published yet.
   let failed = '', toFix, unconfirmed = false, waitUntil = 0;
+  // Said once, when the first save has made a draft. As short as the lines before it, so that nothing below it moves.
+  let drafted = paper.published && 'Saved, not published';
   // Counts edits, so a save knows whether the author wrote on while it was on its way.
   let edits = 0;
 
@@ -52,7 +54,11 @@ try {
   // The page is all saved only when no open box holds words either.
   function settle(message) {
     if (paper.unsaved) show('dirty', 'Unsaved changes');
-    else show('saved', paper.published && message === 'Saved' ? 'No changes' : message);
+    else if (message === 'Saved' && paper.published) show('saved', 'No changes');
+    else {
+      show('saved', message === 'Saved' && drafted || message);
+      if (message === 'Saved') drafted = false;
+    }
   }
   function allowReopen() {
     // After a save nobody confirmed, Reopen is a way to see what Barkpark holds.
@@ -176,8 +182,7 @@ try {
   save.disabled = reopen.disabled = false;
   save.addEventListener('click', () => run(paper.save, 'Saved', true));
   reopen.addEventListener('click', () => run(paper.reopen, 'Reopened'));
-  report('ready', paper.published
-    ? 'Ready. Your first change is saved as a draft, and the published page stays as it is.' : 'Ready');
+  report('ready', 'Ready');
 } catch (error) {
   status.dataset.state = 'error';
   status.textContent = error.message;
