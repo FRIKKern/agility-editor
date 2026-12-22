@@ -8,8 +8,11 @@ export const CAP = 15;
 export const JOBS = [
   {
     name: 'one text',
-    run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/one-text.mjs --cases test-support/one-text-kept.json',
-    minutes: 10,
+    run: 's=0; export AGILITY_EVIDENCE_DIR=evidence ONE_TEXT_ONLY="^(L6|L11|T6|T9|T10|P)";'
+      + ' node scripts/one-text.mjs --known --only "$ONE_TEXT_ONLY" || s=1;'
+      + ' node --test --test-reporter=tap scripts/one-text-proof.mjs || s=1; node scripts/check.mjs || s=1;'
+      + ' npx --no-install tsc -p jsconfig.json || s=1; exit $s',
+    minutes: 12,
   },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).

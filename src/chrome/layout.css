@@ -75,3 +75,4 @@ display:grid;gap:var(--agility-gap-s,calc(var(--ui-spacing,.25rem)*2));justify-i
 
 [data-slot=agility-surface-bar]{display:contents}
 bp-paper-canvas p{margin:0}bp-paper-canvas p+p{margin-top:1lh}
+.bp-link-preview{display:none!important}

@@ -2,8 +2,10 @@
 import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { ABOVE, BELOW, HEAD, runsOf, textOf } from './one-text-judge.mjs';
 
-/** A page of these blocks, one below the other in the article's column. @param {any[]} blocks */
-export function pageOf(blocks) {
+/** A page of these blocks, one below the other in the article's column. `phone` is a layout the author arranged for
+ * narrow windows: each block's rows and columns there, by its id.
+ * @param {any[]} blocks @param {Record<string, number[]>} [phone] */
+export function pageOf(blocks, phone) {
   /** @type {Record<string, { area: number[], focal?: number[] }>} */ const places = {};
   let row = 1;
   for (const block of blocks) {
@@ -11,9 +13,11 @@ export function pageOf(blocks) {
     places[block.id] = { area: [row, 5, row + rows, 21], ...(block.src && { focal: [0.5, 0.5] }) };
     row += rows;
   }
-  return { type: 'section', id: 's1', blocks, layout: { mode: 'place', article: true, compactOrder: 'article',
-    grid: { row: 'token:row.m', gap: 'token:gap.m' }, frames: { wide: { cols: 24, ref: true, places } },
-    relations: [] } };
+  const compact = phone && { cols: 8, pin: { by: 'owner', reason: 'Arranged by hand.' },
+    places: Object.fromEntries(Object.entries(phone).map(([id, area]) => [id, { area }])) };
+  return { type: 'section', id: 's1', blocks, layout: { mode: 'place', article: true,
+    compactOrder: phone ? 'separate' : 'article', grid: { row: 'token:row.m', gap: 'token:gap.m' },
+    frames: { wide: { cols: 24, ref: true, places }, ...(compact && { compact }) }, relations: [] } };
 }
 export const heading = { id: 'h1', type: 'heading', level: 1, heading: HEAD };
 /** The target paragraph with one above and one below. An empty one is not on the page until it is opened.

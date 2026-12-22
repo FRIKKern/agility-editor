@@ -1,23 +1,25 @@
 // The steps that put written paragraphs after a block, plain or with italic and links.
 import { mint, reservedNames } from '../core/block-template-ids.js';
-import { paragraphBody } from '../model/editor-runs.js';
+import { keptBodies } from '../model/kept-runs.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** Plain words, or words with italic and links. @typedef {string | import('../model/paragraph-runs.js').Run[]} Words */
 
-/** @param {Words} words */
-export const bodyOf = (words) => typeof words === 'string' ? { text: words } : paragraphBody(words);
+/** What `block` and the new paragraphs after it are stored as. With no block all are new.
+ * @param {unknown} block @param {Words[]} words @returns {Record<string, any>[]} */
+export const bodiesOf = (block, words) => typeof words[0] === 'string' || typeof words[1] === 'string'
+  ? words.map((text) => ({ text })) : keptBodies(block, /** @type {any} */ (words));
 
 /** Open a row at the paragraph's own column and width. Derived frames stay derived, and unplaced prose still
  * flows in reading order. In a free row we needn't disturb a neighbouring column or any block below it.
- * @param {Section} section @param {string} afterId @param {Words[]} texts @param {EditorOp[]} ops */
-export function insertParagraphs(section, afterId, texts, ops) {
+ * @param {Section} section @param {string} afterId @param {Record<string, any>[]} bodies @param {EditorOp[]} ops */
+export function insertParagraphs(section, afterId, bodies, ops) {
   const used = reservedNames({ section, doc: {}, schema: { type: 'page', fields: [] } });
-  const ids = texts.map(() => mint(used, 'paragraph'));
+  const ids = bodies.map(() => mint(used, 'paragraph'));
   // A split in the unwritten draft inserts both halves. Chain them in the same history step.
-  texts.forEach((text, i) => ops.push({
-    op: 'insert-after', afterId: i ? ids[i - 1] : afterId, block: { type: 'paragraph', id: ids[i], ...bodyOf(text) },
+  bodies.forEach((body, i) => ops.push({
+    op: 'insert-after', afterId: i ? ids[i - 1] : afterId, block: { type: 'paragraph', id: ids[i], ...body },
   }));
   for (const [frame, { places }] of Object.entries(section.layout.frames)) {
     if (!places || !Object.hasOwn(places, afterId)) continue;

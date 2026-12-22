@@ -1,10 +1,11 @@
 // Does writing and pasting several paragraphs on the page feel like one text? Runs every case in a real Chrome and
 // says, case by case, whether it does. One line of JSON for each case is kept in one-text/lines.jsonl under
-// AGILITY_EVIDENCE_DIR, or in a folder that is printed.
+// AGILITY_EVIDENCE_DIR (one-text-other/lines.jsonl with --cases), or in a folder that is printed.
 //   node scripts/one-text.mjs                 red when any case is red
 //   node scripts/one-text.mjs --known         red when a case is red that test-support/one-text-today.json does not
 //                                             list, or fails in another way than it says there
 //   node scripts/one-text.mjs --cases <file>  the pasting cases of another file, as test-support/one-text-cases.json
+//   node scripts/one-text.mjs --only <name>   only the cases whose name fits this pattern, such as "^T9|^L6, middle"
 // Lost and moved are words for the pasted texts (L), and letters for the keys (T): joining paragraphs joins words.
 // A case that counts:false in its file is printed for information and never decides anything.
 import { spawnSync } from 'node:child_process';
@@ -12,35 +13,36 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { JOURNEY_CASES } from '../test-support/one-text-journeys.mjs';
-import { KEY_CASES } from '../test-support/one-text-keys.mjs';
-import { pasteCases } from '../test-support/one-text-pastes.mjs';
+import { groupsOf, titleOf } from '../test-support/one-text-all.mjs';
+import { gatesOf } from '../test-support/one-text-gates.mjs';
 
-const { values: { known, cases: file } } = parseArgs({ options: { known: { type: 'boolean' },
-  cases: { type: 'string' } } });
+const { values: { known, cases: file, only } } = parseArgs({ options: { known: { type: 'boolean' },
+  cases: { type: 'string' }, only: { type: 'string' } } });
+const env = { ...process.env, ONE_TEXT_CASES: file && resolve(file), ONE_TEXT_ONLY: only };
 const kept = process.env.AGILITY_EVIDENCE_DIR;
-const out = kept ? resolve(kept, 'one-text') : mkdtempSync(join(tmpdir(), 'one-text-'));
+const out = kept ? resolve(kept, file ? 'one-text-other' : 'one-text') : mkdtempSync(join(tmpdir(), 'one-text-'));
 const lines = join(out, 'lines.jsonl');
 mkdirSync(out, { recursive: true });
 rmSync(lines, { force: true });
 
 const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'scripts/one-text-run.mjs'], {
-  stdio: 'inherit', env: { ...process.env, ONE_TEXT_OUT: out, ...(file && { ONE_TEXT_CASES: resolve(file) }) } });
+  stdio: 'inherit', env: { ...env, ONE_TEXT_OUT: out } });
 
-/** @type {import('../test-support/one-text-tab.mjs').Row[]} */
+/** @type {import('../test-support/one-text-case.mjs').Row[]} */
 const rows = existsSync(lines) ? readFileSync(lines, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
-const planned = [...pasteCases(file), ...file ? [] : [...KEY_CASES, ...JOURNEY_CASES]];
+const planned = groupsOf(env).flatMap(([, cases]) => cases.map(titleOf));
 const nameOf = (/** @type {{ case: string, place: string }} */ row) => `${row.case}, ${row.place}`;
-const missing = planned.map((each) => `${each.name}, ${each.place}`)
-  .filter((name) => rows.filter((row) => nameOf(row) === name).length !== 1);
+const missing = planned.filter((name) => rows.filter((row) => nameOf(row) === name).length !== 1);
 const counted = rows.filter((row) => row.counts !== false), red = counted.filter((row) => !row.passed);
 /** @type {{ case: string, place: string, fails: string[], why: string }[]} */
-const list = known && !file ? JSON.parse(readFileSync('test-support/one-text-today.json', 'utf8')).red : [];
+const list = known && !file ? JSON.parse(readFileSync('test-support/one-text-today.json', 'utf8')).red
+  .filter((/** @type {{ case: string, place: string }} */ each) => new RegExp(only || '').test(nameOf(each))) : [];
 
 console.log(`\n${'case'.padEnd(34)}result  lost moved keys  more`);
 for (const row of rows.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'en', { numeric: true }))) {
-  const { lost = '', moved = '', keys = '', px, letters } = row;
+  const { lost = '', moved = '', keys = '', px, letters, slowest } = row;
   const more = [row.counts === false && 'for information', letters !== undefined && `${px} px, ${letters} letters`,
+    slowest?.ms >= 1000 && `${slowest.key} held the page for ${slowest.ms} ms`,
     ...row.why].filter(Boolean).join('; ');
   console.log(nameOf(row).padEnd(34) + (row.passed ? 'pass' : 'RED').padEnd(8) + String(lost).padEnd(5)
     + String(moved).padEnd(6) + String(keys).padEnd(6) + more);
@@ -49,6 +51,7 @@ const sum = (/** @type {'lost' | 'moved'} */ key) => counted.filter((row) => !ro
   .reduce((all, row) => all + (row[key] ?? 0), 0);
 console.log(`\n${counted.length - red.length} of ${counted.length} pass. Pasted words lost ${sum('lost')}, `
   + `moved ${sum('moved')}. Lines: ${lines}`);
+if (!only) for (const line of gatesOf(rows, !!file)) console.log(line);
 for (const name of missing) console.log(`No single result for ${name}`);
 
 const listed = (/** @type {{ case: string, place: string }} */ row) =>

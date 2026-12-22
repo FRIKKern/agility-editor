@@ -1,6 +1,8 @@
 import { paperState } from '../canvas/paper-editor.js';
 import { buildProse } from '../canvas/prose.js';
+import { fieldIssue } from '../core/block-content.js';
 import { displayBlock } from '../model/bound-display.js';
+import { keptParagraph } from '../model/kept-runs.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
@@ -54,7 +56,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const source = name ? flow.valueOf(name) ?? block.binding.fallback ?? '' : block.text ?? block.content ?? '';
     let runs = typeof source === 'string' ? [{ text: source }] : paragraphRuns(source);
     const anchor = nodeFor(block.id)?.querySelector('p');
-    if (!anchor || !runs) {
+    // Two texts at once: a save would keep only one of them.
+    if (!anchor || !runs || (!name && block.text != null && block.content != null)) {
       hint.textContent = 'Only single paragraphs with italic and link formatting can be edited here.';
       return false;
     }
@@ -77,7 +80,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     link.style.minWidth = '0';
     const note = doc.createElement('span');
     note.setAttribute('role', 'status');
-    const value = () => rich ? portableParagraph(runs) : words;
+    const value = () => !rich ? words : typeof source === 'string' ? portableParagraph(runs)
+      : keptParagraph(source, runs);
     const peers = editor.section.blocks.filter(b => flow.prose(b) &&
       (b.id === block.id || (name && b.binding?.field === name)));
     const originals = peers.map(b => nodeFor(b.id)?.querySelector('p'));
@@ -101,6 +105,10 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     const mark = (kind) => {
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
+      // The rule of the link field on the page.
+      if (kind === 'link' && link.value && fieldIssue('href', link.value)) {
+        return void (note.textContent = 'Enter a valid link.');
+      }
       try { runs = formatRuns(runs, a, b, kind, link.value); }
       catch (error) { note.textContent = error.message; return; }
       note.textContent = '';

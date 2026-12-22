@@ -13,8 +13,8 @@ export const EDITOR = 'document.querySelector("bp-agility")';
 /** CDP modifier bits. */
 export const ALT = 1, SHIFT = 8;
 const CODES = {
-  Tab: 9, Enter: 13, Escape: 27, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
-  F2: 113, '.': 190,
+  Backspace: 8, Tab: 9, Enter: 13, Escape: 27, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39,
+  ArrowDown: 40, F2: 113, '.': 190,
 };
 
 /** @param {() => Promise<unknown>} read @param {string} what @param {number} [ms] */

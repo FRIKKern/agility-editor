@@ -3,8 +3,10 @@
 // from the page, a half pasted text and a wrong undo step. Handed over as if read from a page; no browser.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { around, compare, judge, judgeColumn, judgeSteps, PLACES, pasted, readCases, runsOf, saysWhy,
+import { around, compare, judge, PLACES, pasted, readCases, runsOf, saysWhy, tells,
   textOf } from '../test-support/one-text-judge.mjs';
+import { gatesOf } from '../test-support/one-text-gates.mjs';
+import { judgeColumn, judgeSteps } from '../test-support/one-text-steps.mjs';
 
 /** @typedef {import('../test-support/one-text-judge.mjs').Unit} Unit */
 const read = (/** @type {Unit[]} */ units) => units.map((unit, i) => ({ text: textOf(unit), runs: runsOf(unit),
@@ -15,7 +17,7 @@ const cases = readCases();
 
 test('the texts are all here, each once', () => {
   assert.deepEqual(cases.map((each) => each.name), Array.from({ length: 11 }, (_, i) => `L${i + 1}`));
-  assert.ok(cases.every((each) => each.counts !== false || each.name === 'L2'), 'only L2 may be for information');
+  assert.ok(cases.every((each) => each.counts !== false), 'every one of them counts');
   assert.equal(cases[10].units.length, 200);
   for (const each of cases) assert.ok(!JSON.stringify(each).includes('X'), `${each.name} leaves X to the caret`);
 });
@@ -86,10 +88,17 @@ test('list signs may stay or go', () => {
 
 test('a long text comes in whole, or is turned away whole with a note', () => {
   const each = cases.at(-1), want = pasted(each, 'middle'), start = around([{ text: PLACES.middle.words }]);
-  const rule = { refusable: true, start }, said = ['Nothing was pasted. The text is too long.'];
+  const rule = { refusable: true, start }, said = ['Only 100 paragraphs fit at once.'];
   assert.ok(judge(want, all(want), rule).passed);
   assert.ok(judge(want, { ...all(start), said }, rule).passed);
   assert.equal(judge(want, all(start), rule).passed, false, 'turned away without a word');
+  assert.equal(judge(want, { ...all(start), said: ['Sorry', 'Saved'] }, rule).passed, false, 'told nothing');
+  assert.ok(!tells(['Too long']) && tells(['Limit of 100 paragraphs reached.']));
+  for (const part of ['page', 'saved', 'again'])
+    assert.equal(judge(want, { ...all(start), said, [part]: read(want) }, rule).passed, false, `${part} has changed`);
+  const empty = around([{ text: '' }]), blank = { page: read(around([])), saved: read(empty), again: read(around([])) };
+  const opened = { refusable: true, blank: true, start: around([]) };
+  assert.ok(judge(pasted(each, 'empty'), { ...blank, said }, opened).passed);
   assert.equal(judge(want, { ...all([...want.slice(0, 90), want.at(-1)]), said }, rule).passed, false, 'half of it');
 });
 
@@ -107,6 +116,7 @@ test('where paragraphs are joined letters are counted, and a misplaced caret is 
 test('a note says why only when it names what is in the way', () => {
   assert.ok(saysWhy(['The picture above cannot be joined with this paragraph.'], 'picture'));
   assert.ok(saysWhy(['This text is filled from a field.'], 'field'));
+  assert.ok(saysWhy(['A list stands above.'], 'list') && saysWhy(['Above is the title.'], 'heading'));
   for (const said of [[], ['Saved'], ['Picture'], ['Block kept. Press Delete to remove it.']])
     assert.equal(saysWhy(said, 'picture'), false, said.join());
 });
@@ -132,4 +142,24 @@ test('undo and redo stop at the same places, and a paste is one of them', () => 
 test('the caret may move one letter to the side', () => {
   assert.deepEqual(judgeColumn(100, { x: 107.5, letter: 8 }), { px: 7.5, letters: 0.94, passed: true });
   assert.equal(judgeColumn(100, { x: 91, letter: 8 }).passed, false);
+});
+
+test('each goal is answered by its own lines', () => {
+  const row = { case: 'L1', place: 'middle', passed: true, why: [], lost: 0, moved: 0, saved: true, safe: true };
+  const rows = [...['L1', 'L11', 'T4', 'T6', 'T9', 'T10', 'P1'].map((name) => ({ ...row, case: name })),
+    { ...row, case: 'P2', place: 'phone layout after a join' }];
+  const no = (/** @type {object} */ change, /** @type {string} */ name) => gatesOf(rows.map((each) =>
+    each.case === name ? { ...each, ...change } : each), false).filter((line) => line.includes('NO '))
+    .map((line) => line.trim().slice(5, 6)).join('');
+  assert.equal(no({}, 'L1'), '');
+  assert.equal(no({ lost: 1 }, 'L1'), '1');
+  assert.equal(no({ passed: false, why: ['split'] }, 'T4'), '', 'a missing join is in the rest');
+  assert.equal(no({ passed: false, why: ['split'] }, 'P2'), '');
+  assert.equal(no({ passed: false, why: ['split', 'a block nobody touched moved on the phone'] }, 'P2'), '7');
+  assert.equal(no({ passed: false, why: ['stopped: x'], lost: undefined, moved: undefined, saved: undefined,
+    safe: undefined }, 'L11'), '126', 'a case that never ended meets nothing');
+  assert.equal(no({ passed: false, why: ['no note says why'] }, 'T6'), '3');
+  assert.equal(no({ passed: false }, 'T9'), '4');
+  assert.equal(no({ lost: 2 }, 'T10'), '5');
+  assert.deepEqual(gatesOf([row], true).filter((line) => /^ {2}(yes|NO)/.test(line)).length, 3);
 });
