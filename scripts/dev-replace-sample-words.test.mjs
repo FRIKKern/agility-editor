@@ -4,6 +4,7 @@
 // selected: the canvas box for headings, paragraphs, quotes and action labels, the inspector for the rest. Typing
 // replaces them, Cmd+Enter saves and Undo brings them back. Blocks with the author's own words still open with the
 // caret at the end.
+// Set AGILITY_REPLACE_WORDS_CAPTURES to a folder to save each look there as <what>-<width>-<scheme>.png.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
