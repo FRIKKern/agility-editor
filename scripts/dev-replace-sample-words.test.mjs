@@ -1,6 +1,6 @@
 // Typing replaces words that do not belong to what the author is writing now, in headless Chrome against the dev
-// server at 1440×900 and 390×844 in light and dark. Choose image… empties the old image's description
-// and hands focus to Alt text. Enter on a block that still holds its template's words opens them selected: the canvas box
+// server at 1440×900 and 390×844 in light and dark. Choose image… empties the old image's
+// description and hands focus to Alt text. Enter on a block that still holds its template's words opens them selected: the canvas box
 // for headings, paragraphs, quotes and action labels, the inspector for the rest. Typing replaces them, Cmd+Enter
 // saves and Undo brings them back. Blocks with the author's own words still open with the caret at the end.
 // Set AGILITY_REPLACE_WORDS_CAPTURES to a folder to save each look there as <what>-<width>-<scheme>.png.
