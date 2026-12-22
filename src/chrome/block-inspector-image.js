@@ -66,7 +66,7 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     edit(false);
   });
   const jobs = createPictureJobs(win, place, alt, {
-    tell, locked,
+    tell, locked, composing,
     landed(id) {
       notes();
       const at = doc.activeElement;
@@ -142,6 +142,11 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   return {
     get embedded() { return Boolean(words); },
     sync(/** @type {string} */ source, /** @type {boolean} */ reset, /** @type {boolean} */ restore) {
+      if (jobs.replaced()) {
+        told.clear();
+        Object.assign(place, { swap: undefined, broken: '' });
+        show();
+      }
       const stored = draft.bound ? '' : embeddedImageWords(source);
       if (reset || draft.bound) replacing = restore && Boolean(stored);
       if (reset) check(draft.bound ? '' : source);

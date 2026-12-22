@@ -1,0 +1,47 @@
+// What a picture on its way needs to know about the page it is for. A page can be replaced while the picture is made
+// ready (Reset, Undo reset, Load the newer version), and nothing chosen for the old one may land in the new one, even
+// where a block has the same id. The author may also have a text open on the canvas: putting a picture in draws the
+// canvas again, which would close it, so the picture waits.
+import { STANDALONE_HISTORY } from '../history/stack.js';
+
+/** @typedef {HTMLElement & { readOnly?: boolean,
+ *   [STANDALONE_HISTORY]?: () => { prepare?: Function } }} PictureEditor */
+
+// An open text says so with the attribute (../element/open-words.js); the text box and the paragraph form are known
+// by what they are, as they are there.
+const WRITING = '[data-agility-unsaved], [data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
+
+/** @param {string} name */
+export const replacedWords = (name) => `“${name}” was not added, since the page it was chosen for was replaced.`;
+
+/** @param {Document} doc @param {Element} panel the block inspector */
+export function picturePage(doc, panel) {
+  const editor = () => /** @type {PictureEditor | null} */ (doc.querySelector('bp-agility'));
+  /** @type {HTMLElement | undefined} */ let own;
+  return {
+    /** What stays the same for as long as the page does: its Undo. The editor starts a new one exactly when a page is
+     * put in, never for a save, an edit, Undo or someone else's step. */
+    mark: () => editor()?.[STANDALONE_HISTORY]?.().prepare,
+    /** While a save runs the editor is read-only. An edit tried then would also apply the panel's own fields later. */
+    saving: () => editor()?.readOnly === true,
+    /** Whether the author has a text open on the canvas. */
+    writing: () => Boolean(editor()?.querySelector(WRITING)),
+    /** Says something about the page as a whole, where it says that it was reset: no block is selected then. An app
+     * without that line gets one in the panel. @param {string} words */
+    say(words) {
+      const line = doc.getElementById('reset-status');
+      if (line) {
+        line.textContent = [line.textContent, words].filter(Boolean).join(' ');
+        return;
+      }
+      if (!own) {
+        own = doc.createElement('p');
+        own.setAttribute('role', 'status');
+        panel.append(own);
+      }
+      own.textContent = words;
+    },
+    /** Takes the panel's own line away. */
+    clear() { if (own) own.textContent = ''; },
+  };
+}

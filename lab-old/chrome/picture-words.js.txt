@@ -17,20 +17,23 @@ export const OLD_CAPTION = 'This caption was written for the old picture. Does i
 const filled = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() !== '';
 const decorative = (/** @type {Block} */ { decorative: mark }) => mark === true || mark === 'yes';
 
-/** Where a web address points on its own site, or ''. @param {string} url */
-function pathOf(url) {
+/** Whether two addresses are the same picture: http:// gives way to https:// on the same host, or an address on this
+ * site to its short form, with the same path. @param {string} old @param {string} next @param {string} site */
+function samePicture(old, next, site) {
   try {
-    const { protocol, pathname, search } = new URL(url, 'https://page.invalid');
-    return /^https?:$/.test(protocol) ? pathname + search : '';
-  } catch { return ''; }
+    const from = new URL(old), short = /^\/(?!\/)/.test(next), to = new URL(next, from);
+    const safer = short ? from.origin === site
+      : from.protocol === 'http:' && to.protocol === 'https:' && from.host === to.host;
+    return safer && from.pathname + from.search === to.pathname + to.search;
+  } catch { return false; } // the old one was no full address
 }
 
-/** What a new address means for the words: the 'same' picture reached a safer way (http:// gives way to the same path),
- * a 'repair' of one that was refused or did not load, or 'another' picture. A chosen file is always another.
- * @param {string} old @param {string} next @param {string} broken the source that did not load */
-function change(old, next, broken) {
+/** What a new address means for the words: the 'same' picture, a 'repair' of one that was refused or did not load, or
+ * 'another' picture. A chosen file is always another.
+ * @param {string} old @param {string} next @param {string} broken the source that did not load @param {string} site */
+function change(old, next, broken, site) {
   if (/^data:/i.test(next)) return 'another';
-  if (/^http:/i.test(old) && pathOf(old) === pathOf(next)) return 'same';
+  if (samePicture(old, next, site)) return 'same';
   return old === broken || !safePageUrl(old, true) ? 'repair' : 'another';
 }
 
@@ -45,6 +48,7 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     imageIssue, block,
     /** The last picture put in and the words of the one before. @type {Swap | undefined} */ swap: undefined,
     /** The source that did not load. */ broken: '',
+    /** The origin the editor is on. */ site: '',
     page: () => linkPage?.().sectionId,
     /** @param {string} id @returns {Block | null | undefined} */
     find: (id) => block()?.id === id ? block() : linkPage?.().blocks.find((other) => other.id === id),
@@ -53,7 +57,7 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
       const old = place.find(patch.id), { src, alt } = patch.set, was = place.swap;
       if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null)
         return onPatch(patch, explicit);
-      const kind = change(String(old.src), String(src), place.broken);
+      const kind = change(String(old.src), String(src), place.broken, place.site);
       if (kind === 'same') return onPatch(patch, explicit);
       const stale = alt === undefined && filled(old.alt) && !decorative(old);
       const empties = stale && kind === 'another';
@@ -105,6 +109,7 @@ function fieldNote(doc, field, words, actions) {
 /** The notes under Alt text and Caption. @param {Document} doc @param {Element} group @param {PicturePlace} place
  * @param {() => boolean} locked */
 export function createPictureNotes(doc, group, place, locked) {
+  place.site = doc.defaultView?.location?.origin ?? '';
   const alt = /** @type {HTMLInputElement} */ (group.querySelector('[name="alt"]'));
   const caption = /** @type {HTMLInputElement} */ (group.querySelector('[name="caption"]'));
   /** @param {Record<string, unknown>} set @param {HTMLInputElement} input */
