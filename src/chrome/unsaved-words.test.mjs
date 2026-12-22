@@ -105,8 +105,12 @@ test('a word in any field of any kind of block is copied, unless the field is a 
 test('every word is found in blocks inside blocks, however they are put together', () => {
   let seed = 7, count = 0;
   const roll = (/** @type {number} */ n) => (seed = (seed * 16807) % 2147483647) % n;
-  const word = () => `w${++count}x`, run = () => ({ type: 'text', text: word(), marks: roll(2) ? [{ type: 'italic' }]
-    : [{ type: 'link', href: `https://example.org/${word()}` }] });
+  const word = () => `w${++count}x`, run = () => [
+    () => ({ type: 'text', text: word(), marks: [{ type: 'italic' }] }),
+    () => ({ type: 'text', text: word(), marks: [{ type: 'link', href: `https://example.org/${word()}` }] }),
+    () => ({ type: 'link', href: `/${word()}`, children: [{ type: 'mention', attrs: { label: word() } }] }),
+    () => ({ type: 'em', children: [{ type: 'text', text: word() }, { type: 'chip', label: word() }] }),
+    () => ({ type: 'text', content: { blocks: [{ type: 'paragraph', text: word() }] } })][roll(5)]();
   const text = () => roll(2) ? word() : { blocks: [{ type: 'paragraph', content: [run(), run()] }] };
   /** @param {number} depth @returns {any} */
   const block = (depth) => {
