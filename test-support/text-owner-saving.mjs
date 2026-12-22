@@ -51,7 +51,8 @@ const writesOn = (name, answer) => both(`writing on, ${name}`, async (a) => {
 });
 
 /** One paragraph is written and its save has no answer yet. @param {Author} a */
-async function oneSaving(a, words = 'Oil', answer = { after: LATE }) {
+async function oneSaving(a, words = 'Oil', answer = /** @type {import('./text-owner-servers.mjs').Answer} */ (
+  { after: LATE })) {
   await begin(a);
   a.server.answer(answer);
   await a.type(words);
@@ -200,6 +201,36 @@ const NEW = [
     await sleep(2500);
     return a.ends(lines('Oil', 'Wick', 'Tea'));
   }),
+  ...both('a letter is being composed when the answer comes', async (a) => {
+    await begin(a);
+    a.server.answer({ after: LATE });
+    await a.type('Oil\nTea ');
+    const compose = (/** @type {string} */ text) => a.send('Input.imeSetComposition',
+      { text, selectionStart: text.length, selectionEnd: text.length });
+    await compose('に');
+    await sleep(200);
+    await compose('にほ');
+    await sleep(LATE * 2);
+    await compose('にほん');
+    await a.send('Input.insertText', { text: '日本' });
+    await a.type(' too');
+    return a.ends(lines('Oil', 'Tea 日本 too'));
+  }),
+  ...both('the host locks the page in the middle of a save, with a text open', async (a) => {
+    await oneSaving(a);
+    await a.open('p2');
+    await a.type(' More');
+    await a.evaluate(`document.querySelector('bp-agility').readOnly = true`);
+    await sleep(LATE * 2 + 400);
+    const why = await a.evaluate(`document.querySelector('bp-agility').readOnly`) ? [] : ['the save lifts the lock'];
+    if (!(await a.words()).includes(`${TWO} More`)) why.push('letters are lost');
+    if (!await a.warns()) why.push('leaving does not ask');
+    if ((await a.stored()).includes(`${TWO} More`)) why.push('a locked page is changed');
+    await a.evaluate(`document.querySelector('bp-agility').readOnly = false`);
+    if (!await a.writing()) await a.open('p2');
+    const end = await a.ends([TITLE, ONE, 'Oil', `${TWO} More`]);
+    return { ...end, why: [...new Set([...why, ...end.why])] };
+  }),
   ...both('another paragraph is chosen during a save', async (a) => {
     await begin(a);
     a.server.answer({ after: LATE });
@@ -212,11 +243,11 @@ const NEW = [
 ];
 
 /** @type {Case[]} */
-const AGENT = [{ name: 'an agent changes the title while a text is open', at: 'page',
+const AGENT = [{ name: 'an agent changes another paragraph while a text is open', at: 'page',
   start: { agent: { name: 'helper', token: 'test-only' } }, async run(a) {
     await a.open('p1');
     await a.type(' First');
-    await a.server.agent('h1', { heading: 'From the agent' });
+    await a.server.agent('p2', 'From the agent.');
     await sleep(1200);
     await a.type(' and last.');
     const why = await a.writing() ? [] : ['the text is closed'];

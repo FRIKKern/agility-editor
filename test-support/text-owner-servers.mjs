@@ -88,12 +88,12 @@ export async function ownPage(content, agent) {
       dev = await startDevServer(0);
       while ((await draft()).rev !== rev) await put({ section, fields: [] });
     },
-    /** An agent changes a block, as Barkpark's own tools do. */
-    async agent(/** @type {string} */ id, /** @type {object} */ set) {
+    /** An agent changes a paragraph, as Barkpark's own tools do. */
+    async agent(/** @type {string} */ id, /** @type {string} */ text) {
       const { rev } = await draft();
       const res = await fetch(new URL('/v1/data/doc/verification/page/drafts.m1-page/ops', dev.url), { method: 'POST',
         headers: { authorization: `Bearer ${agent.token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ op: { op: 'patch-block', id, patch: { set } }, ifRev: rev }) });
+        body: JSON.stringify({ op: { op: 'patch-block', id, patch: { text } }, ifRev: rev }) });
       assert.equal(res.status, 200, await res.text());
     },
     async close() { gate.close(); await dev.close(); },
@@ -125,6 +125,8 @@ export async function appPage({ section, fields = [], values = {} }) {
         headers: { authorization: 'Bearer test-only', 'content-type': 'application/json' },
         body: JSON.stringify({ mutations: [{ patch }] }) });
     },
+    replace: async (/** @type {any} */ _) => assert.fail('only for Agility’s own page'),
+    agent: async (/** @type {string} */ _, /** @type {string} */ __) => assert.fail('only for Agility’s own page'),
     async close() { gate.close(); app.closeAllConnections(); app.close(); },
   };
 }

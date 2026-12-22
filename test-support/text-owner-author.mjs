@@ -48,10 +48,11 @@ export async function author(port, at, { blocks: list = blocks(), fields = [], v
   const tab = await openTab(port, { timeoutMs: 8000 }), { send, evaluate } = tab, { press } = keyboard(tab);
   const resize = (/** @type {number} */ to) => send('Emulation.setDeviceMetricsOverride',
     { width: to, height: 900, deviceScaleFactor: 1, mobile: false });
-  const ready = () => until(() => evaluate(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
+  const opens = () => until(() => evaluate(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
     && !!document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]')
     && ${at === 'page' || `document.querySelector('#status').dataset.state === 'ready'`}`)
     .catch(() => false), 'the page');
+  const ready = () => opens().catch(async () => assert.fail(`the page does not open: ${await said()}`));
   await resize(width);
   await send('Page.navigate', { url: server.url });
   await ready();
@@ -73,12 +74,15 @@ export async function author(port, at, { blocks: list = blocks(), fields = [], v
     if (at === 'app') return /· Saved/.test(line);
     return (line === 'Saved.' || (!line && !box)) && !await evaluate(`${EDITOR}.readOnly`);
   };
+  /** Whether a save is on its way, or is waiting to be sent. Words in an open box are waiting for the author. */
+  const saving = async () => at === 'page' ? evaluate(`${EDITOR}.readOnly`)
+    : /^(pending|dirty)$/.test(await evaluate(`document.querySelector('#status').dataset.state`)) && !await writing();
   /** Until nothing has changed for `quiet` ms: on the page, in what it says, or on the server. */
   const rest = async (quiet = 900) => {
     let last = '', since = performance.now();
     for (const end = since + 40000; performance.now() - since < quiet; await sleep(50)) {
       const now = JSON.stringify([await seen(), await said(), await stored(), server.saves]);
-      if (now !== last) { last = now; since = performance.now(); }
+      if (now !== last || await saving()) { last = now; since = performance.now(); }
       assert.ok(performance.now() < end, 'the page never came to rest');
     }
   };
@@ -88,9 +92,11 @@ export async function author(port, at, { blocks: list = blocks(), fields = [], v
       el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect();
       return { x: ${dx ? `r.left + ${dx}` : 'r.left + r.width / 2'}, y: r.top + Math.min(r.height / 2, 14) }; })()`);
     assert.ok(spot, `there is something to press: ${find}`);
-    for (let clickCount = 1; clickCount <= times; clickCount++) for (const type of ['mousePressed', 'mouseReleased'])
-      await send('Input.dispatchMouseEvent', { type, ...spot, button: 'left', clickCount });
-    await sleep(120);
+    for (let clickCount = 1; clickCount <= times; clickCount++) {
+      for (const type of ['mousePressed', 'mouseReleased'])
+        await send('Input.dispatchMouseEvent', { type, ...spot, button: 'left', clickCount });
+      await sleep(120); // as a hand does
+    }
   };
   const block = (/** @type {string} */ id) => `document.querySelector('[data-block-id="${id}"] :is(h1, h2, p)')`;
   const button = (/** @type {string} */ label) => `document.querySelector('ui-button[aria-label="${label}"] '
