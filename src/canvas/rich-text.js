@@ -180,7 +180,6 @@ export function editRich(node, edit, draft) {
     address: openChanges(box, edit.runs, read), left: () => left() });
   markComposing(box);
   if (draft) changed();
-  showHint();
   // As the plain box: commit after the render or press that took focus, and keep the box when the window is left.
   const held = () => { if (!focused()) finish(false); };
   const left = () => {
@@ -208,5 +207,7 @@ export function editRich(node, edit, draft) {
       surface.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     }
   }
+  // Until it has focus, an empty paragraph also holds a sign of the editor's own.
+  showHint();
   return true;
 }
