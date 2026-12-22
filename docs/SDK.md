@@ -55,7 +55,8 @@ document Barkpark would store. When it isn't a draft, the type has `liveEdit` an
 Then nothing is saved, and `error.message` says why. If someone made a draft or published since the page was opened,
 theirs stands and the save rejects as a conflict. So does every later save, until the page is opened again. After a
 save without an answer, the next one reads the page before it sends anything. If an answer ever says that something
-else than the draft was stored, that mount sends nothing more.
+else than the draft was stored, that mount sends nothing more. If no answer came, and the words are on the published
+page without a draft, the save rejects and says so, and nothing more is sent before the page is opened again.
 
 **If your host passes requests on to Barkpark,** let these four through unchanged, address, query and body, and refuse
 the rest. `draftRoutes(settings)` from `@agility/editor/barkpark` returns the addresses.

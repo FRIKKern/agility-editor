@@ -8,8 +8,8 @@
 //   fade, clear of the pinned Apply row; typing, its control stays whole below the fade. Tab from Column span shows
 //   Apply layout's ring whole in the window. A column past the last and an empty row keep their field's own words
 //   and apply nothing.
-// With AGILITY_EVIDENCE_DIR set it saves place-fields-<width>-<font>-<scheme>-<step>.png, handles-<case>.json and
-// focus-<case>.json there.
+// AGILITY_EVIDENCE_DIR has place-fields-<width>-<font>-<scheme>-<step>.png, handles-<case>.json,
+// focus-<case>.json.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -83,7 +83,7 @@ async function everyCase(t, each) {
   }
 }
 
-test('each resize handle takes presses on a 24 px square, one on a low block', {
+test('each resize handle takes presses on a 24 px square, apart from the others in a block 70 px or more', {
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
   await everyCase(t, async ({ evaluate }, c) => {

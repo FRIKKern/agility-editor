@@ -23,7 +23,7 @@ const STITCHED = `polygon(0 ${C}, ${S} ${C}, ${S} ${S}, ${C} ${S}, ${C} 0, ${FC}
   ${S} ${FC}, 0 ${FC})`;
 
 /** Cuts a trigger's corners. The cut would take the focus ring with it, and the edge in forced colours.
- * @param {HTMLElement} button */
+ * @param {HTMLElement} button @returns {() => void} stops looking at the colours, for a button that is taken down */
 export function stitch(button) {
   const forced = button.ownerDocument?.defaultView?.matchMedia?.('(forced-colors: active)');
   const cut = () => {
@@ -32,6 +32,7 @@ export function stitch(button) {
   for (const type of ['focus', 'blur']) button.addEventListener(type, cut);
   forced?.addEventListener?.('change', cut);
   cut();
+  return () => forced?.removeEventListener?.('change', cut);
 }
 
 /**

@@ -159,3 +159,11 @@ test('at large text, View says the width beside Wide layout, and none the author
   await choose('Preview width', '1440');
   assert.equal(said(), 'View: wide');
 });
+
+test('the bar reads Wide or Compact, Undo and Redo, then View, on the screen and by Tab', async t => {
+  const { editor } = await open(t);
+  const bar = editor.querySelector('[data-slot=agility-bar]');
+  const found = [...bar.querySelectorAll('[aria-label="Screen size"], [aria-label=Undo], [aria-label=Redo], '
+    + '[data-slot=agility-view] > ui-popover-trigger')].map(node => node.getAttribute('aria-label') ?? 'View');
+  assert.deepEqual(found, ['Screen size', 'Undo', 'Redo', 'View']);
+});

@@ -93,7 +93,7 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   toolbar.setAttribute('aria-label', 'Edit');
   // No frame of its own: Undo and Redo are buttons in the row like the rest, not a box that sticks up over it.
   Object.assign(toolbar.style, { border: '0', padding: '0', background: 'none', minBlockSize: ROW_HEIGHT,
-    gap: 'calc(var(--ui-spacing, 0.25rem)*2)' });
+    gap: 'clamp(4px, 1.1vw, 8px)' });
   rowHeight(frameControl);
   /** @type {Record<Side, LentStep | null>} */ const steps = { undo: null, redo: null };
   /** @type {BarState | null} */ let last = null;

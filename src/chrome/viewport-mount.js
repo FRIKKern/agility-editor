@@ -113,10 +113,10 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   }
   const undo = /** @type {HTMLElement | null} */ (
     parent && parent === editorBar ? editorBar.querySelector('[data-slot=toolbar]') : null);
-  if (undo) undo.before(bar);
+  if (undo) undo.after(bar);
   else if (parent) parent.append(bar);
   else editor.before(bar);
-  // In the editor's own bar View joins that bar's row, after Wide and Compact and before Undo and Redo.
+  // In the editor's own bar View joins that bar's row after Undo and Redo, where it has room to grow.
   if (parent && parent === editorBar) {
     bar.style.display = 'contents';
     Object.assign(editorBar.style, { alignItems: 'center', justifyContent: 'flex-start' });
