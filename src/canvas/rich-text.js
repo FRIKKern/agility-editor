@@ -68,8 +68,9 @@ export function editRich(node, edit, draft) {
     else host.replaceChildren(...shown);
     if (back && node.isConnected) node.focus({ preventScroll: true });
   };
-  // An empty paragraph shows its name until it has words, as the plain box does.
-  hint.textContent = shown.map((part) => part.textContent).join('');
+  // A paragraph that opens empty shows its name until it has words, as the plain box does. One that is emptied shows
+  // nothing: its old words behind the caret would look as if they were still there.
+  hint.textContent = edit.runs.some((run) => run.text) ? '' : shown.map((part) => part.textContent).join('');
   hint.setAttribute('aria-hidden', 'true');
   hint.style.cssText = 'position:absolute;color:var(--ui-muted-foreground)';
   const showHint = () => { if (blank()) host.prepend(hint); else hint.remove(); };

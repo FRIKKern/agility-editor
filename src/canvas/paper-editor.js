@@ -86,12 +86,23 @@ export function openPaper(host, words) {
   return null;
 }
 
+const PICTURE = 'To add a picture, press + Block and choose Image.';
+/** Its advice, from its own pages, on what does not work in a paragraph here: dragging a picture in, and its menu.
+ * @type {[RegExp, string | ((said: string) => string)][]} */
+const ADVICE = [
+  [/ Add it separately: drag .*$/, (said) => /\bimage\b/.test(said) ? ` ${PICTURE}` : ''],
+  [/, or drag the image files into the editor separately\.$/, `. ${PICTURE}`],
+  [/(Pictures cannot be placed in this field\.)$/, `$1 ${PICTURE}`],
+  [/Copy text(?: to paste, or paste an image file without Shift| or an image file to paste)\.$/, 'Copy text to paste.'],
+];
+
 /** What the editor just said of a paste or a drop: why it added nothing, or what it left out. Its own note is hidden:
  * a selected block is clipped to its frame, and the note with it. @param {PaperBox} box */
 export function takeNote(box) {
   const note = /** @type {HTMLElement | null} */ (box.querySelector('[data-bp-paste-notice]'));
   if (note) note.style.display = 'none';
-  return note?.textContent ?? '';
+  const said = note?.textContent ?? '';
+  return ADVICE.reduce((text, [from, to]) => text.replace(from, typeof to === 'string' ? to : to(said)), said);
 }
 
 /** The words now in the box, saved or not. @param {PaperBox} box @returns {Run[][]} */
