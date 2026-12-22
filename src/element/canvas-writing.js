@@ -128,7 +128,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (!advance && (!continuation || !ctrl.selected.includes(id))) {
         // The next block goes after the last pasted paragraph, unless the author has chosen another block meanwhile.
         const last = more.length > 0 && ctrl.selected.length === 1 && ctrl.selected[0] === id;
-        return ctrl.applyText(ops, step, last ? { after: [next], focus: false } : null);
+        return ctrl.applyText(ops, step, last ? { after: [next], focus: false, report() {} } : null);
       }
 
       // The plain box splits with one tail and leaves the caret in it. The shared editor counts to it.

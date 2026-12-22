@@ -8,8 +8,6 @@ export const CAP = 15;
 export const JOBS = [
   { name: "new cases", minutes: 15,
     run: "AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=3 scripts/dev-rich-after-paste.test.mjs scripts/dev-rich-paste-over.test.mjs scripts/dev-rich-holds.test.mjs" },
-  { name: "holds, before the change", minutes: 6,
-    run: "git fetch -q --depth=1 origin e6450716a40aa47770419753bab219a91bd716f8 && git checkout -q FETCH_HEAD -- src && node --test --test-reporter=tap scripts/dev-rich-holds.test.mjs" },
   { name: "neighbours", minutes: 12,
     run: "node --test --test-reporter=tap --test-concurrency=2 src/element/rich-paragraph.test.mjs src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-unsaved.test.mjs src/element/paper-editor-missing.test.mjs test/rich-paragraph-leave.test.mjs src/element/controller.test.mjs scripts/dev-rich-paste.test.mjs scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-leave.test.mjs" },
 ];

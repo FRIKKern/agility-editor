@@ -1,5 +1,6 @@
 // Words chosen in an open paragraph, a visit to another tab or window to copy something, and Ctrl+V back in the text:
-// what was chosen is gone and the rest stays. In a real Chrome, over its own clipboard, with the page really left.
+// what was chosen is gone and the rest stays. In a real Chrome, over its own clipboard. For the tab the page is really
+// left. A headless Chrome takes no focus from a page for another window, so there the events of it are played.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -32,6 +33,14 @@ const read = (/** @type {any[]} */ blocks) => blocks.filter((block) => block.typ
   block.text ?? block.content.blocks.flatMap((/** @type {any} */ each) => each.content.map(
     (/** @type {any} */ run) => run.text)).join(''));
 
+/** What a page meets when its window loses focus and gets it back: the element keeps its place, and no other gets it. */
+const LOSE = `(() => { const at = document.activeElement; document.hasFocus = () => false;
+  at.dispatchEvent(new FocusEvent('blur')); at.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+  window.dispatchEvent(new FocusEvent('blur')); })()`;
+const REGAIN = `(() => { const at = document.activeElement; delete document.hasFocus;
+  window.dispatchEvent(new FocusEvent('focus')); at.dispatchEvent(new FocusEvent('focus'));
+  at.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()`;
+
 /** Pastes over what is chosen, saves, and takes the paste back. @param {Page} page @param {string[]} want
  * @param {'tab' | 'window'} [where] */
 async function pastedOver(page, want, where) {
@@ -41,7 +50,9 @@ async function pastedOver(page, want, where) {
     await evaluate(`(() => { window.left = 0;
       window.addEventListener('blur', (ev) => { if (ev.target === window) window.left++; });
       document.addEventListener('visibilitychange', () => { window.left++; }); })()`);
+    if (where === 'window') await evaluate(LOSE);
     await copyElsewhere(page, url, PAGES.Word, where);
+    if (where === 'window') await evaluate(REGAIN);
     assert.ok(await evaluate('window.left > 0'), 'the page was really left');
   }
   await pasteKey(press);
