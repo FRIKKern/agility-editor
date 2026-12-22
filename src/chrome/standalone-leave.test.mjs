@@ -10,6 +10,7 @@ import { bootStandalone } from './standalone-shell.js';
 async function open(t) {
   const parts = fixture(t), { doc, editor, elements, initial, fetch } = parts;
   const made = madeParts(doc);
+  editor.focusBlock = () => true;
   await bootStandalone(editor);
   const status = elements.get('draft-error');
   /** @type {string[]} */ const said = [];

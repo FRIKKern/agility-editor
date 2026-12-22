@@ -1,7 +1,7 @@
 // Agility's own page in a real browser, asked to leave: whether the browser puts "Leave page?" to the author. It only
 // does so on a page the author has touched, so the page is clicked once first. The answer is always to stay.
 import assert from 'node:assert/strict';
-import { keyboard } from '../scripts/lib/keyboard-journey.mjs';
+import { keyboard, PAINT } from '../scripts/lib/keyboard-journey.mjs';
 import { openConflictTab } from './conflict-tab.mjs';
 
 // Each PUT of the draft waits while `gate` is set. What the gate opens with is the answer: a status, 0 for a lost
@@ -32,10 +32,18 @@ export async function openLeaveTab(t) {
 
   /** Tries to leave. True when the author was asked, and stayed; false when the page was left without a word.
    * @param {'reload' | 'close' | 'away'} how */
-  const leave = (how) => new Promise((done, fail) => {
+  const leave = async (how) => {
+    const asked = await attempt(how);
+    // The page is itself again once it draws: Chrome drops a close that comes before the last answer is settled.
+    if (asked) await evaluate(PAINT);
+    return asked;
+  };
+  const attempt = (/** @type {'reload' | 'close' | 'away'} */ how) => new Promise((done, fail) => {
     const late = setTimeout(() => fail(new Error(`${how}: neither asked nor left`)), 15000);
+    const again = how === 'close' ? setInterval(() => tell('Page.close'), 4000) : undefined;
     const settle = (/** @type {boolean} */ asked) => {
       clearTimeout(late);
+      clearInterval(again);
       events.onmessage = events.onclose = null;
       done(asked);
     };
@@ -45,6 +53,7 @@ export async function openLeaveTab(t) {
       if (method === 'Page.javascriptDialogClosed') return settle(true);
       if (method === 'Page.frameNavigated' && !params.frame.parentId) return settle(false);
       if (method !== 'Page.javascriptDialogOpening') return;
+      clearInterval(again);
       assert.equal(params.type, 'beforeunload');
       tell('Page.handleJavaScriptDialog', { accept: false });
     };

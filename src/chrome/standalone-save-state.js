@@ -45,6 +45,10 @@ export function createSaveState(editor, retry, region) {
   let saveError = '';
   let conflicted = false;
   let saving = false;
+  /** Whether a change was sent and the server hasn't answered yet. */
+  let sent = false;
+  /** Whether a save failed and none has succeeded since. */
+  let unsaved = false;
   /** What a saved page must have fixed before it can be published. */
   let notes = '';
   /** Whether the author pressed Retry save, as against a save an edit starts by itself. */
@@ -75,6 +79,10 @@ export function createSaveState(editor, retry, region) {
     event.preventDefault();
     event.returnValue = true;
   }
+  /** Leaving warns until the server has confirmed what was sent: a page that is gone never hears that it failed. */
+  function guard() {
+    win[sent || unsaved ? 'addEventListener' : 'removeEventListener']('beforeunload', warnUnsaved);
+  }
 
   /** `standing` lines follow the message, and are read out once, not again after each edit.
    * @param {string} message @param {string} [standing] */
@@ -95,6 +103,9 @@ export function createSaveState(editor, retry, region) {
     get conflicted() { return conflicted; },
     start(isSave) {
       saving = isSave;
+      // While a conflict stands only the newer version is loaded (standalone-shell.js): that sends nothing.
+      sent = isSave || !conflicted;
+      guard();
       // An error stays in view while a save an edit started is on its way.
       if (!isSave || pressed || !saveError) show(isSave ? 'Saving…' : '', isSave, isSave ? notes : '');
       pressed = false;
@@ -109,12 +120,16 @@ export function createSaveState(editor, retry, region) {
       saving = false;
       saveError = '';
       conflicted = false;
-      win.removeEventListener('beforeunload', warnUnsaved);
+      sent = unsaved = false;
+      guard();
     },
     /** @param {import('./barkpark-answer.js').DraftError} error
      * @param {import('./standalone-shell.js').SaveKind} kind */
     failed(error, kind) {
       saving = false;
+      sent = false;
+      unsaved ||= kind === 'save';
+      guard();
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
         // Nothing of the author's is unsaved: the page is the saved one. The way forward is Load, as after a save's.
         conflicted = true;
@@ -124,7 +139,6 @@ export function createSaveState(editor, retry, region) {
         conflicted = error instanceof DraftConflict;
         // A conflict is said plainly: its way forward is Load and Copy (standalone-conflict.js), not Retry save.
         saveError = conflicted ? error.message : `Draft not saved. Your edits are still here. ${error.message}`;
-        win.addEventListener('beforeunload', warnUnsaved);
         notes = '';
         offer(error.toFix?.blocks);
         show(saveError);
