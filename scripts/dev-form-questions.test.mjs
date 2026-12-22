@@ -49,11 +49,16 @@ test('an author adds, moves and removes the questions of a form', { timeout: 240
       };
       await seed(PAGE);
       await view(width, 'light', 1000);
+      // The page before says the same of being ready, so it is left first.
+      equal((await send('Page.navigate', { url: 'about:blank' })).errorText, undefined);
+      await until(() => evaluate('location.href'), (href) => href === 'about:blank');
       await open('/', ready, 'light');
       await evaluate(`${EDITOR}.focusBlock('ask')`);
       await until(() => evaluate(`!!${query(BOX('Question 1'))}`), Boolean);
       equal(await evaluate(`${query(BUTTON('Remove question 1'))}.hasAttribute('data-disabled')`), true,
         'the last one stays');
+      ok(await evaluate(`document.getElementById(${query(BUTTON('Remove question 1'))}
+        .getAttribute('aria-describedby')).checkVisibility()`), 'and says why beside it');
       await shot('1-one', BUTTON('Add question'));
 
       // The mouse for the first, then Enter for the next, as in a list.

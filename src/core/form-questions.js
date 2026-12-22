@@ -1,19 +1,9 @@
 // A form's questions put in another order, some taken out and new ones added, as the form inspector does it.
 import { formQuestions } from '../model/form-words.js';
 
-/** A new question, for a reader to answer in words. @param {string} id @param {string} prompt
- * @param {string} placeholder */
-export const textQuestion = (id, prompt, placeholder) =>
-  ({ id, type: 'text', prompt, ...placeholder && { placeholder } });
-
-/** An id for a new question, as the first one of a new form gets it (block-templates.js).
- * @param {string} form the block's id @param {readonly unknown[]} taken */
-export function questionId(form, taken) {
-  const id = `${form}-response`;
-  let count = 1;
-  while (taken.includes(count > 1 ? `${id}-${count}` : id)) count += 1;
-  return count > 1 ? `${id}-${count}` : id;
-}
+/** An id for a new question. Answers are kept by it, so it is never one that this form has had: not of a question
+ * taken out before, here or by somebody else, which nobody can count. @param {string} form the block's id */
+export const questionId = (form) => `${form}-question-${Math.random().toString(36).slice(2).padEnd(10, '0')}`;
 
 /** `list` with its questions in `order`: each by its index in the list, or a new one. What is no question keeps its
  * place. @param {readonly unknown[]} list @param {readonly (number | object)[]} order @returns {unknown[]} */

@@ -150,14 +150,15 @@ function reworded(a, b) {
   return !(dropped && !named) && onlyTextChanges(a, b, QUESTION_WORDS);
 }
 
-/** Whether `asked` is a new text question: its words, and an id that no other in `all` has. */
-function added(asked, all) {
+/** Whether `asked`, one of `next`, is a new text question: its words, and an id that no other has. */
+function added(asked, old, next) {
   const keys = ownKeys(asked);
   let uses = 0;
   for (let i = 0; i < keys.length; i++) {
     if (!hasOwn(NEW_QUESTION, keys[i]) || !NEW_QUESTION[keys[i]](asked[keys[i]])) return false;
   }
-  for (let i = 0; i < all.length; i++) if (all[i].id === asked.id) uses++;
+  for (let i = 0; i < old.length; i++) if (old[i].id === asked.id) return false;
+  for (let i = 0; i < next.length; i++) if (next[i].id === asked.id) uses++;
   return uses === 1 && hasOwn(asked, 'id') && hasOwn(asked, 'type') && hasOwn(asked, 'prompt');
 }
 
@@ -175,17 +176,15 @@ function split(all) {
 function questions(value, block) {
   const stored = own(block, 'questions'), previous = stored === undefined ? [] : list(stored), next = list(value);
   if (!previous || !next) return false;
-  const old = split(previous), now = split(next), all = [], candidates = [];
+  const old = split(previous), now = split(next), candidates = [];
   if (!same(old.others, now.others) || (!now.asked.length && (old.asked.length || stored === undefined))) return false;
-  for (let i = 0; i < old.asked.length; i++) put(all, all.length, old.asked[i]);
-  for (let i = 0; i < now.asked.length; i++) put(all, all.length, now.asked[i]);
   for (let i = 0; i < now.asked.length; i++) {
     const sources = [];
     for (let j = 0; j < old.asked.length; j++) {
       if (reworded(old.asked[j], now.asked[i])) put(sources, sources.length, j);
     }
     if (sources.length) put(candidates, candidates.length, sources);
-    else if (!added(now.asked[i], all)) return false;
+    else if (!added(now.asked[i], old.asked, now.asked)) return false;
   }
   return distinct(candidates);
 }

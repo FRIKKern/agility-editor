@@ -9,7 +9,7 @@ import { actionTextKey, isImageSrc } from '../ops/patch-block.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../ops/remove-block.js';
 
 export { formBoxes, formPatch } from './form-content.js';
-export { arrangeQuestions, questionId, textQuestion } from './form-questions.js';
+export { arrangeQuestions, questionId } from './form-questions.js';
 export { itemDraft, writeItem } from './list-content.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
