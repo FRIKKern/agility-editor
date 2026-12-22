@@ -77,7 +77,7 @@ test('Use a web address opens an empty field; a URL applies as the new source', 
   i.type('/media/trail.png');
   assert.equal(i.disabled(), false);
   i.press('Apply');
-  assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'img', set: { src: '/media/trail.png' } }]);
+  assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'img', set: { src: '/media/trail.png', alt: '' } }]);
 });
 
 test('a pasted data URL keeps its size warning, then shows as its description once applied', () => {
@@ -93,7 +93,7 @@ test('a pasted data URL keeps its size warning, then shows as its description on
   i.type(small);
   assert.equal(i.error().hidden, true);
   i.press('Apply');
-  assert.deepEqual(i.calls.at(-1).set, { src: small });
+  assert.deepEqual(i.calls.at(-1).set, { src: small, alt: '' });
   i.sync({ block: figure(small) });
   assert.deepEqual([i.src.value, i.src.readOnly], ['Embedded image (PNG, 2 × 1)', true]);
 });
@@ -128,7 +128,7 @@ test('an embedded SVG explains that it cannot be shown and can be replaced with 
   const gif = 'data:image/gif;base64,R0lGODlhAgABAIAAAAAAAP///yH5BAEAAAAALAAAAAACAAEAAAICBAoAOw==';
   i.type(gif);
   i.press('Apply');
-  assert.deepEqual(i.calls.at(-1).set, { src: gif });
+  assert.deepEqual(i.calls.at(-1).set, { src: gif, alt: '' });
 });
 
 test('a read-only editor shows the description and cannot replace it', () => {

@@ -16,7 +16,6 @@ The places are in `ab6524df`, unless something else is said. The places are read
 | 13 | E | When the answer is lost after the server stored the page, the next save meets the author's own version, and the page blames someone else. | 7 | `standalone-shell.js:141-157`, `standalone-save-state.js:30, 138-141`, `barkpark-draft.js:76-89`, `sdk.js:132-143` |
 | 15 | D | Copy my edit leaves out every formatted paragraph, an open "Edit paragraph" form and fields that can't be applied. Load doesn't ask when only a box is unsaved. Together they lose the words. | 4, 7 | `standalone-conflict.js:21-33, 89, 104, 120-125` |
 | 17 | D | The Paper app goes on sending saves after a 412. | 7 | `examples/paper-consumer/app.js:135-136, 157, 166-169` |
-| 20 | D | A picture that is still being read is dropped without a word when another block is chosen, and can land in a block with the same id in a new page. Both are seen in Chrome. | 4 | `block-inspector-image.js:61-71` |
 | 23 | D | `readOnly` from a host is announced only when the author tries to finish the box, and for words in a panel field the leave warning goes once the author has left the field. Seen in Chrome. | host's row, 5 | `bp-agility.js:110-120`, `paragraph-editor.js:98-99`, `standalone-leave.js:9, 22` |
 | 24 | D | If the page can't be drawn after a step, the step is in the page, but nobody is told to save it. Seen in Chrome, on Agility's own page and in an app. | 7 | `controller.js:114-126` |
 

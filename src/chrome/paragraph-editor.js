@@ -6,6 +6,7 @@ import { STANDALONE_HISTORY } from '../history/stack.js';
 import { displayBlock } from '../model/bound-display.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
+import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { locked } from './save-lock.js';
 
@@ -128,6 +129,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     };
     editing = { id: block.id, form, finish, close };
     const mark = (kind, stay = true) => {
+      if (kind === 'link') completeAddressBox(link);
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
       try { runs = formatRuns(runs, a, b, kind, link.value); }

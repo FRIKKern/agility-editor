@@ -33,7 +33,7 @@ export const NINE = [
   ['3', 'the bar moves under the press', page(...['Compact is pressed', 'a width is pressed', 'Undo in the bar']
     .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
     { files: [[STATE, 'mountSavePlace(editor, ', '((...parts) => parts)(editor, '],
-      [STATE, "calm && !standing ? '0 1rem' : ''", "''"]] },
+      [STATE, "calm && message && !standing ? '0 1rem' : ''", "''"]] },
     /view does not change|Undo takes something else/],
   ['3', 'right: the line about saving stands in a corner', page(...['Compact is pressed', 'a width is pressed',
     'Undo in the bar'].flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
@@ -111,7 +111,10 @@ export const NINE = [
     "if (kind === 'save' && error.unconfirmed)",
     "document.activeElement?.setSelectionRange?.(999, 999); if (kind === 'save' && error.unconfirmed)"), /the page/],
   ['8.1', 'a picture is put in the page that took the old one’s place',
-    page('the page is replaced while a picture is being read'), AS_IT_IS, /lands in the new page/],
+    page('the page is replaced while a picture is being read'), { files: [
+      ['picture-page.js', 'mark: () => editor()?.[STANDALONE_HISTORY]?.().prepare,', 'mark: () => 1,'],
+      ['picture-jobs.js', 'place.page() === section ? place.find(id) : null;', 'place.find(id);']] },
+    /lands in the new page/],
   ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open'), line(
     'standalone-conflict.js', 'unsavedText(el.section, hooks.saved()?.section)', 'unsavedText(hooks.saved()?.section)'),
     /left out/],
