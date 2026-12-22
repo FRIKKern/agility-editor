@@ -4,6 +4,7 @@
 import { cleanWords } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
+import { withShort } from './said-fit.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
 /** @typedef {import('../model/types.js').Block} Block */
@@ -11,9 +12,12 @@ import { createChromeButton } from './button.js';
 /** @typedef {{ src: string, alt: string, caption: string,
  *   kept: string }} Swap `alt` was taken out, `kept` was left for a repaired address */
 
-export const NO_DESCRIPTION = 'This picture has no description yet. Write what it shows.';
-export const OLD_DESCRIPTION = 'This description was written for the old address. Does it still fit?';
-export const OLD_CAPTION = 'This caption was written for the old picture. Does it still fit?';
+export const NO_DESCRIPTION = withShort('This picture has no description yet. Write what it shows.',
+  'No description yet.');
+export const OLD_DESCRIPTION = withShort('This description was written for the old address. Does it still fit?',
+  'Does the description still fit?');
+export const OLD_CAPTION = withShort('This caption was written for the old picture. Does it still fit?',
+  'Does the caption still fit?');
 
 const filled = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() !== '';
 const decorative = (/** @type {Block} */ { decorative: mark }) => mark === true || mark === 'yes';

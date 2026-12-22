@@ -3,14 +3,19 @@
 // since it asks for something or warns, and has no shorter form.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
-import { kindIssue } from '../src/chrome/image-file.js';
+import { kindIssue, LOAD_ERROR, MOVING_HELD, MOVING_TOO_LARGE, PAGE_FULL, tooManyPixels, unreadable }
+  from '../src/chrome/image-file.js';
 import { addedSaid } from '../src/chrome/palette-mount.js';
 import { deletedSaid } from '../src/element/key-note.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid } from '../src/element/move-said.js';
+import * as jobs from '../src/chrome/picture-jobs.js';
+import { landedWords, TOO_SLOW } from '../src/chrome/picture-line.js';
+import { NO_DESCRIPTION, OLD_CAPTION, OLD_DESCRIPTION } from '../src/chrome/picture-words.js';
 import { WORDS } from '../src/element/picture-drop.js';
+import { comingWords, goneWords, hereWords, REFUSED, refusedWords } from '../src/element/picture-new.js';
 
 const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
@@ -18,7 +23,8 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 7,
   'move-writes.js': 7, 'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1,
-  'controller.js': 1, 'key-note.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1 };
+  'controller.js': 1, 'key-note.js': 1, 'picture-drop.js': 11, 'picture-new.js': 3, 'palette-say.js': 1,
+  'bp-agility.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp, lines?: boolean }} Said */
@@ -112,6 +118,16 @@ export function sentences(page, touch) {
     ['text/plain', 'Warm water from the pier.txt']]) {
     const words = kindIssue(/** @type {File} */ ({ type, name }));
     add(words, /SVG .*PNG|HEIC photo.*JPEG|not an image/, { short: shortOf(words) });
+  }
+  // What becomes of a picture that is read first, and what the panel's closed form says of one.
+  const file = 'Warm water from the pier.jpg', kept = { src: 'data:image/jpeg;base64,A', from: 9e6, to: 4e5 };
+  for (const words of [unreadable(file), tooManyPixels(file, 12000, 9000), PAGE_FULL, MOVING_TOO_LARGE, MOVING_HELD,
+    TOO_SLOW, REFUSED, goneWords(file), refusedWords(file, 'The page is closed for changes.'), jobs.REFUSED,
+    jobs.CHANGED, jobs.STOPPED, jobs.FAILED, jobs.SAME, jobs.READY, LOAD_ERROR, NO_DESCRIPTION, OLD_DESCRIPTION,
+    OLD_CAPTION, hereWords(file), comingWords([file]), comingWords([file, file]), landedWords(kept),
+    landedWords({ ...kept, worse: true }), landedWords({ src: 'data:image/webp;base64,A' })]) {
+    add(words, /added|Added|opened|pixels|room|already|eady|loads|description|caption|on the page|show it|too big|GIF/,
+      { short: shortOf(words) });
   }
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
