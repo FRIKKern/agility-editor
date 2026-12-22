@@ -108,7 +108,10 @@ export const NINE = [
     "if (kind === 'save' && error.unconfirmed)",
     "document.activeElement?.setSelectionRange?.(999, 999); if (kind === 'save' && error.unconfirmed)"), /the page/],
   ['8.1', 'a picture is put in the page that took the old one’s place',
-    page('the page is replaced while a picture is being read'), AS_IT_IS, /lands in the new page/],
+    page('the page is replaced while a picture is being read'), { files: [
+      ['picture-page.js', 'mark: () => editor()?.[STANDALONE_HISTORY]?.().prepare,', 'mark: () => 1,'],
+      ['picture-jobs.js', 'place.page() === section ? place.find(id) : null;', 'place.find(id);']] },
+    /lands in the new page/],
   ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open'), line(
     'standalone-conflict.js', 'unsavedText(el.section, hooks.saved()?.section)', 'unsavedText(hooks.saved()?.section)'),
     /left out/],
