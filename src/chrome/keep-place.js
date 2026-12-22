@@ -42,11 +42,10 @@ export function keepPlace(doc, editor) {
     acted = true;
     for (const type of ACTS) win.removeEventListener(type, act, true);
   };
-  const end = () => {
+  const release = () => {
     clearTimeout(limit);
-    watch.disconnect();
-    for (const type of ['load', 'error']) editor.removeEventListener(type, look, true);
     if (!keeping) return;
+    keeping = false;
     editor.style.minBlockSize = '';
     if (!canvas()?.querySelector('[data-slot=agility-block]') && !acted) {
       win.scrollTo({ top: 0, behavior: 'instant' });
@@ -62,17 +61,20 @@ export function keepPlace(doc, editor) {
       // The next frame has the canvas at the width it opens with (viewport-mount.js).
       win.requestAnimationFrame(() => { opened = width(); });
       clearTimeout(limit);
-      limit = setTimeout(end, LIMIT);
+      limit = setTimeout(release, LIMIT);
     }
     const waits = loaded && canvas()?.querySelector('[data-slot=agility-block]')
       && [...editor.querySelectorAll('img')].some(({ complete }) => !complete);
-    if (!waits) end();
+    if (waits) return;
+    watch.disconnect();
+    for (const type of ['load', 'error']) editor.removeEventListener(type, look, true);
+    release();
   };
   const watch = new win.MutationObserver(look);
   watch.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ['readonly'] });
   if (failed) watch.observe(failed, { childList: true, characterData: true, subtree: true });
   for (const type of ['load', 'error']) editor.addEventListener(type, look, true);
-  let limit = setTimeout(end, LIMIT);
+  let limit = setTimeout(release, LIMIT);
   if (!was || !keeps) return;
   keeping = true;
   editor.style.minBlockSize = `${was.high}px`;

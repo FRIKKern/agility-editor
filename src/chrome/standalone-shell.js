@@ -1,7 +1,6 @@
 import { draftPayload, draftTooLarge, tooLargeWords } from '../model/draft-size.js';
 import { checkRunning } from './bar.js';
 import { frameAt } from './canvas-fit.js';
-import { mountCheckAnswer } from './check-answer.js';
 import { createFieldLedger, unlisted } from './field-ledger.js';
 import { mountLiveLink } from './live-link.js';
 import { markSaving } from './save-lock.js';
@@ -56,7 +55,6 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   mountLiveLink(doc);
   const { showProof, showBundle, showFocused, showPublished, showEmpty, showHeld } =
     mountStandaloneProof(doc, showIssue);
-  const answer = mountCheckAnswer(doc, showFocused);
   const stale = 'Draft changed since the last check. Run Check page again.';
   /** @type {Draft} */
   let saved;
@@ -198,12 +196,16 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   async function checkPage() {
     if (store || !saved || saving || saveState.hasError) return;
     const run = ++runId;
-    answer.start();
     const publish = /** @type {HTMLElement | null} */ (doc.querySelector('[data-slot=agility-publish]'));
     checkRunning(publish, true);
     let failed = false;
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
+    const show = (/** @type {() => void} */ write) => {
+      const active = doc.activeElement;
+      if (!active || active === doc.body || byId('check').contains(active)) showFocused(write);
+      else write();
+    };
     try {
       const images = checkImages().catch(() => {});
       const result = await requestStandalone('/api/proof', { method: 'POST' });
@@ -211,11 +213,11 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (run !== runId) return;
       const { bundle } = result;
       if (String(bundle.rev) !== saved.rev || saved.rev !== el.rev) return showProof(UNCHECKED, stale);
-      answer.show(() => showBundle(saved, result));
+      show(() => showBundle(saved, result));
       el.setProof(bundle);
     } catch (error) {
       failed = true;
-      if (run === runId) answer.show(() => showProof('Couldn’t check', notChecked(error)));
+      if (run === runId) show(() => showProof('Couldn’t check', notChecked(error)));
     } finally {
       if (run === runId) checkRunning(publish, false, failed);
     }

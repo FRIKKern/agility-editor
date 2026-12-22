@@ -78,3 +78,20 @@ test('a height is kept for its own address and the width the page opens with, an
   await me.wait(`location.search === '?other' && ${EDITOR}?.readOnly === false`);
   ok(!('agility-canvas-height:/?other' in await kept()));
 });
+
+test('a page that answers after the longest wait opens at the top, and keeps its height for the next reload', {
+  skip, timeout: 120000,
+}, async (t) => {
+  const me = await reader(t, [1440, 'wide', 'light', 16]), { evaluate } = me, page = gate();
+  me.late.page = page.kept;
+  await me.reload();
+  ok(await evaluate(`${EDITOR}.style.minBlockSize !== ''`), 'the height is kept while the page is on its way');
+  await me.wait(`${EDITOR}.style.minBlockSize === '' && scrollY === 0`, 30000);
+  await evaluate('sessionStorage.clear()');
+  page.open();
+  equal((await me.ready()).y, 0);
+  me.late.page = 0;
+  await me.reload();
+  await me.ready();
+  ok(await evaluate("JSON.parse(sessionStorage.getItem('agility-canvas-height:/')).high > 5000"));
+});
