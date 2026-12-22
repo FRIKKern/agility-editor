@@ -219,13 +219,20 @@ test('a draft that is still there as it was: something else said no, and the wor
   assert.match((await refusal(store.save(write('My words')))).message, /^Barkpark refused the request\. Check that/);
 });
 
-/** An app on the SDK whose page somebody else has published, with a Save button of its own. `held` keeps the read after
- * the 404 waiting until `go`. @param {any} t @param {boolean} [held] */
+/** Waits until the page is being read after the 404. @param {ReturnType<typeof publisher>} server */
+async function reading(server) {
+  for (let i = 0; server.log.length < 2; i++) {
+    assert.ok(i < 1000, 'the page is not read after the 404');
+    await pause(2);
+  }
+}
+/** An app on the SDK whose page somebody else has published.
+ * `held` keeps the read after the 404 waiting until `go`. @param {any} t @param {boolean} [held] */
 async function mounted(t, held = false) {
-  const server = publisher(), host = document.createElement('div'), save = document.createElement('button');
-  document.body.append(host, save);
+  const server = publisher(), host = document.createElement('div');
+  document.body.append(host);
   const app = await mountAgilityEditor(host, { barkpark: server.options });
-  t.after(() => { app.destroy(); host.remove(); save.remove(); });
+  t.after(() => { app.destroy(); host.remove(); });
   await theyPublish(server);
   let go = () => {};
   if (held) {
@@ -234,9 +241,8 @@ async function mounted(t, held = false) {
   }
   const write = (/** @type {string} */ text) =>
     assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text } }, 'Edited'));
-  const reading = async () => { while (server.log.length < 2) await pause(1); };
   const draft = () => server.rows.draft?.sections[0].blocks[1].text;
-  return { server, app, host, save, write, reading, draft, go: () => go() };
+  return { server, app, write, reading: () => reading(server), draft, go: () => go() };
 }
 const ends = (/** @type {Promise<any>} */ saving) => saving.then(() => 'saved', ({ message }) => message);
 const HEARD = ['draft', 'read'], MADE = [...HEARD, 'rehearsal', 'first'];
@@ -261,41 +267,37 @@ for (const more of [true, false]) {
   });
 }
 
-test('SDK: an app that tries again by itself, at once or on a timer, makes no draft and sends nothing', async (t) => {
-  const { server, app, save, write, draft } = await mounted(t);
+test('SDK: the next call after the message is sent, whoever makes it: no button and no key is needed', async (t) => {
+  const { server, app, write, draft } = await mounted(t);
   write('My words');
-  for (let i = 0; i < 3; i++) assert.equal(await ends(app.save()), AGAIN);
-  for (let i = 0; i < 3; i++) {
-    await pause(20);
-    assert.equal(await ends(app.save()), AGAIN);
-  }
-  assert.deepEqual([steps(server), draft()], [HEARD, undefined]);
-  // A press inside the editor, or on nothing, doesn't start a save. One on the app's own button does.
-  /** @type {any} */ (app.editor.querySelector('[data-block-id=p1]')).click();
-  document.body.click();
   assert.equal(await ends(app.save()), AGAIN);
-  save.addEventListener('click', async () => { await pause(1); saving = ends(app.save()); });
-  /** @type {Promise<string> | undefined} */ let saving;
-  save.click();
-  while (!saving) await pause(1);
-  assert.equal(await saving, 'saved');
+  assert.deepEqual([steps(server), draft()], [HEARD, undefined]);
+  assert.equal(await ends(app.save()), 'saved');
   assert.deepEqual([steps(server), draft()], [MADE, 'My words']);
 });
 
-test('SDK: Ctrl+S or ⌘S after the message starts a save, also from inside the editor; other keys don’t', async (t) => {
-  for (const held of ['ctrlKey', 'metaKey']) {
-    const { app, write, draft } = await mounted(t);
-    write('My words');
-    assert.equal(await ends(app.save()), AGAIN);
-    const press = (/** @type {any} */ keys) => app.editor.dispatchEvent(new (/** @type {any} */ (
-      document.defaultView)).KeyboardEvent('keydown', { bubbles: true, composed: true, ...keys }));
-    press({ key: 's' });
-    press({ key: 'c', [held]: true });
-    assert.equal(await ends(app.save()), AGAIN);
-    press({ key: 's', [held]: true });
-    assert.equal(await ends(app.save()), 'saved');
-    assert.equal(draft(), 'My words');
+test('SDK: an editor that is taken down after the message leaves nothing listening', async (t) => {
+  /** @type {Set<string>} */ const live = new Set(), window = /** @type {any} */ (document.defaultView);
+  /** @type {any[]} */ const known = [];
+  const name = (/** @type {any} */ on, /** @type {any[]} */ [type, run, how]) => {
+    for (const one of [on, run]) if (!known.includes(one)) known.push(one);
+    return [known.indexOf(on), type, known.indexOf(run), Boolean(how?.capture ?? how)].join();
+  };
+  const { app, write } = await mounted(t);
+  for (const on of [window, document]) {
+    const { addEventListener: add, removeEventListener: remove } = on;
+    on.addEventListener = (/** @type {any[]} */ ...args) => { live.add(name(on, args)); return add.apply(on, args); };
+    on.removeEventListener = (/** @type {any[]} */ ...args) => {
+      live.delete(name(on, args));
+      return remove.apply(on, args);
+    };
+    t.after(() => { delete on.addEventListener; delete on.removeEventListener; });
   }
+  write('My words');
+  const saves = [ends(app.save()), ends(app.save())];
+  assert.deepEqual(await Promise.all(saves), [AGAIN, AGAIN]);
+  app.destroy();
+  assert.deepEqual([...live], []);
 });
 
 test('SDK: after the message the page is the published one, also when the words are undone', async (t) => {
@@ -316,7 +318,7 @@ test('SDK: after the message the page is the published one, also when the words 
   assert.deepEqual([draft(), app.published], ['My words', false]);
 });
 
-test('SDK: opening the page again ends it: nothing is left to hear', async (t) => {
+test('SDK: the page opened again after the message is saved as any published page', async (t) => {
   const { app, write } = await mounted(t);
   write('My words');
   await ends(app.save());
@@ -328,11 +330,10 @@ test('SDK: opening the page again ends it: nothing is left to hear', async (t) =
 });
 
 test('SDK: the words stay on the screen and unsaved, leaving warns, and the second save has them', async (t) => {
-  const { server, app, save, write } = await mounted(t);
+  const { server, app, write } = await mounted(t);
   write('My words');
-  await assert.rejects(app.save(), { message: AGAIN });
+  await assert.rejects(app.save(), { message: AGAIN, hear: true });
   assert.deepEqual([app.dirty, app.unsaved, app.editor.section.blocks[1].text], [true, true, 'My words']);
-  save.click();
   await app.save();
   assert.deepEqual([app.dirty, app.unsaved, app.published], [false, false, false]);
   assert.equal(server.rows.draft.sections[0].blocks[1].text, 'My words');
@@ -368,7 +369,7 @@ test('Paper: words written while the save was on its way start no save, and the 
     const gate = new Promise((done) => { go = () => done(undefined); });
     server.hooks.before = (/** @type {any} */ call) => call.method === 'GET' ? gate : undefined;
     write('My words');
-    while (server.log.length < 2) await pause(5);
+    await reading(server);
     write('My words, written meanwhile');
     go();
     await state('error');
@@ -385,7 +386,7 @@ test('Paper: words written while the save was on its way start no save, and the 
   }
 });
 
-test('Paper: undone after the message, it says what is true: the published page, without changes', async (t) => {
+test('Paper: Undo after the message shows the published page without changes, and Redo saves the words', async (t) => {
   const server = publisher();
   const { status, state, write, editor } = await paper(t, /** @type {any} */ ({ options: server.options,
     page: { sections: [] } }));
@@ -397,6 +398,16 @@ test('Paper: undone after the message, it says what is true: the published page,
   await said;
   assert.equal(status.textContent, 'Published page · No changes');
   assert.equal(server.rows.draft, null);
+  // Redo is the author's next edit: the words are saved, and the message doesn't come back.
+  /** @type {string[]} */ const told = [];
+  const watch = new (/** @type {any} */ (document.defaultView)).MutationObserver(() => told.push(status.textContent));
+  watch.observe(status, { childList: true, characterData: true, subtree: true });
+  const saved = state('saved');
+  editor.redo();
+  await saved;
+  watch.disconnect();
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'My words');
+  assert.ok(!told.some((words) => words.includes('was published')), told.join(' | '));
 });
 
 test('Paper after somebody else’s version: one try for each edit, and nothing is written', async (t) => {

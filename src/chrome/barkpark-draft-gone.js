@@ -4,7 +4,7 @@
 // - The published page holds exactly what the author started from: nobody's words are in the way. The author is told,
 //   and the next save makes a new draft of it (barkpark-first-save.js), with that route's own check of the version.
 //   It isn't made by itself: a save that works has no words for the author, who would go on as if nothing was public.
-//   What counts as the next save, when an app saves by itself or several at a time, is ../element/save-turns.js.
+//   Saves that were asked for before that are refused with it (../element/save-turns.js).
 // - It holds anything else, or there is a new draft: somebody else's version, as after a 412.
 // - It is gone, or can't be opened: said plainly.
 //

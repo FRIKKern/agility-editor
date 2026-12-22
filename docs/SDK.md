@@ -98,12 +98,11 @@ intact. A conflict exposes the current revision on `error.rev`.
 
 If someone publishes the page while the author writes in its draft, the next save finds no draft and stores nothing.
 The page is then read once. When the published page holds just what the author started from, the save rejects,
-`error.message` says so, and `app.published` turns true. A new draft is then made, as for
-[a page that has no draft](#a-page-that-has-no-draft), but only by a save the author starts after that: one with words
-written since, or after a press on one of your buttons, Ctrl+S or ⌘S. Every other `app.save()`, one that waited or
-came from a timer, rejects with the same words and sends nothing. Your app needs to do nothing but show them.
-When it holds anything else, or there is a new draft, the save rejects as a conflict. The same goes for a draft that
-somebody deleted.
+`error.message` says so, `error.hear` is true and `app.published` turns true. Every save that was asked for by then
+rejects with it. The **next** one makes a new draft, as for [a page that has no draft](#a-page-that-has-no-draft).
+An app that saves by itself must stop after this message until the author writes or saves.
+When the published page holds anything else, or there is a new draft, the save rejects as a conflict. All of this goes
+for a draft that somebody deleted too.
 
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with

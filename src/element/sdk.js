@@ -141,7 +141,6 @@ export async function mountAgilityEditor(container, options = {}) {
         syncLayout();
         saved = draft;
         baseline = structuredClone(current());
-        saves.opened();
       } else if (work) return await work(pending);
       else {
         const next = { ...saved, ...before, sections: [before.section, ...(saved.sections ?? []).slice(1)] };
@@ -173,7 +172,7 @@ export async function mountAgilityEditor(container, options = {}) {
   }
 
   const saves = saveTurns(signal => request('save', signal),
-    () => lifetime.signal.aborted || editing() || unsaved() ? null : saved, { root, page: current });
+    () => lifetime.signal.aborted || editing() || unsaved() ? null : saved);
   const publisher = publishApp({ store, editor, unsaved, editing, page: () => saved,
     // Words written while it was on its way stay unsaved, and are saved as a new draft of what is public then.
     keep(page) { saved = page; if (!dirty()) editor.rev = saved.rev; },
