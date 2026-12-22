@@ -118,6 +118,7 @@ function overlap(section, frame, ids, before, fields, brief, each, back = 'Undo 
   const moved = items(ids), now = covered(section, frame, moved);
   const was = before ? covered(before, frame, moved) : /** @type {Record<string, unknown>[]} */ (listOf(0));
   const names = (/** @type {Record<string, unknown>[]} */ list) => {
+    if (brief === 'count' && list.length > 1) return `${list.length} blocks`;
     const all = /** @type {string[]} */ (listOf(list.length));
     for (let i = 0; i < list.length; i += 1) {
       const block = list[i];
@@ -140,16 +141,20 @@ function overlap(section, frame, ids, before, fields, brief, each, back = 'Undo 
     break;
   }
   if (!above.length && !below.length) return was.length && !now.length ? `No longer overlaps ${names(was)}.` : '';
+  if (brief === 'count' && above.length && below.length) {
+    return `Overlaps ${above.length + below.length} blocks. ${back}`;
+  }
   const covers = above.length ? `Covers ${names(above)}. ` : '';
   return `${covers}${below.length ? `Lies under ${names(below)}. ` : ''}${back}`;
 }
 
 /** An overlap of `ids` that begins or ends between `before` (without it, every overlap is new) and `section`; ''
- * otherwise. It says which blocks they cover, and which they lie under. `brief` names each block by its type only.
+ * otherwise. It says which blocks they cover, and which they lie under. `brief` names each block by its type only,
+ * and with 'count' several by their number, for one line on a phone.
  * `each`: also when they lay on others already, and then only where one of them lies on a block it did not lie on
  * before. On an article it is always each, and an old overlap that got larger is said again.
  * @param {Section} section @param {string} frame @param {string[]} ids @param {Section} [before]
- * @param {FieldTitles} [fields] @param {boolean} [brief] @param {boolean} [each]
+ * @param {FieldTitles} [fields] @param {boolean | 'count'} [brief] @param {boolean} [each]
  * @param {string} [back] what takes it back, when Undo doesn't */
 export function overlapSaid(section, frame, ids, before, fields, brief = false, each = false, back = undefined) {
   try {
@@ -159,6 +164,17 @@ export function overlapSaid(section, frame, ids, before, fields, brief = false, 
   } catch {
     return '';
   }
+}
+
+/** An overlap as `overlapSaid` says it with names, and how it is shown: only that, on the line the bar keeps free. A
+ * second line would push the page down under the block. Null when there is none.
+ * @param {Section} section @param {string} frame @param {string[]} ids @param {Section} [before]
+ * @param {FieldTitles} [fields] @param {boolean} [each] @param {string} [back]
+ * @returns {{ text: string, how: { shown: string, short: string } } | null} */
+export function overlapShown(section, frame, ids, before, fields, each = false, back = undefined) {
+  const text = overlapSaid(section, frame, ids, before, fields, false, each, back);
+  return text ? { text,
+    how: { shown: text, short: overlapSaid(section, frame, ids, before, fields, 'count', each, back) } } : null;
 }
 
 /** What a drop or Layout's Apply says once block `id` lands in `section`: the rows that closed above it since `open`,
