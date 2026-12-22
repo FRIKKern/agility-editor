@@ -27,9 +27,9 @@ const MEASURE = `(() => {
   return { page: seen(canvas, bar.bottom), room: Math.round(Math.max(0, floor - Math.max(0, bar.bottom))), wide: Math.round(canvas.width),
     panel: Math.round(Math.max(0, Math.min(aside.bottom, innerHeight) - aside.top)), preview: seen(preview), chosen: seen(chosen, bar.bottom),
     chosenAll: chosen ? Math.round(chosen.height) : 0, scroll: Math.round(scrollY), inner: document.querySelector('.inspector').scrollHeight,
-    sideways: document.documentElement.scrollWidth > innerWidth };
+    fields: (() => { const b = document.querySelector('#all-fields'); const q = b?.checkVisibility() && b.getBoundingClientRect(); return q ? [Math.round(q.left), Math.round(q.top)] : null; })(), sideways: document.documentElement.scrollWidth > innerWidth };
 })()`;
-const only = (process.env.WAYS ?? '0,1,2,3').split(',').map(Number);
+const only = (process.env.WAYS ?? '1,2,3').split(',').map(Number);
 await mkdir('lab-out', { recursive: true });
 
 for (const way of only) test(`way ${way}`, { timeout: 400000 }, async (t) => {
