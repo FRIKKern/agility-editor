@@ -57,8 +57,9 @@ function waiting({ blocks, layout }, id) {
  * @param {(run: () => void) => boolean} wait */
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
-  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode] */
-  function open(node, key = '', mode = 'edit', undoable = mode === 'quote') {
+  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode]
+   * @param {boolean} [undoable] @param {string} [added] what the palette just put in, said before how writing ends */
+  function open(node, key = '', mode = 'edit', undoable = mode === 'quote', added = '') {
     const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
@@ -170,7 +171,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
       hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
-        mode === 'quote', !!inlineField),
+        added, !!inlineField),
     });
   }
   return open;

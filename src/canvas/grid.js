@@ -126,7 +126,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     else delete canvas.dataset.section;
     return true;
   }
-  const { places, rows, article } = canvasRows(section, active, cols);
+  const { places, rows, article, air } = canvasRows(section, active, cols, fit);
   const fitted = fit && article;
   const grid = field(field(section, 'layout'), 'grid');
   const row = tokenVar(/** @type {string} */ (field(grid, 'row')), 'row-m');
@@ -152,6 +152,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
     paintArea(node, area);
+    if (air(id)) node.style.cssText += air(id);
     if (fitted && cols === 8) keepTallBox(node, area, row);
     const z = field(place, 'z');
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);

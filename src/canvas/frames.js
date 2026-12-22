@@ -9,7 +9,7 @@ import {
 import { COMPACT_COLS, frameAt, isImpliedFrame } from '../model/place.js';
 import { fresh, isRecord, itemsOf, keysOf, numbersOf, own, slot } from './frame-reads.js';
 import { field, larger, lengthOf, put, saved, textOf } from './grid-read.js';
-import { columnLimit } from './narrow-page.js';
+import { columnLimit, rowAir } from './narrow-page.js';
 export { canvasInset, sectionPadding } from './narrow-page.js';
 export { startOnLine } from './text-line.js';
 
@@ -23,8 +23,8 @@ const { apply } = saved;
 const exec = RegExp.prototype.exec;
 
 /** Resolve seam 1 fallback rows once, before measuring and drawing. Never save them or add resize handles.
- * @param {Section} section @param {string} name @param {number} cols */
-export function canvasRows(section, name, cols) {
+ * @param {Section} section @param {string} name @param {number} cols @param {boolean} [quotes] rowAir's */
+export function canvasRows(section, name, cols, quotes = false) {
   const places = resolvePlaces(section, name);
   const placed = apply(saved.valuesOf, undefined, [places]);
   let next = 1;
@@ -39,7 +39,8 @@ export function canvasRows(section, name, cols) {
     const place = id && placeOf(places, id);
     put(rows, i, place && field(place, 'area') ? place : { area: [next, 1, ++next, cols + 1] });
   }
-  return { places, rows, article: count > 0 && articleLook(section) };
+  // The editor draws no space of a quote's own, so there a quote gets the row's (geometry/row-air.js).
+  return { places, rows, article: count > 0 && articleLook(section), air: rowAir(section, name, quotes) };
 }
 
 /** Keep a tall compact box at its authored minimum without expanding other article rows.

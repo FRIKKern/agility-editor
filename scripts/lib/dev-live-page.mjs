@@ -3,7 +3,7 @@ import {
   DIVIDER_STYLE, EMPTY_BOX_STYLE, articleAttribute, effectiveFrame, frameAt, resolvePlaces,
   sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
-import { actionCss, lineCss, quoteAirCss } from '../../src/canvas/page-css.js';
+import { actionCss, lineCss, quoteAirCss, rowAir } from '../../src/canvas/page-css.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
 import { ARTICLE_WORDS, FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
 import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
@@ -162,12 +162,13 @@ export function frameCss(section, frameName, scope = '.canvas') {
   const frame = frameAt(section, effectiveFrame(section, frameName));
   const places = resolvePlaces(section, frameName);
   let next = Math.max(1, ...Object.values(places).map(({ area }) => area[2]));
+  const air = rowAir(section, frameName);
   const rules = section.blocks.map((block, i) => {
     const place = Object.hasOwn(places, block.id) ? places[block.id] : undefined;
     const [r0, c0, r1, c1] = place?.area ?? [next, 1, ++next, frame.cols + 1];
     const item = `${scope} > :nth-child(${i + 1})`;
     const crop = figureCropStyle(place, block);
-    return `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${place?.z ?? 'auto'}}` +
+    return `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${place?.z ?? 'auto'}${air(block.id)}}` +
       (crop ? `${item} > figure > img{${crop}}` : '');
   });
   return `${scope}{--agility-cols:${frame.cols}}\n${rules.join('\n')}${narrowCss(section, frameName, scope)}`;

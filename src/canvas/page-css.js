@@ -6,7 +6,7 @@ import { failedAltCss, UNSHOWN } from './figure.js';
 import { DIVIDER_STYLE } from './grid.js';
 import { ARTICLE_WORDS, FIT_WORDS, PAPER } from './prose.js';
 import { readerType, TYPE_TOKENS } from './reader-type.js';
-import { columnLimit, narrowCss } from './narrow-page.js';
+import { columnLimit, narrowCss, rowAir } from './narrow-page.js';
 import { lineCss } from './text-line.js';
 
 export { SITE_BREAKPOINT };
@@ -34,7 +34,7 @@ export function quoteAirCss(scope) {
 ${scope} [data-article=""] ${quote} + ${quote} { padding-block-start: 0; }`;
 }
 
-export { lineCss, narrowCss };
+export { lineCss, narrowCss, rowAir };
 
 /** The page element every site rule is scoped to. */
 export const PAGE = '[data-agility-page]';

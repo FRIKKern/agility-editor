@@ -1,5 +1,5 @@
 import { framesByText } from '../../src/canvas/page-css.js';
-import { columnLimit, narrowCss } from '../../src/canvas/narrow-page.js';
+import { columnLimit, narrowCss, rowAir } from '../../src/canvas/narrow-page.js';
 import {
   failedAltCss, figureBoxStyle, figureCropStyle, figureSizeAttributes, imageStyle,
 } from '../../src/canvas/figure.js';
@@ -167,6 +167,7 @@ function frameCss(section, name) {
   for (const { area } of Object.values(places)) {
     if (Number.isInteger(area?.[2])) nextRow = Math.max(nextRow, area[2]);
   }
+  const air = rowAir(section, name);
   const rules = [`[data-section] { --agility-cols: ${cols}; }`];
   for (const [index, block] of section.blocks.entries()) {
     const place = Object.hasOwn(places, block.id) ? places[block.id] : undefined;
@@ -178,7 +179,7 @@ function frameCss(section, name) {
     const [top, left, bottom, right] = area;
     const selector = `[data-section] > :nth-child(${index + 1})`;
     const z = Number.isInteger(place?.z) ? place.z : 'auto';
-    rules.push(`${selector} { grid-area: ${top} / ${left} / ${bottom} / ${right}; z-index: ${z}; }`);
+    rules.push(`${selector} { grid-area: ${top} / ${left} / ${bottom} / ${right}; z-index: ${z}${air(block.id)}; }`);
     const crop = figureCropStyle(place, block);
     if (crop && (block.type === 'figure' || block.type === 'image'))
       rules.push(`${selector} > :is(img[data-block], img.live-image-size) { ${crop} }`);

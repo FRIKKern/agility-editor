@@ -1,8 +1,9 @@
 // How a page with a column limit (geometry/column-limit.js) is drawn below it: its Compact layout, in the middle and no
 // wider than its pictures are worth. Readers get it from the page's style sheet, the editor from its canvas's inset.
 import { columnLimit, NARROW_PAGE, NARROW_ROOM } from '../geometry/column-limit.js';
+import { rowAir } from '../geometry/row-air.js';
 
-export { columnLimit };
+export { columnLimit, rowAir };
 
 /** @typedef {import('../model/types.js').Section} Section */
 

@@ -32,9 +32,9 @@ const beside = (boxes) => boxes.some(({ area: a }) => boxes.some(({ area: b }) =
 export function rowAir(section, frame, quotes = false) {
   /** @type {Map<string, string>} */ const air = new Map();
   if (frame === 'wide' && section && articleLook(section)) {
-    const has = new Set(quotes ? [] : section.blocks.filter(({ type }) => type === 'quote').map(({ id }) => id));
-    const all = runs(Object.entries(section.layout.frames?.wide?.places ?? {})
-      .flatMap(([id, place]) => Array.isArray(place?.area) && place.area.length === 4 ? [{ id, area: place.area }] : []));
+    const has = new Set(quotes ? [] : section.blocks.filter((block) => block?.type === 'quote').map(({ id }) => id));
+    const all = runs(Object.entries(section.layout.frames?.wide?.places ?? {}).flatMap(([id, place]) =>
+      Array.isArray(place?.area) && place.area.length === 4 ? [{ id, area: place.area }] : []));
     all.forEach(({ boxes, top, bottom }, i) => {
       if (!beside(boxes)) return;
       const above = i > 0 && !beside(all[i - 1].boxes), below = i < all.length - 1;

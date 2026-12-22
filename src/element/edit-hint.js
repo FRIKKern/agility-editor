@@ -32,14 +32,14 @@ export function editHintShort(multiline, paragraph, leads, touch) {
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
  * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline
  * @param {boolean} [paragraph] @param {boolean | 'heading'} [title] */
-export function showEditHint(canvas, box, multiline, paragraph = false, title = false, quoteAdded = false,
+export function showEditHint(canvas, box, multiline, paragraph = false, title = false, added = '',
   cancel = false) {
   const platform = canvas.ownerDocument.defaultView?.navigator?.platform ?? '';
   const text = cancel ? 'Enter saves. Esc cancels.'
-    : (quoteAdded ? 'Added Quote. ' : '') + editHintText(multiline, platform, paragraph, title);
+    : (added && `${added} `) + editHintText(multiline, platform, paragraph, title);
   box.setAttribute('aria-description', text);
   const touch = byTouch(canvas.ownerDocument);
-  const short = cancel && !touch ? '' : [quoteAdded && 'Added Quote.',
+  const short = cancel && !touch ? '' : [added,
     editHintShort(multiline, paragraph, !!title, touch)].filter(Boolean).join(' ');
   sayKey(canvas, text, { short, keys: true });
   const done = (/** @type {Event} */ ev) => {

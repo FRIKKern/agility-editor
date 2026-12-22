@@ -125,23 +125,21 @@ export function createCanvas(doc, ctrl) {
     const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
     if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
   });
-  // Like Enter, a palette quote needs its caret before the host hears the new batch and locks the canvas.
+  // Like Enter, a palette quote or columns' heading needs its caret before the host hears and locks the canvas.
   /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
    * @param {string} label @param {string} id @param {HTMLElement} [trigger] */
   function insertQuote(ops, label, id, trigger) {
-    const from = deepActiveElement(canvas);
+    const said = `Added ${label.replace('Inserted ', '')}.`, from = deepActiveElement(canvas);
     const result = ctrl.applyText(ops, label, {
       after: [id],
       // A slow host can accept after the palette closes. Respect focus that has left the palette.
-      get focus() {
-        const active = deepActiveElement(canvas);
-        return active === from || active === trigger;
-      },
+      get focus() { return [from, trigger].includes(deepActiveElement(canvas)); },
       report(error) {
-        if (error) { say(`Could not add Quote. ${error.message}`); return; }
+        if (error) { say(`Could not add${said.slice(5)} ${error.message}`); return; }
         const target = selectionFocusTarget(canvas, id, null);
-        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) open(target, '', 'quote');
-        else say('Added Quote.');
+        if (target && ctrl.selected[0] === id && deepActiveElement(canvas) === target) 
+          open(target, '', 'quote', true, said);
+        else say(said);
       },
     });
     return typeof result !== 'string' || !result;
