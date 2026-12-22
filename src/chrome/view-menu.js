@@ -26,7 +26,7 @@ export function menu(doc, name) {
   // One line, cut at the end where a large text or a narrow window leaves too little.
   Object.assign(button.style, TRIGGER, { display: 'block', maxInlineSize: '100%', overflow: 'hidden',
     textOverflow: 'ellipsis', whiteSpace: 'nowrap', blockSize: ROW_HEIGHT });
-  stitch(button);
+  const unstitch = stitch(button);
   trigger.append(button);
   const content = doc.createElement('ui-popover-content');
   for (const [key, value] of Object.entries(PLACEMENT)) content.setAttribute(key, value);
@@ -61,7 +61,7 @@ export function menu(doc, name) {
     popover, button, tools,
     /** @param {string[]} next what is switched on, the most important first */
     say(next) { on = next; draw(); },
-    destroy() { stop(); popover.open = false; phone?.removeEventListener?.('change', draw); },
+    destroy() { stop(); unstitch(); popover.open = false; phone?.removeEventListener?.('change', draw); },
   };
 }
 
@@ -76,7 +76,7 @@ function tellIfMissing(doc) {
   if (!win?.customElements) return () => {};
   if (doc.readyState === 'complete') ask();
   else win.addEventListener('load', ask, { once: true });
-  return () => { win.removeEventListener('load', ask); clearTimeout(timer); };
+  return () => { win.removeEventListener('load', ask); win.clearTimeout(timer); };
 }
 
 /** A control under its name. @param {Document} doc @param {string} name @param {HTMLElement} control */
