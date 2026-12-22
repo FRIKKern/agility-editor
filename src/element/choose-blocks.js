@@ -22,7 +22,7 @@ export function chooseStep(order, ids, step, went) {
   return end === undefined ? null : { ids: [...chosen, end], end };
 }
 
-/** @param {(text: string) => void} say */
+/** @param {import('./host-local.js').SayNote} say */
 export function blockChooser(say) {
   // The latest choice made with the keys and the end it went to. It counts only while just those blocks are chosen.
   let latest = { ids: '', end: '' };
@@ -40,14 +40,14 @@ export function blockChooser(say) {
   /** Selects through the same public door as a host, and says it once: the hidden count beside the canvas would
    * tell a screen reader the same again. The block at `end` takes focus, which also brings it into the window.
    * @param {NonNullable<ReturnType<typeof editorOf>>} at @param {string[]} ids @param {string} end
-   * @param {string} words */
-  function choose({ editor, canvas }, ids, end, words) {
+   * @param {string} words @param {Section} [section] the one the words hold for */
+  function choose({ editor, canvas }, ids, end, words, section) {
     editor.select(ids);
     latest = { ids: nameOf(editor.selected), end };
     selectionFocusTarget(canvas, end, null)?.focus();
     const count = editor.querySelector('[data-slot="agility-count"]');
     if (count) count.textContent = '';
-    say(words);
+    say(words, section);
   }
 
   return {
@@ -65,8 +65,9 @@ export function blockChooser(say) {
       if (!next) { say(`The ${step < 0 ? 'first' : 'last'} block is already selected.`); return true; }
       const count = next.ids.length;
       const along = movable && articleFlow(section, frame, next.ids);
-      choose(at, next.ids, next.end, count < 2 ? '1 block selected.'
-        : `${count} blocks selected.${along ? ' Alt+Up or Alt+Down moves them together.' : ''}`);
+      const words = count < 2 ? '1 block selected.' : `${count} blocks selected.`;
+      if (count < 2 || !along) choose(at, next.ids, next.end, words);
+      else choose(at, next.ids, next.end, words + ' Alt+Up or Alt+Down moves them together.', section);
       return true;
     },
     /** Escape with several blocks chosen: only the one with focus stays. @param {Key} ev

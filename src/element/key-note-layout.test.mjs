@@ -1,4 +1,4 @@
-// A note that names Alt belongs to the layout it was written for. However the layout changes, the note is gone or
+// Advice to use Alt belongs to the layout it was worked out from. However the layout changes, the note is gone or
 // still true. A note about what happened, or about a lift that goes on, stays.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -15,8 +15,8 @@ const areas = left => ({ h1: [1, left, 4, left + 8], p1: [4, left, 6, left + 8] 
 const place = left => Object.entries(areas(left)).map(([id, area]) =>
   ({ op: 'place', section: 's1', frame: 'wide', id, area }));
 
-function open(left = 5, attrs = {}) {
-  const page = startPage(), { places } = page.layout.frames.wide;
+function open(left = 5, attrs = {}, edit = page => page) {
+  const page = edit(startPage()), { places } = page.layout.frames.wide;
   for (const [id, area] of Object.entries(areas(left))) places[id].area = /** @type {any} */ (area);
   const { el, doc, details } = mount({ frame: 'wide', ...attrs }, page);
   const block = id => /** @type {HTMLElement} */ (el.querySelector(`[data-block-id="${id}"]`));
@@ -169,16 +169,66 @@ test('Ctrl or Cmd with an arrow, which moves nothing, leaves the note', () => {
   }
 });
 
-test('what a move said stays when the layout changes later, also when a block is called Alt', () => {
-  const page = open();
-  assert.ok(page.el.apply({ op: 'patch-block', id: 'h1', set: { heading: 'The Alt key' } }, 'Edit'));
-  page.el.focusBlock('h1');
+test('a refused save takes the note away with the layout it was worked out from', async () => {
+  const page = open(4, { contract: '0.2' }), { el, press } = page;
+  el.accept = async () => { throw new Error('Declined'); };
+  el.select(['h1', 'p1']);
+  page.block('h1').focus();
+  // Held, the blocks are shown one column in, where Alt goes past a block. The page itself has them one column out.
+  press('ArrowRight', { altKey: true, shiftKey: true });
+  press('ArrowDown', { altKey: true, shiftKey: true });
+  assert.equal(page.note(), 'Alt+Up or Alt+Down moves the selected blocks together.');
+  page.release();
+  await setImmediate();
+  assert.equal(page.details('error').length, 1);
+  assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [1, 4, 4, 12]);
+  assert.equal(page.note(), '');
+});
+
+// Notes about what happened stay, whatever the block they name says.
+const NAME = 'Heading “She said “no” to Alt”';
+const named = (article = true) => page => {
+  page.blocks[0].heading = 'She said “no” to Alt';
+  if (!article) delete page.layout.article;
+  return page;
+};
+
+for (const [drop, said] of [[' ', 'Dropped ' + NAME], ['Escape', NAME + ' put back']]) {
+  test('what a lift ends with stays: ' + said, () => {
+    const page = open(5, {}, named());
+    page.el.focusBlock('h1');
+    for (const key of [' ', 'ArrowRight', drop]) page.press(key);
+    assert.equal(page.lifted(), 0);
+    assert.ok(page.note().includes(said), page.note());
+  });
+}
+
+test('an overlap that was said stays when the key is let go', () => {
+  const page = open(5, {}, named(false));
+  page.el.focusBlock('p1');
+  page.press('ArrowUp', { altKey: true });
+  const said = page.note();
+  assert.ok(said.includes('Overlaps ' + NAME), said);
+  page.release();
+  assert.deepEqual(page.el.section.layout.frames.wide.places.p1.area, [3, 5, 5, 13]);
+  assert.equal(page.note(), said);
+});
+
+test('what a move and its Undo said stays, through a later layout and through a redraw', () => {
+  const page = open(5, {}, named()), { el } = page;
+  el.focusBlock('h1');
   page.press('ArrowDown', { altKey: true });
   page.release();
-  const said = page.note();
-  assert.match(said, /^Moved Heading “The Alt key”\. Block 2 of 4\.$/);
-  const { area } = page.el.section.layout.frames.wide.places.a1;
-  assert.ok(page.el.apply({ op: 'place', section: 's1', frame: 'wide', id: 'a1',
+  const moved = page.note();
+  assert.equal(moved, `Moved ${NAME}. Block 2 of 4.`);
+  const { area } = el.section.layout.frames.wide.places.a1;
+  assert.ok(el.apply({ op: 'place', section: 's1', frame: 'wide', id: 'a1',
     area: [area[0] + 1, area[1], area[2] + 1, area[3]] }, 'Move'));
-  assert.equal(page.note(), said);
+  assert.equal(page.note(), moved);
+  el.undo();
+  el.undo();
+  const undone = page.note();
+  assert.ok(undone.includes(NAME), undone);
+  el.refreshValues();
+  assert.equal(page.note(), undone);
 });
