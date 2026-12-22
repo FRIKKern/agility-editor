@@ -45,8 +45,20 @@ test('a type that can’t be edited shows its words, its name and that it is rea
   assert.equal(tileOf({ type: 'ingress' }).tile.firstElementChild.textContent, 'Lead paragraph', 'an empty one');
 });
 
-test('the label, a screen reader’s name and the panel call a type the same', () => {
-  const { window } = new JSDOM(''), { panel, sync } = createBlockInspector(window.document, { onPatch: () => {} });
+/** The panel beside the canvas. @param {import('node:test').TestContext} t */
+function inspector(t) {
+  const { window } = new JSDOM('');
+  const parser = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
+  Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
+  t.after(() => {
+    if (parser) Object.defineProperty(globalThis, 'DOMParser', parser);
+    else Reflect.deleteProperty(globalThis, 'DOMParser');
+  });
+  return createBlockInspector(window.document, { onPatch: () => assert.fail('nothing to apply') });
+}
+
+test('the label, a screen reader’s name and the panel call a type the same', (t) => {
+  const { panel, sync } = inspector(t);
   const cases = READ_ONLY.map(([, { block }]) => block).concat({ type: 'h2', text: 'Words' }, { type: 'bulletList',
     items: ['One'] });
   for (const block of cases) {
@@ -66,14 +78,7 @@ test('a type that can be edited has no such label, and the reader’s page never
 });
 
 test('it opens no text box on the canvas and no fields beside it', (t) => {
-  const { window } = new JSDOM('');
-  const parser = Object.getOwnPropertyDescriptor(globalThis, 'DOMParser');
-  Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
-  t.after(() => {
-    if (parser) Object.defineProperty(globalThis, 'DOMParser', parser);
-    else Reflect.deleteProperty(globalThis, 'DOMParser');
-  });
-  const { panel, sync } = createBlockInspector(window.document, { onPatch: () => assert.fail('nothing to apply') });
+  const { panel, sync } = inspector(t);
   const hint = panel.querySelector('[data-slot=agility-block-empty]'), start = hint.textContent;
   for (const [name, { block }] of READ_ONLY) {
     assert.equal(textField({ ...block, id: 'old' }), null, name);
