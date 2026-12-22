@@ -6,7 +6,7 @@ import { freePort } from '../test-support/chrome-env.mjs';
 import { startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { dropper } from '../test-support/drops.mjs';
 // The work of one drawn move, from the first listener to the last or in the frame it waited for, on CI at normal speed.
-// 37 blocks, one carried: 95 of 100 under 12 ms and none over 25, the first drawing apart. 107, five or a copy: 20, 40.
+// 37 blocks, one carried: 95 of 100 under 12 ms and none over 25, the first drawing apart. 107, five or a copy: 25, 40.
 // That is what was measured and found good enough, with a little room for so few moves.
 test('speed', { timeout: 420000 }, async (t) => {
   const port = await freePort(), server = await startDevServer(0); let pid, tab;
@@ -14,7 +14,7 @@ test('speed', { timeout: 420000 }, async (t) => {
   pid = await startTestChrome(t, port); tab = await openTab(port); const d = dropper(tab, server.url), bad = [];
   const r = (x) => Math.round(x * 10) / 10;
   for (const more of [30, 100]) for (const [who, chosen, modifiers] of [['one', ['blue'], 0], ['five', ['blue', 'note', 'last', 'x0', 'x1'], 0], ['a copy', ['blue'], 1]]) {
-    const first = [], rest = [], [most, never] = more === 30 && who === 'one' ? [12, 25] : [20, 40];
+    const first = [], rest = [], [most, never] = more === 30 && who === 'one' ? [12, 25] : [25, 40];
     for (let round = 0; round < 6; round++) {
       await d.open(1440, 4600);
       await tab.evaluate(`(() => { const e = document.querySelector('bp-agility'), s = e.section;

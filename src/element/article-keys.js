@@ -102,7 +102,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
     const row = step ? stepRows(drawn, ids, step, frame) : null;
     const ops = row?.ops ?? (step ? stepArticle(drawn, ids, step, frame)
       : moveByKey(drawn, frame, ids, { key }, fields).ops);
-    const over = step && wouldCover(drawn, ops, frame, ids, fields);
+    const over = wouldCover(drawn, ops, frame, ids, fields);
     if (!ops.length || over) {
       say(over || (step ? partStuck(drawn, ids, step, frame, fields) : stuckSaid(drawn, ids, { key }, fields)));
       if (writes.waiting) queueMicrotask(writes.drain);

@@ -2,67 +2,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { columnsPage, overlaps } from '../../test-support/columns-page.mjs';
-import { drawnOrder } from '../canvas/article-order.js';
-import { dispatchFrom, mount } from './embed-harness.mjs';
-
-/** The editor on `page`, with rows and columns of 40 px. @param {any} page */
-function open(page, frame = 'wide') {
-  const { el, doc } = mount({ frame }, page), before = el.section;
-  const canvas = /** @type {any} */ (el.querySelector('[data-slot="agility-canvas"]'));
-  const node = (/** @type {string} */ id) => /** @type {any} */ (el.querySelector(`[data-block-id="${id}"]`));
-  doc.defaultView.getComputedStyle = () => ({ gridTemplateColumns: '30px '.repeat(frame === 'wide' ? 24 : 8),
-    columnGap: '10px', rowGap: '10px', gridTemplateRows: '30px '.repeat(14), borderLeftWidth: '0px',
-    borderTopWidth: '0px' });
-  let held;
-  Object.assign(canvas, { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: (n) => { held = n; },
-    hasPointerCapture: (n) => held === n, releasePointerCapture: () => { held = null; } });
-  return {
-    el, before, note: () => el.querySelector('[data-slot="agility-key-note"]')?.textContent ?? '',
-    order: () => drawnOrder(el.section, frame).split('\0').join(' '),
-    /** Drags the chosen blocks by px. */
-    drag(/** @type {string[]} */ ids, /** @type {number} */ x, /** @type {number} */ y, altKey = false) {
-      for (const { id } of el.section.blocks) {
-        const [r0, c0, r1, c1] = node(id).getAttribute('data-area').split(',').map(Number);
-        node(id).getBoundingClientRect = () => ({ left: (c0 - 1) * 40, top: (r0 - 1) * 40,
-          width: (c1 - c0) * 40 - 10, height: (r1 - r0) * 40 - 10 });
-      }
-      el.select(ids);
-      const send = (type, target, dx, dy) => dispatchFrom(target, type, { isPrimary: true, button: 0, pointerId: 3,
-        clientX: 400 + dx, clientY: 200 + dy, shiftKey: false, altKey });
-      send('pointerdown', node(ids[0]), 0, 0);
-      send('pointermove', canvas, x, y);
-      const { cursor } = canvas.style;
-      send('pointerup', canvas, x, y);
-      return cursor;
-    },
-    alt(/** @type {string[]} */ ids, /** @type {string} */ key, times = 1) {
-      el.select(ids);
-      node(ids[0]).focus();
-      for (let i = 0; i < times; i++) dispatchFrom(doc.activeElement, 'keydown', { key, altKey: true });
-      dispatchFrom(el, 'keyup', { key: 'Alt', altKey: false });
-    },
-    press(/** @type {string} */ key, shiftKey = false) {
-      dispatchFrom(doc.activeElement, 'keydown', { key, shiftKey });
-    },
-  };
-}
-
-/** Pages the rows' own rule has no say on: uneven rows, and an old page where a block lies on others. */
-function uneven() {
-  const page = columnsPage(2);
-  page.layout.frames.wide.places.c0p.area = [3, 5, 5, 13];
-  page.layout.frames.wide.places.c0h.area = [5, 5, 6, 13];
-  page.layout.frames.wide.places.c0t.area = [5, 13, 6, 21];
-  page.layout.frames.wide.places.c1p.area = [3, 13, 4, 21];
-  page.layout.frames.wide.places.c1h.area = [4, 13, 5, 21];
-  page.layout.frames.wide.places.c1t.area = [8, 13, 9, 21];
-  return page;
-}
-function lying() {
-  const page = columnsPage(2);
-  page.layout.frames.wide.places.quote.area = [5, 5, 6, 21];
-  return page;
-}
+import { lying, open, uneven } from './rows-harness.mjs';
 
 test('a part of a row, by key or by drag: nothing changes, and it says why', () => {
   for (const n of [2, 3, 4]) for (const ids of [['c0p', 'c0h'], ['title', 'c0p'], ['c0p', 'c1p']]) {
@@ -89,6 +29,15 @@ test('a copy is not laid on a row, nor on the block it is made from; on free gro
   deepEqual(page.el.section, page.before);
   equal(page.drag(['button'], 0, 40, true), '');
   equal(page.el.section.blocks.length, page.before.blocks.length + 1);
+});
+
+test('an edge pulled out may cover the next block; pulled with Alt it also goes the other way, and may not', () => {
+  const page = open(columnsPage(2));
+  equal(page.drag(['c1p'], 40, 0, true, true), 'not-allowed');
+  equal(page.note(), 'That would cover Image “c0p”.');
+  deepEqual(page.el.section, page.before);
+  equal(page.drag(['c0p'], 40, 0, false, true), '');
+  deepEqual(page.el.section.layout.frames.wide.places.c0p.area, [3, 5, 4, 14]);
 });
 
 test('blocks lifted with Space stay where they were when the drop would cover another', () => {
@@ -164,9 +113,12 @@ test('an old overlap on an article that gets larger is said; one that stays or s
   const on = open(page);
   on.drag(['quote'], 80, 0);
   equal(on.note(), '');
-  const less = open(on.el.section);
-  less.alt(['quote'], 'ArrowRight');
-  equal(on.note(), '');
+  places.quote.area = [5, 4, 6, 8];
+  const less = open(page);
+  less.drag(['quote'], -40, 0);
+  deepEqual([less.el.section.layout.frames.wide.places.quote.area, less.note()], [[5, 3, 6, 7], '']);
+  less.alt(['quote'], 'ArrowLeft');
+  equal(less.note(), 'Row 5, column 2.');
   places.quote.area = [6, 5, 8, 9];
   places.button.area = [7, 8, 8, 12];
   const more = open(page);
