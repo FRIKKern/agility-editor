@@ -11,7 +11,8 @@ const EMPTY = 'Link address cannot be empty.', REFUSED = 'This address cannot be
 const MARKUP = '<ui-field data-slot="field"><ui-field-label data-slot="field-label">Link address</ui-field-label>'
   + '<ui-input><input data-slot="input" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"'
   + ' aria-label="Link address" placeholder="https://example.com"></ui-input>'
-  + '<ui-field-error data-slot="field-error" role="alert" hidden></ui-field-error></ui-field>';
+  // BarkUI's look by its slot, not its element: <ui-field-error> takes away words that are put in it from outside.
+  + '<p data-slot="field-error" role="alert" style="margin:0" hidden></p></ui-field>';
 let errors = 0;
 
 /** @typedef {{ top: number, bottom: number, left: number, right: number }} Box */
@@ -48,7 +49,7 @@ export function openLinkField({ box, range, href, save, remove, typed, closed })
   const parts = doc.importNode(new DOMParser().parseFromString(MARKUP, 'text/html').body, true);
   const frame = /** @type {HTMLElement} */ (parts.firstElementChild);
   const input = /** @type {HTMLInputElement} */ (parts.querySelector('input'));
-  const error = /** @type {HTMLElement} */ (parts.querySelector('ui-field-error'));
+  const error = /** @type {HTMLElement} */ (parts.querySelector('[data-slot=field-error]'));
   frame.style.width = input.style.width = '100%';
   // The page draws every placeholder in full ink. Here an example must not look like an address, so it is dimmed.
   field.style.setProperty('--agility-ink', 'var(--ui-foreground)');
