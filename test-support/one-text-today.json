@@ -137,8 +137,7 @@
    "case": "P2",
    "place": "phone layout after a join",
    "fails": [
-    "split",
-    "the phone shows other paragraphs"
+    "split"
    ],
    "why": "Paragraphs are never joined, as in T4. The blocks nobody touched do keep their place."
   },

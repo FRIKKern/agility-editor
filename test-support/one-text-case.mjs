@@ -6,7 +6,7 @@ import { judge, tidy } from './one-text-judge.mjs';
 
 /** @typedef {{ case: string, place: string, passed: boolean, why: string[], counts?: boolean, lost?: number,
  *   moved?: number, extra?: number, keys?: number | null, px?: number, letters?: number, pace?: number,
- *   slowest?: { key: string, ms: number } }} Row */
+ *   slowest?: { key: string, ms: number }, said?: string[] }} Row `said`: what a text was turned away with */
 /** One result line for a case: printed, and kept in ONE_TEXT_OUT for scripts/one-text.mjs.
  * @param {import('node:test').TestContext} t @param {Row} row */
 export function report(t, row) {
@@ -43,7 +43,8 @@ export const runCase = (t, page, each) => t.test(`${each.name}, ${each.place}`, 
     log.push({ want: want.map((unit) => unit.text ?? unit.runs), page: texts(got.page), again: texts(got.again),
       saved: got.saved.map((one) => one.runs) });
     const end = judge(want, got, rule), all = [...why, ...end.why, ...await each.after?.(got, page) ?? []];
-    row = { ...row, ...end, ...more, keys, slowest: { ...page.slowest }, passed: !all.length, why: [...new Set(all)] };
+    row = { ...row, ...end, ...more, keys, slowest: { ...page.slowest }, passed: !all.length, why: [...new Set(all)],
+      ...(end.refused && { said }) };
   } catch (error) { row.why = [`stopped: ${String(error?.message ?? error).split('\n')[0]}`]; }
   if (counts === false) row.counts = false;
   report(s, row);

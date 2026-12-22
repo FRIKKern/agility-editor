@@ -1,5 +1,8 @@
-// Decides whether undo and redo stop at the same places, and whether the caret kept its place on the way to the next
-// line. As one-text-judge.mjs, from what was read alone; no browser here.
+// Decides whether undo and redo stop at the same places, whether the caret kept its place on the way to the next line,
+// and whether a phone layout the author arranged was left alone. As one-text-judge.mjs, from what was
+// read alone; no browser here.
+
+import { tidy } from './one-text-judge.mjs';
 
 /** @typedef {{ text: string, top: number }[]} State what the page shows at one moment, and where */
 /** @param {State} a @param {State} b */
@@ -34,4 +37,28 @@ export function judgeSteps(made, back, forth, pastes) {
 export function judgeColumn(from, to) {
   const px = Math.round(Math.abs(to.x - from) * 10) / 10, letters = Math.round(px / to.letter * 100) / 100;
   return { px, letters, passed: letters <= 1 };
+}
+
+/** @typedef {import('./one-text-judge.mjs').Seen} Seen */
+/** What a change did to a phone layout the author arranged: a block nobody touched has moved, the phone shows other
+ * paragraphs than the wide page does, or words overlap. A join that wasn't made is on both pages, and no fault here.
+ * @param {Seen[]} was the phone before @param {Seen[]} now the phone after @param {Seen[]} wide the wide page after
+ * @param {string[]} others the words of the blocks nobody touched, the topmost second */
+export function phoneChanges(was, now, wide, others) {
+  const at = (/** @type {Seen[]} */ page) => {
+    const found = others.map((words) => page.find((each) => tidy(each.text) === words)?.box);
+    // Measured from the topmost of them: what stands above the page may grow or shrink.
+    const top = found[1]?.[1] ?? 0;
+    return found.map((box) => box ? [box[0], box[1] - top, box[2], box[3] - top] : null);
+  };
+  const before = at(was), after = at(now), why = [];
+  if (!before.every((box, i) => box && after[i] && box.every((edge, j) => Math.abs(edge - after[i][j]) <= 2)))
+    why.push('a block nobody touched moved on the phone');
+  const rest = (/** @type {Seen[]} */ page) => page.map((each) => tidy(each.text))
+    .filter((words) => !others.includes(words)).join('|');
+  if (rest(now) !== rest(wide)) why.push('the phone shows other paragraphs');
+  const meet = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a[0] < b[2] - 1.5 && b[0] < a[2] - 1.5
+    && a[1] < b[3] - 1.5 && b[1] < a[3] - 1.5;
+  if (now.some((a, i) => now.some((b, j) => i < j && meet(a.box, b.box)))) why.push('words overlap on the phone');
+  return why;
 }

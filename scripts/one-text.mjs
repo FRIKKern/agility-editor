@@ -6,7 +6,8 @@
 //                                             list, or fails in another way than it says there
 //   node scripts/one-text.mjs --cases <file>  the pasting cases of another file, as test-support/one-text-cases.json
 //   node scripts/one-text.mjs --only <name>   only the cases whose name fits this pattern, such as "^T9|^L6, middle"
-// Lost and moved are words for the pasted texts (L), and letters for the keys (T): joining paragraphs joins words.
+// Lost and moved are words for the pasted texts (L, and all of another file), and letters for the keys (T): joining
+// paragraphs joins words.
 // A case that counts:false in its file is printed for information and never decides anything.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -14,7 +15,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { groupsOf, titleOf } from '../test-support/one-text-all.mjs';
-import { gatesOf } from '../test-support/one-text-gates.mjs';
 
 const { values: { known, cases: file, only } } = parseArgs({ options: { known: { type: 'boolean' },
   cases: { type: 'string' }, only: { type: 'string' } } });
@@ -40,18 +40,19 @@ const list = known && !file ? JSON.parse(readFileSync('test-support/one-text-tod
 
 console.log(`\n${'case'.padEnd(40)}result  lost moved keys  more`);
 for (const row of rows.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'en', { numeric: true }))) {
-  const { lost = '', moved = '', keys = '', px, letters, slowest } = row;
+  const { lost = '', moved = '', keys = '', px, letters, slowest, said } = row;
   const more = [row.counts === false && 'for information', letters !== undefined && `${px} px, ${letters} letters`,
     slowest?.ms >= 1000 && `${slowest.key} held the page for ${slowest.ms} ms`,
+    said && `turned away, saying: ${said.join(' | ')}`,
     ...row.why].filter(Boolean).join('; ');
   console.log(nameOf(row).padEnd(40) + (row.passed ? 'pass' : 'RED').padEnd(8) + String(lost).padEnd(5)
     + String(moved).padEnd(6) + String(keys).padEnd(6) + more);
 }
-const sum = (/** @type {'lost' | 'moved'} */ key) => counted.filter((row) => !row.case.startsWith('T'))
+const sum = (/** @type {'lost' | 'moved'} */ key) => counted
+  .filter((row) => file || !row.case.startsWith('T'))
   .reduce((all, row) => all + (row[key] ?? 0), 0);
 console.log(`\n${counted.length - red.length} of ${counted.length} pass. Pasted words lost ${sum('lost')}, `
   + `moved ${sum('moved')}. Lines: ${lines}`);
-if (!only) for (const line of gatesOf(rows, !!file)) console.log(line);
 for (const name of missing) console.log(`No single result for ${name}`);
 
 const listed = (/** @type {{ case: string, place: string }} */ row) =>

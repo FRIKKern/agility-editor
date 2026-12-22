@@ -5,8 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { around, compare, judge, PLACES, pasted, readCases, runsOf, saysWhy, tells,
   textOf } from '../test-support/one-text-judge.mjs';
-import { gatesOf } from '../test-support/one-text-gates.mjs';
-import { judgeColumn, judgeSteps } from '../test-support/one-text-steps.mjs';
+import { judgeColumn, judgeSteps, phoneChanges } from '../test-support/one-text-steps.mjs';
 
 /** @typedef {import('../test-support/one-text-judge.mjs').Unit} Unit */
 const read = (/** @type {Unit[]} */ units) => units.map((unit, i) => ({ text: textOf(unit), runs: runsOf(unit),
@@ -144,22 +143,19 @@ test('the caret may move one letter to the side', () => {
   assert.equal(judgeColumn(100, { x: 91, letter: 8 }).passed, false);
 });
 
-test('each goal is answered by its own lines', () => {
-  const row = { case: 'L1', place: 'middle', passed: true, why: [], lost: 0, moved: 0, saved: true, safe: true };
-  const rows = [...['L1', 'L11', 'T4', 'T6', 'T9', 'T10', 'P1'].map((name) => ({ ...row, case: name })),
-    { ...row, case: 'P2', place: 'phone layout after a join' }];
-  const no = (/** @type {object} */ change, /** @type {string} */ name) => gatesOf(rows.map((each) =>
-    each.case === name ? { ...each, ...change } : each), false).filter((line) => line.includes('NO '))
-    .map((line) => line.trim().slice(5, 6)).join('');
-  assert.equal(no({}, 'L1'), '');
-  assert.equal(no({ lost: 1 }, 'L1'), '1');
-  assert.equal(no({ passed: false, why: ['split'] }, 'T4'), '', 'a missing join is in the rest');
-  assert.equal(no({ passed: false, why: ['split'] }, 'P2'), '');
-  assert.equal(no({ passed: false, why: ['split', 'a block nobody touched moved on the phone'] }, 'P2'), '7');
-  assert.equal(no({ passed: false, why: ['stopped: x'], lost: undefined, moved: undefined, saved: undefined,
-    safe: undefined }, 'L11'), '126', 'a case that never ended meets nothing');
-  assert.equal(no({ passed: false, why: ['no note says why'] }, 'T6'), '3');
-  assert.equal(no({ passed: false }, 'T9'), '4');
-  assert.equal(no({ lost: 2 }, 'T10'), '5');
-  assert.deepEqual(gatesOf([row], true).filter((line) => /^ {2}(yes|NO)/.test(line)).length, 3);
+test('a phone layout is left alone, and the phone shows what the wide page shows', () => {
+  const at = (/** @type {[string, number, number][]} */ ...list) => list.map(([text, left, top]) =>
+    ({ text, runs: [{ text }], box: [left, top, left + 90, top + 20] }));
+  const others = ['Title', 'Below', 'Last'], kept = at(['Below', 0, 0], ['Last', 100, 0], ['Title', 0, 40]);
+  const pair = at(['Above', 0, 80], ['Target', 0, 120]), joined = at(['AboveTarget', 0, 80]);
+  const why = (/** @type {typeof kept} */ now, /** @type {typeof kept} */ wide) =>
+    phoneChanges([...kept, ...pair], now, wide, others);
+  const OTHER = ['the phone shows other paragraphs'], MOVED = ['a block nobody touched moved on the phone'];
+  assert.deepEqual(why([...kept, ...joined], [...kept, ...joined]), []);
+  assert.deepEqual(why([...kept, ...pair], [...kept, ...pair]), [], 'a join that was not made is no fault here');
+  assert.deepEqual(why([...kept, ...pair], [...kept, ...joined]), OTHER, 'joined on the wide page alone');
+  assert.deepEqual(why(kept, [...kept, ...joined]), OTHER, 'the joined paragraph is gone from the phone');
+  assert.deepEqual(why(kept, [...kept, ...pair]), OTHER, 'both are gone from the phone');
+  assert.deepEqual(why([...kept.slice(1), ...at(['Below', 0, 160]), ...joined], [...kept, ...joined]), MOVED);
+  assert.deepEqual(why([...kept, ...at(['AboveTarget', 0, 50])], [...kept, ...joined]), ['words overlap on the phone']);
 });
