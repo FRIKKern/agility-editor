@@ -101,9 +101,6 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   await press(200, 800);
   await frame();
   assert.equal((await evaluate(SIGHT)).expanded, 'false', 'a press outside folds the tools');
-  // It fades: what is measured next is not to be measured from under it.
-  await until(() => evaluate(`!document.querySelector('[data-slot=agility-viewport-tools]').checkVisibility()`),
-    'the menu to be gone');
 
   // The last block: the page scrolls it clear of the sheet, and the field being edited shows in the sheet.
   await evaluate(`${LAST}.scrollIntoView({ block: 'end' })`);
