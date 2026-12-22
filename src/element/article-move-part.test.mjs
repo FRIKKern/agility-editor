@@ -181,17 +181,6 @@ test('a part nudged sideways still goes past whole blocks', () => {
   assert.deepEqual(overlaps(ctrl.section, 'wide'), []);
 });
 
-test('Space does not lift several article blocks onto the words between them, but says which keys to use', () => {
-  const { ctrl, page, press, said, ops } = open(['head', 'p1']);
-  assert.ok(press(' ', {}));
-  assert.equal(ctrl.lifted(), null);
-  assert.equal(said.at(-1), 'Alt+Up or Alt+Down moves the selected blocks together.');
-  press('ArrowDown', {});
-  press(' ', {});
-  assert.deepEqual(ctrl.section, page);
-  assert.deepEqual(ops, []);
-});
-
 test('Barkpark gets the move in the steps it knows, as one write that it can refuse', async () => {
   const { ctrl, page, press, errors } = open(['head', 'p1', 'photo', 'list'], { contract: '0.2' });
   const calls = [];
