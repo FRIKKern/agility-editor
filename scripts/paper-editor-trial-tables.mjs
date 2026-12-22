@@ -38,6 +38,19 @@ const OWN = [
   'Tea\t4,50\nCake\t', ['Tea', '4,50', 'Cake']),
 ];
 
+/** Plain text with Markdown signs: a sign is a character the writer copied. The marked ones wait for Barkpark. */
+const WAITS = 'waits for Barkpark', SIGNS = /** @type {const} */ ([['- [ ] task', WAITS], ['# head', WAITS],
+  ['1. first', WAITS], ['*word*', WAITS], ['a_b_c', ''], ['> said', WAITS], ['```', ''], ['```\nlet a\n```', WAITS],
+  ['Intro\n- [ ] task\n# head\n1. first\n*word*\na_b_c\n> said\n```\nlet a\n```', WAITS]])
+  .map(([text, waits]) => own(`${JSON.stringify(text)}${waits && `, ${waits}`}`, 'alone', '', text, text.split('\n'),
+    text.includes('\n') ? [] : [{ words: text }]));
+/** Pastes with no words to add: the page stays as it was, and the writer is told. Name, HTML, plain text, file. */
+const PNG = 'image/png', PICTURE = '<img src="https://example.org/a.png" alt="A">';
+const NOTHING = [[`a picture file alone, ${WAITS}`, '', '', PNG], ['a picture file and its HTML', PICTURE, '', PNG],
+  ['a picture by its address', PICTURE, '', ''], ['cells and a picture file', ROW, TABS, PNG],
+  ['a rule', '<hr>', '', ''], ['empty cells', '<table><tr><td></td><td></td></tr></table>', '\t', ''],
+  ['another kind of file', '', '', 'application/pdf']];
+
 const LINKED = { text: 'Read the guide', italic: true, href: 'https://example.org/guide' };
 const PLACES = {
   alone: { runs: [{ text: '' }], at: [0, 0], before: '', after: '' },
@@ -99,7 +112,8 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
   const report = async (given, blocks) => ({ given, page: await T('words()'), note: await T('note()'),
     saved: blocks.flatMap(editorParagraphs).map(cleanRuns).filter((runs) => runs.length) });
   assert.equal(SHARED.length, 18, 'the shared cases are all here');
-  for (const [from, list] of /** @type {const} */ ([['shared', SHARED], ['own', OWN]])) for (const c of list) {
+  for (const [from, list] of /** @type {const} */ ([['shared', SHARED], ['own', OWN],
+    ['signs', SIGNS]])) for (const c of list) {
     await t.test(`${from}: ${c.name}`, async (s) => {
       const place = PLACES[c.where];
       assert.ok(place, `a known place: ${c.where}`);
@@ -126,10 +140,22 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
       assert.deepEqual(leaves(await live()), all, 'redo brings all of it back');
     });
   }
+  for (const [name, ...clipboard] of NOTHING) await t.test(`nothing to add: ${name}`, async (s) => {
+    await T(`mount('bp-paper-canvas', [{ text: 'Old words' }])`);
+    await T('el.focusSelection()');
+    await sleep(60);
+    const start = await live();
+    await T(`paste(${clipboard.map((part) => JSON.stringify(part)).join(', ')})`);
+    await sleep(600);
+    const now = await live(), said = await report(name, now);
+    s.diagnostic(JSON.stringify({ ...said, events: await T('events') }));
+    assert.deepEqual([now, said.page], [start, ['Old words']]);
+    assert.ok(said.note, 'the writer is told');
+  });
   // The editor's own cases, not Agility's setup: a list where lists are allowed and bold is not, and bold's shortcut
   // reaching the editor.
   const some = { ...VOCABULARY, lists: ['bullet', 'number'] };
-  await t.test('editor: list in three levels with bold, lists allowed, bold not', async (s) => {
+  await t.test('editor: list in three levels with bold, lists allowed, bold not, ' + WAITS, async (s) => {
     await T(`mount('bp-paper-canvas', [{ text: '' }], undefined, ${JSON.stringify(some)})`);
     await T('el.focusSelection()');
     const plain = 'Coat warm\nWool grey\nThin lined\nBoots';
@@ -138,7 +164,9 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
     await T(`paste(${JSON.stringify(html)}, ${JSON.stringify(plain)})`);
     await sleep(600);
     const blocks = await live(), all = leaves(blocks);
-    s.diagnostic(JSON.stringify({ ...await report(plain, blocks), blocks }));
+    const said = await report(plain, blocks);
+    s.diagnostic(JSON.stringify({ ...said, blocks }));
+    assert.ok(all.some((leaf) => leaf.text.trim()) || said.note, 'a paste that adds nothing says so');
     assert.equal(bare(all.map((leaf) => leaf.text).join('')), bare(plain), 'none lost, none twice, in order');
     assert.ok(!all.some((leaf) => leaf.bold), 'no bold');
   });

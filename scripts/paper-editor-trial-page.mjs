@@ -88,10 +88,11 @@ export const PAGE = String.raw`function install(id, vocabulary) {
     getSelection().setBaseAndExtent(...a, ...b);
   };
   T.note = () => T.el.querySelector('[data-bp-paste-notice]')?.textContent ?? '';
-  T.paste = (html, text) => {
+  T.paste = (html, text, file = '') => {
     const data = new DataTransfer();
     data.setData('text/html', html);
     data.setData('text/plain', text);
+    if (file) data.items.add(new File(['x'], 'copied', { type: file }));
     T.el.querySelector('.ProseMirror')
       .dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   };
