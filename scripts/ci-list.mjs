@@ -6,8 +6,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  // Until 2026-12-25 14:00 pr.yml and main.yml run 4 of these at a time (max-parallel: 4). After that it is 2 again:
-  // agility may then hold 4 GitHub-hosted jobs at once, main included, with at most 2 runs at once (held by hand).
+  // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
+  // (max-parallel: 2) and at most 2 runs go at once (held by hand; GitHub cannot cap runs without cancelling them).
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run), and
   // node --test runs as four shards: on 2026-12-12 its work was 1054 s a run (1154 s at most) and the slowest of six
   // shards was 1.22 times the mean (1.50 at worst), so the slowest of four is about 335 s and 447 s at worst.
