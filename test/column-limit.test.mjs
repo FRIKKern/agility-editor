@@ -30,6 +30,7 @@ const PAGES = {
   'three': [page(3, 6), 61.5],
   'three, with large gaps': [page(3, 6, (s) => { s.layout.grid.gap = 'token:gap.l'; }), 63],
   'three wide ones': [page(3, 8), 0],
+  'three uneven ones': [page(3, 6, (s) => { s.layout.frames.wide.places.c0.area = [12, 6, 13, 10]; }), 0],
   'two': [page(2, 8), 0],
   'four': [page(4, 4), 0],
   'three on a page without the article choice': [page(3, 6, (s) => { delete s.layout.article; }), 0],

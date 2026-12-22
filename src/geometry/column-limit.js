@@ -15,7 +15,8 @@ const CONTENT_PX = 600;
 /** The canvas that holds it, and the room between the canvas's own edges, in rem. */
 export const NARROW_PAGE = (CONTENT_PX + BLOCK_PX + 16) / REM, NARROW_ROOM = (CONTENT_PX + BLOCK_PX) / REM;
 
-/** The most columns side by side on one row, and the span of the narrowest where there are three.
+/** The most columns side by side on one row, and the span of the narrowest row of three equal ones. Three that the
+ * author made uneven stay as they were made: a narrow one among them would give a wide window the phone's layout.
  * @param {number[][]} areas */
 function rows(areas) {
   let most = 1, span = COLS;
@@ -28,13 +29,14 @@ function rows(areas) {
       else columns.push([left, right]);
     }
     most = Math.max(most, columns.length);
-    if (columns.length === 3) span = Math.min(span, ...columns.map(([left, right]) => right - left));
+    const spans = columns.map(([left, right]) => right - left);
+    if (spans.length === 3 && new Set(spans).size === 1) span = Math.min(span, spans[0]);
   }
   return { most, span };
 }
 
 /** In rem, so larger text gets it sooner; 0 for a page with no such limit: one without the article look, without a row
- * of three, with a row of four or more, or whose columns are wide enough wherever Wide shows.
+ * of three equal columns, with a row of four or more, or whose columns are wide enough wherever Wide shows.
  * @param {Section | null | undefined} section */
 export function columnLimit(section) {
   const wide = section && articleLook(section) ? section.layout.frames?.wide : undefined;
