@@ -185,7 +185,7 @@ test('nothing to link opens nothing, and a narrow window says what to do instead
   await select(2, 6);
   await key('k', { ctrlKey: true });
   assert.equal(field(), null);
-  assert.match(said(), /Edit paragraph in the panel/);
+  assert.match(said(), /Edit paragraph, below the page/);
   assert.equal(document.getSelection().toString(), 'lamp');
 });
 

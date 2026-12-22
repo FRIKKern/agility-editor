@@ -17,7 +17,7 @@ import { bodyOf, insertParagraphs } from './paragraph-insert.js';
 /** @typedef {import('./paragraph-insert.js').Words} Words */
 
 const UNKNOWN = 'This paragraph holds formatting that cannot be edited here. Nothing was changed.';
-const NARROW_LINK = 'On a narrow window, add or change a link with Edit paragraph in the panel.';
+const NARROW_LINK = 'On a narrow window, add or change a link with Edit paragraph, below the page.';
 const LOADING = 'The editor for formatted text is still loading. Try again in a moment.';
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl @param {(text: string) => string} say

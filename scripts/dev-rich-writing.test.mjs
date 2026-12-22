@@ -55,7 +55,7 @@ for (const [width, scheme] of looks) test(`italic and a link typed in the paragr
     await sleep(100);
     const note = await evaluate(`(() => { const n = document.querySelector('[data-slot=agility-key-note]');
       return [n.textContent, n.getBoundingClientRect().height > 10]; })()`);
-    assert.deepEqual([/Edit paragraph in the panel/.test(note[0]), note[1]], [true, true], 'the way to a link is seen');
+    assert.deepEqual([/Edit paragraph, below the page/.test(note[0]), note[1]], [true, true], 'the way is seen');
     await shot('rich-3-no-link-here');
   }
   const link = width >= 640;
@@ -69,16 +69,20 @@ for (const [width, scheme] of looks) test(`italic and a link typed in the paragr
     { type: 'text', text: 'should', marks: [{ type: 'link', href: HREF }] });
   await shot('rich-4-after');
   if (!link) {
-    // The note's way is there: the panel's button can be scrolled to, pressed, and opens a field for the address.
+    // The note's way is there: the button can be scrolled to, pressed, and opens a field for the address. It is off
+    // until the save is done.
+    await page.settled(JSON.stringify((await saved()).blocks));
     const place = await evaluate(`(() => { const b = document.querySelector('ui-button[aria-label="Edit paragraph"]');
       b.scrollIntoView({ block: 'center' });
       const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-      return { x, y, seen: b.contains(document.elementFromPoint(x, y)) }; })()`);
-    assert.ok(place.seen, 'Edit paragraph can be pressed');
+      const at = document.elementFromPoint(x, y), after = document.querySelector('bp-agility').getBoundingClientRect();
+      return { x, y, seen: b.contains(at), at: at?.outerHTML.slice(0, 120), button: b.outerHTML.slice(0, 160),
+        below: r.top >= after.bottom }; })()`);
+    assert.ok(place.seen && place.below, `Edit paragraph can be pressed, below the page: ${JSON.stringify(place)}`);
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent',
       { type, x: place.x, y: place.y, button: 'left', clickCount: 1 });
     await until(() => evaluate(`!!document.querySelector('[role=group] input[aria-label="Link URL"]')`),
-      'the panel\'s own way to a link');
+      'its field for a link');
     await shot('rich-4-edit-paragraph');
     await evaluate(`document.querySelector('ui-button[aria-label="Cancel paragraph"] [data-slot=button]').click()`);
   }
