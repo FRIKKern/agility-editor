@@ -28,12 +28,15 @@ function patterns(article) {
   const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}`
     + `(?:(${cards})|${quote.replace(/[.]/g, '\\.')})?>`, 'y');
   const P_STYLE = [DESCRIPTION_STYLE, LEAD_STYLE].join('|') + (article ? '|' + ARTICLE_STYLES : '');
-  const emphasis = `<em>${ESCAPED}</em>`;
-  const link = `<a href="${ATTRIBUTE_VALUE}">(?:${emphasis}|${ESCAPED})</a>`;
+  // One order of marks: bold, italic, code. Each part opens with a tag, so words are read one way only.
+  const lines = `${ESCAPED}(?:<br>${ESCAPED})*`, code = `<code>${lines}</code>`;
+  const italic = `<em>(?:${code}|${lines})</em>`, bold = `<strong>(?:${italic}|${code}|${lines})</strong>`;
+  const inner = `${ESCAPED}(?:(?:${bold}|${italic}|${code}|<br>)${ESCAPED})*`;
+  const link = `<a href="${ATTRIBUTE_VALUE}">${inner}</a>`;
   const CONTENT = new RegExp([
     String.raw`<(?<tag>h[1-6])(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>(?<text>${ESCAPED})</\k<tag>>`,
     `<p(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>${ESCAPED}(?:<br>${ESCAPED})*</p>`,
-    `<p(?:${P_STYLE})? data-rich="true" dir="auto">${ESCAPED}(?:(?:${emphasis}|${link})${ESCAPED})*</p>`,
+    `<p(?:${P_STYLE})? data-rich="true" dir="auto">${inner}(?:${link}${inner})*</p>`,
     `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})${AUTO_DIR}>${ESCAPED}</a>`,
     `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${photo}${ELEMENT_ATTRS}>`,
     `${BUTTON_OPEN}<a href="(?<button>${ATTRIBUTE_VALUE})"${BUTTON_LINK}${AUTO_DIR}>`

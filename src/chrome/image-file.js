@@ -1,8 +1,11 @@
 // An image chosen from the author's computer, as the base64 data URL the page already stores (safePageUrl's PNG,
-// JPEG, GIF, WebP and AVIF), or the plain words for why it cannot be. A small one is kept byte for byte, but for what
-// a camera wrote beside it (picture-file.js). A larger one is made smaller here in the browser (image-shrink.js). A
-// moving one can't be without stopping it, so it is kept or refused. The page's own size limit has the last word.
-import { pictureMark, readPicture } from '../model/picture-file.js';
+// JPEG, GIF, WebP and AVIF), or the plain words for why it cannot be. A small one is stored as it was when every part
+// of it is accounted for (picture-file.js). Any other still one is drawn again and made smaller here in the browser
+// (image-shrink.js). A moving one can't be without stopping it, so it is stored or refused. How many pixels it has is
+// read from the file first, so the browser is never asked to open one too large for it. The page's own size limit has
+// the last word.
+import { pictureMark } from '../model/picture-bytes.js';
+import { readPicture } from '../model/picture-file.js';
 import { safePageUrl } from '../model/page-url.js';
 import { PICTURE_BYTES, shrinkPicture } from './image-shrink.js';
 
@@ -18,14 +21,22 @@ export const unreadable = (name) => `“${name}” could not be opened as an ima
 /** @param {string} name */
 export const heicPhoto = (name) => `“${name}” is a HEIC photo, which web pages can’t show. `
   + 'Save it as JPEG and choose that file.';
+// An opened picture takes 4 bytes a pixel whatever its file takes, so a file of 80 KB can ask for gigabytes. 65 million
+// is about 260 MB. The largest phone photos are 50 million (8160 × 6120), and a phone's longest panorama 63.
+const MOST_PIXELS = 65e6, LONGEST_SIDE = 32767;
+// A still picture stored as it was is opened at its full size by every reader, so a larger one is drawn smaller.
+const KEPT_PIXELS = 16e6;
+/** @param {string} name @param {number} width @param {number} height */
+export const tooManyPixels = (name, width, height) => `“${name}” is ${width} × ${height} pixels, which is too large to `
+  + 'open here. Choose one of at most 65 megapixels.';
 export const PAGE_FULL = 'There isn’t enough room left on this page for the picture, even made smaller: '
   + 'the page would be over 1 MB. Take another picture off the page, or paste a web address.';
 export const PAGE_TIGHT = 'The page is almost full, so this photo lost detail you may notice. '
   + 'For a sharper one, take another picture off the page and choose it again.';
 export const MOVING_TOO_LARGE = 'This moving picture is too big: with it, the page would be over 1 MB. '
   + 'Making it smaller here would stop it moving. Choose a smaller one, or paste a web address.';
-export const MOVING_HELD = 'This moving picture holds data about where or how it was made that can’t be taken out '
-  + 'here. Save it as a GIF or WebP and choose that file.';
+export const MOVING_HELD = 'This moving picture may hold data about where or how it was made that can’t be taken '
+  + 'out here. Save it as a GIF and choose that file.';
 
 export const MAIL_HIDES = 'Some mail programs, such as older Outlook, won’t show it in an email.';
 /** Whether a stored picture is of a kind some mail programs leave out. @param {string} src */
@@ -65,13 +76,16 @@ export async function readImageFile(win, file, fits = () => true) {
   const bytes = await read(win, file, 'readAsArrayBuffer');
   const picture = bytes && readPicture(new Uint8Array(bytes));
   if (!picture) return { issue: unreadable(file.name) };
-  const { type, moving, redraw, held, clean } = picture;
-  if (held) return { issue: MOVING_HELD };
+  const { type, width, height, moving, clean } = picture;
+  if (!width) return { issue: unreadable(file.name) };
+  if (width * height > MOST_PIXELS || Math.max(width, height) > LONGEST_SIDE)
+    return { issue: tooManyPixels(file.name, width, height) };
+  if (moving && !clean) return { issue: MOVING_HELD };
   const url = async (/** @type {Blob} */ blob) => safePageUrl(await read(win, blob, 'readAsDataURL'), true);
   try {
-    const mark = pictureMark(new Uint8Array(bytes)), stored = new win.Blob([clean], { type });
-    if (!redraw && (moving || clean.length <= PICTURE_BYTES)) {
-      const src = await url(stored), probe = new win.Image();
+    const mark = pictureMark(new Uint8Array(bytes));
+    if (clean && (moving || (clean.length <= PICTURE_BYTES && width * height <= KEPT_PIXELS))) {
+      const src = await url(new win.Blob([/** @type {any} */ (clean)], { type })), probe = new win.Image();
       probe.src = src;
       await probe.decode();
       if (fits(src)) return { src, mark };

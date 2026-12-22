@@ -14,7 +14,7 @@ const ROOMS = [PICTURE_BYTES, 96000, 72000];
 // A photo less alike than this at PICTURE_BYTES shows what it lost, as thin leaves in mist do: it takes one of these
 // instead. The two are compared small, where grain nobody misses evens out and lost detail does not. Of the real photos
 // measured, that forest was 0.949, a harbour that still looks right 0.955 and a face 0.979.
-const CLEAR = 0.952, COMPARED = 678, DETAILED_ROOMS = [240000, 200000, 160000];
+const CLEAR = 0.952, COMPARED = 678, TALLEST = 2712, DETAILED_ROOMS = [240000, 200000, 160000];
 const WIDTHS = [1808, 1600, 1356, 1200, 1085, 904];
 // Under this quality a sky or a face shows blocks, and a narrower picture looks better than a coarser one.
 const COARSEST = 0.35, FINEST = 0.92, TRIES = 6;
@@ -39,6 +39,11 @@ function drawAt(doc, picture, width) {
   return canvas;
 }
 
+/** Gives a canvas's memory back at once. @param {HTMLCanvasElement | null | undefined} canvas */
+function release(canvas) {
+  if (canvas) canvas.width = canvas.height = 0;
+}
+
 /** @param {HTMLCanvasElement} canvas */
 function seeThrough(canvas) {
   const { data } = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'))
@@ -52,6 +57,7 @@ function seeThrough(canvas) {
 async function finest(canvas, type, most) {
   let low = COARSEST, high = FINEST, best = await encode(canvas, type, low);
   if (!best || best.size > most) return null;
+  if (type === 'image/png') return best; // it has no quality to choose
   for (let i = 0; i < TRIES; i++) {
     const quality = (low + high) / 2, blob = await encode(canvas, type, quality);
     if (blob && blob.size <= most) [best, low] = [blob, quality];
@@ -64,17 +70,24 @@ async function finest(canvas, type, most) {
  * already made smaller gives higher numbers. @param {Window & typeof globalThis} win @param {ImageBitmap} picture
  * @param {Blob} blob */
 async function alike(win, picture, blob) {
-  const small = await win.createImageBitmap(blob), width = Math.min(COMPARED, picture.width);
-  const height = Math.max(1, Math.round(width * picture.height / picture.width));
-  const [one, two] = [picture, small].map((from) => {
-    const canvas = Object.assign(win.document.createElement('canvas'), { width, height });
+  const small = await win.createImageBitmap(blob);
+  const scale = Math.min(1, COMPARED / picture.width, TALLEST / picture.height);
+  const width = Math.max(1, Math.round(picture.width * scale));
+  const height = Math.max(1, Math.round(picture.height * scale));
+  const canvas = Object.assign(win.document.createElement('canvas'), { width, height });
+  try {
     const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { willReadFrequently: true }));
     context.imageSmoothingQuality = 'high';
-    context.drawImage(from, 0, 0, width, height);
-    return context.getImageData(0, 0, width, height).data;
-  });
-  small.close();
-  return pictureLikeness(one, two, width, height);
+    const [one, two] = [picture, small].map((from) => {
+      context.clearRect(0, 0, width, height);
+      context.drawImage(from, 0, 0, width, height);
+      return context.getImageData(0, 0, width, height).data;
+    });
+    return pictureLikeness(one, two, width, height);
+  } finally {
+    small.close();
+    release(canvas);
+  }
 }
 
 /** @typedef {{ blob: Blob, worse: boolean }} Smaller `worse`: the page had no room for it to look right */
@@ -87,22 +100,24 @@ async function alike(win, picture, blob) {
  */
 export async function shrinkPicture(win, file, fits) {
   const picture = await win.createImageBitmap(file);
+  /** @type {HTMLCanvasElement | null} */ let first = null;
   try {
-    const first = drawAt(win.document, picture, WIDTHS[0]);
-    if (!first) return null;
-    const clear = file.type !== 'image/jpeg' && seeThrough(first);
+    const full = first = drawAt(win.document, picture, WIDTHS[0]);
+    if (!full) return null;
+    const clear = file.type !== 'image/jpeg' && seeThrough(full);
     if (clear || (file.type === 'image/png' && file.size <= DRAWING_BYTES)) {
-      const exact = await encode(first, 'image/png');
+      const exact = await encode(full, 'image/png');
       if (exact && exact.size <= PICTURE_BYTES && await fits(exact)) return { blob: exact, worse: false };
     }
     // A browser that can't write WebP makes a see-through picture narrower, still as PNG.
-    const type = !clear ? 'image/jpeg' : await encode(first, 'image/webp', COARSEST) ? 'image/webp' : 'image/png';
+    const type = !clear ? 'image/jpeg' : await encode(full, 'image/webp', COARSEST) ? 'image/webp' : 'image/png';
     /** The widest that is fine enough within `most` bytes. @param {number} most */
     const within = async (most) => {
       for (const width of WIDTHS) {
-        if (width !== WIDTHS[0] && width >= first.width) continue;
-        const canvas = width === WIDTHS[0] ? first : drawAt(win.document, picture, width);
+        if (width !== WIDTHS[0] && width >= full.width) continue;
+        const canvas = width === WIDTHS[0] ? full : drawAt(win.document, picture, width);
         const blob = canvas && await finest(canvas, type, most);
+        if (canvas !== full) release(canvas);
         if (blob) return blob;
       }
       return null;
@@ -120,5 +135,6 @@ export async function shrinkPicture(win, file, fits) {
     return null;
   } finally {
     picture.close();
+    release(first);
   }
 }

@@ -11,7 +11,7 @@ const FIGURE = { type: 'figure', id: 'img', src: '/old.png', alt: 'An old boat',
 
 /** @param {object} [start] @param {boolean} [readOnly] */
 function mount(start = {}, readOnly = false) {
-  const { window } = new JSDOM('');
+  const { window } = new JSDOM('', { url: 'https://site.example/edit' });
   const calls = [], probes = [];
   window.Image = class extends window.EventTarget {
     set src(url) { probes.push([url, this]); }
@@ -104,17 +104,26 @@ test('words written in the same edit stay, and a refused edit changes nothing', 
 });
 
 test('the same picture at a safer address keeps its words in silence', async () => {
-  for (const next of ['https://example.com/a.png?w=2', '/a.png?w=2']) {
-    const i = mount({ src: 'http://example.com/a.png?w=2' });
+  for (const [src, next] of [['http://example.com/a.png?w=2', 'https://example.com/a.png?w=2'],
+    ['https://site.example/a.png?w=2', '/a.png?w=2']]) {
+    const i = mount({ src });
     i.type('src', next);
     i.press('Apply');
     assert.deepEqual(i.calls, [{ src: next }]);
     assert.deepEqual(await i.notes(), []);
   }
-  const other = mount({ src: 'http://example.com/a.png' });
-  other.type('src', 'https://example.com/b.png');
-  other.press('Apply');
-  assert.deepEqual(other.calls, [{ src: 'https://example.com/b.png', alt: '' }]);
+  for (const [src, next] of [['http://example.com/a.png', 'https://example.com/b.png'],
+    ['http://example.com/a.png', 'https://other.example/a.png'], ['http://example.com/a.png', '/a.png'],
+    ['http://example.com/a.png', 'http://other.example/a.png'],
+    ['https://example.com/a.png', 'http://example.com/a.png'],
+    ['http://example.com/a.png?w=2', 'https://example.com/a.png?w=3'], ['/a.png', 'https://site.example/a.png'],
+    ['http://example.com:8080/a.png', 'https://example.com/a.png']]) {
+    const other = mount({ src });
+    other.type('src', next);
+    other.press('Apply');
+    assert.deepEqual(other.calls, [{ src: next, alt: '' }], `${src} to ${next} asks again`);
+    assert.equal((await other.notes())[0][0], NO_DESCRIPTION);
+  }
 });
 
 test('repairing an address that showed nothing keeps the words and asks whether they fit', async () => {
