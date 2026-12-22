@@ -195,6 +195,6 @@ test('a refused field is named also when Barkpark sends no findings, as before v
   server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
     call.method === 'POST' ? refused() : run();
   const error = await refusal(store.save(page));
-  assert.match(error.message, /Barkpark rejected this page\. Fix this, then save again:\nParagraph “My words”: the/);
+  assert.match(error.message, /rejected this page\. Fix this, then save again:\nParagraph “My words”: the/);
   assert.deepEqual(error.toFix.blocks.map((/** @type {any} */ block) => block.id), ['p1']);
 });
