@@ -29,6 +29,10 @@ export function mountPublishWhy({ doc, editor, group }) {
   line.style.cssText = 'margin:0;min-width:0';
   const quiet = () => { if (line.textContent) sayIn(line, ''); };
   if (!putSaid(editor, [line], 'answer', { fits: true, empty: quiet })) return;
+  // Once something else is said in its place, it doesn't come back. An error that stands is the reason itself: it
+  // keeps the place, and this is only read out.
+  const box = /** @type {HTMLElement} */ (line.parentElement), covered = () => { if (box.hidden) quiet(); };
+  new Observer(covered).observe(box, { attributeFilter: ['hidden'] });
   // In reach of Tab also while it waits, so that its reason is read there.
   slot.closest('ui-button')?.setAttribute('focusable-when-disabled', '');
   /** The reason that was answered. */ let told = '';
@@ -37,6 +41,7 @@ export function mountPublishWhy({ doc, editor, group }) {
     if (!slot.hasAttribute('data-disabled') || !slot.title) return;
     told = slot.title;
     sayIn(line, why.endsWith('.') ? why : `${why}.`);
+    covered();
     for (const part of LEADS[why] ?? []) {
       const next = /** @type {HTMLElement | null} */ (doc.querySelector(part));
       next?.focus(/** @type {FocusOptions} */ ({ focusVisible: true }));

@@ -130,7 +130,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await pressWhenStill(tab, 'ui-button[aria-label=Apply] [data-slot=button]');
     await wait("editor.hasAttribute('draft-unsaved') && !editor.readOnly");
     assert.equal(await evaluate("document.querySelector('#check').hasAttribute('disabled')"), true);
-    assert.deepEqual(await publishState(), [true, 'true', -1, 'Retry save first', true, 'visible']);
+    assert.deepEqual(await publishState(), [true, 'true', 0, 'Retry save first', true, 'visible']);
     assert.equal(await evaluate('note.textContent'), 'Retry save first');
     // Apply returns focus to the canvas, which can scroll the retry button above the window.
     await evaluate('scrollTo(0, 0)');
@@ -151,7 +151,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await proofState('Blocked');
     // A blocked proof keeps the reader notes a clean one shows.
     assert.equal(await evaluate('proofSurfaces.hidden'), false);
-    assert.deepEqual(await publishState(), [true, 'true', -1, 'Fix the issue in Proof first', true, 'visible']);
+    assert.deepEqual(await publishState(), [true, 'true', 0, 'Fix the issue in Proof first', true, 'visible']);
     assert.equal(await evaluate('note.textContent'), 'Fix the issue in Proof first');
     await screenshot('05-blocked-proof.png');
 
@@ -197,7 +197,7 @@ test('Check page unlocks Publish request for the saved revision only',
     for (const frame of Object.values(draft.section.layout.frames)) frame.places = {};
     await saveAndCheck(NOTHING);
     await evaluate("window.note = document.querySelector('[data-slot=agility-publish] small')");
-    assert.deepEqual(await publishState(), [true, 'true', -1, NOTHING, true, 'visible']);
+    assert.deepEqual(await publishState(), [true, 'true', 0, NOTHING, true, 'visible']);
     assert.equal(await evaluate('note.textContent'), 'No blocks yet. Use Start again below.', 'two lines, under it');
     assert.equal(await evaluate('document.activeElement.id'), 'proof-status', 'focus lands on the line');
     await screenshot('08-no-blocks.png', '#proof-status');

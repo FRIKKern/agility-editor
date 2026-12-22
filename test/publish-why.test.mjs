@@ -8,6 +8,7 @@ import { publishBlock } from '../src/element/history-view.js';
 import { createProofState } from '../src/element/proof.js';
 import { checkRunning, createChromeBar, NOT_CHECKED, NOTHING_TO_CHECK } from '../src/chrome/bar.js';
 import { LEADS } from '../src/chrome/publish-why.js';
+import { putSaid, sayIn } from '../src/chrome/said-place.js';
 import { mountHeader, mountMore } from '../src/chrome/standalone-header.js';
 
 const PAGE = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -34,7 +35,13 @@ function open() {
   const state = (/** @type {string} */ proofBlock, readOnly = false) =>
     sync({ frame: 'wide', canUndo: false, undoTitle: '', readOnly, proofBlock });
   state(NOT_CHECKED);
-  return { doc, group, button, line, state, published: () => published };
+  /** Something else that is said in the bar. @param {'answer' | 'error'} kind */
+  const other = (kind) => {
+    const node = doc.createElement('p');
+    putSaid(editor, [node], kind);
+    return node;
+  };
+  return { doc, group, button, line, state, other, published: () => published };
 }
 const at = (/** @type {Document} */ doc) => {
   const node = doc.activeElement;
@@ -101,6 +108,33 @@ test('the answer goes with its reason, and a page that can be published has none
   state(NOT_CHECKED);
   await turn();
   assert.equal(line.textContent, '', 'and nothing is said before the next press');
+});
+
+test('it goes for good once something else is said in its place', async () => {
+  const { button, line, other } = open(), moved = other('answer');
+  button.click();
+  assert.equal(line.parentElement?.hidden, false);
+  sayIn(moved, 'Moved to the top.');
+  await turn();
+  sayIn(moved, '');
+  await turn();
+  assert.deepEqual([line.textContent, line.parentElement?.hidden], ['', true]);
+  button.click();
+  assert.equal(line.textContent, 'Run Check page first.', 'the next press says it again');
+});
+
+test('an error that stands keeps its place: the reason is read out, and focus moves', async () => {
+  const { doc, button, line, state, other } = open(), error = other('error');
+  state('Retry save first');
+  sayIn(error, 'Draft not saved.');
+  button.click();
+  assert.deepEqual([line.textContent, error.parentElement?.hidden, at(doc)], ['', false, 'retry-save']);
+  const aloud = doc.querySelector('[data-slot=agility-said-aloud]');
+  for (let i = 0; i < 50 && !aloud?.textContent?.includes('Retry'); i += 1) await new Promise((d) => setTimeout(d, 10));
+  assert.match(aloud?.textContent ?? '', /Retry save first\./);
+  sayIn(error, '');
+  await turn();
+  assert.equal(line.parentElement?.hidden, true, 'and it doesn’t turn up when the error goes');
 });
 
 test('the reasons are those that the editor gives', () => {

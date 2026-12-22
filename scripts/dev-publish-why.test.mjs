@@ -15,6 +15,7 @@ const EDITOR = query('bp-agility');
 const CHECK = '#check [data-slot=button]';
 const PUBLISH = '[data-slot=agility-publish] [data-slot=button]';
 const SHOW = '#proof-issues [data-slot=button]';
+const RETRY = '#retry-save [data-slot=button]';
 const WHY = '[data-slot=agility-publish-why]';
 const PAGE = [
   { id: 'main', type: 'heading', heading: 'Trail guide', level: 1, wide: [1, 1, 3, 12], compact: [1, 1, 3, 9] },
@@ -55,6 +56,9 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
       };
       await send('Page.setFontSizes', { fontSizes: large ? { standard: 32, fixed: 26 } : { standard: 16, fixed: 13 } });
       await view(width, theme, 844);
+      // The page before says the same of being ready, so it is left first.
+      equal((await send('Page.navigate', { url: 'about:blank' })).errorText, undefined);
+      await until(() => evaluate('location.href'), (href) => href === 'about:blank');
       await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, theme);
       await evaluate('document.fonts.ready.then(() => true)');
       await paint();
@@ -81,8 +85,8 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
       await evaluate('scrollTo(0, 0)');
       await click(PUBLISH);
       ok(await evaluate(is(SHOW)), `${at}: focus is on the first thing to mend`);
-      const next = await until(() => evaluate(SAID), ({ text }) => text);
-      deepEqual([next.text, next.inside, next.page], ['Fix the issue in Proof first.', true, true], at);
+      const next = await until(() => evaluate(SAID), ({ seen }) => seen);
+      deepEqual(next, { text: 'Fix the issue in Proof first.', seen: true, inside: true, page: true }, at);
       const [top, bottom, high] = await evaluate(`(({ top, bottom }) => [top, bottom, innerHeight])(
         ${query(SHOW)}.getBoundingClientRect())`);
       ok(top >= 0 && bottom <= high, `${at}: it is whole in the window (${top}–${bottom} of ${high})`);
@@ -91,5 +95,29 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
       await evaluate('scrollTo(0, 0)');
       await paint();
       deepEqual(await evaluate(PLACES), before, `${at}: nothing moves`);
+
+      // A save that failed says so in the bar, and stays there. Space on Publish request leads to its button.
+      await evaluate(`(() => {
+        const real = window.fetch;
+        window.fetch = async (path, init) => {
+          if (path !== '/api/draft' || init?.method !== 'PUT') return real(path, init);
+          window.fetch = real;
+          return Response.json({ error: 'Save failed' }, { status: 500 });
+        };
+        ${EDITOR}.apply({ op: 'patch-block', id: 'body', set: { text: 'Start at the gate, ${at}.' } });
+      })()`);
+      await until(() => evaluate(`${EDITOR}.hasAttribute('draft-unsaved') && !${query(RETRY)}.closest('[hidden]')`),
+        Boolean);
+      await evaluate(`${query(PUBLISH)}.focus()`);
+      await press(' ');
+      ok(await evaluate(is(RETRY)), `${at}: focus is on Retry save`);
+      const error = await evaluate(`${query('#draft-error')}.textContent`);
+      ok(error.startsWith('Draft not saved.'), `${at}: ${error}`);
+      deepEqual(await evaluate(`[${query('#draft-error')}.checkVisibility(), ${query(WHY)}.textContent]`), [true, ''],
+        `${at}: the error keeps its place`);
+      await shot('5-not-saved');
+      await press('Enter');
+      await until(() => evaluate(`!${EDITOR}.hasAttribute('draft-unsaved') && !${EDITOR}.hasAttribute('draft-saving')`),
+        Boolean);
     }
   });
