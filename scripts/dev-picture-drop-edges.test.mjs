@@ -27,7 +27,12 @@ async function open(t, width = 1440) {
     await evaluate(`${EDITOR}.select([])`); // clears what was said before
     deepEqual(await drag.over(what, where), ['no', words], where);
     await drag.drop();
-    await until(async () => await drag.note() === words, words);
+    await until(async () => await drag.note() === words, words).catch(async (error) => {
+      console.log('DIAG', where, JSON.stringify(await evaluate(`[window.seen, ${query(FRAME)}?.style.cssText,
+        document.querySelector('[data-slot=agility-key-note]')?.outerHTML.slice(0, 300),
+        document.activeElement?.outerHTML.slice(0, 120)]`)), await drag.opened());
+      throw error;
+    });
     await setTimeout(700);
     deepEqual([await drag.opened(), (await draft()).section], [0, start], where);
   };
@@ -43,7 +48,7 @@ test('on the email’s frame, coming in beside it or straight onto it', OPTIONS,
   const tab = await open(t), { evaluate, press, over, answered, file, send } = tab;
   await press(EMAIL);
   await until(() => evaluate(`${query(FRAME)}?.checkVisibility() === true`), 'the email');
-  await evaluate(`window.seen = []; for (const type of ['pointermove', 'focus', 'blur', 'pointerdown', 'dragenter'])
+  await evaluate(`window.seen = []; for (const type of ['pointermove', 'focus', 'blur', 'pointerdown', 'dragenter', 'dragover', 'drop'])
     window.addEventListener(type, (event) => window.seen.push([type, event.movementX, event.movementY]), true)`);
   const pointer = () => evaluate(`getComputedStyle(${query(FRAME)}).pointerEvents`);
   for (const what of [file, LINK]) {
