@@ -5,12 +5,14 @@
 // a picture stands close to its own words, so nobody takes it for another text's: 8 px over its heading, and right
 // under or over them where it is a column of its own. Numbers are read together, so they get a row's space round them
 // all. All of it is space above a block: a reader's page has a rule of its own for the space below one.
-import { articleLook } from '../model/article.js';
-import { isMetric } from '../model/block-words.js';
 import { belongs, sideBySide } from '../ops/side-by-side.js';
+import { downwards, ownAt, placedBlocks } from './placed-blocks.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
-/** @typedef {{ id: string, area: number[] }} Placed */
+/** @typedef {import('./placed-blocks.js').Placed} Placed */
+/** What each block gets above it, by id, with no prototype. @typedef {Record<string, string>} Air */
+/** A row's columns, and its ids as keys.
+ * @typedef {{ columns: string[][], ids: Record<string, true>, count: number }} Row */
 const GAP = 'var(--agility-gap, var(--agility-gap-m))', SMALL = 'var(--agility-gap-s)';
 /** What each kind of space adds to the page's own gap. */
 export const ROW_AIR = 'var(--agility-gap-m)';
@@ -18,62 +20,83 @@ const COLUMN_AIR = `calc(6*${SMALL} - ${GAP})`, OWN_AIR = `calc(${SMALL} - ${GAP
 // A quote on a reader's page has a gap of its own above it and below it already (../canvas/page-css.js).
 const QUOTE_AIR = `calc(6*${SMALL} - ${GAP} - var(--agility-gap-m))`;
 
-/** @param {Section} section @param {Record<string, any>} places in the page's order @returns {Placed[]} */
-const placedIn = (section, places) => section.blocks.flatMap((block) => {
-  const area = Object.hasOwn(places, block?.id) ? places[block.id]?.area : undefined;
-  return Array.isArray(area) && area.length === 4 ? [{ id: block.id, area }] : [];
-});
-
-/** @param {Map<string, any>} blocks @param {string} id */
-const isPicture = (blocks, id) => /^(figure|image)$/.test(blocks.get(id).type);
-/** @param {Map<string, any>} blocks @param {string} id */
-const isQuote = (blocks, id) => blocks.get(id).type === 'quote';
-/** Whether all that stands right above a block is quotes. @param {Placed[]} placed @param {Map<string, any>} blocks
- * @param {string} id */
-function underQuotes(placed, blocks, id) {
-  const top = placed.find((one) => one.id === id)?.area[0] ?? 0, over = placed.filter(({ area }) => area[2] <= top);
-  const end = Math.max(...over.map(({ area }) => area[2])), near = over.filter(({ area }) => area[2] === end);
-  return near.length > 0 && near.every((one) => isQuote(blocks, one.id));
+/** The rows of the wide layout. @param {unknown} section @returns {Row[]} */
+function rowsOf(section) {
+  const bands = sideBySide(placedBlocks(section, ownAt(section, 'layout', 'frames', 'wide', 'places')));
+  /** @type {Row[]} */ const out = [];
+  for (let b = 0; b < bands.length; b++) {
+    const { columns } = bands[b], ids = Object.create(null);
+    let count = 0;
+    for (let c = 0; c < columns.length; c++) {
+      for (let r = 0; r < columns[c].length; r++, count++) ids[columns[c][r]] = true;
+    }
+    out[b] = { columns, ids, count };
+  }
+  return out;
 }
 
-/** What opens a row in the wide layout, and what comes first after it.
- * @param {string[][][]} rows @param {Placed[]} placed @param {Map<string, string>} air */
-function beside(rows, placed, air) {
-  for (const row of rows.map((columns) => new Set(columns.flat()))) {
-    const inside = placed.filter(({ id }) => row.has(id)), others = placed.filter(({ id }) => !row.has(id));
-    const top = Math.min(...inside.map(({ area }) => area[0])), end = Math.max(...inside.map(({ area }) => area[2]));
-    const after = Math.min(...others.filter(({ area }) => area[0] >= end).map(({ area }) => area[0]));
-    if (others.some(({ area }) => area[2] <= top)) {
-      for (const { id, area } of inside) if (area[0] === top) air.set(id, ROW_AIR);
-    }
-    for (const { id, area } of others) if (area[0] === after) air.set(id, ROW_AIR);
+/** Whether all that stands right above a block is quotes. @param {Placed[]} placed @param {Placed} block */
+function underQuotes(placed, { area: [top] }) {
+  let end = 0, quotes = false;
+  for (let i = 0; i < placed.length; i++) {
+    const { area, type } = placed[i];
+    if (area[2] > top || area[2] < end) continue;
+    quotes = type === 'quote' && (quotes || area[2] > end);
+    end = area[2];
+  }
+  return quotes;
+}
+
+/** What opens a row in the wide layout, and what comes first after it. @param {Row} row @param {Placed[]} placed
+ * @param {Air} air */
+function beside({ ids }, placed, air) {
+  let top = Infinity, end = 0, over = false, after = Infinity;
+  for (let i = 0; i < placed.length; i++) {
+    const { id, area } = placed[i];
+    if (ids[id] && area[0] < top) top = area[0];
+    if (ids[id] && area[2] > end) end = area[2];
+  }
+  for (let i = 0; i < placed.length; i++) {
+    const { id, area } = placed[i];
+    if (ids[id]) continue;
+    if (area[2] <= top) over = true;
+    if (area[0] >= end && area[0] < after) after = area[0];
+  }
+  for (let i = 0; i < placed.length; i++) {
+    const { id, area } = placed[i];
+    if (ids[id] ? over && area[0] === top : area[0] === after) air[id] = ROW_AIR;
   }
 }
 
 /** What opens each column where they stand one below the other, each whole and with nothing beside it, and what comes
  * after the last. Between numbers there is only the page's own gap.
- * @param {string[][][]} rows @param {Placed[]} placed @param {Map<string, string>} air
- * @param {Map<string, any>} blocks @param {boolean} editor which draws a box for a picture not chosen yet */
-function below(rows, placed, air, blocks, editor) {
-  const order = [...placed].sort((a, b) => a.area[0] - b.area[0]);
-  for (const columns of rows) {
-    const ids = columns.flat(), from = order.findIndex(({ id }) => ids.includes(id)), to = from + ids.length;
-    if (ids.some((id, i) => order[from + i]?.id !== id)) continue;
-    const first = Math.max(from, 1), near = order.slice(first, to + 1);
-    if (near.some(({ area }, i) => area[0] < order[first + i - 1].area[2])) continue;
-    const numbers = ids.every((id) => isMetric(blocks.get(id)));
-    const joined = belongs(columns.map((column) => column.every((id) => isPicture(blocks, id))));
-    const opens = new Set(columns.filter((_, c) => !joined[c]).map(([first]) => first));
-    for (const [at, { id }] of near.entries()) {
-      const i = first + at, over = blocks.get(order[i - 1].id);
-      if (numbers) {
-        if (i === to || (i === from && !air.has(id))) air.set(id, ROW_AIR);
-      } else if (i === to || opens.has(id)) air.set(id, COLUMN_AIR);
-      // A picture with words of its own under it keeps the page's gap. One not chosen yet is nothing to a reader.
-      else if (isPicture(blocks, over.id) && (editor || over.src || over.binding) && !over.caption
-        && blocks.get(id).type === 'heading') air.set(id, OWN_AIR);
+ * @param {Row} row @param {Placed[]} order from the top down @param {Air} air
+ * @param {boolean} editor which draws a box for a picture not chosen yet */
+function below({ columns, ids, count }, order, air, editor) {
+  let from = 0, numbers = true;
+  while (from < order.length && !ids[order[from].id]) from++;
+  const to = from + count;
+  /** @type {boolean[]} */ const pictures = [];
+  for (let c = 0, i = from; c < columns.length; c++) {
+    pictures[c] = true;
+    for (let r = 0; r < columns[c].length; r++, i++) {
+      if (i >= order.length || order[i].id !== columns[c][r]) return;
+      if (!order[i].picture) pictures[c] = false;
+      if (!order[i].number) numbers = false;
     }
   }
+  for (let i = from || 1; i <= to && i < order.length; i++) if (order[i].area[0] < order[i - 1].area[2]) return;
+  const joined = belongs(pictures);
+  for (let c = 0, i = from; c < columns.length; c++) for (let r = 0; r < columns[c].length; r++, i++) {
+    if (!i) continue;
+    const { id, type } = order[i], over = order[i - 1];
+    if (numbers) {
+      if (i === from) air[id] ??= ROW_AIR;
+    } else if (r === 0 && !joined[c]) air[id] = COLUMN_AIR;
+    // A picture with words of its own under it keeps the page's gap. One not chosen yet is nothing to a reader.
+    else if (over.picture && (editor || over.source) && !over.caption && type === 'heading') air[id] = OWN_AIR;
+  }
+  if (to < order.length) air[order[to].id] = numbers ? ROW_AIR : COLUMN_AIR;
 }
 
 /**
@@ -84,18 +107,20 @@ function below(rows, placed, air, blocks, editor) {
  * @returns {(id: string) => string}
  */
 export function rowSpace(section, frame, places, quotes = false) {
-  /** @type {Map<string, string>} */ const air = new Map();
-  if (section && articleLook(section)) {
-    const rows = sideBySide(placedIn(section, section.layout.frames?.wide?.places ?? {})).map(({ columns }) => columns);
-    const blocks = new Map(section.blocks.map((block) => [block?.id, block])), placed = placedIn(section, places);
-    if (rows.length && frame === 'wide') beside(rows, placed, air);
-    else if (rows.length) below(rows, placed, air, blocks, quotes);
-    if (!quotes) for (const [id, space] of air) {
-      const own = Number(isQuote(blocks, id)) + Number(underQuotes(placed, blocks, id));
-      if (own) air.set(id, space === COLUMN_AIR && own === 1 ? QUOTE_AIR : '');
-    }
+  /** @type {Air} */ const air = Object.create(null);
+  const rows = ownAt(section, 'layout', 'article') === true ? rowsOf(section) : [];
+  const placed = rows.length ? placedBlocks(section, places) : [], order = downwards(placed);
+  for (let r = 0; r < rows.length; r++) {
+    if (frame === 'wide') beside(rows[r], placed, air);
+    else below(rows[r], order, air, quotes);
   }
-  return (id) => air.get(id) ?? '';
+  for (let i = 0; !quotes && i < placed.length; i++) {
+    const { id, type } = placed[i];
+    if (!air[id]) continue;
+    const own = Number(type === 'quote') + Number(underQuotes(placed, placed[i]));
+    if (own) air[id] = air[id] === COLUMN_AIR && own === 1 ? QUOTE_AIR : '';
+  }
+  return (id) => air[id] ?? '';
 }
 
 /** The same as what a block's rule adds on a reader's page.

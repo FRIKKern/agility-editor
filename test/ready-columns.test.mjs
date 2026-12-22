@@ -115,6 +115,8 @@ test('below each other, each column has 48 px over it, and a picture stands righ
     { op: 'patch-block', id: ids[0], set: { src, alt: 'A shape', ...more } }, 'Picture'));
   set({});
   assert.deepEqual(read(ids.slice(0, 3)), [COLUMN, OWN, '']);
+  set({ caption: '   ' });
+  assert.deepEqual(read(ids.slice(0, 3)), [COLUMN, OWN, ''], 'only spaces are no caption');
   set({ caption: 'By the river' });
   assert.deepEqual(read(ids.slice(0, 3)), [COLUMN, '', ''], 'a caption has the page’s own gap under it');
   // A phone layout with another order, or with two beside each other, is the author's own.

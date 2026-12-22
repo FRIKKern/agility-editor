@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { instantiateTemplate } from '../src/core/block-templates.js';
 import { createM1Page } from '../src/model/m1-page.js';
-import { CALLOUT_GAP, COLUMN_GAP } from '../src/ops/mail-callout-gap.js';
+import { CALLOUT_GAP, COLUMN_GAP, NUMBERS_GAP } from '../src/ops/mail-callout-gap.js';
 import { renderMailArticle, renderMailHtml, validateMailHtml } from '../src/ops/mail-render.js';
 import { transformWebToMail } from '../src/ops/mail-transform.js';
 
@@ -79,6 +79,21 @@ test('a picture beside words stays by them on a phone too: the space stands over
   const note = { id: 'note', type: 'callout', text: 'Mind the ice.' };
   assert.equal(sent([[note], [picture]], [5, 13, 21]).band?.air, undefined);
   assert.equal(sent([[{ ...picture, id: 'one' }], [picture]], [5, 13, 21]).band?.air, undefined);
+});
+
+test('after a row that only ends on a number there are 48 px, and 32 after one of numbers alone', () => {
+  const number = (/** @type {string} */ id) =>
+    ({ id, type: 'callout', content: { tone: 'metric', title: '42', text: 'plots' } });
+  const picture = (/** @type {string} */ id) => ({ id, type: 'image', content: { src: SRC, alt: id } });
+  const words = { id: 'text', type: 'paragraph', content: { text: 'Rent one.' } };
+  const over = (/** @type {any[]} */ row, /** @type {number[]} */ widths) => {
+    const bands = [{ columns: row.map(({ id }) => [id]), widths }];
+    const html = renderMailHtml([...row, picture('after')], { bands });
+    return [COLUMN_GAP, NUMBERS_GAP].findIndex((gap) => html.includes(`${gap}<tr><td data-block-id="after"`));
+  };
+  assert.equal(over([picture('left'), number('one')], [256, 256]), 0, 'a picture beside a number');
+  assert.equal(over([words, number('one')], []), 0, 'below each other');
+  assert.equal(over([number('one'), number('two')], [256, 256]), 1);
 });
 
 test('three pictures beside each other come one below the other, 48 px over each', () => {

@@ -18,12 +18,12 @@ import { METRIC_CELL } from './mail-metric.js';
 /** @typedef {import('./mail-columns-read.js').Budget} Budget */
 /** @typedef {{ nodes: readonly { id: string, type?: string, sourceType?: string, content?: unknown }[] }} Chunk */
 const SavedTypeError = TypeError;
-const apply = Reflect.apply, includes = String.prototype.includes;
+const apply = Reflect.apply, { includes, lastIndexOf, slice } = String.prototype;
 /** Columns beside each other, or one below the other when it has no widths.
  * @typedef {{ columns: string[][], widths: number[], air?: number }} MailBand */
 const isPicture = (/** @type {string} */ kind) => kind === 'figure' || kind === 'image';
 /** Whether a rendered row is a number over its label. @param {string} row */
-export const isNumber = (row) => apply(includes, row, [METRIC_CELL]);
+const isNumber = (row) => apply(includes, row, [METRIC_CELL]);
 
 /** The bands the email lays out as columns: Web's side-by-side bands whose blocks keep their order in the mail stack
  * and share no keep-together group with a block outside. Each column keeps at least 200 px, as on Web, or 120 where all
@@ -104,6 +104,15 @@ export function columnStacks(ids, bands) {
     }
   }
   return out;
+}
+
+/** Whether the row of columns that ends before `index` is only numbers.
+ * @param {readonly string[]} stacks columnStacks' @param {readonly string[]} rows as rendered @param {number} index */
+export function afterNumbers(stacks, rows, index) {
+  const bandAt = (/** @type {number} */ i) => apply(slice, stacks[i], [0, apply(lastIndexOf, stacks[i], ['/'])]);
+  const band = index > 0 ? bandAt(index - 1) : '';
+  for (let i = index - 1; i >= 0 && bandAt(i) === band; i -= 1) if (!isNumber(rows[i])) return false;
+  return band !== '';
 }
 
 /** Join rendered block rows, wrapping each band's rows in its column markup.

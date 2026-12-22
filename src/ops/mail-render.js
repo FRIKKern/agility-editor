@@ -5,7 +5,7 @@ import { isMetric } from '../model/block-words.js';
 import { ARTICLE_OPEN, PULL } from './mail-article.js';
 import { renderContent, typeOf } from './mail-render-content.js';
 import { flatTop } from './mail-column-top.js';
-import { columnStacks, isNumber, joinColumnRows } from './mail-columns.js';
+import { afterNumbers, columnStacks, joinColumnRows } from './mail-columns.js';
 import { anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor } from './mail-links.js';
 import { cellOf, RULED } from './mail-cells.js';
 import { COLUMN_GAP, endsOnPicture, NUMBERS_GAP, opensUnderPicture } from './mail-callout-gap.js';
@@ -107,7 +107,8 @@ function render(mailNodes, opts = {}, pictures = undefined) {
           { blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
     }, pageUrl);
     const gap = ruled || (same && endsOnPicture(last) && opensUnderPicture(row));
-    append(rows, (wide ? stack === '' && isNumber(last) ? NUMBERS_GAP : COLUMN_GAP : gap ? CALLOUT_GAP : '') + row);
+    const space = stack === '' && afterNumbers(stacks, rows, index) ? NUMBERS_GAP : COLUMN_GAP;
+    append(rows, (wide ? space : gap ? CALLOUT_GAP : '') + row);
   }
   const html = (pictures ? ARTICLE_OPEN : OPEN) + joinColumnRows(ids, rows, bands) + CLOSE;
   const { findings } = validateMailHtml(html, /** @type {MailSpec | undefined} */ (expectedSpec));
