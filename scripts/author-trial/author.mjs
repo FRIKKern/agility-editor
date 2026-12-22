@@ -3,7 +3,7 @@
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
-import { CONTROLS, find } from './look.mjs';
+import { CONTROLS, find, textAt } from './look.mjs';
 import { CLIPS } from './sources.mjs';
 import { openTab } from './tab.mjs';
 
@@ -20,6 +20,7 @@ export async function author({ port, url, out, name, width = 1440, files }) {
   const { send, evaluate } = tab;
   const phone = width < 600;
   let shots = 0;
+  const work = { clicks: 0, keys: 0, scrolled: 0 };
   const size = (w, h = w < 600 ? 844 : 900) => send('Emulation.setDeviceMetricsOverride',
     { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
   await size(width);
@@ -56,6 +57,7 @@ export async function author({ port, url, out, name, width = 1440, files }) {
       await send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...extra });
     },
     async clickAt(x, y, { times = 1, mods = 0 } = {}) {
+      work.clicks += times;
       if (phone) {
         for (let i = 0; i < times; i++) {
           await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
@@ -89,13 +91,43 @@ export async function author({ port, url, out, name, width = 1440, files }) {
     /** Clicks the control or text that reads `words`. Says so, and goes on, when it is not on the screen. */
     async click(words, how = {}) {
       // Finding a control may scroll the page or a menu, so look again once it has come to rest.
+      const from = await evaluate('scrollY');
       if (await me.where(words, how)) await pause(250);
-      const at = await me.where(words, how);
+      let at = await me.where(words, how);
+      // Something lies over it: turn the wheel there, as a person does, until it comes free.
+      for (let i = 0; at?.covered && how.free && i < 8; i++) {
+        await me.wheel(60, at.x, at.y - 60);
+        at = await me.where(words, how);
+      }
       if (!at) { await log(`NOT ON SCREEN: "${words}"`); return false; }
       await log(`click "${words}" -> "${at.name}" @${Math.round(at.x)},${Math.round(at.y)}`
         + `${at.count > 1 ? ` (1 of ${at.count})` : ''}${at.covered ? ` COVERED BY "${at.covered}"` : ''}`);
+      const went = Math.round(Math.abs(await evaluate('scrollY') - from));
+      if (went > 40) { work.scrolled += went; await log(`  had to scroll ${went} px to reach it`); }
       await me.clickAt(at.x + (how.dx ?? 0), at.y + (how.dy ?? 0), how);
       return true;
+    },
+    /** Finds words in the text by scrolling as a reader does, and clicks right before the first letter (or after). */
+    async clickText(words, { times = 1, after = false, nth = 0 } = {}) {
+      let at;
+      for (let i = 0; i < 40; i++) {
+        at = await evaluate(textAt(words, nth));
+        if (!at) { await log(`NOT IN THE TEXT: "${words}"`); return false; }
+        if (at.top > 90 && at.bottom < at.high - 60) break;
+        const by = Math.max(-600, Math.min(600, at.top - at.high / 2));
+        work.scrolled += Math.abs(Math.round(by));
+        await me.wheel(by);
+      }
+      const x = after ? at.right : at.left + 1, y = (at.top + at.bottom) / 2;
+      await log(`click ${times > 1 ? 'twice ' : ''}${after ? 'after' : 'before'} "${words}" @${Math.round(x)},${
+        Math.round(y)}`);
+      await me.clickAt(x, y, { times });
+      return true;
+    },
+    /** The clicks, keys and scrolling since last time. */
+    async cost(what) {
+      await log(`COST ${what}: ${work.clicks} clicks, ${work.keys} keys, ${work.scrolled} px of scrolling`);
+      work.clicks = work.keys = work.scrolled = 0;
     },
     async drag([x1, y1], [x2, y2], { steps = 12, drop = true } = {}) {
       await log(`drag ${x1},${y1} -> ${x2},${y2}`);
@@ -138,14 +170,17 @@ export async function author({ port, url, out, name, width = 1440, files }) {
         await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
         await pause(60);
       }
+      work.keys += times;
       await log(`key ${chord}${times > 1 ? ` x${times}` : ''}`);
       await pause(150);
     },
-    async type(words) {
+    async type(words, gap = 0) {
+      work.keys += words.length;
       await log(`type "${words.slice(0, 70)}${words.length > 70 ? '...' : ''}"`);
       for (const char of words) {
         await send('Input.dispatchKeyEvent', { type: 'keyDown', key: char, text: char });
         await send('Input.dispatchKeyEvent', { type: 'keyUp', key: char });
+        if (gap) await pause(gap);
       }
       await pause(200);
     },

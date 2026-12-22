@@ -65,3 +65,17 @@ export const find = (want, { nth = 0, role = '', any = false } = {}) => `(() => 
       covered: clear ? '' : (top ? name(top).slice(0, 60) || top.localName : 'nothing') };
   }
   return null; })()`;
+
+/** Where the words `want` stand in the page's own text, as a rectangle on the screen. `nth` picks a later one.
+ * @param {string} want */
+export const textAt = (want, nth = 0) => `(() => { ${deep}
+  const roots = [document, ...all.filter((el) => el.shadowRoot).map((el) => el.shadowRoot)];
+  let left = ${nth};
+  for (const root of roots) { const walk2 = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk2.nextNode(); n; n = walk2.nextNode()) { const i = n.data.indexOf(${JSON.stringify(want)});
+      if (i < 0 || !n.parentElement || !n.parentElement.closest('[data-block-id]') || !seen(n.parentElement)) continue;
+      if (left--) continue;
+      const range = document.createRange(); range.setStart(n, i); range.setEnd(n, i + ${want.length});
+      const r = range.getClientRects()[0]; if (!r) continue;
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, high: innerHeight }; } }
+  return null; })()`;
