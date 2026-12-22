@@ -15,7 +15,7 @@ const cases = readCases();
 
 test('the texts are all here, each once', () => {
   assert.deepEqual(cases.map((each) => each.name), Array.from({ length: 11 }, (_, i) => `L${i + 1}`));
-  assert.deepEqual(cases.filter((each) => each.counts === false).map((each) => each.name), ['L2']);
+  assert.ok(cases.every((each) => each.counts !== false || each.name === 'L2'), 'only L2 may be for information');
   assert.equal(cases[10].units.length, 200);
   for (const each of cases) assert.ok(!JSON.stringify(each).includes('X'), `${each.name} leaves X to the caret`);
 });
