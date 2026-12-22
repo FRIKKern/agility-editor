@@ -78,10 +78,11 @@ export function sentences(page, touch) {
   add('This paragraph cannot be edited here.', /cannot be edited here/);
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
     [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of ['', 'Added Quote. ']) {
-    add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? quote ? /^Added Quote\.$/ : /^$/ : /save/,
+    add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
       { short: (quote + editHintShort(multiline, paragraph, !!title, touch)).trim(), keys: true });
   }
-  add('Enter saves. Esc cancels.', touch ? /^$/ : /^Enter saves\. Esc cancels\.$/, { short: '', keys: true });
+  add('Enter saves. Esc cancels.', touch ? /^Tap outside to save\.$/ : /^Enter saves\. Esc cancels\.$/,
+    { short: touch ? editHintShort(false, false, false, touch) : '', keys: true });
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
     add(stepSaid(side, 'Undo ' + label), /^(Undid|Redid|Undone|Redone)/);

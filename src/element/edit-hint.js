@@ -20,10 +20,10 @@ export function editHintText(multiline, platform, paragraph = false, title = fal
   return `${mod}Enter saves your words. Esc saves too. Enter adds a line.`;
 }
 
-/** The same where there is little room: what saves. On a touch screen, without those keys, nothing.
+/** The same where there is little room: what saves. On a touch screen, without those keys, a tap outside does.
  * @param {boolean} multiline @param {boolean} paragraph @param {boolean} leads @param {boolean} touch */
 export function editHintShort(multiline, paragraph, leads, touch) {
-  if (touch) return '';
+  if (touch) return 'Tap outside to save.';
   if (leads) return 'Enter saves and goes on below.';
   return `${multiline ? 'Esc saves.' : 'Enter or Esc saves.'}${
     paragraph ? ' Enter adds a paragraph.' : multiline ? ' Enter adds a line.' : ''}`;
@@ -38,8 +38,9 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   const text = cancel ? 'Enter saves. Esc cancels.'
     : (quoteAdded ? 'Added Quote. ' : '') + editHintText(multiline, platform, paragraph, title);
   box.setAttribute('aria-description', text);
-  const short = cancel ? '' : [quoteAdded && 'Added Quote.',
-    editHintShort(multiline, paragraph, !!title, byTouch(canvas.ownerDocument))].filter(Boolean).join(' ');
+  const touch = byTouch(canvas.ownerDocument);
+  const short = cancel && !touch ? '' : [quoteAdded && 'Added Quote.',
+    editHintShort(multiline, paragraph, !!title, touch)].filter(Boolean).join(' ');
   sayKey(canvas, text, { short, keys: true });
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;

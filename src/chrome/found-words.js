@@ -9,7 +9,7 @@ const CUT = 'margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;';
 // Proof has all the words.
 const BESIDE = `${CUT}flex:none;margin-inline-start:8px;font-size:0.8125rem;line-height:1.25;max-block-size:2.5em;`
   + 'text-align:end;white-space:pre;inline-size:clamp(76px, 100vw - 884px, 300px)';
-const DOT = ' · ';
+const DOT = ' · ', NOTHING = /^Clean| not checked$/;
 
 /** The words, without what the summary itself hides. @param {HTMLElement} found */
 const wordsOf = (found) => [...found.childNodes].map((node) =>
@@ -22,6 +22,19 @@ function lines(node, text) {
   if (text.includes(DOT) && node.scrollWidth > node.clientWidth) node.textContent = text.replace(DOT, '\n');
 }
 
+/** In one line whole, or else its first part that found something, and that there is more. Never half a word.
+ * @param {HTMLElement} node @param {string} text */
+function whole(node, text) {
+  node.textContent = text;
+  node.style.whiteSpace = 'nowrap';
+  const parts = text.split(DOT);
+  if (parts.length > 1 && node.scrollWidth > node.clientWidth) {
+    node.textContent = [parts.find((part) => !NOTHING.test(part)) ?? parts[0], 'more in Proof'].join(DOT);
+  }
+  // At large text, where the bar keeps two lines, these few words may take both.
+  node.style.whiteSpace = '';
+}
+
 /** @param {{ doc: Document, editor: Element, found: HTMLElement, tight?: MediaQueryList }} ctx `tight`: the header has
  * no room for them @returns {HTMLElement} the words beside Check page */
 export function drawFound({ doc, editor, found, tight }) {
@@ -31,7 +44,7 @@ export function drawFound({ doc, editor, found, tight }) {
     words.setAttribute('aria-hidden', 'true');
     return words;
   });
-  line.style.cssText = `${CUT}white-space:nowrap`;
+  line.style.cssText = `${CUT}flex:1 1 0`;
   putSaid(editor, [line], 'check');
   let last = '';
   const draw = () => {
@@ -41,15 +54,21 @@ export function drawFound({ doc, editor, found, tight }) {
     beside.style.cssText = BESIDE;
     if (away) beside.style.display = 'none';
     lines(beside, text);
-    line.textContent = !away ? '' : text === 'Not checked yet' ? 'Page not checked yet' : text;
+    whole(line, below());
   };
-  const Observer = doc.defaultView?.MutationObserver;
+  const below = () => {
+    const text = tight?.matches ? wordsOf(found) : '';
+    return text === 'Not checked yet' ? 'Page not checked yet' : text;
+  };
+  const Observer = doc.defaultView?.MutationObserver, Sized = doc.defaultView?.ResizeObserver;
   if (Observer) {
     new Observer(draw).observe(found, { childList: true, characterData: true, subtree: true, attributes: true });
   }
   tight?.addEventListener?.('change', draw);
   // Its place gets wider and narrower with the window.
   doc.defaultView?.addEventListener?.('resize', () => { if (!tight?.matches) lines(beside, wordsOf(found)); });
+  // Nor has the line a width while something else is said there.
+  if (Sized) new Sized(() => whole(line, below())).observe(line);
   // The beginning is drawn once it stands in the page, where its width can be read.
   Promise.resolve().then(draw);
   return beside;
