@@ -6,8 +6,12 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: "map", minutes: 6,
-    run: "AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap scripts/probe-map.test.mjs; git fetch -q --depth=1 origin a0445a8c9d735805c061cc740536066ca8ef241d; git checkout -q FETCH_HEAD -- src; echo REVIEWED; node --test --test-reporter=tap scripts/probe-map.test.mjs" },
+  { name: "addresses", minutes: 12,
+    run: "AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=2 scripts/dev-rich-address.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-links.test.mjs scripts/dev-address-start.test.mjs src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs" },
+  { name: "refused, with the reviewed field", minutes: 5,
+    run: "git fetch -q --depth=1 origin a0445a8c9d735805c061cc740536066ca8ef241d; git checkout -q FETCH_HEAD -- src/chrome/link-field.js; node --test --test-reporter=tap --test-name-pattern='refused address' scripts/dev-rich-address.test.mjs" },
+  { name: "checks", minutes: 6,
+    run: "git fetch -q --depth=1 origin o1-ag-rich-canvas-02-wip; git checkout -q FETCH_HEAD -- scripts/ci-list.mjs; s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s" },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

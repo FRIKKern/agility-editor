@@ -13,7 +13,7 @@ const FIELD = `document.querySelector('bp-agility [role=dialog]')`, FULL = 'http
 const SEEN = `(() => { const field = ${FIELD}; if (!field) return null; const f = field.getBoundingClientRect();
   const marks = [...document.querySelectorAll('bp-agility > div > div')].filter((n) => n.style.backdropFilter)
     .map((n) => n.getBoundingClientRect());
-  const said = [...field.querySelectorAll('[role=status], [role=alert]')].filter((n) => !n.hidden);
+  const said = [...field.querySelectorAll('[role=status], [role=alert]')].filter((n) => n.checkVisibility());
   return { value: field.querySelector('input').value, said: said.map((n) => n.textContent).filter(Boolean),
     focused: document.activeElement === field.querySelector('input'), marked: marks.length,
     clear: marks.every((m) => f.top >= m.bottom || f.bottom <= m.top) && f.top >= 0 && f.bottom <= innerHeight }; })()`;
@@ -53,20 +53,31 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) for (const how of
     assert.deepEqual(links(await block()), [['Stalls', FULL]]);
   });
 
-test('typing on takes the notes away, and an address that cannot be completed is answered as before', options,
-  async (t) => {
-    const { evaluate, press, type } = await linking(t);
-    await type('market.example/map');
+test('typing on takes the notes away', options, async (t) => {
+  const { evaluate, press, type } = await linking(t);
+  await type('market.example/map');
+  await press('Enter');
+  await sleep(200);
+  await type('s');
+  assert.deepEqual(await evaluate(SEEN), { value: `${FULL}s`, said: [], focused: true, marked: 1, clear: true });
+});
+
+for (const scheme of /** @type {const} */ (['light', 'dark']))
+  test(`a refused address says why, ${scheme}`, options, async (t) => {
+    const { evaluate, press, type, shot } = await linking(t, scheme);
     await press('Enter');
     await sleep(200);
-    await type('s');
-    assert.deepEqual(await evaluate(SEEN), { value: `${FULL}s`, said: [], focused: true, marked: 1, clear: true });
-    await press('a', CTRL);
-    await type('map');
-    await press('Enter');
-    await sleep(200);
-    const { value, said } = await evaluate(SEEN);
-    assert.equal(value, 'map');
-    assert.equal(said.length, 1);
-    assert.doesNotMatch(said[0], /Added|Press Enter/);
+    assert.deepEqual((await evaluate(SEEN)).said, ['Link address cannot be empty.']);
+    for (const [words, why] of /** @type {const} */ ([['map', /^Start the address with/], ['www.market', /^Add https:/],
+      ['https://exam ple.org', /spaces or typing mistakes/]])) {
+      await press('a', CTRL);
+      await type(words);
+      assert.deepEqual((await evaluate(SEEN)).said, [], 'nothing is said while typing');
+      await press('Enter');
+      await sleep(200);
+      const seen = await evaluate(SEEN);
+      assert.deepEqual([seen.value, seen.said.length, seen.focused, seen.clear], [words, 1, true, true]);
+      assert.match(seen.said[0], why);
+    }
+    await shot('link-field-refused');
   });
