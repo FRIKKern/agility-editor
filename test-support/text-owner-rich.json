@@ -1,0 +1,23 @@
+{
+  "about": "How the box for formatted text differs from test-support/text-owner-today, for text-owner.mjs --known --box rich.",
+  "red": [{
+    "why": "In a wide window an ordinary paragraph is written on the page, and has no Edit paragraph button. So these cannot be asked with this box, and count as red. They are asked with the plain box, and the form is still there for a field's words, in a window under 640 px and in an app.",
+    "fails": ["the form of p1 does not open"], "cases": [
+    "Canvas text shows longer words with the form open, page",
+    "Compact is pressed with an empty form, page",
+    "Compact is pressed with the form open, page",
+    "Copy my edit takes a form that is open, page",
+    "Copy my edit takes a formatted paragraph, page",
+    "Escape in the form throws its words away, page",
+    "Load the newer version with words only in an open form, page",
+    "Undo in the bar with the form open, page",
+    "a letter is being composed in the form, and Escape gives it up, page",
+    "a save is answered while the form is open, page",
+    "a width is pressed with the form open, page",
+    "an agent changes another paragraph while the form is open, page",
+    "another block is chosen with the form open, page",
+    "someone else’s version is told of while the form is open, page",
+    "the email preview is pressed with the form open, page",
+    "the window goes from 1440 to 700 with the form open, page"] }],
+  "right": ["a text that is typed back to what it was, page"]
+}

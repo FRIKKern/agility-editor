@@ -21,3 +21,11 @@ export function against(rows, list, all) {
       .map((name) => `On the list, but no such case: ${name}`),
   ];
 }
+
+/** The list for the box for formatted text: the same, but for the cases that are red for another reason there (`red`)
+ * and those that are right there (`right`).
+ * @param {Listed[]} today @param {{ red: Listed[], right: string[] }} rich @returns {Listed[]} */
+export function withRich(today, { red, right }) {
+  const other = new Set([...right, ...red.flatMap((each) => each.cases)]);
+  return [...today.map((each) => ({ ...each, cases: each.cases.filter((name) => !other.has(name)) })), ...red];
+}
