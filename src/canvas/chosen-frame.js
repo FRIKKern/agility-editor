@@ -2,8 +2,28 @@
 // frame would say that it is chosen too, so then each block keeps its own line. The frame is a cell of the canvas's
 // own grid, so it follows the blocks without being measured.
 
+/** @type {WeakSet<HTMLElement>} */
+const watched = new WeakSet();
+/** The line round a chosen block is thicker while the keyboard is in use, to show where it is. Chrome says so after a
+ * press with the mouse too, so the canvas keeps its own mark of that. @param {HTMLElement} canvas */
+function markPointer(canvas) {
+  if (watched.has(canvas)) return;
+  watched.add(canvas);
+  let pressing = false;
+  const mark = (/** @type {boolean} */ on) => { canvas.toggleAttribute('data-pointed', on); };
+  canvas.addEventListener('pointerdown', () => {
+    mark(pressing = true);
+    setTimeout(() => { pressing = false; });
+  }, true);
+  canvas.addEventListener('keydown', () => mark(false), true);
+  canvas.addEventListener('focusin', (ev) => {
+    if (!pressing && !canvas.contains(/** @type {Node | null} */ (ev.relatedTarget))) mark(false);
+  });
+}
+
 /** @param {HTMLElement} canvas */
 export function frameChosen(canvas) {
+  markPointer(canvas);
   canvas.querySelector('[data-slot="agility-chosen"]')?.remove();
   /** @type {number[][]} */ const chosen = [];
   /** @type {number[][]} */ const others = [];

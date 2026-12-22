@@ -46,6 +46,7 @@ bp-agility [data-slot=agility-block][aria-selected=true] {
   z-index:1;border-color: var(--ui-ring-border);box-shadow:none;
   &:focus-visible{outline:1px solid var(--ui-ring-border);outline-offset:0}
   [data-together]>&{border-color:transparent;&:focus-visible{outline:1px dotted;outline-offset:-5px}}
+  [data-pointed]>&:focus-visible{outline:0}
 }
 bp-agility :has(>[data-slot=agility-ghost]:not([hidden]))>:is([aria-selected=true],[data-slot=agility-chosen]){
   border-color:transparent;opacity:.4;>[data-resize]{visibility:hidden}
