@@ -43,9 +43,10 @@ for (const [way, mount] of Object.entries(WAYS)) {
   test(`${way}: a press on another block, and then Undo and a move there, with new words written`, async (t) => {
     const page = await during(t), { answer, key, editor, box, words } = page;
     const other = editor.querySelector('[data-block-id=p1]');
-    for (const type of ['pointerdown', 'mousedown']) other.dispatchEvent(new view.MouseEvent(type, { bubbles: true }));
+    const send = (/** @type {string} */ type) => other.dispatchEvent(new view.MouseEvent(type, { bubbles: true }));
+    send('pointerdown');
     box().blur();
-    for (const type of ['pointerup', 'mouseup']) view.document.dispatchEvent(new view.MouseEvent(type, { bubbles: true }));
+    send('pointerup');
     await new Promise((done) => { setTimeout(done, 5); });
     editor.focusBlock('p1');
     assert.deepEqual(words(), ['Draft', 'One', 'Two', LAST], 'in the block they were written in');

@@ -114,9 +114,11 @@ export function createSaveState(editor, retry, region) {
     succeeded(toFix) {
       notes = toFix ? `This must be fixed before the page can be published:\n${toFix.text}` : '';
       offer(toFix?.blocks);
-      // A save that follows a failed one says it worked, once: the next save or error takes its place.
+      // A save that follows a failed one says it worked, once: the next save or error takes its place. Not while a text
+      // is open: what is written in it isn't saved.
+      const open = editor.querySelector?.('[data-slot=agility-text]');
       if (notes) show('Saved.', true, notes);
-      else if (saving) show(saveError ? 'Saved.' : '', Boolean(saveError));
+      else if (saving) show(saveError && !open ? 'Saved.' : '', Boolean(saveError));
       saving = false;
       saveError = '';
       conflicted = false;
