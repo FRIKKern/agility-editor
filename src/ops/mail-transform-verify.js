@@ -16,7 +16,7 @@ const isArray = Array.isArray, SavedMap = Map;
 const mapGet = SavedMap.prototype.get, mapHas = SavedMap.prototype.has, mapSet = SavedMap.prototype.set;
 const mapDelete = SavedMap.prototype.delete;
 const TABLE_KEYS = ['id', 'type', 'frame', 'columns', 'bands', 'responsive', 'sectionData', 'ledger'];
-const NODE_KEYS = ['type', 'sourceType', 'content', 'intent', 'boundFields', 'fallback'];
+const NODE_KEYS = ['type', 'sourceType', 'content', 'intent', 'boundFields', 'fallback', 'runs'];
 
 /** @param {unknown} value @returns {value is unknown[]} */
 const isList = (value) => apply(isArray, undefined, [value]);

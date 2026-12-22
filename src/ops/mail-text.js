@@ -119,7 +119,7 @@ export function plain(value) {
 }
 
 /** `text` with markup characters written as references, one character at a time. @param {string} text */
-function escapeText(text, breaks = false) {
+export function escapeText(text, breaks = false) {
   const whole = apply(toWellFormed, text, []);
   let out = '';
   for (let i = 0; i < whole.length; i += 1) {

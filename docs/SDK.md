@@ -70,6 +70,10 @@ anything else. If your host refuses the first save, the author is told that noth
 The first save works with Barkpark v0.2.42 and newer. Before v0.2.44, Barkpark also stores the `_type` that a read adds
 to blocks in the section you changed, as it does for every save of a draft.
 
+**If you call the handle yourself,** `load()` from `barkparkDraft` returns a published page with `draft: false`, where it
+used to reject. Keep `draft: false` on what you pass to `store.save()` for the first save. That is how the handle knows
+to make a draft. Pass on what each save returns: after the first one it has `draft: true`.
+
 ### Saving a draft
 
 Save patches the first section, retaining later sections, fields and values
