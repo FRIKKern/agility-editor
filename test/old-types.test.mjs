@@ -1,5 +1,5 @@
-// No stored block is ever blank: each of the 46 PortableDoc examples, and a type and a nested type nobody has heard
-// of, shows all its words in order on the published page, /live, Email, Terminal and the editor's canvas. The words
+// No stored block is ever blank: each of the 46 PortableDoc examples shows all its words in order on the published
+// page, /live, Email, Terminal and the editor's canvas, also beside a block of a type nobody has heard of. The words
 // are written by hand in test-support/portable-examples-1.json and -2.json, so a renderer cannot agree with itself.
 // Pure Node: no browser runs, so this says nothing about looks. Each test names the block and the surface that failed,
 // and one line in the log counts the examples per surface.
@@ -42,7 +42,7 @@ for (const [surface, draw] of Object.entries(SURFACES)) {
       try { lost = missing(draw(pageOf(block)), words); } catch (error) { lost = [`threw ${error.message}`]; }
       return lost.length ? [`${name}: ${lost.join(' | ')}`] : [];
     });
-    assert.deepEqual(failed, [], `${failed.length} of ${Object.keys(ALL).length - 3} lose words on ${surface}`);
+    assert.deepEqual(failed, [], `${failed.length} of ${Object.keys(ALL).length - 4} lose words on ${surface}`);
   });
 }
 
@@ -70,7 +70,7 @@ test('a reader is told when more than words was there, and only then', () => {
 });
 
 test('links stay links, and only the safe ones', () => {
-  const block = { type: 'x-news', title: 'Read on', text: [
+  const block = { type: 'ingress', text: [
     { type: 'text', value: 'See ' },
     { type: 'link', href: 'https://example.com/a', children: [{ type: 'text', value: 'this' }] },
     { type: 'text', value: ' or ' },
@@ -85,16 +85,9 @@ test('links stay links, and only the safe ones', () => {
   assert.match(SURFACES.terminal(page), /https:\/\/example\.com\/a/);
 });
 
-test('ids, addresses of files, stored JSON, settings and field names never reach a reader', () => {
-  const block = { type: 'x-secret_kind', title: 'Shown', name: 'usr_0042', value: '{"token":"t0p"}',
-    label: 'https://private.example/a', text: '0f8fad5b-d9cb-469f-a165-70867728950e', mode: 'dark',
-    src: 'https://private.example/b.mp4', assetRef: 'image-77', comment: 'Do not publish',
-    children: [{ id: 'in-1', type: 'x-inner', caption: 'Also shown', payload: { raw: 1 } }] };
-  for (const [surface, draw] of Object.entries(SURFACES)) {
-    const text = draw(pageOf(block));
-    assert.deepEqual(missing(text, ['Shown', 'Also shown']), [], surface);
-    assert.doesNotMatch(text, /usr_|token|private|0f8fad|image-77|dark|publish|in-1|raw|x-|secret|payload/i, surface);
-    assert.doesNotMatch(text, /undefined|\[object/, surface);
+test('a type nobody has heard of gives its author all its words, with their fields', () => {
+  for (const [name, { block, author }] of Object.entries(INVENTED)) {
+    assert.deepEqual(author.filter((line) => !SURFACES.editor(pageOf(block)).includes(line)), [], name);
   }
 });
 

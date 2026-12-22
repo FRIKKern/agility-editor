@@ -165,7 +165,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
       node.setAttribute('aria-description', note ? `${summary}. ${note}` : summary);
     }
     if (content) node.append(content);
-    appendHints(node, shown, showTypeNames);
+    appendHints(node, shown, showTypeNames, block);
     if (place) appendResizeHandles(node, label, place, cols);
     put(nodes, nodes.length, node);
   }

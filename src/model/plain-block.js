@@ -1,15 +1,18 @@
-// A block as a surface can show it. A type the surface draws itself comes back untouched. Any other type, one this
-// editor has never heard of included, becomes a paragraph of its words in reading order (plain-words.js), so no stored
-// block is ever blank without a word. When more than words was there (a chart's shape, a film, a picture), one short
-// line in italics after the words says so. On Web a container keeps its blocks as blocks. The stored block is only
-// read: a save writes it back as it was. Built-ins are taken at load, as in plain-read.js.
+// A block as a surface can show it. A type the surface draws itself comes back untouched. Any other type this editor
+// knows becomes a paragraph of its words in reading order (plain-words.js), and one it doesn't know a neutral line
+// (reader-parts.js), so no stored block is ever blank without a word. When more than words was there (a chart's
+// shape, a film, a picture), one short line in italics after the words says so. On Web a container keeps its blocks as
+// blocks. The stored block is only read: a save writes it back as it was. Built-ins are taken at load, as in
+// plain-read.js.
+import { isKnown } from './block-fields.js';
 import { typeName } from './block-type-name.js';
 import { isList } from './own-data.js';
 import { broken, MORE, richText, textOf } from './plain-runs.js';
 import {
   isInline, listed, listItems, names, push, recordOf, rowsOf, sizeOf, trimmed,
 } from './plain-tools.js';
-import { isKnown, isProse, plainLines } from './plain-words.js';
+import { isProse, plainLines } from './plain-words.js';
+import { readerParts } from './reader-parts.js';
 import { respelled } from './respelled.js';
 
 /** @typedef {import('./types.js').Block} Block */
@@ -47,10 +50,23 @@ function holdsWords(d) {
 /** The blocks after a callout's first paragraph, as PortableDoc keeps them, which no surface draws. @param {Data} d */
 const laterBlocks = (d) => d.type === 'callout' ? listItems(recordOf(d.slots)?.body) : [];
 
+/** Whether a list's item holds more than lists, which is all a surface draws under it. @param {Data} d */
+function holdsMore(d) {
+  const items = d.type === 'list' ? listItems(d.items) : [];
+  for (let i = 0; i < items.length; i++) {
+    const inner = listItems(recordOf(items[i])?.children);
+    for (let j = 0; j < inner.length; j++) {
+      const type = recordOf(inner[j])?.type;
+      if (type !== 'list' && isKnown(type)) return true;
+    }
+  }
+  return false;
+}
+
 /** Whether the table's surface draws all of the block's words. Cards have no place for a field's value, so filled
  * from one they are its words. @param {Readonly<Record<string, true>>} table
  * @param {Data} d */
-const draws = (table, d) => listed(table, d.type) && !holdsWords(d) && !laterBlocks(d).length
+const draws = (table, d) => listed(table, d.type) && !holdsWords(d) && !laterBlocks(d).length && !holdsMore(d)
   && !(d.type === 'cards' && d.binding);
 
 /** Whether a figure's child is words, so nothing is missing from it. @param {unknown} block */
@@ -62,13 +78,11 @@ export function isReadOnlyType(block) {
   return !!d && filled(d.type) && (!listed(EDITED, d.type) || holdsWords(d));
 }
 
-/** The line a reader gets after the words, or '' when the words are all there is. A type nobody named here has no
- * name a reader would know. @param {Data} d @param {ReturnType<typeof plainLines>} read */
+/** The line a reader gets after the words, or '' when the words are all there is. A type nobody knows has said its
+ * neutral line already (plain-read.js). @param {Data} d @param {ReturnType<typeof plainLines>} read */
 function noteOf(d, { lines, lossy }) {
-  if (isProse(d.type) && !lossy) return '';
-  const name = isKnown(d.type) ? typeName(d.type) : '';
-  if (lines.length) return name ? `${name}, shown as text only.` : 'Shown as text only.';
-  return name ? `${name}: can’t be shown here.` : 'This part of the page can’t be shown here.';
+  if (!isKnown(d.type) || (isProse(d.type) && !lossy)) return '';
+  return `${typeName(d.type)}${lines.length ? ', shown as text only.' : ': can’t be shown here.'}`;
 }
 
 /** The block as one paragraph. Its mail intent stays. Its binding does not: the value is in the words by now, and
@@ -140,8 +154,9 @@ function nests(d, blocks) {
 /** The block as Web, the canvas and the published page draw it. `short`: the caller's copy left some of it out.
  * @template B @param {B} block @param {boolean} [short] @returns {B} */
 export function webBlock(block, short = false) {
-  const d = recordOf(block);
-  if (!d || !filled(d.type) || draws(WEB, d)) return block;
+  const { shown, cut } = readerParts(block), d = recordOf(shown);
+  if (!d || !filled(d.type) || (draws(WEB, d) && !cut)) return shown;
+  if (cut) short = true;
   const blocks = d.binding || short || sizeOf(d.blocks ?? d.children) > MOST ? [] : blocksOf(d);
   return /** @type {any} */ (nests(d, blocks) ? { ...sameId(d), type: 'columns', columns: [blocks] }
     : asParagraph(d, true, short));
@@ -149,9 +164,9 @@ export function webBlock(block, short = false) {
 
 /** The block as Email and Terminal draw it. @template B @param {B} block @returns {B} */
 export function readerBlock(block) {
-  const d = recordOf(block);
-  if (!d || !filled(d.type)) return block;
-  return draws(READER, d) ? respelled(block, d) : /** @type {any} */ (asParagraph(d, false));
+  const { shown, cut } = readerParts(block), d = recordOf(shown);
+  if (!d || !filled(d.type)) return shown;
+  return draws(READER, d) && !cut ? respelled(shown, d) : /** @type {any} */ (asParagraph(d, false, cut));
 }
 
 /** Each of a section's blocks as Email and Terminal draw it. @template {{ blocks?: unknown }} S @param {S} section
@@ -163,11 +178,12 @@ export function readerSection(section) {
   return { ...section, blocks };
 }
 
-/** The first line of a block no surface draws itself, for its name; undefined for any other block.
+/** The first line of a block no surface draws itself, for its name; undefined for any other block, one
+ * of a type nobody knows included: only its author asks for its name, and gets it from the usual fields.
  * @param {unknown} block @returns {string | undefined} */
 export function plainName(block) {
   const d = recordOf(block);
-  if (!d || !filled(d.type) || ((listed(WEB, d.type) || listed(READER, d.type)) && !holdsWords(d))) return undefined;
-  const { lines } = plainLines(d, true);
+  if (!d || !isKnown(d.type) || ((listed(WEB, d.type) || listed(READER, d.type)) && !holdsWords(d))) return undefined;
+  const { lines } = plainLines(readerParts(d).shown, true);
   return lines.length ? trimmed(rowsOf(textOf(lines[0]))[0]) : '';
 }

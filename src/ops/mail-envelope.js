@@ -6,6 +6,7 @@ import { isMailbox } from './mail-address.js';
 import { boundValue, CONTROL, plainText } from './mail-plain-text.js';
 import { listed, names } from '../model/plain-tools.js';
 import { readableValues } from '../model/readable-values.js';
+import { readerParts } from '../model/reader-parts.js';
 import { readerShown } from '../model/reader-shown.js';
 import { OpRefused } from './place.js';
 
@@ -144,15 +145,17 @@ function resolveCopy(words, fields, path) {
 
 // The types text/plain words itself (mail-plain-text.js), beside the ones readerBlock leaves alone.
 const WORDED = names(['doc', 'section', 'list-item', 'listItem', 'bullet-list', 'bulletList', 'ordered-list',
-  'orderedList', 'audio', 'embed', 'media']);
+  'orderedList', 'media']);
 
 /** Any other type as its words, with the document's values in them, a section's own blocks too. */
 function worded(block, fields) {
   if (!isRecord(block) || typeof block.type !== 'string') return block;
-  const next = listed(WORDED, block.type) ? block : readerShown(block, fields);
-  if (!isArray(next.blocks)) return next;
+  const next = listed(WORDED, block.type) ? readerParts(block).shown : readerShown(block, fields);
+  const section = next.type === 'section', inside = next.blocks ?? (section ? next.children ?? [] : undefined);
+  if (!isArray(inside)) return next;
   const blocks = [];
-  for (let i = 0; i < next.blocks.length; i++) put(blocks, i, worded(next.blocks[i], fields));
+  if (section && next.title) put(blocks, 0, { type: 'paragraph', text: next.title });
+  for (let i = 0; i < inside.length; i++) put(blocks, blocks.length, worded(inside[i], fields));
   return { ...next, blocks };
 }
 
