@@ -2,8 +2,9 @@
 // words. Ctrl+V is the browser's own paste, from its own clipboard.
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { between } from './one-text-blocks.mjs';
 import { around, PLACES, pasted, readCases } from './one-text-judge.mjs';
-import { between, SHIFT } from './one-text-tab.mjs';
+import { SHIFT } from './one-text-tab.mjs';
 
 /** The cases of a file, the shared ones when none is named. @param {string} [file]
  * @returns {import('./one-text-tab.mjs').Case[]} */
@@ -11,7 +12,7 @@ export const pasteCases = (file) => /** @type {(keyof typeof PLACES)[]} */ (Obje
   readCases(file ? resolve(file) : undefined).map((each) => {
     const { words, from, select } = PLACES[place];
     return { name: each.name, place, counts: each.counts, blocks: between(words), want: pasted(each, place),
-      rule: { signs: each.signs, refusable: each.refusable, start: around([{ text: words }]) },
+      rule: { signs: each.signs, refusable: each.refusable, start: around(words ? [{ text: words }] : []) },
       async act(page) {
         await page.copy(each);
         await page.open(words, { right: from });

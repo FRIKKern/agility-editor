@@ -82,6 +82,17 @@ test('a long text comes in whole, or is turned away whole with a note', () => {
   assert.equal(judge(want, { ...all([...want.slice(0, 90), want.at(-1)]), said }, rule).passed, false, 'half of it');
 });
 
+test('where paragraphs are joined letters are counted, and a misplaced caret is no lost letter', () => {
+  const units = (/** @type {string[]} */ ...texts) => texts.map((text) => ({ text }));
+  const want = units('A lamp.XThe door.', 'End');
+  const why = (/** @type {string[]} */ ...texts) => judge(want, all(units(...texts)), { letters: true });
+  assert.ok(why('A lamp.XThe door.', 'End').passed);
+  assert.deepEqual(why('A lamp.', 'XThe door.', 'End').why, ['split']);
+  assert.deepEqual([why('A lamp.The door.X', 'End').why, why('A lamp.The door.X', 'End').lost], [['caret'], 0]);
+  assert.deepEqual([why('A lamp.Xhe door.', 'End').lost, why('A lamp.XThe odor.', 'End').moved], [1, 1]);
+  assert.deepEqual(why('A lamp.XThe door.').lost, 3, 'a deleted neighbour');
+});
+
 test('a note says why only when it names what is in the way', () => {
   assert.ok(saysWhy(['The picture above cannot be joined with this paragraph.'], 'picture'));
   assert.ok(saysWhy(['This text is filled from a field.'], 'field'));

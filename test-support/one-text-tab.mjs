@@ -5,33 +5,14 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { EDITOR, keyboard, openEditor, until } from './dev-editor-tab.mjs';
-import { ABOVE, BELOW, HEAD, judge, MARK, runsOf, textOf, tidy } from './one-text-judge.mjs';
+import { pageOf } from './one-text-blocks.mjs';
+import { ABOVE, judge, MARK, tidy } from './one-text-judge.mjs';
 import { letterAt, said, savedWords, seen, writable } from './one-text-read.mjs';
 import { paperEditorFile } from './paper-editor.mjs';
 
 export const CTRL = 2, SHIFT = 8;
 /** @typedef {import('./one-text-judge.mjs').Unit} Unit */
-
-/** A page of these blocks, one below the other in the article's column. @param {any[]} blocks */
-export function pageOf(blocks) {
-  /** @type {Record<string, { area: number[], focal?: number[] }>} */ const places = {};
-  let row = 1;
-  for (const block of blocks) {
-    const rows = block.src ? 4 : 2;
-    places[block.id] = { area: [row, 5, row + rows, 21], ...(block.src && { focal: [0.5, 0.5] }) };
-    row += rows;
-  }
-  return { type: 'section', id: 's1', blocks, layout: { mode: 'place', article: true, compactOrder: 'article',
-    grid: { row: 'token:row.m', gap: 'token:gap.m' }, frames: { wide: { cols: 24, ref: true, places } },
-    relations: [] } };
-}
-export const heading = { id: 'h1', type: 'heading', level: 1, heading: HEAD };
-/** The target paragraph with one above and one below. @param {any} target its words, or its fields */
-export const between = (target) => [heading, { id: 'above', type: 'paragraph', text: ABOVE },
-  { id: 'target', type: 'paragraph', ...(typeof target === 'string' ? { text: target } : target) },
-  { id: 'below', type: 'paragraph', text: BELOW }];
 
 /** @param {import('node:test').TestContext} t @param {number} [width] */
 export async function author(t, width = 1440) {
@@ -76,13 +57,17 @@ export async function author(t, width = 1440) {
     await rest(150);
   };
   /** Opens a paragraph for writing with a double-click on letter `at` of its words, then goes `right` letters from the
-   * start of the line there, or to its end. An empty paragraph has no letters: its box is clicked.
+   * start of the line there, or to its end. No words: Enter at the end of the paragraph above opens an empty one.
    * @param {string} text @param {{ at?: number, right?: number }} [where] */
   const open = async (text, { at = 0, right = undefined } = {}) => {
-    const place = text ? await letter(text, at) : await evaluate(`(() => {
-      const box = document.querySelector('[data-block-id=target]');
-      box.scrollIntoView({ block: 'center' });
-      const r = box.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    if (!text) {
+      await open(ABOVE);
+      await hit('Enter');
+      await rest(250);
+      assert.ok(await evaluate(`(${writable})()`), 'an empty paragraph opens for writing');
+      return;
+    }
+    const place = await letter(text, at);
     assert.ok(place, `"${text}" is on the page`);
     for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased'])
       await send('Input.dispatchMouseEvent', { type, x: place.x + 1, y: place.y, button: 'left', clickCount });
@@ -112,6 +97,9 @@ export async function author(t, width = 1440) {
   };
   /** Puts a text on the browser's clipboard, exactly as given, as a copy in another program would. */
   const copy = async (/** @type {{ html?: string, plain?: string }} */ { html = '', plain = '' }) => {
+    // A window nobody has pressed in yet may not write to the clipboard.
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await send('Input.dispatchMouseEvent', { type, x: 1, y: 1, button: 'left', clickCount: 1 });
     const { result } = await send('Runtime.evaluate', { userGesture: true, returnByValue: true, expression: `(() => {
       const box = document.body.appendChild(document.createElement('textarea'));
       box.value = 'x';
@@ -190,7 +178,7 @@ export const runCase = (t, page, each) => t.test(`${each.name}, ${each.place}`, 
     log.push({ want: want.map((unit) => unit.text ?? unit.runs), page: texts(got.page), again: texts(got.again),
       saved: got.saved.map((one) => one.runs) });
     const end = judge(want, got, rule), all = [...why, ...end.why, ...await each.after?.(got, page) ?? []];
-    row = { ...row, ...end, ...more, keys, passed: !all.length, why: all };
+    row = { ...row, ...end, ...more, keys, passed: !all.length, why: [...new Set(all)] };
   } catch (error) { row.why = [`stopped: ${String(error?.message ?? error).split('\n')[0]}`]; }
   if (counts === false) row.counts = false;
   report(s, row);
@@ -198,8 +186,3 @@ export const runCase = (t, page, each) => t.test(`${each.name}, ${each.place}`, 
   for (const part of log) s.diagnostic(JSON.stringify(part).slice(0, 4000));
   if (counts !== false) assert.fail(`${name}, ${place}: ${row.why.join(', ')}`);
 });
-
-/** The blocks a page of these paragraphs is saved as. @param {Unit[]} units */
-export const blocksOf = (units) => units.map((unit, i) => unit.kind === 'heading' ? { ...heading } : {
-  id: `p${i}`, type: 'paragraph', ...runsOf(unit).some((run) => run.italic || run.href)
-    ? { content: portableParagraph(runsOf(unit)) } : { text: textOf(unit) } });
