@@ -21,15 +21,19 @@ export async function openPaper(t, edit) {
   edit(start.sections[0]);
   start.readingOrder = start.sections[0].blocks.map(({ id }) => id);
   const backend = service(start);
-  let refused = 0;
+  let how = '';
   const request = async (/** @type {any} */ url, /** @type {any} */ init) => {
-    if (init.method !== 'POST' || !refused) return backend.options.request(url, init);
-    const status = refused;
-    if (status !== 412) refused = 0; // A page that was changed elsewhere stays so.
+    if (init.method !== 'POST' || !how) return backend.options.request(url, init);
+    const status = how === '409' ? 412 : Number(how); // Barkpark's own number for a page that was changed elsewhere.
     await sleep(600);
     return Response.json({ error: { message: 'No room' } }, { status });
   };
-  const server = createServer(paperHandler(ENV, /** @type {any} */ (request)));
+  const answer = paperHandler(ENV, /** @type {any} */ (request));
+  const server = createServer(async (req, res) => {
+    if (req.method !== 'POST' || how !== 'lost') return answer(req, res);
+    await sleep(600);
+    req.socket.destroy();
+  });
   await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
   /** @type {Awaited<ReturnType<typeof openTab>> | undefined} */ let tab;
   t.after(async () => {
@@ -51,7 +55,8 @@ export async function openPaper(t, edit) {
     draft: async () => ({ section: backend.page.sections[0] }),
     saving: () => evaluate(`${STATUS}.dataset.state === 'pending'`),
     resting: () => evaluate(`!['pending', 'dirty'].includes(${STATUS}.dataset.state)`),
-    refuse: async (/** @type {number} */ status) => { refused = status === 409 ? 412 : status; },
+    /** As on Agility's own page (slow-save.mjs). */
+    refuse: async (/** @type {string} */ next) => { how = next; },
     /** What the app says of a save that didn't succeed. */
     said: () => evaluate(`!${STATUS}.hasAttribute('data-not-saved') ? ''
       : ${STATUS}.textContent.includes('Copy your words') ? 'conflict' : 'failed'`),

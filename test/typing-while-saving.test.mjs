@@ -3,6 +3,7 @@
 // leaving the page warns whenever something isn't stored.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import { FAILURES, WAYS } from '../test-support/held-saves.mjs';
 
 const TEN = ['Oil', 'Wick', 'Tea', 'Rye', 'Jam', 'Salt', 'Soap', 'Ink', 'Rope', 'Wax'];
@@ -12,7 +13,7 @@ const LAST = 'Another paragraph';
 /** Leaving warns when the stored page lacks something of what stands on the page. @param {Page} page */
 function warned({ editor, stored, box, words, warns }, when = '') {
   const typed = box().localName === 'textarea' && box().value && !words().includes(box().value);
-  if (typed || JSON.stringify(editor.section) !== JSON.stringify(stored())) assert.equal(warns(), true, when);
+  if (typed || !isDeepStrictEqual(editor.section, stored())) assert.equal(warns(), true, when);
 }
 /** The page, what is stored and a new visit agree. @param {Page} page @param {string[]} want */
 async function agree({ editor, stored, words, warns, unsaved, reopened }, want) {
@@ -51,7 +52,10 @@ for (const [way, mount] of Object.entries(WAYS)) {
         await key('Enter');
         if (paragraph !== TEN[0]) steps.push(structuredClone(page.editor.section));
         await pressed('');
-        for (let i = 0; i < paragraph.length; i++) { await type(paragraph[i]); await pressed(paragraph.slice(0, i + 1)); }
+        for (let i = 1; i <= paragraph.length; i++) {
+          await type(paragraph[i - 1]);
+          await pressed(paragraph.slice(0, i));
+        }
       }
       await key('Escape');
       steps.push(structuredClone(page.editor.section));
@@ -61,13 +65,13 @@ for (const [way, mount] of Object.entries(WAYS)) {
         undo();
         await settle();
         assert.deepEqual(page.editor.section, steps[left], `Undo to ${left}`);
-        t.diagnostic(`undo to ${left}: ${caret()}, ${page.editor.selected}`);
+        assert.deepEqual(caret(), [steps[left].blocks[left].id], 'at the paragraph above the one that went');
       }
       for (let more = 1; more <= TEN.length; more++) {
         redo();
         await settle();
         assert.deepEqual(page.editor.section, steps[more], `Redo to ${more}`);
-        t.diagnostic(`redo to ${more}: ${caret()}, ${page.editor.selected}`);
+        assert.deepEqual(caret(), [steps[more].blocks[more].id], 'at the paragraph that came back');
       }
       await agree(page, ['Draft', ...TEN, LAST]);
     });
@@ -98,7 +102,7 @@ for (const [way, mount] of Object.entries(WAYS)) {
   });
 
   for (const how of ['', ...FAILURES]) test(`${way}: the caret in the middle of the words, and a save that ${
-    how || 'works'}`, async (t) => {
+    how ? `fails (${how})` : 'works'}`, async (t) => {
     const { type, key, caret, box, answer, fail, words } = await during(t);
     await type('Two three');
     const [id, text] = caret();
