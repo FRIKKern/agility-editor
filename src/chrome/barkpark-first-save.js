@@ -39,7 +39,8 @@ function storedIn(answer) {
  *     set: Record<string, unknown>) => Promise<any> }} store */
 export function firstSaves({ routes, contentOf, load, save, send }) {
   /** @type {Map<string, SentPage>} each published version that was opened, as it was */ const opened = new Map();
-  /** @type {{ from: string, content: SentPage }[]} what may be stored, and the version it started from */
+  /** @type {{ from: string, content: SentPage, rev?: string }[]} what may be stored, the version the caller started
+   * from, and its own version once it was seen in Barkpark */
   let sent = [];
   /** Why nothing more is sent, once something is wrong. */ let stopped = '';
 
@@ -65,10 +66,22 @@ export function firstSaves({ routes, contentOf, load, save, send }) {
       const found = await held(signal);
       if (found.draft || found.rev !== draft.rev) {
         const theirs = asSent(contentOf(found));
-        if (!mine.some(one => sameStored(one.content, theirs))) throw conflict(found.rev);
-        // It was ours. What was written since is saved on top of it.
+        // A save seen before is ours only at the version it had then. The same words later are somebody else's.
+        const stored = mine.find(one => (!one.rev || one.rev === found.rev) && sameStored(one.content, theirs));
+        if (!stored) throw conflict(found.rev);
+        // It was ours. It is remembered for as long as nothing newer is confirmed, however many saves fail meanwhile.
+        sent = [...sent.filter(one => one !== stored), { ...stored, rev: found.rev }];
+        // What was written since is saved on top of it.
         const from = { draft: found.draft, rev: found.rev };
-        return sameStored(now, theirs) ? done(from) : save({ ...draft, ...from }, signal);
+        if (sameStored(now, theirs)) return done(from);
+        try {
+          return await save({ ...draft, ...from }, signal);
+        } catch (error) {
+          // The caller doesn't know of this draft yet, so its next save must know this one too.
+          if (error.unconfirmed) remember(draft.rev, now);
+          else if (!again && error instanceof DraftConflict) return first(draft, signal, true);
+          throw error;
+        }
       }
     }
     const before = opened.get(draft.rev);
