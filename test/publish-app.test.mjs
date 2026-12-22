@@ -83,6 +83,21 @@ test('a version that hasn’t passed Check page isn’t published, as Publish re
   assert.deepEqual([server.sent().length, server.kinds().filter((kind) => kind === 'review').length], [0, 1]);
 });
 
+test('a host hands in its check with proofProvider, for one version at a time', async (t) => {
+  const { app, write } = await mount(t);
+  let ok = true;
+  app.editor.proofProvider = async (/** @type {any} */ { rev }) => ({ rev, status: ok ? 'pass' : 'fail', laws: [] });
+  await app.editor.proof();
+  assert.equal(app.publishBlock, '');
+  assert.equal((await app.reviewPublish()).changes.length, 1);
+  write('Newer');
+  await app.save();
+  assert.equal(app.publishBlock, 'Check the page first, then publish.');
+  ok = false;
+  await app.editor.proof();
+  assert.equal((await refusal(app.reviewPublish())).reason, 'unchecked');
+});
+
 test('a page made here, not in Barkpark, can’t be published', async (t) => {
   const host = document.createElement('div');
   document.body.append(host);

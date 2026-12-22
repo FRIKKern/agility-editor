@@ -86,21 +86,25 @@ const review = await app.reviewPublish(); // Publishes nothing. Show review.chan
 await app.publish(review); // Only when the author presses.
 ```
 
-`app.publishBlock` is what to do first, in one sentence, or `''`.
+`app.publishBlock` is what to do first, in one sentence, or `''`. Nothing is published before this exact version has
+passed your check. Without one, tell the panel what to say instead: `{ checkFirst: 'We can’t check pages here yet.' }`.
 
-Each of `review.changes` has `kind`, `what`, `from` and `to`. `stored` ones look the same to readers. Nothing that
-differs is left out, and `before` and `after` hold both pages whole. `first` is true for a page that was never
-published, and `replaced` when someone else published after it was opened here. Put the words in the page as text.
+```js
+app.editor.proofProvider = async ({ rev }) => ({ rev, status: await myCheck(rev) ? 'pass' : 'fail', laws: [] });
+await app.editor.proof(); // Again after each save. An edit makes the answer void.
+```
 
-Both reject without publishing, with an `error.message` for the author and an `error.reason`: `unsaved`, `unchecked`
-(this version hasn't passed Check page, so call `app.editor.setProof(bundle)` first), `nothing`, `changed` (reload),
-`outdated` (show a new review), `forbidden`, `unsupported`, `to-fix` (with `toFix`) or `failed`. Only `unconfirmed`
-means that the page may be public. Then call `app.publish(review)` again when the author asks: it reads what happened
-before it sends anything. Never call `publish` from a timer, a retry or an autosave.
+`review.changes` holds every difference, as `kind`, `what`, `from` and `to`. `stored` ones look the same to readers.
+`before` and `after` are the whole pages. `first`: readers can't see the page now. `replaced`: someone else published
+after it was opened here. Put the words in the page as text.
 
-A host that passes requests on lets these three through too. `publishRoutes(settings)` returns the addresses, and
-`publishWrite(routes, url, rev, review)` builds the two bodies: `POST reviewUrl`, `POST publishUrl` (the address of
-`firstUrl`, with one `publish`) and `GET rowsUrl`. `barkparkDraft` has `review(draft)` and `publish(draft, review)`.
+Both reject without publishing, with an `error.message` for the author and an `error.reason`: `unsaved`, `unchecked`,
+`nothing`, `changed` (reload), `outdated` (show a new review), `forbidden`, `unsupported`, `to-fix` or `failed`. Only
+`unconfirmed` means that the page may be public. If the author publishes again, Barkpark is asked before anything is
+sent. Never call `publish` from a timer, a retry or an autosave.
+
+A host that passes requests on lets three more through, from `publishRoutes(settings)`: `POST reviewUrl`, `POST
+publishUrl` and `GET rowsUrl`. `publishWrite(routes, url, rev, review)` builds the bodies.
 
 ### Saving a draft
 

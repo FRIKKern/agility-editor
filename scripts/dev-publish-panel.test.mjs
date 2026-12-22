@@ -72,7 +72,7 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
       assert.equal((await send('Page.navigate', { url: `http://127.0.0.1:${site}/` })).errorText, undefined);
       await wait("document.querySelector('#status')?.dataset.state === 'ready'");
       await wait("document.querySelector('#publish h2')");
-      assert.equal(await evaluate(said), 'Check the page first, then publish.');
+      assert.match(await evaluate(said), /^This example has no Check page/);
       await evaluate(`(() => { const editor = document.querySelector('bp-agility');
         editor.setProof({ status: 'pass', rev: editor.rev }); })()`);
       await wait(`${said}.startsWith('This page has changes')`);

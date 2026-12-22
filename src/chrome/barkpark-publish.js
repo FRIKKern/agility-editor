@@ -17,7 +17,7 @@ import { asSent } from './barkpark-write.js';
 /** @typedef {import('./barkpark-draft.js').Draft} Draft */
 /** @typedef {import('../core/save-findings.js').SentPage} SentPage */
 /** @typedef {import('./barkpark-published.js').Version} Version */
-/** What readers have and what they would get. `first`: the page has never been published. `replaced`: someone else
+/** What readers have and what they would get. `first`: readers can't see the page now. `replaced`: someone else
  * published since this page was opened here, so theirs is what would be replaced. `changes` leaves nothing out.
  * @typedef {{ first: boolean, replaced: boolean, changes: import('../core/publish-changes.js').Change[],
  *   before: Version | null, after: Version }} Review */
@@ -65,8 +65,8 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
     if (!samePublished(sent, shownOf(result))) throw stopped('changed', SAY.different);
     const changes = publishChanges(before, result);
     if (!changes.length) throw stopped('nothing', SAY.nothing);
-    const seen = Object.freeze({ first: before === null, replaced: base !== undefined && base !== publishedRevision,
-      changes, before, after: result });
+    const replaced = before !== null && base !== undefined && base !== publishedRevision;
+    const seen = Object.freeze({ first: before === null, replaced, changes, before, after: result });
     if (base === undefined) base = publishedRevision;
     // A publish of this version that had no answer may still arrive, whatever has been reviewed since.
     const unsure = latest?.draft.rev === draft.rev && latest.unsure;

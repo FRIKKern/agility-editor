@@ -1,6 +1,7 @@
 // Publish, beside the editor: first what readers would get, then the press that makes it public. It asks Barkpark only
 // when the author presses, and publishes only on Publish now. While something has to be done first, it says so in one
 // sentence and has no button.
+import { SAY } from './barkpark-publish-answer.js';
 import { createChromeButton } from './button.js';
 
 /** @typedef {import('./barkpark-publish.js').Review} Review */
@@ -9,13 +10,18 @@ import { createChromeButton } from './button.js';
  *   reviewPublish(): Promise<Review>, publish(review: Review): Promise<unknown> }} App */
 
 const READY = 'This page has changes that readers don’t see yet.';
-const FIRST = 'This page has never been published. This is what readers will get.';
+const FIRST = 'Readers can’t see this page now. This is what they will get.';
 const NEXT = 'This is what readers will see change.';
 const SAME = 'Readers will see no difference. Only the way Barkpark stores the page changes.';
 const REPLACED = 'Someone else published this page after you opened it. What you publish takes the place of theirs, '
   + 'also where it says so below.';
 const DONE = 'Published. Readers see this page now.';
+const LAST = 'When you publish, this takes the place of what readers see now. Agility can’t undo a publish. '
+  + 'To change the page again, edit it and publish once more.';
+const FIRST_LAST = 'When you publish, everyone who can open the site can read this page. Agility can’t undo a publish.';
 const KINDS = { added: 'New', removed: 'Removed', changed: 'Changed', moved: 'Moved', stored: '' };
+const FLAT = 'margin:0;max-width:70ch;overflow-wrap:anywhere;';
+const FRAME = 'border:1px solid var(--ui-border);border-radius:var(--ui-radius);';
 let next = 0;
 
 /** @param {Document} doc @param {string} tag @param {string} [text] @param {string} [style] */
@@ -26,52 +32,66 @@ function make(doc, tag, text = '', style = '') {
   return node;
 }
 
-/** One change: what it is, then the words before and after, whole. @param {Document} doc @param {Change} change */
+/** One change: what it is, then its words now and after, whole. Side by side where there is room.
+ * @param {Document} doc @param {Change} change */
 function row(doc, { kind, what, from, to }) {
-  const item = make(doc, 'li', '', 'overflow-wrap:anywhere');
-  item.append(make(doc, 'strong', `${KINDS[kind]}: ${what}`));
-  const said = 'margin:.25rem 0 0;padding-inline-start:.75rem;white-space:pre-wrap;border-inline-start:2px ';
+  const item = make(doc, 'li', '', `${FRAME}display:grid;gap:.5rem;padding:.75rem;min-width:0;overflow-wrap:anywhere`);
+  const name = make(doc, 'p', '', 'margin:0');
+  name.append(make(doc, 'strong', KINDS[kind]), ` · ${what}`);
+  item.append(name);
+  if (kind === 'moved') return item;
   if (kind === 'changed' && from === to) {
     item.append(make(doc, 'p', 'The words are the same. Something else is different, such as its place or formatting.',
-      'margin:.25rem 0 0'));
+      'margin:0'));
     return item;
   }
-  if (kind === 'moved') return item;
-  for (const [label, words, line, had] of /** @type {const} */ ([
-    ['Now', from, 'dashed', kind !== 'added'], ['After', to, 'solid', kind !== 'removed'],
+  const sides = make(doc, 'dl', '', 'margin:0;display:grid;gap:.5rem;'
+    + 'grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))');
+  for (const [label, words, ground, had] of /** @type {const} */ ([
+    ['Readers see now', from, 'var(--ui-muted)', kind !== 'added'],
+    ['After you publish', to, 'var(--ui-background)', kind !== 'removed'],
   ])) {
     if (!had) continue;
-    const text = make(doc, 'p', '', `${said}${line} currentColor`);
-    text.append(make(doc, 'span', `${label}: `, 'font-weight:600'), words || 'nothing to read');
-    item.append(text);
+    const side = make(doc, 'div', '', `${FRAME}min-width:0;padding:.5rem .75rem;background:${ground}`);
+    side.append(make(doc, 'dt', label, 'font-size:.8125rem;font-weight:600;margin-block-end:.25rem'),
+      make(doc, 'dd', words || 'Nothing', 'margin:0;white-space:pre-wrap;max-block-size:16rem;overflow:auto'));
+    sides.append(side);
   }
+  item.append(sides);
   return item;
 }
 
 /** @param {App} app what `mountAgilityEditor` returned @param {Element} container
- * @param {{ onPublished?: () => void }} [options] */
-export function mountPublishPanel(app, container, { onPublished } = {}) {
+ * @param {{ onPublished?: () => void, checkFirst?: string }} [options] `checkFirst` is said while this version hasn't
+ *   passed a check, for a host where the author can't just press Check page */
+export function mountPublishPanel(app, container, { onPublished, checkFirst = SAY.checkFirst } = {}) {
   const doc = container.ownerDocument;
-  const root = make(doc, 'section', '', 'display:grid;gap:.75rem;justify-items:start;min-width:0');
+  const root = make(doc, 'section', '', `${FRAME}display:grid;gap:1rem;grid-template-columns:minmax(0,1fr);`
+    + 'padding:1rem;background:var(--ui-background);color:var(--ui-foreground)');
   root.dataset.slot = 'agility-publish-panel';
   const title = make(doc, 'h2', 'Publish', 'margin:0');
   title.id = `agility-publish-title-${next += 1}`;
   root.setAttribute('aria-labelledby', title.id);
-  const status = make(doc, 'p', '', 'margin:0;max-width:70ch;white-space:pre-line;overflow-wrap:anywhere');
+  const status = make(doc, 'p', '', `${FLAT}white-space:pre-line;scroll-margin-block:1rem`);
   status.setAttribute('role', 'status');
   status.tabIndex = -1;
-  const list = make(doc, 'ul', '', 'margin:0;padding-inline-start:1.25rem;display:grid;gap:.75rem;min-width:0;'
-    + 'max-width:70ch');
+  const list = make(doc, 'ul', '', 'margin:0;padding:0;list-style:none;display:grid;gap:.75rem;'
+    + 'grid-template-columns:minmax(0,1fr)');
+  // Without its marks a list is no list to some screen readers.
+  list.setAttribute('role', 'list');
   list.setAttribute('aria-label', 'What changes for readers');
-  const rest = make(doc, 'p', '', 'margin:0;max-width:70ch');
+  const rest = make(doc, 'p', '', FLAT), last = make(doc, 'p', '', FLAT);
+  last.id = `${title.id}-last`;
   const row_ = 'display:flex;flex-wrap:wrap;gap:.5rem';
   const actions = make(doc, 'div', '', row_), fixes = make(doc, 'div', '', row_);
   const look = createChromeButton(doc, 'See what changes', () => { void show(); }, true);
   const send = createChromeButton(doc, 'Publish now', () => { void publish(); }, true);
   const cancel = createChromeButton(doc, 'Don’t publish', () => { idle(); status.focus(); }, true);
   const buttons = [look, send, cancel];
+  send.slot.dataset.variant = 'solid';
+  send.slot.setAttribute('aria-describedby', last.id);
   actions.append(...buttons.map(({ host }) => host));
-  root.append(title, status, fixes, list, rest, actions);
+  root.append(title, status, fixes, list, rest, last, actions);
   container.append(root);
 
   /** @type {Review | undefined} */ let review;
@@ -93,6 +113,8 @@ export function mountPublishPanel(app, container, { onPublished } = {}) {
       button.setDisabled(busy || button.host.hidden);
     }
     actions.hidden = !shown.length;
+    last.hidden = !review || !shown.includes(send);
+    last.textContent = last.hidden ? '' : review.first ? FIRST_LAST : LAST;
     // Focus never falls out of the panel with the button it was on.
     if (held && !shown.some(({ host }) => host.contains(doc.activeElement))) status.focus();
   }
@@ -119,7 +141,7 @@ export function mountPublishPanel(app, container, { onPublished } = {}) {
     review = undefined;
     draw();
     block = app.publishBlock;
-    say(said || block || READY);
+    say(said || (block === SAY.checkFirst ? checkFirst : block) || READY);
     offer(block || said ? [] : [look]);
   }
   /** The page or its check changed. What was looked at no longer holds. */
@@ -182,7 +204,7 @@ export function mountPublishPanel(app, container, { onPublished } = {}) {
   function failed(error) {
     review = undefined;
     draw();
-    said = error.message;
+    said = error.reason === 'unchecked' ? checkFirst : error.message;
     say(said);
     fix(error.toFix?.blocks);
     // Trying again helps only when Barkpark was busy or away.
