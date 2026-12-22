@@ -31,41 +31,56 @@ test('a lifted block that both moves and changes size is a move', () => {
   }
 });
 
+/** How many pairs lie on each other in `now` that did not in `was`. Each has a block that grew where it stands.
+ * @param {any} was @param {any} now @param {boolean} shifted a key that changes size was pressed
+ * @param {string} what */
+function larger(was, now, shifted, what) {
+  let pairs = 0;
+  for (const frame of ['wide', 'compact']) {
+    const before = was.layout.frames[frame].places, after = now.layout.frames[frame].places;
+    const had = overlaps(was, frame).map((pair) => pair.split(' on ').sort().join());
+    for (const pair of overlaps(now, frame).map((on) => on.split(' on ').sort())) {
+      if (had.includes(pair.join())) continue;
+      ok(shifted && pair.some((id) => {
+        const [r0, c0, r1, c1] = before[id].area, [t, l, b, r] = after[id].area;
+        return l === c0 && (b - t > r1 - r0 || r - l > c1 - c0);
+      }), `${pair} in ${frame}, ${what}`);
+      pairs++;
+    }
+  }
+  return pairs;
+}
+
 test('1200 keys in any order: a new overlap comes only from a block that grew where it stands', () => {
   let seed = 5, moved = 0, grown = 0;
   const some = (/** @type {number} */ n) => (seed = (seed * 48271) % 2147483647) % n;
   const arrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-  const places = (/** @type {any} */ page, /** @type {string} */ frame) => page.layout.frames[frame].places;
   for (const make of [() => columnsPage(2), () => columnsPage(3), () => columnsPage(4), uneven, lying]) {
     for (const frame of ['wide', 'compact']) for (let round = 0; round < 6; round++) {
       const page = open(make(), frame), names = page.before.blocks.map(({ id }) => id), typed = [];
-      let was = page.el.section, shifted = false;
+      let seen = 1, shifted = false;
       page.alt([names[some(names.length)]], 'Shift', 0);
       for (let i = 0; i < 20; i++) {
-        if (!some(5)) page.alt([...new Set([0, 1, 2].slice(some(3)).map(() => names[some(names.length)]))], 'Shift', 0);
+        if (!some(5)) {
+          const chosen = [0, 1, 2].slice(some(3)).map(() => names[some(names.length)]);
+          page.alt([...new Set(chosen)], 'Shift', 0);
+          typed.push(`[${chosen}]`);
+        }
         const key = some(6) ? arrows[some(4)] : [' ', ' ', 'Escape'][some(3)];
         const shift = arrows.includes(key) && !some(3), alt = arrows.includes(key) && some(3) > 0;
         page.press(key, shift, alt);
         if (some(2)) page.release();
         typed.push(`${alt ? 'Alt+' : ''}${shift ? 'Shift+' : ''}${key}`);
         shifted ||= shift;
-        const now = page.el.section;
-        if (JSON.stringify(now) === JSON.stringify(was)) continue;
-        moved++;
-        for (const each of ['wide', 'compact']) {
-          const had = overlaps(was, each).map((pair) => pair.split(' on ').sort().join());
-          for (const pair of overlaps(now, each).map((on) => on.split(' on ').sort())) {
-            if (had.includes(pair.join())) continue;
-            const larger = pair.some((id) => {
-              const [r0, c0, r1, c1] = places(was, each)[id].area, [t, l, b, r] = places(now, each)[id].area;
-              return l === c0 && (b - t > r1 - r0 || r - l > c1 - c0);
-            });
-            ok(shifted && larger, `${make.name} ${frame} ${pair}: ${typed.join(' ')}`);
-            grown++;
-          }
+        // One key can end a move that was under way, and then do its own: two pages stored.
+        const fresh = page.stored.slice(seen);
+        seen += fresh.length;
+        for (const [k, now] of fresh.entries()) {
+          const was = page.stored[seen - fresh.length + k - 1];
+          grown += larger(was, now, shifted, `${make.name} ${frame}: ${typed.join(' ')}`);
         }
-        was = now;
-        shifted = shift;
+        moved += fresh.length;
+        if (fresh.length) shifted = shift;
       }
     }
   }

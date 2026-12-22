@@ -11,10 +11,14 @@ export function open(page, frame = 'wide') {
   doc.defaultView.getComputedStyle = () => ({ gridTemplateColumns: '30px '.repeat(frame === 'wide' ? 24 : 8),
     columnGap: '10px', rowGap: '10px', gridTemplateRows: '30px '.repeat(14), borderLeftWidth: '0px',
     borderTopWidth: '0px' });
+  const stored = [before];
   let held;
+  el.addEventListener('bp-agility:ops', () => { stored.push(el.section); });
   Object.assign(canvas, { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture: (n) => { held = n; },
     hasPointerCapture: (n) => held === n, releasePointerCapture: () => { held = null; } });
   return {
+    /** The page each time it was stored. What is lifted, or held with Alt, is only shown so far. */
+    stored,
     el, before, note: () => el.querySelector('[data-slot="agility-key-note"]')?.textContent ?? '',
     order: () => drawnOrder(el.section, frame).split('\0').join(' '),
     /** Drags the chosen blocks by px, or the right edge of one. */
