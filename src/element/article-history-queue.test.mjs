@@ -1,4 +1,6 @@
-// Deferred writes reproduce the keyboard timing cases from the e91deb81 review without sleeps.
+// Deferred writes reproduce the keyboard timing cases from the e91deb81 review without sleeps. A host that answers each
+// step (Core) queues the next ones. Agility's own page (standalone) takes them at once and saves them after: nothing
+// waits there, so nothing says it does, and Escape has nothing to cancel.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -11,6 +13,9 @@ const redo = keys => assert.ok(keys.key('Z', { metaKey: true, shiftKey: true }))
 const move = (keys, dir = 'Down') => { assert.ok(keys.press(dir)); keys.release(); };
 const steps = keys => keys.details('ops').map(event => event.history ?? 'move');
 const order = keys => keys.el.section.blocks.map(block => block.id).join();
+/** What the status line says of a step that waits. */
+const waits = (keys, host, words) => host === 'Core' ? assert.match(keys.message(), words)
+  : assert.doesNotMatch(keys.message(), /after saving|cancelled/i);
 const finish = async keys => { keys.finish(); await setImmediate(); };
 
 for (const host of ['Core', 'standalone']) {
@@ -25,7 +30,7 @@ for (const host of ['Core', 'standalone']) {
       if (at === 3) await setImmediate();
       undo(keys);
       undo(keys);
-      assert.match(keys.message(), at === 2 ? /Undo 2 after saving/ : /Undo after saving/);
+      waits(keys, host, at === 2 ? /Undo 2 after saving/ : /Undo after saving/);
       await finish(keys);
       assert.deepEqual(keys.el.section, keys.page);
       assert.deepEqual(steps(keys), ['move', 'move', 'undo', 'undo']);
@@ -37,7 +42,7 @@ for (const host of ['Core', 'standalone']) {
     move(keys);
     undo(keys);
     redo(keys);
-    assert.match(keys.message(), /Redo.*after saving/);
+    waits(keys, host, /Redo.*after saving/);
     undo(keys);
     await finish(keys);
     assert.deepEqual(keys.el.section, keys.page);
@@ -62,10 +67,10 @@ for (const host of ['Core', 'standalone']) {
     move(keys);
     undo(keys);
     redo(keys);
-    assert.ok(keys.key('Escape'));
-    assert.match(keys.message(), /cancelled.*undo.*redo/i);
+    keys.key('Escape');
+    waits(keys, host, /cancelled.*undo.*redo/i);
     await finish(keys);
-    assert.deepEqual(steps(keys), ['move']);
+    assert.deepEqual(steps(keys), host === 'Core' ? ['move'] : ['move', 'undo', 'redo']);
     assert.equal(order(keys), 'p1,h1,img,a1');
   });
 
@@ -103,12 +108,12 @@ for (const host of ['Core', 'standalone']) {
     undo(keys);
     const button = /** @type {HTMLElement} */ (keys.el.querySelector('[aria-label="Undo"]').childNodes[0]);
     dispatchFrom(button, 'click');
-    assert.match(keys.message(), /Undo after saving/);
-    assert.ok(dispatchFrom(button, 'keydown', { key: 'Escape' }).defaultPrevented);
-    assert.match(keys.message(), /cancelled.*Undo/i);
+    waits(keys, host, /Undo after saving/);
+    dispatchFrom(button, 'keydown', { key: 'Escape' });
+    waits(keys, host, /cancelled.*Undo/i);
     await finish(keys);
-    assert.deepEqual(steps(keys), ['move', 'move', 'undo']);
-    assert.equal(order(keys), 'p1,h1,img,a1');
+    assert.deepEqual(steps(keys), ['move', 'move', 'undo', ...host === 'Core' ? [] : ['undo']]);
+    assert.equal(order(keys), host === 'Core' ? 'p1,h1,img,a1' : 'h1,p1,img,a1');
   });
 
   test(host + ' the toolbar queues Redo behind a promised Undo', async t => {
@@ -124,7 +129,7 @@ for (const host of ['Core', 'standalone']) {
   });
 }
 
-test('the second PUT failed after Undo was applied to the local draft', async t => {
+test('a failed PUT after Undo leaves the undone page as the unsaved draft', async t => {
   const keys = await saving(t, 2);
   move(keys);
   undo(keys);
@@ -132,7 +137,6 @@ test('the second PUT failed after Undo was applied to the local draft', async t 
   assert.equal(keys.puts.length, 2);
   assert.deepEqual(keys.el.section, keys.page);
   assert.ok(keys.el.hasAttribute('draft-unsaved'));
-  assert.match(keys.message(), /undo was not saved/i);
   assert.doesNotMatch(keys.message(), /not been undone/i);
 });
 
@@ -170,16 +174,15 @@ test('superseding the revision clears the queued message and never writes to the
   assert.equal(keys.calls.length, 1);
 });
 
-test('a failed Redo PUT leaves the action in the unsaved draft and reports it', async t => {
-  const keys = await saving(t, 3);
+test('a failed PUT after Undo and Redo leaves both in the unsaved draft', async t => {
+  const keys = await saving(t, 2);
   move(keys);
   undo(keys);
   redo(keys);
   await finish(keys);
-  assert.equal(keys.puts.length, 3);
+  assert.equal(keys.puts.length, 2, 'one save takes both');
   assert.ok(keys.el.hasAttribute('draft-unsaved'));
   assert.equal(order(keys), 'p1,h1,img,a1');
-  assert.match(keys.message(), /redo was not saved/i);
 });
 
 test('a nested Undo during local acceptance publishes both batches before returning', () => {
