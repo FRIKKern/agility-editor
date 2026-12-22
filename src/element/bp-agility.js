@@ -1,7 +1,6 @@
 import {
-  canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
-import { drawingWaits } from '../canvas/composing.js';
 import { createPointer } from '../canvas/pointer.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';

@@ -197,7 +197,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());
   const Observer = doc.defaultView?.MutationObserver;
-  if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter: ['readonly', 'draft-saving'] });
+  const attributeFilter = ['readonly', 'draft-saving'];
+  if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter });
   sync();
   return () => { sync(); place(); revealSaved?.(); };
 }
