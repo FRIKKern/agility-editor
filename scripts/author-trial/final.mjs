@@ -35,9 +35,21 @@ export const final = (scheme) => async (me, { url }) => {
   await me.open('/');
   const focus = (id) => me.evaluate(`document.querySelector('${CANVAS} [data-block-id=${id}]').focus()`);
   await see('1-at-rest');
+  await me.log(`a mouse: ${await me.evaluate("matchMedia('(hover: hover)').matches")}`);
+  if (!narrow) {
+    // The faint line under the pointer, and gone after a key.
+    const near = await h.eye('Rent a boat', 0);
+    await me.mouse('mouseMoved', near.x, near.y); await me.wait(300); await see('2-the-pointer-over-a-block');
+    await me.key('Shift'); await me.wait(300); await see('2-the-line-gone-after-a-key');
+    await me.mouse('mouseMoved', 5, 880);
+  }
   await h.choose('Rent a boat', 0); await see('2-one-line-by-mouse');
   await me.key('Escape'); await me.evaluate('scrollTo(0, 0)');
   await focus('title'); await me.key('ArrowDown'); await see('2-one-by-keyboard');
+  // While writing, the hint names the keys that save, or the tap on a phone.
+  await focus('lead'); await me.key('Enter'); await me.wait(500); await see('2-while-writing');
+  await me.log(`the hint: ${await me.evaluate(`document.querySelector('[data-slot=agility-said]').innerText`)}`);
+  await me.key('Escape'); await me.wait(300);
   await h.choose('Rowing boats', 0);
   const pick = async (ids) => { await me.evaluate(`document.querySelector('bp-agility').select(${JSON.stringify(ids)})`);
     await me.evaluate(`document.querySelector('${CANVAS} [data-block-id=${ids[0]}]').scrollIntoView({ block: 'start' })`);

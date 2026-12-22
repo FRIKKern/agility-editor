@@ -6,7 +6,7 @@ import { createWriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
-import { freePort, startChrome, stopOwnedChrome } from '../lib/chrome.mjs';
+import { freePort } from '../lib/chrome.mjs';
 import { author } from './author.mjs';
 import { stories } from './visits.mjs';
 import { makePictures } from './sources.mjs';
@@ -16,31 +16,37 @@ import { trees } from './trees.mjs';
 const out = resolve('trial-out');
 await mkdir(out, { recursive: true });
 const sites = await trees();
-const port = await freePort();
-const pid = await startChrome(port);
 let played = 0, stopped = 0;
-try {
-  const desk = await openTab(port, console.log);
-  const { files, said } = await makePictures(desk, out);
-  console.log(said);
-  await desk.close();
-  for (const [name, { on = ['now'], width, play }] of Object.entries(stories)) for (const site of on) {
-    const server = await sites[site].startDevServer(0);
-    const me = await author({ port, url: server.url, out, name: `${name}.${site}`, width, files });
-    played++;
-    try { await play(me, { site, url: server.url, out }); } catch (error) {
-      stopped++;
-      await me.log(`STOPPED: ${error.stack}`);
-      await me.see('stopped').catch(() => {});
-    } finally {
-      // Leave the page first: one with unsaved words asks before it goes, and an open tab keeps the server alive.
-      me.tab.state.leave = true;
-      await me.tab.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
-      await me.close();
-      await Promise.race([server.close(), pause(3000)]);
+// The tree's own way to start Chrome: at a desk it has a mouse, on a phone it has none.
+const chrome = await import(resolve(sites.now.dir, 'scripts/lib/chrome.mjs'));
+let files;
+for (const desk of [true, false]) {
+  const mine = Object.entries(stories).filter(([, { width }]) => (width >= 600) === desk);
+  if (!mine.length) continue;
+  const port = await freePort(), pid = await chrome.startChrome(port, { mouse: desk });
+  try {
+    if (!files) {
+      const made = await openTab(port, console.log);
+      ({ files } = await makePictures(made, out));
+      await made.close();
     }
-  }
-} finally { await stopOwnedChrome(port, pid); }
+    for (const [name, { on = ['now'], width, play }] of mine) for (const site of on) {
+      const server = await sites[site].startDevServer(0);
+      const me = await author({ port, url: server.url, out, name: `${name}.${site}`, width, files });
+      played++;
+      try { await play(me, { site, url: server.url, out }); } catch (error) {
+        stopped++;
+        await me.log(`STOPPED: ${error.stack}`);
+        await me.see('stopped').catch(() => {});
+      } finally {
+        me.tab.state.leave = true;
+        await me.tab.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+        await me.close();
+        await Promise.race([server.close(), pause(3000)]);
+      }
+    }
+  } finally { await chrome.stopOwnedChrome(port, pid); }
+}
 // The branch's own browser tests that touch the bar, three files at a time, in its own tree.
 import { tests, words } from './tests.mjs';
 if (words) await new Promise((done) => {

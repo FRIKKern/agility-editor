@@ -78,6 +78,9 @@ const large = async (me) => {
 const surfaces = (scheme) => async (me) => {
   await me.tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   await me.open('/'); await me.see(`${scheme}-start-page`);
+  await me.evaluate(`document.querySelector('[data-slot=agility-canvas] [data-block-id]').focus()`);
+  await me.key('Alt+ArrowDown'); await me.wait(900); await me.see(`${scheme}-an-ordinary-move`);
+  await me.key('Control+z'); await me.wait(700); await me.see(`${scheme}-undone`);
   for (const name of ['Email', 'Terminal']) { await me.click(name, { role: 'radio' }); await me.wait(900); await me.see(`${scheme}-${name}`); }
 };
 export const stories = {
