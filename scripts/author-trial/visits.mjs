@@ -9,11 +9,6 @@ const ROWS = `[...document.querySelectorAll('.top, .top nav, .top nav > *, .top 
 const visit = (scheme) => async (me) => {
   await me.tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   await me.open('/');
-  // The other builder's place for messages, empty, until it is in: one row of 20 px on a phone.
-  await me.evaluate(`(() => { const bar = document.querySelector('[data-slot=agility-bar]');
-    if (bar.querySelector('[data-slot=agility-said]')) return; const d = document.createElement('div');
-    d.style.cssText = 'flex:1 1 20rem;min-width:0;min-height:1.25rem'; bar.append(d); })()`);
-  await me.wait(300);
   const see = async (what) => { await me.see(`${scheme}-${what}`); };
   await see('at-rest');
   await me.log(`ROWS\n  ${await me.evaluate(ROWS)}`);
@@ -37,22 +32,51 @@ const visit = (scheme) => async (me) => {
   await me.log(`bar at ${await me.evaluate(`document.querySelector('[data-slot=agility-bar]')
     .getBoundingClientRect().top + ' scrolled ' + scrollY + ' of ' + (document.documentElement.scrollHeight - innerHeight)`)}`);
   await me.click('View', { role: 'button' }); await see('view-open-scrolled');
-  await me.key('Escape');
-  await me.evaluate('scrollTo(0, 0)');
+  await me.key('Escape'); await me.evaluate('scrollTo(0, 0)');
+  for (const name of ['Email', 'Terminal', 'Web']) { await me.click(name, { role: 'radio' }); await me.wait(700);
+    if (name !== 'Web') await see(name); }
   await me.click('View', { role: 'button' }); await see('view-open');
-  await me.click('Grid guides'); await me.click('768 px'); await see('view-768');
-  await me.key('Escape'); await see('view-768-closed');
-  await me.wheel(250); await see('view-768-scrolled'); await me.evaluate('scrollTo(0, 0)');
-  await me.log(`768: ${await me.evaluate(ROWS)}`);
+  await me.click('On', { role: 'radio' }); await me.click((await me.evaluate('innerWidth')) < 600 ? '430 px' : '768 px'); await see('view-two-on');
+  await me.key('Escape'); await see('view-two-on-closed');
   await me.click('View', { role: 'button' }); await me.click('Your own text');
-  await me.click('Text 40% longer'); await me.key('Escape'); await me.key('Escape'); await see('test-text-closed');
-  await me.log(`names ${await me.evaluate(`[...document.querySelectorAll('[role=option]')].map((o) => o.textContent).join('|')`)}`);
+  await me.click('Text 40% longer'); await me.key('Escape'); await see('view-test-text-closed');
   await me.click('More', { role: 'button' }); await see('more-open'); await me.key('Escape');
-  await me.click('+ Block', { role: 'button' }); await see('block-open'); await me.key('Escape');
   await me.log(`ROWS\n  ${await me.evaluate(ROWS)}`);
   await me.log(`sideways ${await me.evaluate('document.documentElement.scrollWidth - innerWidth')}`);
 };
+// The longest result a check gives: a skipped heading, a dead link and pictures without words, on every surface.
+const result = (scheme) => async (me, { url }) => {
+  await me.tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+  const at = new URL('/api/draft', url), draft = await (await fetch(at)).json(), { section } = draft;
+  const { wide, compact } = section.layout.frames;
+  section.blocks.find((b) => b.type === 'action').href = '#nowhere';
+  for (let i = 0; i < 12; i++) {
+    section.blocks.push(i % 2 ? { id: `n${i}`, type: 'action', label: `Go ${i}`, href: `#gone-${i}` }
+      : { id: `n${i}`, type: 'callout', tone: 'metric', title: `${i} %`, text: 'of the boats' });
+    wide.places[`n${i}`] = { area: [10 + i, 5, 11 + i, 21] }; compact.places[`n${i}`] = { area: [30 + i, 1, 31 + i, 9] };
+  }
+  const put = await fetch(at, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draft) });
+  await me.log(`put ${put.status} ${(await put.text()).slice(0, 200)}`);
+  await me.open('/');
+  await me.click('Check page', { role: 'button' });
+  for (let i = 0; i < 60; i++) { await me.wait(1000);
+    if (!/^(Not checked yet|Checking)/.test(await me.evaluate(`document.querySelector('#proof-state').textContent`))) break; }
+  await me.log(`result: ${await me.evaluate(`document.querySelector('[data-slot=agility-surface-parity]').innerText`)}`);
+  await me.evaluate('scrollTo(0, 0)');
+  await see0(me, `${scheme}-longest-result`);
+};
+const see0 = (me, what) => me.see(what);
+// 200 % text on a phone: at rest, one chosen, View open.
+const large = async (me) => {
+  await me.tab.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+  await me.open('/');
+  await me.see('large-at-rest'); await me.log(`ROWS\n  ${await me.evaluate(ROWS)}`);
+  await me.click('View', { role: 'button' }); await me.see('large-view-open');
+  await me.key('Escape'); await me.wheel(600); await me.see('large-scrolled');
+};
 export const stories = {
+  'result-1440': { width: 1440, play: result('light') }, 'result-390': { width: 390, play: result('light') },
+  'large-390': { width: 390, play: large }, 'large-1440': { width: 1440, play: large },
   'light-1440': { width: 1440, play: visit('light') }, 'dark-1440': { width: 1440, play: visit('dark') },
   'light-900': { width: 900, play: visit('light') },
   'light-390': { width: 390, play: visit('light') }, 'dark-390': { width: 390, play: visit('dark') },
