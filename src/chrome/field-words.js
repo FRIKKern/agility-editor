@@ -4,27 +4,29 @@
 import { fieldIssue } from '../core/block-content.js';
 import { cleanWords } from '../model/block-words.js';
 import { shortFieldTitle } from '../model/bound-display.js';
+import { shortLabel, withoutStop } from '../model/short-label.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { revise } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
-import { fillTypes, modeOf } from './filled-block.js';
+import { openWordsFromCanvas } from './field-words-door.js';
+import { fillTypes, modeOf, ownValue, valueWords } from './filled-block.js';
 import { inspectorField, setReadOnly } from './inspector-field.js';
 
-/** @typedef {import('../model/paragraph-runs.js').Run} Run */
 /** @typedef {{ id: string, name: string, title: string, link: boolean, lines: boolean, others: number,
- *   source: string, fallback: string, runs?: Run[], closed?: boolean }} Words */
+ *   source: string, fallback: string, before?: string, closed?: boolean }} Words */
 
 const EMPTY_WORDS = 'Write some words, or press Stop filling this block.';
 const CLOSED = 'These words have formatting that can’t be changed here.';
 
 /** What the box says under itself. @param {Words} words */
-export function wordsNote({ title, link, others, source, fallback }) {
+export function wordsNote({ title, link, others, source, fallback, before }) {
   const reach = others > 1 ? `${others} other blocks` : 'one other block';
   if (!source) {
     const start = [link ? 'Paste the link here.' : 'Write the words here.'];
     if (fallback) start.push(`Until then this block shows “${fallback}”.`);
     if (others) start.push(`${link ? 'It works' : 'They show'} in this block and in ${reach}.`);
     if (start.length < 2) start.push('Readers don’t see this block until you do.');
+    if (before) start.push(`Stop filling brings back “${withoutStop(shortLabel(before))}”.`);
     return start.join(' ');
   }
   const what = link ? 'this link' : 'these words';
@@ -61,7 +63,8 @@ export function mountFieldWords(editor, panel, flow, fields, saving) {
   panel.querySelector('[data-slot=agility-current-binding]')?.after(root);
 
   /** @type {Words | null} */ let now = null;
-  /** Changes made while a save runs, by field: each waits its turn. @type {Map<string, { id: string, value: string }>} */
+  /** Changes made while a save runs, by field: each waits its turn.
+   * @type {Map<string, { id: string, value: string }>} */
   const waiting = new Map();
   /** Words the box could not save when its block was left, by field. @type {Map<string, string>} */
   const kept = new Map();
@@ -78,7 +81,8 @@ export function mountFieldWords(editor, panel, flow, fields, saving) {
     const fallback = live == null ? block.binding.fallback ?? '' : '';
     const others = editor.section.blocks.filter((each) => each.binding?.field === field.name).length - 1;
     return { id: block.id, name: field.name, title: shortFieldTitle(field.name, fields), link: mode === 'link',
-      lines: mode !== 'link' && block.type !== 'heading', others, fallback, runs,
+      lines: mode !== 'link' && block.type !== 'heading', others, fallback,
+      before: live == null && !fallback ? valueWords(ownValue(block, field.type)) : '',
       source: runs ? runs.map(({ text }) => text).join('') : typeof live === 'string' ? live : '',
       closed: mode === 'rich' ? !runs : live != null && typeof live !== 'string' };
   }
@@ -118,7 +122,8 @@ export function mountFieldWords(editor, panel, flow, fields, saving) {
   }
 
   function commit() {
-    if (!now || !dirty()) return;
+    if (!now) return;
+    if (!dirty()) return void waiting.delete(now.name);
     const value = clean(now);
     let wrong = value === now.source ? '' : issue(now, value);
     if (!wrong) {
@@ -191,39 +196,30 @@ export function mountFieldWords(editor, panel, flow, fields, saving) {
       event.preventDefault();
       event.stopPropagation();
       input.value = now.source;
+      waiting.delete(now.name);
       refresh();
       /** @type {any} */ (editor).focusBlock?.(now.id);
     }
   });
-  // Enter on a filled block goes to its words. A paragraph opens in place (paragraph-editor.js).
-  const request = (/** @type {CustomEvent} */ event) => {
-    const id = event.detail?.id;
-    if (!now || now.closed || id !== now.id || flow.prose(flow.target(id)) || !focus()) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
+  // Undo or Redo of the field's words settles them: text the box would not save goes with it.
+  const step = (/** @type {CustomEvent} */ event) => {
+    if (!event.detail?.history) return;
+    for (const { op, name } of event.detail.ops) {
+      if (op !== 'field-value') continue;
+      kept.delete(name);
+      if (now?.name === name) input.value = now.source;
+    }
   };
-  editor.addEventListener('bp-agility:edit-block', request, true);
-  // So does a double-click. The canvas opens a text box where a block has words of its own and leaves a filled one be,
-  // so this asks as Enter does. A press captures the pointer, so the event can name the canvas: look under the pointer.
-  const pressed = (/** @type {MouseEvent} */ event) => {
-    const canvas = editor.querySelector('[data-slot=agility-canvas]'), Element = doc.defaultView?.HTMLElement;
-    const at = event.target === canvas ? doc.elementFromPoint?.(event.clientX, event.clientY) : event.target;
-    if (event.defaultPrevented || !Element || !(at instanceof Element) || !canvas?.contains(at)
-      || at.closest('[data-resize], textarea, input, ui-button')) return;
-    const node = /** @type {HTMLElement | null} */ (at.closest('[data-block-id]')), id = node?.dataset.blockId;
-    if (!now || id !== now.id || editor.selected.length !== 1) return;
-    const ask = new doc.defaultView.CustomEvent('bp-agility:edit-block', { bubbles: true, cancelable: true,
-      detail: { id, label: node.getAttribute('aria-label') ?? '' } });
-    if (!node.dispatchEvent(ask)) event.preventDefault();
-  };
-  editor.addEventListener('dblclick', pressed);
+  editor.addEventListener('bp-agility:ops', step, true);
+  const closeDoor = openWordsFromCanvas(editor, doc, (id) => now?.id === id,
+    (id) => !now?.closed && !flow.prose(flow.target(id)) && focus());
   return {
     sync, focus,
     /** Whether the selected block is filled from a field with nothing in it. */
     get empty() { return Boolean(now && !now.closed && !now.source && !now.fallback); },
     destroy() {
-      editor.removeEventListener('bp-agility:edit-block', request, true);
-      editor.removeEventListener('dblclick', pressed);
+      editor.removeEventListener('bp-agility:ops', step, true);
+      closeDoor();
     },
   };
 }
