@@ -10,7 +10,7 @@ const kept = async (me, url, when) => {
   await me.log(`KEPT ${when}: ${ROWS.map((row, i) => `row ${i + 1} stored ${all.includes(row)} shown ${
     page.includes(row)}`).join('; ')}`);
 };
-export const slow = (how, place = 'Start with a shape') => async (me, { url }) => {
+export const slow = (how, place = 'Start with a shape', times = 1) => async (me, { url }) => {
   if (place !== 'Start with a shape') await seed(url, 'article');
   await inject(me, METER);
   await me.open('/');
@@ -25,7 +25,7 @@ export const slow = (how, place = 'Start with a shape') => async (me, { url }) =
   await me.type(ROWS[1], 40);
   await me.see('typed while it saves');
   await lap(me, 'slow writing');
-  me.tab.state.fail.push(how);
+  me.tab.state.fail.push(...Array(times).fill(how));
   await me.key('Enter');
   await me.type(ROWS[2], 40);
   await me.see('typed on after the failed save');

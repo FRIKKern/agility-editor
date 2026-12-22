@@ -3,9 +3,10 @@
 // the pictures. A story that cannot go on takes one last picture and the run goes on with the next.
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { freePort, startChrome, stopOwnedChrome } from '../lib/chrome.mjs';
 import { author } from './author.mjs';
-import { stories } from './now6.mjs';
+import { stories } from './now5.mjs';
 import { makePictures } from './sources.mjs';
 import { openTab } from './tab.mjs';
 import { trees } from './trees.mjs';
@@ -29,7 +30,13 @@ try {
       stopped++;
       await me.log(`STOPPED: ${error.stack}`);
       await me.see('stopped').catch(() => {});
-    } finally { await me.close(); await server.close(); }
+    } finally {
+      // Leave the page first: one with unsaved words asks before it goes, and an open tab keeps the server alive.
+      me.tab.state.leave = true;
+      await me.tab.send('Page.navigate', { url: 'about:blank' }).catch(() => {});
+      await me.close();
+      await Promise.race([server.close(), pause(3000)]);
+    }
   }
 } finally { await stopOwnedChrome(port, pid); }
 console.log(`${played} stories played, ${stopped} stopped early`);

@@ -5,8 +5,7 @@ import { slow } from './slow2.mjs';
 
 const BOTH = ['958', 'main'];
 export const stories = {
-  'slow-and-an-error': { on: BOTH, play: slow('error 500') },
-  'slow-and-lost': { on: BOTH, play: slow('lost', 'It sounds like a trick') },
+  'slow-and-lost': { on: BOTH, play: slow('lost', 'It sounds like a trick', 3) },
   'keyboard-only': { on: BOTH, play: keys },
   'phone-visit': { on: BOTH, width: 390, play: phone },
 };
