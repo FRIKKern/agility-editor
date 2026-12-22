@@ -30,12 +30,14 @@ export const NINE = [
       get: () => el.hasAttribute('readonly') || el.getAttribute('draft-saving') === 'load',
       set: (on) => { el.toggleAttribute('readonly', on); } });`)],
   ['3', 'the bar moves under the press', page(...['Compact is pressed', 'a width is pressed', 'Undo in the bar']
-    .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])), AS_IT_IS,
+    .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
+    { files: [[STATE, 'mountSavePlace(editor, ', '((...parts) => parts)(editor, '],
+      [STATE, "calm && !standing ? '0 1rem' : ''", "''"]] },
     /view does not change|Undo takes something else/],
-  ['3', 'right: the line about saving takes no room', page(...['Compact is pressed', 'a width is pressed',
+  ['3', 'right: the line about saving stands in a corner', page(...['Compact is pressed', 'a width is pressed',
     'Undo in the bar'].flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
     line(STATE, "region.style.whiteSpace = 'pre-line';", `region.style.cssText =
-      'white-space:pre-line;position:fixed;inset:auto 0 0 auto;margin:0;pointer-events:none';`)],
+      'white-space:pre-line;position:fixed;inset:auto 0 0 auto;pointer-events:none';`)],
   ['4', 'only the line under Publish request says that the page is locked', [
     ...twice('a lock while words are in a text'), 'a lock while words are in a panel field, page'], AS_IT_IS,
     /not told of the lock.*not told of the words/],
