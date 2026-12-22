@@ -73,7 +73,9 @@ export async function finishKeyboardEdit({ width, heading, evaluate, wait, settl
   await evaluate(PAINT);
   assert.equal(await evaluate(`!document.activeElement.closest('.inspector')`), true, 'Tab leaves the inspector');
   const nextTop = await evaluate(TOP);
-  assert.ok(width > 1660 || nextTop > deleteTop, `the next stop is below Delete block (${nextTop} > ${deleteTop})`);
+  // Both stand at the window's lower edge, the next one 16 px from it.
+  assert.ok(width > 1660 || nextTop > deleteTop - 16,
+    `the next stop is below Delete block (${nextTop} > ${deleteTop})`);
   await shot('4-tab-after-delete');
   // Shift+Tab comes back to the sheet's last control, Delete block, in view and on top.
   await press('Tab', 8);

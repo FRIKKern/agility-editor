@@ -140,11 +140,11 @@ test('the editor page shows every column of the terminal frame at each offered w
       ok(seen.font >= 10, `${viewport}px, ${cols} cols: the font stays readable (${seen.font}px)`);
       fonts[`${viewport}/${cols}`] = seen.font;
     }
-    // The Terminal preview sits under the header, by the switch, above the canvas. Block content follows, in the
+    // The Terminal preview sits under the header, by the switch, above the canvas. The chosen block's follows, in the
     // inspector before the details row.
     const { view, wide, panels: all } = await panels();
     deepEqual(all.map(({ name, inspector }) => [name, inspector]), [['Terminal preview', false],
-      ['Block content', true], ['Proof', false], ['Fill from a field', false]]);
+      ['Image', true], ['Proof', false], ['Fill from a field', false]]);
     equal(wide, 0, `${viewport}px: the page never scrolls sideways`);
     const frame = all[0];
     const seen = [frame, ...all.slice(2)];
