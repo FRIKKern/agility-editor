@@ -25,16 +25,17 @@ export function refusal(was, now, frame, ids, fields) {
   return on.length ? `That would cover ${partName(was, on, fields)}.` : '';
 }
 
-/** The same for steps that are not made yet; '' too when there are none.
+/** Whether `ops` leave the first corner of every block where it is: they grow or shrink in place. Anything else is a
+ * move, whatever keys or hand made it.
+ * @param {Section} section @param {string} frame @param {any[]} ops */
+function inPlace(section, frame, ops) {
+  const places = resolvePlaces(section, frame);
+  return ops.every(({ op, id, area }) => op === 'place' && area && places[id]?.area
+    && area[0] === places[id].area[0] && area[1] === places[id].area[1]);
+}
+
+/** The same for steps that are not made yet; '' too when there are none, and for a block that only grows in place.
  * @param {Section} section @param {any[]} ops @param {string} frame @param {string[]} ids
  * @param {import('../model/bound-display.js').FieldTitles} [fields] */
 export const wouldCover = (section, ops, frame, ids, fields) =>
-  ops.length ? refusal(section, runSteps(section, ops), frame, ids, fields) : '';
-
-/** Whether `ops` give a block another size: a lifted one that is made larger may cover others, as it may otherwise.
- * @param {Section} section @param {string} frame @param {import('../ops/place.js').PlaceOp[]} ops */
-export function resized(section, frame, ops) {
-  const places = resolvePlaces(section, frame);
-  const size = (/** @type {number[]} */ [top, left, bottom, right]) => `${bottom - top} ${right - left}`;
-  return ops.some(({ id, area }) => size(area) !== size(places[id].area));
-}
+  inPlace(section, frame, ops) ? '' : refusal(section, runSteps(section, ops), frame, ids, fields);

@@ -5,7 +5,7 @@ import { frameAt } from '../model/place.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
 import { startDrag, updateDrag, dropDragOps, DRAG_COPY_LABEL } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
-import { rehearsal } from './drop-shown.js';
+import { pulled, rehearsal } from './drop-shown.js';
 import { showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
@@ -167,7 +167,8 @@ export function createPointer(canvas, host) {
     const { state, previews } = active;
     const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
     // A free drop closes the rows it leaves, and a row is as tall as what stands in it: the box is where it will land.
-    if (!('dir' in state) && !active.flow) {
+    if ('dir' in state) active.proposal = pulled(active.context, state);
+    else if (!active.flow) {
       active.shown ??= rehearsal(canvas, active.frame.later);
       active.proposal = active.shown.propose(active.context, state);
     }
@@ -208,7 +209,7 @@ export function createPointer(canvas, host) {
     // Nothing is stored: only why.
     if (proposal?.why) { host.commit([], proposal.why); return; }
     const resize = 'dir' in state, planned = proposal && !proposal.refused ? proposal : undefined;
-    const ops = resize ? [dropOp(state)].filter(Boolean) : proposal?.ops ?? dropDragOps(section, state);
+    const ops = proposal?.ops ?? /** @type {any[]} */ (dropDragOps(section, /** @type {any} */ (state)));
     if (!ops.length) return;
     if (!resize && state.copy) host.commit(ops, DRAG_COPY_LABEL, planned);
     else if ('members' in state) host.commit(ops, 'Moved selected blocks', planned);

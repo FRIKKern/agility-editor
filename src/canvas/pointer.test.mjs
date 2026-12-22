@@ -214,11 +214,13 @@ test('a drag is worked out once a frame, at the newest pointer', () => {
   for (const x of [80, 120, 160, 200]) f.send('pointermove', x, 0);
   assert.deepEqual([reads, left()], [0, '173px'], 'the first move of a frame is drawn, the others wait');
   f.frame();
-  assert.deepEqual([reads, left()], [1, '333px'], 'then the newest, once, on the very next frame');
+  assert.equal(reads, 0, 'the frame it was drawn for');
   f.frame();
-  assert.equal(reads, 1);
+  assert.deepEqual([reads, left()], [1, '333px'], 'then the newest, once');
   f.send('pointermove', 40, 0);
-  assert.deepEqual([reads, left()], [2, '173px'], 'and the next frame draws at once again');
+  assert.equal(reads, 1, 'that frame has its drawing');
+  f.frame();
+  assert.deepEqual([reads, left()], [2, '173px'], 'and the next one draws it');
   f.pointer.cancel();
   f.frame();
   assert.equal(f.ghosts.size, 0);

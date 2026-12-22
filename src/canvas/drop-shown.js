@@ -4,9 +4,10 @@
 // sees is not touched, so nothing moves while they carry.
 import { closeGesture } from '../ops/close-rows.js';
 import { dropDragOps } from '../core/gesture/drag.js';
+import { dropOp } from '../core/gesture/drop.js';
 import { runSteps } from '../ops/run-steps.js';
 import { articleFlow } from './article-order.js';
-import { refusal } from './covered.js';
+import { refusal, wouldCover } from './covered.js';
 import { articleColumn, canvasRows } from './frames.js';
 import { frameAt, keepRoom, paintArea, renderCanvas } from './grid.js';
 import { dropRows } from './row-flow.js';
@@ -39,6 +40,14 @@ function planned(ops, bare, copied) {
   const which = copies.map(({ afterId, block }) => `${afterId} ${block.id}`).join();
   if (!copied.has(which)) copied.set(which, runSteps(bare, copies));
   return { ops, page: runSteps(copied.get(which), ops.filter(({ op }) => op === 'place')) };
+}
+
+/** What letting go of an edge would do. Pulled with Alt a block grows both ways, so its first corner moves: then it
+ * can't be laid over another. @param {Context} context @param {import('../core/gesture/resize.js').ResizeState} state
+ * @returns {Proposal} */
+export function pulled({ section, frame, ids, fields }, state) {
+  const ops = [dropOp(state)].filter(Boolean);
+  return { ops, boxes: null, refused: true, why: wouldCover(section, ops, frame, ids, fields) };
 }
 
 /** The page after a drop, drawn once out of sight when the drag begins. After that only the places in it change, so a
