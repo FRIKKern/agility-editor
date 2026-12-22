@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { openEditor, until } from '../test-support/dev-editor-tab.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { LINK_START_ERROR } from '../src/core/block-content.js';
+import { LINK_HINT } from '../src/chrome/block-inspector-markup.js';
 import { findChrome } from './lib/chrome.mjs';
 import { APPLY, EDITOR, keyboard, MOD, PAINT, PANEL } from './lib/keyboard-journey.mjs';
 
@@ -60,13 +61,22 @@ const added = (/** @type {string} */ address) => `Added https:// to the start: $
 for (const width of [390, 1440]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     test(`a button's address gets https:// in the box, ${width} ${scheme}`, { skip, timeout: 60000 }, async (t) => {
-      const { evaluate, fill, press, shot, box, see } = await open(t, width, scheme);
+      const { evaluate, fill, press, shot, box, see, ax } = await open(t, width, scheme);
       await fill('a1', HREF, TYPED);
+      // The help text: right under the box, how far down, and what a screen reader reads with the box.
+      const help = async () => [...await evaluate(`(() => {
+        const hint = ${q(HREF)}.closest('ui-textarea').nextElementSibling;
+        return [hint.textContent.replace(/\\s+/g, ' ').trim(),
+          Math.round(hint.getBoundingClientRect().top - ${q(HREF)}.getBoundingClientRect().bottom)];
+      })()`), ((await ax()).description ?? '').includes(LINK_HINT)];
+      const before = await help();
+      assert.deepEqual([before[0], before[2]], [LINK_HINT, true]);
       await shot('typed');
       await press('Enter');
       await see(HREF);
       await shot('entered');
       assert.deepEqual(await box(HREF), [ADDRESS, added(ADDRESS), '']);
+      assert.deepEqual(await help(), before, 'the help text stays');
       assert.equal(await evaluate(`${block('a1')}.href`), ADDRESS);
       const fits = await evaluate(`(() => {
         const note = ${q(HREF)}.closest('ui-field').querySelector('[data-slot=agility-address-note]');

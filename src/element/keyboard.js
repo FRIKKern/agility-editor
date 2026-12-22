@@ -27,6 +27,23 @@ export function keyFlags({ key, shiftKey, metaKey, ctrlKey, altKey }) {
 const landed = (section, ops) =>
   closeGestureRows(section, ops).reduce((next, op) => applyOp(next, op).section, section);
 
+/** Whether `a` and `b` share a cell. @param {ReturnType<typeof resolvePlaces>} places */
+function meet(places, a, b) {
+  const p = places[a]?.area, q = places[b]?.area;
+  return !!p && !!q && p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
+}
+
+/** Whether `ops` would lay one of `ids` over a block it doesn't lie over now. During a lift the rows it leaves are
+ * still open. @param {Section} section @param {string} frame @param {string[]} ids @param {PlaceOp[]} ops
+ * @param {boolean} [lifted] */
+export function covers(section, frame, ids, ops, lifted = false) {
+  if (!ops.length) return false;
+  const next = lifted ? ops.reduce((open, op) => applyOp(open, op).section, section) : landed(section, ops);
+  const was = resolvePlaces(section, frame), now = resolvePlaces(next, frame);
+  return Object.keys(now).some(other => !ids.includes(other)
+    && ids.some(id => meet(now, id, other) && !meet(was, id, other)));
+}
+
 /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
  * @param {FieldTitles} [fields] */
 export function moveByKey(section, frame, ids, ev, fields) {

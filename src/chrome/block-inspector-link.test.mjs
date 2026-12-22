@@ -10,7 +10,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const START = ['javascript:1', ' JaVaScRiPt:1', 'data:text/plain,x', 'ftp://example.test', 'map', 'about.html',
   '../x', 'a b.example', 'a@b.example'];
 const TYPO = ['//example.test', '/\\example.test', 'https://', 'https://user@example.test', '/%0d', ' #map', '#map ',
-  '/trail\t', '\n/trail', '/map\nfoo', '/a b', '/a\^A', '/a\^E', '/a ', '/a​'];
+  '/trail\t', '\n/trail', '/map\nfoo', '/a b', '/a\u0001', '/a\u0085', '/a ', '/a​'];
 const WWW = ['www.our bakery.example/hours', ' WWW.example'];
 const FIX = 'Fix the marked field before applying.';
 
@@ -23,7 +23,7 @@ function mount(t, answer = () => undefined, type = 'action', name = 'href') {
     window.close();
   });
   const action = { id: 'a1', type: 'action', label: 'Trail map', href: '#map' };
-  /** @type {object[]} */ const calls = [], seen = [];
+  /** @type {any[]} */ const calls = [], seen = [];
   const { panel, sync } = createBlockInspector(document, { onPatch: (patch) => {
     seen.push(input.value);
     calls.push(patch);
@@ -181,6 +181,18 @@ test('the note goes when the box holds something else, and a stored address is n
   assert.deepEqual([i.input.value, i.calls.length], [TYPED, 0], 'stored that way before, and not typed now');
 });
 
+test('words typed in one block never stand for another block that was stored like that', (t) => {
+  const i = mount(t);
+  i.sync({ block: i.action });
+  i.edit(TYPED);
+  i.sync({ block: i.action, cancel: true }); // Escape
+  i.sync({ block: { ...i.action, id: 'a2', href: TYPED } });
+  i.calls.length = 0;
+  i.pressApply();
+  i.outside.focus();
+  assert.deepEqual([i.input.value, i.note.textContent, i.calls.length], [TYPED, '', 0]);
+});
+
 test('a refused or waiting edit keeps the completed address in the box', (t) => {
   const i = mount(t, () => false);
   i.sync({ block: i.action });
@@ -224,7 +236,8 @@ test('Image URL follows the same rule', (t) => {
   i.enter();
   assert.equal(i.input.value, 'https://market.example/shape.png');
   assert.equal(i.note.textContent, 'Added https:// to the start: https://market.example/shape.png');
-  assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'img', set: { src: 'https://market.example/shape.png' } }]);
+  // A new picture may take the old description away too (block-inspector-image.js): that is still one edit.
+  assert.deepEqual(i.calls.map(({ id, set }) => [id, set.src]), [['img', 'https://market.example/shape.png']]);
   i.edit('shape.png');
   i.enter();
   assert.deepEqual([i.input.value, i.calls.length], ['shape.png', 1]);

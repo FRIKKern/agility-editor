@@ -65,7 +65,7 @@ export function mount(id = 'img') {
     room: (left) => { room = left; },
     /** Something in the page fails when it is asked. */ breaks: () => { broken = true; },
     said: () => [...field.querySelectorAll('[role=alert], [role=status]')]
-      .filter((/** @type {any} */ node) => !node.hidden).map((node) => node.textContent).join(' '),
+      .filter((/** @type {any} */ node) => !node.hidden).map((node) => node.textContent).filter(Boolean).join(' '),
     async choose(bytes, name = 'a.png', type = 'image/png') {
       Object.defineProperty(file, 'files', { configurable: true, value: [new window.File([bytes], name, { type })] });
       const before = waiting.length;

@@ -27,9 +27,9 @@ Pass an existing section or omit the options for a starter. Local saves last for
 Select a paragraph to edit links, change its lead style or fill it from a field. Layout edits affect the selected
 frame. Use `wide`, `compact` or a preset pixel width. The element emits `bp-agility:ops` after each committed edit.
 
-## Barkpark drafts
+## Barkpark pages
 
-Instead of initial content, pass the settings for an existing draft. Use the page id without the `drafts.` prefix.
+Instead of initial content, pass the settings for a page in Barkpark. Use the page id without the `drafts.` prefix.
 
 ```js
 const app = await mountAgilityEditor(container, {
@@ -38,7 +38,47 @@ const app = await mountAgilityEditor(container, {
 await app.save(); // Optionally pass an AbortSignal.
 ```
 
-Mount and reopen read the draft. Save patches the first section, retaining later sections, fields and values
+Mount and reopen read the draft, or the published page when it has no draft. `app.published` is true for the published
+page, so you can tell the author which one they see.
+
+### A page that has no draft
+
+Opening it stores nothing. The first save of a change makes the draft, and `app.published` turns false. The published
+page stays as it is until someone publishes. A save without a change stores nothing. It only reads the page, and rejects
+as a conflict when someone else has been there. Only the changed section, `fields` or `values` is sent, so what the
+editor doesn't know stays as Barkpark has it.
+
+The first save is two requests. The first one is a rehearsal (`dryRun=true`) that stores nothing and tells which
+document Barkpark would store. When it isn't a draft, the type has `liveEdit` and a save would be published at once.
+Then nothing is saved, and `error.message` says why. If someone made a draft or published since the page was opened,
+theirs stands and the save rejects as a conflict. So does every later save, until the page is opened again. After a
+save without an answer, the next one reads the page before it sends anything. If an answer ever says that something
+else than the draft was stored, that mount sends nothing more.
+
+**If your host passes requests on to Barkpark,** let these four through unchanged, address, query and body, and refuse
+the rest. `draftRoutes(settings)` from `@agility/editor/barkpark` returns the addresses.
+
+| Request | Address | Holds |
+|---|---|---|
+| Read | `GET readUrl` | |
+| Save a draft | `POST writeUrl`, on `/v2025-02-19/data/mutate` | a patch on `drafts.<id>` |
+| Rehearse the first save | `POST tryUrl`, on `/v1/data/mutate?dryRun=true` | a patch on `<id>`, `dryRun: true` |
+| First save | `POST firstUrl`, on `/v1/data/mutate` | a patch on `<id>` |
+
+Never send a patch on `<id>` to `writeUrl`: on that route it changes the published page. Every patch must keep its
+`ifRevisionID`. `draftWrite(routes, url, rev, set)` builds the body for one of the three save addresses and refuses
+anything else. If your host refuses the first save, the author is told that nothing was saved. No other route is tried.
+
+The first save works with Barkpark v0.2.42 and newer. Before v0.2.44, Barkpark also stores the `_type` that a read adds
+to blocks in the section you changed, as it does for every save of a draft.
+
+**If you call the handle yourself,** `load()` from `barkparkDraft` returns a published page with `draft: false`, where it
+used to reject. Keep `draft: false` on what you pass to `store.save()` for the first save. That is how the handle knows
+to make a draft. Pass on what each save returns: after the first one it has `draft: true`.
+
+### Saving a draft
+
+Save patches the first section, retaining later sections, fields and values
 in one revision-checked mutation. Apply paragraph edits before saving. A failed save leaves the local history
 intact. A conflict exposes the current revision on `error.rev`.
 
@@ -128,7 +168,9 @@ From the checkout, run `npm run paper` and open `http://127.0.0.1:4174/` on the 
 the port. The server starts with a linked paragraph and a second paragraph in memory. Choose **Ingress** as the
 field title and `ingress` as its name. On the second paragraph, pick that field and keep the existing value.
 
-Paper accepts both `home` and `drafts.home` for `BARKPARK_PAGE_ID`.
+Paper accepts both `home` and `drafts.home` for `BARKPARK_PAGE_ID`. Its status line starts with **Published page** until
+the first save has made a draft, and with **Barkpark draft** after that. The first save says **Saved, not published**:
+readers still see the published page.
 
 Paper autosaves 350 ms after a committed change. Apply or cancel the paragraph preview first.
 Save retries a failed write. After a refused or lost save, `#status` says so until a save succeeds, and leaving the

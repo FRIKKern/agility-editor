@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { columnDraft } from '../test-support/column-draft.mjs';
 import { startDevServer } from './dev.mjs';
@@ -65,18 +65,7 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
       && document.readyState === 'complete' && (${ready})`), Boolean);
   };
   const scroll = (selector) => evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
-  // As an author does: the pointer is over the control before it is pressed. Until the browser has drawn a scroll, the
-  // mouse still goes to what was there before it, such as the email in its own frame.
-  const press = async (selector) => {
-    await scroll(selector);
-    await until(async () => {
-      const at = await evaluate(`(() => { const r = ${query(selector)}.getBoundingClientRect();
-        return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
-      return evaluate(`${query(selector)}.matches(':hover')`);
-    }, Boolean);
-    await pressWhenStill(tab, selector);
-  };
+  const press = (selector) => pressInView(tab, selector);
   const choose = (surface) => press(`[data-slot=agility-surface-bar] [value=${surface}]`);
   const capture = async (name, selector) => {
     if (!CAPTURES) return;
