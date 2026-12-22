@@ -129,9 +129,9 @@ export function editText(node, edit, draft) {
       say(`${label} not saved: ${why}. Dropped: ${cleanText(box.value, multiline)}`);
     } else if (late) {
       const here = wish?.how !== 'leave', now = keep({ focus: here });
-      const { rest, place } = way.rest(now, here, remove);
+      const { rest, place, lines } = way.rest(now, here, remove);
       close(false);
-      const own = !rest && (here || now.value !== sent) ? { ...now, several: several || Boolean(place) } : null;
+      const own = !rest && (here || now.value !== sent) ? { ...now, several: several || lines } : null;
       edit.go(own, rest, place?.count ?? 1, place?.blank ?? true);
       return;
     }

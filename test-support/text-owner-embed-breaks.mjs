@@ -6,18 +6,21 @@ const AT = 'in somebody else’s page, ';
 const broken = (file, find, put, wrong, ...names) =>
   each(line(file, find, put), wrong, ...names.map((name) => `${AT}${name}, app`));
 
+/** @type {[string, string, string]} */
+const NOT_PUT_BACK = ['text-edit.js', 'if (edit.busy() && seat.put(', 'if (!box && seat.put('];
 /** The case, what is broken, and what the case must then say. @type {[string, object, RegExp][]} */
 export const EMBED_BREAKS = [
   ...broken('text-edit.js', 'way.send(was ||', 'box.readOnly = true; way.send(was ||', /letters are lost/,
     'four paragraphs are written before the host has answered the first',
     'the host refuses the step, and the author writes on'),
-  ...broken('host-local.js', 'late && host.onAnswer', 'late && !host.onAnswer', /the text is closed/,
-    'another block is opened before the host has answered'),
+  // Either line alone keeps the text open.
+  [`${AT}another block is opened before the host has answered, app`, { files: [
+    ['host-local.js', 'late && host.onAnswer', 'late && !host.onAnswer'], NOT_PUT_BACK] }, /the text is closed/],
   ...broken('text-edit.js', 'edit.go(own, rest, place?.count ?? 1, place?.blank ?? true);', '', /the text is closed/,
     'the host answers in the middle of a word'),
   ...broken('text-wait.js', 'if (composing) {', 'if (!canvas) {', /the page/,
     'a letter is being composed when the host answers'),
-  ...broken('text-edit.js', 'if (edit.busy() && seat.put(', 'if (!edit.busy() && seat.put(', /the text is closed/,
+  ...broken(...NOT_PUT_BACK, /the text is closed/,
     'the host changes the layout before it has answered'),
   ...broken('text-edit.js', 'several ||= was || (advance && Boolean(value));', 'several = false;', /the page/,
     'a heading that is written anew is refused first'),

@@ -278,6 +278,21 @@ test('Enter again after the caret went back writes on in the paragraph that is t
   assert.deepEqual(a.words(), [`${TITLE} x`, 'hij', 'One']);
 });
 
+test('a title that is changed after it was sent, and Enter: letters go below, none is refused', async (t) => {
+  const a = writer(t);
+  await a.open('p1');
+  await a.type('ab');
+  await a.open('h1');
+  await a.type('\n');
+  a.box().setSelectionRange(TITLE.length, TITLE.length);
+  await a.type('c');
+  await a.answer();
+  await a.type('d\nef');
+  a.key('Escape');
+  await a.settle();
+  assert.deepEqual(a.words(), [`${TITLE}cd`, 'ef', 'Oneab']);
+});
+
 test('Enter in a title without changes, while another step waits, goes on in the paragraph below', async (t) => {
   const a = writer(t);
   await a.open('p1');
