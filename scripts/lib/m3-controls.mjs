@@ -51,8 +51,8 @@ export async function enterCanvas(tab, row) {
       await activateLink(tab, row, node);
     } else if (node.role.value === 'radio') {
       await radios(tab, row, name);
-    } else if (name === 'View' || name === 'Grid guides') {
-      const attribute = name === 'View' ? 'ariaExpanded' : 'ariaPressed';
+    } else if (name === 'View') {
+      const attribute = 'ariaExpanded';
       const state = 'document.activeElement.' + attribute;
       const before = await tab.evaluate(state);
       await press('Enter');

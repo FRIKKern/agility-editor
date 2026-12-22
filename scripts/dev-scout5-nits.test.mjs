@@ -4,6 +4,7 @@ import { findChrome } from './lib/chrome.mjs';
 import { startImage } from './lib/start-page.mjs';
 import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
 import { ONLY_BLOCK } from '../src/ops/remove-block.js';
+import { VIEW } from '../test-support/view-tools.mjs';
 
 const PANEL = '[data-slot=agility-block-inspector]';
 const FIELD_BINDING = '#field-binding';
@@ -54,9 +55,9 @@ for (const width of [390, 1280]) {
         await reveal(PANEL);
         await shot('02-no-selection');
         const trigger = `${STRESS} [data-slot=select-trigger]`;
-        await enter(BUTTON(STRESS, 'View'));
+        await enter(VIEW);
         equal(await visible(trigger), true);
-        equal(await evaluate(`${query(STRESS + ' [data-slot=field-label]')}.textContent`), 'Canvas text');
+        equal(await evaluate(`${query(STRESS + ' [data-slot=field-label]')}.textContent`), 'Test text');
         await reveal(trigger);
         await shot('08-test-page-text');
       });

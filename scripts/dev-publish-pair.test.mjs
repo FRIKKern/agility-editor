@@ -13,13 +13,13 @@ import { freePort, openTab } from '../src/element/chrome-harness.mjs';
 import { MORE } from '../test-support/reset.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { VIEW } from '../test-support/view-tools.mjs';
 
 const DIR = process.env.AGILITY_EVIDENCE_DIR;
 const WINDOWS = [[390, 844], [768, 1024], [1280, 800], [1920, 1080]];
 const SCHEMES = DIR ? ['light', 'dark'] : ['light'];
 const CHECK = '#check [data-slot=button]';
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
-const VIEW = 'ui-button[aria-label^=View] [data-slot=button]';
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
 // Where each part is drawn, and what the editor's bar holds.
@@ -38,7 +38,8 @@ const LAYOUT = `(() => {
     undo: box(${q('ui-button[aria-label=Undo] [data-slot=button]')}),
     redo: box(${q('ui-button[aria-label=Redo] [data-slot=button]')}),
     pairInNav: ${q('#check')}.nextElementSibling?.contains(publish) && !!publish.closest('.top nav'),
-    editsInBar: ['Undo', 'Redo', 'View'].every((name) => bar.querySelector('ui-button[aria-label^=' + name + ']')),
+    editsInBar: ['Undo', 'Redo'].every((name) => bar.querySelector('ui-button[aria-label=' + name + ']'))
+      && !!bar.querySelector(${JSON.stringify(VIEW)}),
     frame: box(bar.querySelector('ui-segmented-control[role=radiogroup][aria-label="Screen size"]')),
     publishDisabled: publish.getAttribute('aria-disabled'), reason: note?.textContent,
     found: box(${q('[data-slot=agility-surface-parity]')}),
@@ -48,7 +49,7 @@ const LAYOUT = `(() => {
       .map((node) => node.getBoundingClientRect().height),
     edges: [${q('.top h1')}, bar.querySelector('ui-segmented-control')].map((node) => box(node).left),
     expanded: ${q(VIEW)}.getAttribute('aria-expanded'),
-    widths: [...document.querySelectorAll('[data-slot=agility-viewport-bar] ui-segmented-control-item')].map(box),
+    widths: [...document.querySelectorAll('[data-slot=agility-view] [aria-label="Preview width"] [value]')].map(box),
     page: document.documentElement.scrollWidth - innerWidth,
   };
 })()`;
@@ -113,8 +114,8 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.ok(between >= 0 && between <= 16, `${at}: Publish request is beside Check page (${between} px)`);
         assert.deepEqual([first.publishDisabled, first.reason], ['true', 'Run Check page first'],
           `${at}: Publish request waits for a check and says why`);
-        // "Not checked yet" shows the reason beside the pair; a phone has no room for it.
-        if (width >= 600) {
+        // "Not checked yet" shows the reason beside the pair, or in the bar's line where the header has no room.
+        if (width >= 960) {
           assert.ok(first.found.right <= first.check.left && first.check.left - first.found.right <= 16, at);
         }
         assert.ok(first.heights.length > 8 && first.heights.every((high) => Math.abs(high - 36) < 1),
@@ -176,7 +177,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         const names = stops.filter(({ block }) => !block).map(({ name }) => name);
         t.diagnostic(`${at}: ${names.join(' → ')}`);
         // After a clean check, Publish request stays beside Check page, and the result carries one of its own.
-        assert.deepEqual(names, ['+ Block', 'Web', ...(width >= 1100 ? ['Live page'] : []), 'More', 'Check page',
+        assert.deepEqual(names, ['+ Block', 'Web', ...(width >= 960 ? ['Live page'] : []), 'More', 'Check page',
           'Publish request', ...names.slice(-3)], `${at}: ${names.join(' → ')}`);
         const under = `${q('#proof-status')}.nextElementSibling?.dataset.slot`;
         assert.equal(await evaluate(under), 'agility-publish-here', `${at}: a Publish request follows the result`);

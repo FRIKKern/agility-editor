@@ -1,26 +1,23 @@
 // The standalone page's header. Publishing is one pair, Check page then Publish request, and Reset waits in More so
 // it never sits beside them. Undo and Redo stay in the editor's own bar, over the canvas they change.
 import { besideCheckPage } from './bar.js';
-import { EDGE, ROW_HEIGHT, rowHeight, UNSEEN } from './calm-bar.js';
+import { EDGE, ROW_HEIGHT, rowHeight, TRIGGER, UNSEEN } from './calm-bar.js';
+import { saidPlace, writeLine } from './said-place.js';
 
-// UI SDK draws popover triggers smaller than BarkUI buttons and gives them rounded corners. The page's nav gives
-// its triggers the button's size and stepped clip. The standalone stylesheet applies the clip and focus ring.
-const TRIGGER = {
-  height: ROW_HEIGHT, paddingInline: 'calc(var(--ui-spacing)*3.5)',
-  gap: 'calc(var(--ui-spacing)*2)', fontSize: '0.875rem', lineHeight: '1',
-};
+// The page's nav gives its popover triggers a button's stepped clip; index.html applies it and the ring.
 const CORNER = `polygon(
   0 var(--c), var(--s) var(--c), var(--s) var(--s), var(--c) var(--s), var(--c) 0,
   var(--fc) 0, var(--fc) var(--s), var(--fs) var(--s), var(--fs) var(--c), 100% var(--c),
   100% var(--fc), var(--fs) var(--fc), var(--fs) var(--fs), var(--fc) var(--fs), var(--fc) 100%,
   var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
 )`;
-// Beside Check page, what the check found, in a place of one size, so a new result moves no button: two lines, the first
-// words if there are more (Proof has them all), and as wide as one row of controls leaves free.
-const FOUND = 'flex:none;margin:0;font-size:0.875rem;line-height:1.25;text-align:end;overflow:hidden;display:-webkit-box;'
-  + '-webkit-box-orient:vertical;-webkit-line-clamp:2;inline-size:clamp(76px, 100vw - 800px, 208px)';
+// Beside Check page, what the check found, in a place of one size, so a new result moves no button: two lines, the
+// first words if there are more (Proof has them all), and as wide as one row of controls leaves free.
+const FOUND = 'flex:none;margin:0 0 0 8px;font-size:0.875rem;line-height:1.25;text-align:end;overflow:hidden;'
+  + 'display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;'
+  + 'inline-size:clamp(76px, 100vw - 884px, 240px)';
 /** Where the header is two rows, and where Live page goes into More so that a wider one still is one row. */
-const PHONE = '(width < 600px)', TIGHT = '(width < 1100px)';
+const PHONE = '(width < 600px)', TIGHT = '(width < 960px)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
@@ -50,6 +47,35 @@ export function mountMore(doc) {
   reset.replaceWith(more);
   content.append(title, reset);
   more.append(trigger, content);
+}
+
+/** What the check found, in the bar's own line where the header has no room for it, while nothing else is said there.
+ * Alone it needs its subject. The header's own words stay for a screen reader.
+ * @param {Element} editor @param {HTMLElement} found @param {MediaQueryList | undefined} tight */
+function sayFound(editor, found, tight) {
+  const line = saidPlace(editor), doc = editor.ownerDocument;
+  const Observer = doc.defaultView?.MutationObserver;
+  if (!line || !Observer) return;
+  const words = doc.createElement('p');
+  words.dataset.slot = 'agility-found';
+  words.setAttribute('aria-hidden', 'true');
+  line.append(words);
+  let shown = '';
+  const draw = () => {
+    const busy = [...line.children].some((node) => node !== words && node.textContent);
+    const text = [...found.childNodes].map((node) => /** @type {HTMLElement} */ (node).style?.display === 'none' ? ''
+      : node.textContent).join('').trim();
+    const next = busy || !tight?.matches ? '' : text === 'Not checked yet' ? 'Page not checked yet' : text;
+    words.style.display = next ? '' : 'none';
+    if (next === shown) return;
+    shown = next;
+    writeLine(words, next);
+  };
+  const watch = new Observer(draw), all = { childList: true, characterData: true, subtree: true };
+  watch.observe(line, all);
+  watch.observe(found, { ...all, attributes: true });
+  tight?.addEventListener?.('change', draw);
+  draw();
 }
 
 /**
@@ -103,7 +129,10 @@ export function mountHeader({ doc, editor, nav }) {
     const small = Boolean(phone?.matches), away = Boolean(tight?.matches);
     header.style.cssText = `align-items:center;justify-content:flex-start;gap:${small ? '4px 8px' : '0.5rem'};`
       + `padding:${small ? '6px' : '0.5rem'} ${EDGE} 0`;
-    if (found) found.style.cssText = small ? UNSEEN : FOUND;
+    if (found) found.style.cssText = away ? UNSEEN : FOUND;
+    // The phone's second row: More under the name, the pair at the end.
+    last.style.flex = small ? '1 1 100%' : '';
+    if (more) more.style.marginInlineEnd = small ? 'auto' : '';
     for (const item of /** @type {NodeListOf<HTMLElement>} */ (surfaces?.querySelectorAll('[value]') ?? [])) {
       item.style.paddingInline = small ? '6px' : '';
     }
@@ -111,6 +140,7 @@ export function mountHeader({ doc, editor, nav }) {
     else if (live) last.prepend(live);
     if (live) live.style.cssText = away ? 'display:block;padding-block:0.5rem' : 'margin-inline-end:0.5rem';
   };
+  if (found) sayFound(editor, found, tight);
   fit();
   for (const width of [phone, tight]) width?.addEventListener?.('change', fit);
 }

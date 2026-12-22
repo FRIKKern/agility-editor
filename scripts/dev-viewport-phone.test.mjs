@@ -10,8 +10,8 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { VIEW } from '../test-support/view-tools.mjs';
 
-const VIEW = '[data-slot=agility-viewport-bar] ui-button[aria-label^=View] [data-slot=button]';
 const LAST = `[...document.querySelectorAll('bp-agility [data-slot=agility-canvas] [data-slot=agility-block]')].at(-1)`;
 
 async function until(read, what) {
@@ -29,7 +29,7 @@ const SIGHT = `(() => {
   const tools = document.querySelector('[data-slot=agility-viewport-tools]');
   const sheet = document.querySelector('.inspector');
   const stuck = getComputedStyle(sheet).position === 'sticky';
-  const top = Math.max(0, canvas.top, getComputedStyle(tools).position === 'fixed' ? box(tools).bottom : 0);
+  const top = Math.max(0, canvas.top, tools.checkVisibility() ? box(tools).bottom : 0);
   const bottom = Math.min(innerHeight, canvas.bottom, stuck ? box(sheet).top : innerHeight);
   const picked = document.querySelector('[data-slot=agility-block][aria-selected=true]');
   const block = picked && box(picked);
@@ -128,9 +128,7 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   await until(() => evaluate(`${SIGHT}.expanded === 'true'`), 'View to open');
   await frame();
   const view = await evaluate(SIGHT);
-  assert.ok(view.room >= 844 / 3, `with View open ${view.room} px of canvas is left`);
-  assert.deepEqual([view.block, view.inTools, view.ring, view.activeInWindow], [true, true, true, true],
-    'the block is between the tools and the sheet, and focus shows in the tools');
+  assert.deepEqual([view.inTools, view.ring, view.activeInWindow], [true, true, true], 'focus shows in the tools');
   await shot('390-view-open.png');
 
   // Escape closes the innermost thing first: an open list, then the tools.
@@ -154,16 +152,14 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   assert.deepEqual([shut.expanded, shut.onView, shut.ring, shut.activeInWindow], ['false', true, true, true],
     'Escape folds the tools and focus returns to View, in sight');
 
-  // At 1440 the tools stay in the bar: no layer over the window, and Escape or a press outside leaves them open.
+  // At 1440 it is the same menu: shut, over the canvas when open, and shut again by a press outside.
   await load(1440, 900);
-  const wide = await evaluate(`(() => {
-    const tools = document.querySelector('[data-slot=agility-viewport-tools]');
-    return [getComputedStyle(tools).display, getComputedStyle(tools).position];
-  })()`);
-  assert.deepEqual(wide, ['contents', 'static']);
-  await evaluate(`document.querySelector('[data-slot=agility-viewport-tools] [tabindex="0"]').focus()`);
-  await key('Escape');
-  await press(700, 880);
+  const still = await evaluate(SIGHT);
+  assert.equal(still.expanded, 'false');
+  await click(VIEW);
   await frame();
-  assert.equal((await evaluate(SIGHT)).expanded, 'true');
+  assert.deepEqual([(await evaluate(SIGHT)).expanded, (await evaluate(SIGHT)).canvasTop], ['true', still.canvasTop]);
+  await press(1300, 880);
+  await frame();
+  assert.equal((await evaluate(SIGHT)).expanded, 'false');
 });

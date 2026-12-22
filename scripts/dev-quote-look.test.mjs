@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { BACKDROP, contrast, lookTab, query, until } from '../test-support/look-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
+import { pickWidth } from '../test-support/view-tools.mjs';
 
 const [WORDS, BY, ALONE] = ['Good tools stay out of the way.', 'A designer', 'Words that stand alone.'];
 const CAPTURES = process.env.AGILITY_QUOTE_LOOK_CAPTURES;

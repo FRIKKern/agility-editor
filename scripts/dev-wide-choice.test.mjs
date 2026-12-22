@@ -13,19 +13,18 @@ import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { renderLiveCss, renderLiveHtml } from './lib/live-page.mjs';
+import { VIEW } from '../test-support/view-tools.mjs';
 
 const LOOK = `(() => {
   const canvas = document.querySelector('bp-agility [data-slot=agility-canvas], [data-section]');
   const editor = document.querySelector('bp-agility');
-  const wide = [...document.querySelectorAll('[data-slot=agility-viewport-tools] ui-button')]
-    .find((host) => host.getAttribute('aria-label') === 'Wide layout');
-  const slot = wide?.querySelector('[data-slot=button]');
+  const wide = document.querySelector('[data-slot=agility-viewport-tools] [aria-label="Wide layout"]');
   const root = document.documentElement;
   return {
     cols: getComputedStyle(canvas).gridTemplateColumns.split(' ').length,
-    offered: !!slot && slot.getClientRects().length > 0,
-    pressed: slot?.getAttribute('aria-pressed') ?? null,
-    focused: !!slot && wide.contains(document.activeElement),
+    offered: !!wide && wide.parentElement.style.display !== 'none',
+    on: wide?.getAttribute('value') ?? null,
+    focused: !!wide && wide.contains(document.activeElement),
     line: document.querySelector('[data-slot=agility-viewport-status]')?.textContent.trim() ?? null,
     inside: editor ? editor.scrollWidth - editor.clientWidth : 0,
     sideways: root.scrollWidth - root.clientWidth,
@@ -63,18 +62,20 @@ async function looker(t) {
     await saveEvidence(tab, `${name}-${scheme}`.replace(/[^\w-]+/g, '-'));
     return seen;
   };
-  // Opens View where the tools start folded (a window short for its text), then focuses Wide layout.
+  // Opens View, then focuses Wide layout.
   const focusWide = () => tab.evaluate(`(() => {
-    const width = document.querySelector('[data-slot=agility-viewport-bar] > ui-button [data-slot=button]');
-    if (width.getAttribute('aria-expanded') === 'false') width.click();
-    document.querySelector('ui-button[aria-label="Wide layout"] [data-slot=button]').focus();
+    const view = document.querySelector(${JSON.stringify(VIEW)});
+    if (view.getAttribute('aria-expanded') !== 'true') view.click();
+    return new Promise((done) => setTimeout(() => {
+      document.querySelector('[aria-label="Wide layout"] [tabindex="0"]').focus();
+      done();
+    }, 100));
   })()`);
-  /** @param {string} key */
+  /** The arrows move the choice between Off and On. @param {'ArrowRight' | 'ArrowLeft'} key */
   const press = async (key) => {
-    const code = key === ' ' ? 'Space' : key;
-    for (const type of ['keyDown', 'keyUp']) {
-      await tab.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: key === ' ' ? 32 : 13,
-        ...(type === 'keyDown' ? { text: key === ' ' ? ' ' : '\r' } : {}) });
+    const windowsVirtualKeyCode = key === 'ArrowRight' ? 39 : 37;
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await tab.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode });
     }
   };
   /** @param {unknown} section */
@@ -98,18 +99,18 @@ for (const scheme of ['light', 'dark']) {
     ok(/^1440 px · Compact/.test(large.line), large.line);
     await focusWide();
     const open = await look('', { width: 1440, font: 32, scheme, name: 'editor 1440 200% View open' });
-    deepEqual([open.cols, open.offered, open.pressed, open.focused], [8, true, 'false', true], 'auto pick at 200 %');
-    await press(' ');
+    deepEqual([open.cols, open.offered, open.on, open.focused], [8, true, 'off', true], 'auto pick at 200 %');
+    await press('ArrowRight');
     for (let i = 0; i < 40 && (await tab.evaluate(LOOK)).cols !== 24; i++) await pause(50);
     const chosen = await look('', { width: 1440, font: 32, scheme, name: 'editor 1440 200% Wide chosen' });
-    deepEqual([chosen.cols, chosen.pressed, chosen.focused, chosen.sideways], [24, 'true', true, 0], 'Wide chosen');
+    deepEqual([chosen.cols, chosen.on, chosen.focused, chosen.sideways], [24, 'on', true, 0], 'Wide chosen');
     ok(/^1440 px · Wide layout, as readers on a large screen see it · Your text size would pick Compact, so the/
       .test(chosen.line), chosen.line);
     const narrow = await look('', { width: 1024, font: 32, scheme, name: 'editor 1024 200% Wide chosen' });
     ok(narrow.inside > 0 && narrow.sideways === 0, `scrolls inside the editor: ${JSON.stringify(narrow)}`);
-    await press(' ');
+    await press('ArrowLeft');
     for (let i = 0; i < 40 && (await tab.evaluate(LOOK)).cols !== 8; i++) await pause(50);
-    deepEqual(((s) => [s.cols, s.pressed])(await tab.evaluate(LOOK)), [8, 'false'], 'pressed again: Compact');
+    deepEqual(((s) => [s.cols, s.on])(await tab.evaluate(LOOK)), [8, 'off'], 'off again: Compact');
     const phone = await look('/', { width: 390, font: 32, scheme, name: 'editor 390 200%' });
     deepEqual([phone.cols, phone.sideways], [8, 0], '390 px at 200 %');
     deepEqual((await look('/', { width: 390, scheme, name: 'editor 390 100%' })).sideways, 0, '390 px at 100 %');
@@ -159,10 +160,10 @@ for (const scheme of ['light', 'dark']) {
       const seen = await look('/', { width: 1440, font: 32, scheme, name: `editor ${label} 1440 200%` });
       deepEqual([seen.cols, seen.sideways], [8, 0], `${label}: auto pick`);
       await focusWide();
-      await press('Enter');
+      await press('ArrowRight');
       for (let i = 0; i < 40 && (await tab.evaluate(LOOK)).cols !== 24; i++) await pause(50);
       const chosen = await look('', { width: 1440, font: 32, scheme, name: `editor ${label} 1440 200% Wide` });
-      deepEqual([chosen.cols, chosen.pressed, chosen.sideways], [24, 'true', 0], `${label}: Wide chosen`);
+      deepEqual([chosen.cols, chosen.on, chosen.sideways], [24, 'on', 0], `${label}: Wide chosen`);
       const page = await look(published(section, 'html{font-size:200%}'),
         { width: 1440, scheme, name: `published ${label} 1440 page style 200%` });
       deepEqual([page.cols, page.sideways], [8, 0], `${label}: published`);

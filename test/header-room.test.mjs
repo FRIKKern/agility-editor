@@ -37,7 +37,8 @@ function open({ width, height, em }) {
   };
   const doc = window.document;
   const editor = doc.createElement('div');
-  editor.innerHTML = '<div data-slot="agility-publish" style="display:grid"><ui-button><button data-slot="button">'
+  editor.innerHTML = '<div data-slot="agility-bar"></div><div data-slot="agility-publish">'
+    + '<ui-button><button data-slot="button">'
     + 'Publish request</button></ui-button><small>Run Check page first</small></div>';
   mountMore(doc);
   const nav = doc.querySelector('.top nav');
@@ -47,7 +48,7 @@ function open({ width, height, em }) {
     + '<p data-slot="agility-surface-status">Showing the email.'
     + '</p></div><ui-popover data-slot="agility-block-popover"><button>+ Block</button></ui-popover>');
   mountHeader({ doc, editor, nav });
-  return { doc, window, nav, resize, header: /** @type {HTMLElement} */ (doc.querySelector('.top')) };
+  return { doc, editor, window, nav, resize, header: /** @type {HTMLElement} */ (doc.querySelector('.top')) };
 }
 
 const ORDER = 'h1, #check, #more, a[href="/live"], [data-slot=segmented-control], [data-slot=agility-block-popover], '
@@ -80,13 +81,28 @@ test('what the switches and buttons show is read out and not drawn', () => {
   }
 });
 
-test('what the check found stands beside Check page, but is only read out on a phone', () => {
-  const found = '[data-slot=agility-surface-parity]';
-  const page = open({ width: 900, height: 900, em: 16 });
-  assert.deepEqual(unseen(page, found), [false, 'Not checked yet']);
+test('what the check found stands beside Check page, and where the header is full, in the bar\'s line', async () => {
+  const found = '[data-slot=agility-surface-parity]', page = open({ width: 1440, height: 900, em: 16 });
+  const line = () => {
+    const node = /** @type {HTMLElement} */ (page.editor.querySelector('[data-slot=agility-found]'));
+    return node.style.display === 'none' ? '' : node.textContent;
+  };
+  const settled = () => new Promise((done) => { setTimeout(done); });
+  assert.deepEqual([unseen(page, found), line()], [[false, 'Not checked yet'], '']);
   assert.equal(page.doc.querySelector(found)?.nextElementSibling?.id, 'check');
-  page.resize({ width: 390, height: 844, em: 16 });
-  assert.deepEqual(unseen(page, found), [true, 'Not checked yet']);
+  page.resize({ width: 900, height: 900, em: 16 });
+  assert.deepEqual([unseen(page, found), line()], [[true, 'Not checked yet'], 'Page not checked yet']);
+
+  // Anything else said there goes first, and what the check found comes back after it.
+  const note = page.doc.createElement('p');
+  page.editor.querySelector('[data-slot=agility-said-line]')?.prepend(note);
+  note.textContent = 'Moved Heading “Welcome” down.';
+  await settled();
+  assert.equal(line(), '');
+  /** @type {Element} */ (page.doc.querySelector(found)).textContent = '1 problem on Web · Email: 3 differences';
+  note.textContent = '';
+  await settled();
+  assert.equal(line(), '1 problem on Web · Email: 3 differences');
 });
 
 test('Publish request stands right after Check page', () => {

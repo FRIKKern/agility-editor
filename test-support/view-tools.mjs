@@ -2,7 +2,7 @@
 // uses one of them opens it first, as the author does.
 import { setTimeout as pause } from 'node:timers/promises';
 
-export const VIEW = '[data-slot=agility-viewport-bar] > ui-button[aria-label^=View] [data-slot=button]';
+export const VIEW = '[data-slot=agility-view] > ui-popover-trigger > button';
 const width = (/** @type {number} */ px) =>
   `[data-slot=agility-viewport-bar] ui-segmented-control-item[value="${px}"]`;
 

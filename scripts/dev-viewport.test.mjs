@@ -5,9 +5,9 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { VIEW } from '../test-support/view-tools.mjs';
 
 const TRIGGER = '[data-slot=agility-viewport-bar] [data-slot=select-trigger]';
-const VIEW = '[data-slot=agility-viewport-bar] ui-button[aria-label^=View] [data-slot=button]';
 
 // Every kind of element a person can focus, press or type in.
 const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, summary, details, iframe, embed, object, '

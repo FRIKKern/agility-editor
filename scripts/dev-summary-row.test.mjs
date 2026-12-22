@@ -1,6 +1,7 @@
-// The summary beside the surface switch keeps its row through Check page, in headless Chrome against the dev
-// server at 390, 768, 1024 and 1280, light and dark: on a page with a problem on Web, the summary grows from
-// "Not checked yet" to its counts, and neither the canvas nor More beside it moves. Its status line is read out only. With CI_FONT=1 on a Mac it runs with CI's wider text (CONTRIBUTING.md).
+// The check's result keeps its row through Check page, in headless Chrome against the dev server at 390, 768, 1024 and
+// 1280, light and dark: on a page with a problem on Web it grows from "Not checked yet" to its counts, and neither the
+// canvas nor More beside it moves. The surface switch's status line is read out only. With CI_FONT=1 on a Mac it runs
+// with CI's wider text (CONTRIBUTING.md).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';

@@ -5,6 +5,7 @@ import {
   block, button, CANVAS, CAPTURES, EDITOR, open, READY, shot, tabTo, visibleFocus,
 } from '../test-support/focus-scroll.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { VIEW } from '../test-support/view-tools.mjs';
 
 // The bar's Undo by keys after a Delete keeps the pressed Undo whole on screen (no jump to the block), and says
 // its step with no box over the bar's Undo, Redo or View.
@@ -27,6 +28,6 @@ for (const [width, theme, size] of LOOKS) {
     await visibleFocus(look, button('Undo'));
     const NOTE = '[data-slot=agility-key-note]', note = await box(look, NOTE);
     equal(await evaluate(`${query(NOTE)}.textContent`), 'Undid: deleted Action “Open map”.');
-    for (const label of ['Undo', 'Redo', 'View']) ok(!meets(note, await box(look, button(label))), label);
+    for (const part of [button('Undo'), button('Redo'), VIEW]) ok(!meets(note, await box(look, part)), part);
   });
 }

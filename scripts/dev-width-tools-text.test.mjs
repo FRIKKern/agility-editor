@@ -1,6 +1,6 @@
-// Width's tools and the first frame at 200 % text, in headless Chrome against the dev server, light and dark. With
+// View's tools and the first frame at 200 % text, in headless Chrome against the dev server, light and dark. With
 // CI_FONT=1 it runs with CI's text; with AGILITY_EVIDENCE_DIR set it saves a screenshot of each look.
-// - Open, the tools lie under the editor's bar, whole in the window, and cover none of its or the header's controls,
+// - Open, the tools lie under their button, whole in the window, and cover neither it nor the header's controls,
 //   nor the focus, at 390, 768 and 1440 px, on an empty page and a broken image too. Escape folds them and focus
 //   goes back to View; Tab past the last tool folds them. The canvas under them is the editing area: a press or
 //   focus there folds them.
@@ -14,12 +14,12 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
+import { VIEW } from '../test-support/view-tools.mjs';
 
-const WIDTH = '[data-slot=agility-viewport-bar] > ui-button[aria-label^=View] [data-slot=button]';
 // What the open tools lie over: each visible control outside them and the canvas (in the header, the editor's bar
 // or the inspector) that they share a point with and paint over there, and whether the focus or View is one.
 const COVER = `(() => {
-  const tools = document.querySelector('[data-slot=agility-viewport-tools]');
+  const tools = document.querySelector('[data-slot=agility-view] [data-slot=popover-content]');
   const t = tools.getBoundingClientRect();
   const under = (node) => {
     const r = node.getBoundingClientRect();
@@ -34,11 +34,11 @@ const COVER = `(() => {
   const active = document.activeElement;
   const bar = document.querySelector('bp-agility > [data-slot=agility-bar]').getBoundingClientRect();
   return {
-    open: document.querySelector(${JSON.stringify(WIDTH)}).getAttribute('aria-expanded'),
+    open: document.querySelector(${JSON.stringify(VIEW)}).getAttribute('aria-expanded'),
     covered: controls.filter(under).map(name),
-    width: under(document.querySelector(${JSON.stringify(WIDTH)})),
+    width: under(document.querySelector(${JSON.stringify(VIEW)})),
     focus: !!active && !tools.contains(active) && under(active),
-    inTools: tools.contains(active), onWidth: active?.matches(${JSON.stringify(WIDTH)}),
+    inTools: tools.contains(active), onWidth: active?.matches(${JSON.stringify(VIEW)}),
     whole: t.top >= 0 && t.bottom <= innerHeight + 1,
     tools: [Math.round(t.top), Math.round(t.bottom)], bar: [Math.round(bar.top), Math.round(bar.bottom)],
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -65,7 +65,7 @@ const BIG = `new MutationObserver((_, watch) => {
   if (document.documentElement) { document.documentElement.style.fontSize = '200%'; watch.disconnect(); }
 }).observe(document, { childList: true })`;
 const READY = `document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false
-  && !!document.querySelector(${JSON.stringify(WIDTH)})`;
+  && !!document.querySelector(${JSON.stringify(VIEW)})`;
 const SETTLE = `document.fonts.ready.then(() => new Promise((done) =>
   requestAnimationFrame(() => requestAnimationFrame(done))))`;
 
@@ -120,12 +120,12 @@ function pages() {
 }
 
 for (const scheme of ['light', 'dark']) {
-  test(`at 200 % text Width's open tools cover no control and not the focus (${scheme})`, {
+  test(`at 200 % text View's open tools cover no control and not the focus (${scheme})`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {
     const { tab, load, cover, draft, check, misses } = await looker(t);
     const open = async () => {
-      await tab.evaluate(`document.querySelector(${JSON.stringify(WIDTH)}).focus()`);
+      await tab.evaluate(`document.querySelector(${JSON.stringify(VIEW)}).focus()`);
       await tab.key('Enter');
       for (let i = 0; i < 40 && (await tab.evaluate(COVER)).open !== 'true'; i++) await pause(50);
     };
@@ -145,7 +145,7 @@ for (const scheme of ['light', 'dark']) {
         check([shut.open, shut.onWidth], ['false', true], `${name}: Escape folds them, focus back on View`);
         await open();
         await tab.evaluate(`[...document.querySelectorAll(
-          '[data-slot=agility-viewport-tools] :is([data-slot=button], [tabindex="0"])',
+          '[data-slot=agility-viewport-tools] :is([data-slot=select-trigger], [tabindex="0"])',
         )].filter((node) => node.checkVisibility()).at(-1).focus()`);
         await tab.key('Tab');
         const past = await cover(`${name} Tab past the last tool`);

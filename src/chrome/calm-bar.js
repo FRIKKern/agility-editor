@@ -4,6 +4,11 @@
 
 /** A BarkUI button's height, which every control in a row shares. */
 export const ROW_HEIGHT = 'calc(var(--ui-spacing, 0.25rem)*9)';
+// UI SDK draws popover triggers smaller than BarkUI buttons. The header and the bar give theirs the button's size.
+export const TRIGGER = {
+  height: ROW_HEIGHT, paddingInline: 'calc(var(--ui-spacing)*3.5)',
+  gap: 'calc(var(--ui-spacing)*2)', fontSize: '0.875rem', lineHeight: '1',
+};
 /** The header's and the bar's side padding: 12 px in a window under 600 px, else 16 px, so both start on one line. */
 export const EDGE = 'clamp(12px, (100vw - 599px)*1000, 16px)';
 const LINE = '1px solid var(--ui-border)';

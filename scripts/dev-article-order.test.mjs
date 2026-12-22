@@ -1,12 +1,12 @@
 // Save through the standalone editor. Compare actual reader positions as well as DOM order:
 // the old Compact frame had the right DOM but put the quote below paragraph two.
-import { pickWidth } from '../test-support/view-tools.mjs';
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { startPage } from './lib/start-page.mjs';
+import { pickWidth } from '../test-support/view-tools.mjs';
 
 const blocks = [
   { id: 'title', type: 'heading', level: 1, heading: 'A day at the river' },
