@@ -84,8 +84,8 @@ function listed(names) {
 }
 
 /** The words of `overlapSaid` over copied data. @param {unknown} section @param {unknown} frame @param {unknown} ids
- * @param {unknown} before @param {unknown} fields @param {unknown} brief */
-function overlap(section, frame, ids, before, fields, brief) {
+ * @param {unknown} before @param {unknown} fields @param {unknown} brief @param {unknown} [each] */
+function overlap(section, frame, ids, before, fields, brief, each) {
   if (typeof frame !== 'string') return '';
   const moved = items(ids), now = covered(section, frame, moved);
   const was = before ? covered(before, frame, moved) : /** @type {Record<string, unknown>[]} */ (listOf(0));
@@ -99,18 +99,26 @@ function overlap(section, frame, ids, before, fields, brief) {
     }
     return listed(all);
   };
-  return now.length && !was.length ? `Overlaps ${names(now)}: one hides part of the other.`
+  let fresh = was.length ? /** @type {Record<string, unknown>[]} */ (listOf(0)) : now;
+  if (each) {
+    const old = listOf(was.length);
+    fresh = /** @type {Record<string, unknown>[]} */ (listOf(0));
+    for (let i = 0; i < was.length; i += 1) put(old, i, was[i].id);
+    for (let i = 0; i < now.length; i += 1) if (!holds(old, now[i].id)) put(fresh, fresh.length, now[i]);
+  }
+  return fresh.length ? `Overlaps ${names(fresh)}: one hides part of the other.`
     : was.length && !now.length ? `No longer overlaps ${names(was)}.` : '';
 }
 
 /** An overlap of `ids` that begins or ends between `before` (without it, every overlap is new) and `section`; ''
- * otherwise. `brief` names each block by its type only. @param {Section} section @param {string} frame
- * @param {string[]} ids @param {Section} [before] @param {FieldTitles} [fields] @param {boolean} [brief] */
-export function overlapSaid(section, frame, ids, before, fields, brief = false) {
+ * otherwise. `brief` names each block by its type only. `each`: also when they lay on others already, and then only the
+ * blocks they didn't cover before. @param {Section} section @param {string} frame @param {string[]} ids
+ * @param {Section} [before] @param {FieldTitles} [fields] @param {boolean} [brief] @param {boolean} [each] */
+export function overlapSaid(section, frame, ids, before, fields, brief = false, each = false) {
   try {
     const seen = seenMap();
     return overlap(own(section, seen), frame, own(ids, seen), own(before, seen), own(fields, seen),
-      brief);
+      brief, each);
   } catch {
     return '';
   }
