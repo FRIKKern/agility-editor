@@ -18,7 +18,9 @@
   "a width is pressed with the form open, page" ] },
 { "row": 3, "why": "The new view redraws the canvas, and the form goes with its words.",
   "fails": ["the view changes anyway", "the form is closed"], "cases": [
-  "Compact is pressed with an empty form, app",
+  "Compact is pressed with an empty form, app" ] },
+{ "row": 3, "why": "The new view redraws the canvas, and the form goes with its words. The page has never said why.",
+  "fails": ["the view changes anyway", "the form is closed", "nothing says why"], "cases": [
   "Compact is pressed with an empty form, page" ] },
 { "row": 3, "why": "Undo redraws the canvas, and the form goes with its words.",
   "fails": ["Undo takes something else", "Redo does not bring the words back", "the page", "what is stored", "a reload"], "cases": [
