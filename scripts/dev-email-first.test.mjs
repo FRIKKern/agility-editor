@@ -57,7 +57,8 @@ const NOTES = `(() => {
     const between = parts.filter((part) => { const r = part.getBoundingClientRect();
       return part.checkVisibility() && r.width > 0 && r.left < right - 1 && r.right > left + 1 && r.top < bottom - 1
         && r.bottom > top + 1; }).map((part) => part.textContent.trim() || part.localName);
-    return { gap: Math.round(gap), under, between, lined: right > left && bottom >= top, whole: n.height > 0 && n.top >= box.top - 1 && n.bottom <= box.bottom + 1
+    return { gap: Math.round(gap), under, between, lined: right > left && bottom >= top, whole: n.height > 0 &&
+      n.top >= box.top - 1 && n.bottom <= box.bottom + 1
         && n.left >= box.left && n.right <= box.right };
   };
   return { images: far('[data-slot=agility-mail-images] p', '[aria-label="Load images"] [data-slot=button]'),
