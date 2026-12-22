@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 import { inMailFrame, pressMailToggle } from '../test-support/mail-frame.mjs';
 import { afterPaint, columnWords } from '../test-support/tui-frame.mjs';
 import { startDevServer } from './dev.mjs';
@@ -47,7 +47,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
 
     pid = await startTestChrome(t, port);
     tab = await openTab(port);
-    const { send, evaluate, click } = tab;
+    const { send, evaluate } = tab;
     const nextFrame = 'new Promise((done) => requestAnimationFrame(() => done()))';
     const until = async (read, matches, what = 'value') => {
       let actual;
@@ -85,8 +85,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
       await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(shot.data, 'base64'));
     };
     const choose = async (value) => {
-      await evaluate(`${query(SURFACE(value))}.scrollIntoView({ block: 'nearest' })`);
-      await click(SURFACE(value));
+      await pressInView(tab, SURFACE(value), 'nearest');
       await until(() => evaluate(`${query('[data-slot=agility-surface-bar] ui-segmented-control')}.value`),
         (surface) => surface === value);
     };
@@ -122,8 +121,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await evaluate(nextFrame);
     // The preview scrolls in a box of its own: bring the control into it first.
     const mobile = '#mail-preview ui-segmented-control-item[value=mobile]';
-    await evaluate(`${query(mobile)}.scrollIntoView({ block: 'nearest' })`);
-    await click(mobile);
+    await pressInView(tab, mobile, 'nearest');
     await until(() => inMailFrame(port, `[innerWidth, document.images[0]?.naturalWidth]`),
       (v) => v?.[0] === 375 && v[1] === 360, 'mobile email image');
     await capture('email-375-images-on', '#mail-preview');
@@ -151,8 +149,7 @@ test('the starting image shows on Web, /live, Email after Load images and a wide
     await capture('terminal-80', '#tui-preview');
     const widen = async () => {
       const widest = '#tui-preview ui-segmented-control-item[value="120"]';
-      await evaluate(`${query(widest)}.scrollIntoView({ block: 'center' })`);
-      await click(widest);
+      await pressInView(tab, widest);
     };
     await widen();
     const wide = await until(terminal, (v) => v?.cells > 0, 'terminal art');

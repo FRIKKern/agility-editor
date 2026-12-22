@@ -7,6 +7,7 @@ import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn } from '../model/article.js'
 import { COMPACT_COLS, frameAt, isImpliedFrame } from '../model/place.js';
 import { fresh, isRecord, itemsOf, keysOf, numbersOf, own, slot } from './frame-reads.js';
 import { field, larger, lengthOf, put, saved, textOf } from './grid-read.js';
+export { startOnLine } from './text-line.js';
 
 export { articleColumn, frameAt };
 
@@ -167,23 +168,23 @@ export function resolvePlaces(section, frameName) {
 }
 
 /** Reordering requires actual Wide slots in document order. A free grid may still use article typography.
- * @param {Section} section */
+ * @param {Section} section @param {string | string[]} moving the block or blocks being moved */
 export function wideFlow(section, moving = '', article = articleColumn(section)) {
   if (!article) return false;
   const wide = section.layout.frames?.wide;
   if (!wide?.ref || wide.cols !== 24 || !wide.places || wide.pin || section.layout.relations?.length) return false;
   let end = 1;
-  const count = lengthOf(section.blocks);
+  const count = lengthOf(section.blocks), chosen = [moving].flat();
   for (let i = 0; i < count; i++) {
     const id = section.blocks[i]?.id;
     if (typeof id !== 'string') return false;
     const area = placeOf(wide.places, id)?.area;
     if (!area || area[0] < end) return false;
     if (area[1] < ARTICLE_LEFT || area[3] > ARTICLE_RIGHT) {
-      // A sideways nudge may offset the moving block. It must still straddle the article's
+      // A sideways nudge may offset the moving blocks. Each must still straddle the article's
       // centre line and fit the column width. Every other slot stays inside the column.
       const middle = (ARTICLE_LEFT + ARTICLE_RIGHT) / 2;
-      if (id !== moving || area[1] >= middle || area[3] <= middle ||
+      if (!chosen.includes(id) || area[1] >= middle || area[3] <= middle ||
         area[3] - area[1] > ARTICLE_RIGHT - ARTICLE_LEFT) return false;
     }
     end = area[2];

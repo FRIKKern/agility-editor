@@ -4,7 +4,7 @@ import {
 import { cleanWords, isRichBody, isRichParagraph } from '../model/block-words.js';
 import { createAnchorTools } from './block-inspector-anchor.js';
 import { createChromeButton } from './button.js';
-import { createInspectorImage } from './block-inspector-image.js';
+import { createInspectorImage, picturePlace } from './block-inspector-image.js';
 import { revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
 import { createFormInspector } from './form-inspector.js';
@@ -31,7 +31,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const empty = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-empty"]'));
   const summary = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-block-errors"]'));
   const composing = new Set();
-  const place = { onPatch, imageIssue, id: () => id };
+  const place = picturePlace({ onPatch, imageIssue, linkPage }, () => current);
   const groups = [...panel.querySelectorAll('div[data-block-type]')].map((node) => ({
     node: /** @type {HTMLDivElement} */ (node),
     type: node.getAttribute('data-block-type'),
@@ -103,7 +103,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     submitting = true;
     const block = current;
     try {
-      if (onPatch({ op: 'patch-block', id, set }, explicit) === false) return false;
+      if (place.onPatch({ op: 'patch-block', id, set }, explicit) === false) return false;
       if (current === block) for (const draft of active?.fields ?? []) {
         if (editable(draft)) draft.baseline = inputWords(draft.key, draft.input.value);
       }

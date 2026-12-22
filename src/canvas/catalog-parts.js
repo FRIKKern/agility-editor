@@ -6,6 +6,7 @@ import {
 } from './page-render-catalog-read.js';
 import { QUOTE } from './prose.js';
 import { add, draw, eyebrow, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
+import { markerStyle } from './text-line.js';
 import { structuredParts } from './catalog-structured.js';
 
 /** @typedef {import('./catalog-tree.js').Data} Data */
@@ -61,6 +62,8 @@ function steps(block, c) {
     nested(li, step, c, n);
     if (li.children.length) add(root, li);
   }
+  const room = markerStyle(1, root.children.length);
+  if (room) put(root.attrs, 0, ['style', `${LIST} ${room}`]);
   return root.children.length ? root : undefined;
 }
 

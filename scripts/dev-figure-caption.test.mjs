@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -57,7 +57,7 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  const { send, evaluate, click } = tab;
+  const { send, evaluate } = tab;
   const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
   const open = async (/** @type {string} */ path, /** @type {string} */ ready, /** @type {string} */ theme) => {
     const url = new URL(path, server.url).href;
@@ -70,8 +70,7 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
   };
   const choose = async (/** @type {string} */ value) => {
     const item = `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
-    await evaluate(`${query(item)}.scrollIntoView({ block: 'center' })`);
-    await click(item);
+    await pressInView(tab, item);
   };
   const capture = async (/** @type {string} */ name, /** @type {string} */ selector) => {
     if (!CAPTURES) return;
@@ -102,8 +101,7 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
       await choose('email');
       if (width === 375) {
         const mobile = '#mail-preview ui-segmented-control[aria-label="Email width"] [value=mobile]';
-        await evaluate(`${query(mobile)}.scrollIntoView({ block: 'center' })`);
-        await click(mobile);
+        await pressInView(tab, mobile);
       }
       const email = () => evaluate(`${mailBodyIn()}.textContent`);
       await until(email, (words) => words?.includes('Start with'));

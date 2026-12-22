@@ -7,21 +7,62 @@ export { articleFlow };
 /** @import { Section } from '../model/types.js' */
 /** @typedef {import('./article-order.js').OrderOp | import('../ops/move-block.js').MoveBlockOp} FlowOp */
 
-/** Take the destination's ordinal position. Keep each block's height, columns, focal point and z,
- * and each slot's preceding gap. Derived frames follow the changed order without becoming pinned.
- * @param {Section} section @param {string} id @param {number} to @param {string} [frame]
+const idsOf = (/** @type {Section} */ section) => section.blocks.map(block => block.id);
+
+/** Turns `order` into `next` one block at a time, from the front or from the back.
+ * @param {string[]} order @param {string[]} next @param {boolean} front @returns {{ id: string, to: number }[]} */
+function hops(order, next, front) {
+  const now = [...order], out = [];
+  for (let n = 0; n < next.length; n++) {
+    const to = front ? n : next.length - 1 - n, id = next[to];
+    if (now[to] === id) continue;
+    now.splice(now.indexOf(id), 1);
+    now.splice(to, 0, id);
+    out.push({ id, to });
+  }
+  return out;
+}
+
+/** The steps to `next`, in the fewest moves: a part that passes one block is that block moving past the part.
+ * Keep each block's height, columns, focal point and z, and each slot's preceding gap. Derived frames
+ * follow the changed order without becoming pinned.
+ * @param {Section} section @param {string[]} ids @param {string[]} next @returns {FlowOp[]} */
+function orderOps(section, ids, next) {
+  const order = idsOf(section), changed = order.map((id, i) => id === next[i] ? -1 : i).filter(i => i >= 0);
+  if (!changed.length) return [];
+  const front = hops(order, next, true), back = hops(order, next, false);
+  const first = front.length < back.length || (front.length === back.length && ids.includes(front[0].id));
+  return [
+    ...(first ? front : back).map(({ id, to }) => (
+      { op: /** @type {const} */ ('move-block'), section: section.id, id, to })),
+    ...articlePlaces(section, next, changed[0], changed[changed.length - 1]),
+  ];
+}
+
+/** Drop the chosen blocks at `to`, the slot of the block under the pointer, together and in their own order.
+ * They go past that block, seen from `id`, the one that was pressed. A slot of their own changes nothing.
+ * @param {Section} section @param {string | string[]} chosen @param {number} to @param {string} [frame]
+ * @param {string} [id] @returns {FlowOp[]} */
+export function reorderArticle(section, chosen, to, frame = 'wide', id = [chosen].flat()[0]) {
+  const ids = [chosen].flat(), order = idsOf(section), from = order.indexOf(id), target = order[to];
+  if (!articleFlow(section, frame, ids) || from < 0 || target === undefined || ids.includes(target)) return [];
+  const next = order.filter(item => !ids.includes(item));
+  next.splice(next.indexOf(target) + Number(to > from), 0, ...order.filter(item => ids.includes(item)));
+  return orderOps(section, ids, next);
+}
+
+/** Move the chosen blocks past one block, up (-1) or down (1). Blocks between them stay between them. When one
+ * of them has nowhere to go, all of them stay, so the part never closes up at an edge.
+ * @param {Section} section @param {string[]} ids @param {number} step @param {string} [frame]
  * @returns {FlowOp[]} */
-export function reorderArticle(section, id, to, frame = 'wide') {
-  if (!articleFlow(section, frame, id)) return [];
-  const order = section.blocks.map(block => block.id);
-  const from = order.indexOf(id);
-  if (from < 0 || to === from || to < 0 || to >= order.length) return [];
-  order.splice(from, 1);
-  order.splice(to, 0, id);
-  /** @type {FlowOp[]} */
-  const ops = [{ op: 'move-block', section: section.id, id, to }];
-  ops.push(...articlePlaces(section, order, from, to));
-  return ops;
+export function stepArticle(section, ids, step, frame = 'wide') {
+  if (!articleFlow(section, frame, ids)) return [];
+  const next = idsOf(section), last = next.length - 1;
+  if (ids.includes(next[step < 0 ? 0 : last])) return [];
+  for (let i = step < 0 ? 1 : last - 1; i >= 0 && i <= last; i -= step) {
+    if (ids.includes(next[i])) [next[i], next[i + step]] = [next[i + step], next[i]];
+  }
+  return orderOps(section, ids, next);
 }
 
 /** Use painted rectangles. A one-row quote can be taller than several rows of body text.
