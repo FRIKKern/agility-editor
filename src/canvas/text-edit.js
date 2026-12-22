@@ -6,6 +6,7 @@ import { fieldTitle } from '../model/bound-display.js';
 import { fieldGone, NO_LONGER } from '../model/missing-field.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
+import { toCancel, toRetry } from './hands.js';
 import { coverWords, textHost } from './text-host.js';
 
 export { textField, textHost } from './text-host.js';
@@ -138,8 +139,7 @@ export function editText(node, edit, draft) {
         retry.readOnly = false;
         if (split) retry.setSelectionRange(split, split);
         retry.title = `${label} not saved: ${why}`;
-        const key = !value && edit.empty ? 'Backspace' : edit.field ? 'Enter' : 'Esc';
-        say(`${retry.title}. The words stay in the box. Press ${key} to retry.`);
+        say(`${retry.title}. The words stay in the box. ${toRetry(doc, value, edit)}`);
         return;
       }
       say(`${label} not saved: ${why}. Dropped: ${cleanText(raw, multiline)}`);
@@ -189,7 +189,7 @@ export function editText(node, edit, draft) {
     if (advance && edit.empty === 'commit') { finish(true, true); return; }
     if (edit.continuation && !advance) { cancelDraft(); return; }
     const reason = ' cannot be empty';
-    const instruction = `${reason}: type words, or Esc to cancel.`;
+    const instruction = `${reason}: type words, or ${toCancel(doc)} to cancel.`;
     box.title = label + reason;
     box.setAttribute('aria-invalid', 'true');
     if (edit.field) {

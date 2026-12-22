@@ -1,5 +1,6 @@
 // Editor chrome bar built from BarkUI frame, history and publish controls (seam 5).
 
+import { isTextInput } from '../canvas/canvas-focus.js';
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
@@ -196,10 +197,7 @@ export function mountUndoKeys(target, undo, redo) {
     const key = ev.key.toLowerCase();
     if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return;
     const run = key === 'y' || ev.shiftKey ? redo : undo;
-    if (!run || ev.composedPath().some((target) => {
-      const node = /** @type {Element} */ (target);
-      return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
-    })) return;
+    if (!run || isTextInput(ev)) return;
     ev.preventDefault();
     if (!ev.repeat) run();
   });

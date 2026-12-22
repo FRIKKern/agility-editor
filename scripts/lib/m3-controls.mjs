@@ -47,6 +47,12 @@ export async function enterCanvas(tab, row) {
     if (await tab.evaluate('document.activeElement.dataset.blockId')) return;
     const node = await visit(tab, row);
     const name = node.name.value;
+    // One that waits is a stop where its reason is read. It is operated once it can be, or stays listed as disabled.
+    if (axProperty(node, 'disabled')) {
+      ok(row.disabled.includes(indexOf(row, node)), name + ' was enabled before');
+      ok(node.description?.value, name + ' is disabled and does not say why');
+      continue;
+    }
     if (node.role.value === 'link') {
       await activateLink(tab, row, node);
     } else if (node.role.value === 'radio') {

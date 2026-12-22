@@ -12,7 +12,7 @@ Fields that the host shows around the editor, such as title and slug, belong to 
 
 ## The rules
 
-1. **During a save of this page, the author's steps are taken at once and in order, and the next save takes them.** "+ Block" may wait for the save, as long as it says so. A host's own `readOnly` is something else: see its row.
+1. **During a save of this page, the author's steps are taken at once and in order, and the next save takes them.** That goes for "+ Block" too. A host's own `readOnly` is something else: see its row.
 2. **Words have one owner at a time.** A save takes a copy of the page, and its answer never changes the page, a box or the caret.
 3. **Only the author closes a box.** An answer, a timer, a window that changes size or someone else's step waits until the box is closed. When the author turns to something else, the box is applied as one step first; only Cancel, and Escape where it cancels today, throw its words away. (In a paragraph, heading or quote on the canvas, Escape applies them. Keep.) Nothing closes or applies a box in the middle of a composed letter.
 4. **When a page is replaced, everything that belonged to the old one goes with it:** open boxes, kept field words, waiting steps and keys, Undo, and what is still on its way, such as a save's answer or a picture being read. None of it may touch the new page or what is said about it. The author is asked first if words will be lost, and told if something of theirs was dropped.

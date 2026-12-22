@@ -20,6 +20,8 @@ test('every place that speaks in the note is on the list', () => {
 test('fewer words never leave out what happened', () => {
   for (const touch of [false, true]) for (const { text, how, keeps } of sentences(startPage(), touch)) {
     if (!touch) ok(keeps.test(text), text);
-    if (how?.short) ok(keeps.test(how.short), `${text} -> ${how.short}`);
+    const fewer = (touch && how?.touch) || how?.short;
+    if (fewer) ok(keeps.test(fewer), `${text} -> ${fewer}`);
+    if (touch && how?.keys) ok(fewer, `${text} has words without keys`);
   }
 });

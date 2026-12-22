@@ -8,6 +8,6 @@ import { sayKey } from './key-note.js';
 export function mountBlockPalette(ctx) {
   const canvas = () => /** @type {HTMLElement | null} */ (ctx.editor.querySelector('[data-slot=agility-canvas]'));
   const palette = mount({ ...ctx, say: (text) => sayKey(canvas(), text) });
-  mountPanelAdd(ctx, palette.popover);
+  mountPanelAdd(ctx, palette);
   return palette;
 }

@@ -220,7 +220,7 @@ test('a template that fails to commit leaves the draft as it was', () => {
   assert.match(status.textContent, /Could not add Hero/);
 });
 
-test('a page, frame or revision that changed after the palette opened is not inserted into', () => {
+test('a page, frame or revision that changed under the open list gets the block', () => {
   const changes = {
     section: (state) => {
       state.section = { ...state.section, blocks: state.section.blocks.slice(0, 1) };
@@ -230,21 +230,23 @@ test('a page, frame or revision that changed after the palette opened is not ins
     rev: (state) => { state.rev = '7'; },
   };
   for (const [what, change] of Object.entries(changes)) {
-    const { state, calls, click, press, status } = setup();
+    const { state, calls, click, press } = setup();
     click();
     change(state);
     press('hero');
-    assert.equal(calls.batches.length, 0, what);
-    assert.match(status.textContent, /page changed/);
-    press('hero');
-    assert.equal(calls.batches.length, 1, `${what}: the palette re-read the page, so the second try lands`);
+    assert.equal(calls.batches.length, 1, what);
     assertClean(state.section);
   }
 });
 
-test('focus goes back to the trigger when the editor cannot show the new block yet', () => {
-  const { doc, slot, click, press } = setup({ apply: () => true });
-  click();
-  press('hero');
-  assert.equal(doc.activeElement, slot);
+test('focus goes back to the button that opened it when the new block cannot be shown yet', () => {
+  const { doc, slot, click, press, ui } = setup({ apply: () => true });
+  const other = /** @type {any} */ (new MockElement('button', doc));
+  ui.triggers.push(other);
+  for (const used of [other, slot]) {
+    used.setAttribute('aria-expanded', 'true');
+    click();
+    press('hero');
+    assert.equal(doc.activeElement, used);
+  }
 });

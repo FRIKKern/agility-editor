@@ -2,7 +2,7 @@
 import { equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { backspaceHint, editHintText, showEditHint } from './edit-hint.js';
+import { backspaceHint, editHintText, showEditHint, TAP_SAVES } from './edit-hint.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -37,4 +37,28 @@ test('the key note says how the open box ends, and empties once focus leaves the
   equal(note(), editHintText(true, doc.defaultView?.navigator.platform ?? ''), 'focus in the box keeps it');
   doc.getElementById('b')?.focus();
   equal(note(), '', 'focus on a block, as when the edit ends');
+});
+
+test('by touch it says to tap outside, in the box\'s description too, which follows what the author uses', () => {
+  const { window } = new JSDOM('<main><div id="canvas"><p id="box" tabindex="0"></p><p id="b" tabindex="0"></p></div>'
+    + '</main>'), { document: doc } = window;
+  const [canvas, box, other] = ['canvas', 'box', 'b'].map((id) => /** @type {any} */ (doc.getElementById(id)));
+  const use = (/** @type {string} */ type, /** @type {object} */ how) =>
+    doc.body.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), how));
+  const described = () => box.getAttribute('aria-description');
+  const note = () => doc.querySelector('[data-slot=agility-key-note]')?.textContent;
+  const keys = editHintText(true, window.navigator.platform);
+  box.focus();
+  showEditHint(canvas, box, true);
+  equal(described(), keys);
+  use('pointerdown', { pointerType: 'touch' });
+  equal(described(), TAP_SAVES);
+  showEditHint(canvas, box, true);
+  equal(note(), TAP_SAVES);
+  use('keydown', { key: 'Tab' });
+  equal(described(), keys);
+  other.focus();
+  equal(note(), '', 'it goes with the edit, in either words');
+  use('pointerdown', { pointerType: 'touch' });
+  equal(described(), keys, 'a closed box follows nothing');
 });
