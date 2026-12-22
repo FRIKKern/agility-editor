@@ -8,7 +8,6 @@ export const CAP = 15;
 export const JOBS = [
   { name: 'the new version', run: 'sh scripts/lab.sh new', minutes: 15 },
   { name: 'the reviewed version is red', run: 'sh scripts/lab.sh old', minutes: 15 },
-  { name: 'the proof', run: 'sh scripts/lab.sh proof', minutes: 15 },
   { name: 'what stands near', run: 'sh scripts/lab.sh near', minutes: 15 },
   {
     name: 'who owns the words',

@@ -27,8 +27,10 @@ export function mountSavePlace(editor, parts) {
   place.style.cssText = PLACE;
   said.style.cssText = 'display:contents;pointer-events:auto';
   said.append(...parts.filter(Boolean));
-  // With the button's own margin, that keeps it clear of the canvas, which begins inside the strip.
-  for (const part of parts) if (part?.localName === 'ui-button') part.style.marginBlockEnd = '1rem';
+  // Clear of the canvas, which begins inside the strip.
+  for (const button of said.querySelectorAll('ui-button button')) {
+    /** @type {HTMLElement} */ (button).style.marginBlockEnd = '1.75rem';
+  }
   place.append(said);
   bar.after(place);
 
