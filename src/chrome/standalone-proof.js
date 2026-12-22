@@ -202,8 +202,8 @@ export function mountStandaloneProof(doc, showIssue) {
 
   /** Shows a check's result. Focus moves to it, in view, if `free` and the author hasn't gone on
    * (../element/check-done.js), and reads it once: `show` writes quietly.
-   * @param {() => void} show @param {boolean} free */
-  function showFocused(show, free) {
+   * @param {() => void} show */
+  function showFocused(show, free = true) {
     const ask = new CustomEvent('bp-agility:result', { cancelable: true, detail: free });
     if (!status.dispatchEvent(ask) || !free) return show();
     status.setAttribute('aria-live', 'off');
