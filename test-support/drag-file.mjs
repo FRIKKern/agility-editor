@@ -16,8 +16,9 @@ export async function dragger(t, { send, evaluate }) {
   const event = (/** @type {string} */ type) => send('Input.dispatchDragEvent', { type, ...point, data });
   return {
     /** Holds files, or a link from another page, over a place: a part of an element's width and height.
-     * @param {[string, Buffer][] | string} what @param {string} selector @param {number} [x] @param {number} [y] */
-    async over(what, selector, x = 0.5, y = 0.5) {
+     * @param {[string, Buffer][] | string} what @param {string} selector @param {number} [x] @param {number} [y]
+     * @param {boolean} [marked] whether the mark is waited for: a box that takes the drop itself has none */
+    async over(what, selector, x = 0.5, y = 0.5, marked = true) {
       data = { items: [], files: [], dragOperationsMask: 1 };
       if (typeof what === 'string') data.items.push({ mimeType: 'text/uri-list', data: what });
       else {
@@ -35,6 +36,7 @@ export async function dragger(t, { send, evaluate }) {
       })()`);
       await event('dragEnter');
       await event('dragOver');
+      if (!marked) return null;
       await until(() => evaluate(`Boolean(${query(MARK)})`), 'the mark');
       return evaluate(`(() => { const mark = ${query(MARK)}; return [mark.dataset.does, mark.textContent]; })()`);
     },
@@ -63,4 +65,20 @@ export async function dragger(t, { send, evaluate }) {
       return targetInfos.filter((/** @type {any} */ { url }) => /^file:|example\.org/.test(url)).length;
     },
   };
+}
+
+/** Edits the heading and holds that save until `window.release()`. @param {(js: string) => Promise<any>} evaluate */
+export async function holdSave(evaluate) {
+  await evaluate(`(() => {
+    const send = window.fetch;
+    window.fetch = async (to, init) => {
+      if (to === '/api/draft' && init?.method === 'PUT' && !window.release) {
+        await new Promise((go) => { window.release = go; });
+      }
+      return send(to, init);
+    };
+    ${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Held' } });
+  })()`);
+  await until(() => evaluate(`Boolean(window.release) && ${EDITOR}.getAttribute('draft-saving') === 'save'`),
+    'the held save');
 }

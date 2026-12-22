@@ -4,7 +4,7 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
-import { block, dragger, MARK } from '../test-support/drag-file.mjs';
+import { block, dragger, holdSave, MARK } from '../test-support/drag-file.mjs';
 import { drawPhotos } from '../test-support/photo-files.mjs';
 import { ALT, openPhotoTab, PANEL, query } from '../test-support/photo-tab.mjs';
 import { WORDS } from '../src/element/picture-drop.js';
@@ -102,31 +102,34 @@ test('every other drop is answered, and changes nothing', OPTIONS, async (t) => 
   }
 });
 
-test('on the panel’s picture fields, during a save and with a text open', OPTIONS, async (t) => {
-  const tab = await openPhotoTab(t), { evaluate, saved, select, settled, send } = tab, { press } = keyboard(tab);
+test('on the panel’s picture fields and with a text open, both in the middle of a save', OPTIONS, async (t) => {
+  const tab = await openPhotoTab(t), { evaluate, saved, select, settled, send, draft } = tab, { press } = keyboard(tab);
   const { over, drop, ids } = await dragger(t, tab);
   const [photo, other] = await drawPhotos(tab.port, [{ ...PHOTO, seed: 72 }, { ...PHOTO, seed: 73 }]);
+  const start = (await draft()).section, src = (/** @type {string} */ id) => evaluate(
+    `${EDITOR}.section.blocks.find((block) => block.id === ${JSON.stringify(id)})?.src ?? ''`);
   await select('img');
+  await holdSave(evaluate);
   deepEqual(await over([['a.jpg', photo]], `${PANEL} [name=src]`), ['replace', WORDS.replace]);
   await drop();
-  await until(async () => JPEG.test((await saved()).src), 'the photo', 30000);
-  await settled();
-  const first = (await saved()).src;
+  await until(async () => JPEG.test(await src('img')), 'the photo on the page', 30000);
 
   // The open text is finished first, as its own step, and the new picture follows its block.
   await evaluate(`${EDITOR}.focusBlock('h1')`);
   await press('Enter');
   await until(() => evaluate(`Boolean(document.querySelector('[data-slot=agility-text]'))`), 'the open text');
   await send('Input.insertText', { text: ' and more' });
-  const words = await evaluate(`document.querySelector('[data-slot=agility-text]').value`);
   await over([['b.jpg', other]], block('h1'));
   await drop();
   await until(async () => (await ids()).length === 5, 'the new picture');
   const id = (await ids())[1];
-  await until(async () => JPEG.test((await saved(id))?.src ?? ''), 'the photo in it', 30000);
+  await until(async () => JPEG.test(await src(id)), 'the photo in it', 30000);
+  deepEqual((await draft()).section, start, 'the save is still held');
+  await evaluate('window.release()');
+  await until(async () => (await ids()).length === (await draft()).section.blocks.length, 'the next save');
   await settled();
-  equal((await saved('h1')).heading, words);
-  equal((await saved()).src, first);
+  equal((await saved('h1')).heading, 'Held and more');
+  deepEqual((await draft()).section, await evaluate(`${EDITOR}.section`), 'all of it is saved');
 });
 
 test('a pasted picture goes to the chosen picture, and an open text keeps its own paste', OPTIONS, async (t) => {
