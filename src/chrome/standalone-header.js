@@ -84,7 +84,7 @@ export function mountHeader({ doc, editor, nav }) {
   last.dataset.slot = 'agility-header-end';
   // It takes the empty middle, and what the check found grows into it. The buttons keep to the end.
   last.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;'
-    + 'flex:1 1 auto';
+    + 'min-inline-size:0';
   if (more) nav.append(more);
   nav.append(last);
   /** @type {HTMLElement} */ (nav).style.display = 'contents';

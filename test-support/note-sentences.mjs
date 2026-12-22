@@ -89,7 +89,9 @@ export function sentences(page, touch) {
     { short: touch ? editHintShort(false, false, false, touch) : '', keys: true });
   // What a picture dropped or pasted gets for an answer. Two of the words only stand beside the pointer.
   const { replace, after, ...answers } = WORDS;
-  for (const words of Object.values(answers)) add(words, /added|first|[Ff]illed|address|Drop|Paste/, { short: shortOf(words) });
+  for (const words of Object.values(answers)) {
+    add(words, /added|first|[Ff]illed|address|Drop|Paste/, { short: shortOf(words) });
+  }
   for (const [type, name] of [['image/svg+xml', 'map.svg'], ['image/heic', 'Warm water from the pier.heic'],
     ['text/plain', 'Warm water from the pier.txt']]) {
     const words = kindIssue(/** @type {File} */ ({ type, name }));
