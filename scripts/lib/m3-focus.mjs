@@ -59,27 +59,28 @@ export async function ring(tab, id) {
   const style = await tab.evaluate(`(() => {
     const el = document.activeElement, r = el.getBoundingClientRect(), s = getComputedStyle(el);
     if (!el.matches(':focus-visible') || !r.width || !r.height) throw new Error('No keyboard focus');
-    // A handle stands on the line round its block, which runs into the middle of its ring: look beside the line.
-    const x = el.matches('[data-resize]') ? Math.round(r.left) + 1
-      : Math.round((Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2);
-    const bottom = r.top < 8;
-    const y = Math.round(bottom ? r.bottom : r.top);
-    return { x, y, bottom, selected: el.hasAttribute('data-block-id'), left: scrollX, top: scrollY,
+    // A width handle stands on the line round its block, which meets its ring above and below: look at its side.
+    const side = el.matches('[data-resize=e]');
+    const x = Math.round(side ? r.left : (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2);
+    const bottom = !side && r.top < 8;
+    const y = Math.round(side ? (r.top + r.bottom) / 2 : bottom ? r.bottom : r.top);
+    return { x, y, side, bottom, selected: el.hasAttribute('data-block-id'), left: scrollX, top: scrollY,
       height: innerHeight, shadow: s.boxShadow,
       border: parseFloat(bottom ? s.borderBottomWidth : s.borderTopWidth), outline: s.outlineColor,
       width: parseFloat(s.outlineWidth), offset: parseFloat(s.outlineOffset) };
   })()`);
-  const { x, y, bottom, left, top, height } = style;
+  const { x, y, side, bottom, left, top, height } = style;
   ok(y >= 8 && y <= height - 8, id + ' ring off screen at ' + y);
   let bands;
   try { bands = stripes(style); }
   catch (error) { throw Error(id + ': ' + error.message + ' ' + JSON.stringify(style)); }
   // Beyond-viewport capture can move the pinned sheet. Stay on screen and pass document coordinates.
-  const clip = { x: left + x - 2, y: top + y - 8, width: 5, height: 16, scale: 1 };
+  const clip = side ? { x: left + x - 8, y: top + y - 2, width: 16, height: 5, scale: 1 }
+    : { x: left + x - 2, y: top + y - 8, width: 5, height: 16, scale: 1 };
   const { data } = await tab.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: false });
   const pixels = pngPixels(Buffer.from(data, 'base64'));
   if (bottom) pixels.reverse();
-  const scan = pixels[0].map((_, i) => pixels.map((line) => line[i]));
+  const scan = side ? pixels : pixels[0].map((_, i) => pixels.map((line) => line[i]));
   const value = pixelContrast(scan, bands);
   ok(value >= law.threshold.nonText, id + ' focus contrast ' + value + ' ' + JSON.stringify({ style, line: scan[2] }));
   return value;
