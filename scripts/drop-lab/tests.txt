@@ -1,1 +1,1 @@
-scripts/dev-picture-drop-edges.test.mjs scripts/dev-picture-drop.test.mjs scripts/dev-photo-replaced.test.mjs scripts/dev-image-from-computer.test.mjs scripts/dev-move-drag-rows.test.mjs scripts/dev-beside-block-moves.test.mjs
+scripts/dev-photo-late.test.mjs scripts/dev-photo-meanwhile.test.mjs scripts/dev-photo-replaced.test.mjs scripts/dev-photo-words.test.mjs scripts/dev-photo-size.test.mjs scripts/dev-photo-answers.test.mjs scripts/dev-picture-drop.test.mjs scripts/dev-image-from-computer.test.mjs scripts/dev-replace-sample-words.test.mjs
