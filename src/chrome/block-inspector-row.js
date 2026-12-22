@@ -7,6 +7,7 @@ import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
+import { locked } from './save-lock.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 const CANVAS = '[data-slot=agility-canvas]';
@@ -103,14 +104,15 @@ function keepSelectedClear(doc, editor, aside) {
  * }>} ctx
  */
 export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, isBusy, onBusy }) {
-  // While a save runs the editor is read-only for a moment. The fields stay open, so keys typed then are kept, and
-  // an apply (a Tab out of a field, or Apply) waits for the save to end. Loading has no draft yet: that stays locked.
+  // While a save runs the fields stay open, so keys typed then are kept. An apply (a Tab out of a field, or Apply) is
+  // taken at once, as every step is during a save (save-lock.js): later it could land on words written
+  // after it. While the page is being replaced it waits for that. Loading has no draft yet: that stays locked.
   const saving = () => Boolean(isBusy?.() && getDraft());
   /** @type {boolean | undefined} */ let waiting;
   const inspector = createBlockInspector(doc, {
-    onDelete: editor.deleteBlock && (() => !saving() && editor.deleteBlock(true)),
+    onDelete: editor.deleteBlock && (() => !locked(editor) && editor.deleteBlock(true)),
     onPatch: (patch, explicit) => {
-      if (saving()) {
+      if (saving() && locked(editor)) {
         waiting = waiting || explicit;
         return false;
       }
@@ -141,14 +143,14 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   panel.classList.add('panel');
   panel.prepend(title);
   aside.prepend(panel);
-  const place = mountPlaceFields(doc, editor, panel, () => editor.readOnly);
+  const place = mountPlaceFields(doc, editor, panel, () => locked(editor));
   mountEmptyPage(doc, editor, panel);
 
   const sync = (selectionChanged = false, cancel = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
-    const readOnly = editor.readOnly && !saving();
+    const readOnly = saving() ? editor.hasAttribute('readonly') : editor.readOnly;
     const state = { block, readOnly, onlyBlock: blocks.length === 1, fields: editor.fields,
       values: editor.values, cancel };
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
@@ -195,7 +197,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());
   const Observer = doc.defaultView?.MutationObserver;
-  if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter: ['readonly'] });
+  const attributeFilter = ['readonly', 'draft-saving'];
+  if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter });
   sync();
   return () => { sync(); place(); revealSaved?.(); };
 }

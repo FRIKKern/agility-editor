@@ -96,7 +96,8 @@ export async function openProduct(t, width, scheme, specs, href) {
   const surface = async (value) => {
     // The page can still be moving after a scroll: press the switch once it stands still, and see that it changed.
     await pressSurface(tab, value);
-    await waitFor(`${q('[data-slot=agility-surface-bar] ui-segmented-control')}.value === '${value}'`, `${value} chosen`);
+    const chosen = `${q('[data-slot=agility-surface-bar] ui-segmented-control')}.value`;
+    await waitFor(`${chosen} === '${value}'`, `${value} chosen`);
     if (value !== 'email') return;
     if (width === 390) await press(`${PANEL} [aria-label="Email width"] ui-segmented-control-item[value=mobile]`);
     if (scheme === 'dark') {

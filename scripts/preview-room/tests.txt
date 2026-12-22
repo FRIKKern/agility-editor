@@ -1,1 +1,1 @@
-scripts/dev-heading-anchor-removed-1280-light.test.mjs scripts/dev-heading-anchor-removed-390-dark.test.mjs scripts/dev-reader-polish-4.test.mjs
+test/ci-list.test.mjs scripts/dev-mail-preview.test.mjs scripts/dev-preview-dock-room.test.mjs
