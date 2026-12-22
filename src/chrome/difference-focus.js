@@ -12,13 +12,16 @@ export function fixingField(code, type) {
   return '';
 }
 
-/** @param {Document} doc @param {(panel: HTMLElement) => void} [beforeFocus] */
+/** To the box for the field's words, else to the choice of field, else to the panel.
+ * @param {Document} doc @param {(panel: HTMLElement) => void} [beforeFocus] */
 export function focusBinding(doc, beforeFocus) {
   const panel = doc.getElementById('field-binding');
   if (!panel) return;
   beforeFocus?.(panel);
-  const choice = /** @type {HTMLElement | null} */ (panel.querySelector('[data-slot=select-trigger]'));
-  if (choice && !choice.closest(`${LOCKED}, [hidden]`) && revealField(choice)) return;
+  for (const at of ['[data-slot=agility-field-words] textarea', '[data-slot=select-trigger]']) {
+    const target = /** @type {HTMLElement | null} */ (panel.querySelector(at));
+    if (target && !target.closest(`${LOCKED}, [hidden]`) && revealField(target)) return;
+  }
   panel.tabIndex = -1;
   revealField(panel);
 }
