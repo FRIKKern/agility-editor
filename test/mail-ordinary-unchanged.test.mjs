@@ -39,7 +39,8 @@ const schema = { type: 'page', fields: [] };
   'the cards': cardPage(), 'the rich letter': richLetterSection() };
 const word = (text, ...marks) => ({ type: 'text', text, marks });
 pages['formatted paragraphs'] = { ...createM1Page(), blocks: [
-  [word('An '), word('italic', { type: 'italic' }), word(' and a link', { type: 'link', href: 'https://example.com/a' })],
+  [word('An '), word('italic', { type: 'italic' }),
+    word(' and a link', { type: 'link', href: 'https://example.com/a' })],
   [word('Bold', { type: 'bold' }), 'and bare\nwords', 7]].map((content, i) => ({ id: `p${i}`, type: 'paragraph',
   text: i ? content : { blocks: [{ type: 'paragraph', content }] } })) };
 for (const { id } of listBlockTemplates()) {
