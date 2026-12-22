@@ -158,8 +158,7 @@ export function inspectorRows(doc, { node, items, add, note, noun, whole, typing
     },
     /** Focus has landed. */
     landed() { next = null; },
-    /** Blank rows never block Apply: the note says which are left out, then how many were dropped.
-     * @param {string[]} left @param {boolean} changed */
+    /** What the note says of blank rows. @param {string[]} left @param {boolean} changed */
     say(left, changed) {
       if (changed) dropped = '';
       const leftOut = left.length === 1 ? `${left[0]} is empty, so it` : `${blanks(left.length)} are empty, so they`;
