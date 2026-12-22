@@ -83,7 +83,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
     } catch { return; }
     // Alt+Down on the bottom block: its row closes back under it, so it has not moved.
     if (!lifted && unmoved(section, next, frame)) { say(stuckSaid(section, ids, ev, getFields?.())); return; }
-    say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section, open));
+    say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section, open, lifted));
   }
 
   return {

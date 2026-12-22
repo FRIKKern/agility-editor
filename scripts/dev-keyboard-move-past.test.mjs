@@ -18,7 +18,7 @@ const P = 'Paragraph “Start with a shape. See how it fits on a wide…”';
 const A = 'Action “Return to the top”';
 // Which presses say an overlap, and what: the first block the heading lands on, and the last one it leaves. The rows
 // the heading leaves stay while it sits on a block, and close once it lands clear, as they do after a drag.
-const OVERLAPS = [`1 Overlaps ${P}: one hides part of the other.`,
+const OVERLAPS = [`1 Lies under ${P}. Undo takes it back.`,
   `13 The 2 empty rows above it close. No longer overlaps ${A}.`];
 // Where focus is: [ring drawn by keyboard, whole height in the window, nothing painted over its centre].
 const SEEN = `(() => {
