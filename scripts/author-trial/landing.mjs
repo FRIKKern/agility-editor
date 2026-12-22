@@ -109,7 +109,7 @@ async function publish(me) {
   await me.cost('11 publish, correct and publish again');
 }
 export const landing = async (me, { url, out, site }) => {
-  const { eye, choose, wide, carry, add, words, picture } = hands(me);
+  const { eye, choose, wide, add, words, picture, write, place } = hands(me);
   await me.open('/');
   await me.wait(800);
   // The heading, and the wide picture under it.

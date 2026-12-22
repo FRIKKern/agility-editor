@@ -51,4 +51,20 @@ export const sideBySide = {
       await end(me, `${name} set to ${value}`);
     }
   },
+  // Write a heading and go on writing, as on any page.
+  heading: async (me) => {
+    const { choose, add } = hands(me);
+    await start(me);
+    await choose('Start with');
+    await add('Heading');
+    await me.key('Enter');
+    await me.key('Control+a');
+    await me.type('Opening hours');
+    await me.key('Enter');
+    await me.type('Nine to five.');
+    await me.key('Enter');
+    await me.type('Closed on Mondays.');
+    await me.key('Escape');
+    await end(me, 'wrote on after a heading');
+  },
 };
