@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
 import { lookName } from '../test-support/dev-looks.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
-import { block, EDITOR, STOP, writer } from '../test-support/pinned-tools.mjs';
+import { block, EDITOR, STOP, TOOLS, writer } from '../test-support/pinned-tools.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 /** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
@@ -57,6 +57,20 @@ for (const look of [WIDE, PHONE, LARGE]) {
     await evaluate("scrollTo({ top: 0, behavior: 'instant' })");
     await me.settle();
     equal(await evaluate(PAD), '', 'none once it is gone');
+  });
+
+  test(`at ${lookName(look)} a result taller than the window starts below the strip`, {
+    skip, timeout: 120000,
+  }, async (t) => {
+    // Checked from the top of the page, before there is a strip. The answer doesn't matter here, its height does.
+    const me = await writer(t, look), { evaluate } = me;
+    await evaluate("document.getElementById('proof-status').style.minHeight = '1500px'");
+    await me.click(TOOLS.check);
+    await me.wait("document.activeElement?.id === 'proof-status'");
+    await me.settle();
+    const { over } = await me.see(), top = await evaluate('document.activeElement.getBoundingClientRect().top');
+    ok(over > 0, 'the strip shows');
+    ok(top >= over && top <= over + 32, `the result starts at ${top}, the strip ends at ${over}`);
   });
 
   test(`at ${lookName(look)} Tab through the email, over the canvas, stops on nothing under the sheet`, {
