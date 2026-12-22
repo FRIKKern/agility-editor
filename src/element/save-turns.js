@@ -14,7 +14,7 @@ function unless(promise, signal) {
 }
 
 /** @template T @param {(signal?: AbortSignal) => Promise<T>} save sends the page as it is now
- * @param {() => T | null} stored what is stored, when nothing has changed since
+ * @param {() => T | null} stored what a save that went well has stored, when nothing has changed since
  * @returns {(signal?: AbortSignal) => Promise<T>} */
 export function saveTurns(save, stored) {
   /** @type {{ promise: Promise<T>, signal?: AbortSignal } | null} */ let running = null;
@@ -27,9 +27,10 @@ export function saveTurns(save, stored) {
   return async function turn(signal) {
     const before = running;
     if (!before) return start(signal);
-    await unless(before.promise.then(() => {}, () => {}), signal); // its own caller hears why it failed
+    const well = await unless(before.promise.then(() => true, () => false), signal); // its own caller hears why not
     const shared = running; // it started after this call, so it has these words
-    if (!shared) return stored() ?? start(signal);
+    // After one that failed, an unchanged page isn't known to be stored: it may be someone else's by now.
+    if (!shared) return (well && stored()) || start(signal);
     try { return structuredClone(await unless(shared.promise, signal)); } catch (error) {
       // Whoever started it gave up. The others still want theirs.
       if (shared.signal?.aborted && !signal?.aborted) return turn(signal);

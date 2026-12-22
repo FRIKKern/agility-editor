@@ -119,6 +119,10 @@ export const BREAKS = [
     ...REFUSED.map((name) => `${name}, app`)),
   ...each(line('bp-agility.js', '      keepRoom(canvas);\n', ''), /beside the button/,
     ...twice('a press on a panel control right after a save')),
+  ['an app that saves after every change, app', line('sdk.js', 'const save = saveTurns(',
+    "const save = (signal) => request('save', signal), unused = saveTurns("), /what is stored.*a save is refused/],
+  ['a save fails while the next one waits, app', line('save-turns.js', 'before.promise.then(() => true, () => false)',
+    'before.promise.then(() => true)'), /the wrong one hears.*what is stored/],
   ...each(late('save'), /old words come back/, 'keys pressed after + Block was given up, page'),
   // The first page is not let go of, and its answer sets a number on every editor there is.
   ['a save’s answer comes after another page is opened, app', { files: [

@@ -14,7 +14,8 @@ function page() {
     signal?.addEventListener('abort', () => fail(signal.reason), { once: true });
     sends.push({ sent, answer(error) { if (error) return fail(error); stored = sent; done({ words: sent }); } });
   }), () => stored === words ? { words: stored } : null);
-  return { save, sends, type(/** @type {string} */ more) { words += more; }, get stored() { return stored; } };
+  return { save, sends, type(/** @type {string} */ more) { words += more; }, back() { words = stored; },
+    get stored() { return stored; } };
 }
 
 test('all calls during a save share one, which starts after it and takes what is there then', async () => {
@@ -75,6 +76,19 @@ test('without changes since, nothing more is sent', async () => {
   a.sends[0].answer();
   assert.deepEqual(await Promise.all(calls), [{ words: 'a' }, { words: 'a' }]);
   assert.equal(a.sends.length, 1);
+});
+
+test('words taken back after a save that failed: the next one asks the server, and says nothing by itself', async () => {
+  const a = page();
+  a.type('a');
+  const first = a.save(), second = a.save();
+  a.back();
+  a.sends[0].answer(new Error('It changed elsewhere'));
+  await assert.rejects(first, /elsewhere/);
+  await soon();
+  assert.equal(a.sends.length, 2);
+  a.sends[1].answer(new Error('It changed elsewhere'));
+  await assert.rejects(second, /elsewhere/);
 });
 
 test('one caller who gives up takes nothing from the others', async () => {
