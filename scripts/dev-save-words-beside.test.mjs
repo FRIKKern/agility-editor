@@ -74,12 +74,15 @@ async function refusing(a) {
   await a.sent();
 }
 
+/** @param {Awaited<ReturnType<typeof open>>} a @param {string} name */
+async function clear(a, name) {
+  await a.shot(name);
+  assert.deepEqual(await a.evaluate(MEET), [], name);
+}
+
 for (const [width, px] of [[1440, 16], [390, 16], [1440, 32], [390, 32]]) {
-  test(`the words about saving lie over no others, at ${width} with ${px} px text`, options, async (t) => {
-    const a = await open(t, width, px), clear = async (/** @type {string} */ name) => {
-      await a.shot(name);
-      assert.deepEqual(await a.evaluate(MEET), [], name);
-    };
+  test(`“Saving…” stands clear of Reset’s line, at ${width} with ${px} px text`, options, async (t) => {
+    const a = await open(t, width, px);
     await a.write(' Mine');
     await a.rest();
     await a.reset();
@@ -93,10 +96,12 @@ for (const [width, px] of [[1440, 16], [390, 16], [1440, 32], [390, 32]]) {
     await a.sent();
     await a.during(async () => {
       assert.equal(await a.said(), 'Saving…');
-      await clear('saving-beside-reset');
+      await clear(a, 'saving-beside-reset');
     });
-    await a.answered();
+  });
 
+  test(`what must be fixed stands clear of what is said of saving, at ${width}, ${px} px text`, options, async (t) => {
+    const a = await open(t, width, px);
     const change = (/** @type {any} */ draft) => { draft.toFix = { text: 'The picture has no description.',
       blocks: [{ id: 'p1', name: 'Text' }] }; };
     a.hold({ how: 422, body: { error: REASON } });
@@ -108,12 +113,12 @@ for (const [width, px] of [[1440, 16], [390, 16], [1440, 32], [390, 32]]) {
     await a.sent();
     await a.answered();
     assert.match(await a.said(), /^Saved\.\nThis must be fixed/);
-    await clear('saved-and-to-fix');
+    await clear(a, 'saved-and-to-fix');
     await a.write(' still');
     await a.sent();
     await a.during(async () => {
       assert.match(await a.said(), /^Saving…\nThis must be fixed/);
-      await clear('saving-and-to-fix');
+      await clear(a, 'saving-and-to-fix');
     });
   });
 }
@@ -135,22 +140,22 @@ test('Retry save can be pressed after the pointer was let go in another window',
   assert.ok(await soon(() => a.server.saves > before), 'the press reaches Retry save');
 });
 
-test('a second press that follows at once, and a second finger, hold the page as the first did', options, async (t) => {
-  for (const events of /** @type {[string, number][][]} */ ([
-    [['pointerdown', 1], ['pointerup', 1], ['pointerdown', 1]],
-    [['pointerdown', 1], ['pointerdown', 2], ['pointerup', 1]],
-  ])) {
+for (const [name, events] of /** @type {[string, [string, number][]][]} */ ([
+  ['a second press that follows at once', [['pointerdown', 1], ['pointerup', 1], ['pointerdown', 1]]],
+  ['the second of two fingers', [['pointerdown', 1], ['pointerdown', 2], ['pointerup', 1]]],
+])) {
+  test(`${name} holds the page as the first did`, options, async (t) => {
     const a = await open(t);
     await refusing(a);
     const was = await a.top();
     await a.pointers(events);
     await a.answered();
     assert.ok((await a.said()).endsWith(REASON), 'it is said at once');
-    assert.equal(await a.top(), was, `nothing moves while it is down: ${JSON.stringify(events)}`);
+    assert.equal(await a.top(), was, 'nothing moves while it is down');
     await a.pointers([['pointerup', events.at(-1)[0] === 'pointerup' ? 2 : 1]]);
     assert.ok(await soon(async () => await a.top() > was), 'then the message takes its room');
-  }
-});
+  });
+}
 
 test('a finger’s tap lands where the finger went down, although a refusal comes meanwhile', options, async (t) => {
   const a = await open(t, 390);
