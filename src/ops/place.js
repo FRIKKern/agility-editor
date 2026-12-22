@@ -55,33 +55,51 @@ const key = (f) => `${f.code} ${f.path}`;
  * @returns {{ section: Section, inverse: ArrangeOp }}
  */
 export function applyOp(section, op) {
+  const { section: next, inverses } = applyOps(section, [op]);
+  return { section: next, inverse: inverses[0] };
+}
+
+/**
+ * Applies the ops one after the other to one copy, checked once when all are made: a drag asks for this on every
+ * frame. Each inverse is for the page as it was before its own op.
+ * @param {Section} section @param {ArrangeOp[]} ops @returns {{ section: Section, inverses: ArrangeOp[] }}
+ */
+export function applyOps(section, ops) {
   const reader = placeReader(), accessor = reader.accessor;
-  const fields = reader.fields(op, 'op', 'the op');
-  if (fields === null) throw new OpRefused('op', 'an op is an object');
-  const o = /** @type {Record<string, unknown>} */ (create(null)), names = apply(ownKeys, undefined, [fields]);
-  for (let i = 0; i < names.length; i++) {
-    const at = /** @type {string} */ (names[i]), value = own(fields, at), styles = at === 'siteStyles';
-    if (value === accessor && !styles) throw new OpRefused('op', `an op reads its ${at} as data`);
-    put(o, at, value === accessor ? value : reader.copy(value, styles ? 'site-styles' : 'op', `the op's ${at}`));
+  /** @type {Record<string, unknown>[]} */ const read = [];
+  for (let k = 0; k < ops.length; k++) {
+    const fields = reader.fields(ops[k], 'op', 'the op');
+    if (fields === null) throw new OpRefused('op', 'an op is an object');
+    const o = /** @type {Record<string, unknown>} */ (create(null)), names = apply(ownKeys, undefined, [fields]);
+    for (let i = 0; i < names.length; i++) {
+      const at = /** @type {string} */ (names[i]), value = own(fields, at), styles = at === 'siteStyles';
+      if (value === accessor && !styles) throw new OpRefused('op', `an op reads its ${at} as data`);
+      put(o, at, value === accessor ? value : reader.copy(value, styles ? 'site-styles' : 'op', `the op's ${at}`));
+    }
+    put(read, k, o);
   }
-  const s = reader.copy(section, 'section', 'the section'), target = own(o, 'section');
-  const id = isRecord(s) ? own(s, 'id') : undefined;
-  if (target !== undefined && target !== id)
-    throw new OpRefused('section', `the op is for section ${shown(target)}, not ${shown(id)}`);
-  if (!isRecord(s) || !isRecord(own(s, 'layout')))
-    throw new OpRefused('layout', 'the section has no layout to arrange');
-  // The verb is read once and must be a string: a key that only turns into a verb's name is refused.
-  const name = own(o, 'op');
-  if (!isArrangeVerb(name)) throw new OpRefused('op', `${typeof name === 'string' ? name : 'that'} is not a verb`);
-  const next = /** @type {Record<string, unknown>} */ (dup(s));
-  const body = VERBS[name](next, o, accessor);
-  const before = construct(SavedSet, []), found = validateSection(s);
+  const s = reader.copy(section, 'section', 'the section'), id = isRecord(s) ? own(s, 'id') : undefined;
+  const next = /** @type {Record<string, unknown>} */ (dup(s)), inverses = /** @type {ArrangeOp[]} */ ([]);
+  let name;
+  for (let k = 0; k < read.length; k++) {
+    const o = read[k], target = own(o, 'section');
+    if (target !== undefined && target !== id)
+      throw new OpRefused('section', `the op is for section ${shown(target)}, not ${shown(id)}`);
+    if (!isRecord(s) || !isRecord(own(s, 'layout')))
+      throw new OpRefused('layout', 'the section has no layout to arrange');
+    // The verb is read once and must be a string: a key that only turns into a verb's name is refused.
+    name = own(o, 'op');
+    if (!isArrangeVerb(name)) throw new OpRefused('op', `${typeof name === 'string' ? name : 'that'} is not a verb`);
+    const body = VERBS[name](next, o, accessor);
+    if (target !== undefined) put(body, 'section', target);
+    put(inverses, k, clone(body));
+  }
+  const before = construct(SavedSet, []), found = validateSection(/** @type {any} */ (s));
   for (let i = 0; i < found.length; i++) apply(setAdd, before, [key(found[i])]);
-  const all = validateSection(next), faults = [];
+  const all = validateSection(/** @type {any} */ (next)), faults = [];
   for (let i = 0; i < all.length; i++) if (!apply(setHas, before, [key(all[i])])) put(faults, faults.length, all[i]);
   if (faults.length) throw new OpRefused('invalid', `${name} would break seam 1: ${faults[0].message}`, faults);
-  if (target !== undefined) put(body, 'section', target);
-  return { section: /** @type {Section} */ (clone(next)), inverse: /** @type {ArrangeOp} */ (clone(body)) };
+  return { section: /** @type {Section} */ (clone(next)), inverses };
 }
 
 /** The verbs. The frame verbs are here; the op and the frame they get are null-prototype copies, so a plain read

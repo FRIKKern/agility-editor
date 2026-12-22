@@ -43,8 +43,8 @@ export const DROPS = /** @type {const} */ ([
 export function dropper({ send, evaluate }, url) {
   const wait = waiter(evaluate), draftUrl = new URL('/api/draft', url);
   const draft = () => fetch(draftUrl).then((res) => res.json());
-  /** Opens the page as it was. */
-  async function open(width, height = 3600, font = 16, article = false) {
+  /** Opens the page as it was, or with `change` made to it. */
+  async function open(width, height = 3600, font = 16, article = false, change = (/** @type {any} */ _section) => {}) {
     // The last page's steps are not this one's: a line about them would push the canvas down.
     await evaluate('try { sessionStorage.clear(); } catch {}');
     await send('Page.navigate', { url: 'about:blank' });
@@ -52,6 +52,7 @@ export function dropper({ send, evaluate }, url) {
     await send('Page.setFontSizes', { fontSizes: { standard: font } });
     const page = await draft();
     rowsOfEveryHeight(page.section, article);
+    change(page.section);
     const put = await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(page) });
     if (put.status !== 200) throw new Error(await put.text());
     await send('Page.navigate', { url });
@@ -90,6 +91,9 @@ export function dropper({ send, evaluate }, url) {
         modifiers);
       await during();
     }
+    // Of several moves in one frame only the first is drawn at once, and the newest on the next.
+    await evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() =>
+      requestAnimationFrame(() => done(true)))))`);
     return { from, shown: await box(GHOST), let: () => mouse('mouseReleased', end.x, end.y, 0, modifiers) };
   }
   /** One drop: how far the block landed from the dashed box, on the page and in the window.

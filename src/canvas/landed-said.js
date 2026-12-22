@@ -51,6 +51,14 @@ function holds(list, value) {
   return false;
 }
 
+/** Whether blocks `a` and `b` lie on each other in copied `section`.
+ * @param {unknown} section @param {string} frame @param {unknown} a @param {unknown} b */
+function lies(section, frame, a, b) {
+  const one = typeof a === 'string' && areaIn(section, frame, a);
+  const two = typeof b === 'string' && areaIn(section, frame, b);
+  return Boolean(one && two && meets(one, two));
+}
+
 /** The other blocks the moved ones cover in copied `section`, in its block order.
  * @param {unknown} section @param {string} frame @param {unknown[]} ids @returns {Record<string, unknown>[]} */
 function covered(section, frame, ids) {
@@ -101,19 +109,23 @@ function overlap(section, frame, ids, before, fields, brief, each) {
   };
   let fresh = was.length ? /** @type {Record<string, unknown>[]} */ (listOf(0)) : now;
   if (each) {
-    const old = listOf(was.length);
     fresh = /** @type {Record<string, unknown>[]} */ (listOf(0));
-    for (let i = 0; i < was.length; i += 1) put(old, i, was[i].id);
-    for (let i = 0; i < now.length; i += 1) if (!holds(old, now[i].id)) put(fresh, fresh.length, now[i]);
+    for (let i = 0; i < now.length; i += 1) for (let j = 0; j < moved.length; j += 1) {
+      const other = now[i].id;
+      if (!lies(section, frame, moved[j], other) || lies(before, frame, moved[j], other)) continue;
+      put(fresh, fresh.length, now[i]);
+      break;
+    }
   }
   return fresh.length ? `Overlaps ${names(fresh)}: one hides part of the other.`
     : was.length && !now.length ? `No longer overlaps ${names(was)}.` : '';
 }
 
 /** An overlap of `ids` that begins or ends between `before` (without it, every overlap is new) and `section`; ''
- * otherwise. `brief` names each block by its type only. `each`: also when they lay on others already, and then only the
- * blocks they didn't cover before. @param {Section} section @param {string} frame @param {string[]} ids
- * @param {Section} [before] @param {FieldTitles} [fields] @param {boolean} [brief] @param {boolean} [each] */
+ * otherwise. `brief` names each block by its type only. `each`: also when they lay on others already, and then only
+ * where one of them lies on a block it did not lie on before.
+ * @param {Section} section @param {string} frame @param {string[]} ids @param {Section} [before]
+ * @param {FieldTitles} [fields] @param {boolean} [brief] @param {boolean} [each] */
 export function overlapSaid(section, frame, ids, before, fields, brief = false, each = false) {
   try {
     const seen = seenMap();

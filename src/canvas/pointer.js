@@ -8,6 +8,7 @@ import { startResize, updateResize } from '../core/gesture/resize.js';
 import { rehearsal } from './drop-shown.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
+import { onceAFrame } from './once-a-frame.js';
 
 export { measureGrid };
 
@@ -18,7 +19,7 @@ export { measureGrid };
 /** @typedef {{ section: Section, frame: string, epoch: number, ids: string[], selGen: number,
  *   fields?: FieldTitles, values?: Record<string, unknown>, flow?: boolean }} Context */
 /** @typedef {import('../core/gesture/drag.js').DragOp | import('./article-flow.js').FlowOp} DragOp */
-/** @typedef {(ops: DragOp | DragOp[], label: string) => void} Commit */
+/** @typedef {(ops: DragOp | DragOp[], label: string, planned?: boolean) => void} Commit */
 /** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
 
 const HANDLE = '[data-resize]';
@@ -70,7 +71,8 @@ function widthKey(ev, { section, frame, fields }, block, commit) {
  * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State | null,
  *   flow: boolean, slot?: ReturnType<typeof articleTarget>,
  *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean,
- *   shown?: ReturnType<typeof rehearsal> }} Press
+ *   at: PointerEvent, frame: ReturnType<typeof onceAFrame>, drawn?: boolean,
+ *   shown?: ReturnType<typeof rehearsal>, proposal?: import('./drop-shown.js').Proposal }} Press
  * @param {HTMLElement} canvas
  * @param {{ context: (id: string) => Context | null, commit: Commit, click?: (id: string) => void }} host
  */
@@ -79,8 +81,10 @@ export function createPointer(canvas, host) {
 
   function cancel() {
     if (!press) return false;
-    const { id, previews, shown } = press;
+    const { id, previews, shown, frame } = press;
     press = null;
+    frame.end();
+    canvas.ownerDocument.defaultView.removeEventListener?.('scroll', scrolled, true);
     shown?.end();
     for (const { ghost } of previews) ghost?.remove();
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
@@ -134,39 +138,48 @@ export function createPointer(canvas, host) {
     // Several blocks on a host that can't take a new order still never land on others: they only go sideways.
     const flow = (group || context.flow !== false) && !dir && !ev.altKey && articleFlow(section, frame, ids);
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
-      dragged: false };
+      dragged: false, at: ev, frame: onceAFrame(canvas.ownerDocument.defaultView, follow) };
+    canvas.ownerDocument.defaultView.addEventListener?.('scroll', scrolled, true);
     ev.preventDefault();
     return true;
   }
 
+  /** The press `ev` belongs to, with its newest pointer. */
   function track(/** @type {PointerEvent} */ ev) {
     const active = current();
     if (!active || ev.pointerId !== active.id) return null;
-    // A release may land past the last painted slot. Commit the outline the author saw.
-    if (ev.type === 'pointerup' && active.flow && active.dragged) return active;
     const { state, measurement, origin } = active;
-    const point = state ? measurement.point(ev) : { x: ev.clientX, y: ev.clientY };
-    active.dragged ||= Math.hypot(point.x - origin.x, point.y - origin.y) >= THRESHOLD;
-    if (state && active.dragged) {
-      if (active.flow) {
-        active.slot = active.context.flow === false ? undefined : articleTarget(canvas, active, ev, point);
-        if (active.slot) return active;
-        point.y = origin.y;
-      }
-      active.state = 'dir' in state ? updateResize(state, point)
-        : updateDrag(state, measurement.steps(state, point));
+    active.at = ev;
+    if (!active.dragged) {
+      const point = state ? measurement.point(ev) : { x: ev.clientX, y: ev.clientY };
+      active.dragged = Math.hypot(point.x - origin.x, point.y - origin.y) >= THRESHOLD;
     }
     return active;
   }
 
-  canvas.addEventListener('pointermove', (ev) => {
-    const active = track(ev);
-    if (!active?.dragged || !active.state) return;
+  /** What the newest pointer asks for. @param {Press} active */
+  function aim(active) {
+    const { state, measurement, origin, at } = active, point = measurement.point(at);
+    if (active.flow) {
+      active.slot = active.context.flow === false ? undefined : articleTarget(canvas, active, at, point);
+      if (active.slot) return;
+      point.y = origin.y;
+    }
+    active.state = 'dir' in state ? updateResize(state, point)
+      : updateDrag(state, measurement.steps(state, point));
+  }
+
+  /** Works out where the drop goes and draws it. @param {Press} active */
+  function draw(active) {
+    aim(active);
     const { state, previews } = active;
     const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
     // A free drop closes the rows it leaves, and a row is as tall as what stands in it: the box is where it will land.
-    const landing = 'dir' in state || active.flow ? null
-      : (active.shown ??= rehearsal(canvas)).boxes(active.context, state);
+    if (!('dir' in state) && !active.flow) {
+      active.shown ??= rehearsal(canvas, active.frame.later);
+      active.proposal = active.shown.propose(active.context, state);
+    }
+    const landing = active.proposal?.boxes;
     previews.forEach((preview, i) => {
       // One slot, one outline, however many blocks are on their way there.
       if (active.slot && i) { preview.ghost?.remove(); preview.ghost = null; return; }
@@ -180,11 +193,26 @@ export function createPointer(canvas, host) {
       const offset = active.slot ? active.measurement.offset(active.slot.node, boxes[i]) : preview.offset;
       paintGhost(preview.ghost, landing?.[i] ?? boxes[i], landing ? STILL : offset);
     });
+    active.drawn = true;
+  }
+
+  function follow() {
+    const active = current();
+    if (active?.dragged && active.state) draw(active);
+  }
+  function scrolled() { if (press?.drawn) press.frame.later(); }
+
+  canvas.addEventListener('pointermove', (ev) => {
+    const active = track(ev);
+    if (active?.dragged) active.frame.now();
   });
   canvas.addEventListener('pointerup', (ev) => {
     const active = track(ev);
     if (!active) return;
-    const { state, dragged, blockId, context: { section, fields, ids } } = active;
+    const { dragged, blockId, context: { section, fields, ids } } = active;
+    // A drop stores what the author last saw, not what this pointer would ask for. A resize still follows the pointer.
+    if (dragged && active.state && (!active.drawn || 'dir' in active.state)) draw(active);
+    const { state, proposal } = active;
     cancel();
     if (!dragged) {
       if (!state || 'members' in state) host.click?.(blockId);
@@ -196,14 +224,14 @@ export function createPointer(canvas, host) {
       if (ops.length) host.commit(ops, `Moved ${partName(section, ids, fields)}`);
       return;
     }
-    const resize = 'dir' in state;
-    const ops = resize ? [dropOp(state)].filter(Boolean) : dropDragOps(section, state);
+    const resize = 'dir' in state, planned = Boolean(proposal && !proposal.refused);
+    const ops = resize ? [dropOp(state)].filter(Boolean) : proposal?.ops ?? dropDragOps(section, state);
     if (!ops.length) return;
-    if (!resize && state.copy) host.commit(ops, DRAG_COPY_LABEL);
-    else if ('members' in state) host.commit(ops, 'Moved selected blocks');
+    if (!resize && state.copy) host.commit(ops, DRAG_COPY_LABEL, planned);
+    else if ('members' in state) host.commit(ops, 'Moved selected blocks', planned);
     else {
       const name = stepName(section.blocks.find((item) => item.id === blockId), undefined, fields);
-      host.commit(ops[0], `${resize ? 'Resized' : 'Moved'} ${name}`);
+      host.commit(ops.length > 1 ? ops : ops[0], `${resize ? 'Resized' : 'Moved'} ${name}`, planned);
     }
   });
   const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };

@@ -19,7 +19,7 @@ const FIXED = "The selected blocks can't be moved up or down together here.";
 /** @param {import('./host-local.js').ControllerHost} host
  * @param {ReturnType<typeof import('./keyboard.js').createKeyRun>} run
  * @param {(base: Section, label: string, ops: import('../canvas/article-flow.js').FlowOp[],
- *   focus: string, arrange: boolean,
+ *   focus: string, arrange: import('./commit.js').Arrange,
  *   target?: import('./commit.js').FocusPlan, rollback?: () => void) => boolean} commit
  * @param {() => { section: Section | null, frame: string, epoch: number, gen: number, ids: string[],
  *   allowed: boolean, busy: boolean, locked: boolean,
@@ -113,17 +113,19 @@ export function editorKeys(host, run, commit, read, callbacks) {
     end: gesture.end, cancelWaiting: writes.cancel,
     /** The pointer's step. It shows where the blocks went, but not that the other page changed too, or that
      * they cover others.
-     * @param {any} ops one, or a list @param {string} label */
-    drag(ops, label) {
+     * @param {any} ops one, or a list @param {string} label
+     * @param {boolean} [planned] they are the very steps the dashed box was drawn from */
+    drag(ops, label, planned) {
       const { section, ids, frame, locked } = read(), list = [ops].flat();
       if (!section || locked) return;
-      commit(section, label, list, '', true, { report(error) {
+      commit(section, label, list, '', planned ? 'planned' : true, { report(error) {
         const now = read().section, moved = !error && list.some(({ op }) => op === 'move-block');
         const follows = moved && pageFollows(section, now, frame);
         if (follows) say(`${label}. ${partPlace(now, ids)}${follows}`);
         else if (!error) {
           // A free drop can land on words it didn't cover before, or leave them clear: said as a key says it, once.
-          const at = list.filter(({ op }) => op === 'place').map(({ id }) => id);
+          const copies = list.flatMap(({ op, block }) => op === 'insert-after' ? [block.id] : []);
+          const at = copies.length ? copies : ids;
           const over = overlapSaid(now, frame, at, section, host.getFields?.(), false, true);
           if (over) say(`${label}. ${over}`);
         }
