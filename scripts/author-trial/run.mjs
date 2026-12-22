@@ -58,7 +58,7 @@ if (words) await new Promise((done) => {
 });
 for (const [name, { dir }] of tests.length ? Object.entries(sites) : []) await new Promise((done) => {
   const log = createWriteStream(resolve(out, name === 'now' ? 'tests.txt' : `tests-${name}.txt`));
-  const run = spawn(process.execPath, ['--test', '--test-concurrency=3', '--test-reporter=spec', ...(name === 'now' ? tests : tests.slice(0, 1))],
+  const run = spawn(process.execPath, ['--test', '--test-concurrency=3', '--test-reporter=spec', ...tests],
     { cwd: dir, env: { ...process.env, CI: '1', AGILITY_EVIDENCE_DIR: resolve(out, 'pictures') } });
   run.stdout.pipe(log); run.stderr.pipe(log);
   run.on('close', (code) => { console.log(`the tests of ${name} ended with ${code}`); if (code) stopped++; done(); });
