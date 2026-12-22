@@ -15,10 +15,10 @@
 // One warning is not a fault, and is counted apart as "own late save": an unanswered save arrives between the reading
 // of the page and the new save. A press on Save is one try, so the author is told that the page changed, though it was
 // their own save. The words are still there, and nothing is overwritten.
-// Somebody else can store other words or the same ones (as restoring an old version does), publish, unpublish, and
-// delete the draft, which brings the published page back at its old version. Not here: the whole page deleted or
-// given another type, where every read and save is refused; a page restored from a backup with its old versions; and
-// changes to what the editor doesn't read, such as the title, which are not compared.
+// Somebody else can store other words, the same ones (as restoring an old version does) or only another `_type`. They
+// can publish, unpublish, and delete the draft, which brings the published page back at its old version. Not here: the
+// whole page deleted or given another type, where every read and save is refused; a page restored from a backup with
+// its old versions; and changes to what the editor doesn't read, such as the title, which are not compared.
 // The seed is fixed, so the ordinary run is always the same. To run more, and to see the shortest order of each kind:
 //   ORDERS=50000 SEED=2 SHOW=1 node --test test/open-published-orders.test.mjs
 // One case is accepted and counted: somebody else stores exactly the words of a save that may still arrive for all the
@@ -40,12 +40,16 @@ function dice(seed) {
   };
 }
 const wordsOf = (/** @type {any} */ row) => row.sections[0].blocks[1].text;
+/** The two `_type`s somebody else may change, as they are read. The author never changes them. */
+const typesOf = (/** @type {any} */ row) =>
+  `${row.values.callout._type} ${row.sections[0].blocks[2]._type ?? row.sections[0].blocks[2].kind}`;
 
 /** One order. @param {number} seed @param {'published' | 'draft'} state */
 async function run(seed, state) {
   const next = dice(seed), pick = (/** @type {any[]} */ list) => list[Math.floor(next() * list.length)];
-  const start = fullPage(), server = barkpark(state === 'draft'
-    ? { draft: { ...start, _id: 'drafts.story', _rev: 'd0' } } : {});
+  const start = { ...fullPage(), fields: [], values: { callout: { _type: 'info', text: 'Note' } } };
+  const server = barkpark({ published: start,
+    draft: state === 'draft' ? { ...start, _id: 'drafts.story', _rev: 'd0' } : null });
   const kind = pick(['quiet', 'busy', 'bad net']);
   const { rows, hooks } = server, store = barkparkDraft(server.options), steps = /** @type {string[]} */ ([]);
   const found = { overwritten: 0, 'not saved': 0, 'not told': 0, 'sent anyway': 0, 'tried twice': 0,
@@ -58,8 +62,8 @@ async function run(seed, state) {
   /** What the author sent without an answer, by the version it was for. @type {{ rev: string, words: string }[]} */
   let unanswered = [];
   /** @type {(() => Promise<void>)[]} */ let delayed = [];
-  let others = 0, during = 0, made = 0, arrived = false, reopened = false, deleted = false, refused = false,
-    seen = current()._rev;
+  let others = 0, during = 0, made = 0, arrived = false, reopened = false, deleted = false, refused = false;
+  let types = typesOf(current()), seen = current()._rev;
   const opened = new Set([seen]);
   // The author's app: what it has on the screen, what it last heard, and what it says.
   /** @type {any} */ let page = await store.load();
@@ -70,7 +74,8 @@ async function run(seed, state) {
     const before = current(), other = theirs.get(before._rev), response = await run();
     // The page published with just the words the author opened or last stored. It stays published, and a draft on top
     // of it is no surprise to anybody.
-    const known = !before._id.startsWith('drafts.') && [openedWith, stored].includes(wordsOf(before));
+    const known = typesOf(before) === types && !before._id.startsWith('drafts.')
+      && [openedWith, stored].includes(wordsOf(before));
     if (response.ok && !call.dry) stored = wordsOf(current());
     if (response.ok && !call.dry && other && !opened.has(before._rev) && !known) {
       if (other.twin) found.accepted += 1; else found.overwritten += 1;
@@ -111,7 +116,7 @@ async function run(seed, state) {
     if (fate === 'no version') {
       const response = await store1(call, run), body = await response.json();
       // The app now reads the page to learn its version. Somebody can be there first.
-      const between = response.ok && pick(['', '', 'publish', 'deleteDraft', 'other', 'same', 'same']);
+      const between = response.ok && pick(['', '', 'publish', 'deleteDraft', 'other', 'same', 'same', 'retype']);
       if (response.ok) {
         // It was stored, so nothing sent before it can arrive any more. Only its own words can be taken for the
         // author's.
@@ -133,11 +138,14 @@ async function run(seed, state) {
     throw new TypeError('Failed to fetch');
   };
 
-  const elsewhere = (/** @type {string} */ words) => {
-    const twin = unanswered.some((one) => one.rev === seen && one.words === words);
+  const elsewhere = (/** @type {string} */ words, /** @type {string} */ type = '') => {
     const row = structuredClone(current());
+    if (type && next() < 0.5) row.values.callout._type = type;
+    else if (type) row.sections[0].blocks[2]._type = type;
     row.sections[0].blocks[1].text = words;
     rows.draft = { ...row, _id: 'drafts.story', _rev: `o${made += 1}` };
+    // With another `_type` than the author's page has, nobody can take it for a save of the author's.
+    const twin = typesOf(row) === types && unanswered.some((one) => one.rev === seen && one.words === words);
     theirs.set(rows.draft._rev, { twin });
     others += 1;
   };
@@ -177,6 +185,8 @@ async function run(seed, state) {
     other() { elsewhere(`Theirs ${made += 1}`); },
     // Most often words the author has sent, as those are the ones that can be mistaken for the author's own.
     same() { elsewhere(pick(sentWords.length && next() < 0.8 ? sentWords : texts)); },
+    // The author's words, or those that stand there, and only a `_type` is new.
+    retype() { elsewhere(pick([wordsOf(current()), ...sentWords.slice(-2)]), `type${made += 1}`); },
     publish() {
       if (!rows.draft) return;
       const was = theirs.get(rows.draft._rev);
@@ -188,7 +198,8 @@ async function run(seed, state) {
     unpublish() {
       if (!rows.published) return;
       const row = rows.draft ? null : { ...rows.published, _id: 'drafts.story', _rev: `u${made += 1}` };
-      if (row) theirs.set(row._rev, { twin: unanswered.some((one) => one.rev === seen && one.words === wordsOf(row)) });
+      if (row) theirs.set(row._rev, { twin: typesOf(row) === types
+        && unanswered.some((one) => one.rev === seen && one.words === wordsOf(row)) });
       rows.draft ??= row;
       rows.published = null;
       others += 1;
@@ -202,6 +213,7 @@ async function run(seed, state) {
     async reopen() {
       page = await store.load();
       deleted = refused = false;
+      types = typesOf(current());
       seen = page.rev;
       opened.add(seen);
       screen = confirmed = openedWith = page.section.blocks[1].text;
@@ -214,7 +226,7 @@ async function run(seed, state) {
   // In some orders somebody else does something only now and then, so that lost saves can pile up first. On a bad net
   // nearly every answer is lost, and somebody else is there only right after a save.
   const mine = ['write', 'write', 'undo', 'undo', 'save', 'save', 'save', 'save', 'save', 'land'];
-  const someone = ['other', 'same', 'publish', 'deleteDraft'];
+  const someone = ['other', 'same', 'retype', 'publish', 'deleteDraft'];
   const often = kind === 'bad net' ? ['write', 'save', 'save', 'save', 'undo']
     : kind === 'quiet' ? [...mine, ...mine, ...mine, ...someone, 'reopen']
     : [...mine, ...someone, 'same', 'publish', 'deleteDraft', 'unpublish', 'reopen'];

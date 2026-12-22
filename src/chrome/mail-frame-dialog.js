@@ -1,11 +1,11 @@
 import { BUTTON_WRAP } from './button.js';
+import { lowButton } from './mail-preview-markup.js';
 
 const MARKUP = `
 <ui-dialog data-slot="dialog" hidden>
   <ui-dialog-trigger>
     <ui-button aria-label="Open at 100%">
-      <button type="button" data-slot="button" aria-haspopup="dialog"
-        style="margin-block-end: calc(var(--ui-spacing, 0.25rem)*3); ${BUTTON_WRAP}">Open at 100%</button>
+      <button type="button" data-slot="button" aria-haspopup="dialog" style="${BUTTON_WRAP}">Open at 100%</button>
     </ui-button>
   </ui-dialog-trigger>
   <ui-dialog-backdrop data-slot="dialog-backdrop" hidden></ui-dialog-backdrop>
@@ -37,6 +37,7 @@ export function createMailFrameDialog(source, parser, focusPreview) {
   const element = /** @type {Dialog} */ (doc.importNode(parsed.body.firstElementChild, true));
   const wrap = /** @type {HTMLElement} */ (element.querySelector('ui-dialog-trigger'));
   const trigger = element.querySelector('button');
+  lowButton(trigger);
   const close = /** @type {HTMLButtonElement} */ (element.querySelector('ui-dialog-close button'));
   const content = /** @type {HTMLElement} */ (element.querySelector('ui-dialog-content'));
   const scroll = /** @type {HTMLElement} */ (element.querySelector('[data-slot=agility-mail-full-size]'));
