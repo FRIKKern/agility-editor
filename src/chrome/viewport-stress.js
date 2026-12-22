@@ -1,4 +1,4 @@
-// The Canvas text control's words and markup, and which values are its cases.
+// The Test text control's words and markup, and which values are its cases.
 
 /** @typedef {ReturnType<typeof import('../core/copy-stress.js').synthesizeCopyStressVariants>[number]['name']} Case */
 /** @typedef {'off' | Case} StressMode */
@@ -16,8 +16,8 @@ export const STRESS_LABELS = {
 
 export const STRESS_MARKUP = `
 <ui-field data-slot="field">
-  <ui-field-label data-slot="field-label">Canvas text</ui-field-label>
-  <ui-select data-slot="select" aria-label="Canvas text">
+  <ui-field-label data-slot="field-label">Test text</ui-field-label>
+  <ui-select data-slot="select" aria-label="Test text">
     <ui-select-trigger>
       <button type="button" data-slot="select-trigger">
         <ui-select-value></ui-select-value>

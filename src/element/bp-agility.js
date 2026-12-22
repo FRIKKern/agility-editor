@@ -12,7 +12,7 @@ import {
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
-import { sayKey } from './key-note.js';
+import { replacePage, sayKey, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
@@ -52,7 +52,7 @@ export class BpAgility extends ReflectedAttrs {
         if (reveal) revealBlock(this.#canvas);
       },
       onAnswer: (run) => this.#canvas.answer(run),
-      onSay: (text, section) => sayKey(this.#canvas, text, false, section),
+      onSay: (text, how) => sayKey(this.#canvas, text, how),
       onEmit: (name, detail) => {
         if (name === 'ops') settleFieldSteps(this, detail);
         this.emit(name, detail);
@@ -99,6 +99,7 @@ export class BpAgility extends ReflectedAttrs {
     this.#pointer?.cancel();
     this.#ctrl.disconnectKeys();
     this.#fit.disconnect();
+    stopLooking(this.#canvas);
     super.disconnectedCallback();
   }
 
@@ -132,7 +133,7 @@ export class BpAgility extends ReflectedAttrs {
   select(ids) { this.#ctrl.select(ids); }
 
   get section() { return this.#ctrl.section; }
-  set section(value) { this.#ctrl.setSection(value); }
+  set section(value) { replacePage(this.#canvas, this.#ctrl, value); }
   checkpoint() { return this.#ctrl.checkpoint(); }
   [STANDALONE_HISTORY]() { return this.#ctrl.history(); }
   get proofBundle() { return this.#ctrl.proof.proofBundle; }
