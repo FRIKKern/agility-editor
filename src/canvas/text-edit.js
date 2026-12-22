@@ -13,15 +13,16 @@ export { textField, textHost } from './text-host.js';
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
  *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
- *   label: string, words: string, starter?: boolean, say: (text: string) => void,
+ *   label: string, name: string, words: string, starter?: boolean, say: (text: string) => void,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement, again: boolean) => void,
  *   refuse: (text: string, how?: { short?: string, keys: boolean, touch: string }) => string,
  *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
  *   wait: (run: () => void) => boolean }} TextEdit
- * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
- * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why not; `say` only reads out;
- * `refuse` shows why a text isn't taken until '' takes it back, and returns the id of what holds it; `wait` takes a
- * blur commit that must wait (a press in progress) and returns false when it may run now.
+ * `name` is what the bar calls it, never long; `words` are the stored words the box opens on, all selected when
+ * `starter` (its template's words, which the first keystroke replaces); `commit` returns '' once saved (or nothing
+ * changed), else why not; `say` only reads out; `refuse` shows why a text isn't taken until '' takes it back, and
+ * returns the id of what holds it; `wait` takes a blur commit that must wait (a press in progress) and returns false
+ * when it may run now.
  */
 
 // Above the selected block's resize handles, whose 24 px press areas reach into the block (grid.js).
@@ -100,7 +101,7 @@ export function editText(node, edit, draft) {
     if (typeof why !== 'string') {
       box.readOnly = true;
       edit.refuse(''); // sent again: what was wrong before is not what holds it now
-      if (box.title) box.title = `${label} is being saved`; // it stays unsaved work (element/open-words.js)
+      if (box.title) box.title = `${edit.name} is being saved`; // it stays unsaved work (element/open-words.js)
       why = await why;
     }
     if (why) {
@@ -114,11 +115,11 @@ export function editText(node, edit, draft) {
       if (retry) {
         retry.readOnly = false;
         if (split) retry.setSelectionRange(split, split);
-        retry.title = `${label} not saved: ${why}`;
+        retry.title = `${edit.name} not saved: ${why}`;
         edit.refuse(...stillOpen(retry.title, value, edit));
         return;
       }
-      edit.refuse(`${label} not saved: ${why}. Dropped: ${cleanText(raw, multiline)}`);
+      edit.refuse(`${edit.name} not saved: ${why}. Dropped: ${cleanText(raw, multiline)}`);
     }
     close(refocus && !advance);
   };

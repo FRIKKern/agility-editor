@@ -67,7 +67,7 @@ function mount(t) {
   };
 }
 
-const REFUSED = 'Hero not saved: the editor refused the edit. The words stay in the box. ';
+const REFUSED = 'Heading “Hero” not saved: the editor refused the edit. The words stay in the box. ';
 
 test('a slow answer that says no is shown until the words are saved, and read once', async t => {
   const page = mount(t), { el, why, note, key, box, heard } = page;
@@ -118,10 +118,10 @@ test('sent again, the old reason goes while the answer is awaited, and a new no 
     saving.textContent = 'Saving…';
     await until(() => box('h1').readOnly && !saving.parentElement.hidden, 'Saving… is seen');
     equal(why(), '');
-    equal(box('h1').title, 'Hero is being saved');
+    equal(box('h1').title, 'Heading “Hero” is being saved');
     refuse(new Error('No'));
     await until(() => refusals(heard).length === times, 'it is said again');
-    equal(box('h1').title, 'Hero not saved: the editor refused the edit');
+    equal(box('h1').title, 'Heading “Hero” not saved: the editor refused the edit');
     equal(why(), REFUSED + 'Press Esc to retry.');
     saving.textContent = '';
   }
@@ -154,9 +154,21 @@ test('the words follow what the author uses, a finger or keys', async t => {
   el.readOnly = true;
   key('Escape');
   await pause();
-  match(why(), /^Hero not saved: the editor is read-only\..* Press Esc to retry\.$/);
+  match(why(), /^Heading “Hero” not saved: the editor is read-only\..* Press Esc to retry\.$/);
   window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
-  match(why(), /^Hero not saved: the editor is read-only\..* Tap in the text, then outside it, to retry\.$/);
+  match(why(), /^Heading “Hero” not saved: .* read-only\..* Tap in the text, then outside it, to retry\.$/);
+  el.readOnly = false;
+});
+
+test('a long paragraph is named by its first words, and not by all of them', async t => {
+  const page = mount(t), { el, why, key } = page, section = createM1Page();
+  Object.assign(section.blocks.find(({ id }) => id === 'p1'), { text: 'The lamp stands here. '.repeat(40) });
+  el.section = section;
+  page.open('p1', 'Out.');
+  el.readOnly = true;
+  key('Escape');
+  await pause();
+  match(why(), /^Paragraph “The lamp stands here[^”]{0,60}” not saved: the editor is read-only\. /);
   el.readOnly = false;
 });
 
@@ -218,7 +230,7 @@ test('another page takes the reason with it, and words that were lost are shown 
   el.section = createM1Page();
   equal(why(), '');
   await pause();
-  equal(note(), 'Hero not saved: the document was replaced. Dropped: Hello');
+  equal(note(), 'Heading “Hero” not saved: the document was replaced. Dropped: Hello');
   equal(why(), '');
   el.focusBlock('p1');
   equal(note(), '');

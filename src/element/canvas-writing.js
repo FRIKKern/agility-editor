@@ -5,6 +5,7 @@ import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
+import { stepName } from '../model/block-said.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
@@ -93,6 +94,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const leads = title || (heading && writesOn(context.section, id));
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
       : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
+    // A block named by its own words is named as Undo names it: its type, and a few of them in quotes.
+    const name = inlineField || continuation || field === 'quote' ? label : stepName(block);
     const paragraph = continuation || block.type === 'paragraph';
     // A legacy content placeholder can have words even when the text box opens blank.
     const removable = !continuation && field === 'text' && context.section.blocks.length > 1
@@ -169,8 +172,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     };
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     return !!editText(node, {
-      field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
-      refuse: notTaken(canvas), current, empty, resume, atStart: mode === 'start',
+      field: inlineField, multiline, paragraph, title: leads, continuation, label, name, words, starter, say, commit,
+      wait, refuse: notTaken(canvas), current, empty, resume, atStart: mode === 'start',
       undo: undoable ? ctrl.undo : undefined,
       hint: (box, again) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
         mode === 'quote', !!inlineField, again),

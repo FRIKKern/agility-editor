@@ -56,7 +56,7 @@ for (const [width, touch] of /** @type {const} */ ([[1440, false], [390, true]])
     await evaluate(`${editor}.readOnly = true`);
     await finish();
     const why = await until(() => seen(), Boolean);
-    match(why, /not saved: the editor is read-only\. /);
+    match(why, /^Paragraph “The[^”]*” not saved: the editor is read-only\. /);
     match(why, touch ? /Tap in the text, then outside it, to retry\.$/ : /Press Esc to retry\.$/);
     equal(await seen('agility-key-note'), '', 'only the reason stands there');
     equal(await evaluate(`${query(OPEN)}.value`), 'The lamp is out.');
