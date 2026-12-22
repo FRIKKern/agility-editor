@@ -38,6 +38,8 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   problem.dataset.slot = 'field-error';
   problem.style.margin = '0';
   problem.id = `agility-picture-problem-${++problems}`;
+  // Read with the field while it says something. BarkUI keeps the ids it finds here beside its own.
+  draft.input.setAttribute('aria-describedby', problem.id);
   problem.setAttribute('role', 'alert');
   problem.hidden = true;
   const status = doc.createElement('ui-field-description');
@@ -99,12 +101,6 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     const { issue = '', news = '' } = told.get(place.block()?.id) ?? {};
     if (problem.textContent !== issue) problem.textContent = issue;
     problem.hidden = !issue;
-    // BarkUI keeps the ids it finds here beside its own.
-    const ids = (draft.input.getAttribute('aria-describedby') ?? '').split(/\s+/)
-      .filter((id) => id && id !== problem.id);
-    if (issue) ids.push(problem.id);
-    if (ids.length) draft.input.setAttribute('aria-describedby', ids.join(' '));
-    else draft.input.removeAttribute('aria-describedby');
     if (status.textContent !== news) status.textContent = news;
     status.hidden = !news;
     // In place of the hint, not under it, so the buttons below stay in view.
