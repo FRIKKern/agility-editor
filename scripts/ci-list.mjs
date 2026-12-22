@@ -12,13 +12,14 @@ export const JOBS = [
     run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=3'
       + ' scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-paste.test.mjs'
       + ' scripts/dev-rich-leave.test.mjs scripts/dev-rich-links.test.mjs'
+      + ' scripts/dev-rich-after-paste.test.mjs scripts/dev-rich-paste-over.test.mjs scripts/dev-rich-holds.test.mjs'
       + ' src/element/rich-paragraph.test.mjs src/element/rich-paragraph-kept.test.mjs'
       + ' src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs'
       + ' src/element/rich-paragraph-unsaved.test.mjs src/element/rich-paragraph-aids.test.mjs'
       + ' src/element/paragraph-form-kept.test.mjs'
       + ' src/element/paper-editor-missing.test.mjs'
       + ' test/rich-paragraph-leave.test.mjs',
-    minutes: 10,
+    minutes: 15,
   },
   // The same browser test on main's src/ must fail: main cannot do any of it.
   {
@@ -44,6 +45,11 @@ export const JOBS = [
   {
     name: 'who owns the words',
     run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known',
+    minutes: 15,
+  },
+  {
+    name: 'who owns the words, formatted box',
+    run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known --box rich',
     minutes: 15,
   },
   // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
