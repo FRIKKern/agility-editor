@@ -5,12 +5,12 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
+import { pickWidth } from '../test-support/view-tools.mjs';
 
 const HEIGHT = 900;
 // Shorter than the header and canvas above Block content at any font, so only a click can bring it on screen.
 const SHORT = 640;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
-const canvasWidth = (width) => `[data-slot=agility-viewport-bar] ui-segmented-control-item[value="${width}"]`;
 
 async function until(read, what) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -155,7 +155,7 @@ for (const width of [1280, 1700]) {
   }, async (t) => {
     const tab = await openEditor(t, width);
     if (width === 1700) {
-      await tab.click(canvasWidth(1440));
+      await pickWidth(tab, 1440);
       await until(() => tab.evaluate(`!!document.querySelector('[data-viewport="1440"]:not([hidden])')`),
         'the 1440 px canvas');
     }
@@ -205,7 +205,7 @@ test('the column never makes the editor scroll inside itself; a 1440 px canvas k
     // 1440 px beside the 22rem column needs a 1792 px window; the sheet holds until 1820, room for a scrollbar.
     [1440, [[1660, false], [1700, false], [1819, false], [1820, true], [1880, true]]],
   ])) {
-    await tab.click(canvasWidth(canvas));
+    await pickWidth(tab, canvas);
     await until(() => tab.evaluate(shown(canvas)), `the ${canvas} px canvas`);
     for (const [window, column] of cases) {
       await resize(tab, window);

@@ -1,13 +1,11 @@
-// A window short for its text (1440 × 900 at 200 % text is 28em tall) gives the canvas room: the header draws its
-// rows closer, its surface status is unseen, and Width's tools start folded. At 100 % text nothing changes. The surface
-// switch wraps in a narrow window. Publish request's
-// column is the button's own width, so More follows it with the nav's gap.
+// The standalone header is one row of controls: what you make to the left, what you end with to the right. On a
+// phone it is two rows, and Live page is in More, as in any window too narrow for one row. What the switches already
+// show is read out and not drawn. The surface switch wraps in a narrow window.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { TWO_LINES_NARROW, mountHeader, mountMore } from '../src/chrome/standalone-header.js';
-import { createViewportBar } from '../src/chrome/viewport-bar.js';
+import { mountHeader, mountMore } from '../src/chrome/standalone-header.js';
 
 const PAGE = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
@@ -39,104 +37,78 @@ function open({ width, height, em }) {
   };
   const doc = window.document;
   const editor = doc.createElement('div');
-  editor.innerHTML = '<div data-slot="agility-publish" style="display:grid"><ui-button><button data-slot="button">'
+  editor.innerHTML = '<div data-slot="agility-bar"></div><div data-slot="agility-publish">'
+    + '<ui-button><button data-slot="button">'
     + 'Publish request</button></ui-button><small>Run Check page first</small></div>';
   mountMore(doc);
   const nav = doc.querySelector('.top nav');
   // The surface switch and its status line, as the surface bar puts them in the nav before the header lays it out.
   nav?.insertAdjacentHTML('beforeend', '<div data-slot="agility-surface-bar"><ui-segmented-control '
-    + 'data-slot="segmented-control"></ui-segmented-control><p data-slot="agility-surface-status">Showing the email.'
-    + '</p></div>');
+    + 'data-slot="segmented-control"></ui-segmented-control><p data-slot="agility-surface-parity">Not checked yet</p>'
+    + '<p data-slot="agility-surface-status">Showing the email.'
+    + '</p></div><ui-popover data-slot="agility-block-popover"><button>+ Block</button></ui-popover>');
   mountHeader({ doc, editor, nav });
-  return { doc, window, nav, resize, header: /** @type {HTMLElement} */ (doc.querySelector('.top')) };
+  return { doc, editor, window, nav, resize, header: /** @type {HTMLElement} */ (doc.querySelector('.top')) };
 }
 
-const room = (/** @type {ReturnType<typeof open>} */ { header, nav }) => ({
-  padding: header.style.paddingBlock, rowGap: header.style.rowGap, navGap: nav.style.gap,
-});
+const ORDER = 'h1, #check, #more, a[href="/live"], [data-slot=segmented-control], [data-slot=agility-block-popover], '
+  + '[data-slot=agility-publish], [data-slot=agility-surface-parity]';
+const order = (/** @type {ReturnType<typeof open>} */ { header }) => [...header.querySelectorAll(ORDER)]
+  .map((node) => node.id || node.getAttribute('data-slot')?.replace('agility-', '') || node.localName);
+const unseen = (/** @type {ReturnType<typeof open>} */ { doc }, /** @type {string} */ part) => {
+  const { style, textContent } = /** @type {HTMLElement} */ (doc.querySelector(part));
+  return [style.position === 'absolute' && style.inlineSize === '1px', textContent];
+};
 
-test('at 1440 × 900 with 200 % text the header draws its rows closer', () => {
-  const page = open({ width: 1440, height: 900, em: 32 });
-  assert.deepEqual(room(page), { padding: '0.75rem', rowGap: '0.5rem', navGap: '0.5rem' });
-  const { header } = page;
-  assert.ok(header.querySelector('h1') && header.querySelector('a[href="/live"]'), 'the name and Live page stay');
-  // Back to 100 % text, the header is laid out as before.
-  page.resize({ width: 1440, height: 900, em: 16 });
-  assert.deepEqual(room(page), { padding: '', rowGap: '', navGap: '' });
-});
-
-test('at 100 % text the header is unchanged, at 1440 × 900, 1280 × 720 and 390 × 844', () => {
-  for (const [width, height] of [[1440, 900], [1280, 720], [390, 844]]) {
-    assert.deepEqual(room(open({ width, height, em: 16 })), { padding: '', rowGap: '', navGap: '' });
+test('what you make stands first and what you end with last, and Tab goes the same way', () => {
+  const make = ['h1', 'block-popover', 'segmented-control'], end = ['surface-parity', 'check', 'publish'];
+  assert.deepEqual(order(open({ width: 1440, height: 900, em: 16 })), [...make, 'a', 'more', ...end]);
+  for (const width of [390, 900]) {
+    const page = open({ width, height: 844, em: 16 });
+    assert.deepEqual(order(page), [...make, 'more', 'a', ...end], `${width}: Live page is in More`);
+    assert.ok(page.doc.querySelector('#more ui-popover-content a[href="/live"]'));
+    // A wider window takes it out again, before More.
+    page.resize({ width: 1440, height: 900, em: 16 });
+    assert.deepEqual(order(page), [...make, 'a', 'more', ...end]);
   }
 });
 
-// A tagline ("Pages ship with their proof.") meant nothing before a first check. The header names the editor and
-// links the live page; Proof says what Check page does.
-test('the header holds the name and Live page, with no tagline', () => {
-  const { header } = open({ width: 1440, height: 900, em: 16 });
-  const top = /** @type {HTMLElement} */ (header.firstElementChild);
-  assert.deepEqual([...top.children].map((node) => node.textContent?.trim()), ['Agility', 'Live page']);
+test('what the switches and buttons show is read out and not drawn', () => {
+  for (const [width, em] of [[1440, 16], [1440, 32], [390, 16]]) {
+    const page = open({ width, height: 900, em });
+    assert.deepEqual(unseen(page, '[data-slot=agility-surface-status]'), [true, 'Showing the email.']);
+    assert.deepEqual(unseen(page, '[data-slot=agility-publish] small'), [true, 'Run Check page first']);
+  }
 });
 
-test('Publish request takes its own width beside Check page, so More follows it with the nav\'s gap', () => {
+test('what the check found stands beside Check page, and where the header is full, in the bar\'s line', async () => {
+  const found = '[data-slot=agility-surface-parity]', page = open({ width: 1440, height: 900, em: 16 });
+  const line = () => {
+    const node = /** @type {HTMLElement} */ (page.editor.querySelector('[data-slot=agility-found]'));
+    return node.style.display === 'none' ? '' : node.textContent;
+  };
+  const settled = () => new Promise((done) => { setTimeout(done); });
+  assert.deepEqual([unseen(page, found), line()], [[false, 'Not checked yet'], '']);
+  assert.equal(page.doc.querySelector(found)?.nextElementSibling?.id, 'check');
+  page.resize({ width: 900, height: 900, em: 16 });
+  assert.deepEqual([unseen(page, found), line()], [[true, 'Not checked yet'], 'Page not checked yet']);
+
+  // Anything else said there goes first, and what the check found comes back after it.
+  const note = page.doc.createElement('p');
+  page.editor.querySelector('[data-slot=agility-said-line]')?.prepend(note);
+  note.textContent = 'Moved Heading “Welcome” down.';
+  await settled();
+  assert.equal(line(), '');
+  /** @type {Element} */ (page.doc.querySelector(found)).textContent = '1 problem on Web · Email: 3 differences';
+  note.textContent = '';
+  await settled();
+  assert.equal(line(), '1 problem on Web · Email: 3 differences');
+});
+
+test('Publish request stands right after Check page', () => {
   const { doc } = open({ width: 1280, height: 800, em: 16 });
-  const group = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=agility-publish]'));
-  assert.equal(doc.getElementById('check')?.nextElementSibling, group, 'still right after Check page (#494)');
-  assert.equal(group.style.gridTemplateColumns, 'max-content');
-  // The reason keeps room for two lines and never widens the column.
-  const note = /** @type {HTMLElement} */ (group.querySelector('small'));
-  assert.equal(note.style.contain, 'inline-size');
-  assert.equal(note.style.minBlockSize, '2lh');
-});
-
-test('Width\'s tools start folded in a window short for its text, and open in a roomy one', () => {
-  const noop = () => {};
-  const fold = (/** @type {{ width: number, height: number, em: number }} */ size) => {
-    const { doc } = open(size);
-    const { bar } = createViewportBar(doc, { onWidthChange: noop, onToggleGuides: noop, onStressChange: noop });
-    const tools = /** @type {HTMLElement} */ (bar.querySelector('[data-slot=agility-viewport-tools]'));
-    const view = /** @type {HTMLElement} */ (bar.querySelector('[aria-controls]'));
-    return [tools.hidden, view.getAttribute('aria-expanded')];
-  };
-  assert.deepEqual(fold({ width: 1440, height: 900, em: 32 }), [true, 'false'], '1440 × 900, 200 % text');
-  assert.deepEqual(fold({ width: 1440, height: 900, em: 16 }), [false, 'true'], '1440 × 900, 100 % text');
-  assert.deepEqual(fold({ width: 1280, height: 720, em: 16 }), [false, 'true'], '1280 × 720, 100 % text');
-  assert.deepEqual(fold({ width: 390, height: 844, em: 16 }), [true, 'false'], '390 × 844, as before');
-});
-
-test('the summary keeps two lines below 1024 px from the layout a new size makes, not a frame later', () => {
-  const { window } = new JSDOM(PAGE);
-  /** @type {string[]} */ const asked = [];
-  Object.assign(window, { matchMedia: (/** @type {string} */ media) => {
-    asked.push(media);
-    return Object.assign(new window.EventTarget(), { matches: false, media });
-  } });
-  const doc = window.document;
-  const nav = /** @type {Element} */ (doc.querySelector('.top nav'));
-  const summary = doc.createElement('p');
-  summary.dataset.slot = 'agility-surface-parity';
-  nav.append(summary);
-  mountHeader({ doc, editor: doc.createElement('div'), nav });
-  // One expression: 2lh while 100vw is under 1024 px, 0 from there. A width listener set it a frame late, and the
-  // controls under the header moved 24 px after a resize (dev-start-image missed Mobile at 375 px in CI).
-  assert.equal(TWO_LINES_NARROW, 'max(0px, min(2lh, (1024px - 100vw) * 1000))');
-  assert.equal(summary.style.getPropertyValue('min-block-size') || summary.style.minBlockSize, TWO_LINES_NARROW);
-  assert.deepEqual(asked.filter((media) => media.includes('1024')), [], 'no width listener for the summary');
-});
-
-// Beside the summary at 768 × 900 and 200 % text the status took two thirds of the row: the counts stood five lines
-// tall, and the docked preview under them had no room left above the inspector sheet.
-test('in a window short for its text the surface status is unseen but still read, as under 600 px', () => {
-  const unseen = (/** @type {ReturnType<typeof open>} */ { doc }) => {
-    const { style, textContent } = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=agility-surface-status]'));
-    return [style.position, style.inlineSize, style.overflow, style.clipPath, textContent];
-  };
-  const page = open({ width: 768, height: 900, em: 32 });
-  assert.deepEqual(unseen(page), ['absolute', '1px', 'hidden', 'inset(50%)', 'Showing the email.']);
-  page.resize({ width: 768, height: 900, em: 16 });
-  assert.deepEqual(unseen(page), ['', '', '', '', 'Showing the email.']);
-  assert.deepEqual(unseen(open({ width: 1440, height: 900, em: 16 })), ['', '', '', '', 'Showing the email.']);
+  assert.equal(doc.getElementById('check')?.nextElementSibling, doc.querySelector('[data-slot=agility-publish]'),
+    'still right after Check page (#494)');
 });
 
 test('the surface switch wraps rather than run past a narrow window', () => {

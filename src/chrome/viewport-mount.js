@@ -5,6 +5,7 @@ import { availableFrames, effectiveFrame, hasCanvasFocus, renderCanvas } from '.
 import { CANVAS_WORDS } from '../canvas/prose.js';
 import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
+import { keepBarInView } from './calm-bar.js';
 import { canvasFit, frameAt } from './canvas-fit.js';
 import { saveStyles } from './save-styles.js';
 import { stripInteraction } from './strip-interaction.js';
@@ -38,10 +39,11 @@ export function frameForWidth(width) {
 
 /**
  * @param {Editor} editor a connected <bp-agility>
- * @param {{ width?: number, parent?: Element }} [options] the starting width (else the widest one that fits)
- *   and where the bar goes (else just before the editor)
+ * @param {{ width?: number, parent?: Element, stay?: boolean }} [options] the starting width (else the widest one
+ *   that fits), where the bar goes (else just before the editor), and whether the editor's bar stays at the window's
+ *   top, which only a page of its own asks for: an app may have a bar of its own there
  */
-export function mountViewport(editor, { width, parent } = {}) {
+export function mountViewport(editor, { width, parent, stay = false } = {}) {
   const doc = editor.ownerDocument;
   const canvas = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-canvas"]'));
   if (!canvas) throw new Error('Mount the viewport bar after <bp-agility> is connected.');
@@ -68,10 +70,11 @@ export function mountViewport(editor, { width, parent } = {}) {
   const restoreCanvasStyles = saveStyles(canvas,
     ['display', 'inline-size', 'max-inline-size', 'box-sizing', 'align-self', 'margin-inline',
       '--agility-vw', '--agility-gutter', 'column-gap']);
-  const restoreHostStyles = saveStyles(editor, ['overflow-x']);
+  const restoreHostStyles = saveStyles(editor, ['overflow-x', 'padding-block-start']);
   const editorBar = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot="agility-bar"]'));
   const restoreBarStyles = editorBar ? saveStyles(editorBar,
-    ['position', 'inset-inline-start', 'align-items', 'justify-content'])
+    ['position', 'inset-inline-start', 'align-items', 'justify-content', 'inset-block-start', 'z-index', 'background',
+      'border-bottom', 'margin', 'row-gap', 'padding', 'inline-size', 'box-sizing'])
     : () => {};
   const canvasHidden = canvas.hidden;
   const canvasViewport = canvas.dataset.viewport;
@@ -96,7 +99,7 @@ export function mountViewport(editor, { width, parent } = {}) {
     if (!setWidth(next || state.width) && !destroyed) show();
   };
   // A Compact width clears the choice of Wide; choosing Wide at one moves to the Wide frame's width.
-  const { bar, sync, destroy: releaseBar } = createViewportBar(doc, {
+  const { bar, button: view, sync, destroy: releaseBar } = createViewportBar(doc, {
     onWidthChange: (next) => { fit.wide &&= frameForWidth(next) === 'wide'; onWidth(next); },
     onWideChange: (next) => { fit.wide = next; onWidth(frameForWidth(state.width) === 'wide' ? state.width : 1280); },
     onToggleGuides: (next) => { setGuides(next); },
@@ -104,20 +107,25 @@ export function mountViewport(editor, { width, parent } = {}) {
   });
   const fit = canvasFit(editor, [canvas, preview], follow);
   // The width line says when the canvas is drawn narrower than its width.
-  function show() { sync({ ...state, narrowed: fit.narrowed, wide: fit.offered, frame: activeFrame() }); }
-  if (parent) parent.append(bar);
+  function show() {
+    const frame = activeFrame(), usual = fittingWidth(editor.clientWidth, [frame]) ?? state.width;
+    sync({ ...state, narrowed: fit.narrowed, wide: fit.offered, frame, usual });
+  }
+  const undo = /** @type {HTMLElement | null} */ (
+    parent && parent === editorBar ? editorBar.querySelector('[data-slot=toolbar]') : null);
+  if (undo) undo.before(bar);
+  else if (parent) parent.append(bar);
   else editor.before(bar);
-  // In the editor's own bar its controls join that bar's row, after Undo and Redo, and share their baseline.
+  // In the editor's own bar View joins that bar's row, after Wide and Compact and before Undo and Redo.
   if (parent && parent === editorBar) {
     bar.style.display = 'contents';
-    Object.assign(editorBar.style, { alignItems: 'end', justifyContent: 'flex-start' });
+    Object.assign(editorBar.style, { alignItems: 'center', justifyContent: 'flex-start' });
   }
 
-  const stressTrigger = /** @type {HTMLButtonElement} */ (bar.querySelector('[data-slot="select-trigger"]'));
-
+  const keep = stay && editorBar ? keepBarInView(editor, editorBar) : undefined;
   function paint() {
     const stressed = state.stress !== 'off';
-    if (stressed && hasCanvasFocus(canvas)) stressTrigger.focus();
+    if (stressed && hasCanvasFocus(canvas)) view.focus();
     for (const [node, shown] of /** @type {const} */ ([[canvas, !stressed], [preview, stressed]])) {
       node.hidden = !shown;
       Object.assign(node.style, shown
@@ -141,6 +149,9 @@ export function mountViewport(editor, { width, parent } = {}) {
       node.style.setProperty('--agility-gutter', populated ? 'calc(var(--pad) - 1px)' : '');
       renderCanvasGuides(node, { cols: Number(node.dataset.cols), showGrid: state.showGuides && !node.hidden });
     }
+    // Only a canvas wider than the editor scrolls sideways in it. A box that scrolls would hold the bar in its own top.
+    if (stay) editor.style.overflowX = !fit.cap(state.width) && state.width > editor.clientWidth ? 'auto' : 'clip';
+    keep?.fit();
     show();
   }
 
@@ -198,6 +209,7 @@ export function mountViewport(editor, { width, parent } = {}) {
     observer.disconnect();
     fit.disconnect();
     releaseBar();
+    keep?.destroy();
     bar.remove();
     preview.remove();
     renderCanvasGuides(canvas, { cols: 0, showGrid: false });
