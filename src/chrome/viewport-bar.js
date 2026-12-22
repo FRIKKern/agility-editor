@@ -114,10 +114,11 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   // room below for them so what follows is never under them. In a small window they take its width, and the page
   // scrolls to show them whole and keep the selected block between them and the inspector. In a roomy one they are a
   // card under View, one control to a line. Escape, or a press or focus outside, folds them.
-  const edge = '1px solid var(--ui-input)';
+  const edge = '1px solid var(--ui-muted-foreground)', shadow = '0 8px 24px rgb(0 0 0/25%)';
   const OVER = { position: 'fixed', zIndex: '2', gap: space, padding: space, background: 'var(--ui-background)' };
-  const SHEET = { insetInline: '0', flexFlow: 'row wrap', alignItems: 'end', border: '0', borderBottom: edge };
-  const CARD = { insetInline: '0 auto', flexFlow: 'column', alignItems: 'start', border: edge };
+  const SHEET = { insetInline: '0', flexFlow: 'row wrap', alignItems: 'end', border: '0', borderBottom: edge,
+    boxShadow: '' };
+  const CARD = { insetInline: '0 auto', flexFlow: 'column', alignItems: 'start', border: edge, boxShadow: shadow };
   let over = false;
   const box = () => (bar.style.display === 'contents' ? bar.parentElement ?? bar : bar).getBoundingClientRect();
   const pin = () => {

@@ -2,7 +2,7 @@
 // CI_FONT=1 it runs with CI's text; with AGILITY_EVIDENCE_DIR set it saves a screenshot of each look.
 // - Open, the tools lie under the editor's bar, whole in the window, and cover none of its or the header's controls,
 //   nor the focus, at 390, 768 and 1440 px, on an empty page and a broken image too. Escape folds them and focus
-//   goes back to Width; Tab past the last tool folds them. The canvas under them is the editing area: a press or
+//   goes back to View; Tab past the last tool folds them. The canvas under them is the editing area: a press or
 //   focus there folds them.
 // - The first frame painted is the one the width bar keeps: Compact at 768 and 1440 px, with 200 % browser text or
 //   a 200 % page style; Wide at 1440 px at 100 %.
@@ -15,9 +15,9 @@ import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
-const WIDTH = '[data-slot=agility-viewport-bar] > ui-button[aria-label=Width] [data-slot=button]';
+const WIDTH = '[data-slot=agility-viewport-bar] > ui-button[aria-label^=View] [data-slot=button]';
 // What the open tools lie over: each visible control outside them and the canvas (in the header, the editor's bar
-// or the inspector) that they share a point with and paint over there, and whether the focus or Width is one.
+// or the inspector) that they share a point with and paint over there, and whether the focus or View is one.
 const COVER = `(() => {
   const tools = document.querySelector('[data-slot=agility-viewport-tools]');
   const t = tools.getBoundingClientRect();
@@ -136,13 +136,13 @@ for (const scheme of ['light', 'dark']) {
         await load({ width, height, scheme });
         check((await tab.evaluate(COVER)).open, 'false', `${name}: folded in a window short for its text`);
         await open();
-        const seen = await cover(`${name} Width open`);
+        const seen = await cover(`${name} View open`);
         check([seen.open, seen.covered, seen.width, seen.focus, seen.inTools, seen.whole, seen.sideways],
-          ['true', [], false, false, true, true, 0], `${name}: open, covered, Width/focus covered, focus in, whole`);
+          ['true', [], false, false, true, true, 0], `${name}: open, covered, View/focus covered, focus in, whole`);
         check(seen.tools[0] >= seen.bar[1] - 1, true, `${name}: the tools sit under the editor's bar`);
         await tab.key('Escape');
         const shut = await cover(`${name} Escape`);
-        check([shut.open, shut.onWidth], ['false', true], `${name}: Escape folds them, focus back on Width`);
+        check([shut.open, shut.onWidth], ['false', true], `${name}: Escape folds them, focus back on View`);
         await open();
         await tab.evaluate(`[...document.querySelectorAll(
           '[data-slot=agility-viewport-tools] :is([data-slot=button], [tabindex="0"])',

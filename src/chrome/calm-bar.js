@@ -1,9 +1,11 @@
 // One row, one height: the editor's bar as an author sees it all day. Wide or Compact, View, Undo and Redo, then room
 // for what the page has to say. It stays at the top of the window while the page scrolls and while a block is moved.
-// index.html and layout.css are at their byte budgets, so the styles are inline, as header-room.js does it.
+// index.html and layout.css are at their byte budgets, so the styles are inline, as visually-hidden.js does it.
 
 /** A BarkUI button's height, which every control in a row shares. */
 export const ROW_HEIGHT = 'calc(var(--ui-spacing, 0.25rem)*9)';
+/** The header's and the bar's side padding: 12 px in a window under 600 px, else 16 px, so both start on one line. */
+export const EDGE = 'clamp(12px, (100vw - 599px)*1000, 16px)';
 const LINE = '1px solid var(--ui-border)';
 
 /** A switch or a toolbar as high as the buttons beside it: its frame counts in the height.
@@ -29,7 +31,7 @@ export function keepBarInView(editor, bar) {
   const doc = editor.ownerDocument, win = doc.defaultView, root = doc.documentElement;
   const pad = 'calc(var(--pad)*-1)';
   Object.assign(bar.style, { zIndex: '2', background: 'var(--ui-background)', borderBottom: LINE,
-    margin: pad, padding: 'calc(var(--u)*1.5) var(--pad)', rowGap: 'calc(var(--u)/2)' });
+    margin: pad, padding: `calc(var(--u)*1.5) ${EDGE}`, rowGap: 'calc(var(--u)/2)' });
   let fixed = false;
   const fit = () => {
     const high = bar.getBoundingClientRect().height, stays = high > 0 && high * 5 <= win.innerHeight;

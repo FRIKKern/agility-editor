@@ -63,7 +63,7 @@ async function looker(t) {
     await saveEvidence(tab, `${name}-${scheme}`.replace(/[^\w-]+/g, '-'));
     return seen;
   };
-  // Opens Width where the tools start folded (a window short for its text), then focuses Wide layout.
+  // Opens View where the tools start folded (a window short for its text), then focuses Wide layout.
   const focusWide = () => tab.evaluate(`(() => {
     const width = document.querySelector('[data-slot=agility-viewport-bar] > ui-button [data-slot=button]');
     if (width.getAttribute('aria-expanded') === 'false') width.click();
@@ -97,7 +97,7 @@ for (const scheme of ['light', 'dark']) {
     const large = await look('/', { width: 1440, font: 32, scheme, name: 'editor 1440 200%' });
     ok(/^1440 px · Compact/.test(large.line), large.line);
     await focusWide();
-    const open = await look('', { width: 1440, font: 32, scheme, name: 'editor 1440 200% Width open' });
+    const open = await look('', { width: 1440, font: 32, scheme, name: 'editor 1440 200% View open' });
     deepEqual([open.cols, open.offered, open.pressed, open.focused], [8, true, 'false', true], 'auto pick at 200 %');
     await press(' ');
     for (let i = 0; i < 40 && (await tab.evaluate(LOOK)).cols !== 24; i++) await pause(50);

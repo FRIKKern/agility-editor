@@ -137,7 +137,7 @@ test('at 1440px the title shares the text edge, and /live gives quotes extra spa
             await open(path, editor ? "document.querySelector('bp-agility')?.readOnly === false"
               : "!!document.querySelector('[data-block=photo]')", theme);
             if (editor) {
-              await click('[data-slot=agility-viewport-bar] ui-segmented-control-item[value="1440"]');
+              await pickWidth({ click, evaluate }, 1440);
               const shown = '!!document.querySelector(\'[data-viewport="1440"]:not([hidden])\')';
               await until(() => evaluate(shown), Boolean);
             }

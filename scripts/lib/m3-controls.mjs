@@ -51,13 +51,13 @@ export async function enterCanvas(tab, row) {
       await activateLink(tab, row, node);
     } else if (node.role.value === 'radio') {
       await radios(tab, row, name);
-    } else if (name === 'Width' || name === 'Grid guides') {
-      const attribute = name === 'Width' ? 'ariaExpanded' : 'ariaPressed';
+    } else if (name === 'View' || name === 'Grid guides') {
+      const attribute = name === 'View' ? 'ariaExpanded' : 'ariaPressed';
       const state = 'document.activeElement.' + attribute;
       const before = await tab.evaluate(state);
       await press('Enter');
-      if (name === 'Width' && before === 'false') {
-        await until(() => tab.evaluate("document.activeElement.matches('[role=radio]')"), 'Width opened');
+      if (name === 'View' && before === 'false') {
+        await until(() => tab.evaluate("document.activeElement.matches('[role=radio]')"), 'View opened');
         // The narrow toolbar starts collapsed. Include all the controls it reveals in the same tour.
         const { nodes } = await tab.send('Accessibility.getFullAXTree');
         const extra = named(nodes).filter((n) => n.role.value !== 'link' && indexOf(row, n) === undefined);

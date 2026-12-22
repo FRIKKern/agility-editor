@@ -7,7 +7,7 @@ import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/ch
 import { freePort } from '../test-support/chrome-env.mjs';
 
 const TRIGGER = '[data-slot=agility-viewport-bar] [data-slot=select-trigger]';
-const VIEW = '[data-slot=agility-viewport-bar] ui-button[aria-label=Width] [data-slot=button]';
+const VIEW = '[data-slot=agility-viewport-bar] ui-button[aria-label^=View] [data-slot=button]';
 
 // Every kind of element a person can focus, press or type in.
 const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, summary, details, iframe, embed, object, '
@@ -54,6 +54,7 @@ test('the standalone viewport exposes a read-only stress grid while preserving t
   timeout: 60000, skip: !findChrome(),
 }, async (t) => {
   const { send, evaluate, click } = await openEditor(t);
+  await click(VIEW);
   await click(TRIGGER);
   const item = '[data-slot=select-item][value="heading-3x"]';
   await until(() => evaluate(`!!document.querySelector(${JSON.stringify(item)})`));
@@ -140,7 +141,6 @@ test('at 375 px no width overflows the page; a Compact width fits, a Wide one sc
   timeout: 60000, skip: !findChrome(),
 }, async (t) => {
   const { evaluate, click } = await openEditor(t, 375);
-  // Under 600 px the tools start folded behind Width.
   const expanded = `document.querySelector(${JSON.stringify(VIEW)}).getAttribute('aria-expanded')`;
   assert.equal(await evaluate(expanded), 'false');
   await click(VIEW);

@@ -12,7 +12,7 @@ import { keyboard } from './lib/keyboard-journey.mjs';
 /** @type {[number, string, 'light' | 'dark', number][]} */
 const PHONES = [[320, 'compact', 'light', 32], [320, 'compact', 'dark', 32], [390, 'compact', 'light', 32],
   [390, 'compact', 'dark', 32]];
-const VIEW = '[data-slot=agility-viewport-bar] ui-button[aria-label=Width] [data-slot=button]';
+const VIEW = '[data-slot=agility-viewport-bar] ui-button[aria-label^=View] [data-slot=button]';
 const PICK = '[data-slot=agility-viewport-tools] [data-slot=select-trigger]';
 const BLOCK = 'bp-agility [data-slot=agility-canvas] [data-slot=agility-block]';
 const DELETE = '.inspector ui-button[aria-label="Delete block"] [data-slot=button]';
@@ -48,7 +48,7 @@ for (const look of PHONES) {
     await evaluate(`${q(BLOCK)}.scrollIntoView({ block: 'center' })`);
     await pressWhenStill(tab, BLOCK, { name: 'the first block' });
     await wait(`!!${q(DELETE)}?.checkVisibility()`);
-    // Width by keys, then Tab to Canvas text.
+    // View by keys, then Tab to Canvas text.
     await evaluate(`${q(VIEW)}.scrollIntoView({ block: 'nearest' }); ${q(VIEW)}.focus()`);
     await press('Enter');
     await wait(`${q(VIEW)}.getAttribute('aria-expanded') === 'true'`);

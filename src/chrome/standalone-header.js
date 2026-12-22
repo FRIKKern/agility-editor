@@ -1,7 +1,7 @@
 // The standalone page's header. Publishing is one pair, Check page then Publish request, and Reset waits in More so
 // it never sits beside them. Undo and Redo stay in the editor's own bar, over the canvas they change.
 import { besideCheckPage } from './bar.js';
-import { ROW_HEIGHT, rowHeight, UNSEEN } from './calm-bar.js';
+import { EDGE, ROW_HEIGHT, rowHeight, UNSEEN } from './calm-bar.js';
 
 // UI SDK draws popover triggers smaller than BarkUI buttons and gives them rounded corners. The page's nav gives
 // its triggers the button's size and stepped clip. The standalone stylesheet applies the clip and focus ring.
@@ -15,11 +15,12 @@ const CORNER = `polygon(
   100% var(--fc), var(--fs) var(--fc), var(--fs) var(--fs), var(--fc) var(--fs), var(--fc) 100%,
   var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
 )`;
-// Beside Check page, what the check found: two lines at most, and never so wide that a button goes to a row of its own.
-const FOUND = 'margin:0;font-size:0.875rem;line-height:1.25;max-block-size:2.5em;overflow:hidden;text-align:end;'
-  + 'max-inline-size:clamp(4.75rem, 100vw - 52rem, 22rem)';
+// Beside Check page, what the check found, in a place of one size, so a new result moves no button: two lines, the first
+// words if there are more (Proof has them all), and as wide as one row of controls leaves free.
+const FOUND = 'flex:none;margin:0;font-size:0.875rem;line-height:1.25;text-align:end;overflow:hidden;display:-webkit-box;'
+  + '-webkit-box-orient:vertical;-webkit-line-clamp:2;inline-size:clamp(76px, 100vw - 800px, 208px)';
 /** Where the header is two rows, and where Live page goes into More so that a wider one still is one row. */
-const PHONE = '(width < 600px)', TIGHT = '(width < 960px)';
+const PHONE = '(width < 600px)', TIGHT = '(width < 1100px)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
@@ -101,7 +102,7 @@ export function mountHeader({ doc, editor, nav }) {
   const fit = () => {
     const small = Boolean(phone?.matches), away = Boolean(tight?.matches);
     header.style.cssText = `align-items:center;justify-content:flex-start;gap:${small ? '4px 8px' : '0.5rem'};`
-      + `padding:${small ? '6px 12px 0' : '0.5rem 1rem 0'}`;
+      + `padding:${small ? '6px' : '0.5rem'} ${EDGE} 0`;
     if (found) found.style.cssText = small ? UNSEEN : FOUND;
     for (const item of /** @type {NodeListOf<HTMLElement>} */ (surfaces?.querySelectorAll('[value]') ?? [])) {
       item.style.paddingInline = small ? '6px' : '';

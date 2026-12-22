@@ -1,5 +1,6 @@
 // Save through the standalone editor. Compare actual reader positions as well as DOM order:
 // the old Compact frame had the right DOM but put the quote below paragraph two.
+import { pickWidth } from '../test-support/view-tools.mjs';
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
@@ -25,9 +26,7 @@ const saved = `fetch('/api/draft', { cache: 'no-store' }).then(r => r.json()).th
 }))`;
 
 async function pickFrame({ click, evaluate }, width, id) {
-  const picker = `[data-slot=agility-viewport-bar] ui-segmented-control-item[value="${width}"]`;
-  await evaluate(`${query(picker)}.scrollIntoView({ block: 'nearest', behavior: 'instant' })`);
-  await click(picker);
+  await pickWidth({ click, evaluate }, width);
   const selected = query(`${canvas}[data-viewport="${width}"]:not([hidden])`);
   await until(() => evaluate(`!!${selected}`), Boolean);
   equal(await evaluate(`${editor}.frame`), width === 1440 ? 'wide' : 'compact');
