@@ -200,15 +200,15 @@ export function mountStandaloneProof(doc, showIssue) {
 
   const focusResult = () => status.focus(/** @type {FocusOptions} */ ({ preventScroll: true, focusVisible: true }));
 
-  /** Shows a check's result and, if focus is `free` and the author hasn't gone on (../element/check-done.js), moves
-   * focus to it, in view. Quiet while `show` writes: focus reads it, once.
+  /** Shows a check's result. Focus moves to it, in view, if `free` and the author hasn't gone on
+   * (../element/check-done.js), and reads it once: `show` writes quietly.
    * @param {() => void} show @param {boolean} free */
   function showFocused(show, free) {
     const ask = new CustomEvent('bp-agility:result', { cancelable: true, detail: free });
     if (!status.dispatchEvent(ask) || !free) return show();
     status.setAttribute('aria-live', 'off');
     show();
-    // `focusVisible` draws the ring after a click too: the ring marks where the result is.
+    // `focusVisible` draws the ring after a click too: it marks where the result is.
     if (status.getAttribute('tabindex') === '0') focusResult();
     if (doc.activeElement !== status) return status.removeAttribute('aria-live');
     const { top, bottom } = status.getBoundingClientRect();
