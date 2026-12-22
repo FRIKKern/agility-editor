@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { mount, picture, sources, url } from '../../test-support/picture-panel.mjs';
-import { FAILED, REFUSED, TOO_SLOW } from './picture-jobs.js';
+import { FAILED, REFUSED } from './picture-jobs.js';
+import { TOO_SLOW } from './picture-line.js';
 
 /** What the author has when it is over. @param {ReturnType<typeof mount>} i */
 const over = (i) => [i.said(), i.window.document.querySelectorAll('[data-agility-unsaved]').length, i.leave(),

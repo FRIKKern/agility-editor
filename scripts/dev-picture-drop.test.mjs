@@ -50,18 +50,17 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [1440, 'da
     ok(Math.abs(line[0] - under[1]) < 2 && Math.abs(line[2] - Math.max(4, under[2])) < 2, 'the line is under the text');
     await shot('drop-on-text');
     await drop();
-    await until(async () => (await ids()).length === order.length + 1, 'the new picture');
+    // Nothing is there until the photo is, and then all of it.
+    await until(async () => (await ids()).length === order.length + 1, 'the new picture', 30000);
     const added = (await ids())[at];
     deepEqual(await ids(), order.toSpliced(at, 0, added));
-    await until(async () => JPEG.test((await saved(added))?.src ?? ''), 'the photo in it', 30000);
+    await until(async () => JPEG.test((await saved(added))?.src ?? ''), 'the photo in it');
     await settled();
     equal(await evaluate(`document.activeElement === ${query(ALT)}`), true, 'its description is next');
     await shot('dropped-on-text');
     const page = (await draft()).section;
     await tab.reload();
     deepEqual(await evaluate(`${EDITOR}.section`), page, 'the same page after a reload');
-    equal(await evaluate(`${EDITOR}.undo()`), true, 'the photo');
-    await settled();
     await undo(start);
 
     // Beside a picture, in the page's margin: after it, not in its place.
