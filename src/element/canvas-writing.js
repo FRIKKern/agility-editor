@@ -5,8 +5,9 @@ import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js'
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
-import { articleColumn } from '../model/article.js';
+import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
+import { sayKey } from './key-note.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -43,6 +44,18 @@ function insertParagraphs(section, afterId, texts, ops) {
   return ids[ids.length - 1];
 }
 
+const CLOSED = 'The heading is closed. Letters typed now go nowhere. Press Enter to write in it again.';
+
+/** The paragraph right below heading `id`, in its own column, if it still waits for the author's words.
+ * @param {Section} section @param {string} id */
+function waiting({ blocks, layout }, id) {
+  const next = blocks[blocks.findIndex((b) => b.id === id) + 1], places = layout.frames.wide?.places;
+  const [a, b] = [places?.[id]?.area, places?.[next?.id]?.area];
+  if (next?.type !== 'paragraph' || next.binding != null || textField(next) !== 'text' || next.content != null
+    || (a && b && (b[0] < a[2] || a[3] <= b[1] || b[3] <= a[1]))) return null;
+  return !String(next.text ?? '').trim() || starterWords(next).size ? next : null;
+}
+
 /** @param {HTMLElement} canvas @param {Controller} ctrl @param {(text: string) => string} say
  * @param {(run: () => void) => boolean} wait */
 export function canvasWriter(canvas, ctrl, say, wait) {
@@ -73,9 +86,11 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       return true;
     }
     const epoch = ctrl.epoch, multiline = continuation || field === 'text' || field === 'quote';
-    // Free-grid headings keep Enter-to-save. Only the article's first H1 leads into the body.
+    // The article's first H1 leads into the body as it is. Any other heading goes on in a new or empty paragraph.
+    // Where other boxes cross its column, a heading keeps Enter-to-save.
     const title = field === 'heading' && block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
+    const leads = title || (field === 'heading' && writesOn(context.section, id));
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
       : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
@@ -125,8 +140,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
       const paragraphs = continuation ? [value] : [];
       if (tail) paragraphs.push(tail);
-      const first = title && advance ? section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1)
-        .find(b => b.type === 'paragraph') : null;
+      const first = !leads || !advance ? null : !title ? waiting(section, id)
+        : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
       const next = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : first?.id ?? id;
       const step = tail ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(block, set);
       if (!advance && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, step);
@@ -154,9 +169,12 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     };
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     return !!editText(node, {
-      field: inlineField, multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
-      empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote', !!inlineField),
+      field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
+      current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
+      closed: field !== 'heading' || leads ? undefined
+        : () => { if (deepActiveElement(canvas) === current()) sayKey(canvas, CLOSED); },
+      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads && 'heading'), mode === 'quote',
+        !!inlineField),
     });
   }
   return open;
