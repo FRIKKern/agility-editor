@@ -130,7 +130,6 @@ test('the Publish request reason keeps the header still and Link URL shows the w
         assert.ok(await evaluate(focusRing(LINK)), 'the invalid field still shows its focus ring');
         await evaluate(`${q(ERROR)}.scrollIntoView({ block: 'center' })`);
         await shot('link-empty');
-        await press('Escape'); // gives the empty URL up: leaving the page with it would ask first
       });
       await evaluate('sessionStorage.clear()');
     }

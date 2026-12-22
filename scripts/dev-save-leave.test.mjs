@@ -100,8 +100,20 @@ test('leaving with words in a block content field asks first, also when they are
   assert.equal(await evaluate('editor.section.blocks[0].heading'), 'Half a line');
 });
 
-test('selecting each block, with nothing written, never asks', options, async (t) => {
-  const { evaluate, leave } = await openLeaveTab(t);
+test('adding and selecting blocks, with nothing written and all saved, never asks', options, async (t) => {
+  const { evaluate, wait, click, leave } = await openLeaveTab(t);
+  const press = async (/** @type {string} */ selector) => {
+    await wait(`!!document.querySelector('${selector}')?.getClientRects().length`);
+    await evaluate(`document.querySelector('${selector}').scrollIntoView({ block: 'center' })`);
+    await click(selector);
+  };
+  for (const template of ['split-feature', 'list', 'form-group']) {
+    const count = await evaluate('editor.section.blocks.length');
+    await press('ui-popover[data-slot=agility-block-popover]:defined ui-popover-trigger:defined button');
+    await press(`li[data-template-id=${template}] [data-slot=button]`);
+    await wait(`editor.section.blocks.length > ${count} && !editor.readOnly`);
+    assert.equal(await evaluate(`dispatchEvent(new Event('beforeunload', { cancelable: true }))`), true, template);
+  }
   const warned = await evaluate(`editor.section.blocks.filter(({ id }) => {
     editor.focusBlock(id);
     return !dispatchEvent(new Event('beforeunload', { cancelable: true }));
