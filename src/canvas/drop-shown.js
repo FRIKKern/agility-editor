@@ -47,8 +47,8 @@ export function rehearsal(canvas, changed) {
   /** @type {HTMLElement | null} */ let hidden = null;
   /** @type {Section | undefined} */ let bare;
   /** @type {Map<string, Section>} */ const copied = new Map();
-  let last = '';
-  /** @type {Proposal | undefined} */ let proposal;
+  /** The places the drag has been at: a hand goes back and forth. @type {Map<string, Proposal>} */
+  const known = new Map();
 
   /** @param {Section} next @param {Context} context */
   function drawn(next, { section, frame, fields, values }) {
@@ -70,10 +70,19 @@ export function rehearsal(canvas, changed) {
     const whole = { ...next, blocks: next.blocks.map((block) => words.get(block.id) ?? block) };
     renderCanvas(stage, whole, frame, { selected: [], lifted: null, fields, values, fitContent: true });
     keepRoom(stage);
-    const again = () => { last = ''; changed(); };
+    const again = () => { known.clear(); changed(); };
     stage.addEventListener('load', again, true);
     stage.addEventListener('error', again, true);
     return stage;
+  }
+
+  /** Where `ids` stand among the blocks of `on`. @param {HTMLElement} on @param {string[]} ids */
+  function boxesIn(on, ids) {
+    const from = on.getBoundingClientRect(), nodes = /** @type {HTMLElement[]} */ ([...on.children]);
+    return !from.width ? null : ids.map((id) => {
+      const { left, top, width, height } = nodes.find((node) => node.dataset.blockId === id).getBoundingClientRect();
+      return { x: left - from.left - on.clientLeft, y: top - from.top - on.clientTop, width, height };
+    });
   }
 
   /** @param {Section} next @param {Context} context @param {string[]} ids */
@@ -81,34 +90,34 @@ export function rehearsal(canvas, changed) {
     const stage = drawn(next, context), nodes = /** @type {HTMLElement[]} */ ([...stage.children]);
     const { rows } = canvasRows(next, context.frame, frameAt(next, context.frame).cols);
     nodes.forEach((node, i) => { if (node.dataset.area !== rows[i].area.join()) paintArea(node, rows[i].area); });
-    const from = stage.getBoundingClientRect();
-    if (!from.width) return null;
-    return ids.map((id) => {
-      const { left, top, width, height } = nodes.find((node) => node.dataset.blockId === id).getBoundingClientRect();
-      return { x: left - from.left - stage.clientLeft, y: top - from.top - stage.clientTop, width, height };
-    });
+    return boxesIn(stage, ids);
+  }
+
+  /** @param {Context} context @param {Drag} state @returns {Proposal} */
+  function propose(context, state) {
+    const { section } = context;
+    // The words don't change in a drop, and copying them for each new place is most of the work.
+    bare ??= /** @type {any} */ ({ ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
+    let plan;
+    // Steps the editor refuses are stored as they are: that says why.
+    try { plan = planned(section, state, bare, copied); } catch {
+      return { ops: dropDragOps(section, state), boxes: null, refused: true };
+    }
+    const own = 'members' in state ? state.members.map(({ id }) => id) : context.ids;
+    const landing = state.copy ? plan.ops.filter(({ op }) => op === 'place').map(({ id }) => id) : own;
+    let boxes = null;
+    // Nothing is stored: it stays where it stands. Nothing is laid out: the plain outline stays.
+    try { boxes = plan.ops.length ? read(plan.page, context, landing) : boxesIn(canvas, own); } catch {}
+    return { ops: plan.ops, boxes, refused: false };
   }
 
   return {
-    /** What letting go now would do, and where it would show. Worked out again only when the drop would land somewhere
-     * else. @param {Context} context @param {Drag} state @returns {Proposal} */
+    /** What letting go now would do, and where it would show. Worked out once for each place.
+     * @param {Context} context @param {Drag} state @returns {Proposal} */
     propose(context, state) {
       const at = `${state.target}`;
-      if (proposal && at === last) return proposal;
-      last = at;
-      const { section } = context;
-      // The words don't change in a drop, and copying them for each new place is most of the work.
-      bare ??= /** @type {any} */ ({ ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
-      let plan;
-      try { plan = planned(section, state, bare, copied); } catch {
-        // Steps the editor refuses: storing them says why.
-        return proposal = { ops: dropDragOps(section, state), boxes: null, refused: true };
-      }
-      const landing = state.copy && plan.ops.length ? plan.ops.filter(({ op }) => op === 'place').map(({ id }) => id)
-        : 'members' in state ? state.members.map(({ id }) => id) : context.ids;
-      let boxes = null;
-      try { boxes = read(plan.page, context, landing); } catch { /* Nothing is laid out: the plain outline stays. */ }
-      return proposal = { ops: plan.ops, boxes, refused: false };
+      if (!known.has(at)) known.set(at, propose(context, state));
+      return known.get(at);
     },
     end() { hidden?.remove(); },
   };

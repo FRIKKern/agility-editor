@@ -198,12 +198,19 @@ test('letting go stores the box that was last drawn, and the box follows the pag
     // The picture above it gets its size, and then fails: the box moves with it, and the pointer rests.
     await open(width);
     const waits = await carry('last', await next('note'));
-    for (const [event, more] of /** @type {[string, number][]} */ ([['load', 200], ['error', 60]])) {
+    // What a picture that fails shows instead is lower than the picture.
+    let top = waits.shown.y;
+    for (const [event, down] of /** @type {[string, number][]} */ ([['load', 1], ['error', -1]])) {
       await evaluate(`(() => { const image = document.querySelector('bp-agility > [inert] [data-block-id=red] img');
-        image.style.marginBottom = '${more}px'; image.dispatchEvent(new Event('${event}')); })()`);
+        image.style.marginBottom = '200px'; image.dispatchEvent(new Event('${event}')); })()`);
       await frames();
-      const now = await box(GHOST);
-      ok(Math.abs(now.y - waits.shown.y - more) <= 1, `${width}: ${event}, ${now.y - waits.shown.y} px further down`);
+      const now = await box(GHOST), by = (now.y - top) * down;
+      ok(by > 20, `${width}: ${event}, ${by} px`);
+      top = now.y;
+      const ahead = await evaluate(`(() => { const top = (at) => document.querySelector(at).getBoundingClientRect().top;
+        return top('bp-agility > [inert] [data-block-id=last]') - top('bp-agility > [inert] > *')
+          + top('${CANVAS}'); })()`);
+      ok(Math.abs(now.y - ahead) <= 1, `${width}: ${event}, where the block will stand`);
     }
     await waits.let();
     await wait(settled);
