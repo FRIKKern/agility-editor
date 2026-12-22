@@ -20,8 +20,7 @@
   {
    "name": "L2",
    "from": "plain text",
-   "counts": false,
-   "why": "Three lines with no empty line between. Printed for information until it is settled which division is right.",
+   "why": "Three lines with no empty line between are one paragraph with line breaks.",
    "plain": "Seven boats left early\nfour came back at noon\nthree stayed out",
    "units": [
     {
