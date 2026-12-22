@@ -5,7 +5,11 @@ Status: proposed, 2026-12-22. Supersedes [0009](0009-interim-plain-text-box.md) 
 **Decision.** An unbound paragraph opens in Barkpark's `<bp-paper-canvas>`, where it stands on the page. Cmd/Ctrl+I
 makes the selected words italic and Cmd/Ctrl+K gives them a link. Agility keeps the keys around the text: Enter splits
 or goes on, Escape saves, Backspace takes an empty paragraph away. Leaving the text is one step in the page's history;
-while it is open, undo is the editor's own. Bold is left out: what Agility stores has no bold, so it is its own choice.
+while it is open, undo is the editor's own. After several pasted paragraphs the last one is chosen, so the next block
+goes after all of them. Bold is left out: what Agility stores has no bold, so it is its own choice.
+
+**Who owns the words.** The same rules as for the plain box: [TEXT-OWNER.md](../TEXT-OWNER.md). Its shared cases run
+with this box open too, `node scripts/text-owner.mjs --box rich`.
 
 **What is stored.** Only what Agility already understands: the plain string when nothing is formatted, else its own
 paragraph with words, italic and safe links. The editor's own format and ids are never stored, so changing or going
@@ -31,6 +35,6 @@ turns those words into Agility's, and `src/model/kept-runs.js` puts them into wh
 
 **Consequences.** `textEditors` stays 1. The box from 0009 cannot go while headings use it.
 
-**Held by.** `scripts/dev-rich-writing.test.mjs`, `scripts/dev-link-field.test.mjs` and
-`scripts/dev-rich-paste.test.mjs` in a real Chrome; `src/element/rich-paragraph*.test.mjs` and
-`src/element/paper-editor-missing.test.mjs` with the real editor and no layout; `renderer-count` and its plant.
+**Held by.** `scripts/dev-rich-*.test.mjs` and `scripts/dev-link-field.test.mjs` in a real Chrome;
+`src/element/rich-paragraph*.test.mjs` and `src/element/paper-editor-missing.test.mjs` with the real editor and no
+layout; `renderer-count` and its plant.

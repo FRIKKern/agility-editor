@@ -60,5 +60,32 @@ export async function writing(t, width, scheme, words, edit) {
     return JSON.stringify(section.blocks) === blocks
       && await evaluate(`${EDITOR}.rev === '${rev}' && !${EDITOR}.readOnly`);
   }, 'the saved step');
-  return { ...tab, settled, press, type, move, open, saved, block, loaded: ready };
+  /** Pastes as the browser tells the page of it. @param {{ html?: string, text: string }} clip */
+  const paste = async ({ html = '', text }) => {
+    await evaluate(`(() => { const data = new DataTransfer();
+      if (${JSON.stringify(html)}) data.setData('text/html', ${JSON.stringify(html)});
+      data.setData('text/plain', ${JSON.stringify(text)});
+      ${TEXT}.dispatchEvent(new ClipboardEvent('paste',
+        { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+    await sleep(300);
+  };
+  /** Presses the middle of what `find` gives, by mouse. @param {string} find a JavaScript expression */
+  const pressOn = async (find) => {
+    const spot = await evaluate(`(() => { const el = ${find}; if (!el) return null;
+      el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    assert.ok(spot, `there is something to press: ${find}`);
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+      await send('Input.dispatchMouseEvent', { type, ...spot, button: 'left', clickCount: 1 });
+    await sleep(120);
+  };
+  /** "+ Block", and Heading in it. */
+  const addHeading = async () => {
+    await pressOn(`document.querySelector('[data-slot=agility-block-popover] ui-popover-trigger button')`);
+    const heading = `document.querySelector('[data-slot=agility-block-popover] '
+      + '[data-template-id=heading] [data-slot=button]')`;
+    await until(() => evaluate(`!!${heading}?.checkVisibility()`), 'the list of blocks');
+    await pressOn(heading);
+  };
+  return { ...tab, settled, press, type, move, open, saved, block, loaded: ready, paste, pressOn, addHeading };
 }
