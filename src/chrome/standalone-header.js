@@ -135,11 +135,12 @@ export function mountHeader({ doc, editor, nav }) {
     for (const item of /** @type {NodeListOf<HTMLElement>} */ (surfaces?.querySelectorAll('[value]') ?? [])) {
       item.style.paddingInline = small ? '6px' : '';
     }
-    if (live && away) more?.querySelector('ui-popover-title')?.after(live);
+    // After Reset, which More has had first since it was made.
+    if (live && away) more?.querySelector('ui-popover-content')?.append(live);
     else if (live) last.prepend(live);
     // Its focus ring is its own (live-link.js), so only its place is set.
     if (live) Object.assign(live.style,
-      { marginBlock: away ? '0.5rem 1rem' : '', marginInlineEnd: away ? '' : '0.5rem' });
+      { marginBlock: away ? '0.75rem 0.25rem' : '', marginInlineEnd: away ? '' : '0.5rem' });
   };
   if (found) sayFound(editor, found, tight);
   fit();

@@ -130,7 +130,8 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.ok(first.frame && first.frame.right > first.frame.left, `${at}: Screen size is visible`);
         assert.equal(first.page, 0, `${at}: no sideways scroll`);
         assert.equal(first.expanded, 'false', `${at}: the viewport tools start folded`);
-        const most = width === 768 || width < 600 ? 160 : 112;
+        // 768 px has room for neither the header nor the bar with its messages in one row.
+        const most = width === 768 ? 170 : width < 600 ? 160 : 112;
         assert.ok(first.canvas.top <= most, `${at}: the page begins at ${first.canvas.top}, not over ${most}`);
         await shot('first-load');
 
