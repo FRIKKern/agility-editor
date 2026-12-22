@@ -22,6 +22,7 @@ export { unsavedText } from './unsaved-words.js';
 /** Publish request's and Reset's reason while the conflict stands (history-view.js words Publish request's). */
 export const HELD = 'Load the newer version first';
 export const LOST = 'Your unsaved edit will be lost. This can’t be undone. Copy my edit keeps its words first.';
+const OPEN = 'The words in a form or field you haven’t applied will be lost. This can’t be undone.';
 /** @param {Document} doc @param {string} tag @param {Record<string, string>} attrs @param {(Node | string)[]} kids */
 function make(doc, tag, attrs = {}, ...kids) {
   const node = doc.createElement(tag);
@@ -45,11 +46,12 @@ export function mountConflict(el, retry, hooks) {
   load, copy, note);
   const close = (/** @type {string} */ label, value = '') => make(doc, 'ui-dialog-close', value ? { value } : {},
     make(doc, 'ui-button', {}, button(label, value ? { 'data-variant': 'destructive' } : {})));
+  const lost = make(doc, 'ui-dialog-description', { 'data-slot': 'dialog-description' }, LOST);
   const dialog = /** @type {HTMLElement & { open?: boolean }} */ (make(doc, 'ui-dialog', { 'data-slot': 'dialog' },
     make(doc, 'ui-dialog-backdrop', { 'data-slot': 'dialog-backdrop', hidden: '' }),
     make(doc, 'ui-dialog-content', { 'data-slot': 'dialog-content', 'final-focus': 'none', hidden: '' },
       make(doc, 'ui-dialog-title', { 'data-slot': 'dialog-title' }, 'Load the newer version?'),
-      make(doc, 'ui-dialog-description', { 'data-slot': 'dialog-description' }, LOST),
+      lost,
       make(doc, 'div', { 'data-dialog-actions': '' }, close('Cancel'),
         close('Load the newer version', 'load')))));
   wrap.hidden = true;
@@ -62,6 +64,8 @@ export function mountConflict(el, retry, hooks) {
   const held = make(doc, 'small', { id: 'reset-held', 'aria-hidden': 'true', style: 'display: block' }, HELD);
   held.hidden = true;
   reset?.after(held);
+  /** Words in a form or a field, which are in the page once they are applied. */
+  const unapplied = () => Boolean(/** @type {any} */ (el)[HOLDS_CHANGES]?.());
   let locked = false;
   let standing = false;
   const fieldChange = () => JSON.stringify([el.fields, el.values]) !==
@@ -81,8 +85,11 @@ export function mountConflict(el, retry, hooks) {
   load.addEventListener('action', () => {
     if (locked) return;
     track();
-    if (unsaved()) dialog.open = true;
-    else void loadNewer();
+    const mine = unsaved(), open = unapplied();
+    if (!mine && !open) return void loadNewer();
+    lost.textContent = !mine ? OPEN
+      : open ? `${LOST} It can’t take what you haven’t applied in a form or field.` : LOST;
+    dialog.open = true;
   });
   dialog.addEventListener('openchange', async (event) => {
     const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
@@ -101,7 +108,7 @@ export function mountConflict(el, retry, hooks) {
     note.textContent = '';
     const { text, picture } = unsavedWords(el, hooks.saved());
     // An open text goes into the page as the button is pressed. A form or a field does so only when it is applied.
-    const left = [/** @type {any} */ (el)[HOLDS_CHANGES]?.() && 'words in a form or field you haven’t applied',
+    const left = [unapplied() && 'words in a form or field you haven’t applied',
       picture && 'the picture from your computer'].filter(Boolean).join(', and ');
     const missing = left && ` Not in the copy: ${left}.`;
     if (!text) return void (note.textContent = `Nothing to copy: the page has no words.${missing}`);
