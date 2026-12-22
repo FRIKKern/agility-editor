@@ -4,6 +4,8 @@ import { deepEqual } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { columnsPage } from '../test-support/columns-page.mjs';
@@ -42,11 +44,13 @@ for (const n of [2, 3]) for (const width of [1440, 390]) {
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(CAPTURES, `${name}-${n}-${width}.png`), Buffer.from(data, 'base64'));
     };
+    const stored = async () => (await draft()).section;
     const undone = async (/** @type {string} */ what) => {
-      if (await evaluate(`JSON.stringify(${EDITOR}.section)`) === JSON.stringify(columnsPage(n))) return;
+      if (isDeepStrictEqual(await evaluate(`${EDITOR}.section`), columnsPage(n))) return;
       await evaluate(`${EDITOR}.undo()`);
-      await settled();
-      deepEqual((await draft()).section, columnsPage(n), `${what}: one Undo`);
+      const end = Date.now() + 8000;
+      while (!isDeepStrictEqual(await stored(), columnsPage(n)) && Date.now() < end) await setTimeout(50);
+      deepEqual(await stored(), columnsPage(n), `${what}: one Undo`);
     };
     const bad = [];
 

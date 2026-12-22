@@ -2,12 +2,10 @@
 // it, so the place can't be read off the page as it is drawn now. While the drag lasts, the page after the drop stands
 // out of sight beside the canvas, drawn by the same renderer, and the block's box is read there. The canvas the author
 // sees is not touched, so nothing moves while they carry.
-import { applyInsertAfter } from '../ops/insert-after.js';
-import { applyOp } from '../ops/place.js';
 import { closeGestureRows } from '../ops/remove-block.js';
 import { dropDragOps } from '../core/gesture/drag.js';
 import { articleColumn, canvasRows } from './frames.js';
-import { frameAt, keepRoom, paintArea, renderCanvas } from './grid.js';
+import { frameAt, keepRoom, paintArea, renderCanvas, resolvePlaces } from './grid.js';
 import { dropRows } from './row-flow.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
@@ -31,14 +29,25 @@ export function dropSteps({ section, frame, ids, flow }, state) {
  * @param {Section} section @returns {any} */
 const bareOf = (section) => ({ ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
 
+/** `page` with the places and the new blocks of `ops` in it. Not step by step: when a row closes, all that stands below
+ * gets a step, and each would copy the page. @param {Section} page @param {string} frame @param {any[]} ops
+ * @returns {Section} */
+function placed(page, frame, ops) {
+  const places = { ...resolvePlaces(page, frame) }, blocks = [...page.blocks];
+  for (const { op, id, area, z, afterId, block } of ops) {
+    if (op === 'place') places[id] = { ...places[id], area, ...(z !== undefined && { z }) };
+    else if (op === 'insert-after') blocks.splice(blocks.findIndex((each) => each.id === afterId) + 1, 0, block);
+  }
+  const frames = { ...page.layout.frames, [frame]: { ...frameAt(page, frame), places } };
+  return { ...page, blocks, layout: { ...page.layout, frames } };
+}
+
 /** The section once `state` is dropped, as the editor's own commit plans it, and the blocks that were carried.
  * @param {Context} context @param {Drag} state @param {Section} bare its places alone @param {any[]} ops its steps */
-function dropped({ section, ids }, state, bare, ops) {
+function dropped({ section, frame, ids }, state, bare, ops) {
   const copies = ops.some(({ op }) => op === 'insert-after');
-  // Only the boxes matter here, not the order the blocks are read in.
-  const boxes = ops.filter(({ op }) => op === 'place' || op === 'insert-after');
-  const plan = ops.length && ops.every(({ op }) => op === 'place') ? closeGestureRows(bare, ops) : boxes;
-  const next = plan.reduce((page, op) => (op.op === 'place' ? applyOp : applyInsertAfter)(page, op).section, bare);
+  const grid = ops.length && ops.every(({ op }) => op === 'place');
+  const next = placed(bare, frame, grid ? closeGestureRows(bare, ops) : ops);
   const landed = copies ? ops.filter(({ op }) => op === 'place').map(({ id }) => id) : null;
   const from = new Map(ops.filter(({ op }) => op === 'insert-after').map(({ block, afterId }) => [block.id, afterId]));
   const words = new Map(section.blocks.map((block) => [block.id, block]));
