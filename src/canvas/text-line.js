@@ -3,19 +3,29 @@
 // Everything else keeps its width. startOnLine is the editor's half of the start, inline since layout.css is at its
 // byte budget; layout.css has the end. lineCss is the whole rule for the live page and a site page.
 
+/** The digits in a list's longest number, for the room its marker takes. One needs no saying.
+ * @param {number} first @param {number} last */
+export function markerStyle(first, last) {
+  const a = `${first}`.length, b = `${last}`.length, digits = a > b ? a : b;
+  return digits > 1 ? `--digits: ${digits};` : '';
+}
+
+/** A marker: its digits, a full stop and a space. A bullet takes as much as one digit. */
+const MARKER = '(var(--digits, 1) * 1ch + 0.55em)';
 /**
- * Bullets and numbers hang outside the line, so the words line up. A marker takes the margins of the block, the canvas
- * and the page. Where enlarged text needs more room than that, the words move in instead.
+ * Bullets and numbers hang outside the line where the block's own inset holds them whole, clear of a chosen block's
+ * frame. Elsewhere, as on a phone or beside large text, the marker stands on the line and the words move in. The part
+ * of the block beyond the text column is that inset; it either holds the marker or, times 999, gives nothing.
  */
 const HANGING = [
-  ['margin-inline-start', 'max(-1.5em, var(--agility-unit) * -5 - var(--agility-vw, 1vw) * 2)'],
-  ['padding-inline-start', '1.5em'],
+  ['margin-inline-start', `calc(-1 * clamp(0px, (100% - var(--agility-column) - ${MARKER}) * 999, ${MARKER}))`],
+  ['padding-inline-start', `calc(${MARKER})`],
 ];
-/** On a phone the block is widened to hold the markers, or the edge of a selected block would cut them off. */
-const LIST_ROOM = [
-  ['margin-inline-start', 'min(0px, var(--inset) - 2 * var(--pad))'],
-  ['padding-inline-start', 'max(var(--inset), 2 * var(--pad))'],
-];
+/** A quote of the article itself starts on the line. One inside a card or a column is still centred. */
+const START = [['padding-inline-start', 'var(--inset)']];
+const QUOTE_START = [...START, ['--quote', 'self-start'], ['--quote-words', 'start']];
+/** A task list has its boxes among its words. */
+const NO_MARKER = [['padding-inline-start', '0px']];
 
 /** @param {HTMLElement} node @param {string[][]} rules */
 function set(node, rules) {
@@ -24,12 +34,12 @@ function set(node, rules) {
 
 /** @param {HTMLElement} node an article's block on the canvas @param {HTMLElement} content */
 export function startOnLine(node, content) {
-  const tag = content.localName, list = tag === 'ul' || tag === 'ol';
+  const tag = content.localName, list = tag === 'ul' || tag === 'ol', quote = tag === 'blockquote';
   // Headings, text, buttons and links carry a direction. Pictures, cards and forms leave it to their parts.
-  if (!list && tag !== 'blockquote' && !content.hasAttribute('dir')) return;
+  if (!list && !quote && !content.hasAttribute('dir')) return;
   node.dataset.line = '';
-  set(node, list ? LIST_ROOM : [['padding-inline-start', 'var(--inset)']]);
-  if (list) set(content, HANGING);
+  set(node, quote ? QUOTE_START : START);
+  if (list) set(content, content.getAttribute('role') === 'list' ? NO_MARKER : HANGING);
 }
 
 /** @param {string[][]} rules @param {string} [end] */
@@ -40,9 +50,10 @@ export function lineCss(scope) {
   const block = `${scope} [data-article] [data-slot=agility-block]`;
   // A list of steps carries its own margin inline.
   return `${block} > :is(p,[dir]):not([data-slot]) { max-inline-size: var(--agility-column); }
-${block}:has(> :is([dir],blockquote)) { padding-inline-start: var(--inset); }
+${block}:has(> :is([dir],ul,ol)) { ${text(START)} }
+${block}:has(> blockquote) { ${text(QUOTE_START)} }
 ${block}:has(> :is(a,h1)),
 ${block}:has(> :is([dir],ul,ol,blockquote)):has(:dir(rtl)) { padding-inline-end: var(--inset); }
-${block}:has(> :is(ul,ol)) { ${text(LIST_ROOM)} }
-${block} > :is(ul,ol) { ${text(HANGING, ' !important')} }`;
+${block} > :is(ul,ol) { ${text(HANGING, ' !important')} }
+${block} > [role=list] { ${text(NO_MARKER, ' !important')} margin-inline-start: 0 !important; }`;
 }

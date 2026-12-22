@@ -1,22 +1,31 @@
 // The editor puts words, lists and quotes on an article's line inline, and readers get it from a stylesheet. Hold the
-// two together, and leave every other block and every other page alone. dev-left-edge.test.mjs measures the pixels.
-import { equal, ok } from 'node:assert/strict';
+// two together, and leave every other block and every other page alone. dev-left-edge.test.mjs and
+// dev-list-room.test.mjs measure the pixels.
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { LIVE_CSS } from '../scripts/lib/dev-live-page.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { SITE_CSS } from '../src/canvas/page-css.js';
-import { canvasType } from '../src/canvas/prose.js';
+import { blockHtml } from '../src/canvas/page-render.js';
 
 const { document } = new JSDOM('').window;
-const SIDES = ['margin-inline-start', 'padding-inline-start'];
+const START = 'padding-inline-start', SIDES = ['margin-inline-start', START];
+const QUOTE = [[START, 'var(--inset)'], ['--quote', 'self-start'], ['--quote-words', 'start']];
+const items = (/** @type {number} */ count) => Array.from({ length: count }, (_, i) => `Item ${i + 1}`);
+const steps = items(10).map((text) => ({ title: 'Step', text }));
+const quote = { type: 'quote', text: 'Words.' };
 const BLOCKS = [
-  { id: 'dots', type: 'list', items: ['One', 'Two'] },
-  { id: 'numbers', type: 'list', ordered: true, items: ['One', 'Two'] },
-  { id: 'steps', type: 'steps', steps: [{ title: 'One', text: 'First.' }] },
-  { id: 'quote', type: 'quote', text: 'Words.' },
+  { id: 'dots', type: 'list', items: items(12) },
+  { id: 'numbers', type: 'list', ordered: true, items: items(9) },
+  { id: 'ten', type: 'list', ordered: true, items: items(10) },
+  { id: 'late', type: 'list', ordered: true, start: 98, items: items(3) },
+  { id: 'steps', type: 'steps', steps },
+  { id: 'tasks', type: 'list', task: true, items: [{ text: 'One', checked: true }] },
+  { id: 'quote', ...quote },
   { id: 'card', type: 'callout', text: 'Words.' },
+  { id: 'columns', type: 'columns', columns: [{ blocks: [{ id: 'within', ...quote }] }] },
   { id: 'photo', type: 'figure', src: '/media/start-shape.png', alt: 'A shape' },
   { id: 'words', type: 'paragraph', text: 'Words.' },
 ];
@@ -38,31 +47,46 @@ test('a list and a quote get the same rule in the editor as for readers', () => 
   const at = draw(true);
   for (const id of ['dots', 'numbers', 'steps']) {
     const [node, list] = at(id);
+    deepEqual(SIDES.map((side) => node.style.getPropertyValue(side)), ['', 'var(--inset)'], id);
     for (const css of [LIVE_CSS, SITE_CSS]) {
       for (const side of SIDES) {
-        const room = node.style.getPropertyValue(side), hang = list.style.getPropertyValue(side);
-        ok(room && hang, `${id} ${side}: ${room} / ${hang}`);
-        ok(css.includes(`${side}: ${room};`), `${id}: the block's ${side}`);
-        ok(css.includes(`${side}: ${hang} !important;`), `${id}: the list's ${side}`);
+        const value = list.style.getPropertyValue(side);
+        ok(value && css.includes(`${side}: ${value} !important;`), `${id}: ${side}: ${value}`);
       }
     }
   }
-  for (const id of ['quote', 'words']) equal(at(id)[0].style.getPropertyValue(SIDES[1]), 'var(--inset)', id);
-  for (const { id } of BLOCKS) equal('line' in at(id)[0].dataset, !['card', 'photo'].includes(id), id);
+  const [node] = at('quote');
+  deepEqual(QUOTE.map(([key]) => [key, node.style.getPropertyValue(key)]), QUOTE);
+  const rule = QUOTE.map(([key, value]) => `${key}: ${value};`).join(' ');
+  for (const css of [LIVE_CSS, SITE_CSS]) ok(css.includes(`:has(> blockquote) { ${rule} }`));
+  equal(at('words')[0].style.getPropertyValue(START), 'var(--inset)');
+  equal(at('tasks')[1].style.getPropertyValue(START), '0px');
 });
 
-test('pictures and cards keep their place, and a page without the article look keeps all of them', () => {
-  for (const [article, ids] of /** @type {[boolean, string[]][]} */ ([[true, ['card', 'photo']],
-    [false, BLOCKS.map(({ id }) => id)]])) {
-    const at = draw(article);
-    for (const id of ids) for (const side of SIDES) equal(at(id)[0].style.getPropertyValue(side), '', `${id} ${side}`);
+test('a list says how many digits its longest number has, the same in the editor and for readers', () => {
+  const at = draw(true);
+  for (const [id, digits] of [['dots', ''], ['numbers', ''], ['ten', '2'], ['late', '3'], ['steps', '2']]) {
+    const block = BLOCKS.find((b) => b.id === id);
+    const page = new JSDOM(blockHtml(block, undefined, new Set(), undefined, 'p', true)).window.document;
+    const root = /** @type {HTMLElement} */ (page.querySelector('ol, ul'));
+    for (const list of [at(id)[1], root]) equal(list.style.getPropertyValue('--digits').trim(), digits, id);
   }
 });
 
-test('only an article starts its quotes on the line', () => {
-  const canvas = document.createElement('div');
-  canvasType(canvas, true);
-  equal(canvas.style.getPropertyValue('--quote'), 'self-start');
-  canvasType(canvas, false);
-  equal(canvas.style.getPropertyValue('--quote'), '');
+test('pictures and cards keep their place, and a page without the article look keeps all of them', () => {
+  const still = ['card', 'columns', 'photo'];
+  for (const [article, ids] of /** @type {[boolean, string[]][]} */ ([[true, still],
+    [false, BLOCKS.map(({ id }) => id)]])) {
+    const at = draw(article);
+    for (const id of ids) {
+      ok(!('line' in at(id)[0].dataset), id);
+      for (const side of SIDES) equal(at(id)[0].style.getPropertyValue(side), '', `${id} ${side}`);
+    }
+  }
+});
+
+test('a quote inside a column of an article is still centred', () => {
+  const [node] = draw(true)('columns'), within = node.querySelector('blockquote');
+  ok(within?.getAttribute('style')?.includes('justify-items: var(--quote, center)'));
+  for (let up = within?.parentElement; up; up = up.parentElement) equal(up.style.getPropertyValue('--quote'), '');
 });

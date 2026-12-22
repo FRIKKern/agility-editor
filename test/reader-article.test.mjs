@@ -1,5 +1,5 @@
 // Replay the ordinary matrix runs with the outer article column included. Painted lines belong to browser CI.
-import { equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -7,6 +7,7 @@ import { LIVE_CSS, renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { startPage } from '../scripts/lib/start-page.mjs';
+import { EDITOR_RULES, insetRules, readerRules } from '../test-support/line-rules.mjs';
 import { readerDocuments } from '../test-support/reader-documents.mjs';
 import { measuredStyle, measureWidth } from '../src/canvas/reader-type.js';
 import { PAPER, QUOTE } from '../src/canvas/prose.js';
@@ -27,12 +28,12 @@ const canvas = document.createElement('div');
 renderCanvas(canvas, section, 'wide', { selected: [], lifted: null, showTypeNames: false });
 const layout = readFileSync(new URL('../src/chrome/layout.css', import.meta.url), 'utf8');
 const faces = replay(units, labels);
-// The title and a link end with the column too. So does a block with words from right to left, for a browser to tell.
-const TITLE = /:has\(>\s?(:is\(a,h1\))\),[^{]*:has\(:dir\(rtl\)\)\s?\{\s?padding-inline-end:\s?var\(--inset\)/;
+// The blocks that end with the column whatever their direction, from the whole selector list of that rule.
+const titled = css => /^[^()]*:has\(>\s?(:is\([^()]*\))\)/.exec(insetRules(css).at(-1)?.[0])?.[1];
 
 for (const [name, css] of Object.entries({ canvas: layout, live: LIVE_CSS, site: site.css })) {
   test(name + ' keeps the measured subheading and quote outside the title inset', () => {
-    const selector = TITLE.exec(css)?.[1];
+    const selector = titled(css);
     ok(selector);
     const cell = type => name === 'canvas' ? canvas.querySelector(`[data-block-id="kind-${type}"]`).firstElementChild
       : (name === 'site' ? page : document).querySelector(`[data-block="kind-${type}"]`);
@@ -108,8 +109,10 @@ test('a nested paragraph keeps the body measure while preceding labels use plain
 });
 
 test('the title takes its inset from the regular body font on every surface', () => {
-  for (const css of [layout, LIVE_CSS, site.css]) {
-    const selector = TITLE.exec(css)?.[1];
+  for (const [css, rules] of [[layout, EDITOR_RULES], [LIVE_CSS, readerRules('main[data-live]')],
+    [site.css, readerRules('[data-agility-page]')]]) {
+    deepEqual(insetRules(css), rules, 'no other block is placed by the inset');
+    const selector = titled(css);
     ok(selector);
     ok(document.createElement('h1').matches(selector), 'H1 must use the body inset before its font doubles');
     ok(!document.createElement('p').matches(selector));

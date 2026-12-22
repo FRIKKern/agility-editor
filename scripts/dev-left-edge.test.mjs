@@ -1,6 +1,7 @@
 // The title, headings, text, lists and quotes of an article start on the same line down the page, in the editor and for
 // readers. Words from right to left share a line on the other side. Pictures, cards and forms keep the wider column.
-// Measured on the painted words: a list's bullets and numbers hang outside the line.
+// Measured on the painted words. Bullets and numbers hang outside the line where the page has room beside it; on a
+// narrower one they stand on the line and the words move in (dev-list-room.test.mjs).
 import { equal, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -64,9 +65,9 @@ const READ = `(async () => {
         left = Math.min(left, r.left); right = Math.max(right, r.right); lines.add(Math.round(r.top));
       }
     }
-    const box = root.getBoundingClientRect(), hold = block.getBoundingClientRect();
+    const box = root.getBoundingClientRect();
     out[id] = { left: left - from.left, right: right - from.left, lines: lines.size, box: box.left - from.left,
-      width: box.width, hold: hold.left - from.left, size: parseFloat(getComputedStyle(root).fontSize) };
+      width: box.width };
   }
   return { width: from.width, out };
 })()`;
@@ -108,14 +109,12 @@ test('an article’s words start on one line down the page, in the editor and fo
         wider: Object.fromEntries(WIDER.map((id) => [id, [round(out[id].box), round(out[id].width)]])),
         lines: Object.fromEntries(LINE.map((id) => [id, out[id].lines])) }));
       // A button's words sit inside its own padding, so its box is what stands on the line.
-      for (const id of LINE) near(id === 'button' ? out[id].box : out[id].left, line, `${where} ${id}`);
+      // So does a list where there is no room for its markers in the margin.
+      const boxed = width < 1280 ? ['button', 'dots', 'numbers', 'steps'] : ['button'];
+      for (const id of LINE) near(boxed.includes(id) ? out[id].box : out[id].left, line, `${where} ${id}`);
       for (const id of RIGHT) near(out[id].right, line + out.title.width, `${where} ${id}, right edge`);
       for (const id of WIDER) near(out[id].box, out.photo.box, `${where} ${id}, as wide as a picture`);
       ok(out.photo.box <= line + 1 && out.photo.width >= out.text.width - 1, `${where}: a picture keeps its width`);
-      // The edge of a chosen block cuts off what is outside it, bullets and numbers too.
-      for (const id of ['dots', 'numbers', 'steps']) {
-        ok(path !== '/' || out[id].left - out[id].hold >= out.text.size * 1.5 - 1, `${where} ${id}: room for a marker`);
-      }
     }
   }
   await view(390, 'light');
@@ -123,12 +122,5 @@ test('an article’s words start on one line down the page, in the editor and fo
   await click('[data-block-id=dots]');
   equal(await evaluate(`${query('[data-block-id=dots]')}.ariaSelected`), 'true');
   await shot('390-chosen-list', '[data-block-id=dots]');
-
-  // Text twice as large: the words of a list move in, and a number of two figures stays on the page.
-  await open('/live', "!!document.querySelector('[data-block=button]')", 'light');
-  await evaluate("document.documentElement.style.fontSize = '32px'");
-  const { out } = await evaluate(READ);
-  await shot('390-large-text', 'main[data-live]');
-  ok(out.numbers.size >= 32 && out.numbers.left >= out.numbers.size * 1.5, JSON.stringify(out.numbers));
   equal(wrong.join('\n'), '');
 });
