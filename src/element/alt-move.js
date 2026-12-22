@@ -19,7 +19,7 @@ export function altMove(page, frame, ids, key, fields) {
   const ops = row?.ops ?? (step ? stepArticle(page, ids, step, frame)
     : moveByKey(page, frame, ids, { key }, fields).ops);
   const over = wouldCover(page, ops, frame, ids, fields);
-  if (over) return { ops: [], step, why: over };
+  if (over) return { ops: [], step, why: over.text, how: over.how };
   if (ops.length) return { ops, step, grid: Boolean(row), left: row?.left };
   return step ? { ops, step, why: partStuck(page, ids, step, frame, fields),
     how: { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` } }
