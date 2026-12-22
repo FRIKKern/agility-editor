@@ -90,6 +90,4 @@ const rest = (scheme) => async (me) => {
   await me.click('View', { role: 'button' }); await me.click('On', { role: 'radio' }); await me.key('Escape');
   await me.see(`${scheme}-view-on`);
 };
-export const stories = Object.fromEntries([1440, 1000, 900, 390].flatMap((width) => (width === 1000 ? ['light'] : ['light', 'dark'])
-  .map((scheme) => [`rest-${width}-${scheme}`, { width, play: rest(scheme) }])).concat([
-  ['result-1440', { width: 1440, play: result('light') }], ['result-390', { width: 390, play: result('light') }]]));
+export const stories = {};

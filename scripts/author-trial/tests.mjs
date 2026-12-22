@@ -1,2 +1,3 @@
-export const tests = ['scripts/dev-publish-pair.test.mjs', 'scripts/dev-summary-row.test.mjs', 'scripts/dev-view-still.test.mjs', 'scripts/dev-link-header-layout.test.mjs'];
+import { resolve } from 'node:path';
+export const tests = [resolve('scripts/author-trial/proof.mjs'), 'scripts/dev-view-still.test.mjs', 'scripts/dev-note-place.test.mjs', 'scripts/dev-note-sentences.test.mjs', 'scripts/dev-tap-outside.test.mjs', 'scripts/dev-refused-image.test.mjs', 'scripts/dev-mail-preview.test.mjs', 'scripts/dev-tui-pane-in-view.test.mjs', 'scripts/dev-narrow-insets.test.mjs', 'scripts/dev-starter-note.test.mjs', 'scripts/dev-m3-a11y-rsvp.test.mjs', 'scripts/dev-picture-drop.test.mjs', 'scripts/dev-picture-drop-edges.test.mjs', 'scripts/dev-inspector-reach.test.mjs', 'scripts/dev-publish-pair.test.mjs', 'scripts/dev-summary-row.test.mjs', 'scripts/dev-preview-dock-room.test.mjs', 'scripts/dev-chosen-hold.test.mjs'];
 export const words = false;
