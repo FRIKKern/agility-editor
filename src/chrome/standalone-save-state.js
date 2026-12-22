@@ -3,6 +3,11 @@ import { createChromeButton } from './button.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 
+/** The editor answers here whether something on its page holds changes that aren't in the page yet: an open text or
+ * form, a field beside the canvas, a picture being read. The leave warning asks the same
+ * (../element/standalone-leave.js). */
+export const HOLDS_CHANGES = Symbol('holds changes');
+
 export class DraftConflict extends Error { name = 'DraftConflict'; }
 
 /** As Check page says it: the editor's server, not a "save service" the author never chose. */
@@ -33,6 +38,15 @@ export async function requestStandalone(path, options) {
   const data = await response.json().catch(() => ({}));
   throw new Error(data.error || 'The editor’s server refused the request.');
 }
+
+/** Why Check page has no result. @param {Error} error */
+export const notChecked = (error) => error.cause instanceof TypeError
+  ? 'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.'
+  : `This version wasn’t checked. ${error.message}`;
+
+/** Stores the page, or resets it when there is none. @param {object | null} section @param {string} body */
+export const sendDraft = (section, body) =>
+  requestStandalone(section ? '/api/draft' : '/api/reset', { method: section ? 'PUT' : 'POST', body });
 
 /**
  * @param {import('./standalone-shell.js').ShellEditor} editor
@@ -89,7 +103,7 @@ export function createSaveState(editor, retry, region) {
   function show(message, calm = false, standing = '') {
     region.style.color = 'var(--ui-foreground)';
     region.toggleAttribute('data-saving', calm);
-    const text = standing ? `${message}\n${standing}` : message;
+    const text = [message, standing].filter(Boolean).join('\n');
     if (region.textContent === text) return;
     // The same problem with a new count ("now 611") is the same news.
     const news = (standing || message).replace(/\d+/g, '#');
@@ -114,9 +128,11 @@ export function createSaveState(editor, retry, region) {
     succeeded(toFix) {
       notes = toFix ? `This must be fixed before the page can be published:\n${toFix.text}` : '';
       offer(toFix?.blocks);
-      // A save that follows a failed one says it worked, once: the next save or error takes its place.
-      if (notes) show('Saved.', true, notes);
-      else if (saving) show(saveError ? 'Saved.' : '', Boolean(saveError));
+      // A save that follows a failed one says it worked, once: the next save or error takes its place. Not while
+      // something holds changes: they aren't saved.
+      const all = editor[HOLDS_CHANGES]?.() ? '' : 'Saved.';
+      if (notes) show(all, true, notes);
+      else if (saving) show(saveError ? all : '', Boolean(saveError));
       saving = false;
       saveError = '';
       conflicted = false;
@@ -146,6 +162,14 @@ export function createSaveState(editor, retry, region) {
         const what = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' }[kind];
         show(`Could not ${what}. The page is unchanged. ${error.message} ${saveError}`.trim());
       }
+    },
+    /** The page it was about is no longer open. */
+    forget() {
+      saveError = notes = '';
+      saving = conflicted = sent = unsaved = false;
+      offer();
+      guard();
+      show('');
     },
     showEditorError(message) {
       if (!saving) show(saveError ? `${saveError} ${message}` : message);

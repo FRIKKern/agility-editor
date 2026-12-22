@@ -3,13 +3,15 @@
 // where a block has the same id. The author may also have a text open on the canvas: putting a picture in draws the
 // canvas again, which would close it, so the picture waits.
 import { STANDALONE_HISTORY } from '../history/stack.js';
+import { locked } from './save-lock.js';
 
-/** @typedef {HTMLElement & { readOnly?: boolean,
+/** @typedef {HTMLElement & { readOnly: boolean,
  *   [STANDALONE_HISTORY]?: () => { prepare?: Function } }} PictureEditor */
 
 // An open text says so with the attribute (../element/open-words.js); the text box and the paragraph form are known
-// by what they are, as they are there.
-const WRITING = '[data-agility-unsaved], [data-slot=agility-text], [aria-label="Edit paragraph"][role=group]';
+// by what they are, as they are there. The panel's picture fields use it too, while a picture is on its way.
+const WRITING = '[data-agility-unsaved]:not([data-block-type]), [data-slot=agility-text], '
+  + '[aria-label="Edit paragraph"][role=group]';
 
 /** @param {string} name */
 export const replacedWords = (name) => `“${name}” was not added, since the page it was chosen for was replaced.`;
@@ -22,8 +24,14 @@ export function picturePage(doc, panel) {
     /** What stays the same for as long as the page does: its Undo. The editor starts a new one exactly when a page is
      * put in, never for a save, an edit, Undo or someone else's step. */
     mark: () => editor()?.[STANDALONE_HISTORY]?.().prepare,
-    /** While a save runs the editor is read-only. An edit tried then would also apply the panel's own fields later. */
-    saving: () => editor()?.readOnly === true,
+    /** Whether the editor takes no step now, as while the page is replaced. During a save of an edit it takes every
+     * step at once, a picture too, and the next save has it (save-lock.js). */
+    locked() {
+      const el = editor();
+      return el !== null && locked(el);
+    },
+    /** Whether another page is being put in this one's place. */
+    replacing: () => editor()?.getAttribute('draft-saving') === 'load',
     /** Whether the author has a text open on the canvas. */
     writing: () => Boolean(editor()?.querySelector(WRITING)),
     /** Says something about the page as a whole, where it says that it was reset: no block is selected then. An app

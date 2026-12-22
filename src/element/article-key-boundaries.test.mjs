@@ -8,34 +8,59 @@ import { dispatchFrom, mount } from './embed-harness.mjs';
 const order = el => el.section.blocks.map(b => b.id).join();
 const once = 'p1,h1,img,a1';
 
-for (const host of ['standalone', 'Core 0.2']) {
-  for (const action of ['Cmd+Z', 'Ctrl+Z', 'Undo', 'Undo button', 'Escape']) {
-    test(host + ' ' + action + ' cancels the waiting move while the first write finishes', async t => {
-      const state = host === 'standalone' ? await saving(t) : core();
-      const { el, press, release, finish, key, page } = state;
-      const writes = 'puts' in state ? state.puts : state.calls;
-      press('Down');
-      press('Down');
-      release();
-      const button = /** @type {HTMLElement} */ (el.querySelector('[aria-label="Undo"]').childNodes[0]);
-      assert.match(button.title, /cancel waiting moves/i);
-      if (action === 'Undo button') {
-        assert.equal(button.hasAttribute('data-disabled'), false);
-        dispatchFrom(button, 'click');
-      } else if (action === 'Undo') assert.ok(el.undo());
-      else if (action === 'Escape') assert.ok(key('Escape'));
-      else assert.ok(key('z', { metaKey: action === 'Cmd+Z', ctrlKey: action === 'Ctrl+Z' }));
-      finish();
-      await setImmediate();
-      assert.equal(order(el), once);
-      assert.equal(writes.length, 1);
-      assert.doesNotMatch(button.title, /waiting|after saving/i);
-      assert.ok(el.undo());
-      await setImmediate();
-      assert.deepEqual(el.section, page);
-    });
-  }
+const ACTIONS = ['Cmd+Z', 'Ctrl+Z', 'Undo', 'Undo button', 'Escape'];
+for (const action of ACTIONS) {
+  test('Core 0.2 ' + action + ' cancels the waiting move while the first write finishes', async () => {
+    const { el, press, release, finish, key, page, calls } = core();
+    press('Down');
+    press('Down');
+    release();
+    const button = /** @type {HTMLElement} */ (el.querySelector('[aria-label="Undo"]').childNodes[0]);
+    assert.match(button.title, /cancel waiting moves/i);
+    if (action === 'Undo button') {
+      assert.equal(button.hasAttribute('data-disabled'), false);
+      dispatchFrom(button, 'click');
+    } else if (action === 'Undo') assert.ok(el.undo());
+    else if (action === 'Escape') assert.ok(key('Escape'));
+    else assert.ok(key('z', { metaKey: action === 'Cmd+Z', ctrlKey: action === 'Ctrl+Z' }));
+    finish();
+    await setImmediate();
+    assert.equal(order(el), once);
+    assert.equal(calls.length, 1);
+    assert.doesNotMatch(button.title, /waiting|after saving/i);
+    assert.ok(el.undo());
+    await setImmediate();
+    assert.deepEqual(el.section, page);
+  });
+}
 
+// Agility's own page has no waiting moves: each is on the page at once, and so is an Undo of them.
+for (const action of ACTIONS) {
+  test('standalone ' + action + ' during a save finds both moves on the page', async t => {
+    const { el, press, release, finish, key, page, puts } = await saving(t);
+    press('Down');
+    press('Down');
+    release();
+    const button = /** @type {HTMLElement} */ (el.querySelector('[aria-label="Undo"]').childNodes[0]);
+    const both = 'p1,img,h1,a1';
+    assert.equal(order(el), both);
+    assert.doesNotMatch(button.title, /waiting|after saving/i);
+    if (action === 'Undo button') dispatchFrom(button, 'click');
+    else if (action === 'Undo') assert.ok(el.undo());
+    else if (action === 'Escape') key('Escape');
+    else assert.ok(key('z', { metaKey: action === 'Cmd+Z', ctrlKey: action === 'Ctrl+Z' }));
+    const now = el.section;
+    if (action === 'Escape') assert.equal(order(el), both, 'Escape takes nothing back');
+    else assert.deepEqual(now, page, 'one Undo for one run of keys');
+    finish();
+    await setImmediate();
+    assert.deepEqual(el.section, now, 'the answer changes nothing');
+    assert.deepEqual(puts.map(write => write.rev), ['1', '2']);
+    assert.deepEqual(puts[1].section, now);
+  });
+}
+
+for (const host of ['standalone', 'Core 0.2']) {
   test(host + ' Undo with no waiting move runs after acceptance, on the saved revision', async t => {
     const state = host === 'standalone' ? await saving(t) : core();
     const { el, press, release, finish, page } = state;
@@ -153,20 +178,24 @@ test('a deliberate host read-only lock never opens an article queue', () => {
   assert.deepEqual(details('ops'), []);
 });
 
-test('a failed standalone PUT never replays waiting keys or silently discards a requested Undo', async t => {
-  const { el, puts, press, release, finish, message } = await saving(t, 1);
+test('Undo during a standalone PUT that fails stays done, and the next save stores it', async t => {
+  const { el, puts, page, press, release, finish } = await saving(t, 1);
   press('Right');
   release();
   assert.ok(press('Down'));
   release();
-  assert.ok(el.undo(), 'cancel the waiting Down');
-  assert.ok(el.undo(), 'undo the Right once it is saved');
+  assert.ok(el.undo(), 'the Down');
+  assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [1, 6, 4, 22]);
+  assert.ok(el.undo(), 'the Right');
   finish();
   await setImmediate();
-  assert.equal(puts.length, 1);
+  assert.equal(puts.length, 1, 'nothing is sent again by itself');
   assert.equal(el.hasAttribute('draft-unsaved'), true);
-  assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [1, 6, 4, 22]);
-  assert.match(message(), /save failed.*not been undone/i);
+  assert.deepEqual(el.section, page);
+  assert.ok(el.redo());
+  await setImmediate();
+  assert.deepEqual([puts.length, el.hasAttribute('draft-unsaved')], [2, false]);
+  assert.deepEqual(puts[1].section, el.section);
 });
 
 test('a superseded Core move drops its deferred Undo without touching the replacement', async () => {

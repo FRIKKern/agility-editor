@@ -29,7 +29,8 @@ export async function openPhotoTab(t, edit, width = 1440, scheme = 'light') {
   };
   const said = () => evaluate(`[...${query(FIELD)}.querySelectorAll('[role=alert], [role=status]')]
     .filter((node) => node.checkVisibility()).map((node) => node.textContent).join(' ')`);
-  /** Chooses a file, as the system's picker would hand it over. @param {string} name @param {Buffer} bytes */
+  /** Chooses a file, as the system's picker would hand it over, and gives its path. @param {string} name
+   * @param {Buffer} bytes */
   const choose = async (name, bytes) => {
     const path = join(dir, name);
     await writeFile(path, bytes);
@@ -47,6 +48,7 @@ export async function openPhotoTab(t, edit, width = 1440, scheme = 'light') {
     await evaluate(`${query(FILE)}.value = ''`);
     const { result } = await send('Runtime.evaluate', { expression: query(FILE) });
     await send('DOM.setFileInputFiles', { files: [path], objectId: result.objectId });
+    return path;
   };
   /** The longest the page stood still since the last file was chosen, in ms. */
   const longest = () => evaluate('Math.round(window.longest)');

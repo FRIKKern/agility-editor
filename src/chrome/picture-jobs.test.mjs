@@ -18,7 +18,7 @@ test('the last file chosen wins, whichever is ready first', async () => {
   assert.deepEqual(sources(j), [url(picture(2))]);
 });
 
-test('during a save: the last file wins, and nothing is tried until the save has ended', async () => {
+test('while the editor takes no steps: the last file wins, and nothing is tried until it does', async () => {
   const i = mount();
   i.editor.readOnly = true;
   await i.open(await i.choose(picture(1)));
@@ -33,7 +33,7 @@ test('during a save: the last file wins, and nothing is tried until the save has
   assert.equal(i.tried.length, 1, 'the first file never comes after it');
 });
 
-test('a picture that changed meanwhile is left alone, also when it changed during a save', async () => {
+test('a picture that changed meanwhile is left alone, also when it changed while it waited', async () => {
   for (const save of [false, true]) {
     const i = mount(), at = await i.choose(picture(1));
     i.editor.readOnly = save;

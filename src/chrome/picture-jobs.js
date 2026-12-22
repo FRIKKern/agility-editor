@@ -1,6 +1,6 @@
-// A chosen file on its way into the page. Reading it, making it smaller and waiting for a save all take time, and the
-// author goes on working. So nothing decided before a wait is trusted after it: at the moment the picture is put on the
-// page, in one go with no wait between, this asks again whether it is still the last thing chosen for its block,
+// A chosen file on its way into the page. Reading it, making it smaller and waiting for its turn all take time, and
+// the author goes on working. So nothing decided before a wait is trusted after it: at the moment the picture is put
+// on the page, in one go with no wait between, this asks again whether it is still the last thing chosen for its block,
 // whether the page, the block and its old picture are still there, whether the author is in the middle of a text, and
 // whether the page still has room.
 import { MAIL_HIDES, mailHides, PAGE_FULL, PAGE_TIGHT, readImageFile, sizeWords } from './image-file.js';
@@ -14,11 +14,16 @@ import { picturePage, replacedWords } from './picture-page.js';
 export const REFUSED = 'The image was not added: the editor is busy or read-only. Try again.';
 export const CHANGED = 'The image was not added: the picture here changed while it was made ready. Choose it again.';
 export const STOPPED = 'The chosen image was not added, since you began to write an address.';
+export const TOO_SLOW = 'The image was not added: it took too long to open. Try again, or choose another file.';
+export const FAILED = 'The image was not added: something went wrong on the way. Choose it again.';
 export const SAME = 'This picture is already here.';
 export const READY = 'The image is ready. It goes in when you have finished the text you are writing.';
-/** How often a finished picture asks whether it can go in, in ms. It waits for a save or for the author's own writing
- * for as long as that takes; an editor that refuses it for another reason gets this long. */
+/** How often a finished picture asks whether it can go in, in ms. It waits while the page is replaced or the author
+ * writes, for as long as that takes; an editor that refuses it for another reason gets this long. */
 const ASK = 200, REFUSAL_WAIT = 5000;
+/** The longest one file may take to be read and made smaller, in ms. A large photo takes a few seconds. A browser that
+ * never answers must not leave the author waiting, or asked about unsaved work, for ever. */
+const MOST_TIME = 60000;
 /** How often a picture is made ready again when the page has filled up meanwhile. */
 const TRIES = 3;
 
@@ -51,6 +56,9 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     if (job) jobs.set(id, job);
     else jobs.delete(id);
     win[jobs.size ? 'addEventListener' : 'removeEventListener']('beforeunload', leaving);
+    // Until it is in the page it isn't saved (../element/standalone-leave.js).
+    if (jobs.size) group?.setAttribute('data-agility-unsaved', 'true');
+    else group?.removeAttribute('data-agility-unsaved');
   }
 
   /** The words the author has written for this picture since choosing it: the ones in the field, or already applied.
@@ -66,7 +74,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     return words;
   }
 
-  /** Puts the picture on the page once no save is running and no text is open.
+  /** Puts the picture on the page once the editor takes steps and no text is open.
    * @param {Block} start the block as the file was chosen @param {Job} job @param {string} src
    * @param {() => Block | null | undefined} find
    * @returns {Promise<'in' | 'stopped' | 'replaced' | 'gone' | 'full' | string>} what became of it, or what is wrong */
@@ -78,29 +86,53 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
       if (!now) return 'gone';
       if (now.src !== start.src) return CHANGED;
       if (writing) tell(start.id, '', READY);
-      else if (!page.saving()) {
+      else if (!page.locked()) {
         const set = { src, ...written(job, start, now) };
         /** @type {Patch} */ const patch = { op: 'patch-block', id: start.id, set };
         if (place.imageIssue?.(patch)) return 'full';
         if (place.onPatch(patch, false) !== false) return 'in';
       }
       if (waited >= REFUSAL_WAIT || (!writing && place.block()?.id === start.id && locked())) return REFUSED;
-      if (!writing && !page.saving()) waited += ASK;
+      if (!writing && !page.replacing()) waited += ASK;
       await new Promise((done) => win.setTimeout(done, ASK));
     }
   }
 
-  /** @param {File} chosen @param {Block} start */
+  /** Reads the file and makes it smaller, or says that it took too long. @param {File} chosen
+   * @param {(src: string) => boolean} fits @returns {Promise<import('./image-file.js').Chosen>} */
+  async function ready(chosen, fits) {
+    let timer = 0;
+    const late = new Promise((done) => { timer = win.setTimeout(() => done({ issue: TOO_SLOW }), MOST_TIME); });
+    try {
+      return await Promise.race([readImageFile(win, chosen, fits), late]);
+    } finally {
+      win.clearTimeout(timer);
+    }
+  }
+
+  /** Every chosen file gets an answer, whatever goes wrong. @param {File} chosen @param {Block} start */
   async function add(chosen, start) {
-    const { id } = start, section = place.page(), job = { alt: false, caption: false, page: page.mark() };
+    const job = { alt: false, caption: false, page: page.mark() };
+    set(start.id, job);
+    try {
+      await bring(chosen, start, job);
+    } catch {
+      if (jobs.get(start.id) !== job) return;
+      set(start.id);
+      tell(start.id, FAILED);
+    }
+  }
+
+  /** @param {File} chosen @param {Block} start @param {Job} job */
+  async function bring(chosen, start, job) {
+    const { id } = start, section = place.page();
     const find = () => place.page() === section ? place.find(id) : null;
     const fits = (/** @type {string} */ src) => !place.imageIssue?.({ op: 'patch-block', id, set: { src } });
     const known = marks.get(id);
-    set(id, job);
     stopped.delete(id);
     page.clear();
     tell(id, '', `Getting “${chosen.name}” ready for the page…`);
-    let made = await readImageFile(win, chosen, fits), became = '', same = false;
+    let made = await ready(chosen, fits), became = '', same = false;
     for (let tries = 1; ; tries++) {
       const src = made.src ?? '', now = find();
       same = Boolean(src) && (src === start.src || (known?.src === start.src && known?.mark === made.mark));
@@ -110,7 +142,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
       else if (made.issue || now.src !== start.src) became = made.issue || CHANGED;
       else became = same ? 'in' : await put(start, job, src, find);
       if (became !== 'full' || tries === TRIES) break;
-      made = await readImageFile(win, chosen, fits); // another edit took the room: make it fit what is left
+      made = await ready(chosen, fits); // another edit took the room: make it fit what is left
     }
     if (jobs.get(id) !== job) return; // another file, or an address, took its place and says so itself
     set(id);

@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { setTimeout } from 'node:timers/promises';
 import { createBlockInspector } from '../src/chrome/block-inspector.js';
+import { locked } from '../src/chrome/save-lock.js';
 import { STANDALONE_HISTORY } from '../src/history/stack.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -25,16 +26,19 @@ export function mount(id = 'img') {
   // Opened, but jsdom can't draw it: as a page with no room for any size of it.
   Object.assign(window, { createImageBitmap: async () => { opened++; return { width: 9, height: 9, close() {} }; } });
   window.HTMLCanvasElement.prototype.getContext = () => null;
-  let blocks = structuredClone(START), selected = id, room = Infinity;
+  let blocks = structuredClone(START), selected = id, room = Infinity, broken = false;
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
   let inspector;
   try {
     inspector = createBlockInspector(window.document, {
       linkPage: () => ({ sectionId: 's1', blocks }),
-      imageIssue: ({ set }) => String(set.src).startsWith('data:') && room <= 0 ? 'too big' : '',
+      imageIssue: ({ set }) => {
+        if (broken) throw new Error('broken');
+        return String(set.src).startsWith('data:') && room <= 0 ? 'too big' : '';
+      },
       onPatch: (patch) => {
         tried.push(patch);
-        if (editor.readOnly) return false;
+        if (locked(editor)) return false;
         calls.push(patch);
         blocks = blocks.map((block) => block.id === patch.id ? { ...block, ...patch.set } : block);
         sync();
@@ -52,12 +56,14 @@ export function mount(id = 'img') {
   sync();
   const file = panel.querySelector('input[type=file]'), field = panel.querySelector('ui-field:has([name=src])');
   return {
-    calls, tried, window, editor, opened: () => opened, block: (which = 'img') => blocks.find((b) => b.id === which),
+    calls, tried, window, editor, field, opened: () => opened,
+    block: (which = 'img') => blocks.find((b) => b.id === which),
     set: (next) => { blocks = next; sync(); },
     /** Another page in its place, as Reset and Load do. */
     replace: (next) => { prepare = () => {}; blocks = next; selected = ''; sync(); },
     select: (next) => { selected = next; sync(); },
     room: (left) => { room = left; },
+    /** Something in the page fails when it is asked. */ breaks: () => { broken = true; },
     said: () => [...field.querySelectorAll('[role=alert], [role=status]')]
       .filter((/** @type {any} */ node) => !node.hidden).map((node) => node.textContent).join(' '),
     async choose(bytes, name = 'a.png', type = 'image/png') {

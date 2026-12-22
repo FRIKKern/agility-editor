@@ -1,5 +1,5 @@
 import {
-  canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
@@ -12,13 +12,11 @@ import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
 import { sayKey } from './key-note.js';
-import { fenceReviews, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
+import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
 
 export class BpAgility extends ReflectedAttrs {
-  static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly', 'draft-unsaved'];
-
   #mounted = false;
   #renderDepth = 0;
   #renderGen = 0;
@@ -34,7 +32,7 @@ export class BpAgility extends ReflectedAttrs {
     this.#ctrl = fenceReviews(this, createController({
       getDocument: () => this.ownerDocument,
       getFrame: () => this.frame, getFields: () => this.fields,
-      isReadOnly: () => this.readOnly,
+      isReadOnly: () => locked(this),
       getContract: () => this.contract,
       requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),
       hasFocus: () => hasCanvasFocus(this.#canvas),
@@ -115,7 +113,7 @@ export class BpAgility extends ReflectedAttrs {
     syncHostAttrs(this);
     if (this.#mounted) rerender ? this.#render() : this.#syncChrome();
     if (name === 'contract') this.announceContract();
-    if (name === 'readonly' && !this.readOnly) this.#ctrl.resumeKeys(this.hasAttribute('draft-unsaved'));
+    if (/^readonly$|saving/.test(name) && !this.readOnly) this.#ctrl.resumeKeys(this.hasAttribute('draft-unsaved'));
   }
   get frame() { return this.getAttribute('frame') || this.#fit.frame; }
   set frame(v) { this.setAttribute('frame', v || 'wide'); }
@@ -173,7 +171,7 @@ export class BpAgility extends ReflectedAttrs {
 
   #render() {
     const canvas = this.#canvas;
-    if (!canvas) return;
+    if (!canvas || drawingWaits(canvas, this.#ctrl.epoch, () => this.#render())) return;
     this.#pointer?.cancel();
     const gen = ++this.#renderGen;
     const active = deepActiveElement(canvas);
@@ -202,7 +200,7 @@ export class BpAgility extends ReflectedAttrs {
   #focusSelected(/** @type {Element | null} */ prev = null) {
     const ids = this.#ctrl.selected;
     if (!this.#canvas) return;
-    const node = ids.length ? selectionFocusTarget(this.#canvas, ids[0], this.readOnly ? null : prev) : this.#canvas;
+    const node = ids.length ? selectionFocusTarget(this.#canvas, ids[0], locked(this) ? null : prev) : this.#canvas;
     if (typeof node?.focus !== 'function') return;
     const beforeGen = this.#renderGen;
     node.focus({ preventScroll: true });

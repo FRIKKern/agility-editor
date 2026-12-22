@@ -5,6 +5,7 @@ import { fieldGone } from '../model/missing-field.js';
 import { mountParagraphEditor } from './paragraph-editor.js';
 import { fieldFlow } from './field-flow.js';
 import { createBindingPanel } from './binding-panel.js';
+import { locked } from './save-lock.js';
 
 export { compatibleTypes, fieldIssue };
 
@@ -199,7 +200,7 @@ export function mountBindingPanel(editor, parent, {
       if (suggestion?.type === 'portableDoc') block.compatibleTypes = ['portableDoc'];
       Object.assign(block, { suggestion });
     }
-    inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: editor.readOnly });
+    inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: locked(editor) });
     empty.hidden = Boolean(block);
   }
 
