@@ -77,6 +77,11 @@ to blocks in the section you changed, as it does for every save of a draft.
 used to reject. Keep `draft: false` on what you pass to `store.save()` for the first save. That is how the handle knows
 to make a draft. Pass on what each save returns: after the first one it has `draft: true`.
 
+### Publishing
+
+An author can publish the page in two presses: a step that says what a publish does, and the press. It needs Barkpark
+v0.2.44, which **no Barkpark server in use has yet**. [PUBLISHING.md](PUBLISHING.md) says how to put it in your app.
+
 ### Saving a draft
 
 Save patches the first section, retaining later sections, fields and values

@@ -51,6 +51,7 @@
     "scripts/lib/barkui-serve.mjs",
     "scripts/lib/barkui-neutral.mjs",
     "scripts/lib/barkui-parts.mjs",
+    "docs/PUBLISHING.md",
     "docs/SDK.md",
     "NOTICE"
   ],

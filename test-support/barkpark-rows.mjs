@@ -32,7 +32,7 @@ export function fullPage() {
 }
 
 /** What a read adds: a block's `kind` as its `_type`, where none is stored. @param {any} doc */
-function read(doc) {
+export function read(doc) {
   const out = copy(doc);
   for (const section of out.sections) {
     section._type ??= 'section';

@@ -1,4 +1,5 @@
 import { articleFlow, articleTarget, reorderArticle } from './article-flow.js';
+import { partName } from './article-said.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { snapshot } from '../geometry/snapshot.js';
@@ -155,7 +156,8 @@ export function createPointer(canvas, host) {
     const origin = state ? { x: state.x0, y: state.y0 } : { x: ev.clientX, y: ev.clientY };
     try { canvas.setPointerCapture(ev.pointerId); } catch { return; }
     if (!canvas.hasPointerCapture(ev.pointerId)) return;
-    const flow = context.flow !== false && !dir && !group && !ev.altKey && articleFlow(section, frame, id);
+    // Several blocks on a host that can't take a new order still never land on others: they only go sideways.
+    const flow = (group || context.flow !== false) && !dir && !ev.altKey && articleFlow(section, frame, ids);
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
       dragged: false };
     ev.preventDefault();
@@ -172,7 +174,7 @@ export function createPointer(canvas, host) {
     active.dragged ||= Math.hypot(point.x - origin.x, point.y - origin.y) >= THRESHOLD;
     if (state && active.dragged) {
       if (active.flow) {
-        active.slot = articleTarget(canvas, active, ev, point);
+        active.slot = active.context.flow === false ? undefined : articleTarget(canvas, active, ev, point);
         if (active.slot) return active;
         point.y = origin.y;
       }
@@ -187,6 +189,8 @@ export function createPointer(canvas, host) {
     const { state, previews } = active;
     const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
     previews.forEach((preview, i) => {
+      // One slot, one outline, however many blocks are on their way there.
+      if (active.slot && i) { preview.ghost?.remove(); preview.ghost = null; return; }
       if (!preview.ghost) {
         const ghost = canvas.ownerDocument.createElement('div');
         ghost.dataset.slot = 'agility-ghost';
@@ -201,7 +205,7 @@ export function createPointer(canvas, host) {
   canvas.addEventListener('pointerup', (ev) => {
     const active = track(ev);
     if (!active) return;
-    const { state, dragged, blockId, context: { section, fields } } = active;
+    const { state, dragged, blockId, context: { section, fields, ids } } = active;
     cancel();
     if (!dragged) {
       if (!state || 'members' in state) host.click?.(blockId);
@@ -209,9 +213,8 @@ export function createPointer(canvas, host) {
     }
     if (!state) return;
     if (active.slot) {
-      const ops = reorderArticle(section, blockId, active.slot.index, active.context.frame);
-      const name = stepName(section.blocks.find(b => b.id === blockId), undefined, fields);
-      if (ops.length) host.commit(ops, `Moved ${name}`);
+      const ops = reorderArticle(section, ids, active.slot.index, active.context.frame, blockId);
+      if (ops.length) host.commit(ops, `Moved ${partName(section, ids, fields)}`);
       return;
     }
     const resize = 'dir' in state;

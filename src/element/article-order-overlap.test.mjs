@@ -11,7 +11,7 @@ const ids = el => el.section.blocks.map(block => block.id);
 function press(el, id, key, resize = false) {
   el.focusBlock(id);
   const node = () => el.querySelector(`[data-block-id="${id}"]`);
-  assert.ok(dispatchFrom(node(), 'keydown', { key, altKey: !resize, shiftKey: resize }).defaultPrevented);
+  assert.ok(dispatchFrom(node(), 'keydown', { key, altKey: true, shiftKey: resize }).defaultPrevented);
   dispatchFrom(node(), 'keyup', { key: resize ? 'Shift' : 'Alt' });
 }
 

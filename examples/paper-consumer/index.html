@@ -15,6 +15,7 @@
       grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem); gap: 1rem }
     [data-slot=agility-workspace] > *, #status { min-width: 0; overflow-wrap: anywhere }
     bp-agility { grid-row: span 2 }
+    #publish { margin-top: 1.5rem }
     [data-slot=agility-place-inspector] { display: flex; flex-wrap: wrap; gap: .5rem }
     [data-slot=agility-place-inspector] input { width: 6rem }
     #status { max-width: 70ch; white-space: pre-line }
@@ -44,6 +45,7 @@
     <div id="go-to-fix" hidden></div>
   </header>
   <main></main>
+  <div id="publish"></div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>
