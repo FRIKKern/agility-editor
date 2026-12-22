@@ -75,6 +75,7 @@ for (const width of [1440, 390]) {
     await a.pressOn(a.block('p3'), 1, 5);
     await a.press('ArrowDown', ALT);
     await a.rest();
+    await a.evaluate('scrollTo(0, 0)');
     deepEqual([await a.seen(NOTE), await a.seen(go)], [true, false]);
     deepEqual(await a.evaluate(`[...document.querySelectorAll('[data-slot=agility-said] [data-slot=button]')]
       .filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => b.textContent)`), []);
