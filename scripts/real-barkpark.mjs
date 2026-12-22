@@ -138,7 +138,8 @@ const checks = [
       wire.on = null;
       await save(edited(opened, 'Last words'));
       assert.equal((await row(draftId)).sections[0].blocks[1].text, 'Last words');
-      assert.equal(JSON.stringify((await row(draftId)).sections[1]), JSON.stringify(before.sections[1]));
+      // From the second save on it is a draft like any other: every section is sent, as the editor reads it.
+      assert.deepEqual((await row(draftId)).sections[1], opened.sections[1]);
       wire.on = async ({ dry, send }) => { const response = await send(); return dry ? response : lost(); };
       await refusal(save(edited(opened, 'Lost words')));
       const { status } = await ask(`/data/mutate/${dataset}`, { mutations: [{ patch: { id: draftId, type: 'page',
