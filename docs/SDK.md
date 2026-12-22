@@ -169,7 +169,8 @@ the port. The server starts with a linked paragraph and a second paragraph in me
 field title and `ingress` as its name. On the second paragraph, pick that field and keep the existing value.
 
 Paper accepts both `home` and `drafts.home` for `BARKPARK_PAGE_ID`. Its status line starts with **Published page** until
-the first save has made a draft, and with **Barkpark draft** after that.
+the first save has made a draft, and with **Barkpark draft** after that. The first save says **Saved, not published**:
+readers still see the published page.
 
 Paper autosaves 350 ms after a committed change. Apply or cancel the paragraph preview first.
 Save retries a failed write. After a refused or lost save, `#status` says so until a save succeeds, and leaving the

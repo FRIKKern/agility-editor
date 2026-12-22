@@ -107,8 +107,7 @@ test('SDK: a save nobody confirmed is unsaved until the page was read', async (t
 
 test('Paper: the author sees that it is the published page, then that it is a draft', async (t) => {
   const { server, status, state, write, leave, get } = await openPaper(t);
-  assert.equal(status.textContent,
-    `${PUBLISHED}Ready. Your first change is saved as a draft, and the published page stays as it is.`);
+  assert.equal(status.textContent, `${PUBLISHED}Ready`);
   assert.equal(leave(), false);
   get('#save').click();
   await state('saved');
@@ -118,12 +117,13 @@ test('Paper: the author sees that it is the published page, then that it is a dr
   assert.equal(status.textContent, `${PUBLISHED}Unsaved changes`);
   assert.equal(leave(), true);
   await state('saved');
-  assert.equal(status.textContent, `${DRAFT}Saved`);
+  assert.equal(status.textContent, `${DRAFT}Saved, not published`);
   assert.equal(leave(), false);
   assert.deepEqual(contentOf(server.rows.draft), contentOf(withWords(fullPage(), 'New words')));
   assert.deepEqual(server.rows.published, fullPage());
   write('Newer words');
   await state('saved');
+  assert.equal(status.textContent, `${DRAFT}Saved`, 'said once');
   assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Newer words');
   assert.deepEqual(unsafe(server.posts()), []);
 });
@@ -164,7 +164,7 @@ test('Paper: a lost answer is checked before the page is saved again', async (t)
   get('#save').click();
   await state('saved');
   assert.deepEqual(server.log.slice(before).map(({ method }) => method), ['GET']);
-  assert.equal(status.textContent, `${DRAFT}Saved`);
+  assert.equal(status.textContent, `${DRAFT}Saved, not published`);
   assert.equal(leave(), false);
 });
 
@@ -181,7 +181,7 @@ test('Paper: two saves in a row without an answer, and the next one is saved', a
   server.hooks.answer = null;
   write('Three');
   await state('saved');
-  assert.equal(status.textContent, `${DRAFT}Saved`);
+  assert.equal(status.textContent, `${DRAFT}Saved, not published`);
   assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Three');
   assert.equal(leave(), false);
 });

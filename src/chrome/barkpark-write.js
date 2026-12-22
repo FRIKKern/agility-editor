@@ -70,16 +70,22 @@ export function changesIn(opened, now) {
   return set;
 }
 
-/** Whether `read` is `sent`, stored and read back. A read can add `_type` to an item, so that key says nothing.
- * @param {any} sent @param {any} read @returns {boolean} */
+/** Whether `read` is `sent`, stored and read back. The only difference it overlooks is a `_type` that a read added to a
+ * section or a block sent without one. @param {SentPage} sent @param {SentPage} read */
 export function sameStored(sent, read) {
+  return same(sent.sections, read.sections, 'blocks') && same(sent.fields, read.fields)
+    && same(sent.values, read.values);
+}
+/** @param {any} sent @param {any} read @param {'' | 'blocks' | 'inside'} [where] in a list of sections or blocks,
+ *   elsewhere inside one, or outside the sections @returns {boolean} */
+function same(sent, read, where = '') {
   if (Array.isArray(sent)) {
-    return Array.isArray(read) && sent.length === read.length && sent.every((item, i) => sameStored(item, read[i]));
+    return Array.isArray(read) && sent.length === read.length && sent.every((item, i) => same(item, read[i], where));
   }
   if (sent === null || typeof sent !== 'object') return sent === read;
   if (read === null || typeof read !== 'object' || Array.isArray(read)) return false;
-  const keys = value => Object.keys(value).filter(key => key !== '_type');
-  const own = keys(sent);
-  return own.length === keys(read).length
-    && own.every(key => Object.hasOwn(read, key) && sameStored(sent[key], read[key]));
+  const added = where === 'blocks' && !Object.hasOwn(sent, '_type') && typeof read._type === 'string' ? 1 : 0;
+  const keys = Object.keys(sent);
+  return keys.length + added === Object.keys(read).length && keys.every(key => Object.hasOwn(read, key)
+    && same(sent[key], read[key], where && (key === 'blocks' ? 'blocks' : 'inside')));
 }
