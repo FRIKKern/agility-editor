@@ -29,7 +29,7 @@ bp-agility [data-slot$=canvas] {
   gap:var(--agility-gap,var(--agility-gap-m));
   padding:var(--agility-gap-s) calc(var(--agility-inset,var(--agility-gap-s)) + var(--agility-gutter,0px));
 }
-bp-agility [data-slot=agility-block]{
+bp-agility [data-slot=agility-block] {
   min-width:0;padding:var(--block-pad,var(--agility-gap-m)) var(--agility-gutter,var(--pad));
   outline:2px solid transparent;cursor:pointer;
   &:hover { border-color: var(--ui-input); }
@@ -39,7 +39,7 @@ bp-agility [data-slot=agility-block]{
 }
 bp-agility [data-article] > [data-slot=agility-block] {
   >:is(p,[dir]):not([data-slot]){max-inline-size:var(--agility-column)}
-  &:has(>:is(a,h1)),&[data-l]:has(:dir(rtl)){padding-inline-end:var(--inset);--e:1}
+  &:has(>:is(a,h1)),&[data-line]:has(:dir(rtl)){padding-inline-end:var(--inset)}
   figcaption { padding-top:var(--agility-gap-s); font:var(--cap); color:var(--ink) }
 }
 bp-agility [data-slot=agility-block][aria-selected=true] {
@@ -53,11 +53,11 @@ bp-agility [data-slot=agility-block][aria-selected=true] {
   box-shadow:inset 0 0 0 2px var(--ui-ring-border), inset 0 0 0 4px var(--ui-background);
   @media (forced-colors:active){clip-path:none;box-shadow:none}
 }
-bp-agility a[data-slot=agility-action]{
+bp-agility a[data-slot=agility-action] {
   display:inline-block;padding:var(--u) var(--agility-gap-s);cursor:inherit;
   background:var(--ui-primary);color:var(--ui-primary-foreground)
 }
-bp-agility [data-article] a[data-slot=agility-action]{
+bp-agility [data-article] a[data-slot=agility-action] {
   background:var(--bark-base-foreground);color:var(--bark-base-background)
 }
 bp-agility:not([data-readonly]) {

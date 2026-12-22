@@ -1,6 +1,5 @@
 // One line for the start of an article's title, headings, text and lists, in the editor and for readers. The title and
-// a link also end with the column, and so do words from right to left, which start there: by the block's own inset, but
-// in a list by the list's own margin, since its markers hang by the width the block leaves it.
+// a link also end with the column, and so does a block with words from right to left, which start there.
 // Everything else keeps its width. startOnLine is the editor's half of the start, inline since layout.css is at its
 // byte budget; layout.css has the end. lineCss is the whole rule for the live page and a site page.
 
@@ -22,10 +21,6 @@ const HANGING = [
   ['margin-inline-start', `calc(-1 * clamp(0px, (100% - var(--agility-column) - ${MARKER}) * 999, ${MARKER}))`],
   ['padding-inline-start', `calc(${MARKER})`],
 ];
-/** A list with words from right to left ends with the column. --e is 1 there and unset elsewhere. */
-const END = [['margin-inline-end', 'calc(var(--e, 0) * max(0px, 100% - var(--agility-column)))']];
-/** A list's block keeps its plain end, whatever its words. The width that is left says whether the markers can hang. */
-const PLAIN_END = [['padding-inline-end', 'var(--agility-gutter, var(--pad))']];
 /** The block's words start on the line. */
 const START = [['padding-inline-start', 'var(--inset)']];
 /** A task list has its boxes among its words. */
@@ -41,13 +36,9 @@ export function startOnLine(node, content) {
   const tag = content.localName, list = tag === 'ul' || tag === 'ol';
   // Headings, text, buttons and links carry a direction. Pictures, cards and forms leave it to their parts.
   if (!list && !content.hasAttribute('dir')) return;
-  // Short, as layout.css has no byte to spare.
-  node.dataset.l = '';
+  node.dataset.line = '';
   set(node, START);
-  if (!list) return;
-  set(node, PLAIN_END);
-  set(content, content.getAttribute('role') === 'list' ? NO_MARKER : HANGING);
-  set(content, END);
+  if (list) set(content, content.getAttribute('role') === 'list' ? NO_MARKER : HANGING);
 }
 
 /** @param {string[][]} rules @param {string} [end] */
@@ -60,8 +51,7 @@ export function lineCss(scope) {
   return `${block} > :is(p,[dir]):not([data-slot]) { max-inline-size: var(--agility-column); }
 ${block}:has(> :is([dir],ul,ol)) { ${text(START)} }
 ${block}:has(> :is(a,h1)),
-${block}:has(> [dir]):has(:dir(rtl)) { padding-inline-end: var(--inset); }
-${block}:has(> :is(ul,ol)):has(:dir(rtl)) { --e: 1; }
-${block} > :is(ul,ol) { ${text([...HANGING, ...END], ' !important')} }
+${block}:has(> :is([dir],ul,ol)):has(:dir(rtl)) { padding-inline-end: var(--inset); }
+${block} > :is(ul,ol) { ${text(HANGING, ' !important')} }
 ${block} > [role=list] { ${text(NO_MARKER, ' !important')} margin-inline-start: 0 !important; }`;
 }

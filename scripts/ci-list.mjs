@@ -6,20 +6,29 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: "before and after", minutes: 12,
-    run: "F='src/canvas/text-line.js src/chrome/layout.css'; T='node --test --test-reporter=tap scri"
-      + "pts/dev-list-direction.test.mjs'; git fetch -q --depth=1 origin main; git checkout -q FETC"
-      + "H_HEAD -- $F; echo BEFORE; AGILITY_EVIDENCE_DIR=before $T || true; git checkout -q HEAD --"
-      + " $F; echo \"AFTER $(git diff HEAD --name-only | wc -l)\"; r=0; AGILITY_EVIDENCE_DIR=after $T"
-      + " || r=1; for f in before/plain-*.png; do cmp $f after/${f#before/} && echo \"SAME $f\" || r="
-      + "1; done; echo PICTURES; tar cz before after | base64 -w 4000; echo END-PICTURES; exit $r" },
-  { name: "neighbours", minutes: 14,
-    run: "node --test --test-reporter=tap --test-concurrency=2 test/text-line.test.mjs test/reader-a"
-      + "rticle.test.mjs test/block-outline-contrast.test.mjs test/article-parity.test.mjs test/rea"
-      + "der-heading-scale.test.mjs scripts/dev-left-edge.test.mjs scripts/dev-list-room.test.mjs s"
-      + "cripts/dev-text-box-still.test.mjs scripts/dev-rtl-words.test.mjs" },
-  { name: "repo checks", minutes: 6,
-    run: "s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s" },
+  { name: "main code", minutes: 8,
+    run: "git fetch -q --depth=1 origin main; git checkout -q FETCH_HEAD -- src examples; echo \"MAIN"
+      + " $(git rev-parse FETCH_HEAD)\"; node --test --test-reporter=tap --test-concurrency=2 test/p"
+      + "ublish-panel-true.test.mjs test/publish-paper.test.mjs test/open-published-guards.test.mjs"
+      + " test/publish-panel.test.mjs || true" },
+  { name: "the fix", minutes: 14,
+    run: "r=0; node --test --test-reporter=tap --test-concurrency=2 test/publish-panel-true.test.mjs"
+      + " test/publish-paper.test.mjs test/open-published-guards.test.mjs test/publish-panel.test.m"
+      + "js test/publish-panel-says.test.mjs test/publish-app.test.mjs test/publish-guards.test.mjs"
+      + " test/publish-known.test.mjs test/publish-known-orders.test.mjs test/publish-lost.test.mjs"
+      + " test/publish-recorded.test.mjs test/publish.test.mjs test/publish-answers.test.mjs test/o"
+      + "pen-published.test.mjs test/open-published-app.test.mjs test/open-published-orders.test.mj"
+      + "s test/sdk-paper.test.mjs || r=1; node scripts/check.mjs || r=1; npx --no-install tsc -p j"
+      + "sconfig.json || r=1; git fetch -q --depth=1 origin publish-panel-true-both; git checkout -"
+      + "q FETCH_HEAD -- src test test-support scripts examples docs; echo BOTH; node --test --test"
+      + "-reporter=tap --test-concurrency=2 test/publish-panel-true.test.mjs test/publish-paper.tes"
+      + "t.mjs test/open-published-guards.test.mjs test/publish-panel.test.mjs test/publish-panel-s"
+      + "ays.test.mjs test/publish-app.test.mjs test/publish-guards.test.mjs test/publish-known.tes"
+      + "t.mjs test/publish-known-orders.test.mjs test/publish-lost.test.mjs test/publish-recorded."
+      + "test.mjs test/publish.test.mjs test/publish-answers.test.mjs test/open-published.test.mjs "
+      + "test/open-published-app.test.mjs test/open-published-orders.test.mjs test/sdk-paper.test.m"
+      + "js test/save-turns.test.mjs test/save-turns-app.test.mjs test/open-published-turns.test.mj"
+      + "s || r=1; npx --no-install tsc -p jsconfig.json || r=1; exit $r" },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
