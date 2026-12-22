@@ -24,13 +24,11 @@ function untouched(/** @type {any} */ server, published = fullPage(), draft = sa
   assert.deepEqual(server.rows.draft, draft);
 }
 
-test('the author sees what changes for readers, and nothing is published yet', async () => {
+test('the step before publishing knows both versions, and publishes nothing', async () => {
   const { server, store, page } = await open();
   const review = await store.review(page);
   assert.equal(review.first, false);
   assert.equal(review.replaced, false);
-  assert.deepEqual(review.changes.map(({ kind, what, from, to }) => [kind, what, from, to]),
-    [['changed', 'Paragraph “New words”', fullPage().sections[0].blocks[1].text, 'New words']]);
   assert.deepEqual([review.before, review.after], [stored(fullPage()), stored(savedDraft())]);
   assert.deepEqual(server.kinds(), ['read', 'review']);
   untouched(server);
@@ -55,12 +53,10 @@ test('a publish makes the whole draft public, and nothing else', async () => {
   assert.equal((await store.review(saved)).replaced, false, 'this editor published that version itself');
 });
 
-test('a page that was never published is shown as new, whole', async () => {
+test('a page that was never published is known to be new', async () => {
   const { store, page, server } = await open({ published: null });
   const review = await store.review(page);
   assert.deepEqual([review.first, review.before], [true, null]);
-  assert.ok(review.changes.every(({ kind }) => kind === 'added' || kind === 'unseen'));
-  assert.ok(review.changes.some(({ to }) => to === 'A made-up page'));
   await store.publish(page, review);
   assert.equal(server.rows.published.title, 'A made-up page');
 });
@@ -96,7 +92,7 @@ for (const [who, change, says] of /** @type {[string, (server: any) => void, Reg
     assert.equal(error.name, 'DraftConflict');
     assert.equal(error.reason, 'changed');
     assert.match(error.message, says);
-    assert.match(error.message, /nothing was published/);
+    assert.match(error.message, /^Nothing was published\./);
     assert.deepEqual([server.rows, server.sent()], [rows, []]);
   });
   test(`somebody else made ${who}: after the review nothing is published, and a new review says why`, async () => {
@@ -106,7 +102,8 @@ for (const [who, change, says] of /** @type {[string, (server: any) => void, Reg
     const rows = structuredClone(server.rows);
     const error = await refusal(store.publish(page, review));
     assert.equal(error.reason, 'outdated');
-    assert.match(error.message, /out of date, so nothing was published.*Look at the changes again/s);
+    assert.match(error.message, 
+      /^Nothing was published\. The page changed, or more than 30 minutes went by\. Look it over again/);
     const sent = server.sent().length;
     assert.equal((await refusal(store.publish(page, review))).reason, 'outdated', 'and it stays out of date');
     assert.equal(server.sent().length, sent, 'without asking again');
@@ -123,7 +120,7 @@ test('somebody published meanwhile: a new review shows what would be replaced', 
   untouched(server, publishedAgain());
   const review = await store.review(page);
   assert.equal(review.replaced, true);
-  assert.equal(review.changes[0].from, 'Published again');
+  assert.equal(review.before.content.sections[0].blocks[1].text, 'Published again');
   assert.equal((await store.review(page)).replaced, true, 'and it says so until the page is opened again');
   assert.equal((await refusal(store.publish(page, review))).reason, 'outdated', 'only the newest review counts');
   await store.publish(page, await store.review(page));

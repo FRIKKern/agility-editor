@@ -1,6 +1,6 @@
 // Publishing a page, in two presses that the author makes.
 //
-// 1. A review: Barkpark says what readers have now and what they would get, and stores nothing. It must be about the
+// 1. A review: Barkpark says what readers have now and what it would publish, and stores nothing. It must be about the
 //    very version on the screen, and what would be published must be what the author sees. Barkpark gives the review a
 //    code, which stays in here.
 // 2. The publish: one request with that code and that version. Barkpark refuses it when the draft or the published page
@@ -8,29 +8,30 @@
 //
 // Without a review nothing is ever sent, so a server that can't give one can't be published to from here. A review is
 // good for one publish. After a publish without an answer, both rows are read before anything is sent again.
-import { changed, publishError, reviewError, SAY, stopped, unclear } from './barkpark-publish-answer.js';
+//
+// `standing` is the one place that decides what is known about the last publish, and every sentence starts with it.
+import { NO_DRAFTS, NOTHING, publishError, reviewError, said, SAY, stopped, UNKNOWN }
+  from './barkpark-publish-answer.js';
 import { publishWrite } from './barkpark-publish-write.js';
-import { isRecord, isVersion, sameAsStored, samePublished, shownOf } from './barkpark-published.js';
+import { isRecord, isText, reviewIn, sameAsStored, samePublished, shownOf } from './barkpark-published.js';
 import { asSent } from './barkpark-write.js';
-import { publishChanges } from './publish-changes.js';
 
 /** @typedef {import('./barkpark-draft.js').Draft} Draft */
 /** @typedef {import('../core/save-findings.js').SentPage} SentPage */
 /** @typedef {import('./barkpark-published.js').Version} Version */
 /** What readers have and what they would get. `first`: readers can't see the page now. `replaced`: someone else
- * published since this page was opened here, so theirs is what would be replaced. `changes` leaves nothing out.
- * @typedef {{ first: boolean, replaced: boolean, changes: import('./publish-changes.js').Change[],
- *   before: Version | null, after: Version }} Review */
-/** @typedef {{ draft: Draft, sent: SentPage, code: string, base: string | null, after: Version, unsure?: boolean,
+ * published since this page was opened here, so theirs is what would be replaced.
+ * @typedef {{ first: boolean, replaced: boolean, before: Version | null, after: Version }} Review */
+/** `unsure`: sent, and not known to have been refused. `lost`: the page has changed since, so it will never be known.
+ * `over`: can't be published any more. `done`: the published page.
+ * @typedef {{ draft: Draft, sent: SentPage, code: string, base: string | null, after: Version, unsure?: boolean,
  *   over?: boolean, lost?: boolean, done?: Draft, sending?: Promise<Draft> }} Record_ */
 
-const isText = (/** @type {unknown} */ value) => typeof value === 'string' && value !== '';
-
 /** @param {{ routes: import('./barkpark-publish-write.js').PublishRoutes, contentOf: (draft: Draft) => SentPage,
- *   load: (signal?: AbortSignal) => Promise<Draft>, check: () => void, opened: (page: Draft) => void,
+ *   read: (signal?: AbortSignal) => Promise<Draft>, check: () => void, opened: (page: Draft) => void,
  *   reach: (url: string, signal: AbortSignal | undefined, body: string | undefined, change: boolean)
  *     => Promise<{ response: Response, data: any }> }} store */
-export function publishing({ routes, contentOf, load, check, opened, reach }) {
+export function publishing({ routes, contentOf, read, check, opened, reach }) {
   /** @type {WeakMap<object, Record_>} */ const records = new WeakMap();
   /** The newest review. An older one can't be published. @type {Record_ | undefined} */ let latest;
   /** The published version this editor last saw. Undefined when it opened a draft and hasn't asked.
@@ -38,37 +39,55 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
   let base;
   let noDrafts = false;
 
+  /** What is known about publishing this version. Not known: it was sent and nobody has answered, or the page has
+   * changed since, so that nobody can say whether it was there in between.
+   * @param {Draft} draft @returns {import('./barkpark-publish-answer.js').Standing} */
+  function standing(draft) {
+    if (!latest || ![latest.draft.rev, latest.done?.rev].includes(draft.rev)) return 'not published';
+    return latest.done ? 'published' : latest.unsure || latest.lost ? 'unknown' : 'not published';
+  }
+  /** The error for the author: what is known, and what to do.
+   * @param {Draft} draft @param {import('./barkpark-publish-answer.js').Refusal} refusal */
+  const refuse = (draft, { reason, what, more }) => stopped(reason, said(standing(draft), what), more);
+  /** @param {Draft} draft @param {any} [error] */
+  const unanswered = (draft, error) =>
+    refuse(draft, { ...UNKNOWN, more: { ...UNKNOWN.more, cause: error?.cause } });
+  /** The page has changed since a publish without an answer. @param {Draft} draft */
+  const lost = (draft) => latest?.draft.rev === draft.rev && Boolean(latest.lost);
+
   /** @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Review>} */
   async function review(draft, signal) {
     check();
     if ((await settle(draft, signal)).draft === false) {
-      throw stopped('nothing', noDrafts ? SAY.noDrafts : SAY.nothing);
+      throw stopped('nothing', noDrafts ? NO_DRAFTS : NOTHING);
     }
-    if (latest?.lost && latest.draft.rev === draft.rev) throw unclear();
+    const no = (/** @type {import('./barkpark-publish-answer.js').Reason} */ reason, /** @type {string} */ what,
+      /** @type {object} */ more = undefined) => refuse(draft, { reason, what, more });
+    if (lost(draft)) throw no('changed', SAY.reload);
+    // Never sent anywhere, or the answer couldn't be had. What the host itself says is left as it is.
+    const away = (/** @type {any} */ error) =>
+      'unconfirmed' in error ? no('failed', error.message, { cause: error.cause }) : error;
     const sent = asSent(contentOf(draft));
     const { response, data } = await reach(routes.reviewUrl, signal, publishWrite(routes, routes.reviewUrl), false)
-      .catch((error) => { throw failedToReach(error); });
+      .catch((error) => { throw away(error); });
     if (response.status === 404) {
       // The same answer from a server without reviews and for a page without a draft.
-      const now = await load(signal).catch((error) => {
-        throw stopped('failed', `${error.message} Nothing was published.`, { cause: error.cause });
-      });
-      throw now.draft && now.rev === draft.rev ? stopped('unsupported', SAY.unsupported) : changed(now.rev);
+      const now = await read(signal).catch((error) => { throw no('failed', error.message, { cause: error.cause }); });
+      throw now.draft && now.rev === draft.rev ? no('unsupported', SAY.unsupported)
+        : no('changed', SAY.changed, { rev: now.rev });
     }
     const refused = reviewError(response, data);
-    if (refused) throw refused;
-    const { before, result, review: code, draftRevision, publishedRevision = null } = data ?? {};
-    const known = isRecord(data) && data.id === routes.id && data.type === 'page' && isText(draftRevision)
-      && isText(code) && isVersion(result) && (before === null ? publishedRevision === null
-        : isVersion(before) && isText(publishedRevision));
-    if (!known || (data.publicId ?? routes.id) !== routes.id) throw stopped('failed', SAY.unread);
-    if (draftRevision !== draft.rev) throw changed(draftRevision);
-    if (!samePublished(sent, shownOf(result))) throw stopped('changed', SAY.different);
-    const changes = publishChanges(before, result);
-    if (!changes) throw stopped('failed', SAY.undrawn);
-    if (!changes.length) throw stopped('nothing', SAY.nothing);
+    if (refused) throw refuse(draft, refused);
+    const answer = reviewIn(data, routes.id);
+    if (!answer) throw no('failed', SAY.unread);
+    const { before, result, code, draftRevision, publishedRevision } = answer;
+    if (draftRevision !== draft.rev) throw no('changed', SAY.changed, { rev: draftRevision });
+    if (!samePublished(sent, shownOf(result))) throw no('changed', SAY.different);
+    if (before && before.title === result.title && samePublished(before.content, result.content)) {
+      throw stopped('nothing', NOTHING);
+    }
     const replaced = before !== null && base !== undefined && base !== publishedRevision;
-    const seen = Object.freeze({ first: before === null, replaced, changes, before, after: result });
+    const seen = Object.freeze({ first: before === null, replaced, before, after: result });
     if (base === undefined) base = publishedRevision;
     // A publish of this version that had no answer may still arrive, whatever has been reviewed since.
     const unsure = latest?.draft.rev === draft.rev && latest.unsure;
@@ -77,11 +96,6 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
     return seen;
   }
 
-  /** @param {any} error */
-  function failedToReach(error) {
-    if (!('unconfirmed' in error)) return error;
-    return stopped('failed', `${error.message} Nothing was published.`, { cause: error.cause });
-  }
   /** The page as it is when `record` has been published as `rev`. @param {Record_} record @param {string} rev */
   function landed(record, rev) {
     const page = { ...record.draft, draft: false, rev, toFix: undefined };
@@ -94,12 +108,10 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
   /** What became of a publish that had no answer. Reads once and sends nothing.
    * @param {Record_} record @param {AbortSignal} [signal] @returns {Promise<'landed' | 'waiting' | 'changed'>} */
   async function ask(record, signal) {
-    const unsure = (/** @type {any} */ error) =>
-      stopped('unconfirmed', SAY.unconfirmed, { cause: error?.cause, unconfirmed: true });
     const { response, data } = await reach(routes.rowsUrl, signal, undefined, false)
-      .catch((error) => { throw unsure(error); });
+      .catch((error) => { throw unanswered(record.draft, error); });
     const rows = response.ok ? data?.result : undefined;
-    if (!Array.isArray(rows) || !rows.every(isRecord)) throw unsure(undefined);
+    if (!Array.isArray(rows) || !rows.every(isRecord)) throw unanswered(record.draft);
     const [page, draft] = [routes.id, routes.draftId].map((id) => rows.find((row) => row._id === id));
     if (page && page._rev !== record.base && isText(page._rev)) {
       if (sameAsStored(page, record.after)) {
@@ -127,36 +139,40 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
 
   /** @param {Record_} record @param {AbortSignal} [signal] @returns {Promise<Draft>} */
   async function send(record, signal) {
-    const again = record.unsure;
-    if (again) {
+    const { draft } = record, before = record.unsure;
+    const gone = () => refuse(draft, { reason: 'changed', what: SAY.reload });
+    if (before) {
       const found = await ask(record, signal);
       if (found === 'landed') return record.done;
-      if (found === 'changed') throw unclear();
+      if (found === 'changed') throw gone();
     }
     signal?.throwIfAborted();
-    const body = publishWrite(routes, routes.publishUrl, record.draft.rev, record.code);
-    // Until there is an answer it may have worked, also for a caller that has stopped listening.
+    const body = publishWrite(routes, routes.publishUrl, draft.rev, record.code);
+    // From here it may have worked, also for a caller that has stopped listening, until Barkpark says no to it.
+    record.unsure = true;
     const { response, data } = await reach(routes.publishUrl, signal, body, true).catch((error) => {
-      if (!error.unconfirmed) throw error;
-      record.unsure = true;
-      throw stopped('unconfirmed', SAY.unconfirmed, { cause: error.cause, unconfirmed: true });
+      if (error.unconfirmed) throw unanswered(draft, error);
+      record.unsure = before;
+      throw error;
     });
-    const refused = publishError(response, data, record.sent);
-    const [stored, ...more] = !refused && Array.isArray(data?.results) ? data.results : [];
+    const [stored, ...more] = response.ok && Array.isArray(data?.results) ? data.results : [];
     const rev = stored?.document?._rev ?? stored?.rev;
-    if (!refused && !more.length && stored?.id === routes.id && stored.operation === 'publish' && isText(rev)) {
+    if (!more.length && stored?.id === routes.id && stored.operation === 'publish' && isText(rev)) {
       return landed(record, rev);
     }
-    if (!refused || refused.unconfirmed) {
-      record.unsure = true;
-      throw refused ?? stopped('unconfirmed', SAY.unconfirmed, { unconfirmed: true });
-    }
-    // The one before this may have arrived after it was asked about. Then the refusal is about a page that is public.
-    const found = again ? await ask(record, signal) : undefined;
+    const refused = publishError(response, data, record.sent) ?? UNKNOWN;
+    if (refused.reason === 'unconfirmed') throw refuse(draft, refused);
+    // This one was refused. One before it, without an answer, may have arrived after it was asked about.
+    record.unsure = before;
+    const found = before ? await ask(record, signal) : undefined;
     if (found === 'landed') return record.done;
-    if (found === 'changed') throw unclear();
-    if (refused.reason === 'outdated') { record.unsure = false; record.over = true; }
-    throw refused;
+    if (found === 'changed') throw gone();
+    if (refused.reason === 'outdated') {
+      // Both carried the same review, so neither can be taken any more.
+      record.unsure = false;
+      record.over = true;
+    }
+    throw refuse(draft, refused);
   }
 
   /** Publishes what `seen` showed, once. The same review twice at a time is one publish, and both get its answer.
@@ -165,26 +181,27 @@ export function publishing({ routes, contentOf, load, check, opened, reach }) {
   async function publish(draft, seen, signal) {
     check();
     const record = seen !== null && typeof seen === 'object' ? records.get(seen) : undefined;
-    if (!record) throw stopped('outdated', SAY.notReviewed);
-    if (record.lost) throw unclear();
+    if (!record) throw refuse(draft, { reason: 'outdated', what: SAY.notReviewed });
+    if (record.lost) throw refuse(draft, { reason: 'changed', what: SAY.reload });
     if (record.sending) return record.sending;
     if (record.done && [record.done.rev, record.draft.rev].includes(draft.rev)) return record.done;
     const same = record === latest && !record.over && draft.rev === record.draft.rev && draft.draft !== false;
-    if (!same || !samePublished(asSent(contentOf(draft)), record.sent)) throw stopped('outdated', SAY.outdated);
+    if (!same || !samePublished(asSent(contentOf(draft)), record.sent)) {
+      throw refuse(draft, { reason: 'outdated', what: SAY.outdated });
+    }
     record.sending = send(record, signal).finally(() => { record.sending = undefined; });
     return record.sending;
   }
 
-  return { review, publish, settle, unsettled,
+  return { review, publish, settle, unsettled, standing, lost, refuse,
     get noDrafts() { return noDrafts; },
-    /** Whether the page has changed since a publish that nobody confirmed. @param {Draft} draft */
-    lost: (draft) => latest !== undefined && latest.draft.rev === draft.rev && Boolean(latest.lost),
-    /** Whether what this review showed has been published. @param {object} seen */
-    settled: (seen) => Boolean(records.get(seen)?.done),
-    /** Whether nobody knows if this version was published. @param {Draft} draft */
-    unsure: (draft) => latest !== undefined && latest.draft.rev === draft.rev && Boolean(latest.unsure),
     /** A save showed that this type has no drafts. */
     live() { noDrafts = true; },
-    /** A published page that was read. @param {Draft} page */
-    saw(page) { base = page.rev; } };
+    /** Before a load: what became of the last publish. @param {AbortSignal} [signal] */
+    async asked(signal) { if (latest) await settle(latest.draft, signal).catch(() => {}); },
+    /** The page was loaded, so what it holds is known again. @param {Draft} page */
+    loaded(page) {
+      if (page.draft === false) base = page.rev;
+      if (latest?.lost) latest = undefined;
+    } };
 }

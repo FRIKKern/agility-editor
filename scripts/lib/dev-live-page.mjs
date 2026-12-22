@@ -2,7 +2,7 @@ import { failedAltCss, figureCropStyle, UNSHOWN } from '../../src/canvas/figure.
 import {
   DIVIDER_STYLE, EMPTY_BOX_STYLE, articleColumn, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
-import { actionCss, quoteAirCss } from '../../src/canvas/page-css.js';
+import { actionCss, lineCss, quoteAirCss } from '../../src/canvas/page-css.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
 import { ARTICLE_WORDS, FIT_WORDS, PAPER } from '../../src/canvas/prose.js';
 import { measureStyle, readerType, TYPE_TOKENS } from '../../src/canvas/reader-type.js';
@@ -63,12 +63,7 @@ main[data-live] [data-slot=agility-block] {
   padding-inline: var(--pad);
   overflow-wrap: anywhere;
 }
-main[data-live] [data-article] [data-slot=agility-block] > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) {
-  margin-inline: auto; max-inline-size: var(--agility-column);
-}
-main[data-live] [data-article] [data-slot=agility-block]:has(> :is(a,h1)) {
-  padding-inline: var(--inset);
-}
+${lineCss('main[data-live]')}
 main[data-live] [data-slot=agility-block]:has(> :first-child:is(hr, :not(:empty))) {
   margin-block-end: var(--agility-gap, var(--agility-gap-m));
 }
@@ -133,7 +128,11 @@ export const liveSurface = (content) => `<main data-live>${content}</main>`;
  */
 export function readerProofNotes({ section, fields, values }, measured, explainSkips) {
   const levels = new Map(measured.filter(({ kind }) => kind === 'heading').map(({ id, level }) => [id, level]));
-  const headingWarnings = noHeadingWarnings(section.blocks, fields);
+  // A heading its field fills is one readers see: it is judged by the words they get, no longer as a field.
+  const headingWarnings = noHeadingWarnings(section.blocks.map((block) => {
+    const shown = block.binding && liveReaderBlock(block, fields, values);
+    return shown ? { ...shown, binding: undefined } : block;
+  }), fields);
   let omitted = 0, videoOmitted = 0, previous = 0, missing = '';
   for (const block of section.blocks) {
     if (!liveReaderBlock(block, fields, values)) {

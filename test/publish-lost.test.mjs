@@ -42,7 +42,7 @@ for (const worked of [true, false]) {
     losePublish(server, worked);
     const error = await refusal(store.publish(page, review));
     assert.deepEqual([error.reason, error.unconfirmed], ['unconfirmed', true]);
-    assert.match(error.message, /may or may not be published\. Nothing is sent again by itself/);
+    assert.match(error.message, /^It isn’t clear whether this page was published\. Nothing is sent again by itself/);
     const before = server.log.length;
     const done = await store.publish(page, review);
     assert.deepEqual(server.kinds().slice(before), worked ? ['rows'] : ['rows', 'publish']);
@@ -101,7 +101,7 @@ test('a publish without an answer, and then somebody else’s: nothing is sent',
   await refusal(store.publish(page, review));
   server.rows.published = publishedAgain();
   const error = await refusal(store.publish(page, review));
-  assert.match(error.message, /it isn’t clear whether your version was published\. Reload/);
+  assert.match(error.message, /^It isn’t clear whether this page was published\. Reload/);
   assert.equal(server.sent().length, 1);
   for (const again of [() => store.review(page), () => store.publish(page, review)]) {
     assert.doesNotMatch((await refusal(again())).message, /nothing was published/i, 'and nobody claims to know later');
@@ -144,18 +144,14 @@ test('a save during a publish waits for it, and makes a new draft', async () => 
   assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Written meanwhile');
 });
 
-test('a publish that did not arrive is not taken for done when only a type was added', async () => {
+test('a draft that differs from what readers have only by an added type has nothing to publish', async () => {
   const result = (/** @type {any} */ version) => {
     version.content.sections[0].blocks[1]._type = 'paragraph';
     return version;
   };
   const { server, store, page } = await open({ draft: savedDraft(fullPage().sections[0].blocks[1].text), result });
-  const review = await store.review(page);
-  losePublish(server, false);
-  await refusal(store.publish(page, review));
-  await store.publish(page, review);
-  assert.equal(server.sent().length, 2);
-  assert.equal(server.rows.published.sections[0].blocks[1]._type, 'paragraph');
+  assert.equal((await refusal(store.review(page))).reason, 'nothing');
+  assert.equal(server.sent().length, 0);
 });
 
 test('a double press is one publish, and a third press later sends nothing', async () => {

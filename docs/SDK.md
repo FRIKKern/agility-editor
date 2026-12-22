@@ -44,14 +44,16 @@ page, so you can tell the author which one they see.
 ### A page that has no draft
 
 Opening it stores nothing. The first save of a change makes the draft, and `app.published` turns false. The published
-page stays as it is until someone publishes. A save without a change sends nothing. Only the changed section, `fields`
-or `values` is sent, so what the editor doesn't know stays as Barkpark has it.
+page stays as it is until someone publishes. A save without a change stores nothing. It only reads the page, and rejects
+as a conflict when someone else has been there. Only the changed section, `fields` or `values` is sent, so what the
+editor doesn't know stays as Barkpark has it.
 
 The first save is two requests. The first one is a rehearsal (`dryRun=true`) that stores nothing and tells which
 document Barkpark would store. When it isn't a draft, the type has `liveEdit` and a save would be published at once.
 Then nothing is saved, and `error.message` says why. If someone made a draft or published since the page was opened,
-theirs stands and the save rejects as a conflict. After a save without an answer, the next one reads the page before
-it sends anything. If an answer ever says that something else than the draft was stored, that mount sends nothing more.
+theirs stands and the save rejects as a conflict. So does every later save, until the page is opened again. After a
+save without an answer, the next one reads the page before it sends anything. If an answer ever says that something
+else than the draft was stored, that mount sends nothing more.
 
 **If your host passes requests on to Barkpark,** let these four through unchanged, address, query and body, and refuse
 the rest. `draftRoutes(settings)` from `@agility/editor/barkpark` returns the addresses.
@@ -76,35 +78,8 @@ to make a draft. Pass on what each save returns: after the first one it has `dra
 
 ### Publishing
 
-Publishing takes two presses. **No Barkpark server in use supports it yet:** it needs v0.2.44, which can show a review.
-On an older one `reviewPublish()` rejects, says that the author can publish in Barkpark instead, and sends no publish.
-
-```js
-import { mountPublishPanel } from '@agility/editor';
-mountPublishPanel(app, sidebar); // Shows both steps. Or build your own:
-const review = await app.reviewPublish(); // Publishes nothing. Show review.changes to the author.
-await app.publish(review); // Only when the author presses.
-```
-
-`app.publishBlock` is what to do first, in one sentence, or `''`. Nothing is published before this very version has
-passed your check. Without one, tell the panel what to say instead: `{ checkFirst: 'We can’t check pages here yet.' }`.
-
-```js
-app.editor.proofProvider = async ({ rev }) => ({ rev, status: await myCheck(rev) ? 'pass' : 'fail', laws: [] });
-await app.editor.proof(); // Again after each save. An edit makes the answer void.
-```
-
-`review.changes` is what readers get differently: `kind`, `what`, `from`, `to` and maybe a `note`. An `unseen` one says
-that something else changed. `before` and `after`: both pages. `first`: readers can't see the page
-now. `replaced`: someone else published since. Put the words in as text.
-
-Both reject without publishing, with an `error.message` for the author and an `error.reason`: `unsaved`, `unchecked`,
-`nothing`, `changed` (reload), `outdated` (show a new review), `forbidden`, `unsupported`, `to-fix` or `failed`. Only
-`unconfirmed` means that the page may be public. If the author publishes again, Barkpark is asked before anything is
-sent. Never call `publish` from a timer, a retry or an autosave.
-
-A host that passes requests on lets three more through, from `publishRoutes(settings)`: `POST reviewUrl`, `POST
-publishUrl` and `GET rowsUrl`. `publishWrite(routes, url, rev, review)` builds the bodies.
+An author can publish the page in two presses: a step that says what a publish does, and the press. It needs Barkpark
+v0.2.44, which **no Barkpark server in use has yet**. [PUBLISHING.md](PUBLISHING.md) says how to put it in your app.
 
 ### Saving a draft
 
@@ -199,7 +174,8 @@ the port. The server starts with a linked paragraph and a second paragraph in me
 field title and `ingress` as its name. On the second paragraph, pick that field and keep the existing value.
 
 Paper accepts both `home` and `drafts.home` for `BARKPARK_PAGE_ID`. Its status line starts with **Published page** until
-the first save has made a draft, and with **Barkpark draft** after that.
+the first save has made a draft, and with **Barkpark draft** after that. The first save says **Saved, not published**:
+readers still see the published page.
 
 Paper autosaves 350 ms after a committed change. Apply or cancel the paragraph preview first.
 Save retries a failed write. After a refused or lost save, `#status` says so until a save succeeds, and leaving the

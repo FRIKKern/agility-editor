@@ -6,6 +6,8 @@ import { readPageShape } from '../core/page-shape.js';
 const own = (/** @type {any} */ value, /** @type {string} */ key) => Object.hasOwn(value, key);
 /** @param {any} value @returns {value is Record<string, any>} */
 export const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** @param {unknown} value @returns {value is string} */
+export const isText = (value) => typeof value === 'string' && value !== '';
 /** Barkpark's own keys on a stored document. They aren't part of what is published. */
 const RESERVED = new Set(['_id', '_type', '_rev', '_draft', '_publishedId', '_originalId', '_createdAt', '_updatedAt',
   '_fieldRevs', 'field_revs']);
@@ -56,3 +58,12 @@ export function shownOf(version) {
 /** @param {any} value @returns {value is Version} */
 export const isVersion = (value) => isRecord(value) && isRecord(value.content)
   && (value.title === null || typeof value.title === 'string');
+/** The parts of a review that count, or null when it can't be read or is about another page.
+ * @param {any} data @param {string} id */
+export function reviewIn(data, id) {
+  if (!isRecord(data) || data.id !== id || data.type !== 'page' || (data.publicId ?? id) !== id) return null;
+  const { before, result, review: code, draftRevision, publishedRevision = null } = data;
+  const now = before === null ? publishedRevision === null : isVersion(before) && isText(publishedRevision);
+  return now && isVersion(result) && isText(code) && isText(draftRevision)
+    ? { before, result, code, draftRevision, publishedRevision } : null;
+}

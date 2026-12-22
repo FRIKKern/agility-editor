@@ -15,7 +15,7 @@ const next = [
     const { title, ...content } = contentOf(draft), { title: old, ...was } = contentOf(published);
     assert.deepEqual([seen.after, seen.before], [{ title, content }, { title: old, content: was }]);
     assert.deepEqual([seen.first, seen.replaced], [false, false]);
-    assert.ok(seen.changes.some(({ to }) => to === 'New words'));
+    assert.ok(JSON.stringify(seen.after).includes('New words'));
     assert.deepEqual(wire.sent, ['read', 'review']);
     await untouched();
   }],
@@ -113,6 +113,18 @@ const next = [
       assert.equal(done.rev, published._rev);
       assert.deepEqual(contentOf(published), contentOf(draft));
     }])),
+  ['an answer that is lost, and then somebody else published: nobody claims to know, and nothing more is sent',
+    async () => {
+      const { opened, review, publish, publishAgain, standing, wire } = await drafted();
+      const seen = await review(opened);
+      wire.on = async () => { wire.on = null; return lost(); };
+      await refusal(publish(opened, seen));
+      await publishAgain();
+      for (const again of [() => publish(opened, seen), () => review(opened)]) {
+        assert.match((await refusal(again())).message, /^It isn’t clear whether this page was published\. Reload/);
+      }
+      assert.deepEqual([standing(opened), wire.sent.filter((kind) => kind === 'publish').length], ['unknown', 1]);
+    }],
   ['two presses at once are one publish', async () => {
     const { opened, review, publish, wire } = await drafted();
     const seen = await review(opened);
@@ -132,7 +144,7 @@ const inUse = [editor, publisher].map((key) => [
     const { id, opened, review, publish, untouched, wire } = await drafted('New words', key);
     const error = await refused(id, () => review(opened));
     assert.equal(error.reason, 'unsupported');
-    assert.match(error.message, /Publish the page in Barkpark instead/);
+    assert.match(error.message, /^Nothing was published\. This Barkpark is too old.*Publish it there/);
     assert.equal((await refused(id, () => publish(opened, undefined))).reason, 'outdated');
     assert.deepEqual(wire.sent, ['read', 'review', 'read']);
     await untouched();

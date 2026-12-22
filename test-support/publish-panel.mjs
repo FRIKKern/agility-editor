@@ -32,7 +32,6 @@ export async function mountPanel(t, setup, checked = true) {
   const write = async (/** @type {string} */ text) => {
     assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text } }, 'Edited'));
   };
-  const items = () => [...place.querySelectorAll('li')].map((item) => item.textContent);
-  return { server, app, place, status, buttons, press, write, check, items, published: () => published };
+  return { server, app, place, status, buttons, press, write, check, published: () => published };
 }
-export const LOOK = 'See what changes', SEND = 'Publish now', STOP = 'Don’t publish';
+export const STEP = 'Publish…', ASK = 'Ask Barkpark', SEND = 'Publish now', STOP = 'Don’t publish';

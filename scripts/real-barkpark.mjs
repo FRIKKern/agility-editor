@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const real = spawnSync('node', ['scripts/real-publish.mjs'], { stdio: 'inherit' }).status;
+const first = spawnSync('node', ['scripts/first-save-real.mjs'], { stdio: 'inherit' }).status;
 let panel = 0;
 if (process.env.BARKPARK_VERSION === 'next') {
   const dir = mkdtempSync(join(tmpdir(), 'publish-'));
@@ -27,4 +28,4 @@ if (process.env.BARKPARK_VERSION === 'in-use') {
   checks = spawnSync('node', ['scripts/check.mjs'], { stdio: 'inherit' }).status
     || spawnSync('npx', ['--no-install', 'tsc', '-p', 'jsconfig.json'], { stdio: 'inherit' }).status;
 }
-process.exit(real || panel || checks);
+process.exit(real || first || panel || checks);

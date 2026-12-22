@@ -27,9 +27,9 @@ test('Paper: write, wait for the save, look, publish; the next change is a new d
   assert.equal(said.textContent, 'Save your changes first, then publish.');
   await state('saved');
   assert.equal(said.textContent,
-    'This example has no Check page, so it can’t publish yet. Your draft is saved in Barkpark.');
+    'This example has no Check page, so it can’t publish yet. What you last saved is in Barkpark.');
   await check();
-  await press('See what changes');
+  await press('Publish…');
   await press('Publish now');
   assert.equal(said.textContent, 'Published. Readers see this page now.');
   assert.equal(status.textContent, 'Published page · Published');
@@ -45,7 +45,7 @@ test('Paper: write, wait for the save, look, publish; the next change is a new d
 test('Paper: words written while the page is being published are saved after it', async (t) => {
   const { server, state, write, check, press, status } = await open(t);
   await check();
-  await press('See what changes');
+  await press('Publish…');
   server.hooks.before = async (/** @type {any} */ call) => {
     if (call.kind !== 'publish') return;
     server.hooks.before = null;
@@ -86,6 +86,6 @@ test('Paper: its server lets a publish through only for this page and with a rev
 test('Paper: the key and the review code never reach the page', async (t) => {
   const { check, press } = await open(t);
   await check();
-  await press('See what changes');
+  await press('Publish…');
   assert.doesNotMatch(document.documentElement.outerHTML, new RegExp(`${KEY}|${CODE}`));
 });

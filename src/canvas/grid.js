@@ -8,7 +8,9 @@ import { canvasType, proseHtml } from './prose.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
-import { articleFlags, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, tokenVar } from './frames.js';
+import {
+  articleFlags, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
+} from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
@@ -17,7 +19,7 @@ export { articleColumn, availableFrames, effectiveFrame, frameAt, placeOf, resol
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
-  canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, selectionFocusTarget,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, keepRoom, liveBlock, selectionFocusTarget,
 } from './canvas-focus.js';
 export { DIVIDER_STYLE } from './block-content.js';
 
@@ -165,6 +167,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
       node.setAttribute('aria-description', note ? `${summary}. ${note}` : summary);
     }
     if (content) node.append(content);
+    if (content && article) startOnLine(node, content);
     appendActionHint(node, shown);
     if (place) appendResizeHandles(node, label, place, cols);
     put(nodes, nodes.length, node);

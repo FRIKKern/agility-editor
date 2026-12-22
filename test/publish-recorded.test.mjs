@@ -28,7 +28,7 @@ test('a real review and a real publish are understood', async () => {
     result: stored(savedDraft()) };
   answer('review', 200, review);
   const seen = await store.review(page);
-  assert.equal(seen.changes.length, 1);
+  assert.deepEqual([seen.first, seen.replaced], [false, false]);
   answer('publish', 200, next['publish 200']);
   assert.equal((await store.publish(page, seen)).rev, next['publish 200'].results[0].document._rev);
 });

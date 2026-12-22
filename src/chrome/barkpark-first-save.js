@@ -7,7 +7,10 @@
 //    published since, so theirs stands.
 // 4. The answer must name the draft. If it doesn't, nothing more is sent from here.
 //
-// After a save nobody confirmed, the page is read before anything is sent again.
+// After a save nobody confirmed, the page is read before anything is sent again. Every save names the version it is
+// for, and Barkpark takes it only while the page is at that version. So a save without an answer can still arrive as
+// long as the page is there. Once the page has moved, that save is either what moved it, or it can't arrive, with one
+// exception: when somebody deletes the draft, the published page is back at its old version.
 import { LIVE, problem, savedToFix } from './barkpark-answer.js';
 import { asSent, changesIn, sameStored } from './barkpark-write.js';
 import { DraftConflict } from './standalone-save-state.js';
@@ -24,8 +27,6 @@ const NOT_REHEARSED = 'The server this editor runs on changed the save on its wa
   + `from here. Check the page in Barkpark, then reload.${HERE}`;
 const NO_ANSWER = `Barkpark’s answer couldn’t be read, so nothing was saved. Try again in a moment.${HERE}`;
 const CHANGED = `This page changed elsewhere, so your last edit wasn’t saved.${HERE}`;
-/** How many unconfirmed saves are remembered. */
-const REMEMBERED = 5;
 
 /** The one document an answer says was stored, or undefined. @param {any} answer */
 function storedIn(answer) {
@@ -34,18 +35,26 @@ function storedIn(answer) {
 }
 
 /** @param {{ routes: import('./barkpark-write.js').Routes, contentOf: (draft: Draft) => SentPage,
- *   load: (signal?: AbortSignal) => Promise<Draft>, save: (draft: Draft, signal?: AbortSignal) => Promise<Draft>,
+ *   read: (signal?: AbortSignal) => Promise<Draft>, save: (draft: Draft, signal?: AbortSignal) => Promise<Draft>,
  *   send: (url: string, signal: AbortSignal | undefined, sent: SentPage, rev: string,
  *     set: Record<string, unknown>) => Promise<any> }} store */
-export function firstSaves({ routes, contentOf, load, save, send }) {
-  /** @type {Map<string, SentPage>} each published version that was opened, as it was */ const opened = new Map();
-  /** @type {{ from: string, content: SentPage }[]} what may be stored, and the version it started from */
-  let sent = [];
+export function firstSaves({ routes, contentOf, read, save, send }) {
+  /** Where the page stands, as far as this handle knows: its version, whether it is a draft, and what it holds.
+   * `starts` are the versions a caller may still save from, as it may not have heard of the newest. `unanswered` is
+   * what was sent for this very version without an answer; null for one the author has given up by opening the page
+   * again. `past` is somebody else's version, once one was seen: theirs stands until the page is opened again.
+   * @type {{ rev: string, draft: boolean, content: SentPage, starts: string[],
+   *   unanswered: (SentPage | null)[], past?: string } | undefined} */
+  let at;
+  /** Versions something was sent for without an answer. A deleted draft can bring one of them back. */
+  const late = /** @type {Set<string>} */ (new Set());
   /** Why nothing more is sent, once something is wrong. */ let stopped = '';
 
-  const remember = (/** @type {string} */ from, /** @type {SentPage} */ content) => {
-    sent = [...sent, { from, content }].slice(-REMEMBERED);
-  };
+  /** The page is at a new version of the author's, so nothing sent for an older one can arrive any more.
+   * @param {string} rev @param {boolean} draft @param {SentPage} content */
+  function move(rev, draft, content) {
+    at = { rev, draft, content, starts: draft ? at.starts : [...at.starts, rev], unanswered: [] };
+  }
   /** @param {string} why @returns {never} */
   function stop(why) {
     stopped = why;
@@ -53,44 +62,56 @@ export function firstSaves({ routes, contentOf, load, save, send }) {
   }
   const conflict = (/** @type {string} */ rev) => Object.assign(new DraftConflict(CHANGED), { rev });
   /** What Barkpark holds, after a save nobody confirmed. @param {AbortSignal} [signal] */
-  const held = (signal) => load(signal).catch(error => { throw Object.assign(error, { unconfirmed: true }); });
+  const held = (signal) => read(signal).catch(error => { throw Object.assign(error, { unconfirmed: true }); });
 
-  /** @param {Draft} draft @param {AbortSignal} [signal] @param {boolean} [again] @returns {Promise<Draft>} */
-  async function first(draft, signal, again = false) {
+  /** Finds out where the page stands now. Another version is the author's own only when it holds what an unanswered
+   * save sent, or when their draft was published as it was. Back at a version the page has left, the author's draft was
+   * deleted by somebody. @param {AbortSignal} [signal] */
+  async function look(signal) {
+    const found = await (at.unanswered.length ? held : read)(signal);
+    if (found.rev === at.rev) return;
+    const content = asSent(contentOf(found));
+    const arrived = at.unanswered.some(one => one && sameStored(one, content));
+    const published = at.draft && !found.draft && sameStored(at.content, content);
+    if (at.starts.includes(found.rev) || !(arrived || published)) throw conflict(found.rev);
+    move(found.rev, Boolean(found.draft), content);
+  }
+
+  /** One press on Save, one try. If an unanswered save arrives right after the page was read, this one is refused, and
+   * the author is told that the page changed, though it was their own. Trying again here could take somebody else's
+   * version for theirs. @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Draft>} */
+  async function first(draft, signal) {
     const content = contentOf(draft), now = asSent(content);
-    const done = (/** @type {Partial<Draft>} */ more) => ({ ...draft, sections: /** @type {any} */ (content.sections),
-      toFix: undefined, ...more });
-    const mine = sent.filter(({ from }) => from === draft.rev);
-    if (mine.length) {
-      const found = await held(signal);
-      if (found.draft || found.rev !== draft.rev) {
-        const theirs = asSent(contentOf(found));
-        if (!mine.some(one => sameStored(one.content, theirs))) throw conflict(found.rev);
-        // It was ours. What was written since is saved on top of it.
-        const from = { draft: found.draft, rev: found.rev };
-        return sameStored(now, theirs) ? done(from) : save({ ...draft, ...from }, signal);
-      }
+    const done = (/** @type {Draft['toFix']} */ toFix = undefined) => ({ ...draft, toFix, draft: at.draft, rev: at.rev,
+      sections: /** @type {any} */ (content.sections) });
+    // Without a change nothing is sent, but nothing is said either before the page is known to be as it was.
+    if (at.unanswered.length || at.rev !== draft.rev || sameStored(now, at.content)) await look(signal);
+    let set = changesIn(at.content, now);
+    if (sameStored(now, at.content)) {
+      if (!at.unanswered.length) return done();
+      // The page holds this already, but an unanswered save may still change it. Only a newer version keeps that out.
+      set = { 'sections[0]': now.sections[0] };
     }
-    const before = opened.get(draft.rev);
-    if (!before) throw new Error('Open the page before saving.');
-    const set = changesIn(before, now);
-    if (!Object.keys(set).length) return done({});
     try {
-      await rehearse(now, draft.rev, set, signal);
-      const { rev, toFix } = await make(content, now, draft.rev, set, signal);
-      return done({ draft: true, rev, toFix });
+      let made;
+      if (at.draft) made = await save({ ...draft, draft: true, rev: at.rev }, signal);
+      else {
+        await rehearse(now, at.rev, set, signal);
+        made = await make(content, now, at.rev, set, signal);
+      }
+      move(made.rev, true, now);
+      return done(made.toFix);
     } catch (error) {
-      // An earlier save may have arrived after the page was read. Then the newer draft is ours.
-      if (!again && mine.length && error instanceof DraftConflict) return first(draft, signal, true);
+      if (error.unconfirmed) {
+        at.unanswered.push(now);
+        late.add(at.rev);
+      }
       throw error;
     }
   }
   /** @param {SentPage} now @param {string} rev @param {Record<string, unknown>} set @param {AbortSignal} [signal] */
   async function rehearse(now, rev, set, signal) {
-    const answer = await send(routes.tryUrl, signal, now, rev, set).catch(error => {
-      if (error.unconfirmed) remember(rev, now);
-      throw error;
-    });
+    const answer = await send(routes.tryUrl, signal, now, rev, set);
     if (answer.dryRun !== true) stop(NOT_REHEARSED);
     const id = storedIn(answer)?.id;
     if (id === routes.id) throw problem(LIVE);
@@ -101,13 +122,7 @@ export function firstSaves({ routes, contentOf, load, save, send }) {
   /** @param {SentPage} content @param {SentPage} now @param {string} from @param {Record<string, unknown>} set
    * @param {AbortSignal} [signal] */
   async function make(content, now, from, set, signal) {
-    const earlier = sent;
-    // Remembered also when it is confirmed: the caller may have stopped listening, and save the same page again.
-    remember(from, now);
-    const answer = await send(routes.firstUrl, signal, content, from, set).catch(error => {
-      if (!error.unconfirmed) sent = earlier;
-      throw error;
-    });
+    const answer = await send(routes.firstUrl, signal, content, from, set);
     const stored = storedIn(answer);
     if (stored?.id !== routes.draftId) stop(stored?.id === routes.id ? PUBLISHED : NOT_A_DRAFT);
     const toFix = savedToFix(answer, content);
@@ -122,11 +137,24 @@ export function firstSaves({ routes, contentOf, load, save, send }) {
     /** Every save asks this first, so that a page that went wrong is left alone. */
     check() { if (stopped) throw problem(stopped, { unconfirmed: true }); },
     /** @param {Draft} page a published page, as it was read */
-    open(page) { opened.set(page.rev, asSent(contentOf(page))); },
-    save: (/** @type {Draft} */ draft, /** @type {AbortSignal} */ signal) => first(draft, signal),
+    open(page) {
+      const unanswered = late.has(page.rev) ? [null] : [];
+      at = { rev: page.rev, draft: false, content: asSent(contentOf(page)), starts: [page.rev], unanswered };
+    },
+    /** After somebody else's version was seen, in whatever way, nothing is sent before the page is opened again.
+     * @param {Draft} draft @param {AbortSignal} [signal] */
+    async save(draft, signal) {
+      if (!at) throw new Error('Open the page before saving.');
+      contentOf(draft); // Refuses a page without a version, or with a form that can't be stored.
+      if (at.past || !at.starts.includes(draft.rev)) throw conflict(at.past ?? at.rev);
+      return first(draft, signal).catch(error => {
+        if (error instanceof DraftConflict) at.past = /** @type {any} */ (error).rev || at.rev;
+        throw error;
+      });
+    },
     /** @param {Draft} draft @param {AbortSignal} [signal] */
     async reconcile(draft, signal) {
-      const found = await load(signal);
+      const found = await read(signal);
       const landed = found.rev !== draft.rev && sameStored(asSent(contentOf(draft)), asSent(contentOf(found)));
       return { landed, draft: landed ? found : draft };
     },

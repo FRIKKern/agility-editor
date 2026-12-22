@@ -34,9 +34,8 @@ test('the author looks, presses, and readers get it; the next change starts a ne
   await app.save();
   check();
   const review = await app.reviewPublish();
-  const [change, ...rest] = review.changes;
-  assert.deepEqual([change.what, change.to], ['Paragraph “My words”', 'My words']);
-  assert.ok(rest.every((/** @type {any} */ { kind }) => kind === 'unseen'), 'the rest is nothing readers see');
+  assert.equal(review.first, false);
+  assert.equal(review.after.content.sections[0].blocks[1].text, 'My words');
   assert.equal(server.sent().length, 0);
   assert.equal(app.published, false);
   const page = await app.publish(review);
@@ -59,7 +58,7 @@ test('words that aren’t saved stop the review and the publish', async (t) => {
   for (const run of [app.reviewPublish(), app.publish(review)]) {
     const error = await refusal(run);
     assert.equal(error.reason, 'unsaved');
-    assert.match(error.message, /^Save your changes first, then publish\. Nothing was published\.$/);
+    assert.match(error.message, /^Nothing was published\. Save your changes first, then publish\.$/);
   }
   await app.save();
   check();
@@ -89,7 +88,7 @@ test('a host hands in its check with proofProvider, for one version at a time', 
   app.editor.proofProvider = async (/** @type {any} */ { rev }) => ({ rev, status: ok ? 'pass' : 'fail', laws: [] });
   await app.editor.proof();
   assert.equal(app.publishBlock, '');
-  assert.equal((await app.reviewPublish()).changes.length, 1);
+  assert.equal((await app.reviewPublish()).first, false);
   write('Newer');
   await app.save();
   assert.equal(app.publishBlock, 'Check the page first, then publish.');
@@ -202,7 +201,7 @@ test('without the right, or on a server without reviews, the methods refuse and 
     const { server, app, check } = await mount(t, setup);
     check();
     assert.equal((await refusal(app.reviewPublish())).reason, reason);
-    assert.equal((await refusal(app.publish({ changes: [] }))).reason, 'outdated');
+    assert.equal((await refusal(app.publish({ first: false }))).reason, 'outdated');
     assert.deepEqual([server.sent(), server.rows.published, server.rows.draft], [[], fullPage(), savedDraft()]);
   }
 });

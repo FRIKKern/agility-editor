@@ -48,8 +48,8 @@ export function chromeState(host, ctrl) {
     canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
     undoTitle: moveUndo || undoTitle,
     canRedo: !!moveRedo || host.canRedo(), moveRedo, redoTitle: moveRedo || redoTitle,
-    proofBlock: publishBlock(host, ctrl),
-    readOnly: host.readOnly,
+    proofBlock: host.readOnly ? 'The editor is read-only' : publishBlock(host, ctrl),
+    readOnly: ctrl.isReadOnly(),
   };
 }
 

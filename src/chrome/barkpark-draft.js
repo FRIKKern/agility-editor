@@ -1,10 +1,9 @@
 import { readPageShape } from '../core/page-shape.js';
-import { sameData } from '../ops/collection-fields.js';
 import { answerError, checkShape, LIVE, problem, savedToFix, unreachable } from './barkpark-answer.js';
 import { firstSaves } from './barkpark-first-save.js';
 import { publishing } from './barkpark-publish.js';
 import { publishRoutes, publishWrite } from './barkpark-publish-write.js';
-import { draftRoutes, draftWrite } from './barkpark-write.js';
+import { asSent, draftRoutes, draftWrite, sameStored } from './barkpark-write.js';
 import { DraftConflict } from './standalone-save-state.js';
 
 const PUBLISH_UNKNOWN = 'Could not ask Barkpark whether the page was published, so your last edit wasn’t saved. '
@@ -46,23 +45,27 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     if (refused) throw refused;
     return data;
   }
-  const first = firstSaves({ routes, contentOf: content, load, save, send });
+  const first = firstSaves({ routes, contentOf: content, read, save, send });
   const publishes = publishing({ routes: publishRoutes({ origin, workspace, project, dataset, id }),
-    contentOf: content, load, reach, check: first.check, opened: first.open });
+    contentOf: content, read, reach, check: first.check, opened: first.open });
   /** The mounted canvas edits the first section. Carry the rest through each atomic patch.
    * @param {AbortSignal} [signal] @returns {Promise<Draft>} */
-  async function load(signal) {
+  async function read(signal) {
     const data = await send(readUrl, signal);
     if (data.result === null)
       throw problem('Barkpark has no page here that you can open. Check the address, or ask for access.');
     const { page } = readPageShape(data.result ?? data);
     const known = page && (page.id === id || (page.draft && page.id === draftId));
     if (!known || !page.sections.length) throw new Error('Could not open the requested page.');
-    const draft = { ...page, id: `${writeUrl}/${draftId}`, section: page.sections[0], values: page.values ?? {} };
-    if (!draft.draft) {
-      first.open(draft);
-      publishes.saw(draft);
-    }
+    return { ...page, id: `${writeUrl}/${draftId}`, section: page.sections[0], values: page.values ?? {} };
+  }
+  /** Opens the page. What was sent before and never answered is no longer the author's.
+   * @param {AbortSignal} [signal] */
+  async function load(signal) {
+    await publishes.asked(signal);
+    const draft = await read(signal);
+    if (!draft.draft) first.open(draft);
+    publishes.loaded(draft);
     return draft;
   }
   /** @param {Draft} draft */
@@ -73,9 +76,11 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     const sections = [section, ...draft.sections.slice(1)];
     return { sections, fields, values };
   }
+  /** The draft, when it holds `set`. A published page is no draft of the author's, also with the same words: somebody
+   * has published or deleted theirs. */
   async function readBack(set, signal) {
-    const fresh = await load(signal);
-    return sameData(structuredClone(content(fresh)), structuredClone(set)) ? fresh : null;
+    const fresh = await read(signal);
+    return fresh.draft && sameStored(asSent(set), asSent(content(fresh))) ? fresh : null;
   }
   /** Compare the attempted snapshot without issuing another mutation.
    * @param {Draft} draft @param {AbortSignal} [signal] */
@@ -114,8 +119,8 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
       throw new DraftConflict('The server draft differs from your edit. Your edits are still here.');
     return { ...fresh, toFix };
   }
-  const { review, publish, settle, unsettled, unsure, lost, settled } = publishes;
-  return { load, save, reconcile, review, publish, settle, unsettled, unsure, lost, settled,
+  const { review, publish, settle, unsettled, standing, lost, refuse } = publishes;
+  return { load, save, reconcile, review, publish, settle, unsettled, standing, lost, refuse,
     /** Whether a save has shown that this type has no drafts, so that nothing can be published from here. */
     get noDrafts() { return publishes.noDrafts; } };
 }

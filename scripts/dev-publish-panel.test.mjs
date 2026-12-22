@@ -1,4 +1,5 @@
-// The publish panel in Paper, in a browser: the whole way by keyboard, at a phone's and a desk's width, light and dark.
+// The publish panel in Paper, in a browser: the whole way by keyboard, at a phone's and a desk's width, light and dark,
+// also when no answer comes.
 // With AGILITY_EVIDENCE_DIR set it leaves a picture of each step.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -80,11 +81,11 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
   async function checked() {
     await evaluate(`(() => { const editor = document.querySelector('bp-agility');
       editor.setProof({ status: 'pass', rev: editor.rev }); })()`);
-    await wait(`${said}.startsWith('This page has changes')`);
+    await wait(`${said}.startsWith('This page is saved as a draft.')`);
     await evaluate(`(() => { const status = document.querySelector('#publish [role=status]');
       status.scrollIntoView({ block: 'center' }); status.focus(); })()`);
     await key('Tab');
-    assert.equal(await focused(), 'See what changes');
+    assert.equal(await focused(), 'Publish…');
   }
 
   for (const width of [390, 1440]) {
@@ -98,13 +99,8 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
       await checked();
       await shot(`${name}-1-ready`);
       await key('Enter');
-      await wait("document.querySelectorAll('#publish li').length > 3");
-      const words = await evaluate("document.querySelector('#publish ul').textContent");
-      assert.match(words, /Heading “Welcome aboard”/, 'filled from a field');
-      assert.match(words, /It has a new place or size on wide screens\./);
-      assert.doesNotMatch(words, /token:|frames|"|\bcols\b/, `${name}: nothing internal is shown`);
-      await evaluate("document.querySelector('#publish').scrollIntoView()");
-      await shot(`${name}-2-review`);
+      await wait(`${said}.startsWith('Readers can see a version of this page now.')`);
+      await shot(`${name}-2-step`);
       await key('Tab');
       assert.equal(await focused(), 'Publish now', name);
       await shot(`${name}-3-publish`);
@@ -118,6 +114,35 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
     }
   }
 
+  // No answer comes, and then somebody else publishes: it is never said that nothing was published.
+  for (const width of [390, 1440]) {
+    for (const scheme of ['light', 'dark']) {
+      const name = `unknown-${width}-${scheme}`;
+      backend = edited();
+      await open(width, scheme);
+      await checked();
+      await key('Enter');
+      await wait(`${said}.startsWith('Readers can see')`);
+      backend.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) => {
+        if (call.kind !== 'publish') return run();
+        backend.hooks.answer = null;
+        throw new TypeError('Failed to fetch');
+      };
+      await key('Tab');
+      await key('Enter');
+      await wait(`${said}.startsWith('It isn’t clear whether this page was published.')`);
+      await shot(`${name}-1-no-answer`);
+      backend.rows.published = publishedAgain();
+      await key('Tab');
+      assert.equal(await focused(), 'Publish again', name);
+      await key('Enter');
+      await wait(`${said}.endsWith('Reload the page to see what it holds now.')`);
+      assert.match(await evaluate(said), /^It isn’t clear whether this page was published\./);
+      await shot(`${name}-2-changed-since`);
+      assert.deepEqual([backend.sent().length, backend.rows.published._rev], [1, 'p2'], 'sent once');
+    }
+  }
+
   // What can come in the way, once in each scheme.
   for (const [width, scheme] of /** @type {[number, string][]} */ ([[390, 'dark'], [1440, 'light']])) {
     const name = `stopped-${width}-${scheme}`;
@@ -125,7 +150,7 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
     await open(width, scheme);
     await checked();
     await key('Enter');
-    await wait("document.querySelectorAll('#publish li').length > 3");
+    await wait(`${said}.startsWith('Readers can see')`);
     backend.rows.published = publishedAgain();
     await key('Tab');
     await key('Enter');
@@ -136,7 +161,7 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
     await open(width, scheme);
     await checked();
     await key('Enter');
-    await wait(`${said}.includes('Publish the page in Barkpark instead')`);
+    await wait(`${said}.includes('too old for publishing from Agility')`);
     await shot(`${name}-2-no-reviews`);
     assert.equal(backend.sent().length, 0);
   }

@@ -107,8 +107,7 @@ test('SDK: a save nobody confirmed is unsaved until the page was read', async (t
 
 test('Paper: the author sees that it is the published page, then that it is a draft', async (t) => {
   const { server, status, state, write, leave, get } = await openPaper(t);
-  assert.equal(status.textContent,
-    `${PUBLISHED}Ready. Your first change is saved as a draft, and the published page stays as it is.`);
+  assert.equal(status.textContent, `${PUBLISHED}Ready`);
   assert.equal(leave(), false);
   get('#save').click();
   await state('saved');
@@ -118,12 +117,13 @@ test('Paper: the author sees that it is the published page, then that it is a dr
   assert.equal(status.textContent, `${PUBLISHED}Unsaved changes`);
   assert.equal(leave(), true);
   await state('saved');
-  assert.equal(status.textContent, `${DRAFT}Saved`);
+  assert.equal(status.textContent, `${DRAFT}Saved, not published`);
   assert.equal(leave(), false);
   assert.deepEqual(contentOf(server.rows.draft), contentOf(withWords(fullPage(), 'New words')));
   assert.deepEqual(server.rows.published, fullPage());
   write('Newer words');
   await state('saved');
+  assert.equal(status.textContent, `${DRAFT}Saved`, 'said once');
   assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Newer words');
   assert.deepEqual(unsafe(server.posts()), []);
 });
@@ -164,9 +164,52 @@ test('Paper: a lost answer is checked before the page is saved again', async (t)
   get('#save').click();
   await state('saved');
   assert.deepEqual(server.log.slice(before).map(({ method }) => method), ['GET']);
-  assert.equal(status.textContent, `${DRAFT}Saved`);
+  assert.equal(status.textContent, `${DRAFT}Saved, not published`);
   assert.equal(leave(), false);
 });
+
+test('Paper: two saves in a row without an answer, and the next one is saved', async (t) => {
+  const { server, status, state, write, leave } = await openPaper(t);
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+    call.method === 'POST' && !call.dry ? run().then(lost) : run();
+  for (const words of ['One', 'Two']) {
+    write(words);
+    await state('error');
+    assert.doesNotMatch(status.textContent, /changed elsewhere/);
+    assert.equal(leave(), true);
+  }
+  server.hooks.answer = null;
+  write('Three');
+  await state('saved');
+  assert.equal(status.textContent, `${DRAFT}Saved, not published`);
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Three');
+  assert.equal(leave(), false);
+});
+
+for (const when of ['after', 'between']) {
+  test(`Paper: somebody else’s change ${when} two saves without an answer stands, and is told`, async (t) => {
+    const { server, status, state, write, words, leave } = await openPaper(t);
+    server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+      call.method === 'POST' && !call.dry ? run().then(lost) : run();
+    write('One');
+    await state('error');
+    if (when === 'between') server.rows.draft = theirDraft();
+    write('Two');
+    await state('error');
+    if (when === 'after') {
+      assert.doesNotMatch(status.textContent, /changed elsewhere/);
+      server.rows.draft = theirDraft();
+      server.hooks.answer = null;
+      write('Three');
+      await state('error');
+    }
+    assert.match(status.textContent, /Not saved\. Your words are still here\.\nThis page changed elsewhere/);
+    assert.equal(words(), when === 'after' ? 'Three' : 'Two');
+    assert.equal(leave(), true);
+    assert.deepEqual(server.rows.draft, theirDraft());
+    assert.deepEqual(server.rows.published, fullPage());
+  });
+}
 
 test('Paper: a type without drafts isn’t saved, and the author reads why', async (t) => {
   const { server, status, state, write, leave } = await openPaper(t, { liveEdit: true });

@@ -5,28 +5,27 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { mountPublishPanel } from '@agility/editor';
 import { fullPage, publishedAgain, theirDraft } from '../test-support/barkpark-rows.mjs';
 import { savedDraft } from '../test-support/barkpark-publish.mjs';
-import { document, LOOK, mountPanel as mount, SEND, STOP } from '../test-support/publish-panel.mjs';
+import { ASK, document, STEP, mountPanel as mount, SEND, STOP } from '../test-support/publish-panel.mjs';
 
 const untouched = (/** @type {any} */ server) =>
   assert.deepEqual([server.rows.published, server.rows.draft], [fullPage(), savedDraft()]);
 
-test('looking shows the change with its words before and after; only Publish now publishes', async (t) => {
-  const { server, status, buttons, press, items, place, published } = await mount(t);
-  assert.match(status.textContent, /changes that readers don’t see yet/);
-  assert.deepEqual([buttons(), server.kinds()], [[LOOK], ['read']], 'nothing is asked before a press');
-  await press(LOOK);
+test('the step before publishing says what is known, and only Publish now publishes', async (t) => {
+  const { server, status, buttons, press, place, published } = await mount(t);
+  assert.equal(status.textContent, 'This page is saved as a draft.');
+  assert.deepEqual([buttons(), server.kinds()], [[STEP], ['read']], 'nothing is asked before a press');
+  await press(STEP);
   assert.deepEqual(buttons(), [SEND, STOP]);
   assert.equal(document.activeElement, status);
-  assert.equal(status.textContent, 'Readers will see 1 change. Nothing is published yet.');
-  assert.deepEqual(items(), ['Changed · Paragraph “New words”'
-    + `Readers see now${fullPage().sections[0].blocks[1].text}After you publishNew words`]);
+  assert.equal(status.textContent, 'Readers can see a version of this page now. Your version isn’t published yet.\n\n'
+    + 'To see how your version looks for readers, use Check page.');
   const button = place.querySelector(`ui-button[aria-label="${SEND}"] [data-slot=button]`);
   assert.match(place.querySelector(`#${button?.getAttribute('aria-describedby')}`)?.textContent ?? '',
-    /takes the place of what readers see now\. Agility can’t undo a publish/);
+    /takes the place of what readers see now\. Agility can’t undo a publish.*the whole draft, also what isn’t shown/);
   untouched(server);
   await press(SEND);
   assert.equal(status.textContent, 'Published. Readers see this page now.');
-  assert.deepEqual([buttons(), items(), server.sent().length, published()], [[], [], 1, 1]);
+  assert.deepEqual([buttons(), server.sent().length, published()], [[], 1, 1]);
   assert.equal(document.activeElement, status);
   await pause(5);
   assert.match(status.textContent, /^Published/, 'and it stays until the page changes');
@@ -41,13 +40,13 @@ test('Publish request in the bar goes on to the review, and publishes nothing', 
 });
 
 test('Don’t publish, and any edit, put the review away', async (t) => {
-  const { server, status, buttons, press, write, items, app } = await mount(t);
-  await press(LOOK);
+  const { server, status, buttons, press, write, app } = await mount(t);
+  await press(STEP);
   await press(STOP);
-  assert.deepEqual([buttons(), items(), document.activeElement === status], [[LOOK], [], true]);
-  await press(LOOK);
+  assert.deepEqual([buttons(), document.activeElement === status], [[STEP], true]);
+  await press(STEP);
   await write('More');
-  assert.deepEqual([buttons(), items()], [[], []]);
+  assert.deepEqual(buttons(), []);
   assert.equal(status.textContent, 'Save your changes first, then publish.');
   await app.save();
   assert.equal(status.textContent, 'Check the page first, then publish.');
@@ -59,7 +58,7 @@ test('Check page comes first, and the button comes with its answer', async (t) =
   assert.deepEqual([status.textContent, buttons()], ['Check the page first, then publish.', []]);
   check();
   await pause(5);
-  assert.deepEqual(buttons(), [LOOK]);
+  assert.deepEqual(buttons(), [STEP]);
   app.editor.setProof(null);
   await pause(5);
   assert.deepEqual(buttons(), []);
@@ -67,7 +66,7 @@ test('Check page comes first, and the button comes with its answer', async (t) =
 
 test('a page that isn’t public says who will be able to read it', async (t) => {
   const { status, press, place } = await mount(t, { published: null });
-  await press(LOOK);
+  await press(STEP);
   assert.match(status.textContent, /^Readers can’t see this page now/);
   assert.match(place.textContent, /everyone who can open the site can read this page/);
 });
@@ -96,9 +95,9 @@ test('nothing to publish, and a type without drafts, is one sentence and no butt
 
 test('no right, and a server without reviews: the reason and what to do instead, and no button', async (t) => {
   for (const [setup, says] of /** @type {[any, RegExp][]} */ ([[{ mayPublish: false }, /Ask someone who can publish/],
-    [{ version: 'in-use' }, /Publish the page in Barkpark instead/]])) {
+    [{ version: 'in-use' }, /too old for publishing from Agility.*Publish it there/]])) {
     const { server, status, buttons, press } = await mount(t, setup);
-    await press(LOOK);
+    await press(STEP);
     assert.match(status.textContent, says);
     assert.deepEqual([buttons(), server.sent()], [[], []]);
     untouched(server);
@@ -106,13 +105,12 @@ test('no right, and a server without reviews: the reason and what to do instead,
 });
 
 test('an outdated review shows a new one, and publishes nothing by itself', async (t) => {
-  const { server, status, buttons, press, items } = await mount(t);
-  await press(LOOK);
+  const { server, status, buttons, press } = await mount(t);
+  await press(STEP);
   server.rows.published = publishedAgain();
   await press(SEND);
-  assert.match(status.textContent, /^Nothing was published\. The page changed, or you waited more than 30 minutes/);
+  assert.match(status.textContent, /^Nothing was published\. The page changed, or more than 30 minutes went by/);
   assert.match(status.textContent, /Someone else published this page after you opened it/);
-  assert.match(items()[0], /Readers see nowPublished againAfter you publishNew words$/);
   assert.deepEqual([buttons(), server.sent().length], [[SEND, STOP], 1]);
   assert.deepEqual(server.rows.published, publishedAgain());
   await press(SEND);
@@ -121,16 +119,16 @@ test('an outdated review shows a new one, and publishes nothing by itself', asyn
 
 test('somebody else’s draft: told to reload, and no button', async (t) => {
   const { server, status, buttons, press } = await mount(t);
-  await press(LOOK);
+  await press(STEP);
   server.rows.draft = theirDraft();
   await press(SEND);
-  assert.match(status.textContent, /^This page changed elsewhere after you opened it, so nothing was published/);
+  assert.match(status.textContent, /^Nothing was published\. This page changed elsewhere after you opened it\. Reload/);
   assert.deepEqual(buttons(), []);
 });
 
 test('no answer: it says so, and there is a way out', async (t) => {
   const { server, status, buttons, press } = await mount(t);
-  await press(LOOK);
+  await press(STEP);
   server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
     if (call.kind !== 'publish') return run();
     server.hooks.answer = null;
@@ -138,19 +136,19 @@ test('no answer: it says so, and there is a way out', async (t) => {
     throw new TypeError('Failed to fetch');
   };
   await press(SEND);
-  assert.match(status.textContent, /may or may not be published/);
+  assert.match(status.textContent, /^It isn’t clear whether this page was published\. Nothing is sent again by itself/);
   assert.deepEqual(buttons(), ['Publish again', 'Not now']);
   await press('Not now');
   assert.match(status.textContent, /^It isn’t clear whether this page was published/);
-  assert.deepEqual([buttons(), server.sent().length], [[LOOK], 1]);
-  await press(LOOK);
+  assert.deepEqual([buttons(), server.sent().length], [[ASK], 1]);
+  await press(ASK);
   assert.match(status.textContent, /^Readers already see this page/, 'looking found out, and sent no publish');
   assert.equal(server.sent().length, 1);
 });
 
 test('no answer, and it worked: Publish again finds it, and sends nothing more', async (t) => {
   const { server, status, press } = await mount(t);
-  await press(LOOK);
+  await press(STEP);
   server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
     if (call.kind !== 'publish') return run();
     server.hooks.answer = null;
@@ -166,9 +164,9 @@ test('no answer, and it worked: Publish again finds it, and sends nothing more',
 test('a rule of Barkpark’s is named, with a way to the block', async (t) => {
   const findings = [{ code: 'string_too_long', path: '/sections/0/blocks/1/text', params: { max: 5 } }];
   const { server, status, buttons, press } = await mount(t, { findings });
-  await press(LOOK);
+  await press(STEP);
   await press(SEND);
-  assert.match(status.textContent, /^Barkpark can’t publish this page yet/);
+  assert.match(status.textContent, /^Nothing was published\. Barkpark can’t publish this page yet/);
   assert.deepEqual(buttons(), ['Go to Paragraph “New words”']);
   untouched(server);
 });
@@ -176,17 +174,19 @@ test('a rule of Barkpark’s is named, with a way to the block', async (t) => {
 test('Barkpark is away: it says so, and trying again is a press', async (t) => {
   const { server, status, buttons, press } = await mount(t);
   server.hooks.answer = () => new Response('', { status: 503 });
-  await press(LOOK);
-  assert.match(status.textContent, /Barkpark had a problem.*Nothing was published/s);
-  assert.deepEqual(buttons(), [LOOK]);
+  await press(STEP);
+  assert.match(status.textContent, /^Nothing was published\. Barkpark had a problem/);
+  assert.deepEqual(buttons(), [STEP]);
   server.hooks.answer = null;
-  await press(LOOK);
+  await press(STEP);
   assert.deepEqual(buttons(), [SEND, STOP]);
 });
 
 test('words of the page are text, never markup', async (t) => {
-  const { press, items, place } = await mount(t, { draft: savedDraft('<img src=x onerror=alert(1)>') });
-  await press(LOOK);
-  assert.match(items()[0], /After you publish<img src=x/);
+  const words = '<img src=x onerror=alert(1)>', findings = [{ code: 'x', path: '/sections/0/blocks/1/text' }];
+  const { press, buttons, place } = await mount(t, { draft: savedDraft(words), findings });
+  await press(STEP);
+  await press(SEND);
+  assert.match(buttons()[0], /^Go to Paragraph “<img src=x/);
   assert.equal(place.querySelector('img'), null);
 });
