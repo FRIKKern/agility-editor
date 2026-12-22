@@ -102,8 +102,8 @@ test('only a quote whose neighbour in the code stands above it gives up its air'
     ['stacked', [[1, 5, 2, 21], [2, 5, 3, 21]], [false, false]],
     ['stacked with an empty row between', [[1, 5, 2, 21], [4, 5, 5, 21]], [false, false]],
     ['stacked, one narrower', [[1, 5, 2, 21], [2, 9, 3, 13]], [false, false]],
-    ['side by side', [[1, 5, 2, 13], [1, 13, 2, 21]], [false, true]],
-    ['side by side, one taller', [[1, 5, 4, 13], [2, 13, 3, 21]], [false, true]],
+    ['side by side', [[1, 5, 2, 13], [1, 13, 2, 21]], [true, true]],
+    ['side by side, one taller', [[1, 5, 4, 13], [2, 13, 3, 21]], [true, true]],
     ['the end of one column and the start of the next', [[2, 5, 3, 13], [1, 13, 2, 21]], [false, true]],
     ['lower, in another column', [[1, 5, 2, 13], [2, 13, 3, 21]], [false, true]],
   ];

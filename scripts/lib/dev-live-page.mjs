@@ -161,7 +161,7 @@ export function frameCss(section, frameName, scope = '.canvas') {
   const frame = frameAt(section, effectiveFrame(section, frameName));
   const places = resolvePlaces(section, frameName);
   let next = Math.max(1, ...Object.values(places).map(({ area }) => area[2]));
-  const air = quoteAir();
+  const air = quoteAir(places);
   const rules = section.blocks.map((block, i) => {
     const place = Object.hasOwn(places, block.id) ? places[block.id] : undefined;
     const [r0, c0, r1, c1] = place?.area ?? [next, 1, ++next, frame.cols + 1];

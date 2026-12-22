@@ -143,7 +143,8 @@ const PAIRS = Object.entries(KINDS).flatMap(([kind, block], row) => [0, 1].map((
   id: `${kind}-${side}`, wide: [row + 1, 5 + 8 * side, row + 2, 13 + 8 * side],
   compact: [2 * row + side + 1, 1, 2 * row + side + 2, 9] })));
 // Under the pairs: two quotes that are stacked, then two columns where one ends and the next begins with a quote.
-const STACK = /** @type {[string, number[]][]} */ ([['under-1', [21, 5, 22, 21]], ['under-2', [22, 5, 23, 21]], ['left-end', [23, 5, 24, 13]],
+const STACK = /** @type {[string, number[]][]} */ ([
+  ['under-1', [21, 5, 22, 21]], ['under-2', [22, 5, 23, 21]], ['left-end', [23, 5, 24, 13]],
   ['right-start', [23, 13, 24, 21]]])
   .map(([id, wide], i) => ({ ...KINDS.quote, id, wide, compact: [30 + i, 1, 31 + i, 9] }));
 
