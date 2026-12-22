@@ -102,8 +102,8 @@ export function mountPublishPanel(app, container, { onPublished } = {}) {
     list.replaceChildren(...seen.map((change) => row(doc, change)));
     list.hidden = !seen.length;
     rest.hidden = !kept;
-    rest.textContent = kept ? `${seen.length ? 'Also, ' : ''}${kept} ${kept === 1 ? 'part is' : 'parts are'} stored in a `
-      + 'newer form. It looks the same to readers.' : '';
+    rest.textContent = kept ? `${seen.length ? 'Also, ' : ''}${kept} ${kept === 1 ? 'part is' : 'parts are'} stored `
+      + 'in a newer form. It looks the same to readers.' : '';
   }
   /** @param {{ id: string, name: string }[]} [blocks] */
   function fix(blocks = []) {
