@@ -92,7 +92,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
     // Alt+Down on the bottom block: its row closes back under it, so it has not moved.
     if (!lifted && unmoved(section, next, frame)) { stuck(); return; }
     say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section, open, lifted), '',
-      moveShort(next, frame, ids, getFields?.(), section, lifted));
+      moveShort(next, frame, ids, getFields?.(), section, lifted, ev.shiftKey ? undefined : open));
   }
 
   return {
@@ -143,7 +143,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
         const after = ops.length && !over ? landed(base, ops) : null;
         landing = over?.text ?? (after ? landingSaid(after, target.frame, target.id, section, base) : '');
         landingHow = over?.how
-          ?? (after ? moveShort(after, target.frame, [target.id], getFields?.(), base) : undefined);
+          ?? (after ? moveShort(after, target.frame, [target.id], getFields?.(), base, false, section) : undefined);
       }
       catch { landing = ''; landingHow = undefined; }
       try {
