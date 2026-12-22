@@ -7,6 +7,7 @@ import { mountHeader, mountMore } from '../chrome/standalone-header.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
 import { mountViewport } from '../chrome/viewport-mount.js';
+import { mountPanelRoom } from '../chrome/panel-room-lab.js';
 import { BpAgility } from './bp-agility.js';
 import { mountBlockPalette } from './palette-say.js';
 import { mountWholePage } from './whole-page.js';
@@ -58,4 +59,5 @@ if (editor instanceof BpAgility && editor.contract === '0.1') {
       },
     },
   ], (id, onBack, fix) => showIssue(id, onBack, fix), () => checkImages());
+  mountPanelRoom(editor);
 }
