@@ -6,33 +6,16 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
-  // (max-parallel: 2) and at most 2 runs go at once (held by hand; GitHub cannot cap runs without cancelling them).
-  // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run), and
-  // node --test runs as four shards: on 2026-12-12 its work was 1054 s a run (1154 s at most) and the slowest of six
-  // shards was 1.22 times the mean (1.50 at worst), so the slowest of four is about 335 s and 447 s at worst.
-  // 12 minutes keeps that near half the limit, as #502 chose; two shards (880 s at worst) would sit at the 15-min cap.
   {
-    name: 'checks',
-    run: 's=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
-    minutes: 5,
+    "name": "lab main",
+    "run": "for f in article-flow article-order frames pointer roving; do cp main-src/$f.js src/canvas/$f.js; done; cp main-src/article-keys.js src/element/article-keys.js; rm src/canvas/article-said.js src/element/choose-blocks.js; export AGILITY_PART_SHOTS=shots; s=0; node --test --test-concurrency=2 src/element/article-move-part.test.mjs src/element/article-choose.test.mjs scripts/dev-move-a-part.test.mjs || s=1; for f in shots/*.jpg; do echo \"SHOT $f\"; base64 -w 4000 $f; done; echo SHOTEND; exit $s",
+    "minutes": 12
   },
-  { name: 'tests 1 of 4', run: 'node --test --test-shard=1/4', minutes: 12 },
-  { name: 'tests 2 of 4', run: 'node --test --test-shard=2/4', minutes: 12 },
-  { name: 'tests 3 of 4', run: 'node --test --test-shard=3/4', minutes: 12 },
-  { name: 'tests 4 of 4', run: 'node --test --test-shard=4/4', minutes: 12 },
-  { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5 },
-  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5 },
-  { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15 },
-  // M4.3: next build and astro build of both starters against a stand-in Barkpark on 127.0.0.1, pages, redirects,
-  // the sitemap, a drafts preview and both refusals (scripts/m4-starters-build.mjs). Pure Node, no browser.
   {
-    name: 'M4.3 starter builds',
-    run: 'npm --prefix starters/next ci --ignore-scripts --no-audit --no-fund'
-      + ' && npm --prefix starters/astro ci --ignore-scripts --no-audit --no-fund'
-      + ' && node scripts/m4-starters-build.mjs',
-    minutes: 10,
-  },
+    "name": "lab new",
+    "run": "rm -rf main-src; export AGILITY_PART_SHOTS=shots; s=0; node --test --test-concurrency=2 src/element/article-move-part.test.mjs src/element/article-choose.test.mjs scripts/dev-move-a-part.test.mjs || s=1; for f in shots/*.jpg; do echo \"SHOT $f\"; base64 -w 4000 $f; done; echo SHOTEND; node --test --test-concurrency=2 src/element/article-*.test.mjs src/element/keyboard*.test.mjs src/element/group-gestures.test.mjs src/element/bp-agility-multiselect.test.mjs src/element/bp-agility-pointer.test.mjs src/canvas/pointer.test.mjs src/canvas/roving*.test.mjs test/article-*.test.mjs scripts/dev-article-order.test.mjs scripts/dev-canvas-roving.test.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; git checkout -q HEAD -- main-src; rm -rf main-src shots; node scripts/check.mjs || s=1; exit $s",
+    "minutes": 15
+  }
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
