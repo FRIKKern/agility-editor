@@ -6,14 +6,12 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: "on main", minutes: 15,
-    run: "export AGILITY_PHOTO_CAPTURES=$PWD/caps; r=0; node --test --test-reporter=tap --test-concurrency=2 scripts/dev-error-words.test.mjs || r=1; for f in caps/error-words*.png; do echo \"PIC $(basename $f) $(base64 -w0 $f)\"; done; exit $r" },
   { name: "with the change", minutes: 15,
-    run: "git fetch -q --depth=1 origin error-words; git checkout -q FETCH_HEAD -- src; export AGILITY_PHOTO_CAPTURES=$PWD/caps; r=0; node --test --test-reporter=tap --test-concurrency=2 scripts/dev-error-words.test.mjs || r=1; for f in caps/error-words*.png; do echo \"PIC $(basename $f) $(base64 -w0 $f)\"; done; exit $r" },
+    run: "git fetch -q --depth=1 origin error-words; git checkout -q FETCH_HEAD -- src; node --test --test-reporter=tap --test-concurrency=2 scripts/dev-error-words.test.mjs" },
   { name: "neighbours", minutes: 15,
     run: "git fetch -q --depth=1 origin error-words; git checkout -q FETCH_HEAD -- src; node --test --test-reporter=tap --test-concurrency=2 src/chrome/block-inspector-file.test.mjs src/chrome/block-inspector-embedded.test.mjs src/chrome/picture-answers.test.mjs src/chrome/block-inspector-link.test.mjs src/chrome/block-inspector-words.test.mjs src/chrome/block-inspector.test.mjs scripts/dev-draft-size.test.mjs scripts/dev-inspector-apply.test.mjs scripts/dev-photo-answers.test.mjs scripts/dev-photo-meanwhile.test.mjs scripts/dev-photo-words.test.mjs scripts/dev-image-from-computer.test.mjs" },
   { name: "checks", minutes: 6,
-    run: "git fetch -q --depth=1 origin error-words; git checkout -q FETCH_HEAD -- src scripts; git rm -q --cached scripts/measure-errors.test.mjs; rm -f scripts/measure-errors.test.mjs; s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s" },
+    run: "git fetch -q --depth=1 origin error-words; git checkout -q FETCH_HEAD -- src scripts; s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s" },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
