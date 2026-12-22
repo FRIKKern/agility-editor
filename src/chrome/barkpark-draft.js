@@ -1,33 +1,25 @@
-import { API_VERSION, configFindings, pageQueryUrl } from '../core/page-fetch.js';
 import { readPageShape } from '../core/page-shape.js';
-import { sameData } from '../ops/collection-fields.js';
-import { answerError, checkShape, savedToFix, unreachable } from './barkpark-answer.js';
+import { answerError, checkShape, problem, savedToFix, unreachable } from './barkpark-answer.js';
+import { firstSaves } from './barkpark-first-save.js';
+import { asSent, draftRoutes, draftWrite, sameStored } from './barkpark-write.js';
 import { DraftConflict } from './standalone-save-state.js';
 
-/** @typedef {import('./standalone-shell.js').Draft} Draft */
-// A test host can restrict its credential to exactly these two requests.
-export function draftRoutes({ origin, workspace, project, dataset, id }) {
-  const path = part => {
-    if (!part || part === '.' || part === '..') throw new Error('Choose a workspace and project.');
-    return encodeURIComponent(part);
-  };
-  const apiUrl = `${new URL(origin).origin}/w/${path(workspace)}/p/${path(project)}`;
-  const config = { apiUrl, dataset, apiVersion: API_VERSION, perspective: 'drafts' };
-  const draftId = `drafts.${id}`;
-  if (configFindings(config, id).length || id.startsWith('drafts.')) throw new Error('Invalid draft settings.');
-  const readUrl = pageQueryUrl(config, id);
-  const writeUrl = `${apiUrl}/v${API_VERSION}/data/mutate/${dataset}`;
-  return { draftId, readUrl, writeUrl };
-}
+export { draftRoutes, draftWrite };
+
+/** `draft` is false for a page that is only published. Its first save makes the draft.
+ * @typedef {import('./standalone-shell.js').Draft & { draft?: boolean }} Draft */
 
 /** The host supplies authorization per request. No token is stored in a draft, history or an element attribute.
  * @param {{ origin: string, workspace: string, project: string, dataset: string, id: string,
  *   token: () => string | Promise<string>, request?: typeof fetch }} options */
 export function barkparkDraft({ origin, workspace, project, dataset, id, token, request = fetch }) {
-  const { draftId, readUrl, writeUrl } = draftRoutes({ origin, workspace, project, dataset, id });
+  const routes = draftRoutes({ origin, workspace, project, dataset, id });
+  const { draftId, readUrl, writeUrl } = routes;
   /** @param {string} url @param {AbortSignal} [signal] @param {import('./barkpark-answer.js').SentPage} [sent]
-   * @param {string} [body] */
-  async function send(url, signal, sent, body) {
+   * @param {string} [rev] @param {Record<string, unknown>} [set] */
+  async function send(url, signal, sent, rev, set) {
+    const body = sent && draftWrite(routes, url, rev, set);
+    const step = !sent || url === writeUrl ? undefined : url === routes.tryUrl ? 'try' : 'first';
     const bearer = await token();
     if (!bearer) throw new Error('Sign in to access this draft.');
     const headers = { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' };
@@ -35,21 +27,31 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     try {
       response = await request(url, { method: body ? 'POST' : 'GET', headers, body, signal, redirect: 'error' });
     } catch (error) {
-      throw unreachable(error, signal?.aborted || error?.name === 'AbortError', !!sent);
+      throw unreachable(error, signal?.aborted || error?.name === 'AbortError', !!sent && step !== 'try');
     }
     const data = await response.json().catch(() => null);
-    const refused = answerError(response, data, sent);
+    const refused = answerError(response, data, sent, step);
     if (refused) throw refused;
     return data;
   }
+  const first = firstSaves({ routes, contentOf: content, read, save, send });
   /** The mounted canvas edits the first section. Carry the rest through each atomic patch.
    * @param {AbortSignal} [signal] @returns {Promise<Draft>} */
-  async function load(signal) {
+  async function read(signal) {
     const data = await send(readUrl, signal);
+    if (data.result === null)
+      throw problem('Barkpark has no page here that you can open. Check the address, or ask for access.');
     const { page } = readPageShape(data.result ?? data);
-    if (!page?.draft || ![id, draftId].includes(page.id) || !page.sections.length)
-      throw new Error('Could not open the requested draft.');
+    const known = page && (page.id === id || (page.draft && page.id === draftId));
+    if (!known || !page.sections.length) throw new Error('Could not open the requested page.');
     return { ...page, id: `${writeUrl}/${draftId}`, section: page.sections[0], values: page.values ?? {} };
+  }
+  /** Opens the page. What was sent before and never answered is no longer the author's.
+   * @param {AbortSignal} [signal] */
+  async function load(signal) {
+    const draft = await read(signal);
+    if (!draft.draft) first.open(draft);
+    return draft;
   }
   /** @param {Draft} draft */
   function content(draft) {
@@ -59,23 +61,28 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     const sections = [section, ...draft.sections.slice(1)];
     return { sections, fields, values };
   }
+  /** The draft, when it holds `set`. A published page is no draft of the author's, also with the same words: somebody
+   * has published or deleted theirs. */
   async function readBack(set, signal) {
-    const fresh = await load(signal);
-    return sameData(structuredClone(content(fresh)), structuredClone(set)) ? fresh : null;
+    const fresh = await read(signal);
+    return fresh.draft && sameStored(asSent(set), asSent(content(fresh))) ? fresh : null;
   }
   /** Compare the attempted snapshot without issuing another mutation.
    * @param {Draft} draft @param {AbortSignal} [signal] */
   async function reconcile(draft, signal) {
+    if (draft.draft === false) return first.reconcile(draft, signal);
     const fresh = await readBack(content(draft), signal);
     const landed = !!fresh && fresh.rev !== draft.rev;
     return { landed, draft: landed ? fresh : draft };
   }
-  /** Resolves only for a saved draft. `toFix` on it is what Barkpark will refuse to publish.
+  /** Resolves only for a saved draft, or for a published page without a change. `toFix` on it is what Barkpark will
+   * refuse to publish.
    * @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Draft>} */
   async function save(draft, signal) {
+    first.check();
+    if (draft.draft === false) return first.save(draft, signal);
     const set = content(draft);
-    const patch = { id: draftId, ifRevisionID: draft.rev, set };
-    const receipt = await send(writeUrl, signal, set, JSON.stringify({ mutations: [{ patch }] }));
+    const receipt = await send(writeUrl, signal, set, draft.rev, set);
     const toFix = savedToFix(receipt, set);
     const result = receipt.results?.[0];
     const rev = receipt.rev ?? result?.rev ?? result?.document?._rev;
