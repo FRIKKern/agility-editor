@@ -1,0 +1,38 @@
+# Runs only on a push to the branch rich-canvas-trial, never on main or on a pull request. GitHub-hosted runner only.
+name: rich-canvas-trial
+on:
+  push:
+    branches: [rich-canvas-trial]
+permissions:
+  contents: read
+concurrency:
+  group: rich-canvas-trial
+  cancel-in-progress: true
+jobs:
+  slow-saves:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: this branch
+        run: node --test --test-reporter=tap scripts/dev-slow-save.test.mjs
+      - name: before, 1d4daee0
+        if: always()
+        run: |
+          git fetch -q --depth=1 origin 1d4daee0648edd7d5f5c78915971031a5876a253
+          git checkout -q FETCH_HEAD -- src
+          ! node --test --test-reporter=tap scripts/dev-slow-save.test.mjs src/element/write-while-saving.test.mjs
+      - name: main
+        if: always()
+        run: |
+          git fetch -q --depth=1 origin main
+          git rev-parse FETCH_HEAD
+          git checkout -q FETCH_HEAD -- src scripts/dev.mjs scripts/lib/dev-site.mjs
+          node --test --test-reporter=tap scripts/dev-slow-save.test.mjs || true
