@@ -217,7 +217,8 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   advance only after a valid result. The host should reject with the parsed Core error on failure.
   The element also checks HTTP status when supplied and accepts a JSON fetch Response only on 2xx.
 - The author writes on while `acceptor` works. One step is on its way at a time: a text that is finished meanwhile
-  stays in its box until the answer, and then becomes the next step. A rejected step keeps all words in the box.
+  stays in its box until the answer, and then all of it is the next step: each Enter is a new paragraph, and one Undo
+  takes them back together. A rejected step keeps all words in the box, and nothing is sent until the author asks.
 - Rejection emits `bp-agility:error {code, message, fields, rev, current, path, retryable}`. For a 422
   `field_revision_conflict`, `fields` contains the conflicting `{path, current}` entries. The first entry
   supplies missing top-level `path` and `current`. The reported server revision and values are for comparison.

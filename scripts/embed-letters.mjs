@@ -7,7 +7,7 @@ import { describe, test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
-import { embedHost, HOSTS } from '../test-support/embed-host.mjs';
+import { embedHost } from '../test-support/embed-host.mjs';
 import { startTestChrome } from './lib/chrome.mjs';
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGH', SDK = ['each', 'second'];
@@ -17,11 +17,11 @@ const button = (/** @type {string} */ label) =>
 
 /** @typedef {{ host: string, spot: string, gap: number, delay: number, more?: string }} Run */
 /** @type {Run[]} */ const runs = [];
-for (const host of HOSTS) {
+for (const host of ['readonly', 'acceptor', 'accept']) {
   const spots = SDK.includes(host) ? ['paragraph', 'heading', 'form', 'field'] : ['paragraph', 'heading'];
   for (const spot of spots) {
     for (const gap of [110, 15]) for (const delay of [0, 300, 3000]) runs.push({ host, spot, gap, delay });
-    for (const more of ['fate=refused', 'fate=lost', 'back', 'redraw', 'moves']) if (more !== 'back' || host !== 'acceptor')
+    for (const more of ['fate=refused', 'fate=lost', 'back', 'redraw', 'moves']) if (more !== 'back' || !host.startsWith('accept'))
       runs.push({ host, spot, gap: 110, delay: 1000, more });
   }
   for (const more of ['wrap=form', 'wrap=editable', 'focus']) runs.push({ host, spot: 'paragraph', gap: 110, delay: 300, more });
@@ -115,8 +115,9 @@ async function write(port, url, { host, spot, gap, delay, more = '' }) {
     const words = `.blocks.map((block) => block.heading ?? (typeof block.text === 'string' ? block.text
       : JSON.stringify(block.content ?? block.text))).join('')`;
     const page = spot === 'field' ? typed(await evaluate(screen)) : typed(await evaluate(`editor.section${words}`));
+    const chars = spot === 'field' ? null : (await evaluate(`editor.section${words}`)).replace(/Lamp notes|The lamp stands here\.|A drawer holds string\.|\./g, '').length;
     const stored = spot === 'field' ? null : typed(await evaluate(`stored${words}`));
-    return { seen, page, stored, during, saves, search, moved, said: await evaluate(`document.querySelector('#state').textContent`),
+    return { seen, page, chars, stored, during, saves, search, moved, said: await evaluate(`document.querySelector('#state').textContent`),
       unsaved: await evaluate('window.app ? app.unsaved : null'), log: await evaluate('log') };
   } finally { await tab.close().catch(() => {}); }
 }

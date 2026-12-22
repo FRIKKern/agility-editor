@@ -1,97 +1,85 @@
-// A step that the host answers takes a while. The author writes on in the box meanwhile (docs/TEXT-OWNER.md, rules 1
-// and 2): Enter ends a paragraph there, and what comes after waits in the same box. When the answer is here, the next
-// paragraph becomes a step, and the rest goes on in a box of its own. Nothing else is kept: no keys and no steps.
+// A step that the host answers takes a while. The author writes on in the open box meanwhile, and the box is the only
+// memory (docs/TEXT-OWNER.md, rules 1 and 2): Enter makes a line break there. When the answer is here, what comes after
+// the words that were sent goes on in the next box. Once the author has asked to finish, all of it is one step, each
+// line a paragraph.
 import { COMPOSING } from './composing.js';
 
-/** What was in a box, to go on in another one. `ends`: where paragraphs end, each at a line break. `done`: the author
- * has left it, and it is to be finished.
- * @typedef {{ value: string, start: number, end: number, ends: number[], done: { refocus: boolean } | null,
- *   focus?: boolean }} Kept `focus`: left out, the box takes the caret when its block has it */
+/** What the author has asked for while the box waits.
+ * @typedef {{ how: 'enter' | 'leave' | 'remove', refocus?: boolean }} Wish */
+/** What is in a box, to go on in another one. `several`: each line is a paragraph, but `head`, the first one, keeps the
+ * line breaks it had. `focus`: left out, the box takes the caret when its block has it.
+ * @typedef {{ value: string, start: number, end: number, several: boolean, head: string, wish: Wish | null,
+ *   focus?: boolean }} Kept */
 
-/** Where paragraphs end in the box, kept in step with what is written. A line break of another kind (Shift+Enter, a
- * paste) is part of its paragraph. @param {HTMLTextAreaElement} box @param {number[]} [from]
- * @param {boolean} [title] the first one is the article's title, and Enter there leads into the text below */
-export function paragraphEnds(box, from = [], title = false) {
-  let list = [...from], last = box.value;
-  /** Moves the ends with what has been written since. */
-  const follow = () => {
-    const now = box.value, grown = now.length - last.length, most = Math.min(now.length, last.length);
-    let same = 0, after = 0;
-    while (same < most && now[same] === last[same]) same++;
-    while (after < most - same && now.at(-1 - after) === last.at(-1 - after)) after++;
-    if (now !== last) list = list.filter((end) => end < same || end >= last.length - after)
-      .map((end) => end < same ? end : end + grown);
-    last = now;
+/** @param {string} value @param {boolean} several @param {string} head @returns {string[]} */
+export function paragraphsIn(value, several, head) {
+  if (!several) return [value];
+  const kept = head && value.startsWith(`${head}\n`) ? head : '';
+  return kept ? [kept, ...value.slice(kept.length + 1).split('\n')] : value.split('\n');
+}
+
+/** Where a paragraph stands: what is before and after it, and how many paragraphs with words come first. `blank`: it
+ * had no words itself. @typedef {{ before: string, after: string, count: number, blank: boolean }} Place */
+
+/** The place of the paragraph at `caret`. @param {string[]} all @param {number} caret @returns {Place} */
+export function placeOf(all, caret) {
+  let from = 0, count = 0, i = 0;
+  while (i < all.length - 1 && caret > from + all[i].length) {
+    if (all[i].trim()) count++;
+    from += all[i++].length + 1;
+  }
+  const value = all.join('\n'), to = from + all[i].length;
+  return { before: value.slice(0, from), after: value.slice(to), count, blank: !all[i].trim() };
+}
+
+/** The words of `box` that are on their way, and where the author writes on meanwhile.
+ * @param {HTMLTextAreaElement} box @param {(text: string) => string} say */
+export function sentWords(box, say) {
+  /** @type {string[]} what may be more than one paragraph */ let many = [];
+  /** @type {Place | null} */ let place = null;
+  /** Whether words may change there. Of several paragraphs on their way, only the first one that is changed. */
+  const free = (/** @type {number} */ from, /** @type {number} */ to) => {
+    if (!many.length) return true;
+    place ??= placeOf(many, from);
+    if (from >= place.before.length && to <= box.value.length - place.after.length) return true;
+    say('These words are being saved. Change them in a moment.');
+    return false;
   };
-  box.addEventListener('input', follow);
-  const set = (/** @type {string} */ value, /** @type {number} */ caret) => {
-    last = box.value = value;
-    box.setSelectionRange(caret, caret);
-  };
+  box.addEventListener('beforeinput', (ev) => {
+    const { selectionStart: from, selectionEnd: to } = box, back = /Backward/.test(ev.inputType) && from === to;
+    const on = /Forward/.test(ev.inputType) && from === to;
+    if (!free(from - Number(back), to + Number(on))) ev.preventDefault();
+  });
   return {
-    get list() { follow(); return list; },
-    /** Ends a paragraph, at the caret when nothing is said. One without words is no paragraph. */
-    add(at = box.selectionStart, to = Math.max(at, box.selectionEnd)) {
-      follow();
-      if (!last.slice((list.findLast((end) => end < at) ?? -1) + 1, at).trim()) return;
-      // The next paragraph is there already, without words.
-      const blank = !last.slice(at, list.find((end) => end > at)).trim();
-      if (at === to && list.includes(at) && (blank || (title && at === list[0]))) return set(last, at + 1);
-      const gone = to - at;
-      list = [...list.filter((end) => end < at), at, ...list.filter((end) => end >= to).map((end) => end + 1 - gone)];
-      set(`${last.slice(0, at)}\n${last.slice(to)}`, at + 1);
+    free,
+    /** @param {string[]} all if there are several @param {string | null} before what the next one comes after */
+    send(all, before) {
+      many = all;
+      place = before === null || all.length ? null : { before, after: '', count: 1, blank: true };
     },
-    reset(/** @type {string} */ value, /** @type {number} */ caret) { list = []; set(value, caret); },
-    /** Leaves out paragraphs without words at the front, and says whether one has been ended. */
-    skipBlank() {
-      follow();
-      while (list.length && !last.slice(0, list[0]).trim()) {
-        const [first] = list, caret = Math.max(0, box.selectionStart - first - 1);
-        list = list.slice(1).map((end) => end - first - 1);
-        set(last.slice(first + 1), caret);
-      }
-      return list.length > 0;
-    },
-    /** Puts what was written in another box before or after what stands here.
-     * @param {Kept} kept @param {boolean} after */
-    join(kept, after) {
-      follow();
-      const by = after ? last.length : 0, grown = kept.value.length;
-      const others = kept.ends.map((end) => end + by);
-      list = after ? [...list, ...others] : [...others, ...list.map((end) => end + grown)];
-      set(after ? last + kept.value : kept.value + last, kept.start + by);
-      box.setSelectionRange(kept.start + by, kept.end + by);
-    },
-    head: () => last.slice(0, list[0]),
-    next: () => last.slice(list[0] + 1, list[1]),
-    /** What comes after the first paragraph. @param {Kept} kept @returns {Kept} */
-    rest(kept) {
-      const from = list[0] + 1, moved = (/** @type {number} */ at) => Math.max(0, at - from);
-      return { ...kept, value: last.slice(from), start: moved(kept.start), end: moved(kept.end),
-        ends: list.slice(1).map((end) => end - from) };
+    /** What goes on in another box after the answer. Nothing when words that were sent have changed, or the caret is
+     * back among them: then all of it stays. `gone`: the paragraph is deleted.
+     * @param {Kept} now @param {boolean} here @param {boolean} gone
+     * @returns {{ rest: Kept | null, place: Place | null }} */
+    rest(now, here, gone) {
+      if (many.length && here) place ??= placeOf(many, now.start);
+      const { before = '', after = '' } = place ?? {}, { value } = now, to = value.length - after.length;
+      const goes = place && value.startsWith(before) && value.endsWith(after) && to >= before.length
+        && (many.length || now.start >= before.length);
+      if (!goes && !gone) return { rest: null, place };
+      const at = (/** @type {number} */ caret) => Math.max(0, caret - before.length);
+      return { place, rest: { ...now, value: value.slice(before.length, to), start: at(now.start), end: at(now.end),
+        head: '' } };
     },
   };
 }
 
-/** What a key does in a box that waits: 'end' a paragraph, or 'leave' the box. The browser has the others, and a line
- * break in the same words too, as in a quote.
- * @param {KeyboardEvent} ev @param {import('./text-box.js').TextEdit} edit */
-export function waitingKey(ev, { multiline, paragraph, title }) {
-  const enter = ev.key === 'Enter' && !ev.altKey;
-  const leaves = ev.key === 'Escape' || (enter && (ev.metaKey || ev.ctrlKey));
-  if (!leaves && (!enter || ev.shiftKey || (multiline && !paragraph))) return '';
-  ev.preventDefault();
-  ev.stopPropagation();
-  return ev.repeat ? '' : leaves || !(paragraph || title) ? 'leave' : 'end';
-}
+/** `take` is called before an answer to another step changes the canvas: what it returns puts the box back afterwards.
+ * @type {WeakMap<Element, () => (() => void) | null>} */
+export const openTexts = new WeakMap();
 
-/** `take` is called before an answer changes the canvas: what it returns puts the box back afterwards. `join` gives an
- * open box what was written in another one, before or after its own words.
- * @typedef {{ take: () => (() => void) | null, join: (kept: Kept, after: boolean) => void }} OpenText */
-/** @type {WeakMap<Element, OpenText>} */ export const openTexts = new WeakMap();
-
-/** Lets an answer change the canvas, and keeps every box the author writes in. An answer waits for a letter that is
- * being composed. @param {HTMLElement} canvas @param {() => void} answer */
+/** Lets an answer change the canvas. Every box that isn't its own stays as it is, and it waits for a letter that is
+ * being composed. @param {HTMLElement} canvas @param {(texts: boolean) => void} answer `texts`: whether one is open */
 export function keepTexts(canvas, answer) {
   const composing = canvas.querySelector(`[${COMPOSING}]`);
   if (composing) {
@@ -99,6 +87,6 @@ export function keepTexts(canvas, answer) {
     composing.addEventListener('compositionend', later, { once: true });
     return;
   }
-  const back = [...canvas.querySelectorAll('[data-slot="agility-text"]')].map((box) => openTexts.get(box)?.take());
-  try { answer(); } finally { for (const put of back) put?.(); }
+  const back = [...canvas.querySelectorAll('[data-slot="agility-text"]')].map((box) => openTexts.get(box)?.());
+  try { answer(back.length > 0); } finally { for (const put of back) put?.(); }
 }

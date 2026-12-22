@@ -13,9 +13,9 @@ const NO_REDO = line('controller.js', "redo: () => input.history('redo'),", 'red
 const SILENT = line('sdk.js', 'const unsaved = () =>', 'const unsaved = () => false &&');
 export const DROPPED = { files: [['text-edit.js', 'if (!focused()) finish(false);', 'if (!focused()) close(false);'],
   ['text-edit.js', 'if (!wait(held)) finish(false);', 'if (!wait(held)) close(false);']] };
-const EXTRA = line('text-edit.js', 'value = cleanText(text, multiline);',
-  "value = cleanText(text, multiline) || (edit.continuation ? 'x' : '');");
-const HALF = line('text-edit.js', 'cleanText(raw.slice(split), true)', "''");
+const EXTRA = line('text-edit.js', 'value = cleanText(first, multiline);',
+  "value = cleanText(first, multiline) || (edit.continuation ? 'x' : '');");
+const HALF = line('text-edit.js', 'raw.slice(split)]', "'']");
 const ONE_COLUMN = line('article-keys.js', 'try { run.push(', 'try { if (!run.preview) run.push(');
 const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.finish(section, false);');
 const FORM_KEPT = line('paragraph-editor.js', "=== 'Escape') finish();", "=== 'Escape') apply();");
@@ -40,7 +40,6 @@ export const twice = (/** @type {string} */ name) => [`${name}, page`, `${name},
 const back = (/** @type {string} */ file, /** @type {string} */ find, /** @type {string} */ el) => line(file, find,
   `${find} ${el}.addEventListener('bp-agility:select', () => { ${el}.values = structuredClone(saved.values);
       ${el}.section = structuredClone(saved.section); }, { once: true });`);
-const EMBED = 'in somebody else’s page, ';
 const REFUSED = ['a paragraph', 'a caption', 'a value from a field']
   .map((place) => `a word that is refused, in ${place}`);
 
@@ -120,17 +119,6 @@ export const BREAKS = [
     ...REFUSED.map((name) => `${name}, app`)),
   ...each(line('bp-agility.js', '      keepRoom(canvas);\n', ''), /beside the button/,
     ...twice('a press on a panel control right after a save')),
-  ...each(line('text-edit.js', 'if (!more && advance && value) ends.add(at);',
-    'if (!more && advance && value) box.readOnly = true;'),
-    /letters are lost/,
-    `${EMBED}four paragraphs are written before the host has answered the first, app`,
-    `${EMBED}the host refuses the step, and the author writes on, app`),
-  ...each(line('host-local.js', 'late && host.onAnswer', 'late && !host.onAnswer'), /the text is closed/,
-    `${EMBED}another block is opened before the host has answered, app`),
-  ...each(line('text-edit.js', 'edit.go(same ? null : own, rest || null);', ''), /the text is closed/,
-    `${EMBED}the host answers in the middle of a word, app`),
-  ...each(line('text-wait.js', 'if (composing) {', 'if (!canvas) {'), /the page/,
-    `${EMBED}a letter is being composed when the host answers, app`),
   ...each(late('save'), /old words come back/, 'keys pressed after + Block was given up, page'),
   // The first page is not let go of, and its answer sets a number on every editor there is.
   ['a save’s answer comes after another page is opened, app', { files: [

@@ -15,6 +15,7 @@ import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } f
 import { sayKey } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
+/** @import { EditorOp } from './proof.js' */
 
 export class BpAgility extends ReflectedAttrs {
   #mounted = false;
@@ -70,7 +71,7 @@ export class BpAgility extends ReflectedAttrs {
       this.#canvas.setAttribute('style', CANVAS_WORDS);
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
-        commit: (ops, label) => this.#ctrl.apply(ops, label, null, true),
+        commit: this.#ctrl.drag,
         click: (id) => this.#ctrl.focusBlock(id),
       });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
@@ -140,7 +141,7 @@ export class BpAgility extends ReflectedAttrs {
   setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
   isProofClean() { return !publishBlock(this, this.#ctrl); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
-  apply(ops, label, quote = '', from) {
+  apply(/** @type {EditorOp | EditorOp[]} */ ops, label, quote = '', from) {
     if (quote && this.#canvas) return this.#canvas.insertQuote(ops, label, quote, from);
     return this.#ctrl.apply(ops, label);
   }
@@ -149,7 +150,7 @@ export class BpAgility extends ReflectedAttrs {
   redo() { return this.#ctrl.redo(); }
   canRedo() { return this.#ctrl.canRedo(); }
   redoTitle() { return this.#ctrl.redoTitle(); }
-  focusBlock(id) {
+  focusBlock(/** @type {string} */ id) {
     if (!this.#ctrl.hasBlock(id)) return false;
     this.#focusGen += 1;
     return this.#ctrl.focusBlock(id);

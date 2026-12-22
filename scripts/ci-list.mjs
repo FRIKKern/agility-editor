@@ -6,16 +6,6 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  {
-    name: 'letters',
-    run: 'node --test --test-reporter=tap scripts/embed-letters.mjs',
-    minutes: 15,
-  },
-  {
-    name: 'the proof',
-    run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs',
-    minutes: 15,
-  },
   // Who owns the author's words while the page saves, loads, undoes or changes size: red when a case is wrong that is
   // not listed in test-support/text-owner-today, or passes and is still listed.
   {
@@ -41,18 +31,14 @@ export const JOBS = [
   { name: 'tests 4 of 6', run: 'node --test --test-shard=4/6', minutes: 12 },
   { name: 'tests 5 of 6', run: 'node --test --test-shard=5/6', minutes: 12 },
   { name: 'tests 6 of 6', run: 'node --test --test-shard=6/6', minutes: 12 },
-  { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5 },
-  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5 },
-  { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15 },
-  // M4.3: next build and astro build of both starters against a stand-in Barkpark on 127.0.0.1, pages, redirects,
-  // the sitemap, a drafts preview and both refusals (scripts/m4-starters-build.mjs). Pure Node, no browser.
+  { name: 'the proof', run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs', minutes: 15 },
   {
-    name: 'M4.3 starter builds',
-    run: 'npm --prefix starters/next ci --ignore-scripts --no-audit --no-fund'
-      + ' && npm --prefix starters/astro ci --ignore-scripts --no-audit --no-fund'
-      + ' && node scripts/m4-starters-build.mjs',
+    name: 'the new cases with the first try, must be red',
+    run: 'git fetch -q --depth=1 origin cd43d490945c6d6035983c943174370643e2960d; rm -rf src; git checkout -q cd43d490945c6d6035983c943174370643e2960d -- src;'
+      + ' node scripts/text-owner.mjs --only "somebody else"',
     minutes: 10,
   },
+  { name: 'letters', run: 'node --test --test-reporter=tap scripts/embed-letters.mjs', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

@@ -5,8 +5,9 @@ import { editorAssets } from '../scripts/lib/sdk-assets.mjs';
 import { breaksIn, rewritten } from './text-owner-front.mjs';
 
 /** How the page saves. `each`: `save()` after every change. `second`: a second after the last change. `readonly` and
- * `saving` hold <bp-agility> themselves, and mark it while they save. `acceptor` answers each step (contract 0.2). */
-export const HOSTS = /** @type {const} */ (['each', 'second', 'readonly', 'saving', 'acceptor']);
+ * `saving` hold <bp-agility> themselves, and mark it while they save. `acceptor` answers each step (contract 0.2), and
+ * `accept` does so with contract 0.1. With `loose` the last paragraph has no place of its own, so it can be deleted. */
+export const HOSTS = /** @type {const} */ (['each', 'second', 'readonly', 'saving', 'acceptor', 'accept']);
 
 const SECTION = { type: 'section', id: 's1', blocks: [
   { id: 'h1', type: 'heading', level: 1, heading: 'Lamp notes' },
@@ -26,6 +27,7 @@ const held = () => new Promise((done, fail) => {
 });
 const fate = asked.get('fate'), back = asked.has('back'), place = document.querySelector('#editor');
 const section = ${JSON.stringify(SECTION)}, sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+if (asked.has('loose')) delete section.layout.frames.wide.places.p2;
 const say = (words) => { document.querySelector('#state').textContent = words; };
 const log = window.log = { saves: 0, underway: 0, errors: [], keys: [], submits: 0 };
 window.stored = structuredClone(section);
@@ -83,11 +85,11 @@ if (how === 'each' || how === 'second') {
 } else {
   await import('@agility/editor/element');
   editor = document.createElement('bp-agility');
-  if (how === 'acceptor') editor.contract = '0.2';
+  if (how.startsWith('accept')) editor.contract = how === 'accept' ? '0.1' : '0.2';
   editor.section = section;
   editor.rev = 'r0';
-  if (how === 'acceptor') {
-    editor.fieldRevs = {};
+  if (how.startsWith('accept')) {
+    if (how === 'acceptor') editor.fieldRevs = {};
     editor.acceptor = async () => {
       say('Saving…');
       await put(null).catch((error) => { say(error.message); throw error; });

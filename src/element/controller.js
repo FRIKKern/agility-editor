@@ -68,7 +68,7 @@ export function createController(host) {
     return reqEpoch === epoch;
   }
 
-  function setSelection(ids) {
+  function setSelection(/** @type {string[]} */ ids) {
     const at = epoch, gen = selGen;
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
     if (changed) finishKeyRun();
@@ -211,8 +211,8 @@ export function createController(host) {
     history: () => ({ ...history, receive, epoch }),
     /** 'text': also while an answer waits. 'again': chosen or not. */
     pointerContext(id, text = '') {
-      if (!section || (text !== 'again' && !selected.includes(id)) || keys.lifted()
-        || (text ? text === 'text' && host.isReadOnly() : locked())) return null;
+      if (!section || keys.lifted() || (text !== 'again' && (!selected.includes(id)
+        || (text ? host.isReadOnly() : locked())))) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
         fields: host.getFields?.(), flow: history.canReorder() };
     },
@@ -232,10 +232,8 @@ export function createController(host) {
     set fieldRevs(value) { request.fieldRevs = value; },
     get epoch() { return epoch; },
     get selGen() { return selGen; },
-    hasBlock: (id) => Boolean(section?.blocks?.some((b) => b.id === id)),
-    busy,
-    isReadOnly: () => host.isReadOnly(),
-    activeFrame,
+    hasBlock: (id) => !!section?.blocks.some((b) => b.id === id),
+    busy, isReadOnly: () => host.isReadOnly(), activeFrame,
     availableFrames: () => availableFrames(section),
     lifted: () => keys.lifted(),
     ...historyControls(() => history, busy),
@@ -246,16 +244,14 @@ export function createController(host) {
     finishKeyRun, cancelKeyRun: run.clear, endKeys: input.end, moveUndo: input.undoTitle, moveRedo: input.redoTitle,
     cancelWaiting: input.cancelWaiting,
     disconnectKeys() { input.clear(); run.clear(); },
-    proof,
-    setSelection,
+    proof, setSelection,
     select(ids) {
       setSelection(section?.blocks.map((block) => block.id).filter((id) => ids.includes(id)) ?? []);
     },
     toggleBlock(id) {
       if (section) setSelection(toggleSelection(section, selected, id));
     },
-    cancelLift,
-    dropLift,
+    cancelLift, dropLift, drag: input.drag,
     rebind() {
       epoch += 1; proof.clear(); request.clear(true); input.clear();
       return run.clear() || cancelLift();
@@ -283,8 +279,7 @@ export function createController(host) {
     applyText(op, label, follow = null) {
       return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
     },
-    undo: () => input.history('undo'),
-    redo: () => input.history('redo'),
+    undo: () => input.history('undo'), redo: () => input.history('redo'),
     focusBlock(id) {
       if (!this.hasBlock(id)) return false;
       input.end();

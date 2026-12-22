@@ -1,27 +1,39 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { boundNote, cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
-import { openTexts } from '../canvas/text-wait.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
-import { articleColumn } from '../model/article.js';
+import { articleColumn, writesOn } from '../model/article.js';
+import { goesOn } from './answered-text.js';
 import { showEditHint } from './edit-hint.js';
 import { insertParagraphs } from './paragraph-insert.js';
 
+/** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 /** @typedef {import('../canvas/text-wait.js').Kept} Kept */
+
+/** The paragraph right below heading `id`, in its own column, if it still waits for the author's words.
+ * @param {Section} section @param {string} id */
+function waiting({ blocks, layout }, id) {
+  const next = blocks[blocks.findIndex((b) => b.id === id) + 1], places = layout.frames.wide?.places;
+  const [a, b] = [places?.[id]?.area, places?.[next?.id]?.area];
+  if (next?.type !== 'paragraph' || next.binding != null || textField(next) !== 'text' || next.content != null
+    || (a && b && (b[0] < a[2] || a[3] <= b[1] || b[3] <= a[1]))) return null;
+  return !String(next.text ?? '').trim() || starterWords(next).size ? next : null;
+}
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl @param {(text: string) => string} say
  * @param {(run: () => void) => boolean} wait */
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
   /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode]
-   * @param {Kept} [kept] what the author wrote in the box before this one */
-  function open(node, key = '', mode = 'edit', undoable = mode === 'quote', kept = undefined) {
+   * @param {Kept} [kept] what the author wrote in the box before this one
+   * @param {boolean} [writes] whether the author was writing already: a host that is read-only while it saves waits */
+  function open(node, key = '', mode = 'edit', undoable = mode === 'quote', kept = undefined, writes = !!kept) {
     const continuation = mode === 'draft';
-    const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id, kept ? 'again' : 'text');
+    const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id, writes ? 'again' : 'text');
     if (!context || (!kept && context.ids.length !== 1)) return false;
     // Its text can be open already, unlike the new paragraph below it: a step waits, or was refused.
     const there = /** @type {HTMLElement | null | undefined} */ (
@@ -50,9 +62,12 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       return true;
     }
     const epoch = ctrl.epoch, multiline = continuation || field === 'text' || field === 'quote';
-    // Free-grid headings keep Enter-to-save. Only the article's first H1 leads into the body.
-    const title = field === 'heading' && block.level === 1 && articleColumn(context.section)
+    // The article's first H1 leads into the body as it is. Any other heading goes on in a new or empty paragraph.
+    // Where other boxes cross its column, a heading keeps Enter-to-save.
+    const heading = !continuation && field === 'heading';
+    const title = heading && block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
+    const leads = title || (heading && writesOn(context.section, id));
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
       : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
     const paragraph = continuation || block.type === 'paragraph';
@@ -69,25 +84,21 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const previous = current(target);
       if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
     };
-    /** Where the step leads, and its own block. What is written meanwhile goes on there: in place of the words there,
-     * or before or after them.
-     * @type {{ own: string, next?: string, how?: 'draft' | 'start' | 'end', join?: string, enter?: () => void }} */
-    let led = { own: id };
-    /** `more`: `go` opens the next box, with what was written meanwhile. 'left': the author is somewhere else by now.
-     * @param {string} value @param {boolean} [advance] @param {string} [tail] @param {'' | 'more' | 'left'} [more]
+    /** Where the last step led. @type {import('./answered-text.js').Led} */ let led = { ids: [id] };
+    /** @param {string} value @param {boolean} [advance] @param {string[]} [tail] @param {boolean} [quiet]
      * @returns {string | Promise<string>} */
-    const commit = (value, advance = false, tail = '', more = '') => {
+    const commit = (value, advance = false, tail = [], quiet = false) => {
       const remove = !value && removable;
-      let late = Boolean(more);
+      let late = quiet; // the box opens the next one itself, with what was written meanwhile
       if (!value && !remove && field !== 'caption') return '';
       const changed = value !== cleanText(words, multiline);
-      if (!changed && !advance && !remove) return '';
+      if (!changed && !advance && !remove && !tail.length) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
       const section = ctrl.rawSection;
       if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
       if (ctrl.isReadOnly() && ctrl.writing) {
         return ctrl.writing.then(ok => ok && section === ctrl.rawSection
-          ? commit(value, advance, tail, more || 'more') : 'the previous save did not complete');
+          ? commit(value, advance, tail, true) : 'the previous save did not complete');
       }
       if (ctrl.isReadOnly()) return 'the editor is read-only';
       if (ctrl.busy()) return 'a save is still in progress';
@@ -98,7 +109,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         const follow = selected.length === 1 && selected[0] === id;
         const after = follow ? [(previous ?? blocks[index + 1]).id] : selected.filter(other => other !== id);
         const back = () => { if (advance && follow && previous) resume(previous.id, true); };
-        led = { own: id, next: previous?.id, how: 'end', join: 'after', enter: back };
+        led = { ids: [after[0]], enter: back, undo: true };
         const gone = ctrl.applyText({ op: 'remove-block', id }, 'Deleted paragraph', {
           after, focus: false,
           report(error) { if (!error && !late) back(); },
@@ -109,73 +120,47 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       /** @type {EditorOp[]} */ const ops = [];
       const set = patchSet(block, field, value);
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
-      const paragraphs = continuation ? [value] : [];
-      if (tail) paragraphs.push(tail);
-      const first = title && advance ? section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1)
-        .find(b => b.type === 'paragraph') : null;
-      const ids = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : [];
-      const next = ids.at(-1) ?? first?.id ?? id;
-      const step = tail ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(block, set);
+      const paragraphs = continuation ? [value, ...tail] : tail;
+      const first = !leads || !advance || tail.length ? null : !title ? waiting(section, id)
+        : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
+      const added = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : [];
+      const next = added.at(-1) ?? first?.id ?? id;
+      const step = tail.length ? 'Split paragraph' : continuation ? 'Added paragraph' : blockEditLabel(block, set);
 
       // Place the caret before the standalone host hears the ops and locks the canvas.
       const enter = (/** @type {HTMLElement} */ target) => {
-        if (open(target, '', first || tail ? 'start' : 'draft', ops.length > 0)) {
-          if (tail) say('Paragraph split.');
+        if (open(target, '', first || tail.length ? 'start' : 'draft', ops.length > 0, undefined, late)) {
+          if (tail.length) say('Paragraph split.');
         } else if (first) say(boundNote(first, context.fields) || 'This paragraph cannot be edited here.');
       };
-      led = {
-        own: continuation ? ids[0] : id, next, how: first || tail ? 'start' : 'draft', join: first ? 'before' : '',
+      led = { ids: continuation ? added : [id, ...added], undo: ops.length > 0, waiting: title ? undefined : first?.id,
         enter() {
+          if (!ops.length && first) ctrl.focusBlock(next);
           const target = current(next);
-          if (target && deepActiveElement(canvas) === target) enter(target);
-        },
-      };
-      if (more && !ops.length) return '';
-      const stays = more === 'left' || !ctrl.selected.includes(id);
-      if (stays ? !advance || more : !advance && !continuation) return ctrl.applyText(ops, step);
+          if (target && ((!ops.length && !first) || deepActiveElement(canvas) === target)) enter(target);
+        } };
+      if (!advance && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, step);
       if (!ops.length) {
         if (!ctrl.selected.includes(id)) return 'the block is no longer selected';
-        if (first) ctrl.focusBlock(next);
-        const target = current(next);
-        if (target && (!first || deepActiveElement(canvas) === target)) enter(target);
+        if (!quiet) led.enter?.();
         return '';
       }
       const result = ctrl.applyText(ops, step, {
         after: [next], focus: false,
-        report(error) {
-          if (advance && !error && !late) led.enter();
-        },
+        report(error) { if (advance && !error && !late) led.enter?.(); },
       });
       late ||= typeof result !== 'string';
       return result;
     };
-    const again = (/** @type {Kept} */ was, target = id, how = mode) => {
-      const at = current(target);
-      return (at && open(at, '', how, undoable, was) && /** @type {HTMLTextAreaElement | null} */ (
-        at.querySelector('[data-slot="agility-text"]'))) || null;
-    };
-    /** @param {Kept | null} own @param {Kept | null} rest */
-    const go = (own, rest) => {
-      const { next, how, join, enter } = led, block = ctrl.rawSection?.blocks.find((b) => b.id === next);
-      if (own && !again(own, led.own, 'edit')) say(`${label} not saved. Dropped: ${own.value}`);
-      if (!rest || (rest.done && !rest.value.trim())) return;
-      const there = join && openTexts.get(
-        textHost(current(next) ?? canvas)?.querySelector('[data-slot="agility-text"]') ?? canvas);
-      if (there) return there.join(rest, join === 'after'); // That block is open already.
-      const stands = join && typeof block?.text === 'string' ? block.text : '';
-      const by = join === 'after' ? stands.length : 0;
-      const joined = { ...rest, value: by ? stands + rest.value : rest.value + stands, start: rest.start + by,
-        end: rest.end + by, ends: rest.ends.map((at) => at + by) };
-      if (again(joined, next, how)) return void (how === 'start' && !join && say('Paragraph split.'));
-      if (!rest.value.trim()) enter?.();
-      else if (!again(rest, led.own, 'draft')) say(`Not saved. Dropped: ${rest.value}`);
-    };
+    const { again, go } = goesOn({ id, mode, undoable, label, current, say, led: () => led,
+      open: (node, how, undo, was) => open(node, '', how, undo, was) });
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     return !!editText(node, {
       busy: () => ctrl.busy() && !ctrl.isReadOnly(), again, go,
-      field: inlineField, multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
-      empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote', !!inlineField),
+      field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
+      current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
+      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
+        mode === 'quote', !!inlineField),
     }, kept);
   }
   return open;
