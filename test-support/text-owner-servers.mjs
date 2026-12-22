@@ -110,7 +110,11 @@ export async function appPage({ section, fields = [], values = {} }) {
       if (base !== backend.page.rev) return Response.json({ error: { code: 'precondition_failed',
         details: { expected: base, actual: backend.page.rev } } }, { status: 412 });
     }
-    return backend.options.request(url, init);
+    const answer = await backend.options.request(url, init);
+    // Barkpark works the reading order out of what is stored; the fake keeps the one it began with.
+    if (init.method === 'POST') backend.page.readingOrder = backend.page.sections.flatMap((/** @type {any} */ each) =>
+      each.blocks.map((/** @type {any} */ { id }) => id));
+    return answer;
   };
   const app = createServer(paperHandler(ENV, /** @type {any} */ (request)));
   const port = await listen(app), gate = await front(() => `http://127.0.0.1:${port}/`);
