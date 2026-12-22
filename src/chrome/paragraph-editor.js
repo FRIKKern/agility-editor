@@ -33,8 +33,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   /** The form that is open: `close` puts its words in the page as one step, and returns whether it could.
    * @type {{ id: string, form: HTMLElement, finish: () => void, close: (asked?: boolean) => boolean } | null} */
   let editing = null;
-  /** Which page is open. Another one never takes the words. */
-  const page = () => /** @type {any} */ (editor)[STANDALONE_HISTORY]?.().epoch;
+  /** Which page is open, by its Undo, as picture-page.js knows it. Another one never takes the words. */
+  const page = () => /** @type {any} */ (editor)[STANDALONE_HISTORY]?.().prepare;
   // The author turns to something else, or the canvas is drawn anew. As an open text, the form then waits until a press
   // on the canvas is over, so the press's own drag isn't cut short, and never acts in the middle of a drawing.
   let pressed = false;
