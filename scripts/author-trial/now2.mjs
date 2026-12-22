@@ -2,6 +2,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { realDrop } from './desktop.mjs';
+import { seed } from './seed.mjs';
 import { moves, READ, TRACK } from './track.mjs';
 
 const BOTH = ['958', 'main'];
@@ -28,7 +29,7 @@ const ready = async (me) => {
   }
   await me.wait(2500);
 };
-const load = (width) => ({ on: BOTH, width, play: async (me, { site, out }) => {
+export const load = (width) => ({ on: BOTH, width, play: async (me, { site, out }) => {
   const dir = join(out, `switch-while-loading-${width}.${site}`);
   await me.tab.send('Page.addScriptToEvaluateOnNewDocument', { source: TRACK });
   for (const [speed, on] of [['fast', false], ['fast again', false], ['slow', true], ['slow again', true]]) {
@@ -40,33 +41,38 @@ const load = (width) => ({ on: BOTH, width, play: async (me, { site, out }) => {
   await slow(me, false);
   await me.see('loaded');
 } });
-const show = (width) => ({ on: BOTH, width, play: async (me, { site, out }) => {
-  const dir = join(out, `switch-after-show-${width}.${site}`);
-  const mark = () => me.evaluate(`window.__track.mark('start')`);
+export const show = (width, article) => ({ on: BOTH, width, play: async (me, { site, url, out }) => {
+  if (article) await seed(url, 'article');
+  const dir = join(out, `switch-after-show-${width}${article ? '-long' : ''}.${site}`);
   await me.tab.send('Page.addScriptToEvaluateOnNewDocument', { source: TRACK });
   await me.open('/');
   await ready(me);
-  for (const time of ['first', 'second']) {
-    await mark();
+  for (const [time, nth] of [['first', 0], ['second', -1]]) {
     await me.click('Email');
     await me.wait(1500);
     await report(me, `Email pressed ${time}`, 'press', dir);
     await me.see(`email open ${time}`);
-    await me.click('on the Web canvas');
+    await me.click('on the Web canvas', { nth, free: true });
     await me.wait(2500);
     await report(me, `Show in Email pressed ${time}`, 'press', dir);
     await me.see(`shown ${time}`);
     await me.click('Back to Email');
     await me.wait(1500);
     await report(me, `Back to Email pressed ${time}`, 'press', dir);
+    await me.see(`back ${time}`);
     await me.click('Web');
     await me.wait(1000);
   }
   if (site === 'main') return;
   await me.click('Check page');
-  await me.wait(20000);
+  await me.wait(article ? 25000 : 18000);
   await report(me, 'Check page pressed', 'press', dir);
   await me.see('checked');
+  if (await me.click('Show ', { role: 'button', free: true })) {
+    await me.wait(2000);
+    await report(me, 'Show in the Proof pressed', 'press', dir);
+    await me.see('shown from the Proof');
+  }
 } });
 
 const CASES = { 'on the picture': [720, 600], 'beside the picture': [110, 600], 'on the text': [560, 316],
@@ -104,8 +110,4 @@ export const stories = {
     await realDrop({ url, dir: join(out, `drop-by-mouse.${site}`), file: me.files.small, log: me.log, cases: CASES,
       twice: site === '958' });
   } },
-  'switch-while-loading-1440': load(1440),
-  'switch-while-loading-390': load(390),
-  'switch-after-show-1440': show(1440),
-  'switch-after-show-390': show(390),
 };

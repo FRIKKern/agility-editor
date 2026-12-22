@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { freePort, startChrome, stopOwnedChrome } from '../lib/chrome.mjs';
 import { author } from './author.mjs';
-import { stories } from './now3.mjs';
+import { stories } from './now4.mjs';
 import { makePictures } from './sources.mjs';
 import { openTab } from './tab.mjs';
 import { trees } from './trees.mjs';

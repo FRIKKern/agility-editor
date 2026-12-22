@@ -27,7 +27,7 @@ export async function author({ port, url, out, name, width = 1440, files }) {
   if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
 
   const me = {
-    files, log, tab, size, evaluate,
+    files, log, tab, size, evaluate, controls: CONTROLS,
     wait: (ms) => pause(ms),
     async open(path = '/') {
       await log(`open ${path}`);

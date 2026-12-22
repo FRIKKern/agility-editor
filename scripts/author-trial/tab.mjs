@@ -11,7 +11,7 @@ export async function openTab(port, log) {
   await new Promise((done, fail) => { ws.onopen = done; ws.onerror = () => fail(new Error('no DevTools socket')); });
   let seq = 0;
   const waiting = new Map();
-  const state = { leave: true, files: null, said: [] };
+  const state = { leave: true, files: null, said: [], fail: [] };
 
   /** @type {(method: string, params?: object) => Promise<any>} */
   const send = (method, params = {}) => new Promise((done, fail) => {
@@ -25,6 +25,16 @@ export async function openTab(port, log) {
       log(`QUESTION BOX (${e.type}): "${e.message}" -> ${state.leave ? 'OK' : 'Cancel'}`);
       state.said.push(e.message || e.type);
       send('Page.handleJavaScriptDialog', { accept: state.leave }).catch(() => {});
+    },
+    // Only when a story asks for it: a save that never arrives, or one the server answers with an error.
+    'Fetch.requestPaused': ({ requestId, request }) => {
+      const how = request.method === 'PUT' ? state.fail.shift() : undefined;
+      if (how) log(`THE SAVE IS MADE TO FAIL: ${how}`);
+      if (how === 'lost') send('Fetch.failRequest', { requestId, errorReason: 'ConnectionFailed' });
+      else if (how) send('Fetch.fulfillRequest', { requestId, responseCode: 500,
+        responseHeaders: [{ name: 'content-type', value: 'application/json' }],
+        body: Buffer.from(JSON.stringify({ error: 'Something went wrong.' })).toString('base64') });
+      else send('Fetch.continueRequest', { requestId });
     },
     'Page.fileChooserOpened': (e) => {
       log(`FILE CHOOSER opened (${e.mode}); chosen: ${state.files ?? 'nothing'}`);

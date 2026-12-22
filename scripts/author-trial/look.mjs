@@ -48,7 +48,7 @@ export const find = (want, { nth = 0, role = '', any = false } = {}) => `(() => 
   for (const set of ${any} ? [pool] : [pool.filter((el) => el.matches('${USE}')), pool]) for (const ok of tests) {
     let hits = set.filter((el) => ok(name(el).toLowerCase()));
     hits = hits.filter((el) => !hits.some((o) => o !== el && el.contains(o)));
-    const el = hits[${nth}];
+    const el = hits.at(${nth});
     if (!el) continue;
     let r = el.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
