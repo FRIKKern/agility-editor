@@ -13,7 +13,7 @@ export const WRITING = `[data-slot=agility-text], ${FORM}, ${FIELD}`;
 const isOpen = (/** @type {Element} */ editor) => Boolean(editor.querySelector(BOX)
   || editor.ownerDocument.activeElement?.closest?.(FIELD));
 /** @type {WeakMap<Element, Set<() => void>>} */ const waiting = new WeakMap();
-/** @type {WeakMap<Element, (ask: boolean) => boolean>} */ const forms = new WeakMap();
+/** @type {WeakMap<Element, Set<() => boolean>>} */ const gates = new WeakMap();
 
 /** Makes the change now, or once no box is open in the editor. The same change waits only once.
  * @param {Element} editor @param {() => void} change @returns {boolean} whether it was made */
@@ -46,18 +46,14 @@ export function whenClosed(editor, change) {
   return false;
 }
 
-/** How a form puts its words in the page. `close` returns whether it is closed. @param {Element} form
- * @param {(ask: boolean) => boolean} close */
-export const closesWith = (form, close) => { forms.set(form, close); };
-
-/** Puts the words of an open form in the page, before something the author asks for. False when they can't be, or when
- * the panel has marked a field that can't: that says why and takes the caret, and nothing else is to happen.
- * @param {Element} editor */
-export function applyOpen(editor) {
-  const form = editor.querySelector?.(FORM);
-  if (form && forms.get(form)?.(true) === false) return false;
-  const marked = [...editor.ownerDocument?.querySelectorAll?.(`${PANEL} [data-invalid]:is(input, textarea)`) ?? []];
-  const wrong = /** @type {HTMLElement | undefined} */ (marked.find((field) => !field.closest('[hidden]')));
-  wrong?.focus();
-  return !wrong;
+/** What must be in the page before something the author asks for. `gate` puts it there and returns true. When it
+ * can't, it says why, takes the caret and returns false. @param {Element} editor @param {() => boolean} gate */
+export function askFirst(editor, gate) {
+  const all = gates.get(editor) ?? new Set();
+  gates.set(editor, all.add(gate));
+  return () => { all.delete(gate); };
 }
+
+/** Puts the words of an open form in the page, before something the author asks for. False when they can't be, or a
+ * panel field's can't: then nothing else is to happen. @param {Element} editor */
+export const applyOpen = (editor) => [...gates.get(editor) ?? []].every((gate) => gate());

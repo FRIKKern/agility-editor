@@ -1,6 +1,6 @@
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { COMPOSING, markComposing } from '../canvas/composing.js';
-import { closesWith } from '../canvas/open-box.js';
+import { askFirst } from '../canvas/open-box.js';
 import { buildProse } from '../canvas/prose.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { displayBlock } from '../model/bound-display.js';
@@ -30,7 +30,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   const nodeFor = id => [...editor.querySelectorAll('[data-block-id]')]
     .find(n => n.getAttribute('data-block-id') === id);
   /** The form that is open: `close` puts its words in the page as one step, and returns whether it could.
-   * @type {{ id: string, form: HTMLElement, finish: () => void, close: (ask?: boolean) => boolean } | null} */
+   * @type {{ id: string, form: HTMLElement, finish: () => void, close: (asked?: boolean) => boolean } | null} */
   let editing = null;
   /** Which page is open. Another one never takes the words. */
   const page = () => /** @type {any} */ (editor)[STANDALONE_HISTORY]?.().epoch;
@@ -51,6 +51,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, end, { once: true, capture: true });
   };
   editor.addEventListener('pointerdown', press, true);
+  const forget = askFirst(editor, () => editing?.close(true) ?? true);
   function open() {
     const block = current();
     if (!block || locked(editor) || !flow.prose(block) || editing) return false;
@@ -104,31 +105,37 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
         shownAt(b)?.replaceChildren(...next.childNodes);
       });
     };
-    let refused = '';
-    /** `ask`: the author asks for something that must wait when the words can't be put in the page. */
-    const close = (ask = false) => {
+    let refused = '', linked = '';
+    /** `asked`: for something that waits when the words can't be put in the page. */
+    const close = (asked = false) => {
       // The author is still in it, or only looks at another window.
       const here = form.contains(deepActiveElement(form)) || (form.isConnected && doc.hasFocus?.() === false);
-      if (here && !ask) return false;
-      const now = JSON.stringify(runs);
-      if (now === opened || page() !== from || !flow.target(block.id)) { finish(); return true; }
-      if (ask || refused !== now) apply();
-      if (editing?.form !== form) return true;
-      refused = now;
+      if (here && !asked && current()?.id === block.id) return false;
+      if (page() !== from || !flow.target(block.id)) { finish(); return true; }
+      // An address that was typed belongs to the words that were selected for it.
+      const address = rich && link.value && link.value !== linked;
+      if (!address || mark('link', false)) {
+        const now = JSON.stringify(runs);
+        if (now === opened) { finish(); return true; }
+        if (asked || refused !== now) apply();
+        if (editing?.form !== form) return true;
+        refused = now;
+      }
       // A drawing took it away: it goes back to its paragraph, and stays until the words can be used.
       if (!form.isConnected) shownAt(block)?.after(form);
-      if (ask) input.focus();
+      if (asked) (address && link.value !== linked ? link : input).focus();
       return false;
     };
     editing = { id: block.id, form, finish, close };
-    closesWith(form, close);
-    const mark = (kind) => {
+    const mark = (kind, stay = true) => {
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
       try { runs = formatRuns(runs, a, b, kind, link.value); }
       catch (error) { note.textContent = error.message; return; }
+      if (kind === 'link') linked = link.value;
       note.textContent = '';
       preview();
+      if (!stay) return true;
       input.focus();
       input.setSelectionRange(a, b);
     };
@@ -194,6 +201,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     },
     destroy() {
       editing?.finish();
+      forget();
       editor.removeEventListener('pointerdown', press, true);
       editor.removeEventListener('bp-agility:edit-block', request, true);
     },

@@ -1,3 +1,4 @@
+import { askFirst } from '../canvas/open-box.js';
 import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
@@ -143,6 +144,13 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   panel.classList.add('panel');
   panel.prepend(title);
   aside.prepend(panel);
+  // A field that is marked can't be applied. Undo, or another width, waits until the author has put it right.
+  askFirst(editor, () => {
+    const wrong = /** @type {HTMLElement | undefined} */ ([...panel.querySelectorAll('[data-invalid]')]
+      .find((field) => field.matches('input, textarea') && !field.closest('[hidden]')));
+    wrong?.focus();
+    return !wrong;
+  });
   const place = mountPlaceFields(doc, editor, panel, () => locked(editor));
   mountEmptyPage(doc, editor, panel);
 

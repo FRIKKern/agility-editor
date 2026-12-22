@@ -72,6 +72,28 @@ test('italic, an unapplied link and the selection stay through a new window size
     assert.equal(await a.evaluate(`${a.button('Undo')}.hasAttribute('data-disabled')`), true, 'it was one step');
   });
 
+test('an address that isn’t applied goes to the words it was typed for, or stays', { skip, timeout: 120000 },
+  async (t) => {
+    const a = await open(t);
+    await a.openForm('p1');
+    await a.select(4, 8);
+    await a.evaluate(`${LINK}.focus()`);
+    await a.type('https://example.org/');
+    await a.pressOn(a.block('p2'), 1, 5);
+    await a.rest();
+    assert.equal(await a.evaluate(`document.querySelector('[data-block-id=p1] a')?.textContent`), 'lamp');
+    assert.ok((await a.runs()).some((/** @type {any} */ run) => run.text === 'lamp'
+      && JSON.stringify(run).includes('example.org')), 'and it is saved');
+    await a.openForm('p2');
+    await a.evaluate(`${LINK}.focus()`);
+    await a.type('https://example.org/');
+    await a.pressOn(a.button('Undo'));
+    await a.react();
+    assert.equal(await a.evaluate(`document.activeElement === ${LINK}`), true, 'no words were chosen for it');
+    assert.ok((await a.told()).some((/** @type {string} */ line) => /Select words/.test(line)), 'it says why');
+    assert.equal(await a.evaluate(`!!document.querySelector('[data-block-id=p1] a')`), true, 'nothing is undone');
+  });
+
 test('the layout waits for an app’s own box, and when a scroll bar comes near 768 px', { skip, timeout: 120000 },
   async (t) => {
     const a = await open(t, { width: 780 });
