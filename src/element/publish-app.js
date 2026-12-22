@@ -16,13 +16,15 @@ const NOT_HERE = 'Only a page in Barkpark can be published.';
 export function publishApp({ store, editor, page, keep, unsaved, editing, request }) {
   /** @type {{ seen: Review, answer: Promise<Draft> } | undefined} */ let publishing;
 
+  /** Whether the author's own publish is known to have landed as the version shown. */
+  const landed = () => store?.standing(page()) === 'published';
   /** What to do before this page can be published. @returns {{ reason: Reason, what: string, whole?: boolean } | null}
    *   `whole`: it says it all, whatever is known */
   function first() {
     if (store.lost(page())) return { reason: 'changed', what: SAY.reload };
     if (store.noDrafts) return { reason: 'nothing', what: NO_DRAFTS, whole: true };
     if (unsaved()) return { reason: 'unsaved', what: SAY.saveFirst };
-    if (page().draft === false) return { reason: 'nothing', what: NOTHING, whole: true };
+    if (page().draft === false || landed()) return { reason: 'nothing', what: NOTHING, whole: true };
     if (editing()) return { reason: 'unsaved', what: SAY.closeFirst };
     if (editor.readOnly) return { reason: 'unchecked', what: SAY.readOnly };
     // As the bar's Publish request: a clean check of this very version.
@@ -41,7 +43,7 @@ export function publishApp({ store, editor, page, keep, unsaved, editing, reques
   function ask(work, signal) {
     if (!store) return Promise.reject(new Error(NOT_HERE));
     // What is known already needs no asking.
-    if (!store.unsettled(page()) && store.standing(page()) !== 'published') {
+    if (!store.unsettled(page()) && !landed()) {
       try { ready(); } catch (error) { return Promise.reject(error); }
     }
     return request(work, signal);
@@ -64,7 +66,7 @@ export function publishApp({ store, editor, page, keep, unsaved, editing, reques
       // One that nothing stops asks by itself.
       if (first()) {
         await settle(pending);
-        if (store.standing(page()) !== 'published') ready();
+        if (!landed()) ready();
       }
       keep(await store.publish(page(), seen, pending));
       return structuredClone(page());
@@ -75,5 +77,6 @@ export function publishApp({ store, editor, page, keep, unsaved, editing, reques
 
   return { review, publish,
     get block() { return store ? first()?.what ?? '' : NOT_HERE; },
+    get landed() { return landed(); },
     get unconfirmed() { return store?.standing(page()) === 'unknown'; } };
 }

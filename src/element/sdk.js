@@ -160,6 +160,8 @@ export async function mountAgilityEditor(container, options = {}) {
       publishing = sending = false;
       over();
       tell();
+      // Also one that failed may have found out what became of the last publish.
+      if (kind === 'load') editor.dispatchEvent(new CustomEvent('bp-agility:reopen', { bubbles: true }));
     }
   }
 
@@ -173,7 +175,7 @@ export async function mountAgilityEditor(container, options = {}) {
     get editing() { return editing(); },
     get dirty() { return dirty(); },
     /** Whether this is the published page, without a draft. The first save of a change makes the draft. */
-    get published() { return Boolean(store) && saved.draft === false; },
+    get published() { return Boolean(store) && (saved.draft === false || publisher.landed); },
     /** Whether an editor that is still open holds words that aren't in the document yet. */
     get typing() { return open.changed; },
     /** Whether leaving now could lose words: unsaved edits, words in an open editor, a changed page on its way to
@@ -187,6 +189,8 @@ export async function mountAgilityEditor(container, options = {}) {
     get publishBlock() { return publisher.block; },
     /** Whether nobody knows if the page was published. */
     get publishUnconfirmed() { return publisher.unconfirmed; },
+    /** Whether the author's last publish is known to have worked, and is the version shown. */
+    get publishLanded() { return publisher.landed; },
     /** Makes the page public, as it was when `review` was made. Call it only when the author presses. */
     publish: publisher.publish,
     /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */

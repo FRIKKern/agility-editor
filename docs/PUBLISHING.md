@@ -62,8 +62,9 @@ a timer, a retry or an autosave.
 
 Pressed while the page is being saved or opened, both methods wait for that first, and are then about the page as it is.
 
-`mountPublishPanel(app, sidebar, { onPublished })` calls `onPublished` when the panel has published the page, and when
-Ask Barkpark finds out that a publish without an answer worked.
+`mountPublishPanel(app, sidebar, { onPublished })` calls `onPublished` once for each publish from the panel that is known
+to have worked, also when that is found out later, by Ask Barkpark or a reopen. In your own panel,
+`app.publishLanded` says it. Don't work it out from `app.published`: that may be somebody else's version.
 
 ## If your host passes requests on
 
