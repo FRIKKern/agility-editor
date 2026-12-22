@@ -1,0 +1,85 @@
+// On a page with two or three columns, in a real browser: a key or a drag takes a block past a whole row, never on top
+// of anything, and a drag lands where its dashed box stood. One Undo brings the page back.
+import { deepEqual } from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { openTab } from '../src/element/chrome-harness.mjs';
+import { freePort } from '../test-support/chrome-env.mjs';
+import { columnsPage } from '../test-support/columns-page.mjs';
+import { dropper, GHOST } from '../test-support/drops.mjs';
+import { startDevServer } from './dev.mjs';
+import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+
+const CAPTURES = process.env.AGILITY_EVIDENCE_DIR, EDITOR = "document.querySelector('bp-agility')";
+/** Which block is carried onto which, and whether over its upper or lower half. @type {[string, string, number][]} */
+const DRAGS = [['quote', 'c0p', 0.1], ['quote', 'c1h', 0.1], ['quote', 'c0t', 0.9], ['button', 'c1p', 0.1],
+  ['title', 'c0t', 0.9], ['title', 'c1p', 0.1], ['quote', 'title', 0.1], ['c1p', 'quote', 0.9], ['c0t', 'title', 0.1],
+  ['c0p', 'c1p', 0.1]];
+/** Blocks drawn on each other, by more than their frames. */
+const COVERED = `(() => { const all = [...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id]')]
+  .map((el) => [el.dataset.blockId, el.getBoundingClientRect()]);
+  return all.flatMap(([a, p], i) => all.slice(i + 1).filter(([, q]) => Math.min(p.right, q.right) -
+    Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2)
+    .map(([b]) => a + ' on ' + b)); })()`;
+
+for (const n of [2, 3]) for (const width of [1440, 390]) {
+  test(`${n} columns at ${width} px: keys and drags go past a whole row`, {
+    skip: !findChrome(), timeout: 240000,
+  }, async (t) => {
+    const port = await freePort(), server = await startDevServer(0);
+    let pid, tab;
+    t.after(async () => {
+      try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+    });
+    pid = await startTestChrome(t, port);
+    tab = await openTab(port);
+    const { evaluate, key, send } = tab, { open, block, carry, wait, draft } = dropper(tab, server.url);
+    const settled = () => wait(`${EDITOR}.readOnly === false && !document.querySelector('${GHOST}')`);
+    const shot = async (/** @type {string} */ name) => {
+      if (!CAPTURES) return;
+      await mkdir(CAPTURES, { recursive: true });
+      const { data } = await send('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(CAPTURES, `${name}-${n}-${width}.png`), Buffer.from(data, 'base64'));
+    };
+    const undone = async (/** @type {string} */ what) => {
+      if (await evaluate(`JSON.stringify(${EDITOR}.section)`) === JSON.stringify(columnsPage(n))) return;
+      await evaluate(`${EDITOR}.undo()`);
+      await settled();
+      deepEqual((await draft()).section, columnsPage(n), `${what}: one Undo`);
+    };
+    const bad = [];
+
+    for (const [id, name, times] of /** @type {[string, string, number][]} */ ([['quote', 'ArrowUp', 1],
+      ['quote', 'ArrowUp', 2], ['title', 'ArrowDown', 1], ['title', 'ArrowDown', 7], ['c1p', 'ArrowUp', 1],
+      ['c1t', 'ArrowUp', 1], ['c0t', 'ArrowDown', 2], ['button', 'ArrowUp', 7]])) {
+      await open(width, 2400, 16, false, columnsPage(n));
+      await evaluate(`${EDITOR}.focusBlock('${id}')`);
+      for (let i = 0; i < times; i++) await key(name, name, 1);
+      await settled();
+      await evaluate(`new Promise((done) => setTimeout(done, 700))`); // A row of keys ends after 600 ms.
+      await settled();
+      const on = await evaluate(COVERED), what = `${id} ${name} ${times}`;
+      t.diagnostic(`${what}: ${on.join(', ') || 'clear'}`);
+      if (on.length) bad.push(what);
+      if (id === 'c1p' || (id === 'quote' && times === 1)) await shot(`key-${id}`);
+      await undone(what);
+    }
+    for (const [id, over, part] of DRAGS) {
+      await open(width, 2400, 16, false, columnsPage(n));
+      const at = await block(over), what = `${id} dragged onto ${over}`;
+      const held = await carry(id, { x: at.x, y: at.y + at.h * part });
+      if (id === 'quote' && over === 'c0p') await shot('carried');
+      await held.let();
+      await settled();
+      await evaluate(`new Promise((done) => setTimeout(done, 150))`);
+      const landed = await block(id), on = await evaluate(COVERED);
+      const away = Math.round(Math.hypot(landed.x - held.shown.x, landed.y - held.shown.y));
+      t.diagnostic(`${what}: ${on.join(', ') || 'clear'}, ${away} px from its box`);
+      if (on.length || away > 1) bad.push(what);
+      if (id === 'quote' && over === 'c0p') await shot('landed');
+      await undone(what);
+    }
+    deepEqual(bad, [], 'moves that end on another block, or away from their dashed box');
+  });
+}

@@ -3,9 +3,9 @@ import { partName } from './article-said.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
-import { startDrag, updateDrag, dropDragOps, DRAG_COPY_LABEL } from '../core/gesture/drag.js';
+import { startDrag, updateDrag, DRAG_COPY_LABEL } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
-import { rehearsal } from './drop-shown.js';
+import { dropSteps, rehearsal } from './drop-shown.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
 
@@ -79,8 +79,9 @@ export function createPointer(canvas, host) {
 
   function cancel() {
     if (!press) return false;
-    const { id, previews } = press;
+    const { id, previews, shown } = press;
     press = null;
+    shown?.end();
     for (const { ghost } of previews) ghost?.remove();
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     return true;
@@ -165,7 +166,7 @@ export function createPointer(canvas, host) {
     const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
     // A free drop closes the rows it leaves, and a row is as tall as what stands in it: the box is where it will land.
     const landing = 'dir' in state || active.flow ? null
-      : (active.shown ??= rehearsal(canvas))(active.context, state);
+      : (active.shown ??= rehearsal(canvas)).boxes(active.context, state);
     previews.forEach((preview, i) => {
       // One slot, one outline, however many blocks are on their way there.
       if (active.slot && i) { preview.ghost?.remove(); preview.ghost = null; return; }
@@ -196,13 +197,13 @@ export function createPointer(canvas, host) {
       return;
     }
     const resize = 'dir' in state;
-    const ops = resize ? [dropOp(state)].filter(Boolean) : dropDragOps(section, state);
+    const ops = resize ? [dropOp(state)].filter(Boolean) : dropSteps(active.context, state);
     if (!ops.length) return;
     if (!resize && state.copy) host.commit(ops, DRAG_COPY_LABEL);
     else if ('members' in state) host.commit(ops, 'Moved selected blocks');
     else {
       const name = stepName(section.blocks.find((item) => item.id === blockId), undefined, fields);
-      host.commit(ops[0], `${resize ? 'Resized' : 'Moved'} ${name}`);
+      host.commit(ops.length > 1 ? ops : ops[0], `${resize ? 'Resized' : 'Moved'} ${name}`);
     }
   });
   const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };

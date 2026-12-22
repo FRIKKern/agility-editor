@@ -50,7 +50,7 @@ for (const [width, font] of [[1440, 16], [390, 16], [1440, 32], [390, 32]]) {
 test('in an ordinary window: scrolled, over other words, and one Undo', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
-  const { tab: { evaluate }, open, block, next, box, carry, draft, wait, shot } = await start(t);
+  const { tab: { evaluate, key }, open, block, next, box, carry, draft, wait, shot } = await start(t);
   const editor = "document.querySelector('bp-agility')";
   const note = () => evaluate("document.querySelector('[data-slot=agility-key-note]')?.textContent ?? ''");
   const areas = async () => (await draft()).section.layout.frames;
@@ -66,17 +66,39 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
     const held = await carry('blue', await next('red'),
       { during: async () => { drawn.push(await kept()); } });
     for (const each of drawn) deepEqual(each, still, `${width}: nothing moves while a block is carried`);
+    // How many pages stand out of sight, and how much longer they make the one the author sees.
+    const hidden = `(() => {
+      const all = [...document.querySelectorAll('bp-agility > [inert]')], root = document.documentElement;
+      const tall = root.scrollHeight;
+      for (const each of all) each.style.display = 'none';
+      const without = root.scrollHeight;
+      for (const each of all) each.style.display = '';
+      return [all.length, tall - without]; })()`;
+    deepEqual(await evaluate(hidden), [1, 0], `${width}: one page out of sight, however far it was carried`);
     await shot(`carried-${width}`);
     await held.let();
     await wait(`${editor}.readOnly === false && !document.querySelector('${GHOST}')`);
     const landed = await block('blue');
     ok(Math.abs(landed.y + landed.scroll - held.shown.y - held.shown.scroll) <= 1, `${width}: where the box was`);
     equal(await note(), '', `${width}: nothing to say about a drop on free ground`);
-    equal(await evaluate(`document.querySelectorAll('${CANVAS}').length`), 1, 'the hidden page is gone');
+    equal(await evaluate(`document.querySelectorAll('${CANVAS}').length`), 1, 'it is gone after the drop');
     await shot(`landed-${width}`);
     await evaluate(`${editor}.undo()`);
     await wait(`${editor}.readOnly === false`);
     deepEqual(await areas(), before, `${width}: one Undo`);
+    // It goes in every other way a drag can end, and never makes the page longer.
+    const ends = { Escape: () => key('Escape'), 'a lost pointer': () => evaluate(`(() => {
+      const canvas = document.querySelector('${CANVAS}');
+      canvas.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 })); })()`),
+    'a page that is drawn anew': () => evaluate(`${editor}.section = ${editor}.section`) };
+    for (const [how, end] of Object.entries(ends)) {
+      const { let: drop } = await carry('blue', await next('red'));
+      deepEqual(await evaluate(hidden), [1, 0], `${width}, ${how}: there while it is carried`);
+      await end();
+      equal((await evaluate(hidden))[0], 0, `${width}: gone after ${how}`);
+      await drop();
+      await wait(`${editor}.readOnly === false`);
+    }
 
     await open(width, 3600);
     const title = await block('title'), over = await carry('blue', { x: title.x, y: title.y });
