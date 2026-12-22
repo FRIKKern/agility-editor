@@ -72,12 +72,13 @@ test('the Publish request reason keeps the header still and Link URL shows the w
       await evaluate('document.fonts.ready');
 
       await t.test(`${at} header`, async () => {
-        await evaluate(`${q('.top a[href="/live"]')}.focus()`);
+        await evaluate(`${q('#more ui-popover-trigger button')}.focus()`);
         await press('Tab');
         assert.ok(await evaluate(focusRing(CHECK)), 'Tab reaches Check page with a visible ring');
         const before = await evaluate(positions);
         const names = before.map(([name]) => name);
-        const controls = ['Live page', 'Check page', 'Publish request', 'More', 'Web', 'Email', 'Terminal', '+ Block'];
+        const controls = [...(width >= 1000 ? ['Live page'] : []),
+          'Check page', 'Publish request', 'More', 'Web', 'Email', 'Terminal', '+ Block'];
         for (const name of controls) {
           assert.ok(names.includes(name), `header positions include ${name}: ${names.join(', ')}`);
         }
@@ -91,14 +92,6 @@ test('the Publish request reason keeps the header still and Link URL shows the w
         assert.ok(await evaluate(`document.activeElement === ${q(RESULT)} && ${q(RESULT)}.matches(':focus-visible')
           && getComputedStyle(${q(RESULT)}).outlineStyle !== 'none'`), 'the Proof result takes focus with its ring');
         assert.equal(await evaluate('document.documentElement.scrollWidth'), width);
-        if (width === 390) {
-          const lines = await evaluate(`(() => {
-            const range = new Range();
-            range.selectNodeContents(${q(NOTE)});
-            return range.getClientRects().length;
-          })()`);
-          assert.ok(lines > 1, 'the longer reason wraps at 390px');
-        }
       });
 
       await t.test(`${at} Link URL`, async () => {

@@ -38,7 +38,7 @@ test('the note says where the block is, that it left a row, and when the phone p
   match(out.note(), /^Moved .+ out of the row, to a line of its own above it\. The phone page follows\.$/);
   const phone = open(3, 'compact');
   phone.alt('quote', 'ArrowUp');
-  match(phone.note(), /^Moved .+“quote”\. Block 10 of 12\.$/);
+  match(phone.note(), /^Moved .+“quote”\. Block 10 of 12\. The wide page stays as it was\.$/);
   equal(past.el.selected.join(), 'quote');
 });
 

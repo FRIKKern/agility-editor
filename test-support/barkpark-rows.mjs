@@ -32,7 +32,7 @@ export function fullPage() {
 }
 
 /** What a read adds: a block's `kind` as its `_type`, where none is stored. @param {any} doc */
-function read(doc) {
+export function read(doc) {
   const out = copy(doc);
   for (const section of out.sections) {
     section._type ??= 'section';
@@ -59,8 +59,9 @@ function dropAdded(next, stored) {
 export function barkpark({ published = fullPage(), draft = null, liveEdit = false, storesAddedTypes = false } = {}) {
   const rows = { published: copy(published), draft: copy(draft) };
   /** @type {{ method: string, path: string, dry: boolean, patch?: any, body?: any }[]} */ const log = [];
-  /** Steps in before a request is answered (`at`), or changes its answer. @type {any} */
-  const hooks = { before: null, answer: null };
+  /** Steps in before a request is answered (`at`), or changes its answer. `live`: `liveEdit` was turned on or off.
+   * @type {any} */
+  const hooks = { before: null, answer: null, live: liveEdit };
   let count = 0;
 
   /** @param {URL} url */
@@ -75,7 +76,7 @@ export function barkpark({ published = fullPage(), draft = null, liveEdit = fals
   /** @param {string} path @param {any} patch @param {boolean} dry */
   function mutate(path, patch, dry) {
     const bare = patch.id === 'story';
-    const live = liveEdit || (bare && path === DATED);
+    const live = hooks.live || (bare && path === DATED);
     if (!live && path !== DATED && path !== FIRST) return json({ error: { code: 'not_found' } }, 404);
     if (live && rows.draft) return json({ error: { code: 'conflict' } }, 409);
     const base = live ? rows.published : rows.draft ?? (bare ? rows.published : null);

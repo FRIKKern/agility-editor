@@ -1,6 +1,6 @@
-// At 390 x 844 the selected block and the field being edited stay in sight: between the window's top and the
-// inspector sheet, and with Width open, between its tools (lying over the canvas) and the sheet. Escape or a press
-// outside folds the tools; at 1440 they stay in the bar.
+// At 390 x 844 the selected block and the field being edited stay in sight, between the window's top and the inspector
+// sheet. View opens as a menu over the canvas, at 390 and 1440: nothing under it moves, focus goes into it, and Escape
+// or a press outside shuts it.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,8 +10,9 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { VIEW } from '../test-support/view-tools.mjs';
+import { keyboard } from './lib/keyboard-journey.mjs';
 
-const VIEW = '[data-slot=agility-viewport-bar] ui-button[aria-label=Width] [data-slot=button]';
 const LAST = `[...document.querySelectorAll('bp-agility [data-slot=agility-canvas] [data-slot=agility-block]')].at(-1)`;
 
 async function until(read, what) {
@@ -29,7 +30,7 @@ const SIGHT = `(() => {
   const tools = document.querySelector('[data-slot=agility-viewport-tools]');
   const sheet = document.querySelector('.inspector');
   const stuck = getComputedStyle(sheet).position === 'sticky';
-  const top = Math.max(0, canvas.top, getComputedStyle(tools).position === 'fixed' ? box(tools).bottom : 0);
+  const top = Math.max(0, canvas.top, tools.checkVisibility() ? box(tools).bottom : 0);
   const bottom = Math.min(innerHeight, canvas.bottom, stuck ? box(sheet).top : innerHeight);
   const picked = document.querySelector('[data-slot=agility-block][aria-selected=true]');
   const block = picked && box(picked);
@@ -46,7 +47,7 @@ const SIGHT = `(() => {
   };
 })()`;
 
-test('at 390 px the selected block and its field stay in sight with the sheet and with Width open', {
+test('at 390 px the selected block and its field stay in sight with the sheet and with View open', {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -70,6 +71,9 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
     await writeFile(join(evidence, name), Buffer.from(data, 'base64'));
   };
   const frame = () => evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+  /** View is shut, and its menu has left the screen: while it fades, what is under it is still covered. */
+  const gone = (what) => until(() => evaluate(`${SIGHT}.expanded === 'false'
+    && !document.querySelector('[data-slot=agility-viewport-tools]').checkVisibility()`), what);
   /** Presses at a point, as a tap would. */
   const press = async (x, y) => {
     for (const type of ['mousePressed', 'mouseReleased']) {
@@ -95,11 +99,10 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   await frame();
   const empty = await evaluate(SIGHT);
   assert.deepEqual([empty.expanded, empty.canvasTop, empty.inTools], ['true', rest.canvasTop, true],
-    'opening Width moves nothing and focus goes into its tools');
+    'opening View moves nothing and focus goes into its tools');
   await shot('390-empty-view.png');
   await press(200, 800);
-  await frame();
-  assert.equal((await evaluate(SIGHT)).expanded, 'false', 'a press outside folds the tools');
+  await gone('a press outside to fold the tools');
 
   // The last block: the page scrolls it clear of the sheet, and the field being edited shows in the sheet.
   await evaluate(`${LAST}.scrollIntoView({ block: 'end' })`);
@@ -121,16 +124,14 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
     'the field being edited and the block are both in sight');
   await shot('390-sheet-field.png');
 
-  // Width is at the top of the editor: scroll up to it, as a person would, and open it with the keyboard.
+  // View is at the top of the editor: scroll up to it, as a person would, and open it with the keyboard.
   await evaluate(`document.querySelector(${JSON.stringify(VIEW)}).scrollIntoView({ block: 'nearest' })`);
   await evaluate(`document.querySelector(${JSON.stringify(VIEW)}).focus()`);
-  await key('Enter');
-  await until(() => evaluate(`${SIGHT}.expanded === 'true'`), 'Width to open');
+  await keyboard(send).press('Enter');
+  await until(() => evaluate(`${SIGHT}.expanded === 'true'`), 'View to open');
   await frame();
   const view = await evaluate(SIGHT);
-  assert.ok(view.room >= 844 / 3, `with Width open ${view.room} px of canvas is left`);
-  assert.deepEqual([view.block, view.inTools, view.ring, view.activeInWindow], [true, true, true, true],
-    'the block is between the tools and the sheet, and focus shows in the tools');
+  assert.deepEqual([view.inTools, view.ring, view.activeInWindow], [true, true, true], 'focus shows in the tools');
   await shot('390-view-open.png');
 
   // Escape closes the innermost thing first: an open list, then the tools.
@@ -149,21 +150,18 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   await until(() => evaluate(`!${item}?.checkVisibility()`), 'the list to close');
   assert.equal((await evaluate(SIGHT)).expanded, 'true', 'Escape in the open list closes only the list');
   await key('Escape');
-  await frame();
+  await gone('Escape to fold the tools');
   const shut = await evaluate(SIGHT);
   assert.deepEqual([shut.expanded, shut.onView, shut.ring, shut.activeInWindow], ['false', true, true, true],
-    'Escape folds the tools and focus returns to Width, in sight');
+    'Escape folds the tools and focus returns to View, in sight');
 
-  // At 1440 the tools stay in the bar: no layer over the window, and Escape or a press outside leaves them open.
+  // At 1440 it is the same menu: shut, over the canvas when open, and shut again by a press outside.
   await load(1440, 900);
-  const wide = await evaluate(`(() => {
-    const tools = document.querySelector('[data-slot=agility-viewport-tools]');
-    return [getComputedStyle(tools).display, getComputedStyle(tools).position];
-  })()`);
-  assert.deepEqual(wide, ['contents', 'static']);
-  await evaluate(`document.querySelector('[data-slot=agility-viewport-tools] [tabindex="0"]').focus()`);
-  await key('Escape');
-  await press(700, 880);
+  const still = await evaluate(SIGHT);
+  assert.equal(still.expanded, 'false');
+  await click(VIEW);
   await frame();
-  assert.equal((await evaluate(SIGHT)).expanded, 'true');
+  assert.deepEqual([(await evaluate(SIGHT)).expanded, (await evaluate(SIGHT)).canvasTop], ['true', still.canvasTop]);
+  await press(1300, 880);
+  await gone('a press outside to fold them at 1440 px too');
 });

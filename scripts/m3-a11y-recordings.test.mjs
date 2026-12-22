@@ -110,10 +110,9 @@ test('each view includes the open menus, selector options, Layout fields and Che
   }
 });
 
-test('a selected block without its separate keyboard outline fails even with both selection shadows', () => {
-  const shadow = 'rgb(10, 10, 10) 0px 0px 0px 2px inset, rgb(255, 255, 255) 0px 0px 0px 4px inset';
-  const style = { selected: true, shadow, border: 1, width: 2, offset: -6, outline: 'rgb(10, 10, 10)' };
-  deepEqual(stripes(style)[0], [5, [10, 10, 10]]);
+test('a selected block without its separate keyboard outline fails, whatever its own line', () => {
+  const style = { selected: true, shadow: 'none', border: 1, width: 1, offset: 0, outline: 'rgb(10, 10, 10)' };
+  deepEqual(stripes(style)[0], [-0.5, [10, 10, 10]]);
   throws(() => stripes({ ...style, width: 0 }), /separate block focus/);
   throws(() => stripes({ ...style, outline: 'rgba(0, 0, 0, 0)' }), /separate block focus/);
 });
