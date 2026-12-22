@@ -43,6 +43,8 @@ function author(contract, loose) {
    * @param {number} to @param {string} put */
   const change = (inputType, from, to, put) => {
     const area = box();
+    // An emptied text is closed by Escape without a change, as with any host: that is not asked about here.
+    if (!(area.value.slice(0, from) + put + area.value.slice(to)).trim()) return false;
     const event = Object.assign(new Event('beforeinput', { bubbles: true, cancelable: true }), { inputType });
     if (!area.dispatchEvent(event)) return false;
     area.value = area.value.slice(0, from) + put + area.value.slice(to);
@@ -101,6 +103,9 @@ async function writes(seed, log) {
     assert.equal(a.seen(), before, `${what} changes what is seen`);
     if (!sends) assert.equal(a.calls, calls, `${what} sends a step`);
   };
+  const show = () => process.env.ORDERS_SHOW && console.log(log.at(-1), a.waiting.length, JSON.stringify(a.words()),
+    a.boxes().map((/** @type {any} */ box) => JSON.stringify(box.value) + (box === a.box() ? `*${box.selectionStart}`
+      : '')).join(' '));
   await a.open('p1');
   for (let step = 0; step < 30; step += 1) {
     const at = roll() * 100, what = STEPS.find(([, upTo]) => at < upTo)?.[0] ?? 'answer', area = a.box();
@@ -113,24 +118,28 @@ async function writes(seed, log) {
       const id = ['h1', 'p1', 'p2'][Math.floor(roll() * 3)];
       await quietly(`open ${id}`, true, () => a.open(id));
     } else if (what === 'frame') {
-      await quietly('frame', false, async () => { a.el.frame = a.el.frame === 'compact' ? 'wide' : 'compact'; await flush(); });
+      await quietly('frame', false, async () => {
+        a.el.frame = a.el.frame === 'compact' ? 'wide' : 'compact';
+        await flush();
+      });
     } else if (what === 'answer') {
       const refuse = roll() < 0.35;
       if (a.waiting.length) await quietly(refuse ? 'NO' : 'YES', !refuse, () => a.answer(refuse));
     } else if (area) {
-      log.push(what);
+      if (what !== 'Escape' && what !== 'Enter') log.push(what);
       const { value } = area, caret = Math.floor(roll() * (value.length + 1));
       if (what === 'caret') area.setSelectionRange(caret, caret);
       else if (what === 'undo') a.nativeUndo();
       else if (what === 'Escape') await quietly('Escape', true, () => { a.key('Escape'); });
       else if (what === 'line') a.key('Enter', { shiftKey: true });
       else if (what === 'Enter') await quietly('Enter', true, () => { a.key('Enter'); });
-      else if (value.trim().length > 4) a.key('Backspace', { altKey: what === 'word' });
+      else a.key('Backspace', { altKey: what === 'word' });
     }
     if (a.waiting.length && roll() < 0.25) {
       const refuse = roll() < 0.3;
       await quietly(refuse ? 'NO' : 'YES', !refuse, () => a.answer(refuse));
     }
+    show();
     assert.ok(a.waiting.length <= 1, 'one step at a time');
   }
   await quietly('the last answers', true, async () => {

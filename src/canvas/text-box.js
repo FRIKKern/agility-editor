@@ -16,8 +16,8 @@
  * `split`: Enter made them of one, `late`: it opens no other box); `say` announces a message and returns the id of the
  * element that holds it, `tell` shows it too; `wait` takes a blur commit that must wait (a press in progress) and
  * returns false when it may run now. `stays`: a drawing leaves it open (`asked`: while its own step has no answer);
- * `blocked`: nothing can be sent now; `go` opens the next box where the step has led, with what was written meanwhile, and
- * `reopen` this one's block.
+ * `blocked`: nothing can be sent now; `go` opens the next box where the step has led, with what was written meanwhile,
+ * and `reopen` this one's block.
  */
 // Above the selected block's resize handles, whose 24 px press areas reach into the block (grid.js).
 const BOX = 'display:block;box-sizing:border-box;width:100%;margin:0;padding:0;border:0;background:none;'
