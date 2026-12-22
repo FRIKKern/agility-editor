@@ -41,7 +41,7 @@ test('each change is one line, with its words before and after', () => {
     ['changed', 'The page’s title', 'A made-up page', 'Another title'],
     ['changed', 'Paragraph “New words”: the text', page().content.sections[0].blocks[1].text, 'New words'],
     ['changed', 'The field “Author”, name', 'Nobody', 'Somebody'],
-    ['changed', 'Seo, meta title', 'Made up', 'For search'],
+    ['changed', 'Search settings, meta title', 'Made up', 'For search'],
     ['removed', 'Hidden', 'no', ''], ['added', 'The page’s web address', '', 'made-up'],
   ]);
 });

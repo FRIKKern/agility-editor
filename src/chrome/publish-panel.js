@@ -10,8 +10,8 @@ import { createChromeButton } from './button.js';
  *   reviewPublish(): Promise<Review>, publish(review: Review): Promise<unknown> }} App */
 
 const READY = 'This page has changes that readers don’t see yet.';
-const FIRST = 'Readers can’t see this page now. This is what they will get.';
-const NEXT = 'This is what readers will see change.';
+const NOT_YET = 'Nothing is published yet.';
+const FIRST = `Readers can’t see this page now. This is what they will get. ${NOT_YET}`;
 const SAME = 'Readers will see no difference. Only the way Barkpark stores the page changes.';
 const REPLACED = 'Someone else published this page after you opened it. What you publish takes the place of theirs, '
   + 'also where it says so below.';
@@ -21,7 +21,6 @@ const LAST = 'When you publish, this takes the place of what readers see now. Ag
 const FIRST_LAST = 'When you publish, everyone who can open the site can read this page. Agility can’t undo a publish.';
 const KINDS = { added: 'New', removed: 'Removed', changed: 'Changed', moved: 'Moved', stored: '' };
 const FLAT = 'margin:0;max-width:70ch;overflow-wrap:anywhere;';
-const FRAME = 'border:1px solid var(--ui-border);border-radius:var(--ui-radius);';
 let next = 0;
 
 /** @param {Document} doc @param {string} tag @param {string} [text] @param {string} [style] */
@@ -35,7 +34,8 @@ function make(doc, tag, text = '', style = '') {
 /** One change: what it is, then its words now and after, whole. Side by side where there is room.
  * @param {Document} doc @param {Change} change */
 function row(doc, { kind, what, from, to }) {
-  const item = make(doc, 'li', '', `${FRAME}display:grid;gap:.5rem;padding:.75rem;min-width:0;overflow-wrap:anywhere`);
+  const item = make(doc, 'li', '', 'display:grid;gap:.5rem;padding-block:1rem;min-width:0;overflow-wrap:anywhere;'
+    + 'border-block-start:1px solid var(--ui-input)');
   const name = make(doc, 'p', '', 'margin:0');
   name.append(make(doc, 'strong', KINDS[kind]), ` · ${what}`);
   item.append(name);
@@ -47,12 +47,13 @@ function row(doc, { kind, what, from, to }) {
   }
   const sides = make(doc, 'dl', '', 'margin:0;display:grid;gap:.5rem;'
     + 'grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))');
-  for (const [label, words, ground, had] of /** @type {const} */ ([
-    ['Readers see now', from, 'var(--ui-muted)', kind !== 'added'],
-    ['After you publish', to, 'var(--ui-background)', kind !== 'removed'],
+  // The new words have the strong line, so the eye finds what will be public.
+  for (const [label, words, line, had] of /** @type {const} */ ([
+    ['Readers see now', from, '1px solid var(--ui-input)', kind !== 'added'],
+    ['After you publish', to, '3px solid var(--ui-foreground)', kind !== 'removed'],
   ])) {
     if (!had) continue;
-    const side = make(doc, 'div', '', `${FRAME}min-width:0;padding:.5rem .75rem;background:${ground}`);
+    const side = make(doc, 'div', '', `min-width:0;padding:.125rem .75rem;border-inline-start:${line}`);
     side.append(make(doc, 'dt', label, 'font-size:.8125rem;font-weight:600;margin-block-end:.25rem'),
       make(doc, 'dd', words || 'Nothing', 'margin:0;white-space:pre-wrap;max-block-size:16rem;overflow:auto'));
     sides.append(side);
@@ -66,16 +67,18 @@ function row(doc, { kind, what, from, to }) {
  *   passed a check, for a host where the author can't just press Check page */
 export function mountPublishPanel(app, container, { onPublished, checkFirst = SAY.checkFirst } = {}) {
   const doc = container.ownerDocument;
-  const root = make(doc, 'section', '', `${FRAME}display:grid;gap:1rem;grid-template-columns:minmax(0,1fr);`
-    + 'padding:1rem;background:var(--ui-background);color:var(--ui-foreground)');
+  const root = make(doc, 'section', '', 'box-sizing:border-box;max-width:64rem;padding:1rem;display:grid;gap:1rem;'
+    + 'grid-template-columns:minmax(0,1fr);border:1px solid var(--ui-input);border-radius:var(--ui-radius);'
+    + 'background:var(--ui-background);color:var(--ui-foreground)');
   root.dataset.slot = 'agility-publish-panel';
   const title = make(doc, 'h2', 'Publish', 'margin:0');
   title.id = `agility-publish-title-${next += 1}`;
   root.setAttribute('aria-labelledby', title.id);
-  const status = make(doc, 'p', '', `${FLAT}white-space:pre-line;scroll-margin-block:1rem`);
+  const status = make(doc, 'p', '', `${FLAT}white-space:pre-line;scroll-margin-block:1rem;`
+    + 'padding:.25rem .5rem;margin-inline:-.5rem');
   status.setAttribute('role', 'status');
   status.tabIndex = -1;
-  const list = make(doc, 'ul', '', 'margin:0;padding:0;list-style:none;display:grid;gap:.75rem;'
+  const list = make(doc, 'ul', '', 'margin:0;padding:0;list-style:none;display:grid;'
     + 'grid-template-columns:minmax(0,1fr)');
   // Without its marks a list is no list to some screen readers.
   list.setAttribute('role', 'list');
@@ -172,7 +175,9 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     if (gone) return;
     if (error) return failed(error);
     draw(review.changes);
-    say([why, list.hidden ? SAME : review.first ? FIRST : NEXT, review.replaced ? REPLACED : ''].filter(Boolean)
+    const count = list.children.length;
+    const next = `Readers will see ${count} ${count === 1 ? 'change' : 'changes'}. ${NOT_YET}`;
+    say([why, !count ? SAME : review.first ? FIRST : next, review.replaced ? REPLACED : ''].filter(Boolean)
       .join('\n'));
     offer([send, cancel]);
     land();
@@ -219,6 +224,9 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   watch?.observe(bar, { attributes: true, attributeFilter: ['data-disabled', 'title'] });
   app.editor.addEventListener('bp-agility:ops', changed);
   app.editor.addEventListener('bp-agility:unsaved', changed);
+  // The bar's Publish request goes on to here.
+  const requested = () => { if (!busy && !review) void show(); };
+  app.editor.addEventListener('bp-agility:publish-request', requested);
   draw();
   fix();
   idle();
@@ -227,6 +235,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     watch?.disconnect();
     app.editor.removeEventListener('bp-agility:ops', changed);
     app.editor.removeEventListener('bp-agility:unsaved', changed);
+    app.editor.removeEventListener('bp-agility:publish-request', requested);
     root.remove();
   } };
 }

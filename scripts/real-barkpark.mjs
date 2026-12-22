@@ -1,6 +1,6 @@
 // This branch only: the workflow here starts the publish checks, then draws the panel and prints its pictures.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,7 +13,18 @@ if (process.env.BARKPARK_VERSION === 'next') {
     { stdio: 'inherit', env: { ...env, AGILITY_EVIDENCE_DIR: dir } }).status;
   for (const name of readdirSync(dir)) {
     const text = readFileSync(join(dir, name)).toString('base64');
-    for (let i = 0; i * 6000 < text.length; i++) console.log(`PIC ${name} ${i} ${text.slice(i * 6000, (i + 1) * 6000)}`);
+    for (let i = 0; i * 6000 < text.length; i++) {
+      const line = Buffer.from(`PIC ${name} ${i} ${text.slice(i * 6000, (i + 1) * 6000)}\n`);
+      for (let at = 0; at < line.length;) {
+        try { at += writeSync(1, line, at); } catch (error) { if (error.code !== 'EAGAIN') throw error; }
+      }
+    }
   }
 }
-process.exit(real || panel);
+// The parts of npm run check, once, where the whole repository is.
+let checks = 0;
+if (process.env.BARKPARK_VERSION === 'in-use') {
+  checks = spawnSync('node', ['scripts/check.mjs'], { stdio: 'inherit' }).status
+    || spawnSync('npx', ['--no-install', 'tsc', '-p', 'jsconfig.json'], { stdio: 'inherit' }).status;
+}
+process.exit(real || panel || checks);
