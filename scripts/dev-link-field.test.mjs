@@ -18,6 +18,10 @@ const LOW = (section) => {
   section.blocks.splice(section.blocks.findIndex((block) => block.id === 'img'), 0, ...section.blocks.splice(at, 1));
 };
 const FIELD = `document.querySelector('[role=dialog]')`;
+/** The panel's own link button, when it can be seen: its name and its middle. */
+const BUTTON = `(() => { const slot = document.querySelector('[data-link-opener] [data-slot=button]');
+  const r = slot?.getBoundingClientRect(), x = r && r.left + r.width / 2, y = r && r.top + r.height / 2;
+  return r?.width && slot.contains(document.elementFromPoint(x, y)) ? { name: slot.textContent, x, y } : null; })()`;
 const RGB = `(css) => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   c.fillStyle = css; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); }`;
 const light = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92
@@ -64,8 +68,15 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) test(`the link fi
     while (/\\s/.test(node.data[i])) i--;
     return [i + 1, node.data.lastIndexOf(' ', i) + 1]; })()`);
   await open(start);
+  assert.equal(await evaluate(BUTTON), null, 'nothing to link yet');
   await move('ArrowRight', end - start, SHIFT);
-  await press('k', CTRL);
+  // The button in the panel, with the mouse. Further down the same is done with Ctrl+K.
+  await until(() => evaluate(BUTTON), 'the Link button, in sight');
+  const { name, x, y } = await evaluate(BUTTON);
+  assert.equal(name, 'Link');
+  await shot('link-button');
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   await until(() => evaluate(`!!${FIELD}`), 'the link field');
   await sleep(100);
   stands(await evaluate(PLACES));
@@ -115,9 +126,16 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) test(`the link fi
   await press('Enter');
   await sleep(100);
   await move('ArrowLeft', 3);
+  await until(async () => (await evaluate(BUTTON))?.name === 'Edit link', 'the button to say Edit link');
   await press('k', CTRL);
   await until(() => evaluate(`!!${FIELD}`), 'the saved link');
   assert.deepEqual(await evaluate(`(() => { const input = ${FIELD}.querySelector('input');
     return [${FIELD}.getAttribute('aria-label'), input.value, input.scrollLeft]; })()`), ['Edit link', LONG, 0]);
+  const [save, cancel, remove, inner] = await evaluate(`(() => {
+    const box = (n) => { const r = n.getBoundingClientRect(); return [r.left, r.right]; };
+    const all = [...${FIELD}.querySelectorAll('[data-slot=button]')];
+    return [...all.map(box), box(${FIELD}.querySelector('input'))]; })()`);
+  assert.ok(save[1] < cancel[0] && remove[0] - cancel[1] > 40, 'Remove link stands by itself');
+  assert.ok(Math.abs(remove[1] - inner[1]) < 2, 'at the right edge');
   await shot('link-field-saved');
 });

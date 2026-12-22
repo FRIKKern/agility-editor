@@ -86,7 +86,7 @@ export function openLinkField({ box, range, href, save, remove, typed, closed })
     else say(REFUSED);
   };
   const row = doc.createElement('div');
-  row.style.cssText = 'display:flex;flex-wrap:wrap;gap:calc(var(--ui-spacing)*2)';
+  row.style.cssText = 'display:flex;flex-wrap:wrap;width:100%;gap:calc(var(--ui-spacing)*2)';
   const button = (/** @type {string} */ label, /** @type {() => void} */ run) => {
     const made = createChromeButton(doc, label, run);
     made.setDisabled(false);
@@ -95,7 +95,13 @@ export function openLinkField({ box, range, href, save, remove, typed, closed })
   };
   button(href ? 'Save link' : 'Add link', submit).slot.dataset.variant = 'solid';
   button('Cancel', () => close('cancelled'));
-  if (href) button('Remove link', () => { remove(); close('saved'); }).host.style.marginInlineStart = 'auto';
+  if (href) {
+    // By itself on the right. A button's own box is its inner part, so the room before it is an element.
+    const room = doc.createElement('span');
+    room.style.flex = '1';
+    row.append(room);
+    button('Remove link', () => { remove(); close('saved'); });
+  }
   field.append(frame, row);
 
   function place() {

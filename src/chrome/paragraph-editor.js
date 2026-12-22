@@ -33,6 +33,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   const linkable = event => {
     const { words, href, open } = event.detail;
     openLink = open;
+    // In the block's own row of buttons, which stays in sight while the text is open. This panel is further down.
+    const row = doc.querySelector('[data-slot=agility-block-actions]');
+    if (row && link.host.parentElement !== row) row.insertBefore(link.host, row.querySelector(':scope > p'));
     link.host.hidden = narrow() || !(words || href);
     link.slot.textContent = href ? 'Edit link' : 'Link';
     link.host.setAttribute('aria-label', link.slot.textContent);
