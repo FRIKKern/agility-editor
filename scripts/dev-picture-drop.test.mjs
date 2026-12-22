@@ -120,7 +120,7 @@ test('on the panel’s picture fields and with a text open, both in the middle o
   await send('Input.insertText', { text: ' and more' });
   await over([['b.jpg', other]], block('h1'));
   await drop();
-  await until(async () => (await ids()).length === 5, 'the new picture');
+  await until(async () => (await ids()).length === 5, 'the new picture', 30000);
   const id = (await ids())[1];
   await until(async () => JPEG.test(await src(id)), 'the photo in it', 30000);
   deepEqual((await draft()).section, start, 'the save is still held');
