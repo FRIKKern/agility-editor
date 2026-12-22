@@ -1,3 +1,5 @@
+import { pinnedRoom } from './pinned-tools.js';
+
 const FIELD = '[data-slot=field]';
 const ACTIONS = '[data-slot=agility-block-actions]';
 const BACK = ':scope > [data-slot=agility-difference-return]';
@@ -111,14 +113,16 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
   function riseAboveSheet(target, ring = 0) {
     // Measure after the browser's scroll shrinks any sheet grown to the room.
     settle();
-    const box = target.getBoundingClientRect();
+    const box = target.getBoundingClientRect(), room = pinnedRoom(doc);
+    // Pinned at the window's top, a control is above any sheet.
+    if (win.getComputedStyle(target.closest('ui-toolbar') ?? target).position === 'fixed') return;
     // Shift+Tab after a resize can leave Undo's centre visible but its top outside the window.
-    if (ring && box.top < ring) return win.scrollBy({ top: box.top - GAP, behavior: 'instant' });
+    if (ring && box.top < room + ring) return win.scrollBy({ top: box.top - room - GAP, behavior: 'instant' });
     const sheet = pinned() && aside.getBoundingClientRect();
     const end = sheet && box.right > sheet.left && box.left < sheet.right
       ? Math.min(sheet.top, win.innerHeight) : win.innerHeight;
     if (box.bottom + ring <= end) return;
-    const delta = Math.min(box.bottom + GAP - end, box.top - GAP);
+    const delta = Math.min(box.bottom + GAP - end, box.top - room - GAP);
     if (delta > 0.5) win.scrollBy({ top: delta, behavior: 'instant' });
   }
   // With a tall header the sheet can start at main's top and travel with the preview until it sticks. Measure

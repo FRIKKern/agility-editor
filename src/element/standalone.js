@@ -2,6 +2,7 @@ import { barUndo, mountUndoKeys } from '../chrome/bar.js';
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
 import { mountCheckSkip } from '../chrome/check-skip.js';
+import { mountPinnedTools } from '../chrome/pinned-tools.js';
 import { fitPreviews, mountPreviewDock } from '../chrome/preview-dock.js';
 import { mountHeader, mountMore } from '../chrome/standalone-header.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
@@ -57,5 +58,7 @@ if (editor instanceof BpAgility && editor.contract === '0.1') {
         mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') ?? undefined });
       },
     },
+    // + Block, Undo, Redo and Check page stay at the window's top once the page scrolls them away.
+    { id: 'pinned-tools', mount: (ctx) => { mountPinnedTools(ctx); } },
   ], (id, onBack, fix) => showIssue(id, onBack, fix), () => checkImages());
 }

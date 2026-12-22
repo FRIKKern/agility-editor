@@ -1,3 +1,5 @@
+import { pinnedRoom } from './pinned-tools.js';
+
 // Width floats over the canvas on phones. A short page may end well above the inspector, so scrolling
 // the bar away also scrolls the article away. Use the spare space above the sheet to separate them.
 /** @param {Document} doc @param {HTMLElement} bar @param {HTMLElement} tools @param {boolean} over
@@ -19,7 +21,8 @@ export function revealWidth(doc, bar, tools, over, pin, box) {
   if (!picked) return;
   const { top, bottom } = picked.getBoundingClientRect();
   const start = tools.getBoundingClientRect().bottom;
-  // As the bar scrolls away, the tools rise to the top of the window.
-  const shift = bottom > end ? Math.min(bottom - end, top - tools.offsetHeight) : Math.min(top - start, 0);
+  // As the bar scrolls away, the tools rise to the top of the window, or to the pinned tools there.
+  const shift = bottom > end ? Math.min(bottom - end, top - pinnedRoom(doc) - tools.offsetHeight)
+    : Math.min(top - start, 0);
   if (shift) view.scrollBy(0, shift);
 }
