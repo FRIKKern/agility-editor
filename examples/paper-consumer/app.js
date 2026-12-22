@@ -182,7 +182,7 @@ try {
     mountPublishPanel(paper, document.querySelector('#publish'), {
       // What was still to fix before a publish is fixed.
       onPublished() { toFix = undefined; offer(); settle('Published'); },
-      checkFirst: 'This example has no Check page, so it can’t publish yet. Your draft is saved in Barkpark.' });
+      checkFirst: 'This example has no Check page, so it can’t publish yet. What you last saved is in Barkpark.' });
   }
   paper.editor.select([paper.editor.section.blocks[0]?.id].filter(Boolean));
   save.disabled = reopen.disabled = false;

@@ -27,7 +27,7 @@ test('Paper: write, wait for the save, look, publish; the next change is a new d
   assert.equal(said.textContent, 'Save your changes first, then publish.');
   await state('saved');
   assert.equal(said.textContent,
-    'This example has no Check page, so it can’t publish yet. Your draft is saved in Barkpark.');
+    'This example has no Check page, so it can’t publish yet. What you last saved is in Barkpark.');
   await check();
   await press('Publish…');
   await press('Publish now');

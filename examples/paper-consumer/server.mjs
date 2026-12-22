@@ -42,8 +42,9 @@ export function paperHandler(env, request = fetch) {
         if (asset) return send(200, asset.body, asset.type);
       }
       if (!live || req.headers.authorization !== 'Bearer paper') return send(404, '{}');
-      // Two reads, three saves, a review and a publish are passed on (docs/SDK.md). Only draftWrite and publishWrite
-      // build what is sent, so a save never changes the published page, and a publish always has a review.
+      // Two reads, three saves, a review and a publish are passed on (docs/SDK.md, docs/PUBLISHING.md). Only draftWrite
+      // and publishWrite build what is sent, so a save never changes the published page, and a publish always has a
+      // review.
       const { readUrl, writeUrl, tryUrl, firstUrl, reviewUrl, publishUrl, rowsUrl } = routes;
       const allowed = { GET: [readUrl, rowsUrl], POST: [writeUrl, tryUrl, firstUrl, reviewUrl] }[req.method] ?? [];
       const target = allowed.find(url => path === new URL(url).pathname + new URL(url).search);

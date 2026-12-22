@@ -197,6 +197,11 @@ export function publishing({ routes, contentOf, read, check, opened, reach }) {
     get noDrafts() { return noDrafts; },
     /** A save showed that this type has no drafts. */
     live() { noDrafts = true; },
-    /** A published page that was read. @param {Draft} page */
-    saw(page) { base = page.rev; } };
+    /** Before a load: what became of the last publish. @param {AbortSignal} [signal] */
+    async asked(signal) { if (latest) await settle(latest.draft, signal).catch(() => {}); },
+    /** The page was loaded, so what it holds is known again. @param {Draft} page */
+    loaded(page) {
+      if (page.draft === false) base = page.rev;
+      if (latest?.lost) latest = undefined;
+    } };
 }

@@ -78,35 +78,8 @@ to make a draft. Pass on what each save returns: after the first one it has `dra
 
 ### Publishing
 
-Publishing takes two presses. **No Barkpark server in use supports it yet:** it needs v0.2.44, which can show a review.
-On an older one `reviewPublish()` rejects, says that the author can publish in Barkpark instead, and sends no publish.
-
-```js
-import { mountPublishPanel } from '@agility/editor';
-mountPublishPanel(app, sidebar); // Shows both steps. Or build your own:
-const review = await app.reviewPublish(); // Publishes nothing. Show review.changes to the author.
-await app.publish(review); // Only when the author presses.
-```
-
-`app.publishBlock` is what to do first, in one sentence, or `''`. Nothing is published before this very version has
-passed your check. Without one, tell the panel what to say instead: `{ checkFirst: 'We can’t check pages here yet.' }`.
-
-```js
-app.editor.proofProvider = async ({ rev }) => ({ rev, status: await myCheck(rev) ? 'pass' : 'fail', laws: [] });
-await app.editor.proof(); // Again after each save. An edit makes the answer void.
-```
-
-`review.changes` is what readers get differently: `kind`, `what`, `from`, `to` and maybe a `note`. An `unseen` one says
-that something else changed. `before` and `after`: both pages. `first`: readers can't see the page
-now. `replaced`: someone else published since. Put the words in as text.
-
-Both reject without publishing, with an `error.message` for the author and an `error.reason`: `unsaved`, `unchecked`,
-`nothing`, `changed` (reload), `outdated` (show a new review), `forbidden`, `unsupported`, `to-fix` or `failed`. Only
-`unconfirmed` means that the page may be public. If the author publishes again, Barkpark is asked before anything is
-sent. Never call `publish` from a timer, a retry or an autosave.
-
-A host that passes requests on lets three more through, from `publishRoutes(settings)`: `POST reviewUrl`, `POST
-publishUrl` and `GET rowsUrl`. `publishWrite(routes, url, rev, review)` builds the bodies.
+An author can publish the page in two presses: a step that says what a publish does, and the press. It needs Barkpark
+v0.2.44, which **no Barkpark server in use has yet**. [PUBLISHING.md](PUBLISHING.md) says how to put it in your app.
 
 ### Saving a draft
 

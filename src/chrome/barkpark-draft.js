@@ -62,11 +62,10 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   /** Opens the page. What was sent before and never answered is no longer the author's.
    * @param {AbortSignal} [signal] */
   async function load(signal) {
+    await publishes.asked(signal);
     const draft = await read(signal);
-    if (!draft.draft) {
-      first.open(draft);
-      publishes.saw(draft);
-    }
+    if (!draft.draft) first.open(draft);
+    publishes.loaded(draft);
     return draft;
   }
   /** @param {Draft} draft */

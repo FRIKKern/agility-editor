@@ -7,7 +7,7 @@ import { DraftConflict } from './standalone-save-state.js';
 /** @typedef {import('./barkpark-answer.js').DraftError} DraftError */
 /** @typedef {import('../core/save-findings.js').SentPage} SentPage */
 /** Why a page wasn't published. `unsaved` and `unchecked`: something to do in the editor first. `nothing`: readers
- * already see it. `changed`: someone else changed it, so reload. `outdated`: look at the changes again. `unsupported`
+ * already see it. `changed`: someone else changed it, so reload. `outdated`: go through the step again. `unsupported`
  * and `forbidden`: it can't be done from here. `to-fix`: Barkpark's rules. `unconfirmed`: nobody knows yet.
  * @typedef {'unsaved' | 'unchecked' | 'nothing' | 'changed' | 'outdated' | 'unsupported' | 'forbidden' | 'to-fix'
  *   | 'unconfirmed' | 'failed'} Reason */

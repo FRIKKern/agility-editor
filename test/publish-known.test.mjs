@@ -108,3 +108,18 @@ test('once a newer version is saved, the older publish can’t arrive any more, 
   assert.doesNotMatch(status.textContent, UNSURE);
   assert.equal(server.rows.published.sections[0].blocks[1].text === 'New words', false);
 });
+
+test('no answer, somebody else published, and the page is loaded again: it can be published', async (t) => {
+  const { server, app, status, press } = await lost(t, 'never');
+  server.rows.published = publishedAgain();
+  await press('Publish again');
+  assert.match(status.textContent, /^It isn’t clear whether this page was published\. Reload the page/);
+  await app.reopen();
+  app.editor.setProof({ status: 'pass', rev: app.editor.rev, laws: [] });
+  await pause(5);
+  assert.equal(app.publishUnconfirmed, false);
+  await press(STEP);
+  await press(SEND);
+  assert.match(status.textContent, /^Published\./);
+  assert.equal(server.rows.published.sections[0].blocks[1].text, 'New words');
+});
