@@ -13,8 +13,9 @@ const READY = 'This page has changes that readers don’t see yet.';
 const NOT_YET = 'Nothing is published yet.';
 const FIRST = `Readers can’t see this page now. This is what they will get. ${NOT_YET}`;
 const SAME = 'Readers will see no difference. Only the way Barkpark stores the page changes.';
-const REPLACED = 'Someone else published this page after you opened it. What you publish takes the place of theirs, '
-  + 'also where it says so below.';
+const REPLACED = 'Someone else published this page after you opened it. If you publish, yours replaces theirs.';
+const AGAIN = 'Nothing was published. The page changed, or you waited more than 30 minutes. '
+  + 'These are the changes as they are now.';
 const DONE = 'Published. Readers see this page now.';
 const LAST = 'When you publish, this takes the place of what readers see now. Agility can’t undo a publish. '
   + 'To change the page again, edit it and publish once more.';
@@ -166,7 +167,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     busy = true;
     send.slot.textContent = 'Publish now';
     send.host.setAttribute('aria-label', 'Publish now');
-    say(`${why ? `${why}\n` : ''}Asking Barkpark what would change…`);
+    say(`${why ? `${why}\n\n` : ''}Asking Barkpark what would change…`);
     status.focus();
     offer([look]);
     /** @type {any} */ let error;
@@ -178,7 +179,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     const count = list.children.length;
     const next = `Readers will see ${count} ${count === 1 ? 'change' : 'changes'}. ${NOT_YET}`;
     say([why, !count ? SAME : review.first ? FIRST : next, review.replaced ? REPLACED : ''].filter(Boolean)
-      .join('\n'));
+      .join('\n\n'));
     offer([send, cancel]);
     land();
   }
@@ -192,7 +193,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     try { await app.publish(review); } catch (reason) { error = reason; }
     busy = false;
     if (gone) return;
-    if (error?.reason === 'outdated') return void show(error.message);
+    if (error?.reason === 'outdated') return void show(AGAIN);
     if (error?.reason === 'unconfirmed') {
       say(error.message);
       send.slot.textContent = 'Publish again';
