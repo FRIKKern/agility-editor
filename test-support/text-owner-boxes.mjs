@@ -69,21 +69,26 @@ const SIZE = [
   }),
 ];
 
-const compact = (/** @type {Author} */ a) => a.pressOn(
-  `document.querySelector('[data-slot=agility-bar] ui-segmented-control-item[value=compact]')`);
+/** @param {Author} a */
+async function compact(a) {
+  await a.evaluate(`addEventListener('click', ({ target }) => { window.hit = target.outerHTML.slice(0, 160); }, true)`);
+  await a.pressOn(`document.querySelector('[data-slot=agility-bar] ui-segmented-control-item[value=compact]')`);
+}
 
+/** What the last press landed on, for the log. @type {string[]} */
+const hits = [];
 /** The author turns to something else: the box is applied as one step first.
- * @param {string} name @param {Box[]} kinds @param {(a: Author, box: Box) => Promise<string[] | void>} turn
+ * @param {string} name @param {Box[]} kinds @param {(a: Author, box: Box) => Promise<unknown>} turn
  * @returns {Case[]} */
 const turned = (name, kinds, turn) => kinds.flatMap((box) => {
   const cases = both(`${name} with ${box.kind} open`, async (a) => {
     await box.open(a);
     await a.type(' And more');
-    const wrong = await turn(a, box) ?? [];
+    const found = await turn(a, box), wrong = Array.isArray(found) ? found : [];
     await sleep(500);
     if (!await a.holds(box.after)) wrong.push('letters are lost');
     if ((await a.seen()).form !== null) wrong.push('the form is not applied');
-    return settle(a, box.page(box.after), wrong);
+    return { ...await settle(a, box.page(box.after), wrong), hit: hits.pop() };
   });
   return box === PANEL ? cases.slice(0, 1) : cases;
 });
@@ -93,7 +98,9 @@ const TURNED = [
   ...turned('Compact is pressed', [TEXT, FORM, PANEL], async (a) => {
     await compact(a);
     await sleep(500);
-    return await a.view() === 'compact' ? [] : ['the view does not change'];
+    if (await a.view() === 'compact') return [];
+    hits.push(await a.evaluate('window.hit ?? "no click"'));
+    return ['the view does not change'];
   }),
   ...turned('another block is chosen', [TEXT, FORM, PANEL], (a) => a.pressOn(a.block('p2'), 1, 5)),
   ...both('Compact is pressed with an empty form', async (a) => {

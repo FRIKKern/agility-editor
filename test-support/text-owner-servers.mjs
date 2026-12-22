@@ -91,12 +91,13 @@ export async function ownPage(content, agent) {
       change(page.section, page);
       await put(page);
     },
-    /** The server starts over and holds another page, at the same revision number. @param {any} section */
-    async replace(section) {
+    /** The server starts over and holds another page, at the same revision number or `more` above it.
+     * @param {any} section */
+    async replace(section, more = 0) {
       const { rev } = await draft();
       await dev.close();
       dev = await startDevServer(0);
-      while ((await draft()).rev !== rev) await put({ section, fields: [] });
+      while (Number((await draft()).rev) < Number(rev) + more) await put({ section, fields: [] });
     },
     /** An agent changes a paragraph, as Barkpark's own tools do. */
     async agent(/** @type {string} */ id, /** @type {string} */ text) {
@@ -139,8 +140,10 @@ export async function appPage({ section, fields = [], values = {} }) {
         headers: { authorization: 'Bearer test-only', 'content-type': 'application/json' },
         body: JSON.stringify({ mutations: [{ patch }] }) });
     },
-    replace: async (/** @type {any} */ _) => assert.fail('only for Agility’s own page'),
-    agent: async (/** @type {string} */ _, /** @type {string} */ __) => assert.fail('only for Agility’s own page'),
+    /** @type {(section: any, more?: number) => Promise<void>} */
+    replace: async () => assert.fail('only for Agility’s own page'),
+    /** @type {(id: string, text: string) => Promise<void>} */
+    agent: async () => assert.fail('only for Agility’s own page'),
     async close() { gate.close(); app.closeAllConnections(); app.close(); },
   };
 }
