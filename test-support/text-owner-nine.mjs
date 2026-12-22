@@ -31,7 +31,8 @@ export const NINE = [
       set: (on) => { el.toggleAttribute('readonly', on); } });`)],
   ['3', 'the bar moves under the press', page(...['Compact is pressed', 'a width is pressed', 'Undo in the bar']
     .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
-    line(STATE, 'mountSavePlace(editor, ', '((...parts) => parts)(editor, '),
+    { files: [[STATE, 'mountSavePlace(editor, ', '((...parts) => parts)(editor, '],
+      [STATE, 'sayShort(region, short ?', 'sayShort(region, false ?']] },
     /view does not change|Undo takes something else/],
   ['3', 'right: the line about saving stands in a corner', page(...['Compact is pressed', 'a width is pressed',
     'Undo in the bar'].flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
