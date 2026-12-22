@@ -12,8 +12,9 @@ export const PHONE = '(width < 600px)';
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
 // It stands last of the buttons and grows to its right. A phone's row gives it what is left. A wider one keeps room for
 // all that can be on: "View: test text, 768 px, grid", so what is said after it always begins in one place.
-const ROOM = { flex: 'none', inlineSize: '13rem', minInlineSize: '0' };
-const PHONE_ROOM = { flex: '1 1 2.75rem', inlineSize: '', minInlineSize: '0' };
+const ROOM = { flex: 'none', inlineSize: '13rem', minInlineSize: '0', marginInlineStart: '' };
+// 4 px more than the row's own gap, so its focus ring doesn't touch Redo.
+const PHONE_ROOM = { flex: '1 1 2.75rem', inlineSize: '', minInlineSize: '0', marginInlineStart: '4px' };
 
 /** @param {Document} doc @param {string} name */
 export function menu(doc, name) {

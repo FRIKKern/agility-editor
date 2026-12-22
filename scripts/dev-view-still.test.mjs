@@ -38,6 +38,10 @@ for (const look of LOOKS) {
     assert.ok(at[1] >= 0 && at[1] <= 12, `and right below it, ${at}`);
     assert.equal(await evaluate(`${q('[data-slot=agility-canvas]')}.getBoundingClientRect().top`), top);
     const before = await evaluate(PLACES);
+    // Its ring is drawn 4 px out, and touches nothing.
+    const redo = q('[data-slot=agility-bar] ui-button[aria-label=Redo] [data-slot=button]');
+    assert.ok(await evaluate(`${q(VIEW)}.getBoundingClientRect().left
+      - ${redo}.getBoundingClientRect().right`) >= 6);
     await shot('view-open');
     // A phone's Compact page keeps its layout: 430 px is one of its widths.
     const width = phone ? '430' : '768';
