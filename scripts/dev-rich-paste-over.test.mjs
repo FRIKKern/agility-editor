@@ -33,7 +33,7 @@ const read = (/** @type {any[]} */ blocks) => blocks.filter((block) => block.typ
   block.text ?? block.content.blocks.flatMap((/** @type {any} */ each) => each.content.map(
     (/** @type {any} */ run) => run.text)).join(''));
 
-/** What a page meets when its window loses focus and gets it back: the element keeps its place, and no other gets it. */
+/** What a page meets when its window loses focus and gets it back: the element stays the active one. */
 const LOSE = `(() => { const at = document.activeElement; document.hasFocus = () => false;
   at.dispatchEvent(new FocusEvent('blur')); at.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
   window.dispatchEvent(new FocusEvent('blur')); })()`;
@@ -74,11 +74,10 @@ for (const where of /** @type {const} */ (['tab', 'window']))
       await pastedOver(page, want, where);
     });
 
-// The shared editor gives a paragraph that was typed anew its own id a quarter of a second after the last key. Its
-// rule for a fresh document (restingSelection) then takes Ctrl+A's choice away, with or without a visit elsewhere, and
-// in a page without Agility too. The fix belongs there, so this waits for its next file and never counts as passed.
+// Not about a visit elsewhere: the shared editor alone, in a page without Agility, does the same. The fix belongs
+// there, so this waits for its next file and never counts as passed.
 test('pasted over words just typed over the whole paragraph, with Ctrl+A', {
-  ...options, todo: 'waits for the shared editor: Ctrl+A is undone 250 ms after typing',
+  ...options, todo: 'waits for the shared editor',
 }, async (t) => {
   const page = await writing(t, 1440, 'light', { content: portableParagraph(RUNS) }), { press, type, evaluate } = page;
   await page.loaded();

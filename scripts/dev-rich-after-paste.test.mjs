@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
+import { EDITOR, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
 import { PAGES } from '../test-support/pasted-pages.mjs';
 import { CTRL, TEXT, writing } from '../test-support/rich-writing.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -40,26 +40,32 @@ async function pasted(page, clip) {
   await page.paste(clip);
 }
 
+/** From here every save takes a while, and the first one, of "Ok. " at the paragraph's end, is on its way.
+ * @param {Page} page */
+async function slowSave({ send, open, press, type, evaluate }) {
+  await send('Network.enable');
+  await send('Network.emulateNetworkConditions',
+    { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
+  await open(3);
+  await press('End');
+  await type('Ok. ');
+  await press('Escape');
+  await sleep(100);
+  assert.ok(await evaluate(`${EDITOR}.readOnly`), 'a save is on its way');
+}
+
 const all = Object.entries(PAGES).flatMap(([from, clip]) => Object.entries(LEAVE).flatMap(([how, leave]) =>
   [false, true].map((slow) => ({ from, clip, how, leave, slow }))))
   // A slow save has nothing to do with where the words come from.
   .filter(({ from, slow }) => !slow || from === 'Word');
 for (const { from, clip, how, leave, slow } of all)
   test(`a block after ${from}, left by ${how}${slow ? ', during a slow save' : ''}`, options, async (t) => {
-    const page = await writing(t, 1440, 'light', FIRST), { evaluate, press, saved, send, addHeading } = page;
+    const page = await writing(t, 1440, 'light', FIRST), { evaluate, saved, addHeading } = page;
     await page.loaded();
     const before = (await saved()).blocks, [title, , ...rest] = before;
     let start = FIRST;
     if (slow) {
-      await send('Network.enable');
-      await send('Network.emulateNetworkConditions',
-        { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
-      await page.open(3);
-      await press('End');
-      await page.type('Ok. ');
-      await press('Escape');
-      await sleep(100);
-      assert.ok(await evaluate(`${EDITOR}.readOnly`), 'a save is on its way');
+      await slowSave(page);
       start += 'Ok.'; // A paragraph is stored without its outer spaces.
     }
     await pasted(page, clip);
@@ -79,6 +85,36 @@ for (const { from, clip, how, leave, slow } of all)
     await page.settled(JSON.stringify(after.filter((block) => block.heading !== 'Write a heading')));
     assert.ok(await evaluate(`${EDITOR}.undo()`), 'one more step');
     await page.settled(JSON.stringify(before));
+  });
+
+for (const when of ['before the first save is answered', 'once it is all stored'])
+  test(`one Undo of a paste made during a slow save, ${when}`, options, async (t) => {
+    const page = await writing(t, 1440, 'light', FIRST), { evaluate, press, saved } = page;
+    await page.loaded();
+    const [title, , ...rest] = (await saved()).blocks, start = `${FIRST}Ok.`;
+    const without = [title.heading, start, ...read(rest)];
+    const withPaste = [title.heading, `${start}${PAGES.Word.words[0]}`, ...PAGES.Word.words.slice(1), ...read(rest)];
+    const shown = async () => read(await evaluate(`${EDITOR}.section.blocks`));
+    /** The page and the server, once nothing is being saved. @param {string[]} want */
+    const both = async (want) => {
+      await until(async () => !await evaluate(`${EDITOR}.readOnly`)
+        && JSON.stringify(read((await saved()).blocks)) === JSON.stringify(want), 'what is stored', 20000)
+        .catch(async () => assert.deepEqual(read((await saved()).blocks), want));
+      assert.deepEqual(await shown(), want);
+    };
+    await slowSave(page);
+    await pasted(page, PAGES.Word);
+    await press('Escape');
+    await sleep(80);
+    assert.deepEqual(await shown(), withPaste);
+    if (when === 'once it is all stored') await both(withPaste);
+    else assert.ok(await evaluate(`${EDITOR}.readOnly`), 'the save has no answer yet');
+    await press('z', CTRL);
+    await sleep(80);
+    assert.deepEqual(await shown(), without, 'the whole paste is gone at once, and the words before it stay');
+    await both(without);
+    await press('z', CTRL | SHIFT);
+    await both(withPaste);
   });
 
 test('another block chosen after a paste stays the chosen one', options, async (t) => {
@@ -104,10 +140,11 @@ for (const width of [1440, 390]) for (const scheme of /** @type {const} */ (['li
       return r.top >= 0 && r.bottom <= innerHeight; })()`);
     assert.ok(seen, 'the end of the paste is in sight');
     assert.ok(await evaluate(`${TEXT}.scrollWidth <= ${TEXT}.clientWidth + 1`), 'no line runs out of the box');
-    // Where each paragraph's words begin, on the page.
+    // Where each paragraph's words begin, under the title: while it saves, the page has a line more above the canvas.
     const lines = () => evaluate(`[...document.querySelectorAll('[data-slot=agility-block] p')]
       .filter((p) => !p.querySelector('p')).map((p) => { const range = document.createRange();
-        range.selectNodeContents(p); return Math.round(range.getBoundingClientRect().top + scrollY); })`);
+        range.selectNodeContents(p); return Math.round(range.getBoundingClientRect().top
+          - document.querySelector('[data-block-id=h1]').getBoundingClientRect().top); })`);
     const open = await lines();
     await press('Escape');
     await until(async () => (await saved()).blocks.length > 5, 'the pasted paragraphs');
@@ -117,6 +154,7 @@ for (const width of [1440, 390]) for (const scheme of /** @type {const} */ (['li
       `no line moves when the box closes: ${open} and ${closed}`);
     assert.equal(await evaluate(`${EDITOR}.selected.join() === ${EDITOR}.section.blocks.at(-3).id`), true,
       'the last pasted paragraph is chosen');
+    await until(() => evaluate(`!${EDITOR}.readOnly`), 'the save');
     await shot('rich-article-saved');
     await press('z', CTRL);
     await until(async () => (await saved()).blocks.length < 6, 'the paste taken back');
