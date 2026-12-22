@@ -10,6 +10,7 @@ import { isList } from './own-data.js';
 import { plainRuns, richText, textOf } from './plain-runs.js';
 import { firstItems, isInline, itemAt, joined, names, push, recordOf, rowsOf, sizeOf, trimmed } from './plain-tools.js';
 import { getTypeContract } from './type-contracts.js';
+import { holdsParts } from './unknown-blocks.js';
 
 /** @typedef {import('./plain-tools.js').Data} Data */
 /** @typedef {import('./binding.js').DocValues} DocValues */
@@ -89,7 +90,7 @@ export function liveParts(block, doc) {
     let same = true;
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
-      if (key === 'marks' || key === 'binding') continue;
+      if (!holdsParts(key)) continue;
       const next = visit(d[key], depth + 1, inside || older || (d.type === 'callout' && key === 'slots')
         || (key === 'child' && aroundWords(d)));
       if (next === d[key]) continue;

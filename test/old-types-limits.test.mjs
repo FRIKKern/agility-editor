@@ -159,3 +159,10 @@ test('a list with a huge length and little in it ends soon, wherever it stands',
     }
   }
 });
+
+test('a large field nobody reads costs a block nothing', () => {
+  const block = { type: 'heading', heading: 'Words', payload: Array(100_000).fill(0) }, started = performance.now();
+  for (let i = 0; i < 2000; i++) webBlock(liveParts(/** @type {any} */ (block), { lead: 'Live' }));
+  const took = performance.now() - started;
+  assert.ok(took < 1500, `${Math.round(took)} ms`);
+});

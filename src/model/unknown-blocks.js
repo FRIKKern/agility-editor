@@ -24,6 +24,8 @@ const ROWS = names(['items', 'rows', 'questions', 'options', 'steps', 'tabs', 'n
 const HOLDS = names(['blocks', 'children', 'child', 'slots', 'title', 'heading', 'text', 'content', 'body', 'media',
   'action', 'label', 'lead', 'caption', 'summary', 'footer', 'attribution', 'cite', 'value', 'cells', 'head', 'header',
   'detail', 'prompt', 'question', 'intro', 'description', 'code', 'tex', 'source', 'sourceDefault']);
+/** Whether a field can hold a block or words, so a large field nobody reads costs nothing. @param {string} key */
+export const holdsParts = (key) => listed(HOLDS, key) || listed(ROWS, key);
 const IDS = names(['id', '_id', '_key']);
 const WORDS = names(['text', 'value', 'content', 'children', 'inline', 'runs']);
 
