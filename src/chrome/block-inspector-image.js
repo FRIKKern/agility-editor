@@ -87,14 +87,15 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     const made = await readImageFile(win, chosen, (src) => !place.imageIssue?.(patch(src)));
     if (jobs.get(id) !== job) return; // another file was chosen for this block meanwhile
     const now = place.page() === page ? place.find(id) : null;
-    const src = made.src ?? '', same = src === before || (last?.src === before && last.mark === made.mark);
+    const src = made.src ?? '', same = src === before
+      || (last !== undefined && last.src === before && last.mark === made.mark);
     let issue = made.issue || (now && now.src !== before ? CHANGED : '');
     if (now && !issue && !same) issue = await put(patch(src));
     jobs.delete(id);
     if (!now) return told.delete(id); // the block is gone, and its picture with it
     if (!issue && !same) last = { src, mark: made.mark };
     const smaller = made.from && made.to && made.to < made.from
-      ? `Saved as a smaller copy: ${sizeWords(made.from)} is now ${sizeWords(made.to)}.` : '';
+      ? `Saved inside the page as a smaller copy: ${sizeWords(made.from)} is now ${sizeWords(made.to)}.` : '';
     tell(id, issue, issue ? '' : same ? SAME : smaller);
     notes();
     if (issue || place.block()?.id !== id) return;
@@ -131,6 +132,8 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     problem.hidden = !issue;
     if (status.textContent !== news) status.textContent = news;
     status.hidden = !news;
+    // In place of the hint, not under it, so the buttons below stay in view.
+    draft.note.style.display = news ? 'none' : '';
   }
 
   /** A web address that does not load says so; one saved in the page was checked as it was chosen. */
