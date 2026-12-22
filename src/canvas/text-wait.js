@@ -35,7 +35,7 @@ export function placeOf(all, caret) {
 /** The words of `box` that are on their way, and where the author writes on meanwhile.
  * @param {HTMLTextAreaElement} box @param {(text: string) => string} say */
 export function sentWords(box, say) {
-  /** @type {string[]} more than one paragraph */ let many = [];
+  /** @type {string[]} what may be more than one paragraph */ let many = [];
   /** @type {Place | null} */ let place = null;
   /** Whether words may change there. Of several paragraphs on their way, only the first one that is changed. */
   const free = (/** @type {number} */ from, /** @type {number} */ to) => {
@@ -52,10 +52,10 @@ export function sentWords(box, say) {
   });
   return {
     free,
-    /** @param {string[]} all @param {string | null} before with one paragraph, what the next one comes after */
+    /** @param {string[]} all if there are several @param {string | null} before what the next one comes after */
     send(all, before) {
       many = all;
-      place = before === null ? null : { before, after: '', count: 1, blank: true };
+      place = before === null || all.length ? null : { before, after: '', count: 1, blank: true };
     },
     /** What goes on in another box after the answer. Nothing when words that were sent have changed, or the caret is
      * back among them: then all of it stays. `gone`: the paragraph is deleted.

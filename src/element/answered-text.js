@@ -24,9 +24,9 @@ export function goesOn({ id, mode, undoable, label, led, say, current, open }) {
       const { ids, undo = false, waiting, enter } = led();
       if (own && !at(ids[0], 'edit', undoable, own)) say(`${label} not saved. Dropped: ${own.value}`);
       if (!rest) return;
-      const written = Boolean(rest.value.trim()), below = ids[Math.min(count, ids.length) - 1];
+      const written = Boolean(rest.value.trim()), below = ids[Math.min(count, ids.length) - 1] ?? id;
       if (!written && blank && rest.wish?.how === 'leave') return;
-      if (!written && blank && ids.length === 1 && enter) return enter();
+      if (!written && blank && count === 1 && ids.length === 1 && enter) return enter();
       if (waiting && blank && at(waiting, 'start', undo, rest)) return;
       const there = blank ? at(below, 'draft', undo, rest) : at(ids[count], 'start', undo, rest);
       if (!there) say(`Not saved. Dropped: ${rest.value}`);

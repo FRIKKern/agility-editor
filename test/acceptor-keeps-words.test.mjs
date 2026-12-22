@@ -266,6 +266,32 @@ test('words changed after they were sent stay in the box with the rest, and go o
   assert.deepEqual(a.words(), [TITLE, 'One abc!', 'def']);
 });
 
+test('Enter again after the caret went back writes on in the paragraph that is there, once', async (t) => {
+  const a = writer(t);
+  await a.open('h1');
+  await a.type(' x\n');
+  a.box().setSelectionRange(TITLE.length + 2, TITLE.length + 2);
+  await a.type('\nhij');
+  await a.answer();
+  a.key('Escape');
+  await a.settle();
+  assert.deepEqual(a.words(), [`${TITLE} x`, 'hij', 'One']);
+});
+
+test('Enter in a title without changes, while another step waits, goes on in the paragraph below', async (t) => {
+  const a = writer(t);
+  await a.open('p1');
+  await a.type('a');
+  await a.open('h1');
+  await a.type('\n');
+  await a.settle();
+  assert.equal(a.box().value, 'Onea');
+  await a.type('b');
+  a.key('Escape');
+  await a.settle();
+  assert.deepEqual(a.words(), [TITLE, 'bOnea']);
+});
+
 test('line breaks that a paragraph had stay in it, also after a refusal', async (t) => {
   const a = writer(t);
   await a.open('p1');

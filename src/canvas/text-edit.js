@@ -6,7 +6,7 @@ import { COMPOSING, markComposing } from './composing.js';
 import { cleanText, clearRefusal, refuseEmpty, textBox } from './text-box.js';
 import { coverWords, textHost } from './text-host.js';
 import { deleteKey, enterAt, splitAt, undoKey, waitingKey } from './text-keys.js';
-import { openTexts, paragraphsIn, placeOf, sentWords } from './text-wait.js';
+import { openTexts, paragraphsIn, sentWords } from './text-wait.js';
 
 export { applyBoundNote, boundNote } from './bound-note.js';
 export { cleanText, flushText } from './text-box.js';
@@ -30,11 +30,11 @@ export function editText(node, edit, draft) {
   if (!host) return null;
   const shown = host.textContent ?? '';
   const { box, error } = textBox(doc, edit, draft?.value ?? words, !words && host.localName !== 'figure' ? shown : '');
-  /** 'open'; 'asked': its step has no answer yet; 'turn': its finish waits for the answer to another step; or 'over'.
-   * The author writes on in all but the last. */
+  /** 'open'; 'asked': its step has no answer yet; 'turn': its finish waits for another step's answer; or 'over'. */
   let state = 'open', typed = Boolean(draft && draft.value !== words), answered = false;
   let { several = false, head = '', wish = null } = draft ?? /** @type {Partial<Kept>} */ ({});
   const way = sentWords(box, say);
+  const caretAt = (/** @type {number} */ at) => box.setSelectionRange(at, at);
   const focused = () => deepActiveElement(box) === box;
   const keep = (/** @type {Partial<Kept>} */ more = {}) => /** @type {Kept} */ ({ value: box.value,
     start: box.selectionStart, end: box.selectionEnd, several, head, wish, focus: focused(), ...more });
@@ -56,7 +56,7 @@ export function editText(node, edit, draft) {
     if (!several) head = box.value.slice(0, from);
     several = true;
     box.value = `${box.value.slice(0, from)}\n${box.value.slice(to)}`;
-    box.setSelectionRange(from + 1, from + 1);
+    caretAt(from + 1);
   };
   /** Does what the author asked for while the box waited. */
   const goOn = () => {
@@ -80,25 +80,29 @@ export function editText(node, edit, draft) {
       return;
     }
     // Save the exact input before calling the host, which can replace the canvas even before returning.
-    const raw = box.value, was = several, caret = box.selectionStart;
+    const raw = box.value, was = several;
     const all = was || !split ? paragraphsIn(raw, was, head) : [raw.slice(0, split), raw.slice(split)];
     const [first = '', ...tail] = was ? all.filter((each) => each.trim()) : all;
     const value = cleanText(first, multiline);
     state = 'asked'; // a commit renders, and the render's blur must not end the box a second time
     // A repaint also flushes the box. Never interpret that synthetic blur as a request to delete a block.
     const remove = !value && edit.empty && (advance || (!refocus && box.isConnected && edit.empty === 'commit'));
-    let why = value || edit.field === 'caption' || remove
-      ? commit(value, advance, tail.map((each) => cleanText(each, true)), was) : '';
     let late = was, sent = raw;
-    if (typeof why !== 'string') {
-      late = true;
+    /** From here on, `several` and `wish` are about what the author does meanwhile. */
+    const writeOn = () => {
       wish = null;
       if (advance && value && !was) breakAt(split || raw.length);
       else if (!advance) leaveBox(refocus);
       sent = box.value;
-      way.send(tail.length ? all : [], advance && !remove && !tail.length
-        ? sent.slice(0, was ? placeOf(all, caret).before.length : box.selectionStart) : null);
-      several = false; // from here on: whether the author ends paragraphs meanwhile
+      way.send(was || tail.length ? all : [], advance && !remove ? sent.slice(0, box.selectionStart) : null);
+      several = false;
+    };
+    if (was) writeOn();
+    let why = value || edit.field === 'caption' || remove
+      ? commit(value, advance, tail.map((each) => cleanText(each, true)), was) : '';
+    if (typeof why !== 'string') {
+      late = true;
+      if (!was) writeOn();
       const own = head;
       why = await why;
       head = own;
@@ -107,7 +111,7 @@ export function editText(node, edit, draft) {
       several ||= was || (advance && Boolean(value));
       if (late && !was && box.value === sent) {
         box.value = raw;
-        box.setSelectionRange(split || raw.length, split || raw.length);
+        caretAt(split || raw.length);
         several = false;
       }
       const back = wish?.refocus && deepActiveElement(node) === node;
@@ -158,8 +162,8 @@ export function editText(node, edit, draft) {
       if (waits === 'enter') {
         const { selectionStart: from, selectionEnd: to } = box;
         const next = from === to ? enterAt(box.value, from) : 0;
-        if (next < 0 || !way.free(from, to)) return;
-        if (next) box.setSelectionRange(next, next);
+        if (next < 0 || (!next && !way.free(from, to))) return;
+        if (next) caretAt(next);
         else breakAt(from, to);
         several = true;
         wish = { how: 'enter' };

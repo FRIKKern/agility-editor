@@ -137,15 +137,14 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       };
       led = { ids: continuation ? added : [id, ...added], undo: ops.length > 0, waiting: title ? undefined : first?.id,
         enter() {
+          if (!ops.length && first) ctrl.focusBlock(next);
           const target = current(next);
-          if (target && deepActiveElement(canvas) === target) enter(target);
+          if (target && ((!ops.length && !first) || deepActiveElement(canvas) === target)) enter(target);
         } };
       if (!advance && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, step);
       if (!ops.length) {
         if (!ctrl.selected.includes(id)) return 'the block is no longer selected';
-        if (first) ctrl.focusBlock(next);
-        const target = current(next);
-        if (target && (!first || deepActiveElement(canvas) === target)) enter(target);
+        if (!quiet) led.enter?.();
         return '';
       }
       const result = ctrl.applyText(ops, step, {
