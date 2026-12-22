@@ -32,6 +32,19 @@ test('a picture chosen for a page that was replaced never lands in the new one',
   assert.ok(app.window.document.body.textContent.includes(replacedWords('market.png')), 'an app says it in the panel');
 });
 
+test('a save with no answer is waited for as long as it takes', async () => {
+  const i = mount(), at = await i.choose(picture(1));
+  let asked = 0;
+  i.window.setTimeout = (/** @type {() => void} */ then) => { asked++; return globalThis.setTimeout(then, 1); };
+  i.editor.readOnly = true;
+  await i.open(at);
+  for (let n = 0; n < 400 && asked < 400; n++) await setTimeout(5); // 80 seconds, had they been real
+  assert.ok(asked >= 400 && /Getting/.test(i.said()), `${asked}: ${i.said()}`);
+  i.editor.readOnly = false;
+  await setTimeout(50);
+  assert.deepEqual(sources(i), [url(picture(1))]);
+});
+
 test('the words of a replaced page are not offered in the new one', async () => {
   const i = mount();
   await i.open(await i.choose(picture(1)));
