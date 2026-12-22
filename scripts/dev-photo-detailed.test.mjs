@@ -24,8 +24,10 @@ for (const [room, least, most, words] of /** @type {const} */ ([[900000, 120001,
     const start = await draft();
     await select('img');
     await choose('leaves.jpg', photo);
-    await until(async () => !(await said()).includes('Getting') && (await said()).length > 60, 'the photo to be ready',
-      30000);
+    await until(async () => {
+      const now = await said();
+      return now.includes('as a smaller copy: ') || now.includes(PAGE_FULL);
+    }, 'the photo to be ready', 30000);
     await settled();
     const { src } = await saved(), size = Buffer.from(src.split(',')[1] ?? '', 'base64').length;
     console.log(`room ${room}: ${photo.length} -> ${size}`);

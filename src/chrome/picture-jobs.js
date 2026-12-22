@@ -9,8 +9,8 @@ import { picturePage, replacedWords } from './picture-page.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
 /** @typedef {import('../model/types.js').Block} Block */
-/** @typedef {{ alt: boolean, caption: boolean, page: unknown }} Job which words the author has written since the file
- * was chosen, and the page it was chosen for */
+/** @typedef {{ alt: boolean, caption: boolean, page: unknown, stop: AbortController }} Job which words the
+ * author has written since the file was chosen, the page it was chosen for, and what gives it up */
 
 export const REFUSED = 'The image was not added: the editor is busy or read-only. Try again.';
 export const CHANGED = 'The image was not added: the picture here changed while it was made ready. Choose it again.';
@@ -45,6 +45,8 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
   const caption = /** @type {HTMLInputElement | null} */ (group?.querySelector('[name="caption"]') ?? null);
   const page = picturePage(alt.ownerDocument, /** @type {Element} */ (group?.parentElement));
   let mark = page.mark();
+  /** The photos before the next one: a large one takes hundreds of MB to open, so they are opened one at a time. */
+  let line = /** @type {Promise<unknown>} */ (Promise.resolve());
 
   group?.addEventListener('input', ({ target }) => {
     const job = jobs.get(place.block()?.id ?? ''), name = /** @type {Element} */ (target).getAttribute('name');
@@ -55,6 +57,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
   const leaving = (event) => event.preventDefault();
   /** @param {string} id @param {Job} [job] a new one, or none to end it */
   function set(id, job) {
+    jobs.get(id)?.stop.abort();
     if (job) jobs.set(id, job);
     else jobs.delete(id);
     win[jobs.size ? 'addEventListener' : 'removeEventListener']('beforeunload', leaving);
@@ -90,10 +93,11 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
   }
 
   /** Puts the picture on the page once the editor takes steps and no text is open.
-   * @param {Block} start the block as the file was chosen @param {Job} job @param {string} src
+   * @param {Block} start the block as the file was chosen @param {Job} job
+   * @param {import('./image-file.js').Chosen} made
    * @param {() => Block | null | undefined} find
    * @returns {Promise<'in' | 'stopped' | 'replaced' | 'gone' | 'full' | string>} what became of it, or what is wrong */
-  async function put(start, job, src, find) {
+  async function put(start, job, { src, width, height }, find) {
     for (let waited = 0; ;) {
       const now = find(), writing = page.writing() || composing.size > 0;
       if (jobs.get(start.id) !== job) return 'stopped';
@@ -102,7 +106,9 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
       if (now.src !== start.src) return CHANGED;
       if (writing) tell(start.id, '', READY);
       else if (!page.locked()) {
-        const set = { src, ...written(job, start, now) };
+        // The old picture's stored size would give the new one the wrong room.
+        const size = width && height && now.width !== undefined && now.height !== undefined ? { width, height } : {};
+        const set = { src, ...size, ...written(job, start, now) };
         /** @type {Patch} */ const patch = { op: 'patch-block', id: start.id, set };
         if (place.imageIssue?.(patch)) return 'full';
         if (whileTyping(() => place.onPatch(patch, false)) !== false) return 'in';
@@ -113,13 +119,24 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     }
   }
 
+  /** Waits for its turn, unless it is no longer wanted by then. One given up lets the next one in at once.
+   * @param {File} chosen @param {(src: string) => boolean} fits @param {Job} job @param {() => boolean} wanted
+   * @returns {Promise<import('./image-file.js').Chosen>} */
+  function ready(chosen, fits, job, wanted) {
+    const mine = line.then(() => wanted() ? read(chosen, fits, job.stop.signal) : {});
+    line = mine.then(() => {}, () => {}); // not the photo itself, which would be kept until the next one
+    return mine;
+  }
+
   /** Reads the file and makes it smaller, or says that it took too long. @param {File} chosen
-   * @param {(src: string) => boolean} fits @returns {Promise<import('./image-file.js').Chosen>} */
-  async function ready(chosen, fits) {
+   * @param {(src: string) => boolean} fits @param {AbortSignal} given
+   * @returns {Promise<import('./image-file.js').Chosen>} */
+  async function read(chosen, fits, given) {
     let timer = 0;
+    const over = new Promise((done) => { given.addEventListener('abort', () => done({}), { once: true }); });
     const late = new Promise((done) => { timer = win.setTimeout(() => done({ issue: TOO_SLOW }), MOST_TIME); });
     try {
-      return await Promise.race([readImageFile(win, chosen, fits), late]);
+      return await Promise.race([readImageFile(win, chosen, fits, given), late, over]);
     } finally {
       win.clearTimeout(timer);
     }
@@ -127,7 +144,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
 
   /** Every chosen file gets an answer, whatever goes wrong. @param {File} chosen @param {Block} start */
   async function add(chosen, start) {
-    const job = { alt: false, caption: false, page: page.mark() };
+    const job = { alt: false, caption: false, page: page.mark(), stop: new win.AbortController() };
     set(start.id, job);
     try {
       await bring(chosen, start, job);
@@ -143,11 +160,12 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     const { id } = start, section = place.page();
     const find = () => place.page() === section ? place.find(id) : null;
     const fits = (/** @type {string} */ src) => !place.imageIssue?.({ op: 'patch-block', id, set: { src } });
+    const wanted = () => jobs.get(id) === job && page.mark() === job.page && Boolean(find());
     const known = marks.get(id);
     stopped.delete(id);
     page.clear();
     tell(id, '', `Getting “${chosen.name}” ready for the page…`);
-    let made = await ready(chosen, fits), became = '', same = false;
+    let made = await ready(chosen, fits, job, wanted), became = '', same = false;
     for (let tries = 1; ; tries++) {
       const src = made.src ?? '', now = find();
       same = Boolean(src) && (src === start.src || (known?.src === start.src && known?.mark === made.mark));
@@ -155,9 +173,9 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
       if (page.mark() !== job.page) became = 'replaced';
       else if (!now) became = 'gone';
       else if (made.issue || now.src !== start.src) became = made.issue || CHANGED;
-      else became = same ? 'in' : await put(start, job, src, find);
+      else became = same ? 'in' : await put(start, job, made, find);
       if (became !== 'full' || tries === TRIES) break;
-      made = await ready(chosen, fits); // another edit took the room: make it fit what is left
+      made = await ready(chosen, fits, job, wanted); // another edit took the room: make it fit what is left
     }
     if (jobs.get(id) !== job) return; // another file, or an address, took its place and says so itself
     set(id);
