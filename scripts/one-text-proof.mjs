@@ -12,6 +12,7 @@ import { PHONE } from '../test-support/one-text-phone.mjs';
 import { author, SHIFT } from '../test-support/one-text-tab.mjs';
 
 /** @typedef {import('../test-support/one-text-judge.mjs').Unit} Unit */
+/** @typedef {Record<string, number[]> | undefined} PhoneLayout */
 const cases = groupsOf().flatMap(([, list]) => list);
 /** The page with other words in the first paragraph that has two, after the one above.
  * @param {Unit[]} want @param {(words: string[]) => string[]} change */
@@ -43,7 +44,8 @@ describe('measured by hand', { concurrency: 3 }, () => {
       assert.ok(!verdict.passed && verdict[count] > 0, JSON.stringify(verdict));
     });
     const phone = cases.find((one) => one.name === 'P2');
-    if (phone) for (const [name, layout] of /** @type {const} */ ([['a dropped phone layout', undefined],
+    if (phone) for (const [name, layout] of /** @type {[string, PhoneLayout][]} */ ([
+      ['a dropped phone layout', undefined],
       ['a phone layout with one block moved', { ...phone.handPhone, below: [1, 1, 3, 9], last: [11, 1, 13, 9] }]]))
       await t.test(`${name} is refused`, async () => {
         await page.fresh(phone.hand, undefined, layout);

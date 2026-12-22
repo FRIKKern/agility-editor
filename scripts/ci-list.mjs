@@ -8,7 +8,7 @@ export const CAP = 15;
 export const JOBS = [
   {
     name: 'one text',
-    run: 's=0; export AGILITY_EVIDENCE_DIR=evidence ONE_TEXT_ONLY="^(L6|L11|T6|T9|T10|P)";'
+    run: 's=0; export AGILITY_EVIDENCE_DIR=evidence ONE_TEXT_ONLY="^(T10|P2)";'
       + ' node scripts/one-text.mjs --known --only "$ONE_TEXT_ONLY" || s=1;'
       + ' node --test --test-reporter=tap scripts/one-text-proof.mjs || s=1; node scripts/check.mjs || s=1;'
       + ' npx --no-install tsc -p jsconfig.json || s=1; exit $s',

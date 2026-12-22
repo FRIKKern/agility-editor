@@ -61,14 +61,16 @@ const STEPS = { name: 'T9', place: 'undo and redo all the way', blocks: between(
 export const TEN = ['One lamp by a door', 'two on a long shelf', 'three over a table', 'four in the hall',
   'five are at rest', 'six need new oil', 'seven burn all night', 'eight hang outside', 'nine wait in a box',
   'ten light the way'];
+/** Paragraphs so short that the next one ends while the last is still being saved. */
+const SHORT = ['Oil', 'Wick', 'Tea', 'Rye', 'Jam', 'Salt', 'Soap', 'Ink', 'Rope', 'Wax'];
 /** @param {string} place @param {number} gap ms between keys @param {number} [answer] ms until a save is answered
- * @returns {Case} */
-const typed = (place, gap, answer = 0) => ({ name: 'T10', place, rule,
-  blocks: between(''), want: under(text(ABOVE), ...TEN.map(text), text(BELOW)),
+ * @param {string[]} [paragraphs] @returns {Case} */
+const typed = (place, gap, answer = 0, paragraphs = TEN) => ({ name: 'T10', place, rule,
+  blocks: between(''), want: under(text(ABOVE), ...paragraphs.map(text), text(BELOW)),
   async act(page) {
     await page.open('');
     if (answer) assert.ok(await page.slow(answer) >= answer, 'the server answers late');
-    const pace = await page.race(TEN.join('\n'), gap);
+    const pace = await page.race(paragraphs.join('\n'), gap);
     if (answer) { await page.rest(answer * 3); await page.slow(0); }
     return { pace };
   } });
@@ -113,4 +115,5 @@ const SURFACES = { name: 'P1', place: 'the same order everywhere', blocks: betwe
   } };
 
 export const JOURNEY_CASES = [STEPS, typed('steady, 100 ms a key', 100), typed('fast, 25 ms a key', 25),
-  typed('slow saves, 100 ms a key', 100, 300), typed('slow saves, 25 ms a key', 25, 300), SURFACES];
+  typed('slow saves, 100 ms a key', 100, 300), typed('slow saves, 25 ms a key', 25, 300),
+  typed('slow saves, short, 50 ms a key', 50, 300, SHORT), SURFACES];

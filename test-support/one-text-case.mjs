@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { judge, tidy } from './one-text-judge.mjs';
 
 /** @typedef {{ case: string, place: string, passed: boolean, why: string[], counts?: boolean, lost?: number,
- *   moved?: number, extra?: number, keys?: number | null, px?: number, letters?: number,
+ *   moved?: number, extra?: number, keys?: number | null, px?: number, letters?: number, pace?: number,
  *   slowest?: { key: string, ms: number } }} Row */
 /** One result line for a case: printed, and kept in ONE_TEXT_OUT for scripts/one-text.mjs.
  * @param {import('node:test').TestContext} t @param {Row} row */
