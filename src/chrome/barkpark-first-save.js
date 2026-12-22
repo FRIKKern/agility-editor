@@ -50,8 +50,8 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
    * @type {{ rev: string, draft: boolean, content: SentPage, starts: string[],
    *   unanswered: (SentPage | null)[], past?: { rev: string, why?: string } } | undefined} */
   let at;
-  /** Versions something was sent for without an answer. A deleted draft can bring one of them back. */
-  const late = /** @type {Set<string>} */ (new Set());
+  /** What was sent without an answer, by the version it was for. A deleted draft can bring one of them back. */
+  const late = /** @type {Map<string, SentPage[]>} */ (new Map());
   /** Why nothing more is sent, once something is wrong. */ let stopped = '';
 
   /** The page is at a new version of the author's, so nothing sent for an older one can arrive any more.
@@ -68,6 +68,11 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
   /** What Barkpark holds, after a save nobody confirmed. @param {AbortSignal} [signal] */
   const held = (signal) => read(signal).catch(error => { throw Object.assign(error, { unconfirmed: true }); });
 
+  /** What to say when the page is at another version. A first save may have gone public, also one that the author gave
+   * up by opening the page again. @param {Draft} found @param {SentPage} content */
+  const why = (found, content) => !at.draft && !found.draft && !at.starts.includes(found.rev)
+    && late.get(at.rev)?.some(one => sameStored(one, content)) ? PUBLIC : CHANGED;
+
   /** Finds out where the page stands now. Another version is the author's own only when it holds what an unanswered
    * save sent, or when their draft was published as it was. Back at a version the page has left, the author's draft was
    * deleted by somebody. @param {AbortSignal} [signal] */
@@ -77,9 +82,19 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
     const content = asSent(contentOf(found));
     const arrived = at.unanswered.some(one => one && sameStored(one, content));
     const published = at.draft && !found.draft && sameStored(at.content, content);
-    if (at.starts.includes(found.rev) || !(arrived || published)) throw conflict(found.rev);
-    if (!at.draft && !found.draft) throw conflict(found.rev, PUBLIC);
+    const told = why(found, content);
+    if (at.starts.includes(found.rev) || !(arrived || published) || told === PUBLIC) throw conflict(found.rev, told);
     move(found.rev, Boolean(found.draft), content);
+  }
+
+  /** Why a first save was refused as a conflict: a save without an answer may have gone public after the page was read.
+   * Reads at most once and sends nothing. @param {DraftConflict} refused @param {AbortSignal} [signal] */
+  async function reason(refused, signal) {
+    if (at.draft || !late.has(at.rev)) return refused;
+    try {
+      const found = await read(signal);
+      return why(found, asSent(contentOf(found))) === PUBLIC ? conflict(found.rev, PUBLIC) : refused;
+    } catch { return refused; }
   }
 
   /** One press on Save, one try. If an unanswered save arrives right after the page was read, this one is refused, and
@@ -109,9 +124,9 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
     } catch (error) {
       if (error.unconfirmed) {
         at.unanswered.push(now);
-        late.add(at.rev);
+        late.set(at.rev, [...late.get(at.rev) ?? [], now]);
       }
-      throw error;
+      throw error instanceof DraftConflict ? await reason(error, signal) : error;
     }
   }
   /** @param {SentPage} now @param {string} rev @param {Record<string, unknown>} set @param {AbortSignal} [signal] */
@@ -151,7 +166,9 @@ export function firstSaves({ routes, contentOf, read, save, send }) {
     async save(draft, signal) {
       if (!at) throw new Error('Open the page before saving.');
       contentOf(draft); // Refuses a page without a version, or with a form that can't be stored.
-      if (at.past || !at.starts.includes(draft.rev)) throw conflict(at.past?.rev ?? at.rev, at.past?.why);
+      if (at.past || !at.starts.includes(draft.rev)) {
+        throw await reason(conflict(at.past?.rev ?? at.rev, at.past?.why), signal);
+      }
       return first(draft, signal).catch((/** @type {any} */ error) => {
         const { rev, message: why } = error;
         if (error instanceof DraftConflict) at.past = { rev: rev || at.rev, why };

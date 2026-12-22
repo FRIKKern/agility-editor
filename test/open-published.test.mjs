@@ -340,7 +340,7 @@ for (const [what, change, words] of /** @type {[string, (server: any) => void, s
   test(`a draft ${what} right after a save without a version: a conflict, not “Saved”, and not stuck`, async () => {
     const { server, store, write } = await drafted();
     answerWithoutVersion(server, () => change(server));
-    const error = await store.save(write(words)).then((saved) => assert.fail(`saved: ${saved.rev}`), (reason) => reason);
+    const error = await store.save(write(words)).then((it) => assert.fail(`saved: ${it.rev}`), (reason) => reason);
     assert.equal(error.name, 'DraftConflict');
     assert.doesNotMatch((await refusal(store.save(write('After')))).message, /Open the page before saving/);
     const again = /** @type {any} */ (await store.load());
@@ -541,7 +541,7 @@ test('a lost answer and somebody else’s draft is a conflict, and nothing is se
 });
 
 // The same is read when the save changed the published page itself (test/open-published-guards.test.mjs).
-test('a draft that nobody confirmed and somebody published: the author is told, and goes on after opening it', async () => {
+test('a draft nobody confirmed and somebody published: the author is told, and goes on after opening it', async () => {
   const { server, store, write } = await open();
   loseSave(server, true);
   await refusal(store.save(write('My words')));
