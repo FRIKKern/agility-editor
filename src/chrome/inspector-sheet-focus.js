@@ -1,4 +1,4 @@
-import { pinnedRoom } from './pinned-tools.js';
+import { pinnedRoom } from './pinned-room.js';
 
 const FIELD = '[data-slot=field]';
 const ACTIONS = '[data-slot=agility-block-actions]';

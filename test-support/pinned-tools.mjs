@@ -7,6 +7,7 @@ import { keyboard } from '../scripts/lib/keyboard-journey.mjs';
 /** @typedef {import('./dev-looks.mjs').LOOKS[number]} Look */
 export const ADD = '[data-slot=agility-block-popover] ui-popover-trigger button';
 export const TOOLS = { add: ADD, history: '[data-slot=agility-bar] > ui-toolbar', check: '#check button' };
+export const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
 export const EDITOR = "document.querySelector('bp-agility')";
 export const block = (/** @type {string} */ id) => `document.querySelector('[data-block-id="${id}"]')`;
 
@@ -26,6 +27,37 @@ export const SEEN = `(() => {
     end: sheet.position === 'sticky' && sheet.bottom !== 'auto' ? box(aside).top : innerHeight, high: innerHeight,
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 })()`;
+
+/** The focused control's name, and whether it is whole, ringed and on top. */
+export const STOP = `(() => {
+  const el = document.activeElement, r = el.getBoundingClientRect();
+  const at = (y) => { const hit = document.elementFromPoint((r.left + r.right) / 2, y);
+    return !!hit && (el.contains(hit) || hit.contains(el)); };
+  return { name: (el.dataset.blockId ?? el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 24),
+    seen: r.top >= 0 && r.bottom <= innerHeight && el.matches(':focus-visible') && at(r.top + 3) && at(r.bottom - 3),
+    box: [r.top, r.bottom].map(Math.round) };
+})()`;
+
+/** Where the key note lies, and which shown controls or state words it covers. */
+export const NOTE = `(() => {
+  const note = document.querySelector('[data-slot=agility-key-note]'), n = note.getBoundingClientRect();
+  const at = '.top button, ui-button [data-slot=button], .inspector input, .inspector textarea, '
+    + '[data-slot=agility-pinned-bar] span';
+  const covers = [...document.querySelectorAll(at)].filter((el) => {
+    const r = el.getBoundingClientRect();
+    return el.checkVisibility() && r.width && r.left < n.right && n.left < r.right && r.top < n.bottom
+      && n.top < r.bottom;
+  }).map((el) => el.textContent.trim().slice(0, 20) || el.name);
+  return { text: note.textContent.slice(0, 40), top: Math.round(n.top), bottom: Math.round(n.bottom), covers };
+})()`;
+
+/** Run before the page's own script: scrolls down as soon as there is a page to scroll, and holds it tall enough. */
+export const FAR = `new MutationObserver((_, seen) => {
+  if (!document.querySelector('.details')) return;
+  seen.disconnect();
+  document.body.style.minHeight = '4000px';
+  scrollTo({ top: 500, behavior: 'instant' });
+}).observe(document, { childList: true, subtree: true })`;
 
 /** Where the writing point stands in the open text: its line's top and bottom, and how many characters come before
  * it. A textarea doesn't say, so its words are set once more in a box as wide, unseen, up to the point. `off` is how

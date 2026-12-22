@@ -7,6 +7,7 @@
 // (see place). It empties
 // when the selection changes or the section is replaced, or when focus goes on to something outside the canvas.
 // Presses pass through it.
+import { pinnedRoom } from '../chrome/pinned-room.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 
 const SHOWN = 'position:fixed;inset-inline:16px;bottom:16px;z-index:3;margin:0 auto;max-inline-size:40rem;'
@@ -58,10 +59,11 @@ function wordsOf(canvas, focus) {
 
 /** Places a shown note where it hides neither the focused element, a control outside the canvas, nor the canvas's
  * words: above a host's sheet (or the window's bottom), then just above the focused element, just below it, at the
- * window's top, or else in a gap between lines of words, lowest first. If no spot is clear, the first that hides no
- * control or focus, then the first that leaves the focus in view (WCAG 2.4.11). If none does (a tall open box at
- * 200 % text on a phone), it lies over the host's sheet: its controls are past the focus, and leaving the box for
- * them takes the words away. @param {HTMLElement} note @param {HTMLElement} canvas */
+ * window's top (under the tools pinned there), or else in a gap between lines of words, lowest first. If no spot is
+ * clear, the first that hides no control or focus, then an empty part of the host's sheet, then over the focused block
+ * but no control, then the first that leaves the focus in view (WCAG 2.4.11). If none does (a tall open box at 200 %
+ * text on a phone), it lies over the host's sheet: its controls are past the focus, and leaving the box for them takes
+ * the words away. @param {HTMLElement} note @param {HTMLElement} canvas */
 function place(note, canvas) {
   const doc = note.ownerDocument, win = doc.defaultView;
   // A page with no layout (a test's mock document) has nothing to cover.
@@ -74,15 +76,17 @@ function place(note, canvas) {
   const f = focus?.getBoundingClientRect?.();
   const words = wordsOf(canvas, focus);
   const gaps = words.flatMap((r) => [r.bottom + GAP / 2, r.top - GAP / 2 - h]).sort((a, b) => b - a);
-  const spots = [floor - h, f ? f.top - GAP - h : -1, f ? f.bottom + GAP : -1, GAP, ...gaps]
-    .filter((top) => top >= GAP && top + h <= floor + 0.5);
+  const least = Math.max(GAP, pinnedRoom(doc));
+  const spots = [floor - h, f ? f.top - GAP - h : -1, f ? f.bottom + GAP : -1, least, ...gaps]
+    .filter((top) => top >= least && top + h <= floor + 0.5);
   const controls = [...doc.querySelectorAll(CONTROLS)]
     // The canvas's blocks and the boxes that hold the canvas (the editor, the page) are not what the words may hide.
     .filter((c) => c !== focus && !canvas.contains(c) && !c.contains(canvas)).map((c) => c.getBoundingClientRect())
     .filter((r) => r.width && r.height);
   const box = (/** @type {number} */ top) => /** @type {DOMRect} */ ({ left, right, top, bottom: top + h });
   const clearOfFocus = (/** @type {number} */ top) => !f || !meets(box(top), f);
-  const clearOfControls = (/** @type {number} */ top) => clearOfFocus(top) && !controls.some((r) => meets(box(top), r));
+  const offButtons = (/** @type {number} */ top) => !controls.some((r) => meets(box(top), r));
+  const clearOfControls = (/** @type {number} */ top) => clearOfFocus(top) && offButtons(top);
   // A large edit hint may fit over the sheet only if we give up some of the bottom margin.
   const editing = focus?.localName === 'textarea';
   const spare = win.innerHeight - (floor + GAP) - h;
@@ -91,8 +95,12 @@ function place(note, canvas) {
   // An edit error can fill every remaining gap. The hint ends on blur, so it can use the sheet
   // below the box before it hides the error. Other notes must keep the sheet controls clear.
   const below = editing && sheet[0] >= floor + GAP ? sheet[0] : undefined;
+  // With the focus filling all the room, the sheet's empty part is free, where there is one: the focus shows no further
+  // than the sheet's top. Then the note lies over the block, lowest first, before it lies over a button.
+  const over = win.innerHeight - margin - h, free = over >= floor + GAP && offButtons(over) ? over : undefined;
   const best = spots.find((top) => clearOfControls(top) && !words.some((r) => meets(box(top), r)))
-    ?? below ?? spots.find(clearOfControls) ?? spots.find(clearOfFocus) ?? sheet[0] ?? spots[0];
+    ?? below ?? spots.find(clearOfControls) ?? free
+    ?? spots.find(offButtons) ?? spots.find(clearOfFocus) ?? sheet[0] ?? spots[0];
   if (best !== undefined) Object.assign(note.style, { top: `${best}px`, bottom: 'auto' });
 }
 
