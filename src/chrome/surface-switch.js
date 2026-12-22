@@ -1,3 +1,4 @@
+import { applyOpen } from '../canvas/open-box.js';
 import { focusDifference, mountDifferenceReturn } from './difference-focus.js';
 import { unseenImages } from './image-probe.js';
 import { keepRoom } from './keep-room.js';
@@ -63,7 +64,8 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
   const bar = createSurfaceBar(nav.ownerDocument, {
     presets: false,
     controls: { web: editor.id, email: previews.email.region.id, tui: previews.tui.region.id },
-    onSurfaceChange: choose,
+    // An open form is put in the page first. When it can't be, the surface stays.
+    onSurfaceChange: (next) => { if (applyOpen(editor)) choose(next); else syncBar(); },
   });
   nav.append(bar.bar);
   const status = bar.bar.querySelector('[data-slot=agility-surface-status]');
@@ -153,6 +155,8 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     if (!item || item.hasAttribute('disabled') || item.parentElement?.hasAttribute('disabled')) return;
     // The bar requests the surface in a microtask; this one follows it, so it focuses the surface just chosen.
     queueMicrotask(() => {
+      // It was refused: the form that says why has the focus, and keeps it.
+      if (item.getAttribute('value') !== surface) return;
       if (surface === 'email') return revealEmail(previews.email);
       if (surface !== 'web') return previews[surface].heading.focus();
       focusCanvas();
