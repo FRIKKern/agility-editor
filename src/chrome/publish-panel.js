@@ -70,8 +70,9 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
 
   /** @type {Review | undefined} */ let review;
   /** What the last press came to, until the page changes. */ let said = '';
-  /** `owed`: the author has published, and hasn't been told that it worked. */
-  let busy = false, gone = false, block = '', owed = false;
+  /** `owed`: the author has published, and hasn't been told that it worked. `mine`: the author's own published
+   * version was the one shown, when this last looked. */
+  let busy = false, gone = false, block = '', owed = false, mine = false;
 
   /** Moves to what happened, unless the author has gone on to something else meanwhile. */
   function land() {
@@ -115,6 +116,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   function idle() {
     const landed = owed && app.publishLanded, unsure = app.publishUnconfirmed;
     if (landed) said = app.unsaved ? OLDER : DONE;
+    mine = app.publishLanded;
     review = undefined;
     owed = unsure;
     block = app.publishBlock;
@@ -141,7 +143,10 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     status.focus();
   }
   /** Check page answers without an event of its own, and a reopen or a save may have found something out. */
-  function checked() { if (app.publishBlock !== block || (owed && app.publishLanded)) changed(); }
+  function checked() {
+    // Somebody else's page may have been opened in its place. Then nothing here is about the author's publish.
+    if (app.publishBlock !== block || app.publishLanded !== mine) changed();
+  }
 
   /** @param {string} [why] what stopped the publish before this */
   async function show(why = '') {
