@@ -97,11 +97,13 @@ for (const width of [1440, 768, 390]) for (const size of [16, 32]) {
   });
 }
 
-for (const [width, theme] of /** @type {const} */ ([[1440, 'light'], [390, 'dark']])) {
-  test(`a refused save stands in the place, ahead of the move, with its button, at ${width} px`, {
+for (const [width, theme, size] of /** @type {const} */ ([[1440, 'light', 16], [390, 'dark', 16],
+  [390, 'light', 32]])) {
+  test(`a refused save stands in the place, ahead of the move, with its button, at ${width} px, ${size} px text`, {
     timeout: 90000, skip: !findChrome(),
   }, async t => {
     const tab = await lookTab(t, blocks), { view, open, evaluate, send, key } = tab;
+    await send('Page.setFontSizes', { fontSizes: { standard: size, fixed: size === 32 ? 26 : 13 } });
     await view(width, theme, width === 390 ? 844 : 900);
     await open('/', `${editor}?.readOnly === false && !!${editor}.section`, theme);
     await evaluate(`${editor}.focusBlock('b6')`);
@@ -118,7 +120,8 @@ for (const [width, theme] of /** @type {const} */ ([[1440, 'light'], [390, 'dark
     deepEqual([await seen('#draft-error'), await seen(NOTE)], [true, false]);
     if (process.env.AGILITY_EVIDENCE_DIR) {
       const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
-      await writeFile(join(process.env.AGILITY_EVIDENCE_DIR, `refused-${width}.jpg`), Buffer.from(data, 'base64'));
+      await writeFile(join(process.env.AGILITY_EVIDENCE_DIR, `refused-${width}-${size}.jpg`),
+        Buffer.from(data, 'base64'));
     }
     await send('Network.setBlockedURLs', { urls: [] });
     await evaluate(`${query('#retry-save button')}.click(); true`);
