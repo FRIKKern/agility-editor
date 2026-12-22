@@ -1,7 +1,7 @@
-// In Chrome: the mark round what is chosen. One thin line by mouse, two by keyboard. Small handles only with the
-// pointer over the block, by keyboard or on touch, and only the width's on a low block. Blocks chosen together share
-// one frame only when all inside it are chosen. A drag shows the dashed box alone, and the drop moves neither the
-// page nor the panel. AGILITY_EVIDENCE_DIR keeps pictures.
+// In Chrome with a mouse: the mark round what is chosen. One thin line by mouse, a thicker one by keyboard. Small
+// handles only with the pointer over the block, by keyboard or on touch, and only the width's on a low block. Blocks
+// chosen together share one frame only when all inside it are chosen. The faint line under the
+// pointer goes at a key. A drag shows the dashed box alone, and the drop moves neither the page nor the panel. AGILITY_EVIDENCE_DIR keeps pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -25,13 +25,13 @@ const MARK = `(() => {
   const seen = el => el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
     && el.getBoundingClientRect().bottom > el.parentElement.getBoundingClientRect().top - 20;
   const chosen = [...document.querySelectorAll('${canvas} [aria-selected=true]')];
-  return { lines: chosen.map(line), dotted: chosen.filter(el => getComputedStyle(el).outlineStyle === 'dotted').length,
+  return { lines: chosen.map(line),
     handles: chosen.flatMap(el => [...el.querySelectorAll('[data-resize]')].filter(seen).map(h => h.dataset.resize)),
     frames: [...document.querySelectorAll('[data-slot=agility-chosen]')].map(line) };
 })()`;
 
 async function openPage(t, blocks, width, theme) {
-  const tab = await lookTab(t, blocks), { send, evaluate } = tab;
+  const tab = await lookTab(t, blocks, undefined, { mouse: true }), { send, evaluate } = tab;
   await tab.view(width, theme, width === 390 ? 844 : 900);
   await tab.open('/', `${editor}?.readOnly === false && !!${editor}.section`, theme);
   const mouse = (type, at, buttons = 0) => send('Input.dispatchMouseEvent',
@@ -57,7 +57,7 @@ async function openPage(t, blocks, width, theme) {
   };
   const mark = async (name, want) => {
     await shot(name);
-    deepEqual(await evaluate(MARK), { lines: [], dotted: 0, handles: [], frames: [], ...want }, name);
+    deepEqual(await evaluate(MARK), { lines: [], handles: [], frames: [], ...want }, name);
   };
   const away = () => mouse('mouseMoved', { x: 3, y: 3 });
   const media = features => send('Emulation.setEmulatedMedia', { features:
@@ -69,7 +69,6 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
   test(`one and two chosen at ${width} px, ${theme}`, { timeout: 90000, skip: !findChrome() }, async t => {
     const { click, away, mark, media, evaluate, key, shot } = await openPage(t, LONG, width, theme);
     const all = ['e', 's', 'se'];
-    await media([{ name: 'hover', value: 'hover' }]);
     await click('b4');
     await mark('mouse', { lines: [1], handles: all });
     const [line, ground] = await evaluate(`[getComputedStyle(${node('b4')}).borderTopColor,
@@ -77,9 +76,6 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     if (/^rgb\(/.test(ground)) ok(contrast(line, ground) >= 3, `${line} on ${ground}`);
     await away();
     await mark('mouse-away', { lines: [1] });
-    await media([{ name: 'hover', value: 'none' }]);
-    await mark('touch', { lines: [1], handles: all });
-    await media([{ name: 'hover', value: 'hover' }]);
     await click('b5', SHIFT);
     await mark('two-by-mouse', { lines: [0, 0], frames: [1] });
     await key('Escape', 'Escape');
@@ -87,10 +83,10 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await away();
     await mark('keyboard', { lines: [2], handles: all });
     await key('ArrowDown', 'ArrowDown', SHIFT);
-    await mark('two-by-keyboard', { lines: [0, 0], dotted: 1, frames: [1] });
+    await mark('two-by-keyboard', { lines: [0, 2], frames: [1] });
     await media([{ name: 'forced-colors', value: 'active' }]);
     const forced = await evaluate(MARK);
-    ok(forced.frames[0] >= 1 && forced.dotted === 1, JSON.stringify(forced));
+    ok(forced.frames[0] >= 1 && forced.lines[1] === 2, JSON.stringify(forced));
     await click('b4');
     await shot('forced');
     const edges = await evaluate(`[${node('b4')}, ${node('b6')}].map(el => { const css = getComputedStyle(el);
@@ -124,6 +120,33 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     equal(await evaluate(`${query('.inspector')}.style.position`), '', 'until the author does something else');
   });
 }
+
+test('the faint line under the pointer goes at a key, until the pointer moves', {
+  timeout: 90000, skip: !findChrome(),
+}, async t => {
+  const { mouse, middle, evaluate, key, paint } = await openPage(t, LONG, 1440, 'light');
+  const faint = async () => { await paint(); return evaluate(`getComputedStyle(${node('b2')}).borderTopColor`); };
+  await evaluate(`${editor}.focusBlock('b4')`);
+  const at = await middle('b2'), none = 'rgba(0, 0, 0, 0)';
+  equal(await faint(), none);
+  await mouse('mouseMoved', at);
+  ok(await faint() !== none);
+  await key('ArrowDown', 'ArrowDown');
+  equal(await faint(), none);
+  await mouse('mouseMoved', { ...at, x: at.x + 9 });
+  ok(await faint() !== none);
+});
+
+test('by touch the handles are always there, on the one that is chosen', {
+  timeout: 90000, skip: !findChrome(),
+}, async t => {
+  const { mark, evaluate, send } = await openPage(t, LONG, 390, 'light');
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await evaluate(`${editor}.focusBlock('b2')`);
+  await evaluate("document.activeElement.blur(); true");
+  equal(await evaluate("matchMedia('(hover: none)').matches"), true);
+  await mark('touch', { lines: [1], handles: ['e', 's', 'se'] });
+});
 
 test('one frame only when all inside it are chosen', { timeout: 90000, skip: !findChrome() }, async t => {
   const { click, mark } = await openPage(t, COLUMNS, 1440, 'light');

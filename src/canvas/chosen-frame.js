@@ -5,14 +5,21 @@
 /** @type {WeakSet<HTMLElement>} */
 const watched = new WeakSet();
 /** The line round a chosen block is thicker while the keyboard is in use, to show where it is. Chrome says so after a
- * press with the mouse too, so the canvas keeps its own mark of that. @param {HTMLElement} canvas */
+ * press with the mouse too, so the canvas keeps its own mark of that. The faint line under the pointer goes at a key,
+ * until the pointer moves: a key can bring another block under it. @param {HTMLElement} canvas */
 function markPointer(canvas) {
   if (watched.has(canvas)) return;
   watched.add(canvas);
   const mark = (/** @type {boolean} */ on) => { canvas.toggleAttribute('data-pointed', on); };
   canvas.addEventListener('pointerdown', () => mark(true), true);
   // Tab can come from anywhere on the page.
-  canvas.ownerDocument.addEventListener?.('keydown', () => mark(false), true);
+  canvas.ownerDocument.addEventListener?.('keydown', () => {
+    mark(false);
+    canvas.toggleAttribute('data-keys', true);
+  }, true);
+  canvas.addEventListener('pointermove', ({ movementX, movementY }) => {
+    if (movementX || movementY) canvas.toggleAttribute('data-keys', false);
+  });
 }
 
 /** @param {HTMLElement} canvas */

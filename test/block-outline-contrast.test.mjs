@@ -26,7 +26,6 @@ function token(css, head, pattern) {
 }
 
 const OUTLINES = {
-  'hovered edge': token(LAYOUT, '&:hover {', /border-color: var\((--[\w-]+)\)/),
   'selected edge': token(LAYOUT, '[data-slot=agility-block][aria-selected=true] {', /border-color: var\((--[\w-]+)\)/),
   'keyboard focus ring': token(BASE, '[data-slot]:focus-visible,', /0 0 0 4px var\((--[\w-]+)\)/),
 };
@@ -34,6 +33,14 @@ const OUTLINES = {
 test('resting canvas and blocks reserve a transparent edge', () => {
   equal(token(LAYOUT, 'bp-agility :is([data-slot$=canvas], [data-slot=agility-block]) {',
     /border: 1px solid (\w+);/), 'transparent');
+});
+
+test('the edge under the pointer is fainter than any that says something, and seen', () => {
+  const name = token(LAYOUT, '&:hover {', /border-color: var\((--[\w-]+)\)/);
+  for (const scheme of ['light', 'dark']) for (const skin of SKINS) {
+    const ground = colour('--ui-background', skin, scheme), faint = ratio(colour(name, skin, scheme), ground);
+    ok(faint > 1.1 && faint < ratio(colour(OUTLINES['selected edge'], skin, scheme), ground) / 2, `${skin} ${scheme}`);
+  }
 });
 
 test('every skin is read, neutral first', () => {

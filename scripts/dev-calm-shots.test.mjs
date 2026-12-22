@@ -22,7 +22,7 @@ const node = id => query(`${canvas} [data-block-id=${id}]`);
 for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
   test(`${width} ${theme}`, { timeout: 220000 }, async t => {
     await mkdir(SHOTS, { recursive: true });
-    const tab = await lookTab(t, START), { view, open, evaluate, send, key } = tab;
+    const tab = await lookTab(t, START, undefined, { mouse: width === 1440 }), { view, open, evaluate, send, key } = tab;
     const shot = async name => {
       await pause(200);
       const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 82 });
@@ -64,11 +64,10 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await where('one', 'p1');
     const media = (...features) => send('Emulation.setEmulatedMedia', { features:
       [{ name: 'prefers-color-scheme', value: theme }, ...features] });
-    await media({ name: 'hover', value: 'none' });
     await shot('03-one-touch');
     await media({ name: 'forced-colors', value: 'active' });
     await shot('15-forced-one');
-    await media({ name: 'hover', value: 'hover' });
+    await media();
     await click('img');
     await shot('04-picture');
     await fresh(START, 'keys');
@@ -81,7 +80,7 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await shot('06-two-keyboard');
     await media({ name: 'forced-colors', value: 'active' });
     await shot('16-forced-two-keyboard');
-    await media({ name: 'hover', value: 'hover' });
+    await media();
     await key('ArrowDown', 'ArrowDown', 1);
     await saved();
     await shot('07-moved-keyboard');

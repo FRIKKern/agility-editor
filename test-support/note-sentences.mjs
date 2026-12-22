@@ -1,7 +1,7 @@
 // Every sentence the note can say, with the fewer words it has for little room, taken from the code that says it.
 // `keeps`: what must be on the screen however little room there is. `lines`: it may take more lines than are free,
 // since it asks for something or warns, and has no shorter form.
-import { movedShort, pageFollows, partPlace, partStuck } from '../src/canvas/article-said.js';
+import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { addedSaid } from '../src/chrome/palette-mount.js';
 import { backspaceHint, editHintShort, editHintText } from '../src/element/edit-hint.js';
@@ -15,7 +15,8 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 export const PLACES = { 'article-keys.js': 16, 'choose-blocks.js': 2, 'keyboard.js': 6, 'move-writes.js': 7,
   'canvas-writing.js': 4, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1, 'controller.js': 1 };
 
-/** @typedef {{ text: string, how?: { short?: string, keys?: boolean }, keeps: RegExp, lines?: boolean }} Said */
+/** @typedef {import('../src/chrome/said-place.js').Fewer} Fewer
+ * @typedef {{ text: string, how?: Fewer, keeps: RegExp, lines?: boolean }} Said */
 
 /** @param {import('../src/model/types.js').Section} page an article @param {boolean} touch @returns {Said[]} */
 export function sentences(page, touch) {
@@ -23,12 +24,12 @@ export function sentences(page, touch) {
   /** @type {Said[]} */ const out = [];
   const add = (text, keeps, how = {}, lines = false) => out.push({ text, how, keeps, lines });
   const parts = [[ids[1]], ids.slice(1, 3), [ids[0], ids[2], ids[last]]];
-  for (const part of parts) for (const other of ['phone', 'wide', '']) {
-    const follows = other && ` The ${other} page follows.`;
+  for (const part of parts) for (const other of ['phone', 'wide']) for (const alone of [true, false]) {
+    const page2 = ` The ${other} page ${alone ? 'stays as it was' : 'follows'}.`;
     const label = `Moved ${HEADING}${part.length > 1 ? ` and ${part.length - 1} more blocks` : ''}`;
-    add(`${label}. ${partPlace(page, part)}${follows}`,
-      new RegExp(`^Moved .*\\d of ${ids.length}(\\.${follows}${other ? `|, ${other} page too.` : ''})$`),
-      { short: movedShort(page, part, follows) });
+    const end = alone ? `(, but not on the ${other} page\\.|\\.${page2})$` : `\\.(${page2})?$`;
+    add(`${label}. ${partPlace(page, part)}${page2}`, new RegExp(`^(Moved|Now) .*\\d of ${ids.length}${end}`),
+      movedShown(page, part, page2));
   }
   for (const step of [-1, 1]) for (const part of [[ids[0]], ids]) add(partStuck(page, part, step), /lready/,
     { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` });
@@ -92,4 +93,4 @@ export function sentences(page, touch) {
 }
 
 /** A page in article order, for the numbers in the sentences. */
-export { pageFollows, stepArticle };
+export { otherPage, stepArticle };
