@@ -21,18 +21,17 @@ function mount({ high = 49, tall = 844, wide = false, line = 0 } = {}) {
   Object.assign(bar.children[0], { getBoundingClientRect: () => ({ top: line }) });
   const kept = keepBarInView(editor, bar), root = window.document.documentElement;
   const scroll = (/** @type {number} */ to) => { top = to; window.dispatchEvent(new window.Event('scroll')); };
-  return { ...kept, window, scrolled, editor, bar, root, scroll, said: () => [root.style.scrollPaddingTop,
-    editor.style.getPropertyValue('--agility-bar-height')] };
+  return { ...kept, window, scrolled, editor, bar, root, scroll, said: () => root.style.scrollPaddingTop };
 }
 
 test('the bar sticks to the window, and says its height to what brings a block into view', () => {
   const { bar, said, scroll, destroy } = mount();
   assert.equal(bar.style.insetBlockStart, '0px');
-  assert.deepEqual(said(), ['49px', '49px']);
+  assert.equal(said(), '49px');
   scroll(-400);
   assert.notEqual(bar.style.position, 'fixed', 'sticky holds it');
   destroy();
-  assert.deepEqual(said(), ['', '']);
+  assert.equal(said(), '');
 });
 
 test('over a canvas that scrolls sideways it is fixed while the editor passes under it, and keeps its room', () => {
@@ -59,7 +58,7 @@ test('a fixed bar that grows, as with a refused save, gives the page its new hei
 test('where the bar would take over a fifth of the window, only its line of messages stays', () => {
   const { bar, said, window, scrolled } = mount({ high: 280, line: 220 });
   assert.equal(bar.style.insetBlockStart, '-220px');
-  assert.deepEqual(said(), ['60px', '60px']);
+  assert.equal(said(), '60px');
   // Focus on a button above the line brings the whole bar back.
   bar.dispatchEvent(new window.Event('focusin'));
   assert.deepEqual(scrolled, []);

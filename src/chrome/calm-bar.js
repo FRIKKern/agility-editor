@@ -39,8 +39,8 @@ export const UNSEEN = 'position:absolute;margin:0;inline-size:1px;overflow:hidde
  * the editor, which then scrolls sideways and so catches the bar's sticky: there it is fixed for as long as the
  * editor's top is above the window's, with its room kept. At large text on a phone, where the rows would take more than
  * a fifth of the window, the buttons scroll away as before and only the line of messages under them stays.
- * The page's scroll padding is as high as what stays, so a block brought into view never lands under it, and
- * --agility-bar-height says that height to what works out a scroll itself.
+ * The page's scroll padding is as high as what stays, so a block brought into view never lands under it. What works out
+ * a scroll itself reads it there.
  * @param {HTMLElement} editor @param {HTMLElement} bar @returns {{ fit: () => void, destroy: () => void }}
  */
 export function keepBarInView(editor, bar) {
@@ -81,9 +81,7 @@ export function keepBarInView(editor, bar) {
     }
     Object.assign(bar.style, { insetInlineStart: next ? `${box.left}px` : scrolls ? pad : '0',
       inlineSize: next ? `${editor.clientWidth}px` : '', boxSizing: next ? 'border-box' : '' });
-    const room = `${stays ? Math.ceil(high - out) : 0}px`;
-    root.style.scrollPaddingTop = room;
-    editor.style.setProperty('--agility-bar-height', room);
+    root.style.scrollPaddingTop = `${stays ? Math.ceil(high - out) : 0}px`;
   };
   // A button let out over the top comes back with the keyboard's focus: the page scrolls up to the whole bar.
   const back = (/** @type {Event} */ { target }) => {
@@ -103,6 +101,5 @@ export function keepBarInView(editor, bar) {
     win.removeEventListener('scroll', fit);
     win.removeEventListener('resize', fit);
     root.style.scrollPaddingTop = '';
-    editor.style.removeProperty('--agility-bar-height');
   } };
 }
