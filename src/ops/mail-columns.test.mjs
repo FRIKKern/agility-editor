@@ -44,7 +44,8 @@ test('the starting page keeps its text and figure side by side as two top-aligne
   // It starts where the text above it starts: the 600 px body less its 32 px gutters, in Outlook's ghost table too.
   assert.ok(band.startsWith('<div style="max-width: 536px;"><!--[if mso]><table role="presentation"'
     + ' cellpadding="0" cellspacing="0" border="0" width="536"><tr><![endif]-->'));
-  const columns = [...band.matchAll(/<td width="(\d+)" valign="top" style="padding-top: 20px;">.*?<div style="([^"]+)">(.*?)<\/div>/g)];
+  const each = /<td width="(\d+)" valign="top" style="padding-top: 20px;">.*?<div style="([^"]+)">(.*?)<\/div>/g;
+  const columns = [...band.matchAll(each)];
   assert.deepEqual(columns.map(([, width]) => Number(width)), [284, 228]);
   // The gutter is padding inside the first column, so a stacked column is never wider than the screen.
   assert.deepEqual(columns.map(([, , style]) => style), [
