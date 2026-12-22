@@ -33,10 +33,10 @@ export const TEXT = (/** @type {number} */ now) =>
   `${NAME}: the text can be at most 500 characters, now ${now}. Shorten it.`;
 let run = 0;
 
-export async function paper(t) {
+/** @param {any} t @param {ReturnType<typeof answering>} [backend] a page's own, to open that page again */
+export async function paper(t, backend = answering()) {
   document.body.replaceWith(template.cloneNode(true));
   const leave = leaving(window, t);
-  const backend = answering();
   const online = local(paperHandler(env, /** @type {any} */ (backend.options.request)));
   /** @type {any} */ let route = online;
   t.mock.method(globalThis, 'fetch', (path, init) => route(new URL(path, origin).href, init));
