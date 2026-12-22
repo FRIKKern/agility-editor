@@ -13,16 +13,16 @@ const ROW = 'display: flex; flex-wrap: nowrap; align-items: center; gap: 0.75rem
 // At 320 px and 200 % text the two have no room side by side: the heading is cut there, and read whole.
 const TITLE = 'margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap';
 
-// UI SDK draws a popover's trigger its own way, rounder and higher than the panel's buttons. So the trigger is bare but
-// for its focus ring, and holds the face of a small BarkUI button.
-const BARE = 'flex: none; display: block; block-size: auto; min-inline-size: 0; padding: 0; border: 0;'
-  + ' background: none; cursor: pointer';
+// UI SDK draws a popover's trigger as a button of its own, a little higher and rounder than BarkUI's. The header sizes
+// its triggers (standalone-header.js); this one takes the size of a small BarkUI button. Its edge is UI SDK's.
+const SMALL = 'flex: none; block-size: calc(var(--ui-spacing) * 7); padding-inline: calc(var(--ui-spacing) * 2.5);'
+  + ' border-radius: var(--bark-corner); font-size: 0.8125rem; line-height: 1';
 
 /**
- * @param {{ doc: Document, editor: { selected: string[] } & EventTarget, inspector?: Element | null }} ctx
+ * @param {{ doc: Document, inspector?: Element | null }} ctx
  * @param {HTMLElement} popover the palette's
  */
-export function mountPanelAdd({ doc, editor, inspector }, popover) {
+export function mountPanelAdd({ doc, inspector }, popover) {
   const title = /** @type {HTMLElement | null | undefined} */ (inspector?.querySelector('#block-inspector-label'));
   if (!title) return;
   popover.id ||= 'agility-block-add';
@@ -31,13 +31,9 @@ export function mountPanelAdd({ doc, editor, inspector }, popover) {
   const button = /** @type {HTMLButtonElement} */ (doc.createElementNS(XHTML, 'button'));
   button.type = 'button';
   button.dataset.slot = 'popover-trigger';
-  button.style.cssText = BARE;
-  const face = doc.createElement('span');
-  face.dataset.slot = 'button';
-  face.dataset.size = 'sm';
+  button.style.cssText = SMALL;
   button.title = 'Add a block after this one';
   button.setAttribute('aria-label', '+ Block after this one');
-  button.append(face);
   trigger.append(button);
   const row = doc.createElement('div');
   row.dataset.slot = 'agility-panel-add';
@@ -48,13 +44,17 @@ export function mountPanelAdd({ doc, editor, inspector }, popover) {
 
   const narrow = doc.defaultView?.matchMedia?.(NARROW);
   const fit = () => {
-    face.textContent = narrow?.matches ? '+' : '+ Block';
+    button.textContent = narrow?.matches ? '+' : '+ Block';
     row.style.justifyContent = narrow?.matches ? 'space-between' : 'flex-start';
   };
   narrow?.addEventListener?.('change', fit);
   fit();
-  // With several blocks chosen, as with none, the panel is about no single block: its fields are gone, and so is this.
-  const sync = () => { trigger.hidden = editor.selected.length !== 1; };
-  editor.addEventListener('bp-agility:select', sync);
+  // The inspector knows whether it is about one block, also when nothing is said of a choice: after Reset, a newer page
+  // or a deleted block (block-inspector.js). Its Apply row goes with the fields then, and this goes with that row.
+  const actions = title.closest('.panel')?.querySelector(':scope > [data-slot=agility-block-actions]');
+  if (!actions) return;
+  const sync = () => { trigger.hidden = actions.hasAttribute('hidden'); };
+  new (/** @type {typeof globalThis} */ (/** @type {unknown} */ (doc.defaultView)).MutationObserver)(sync)
+    .observe(actions, { attributes: true, attributeFilter: ['hidden'] });
   sync();
 }
