@@ -1,6 +1,6 @@
 // A page with a template's words left in it, in the browser: Publish request says how many blocks are left, and a press
 // goes to the first, at 1440 and 390 px, with normal text and text twice as large. Once each is written over or
-// deleted, Check page is what comes next.
+// deleted, and the link has an address of its own, Check page is what comes next.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -20,6 +20,8 @@ const PAGE = [
     wide: [3, 1, 15, 12], compact: [3, 1, 25, 9] },
   { id: 'next', type: 'heading', heading: 'Write a heading', level: 2, wide: [15, 1, 17, 12], compact: [25, 1, 27, 9] },
   { id: 'last', type: 'paragraph', text: 'Write a paragraph.', wide: [17, 1, 19, 12], compact: [27, 1, 29, 9] },
+  { id: 'link', type: 'action', label: 'Plan your visit', href: 'https://example.com/', wide: [19, 1, 21, 12],
+    compact: [29, 1, 31, 9] },
 ];
 const SAID = `(() => { const node = ${query('[data-slot=agility-publish-why]')}, box = node.getBoundingClientRect();
   return { text: node.textContent, seen: node.checkVisibility() && box.height > 0,
@@ -52,7 +54,7 @@ test('Publish request waits for starter words, and a press goes to the first', {
       await view(width, theme, 844);
       await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, theme);
       await evaluate('document.fonts.ready.then(() => true)');
-      equal(await evaluate(NOTE), 'Starter words in 2 blocks', at);
+      equal(await evaluate(NOTE), 'Starter words or link in 3 blocks', at);
       await shot('1-before');
 
       const clear = async (/** @type {string} */ id) => {
@@ -77,7 +79,7 @@ test('Publish request waits for starter words, and a press goes to the first', {
       await until(() => evaluate(is('[data-block-id=next]')), Boolean);
       const said = await until(() => evaluate(SAID), ({ seen }) => seen);
       ok(said.inside, `${at}: the words are inside the window`);
-      equal(said.text, '2 blocks still have starter words. The first says “Write a heading”. '
+      equal(said.text, '3 blocks still have starter words or the example address. The first says “Write a heading”. '
         + 'Write something else there, or delete the block.', at);
       await clear('next');
       await shot('2-first');
@@ -87,18 +89,33 @@ test('Publish request waits for starter words, and a press goes to the first', {
       await until(() => evaluate(is('[data-slot=agility-text]')), Boolean);
       await send('Input.insertText', { text: 'Before you go' });
       await press('Escape');
-      await until(() => evaluate(NOTE), (note) => note === 'Starter words in 1 block');
+      await until(() => evaluate(NOTE), (note) => note === 'Starter words or link in 2 blocks');
       deepEqual(await evaluate(`${EDITOR}.section.blocks.map((block) => block.heading ?? '')`),
-        ['Trail guide', '', 'Before you go', ''], at);
+        ['Trail guide', '', 'Before you go', '', ''], at);
       await until(() => evaluate(`!${EDITOR}.hasAttribute('draft-saving')`), Boolean);
       await ask();
       await until(() => evaluate(is('[data-block-id=last]')), Boolean);
-      equal((await until(() => evaluate(SAID), ({ seen }) => seen)).text, '1 block still has starter words: “Write a '
-        + 'paragraph”. Write something else there, or delete the block.', at);
+      equal((await until(() => evaluate(SAID), ({ seen }) => seen)).text, '2 blocks still have starter words or the '
+        + 'example address. The first says “Write a paragraph”. Write something else there, or delete the block.', at);
       await clear('last');
       await shot('3-second');
       await press('Delete');
+      await until(() => evaluate(NOTE), (note) => note === 'Example address in 1 block');
+      await until(() => evaluate(`!${EDITOR}.hasAttribute('draft-saving')`), Boolean);
+
+      // The button's words are the author's own, so the press goes on to the field for its link.
+      await ask();
+      const link = '[data-slot=agility-block-inspector] [name=href]';
+      await until(() => evaluate(is(link)), Boolean);
+      ok((await until(() => evaluate(SAID), ({ seen }) => seen)).text.startsWith('Action “Plan your visit” still leads'
+        + ' to the example address, https://example.com/.'), at);
+      const [top, bottom] = await evaluate(`(({ top, bottom }) => [top, bottom])(
+        ${query(link)}.getBoundingClientRect())`);
+      ok(top >= 0 && bottom <= 844, `${at}: the field is in view (${top}–${bottom})`);
+      await shot('4-link');
+      await send('Input.insertText', { text: 'https://barkpark.example/' });
+      await press('Enter');
       await until(() => evaluate(NOTE), (note) => note === 'Run Check page first');
-      await shot('4-none-left');
+      await shot('5-none-left');
     }
   });

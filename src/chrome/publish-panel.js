@@ -3,10 +3,11 @@
 // what is known. While something has to be done first, it says so, with no button to publish.
 import { SAY } from './barkpark-publish-answer.js';
 import { createChromeButton } from './button.js';
+import { openField } from './open-field.js';
 
 /** @typedef {import('./barkpark-publish.js').Review} Review */
 /** The mounted editor. @typedef {{ editor: HTMLElement & { focusBlock(id: string): boolean }, publishBlock: string,
- *   publishFix?: { id: string, name: string }[],
+ *   publishFix?: { id: string, name: string, field?: string }[],
  *   unsaved: boolean, publishLanded: boolean, publishUnconfirmed: boolean, reviewPublish(): Promise<Review>,
  *   publish(review: Review): Promise<unknown> }} App */
 
@@ -95,11 +96,11 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     // Focus never falls out of the panel with the button it was on.
     if (held && !shown.some(({ host }) => host.contains(doc.activeElement))) status.focus();
   }
-  /** @param {{ id: string, name: string }[]} [blocks] */
+  /** @param {import('./open-field.js').Goal[]} [blocks] */
   function fix(blocks = []) {
-    fixes.replaceChildren(...blocks.map(({ id, name }) => {
-      const button = createChromeButton(doc, `Go to ${name}`, () => {
-        if (app.editor.focusBlock(id)) return;
+    fixes.replaceChildren(...blocks.map((goal) => {
+      const button = createChromeButton(doc, `Go to ${goal.name}`, () => {
+        if (openField(app.editor, goal)) return;
         // What there is to fix stays in view.
         const gone = make(doc, 'span', GONE);
         gone.tabIndex = -1;

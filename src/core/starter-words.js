@@ -105,14 +105,19 @@ function wordHits(visible, seen) {
   return out;
 }
 
-/** The words `block` still shows from its template, with the slot each stands in. Never throws.
+/** The words `block` still shows from its template, with the slot each stands in, and last its link when that is
+ * still the template's (`href`). Never throws.
  * @param {unknown} block @param {import('../model/binding.js').DocValues} [doc]
  * @param {import('../model/bound-display.js').FieldTitles} [fields] @returns {{ slot: string, value: string }[]} */
 export function starterHits(block, doc, fields) {
   try {
     const seen = memo(), data = readRecord(block, seen);
-    return data ? wordHits(visibleSlots(shownOf(data, snapshot(doc, seen), snapshot(fields, seen), seen), seen), seen)
-      : [];
+    if (!data) return [];
+    const shown = shownOf(data, snapshot(doc, seen), snapshot(fields, seen), seen);
+    /** @type {{ slot: string, value: string }[]} */ const hits = wordHits(visibleSlots(shown, seen), seen);
+    const links = starterIndices(shown, 'href', normal);
+    for (let i = 0; i < links.length; i++) append(hits, { slot: 'href', value: links[i].value });
+    return hits;
   } catch { return []; }
 }
 
@@ -125,7 +130,7 @@ export function starterHits(block, doc, fields) {
 export function starterWords(block, doc, fields) {
   const hits = starterHits(block, doc, fields);
   /** @type {string[]} */ const words = [];
-  for (let i = 0; i < hits.length; i++) append(words, trim(hits[i].value));
+  for (let i = 0; i < hits.length; i++) if (hits[i].slot !== 'href') append(words, trim(hits[i].value));
   return setOf(words);
 }
 
@@ -136,7 +141,7 @@ export function starterWords(block, doc, fields) {
  * @param {unknown} blocks @param {import('../model/binding.js').DocValues} [doc]
  * @param {import('../model/bound-display.js').FieldTitles} [fields]
  * @returns {{ blockId: string, name: string, alone: string, item: string, words: boolean, fix?: string,
- *   fieldIndex?: number, link?: boolean }[]}
+ *   fieldIndex?: number }[]}
  */
 export function starterNotes(blocks, doc, fields) {
   /** @type {ReturnType<typeof starterNotes>} */ const notes = [];
@@ -173,7 +178,7 @@ function noteOf(data, docData, titles, seen) {
   const fix = hit && wordField(shown, hit.slot, hit.index);
   if (fix) put(note, 'fix', fix);
   if (hit !== undefined && hit.slot === 'items') put(note, 'fieldIndex', hit.index);
-  if (link) put(note, 'link', true);
+  if (link && !words) put(note, 'fix', 'href');
   return note;
 }
 

@@ -190,7 +190,8 @@ export async function mountAgilityEditor(container, options = {}) {
     reviewPublish: publisher.review,
     /** What to do before the page can be published, or why it can't be. '' when it can be tried. */
     get publishBlock() { return publisher.block; },
-    /** The blocks that `publishBlock` is about, `{ id, name }`, for `editor.focusBlock(id)`. Often none. */
+    /** The blocks that `publishBlock` is about, `{ id, name }`, for `editor.focusBlock(id)`. Often none.
+     * `field` is `href` when only a link is left. */
     get publishFix() { return publisher.fix; },
     /** Whether nobody knows if the page was published. */
     get publishUnconfirmed() { return publisher.unconfirmed; },

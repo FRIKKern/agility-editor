@@ -28,10 +28,11 @@ The panel tells the author to use Check page. If your app has no such button, sa
 
 ## Starter words come first too
 
-A block from + Block starts with words such as “Write a heading”, and readers would get them as they stand. So nothing
-is published while a block has them: `app.publishBlock` says how many blocks are left and what the first one says,
-`app.publishFix` lists them as `{ id, name }`, and the panel has a button that goes to the first. An author who means
-exactly those words has to write something else. Only words that readers would see count.
+A block from + Block starts with words such as “Write a heading”, and an Action with a link to `https://example.com/`.
+Readers would get them as they stand. So nothing is published while a block has them. `app.publishBlock` says how many
+blocks are left and what the first one holds, and `app.publishFix` lists them as `{ id, name }`, with `field: 'href'`
+when only the link is left. The panel has a button that goes to the first. An author who means exactly those words has
+to write something else. Only what readers would see counts.
 
 ## What a review holds
 

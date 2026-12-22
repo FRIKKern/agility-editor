@@ -1,7 +1,7 @@
 import { starterWords } from '../core/starter-words.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
-/** @typedef {CustomEvent<{ id: string, label: string }>} EditRequest */
+/** @typedef {CustomEvent<{ id: string, label: string, field?: string }>} EditRequest */
 
 const FIELD = 'input:not([type=hidden]), textarea, ui-checkbox';
 const LOCKED = ':disabled, [disabled], [readonly], [read-only], [aria-disabled=true]';
@@ -35,7 +35,9 @@ export function wireInspectorKeyboard(editor, panel, discard) {
     const open = fields.filter((field) => !field.matches(LOCKED));
     const starter = /** @type {HTMLInputElement | undefined} */ (open.find((field) => 'select' in field
       && starters.has(String(/** @type {HTMLInputElement} */ (field).value).trim())));
-    const target = starter ?? open[0];
+    // Go to at a link: its own field, whatever else the block holds (open-field.js).
+    const asked = event.detail.field && open.find((field) => field.getAttribute('name') === event.detail.field);
+    const target = asked || starter || open[0];
     if (!target) {
       const note = group?.querySelector('ui-field:not([hidden]) ui-field-description:not([hidden])');
       status.replaceChildren(note?.textContent || 'This block has no editable content in the inspector.');
@@ -51,7 +53,7 @@ export function wireInspectorKeyboard(editor, panel, discard) {
       else target.removeAttribute('aria-describedby');
     }, { once: true });
     target.focus();
-    starter?.select();
+    if (target === asked || target === starter) /** @type {HTMLInputElement} */ (target).select?.();
   });
 
   // Let fields handle Escape first. Reset the draft before moving focus so blur sees only the stored values.

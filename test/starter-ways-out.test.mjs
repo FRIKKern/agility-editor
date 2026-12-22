@@ -14,7 +14,7 @@ import { document, mountPanel as mount, STEP } from '../test-support/publish-pan
 const EMPTY = /** @type {any} */ ({ schema: { type: 'document', fields: [] }, doc: {} });
 const FIELDS = [{ name: 'intro', title: 'Intro', type: 'string' }];
 const IDS = COMPOSITIONS.map(({ metadata }) => metadata.id);
-const LINK = 'https://barkpark.example/visit';
+const LINK = 'https://barkpark.example/visit', EXAMPLE = 'https://example.com/';
 /** All the words templates start with. */
 const WORDS = [QUESTION, ...COMPOSITIONS.flatMap(({ members }) => members.flatMap(({ block }) =>
   ['heading', 'text', 'title', 'label', 'items', 'intro'].flatMap((slot) => /** @type {any} */ (block)[slot] ?? [])))]
@@ -28,7 +28,6 @@ function withTemplate(id, binding, value) {
   for (const block of section.blocks) {
     if (!blockIds.includes(block.id)) continue;
     if (binding) block.binding = binding;
-    if (block.href) block.href = LINK;
   }
   draft.sections[0] = section;
   return { draft: value === undefined ? draft : { ...draft, fields: FIELDS, values: { intro: value } }, section, blockIds };
@@ -38,11 +37,12 @@ function live(section, values) {
   const { section: shown } = readerState(section, FIELDS, values), box = document.createElement('div');
   return shown.blocks.map((/** @type {any} */ block) => {
     box.innerHTML = blockHtml(block, FIELDS, new Set());
-    return { id: block.id, texts: [...box.querySelectorAll('*')].map((node) => node.textContent?.trim()) };
+    return { id: block.id, texts: [...box.querySelectorAll('*')].map((node) => node.textContent?.trim()),
+      example: box.querySelector('a')?.getAttribute('href') === EXAMPLE };
   });
 }
 
-test('a block stops a publish when the live page shows a template’s words in it, and only then', () => {
+test('a block stops a publish when the live page shows a template’s words or its link in it, and only then', () => {
   let stopped = 0, open = 0;
   for (const id of IDS) {
     for (const binding of [undefined, { field: 'intro' }, { field: 'intro', mode: 'text' }]) {
@@ -54,8 +54,8 @@ test('a block stops a publish when the live page shows a template’s words in i
         const kinds = (/** @type {string} */ block) => COMPOSITIONS.flatMap(({ members }) => members)
           .filter((member) => member.block.type === section.blocks.find((/** @type {any} */ b) => b.id === block).type)
           .flatMap(({ block: b }) => Object.values(b).flat()).concat(QUESTION);
-        const seen = live(section, values).filter(({ id: at, texts }) => texts.some((text) =>
-          WORDS.includes(text ?? '') && kinds(at).includes(text ?? ''))).map((each) => each.id);
+        const seen = live(section, values).filter(({ id: at, texts, example }) => example
+          || texts.some((text) => WORDS.includes(text ?? '') && kinds(at).includes(text ?? ''))).map((each) => each.id);
         assert.deepEqual(found, seen, `${id}, ${JSON.stringify(binding)}, “${value}”`);
         found.length ? stopped += 1 : open += 1;
       }
@@ -89,18 +89,24 @@ for (const [how, binding, value] of /** @type {[string, any?, string?][]} */ ([[
       for (let turn = 0; app.publishFix.length; turn += 1) {
         assert.ok(turn < 12, `${at} has a way out`);
         const [{ id: block, name }] = app.publishFix, says = app.publishBlock;
+        /** @type {any} */ let opened;
+        app.editor.addEventListener('bp-agility:edit-block', (/** @type {any} */ event) => { opened = event.detail; },
+          { once: true });
         await press(`Go to ${name}`);
         assert.deepEqual(app.editor.selected, [block], at);
+        const linkLeft = /^Action .* leads to|link an address of its own/.test(says) && !/Write something/.test(says);
+        assert.equal(opened?.field, linkLeft ? 'href' : undefined, `${at}: ${says}`);
         went += 1;
         const now = app.editor.section.blocks.find((/** @type {any} */ each) => each.id === block);
         // It does what the sentence says.
         if (/top filling/.test(says)) {
           assert.ok(now.binding, `${at}: ${says}`);
           assert.ok(app.editor.apply({ op: 'clear-block-binding', id: block }, 'Stopped'));
-        } else assert.match(says, now.binding ? /Write something else there\.$/ : /there, or delete the block\.$/, at);
+        } else assert.match(says, now.binding ? /(there|of its own)\.$/ : /(there|of its own), or delete the block\.$/, at);
         if (how === 'delete') assert.ok(app.editor.deleteBlock(), at);
         else {
-          const set = /** @type {any} */ (own(now));
+          // One thing at a time: the link has a turn of its own.
+          const set = /** @type {any} */ (linkLeft ? { href: LINK } : own(now));
           // While the block is filled, these are locked.
           if (now.binding) for (const slot of ['text', 'intro']) delete set[slot];
           assert.ok(app.editor.apply({ op: 'patch-block', id: block, set }, 'Wrote'), at);

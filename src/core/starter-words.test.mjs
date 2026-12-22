@@ -54,12 +54,13 @@ test('the Basics Action names its starter words and its link, and goes quiet onc
   const { state, blockIds } = instantiateTemplate('action', { section: createM1Page(), ...EMPTY });
   const [id] = blockIds;
   deepEqual(starterNotes(state.section.blocks), [{
-    blockId: id, name: 'Action “Name this link”', link: true,
+    blockId: id, name: 'Action “Name this link”',
     alone: 'Action “Name this link” still says its starter words and links to example.com.',
     item: 'Action “Name this link” (also links to example.com)', words: true, fix: 'label',
   }]);
   const action = { id, type: 'action', label: 'Name this link', href: LINK };
   deepEqual(alone([{ ...action, label: 'Book a visit' }]), ['Action “Book a visit” still links to example.com.']);
+  equal(starterNotes([{ ...action, label: 'Book a visit' }])[0].fix, 'href', 'Show goes to its field');
   deepEqual(alone([{ ...action, href: 'https://trail.example.test/' }]),
     ['Action “Name this link” still says its starter words.']);
   deepEqual(starterNotes([{ ...action, label: 'Book a visit', href: 'https://trail.example.test/' }]), []);

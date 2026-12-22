@@ -69,14 +69,11 @@ test('the publish note says who publishes in plain words, and never says somethi
   doesNotMatch(note, /\b(revision|proof|judge|embeds?|dev server)\b/i);
 });
 
-test('with problems on Web, starter links or gaps, the publish note counts them and never calls the page ready', () => {
+test('with problems on Web or gaps, the publish note counts them and never calls the page ready', () => {
   // None of them block a publish request, so the note says what is there instead of "passed".
   for (const [note, words] of /** @type {const} */ ([[publishNote(1), '1 problem on Web. It doesn’t'],
     [publishNote(2), '2 problems on Web. They don’t'],
-    [publishNote(0, { links: 13, unseen: 3 }),
-      '13 blocks with a starter link and 3 blocks readers won’t see. They don’t'],
-    [publishNote(1, { links: 2, unseen: 1 }),
-      '1 problem on Web, 2 blocks with a starter link and 1 block readers won’t see. They don’t'],
+    [publishNote(1, { unseen: 3 }), '1 problem on Web and 3 blocks readers won’t see. They don’t'],
     [publishNote(0, { unseen: 1 }), '1 block readers won’t see. It doesn’t']])) {
     equal(note, `Checked: ${words} block publishing. `
       + 'Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.');

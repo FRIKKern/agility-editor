@@ -1,5 +1,5 @@
 // The blocks that hold a publish back, as an author adds them from + Block, and what each is told.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
@@ -55,10 +55,34 @@ test('it says how many are left and names the first; one changed letter or a del
   deepEqual(starterBlocks(page(...other)), []);
 });
 
-test('a link that is still the template’s is no words, and words from a field count as readers see them', () => {
-  const link = { type: 'action', label: 'Name this link', href: 'https://example.com/' };
-  deepEqual(starterBlocks(page({ ...link, label: 'Plan your visit' })), []);
-  deepEqual(starterBlocks(page(link)).map(({ words }) => words), ['Name this link']);
+test('a link to the template’s own address counts, and no other address does', () => {
+  const link = { type: 'action', label: 'Plan your visit', href: 'https://example.com/' };
+  const own = { ...link, href: 'https://barkpark.example/' }, end = { type: 'paragraph', text: 'See you there.' };
+  deepEqual(starterStop(starterBlocks(page(link, end))), {
+    what: 'Action “Plan your visit” still leads to the example address, https://example.com/. '
+      + 'Give the link an address of its own, or delete the block.',
+    short: 'Action “Plan your visit” leads to the example address. '
+      + 'Give the link an address of its own, or delete the block.',
+    note: 'Example address in 1 block',
+  });
+  equal(starterStop(starterBlocks(page({ ...link, label: 'Name this link' }, end)))?.what, '1 block still has starter '
+    + 'words: “Name this link”, and its link leads to the example address. Write something else there, and give the '
+    + 'link an address of its own, or delete the block.');
+  const mixed = starterStop(starterBlocks(page(link, { type: 'heading', heading: 'Write a heading', level: 2 })));
+  match(mixed?.what ?? '', /^2 blocks still have starter words or the example address\. The first is Action “Plan /);
+  equal(mixed?.note, 'Starter words or link in 2 blocks');
+  // The field to open: the link's, once the words are written.
+  deepEqual(starterFix(page(link, end))?.blocks, [{ id: 'b1', name: 'Action “Plan your visit”', field: 'href' }]);
+  deepEqual(starterFix(page({ ...link, label: 'Name this link' }))?.blocks,
+    [{ id: 'b1', name: 'Action “Name this link”' }]);
+  for (const href of ['https://example.com/visit', 'https://www.example.com/', 'http://example.com/',
+    'https://example.com/?from=mail', 'https://example.org/']) {
+    deepEqual(starterBlocks(page({ ...link, href })), [], href);
+  }
+  deepEqual(starterBlocks(page(own, { ...link, type: 'link' })), [], 'only the kind of block it came in');
+});
+
+test('words from a field count as readers see them', () => {
   const bound = { type: 'heading', heading: 'Write a heading', level: 2, binding: { field: 'intro' } };
   const fields = [{ name: 'intro', title: 'Intro', type: 'string' }];
   deepEqual(starterBlocks({ ...page(bound), fields, values: { intro: 'Opening hours' } }), []);

@@ -3,6 +3,7 @@
 // and never publishes. The button keeps its name and stays disabled to a screen reader; its reason is its description.
 import { EMPTY_SLOT } from '../canvas/empty-page.js';
 import { starterBlocks, starterStop } from '../core/starter-blocks.js';
+import { openField } from './open-field.js';
 import { putSaid, sayIn } from './said-place.js';
 
 const CHECK = ['#check [data-slot=button]'];
@@ -45,7 +46,7 @@ export function mountPublishWhy({ doc, editor, group }) {
     const starters = starterBlocks(editor), stop = starterStop(starters);
     if (stop?.what === told) {
       // The block first: what the canvas says of a choice would take the place of the answer.
-      editor.focusBlock?.(starters[0].id);
+      openField(editor, starters[0]);
       sayIn(line, stop.what, { short: stop.short });
       return covered();
     }

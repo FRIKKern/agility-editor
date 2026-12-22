@@ -109,29 +109,24 @@ test('after a publish request with problems on Web, the next step names them, ne
   match(next.textContent, /^Checked: 2 problems on Web\. They don’t block publishing\. Your site publishes it;/);
 });
 
-test('after a publish request, starter links and blocks readers won’t see are counted, never called ready', (t) => {
-  // Proof's note lists them, so Publish request warns with the same counts; it doesn't block: an author may mean it.
+test('after a publish request, blocks readers won’t see are counted, never called ready', (t) => {
+  // Proof's note lists them, so Publish request warns with the same count; it doesn't block: an author may mean it.
   const { doc, elements } = standaloneFixture(t);
   const { showBundle, showPublished } = mountStandaloneProof(/** @type {any} */ (doc), () => {});
-  const blocks = [{ id: 'h', type: 'action', label: 'Plan your visit', href: 'https://example.com/' },
-    { id: 'p', type: 'action', label: 'Find us', href: 'https://example.com/' },
-    { id: 'i1', type: 'image' }, { id: 'i2', type: 'image' }];
+  const blocks = [{ id: 'p', type: 'paragraph', text: 'Find us by the gate.' }, { id: 'i1', type: 'image' },
+    { id: 'i2', type: 'image' }];
   showBundle(/** @type {any} */ ({ section: { blocks }, rev: '1' }), { bundle: clean, omitted: 2 });
   showPublished();
   const next = elements.get('proof-next').textContent;
-  equal(next, 'Checked: 2 blocks with a starter link and 2 blocks readers won’t see. They don’t block publishing. '
+  equal(next, 'Checked: 2 blocks readers won’t see. They don’t block publishing. '
     + 'Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.');
-  showBundle(/** @type {any} */ ({ section: { blocks: blocks.slice(1, 2) }, rev: '2' }), { bundle: clean });
-  showPublished();
-  match(elements.get('proof-next').textContent, /^Checked: 1 block with a starter link\. It doesn’t block/);
 });
 
-test('starter words are no link: each is counted as what it is', () => {
+test('a template’s words and its link are told from what readers won’t see', () => {
   const of = (/** @type {any[]} */ ...blocks) => readerNotes(/** @type {any} */ ({ section: { blocks } }));
-  deepEqual(of({ id: 'h', type: 'heading', heading: 'Write a heading', level: 1 }),
-    { links: 0, words: true, unseen: 0 });
-  deepEqual(of({ id: 'a', type: 'action', label: 'Find us', href: 'https://example.com/' }),
-    { links: 1, words: false, unseen: 0 });
-  deepEqual(of({ id: 'a', type: 'action', label: 'Name this link', href: 'https://example.com/' }),
-    { links: 1, words: true, unseen: 0 });
+  const link = { id: 'a', type: 'action', label: 'Find us', href: 'https://example.com/' };
+  deepEqual(of({ id: 'h', type: 'heading', heading: 'Write a heading', level: 1 }), { starters: true, unseen: 0 });
+  deepEqual(of(link), { starters: true, unseen: 0 });
+  deepEqual(of({ ...link, href: 'https://barkpark.example/' }, { id: 'i', type: 'image' }),
+    { starters: false, unseen: 1 });
 });
