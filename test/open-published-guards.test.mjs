@@ -113,6 +113,15 @@ test('a type without drafts is known from the rehearsal, before anything is stor
   assert.deepEqual(server.rows.published, fullPage());
 });
 
+test('a type without drafts is known also when the key may not publish', async () => {
+  const { server, store, page } = await edited({ liveEdit: true });
+  const forbidden = { error: { code: 'forbidden', reason: 'publish_not_permitted' } };
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+    call.method === 'POST' ? Response.json(forbidden, { status: 403 }) : run();
+  assert.match((await refusal(store.save(page))).message, /no drafts in Barkpark.*Nothing was saved/);
+  assert.equal(server.posts().length, 1);
+});
+
 test('an answer that doesn’t name the draft stops all saving, and says so', async () => {
   for (const [results, message] of /** @type {[any, RegExp][]} */ ([
     [[{ id: 'story', document: { _rev: 'x' } }], /changed the published page instead of making a draft/],

@@ -8,7 +8,7 @@
 // 4. The answer must name the draft. If it doesn't, nothing more is sent from here.
 //
 // After a save nobody confirmed, the page is read before anything is sent again.
-import { problem, savedToFix } from './barkpark-answer.js';
+import { LIVE, problem, savedToFix } from './barkpark-answer.js';
 import { asSent, changesIn, sameStored } from './barkpark-write.js';
 import { DraftConflict } from './standalone-save-state.js';
 
@@ -16,8 +16,6 @@ import { DraftConflict } from './standalone-save-state.js';
 /** @typedef {import('../core/save-findings.js').SentPage} SentPage */
 
 const HERE = ' Your edits are still here.';
-const LIVE = 'Pages of this kind have no drafts in Barkpark, so a save would change the published page at once. '
-  + `Nothing was saved.${HERE}`;
 const PUBLISHED = 'Barkpark changed the published page instead of making a draft. Nothing more is saved from here. '
   + `Check the published page in Barkpark.${HERE}`;
 const NOT_A_DRAFT = 'Barkpark’s answer doesn’t say that a draft was saved. Nothing more is saved from here. '
