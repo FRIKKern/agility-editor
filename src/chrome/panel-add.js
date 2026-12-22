@@ -13,8 +13,8 @@ const ROW = 'display: flex; flex-wrap: nowrap; align-items: center; gap: 0.75rem
 // At 320 px and 200 % text the two have no room side by side: the heading is cut there, and read whole.
 const TITLE = 'margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap';
 
-// UI SDK draws a popover's trigger as a button of its own, a little higher than BarkUI's, with an even curve. The header
-// sizes its triggers and cuts their corners in BarkUI's stitches (standalone-header.js); so does this one, small.
+// UI SDK draws a popover's trigger as a button of its own, a little higher than BarkUI's, with an even curve. The
+// header sizes its triggers and cuts their corners in BarkUI's stitches (standalone-header.js); so does this one.
 const SMALL = 'flex: none; block-size: calc(var(--ui-spacing) * 7); padding-inline: calc(var(--ui-spacing) * 2.5);'
   + ' font-size: 0.8125rem; line-height: 1';
 const C = 'var(--bark-corner)', S = 'var(--bark-corner-step)', FC = `calc(100% - ${C})`, FS = `calc(100% - ${S})`;
