@@ -106,6 +106,23 @@ test('a drop with the mouse says what a key says, also when the phone has an ord
   }
 });
 
+for (const ids of [['quote'], ['quote', 'button']]) {
+  test(`${ids.length} copied with Alt: the note does not say that they moved`, () => {
+    const page = open(columnsPage(2)), { length } = page.before.blocks;
+    page.drag(ids, 0, 120, true);
+    equal(page.el.section.blocks.length, length + ids.length);
+    equal(page.note(), '');
+  });
+}
+
+test('a drag sideways says what Alt with a side arrow says', () => {
+  const [dragged, pressed] = [open(columnsPage(2)), open(columnsPage(2))];
+  dragged.drag(['quote'], -40, 0);
+  pressed.alt(['quote'], 'ArrowLeft');
+  deepEqual(dragged.el.section, pressed.el.section);
+  deepEqual([dragged.note(), pressed.note()], ['Row 6, column 4.', 'Row 6, column 4.']);
+});
+
 test('an old overlap on an article that gets larger is said; one that stays or shrinks is not', () => {
   const page = columnsPage(2), { places } = page.layout.frames.wide;
   places.quote.area = [5, 5, 6, 8];
