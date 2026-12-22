@@ -62,7 +62,8 @@ function formatted(value) {
 }
 
 /** What the block shows, as a value for a field of `type`, whole where the field can hold it.
- * @param {BindingBlock} block @param {DocField['type']} type @returns {{ value?: unknown, format?: boolean }} `format`: some of it stays behind */
+ * @param {BindingBlock} block @param {DocField['type']} type
+ * @returns {{ value?: unknown, format?: boolean }} `format`: whether formatting stays behind */
 function valueFor(block, type) {
   const mode = MODES[type];
   if (block.type === 'action' || block.type === 'button' || block.type === 'link') {
