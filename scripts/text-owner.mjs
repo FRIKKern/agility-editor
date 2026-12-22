@@ -5,6 +5,8 @@
 //   node scripts/text-owner.mjs --known         red when a case is red that test-support/text-owner-today.json does not
 //                                               list, or is wrong in another way than it says there. A case that passes
 //                                               and is still listed is red too: the list only shrinks.
+//   node scripts/text-owner.mjs --box rich      the same cases on Agility's own page, with the box for formatted text
+//                                               (src/canvas/rich-text.js) in place of the plain one
 //   node scripts/text-owner.mjs --only <name>   only the cases whose name fits this pattern, such as "^Undo.* app$"
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -13,8 +15,10 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { casesOf, titleOf } from '../test-support/text-owner-cases.mjs';
 
-const { values: { known, only } } = parseArgs({ options: { known: { type: 'boolean' }, only: { type: 'string' } } });
-const env = { ...process.env, ...(only && { TEXT_OWNER_ONLY: only }) };
+const { values: { known, only, box } } = parseArgs({ options: { known: { type: 'boolean' }, only: { type: 'string' },
+  box: { type: 'string' } } });
+if (box !== undefined && box !== 'rich') throw new Error(`No such box: ${box}`);
+const env = { ...process.env, ...(only && { TEXT_OWNER_ONLY: only }), ...(box && { TEXT_OWNER_BOX: box }) };
 const kept = process.env.AGILITY_EVIDENCE_DIR;
 const out = kept ? resolve(kept, 'text-owner') : mkdtempSync(join(tmpdir(), 'text-owner-'));
 const lines = join(out, 'lines.jsonl');

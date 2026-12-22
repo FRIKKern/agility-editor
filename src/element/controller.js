@@ -7,6 +7,7 @@ import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
 import { createSubmission } from './host-local.js';
 import { createKeyboardLift, createKeyRun } from './keyboard.js';
 import { createProofState, editorRev } from './proof.js';
+import { inReadingOrder, sameIds, selectionOf } from './selected.js';
 import { stepLabel } from './step-label.js';
 
 /** @import { Section } from '../model/types.js' */
@@ -52,7 +53,7 @@ export function createController(host) {
 
   const locked = () => host.isReadOnly() || busy();
   const activeFrame = () => effectiveFrame(section, host.getFrame());
-  const selObj = (ids = selected) => (section && ids.length ? { section: section.id, ids: [...ids] } : null);
+  const selObj = (ids = selected) => selectionOf(section, ids);
   const postSelect = (post, at, compare = true) => {
     const ids = [...selected];
     const want = () => selGen === at && (!compare || ids.join('\0') !== lastIds);
@@ -70,7 +71,7 @@ export function createController(host) {
 
   function setSelection(/** @type {string[]} */ ids) {
     const at = epoch, gen = selGen;
-    const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
+    const changed = !sameIds(ids, selected);
     if (changed) finishKeyRun();
     if (epoch !== at || selGen !== gen) return;
     if (changed) { input.deselect(); selGen += 1; }
@@ -212,7 +213,7 @@ export function createController(host) {
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
-        fields: host.getFields?.(), flow: history.canReorder() };
+        fields: host.getFields?.(), flow: history.canReorder(), local: request.local() };
     },
     get selected() { return [...selected]; },
     get rev() { return rev; },
@@ -247,8 +248,7 @@ export function createController(host) {
     proof,
     setSelection,
     select(/** @type {string[]} */ ids) {
-      const wanted = new Set(ids);
-      setSelection(section?.blocks.map((block) => block.id).filter((id) => wanted.has(id)) ?? []);
+      setSelection(inReadingOrder(section, ids));
     },
     toggleBlock(/** @type {string} */ id) {
       if (section) setSelection(toggleSelection(section, selected, id));

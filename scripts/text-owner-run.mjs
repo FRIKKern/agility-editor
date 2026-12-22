@@ -6,6 +6,7 @@ import { describe, test } from 'node:test';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { author, Refused } from '../test-support/text-owner-author.mjs';
 import { dealt, titleOf } from '../test-support/text-owner-cases.mjs';
+import { paperEditorFile } from '../test-support/paper-editor.mjs';
 import { startTestChrome } from './lib/chrome.mjs';
 
 /** @typedef {import('../test-support/text-owner-cases.mjs').Case} Case */
@@ -33,6 +34,8 @@ async function found(port, each, signal) {
   } finally { await a?.close(); }
 }
 
+// Agility's own page serves the shared editor when this names its file (lib/paper-editor.mjs).
+if (process.env.TEXT_OWNER_BOX === 'rich') process.env.AGILITY_PAPER_EDITOR = await paperEditorFile();
 const parts = dealt(4);
 assert.ok(parts.length, 'there are cases to run');
 describe('who owns the words', { concurrency: parts.length }, () => {

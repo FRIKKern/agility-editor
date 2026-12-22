@@ -45,11 +45,13 @@ function look() {
 export async function author(port, at, { blocks: list = blocks(), fields = [], values, width = 1440, agent } = {}) {
   const content = { section: sectionOf(list), fields, ...(values && { values }) };
   const server = await (at === 'page' ? ownPage(content, agent) : appPage(content));
+  const rich = process.env.TEXT_OWNER_BOX === 'rich';
   const tab = await openTab(port, { timeoutMs: 8000 }), { send, evaluate } = tab, { press } = keyboard(tab);
   const resize = (/** @type {number} */ to) => send('Emulation.setDeviceMetricsOverride',
     { width: to, height: 900, deviceScaleFactor: 1, mobile: false });
   const opens = () => until(() => evaluate(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
     && !!document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]')
+    && ${!rich || `!!customElements.get('bp-paper-canvas')`}
     && ${at === 'page' || `document.querySelector('#status').dataset.state === 'ready'`}`)
     .catch(() => false), 'the page');
   const ready = () => opens().catch(async () => assert.fail(`the page does not open: ${await said()}`));
@@ -108,6 +110,7 @@ export async function author(port, at, { blocks: list = blocks(), fields = [], v
     await pressOn(block(id), 2, 5);
     await sleep(250);
     if (!await writing()) throw new Refused(`the text of ${id} does not open`);
+    if (rich) assert.ok(await evaluate(`!!document.activeElement.closest('bp-paper-canvas')`), 'the formatted box');
     await press('End');
   };
   /** Types at a steady pace that doesn't wait for the page. A line end is Enter. */

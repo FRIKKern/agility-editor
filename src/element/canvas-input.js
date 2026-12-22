@@ -101,13 +101,14 @@ export function createCanvas(doc, ctrl) {
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   const open = canvasWriter(canvas, ctrl, say, run => pressing && Boolean(held = run));
-  const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
+  const start = (/** @type {Event} */ ev, key = '', at = ev.target, press = undefined) => {
     const node = liveBlock(canvas, at);
     if (!node || (key && ev.target !== node)) return false;
     // A move by key still shown lands first. Later it would take the open text away.
     const { blockId } = node.dataset, moved = ctrl.keyRunActive();
     if (moved) ctrl.finishKeyRun();
-    return open(moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node, key);
+    return open(moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node, key, 'edit', false,
+      press);
   };
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
@@ -122,7 +123,7 @@ export function createCanvas(doc, ctrl) {
   canvas.addEventListener('dblclick', (ev) => {
     const at = ev.target === canvas ? doc.elementFromPoint?.(ev.clientX, ev.clientY) ?? canvas : ev.target;
     const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
-    if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
+    if (!handle && !isTextInput(ev) && start(ev, '', at, ev)) ev.preventDefault();
   });
   // Like Enter, a palette quote needs its caret before the host hears the new batch and locks the canvas.
   /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
