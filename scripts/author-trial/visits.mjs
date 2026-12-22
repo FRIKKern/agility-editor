@@ -1,9 +1,8 @@
-// Round three, fourth run: the whole landing page with a change of mind, the phone and publishing, on both versions.
-import { landing } from './landing.mjs';
-import { sideBySide } from './tries.mjs';
+// Round three, last run: a page that is published already, and three columns made with numbers.
+import { byNumbers, published } from './again.mjs';
 
 const BOTH = ['new', 'main'];
 export const stories = {
-  'heading-then-text': { on: BOTH, play: sideBySide.heading },
-  landing: { on: BOTH, play: landing },
+  'published-already': { on: BOTH, play: published },
+  'columns-by-numbers': { on: BOTH, play: byNumbers },
 };
