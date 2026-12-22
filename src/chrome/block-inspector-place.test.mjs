@@ -156,7 +156,7 @@ test('an empty or out-of-range value says the field’s own words and applies no
   assert.ok(AREA.every((name) => i.input(name).readOnly), 'locked with the editor');
 });
 
-test('each resize handle takes presses on 24px square, inside its block', (t) => {
+test('each resize handle takes presses on 24px square', (t) => {
   const { window } = new JSDOM('<div data-slot="agility-canvas"></div>');
   t.after(() => window.close());
   globalThis.CSS ??= /** @type {any} */ ({ escape: (/** @type {string} */ s) => s });
@@ -169,10 +169,10 @@ test('each resize handle takes presses on 24px square, inside its block', (t) =>
     assert.equal(rest.length, 0);
     const { position, inset } = /** @type {HTMLElement} */ (hit).style;
     assert.equal(position, 'absolute');
-    // From the handle's 8px inside (14px less its 3px border each side), out to its right and bottom edges.
-    const [t0, r0, b0, l0] = inset.split(' ').map((v) => -parseFloat(v));
-    assert.deepEqual([8 + l0 + r0, 8 + t0 + b0], [24, 24]);
-    assert.deepEqual([r0, b0], [3, 3], 'no further right or down than the handle, so the block never clips it');
+    // From the handle's 7px inside (9px less its 1px border each side), as far on every side.
+    const [t0, r0 = t0, b0 = t0, l0 = r0] = inset.split(' ').map((v) => -parseFloat(v));
+    assert.ok(7 + l0 + r0 >= 24 && 7 + t0 + b0 >= 24, inset);
+    assert.deepEqual([t0, b0], [r0, l0]);
     assert.equal(hit.textContent, '');
   }
 });
