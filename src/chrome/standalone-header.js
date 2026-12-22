@@ -12,7 +12,7 @@ const CORNER = `polygon(
   var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
 )`;
 /** Where the header is two rows, and where Live page goes into More so that a wider one still is one row. */
-const PHONE = '(width < 600px)', TIGHT = '(width < 960px)';
+const PHONE = '(width < 600px)', TIGHT = '(width < 1000px)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };

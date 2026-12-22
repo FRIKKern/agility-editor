@@ -101,8 +101,16 @@ test('what the check found stands beside Check page, and where the header is ful
 
   // Too long for one line beside Check page, it breaks between two parts, and leaves no dot behind.
   const beside = page.header.querySelector('[data-slot=agility-found]');
-  Object.defineProperties(beside, { scrollWidth: { value: 400 }, clientWidth: { value: 300 } });
+  Object.defineProperties(beside, { scrollWidth: { value: 400 }, clientWidth: { value: 300, configurable: true } });
   page.resize({ width: 1440, height: 900, em: 16 });
+  assert.deepEqual(shown(), ['1 problem on Web\nEmail: 3 differences', '']);
+
+  // A window that gets wider or narrower breaks it anew.
+  Object.defineProperties(beside, { clientWidth: { value: 500, configurable: true } });
+  page.window.dispatchEvent(new page.window.Event('resize'));
+  assert.deepEqual(shown(), ['1 problem on Web · Email: 3 differences', '']);
+  Object.defineProperties(beside, { clientWidth: { value: 200, configurable: true } });
+  page.window.dispatchEvent(new page.window.Event('resize'));
   assert.deepEqual(shown(), ['1 problem on Web\nEmail: 3 differences', '']);
 });
 

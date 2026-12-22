@@ -160,7 +160,7 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
     if (!(target instanceof win.Element)) return;
     // View and the history buttons. A bar that stands at the window's top (calm-bar.js) shows them whole there.
     const bar = /** @type {HTMLElement | null} */ (target.closest('[data-slot=agility-bar]'));
-    const stands = bar?.style.insetBlockStart === '0px' && bar.getBoundingClientRect().top === 0;
+    const stands = bar?.style.insetBlockStart === '0px' && Math.abs(bar.getBoundingClientRect().top) < 1;
     if (!pressed && !stands && bar && target.closest('ui-toolbar, ui-popover-trigger')) return fitWhileSettling(target);
     if (!pinned()) return;
     if (aside.contains(target)) {

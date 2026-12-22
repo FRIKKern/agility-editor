@@ -115,7 +115,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.deepEqual([first.publishDisabled, first.reason], ['true', 'Run Check page first'],
           `${at}: Publish request waits for a check and says why`);
         // "Not checked yet" shows the reason beside the pair, or in the bar's line where the header has no room.
-        if (width >= 960) {
+        if (width >= 1000) {
           assert.ok(first.found.right <= first.check.left && first.check.left - first.found.right <= 16, at);
         }
         assert.ok(first.heights.length >= 8 && first.heights.every((high) => Math.abs(high - 36) < 1),
@@ -178,7 +178,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         const names = stops.filter(({ block }) => !block).map(({ name }) => name);
         t.diagnostic(`${at}: ${names.join(' → ')}`);
         // After a clean check, Publish request stays beside Check page, and the result carries one of its own.
-        const order = ['+ Block', 'Web', ...(width >= 960 ? ['Live page'] : []), 'More', 'Check page',
+        const order = ['+ Block', 'Web', ...(width >= 1000 ? ['Live page'] : []), 'More', 'Check page',
           'Publish request', width < 600 ? 'Compact' : 'Wide', 'View'];
         assert.deepEqual(names.slice(0, order.length), order, `${at}: ${names.join(' → ')}`);
         const under = `${q('#proof-status')}.nextElementSibling?.dataset.slot`;

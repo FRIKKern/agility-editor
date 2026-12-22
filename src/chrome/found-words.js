@@ -1,5 +1,5 @@
 // What the check found ("Not checked yet", "2 problems on Web · Email: 3 differences from Web · Terminal: 1"), drawn
-// where there is room for it. The summary itself (surface-parity.js) is read out only. From 960 px it is drawn beside
+// where there is room for it. The summary itself (surface-parity.js) is read out only. From 1000 px it is drawn beside
 // Check page, in a place of one size, so a new result moves no button. Under that, in the bar's line of messages
 // while nothing else is said there (said-place.js); alone there, "Not checked yet" needs its subject.
 import { putSaid } from './said-place.js';
@@ -48,6 +48,8 @@ export function drawFound({ doc, editor, found, tight }) {
     new Observer(draw).observe(found, { childList: true, characterData: true, subtree: true, attributes: true });
   }
   tight?.addEventListener?.('change', draw);
+  // Its place gets wider and narrower with the window.
+  doc.defaultView?.addEventListener?.('resize', () => { if (!tight?.matches) lines(beside, wordsOf(found)); });
   // The beginning is drawn once it stands in the page, where its width can be read.
   Promise.resolve().then(draw);
   return beside;

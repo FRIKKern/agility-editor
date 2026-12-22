@@ -40,8 +40,9 @@ export function frameForWidth(width) {
 /**
  * @param {Editor} editor a connected <bp-agility>
  * @param {{ width?: number, parent?: Element, stay?: boolean }} [options] the starting width (else the widest one
- *   that fits), where the bar goes (else just before the editor), and whether the editor's bar stays at the window's
- *   top, which only a page of its own asks for: an app may have a bar of its own there
+ *   that fits), where the bar goes (else just before the editor), and `stay`, whether the editor's bar stays at the
+ *   window's top. That is for Agility's own page only: it moves the page's scroll padding, and an app may have a bar
+ *   of its own there
  */
 export function mountViewport(editor, { width, parent, stay = false } = {}) {
   const doc = editor.ownerDocument;
@@ -51,7 +52,7 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   /** @param {number} available @param {string[]} frames */
   const fittingWidth = (available, frames) => {
     if (!available) return undefined;
-    const widths = VIEWPORT_WIDTHS.filter((width) => !frames.length || frames.includes(frameAt(width, canvas)));
+    const widths = VIEWPORT_WIDTHS.filter((width) => !frames.length || frames.includes(fit.frame(width)));
     return widths.findLast((width) => width <= available) ?? widths[0];
   };
   /** @type {ViewportState} */

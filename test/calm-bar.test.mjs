@@ -47,6 +47,15 @@ test('over a canvas that scrolls sideways it is fixed while the editor passes un
   assert.equal(bar.style.position, 'sticky', 'past the editor it goes with it');
 });
 
+test('a fixed bar that grows, as with a refused save, gives the page its new height at once', () => {
+  const { bar, editor, scroll, fit } = mount({ wide: true });
+  scroll(-400);
+  assert.equal(editor.style.paddingBlockStart, '49px');
+  Object.assign(bar, { getBoundingClientRect: () => ({ height: 90, top: 0 }) });
+  fit();
+  assert.equal(editor.style.paddingBlockStart, '90px');
+});
+
 test('where the bar would take over a fifth of the window, only its line of messages stays', () => {
   const { bar, said, window, scrolled } = mount({ high: 280, line: 220 });
   assert.equal(bar.style.insetBlockStart, '-214px');

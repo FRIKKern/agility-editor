@@ -1,6 +1,6 @@
-// At 390 x 844 the selected block and the field being edited stay in sight: between the window's top and the
-// inspector sheet, and with View open, between its tools (lying over the canvas) and the sheet. Escape or a press
-// outside folds the tools; at 1440 they stay in the bar.
+// At 390 x 844 the selected block and the field being edited stay in sight, between the window's top and the inspector
+// sheet. View opens as a menu over the canvas, at 390 and 1440: nothing under it moves, focus goes into it, and Escape
+// or a press outside shuts it.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
