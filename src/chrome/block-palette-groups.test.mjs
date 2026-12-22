@@ -36,7 +36,7 @@ test('Basics come first as buttons named for what they add, then the columns, th
   ]);
   const [basics, side, layouts] = groups.map(({ children }) => children.at(-1).children);
   assert.deepEqual(groups[1].children.map(({ tag, textContent }) => tag === 'p' && textContent).filter(Boolean),
-    ['Each with a picture, a heading and a text.']);
+    ['Each with an image, a heading and text.']);
   assert.deepEqual(side.map((item) => item.dataset.templateId), SIDE);
   assert.deepEqual(basics.map((item) => item.dataset.templateId), BASICS);
   assert.deepEqual(layouts.map((item) => item.dataset.templateId),

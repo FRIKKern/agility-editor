@@ -169,7 +169,8 @@ export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
     const shown = writing || editor.focusBlock(id);
     close();
     if (!shown) button.focus();
-    if (!writing && (!quote || shown)) say?.(addedSaid(insertion), !shown);
+    // What opens for typing the editor says itself, once the host has said yes (canvas-input.js).
+    if (!write) say?.(addedSaid(insertion), !shown);
   }
 
   // the palette plans against the page as it is when it opens, however it was opened

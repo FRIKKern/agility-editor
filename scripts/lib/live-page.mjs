@@ -167,7 +167,7 @@ function frameCss(section, name) {
   for (const { area } of Object.values(places)) {
     if (Number.isInteger(area?.[2])) nextRow = Math.max(nextRow, area[2]);
   }
-  const air = rowAir(section, name);
+  const air = rowAir(section, name, places);
   const rules = [`[data-section] { --agility-cols: ${cols}; }`];
   for (const [index, block] of section.blocks.entries()) {
     const place = Object.hasOwn(places, block.id) ? places[block.id] : undefined;

@@ -4,62 +4,50 @@
 // side. Where a screen is narrower (mobile, 375 px) they wrap and stack in reading order, with no media query. A
 // gutter is padding inside the column before it, so a stacked column never overflows. Classic Outlook ignores the
 // divs, so a fixed-width ghost table in conditional comments holds the same columns there, top-aligned.
-import { MAIL_GUTTER_PX } from './mail-article.js';
-import { columnWidths } from './side-by-side.js';
+import { isMetric } from '../model/block-words.js';
+import { columnWidths, LEAST_PX, NUMBERS_PX } from './side-by-side.js';
 import { webColumns, webPlacementLoss } from './web-placement-loss.js';
+import {
+  BAND_CLOSE, bandOpen, COLUMN_AIR, columnClose, columnOpen, GUTTER_PX, MAIL_BAND_PX, NUMBERS_AIR,
+} from './mail-columns-markup.js';
 import { bandOf, budget, listed, listOf, put } from './mail-columns-read.js';
+import { METRIC_CELL } from './mail-metric.js';
 
 /** @typedef {import('./mail-columns-read.js').Budget} Budget */
+/** @typedef {{ nodes: readonly { id: string, type?: string, sourceType?: string, content?: unknown }[] }} Chunk */
 const SavedTypeError = TypeError;
-/** @typedef {{ columns: string[][], widths: number[] }} MailBand */
-
-export const MAIL_BAND_PX = 600 - 2 * MAIL_GUTTER_PX;
-export const GUTTER_PX = 24;
-const LEAST_PX = 200, AIR_PX = 20;
-const TABLE = 'role="presentation" cellpadding="0" cellspacing="0" border="0"';
-const mso = (/** @type {string} */ html) => `<!--[if mso]>${html}<![endif]-->`;
-
-const BAND_STYLE = `max-width: ${MAIL_BAND_PX}px;`;
-// Outlook's ghost table, written and read back (`§` is a column's width).
-const GHOST_BAND = mso(`<table ${TABLE} width="${MAIL_BAND_PX}"><tr>`);
-const ghostColumn = (/** @type {number | string} */ width) =>
-  mso(`<td width="${width}" valign="top" style="padding-top: ${AIR_PX}px;">`);
-const ghostNext = (/** @type {boolean} */ last) => mso(`</td>${last ? '' : `<td width="${GUTTER_PX}"></td>`}`);
-const GHOST_CLOSE = mso('</tr></table>');
-
-/** @param {number | string} count */
-const bandOpen = (count) => `<tr><td data-columns="${count}"><div style="${BAND_STYLE}">${GHOST_BAND}`;
-/** @param {number | string} width @param {number | string} cap the width and its gutter @param {boolean} last */
-const columnOpen = (width, cap, last) => ghostColumn(width) +
-  `<div style="display: inline-block; width: 100%; max-width: ${cap}px; margin-top: ${AIR_PX}px;` +
-  ` vertical-align: top;` +
-  `${last ? '' : ` box-sizing: border-box; padding-right: ${GUTTER_PX}px;`}"><table ${TABLE} width="100%"><tbody>`;
-/** @param {boolean} last */
-const columnClose = (last) => `</tbody></table></div>${ghostNext(last)}`;
-const BAND_CLOSE = `${GHOST_CLOSE}</div></td></tr>`;
+const apply = Reflect.apply, includes = String.prototype.includes;
+/** Columns beside each other, or one below the other when it has no widths.
+ * @typedef {{ columns: string[][], widths: number[] }} MailBand */
+/** Whether a rendered row is a number over its label. @param {string} row */
+export const isNumber = (row) => apply(includes, row, [METRIC_CELL]);
 
 /** The bands the email lays out as columns: Web's side-by-side bands whose blocks keep their order in the mail stack
- * and share no keep-together group with a block outside, while each column keeps at least 200 px, as on Web
- * (column-limit.js): three stand one below the other.
- * @param {unknown} section @param {readonly { nodes: readonly { id: string }[] }[]} chunks @returns {MailBand[]} */
+ * and share no keep-together group with a block outside. Each column keeps at least 200 px, as on Web, or 120 where all
+ * are numbers (column-limit.js). Where one can't, they stand one below the other, and the band has no widths.
+ * @param {unknown} section @param {readonly Chunk[]} chunks @returns {MailBand[]} */
 export function mailBands(section, chunks) {
-  const order = chunks.flatMap(({ nodes }) => nodes.map(({ id }) => id));
+  const sent = chunks.flatMap(({ nodes }) => nodes), order = sent.map(({ id }) => id);
   return webColumns(section).bands.flatMap(({ columns, spans }) => {
     const ids = columns.flat(), start = order.indexOf(ids[0]);
     const split = chunks.some(({ nodes }) => nodes.some(({ id }) => ids.includes(id)) &&
       !nodes.every(({ id }) => ids.includes(id)));
-    const widths = columnWidths(spans, MAIL_BAND_PX, GUTTER_PX, LEAST_PX);
-    return start < 0 || split || !widths || ids.some((id, i) => order[start + i] !== id) ? [] : [{ columns, widths }];
+    if (start < 0 || split || ids.some((id, i) => order[start + i] !== id)) return [];
+    const numbers = sent.slice(start, start + ids.length).every(({ content, sourceType, type }) =>
+      isMetric({ .../** @type {object} */ (content), type: sourceType ?? type }));
+    const widths = columnWidths(spans, MAIL_BAND_PX, GUTTER_PX, numbers ? NUMBERS_PX : LEAST_PX);
+    return widths || !numbers ? [{ columns, widths: widths ?? [] }] : [];
   });
 }
 
 /** The email's layout of a Web section's mail chunks: its column bands, the most columns in one, and the placement
  * the email cannot hold (web-placement-loss.js). @param {unknown} section
- * @param {readonly { nodes: readonly { id: string }[] }[]} chunks */
+ * @param {readonly Chunk[]} chunks */
 export function mailLayout(section, chunks) {
   const bands = mailBands(section, chunks);
-  const loss = webPlacementLoss(section, new Set(bands.flatMap(({ columns }) => columns.flat())));
-  return { bands, columns: Math.max(1, ...bands.map(({ columns }) => columns.length)), losses: loss ? [loss] : [] };
+  const beside = bands.flatMap(({ columns, widths }) => widths.length ? [columns] : []);
+  const loss = webPlacementLoss(section, new Set(beside.flat(2)));
+  return { bands, columns: Math.max(1, ...beside.map((columns) => columns.length)), losses: loss ? [loss] : [] };
 }
 
 // columnStacks and joinColumnRows read their caller's ids, rows and bands once per call as own data
@@ -84,8 +72,9 @@ function placed(b, ids, bands) {
   return out;
 }
 
-/** Each row's stack: `band/column` for a row in a column, '' outside any band. A callout gap spaces two callouts
- * only within one stack, so a column's first row stays level with its neighbours' (mail-render.js).
+/** Each row's stack: `band/column` for a row in a column, `below/band/column` where the columns stand one below the
+ * other, '' outside any band. A callout gap spaces two callouts only within one stack, so a column's first row stays
+ * level with its neighbours' (mail-render.js).
  * @param {unknown} ids @param {unknown} [bands] the transform's MailBand list */
 export function columnStacks(ids, bands) {
   const b = budget(), list = listed(b, ids, 'the block ids');
@@ -93,10 +82,10 @@ export function columnStacks(ids, bands) {
   for (let i = 0; i < list.length; i += 1) put(out, i, '');
   const found = placed(b, list, bands);
   for (let band = 0; band < found.length; band += 1) {
-    const { columns } = found[band];
+    const { columns, widths } = found[band], stack = widths.length ? `${band}/` : `below/${band}/`;
     let at = found[band].at;
     for (let c = 0; c < columns.length; c += 1) {
-      for (let r = 0; r < columns[c].length; r += 1) put(out, at++, `${band}/${c}`);
+      for (let r = 0; r < columns[c].length; r += 1) put(out, at++, stack + c);
     }
   }
   return out;
@@ -114,11 +103,15 @@ export function joinColumnRows(ids, rows, bands) {
   const found = placed(b, list, bands);
   for (let f = 0; f < found.length; f += 1) {
     const { columns, widths } = found[f];
-    let at = found[f].at;
+    let at = found[f].at, air = NUMBERS_AIR;
+    if (!widths.length) continue;
+    for (let c = 0, i = at; c < columns.length; c += 1) {
+      for (let r = 0; r < columns[c].length; r += 1) if (!isNumber(/** @type {string} */ (out[i++]))) air = COLUMN_AIR;
+    }
     for (let index = 0; index < columns.length; index += 1) {
       const last = index === columns.length - 1, width = widths[index];
-      put(out, at, (index ? '' : bandOpen(columns.length)) + columnOpen(width, width + (last ? 0 : GUTTER_PX), last) +
-        out[at]);
+      put(out, at, (index ? '' : bandOpen(columns.length)) +
+        columnOpen(width, width + (last ? 0 : GUTTER_PX), last, air) + out[at]);
       at += columns[index].length;
       put(out, at - 1, out[at - 1] + columnClose(last) + (last ? BAND_CLOSE : ''));
     }
@@ -127,82 +120,3 @@ export function joinColumnRows(ids, rows, bands) {
   for (let i = 0; i < out.length; i += 1) html += out[i];
   return html;
 }
-
-const WIDTH = '([1-9]\\d{0,2})';
-const source = (/** @type {string} */ html, /** @type {string[]} */ groups) =>
-  html.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/§/g, () => groups.shift() ?? '');
-const pattern = (/** @type {string} */ html, /** @type {string[]} */ groups) => new RegExp(source(html, groups), 'y');
-const OPEN = pattern(bandOpen('§'), ['([2-9])']);
-const COLUMN = [false, true].map((last) => pattern(columnOpen('§', '§', last), [WIDTH, WIDTH]));
-const NEXT = [false, true].map((last) => pattern(columnClose(last), []));
-const CLOSE = pattern(BAND_CLOSE, []);
-
-/** @typedef {{ count: number, index: number, rows: number, sum: number }} ColumnState */
-/** @returns {ColumnState} */
-export const columnState = () => ({ count: 0, index: 0, rows: -1, sum: 0 });
-
-/** Read the column markup at `at` for the mail validator (mail-markup.js). Returns the offset after it, or -1 when
- * it is out of place: a band of two to nine columns, none empty or under 200 px, whose widths and gutters fill the
- * band.
- * Block rows inside a column are the validator's own; it counts them in `state.rows`.
- * @param {string} html @param {number} at @param {ColumnState} state */
-export function readColumns(html, at, state) {
-  const read = (/** @type {RegExp} */ re) => {
-    re.lastIndex = at;
-    return re.exec(html);
-  };
-  for (;;) {
-    const last = state.index === state.count - 1;
-    let found;
-    if (!state.count && (found = read(OPEN))) Object.assign(state, { count: Number(found[1]), index: 0, rows: -1 });
-    else if (state.rows < 0 && state.index < state.count && (found = read(COLUMN[Number(last)]))) {
-      const width = Number(found[1]), cap = Number(found[2]);
-      if (width < LEAST_PX || cap !== width + (last ? 0 : GUTTER_PX)) return -1;
-      state.sum = (state.index ? state.sum : 0) + cap;
-      state.rows = 0;
-    } else if (state.rows > 0 && (found = read(NEXT[Number(last)]))) {
-      state.index++;
-      state.rows = -1;
-    } else if (state.count && state.index === state.count && (found = read(CLOSE))) {
-      if (state.sum !== MAIL_BAND_PX) return -1;
-      state.count = 0;
-    } else return state.count && state.rows < 0 ? -1 : at;
-    at += found[0].length;
-  }
-}
-
-// The four ghost shapes, as the parser keeps a comment's text: without `<!--` and `-->`.
-const GHOSTS = [GHOST_BAND, ghostColumn('§'), ghostNext(false), ghostNext(true), GHOST_CLOSE]
-  .map((html) => new RegExp(`^${source(html.slice(4, -3), [WIDTH])}$`));
-/** @typedef {{ tag: string, attrs: Map<string, string>, children: Part[], text?: string }} Part */
-/** @param {Part | null | undefined} node @param {string} tag */
-const only = (node, tag) => node?.children.length === 1 && node.children[0].tag === tag ? node.children[0] : null;
-/** The `display` a style attribute sets; the last declaration wins. @param {string} [style] */
-const display = (style = '') => style.split(';').map((rule) => rule.split(':'))
-  .filter(([name]) => name.trim().toLowerCase() === 'display').at(-1)?.[1]?.trim().toLowerCase();
-
-/** @type {WeakMap<Part, boolean>} */ const bands = new WeakMap();
-/** Whether `node` is a band's div as the renderer writes it: the ghost table's four shapes in order around
- * two to nine column divs, whose widths of at least 200 px and gutters fill the band. @param {Part} node */
-function isBand(node) {
-  if (node.tag !== 'div' || node.attrs.get('style') !== BAND_STYLE) return false;
-  if (!bands.has(node)) {
-    /** @type {number[]} */ const widths = [];
-    const shape = node.children.map(({ tag, text = '' }) => {
-      if (tag === 'div') return 'd';
-      const at = tag === '#conditional' ? GHOSTS.findIndex((re) => re.test(text)) : -1;
-      if (at === 1) widths.push(Number(GHOSTS[1].exec(text)?.[1]));
-      return 'bcnle'[at] ?? '?';
-    }).join('');
-    bands.set(node, /^b(?:cdn){1,8}cdle$/.test(shape) && widths.every((width) => width >= LEAST_PX) &&
-      widths.reduce((sum, width) => sum + width + GUTTER_PX, -GUTTER_PX) === MAIL_BAND_PX);
-  }
-  return bands.get(node) ?? false;
-}
-
-/** Whether mail-compat.js's fluid-stack walk may find a table or comment `child` in `node`: a button's table in a cell
- * (mail-markup.js), Outlook's ghost table in a band, or a column's own stack in an inline-block div.
- * @param {Part} node @param {Part} child @param {boolean} topLevelBand */
-export const nestedPart = (node, child, topLevelBand) => child.tag === '#conditional' ? topLevelBand && isBand(node)
-  : child.tag === 'table' && (node.tag === 'td' ? !!only(only(only(child, 'tr'), 'td'), 'a')
-    : node.tag === 'div' && display(node.attrs.get('style')) === 'inline-block');

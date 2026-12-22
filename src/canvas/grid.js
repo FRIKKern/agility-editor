@@ -9,7 +9,7 @@ import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import {
-  ROW_AIR, articleFlags, canvasInset, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
+  articleFlags, canvasInset, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
 } from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, lengthOf, listHas, put, saved, textOf,
@@ -152,9 +152,8 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
     node.setAttribute('tabindex', '-1');
     applyBoundNote(node, block, fields);
     paintArea(node, area);
-    const [above, below] = space(id);
-    if (above) node.style.marginBlockStart = ROW_AIR;
-    if (below) node.style.marginBlockEnd = ROW_AIR;
+    const air = space(id);
+    if (air) node.style.marginBlockStart = air;
     if (fitted && cols === 8) keepTallBox(node, area, row);
     const z = field(place, 'z');
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);

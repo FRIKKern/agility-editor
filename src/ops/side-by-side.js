@@ -5,6 +5,9 @@
 // Items, areas and spans are read as own data: no getter or Array.prototype member runs, a prototype never supplies
 // a key, a list length is read once and must be one, and a hostile proxy reads as no data instead of throwing.
 
+/** The least width of a column that is read, and of one that only has numbers. */
+export const LEAST_PX = 200, NUMBERS_PX = 120;
+
 /** @typedef {[number, number, number, number]} Area */
 /** @typedef {{ id: string, area?: unknown }} Placed */
 /** @typedef {{ columns: string[][], spans: number[] }} Band */

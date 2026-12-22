@@ -1,5 +1,6 @@
-// A row of three in an article stands side by side only where each column gets 200 px. Below that the page shows its
-// Compact layout, in the middle. One number says where, and the editor, readers and Check page all use it.
+// A row of three in an article stands side by side only where three equal columns get 200 px, or 120 where all are
+// numbers. Below that the page shows its Compact layout, in the middle. One number says where, and the editor, readers
+// and Check page all use it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -25,12 +26,17 @@ function page(count, span, edit = () => {}) {
   edit(section);
   return section;
 }
+const numbers = (/** @type {any} */ section) => section.blocks.slice(-3).forEach((/** @type {any} */ block) =>
+  Object.assign(block, { type: 'callout', tone: 'metric', title: '48%' }));
 const PAGES = {
   'the starting page': [startPage(), 0],
   'three': [page(3, 6), 61.5],
   'three, with large gaps': [page(3, 6, (s) => { s.layout.grid.gap = 'token:gap.l'; }), 63],
   'three wide ones': [page(3, 8), 0],
-  'three uneven ones': [page(3, 6, (s) => { s.layout.frames.wide.places.c0.area = [12, 6, 13, 10]; }), 0],
+  'three uneven ones': [page(3, 6, (s) => { s.layout.frames.wide.places.c0.area = [12, 6, 13, 10]; }), 61.5],
+  'three narrow ones': [page(3, 4), 61.5],
+  'three numbers': [page(3, 6, numbers), 0],
+  'two numbers and a text': [page(3, 6, (s) => { numbers(s); s.blocks.at(-1).tone = 'note'; }), 61.5],
   'two': [page(2, 8), 0],
   'four': [page(4, 4), 0],
   'three on a page without the article choice': [page(3, 6, (s) => { delete s.layout.article; }), 0],
@@ -52,6 +58,9 @@ test('the limit is where three columns get 200 px each, with the page’s own ma
   assert.equal(wideFrom(page(3, 6)), 984);
   assert.equal(wideFrom(startPage()), 768);
   assert.equal(columnLimit(null), 0);
+  assert.equal(columnLimit(page(3, 6, (s) => { s.blocks.pop(); })), 0, 'a place whose block is gone is no column');
+  const flat = page(3, 6, (s) => { s.layout.frames.wide.places.c0.area = [12, 7, 13, 7]; });
+  assert.equal(columnLimit(flat), 0, 'and so is one with no width');
 });
 
 for (const [name, css] of Object.entries(READERS)) {

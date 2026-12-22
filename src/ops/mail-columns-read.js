@@ -121,16 +121,16 @@ export function listed(b, value, what) {
   return list;
 }
 
-/** A band read as own data: a nonempty list of nonempty columns of block ids, and a number width per column. Anything
- * else is no band. @param {Budget} b @param {unknown} value @returns {MailBand | null} */
+/** A band read as own data: a nonempty list of nonempty columns of block ids, and a number width per column or none at
+ * all. Anything else is no band. @param {Budget} b @param {unknown} value @returns {MailBand | null} */
 export function bandOf(b, value) {
   const band = recordOf(b, value);
   const columns = band && listOf(b, band.columns), widths = band && listOf(b, band.widths);
-  if (!columns || !widths || !columns.length || widths.length !== columns.length) return null;
+  if (!columns || !widths || !columns.length || (widths.length && widths.length !== columns.length)) return null;
   /** @type {string[][]} */ const out = [];
   for (let i = 0; i < columns.length; i += 1) {
     const column = listOf(b, columns[i]);
-    if (!column || !column.length || typeof widths[i] !== 'number') return null;
+    if (!column || !column.length || (widths.length && typeof widths[i] !== 'number')) return null;
     for (let j = 0; j < column.length; j += 1) if (typeof column[j] !== 'string') return null;
     put(out, i, column);
   }

@@ -5,7 +5,7 @@
 // findings it returns are object literals defined by index, and one call's tokens, attributes, rules, declarations
 // and visited parts are charged to one budget: past it the mail is unreadable ('mail-html'), never half-checked.
 import { ARTICLE_OPEN, MAIL_BODY } from './mail-article.js';
-import { nestedPart } from './mail-columns.js';
+import { nestedPart } from './mail-columns-check.js';
 import { safeDarkMode } from './mail-compat-dark.js';
 import { declarations, readHtml, splitMail, stylesheets } from './mail-compat-parse.js';
 import {

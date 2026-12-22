@@ -10,7 +10,6 @@ import { COMPACT_COLS, frameAt, isImpliedFrame } from '../model/place.js';
 import { fresh, isRecord, itemsOf, keysOf, numbersOf, own, slot } from './frame-reads.js';
 import { field, larger, lengthOf, put, saved, textOf } from './grid-read.js';
 import { columnLimit, rowSpace } from './narrow-page.js';
-export { ROW_AIR } from './narrow-page.js';
 export { canvasInset, sectionPadding } from './narrow-page.js';
 export { startOnLine } from './text-line.js';
 
@@ -40,8 +39,8 @@ export function canvasRows(section, name, cols, quotes = false) {
     const place = id && placeOf(places, id);
     put(rows, i, place && field(place, 'area') ? place : { area: [next, 1, ++next, cols + 1] });
   }
-  // The editor draws no space of a quote's own, so there a quote gets the row's (geometry/row-air.js).
-  return { places, rows, article: count > 0 && articleLook(section), space: rowSpace(section, name, quotes) };
+  // The editor draws no space of a quote's own, so there a quote gets all of it (geometry/row-air.js).
+  return { places, rows, article: count > 0 && articleLook(section), space: rowSpace(section, name, places, quotes) };
 }
 
 /** Keep a tall compact box at its authored minimum without expanding other article rows.

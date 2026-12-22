@@ -20,7 +20,8 @@ const COLUMNS = {
 
 /** @param {string} html */
 const parse = (html) => new JSDOM(html).window.document;
-/** The section's own look, and each block outside the pair, without the rows it stands in.
+/** The section's own look, and each block outside the pair, without the rows it stands in and the space between it and
+ * the pair (../src/geometry/row-air.js).
  * @param {Element} section @param {(node: Element) => string | undefined} idOf */
 function look(section, idOf) {
   const kept = [...section.children].filter((node) => !['p1', 'img'].includes(idOf(node) ?? ''));
@@ -28,7 +29,7 @@ function look(section, idOf) {
   return { article: section.hasAttribute('data-article'), blocks: kept.map((node) => {
     const copy = /** @type {HTMLElement} */ (node.cloneNode(true));
     const across = copy.style.gridColumn; // The editor's; a reader's place is in the style sheet.
-    copy.style.gridRow = '';
+    copy.style.gridRow = copy.style.marginBlockStart = '';
     return [copy.outerHTML, across];
   }) };
 }

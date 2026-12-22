@@ -1,7 +1,9 @@
 // Which layout <bp-agility> shows. A `frame` attribute wins, whether the host set it or the author picked a Screen
 // size. Without one the element takes the layout that fits the space its host gives it: Wide from 48em in its own
 // text, 768 px at the usual 16 px (frameAt), Compact below, and it follows a resize across that. It keeps measuring
-// while the attribute is set, so removing the attribute lands on the layout that fits.
+// while the attribute is set, so removing the attribute lands on the layout that fits. While the author writes on the
+// canvas the layout stays, as drawing another closes the text box: it changes once they are done.
+import { whenWritten } from '../canvas/composing.js';
 import { frameAt } from '../chrome/canvas-fit.js';
 
 /** @typedef {import('../geometry/breakpoints.js').FrameName} FrameName */
@@ -19,9 +21,9 @@ export function fitFrame(host, frames) {
   // An element that is not laid out (detached, hidden, no layout engine) measures 0 and keeps the layout it has.
   const measure = () => {
     const width = host.getBoundingClientRect?.().width ?? 0;
-    const canvas = host.querySelector('[data-slot="agility-canvas"]');
+    const canvas = /** @type {HTMLElement | null} */ (host.querySelector('[data-slot="agility-canvas"]'));
     const next = width > 0 ? frameAt(width, canvas ?? host) : fit;
-    if (next === fit) return;
+    if (next === fit || (!host.hasAttribute('frame') && whenWritten(canvas, measure))) return;
     fit = next;
     // The same path as a changed `frame` attribute: finish a key run, drop a lift, render.
     if (!host.hasAttribute('frame')) host.attributeChangedCallback('frame', null, fit);

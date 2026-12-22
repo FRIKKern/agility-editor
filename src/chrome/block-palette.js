@@ -13,7 +13,7 @@ const FILTER_LABEL = 'Filter blocks';
 export const NO_MATCH = 'No block matches that. Clear the filter to see every block.';
 // The basics show as one row of named buttons; their categories and descriptions only feed the filter.
 // Two and three columns stand between them, two buttons under one line of words.
-const GROUPS = [['basics', 'Basics'], ['side', 'Side by side', 'Each with a picture, a heading and a text.'],
+const GROUPS = [['basics', 'Basics'], ['side', 'Side by side', 'Each with an image, a heading and text.'],
   ['layouts', 'Layouts']];
 const SIDE = ['two-columns', 'three-columns'];
 const DETAILS = {
@@ -22,8 +22,8 @@ const DETAILS = {
   image: { category: 'Media', description: 'A picture with a caption.' },
   quote: { category: 'Text', description: 'Quoted words and who said them.' },
   action: { category: 'Links', description: 'A link styled as a button.' },
-  'two-columns': { category: 'Columns', description: 'Two beside each other.', also: 'picture heading text' },
-  'three-columns': { category: 'Columns', description: 'Three beside each other.', also: 'picture heading text' },
+  'two-columns': { category: 'Columns', description: 'Two beside each other.', also: 'image picture heading text' },
+  'three-columns': { category: 'Columns', description: 'Three beside each other.', also: 'image picture heading text' },
   hero: { category: 'Introduction', description: 'A headline, opening text, and an action link.' },
   'split-feature': { category: 'Media', description: 'A heading, a text and an image.', also: 'feature alongside' },
   'callout-card': { category: 'Highlights', description: 'A card that draws attention to a key detail.' },

@@ -111,7 +111,7 @@ test('a figure from another server keeps its stand-in at every width', () => {
   }
 });
 
-test('two side by side stay columns in Email, and three only in a wide Terminal', () => {
+test('side-by-side Web blocks stay columns in Email and in a wide Terminal, and stack at 80 columns', () => {
   const start = createM1Page();
   const section = structuredClone(start);
   section.blocks = section.blocks.filter(({ id }) => id === 'p1' || id === 'h1');
@@ -127,14 +127,14 @@ test('two side by side stay columns in Email, and three only in a wide Terminal'
       { title: String(index + 8), text: 'Seedlings' });
   }
   const cases = [
-    { name: 'single column', section },
+    { name: 'single column', section, stacked: undefined },
     { name: 'starter', section: start, stacked: [['p1', 'img']] },
-    { name: 'Metric strip', section: state.section, stacked: [blockIds], split: [blockIds[0]] },
+    { name: 'Metric strip', section: state.section, stacked: [blockIds] },
   ];
-  for (const { name, section, stacked, split = [] } of cases) {
+  for (const { name, section, stacked } of cases) {
     const at80 = stacked ? [{ message: STACKED, groups: stacked }] : [];
     const { email, tui } = surfaceParity(section, 80);
-    deepEqual(email.differences.flatMap(({ message, blockId }) => message === STACK ? blockId : []), split, name);
+    deepEqual(email.differences.filter(({ message }) => message === STACK), [], `${name} in Email`);
     deepEqual(tui.differences.filter(({ message }) => message === STACKED), at80, `${name} in Terminal at 80`);
     for (const cols of [100, 120]) {
       const wide = surfaceParity(section, cols).tui;

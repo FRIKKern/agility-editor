@@ -108,7 +108,7 @@ test('the exported page sends a missing fragment link as text, like the preview'
   const { email } = buildSurfaceExport(page, exportOptions);
   assert.deepEqual(email.findings, []);
   for (const html of [inspect(page).html, email.html]) {
-    assert.match(html, /<p dir="auto">Return to the top<\/p>/);
+    assert.match(html, /<p(?: style="margin-top: 0;")? dir="auto">Return to the top<\/p>/);
     assert.doesNotMatch(html, /#nowhere/);
   }
 });

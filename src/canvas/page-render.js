@@ -87,7 +87,7 @@ function frameCss(section, scope, frameName) {
   const places = resolvePlaces(section, frameName);
   const cols = line(frame?.cols);
   let next = Math.max(1, ...Object.values(places).map(({ area }) => line(area?.[2])));
-  const air = rowAir(section, frameName);
+  const air = rowAir(section, frameName, places);
   const rules = section.blocks.map(({ id }, i) => {
     const place = Object.hasOwn(places, id) ? places[id] : undefined;
     const [r0, c0, r1, c1] = place?.area ? place.area.map(line) : [next, 1, ++next, cols + 1];

@@ -5,13 +5,15 @@ import { isMetric } from '../model/block-words.js';
 import { ARTICLE_OPEN, PULL } from './mail-article.js';
 import { renderContent, typeOf } from './mail-render-content.js';
 import { flatTop } from './mail-column-top.js';
-import { columnStacks, joinColumnRows } from './mail-columns.js';
+import { columnStacks, isNumber, joinColumnRows } from './mail-columns.js';
 import { anchorTargets, isPageTopLink, mailPageTopSectionId, rowAnchor } from './mail-links.js';
 import { cellOf, RULED } from './mail-cells.js';
-import { endsOnPicture, opensOnPicture } from './mail-callout-gap.js';
+import { COLUMN_GAP, endsOnPicture, opensUnderPicture } from './mail-callout-gap.js';
 import { CALLOUT_GAP, CLOSE, END_ROW, escape, OPEN, validateMailHtml, visible } from './mail-markup.js';
-import { append, fieldsOf, isA, isRecord, MailRenderRefusal, once, readCall, refusal, refuse, report, spreadOf }
-  from './mail-render-read.js';
+import {
+  append, fieldsOf, isA, isRecord, MailRenderRefusal, once, opens as begins, readCall, refusal, refuse, report,
+  spreadOf,
+} from './mail-render-read.js';
 
 export { validateMailHtml };
 export { isPageTopLink, mailPageTopSectionId };
@@ -89,18 +91,23 @@ function render(mailNodes, opts = {}, pictures = undefined) {
   /** @type {string[]} */ const rows = [];
   for (let index = 0; index < nodes.length; index++) {
     const node = nodes[index];
-    const beside = index > 0 && index < stacks.length && stacks[index] === stacks[index - 1];
-    const ruled = beside && RULED.has(typeOf(node)) && RULED.has(typeOf(nodes[index - 1]));
-    // the first row of a column: a callout and a quote keep the space inside their own cell
-    const top = index < stacks.length && stacks[index] !== '' && !RULED.has(typeOf(node))
-      && (index === 0 || stacks[index] !== stacks[index - 1]);
+    const stack = index < stacks.length ? stacks[index] : '', last = index > 0 ? rows[index - 1] : '';
+    const same = index > 0 && index <= stacks.length && stack === stacks[index - 1];
+    const ruled = same && RULED.has(typeOf(node)) && RULED.has(typeOf(nodes[index - 1]));
+    // What opens a column, and what comes after the last, has 48 px over it and none of its own: columns beside each
+    // other carry that themselves (mail-columns.js), and numbers have none. A callout and a quote keep what is in
+    // their own cell. In a column a picture's own heading is right under it.
+    const opens = !same && (stack !== '' || (index > 0 && !isNumber(last)));
+    const top = !RULED.has(typeOf(node)) && (opens || (same && stack !== '' && endsOnPicture(last)
+      && typeOf(node) === 'heading'));
+    const wide = opens && index > 0 && (stack === '' || begins(stack, 'below/'));
     const row = renderRow(node, index, refusals, {
       sectionId, targets, pageUrl, pictures, top, note: (reason) =>
         report(fallbacks,
           { blockId: node?.id, ...(typeof reason === 'string' ? { kind: reason } : reason) }),
     }, pageUrl);
-    const gap = ruled || (beside && endsOnPicture(rows[index - 1]) && opensOnPicture(row));
-    append(rows, (gap ? CALLOUT_GAP : '') + row);
+    const gap = ruled || (same && endsOnPicture(last) && opensUnderPicture(row));
+    append(rows, (wide ? COLUMN_GAP : gap ? CALLOUT_GAP : '') + row);
   }
   const html = (pictures ? ARTICLE_OPEN : OPEN) + joinColumnRows(ids, rows, bands) + CLOSE;
   const { findings } = validateMailHtml(html, /** @type {MailSpec | undefined} */ (expectedSpec));
