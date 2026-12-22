@@ -1,7 +1,7 @@
 // One held Alt gesture can cross multiple writes. Keep directions, never precomputed positions or
 // revision fences. Each key is planned against the last accepted section once its save has settled.
 import { articleFlow, stepArticle } from '../canvas/article-flow.js';
-import { movedShort, pageFollows, partName, partPlace, partStuck } from '../canvas/article-said.js';
+import { movedShown, otherPage, partName, partPlace, partStuck } from '../canvas/article-said.js';
 import { blockChooser } from './choose-blocks.js';
 import { isArrow } from '../core/keys/lift.js';
 import { covers, handleMoveKey, keyChord, moveByKey } from './keyboard.js';
@@ -73,10 +73,10 @@ export function editorKeys(host, run, commit, read, callbacks) {
     return true;
   }
 
-  /** What a move in the order did, whole and in few words.
+  /** What a move in the order did.
    * @param {string} label @param {Section} now @param {string[]} ids @param {string} follows */
   const sayMoved = (label, now, ids, follows) => say(`${label}. ${partPlace(now, ids)}${follows}`,
-    { short: movedShort(now, ids, follows) });
+    movedShown(now, ids, follows));
 
   /** @param {Section} page @param {string} label @param {Parameters<typeof commit>[2]} ops
    * @param {symbol} group @param {(accepted: Section) => void} [message] */
@@ -113,7 +113,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
     const label = `Moved ${partName(drawn, ids, fields)}`;
     const batch = run.take(page);
     send(page, label, [...(batch?.ops ?? []), ...ops], group, accepted =>
-      step ? sayMoved(label, accepted, ids, pageFollows(page, accepted, frame))
+      step ? sayMoved(label, accepted, ids, otherPage(page, accepted, frame))
         : say(moveSaid(accepted, frame, ids, false, fields, page, accepted)));
   }
 
@@ -126,7 +126,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!section || locked) return;
       commit(section, label, list, '', true, { report(error) {
         const now = read().section, moved = !error && list.some(({ op }) => op === 'move-block');
-        const follows = moved && pageFollows(section, now, frame);
+        const follows = moved && otherPage(section, now, frame);
         if (follows) sayMoved(label, now, ids, follows);
       } });
     },

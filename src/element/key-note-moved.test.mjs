@@ -53,7 +53,7 @@ test('too long, a name is cut first, then the short sentence stands for it, and 
     assert.equal(shown(), text);
     lines(window, 70);
     sayKey(canvas, text, { short });
-    assert.equal(shown(), 'Moved Heading “Warm water fro…”. Block 2 of 5. The phone page follows.');
+    assert.equal(shown(), 'Moved Heading “Warm water…”. Block 2 of 5. The phone page follows.');
     lines(window, 50);
     sayKey(canvas, text, { short });
     assert.equal(shown(), short);

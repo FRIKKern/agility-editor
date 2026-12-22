@@ -21,6 +21,12 @@ export const HISTORY_NOT_KEPT = {
   blocked: "Your edit is saved. Undo can't be kept after a reload: the browser doesn't let this page store it.",
 };
 export const HISTORY_LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
+/** What a line of words about the page says in little room. @param {string} words */
+export const pageShort = (words) => words === HISTORY_CLEARED ? 'Undo starts over: page changed elsewhere.'
+  : words === HISTORY_LOST ? 'Undo starts over: the browser had no room.'
+    : Object.values(HISTORY_NOT_KEPT).includes(words) ? "Undo can't be kept after a reload."
+      // What happened comes first. The button beside it, or a second sentence, says how to go back.
+      : /^[^.]+\./.exec(words)?.[0] ?? words;
 
 /** Where words are written that aren't in the page yet: a text on the canvas, or a field beside it. */
 const WRITING = '[data-slot=agility-text], [data-slot=agility-block-inspector] :is(input, textarea)';
