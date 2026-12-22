@@ -6,8 +6,7 @@ import { EDITOR, keyboard, openEditor, until } from './dev-editor-tab.mjs';
 import { paperEditorFile } from './paper-editor.mjs';
 
 export const CTRL = 2, START = 'The lamp stands here.', NEXT = 'The last one.';
-const PAGE = `[...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id] p')]
-  .filter((p) => !p.querySelector('p')).map((p) =>
+const PAGE = `[...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id] p')].map((p) =>
   p.querySelector('textarea')?.value ?? p.textContent).filter(Boolean)`;
 
 /** The page with two paragraphs, p1 and p2. @param {import('node:test').TestContext} t */
@@ -42,16 +41,12 @@ export async function slowWriter(t) {
       assert.ok(performance.now() < end, 'the page never came to rest');
     }
   };
-  /** A double-click by hand, `between` ms from press to press. */
-  const open = async (/** @type {string} */ id, between = 120) => {
+  const open = async (/** @type {string} */ id) => {
     const place = await evaluate(`(() => { const p = document.querySelector('[data-block-id=${id}] p');
       const range = document.createRange(); range.selectNodeContents(p); const r = range.getClientRects()[0];
       return { x: r.left + 5, y: r.top + r.height / 2 }; })()`);
-    for (const clickCount of [1, 2]) {
-      for (const type of ['mousePressed', 'mouseReleased'])
-        await send('Input.dispatchMouseEvent', { type, ...place, button: 'left', clickCount });
-      await sleep(between);
-    }
+    for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased'])
+      await send('Input.dispatchMouseEvent', { type, ...place, button: 'left', clickCount });
   };
   /** Types at one key each `gap` ms, whatever the page does. A line end is Enter. */
   const race = async (/** @type {string} */ words, /** @type {number} */ gap) => {
