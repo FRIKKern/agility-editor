@@ -6,7 +6,14 @@ import { setTimeout } from 'node:timers/promises';
 import { mount, picture, sources, START, url } from '../../test-support/picture-panel.mjs';
 import { readPicture } from '../model/picture-file.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
+import { unreadable } from './image-file.js';
 
+const big = (/** @type {number[]} */ ...all) => all.flatMap((n) => [0, 0, n >>> 8, n & 255]);
+const text = (/** @type {string} */ words) => [...Buffer.from(words)];
+const ispe = [...big(20), ...text('ispe'), ...big(0, 900, 1200)];
+/** @param {number[]} meta how its last part begins */
+const avif = (meta) => new Uint8Array([...big(16), ...text('ftypavif'), ...big(0), ...meta, ...ispe]);
+const AVIF = Buffer.from(avif([...big(8 + ispe.length), ...text('meta')]));
 const sized = START.map((block) => ({ ...block, width: 1600, height: 900 }));
 
 test('a new picture brings its own size when the old one’s was stored, and only then', async () => {
@@ -55,13 +62,46 @@ test('one that is given up lets the next one in at once', async () => {
   await setTimeout(0);
 });
 
+test('a photo that can’t be opened lets the one behind it in', async () => {
+  const i = mount();
+  let fails = () => {};
+  Object.assign(i.window, { createImageBitmap: () => new Promise((_, no) => { fails = () => no(new Error('no')); }) });
+  await i.choose(AVIF, 'a.avif', 'image/avif');
+  i.select('two');
+  assert.equal(await i.choose(picture(2)), -1);
+  fails();
+  await setTimeout(30);
+  await i.open(0);
+  assert.deepEqual([i.block('img').src, i.block('two').src], ['/old.png', url(picture(2))]);
+  i.select('img');
+  assert.equal(i.said(), unreadable('a.avif'));
+});
+
+test('a photo given up lets go of its picture, its canvas and its minute at once', async () => {
+  const i = mount(), canvases = new Set(), timers = new Set(), { window } = i;
+  const start = window.setTimeout.bind(window), stop = window.clearTimeout.bind(window);
+  let open = 0;
+  Object.assign(window, {
+    setTimeout: (run, ms) => { const id = start(run, ms); if (ms === 60000) timers.add(id); return id; },
+    clearTimeout: (id) => { timers.delete(id); stop(id); },
+    createImageBitmap: async () => ({ width: 900, height: 1200, close() { open = 0; }, open: ++open }),
+  });
+  // Drawn, and then never written as a file.
+  window.HTMLCanvasElement.prototype.getContext = function context() {
+    canvases.add(this);
+    return { drawImage() {}, getImageData: () => ({ data: [0, 0, 0, 255] }) };
+  };
+  window.HTMLCanvasElement.prototype.toBlob = () => {};
+  await i.choose(AVIF, 'a.avif', 'image/avif');
+  assert.deepEqual([open, canvases.size, [...canvases][0].width, timers.size], [1, 1, 900, 1]);
+  i.type('src', 'https://a.example/b.png');
+  await setTimeout(0);
+  assert.deepEqual([open, [...canvases][0].width, timers.size], [0, 0, 0]);
+});
+
 test('an AVIF whose last part runs to the end of the file, or states its length in 64 bits, can be read', () => {
-  const big = (/** @type {number[]} */ ...all) => all.flatMap((n) => [0, 0, n >>> 8, n & 255]);
-  const text = (/** @type {string} */ words) => [...Buffer.from(words)];
-  const ispe = [...big(20), ...text('ispe'), ...big(0, 900, 1200)];
-  const start = [...big(16), ...text('ftypavif'), ...big(0)];
   for (const meta of [[...big(0), ...text('meta')], [...big(1), ...text('meta'), ...big(0, 16 + ispe.length)]]) {
-    const read = readPicture(new Uint8Array([...start, ...meta, ...ispe]));
+    const read = readPicture(avif(meta));
     assert.deepEqual([read?.width, read?.height], [900, 1200]);
   }
 });

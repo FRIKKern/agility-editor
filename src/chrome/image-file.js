@@ -74,9 +74,10 @@ export function kindIssue({ type, name }) {
  * The chosen file as `{ src }`, or `{ issue }` saying what is wrong with it. Never rejects.
  * @param {Window & typeof globalThis} win @param {File} file
  * @param {(src: string) => boolean} [fits] whether the page can be saved with it
+ * @param {AbortSignal} [given] aborts when it is given up: then the answer is of no use
  * @returns {Promise<Chosen>}
  */
-export async function readImageFile(win, file, fits = () => true) {
+export async function readImageFile(win, file, fits = () => true, given = undefined) {
   const wrong = kindIssue(file);
   if (wrong) return { issue: wrong };
   const bytes = await read(win, file, 'readAsArrayBuffer');
@@ -103,7 +104,8 @@ export async function readImageFile(win, file, fits = () => true) {
       if (moving) return { issue: MOVING_TOO_LARGE };
     }
     // The browser reads the whole file here, since what says which way up it goes is not in the clean one.
-    const small = await shrinkPicture(win, new win.Blob([bytes], { type }), async (blob) => fits(await url(blob)));
+    const small = await shrinkPicture(win, new win.Blob([bytes], { type }), async (blob) => fits(await url(blob)),
+      given);
     if (!small) return { issue: PAGE_FULL };
     const { blob, worse } = small;
     return { ...await opened(await url(blob)), mark, from: file.size, to: blob.size, worse };

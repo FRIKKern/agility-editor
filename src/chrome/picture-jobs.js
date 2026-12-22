@@ -9,8 +9,8 @@ import { picturePage, replacedWords } from './picture-page.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
 /** @typedef {import('../model/types.js').Block} Block */
-/** @typedef {{ alt: boolean, caption: boolean, page: unknown, over: Promise<{}>, end: (none: {}) => void }} Job which
- * words the author has written since the file was chosen, the page it was chosen for, and when it is given up */
+/** @typedef {{ alt: boolean, caption: boolean, page: unknown, stop: AbortController }} Job which words the
+ * author has written since the file was chosen, the page it was chosen for, and what gives it up */
 
 export const REFUSED = 'The image was not added: the editor is busy or read-only. Try again.';
 export const CHANGED = 'The image was not added: the picture here changed while it was made ready. Choose it again.';
@@ -57,7 +57,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
   const leaving = (event) => event.preventDefault();
   /** @param {string} id @param {Job} [job] a new one, or none to end it */
   function set(id, job) {
-    jobs.get(id)?.end({});
+    jobs.get(id)?.stop.abort();
     if (job) jobs.set(id, job);
     else jobs.delete(id);
     win[jobs.size ? 'addEventListener' : 'removeEventListener']('beforeunload', leaving);
@@ -123,18 +123,20 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
    * @param {File} chosen @param {(src: string) => boolean} fits @param {Job} job @param {() => boolean} wanted
    * @returns {Promise<import('./image-file.js').Chosen>} */
   function ready(chosen, fits, job, wanted) {
-    const mine = line.then(() => wanted() ? Promise.race([read(chosen, fits), job.over]) : {});
-    line = mine.catch(() => {});
+    const mine = line.then(() => wanted() ? read(chosen, fits, job.stop.signal) : {});
+    line = mine.then(() => {}, () => {}); // not the photo itself, which would be kept until the next one
     return mine;
   }
 
   /** Reads the file and makes it smaller, or says that it took too long. @param {File} chosen
-   * @param {(src: string) => boolean} fits @returns {Promise<import('./image-file.js').Chosen>} */
-  async function read(chosen, fits) {
+   * @param {(src: string) => boolean} fits @param {AbortSignal} given
+   * @returns {Promise<import('./image-file.js').Chosen>} */
+  async function read(chosen, fits, given) {
     let timer = 0;
+    const over = new Promise((done) => { given.addEventListener('abort', () => done({}), { once: true }); });
     const late = new Promise((done) => { timer = win.setTimeout(() => done({ issue: TOO_SLOW }), MOST_TIME); });
     try {
-      return await Promise.race([readImageFile(win, chosen, fits), late]);
+      return await Promise.race([readImageFile(win, chosen, fits, given), late, over]);
     } finally {
       win.clearTimeout(timer);
     }
@@ -142,9 +144,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
 
   /** Every chosen file gets an answer, whatever goes wrong. @param {File} chosen @param {Block} start */
   async function add(chosen, start) {
-    let end = (/** @type {{}} */ _none) => {};
-    const over = new Promise((done) => { end = done; });
-    const job = { alt: false, caption: false, page: page.mark(), over, end };
+    const job = { alt: false, caption: false, page: page.mark(), stop: new win.AbortController() };
     set(start.id, job);
     try {
       await bring(chosen, start, job);
