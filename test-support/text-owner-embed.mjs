@@ -41,16 +41,18 @@ function there(a) {
 
 /** @param {string} name @param {string} host
  * @param {(a: Author, at: ReturnType<typeof there>) => Promise<string[]>} act gives what is wrong before the end
- * @param {string[]} want @returns {Case} */
-const embedded = (name, host, act, want) => ({ name: `in somebody else’s page, ${name}`, at: 'app', async run(a) {
-  const page = await embedHost(a.server.breaks);
-  try {
-    await a.send('Page.navigate', { url: `${page.url}?host=${host}&hold` });
-    must(await soon(() => a.evaluate('window.ready === true').catch(() => false), 20000), 'the page does not open');
-    const at = there(a), why = await act(a, at), end = await at.ends(...want);
-    return { ...end, why: [...new Set([...why, ...end.why])] };
-  } finally { page.close(); }
-} });
+ * @param {string[]} want @param {string} [more] what else the host does @returns {Case} */
+const embedded = (name, host, act, want, more = '') => ({
+  name: `in somebody else’s page, ${name}`, at: 'app', async run(a) {
+    const page = await embedHost(a.server.breaks);
+    try {
+      await a.send('Page.navigate', { url: `${page.url}?host=${host}&hold${more}` });
+      must(await soon(() => a.evaluate('window.ready === true').catch(() => false), 20000), 'the page does not open');
+      const at = there(a), why = await act(a, at), end = await at.ends(...want);
+      return { ...end, why: [...new Set([...why, ...end.why])] };
+    } finally { page.close(); }
+  },
+});
 /** The first step is on its way. @param {Author} a @param {ReturnType<typeof there>} at @param {string} words */
 const step = async (a, at, words) => {
   await a.open('p1');
@@ -103,4 +105,13 @@ export const EMBEDDED = [
     await a.type(' too');
     return [];
   }, [TITLE, `${ONE} abc`, 'Tea 日本 too', TWO]),
+  ...[['a host with a save of its own', 'saving'], ['a host with save()', 'each']].map(([who, host]) => embedded(
+    `${who} puts its answer back while the author writes`, host, async (a, at) => {
+      await step(a, at, ' abc\ndeg');
+      await a.press('ArrowLeft');
+      await at.answer();
+      const why = await a.writing() ? [] : ['the text is closed'];
+      await a.type('f');
+      return [...why, ...await at.seen('defg')];
+    }, [TITLE, `${ONE} abc`, 'defg', TWO], '&back')),
 ];

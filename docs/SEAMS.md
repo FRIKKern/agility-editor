@@ -216,6 +216,9 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
 - `apply`, `undo` and `redo` return whether submission started. The section, history and `bp-agility:ops`
   advance only after a valid result. The host should reject with the parsed Core error on failure.
   The element also checks HTTP status when supplied and accepts a JSON fetch Response only on 2xx.
+- What was saved can be put back in `section`: when it is the page as it is now, or as it was while
+  `draft-saving="save"` stood, nothing changes for the author. Anything else is another page, and takes the place of
+  open words and Undo. Set `draft-saving="load"` around it when it can have the same words.
 - The author writes on while `acceptor` works. One step is on its way at a time: a text that is finished meanwhile
   stays in its box until the answer, and then becomes the next step. A rejected step keeps all words in the box.
 - Rejection emits `bp-agility:error {code, message, fields, rev, current, path, retryable}`. For a 422

@@ -111,7 +111,7 @@ if (how === 'each' || how === 'second') {
         say('Saving…');
         try {
           const saved = await put(editor.section);
-          if (back && !again) editor.section = saved.section;
+          if (back) editor.section = saved.section;
           editor.rev = saved.rev;
           say('Saved');
         } catch (error) { say(error.message); log.errors.push(error.message); }

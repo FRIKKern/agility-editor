@@ -116,6 +116,9 @@ An editor you put on the canvas takes part with one attribute on its own element
 it holds changes that aren't in the document, and `"false"` while it doesn't. Set `"false"` when it opens and keep the
 attribute until it closes. No event is needed, so formatting by keyboard counts too.
 
+You don't need to put what a save returns back in the editor. If you do, the author notices nothing: an open text and
+newer edits stay. Another page takes their place, so set `editor.section` only for that.
+
 Reopen starts a new history and refuses unsaved changes unless you explicitly call `app.reopen({ discard: true })`.
 
 After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call

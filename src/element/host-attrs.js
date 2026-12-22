@@ -2,6 +2,7 @@
 // skin, scheme and readonly as data- attributes its stylesheet reads. The element adds the attributes with behaviour.
 // The host's event channel lives here too: emit, the contract announcement, and the agent proposal door.
 
+import { saveAnswers } from './answers.js';
 import { titlesChanged } from './history-view.js';
 import { reviewProposal } from './proposal-door.js';
 
@@ -15,7 +16,13 @@ export class ReflectedAttrs extends HTMLElement {
   /** @type {Record<string, unknown> | undefined} */ #values;
   refreshValues() {}
   get values() { return this.#values; }
-  set values(doc) { this.#values = doc; this.refreshValues(); }
+  set values(doc) {
+    if (this.answers.has('values', doc)) return;
+    this.#values = doc;
+    this.refreshValues();
+  }
+  /** What is an answer to a save, and no other page. */
+  answers = saveAnswers(() => ({ section: /** @type {any} */ (this).section, values: structuredClone(this.#values) }));
   get fields() { return this.#fields; }
   set fields(list) {
     const was = this.#fields;
@@ -54,6 +61,7 @@ export class ReflectedAttrs extends HTMLElement {
   }
 
   emit = (/** @type {string} */ name, /** @type {object} */ detail) => {
+    if (name === 'ops') this.answers.stepped();
     const EventCtor = this.ownerDocument?.defaultView?.CustomEvent ?? CustomEvent;
     this.dispatchEvent(new EventCtor(`bp-agility:${name}`, { bubbles: true, composed: true, detail }));
   };
@@ -64,4 +72,5 @@ export function syncHostAttrs(el) {
   el.setAttribute('data-skin', el.skin);
   el.setAttribute('data-color-scheme', el.scheme);
   el.toggleAttribute('data-readonly', el.readOnly);
+  el.answers.says(el.getAttribute('draft-saving'));
 }

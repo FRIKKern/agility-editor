@@ -53,7 +53,7 @@ export class BpAgility extends ReflectedAttrs {
       onAnswer: (run) => keepTexts(this.#canvas, run),
       onSay: (text, section) => sayKey(this.#canvas, text, false, section),
       onEmit: (name, detail) => {
-        if (name === 'ops') settleFieldSteps(this, detail);
+        if (name === 'ops') this.answers.own(() => settleFieldSteps(this, detail));
         this.emit(name, detail);
         const side = name === 'ops' && /** @type {{ history?: 'undo' | 'redo' }} */ (detail).history;
         if (side) afterStep(this.#canvas, this.#ctrl, side, () => revealBlock(this.#canvas));
@@ -131,7 +131,7 @@ export class BpAgility extends ReflectedAttrs {
   select(ids) { this.#ctrl.select(ids); }
 
   get section() { return this.#ctrl.section; }
-  set section(value) { this.#ctrl.setSection(value); }
+  set section(value) { if (!this.answers.has('section', value)) this.#ctrl.setSection(value); }
   checkpoint() { return this.#ctrl.checkpoint(); }
   [STANDALONE_HISTORY]() { return this.#ctrl.history(); }
   get proofBundle() { return this.#ctrl.proof.proofBundle; }

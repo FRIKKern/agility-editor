@@ -45,10 +45,12 @@ export async function mountAgilityEditor(container, options = {}) {
   let binding;
   function load(draft) {
     binding?.destroy();
-    editor.section = draft.section;
+    editor.answers.opens(() => {
+      editor.section = draft.section;
+      editor.values = structuredClone(draft.values ?? {});
+    });
     if (!editor.section) throw new Error('Invalid editor section.');
     editor.rev = draft.rev;
-    editor.values = structuredClone(draft.values ?? {});
     editor.fields = structuredClone(draft.fields ?? []);
     binding = mountBindingPanel(editor, root, {
       panelId,
@@ -119,6 +121,7 @@ export async function mountAgilityEditor(container, options = {}) {
     check();
     busy = true;
     sending = kind === 'save' && !sameData(before, baseline);
+    editor.answers.saves(kind === 'save');
     try {
       if (kind === 'load') {
         const draft = store ? await store.load(pending) : saved;
@@ -143,6 +146,7 @@ export async function mountAgilityEditor(container, options = {}) {
       throw error;
     } finally {
       busy = sending = false;
+      editor.answers.saves(false);
       tell();
     }
   }
