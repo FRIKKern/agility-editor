@@ -125,6 +125,19 @@ for (const width of [1440, 390]) {
     deepEqual([await a.seen(ERROR), await a.seen(PAGE)], [true, true]);
   });
 
+  the('an Undo that is not kept is seen after Retry save too', async a => {
+    a.server.answer({ how: 500 });
+    await a.write('p1');
+    await a.evaluate("Storage.prototype.setItem = () => { throw new DOMException('no', 'SecurityError'); }; true");
+    a.server.hold();
+    await a.pressOn(RETRY);
+    a.server.answer();
+    await until(() => a.text(PAGE), said => /Undo can't be kept/.test(said));
+    await a.rest();
+    await a.shot('retry-not-kept');
+    equal(await a.seen(PAGE), true);
+  });
+
   the('a picture that was not added is said whole, dot in its name and all', async a => {
     await a.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
     await a.evaluate(`import('/src/chrome/picture-page.js').then(({ replacedWords }) => {
