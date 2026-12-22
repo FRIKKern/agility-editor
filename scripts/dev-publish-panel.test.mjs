@@ -17,7 +17,7 @@ const WORDS = 'Our weekend guide to the coast, with the new ferry times and a lo
 
 /** A server with a draft that differs in words, title, a place, a field that fills a block, and a later section. */
 function edited() {
-  const draft = savedDraft(WORDS);
+  const draft = /** @type {any} */ (savedDraft(WORDS));
   draft.title = 'A weekend by the coast';
   draft.sections[1].blocks[1].text = 'Changed further down, where the canvas doesn’t show it.';
   draft.seo.metaTitle = 'Coast';
