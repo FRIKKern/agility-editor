@@ -1,13 +1,20 @@
 // Thousands of random orders of saving, losing answers, undoing, opening again and somebody else's changes, against the
 // stand-in for Barkpark, where every save lands only on the version it names. After each order everything that was
-// delayed lands, and then three things must hold:
+// delayed lands, and then five things must hold:
 //   overwritten   nobody else's version was replaced, unless the author had opened that version
-//   not saved     when "Saved" was the last thing said and nobody else came after, the page is as on the screen; and
-//                 after "No changes", no save of the author's own turns up
+//   not saved     when "Saved" or "No changes" was the last thing said and nobody else came after, the page is as on
+//                 the screen
+//   not told      no save goes through as if nothing had happened after somebody deleted the author's own draft, when
+//                 the author's app had seen that draft
+//   sent anyway   after "changed elsewhere", nothing is sent before the page is opened again
 //   false alarm   "changed elsewhere" is said only when somebody else did something, or an old save of the author's
 //                 arrived after they had opened the page again. Counted apart for a page that has a draft already,
 //                 which blames somebody else after one lost answer, as before this change
-// The seed is fixed, so the ordinary run is the same each time. To run more, and to see the shortest order of each kind:
+// Somebody else can store other words or the same ones (as restoring an old version does), publish, unpublish, and
+// delete the draft, which brings the published page back at its old version. Not here: the whole page deleted or
+// given another type, where every read and save is refused; a page restored from a backup with its old versions; and
+// changes to what the editor doesn't read, such as the title, which are not compared.
+// The seed is fixed, so the ordinary run is always the same. To run more, and to see the shortest order of each kind:
 //   ORDERS=50000 SEED=2 SHOW=1 node --test test/open-published-orders.test.mjs
 // One case is accepted and counted: somebody else stores exactly the words of a save that may still arrive for all the
 // author can know. The two can't be told apart.
@@ -35,7 +42,8 @@ async function run(seed, state) {
   const start = fullPage(), server = barkpark(state === 'draft'
     ? { draft: { ...start, _id: 'drafts.story', _rev: 'd0' } } : {});
   const { rows, hooks } = server, store = barkparkDraft(server.options), steps = /** @type {string[]} */ ([]);
-  const found = { overwritten: 0, 'not saved': 0, 'false alarm': 0, 'false alarm on a draft': 0,
+  const found = { overwritten: 0, 'not saved': 0, 'not told': 0, 'sent anyway': 0,
+    'false alarm': 0, 'false alarm on a draft': 0,
     accepted: 0, published: 0 };
   const current = () => rows.draft ?? rows.published;
   /** Versions somebody else made, and whether the author can't tell them from a save of their own. */
@@ -43,7 +51,7 @@ async function run(seed, state) {
   /** What the author sent without an answer, by the version it was for. @type {{ rev: string, words: string }[]} */
   let unanswered = [];
   /** @type {(() => Promise<void>)[]} */ let delayed = [];
-  let others = 0, made = 0, reopened = false, seen = current()._rev;
+  let others = 0, made = 0, reopened = false, deleted = false, refused = false, seen = current()._rev;
   const opened = new Set([seen]);
   // The author's app: what it has on the screen, what it last heard, and what it says.
   /** @type {any} */ let page = await store.load();
@@ -63,8 +71,16 @@ async function run(seed, state) {
   };
   hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
     if (call.method === 'GET') { seen = current()._rev; return run(); }
-    if (call.dry) return run();
-    const fate = pick(['answered', 'answered', 'stored, no answer', 'delayed', 'never']), { patch } = call;
+    if (refused) found['sent anyway'] += 1;
+    if (call.dry) {
+      const fate = pick(['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'fails', 'refused', 'garbled', 'never']);
+      if (fate === 'ok') return run();
+      steps.push(`rehearsal ${fate}`);
+      if (fate === 'never') throw new TypeError('Failed to fetch');
+      return fate === 'garbled' ? new Response('<html>') : Response.json({}, { status: fate === 'fails' ? 500 : 403 });
+    }
+    const fate = pick(['answered', 'answered', 'answered', 'no version', 'refused', 'stored, no answer',
+      'stored, no answer', 'delayed', 'delayed', 'never']), { patch } = call;
     const section = patch.set['sections[0]'] ?? patch.set.sections[0];
     steps.push(fate);
     sentWords.push(section.blocks[1].text);
@@ -72,6 +88,12 @@ async function run(seed, state) {
       const response = await store1(call, run);
       if (response.ok) seen = current()._rev;
       return response;
+    }
+    if (fate === 'refused') return Response.json({}, { status: 422 });
+    if (fate === 'no version') {
+      const response = await store1(call, run), body = await response.json();
+      for (const result of body.results ?? []) { delete result.document; delete result.rev; }
+      return Response.json(body, { status: response.status });
     }
     unanswered.push({ rev: patch.ifRevisionID, words: section.blocks[1].text });
     if (fate === 'stored, no answer') await store1(call, run);
@@ -89,20 +111,24 @@ async function run(seed, state) {
   };
   /** @type {Record<string, () => any>} */ const does = {
     write() { texts.push(screen = `Words ${made += 1}`); },
-    undo() { screen = pick(texts); },
+    // All the way back is what an author does most, and what a late save or a deleted draft can disturb.
+    undo() { screen = next() < 0.5 ? texts[0] : pick(texts); },
     async save() {
       const sent = structuredClone(page), count = others;
       sent.section.blocks[1].text = screen;
       try {
         const saved = /** @type {any} */ (await store.save(sent));
         // Sometimes the app has stopped listening right then, and saves from the old version next time.
-        if (next() < 0.1) { said = 'stopped'; steps.push('stopped listening'); return; }
+        if (next() < 0.2) { said = 'stopped'; steps.push('stopped listening'); return; }
+        if (deleted) found['not told'] += 1;
         page = saved;
         confirmed = screen;
         said = saved.draft ? 'Saved' : 'No changes';
         saidAt = others;
       } catch (error) {
         said = error.name === 'DraftConflict' ? 'conflict' : 'not saved';
+        // A page that has a draft already sends again after a conflict, as before this change.
+        if (said === 'conflict' && !page.draft) refused = true;
         if (said === 'conflict' && !count && !reopened)
           found[page.draft ? 'false alarm on a draft' : 'false alarm'] += 1;
       }
@@ -120,8 +146,23 @@ async function run(seed, state) {
       if (was) theirs.set(rows.published._rev, was);
       others += 1;
     },
+    unpublish() {
+      if (!rows.published) return;
+      const row = rows.draft ? null : { ...rows.published, _id: 'drafts.story', _rev: `u${made += 1}` };
+      if (row) theirs.set(row._rev, { twin: unanswered.some((one) => one.rev === seen && one.words === wordsOf(row)) });
+      rows.draft ??= row;
+      rows.published = null;
+      others += 1;
+    },
+    deleteDraft() {
+      if (!rows.draft || !rows.published) return;
+      deleted ||= seen === rows.draft._rev && !theirs.has(seen);
+      rows.draft = null;
+      others += 1;
+    },
     async reopen() {
       page = await store.load();
+      deleted = refused = false;
       seen = page.rev;
       opened.add(seen);
       screen = confirmed = openedWith = page.section.blocks[1].text;
@@ -131,10 +172,13 @@ async function run(seed, state) {
       said = 'opened';
     },
   };
-  const often = ['write', 'write', 'undo', 'undo', 'save', 'save', 'save', 'save', 'save', 'land', 'other', 'same',
-    'same', 'publish', 'reopen'];
+  // In half of the orders somebody else does something only now and then, so that lost saves can pile up first.
+  const mine = ['write', 'write', 'undo', 'undo', 'save', 'save', 'save', 'save', 'save', 'land'];
+  const someone = ['other', 'same', 'publish', 'deleteDraft'];
+  const often = next() < 0.5 ? [...mine, ...mine, ...mine, ...someone, 'reopen']
+    : [...mine, ...someone, 'same', 'publish', 'deleteDraft', 'unpublish', 'reopen'];
   for (let i = 4 + Math.floor(next() * 12); i > 0; i -= 1) {
-    const step = pick(often), before = JSON.stringify(rows.published), publishes = step === 'publish';
+    const step = pick(often), before = JSON.stringify(rows.published), publishes = /publish/.test(step);
     steps.push(step);
     await does[step]();
     if (!publishes && JSON.stringify(rows.published) !== before) found.published += 1;
@@ -143,9 +187,7 @@ async function run(seed, state) {
   while (delayed.length) await does.land();
   if (JSON.stringify(rows.published) !== published) found.published += 1;
   const holds = saidAt === others && screen === confirmed;
-  const wrong = wordsOf(current()) !== screen && (said === 'Saved' ? holds
-    : said === 'No changes' && screen === confirmed && !theirs.has(current()._rev));
-  if (wrong) found['not saved'] += 1;
+  if (holds && ['Saved', 'No changes'].includes(said) && wordsOf(current()) !== screen) found['not saved'] += 1;
   found.published += unsafe(server.posts().map(({ path, body }) => ({ path, patch: body.mutations[0].patch }))).length;
   return { found, steps };
 }
@@ -165,6 +207,8 @@ for (const state of /** @type {const} */ (['published', 'draft'])) {
     if (process.env.SHOW) for (const [what, steps] of Object.entries(first)) t.diagnostic(`${what}: ${steps}`);
     assert.equal(all.overwritten, 0, `somebody else’s version was overwritten: ${first.overwritten}`);
     assert.equal(all['not saved'], 0, `“Saved” was said and isn’t true: ${first['not saved']}`);
+    assert.equal(all['not told'], 0, `the author’s draft was deleted, and nobody said so: ${first['not told']}`);
+    assert.equal(all['sent anyway'], 0, `somebody else’s version stood there: ${first['sent anyway']}`);
     assert.equal(all.published, 0, `the published page was changed: ${first.published}`);
     assert.equal(all['false alarm'], 0, `nobody else was there: ${first['false alarm']}`);
   });

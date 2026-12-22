@@ -97,8 +97,8 @@ export function answerError(response, data, sent, step) {
     return problem('Barkpark refused the request. Check that this page still exists and that you can edit it.');
   }
   if (!isRecord(data) || data.error) {
-    return problem(`Barkpark’s answer couldn’t be read${sent ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`,
-      { unconfirmed: Boolean(sent) });
+    const why = `Barkpark’s answer couldn’t be read${unconfirmed ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`;
+    return problem(why, { unconfirmed });
   }
   return null;
 }
