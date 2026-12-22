@@ -1,7 +1,7 @@
 // The open Email or Terminal preview sits right under the header, next to the surface switch that controls it.
 // It used to join the details row under the canvas, 1059 to 1408 px below the switch, so an arrow key on the
 // switch changed a preview the author couldn't see. Read in order, the page is now: header, switch, preview, canvas.
-// The page has one stylesheet, so this sets inline styles, as header-room.js does.
+// The page has one stylesheet, so this sets inline styles, as calm-bar.js does.
 import { followBlock } from './preview-follow.js';
 
 /**
@@ -81,11 +81,11 @@ export const room = (height, below, rem) => Math.floor(Math.max(8 * rem, height 
 
 /**
  * The box's height: the room, and above the sheet where there is one. When the header alone ends at or just above
- * the sheet's top (a short window, large text), less than 3rem is left above it, not even the heading and a line:
+ * the sheet's top (a short window, large text), less than 5rem is left above it, not even the heading and a control:
  * the box then keeps 8rem rather than no cap at all, so it never grows to its whole content.
  * @param {number} room @param {number} clear above the sheet, or Infinity @param {number} rem one rem in px
  */
-export const cap = (room, clear, rem) => (clear >= 3 * rem ? Math.min(room, clear) : 8 * rem);
+export const cap = (room, clear, rem) => (clear >= 5 * rem ? Math.min(room, clear) : 8 * rem);
 
 /** Tab brings a control into its box with room for its focus ring: a control BarkUI doesn't style as a button slot
  * (Open at 100%, the width switch, the terminal) draws it outside, a 2px edge past a 2px gap and the halo to 8px. With

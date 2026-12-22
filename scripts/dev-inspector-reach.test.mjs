@@ -9,7 +9,7 @@ import { pickWidth } from '../test-support/view-tools.mjs';
 
 const HEIGHT = 900;
 // Shorter than the header and canvas above Block content at any font, so only a click can bring it on screen.
-const SHORT = 640;
+const SHORT = 600;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
 
 async function until(read, what) {

@@ -177,11 +177,11 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         const names = stops.filter(({ block }) => !block).map(({ name }) => name);
         t.diagnostic(`${at}: ${names.join(' → ')}`);
         // After a clean check, Publish request stays beside Check page, and the result carries one of its own.
-        assert.deepEqual(names, ['+ Block', 'Web', ...(width >= 960 ? ['Live page'] : []), 'More', 'Check page',
-          'Publish request', ...names.slice(-3)], `${at}: ${names.join(' → ')}`);
+        const order = ['+ Block', 'Web', ...(width >= 960 ? ['Live page'] : []), 'More', 'Check page',
+          'Publish request', width < 600 ? 'Compact' : 'Wide', 'View'];
+        assert.deepEqual(names.slice(0, order.length), order, `${at}: ${names.join(' → ')}`);
         const under = `${q('#proof-status')}.nextElementSibling?.dataset.slot`;
         assert.equal(await evaluate(under), 'agility-publish-here', `${at}: a Publish request follows the result`);
-        assert.ok(names.indexOf('View') > names.indexOf('Publish request'), `${at}: ${names.join(' → ')}`);
         stops.slice(0, -1).forEach((stop, i) => {
           assert.ok(follows(stop, stops[i + 1]), `${at}: ${stop.name} → ${stops[i + 1].name} goes backwards`);
         });
