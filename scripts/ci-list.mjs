@@ -10,6 +10,8 @@ export const JOBS = [
     run: "AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=2 scripts/dev-rich-address.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-links.test.mjs scripts/dev-address-start.test.mjs src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs" },
   { name: "refused, with the reviewed field", minutes: 5,
     run: "git fetch -q --depth=1 origin a0445a8c9d735805c061cc740536066ca8ef241d; git checkout -q FETCH_HEAD -- src/chrome/link-field.js; node --test --test-reporter=tap --test-name-pattern='refused address' scripts/dev-rich-address.test.mjs" },
+  { name: "the box on the new main", minutes: 14,
+    run: "AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=3 scripts/dev-rich-writing.test.mjs scripts/dev-rich-paste.test.mjs scripts/dev-rich-after-paste.test.mjs scripts/dev-rich-paste-over.test.mjs scripts/dev-rich-holds.test.mjs scripts/dev-rich-open.test.mjs scripts/dev-rich-leave.test.mjs scripts/dev-left-edge.test.mjs scripts/dev-text-box-still.test.mjs" },
   { name: "checks", minutes: 6,
     run: "git fetch -q --depth=1 origin o1-ag-rich-canvas-02-wip; git checkout -q FETCH_HEAD -- scripts/ci-list.mjs; s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s" },
 ];
