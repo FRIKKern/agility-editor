@@ -6,10 +6,10 @@ import { fitPreviews, mountPreviewDock } from '../chrome/preview-dock.js';
 import { mountHeader, mountMore } from '../chrome/standalone-header.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
-import { mountTabNearest } from '../chrome/tab-nearest.js';
 import { mountViewport } from '../chrome/viewport-mount.js';
 import { BpAgility } from './bp-agility.js';
 import { mountBlockPalette } from './palette-say.js';
+import { mountPage } from './standalone-leave.js';
 
 const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility && editor.contract === '0.1') {
@@ -21,7 +21,7 @@ if (editor instanceof BpAgility && editor.contract === '0.1') {
   /** Check page's image load probe, from the surface switch. */
   let checkImages = async () => {};
   mountMore(document);
-  mountTabNearest(document);
+  mountPage(document, editor);
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
     // Go to Check page: the first Tab stop after the canvas, at the inspector's top, before the block's fields.
