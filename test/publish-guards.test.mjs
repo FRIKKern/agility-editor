@@ -23,8 +23,8 @@ test('a server without reviews: the stand-in would publish, and Agility sends no
   const { server, store, page } = await open({ version: 'in-use', mayPublish: false });
   const error = await refusal(store.review(page));
   assert.equal(error.reason, 'unsupported');
-  assert.match(error.message, /Nothing was published\. What you looked at is saved as a draft\. Publish the page in/);
-  for (const review of [undefined, null, {}, { review: CODE }, 'x', { first: false, changes: [] }]) {
+  assert.match(error.message, /^Nothing was published\. This Barkpark is too old.*saved is a draft in Barkpark\. Publish it there/);
+  for (const review of [undefined, null, {}, { review: CODE }, 'x', { first: false, replaced: false }]) {
     assert.equal((await refusal(store.publish(page, review))).reason, 'outdated');
   }
   assert.deepEqual(server.sent(), []);
@@ -38,7 +38,7 @@ test('no right to publish: refused at the review, and by the server when the met
   const { server, store, page } = await open({ mayPublish: false });
   const error = await refusal(store.review(page));
   assert.equal(error.reason, 'forbidden');
-  assert.match(error.message, /you can’t publish this page, so nothing was published\. What you looked at is saved/);
+  assert.match(error.message, /^Nothing was published\. Barkpark says you can’t publish this page\. What you last saved is a draft/);
   server.state.mayPublish = true;
   const review = await store.review(page);
   server.state.mayPublish = false;
@@ -63,16 +63,16 @@ test('what Barkpark would publish must be what is on the screen, all of it that 
   for (const [name, change] of changes) {
     const { server, store, page } = await open({ result: version => { change(version); return version; } });
     const error = await refusal(store.review(page));
-    assert.match(error.message, /something else than the page you see here, so nothing was published/, name);
+    assert.match(error.message, /^Nothing was published\. Barkpark would publish something else than the page you see here/, name);
     assert.deepEqual(server.sent(), []);
     untouched(server);
   }
-  // What the editor doesn't show is allowed to differ from the draft, and is in the list.
+  // What the editor doesn't show is allowed to differ from the draft. The panel always says that the whole draft is
+  // published, also what isn't shown.
   const { store, page } = await open({ result: version => ({ title: 'New title',
     content: { ...version.content, main_tag: 'news' } }) });
-  const { changes: seen } = await store.review(page);
-  assert.deepEqual(seen.map(({ what }) => what), ['The page’s title', 'Paragraph “New words”',
-    'Something else in the page changed that readers don’t see.']);
+  const { after } = await store.review(page);
+  assert.deepEqual([after.title, after.content.main_tag], ['New title', 'news']);
 });
 
 test('a reference that waited for its page is no difference', async () => {

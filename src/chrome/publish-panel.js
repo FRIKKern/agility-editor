@@ -1,40 +1,46 @@
-// Publish, beside the editor: first what readers would get, then the press that makes it public. It asks Barkpark only
-// when the author presses, and publishes only on Publish now. While something has to be done first, it says so in one
-// sentence and has no button.
+// Publish, beside the editor: first a step that says what a publish does to what readers have, then the press that
+// makes the page public. It asks Barkpark only when the author presses, and publishes only on Publish now. It says only
+// what is known. While something has to be done first, it says so in one sentence and has no button.
 import { SAY } from './barkpark-publish-answer.js';
 import { createChromeButton } from './button.js';
-import { changeRow, make } from './publish-row.js';
 
 /** @typedef {import('./barkpark-publish.js').Review} Review */
-/** @typedef {import('./publish-changes.js').Change} Change */
 /** The mounted editor. @typedef {{ editor: HTMLElement & { focusBlock(id: string): boolean }, publishBlock: string,
  *   unsaved: boolean, publishUnconfirmed: boolean, reviewPublish(): Promise<Review>,
  *   publish(review: Review): Promise<unknown> }} App */
 
-const READY = 'This page has changes that readers don’t see yet.';
-const NOT_YET = 'Nothing is published yet.';
-const FIRST = `Readers can’t see this page now. This is what they will get. ${NOT_YET}`;
-const SAME = 'Readers will see no difference.';
+const READY = 'This page is saved as a draft.';
+const FIRST = 'Readers can’t see this page now.';
+const AGAIN = 'Readers can see a version of this page now.';
+const NOT_YET = 'Your version isn’t published yet.';
+const WAITING = 'Barkpark hasn’t had your last publish. It may still arrive.';
+const WHOLE = 'It publishes the whole draft, also what isn’t shown here, such as the page’s title.';
+const SEE = 'To see how your version looks for readers, use Check page.';
 const REPLACED = 'Someone else published this page after you opened it. If you publish, yours replaces theirs.';
-const AGAIN = 'Nothing was published. The page changed, or you waited more than 30 minutes. '
-  + 'These are the changes as they are now.';
 const DONE = 'Published. Readers see this page now.';
-const OLDER = 'The version you looked at is published. What you have written since isn’t. '
-  + 'Save it and look at the changes again to publish that too.';
+const OLDER = 'The version you published is public. What you have written since isn’t. '
+  + 'Save it, then publish again to publish that too.';
 const UNSURE = 'It isn’t clear whether this page was published.';
-const FIND = 'Press See what changes to find out. That publishes nothing.';
-const LATE = 'Nothing was published. The page changed, or you waited more than 30 minutes. '
-  + 'Save what you have written since, then look at the changes again.';
+const FIND = 'Press Ask Barkpark to find out. That publishes nothing.';
 const GONE = 'That block is no longer on the page.';
 const LAST = 'When you publish, this takes the place of what readers see now. Agility can’t undo a publish. '
   + 'To change the page again, edit it and publish once more.';
 const FIRST_LAST = 'When you publish, everyone who can open the site can read this page. Agility can’t undo a publish.';
+const START = 'Publish…', SEND = 'Publish now', STOP = 'Don’t publish';
 const FLAT = 'margin:0;max-width:70ch;overflow-wrap:anywhere;';
 let next = 0;
 
+/** @param {Document} doc @param {string} tag @param {string} [text] @param {string} [style] */
+function make(doc, tag, text = '', style = '') {
+  const node = doc.createElement(tag);
+  if (text) node.textContent = text;
+  if (style) node.setAttribute('style', style);
+  return node;
+}
+
 /** @param {App} app what `mountAgilityEditor` returned @param {Element} container
  * @param {{ onPublished?: () => void, checkFirst?: string }} [options] `checkFirst` is said while this version hasn't
- *   passed a check, for a host where the author can't just press Check page */
+ *   passed a check, for a host where the author can't just press Check page. Nothing here then points to it. */
 export function mountPublishPanel(app, container, { onPublished, checkFirst = SAY.checkFirst } = {}) {
   const doc = container.ownerDocument;
   const root = make(doc, 'section', '', 'box-sizing:border-box;max-width:64rem;padding:1rem;display:grid;gap:1rem;'
@@ -48,23 +54,18 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     + 'padding:.25rem .5rem;margin-inline:-.5rem');
   status.setAttribute('role', 'status');
   status.tabIndex = -1;
-  const list = make(doc, 'ul', '', 'margin:0;padding:0;list-style:none;display:grid;'
-    + 'grid-template-columns:minmax(0,1fr)');
-  // Without its marks a list is no list to some screen readers.
-  list.setAttribute('role', 'list');
-  list.setAttribute('aria-label', 'What changes for readers');
-  const rest = make(doc, 'p', '', FLAT), last = make(doc, 'p', '', FLAT);
+  const last = make(doc, 'p', '', FLAT);
   last.id = `${title.id}-last`;
   const row_ = 'display:flex;flex-wrap:wrap;gap:.5rem';
   const actions = make(doc, 'div', '', row_), fixes = make(doc, 'div', '', row_);
-  const look = createChromeButton(doc, 'See what changes', () => { void show(); }, true);
-  const send = createChromeButton(doc, 'Publish now', () => { void publish(); }, true);
-  const cancel = createChromeButton(doc, 'Don’t publish', () => { leave(); }, true);
+  const look = createChromeButton(doc, START, () => { void show(); }, true);
+  const send = createChromeButton(doc, SEND, () => { void publish(); }, true);
+  const cancel = createChromeButton(doc, STOP, () => { leave(); }, true);
   const buttons = [look, send, cancel];
   send.slot.dataset.variant = 'solid';
   send.slot.setAttribute('aria-describedby', last.id);
   actions.append(...buttons.map(({ host }) => host));
-  root.append(title, status, fixes, list, rest, last, actions);
+  root.append(title, status, fixes, last, actions);
   container.append(root);
 
   /** @type {Review | undefined} */ let review;
@@ -87,17 +88,9 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     }
     actions.hidden = !shown.length;
     last.hidden = !review || !shown.includes(send);
-    last.textContent = last.hidden ? '' : review.first ? FIRST_LAST : LAST;
+    last.textContent = last.hidden ? '' : `${review.first ? FIRST_LAST : LAST} ${WHOLE}`;
     // Focus never falls out of the panel with the button it was on.
     if (held && !shown.some(({ host }) => host.contains(doc.activeElement))) status.focus();
-  }
-  /** @param {readonly Change[]} [changes] */
-  function draw(changes = []) {
-    const seen = changes.filter(({ kind }) => kind !== 'unseen'), kept = changes.find(({ kind }) => kind === 'unseen');
-    list.replaceChildren(...seen.map((change) => changeRow(doc, change)));
-    list.hidden = !seen.length;
-    rest.hidden = !kept;
-    rest.textContent = kept?.what ?? '';
   }
   /** @param {{ id: string, name: string }[]} [blocks] */
   function fix(blocks = []) {
@@ -118,9 +111,9 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   /** Nothing is being looked at. */
   function idle() {
     review = undefined;
-    draw();
     block = app.publishBlock;
     const first = block === SAY.checkFirst ? checkFirst : block, unsure = app.publishUnconfirmed;
+    name(look, unsure ? 'Ask Barkpark' : START);
     say(said || (unsure ? `${UNSURE} ${first || FIND}` : first || READY));
     offer(block || said ? [] : [look]);
   }
@@ -148,11 +141,10 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   async function show(why = '') {
     said = '';
     fix();
-    draw();
     busy = true;
-    name(send, 'Publish now');
-    name(cancel, 'Don’t publish');
-    say(`${why ? `${why}\n\n` : ''}Asking Barkpark what would change…`);
+    name(send, SEND);
+    name(cancel, STOP);
+    say(`${why ? `${why}\n\n` : ''}Asking Barkpark…`);
     // Only a press moves focus. The author may have gone back to writing meanwhile.
     if (why) land(); else status.focus();
     offer([look]);
@@ -161,11 +153,9 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     busy = false;
     if (gone) return;
     if (error) return failed(error);
-    draw(review.changes);
-    const count = list.children.length;
-    const next = `Readers will see ${count} ${count === 1 ? 'change' : 'changes'}. ${NOT_YET}`;
-    say([why, !count ? SAME : review.first ? FIRST : next, review.replaced ? REPLACED : ''].filter(Boolean)
-      .join('\n\n'));
+    const { first, replaced } = review;
+    const known = `${first ? FIRST : AGAIN} ${app.publishUnconfirmed ? WAITING : NOT_YET}`;
+    say([why, known, checkFirst === SAY.checkFirst && SEE, replaced && REPLACED].filter(Boolean).join('\n\n'));
     offer([send, cancel]);
     land();
   }
@@ -180,8 +170,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     busy = false;
     if (gone) return;
     if (error?.reason === 'outdated') {
-      if (!app.unsaved) return void show(AGAIN);
-      said = LATE;
+      if (!app.unsaved) return void show(error.message);
+      said = `${error.message} Save what you have written since first.`;
       idle();
       return land();
     }
@@ -200,8 +190,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   /** @param {any} error */
   function failed(error) {
     review = undefined;
-    draw();
-    said = error.reason === 'unchecked' ? checkFirst : error.message;
+    said = error.message.replace(SAY.checkFirst, checkFirst);
     say(said);
     fix(error.toFix?.blocks);
     // Trying again helps only when Barkpark was busy or away.
@@ -219,7 +208,6 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   // The bar's Publish request goes on to here.
   const requested = () => { if (!busy && !review) void show(); };
   app.editor.addEventListener('bp-agility:publish-request', requested);
-  draw();
   fix();
   idle();
   return { refresh: changed, destroy() {

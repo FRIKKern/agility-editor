@@ -35,18 +35,18 @@ test('no answer to a review, or one that can’t be understood: nothing is publi
     return answer;
   })();
   const answers = /** @type {[string, () => any, RegExp][]} */ ([
-    ['no answer', lost, /Could not reach Barkpark.*Nothing was published/s],
-    ['a page of HTML', () => new Response('<h1>Hello</h1>'), /couldn’t be read, so nothing was published/],
+    ['no answer', lost, /^Nothing was published\. Could not reach Barkpark/],
+    ['a page of HTML', () => new Response('<h1>Hello</h1>'), /^Nothing was published\. Barkpark’s answer couldn’t be read/],
     ['nothing', () => Response.json(null), /couldn’t be read/],
     ['a list', () => Response.json([]), /couldn’t be read/],
-    ['down', () => new Response('', { status: 503 }), /Barkpark had a problem.*Nothing was published/s],
+    ['down', () => new Response('', { status: 503 }), /^Nothing was published\. Barkpark had a problem/],
     ['too many', () => Response.json({}, { status: 429, headers: { 'retry-after': '20' } }), /in 20 seconds/],
-    ['not allowed by the host', () => new Response('{}', { status: 405 }), /can’t publish here/],
+    ['not allowed by the host', () => new Response('{}', { status: 405 }), /too old for publishing/],
     ['signed out', () => new Response('{}', { status: 401 }), /signed out/],
     ...Object.entries({ id: 'other', publicId: 'other', type: 'post', draftRevision: null, publishedRevision: null,
       before: null, result: null, review: '' }).map(([key, value]) =>
       /** @type {[string, () => any, RegExp]} */ ([`wrong ${key}`, () => Response.json({ ...good, [key]: value }),
-        /couldn’t be read, so nothing was published/])),
+        /^Nothing was published\. Barkpark’s answer couldn’t be read/])),
     ['a review without its code', () => Response.json({ ...good, review: undefined }), /couldn’t be read/],
     ['another version', () => Response.json({ ...good, draftRevision: 'd9' }), /changed elsewhere/],
   ]);
@@ -97,7 +97,8 @@ test('each refusal of a publish says that nothing was published, and only a miss
     const error = await refusal(store.publish(page, review));
     const name = `${answer}`;
     assert.deepEqual([error.reason, Boolean(error.unconfirmed)], [reason, unsure], name);
-    assert.match(error.message, unsure ? /may or may not be published/ : /nothing was published/i, name);
+    assert.match(error.message, unsure ? /^It isn’t clear whether this page was published\./ : /^Nothing was published\./,
+      name);
     assert.doesNotMatch(error.message, /own words|<h1>|results/);
     untouched(server);
   }

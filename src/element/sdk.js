@@ -1,5 +1,4 @@
 import { barkparkDraft } from '../chrome/barkpark-draft.js';
-import { SAY, stopped } from '../chrome/barkpark-publish-answer.js';
 import { mountUndoKeys } from '../chrome/bar.js';
 import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountPlaceFields } from '../chrome/block-inspector-place.js';
@@ -8,13 +7,13 @@ import { FRAME_WIDTHS, mountViewport } from '../chrome/viewport-mount.js';
 import { createM1Page } from '../model/m1-page.js';
 import { sameData } from '../ops/collection-fields.js';
 import { openWords } from './open-words.js';
+import { publishApp } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
 export { portableParagraph } from '../model/paragraph-runs.js';
 
 /** @typedef {import('../chrome/barkpark-draft.js').Draft} Draft */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
-/** @typedef {import('../chrome/barkpark-publish.js').Review} Review */
 /** @typedef {{section?: Draft['section'], fields?: DocField[], values?: Draft['values'],
  *   barkpark?: Parameters<typeof barkparkDraft>[0], signal?: AbortSignal}} Options */
 
@@ -44,7 +43,6 @@ export async function mountAgilityEditor(container, options = {}) {
   const ledger = createFieldLedger();
   const lifetime = new AbortController();
   let busy = false;
-  /** A review or a publish that is on its way. @type {Promise<unknown> | undefined} */ let asking;
   /** @type {ReturnType<typeof mountBindingPanel>} */
   let binding;
   function load(draft) {
@@ -108,40 +106,18 @@ export async function mountAgilityEditor(container, options = {}) {
     editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
   }
   editor.addEventListener('bp-agility:ops', tell);
-  /** Why this page can't be published now. The bar's Publish request waits for a clean check of this very version, and
-   * so does this. A review says itself that there is nothing to publish. */
-  function publishable() {
-    if (!store) throw new Error('Only a page in Barkpark can be published.');
-    if (unsaved()) throw stopped('unsaved', SAY.unsaved);
-    if (editing()) throw stopped('unsaved', `${SAY.closeFirst} Nothing was published.`);
-    if (editor.readOnly) throw stopped('unchecked', `${SAY.readOnly} Nothing was published.`);
-    if (saved.draft && !editor.isProofClean()) throw stopped('unchecked', SAY.unchecked);
-  }
-  /** After a publish without an answer: asks Barkpark before anything is said to stop this one.
-   * @param {string} kind @param {Review | undefined} seen @param {AbortSignal} signal */
-  async function askFirst(kind, seen, signal) {
-    // One that nothing stops asks by itself.
-    if (kind === 'publish') try { return publishable(); } catch { /* It is thrown again below, if it still holds. */ }
-    saved = await store.settle(saved, signal);
-    if (!dirty()) editor.rev = saved.rev;
-    if (store.lost(saved) || (kind === 'publish' && store.settled(seen))) return;
-    if (saved.draft === false && unsaved()) throw stopped('unsaved', SAY.landed);
-    publishable();
-  }
   // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
-  /** @param {'load' | 'save' | 'review' | 'publish'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
-   * @param {Review} [seen] @returns {Promise<any>} */
-  async function request(kind, signal, discard = false, seen) {
-    // An autosave may come while the author looks or publishes. It waits its turn, rather than fail.
-    if (kind === 'save') while (asking) await asking.catch(() => {});
+  /** @param {'load' | 'save' | 'ask'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
+   * @param {(signal: AbortSignal) => Promise<any>} [work] what 'ask' does (publish-app.js) @returns {Promise<any>} */
+  async function request(kind, signal, discard = false, work = undefined) {
+    // An autosave may come while the author publishes. It waits its turn, rather than fail.
+    if (kind === 'save') while (publisher.asking) await publisher.asking.catch(() => {});
     if (busy) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
     const before = structuredClone(current());
-    const asks = kind === 'review' || kind === 'publish';
     const check = () => {
-      // After a publish without an answer, nothing is said about it before Barkpark has been asked.
-      if (asks) return store?.unsettled(saved) ? undefined : publishable();
+      if (work) return;
       if (editing())
         throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'load' && ((!discard && (dirty() || open.changed)) || !sameData(current(), before)))
@@ -159,17 +135,8 @@ export async function mountAgilityEditor(container, options = {}) {
         syncLayout();
         saved = draft;
         baseline = structuredClone(current());
-      } else if (asks) {
-        if (store.unsettled(saved)) await askFirst(kind, seen, pending);
-        if (kind === 'review') {
-          const review = await store.review(saved, pending);
-          publishable();
-          return review;
-        }
-        // Words written while it is on its way stay unsaved, and are saved as a new draft of what is public then.
-        saved = await store.publish(saved, seen, pending);
-        if (!dirty()) editor.rev = saved.rev;
-      } else {
+      } else if (work) return await work(pending);
+      else {
         const next = { ...saved, ...before, sections: [before.section, ...(saved.sections ?? []).slice(1)] };
         const receipt = store ? await store.save(next, pending) : { ...next, rev: editor.rev };
         pending.throwIfAborted();
@@ -188,25 +155,10 @@ export async function mountAgilityEditor(container, options = {}) {
     }
   }
 
-  /** @param {AbortSignal} [signal] @returns {Promise<Review>} */
-  function reviewPublish(signal) {
-    return ask(request('review', signal));
-  }
-  /** @template T @param {Promise<T>} answer */
-  function ask(answer) {
-    const now = asking = answer.finally(() => { if (asking === now) asking = undefined; });
-    return now;
-  }
-  /** @type {{ seen: Review, answer: Promise<Draft> } | undefined} */ let publishing;
-  /** Two presses on the same review are one publish. @param {Review} seen @param {AbortSignal} [signal] */
-  function publish(seen, signal) {
-    if (publishing && publishing.seen === seen) return publishing.answer;
-    const answer = ask(request('publish', signal, false, seen).finally(() => {
-      if (publishing?.answer === answer) publishing = undefined;
-    }));
-    if (!publishing) publishing = { seen, answer };
-    return answer;
-  }
+  const publisher = publishApp({ store, editor, unsaved, editing, page: () => saved,
+    // Words written while it was on its way stay unsaved, and are saved as a new draft of what is public then.
+    keep(page) { saved = page; if (!dirty()) editor.rev = saved.rev; },
+    request: (work, signal) => request('ask', signal, false, work) });
 
   return {
     editor, undo, redo,
@@ -221,23 +173,14 @@ export async function mountAgilityEditor(container, options = {}) {
     get unsaved() { return unsaved(); },
     /** @param {AbortSignal} [signal] */
     save: signal => request('save', signal),
-    /** What a publish would change for readers. Show it to the author before `publish`.
-     * It publishes nothing. */
-    reviewPublish,
+    /** The step before publishing: `first` when readers can't see the page yet. It publishes nothing. */
+    reviewPublish: publisher.review,
     /** What to do before the page can be published, or why it can't be, in one sentence. '' when it can be tried. */
-    get publishBlock() {
-      if (!store) return 'Only a page in Barkpark can be published.';
-      if (store.noDrafts) return SAY.noDrafts;
-      if (unsaved()) return SAY.saveFirst;
-      if (editing()) return SAY.closeFirst;
-      if (saved.draft === false) return SAY.nothing;
-      if (editor.readOnly) return SAY.readOnly;
-      return editor.isProofClean() ? '' : SAY.checkFirst;
-    },
-    /** Whether nobody knows if the page was published. `reviewPublish` finds out, and publishes nothing. */
-    get publishUnconfirmed() { return Boolean(store?.unsure(saved)); },
-    /** Makes the page public, exactly as `review` showed it. Call it only when the author presses. */
-    publish,
+    get publishBlock() { return publisher.block; },
+    /** Whether nobody knows if the page was published. */
+    get publishUnconfirmed() { return publisher.unconfirmed; },
+    /** Makes the page public, as it was when `review` was made. Call it only when the author presses. */
+    publish: publisher.publish,
     /** @param {{signal?: AbortSignal, discard?: boolean}} [options] */
     reopen: ({ signal, discard } = {}) => request('load', signal, discard),
     /** @param {'wide' | 'compact' | number} size */

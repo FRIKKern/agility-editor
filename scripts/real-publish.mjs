@@ -15,7 +15,7 @@ const next = [
     const { title, ...content } = contentOf(draft), { title: old, ...was } = contentOf(published);
     assert.deepEqual([seen.after, seen.before], [{ title, content }, { title: old, content: was }]);
     assert.deepEqual([seen.first, seen.replaced], [false, false]);
-    assert.ok(seen.changes.some(({ to }) => to === 'New words'));
+    assert.ok(JSON.stringify(seen.after).includes('New words'));
     assert.deepEqual(wire.sent, ['read', 'review']);
     await untouched();
   }],

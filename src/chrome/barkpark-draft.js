@@ -120,8 +120,8 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
       throw new DraftConflict('The server draft differs from your edit. Your edits are still here.');
     return { ...fresh, toFix };
   }
-  const { review, publish, settle, unsettled, unsure, lost, settled } = publishes;
-  return { load, save, reconcile, review, publish, settle, unsettled, unsure, lost, settled,
+  const { review, publish, settle, unsettled, standing, lost, refuse } = publishes;
+  return { load, save, reconcile, review, publish, settle, unsettled, standing, lost, refuse,
     /** Whether a save has shown that this type has no drafts, so that nothing can be published from here. */
     get noDrafts() { return publishes.noDrafts; } };
 }
