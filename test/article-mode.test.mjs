@@ -51,17 +51,18 @@ function readers(section, fitted) {
   assert.equal(renderLiveCss(section).includes('row-gap: 0px'), fitted);
 }
 
-function replay(ctrl) {
-  check(ctrl.section);
+function replay(ctrl, ordered = true) {
+  check(ctrl.section, true, ordered);
   assert.ok(ctrl.undo());
   check(ctrl.section);
   assert.ok(ctrl.redo());
-  check(ctrl.section);
+  check(ctrl.section, true, ordered);
 }
 
 const TWO = [[5, 13], [13, 21]], THREE = [[4, 10], [10, 16], [16, 22]];
 /** The layouts whose parts stand beside each other, and where their columns are. */
 const BESIDE = { 'two-columns': TWO, 'split-feature': TWO, 'three-columns': THREE, 'metric-strip': THREE };
+/** @param {any} ctrl @param {string} kind @param {string} [after] */
 function add(ctrl, kind, after) {
   const section = ctrl.section;
   const plan = instantiateTemplate(kind, { section, doc: {}, schema: { type: 'page', fields: [] } });
@@ -88,7 +89,7 @@ for (const { id } of listBlockTemplates()) {
     for (const after of [undefined, 'h1', 'p1', 'img', 'a1']) {
       const ctrl = mount();
       add(ctrl, id, after);
-      replay(ctrl);
+      replay(ctrl, !BESIDE[id]);
     }
   });
 }

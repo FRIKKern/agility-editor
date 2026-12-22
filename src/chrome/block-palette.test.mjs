@@ -51,11 +51,11 @@ function mount() {
     onInsert: (plan) => plans.push(plan),
   });
   const panel = /** @type {MockElement} */ (/** @type {unknown} */ (palette.panel));
-  const [field, status, basics, layouts] = panel.children;
+  const [field, status, basics, side, layouts] = panel.children;
   const [label, host] = field.children;
   const [input] = host.children;
-  const groups = [basics, layouts];
-  const items = () => groups.flatMap((group) => group.children[1].children);
+  const groups = [basics, side, layouts];
+  const items = () => groups.flatMap((group) => group.children.at(-1).children);
   /** @param {string} id */
   const button = (id) => items().find((item) => item.dataset.templateId === id).children.at(-1);
   return {
@@ -152,7 +152,7 @@ test('announces no matches, refuses hidden actions, and recovers when the filter
   palette.press('hero');
   assert.deepEqual(palette.plans, []);
   palette.filter('');
-  assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [false, false]);
+  assert.deepEqual(palette.groups.map(({ hidden }) => hidden), [false, false, false]);
   assert.deepEqual(palette.visible(), templateIds);
   assert.equal(palette.status.textContent, '');
   palette.press('hero');

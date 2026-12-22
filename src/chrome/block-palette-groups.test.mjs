@@ -1,5 +1,5 @@
-// The palette's groups: one-block Basics first, as a row of one-word buttons, then two and three columns, two
-// buttons under one line of words, then the Layouts, each titled and described. The filter hides a group with nothing left to show.
+// The palette's groups: one-block Basics first, as a row of one-word buttons, then two and three columns,
+// two buttons under one line of words, then the Layouts, each titled and described.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { listBlockTemplates } from '../core/block-templates.js';
