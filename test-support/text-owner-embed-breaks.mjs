@@ -8,7 +8,7 @@ const broken = (file, find, put, wrong, ...names) =>
 
 /** The case, what is broken, and what the case must then say. @type {[string, object, RegExp][]} */
 export const EMBED_BREAKS = [
-  ...broken('text-edit.js', 'way.send(tail.length', 'box.readOnly = true; way.send(tail.length', /letters are lost/,
+  ...broken('text-edit.js', 'way.send(was ||', 'box.readOnly = true; way.send(was ||', /letters are lost/,
     'four paragraphs are written before the host has answered the first',
     'the host refuses the step, and the author writes on'),
   ...broken('host-local.js', 'late && host.onAnswer', 'late && !host.onAnswer', /the text is closed/,
