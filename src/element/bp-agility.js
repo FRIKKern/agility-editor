@@ -12,7 +12,7 @@ import {
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
-import { sayKey } from './key-note.js';
+import { replacePage, sayKey } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
@@ -131,7 +131,7 @@ export class BpAgility extends ReflectedAttrs {
   select(/** @type {string[]} */ ids) { this.#ctrl.select(ids); }
 
   get section() { return this.#ctrl.section; }
-  set section(value) { this.#ctrl.setSection(value); }
+  set section(value) { replacePage(this.#canvas, this.#ctrl, value); }
   checkpoint() { return this.#ctrl.checkpoint(); }
   [STANDALONE_HISTORY]() { return this.#ctrl.history(); }
   get proofBundle() { return this.#ctrl.proof.proofBundle; }

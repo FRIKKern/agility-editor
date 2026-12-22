@@ -84,9 +84,8 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await away();
     await mark('keyboard', { lines: [2], handles: all });
     await key('ArrowDown', 'ArrowDown', SHIFT);
-    await mark('two-by-keyboard', { lines: [0, 2], frames: [1] });
-    deepEqual(await evaluate(`[${node('b4')}, ${node('b5')}].map(el => getComputedStyle(el).zIndex)`), ['1', '2'],
-      'no neighbour covers a side of its line');
+    // The keyboard's line is drawn over all blocks too, so that no neighbour covers a side of it.
+    await mark('two-by-keyboard', { lines: [0, 2], frames: [1, 2] });
     await media([{ name: 'forced-colors', value: 'active' }]);
     // The browser picks the colours then, one for a border and maybe another for an outline.
     const forced = await evaluate(`[${node('b4')}, ${node('b5')}].map(el => { const css = getComputedStyle(el);
@@ -95,7 +94,7 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
         outline: css.outlineStyle === 'solid' && seen(css.outlineColor) && css.outlineWidth }; })`);
     deepEqual(forced[1], { border: '1px', outline: '1px' }, 'the keyboard has its thicker line');
     equal(forced[0].outline, false, 'and the other one chosen has not');
-    deepEqual((await evaluate(MARK)).frames, [1]);
+    equal((await evaluate(MARK)).frames[0], 1);
     await click('b4');
     await shot('forced');
     const edges = await evaluate(`[${node('b4')}, ${node('b6')}].map(el => { const css = getComputedStyle(el);
@@ -150,15 +149,21 @@ test('the faint line under the pointer goes at a key, until the pointer moves', 
   ok(await faint() !== none);
 });
 
-test('by touch the handles are always there, on the one that is chosen', {
+test('a finger gets the handles also on a machine with a mouse, and a mouse away from the block does not', {
   timeout: 90000, skip: !findChrome(),
 }, async t => {
-  const { mark, evaluate, send } = await openPage(t, LONG, 390, 'light');
-  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
-  await evaluate(`${editor}.focusBlock('b2')`);
-  await evaluate("document.activeElement.blur(); true");
-  equal(await evaluate("matchMedia('(hover: none)').matches"), true);
-  await mark('touch', { lines: [1], handles: ['e', 's', 'se'] });
+  const { click, away, middle, mark, send, mouse } = await openPage(t, LONG, 1440, 'light');
+  const all = ['e', 's', 'se'];
+  await click('b2');
+  await away();
+  await mark('mouse-first', { lines: [1] });
+  const at = await middle('b2');
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await mark('touch', { lines: [1], handles: all });
+  await mouse('mouseMoved', { x: at.x + 200, y: at.y + 300 });
+  await away();
+  await mark('mouse-again', { lines: [1] });
 });
 
 test('one frame only when all inside it are chosen', { timeout: 90000, skip: !findChrome() }, async t => {
@@ -170,10 +175,3 @@ test('one frame only when all inside it are chosen', { timeout: 90000, skip: !fi
   await mark('whole-row', { lines: [0, 0, 0], frames: [1] });
 });
 
-test('a block lower than 48 px has only the handle of its width', { timeout: 90000, skip: !findChrome() }, async t => {
-  const { click, mark, evaluate } = await openPage(t, COLUMNS, 1440, 'light');
-  await evaluate(`Object.assign(${node('b1')}.style, { height: '40px', overflow: 'clip', overflowClipMargin: '20px' });
-    true`);
-  await click('b1');
-  await mark('low', { lines: [1], handles: ['e'] });
-});

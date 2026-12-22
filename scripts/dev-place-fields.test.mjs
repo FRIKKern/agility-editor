@@ -90,7 +90,7 @@ test('each resize handle takes presses on a 24 px square, one on a low block', {
     await evaluate("document.querySelector('.inspector').style.visibility = 'hidden'");
     const found = [];
     for (const id of await evaluate(`${EDITOR}.section.blocks.map((b) => b.id)`)) {
-      await evaluate(`${EDITOR}.select([${JSON.stringify(id)}]);
+      await evaluate(`${EDITOR}.focusBlock(${JSON.stringify(id)});
         document.querySelector('bp-agility [data-block-id="${id}"]').scrollIntoView({ block: 'center' })`);
       await evaluate(PAINT);
       const handles = await evaluate(HANDLES);
