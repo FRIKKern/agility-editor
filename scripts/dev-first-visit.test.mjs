@@ -71,7 +71,7 @@ test('a first visit is told what Proof and the inspector are for, and how a text
       await evaluate(`document.getElementById('proof-status').scrollIntoView({ block: 'center' })`);
       await saveEvidence(tab, `1-proof-unchecked-${look}`);
 
-      // 2. + Block, Paragraph: the new block is selected.
+      // 2. + Block, Paragraph: the new block is open for typing. Esc leaves it selected.
       await mouse(await middle(PALETTE));
       await wait(`!!document.querySelector('[data-slot=agility-block-palette]')?.checkVisibility()`);
       await evaluate(`[...document.querySelectorAll('[data-slot=agility-block-palette] *')]
@@ -80,6 +80,8 @@ test('a first visit is told what Proof and the inspector are for, and how a text
       await wait(`${EDITOR}.section.blocks.length === 5`);
       const id = await evaluate(`${EDITOR}.section.blocks.at(-1).id`);
       const block = `bp-agility [data-block-id="${id}"]`;
+      await wait(is(`${block} [data-slot=agility-text]`));
+      await press('Escape');
       await wait(is(block));
 
       // 3. A double-click on its words opens the box; the note says how it ends, over neither it nor a control.

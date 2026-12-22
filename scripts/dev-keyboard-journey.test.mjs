@@ -64,10 +64,10 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
         await settled();
         assert.equal(await evaluate(`${EDITOR}.section.blocks.at(-1).type`), kind, `"${letters}" adds a ${kind}`);
         const added = `[data-block-id="${await evaluate(`${blockOf(kind)}.id`)}"]`;
-        if (kind === 'quote') {
-          assert.equal(await evaluate(is(added + ' [data-slot=agility-text]')), true);
-          await press('Escape');
-        }
+        // Its first words are open for typing: a List's in Block content, the others' where they stand.
+        const words = kind === 'list' ? `${PANEL} [name=list-item]` : `${added} [data-slot=agility-text]`;
+        assert.equal(await evaluate(is(words)), true, `the ${kind} is ready for typing`);
+        await press('Escape');
         assert.equal(await evaluate(is(added)), true);
         if (kind === 'paragraph') await shot('1-paragraph-added');
         if (kind !== 'action') continue;
