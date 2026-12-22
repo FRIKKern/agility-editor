@@ -4,6 +4,8 @@
 // order, 32 px of air round the row, and no words over other words. The editor, readers and the email, light and dark.
 // With AGILITY_EVIDENCE_DIR set it saves columns-<surface>-<width>-<theme>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { mailCopyIn, pressMailToggle } from '../test-support/mail-frame.mjs';
@@ -82,7 +84,14 @@ test('two presses give three columns, the first heading is open for typing, and 
   }
   await until(() => evaluate("document.activeElement.closest('[data-block-id]')?.dataset.blockId"),
     (at) => at === id('first', 'text'));
-  await capture('columns-typing-1440-light', EDITOR);
+  if (CAPTURES) { // The window as the author sees it, with the panel under the page.
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(CAPTURES, 'columns-typing-1440-light.png'), Buffer.from(data, 'base64'));
+  }
+  // What is written is in the window, over the panel and under the bar.
+  ok(await evaluate(`(() => { const r = document.activeElement.getBoundingClientRect();
+    return [[r.left + 4, r.top + 2], [r.left + 4, r.bottom - 2]].every(([x, y]) =>
+      document.elementFromPoint(x, y) === document.activeElement); })()`), 'the text being written is in sight');
   const undo = '[data-slot=agility-bar] ui-button[aria-label^=Undo] [data-slot=button]';
   await click(undo);
   await click(undo);

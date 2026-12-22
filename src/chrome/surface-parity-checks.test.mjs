@@ -124,7 +124,7 @@ test('two side by side stay columns in Email, and three only in a wide Terminal'
   });
   for (const [index, id] of blockIds.entries()) {
     Object.assign(state.section.blocks.find((block) => block.id === id),
-      { title: String(index + 8), text: 'Seedlings planted' });
+      { title: String(index + 8), text: 'Seedlings' });
   }
   const cases = [
     { name: 'single column', section },
