@@ -88,7 +88,8 @@ export function answerError(response, data, sent, step) {
       : problem('Barkpark rejected this page, but didn’t say which field. '
         + 'Check the fields and words, then save again.');
   }
-  if (status >= 500) {
+  // Something on the way gave up waiting. Barkpark may have done it all the same.
+  if (status >= 500 || (status === 408 && step === 'first')) {
     const why = `Barkpark had a problem${unconfirmed ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`;
     return problem(why, { unconfirmed });
   }

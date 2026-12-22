@@ -136,11 +136,11 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
         const { data } = await send('Page.captureScreenshot', { format: 'png' });
         await writeFile(join(CAPTURES, `9-publish-here-${at}.png`), Buffer.from(data, 'base64'));
       }
-      await evaluate(`${query('.top a[href="/live"]')}.focus()`);
+      await evaluate(`${query('#more ui-popover-trigger button')}.focus()`);
       const top = await TO_PUBLISH(evaluate, press);
       t.diagnostic(`${at}: result → Publish request ${result.tabs} Tabs; top → Publish request ${top.tabs} Tabs`);
       deepEqual(result, { tabs: 1, here: true }, 'one Tab from the result, the result\'s own');
-      deepEqual(top, { tabs: 2, here: false }, 'the bar\'s, beside Check page: Live page, Check page, Publish request');
+      deepEqual(top, { tabs: 2, here: false }, 'the bar\'s, beside Check page: More, Check page, Publish request');
       await press('Enter');
       await until(() => evaluate(`${query('#proof-next')}.textContent`), (text) => /ready to publish/.test(text));
       ok(await evaluate(is('#proof-status')), 'focus goes back to the result');

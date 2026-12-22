@@ -21,7 +21,7 @@ export const SURFACES_EVENT = 'agility-surfaces';
  *   SurfaceResults */
 const SURFACES = /** @type {const} */ ([['email', 'Email'], ['tui', 'Terminal']]);
 /** @param {string[]} names */
-const listed = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+export const listed = (names) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 
 /** The level the live page gives a heading block: its own, else 2, from 1 to 6. @param {Block} block */
 const levelOf = ({ level }) => Math.min(6, Math.max(1, Math.round(typeof level === 'number' ? level : 2)));

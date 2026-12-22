@@ -21,6 +21,15 @@ export function articleColumn(section) {
   return oneColumn(values(section.layout.frames?.wide?.places ?? {}));
 }
 
+/** Whether writing goes on below block `id`: in an article, and beside other boxes too while none of them crosses the
+ * edges of the block's own column. @param {import('./types.js').Section} section @param {string} id */
+export function writesOn(section, id) {
+  if (section.layout?.article !== true) return false;
+  const places = section.layout.frames?.wide?.places ?? {}, area = places[id]?.area;
+  return !isArray(area) || oneColumn(values(places).filter((box) =>
+    !isArray(box?.area) || (box.area[1] < area[3] && area[1] < box.area[3])));
+}
+
 /** A taller image may reach into the next row without forming another column.
  * Sort a temporary list of boxes, never the document or its places.
  * @param {import('./types.js').Place[]} boxes */

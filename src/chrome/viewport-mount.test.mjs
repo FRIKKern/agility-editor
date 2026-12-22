@@ -4,7 +4,7 @@ import { renderCanvas } from '../canvas/grid.js';
 import { createM1Page } from '../model/m1-page.js';
 import { frameForWidth, mountViewport, VIEWPORT_WIDTHS } from './viewport-mount.js';
 
-// A small DOM: enough for the bar, the canvas renderer and the guides, with MutationObserver-like records.
+// A small DOM for the bar, the canvas renderer and guides, with records.
 class Stub extends EventTarget {
   nodeType = 1; dataset = {}; children = []; parentNode = null; hidden = false; inert = false; dir = ''; text = '';
   style = {
@@ -89,6 +89,7 @@ function setup(options) {
   const observers = new Set();
   const doc = {
     activeElement: null,
+    createElementNS: (_, tag) => doc.createElement(tag),
     createElement: (tag) => tag === 'ui-segmented-control' || tag === 'ui-select'
       ? new ValuePart(doc, tag) : new Stub(doc, tag),
     importNode: (node) => node,
@@ -132,14 +133,14 @@ function setup(options) {
   const editor = new Editor(doc);
   body.append(editor);
   const view = mountViewport(/** @type {any} */ (editor), options);
-  const [, status, tools] = body.children[0].children;
-  const [width, guides, stress] = tools.children;
+  const [popover, status] = body.children[0].children, tools = popover.children[1].children[1];
+  const [{ children: [, width] }, { children: [, guides] }, stress] = tools.children;
   const stressSelect = stress.querySelector('ui-select');
   assert.ok(width instanceof ValuePart);
   assert.ok(stressSelect instanceof ValuePart);
   const grid = (node) => node.children.find((child) => child.dataset.slot === 'agility-grid-guides');
   const blocks = (node) => node.children.filter((child) => child.dataset.slot === 'agility-block');
-  return { editor, canvas: editor.canvas, view, width, guideSlot: guides.children[0], stressSelect, status, body,
+  return { editor, canvas: editor.canvas, view, width, guides, stressSelect, status, body,
     grid, blocks };
 }
 
@@ -192,11 +193,12 @@ test('refuses a bad width, guide state or stress mode and keeps the last good st
 });
 
 test('the guides toggle paints the column overlay and keeps it through re-renders', async () => {
-  const { editor, canvas, view, guideSlot, grid } = setup();
+  const { editor, canvas, view, guides, grid } = setup();
   assert.equal(grid(canvas), undefined);
-  guideSlot.dispatchEvent(new Event('click'));
+  guides.choose('on');
+  await flush();
   assert.equal(view.state.showGuides, true);
-  assert.equal(guideSlot.getAttribute('aria-pressed'), 'true');
+  assert.equal(guides.value, 'on');
   assert.equal(grid(canvas).dataset.cols, '24');
   assert.equal(grid(canvas).children.length, 24);
   assert.equal(grid(canvas).getAttribute('aria-hidden'), 'true');
@@ -209,9 +211,10 @@ test('the guides toggle paints the column overlay and keeps it through re-render
   assert.equal(grid(canvas).dataset.cols, '8');
   assert.equal(canvas.children.filter((child) => child.dataset.slot === 'agility-grid-guides').length, 1);
 
-  guideSlot.dispatchEvent(new Event('click'));
+  guides.choose('off');
+  await flush();
   assert.equal(view.state.showGuides, false);
-  assert.equal(guideSlot.getAttribute('aria-pressed'), 'false');
+  assert.equal(guides.value, 'off');
   assert.equal(grid(canvas), undefined);
 });
 

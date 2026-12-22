@@ -3,6 +3,7 @@
 import { sayTitle } from '../history/step-said.js';
 import { articleOrderNotice } from './article-order.js';
 import { createChromeButton } from './button.js';
+import { ROW_HEIGHT, rowHeight } from './calm-bar.js';
 
 let publishNotes = 0;
 /** Why Publish request waits on a version no one has checked: an embed has no Check page of its own, so it waits on
@@ -86,6 +87,10 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
   const toolbar = doc.createElement('ui-toolbar');
   toolbar.dataset.slot = 'toolbar';
   toolbar.setAttribute('aria-label', 'Edit');
+  // No frame of its own: Undo and Redo are buttons in the row like the rest, not a box that sticks up over it.
+  Object.assign(toolbar.style, { border: '0', padding: '0', background: 'none', minBlockSize: ROW_HEIGHT,
+    gap: 'clamp(4px, 1.1vw, 8px)' });
+  rowHeight(frameControl);
   /** @type {Record<Side, LentStep | null>} */ const steps = { undo: null, redo: null };
   /** @type {BarState | null} */ let last = null;
   // A step the page lends Undo or Redo (lendUndo) runs only while the editor has no step of its own there; a lent

@@ -9,7 +9,7 @@ import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
 import { mountViewport } from '../chrome/viewport-mount.js';
 import { BpAgility } from './bp-agility.js';
 import { mountBlockPalette } from './palette-say.js';
-import { mountPage } from './standalone-leave.js';
+import { mountWholePage } from './whole-page.js';
 
 const editor = document.querySelector('bp-agility');
 if (editor instanceof BpAgility && editor.contract === '0.1') {
@@ -21,7 +21,7 @@ if (editor instanceof BpAgility && editor.contract === '0.1') {
   /** Check page's image load probe, from the surface switch. */
   let checkImages = async () => {};
   mountMore(document);
-  mountPage(document, editor);
+  mountWholePage(document, editor);
   await bootStandalone(editor, [
     { id: 'block-inspector', mount: (ctx) => mountBlockInspector(ctx) },
     // Go to Check page: the first Tab stop after the canvas, at the inspector's top, before the block's fields.
@@ -54,7 +54,7 @@ if (editor instanceof BpAgility && editor.contract === '0.1') {
     {
       id: 'viewport',
       mount({ editor }) {
-        mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') ?? undefined });
+        mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') ?? undefined, stay: true });
       },
     },
   ], (id, onBack, fix) => showIssue(id, onBack, fix), () => checkImages());

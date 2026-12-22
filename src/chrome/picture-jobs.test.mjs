@@ -57,9 +57,9 @@ test('a deleted block takes its picture with it, and says nothing when an undo b
 test('with another block selected the picture goes where it was chosen, and two at once find their own', async () => {
   const i = mount(), one = await i.choose(picture(1));
   i.select('two');
-  const two = await i.choose(picture(2));
-  await i.open(two);
+  await i.choose(picture(2));
   await i.open(one);
+  await i.open(one + 1); // they are opened one at a time
   assert.deepEqual([i.block('img').src, i.block('two').src], [url(picture(1)), url(picture(2))]);
   assert.deepEqual([i.block('img').alt, i.block('two').alt], ['', '']);
 });
