@@ -40,18 +40,15 @@ async function pasted(page, clip) {
   await page.paste(clip);
 }
 
-/** From here every save takes a while, and the first one, of "Ok. " at the paragraph's end, is on its way.
+/** "Ok. " is written at the paragraph's end, and its save has no answer until the test gives it.
  * @param {Page} page */
-async function slowSave({ send, open, press, type, evaluate }) {
-  await send('Network.enable');
-  await send('Network.emulateNetworkConditions',
-    { offline: false, latency: 1500, downloadThroughput: -1, uploadThroughput: -1 });
+async function heldSave({ open, press, type, holdSaves, held }) {
+  await holdSaves();
   await open(3);
   await press('End');
   await type('Ok. ');
   await press('Escape');
-  await sleep(100);
-  assert.ok(await evaluate(`${EDITOR}.readOnly`), 'a save is on its way');
+  await held();
 }
 
 const all = Object.entries(PAGES).flatMap(([from, clip]) => Object.entries(LEAVE).flatMap(([how, leave]) =>
@@ -60,18 +57,22 @@ const all = Object.entries(PAGES).flatMap(([from, clip]) => Object.entries(LEAVE
   .filter(({ from, slow }) => !slow || from === 'Word');
 for (const { from, clip, how, leave, slow } of all)
   test(`a block after ${from}, left by ${how}${slow ? ', during a slow save' : ''}`, options, async (t) => {
-    const page = await writing(t, 1440, 'light', FIRST), { evaluate, saved, addHeading } = page;
+    const page = await writing(t, 1440, 'light', FIRST), { evaluate, saved, addHeading, blocksSay, answerAll } = page;
     await page.loaded();
     const before = (await saved()).blocks, [title, , ...rest] = before;
     let start = FIRST;
     if (slow) {
-      await slowSave(page);
+      await heldSave(page);
       start += 'Ok.'; // A paragraph is stored without its outer spaces.
     }
     await pasted(page, clip);
     await leave(page);
     await sleep(100);
     await addHeading();
+    if (slow) {
+      assert.match(await blocksSay(), /^Adding the block when the save finishes/, 'the author is told');
+      await answerAll();
+    }
     const words = [title.heading, (start + clip.words[0]).trim(), ...clip.words.slice(1)];
     const added = (/** @type {any[]} */ blocks) => blocks.filter((block) => block.type === 'heading').length > 1;
     await until(async () => added((await saved()).blocks), 'the new heading', 20000);
@@ -89,7 +90,7 @@ for (const { from, clip, how, leave, slow } of all)
 
 for (const when of ['before the first save is answered', 'once it is all stored'])
   test(`one Undo of a paste made during a slow save, ${when}`, options, async (t) => {
-    const page = await writing(t, 1440, 'light', FIRST), { evaluate, press, saved } = page;
+    const page = await writing(t, 1440, 'light', FIRST), { evaluate, press, saved, answerAll } = page;
     await page.loaded();
     const [title, , ...rest] = (await saved()).blocks, start = `${FIRST}Ok.`;
     const without = [title.heading, start, ...read(rest)];
@@ -102,16 +103,17 @@ for (const when of ['before the first save is answered', 'once it is all stored'
         .catch(async () => assert.deepEqual(read((await saved()).blocks), want));
       assert.deepEqual(await shown(), want);
     };
-    await slowSave(page);
+    await heldSave(page);
     await pasted(page, PAGES.Word);
     await press('Escape');
     await sleep(80);
     assert.deepEqual(await shown(), withPaste);
-    if (when === 'once it is all stored') await both(withPaste);
-    else assert.ok(await evaluate(`${EDITOR}.readOnly`), 'the save has no answer yet');
+    assert.ok(await evaluate(`${EDITOR}.readOnly`), 'the save has no answer yet');
+    if (when === 'once it is all stored') { await answerAll(); await both(withPaste); }
     await press('z', CTRL);
     await sleep(80);
     assert.deepEqual(await shown(), without, 'the whole paste is gone at once, and the words before it stay');
+    if (when !== 'once it is all stored') await answerAll();
     await both(without);
     await press('z', CTRL | SHIFT);
     await both(withPaste);

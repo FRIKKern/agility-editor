@@ -79,13 +79,35 @@ export async function writing(t, width, scheme, words, edit) {
       await send('Input.dispatchMouseEvent', { type, ...spot, button: 'left', clickCount: 1 });
     await sleep(120);
   };
-  /** "+ Block", and Heading in it. */
-  const addHeading = async () => {
-    await pressOn(`document.querySelector('[data-slot=agility-block-popover] ui-popover-trigger button')`);
-    const heading = `document.querySelector('[data-slot=agility-block-popover] '
-      + '[data-template-id=heading] [data-slot=button]')`;
-    await until(() => evaluate(`!!${heading}?.checkVisibility()`), 'the list of blocks');
-    await pressOn(heading);
+  /** Presses it once it stands still: a list that has just opened may still be on its way to its place. */
+  const pressStill = async (/** @type {string} */ find) => {
+    let last = '';
+    await until(async () => {
+      const now = await evaluate(`(() => { const el = ${find}, r = el?.getBoundingClientRect();
+        return el?.checkVisibility() && r.height ? [r.left, r.top, r.width].join() : ''; })()`);
+      const still = now && now === last;
+      last = now;
+      return still;
+    }, `${find} to stand still`);
+    await pressOn(find);
   };
-  return { ...tab, settled, press, type, move, open, saved, block, loaded: ready, paste, pressOn, addHeading };
+  const BLOCKS = 'document.querySelector("[data-slot=agility-block-popover]")';
+  /** Opens "+ Block". */
+  const openBlocks = () => pressStill(`${BLOCKS}.querySelector('ui-popover-trigger button')`);
+  /** Chooses Heading in the open list. */
+  const pickHeading = () => pressStill(`${BLOCKS}.querySelector('[data-template-id=heading] [data-slot=button]')`);
+  const addHeading = async () => { await openBlocks(); await pickHeading(); };
+  /** What the open list of blocks says. */
+  const blocksSay = () => evaluate(`${BLOCKS}.querySelector('[role=status]').textContent`);
+  /** From here each save is stored at once, and its answer waits for `answer`, or for `answerAll`, which ends it. */
+  const holdSaves = () => evaluate(`(() => { const send = window.fetch; window.held = [];
+    window.fetch = async (url, init) => { const res = await send(url, init);
+      if (init?.method === 'PUT' && window.held) await new Promise((done) => window.held.push(done));
+      return res; }; })()`);
+  const held = () => until(() => evaluate('window.held.length === 1'), 'a save that waits for its answer');
+  const answer = async () => { await held(); await evaluate('void window.held.shift()()'); };
+  const answerAll = () => evaluate(`(() => { const all = window.held; window.held = null;
+    all.forEach((go) => go()); })()`);
+  return { ...tab, settled, press, type, move, open, saved, block, loaded: ready, paste, pressOn, addHeading,
+    openBlocks, pickHeading, blocksSay, holdSaves, held, answer, answerAll };
 }

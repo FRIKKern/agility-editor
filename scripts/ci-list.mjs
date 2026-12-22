@@ -6,10 +6,12 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: "after a paste", minutes: 12,
-    run: "AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=3 scripts/dev-rich-after-paste.test.mjs" },
+  { name: "after a paste, the slow cases three times", minutes: 12,
+    run: "node --test --test-reporter=tap --test-concurrency=3 scripts/dev-rich-after-paste.test.mjs && for i in 1 2 3; do node --test --test-reporter=tap --test-concurrency=3 --test-name-pattern='slow save' scripts/dev-rich-after-paste.test.mjs || exit 1; done" },
+  { name: "choosing a block between two saves, here and on main", minutes: 6,
+    run: "node --test --test-reporter=tap scripts/probe-pick.test.mjs; git fetch -q --depth=1 origin main; git checkout -q FETCH_HEAD -- src; echo MAIN; PLAIN=1 node --test --test-reporter=tap scripts/probe-pick.test.mjs" },
   { name: "types", minutes: 5,
-    run: "npx --no-install tsc -p jsconfig.json" },
+    run: "rm -f scripts/probe-*; npx --no-install tsc -p jsconfig.json" },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
