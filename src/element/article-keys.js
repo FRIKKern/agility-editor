@@ -76,7 +76,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
   /** What a move in the order did, whole and in few words.
    * @param {string} label @param {Section} now @param {string[]} ids @param {string} follows */
   const sayMoved = (label, now, ids, follows) => say(`${label}. ${partPlace(now, ids)}${follows}`,
-    { short: movedShort(now, ids) + follows });
+    { short: movedShort(now, ids, follows) });
 
   /** @param {Section} page @param {string} label @param {Parameters<typeof commit>[2]} ops
    * @param {symbol} group @param {(accepted: Section) => void} [message] */

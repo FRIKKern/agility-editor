@@ -49,10 +49,12 @@ function keepSelectedClear(doc, editor, aside) {
         return;
       }
     }
-    if (top >= 0 && bottom <= end) return;
+    // The bar's line of words can stand at the top of the window (said-place.js).
+    const from = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
+    if (top >= from && bottom <= end) return;
     // A block taller than the room (an image at phone width and 200 % text) shows its top, with room for its ring:
     // its name, words and picture start there. Aligned by its bottom, only an empty box and its handles showed.
-    if (bottom - top + RING <= end) {
+    if (bottom - top + RING <= end - from) {
       // The desktop column has no sheet scroll margin. Keep the ring inside the viewport even
       // when scrollIntoView rounds a fractional bottom edge to the nearest CSS pixel.
       const margin = node.style.scrollMarginBlock;

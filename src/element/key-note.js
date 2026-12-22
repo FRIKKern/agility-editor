@@ -16,7 +16,8 @@ function noteOf(canvas) {
     note.dataset.slot = 'agility-key-note';
     note.setAttribute('role', 'status');
     note.style.cssText = 'margin:0';
-    const made = entry = { note, ids: '' };
+    /** @type {NonNullable<ReturnType<typeof notes.get>>} */ const made = { note, ids: '' };
+    entry = made;
     notes.set(canvas, entry);
     // Another width has other room. The words are the same, so a screen reader need not hear them again.
     canvas.ownerDocument.defaultView?.addEventListener?.('resize', () => {
