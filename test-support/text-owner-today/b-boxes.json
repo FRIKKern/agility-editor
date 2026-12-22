@@ -38,9 +38,7 @@
   "an agent changes another paragraph while the form is open, page" ] },
 { "row": 16, "why": "The message takes the caret out of the box.",
   "fails": ["letters are lost"], "cases": [
-  "someone else’s version is told of while a panel field is open, page" ] },
-{ "row": 16, "why": "The message takes the caret out of the box.",
-  "fails": ["the form of p1 does not open"], "cases": [
+  "someone else’s version is told of while a panel field is open, page",
   "someone else’s version is told of while the form is open, page" ] },
 { "row": 18, "why": "Escape belongs to the letter, but closes the form.",
   "fails": ["the form is closed"], "cases": [

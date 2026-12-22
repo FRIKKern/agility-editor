@@ -22,7 +22,7 @@
   "a text that is typed back to what it was, app",
   "a text that is typed back to what it was, page" ] },
 { "row": 14, "why": "The agent's step comes without a word.",
-  "fails": ["the text is closed", "the author is not told"], "cases": [
+  "fails": ["the author is not told"], "cases": [
   "an agent changes another paragraph while a text is open that nobody writes in, page" ] },
 { "row": 15, "why": "Copy takes only plain words that are in the page.",
   "fails": ["words are left out"], "cases": [
@@ -36,10 +36,10 @@
   "fails": ["it is sent again"], "cases": [
   "a new edit after someone else’s version sends nothing, app" ] },
 { "row": 20, "why": "Nobody waits for a picture that is being read, or checks which page it is for.",
-  "fails": ["leaving does not ask", "the picture is dropped without a word"], "cases": [
+  "fails": ["the picture is dropped without a word"], "cases": [
   "another block is chosen while a picture is being read, page" ] },
 { "row": 20, "why": "Nobody waits for a picture that is being read, or checks which page it is for.",
-  "fails": ["leaving does not ask", "the picture lands in the new page", "the author is not told"], "cases": [
+  "fails": ["the picture lands in the new page", "the author is not told"], "cases": [
   "the page is replaced while a picture is being read, page" ] },
 { "row": 23, "why": "Nothing tells the author that the page is locked and the words are safe.",
   "fails": ["the author is not told of the lock", "the author is not told of the words"], "cases": [

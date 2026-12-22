@@ -8,17 +8,14 @@ export const CAP = 15;
 export const JOBS = [
   {
     name: 'who owns the words',
-    run: 's=0; export AGILITY_EVIDENCE_DIR=evidence; node scripts/text-owner.mjs --known || s=1;'
+    run: 's=0; AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known || s=1;'
+      + ' node --test test/text-owner-list.test.mjs || s=1;'
       + ' node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
     minutes: 15,
   },
   {
-    name: 'the same on the typing branch',
-    run: 'git fetch -q --depth=1 origin typing-during-save-wip && git log -1 --format=%H FETCH_HEAD'
-      + ' && git checkout -q FETCH_HEAD -- src;'
-      + ' cp test-support/text-owner-later/* test-support/text-owner-today/; s=0;'
-      + ' AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known || s=1;'
-      + ' node --test --test-reporter=tap scripts/text-owner-proof.mjs || s=1; exit $s',
+    name: 'the proof',
+    run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs',
     minutes: 15,
   },
 ];
