@@ -25,7 +25,7 @@ const status = '[data-slot=agility-surface-status]';
 const cases = [
   { id: 'empty-link', message: 'No URL yet.', field: 'Link URL', value: 'https://example.test/guide' },
   { id: 'intro', message: 'intro — No value yet.', field: 'Words in intro', value: 'Notes from the garden',
-    words: true },
+    lines: true },
   { id: 'title', message: 'Still uses starter words.', field: 'Heading', value: 'Notes from the garden' },
 ];
 const emailOnly = [
@@ -87,7 +87,7 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
       active.getAttribute('aria-label'), inView(active), inView(control),
       !field || field.getBoundingClientRect().top >= 0];
   })()`);
-  const visit = async (surface, panel, list, { id, message, field, value = '', words = false }, at) => {
+  const visit = async (surface, panel, list, { id, message, field, value = '', lines = false }, at) => {
     const { index } = await activateRow(list, message);
     deepEqual(await visibleFocus(back), ['web', id, field, true, true, true], at);
     equal(await evaluate(`${query(back)}.textContent`), surface === 'email' ? 'Back to Email' : 'Back to Terminal', at);
@@ -97,7 +97,7 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
       await evaluate(`document.activeElement.select()`);
       await send('Input.insertText', { text: value });
       // A paragraph's words take lines, so Enter adds one: leaving the box saves them.
-      if (words) await evaluate('document.activeElement.blur()');
+      if (lines) await evaluate('document.activeElement.blur()');
       else await key('Enter');
     }
     // The fix saves, and the inspector above redraws shorter, moving Back up: press it once the page has settled,

@@ -39,6 +39,11 @@ export function mountFieldWords(editor, panel, flow, fields) {
   root.dataset.slot = 'agility-field-words';
   root.hidden = true;
   const box = inspectorField(doc, 'field-words', 'Words', { refresh }, { multiline: true });
+  // The box narrows with the panel at large text, where a text box's own width would push the page sideways.
+  box.field.style.gridTemplateColumns = 'minmax(0, 1fr)';
+  for (const part of [root, box.field, box.input.parentElement, box.input]) part.style.minInlineSize = '0';
+  box.input.style.inlineSize = '100%';
+  box.input.style.boxSizing = 'border-box';
   const { input } = box, note = /** @type {HTMLElement} */ (box.field.querySelector('ui-field-description'));
   const save = createChromeButton(doc, 'Save words', () => { commit(); }, true);
   // The button takes the press before the box's own blur saves, so it stays on until it has done its work.

@@ -29,14 +29,15 @@ const FIELDS = [['title', 'headline', 'Headline', 'Harbour notes'], ['lead', 'in
   ['boats', 'link', 'Link', '#']];
 
 /** @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} theme */
-async function author(t, width, theme, blocks = PAGE) {
+async function author(t, width, theme, blocks = /** @type {any[]} */ (PAGE)) {
   /** @type {any} */ let proof;
   const look = await lookTab(t, blocks, undefined, { prove: async (...args) => (proof = await prove(...args)) });
-  const { evaluate, send, server, view, open, click } = look, { press } = keyboard(look);
+  const { evaluate, send, view, open, click } = look, { press } = keyboard(look);
   await view(width, theme, 900);
   await open('/', READY, theme);
-  const draft = async () => (await fetch(new URL('/api/draft', server.url))).json();
-  const live = async () => (await fetch(new URL('/live', server.url))).text();
+  const origin = await evaluate('location.origin');
+  const draft = async () => (await fetch(`${origin}/api/draft`)).json();
+  const live = async () => (await fetch(`${origin}/live`)).text();
   const saved = () => until(() => evaluate(`${EDITOR}.readOnly === false && !${EDITOR}.hasAttribute('draft-unsaved')`),
     Boolean);
   const into = async (selector) => {
