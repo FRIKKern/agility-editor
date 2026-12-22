@@ -126,13 +126,14 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await key('Enter', 'Enter');
     await shot('14-writing');
     await fresh(START, 'refused');
-    await evaluate(`(() => { const real = window.fetch; window.fetch = (url, init) => init?.method && init.method !== 'GET'
-      ? Promise.resolve(new Response('{"error":"The server said no."}', { status: 500 })) : real(url, init); return true; })()`);
+    await send('Network.enable');
+    await send('Network.setBlockedURLs', { urls: ['*/api/*'] });
     await evaluate(`${editor}.focusBlock('p1')`);
     await key('ArrowDown', 'ArrowDown', 1);
     await pause(1500);
     await away();
     await shot('17-refused-save');
+    await send('Network.setBlockedURLs', { urls: [] });
     if (width === 1440) {
       await view(900, theme, 900);
       await fresh(START, 'rest900');

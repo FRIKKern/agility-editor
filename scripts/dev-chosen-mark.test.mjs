@@ -36,16 +36,18 @@ async function openPage(t, blocks, width, theme) {
   await tab.open('/', `${editor}?.readOnly === false && !!${editor}.section`, theme);
   const mouse = (type, at, buttons = 0) => send('Input.dispatchMouseEvent',
     { type, ...at, buttons, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
+  const paint = () => evaluate('new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame))'
+    + '.then(() => true)');
   const middle = id => evaluate(`(() => { const r = ${node(id)}.getBoundingClientRect();
     return { x: r.left + r.width / 3, y: r.top + Math.min(r.height / 2, 60) }; })()`);
   const click = async (id, modifiers = 0) => {
+    await evaluate(`${node(id)}.scrollIntoView({ block: 'center' }); true`);
+    await paint();
     const at = { ...await middle(id), modifiers };
     await mouse('mouseMoved', at);
     await mouse('mousePressed', at, 1);
     await mouse('mouseReleased', at);
   };
-  const paint = () => evaluate('new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame))'
-    + '.then(() => true)');
   const shot = async name => {
     await paint();
     if (!process.env.AGILITY_EVIDENCE_DIR) return;
@@ -65,7 +67,7 @@ async function openPage(t, blocks, width, theme) {
 
 for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
   test(`one and two chosen at ${width} px, ${theme}`, { timeout: 90000, skip: !findChrome() }, async t => {
-    const { click, away, mark, media, evaluate, key } = await openPage(t, LONG, width, theme);
+    const { click, away, mark, media, evaluate, key, shot } = await openPage(t, LONG, width, theme);
     const all = ['e', 's', 'se'];
     await media([{ name: 'hover', value: 'hover' }]);
     await click('b4');
@@ -90,20 +92,24 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     const forced = await evaluate(MARK);
     ok(forced.frames[0] >= 1 && forced.dotted === 1, JSON.stringify(forced));
     await click('b4');
-    ok((await evaluate(MARK)).lines[0] >= 1, 'a line in forced colours');
+    await shot('forced');
+    const edges = await evaluate(`[${node('b4')}, ${node('b6')}].map(el => { const css = getComputedStyle(el);
+      return [css.borderTopColor, css.outlineColor, css.backgroundColor]; })`);
+    ok(edges[0][0] !== edges[0][2], `the chosen one has a line in forced colours: ${edges[0]}`);
+    deepEqual(edges[1].slice(0, 2), [edges[1][2], edges[1][2]], 'and the others have none');
   });
   test(`a drag and its drop at ${width} px, ${theme}`, { timeout: 90000, skip: !findChrome() }, async t => {
     const { click, mouse, middle, mark, evaluate, paint } = await openPage(t, LONG, width, theme);
     const place = `(() => ({ scroll: Math.round(scrollY),
       panel: Math.round(${query('.inspector')}.getBoundingClientRect().top + scrollY) }))()`;
     await click('b5');
-    await evaluate(`${node('b5')}.scrollIntoView({ block: 'center' }); true`);
     await paint();
     const from = await middle('b5'), to = await middle('b6'), rev = await evaluate(`${editor}.rev`);
     await mouse('mouseMoved', from);
     await mouse('mousePressed', from, 1);
     await mouse('mouseMoved', { x: from.x, y: from.y + 12 }, 1);
     await mouse('mouseMoved', { x: from.x, y: to.y }, 1);
+    await until(() => evaluate("document.querySelectorAll('[data-slot=agility-ghost]').length"), n => n === 1);
     await mark('dragging', { lines: [0] });
     equal(await evaluate(`getComputedStyle(${node('b5')}).opacity`), '0.4');
     const held = await evaluate(place);

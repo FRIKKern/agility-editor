@@ -37,7 +37,12 @@ const READ = `(() => {
     }
   }
   const hit = document.elementFromPoint(n.left + Math.min(20, n.width / 2), (n.top + n.bottom) / 2);
-  return { over, whole: n.top >= 0 && n.bottom <= innerHeight && n.left >= 0 && n.right <= innerWidth && n.height > 0,
+  // The page's own head can be so tall that the bar is still below what is seen, with the block and all.
+  const room = Math.min(innerHeight, ...[...document.querySelectorAll('.inspector')]
+    .filter(p => getComputedStyle(p).position === 'sticky').map(p => p.getBoundingClientRect().top));
+  const below = ${query('[data-slot=agility-said]')}?.getBoundingClientRect().bottom > room;
+  return { below, over,
+    whole: n.top >= 0 && n.bottom <= innerHeight && n.left >= 0 && n.right <= innerWidth && n.height > 0,
     top: note.contains(hit) };
 })()`;
 
@@ -73,18 +78,25 @@ for (const width of [1440, 768, 390]) for (const size of [16, 32]) {
       equal(said, 'Moved Heading “Warm water from the harbour and the old engine”. '
         + `Block 4 of 10. The ${other} page follows.`);
       equal(await top(), rest, 'nothing moves when the note speaks');
+      await paint();
+      deepEqual(await evaluate(READ), { below: false, over: [], whole: true, top: true }, 'just after the keys');
       // Messages about saving stand in the page as after a refusal.
       await evaluate(`${query('#draft-error')}.textContent =
           'Not saved. The server said no. Your edits are still here.';
         ${query('#reset-status')}.textContent = 'Undo starts over from the page before the reset.'; true`);
-      const wrong = [];
-      for (let y = 0; y <= 900; y += 30) {
+      const wrong = [], start = await evaluate(`Math.max(0, Math.round(${query('[data-slot=agility-bar]')}
+        .getBoundingClientRect().top + scrollY) - 300)`);
+      let seen = 0;
+      for (let y = start; y <= start + 1200; y += 30) {
         await evaluate(`scrollTo(0, ${y}); true`);
         await paint();
-        const { over, whole, top: drawn } = await evaluate(READ);
-        if (over.length || !whole || !drawn) wrong.push({ y, over, whole, drawn });
-        if (y === 0 || y === 900) await shot(`${fold ? 'folded' : 'open'}-${y}`);
+        const { below, over, whole, top: drawn } = await evaluate(READ);
+        if (below && !seen) continue;
+        seen++;
+        if (over.length || !whole || !drawn) wrong.push({ y, below, over, whole, drawn });
+        if (seen === 1 || seen === 25) await shot(`${fold ? 'folded' : 'open'}-${seen}`);
       }
+      ok(seen > 25, `read at ${seen} places`);
       deepEqual(wrong, [], `folded: ${fold}`);
       await evaluate(`${query('#draft-error')}.textContent = ${query('#reset-status')}.textContent = '';
         scrollTo(0, 0); ${editor}.focusBlock('b4')`);
@@ -112,18 +124,20 @@ for (const [width, size, touch] of /** @type {const} */ ([[1440, 16, false], [39
           drawn: note.scrollWidth <= note.clientWidth, height: note.offsetHeight };
       });
     })()`);
-    const bare = text => text.replace(/“[^”]*”/g, '“”'), more = [];
+    const bare = text => text.replace(/“[^”]*”/g, '“”'), more = [], wrong = [];
+    const must = (right, why) => { if (!right) wrong.push(why); };
     seen.forEach(({ shown, whole, free, drawn, height }, i) => {
       const { text, how, keeps, lines } = list[i];
       equal(whole, text, 'a screen reader gets it all');
-      ok(drawn, 'nothing runs out at the side: ' + shown);
-      ok(keeps.test(shown), `what happened is there: ${shown}`);
-      ok([text, how?.short || text].map(bare).includes(bare(shown)), `cut in the middle: ${shown}`);
-      if (touch && how?.keys && how.short) ok(!/\b(Alt|Ctrl|Esc|Shift|Space)\b/.test(shown), shown);
+      must(drawn, 'nothing runs out at the side: ' + shown);
+      must(keeps.test(shown), `what happened is there: ${shown}`);
+      must([text, how?.short || text].map(bare).includes(bare(shown)), `cut in the middle: ${shown}`);
+      if (touch && how?.keys && how.short) must(!/\b(Alt|Ctrl|Esc|Shift|Space)\b/.test(shown), shown);
       if (height <= free + 1) return;
       more.push(shown);
-      ok(lines, `takes more lines than are free: ${shown}`);
+      must(lines, `takes more lines than are free: ${shown}`);
     });
+    deepEqual(wrong, []);
     t.diagnostic(`${list.length} sentences, ${more.length} on more lines: ${JSON.stringify(more)}`);
     if (width === 1440) deepEqual(more, []);
   });
@@ -135,14 +149,18 @@ test('by touch, a tap outside saves the open words, as the note says', {
   const tab = await lookTab(t, blocks), { view, open, evaluate, send, key } = tab;
   await view(390, 'light', 844);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'hover', value: 'none' }] });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await open('/', `${editor}?.readOnly === false && !!${editor}.section`, 'light');
   await evaluate(`${editor}.focusBlock('b1')`);
   await key('Enter');
   await until(() => evaluate("document.activeElement?.localName === 'textarea'"), Boolean);
   equal(await evaluate(`${query(NOTE)}.dataset.said`), 'Tap outside to save.');
   await send('Input.insertText', { text: 'New. ' });
-  const at = await evaluate(`(() => { const r = ${query(canvas + ' [data-block-id=b0]')}.getBoundingClientRect();
-    return { x: r.left + 20, y: r.top + 10 }; })()`);
+  // On another block, where the finger can reach it.
+  const at = await evaluate(`(() => { for (const block of document.querySelectorAll('${canvas} [data-block-id]')) {
+    const r = block.getBoundingClientRect(), x = r.left + 20, y = (r.top + r.bottom) / 2;
+    if (block.dataset.blockId !== 'b1' && block.contains(document.elementFromPoint(x, y))) return { x, y }; } })()`);
+  ok(at, 'another block is in view');
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await until(() => evaluate(`fetch('/api/draft', { cache: 'no-store' }).then(r => r.json())

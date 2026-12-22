@@ -8,7 +8,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const AREAS = { left: '1,1,3,9', middle: '1,9,3,17', right: '1,17,3,25', under: '3,1,4,25' };
 
 function canvasOf(t) {
-  const { window } = new JSDOM(`<button></button><div id="canvas">${Object.entries(AREAS).map(([id, area]) =>
+  const { window } = new JSDOM(`<i></i><div id="canvas">${Object.entries(AREAS).map(([id, area]) =>
     `<div id="${id}" data-slot="agility-block" data-area="${area}" aria-selected="false"></div>`).join('')}</div>`);
   t.after(() => window.close());
   const canvas = window.document.getElementById('canvas');
@@ -45,6 +45,6 @@ test('a press marks the canvas as pointed at, and any key takes that away', t =>
   equal(pointed(), true);
   choose('middle');
   equal(pointed(), true, 'choosing does not change it');
-  window.document.querySelector('button').dispatchEvent(new window.Event('keydown', { bubbles: true }));
+  window.document.querySelector('i').dispatchEvent(new window.Event('keydown', { bubbles: true }));
   equal(pointed(), false, 'a key anywhere on the page');
 });

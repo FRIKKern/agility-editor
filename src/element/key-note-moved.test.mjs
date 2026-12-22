@@ -8,7 +8,7 @@ import { sayKey, syncKeyNote } from './key-note.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 function open() {
-  const { window } = new JSDOM('<main><div data-slot="agility-bar"><button>Undo</button></div>'
+  const { window } = new JSDOM('<main><div data-slot="agility-bar"><a>Undo</a></div>'
     + '<div data-slot="agility-canvas" tabindex="0"></div></main>');
   const { document } = window, find = (/** @type {string} */ slot) => /** @type {HTMLElement} */ (
     document.querySelector(`[data-slot="${slot}"]`));
@@ -22,7 +22,7 @@ test('the note is in the bar, after its buttons, with its height kept before it 
   try {
     const place = find('agility-said');
     assert.ok(find('agility-bar').lastElementChild === place && place.contains(note));
-    assert.equal(place.style.minHeight, '1.25rem');
+    assert.match(place.style.minHeight, /^clamp\(1\.25rem,/);
     sayKey(canvas, 'Row 5, column 1.');
     assert.deepEqual([note.style.position, note.style.top], ['', ''], 'it goes nowhere to speak');
     sayKey(canvas, 'Row 6, column 1.');
@@ -46,14 +46,14 @@ test('too long, a name is cut first, then the short sentence stands for it, and 
   const { window, canvas, note } = open();
   try {
     const text = 'Moved Heading “Warm water from the harbour”. Block 2 of 5. The phone page follows.';
-    const short = 'Moved to block 2 of 5. The phone page follows.';
+    const short = 'Moved to block 2 of 5, phone page too.';
     const shown = () => note.dataset.said ?? note.textContent;
     lines(window, 100);
     sayKey(canvas, text, { short });
     assert.equal(shown(), text);
     lines(window, 70);
     sayKey(canvas, text, { short });
-    assert.equal(shown(), 'Moved Heading “Warm water fr…”. Block 2 of 5. The phone page follows.');
+    assert.equal(shown(), 'Moved Heading “Warm water fro…”. Block 2 of 5. The phone page follows.');
     lines(window, 50);
     sayKey(canvas, text, { short });
     assert.equal(shown(), short);
