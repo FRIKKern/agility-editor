@@ -40,6 +40,7 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [1440, 'da
     await settled();
     deepEqual([(await saved()).alt, await ids()], ['', order], 'its words are asked for, and no block is added');
     match(await tab.said(), /as a smaller copy/);
+    equal(await evaluate(`document.activeElement === ${query(ALT)}`), true, 'and its description is next');
     await undo(start);
 
     // On text: a line under it, and a new picture there.
