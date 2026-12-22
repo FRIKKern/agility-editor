@@ -150,8 +150,6 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (keys.lifted()) { if (held(ev, page, frame, ids)) return true; }
       else if (refused(ev, page, frame, ids)) return true;
       else lift = ids.length > 1 && articleFlow(page, frame, ids) ? { allowed: read().allowed, left: false } : null;
-      // A note that names Alt may not hold where this arrow takes the blocks. What the arrow did is said next.
-      if (ids.length > 1 && isArrow(ev.key) && articleFlow(page, frame, ids)) say('');
       return handleMoveKey(keys, ev, {
         ...callbacks, section: page, ids, frame: () => frame, fields: host.getFields,
         move(ops, label) {

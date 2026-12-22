@@ -1,2 +1,0 @@
-src/canvas/article-said.js
-src/element/choose-blocks.js
