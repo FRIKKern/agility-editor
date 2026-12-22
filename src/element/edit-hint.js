@@ -8,8 +8,10 @@ export function backspaceHint(/** @type {string} */ platform) {
   return `Block kept. Press ${apple(platform) ? 'Fn+Delete' : 'Delete'} to remove it.`;
 }
 
-/** @param {boolean} multiline @param {string} platform */
+/** @param {boolean} multiline @param {string} platform @param {boolean} [paragraph]
+ * @param {boolean | 'heading'} [title] a heading whose Enter goes on below: the article's title, or another */
 export function editHintText(multiline, platform, paragraph = false, title = false) {
+  if (title === 'heading') return 'Enter saves and goes on in a paragraph below. Esc saves here.';
   if (title) return 'Enter saves and goes to the first paragraph below. Esc saves here.';
   if (!multiline) return 'Enter or Esc saves your words.';
   const mod = apple(platform) ? '⌘' : 'Ctrl+';
@@ -18,7 +20,8 @@ export function editHintText(multiline, platform, paragraph = false, title = fal
 }
 
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
- * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline */
+ * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline
+ * @param {boolean} [paragraph] @param {boolean | 'heading'} [title] */
 export function showEditHint(canvas, box, multiline, paragraph = false, title = false, quoteAdded = false,
   cancel = false) {
   const platform = canvas.ownerDocument.defaultView?.navigator?.platform ?? '';
