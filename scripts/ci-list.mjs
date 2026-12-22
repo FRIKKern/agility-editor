@@ -6,7 +6,9 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: 'pinned measure', run: 'sh scripts/pinned-lab.sh measure', minutes: 15 },
+  { name: 'pinned change', run: 'sh scripts/pinned-lab.sh change', minutes: 15 },
+  { name: 'pinned old', run: 'sh scripts/pinned-lab.sh old', minutes: 15 },
+  { name: 'pinned near', run: 'sh scripts/pinned-lab.sh near', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

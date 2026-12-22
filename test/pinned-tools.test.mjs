@@ -2,7 +2,8 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { fitTools, mountPinnedTools, pinnedRoom } from '../src/chrome/pinned-tools.js';
+import { pinnedRoom } from '../src/chrome/pinned-room.js';
+import { fitTools, mountPinnedTools } from '../src/chrome/pinned-tools.js';
 
 test('the controls that fit are held, most needed first, with 16 px or at least 8 px to the edges', () => {
   deepEqual(fitTools(1440, [84, 98, 112]), { count: 3, edge: 16 });

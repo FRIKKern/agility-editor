@@ -5,7 +5,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookName } from '../test-support/dev-looks.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
-import { block, CARET, EDITOR, TOOLS, writer } from '../test-support/pinned-tools.mjs';
+import { block, CARET, EDITOR, STOP, TOOLS, writer } from '../test-support/pinned-tools.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 /** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
@@ -87,16 +87,6 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
     }
   });
 }
-
-/** The focused control's name, and whether it is whole, ringed and on top. */
-const STOP = `(() => {
-  const el = document.activeElement, r = el.getBoundingClientRect();
-  const at = (y) => { const hit = document.elementFromPoint((r.left + r.right) / 2, y);
-    return !!hit && (el.contains(hit) || hit.contains(el)); };
-  return { name: (el.dataset.blockId ?? el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 24),
-    seen: r.top >= 0 && r.bottom <= innerHeight && el.matches(':focus-visible') && at(r.top + 3) && at(r.bottom - 3),
-    box: [r.top, r.bottom].map(Math.round) };
-})()`;
 
 for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16],
   [390, 'compact', 'light', 32]])) {
