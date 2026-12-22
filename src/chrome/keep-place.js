@@ -18,8 +18,11 @@ export function keepPlace(doc, editor) {
   const win = doc.defaultView;
   if (!win?.performance?.getEntriesByType) return;
   const { pathname, search, hash } = win.location, key = `agility-canvas-height:${pathname}${search}`;
+  const [visit] = /** @type {PerformanceNavigationTiming[]} */ (win.performance.getEntriesByType('navigation'));
+  const again = /^(reload|back_forward)$/.test(visit?.type);
   // Asking the browser not to look is kept with this visit, also where the page is left before it was done: taking it
   // back on the way out can come too late. So the page notes that it asked, and the next opening takes it back first.
+  // The note is good for that one opening: what another script asks for later is not ours to take back.
   const asked = `agility-canvas-asked:${pathname}${search}`;
   const note = (/** @type {boolean} */ on) => {
     try {
@@ -29,11 +32,11 @@ export function keepPlace(doc, editor) {
     } catch { return false; }
   };
   try {
-    if (win.sessionStorage.getItem(asked) && win.history.scrollRestoration === 'manual') {
+    if (win.sessionStorage.getItem(asked) && again && win.history.scrollRestoration === 'manual') {
       win.history.scrollRestoration = 'auto';
-      note(false);
     }
   } catch { /* no storage, so nothing was asked */ }
+  note(false);
   /** @type {{ wide: number, high?: number, down?: number } | null} */ let was = null;
   // A browser can refuse the page its storage: then it opens at the top.
   try { was = JSON.parse(win.sessionStorage.getItem(key) ?? 'null'); } catch { /* as a first visit */ }
@@ -58,9 +61,8 @@ export function keepPlace(doc, editor) {
     }
   });
 
-  const [visit] = /** @type {PerformanceNavigationTiming[]} */ (win.performance.getEntriesByType('navigation'));
   // An address with a # names its own place, and another width gives the page another height.
-  const returns = !!was && !hash && /^(reload|back_forward)$/.test(visit?.type);
+  const returns = !!was && !hash && again;
   const keeps = returns && was?.wide === win.innerWidth && !!was.high, atTop = returns && typeof was?.down === 'number'
     && was.down <= 0;
   const failed = doc.getElementById('draft-error');

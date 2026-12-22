@@ -73,4 +73,9 @@ test('a request left with the browser is taken back as the page opens, and someb
   deepEqual(await reload(), ['auto', 900, null], 'and the browser finds the way again');
   await evaluate("history.scrollRestoration = 'manual'");
   equal((await reload())[0], 'manual', 'another script asked for that one');
+  // The note is good for one opening, also where there was nothing to take back.
+  await evaluate("history.scrollRestoration = 'auto'; sessionStorage.setItem('agility-canvas-asked:/', '1')");
+  deepEqual((await reload()).filter((_, i) => i !== 1), ['auto', null]);
+  await evaluate("history.scrollRestoration = 'manual'");
+  equal((await reload())[0], 'manual', 'and what is asked for later stays');
 });
