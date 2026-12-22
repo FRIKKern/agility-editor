@@ -5,7 +5,7 @@
 // PUBLISHER_KEY (may also publish). No key is printed. The server must have the page `home` and, of a type with
 // `liveEdit`, `live-home`, and it must be on this machine, as pages are made and published here. No check is skipped.
 import assert from 'node:assert/strict';
-import { answers, ask, contentOf, dataset, edited, editor, expected, handle, lost, page, publisher, refusal, row }
+import { answers, ask, contentOf, dataset, edited, editor, expected, faults, handle, lost, page, publisher, refusal, row }
   from './lib/real-barkpark.mjs';
 
 /** @type {string[]} what a check wants shown */ let notes = [];
@@ -135,8 +135,7 @@ const checks = [
       const { load, save, wire } = handle(id, key, 'livePage');
       const { message } = await refusal(save(edited(await load(), 'My words')));
       notes.push(`${key === editor ? 'editor' : 'publisher'}: ${message}`);
-      // A server may first refuse a key that can't publish. Then the author reads that they have no right to save.
-      assert.match(message, key === publisher ? /have no drafts in Barkpark/ : /have no drafts|not authorized to save/);
+      assert.match(message, /have no drafts in Barkpark/);
       assert.equal(wire.posts, 1, 'only the rehearsal was sent');
       assert.equal(JSON.stringify(await row(id, 'livePage')), before);
       assert.equal(await row(`drafts.${id}`, 'livePage'), null);
@@ -152,7 +151,8 @@ const clean = (/** @type {any} */ value) => String(value).replaceAll(editor, '**
 let failed = 0;
 for (const [name, check] of checks) {
   notes = [];
-  /** @type {any} */ const error = await check().then(() => null, (reason) => reason ?? new Error('failed'));
+  /** @type {any} */ let error = await check().then(() => null, (reason) => reason ?? new Error('failed'));
+  error = faults.splice(0)[0] ?? error;
   if (error) failed += 1;
   console.log(`${error ? 'not ok' : 'ok    '}  ${name}`);
   for (const line of [...notes, ...(error ? clean(error.stack ?? error).slice(0, 1500).split('\n') : [])]) {
