@@ -1,6 +1,6 @@
-// Words on Agility's own page that no save has been given yet: in an open text box on the canvas, or in a field of the
-// block inspector, or in the box for a field's words. Leaving the page would lose them, so the browser asks first. A save that is on its way or has
-// failed is the save state's to warn about (../chrome/standalone-save-state.js).
+// Words on Agility's own page that no save has been given yet: in an open text box on the canvas, in a field of the
+// block inspector, or in the box for a field's words. Leaving the page would lose them, so the browser asks first. A
+// save that is on its way or has failed is the save state's to warn about (../chrome/standalone-save-state.js).
 import { mountTabNearest } from '../chrome/tab-nearest.js';
 import { openWords, UNSAVED } from './open-words.js';
 
