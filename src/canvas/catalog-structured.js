@@ -2,6 +2,9 @@
 // and the same depth-limited nested blocks used by galleries and steps.
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
+import { isKnown } from '../model/content-fields.js';
+import { olderName } from '../model/older-names.js';
+import { isInline } from '../model/plain-tools.js';
 import { shortLabel } from '../model/short-label.js';
 import { measuredStyle } from './reader-type.js';
 import { apply, copy, figureOf, put, words } from './page-render-catalog-read.js';
@@ -66,7 +69,10 @@ function projected(data, c) {
       if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
     }
     let output = block;
-    if (depth && (block.type || own.data.binding)) {
+    // A run or a mark is part of a line, never a block to show in words.
+    const mark = slot === 'marks' || (isInline(block.type) && !own.data.binding && block.type !== 'text'
+      && block.type !== 'link');
+    if (depth && !mark && (block.type || own.data.binding)) {
       if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
         : slot === 'action' ? 'action' : 'paragraph');
       if (own.data.binding) put(block, 'binding', own.data.binding);
@@ -162,8 +168,9 @@ function card(data, c) {
 /** @param {Data} data @param {Ctx} c */
 function columns(data, c) {
   const root = part('div', [['role', 'group'], ['style', INK + COLUMNS]]);
-  const list = c.read(data.columns).items;
-  let label = words(data.title);
+  const list = c.read(data.columns).items, { group } = c.read(list[0]).data;
+  // A container Web made a column of (model/plain-block.js) is named by its type alone.
+  let label = isKnown(group) ? olderName(group) : words(data.title);
   for (let i = 0; i < list.length; i++) {
     const col = c.read(list[i]), box = part('div');
     const blocks = col.kind === 2 ? list[i] : col.data.blocks ?? col.data.children;

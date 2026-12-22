@@ -52,7 +52,8 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
   t.after(() => window.close());
   const { document } = window;
   deepEqual([...document.querySelectorAll('[data-block]')].map((node) => [node.dataset.block, node.localName]),
-    [['cards', 'div'], ['converted', 'div'], ['divider', 'hr']]);
+    [['cards', 'div'], ['converted', 'div'], ['divider', 'hr'], ['video', 'p']]);
+  equal(document.querySelector('[data-block=video]').textContent, 'Video: can’t be shown here.');
 
   const canvas = document.createElement('div');
   renderCanvas(canvas, section, 'wide', { selected: [], lifted: null });
@@ -68,7 +69,7 @@ test('card words reach the canvas, live page and Terminal; blank text blocks hav
   }
 
   const { plan, panes, blocks } = project(section, { cols: 80 }, undefined);
-  // A video is left out, as /live leaves it out (tui-project.js).
+  // A video is left out (tui-project.js).
   deepEqual(plan.focusOrder, ['cards', 'converted', 'divider']);
   const frame = renderTuiFrame(panes, { cols: 80 });
   match(frame, /Trail guide[\s\S]*Start here[\s\S]*One card[\s\S]*Details & notes[\s\S]*Next stop[\s\S]*Bring a map/);

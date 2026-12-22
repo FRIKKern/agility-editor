@@ -1,0 +1,93 @@
+{
+  "source": "The rest of portable-examples-1.json",
+  "examples": {
+    "heading": {
+      "block": {"level": 2, "text": "The render path", "type": "heading"},
+      "words": ["The render path"]
+    },
+    "heatmap": {
+      "block": {"cells": [[0.1, 0.4, 0.9], [0.6, 0.2, 0.5]], "type": "heatmap"},
+      "words": []
+    },
+    "image": {
+      "block": {"alt": "Cover art", "height": 360, "src": "https://cdn.example.com/cover.png", "type": "image", "width": 640},
+      "words": ["Cover art"]
+    },
+    "ingress": {
+      "block": {"content": [{"type": "text", "value": "A lead paragraph that opens the article."}], "type": "ingress"},
+      "words": ["A lead paragraph that opens the article."]
+    },
+    "lineage": {
+      "block": {"nodes": [{"body": "Et kveldsprosjekt med én forfatter.", "overline": "jan–sep 2025", "title": "nextgen-go-cli", "unit": "commits", "value": "335"}, {"body": "Idéen ble født på nytt.", "overline": "2026", "title": "Navnebyttet: Scaffy"}, {"overline": "i dag", "source": "https://example.com/projects/scaffy", "title": "Kommandoer som innhold", "unit": "kommandoer", "value": "22"}], "sourceDefault": "paper:scaffy-benchmark", "type": "lineage"},
+      "words": ["jan–sep 2025", "nextgen-go-cli", "335 commits", "Et kveldsprosjekt med én forfatter.", "2026", "Navnebyttet: Scaffy", "Idéen ble født på nytt.", "i dag", "Kommandoer som innhold", "22 kommandoer", "example.com/projects/scaffy"]
+    },
+    "list": {
+      "block": {"items": [[{"type": "text", "value": "First point"}], [{"type": "text", "value": "Second point"}]], "ordered": false, "type": "list"},
+      "words": ["First point", "Second point"]
+    },
+    "note": {
+      "block": {"label": "Note", "lead": "Run-in", "text": "A single annotated row.", "type": "note"},
+      "words": ["Note", "Run-in", "A single annotated row."]
+    },
+    "notes": {
+      "block": {"items": [{"label": "Upgrade", "lead": "Instant", "text": "The board updates live."}, {"label": "Why", "lead": "Trust", "text": "You always feel progress."}], "type": "notes"},
+      "words": ["Upgrade", "Instant", "The board updates live.", "Why", "Trust", "You always feel progress."]
+    },
+    "paragraph": {
+      "block": {"content": [{"type": "text", "value": "A body paragraph with "}, {"marks": [{"type": "bold"}], "type": "text", "value": "bold emphasis"}, {"type": "text", "value": " inside it, "}, {"marks": [{"href": "https://example.com/mark", "type": "link"}], "type": "text", "value": "a marked link"}, {"type": "text", "value": " and "}, {"children": [{"type": "text", "value": "a link node"}], "href": "https://example.com/node", "type": "link"}, {"type": "text", "value": "."}], "type": "paragraph"},
+      "words": ["A body paragraph with", "bold emphasis", "inside it,", "a marked link", "and", "a link node"]
+    },
+    "pipeline": {
+      "block": {"nodes": [{"detail": "reads the queue", "kind": "source", "source": true, "title": "Ingest"}, {"detail": "maps the rows", "kind": "emit", "source": "queue.ex:42", "title": "Transform"}, {"detail": "writes the board", "kind": "gate", "title": "Publish"}], "type": "pipeline"},
+      "words": ["source", "Ingest", "reads the queue", "emit", "Transform", "maps the rows", "queue.ex:42", "gate", "Publish", "writes the board"]
+    },
+    "pullquote": {
+      "block": {"content": [{"type": "text", "value": "The best interface is no interface."}], "type": "pullquote"},
+      "words": ["The best interface is no interface."]
+    },
+    "section": {
+      "block": {"blocks": [{"slots": {"title": [{"text": "Alpha cell", "type": "heading"}]}, "type": "card"}, {"slots": {"title": [{"text": "Beta cell", "type": "heading"}]}, "span": 2, "type": "card"}], "layout": {"gap": "md", "mode": "grid", "tracks": 2}, "type": "section"},
+      "words": ["Alpha cell", "Beta cell"]
+    },
+    "stage": {
+      "block": {"detail": "checks the criteria", "kind": "gate", "source": true, "title": "Review", "type": "stage"},
+      "words": ["gate", "Review", "checks the criteria"]
+    },
+    "stat": {
+      "block": {"body": "Hver blokk består sine egne mekaniske porter.", "denom": "118", "dots": {"of": 10, "on": 2}, "label": "Blocks covered", "max": 118, "source": "commit:591fdcd53", "spark": [3, 5, 8, 13, 21], "type": "stat", "unit": "blokker", "value": "71"},
+      "words": ["71", "118", "blokker", "Blocks covered", "Hver blokk består sine egne mekaniske porter."]
+    },
+    "stat-grid": {
+      "block": {"items": [{"label": "Renderers today", "value": "5"}, {"label": "Renderers target", "value": "3"}], "type": "stat-grid"},
+      "words": ["5", "Renderers today", "3", "Renderers target"]
+    },
+    "stats": {
+      "block": {"items": [{"label": "In-scope types", "value": "42"}, {"dots": {"of": 5, "on": 3}, "label": "Renderers", "source": "task:jdf-bl-historiene", "value": "3", "verdict": "peace"}], "sourceDefault": "paper:scaffy-benchmark", "type": "stats"},
+      "words": ["42", "In-scope types", "3", "Renderers"]
+    },
+    "steps": {
+      "block": {"steps": [{"blocks": [{"content": [{"type": "text", "value": "Run bp task next."}], "type": "paragraph"}], "title": "Claim the task"}, {"title": "Stamp evidence"}], "type": "steps"},
+      "words": ["Claim the task", "Run bp task next.", "Stamp evidence"]
+    },
+    "table": {
+      "block": {"head": [[{"type": "text", "value": "Surface"}], [{"type": "text", "value": "Renderer"}]], "rows": [[[{"type": "text", "value": "Phoenix"}], [{"type": "text", "value": "Elixir"}]], [[{"type": "text", "value": "Next"}], [{"type": "text", "value": "React"}]]], "type": "table"},
+      "words": ["Surface", "Renderer", "Phoenix", "Elixir", "Next", "React"]
+    },
+    "tabs": {
+      "block": {"tabs": [{"blocks": [{"content": [{"type": "text", "value": "brew install barkpark"}], "type": "paragraph"}], "label": "macOS"}, {"blocks": [{"content": [{"type": "text", "value": "curl -fsSL install.sh | sh"}], "type": "paragraph"}], "label": "Linux"}], "type": "tabs"},
+      "words": ["macOS", "brew install barkpark", "Linux", "curl -fsSL install.sh | sh"]
+    },
+    "terminal": {
+      "block": {"children": [{"content": [{"type": "text", "value": "Inside the frame."}], "type": "paragraph"}], "footer": "q to quit", "live": true, "title": "bp tasks", "type": "terminal"},
+      "words": ["bp tasks", "Inside the frame.", "q to quit"]
+    },
+    "toc": {
+      "block": {"depth": 2, "items": [{"anchor": "getting-started", "level": 2, "text": "Getting started"}, {"anchor": "installation", "level": 3, "text": "Installation"}, {"anchor": "advanced-usage", "level": 2, "text": "Advanced usage"}], "numbered": true, "type": "toc"},
+      "words": ["Getting started", "Installation", "Advanced usage"]
+    },
+    "video": {
+      "block": {"captions": [{"lang": "en", "src": "https://ex.com/en.vtt"}], "poster": "https://ex.com/demo-poster.jpg", "src": "https://ex.com/demo.mp4", "type": "video"},
+      "words": []
+    }
+  }
+}

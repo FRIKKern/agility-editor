@@ -14,8 +14,8 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const TOLERANCE = 1; // CSS px, including subpixel rounding.
 const GRID = '[data-slot=agility-canvas]';
 const LIVE = `main[data-live] ${GRID}`;
-const EMPTY_CELLS = ['xq-video', ...['paragraph', 'heading', 'callout', 'quote', 'action', 'custom', 'list', 'cards']
-  .map((type) => `xq-bare-${type}`)];
+const EMPTY_CELLS = ['paragraph', 'heading', 'callout', 'quote', 'action', 'custom', 'list', 'cards']
+  .map((type) => `xq-bare-${type}`);
 
 const layout = (selector) => `(async () => {
   await document.fonts.ready;
