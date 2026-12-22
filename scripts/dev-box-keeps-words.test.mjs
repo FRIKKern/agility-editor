@@ -1,6 +1,6 @@
-// What the shared text-owner cases don't show of a box that is open on the canvas: italic and a link that isn't applied,
-// the selection, an app's own box, a scroll bar that comes near 768 px, words that can't be put in the page, a press
-// that is held, and another page in the place of the one the words belong to.
+// What the shared text-owner cases don't show of a box that is open on the canvas: italic and a link that isn't
+// applied, the selection, an app's own box, a scroll bar that comes near 768 px, words that can't be put in the page,
+// a press that is held, and another page in the place of the one the words belong to.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -27,12 +27,13 @@ async function open(t, start) {
   };
   const select = (/** @type {number} */ from, /** @type {number} */ to) =>
     a.evaluate(`${WORDS}.setSelectionRange(${from}, ${to})`);
-  const at = () => a.evaluate(`[${WORDS}?.selectionStart, ${WORDS}?.selectionEnd, document.activeElement === ${WORDS}]`);
-  const runs = async () => (await a.stored(), (await a.server.stored()).blocks[1].content?.blocks[0].content);
+  const at = () => a.evaluate(`(() => { const box = ${WORDS};
+    return [box?.selectionStart, box?.selectionEnd, document.activeElement === box]; })()`);
+  const runs = async () => (await a.server.stored()).blocks[1].content?.blocks[0].content;
   return { ...a, shot, select, at, runs };
 }
 
-test('italic, a link that isn’t applied and the selection stay through a new window size', { skip, timeout: 120000 },
+test('italic, an unapplied link and the selection stay through a new window size', { skip, timeout: 120000 },
   async (t) => {
     const a = await open(t);
     await a.openForm('p1');
@@ -61,10 +62,10 @@ test('italic, a link that isn’t applied and the selection stay through a new w
     await a.rest();
     const runs = await a.runs();
     assert.equal(runs.map((/** @type {any} */ run) => run.text).join(''), ONE);
-    assert.ok(runs.some((/** @type {any} */ run) => run.text === 'lamp' && JSON.stringify(run).includes('italic')),
-      JSON.stringify(runs));
-    assert.ok(runs.some((/** @type {any} */ run) => run.text === 'stands' && JSON.stringify(run).includes('example.org')),
-      JSON.stringify(runs));
+    const marked = (/** @type {string} */ text, /** @type {string} */ mark) => assert.ok(runs.some(
+      (/** @type {any} */ run) => run.text === text && JSON.stringify(run).includes(mark)), JSON.stringify(runs));
+    marked('lamp', 'italic');
+    marked('stands', 'example.org');
     await a.pressOn(a.button('Undo'));
     await a.rest();
     assert.equal((await a.server.stored()).blocks[1].text, ONE, 'one Undo takes all of it back');
@@ -87,7 +88,7 @@ test('the layout waits for an app’s own box, and when a scroll bar comes near 
     assert.ok(await soon(async () => await a.view() === 'compact'), 'and follows when that is gone');
   });
 
-test('words that can’t be put in the page stay where they are, and everything else goes on', { skip, timeout: 120000 },
+test('words that can’t be put in the page stay, and everything else goes on', { skip, timeout: 120000 },
   async (t) => {
     const a = await open(t);
     await a.openForm('p1');
