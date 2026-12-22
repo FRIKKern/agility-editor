@@ -1,5 +1,5 @@
 // Replay the ordinary matrix runs with the outer article column included. Painted lines belong to browser CI.
-import { equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -7,6 +7,7 @@ import { LIVE_CSS, renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { startPage } from '../scripts/lib/start-page.mjs';
+import { EDITOR_RULES, insetRules, readerRules } from '../test-support/line-rules.mjs';
 import { readerDocuments } from '../test-support/reader-documents.mjs';
 import { measuredStyle, measureWidth } from '../src/canvas/reader-type.js';
 import { PAPER, QUOTE } from '../src/canvas/prose.js';
@@ -27,20 +28,22 @@ const canvas = document.createElement('div');
 renderCanvas(canvas, section, 'wide', { selected: [], lifted: null, showTypeNames: false });
 const layout = readFileSync(new URL('../src/chrome/layout.css', import.meta.url), 'utf8');
 const faces = replay(units, labels);
+// The blocks that end with the column whatever their direction, from the whole selector list of that rule.
+const titled = css => /^[^()]*:has\(>\s?(:is\([^()]*\))\)/.exec(insetRules(css).at(-1)?.[0])?.[1];
 
 for (const [name, css] of Object.entries({ canvas: layout, live: LIVE_CSS, site: site.css })) {
   test(name + ' keeps the measured subheading and quote outside the title inset', () => {
-    const selector = /:has\(> (.*)\) \{\s*padding-inline:\s*var\(--inset\)/.exec(css)?.[1];
+    const selector = titled(css);
     ok(selector);
     const cell = type => name === 'canvas' ? canvas.querySelector(`[data-block-id="kind-${type}"]`).firstElementChild
       : (name === 'site' ? page : document).querySelector(`[data-block="kind-${type}"]`);
     ok(cell('action').matches(selector));
     for (const kind of ['paragraph', 'eyebrow', 'list', 'steps']) equal(cell(kind).matches(selector), false, kind);
-    const center = /> :is\((.+)\) \{\s*margin-inline:\s*auto;\s*max-inline-size:\s*var\(--agility-column\)/;
-    const centered = center.exec(css)?.[1];
-    ok(centered);
-    for (const kind of ['paragraph', 'heading']) ok(cell(kind).matches(centered));
-    equal(cell('eyebrow').matches(centered), false, 'eyebrows have tracking and a separate measured cap');
+    const capped = />\s?(:is\(p,\[dir\]\):not\(\[data-slot\]\))\s?\{\s?max-inline-size:\s?var\(--agility-column\)/
+      .exec(css)?.[1];
+    ok(capped);
+    for (const kind of ['paragraph', 'heading']) ok(cell(kind).matches(capped));
+    equal(cell('eyebrow').matches(capped), false, 'eyebrows have tracking and a separate measured cap');
     const tracked = cell('eyebrow').getAttribute('style');
     const column = tracked.slice(tracked.indexOf('--agility-column:'));
     equal(resolve(column, 0.5942383, true), 74, 'Iowan Old Style Bold uppercase at 0.08em tracking');
@@ -106,8 +109,10 @@ test('a nested paragraph keeps the body measure while preceding labels use plain
 });
 
 test('the title takes its inset from the regular body font on every surface', () => {
-  for (const css of [layout, LIVE_CSS, site.css]) {
-    const selector = /:has\(> (.*)\) \{\s*padding-inline:\s*var\(--inset\)/.exec(css)?.[1];
+  for (const [css, rules] of [[layout, EDITOR_RULES], [LIVE_CSS, readerRules('main[data-live]')],
+    [site.css, readerRules('[data-agility-page]')]]) {
+    deepEqual(insetRules(css), rules, 'no other block is placed by the inset');
+    const selector = titled(css);
     ok(selector);
     ok(document.createElement('h1').matches(selector), 'H1 must use the body inset before its font doubles');
     ok(!document.createElement('p').matches(selector));
