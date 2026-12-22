@@ -85,8 +85,9 @@ test(`two pages in one tab, ${TREE}`, async (t) => {
       seen.keys = (await tab.kept()).flat().map((/** @type {string[]} */ [key]) => key);
       const row = { part: 'pages', tree: TREE, state, surface, numbers, found: [...new Set(found)], seen };
       appendFileSync(LAB_OUT, `${JSON.stringify(row)}\n`);
-      // The page as it ships is the same code on main and here: what is found there is told, not failed on.
-      if (surface !== 'own') assert.deepEqual(found, []);
+      // On main at ab6524df this fails for `own, same numbers` only: Agility's own page finds its kept Undo steps by the
+      // number alone, so they come back on another page with that number.
+      assert.deepEqual(row.found, []);
     });
   }
 });
