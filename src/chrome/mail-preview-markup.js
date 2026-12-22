@@ -17,7 +17,7 @@ const TWO_LINES = 'overflow: hidden; display: -webkit-box; -webkit-box-orient: v
 // email comes after it. In two columns (index.html) all but the sheet stands to its left.
 const ROOM = `margin-block: 0 ${SPACE}*3);`;
 const LINE = 'display: flex; flex-wrap: wrap;';
-// Dark mode's field ends at the row's right edge, so its note starts at the left one and takes the whole row.
+// Dark mode's field ends at the row's right edge, so its note starts at the left one and takes the whole column.
 const NOTE = 'margin: 0; font-size: 0.8125rem; line-height: 1.4;';
 const WHOLE_ROW = `${NOTE} width: 100cqi; margin-inline-start: calc(100% - 100cqi);`;
 const UNSEEN = 'position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%);'
@@ -54,7 +54,7 @@ export const MAIL_PREVIEW_MARKUP = `
 <section data-slot="agility-mail-preview-panel" aria-label="Email preview">
   <div data-slot="agility-mail-settings"
     style="${LINE} gap: ${SPACE}*2) ${SPACE}*3); align-items: start;
-    container-type: inline-size; max-width: 28rem; margin-block: 0 ${SPACE}*2);">
+    container-type: inline-size; margin-block: 0 ${SPACE}*2);">
     <ui-field data-slot="field" style="flex: 0 1 auto; width: auto;">
       <ui-field-label data-slot="field-label">Email width</ui-field-label>
       <ui-segmented-control data-slot="segmented-control" aria-label="Email width" value="desktop"
