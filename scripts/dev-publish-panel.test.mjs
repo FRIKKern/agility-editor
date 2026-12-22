@@ -65,6 +65,8 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
     assert.ok(seen, `${name}: focus is in view`);
     const dir = process.env.AGILITY_EVIDENCE_DIR;
     if (!dir) return;
+    // The whole panel, with its buttons.
+    await evaluate("document.querySelector('#publish').scrollIntoView({ block: 'end' })");
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'));
   };
