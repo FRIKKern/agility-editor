@@ -8,16 +8,11 @@ import { coverWords, textHost } from './text-host.js';
 import { openTexts, paragraphEnds, waitingKey } from './text-wait.js';
 
 export { applyBoundNote, boundNote } from './bound-note.js';
-export { cleanText } from './text-box.js';
+export { cleanText, flushText } from './text-box.js';
 export { textField, textHost } from './text-host.js';
 
 /** @typedef {import('./text-wait.js').Kept} Kept */
 /** @typedef {import('./text-box.js').TextEdit} TextEdit */
-
-/** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
-export function flushText(/** @type {HTMLElement} */ canvas) {
-  for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) box.dispatchEvent(new Event('blur'));
-}
 
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
@@ -42,7 +37,7 @@ export function editText(node, edit, draft) {
   let answered = false;
   const focused = () => deepActiveElement(box) === box;
   /** @returns {Kept} */
-  const keep = () => ({ value: box.value, start: box.selectionStart, end: box.selectionEnd, ends: [...ends.list], done,
+  const keep = () => ({ value: box.value, start: box.selectionStart, end: box.selectionEnd, ends: ends.list, done,
     focus: focused() });
   const close = (/** @type {boolean} */ refocus) => {
     const back = refocus && focused(); // A delayed save can finish after focus has left.
@@ -84,7 +79,7 @@ export function editText(node, edit, draft) {
     const tail = more ? (value.includes(cleanText(words, multiline)) ? '' : cleanText(ends.next(), true))
       : split ? cleanText(raw.slice(split), true) : '';
     state = 'asked'; // a commit renders, and the render's blur must not end the box a second time
-    // A repaint also flushes the box. Never interpret that synthetic blur as a request to delete a block.
+    // A repaint also flushes the box. That blur never deletes a block.
     const remove = !value && edit.empty && (advance || (!refocus && box.isConnected && edit.empty === 'commit'));
     let why = value || edit.field === 'caption' || remove
       ? commit(value, advance, tail, done && !done.refocus && draft ? 'left' : more ? 'more' : '') : '';
@@ -122,7 +117,7 @@ export function editText(node, edit, draft) {
       // The author may have gone back to the first paragraph, and stays there.
       const back = rest && !done && now.start <= (ends.list[0] ?? -1);
       const left = { done: { refocus: false }, focus: false };
-      const own = rest ? { ...now, value: ends.head(), ends: [], ...back ? {} : left } : now;
+      const own = rest ? { ...now, value: ends.head(), ends: [], ...!back && left } : now;
       if (back) Object.assign(rest, left);
       close(false);
       // Words that were changed after they were sent go as a step of their own.
@@ -210,17 +205,16 @@ export function editText(node, edit, draft) {
   // press's own drag is never cut short.
   const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
   box.addEventListener('blur', (ev) => {
+    // At once, since an answer can come before `leave`. A drawing that takes the box away is no leaving.
+    const left = state !== 'open' && !answered && !done && (ev.relatedTarget || doc.hasFocus?.() !== false);
+    if (left) done = { refocus: false };
     const leave = () => {
+      if (left && !ev.relatedTarget && !box.isConnected) done = null;
       if (state === 'over' || (box.isConnected && doc.hasFocus?.() === false)) return;
-      if (state !== 'open' && box.isConnected) {
-        if (!focused()) done ??= { refocus: false };
-        return;
-      }
-      // Another page has come, and nobody will answer.
-      if (state === 'turn') state = 'open';
+      if (state !== 'open' && box.isConnected) return void (focused() || (done ??= { refocus: false }));
+      if (state === 'turn') state = 'open'; // Another page has come, and nobody will answer.
       if (!wait(held)) finish(false);
     };
-    if (state !== 'open' && !answered && (ev.relatedTarget || doc.hasFocus?.() !== false)) done ??= { refocus: false };
     // Leaving ends a letter that was being composed: its last form comes first.
     if (state !== 'over') box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
   });
