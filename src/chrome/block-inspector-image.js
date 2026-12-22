@@ -1,23 +1,25 @@
 import { embeddedImageWords } from '../model/embedded-image.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
-import { LOAD_ERROR, readImageFile } from './image-file.js';
+import { LOAD_ERROR } from './image-file.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
+import { createPictureJobs } from './picture-jobs.js';
+import { createPictureNotes } from './picture-words.js';
+
+export { picturePlace } from './picture-words.js';
 
 const EMBEDDED_NOTE = 'Saved inside the page. Choose another image, or use a web address instead.';
 const embeddedNote = (source) => safePageUrl(source, true) ? EMBEDDED_NOTE
   : "This image saved in the page can't be shown. Choose another image, or paste a web address.";
-const REFUSED = 'The image was not added: the editor is busy or read-only. Try again.';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
-/** @typedef {{ onPatch: (patch: Patch, explicit: boolean) => unknown, imageIssue?: (patch: Patch) => string,
- *   id: () => string | undefined }} ImagePlace */
+/** @typedef {import('./picture-words.js').PicturePlace} ImagePlace */
 
 /**
- * Choose image… reads a file from the author's computer into the page as one patch-block, its own undo step, then
- * hands focus to Alt text with its words selected, so typing replaces a description of the old image. What goes
- * wrong (not an image, too large, an address that does not load) shows under the field until the source changes or
- * the author types a new address.
+ * Choose image… puts a file from the author's computer in the page (picture-jobs.js), then hands focus to Alt text,
+ * unless the author has gone on to something else. What it is doing, how small the picture became and what goes wrong
+ * (not an image, no room, an address that does not load) show under the field until the source changes or the author
+ * types a new address. Each block keeps its own words, so they wait there while another one is selected.
  * @param {Document} doc
  * @param {{ field: HTMLElement, input: HTMLInputElement | HTMLTextAreaElement, note: HTMLElement,
  *   error: HTMLElement | null, hint: string, bound: boolean, source: string, baseline: string }} draft
@@ -25,6 +27,7 @@ const REFUSED = 'The image was not added: the editor is busy or read-only. Try a
  */
 export function createInspectorImage(doc, draft, refresh, locked, composing, place) {
   let words = '', replacing = false, checked = '';
+  /** What was last said, by the block's id. */ const told = new Map();
   const win = /** @type {Window & typeof globalThis} */ (doc.defaultView);
   const group = /** @type {HTMLElement} */ (draft.field.parentElement);
   const file = /** @type {HTMLInputElement} */ (group.querySelector('input[type="file"]'));
@@ -33,7 +36,13 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   problem.dataset.slot = 'field-error';
   problem.setAttribute('role', 'alert');
   problem.hidden = true;
-  (draft.error ?? draft.note).after(problem);
+  const status = doc.createElement('ui-field-description');
+  status.dataset.slot = 'field-description';
+  status.setAttribute('role', 'status');
+  status.style.color = 'var(--ui-foreground)';
+  status.hidden = true;
+  (draft.error ?? draft.note).after(problem, status);
+  const notes = createPictureNotes(doc, group, place, locked);
   const replace = createChromeButton(doc, 'Use a web address', () => edit(true));
   const cancel = createChromeButton(doc, 'Cancel', () => edit(false));
   const choose = createChromeButton(doc, 'Choose image…', () => {
@@ -56,37 +65,58 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     event.stopPropagation();
     edit(false);
   });
-  draft.input.addEventListener('input', () => say(''));
-  file.addEventListener('change', async () => {
-    const [chosen] = file.files ?? [], at = place.id();
-    if (!chosen || locked()) return;
-    // Until it is in the page it isn't saved, and leaving would lose it (../element/open-words.js).
-    group.setAttribute('data-agility-unsaved', 'true');
-    const { src, issue } = await readImageFile(win, chosen).finally(() =>
-      group.removeAttribute('data-agility-unsaved'));
-    if (place.id() !== at) return; // another block was selected while the file was read
-    /** @type {Patch} */ const patch = { op: 'patch-block', id: String(at), set: { src } };
-    const refused = issue || place.imageIssue?.(patch) || (place.onPatch(patch, false) === false ? REFUSED : '');
-    say(refused);
-    if (refused) return;
-    alt.focus();
-    alt.select(); // the words described the old image: typing replaces them
+  const jobs = createPictureJobs(win, place, alt, {
+    tell, locked, composing,
+    landed(id) {
+      notes();
+      const at = doc.activeElement;
+      if (place.block()?.id !== id) return;
+      if (at && at !== doc.body && !draft.field.contains(at)) return; // the author is busy somewhere else
+      alt.focus();
+      alt.select();
+    },
+  });
+  // The last thing the author does wins: an address begun meanwhile stops a picture on its way.
+  draft.input.addEventListener('input', () => jobs.stop(place.block()?.id));
+  file.addEventListener('change', () => {
+    const [chosen] = file.files ?? [], block = place.block();
+    if (chosen && block && !locked()) void jobs.add(chosen, block);
   });
 
-  /** @param {string} text */
-  function say(text) {
-    if (problem.textContent !== text) problem.textContent = text;
-    problem.hidden = !text;
+  /** Keeps what a block's picture has to say, and shows it while that block is the selected one. A block that is gone
+   * has nothing to say. @param {string | undefined} id */
+  function tell(id, issue = '', news = '') {
+    if (id !== undefined && !place.find(id)) told.delete(id);
+    else if (id !== undefined) told.set(id, { issue, news, src: place.find(id)?.src ?? '' });
+    show();
+  }
+
+  function show() {
+    const { issue = '', news = '' } = told.get(place.block()?.id) ?? {};
+    if (problem.textContent !== issue) problem.textContent = issue;
+    problem.hidden = !issue;
+    if (status.textContent !== news) status.textContent = news;
+    status.hidden = !news;
+    // In place of the hint, not under it, so the buttons below stay in view.
+    draft.note.style.display = news ? 'none' : '';
   }
 
   /** A web address that does not load says so; one saved in the page was checked as it was chosen. */
   function check(/** @type {string} */ source) {
     checked = source;
-    say('');
+    const id = place.block()?.id;
+    // A block selected again still says that its picture is on the way, or why it was not added.
+    const kept = told.get(id);
+    if (!jobs.has(id) && (source !== kept?.src || kept.issue === LOAD_ERROR)) told.delete(id);
+    show();
     const url = /^data:/i.test(source) ? '' : safePageUrl(source, true);
     if (!url) return;
     const probe = new win.Image();
-    probe.addEventListener('error', () => checked === source && say(LOAD_ERROR));
+    probe.addEventListener('error', () => {
+      if (checked !== source || place.block()?.id !== id) return;
+      place.broken = source;
+      tell(id, LOAD_ERROR);
+    });
     probe.src = url;
   }
 
@@ -112,11 +142,17 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   return {
     get embedded() { return Boolean(words); },
     sync(/** @type {string} */ source, /** @type {boolean} */ reset, /** @type {boolean} */ restore) {
+      if (jobs.replaced()) {
+        told.clear();
+        Object.assign(place, { swap: undefined, broken: '' });
+        show();
+      }
       const stored = draft.bound ? '' : embeddedImageWords(source);
       if (reset || draft.bound) replacing = restore && Boolean(stored);
       if (reset) check(draft.bound ? '' : source);
       words = replacing ? '' : stored;
       buttons();
+      notes();
       return { value: replacing ? '' : words || undefined, hint: words ? embeddedNote(source) : draft.hint };
     },
   };
