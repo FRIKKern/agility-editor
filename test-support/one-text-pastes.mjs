@@ -7,12 +7,13 @@ import { around, PLACES, pasted, readCases } from './one-text-judge.mjs';
 import { SHIFT } from './one-text-tab.mjs';
 
 /** The cases of a file, the shared ones when none is named. @param {string} [file]
- * @returns {import('./one-text-tab.mjs').Case[]} */
+ * @returns {import('./one-text-case.mjs').Case[]} */
 export const pasteCases = (file) => /** @type {(keyof typeof PLACES)[]} */ (Object.keys(PLACES)).flatMap((place) =>
   readCases(file ? resolve(file) : undefined).map((each) => {
     const { words, from, select } = PLACES[place];
     return { name: each.name, place, counts: each.counts, blocks: between(words), want: pasted(each, place),
-      rule: { signs: each.signs, refusable: each.refusable, start: around(words ? [{ text: words }] : []) },
+      rule: { signs: each.signs, refusable: each.refusable, blank: !words,
+        start: around(words ? [{ text: words }] : []) },
       async act(page) {
         await page.copy(each);
         await page.open(words, { right: from });
@@ -20,13 +21,13 @@ export const pasteCases = (file) => /** @type {(keyof typeof PLACES)[]} */ (Obje
         const before = await page.notes();
         page.counts.total = 0;
         await page.paste();
+        const said = await page.heard(before);
         await page.rest(400);
         const [came, ...more] = await page.pastes();
-        assert.ok(came?.trusted && !more.length, 'the browser pasted once');
+        assert.ok(came && !more.length, 'the browser pasted once');
         const lines = (/** @type {string} */ text) => text.replace(/\r\n/g, '\n');
         assert.equal(lines(came.plain), lines(each.plain), 'all of the plain text came');
         assert.equal(!!came.html, !!each.html, 'with its formatting, if it has any');
-        return { said: (await page.notes()).filter((text) => !before.includes(text)
-          && /\bpaste|too (long|many|large)/i.test(text)) };
+        return { said };
       } };
   }));

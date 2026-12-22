@@ -57,8 +57,12 @@ export function fieldFlow(editor, fields) {
 
   function edit(id, value) {
     const block = target(id);
-    if (!block.binding) return editor.apply({ op: 'paragraph-content', id, set: { content: value } },
-      'Edited paragraph');
+    if (!block.binding) {
+      // Where the formatted text was. The other key stays as it was: here it can only be empty.
+      const { text, content } = block, key = text && typeof text === 'object' ? 'text' : 'content';
+      const set = { ...(text === null && { text }), ...(content === null && { content }), [key]: value };
+      return editor.apply({ op: 'paragraph-content', id, set }, 'Edited paragraph');
+    }
     const field = fields.find(f => f.name === block.binding.field);
     const next = write(id, field, value, block.binding.mode);
     return editor.apply(delta(id, field.name, next.doc), `Edited ${field.title}`);

@@ -1,13 +1,15 @@
 // The keys an author presses in and between paragraphs. Where the caret went is shown by the letter X typed there: it
 // is found again among the words on the page. The longer cases are in one-text-journeys.mjs.
 import { setTimeout as sleep } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { START_IMAGE } from '../scripts/lib/start-page.mjs';
 import { between, heading } from './one-text-blocks.mjs';
-import { ABOVE, BELOW, HEAD, judgeColumn, MARK as X, saysWhy, tidy } from './one-text-judge.mjs';
+import { ABOVE, BELOW, HEAD, MARK as X, saysWhy, tidy } from './one-text-judge.mjs';
+import { judgeColumn } from './one-text-steps.mjs';
 import { SHIFT } from './one-text-tab.mjs';
 
-/** @typedef {import('./one-text-tab.mjs').Case} Case */
+/** @typedef {import('./one-text-case.mjs').Case} Case */
 /** @typedef {import('./one-text-judge.mjs').Unit} Unit */
 /** Letters are counted here, not words. */
 export const rule = { letters: true };
@@ -15,7 +17,8 @@ export const WORDS = 'The lamp stands here.';
 export const text = (/** @type {string} */ words) => ({ text: words });
 /** The page's paragraphs, with its heading. @param {Unit[]} units @returns {Unit[]} */
 export const under = (...units) => [{ text: HEAD, kind: 'heading' }, ...units];
-const paragraph = (/** @type {string} */ id, /** @type {string} */ words) => ({ id, type: 'paragraph', text: words });
+export const paragraph = (/** @type {string} */ id, /** @type {string} */ words) =>
+  ({ id, type: 'paragraph', text: words });
 const rich = (/** @type {string} */ id, /** @type {import('./one-text-judge.mjs').Run[]} */ runs) =>
   ({ id, type: 'paragraph', content: portableParagraph(runs) });
 
@@ -89,8 +92,12 @@ const REFUSED = NEIGHBOURS.map(([kind, block, words, values]) => {
       say({ said });
       return { why: saysWhy(said, kind) ? [] : ['no note says why'] };
     },
-    // Both blocks as they were, field by field, apart from the letter typed.
-    after: ({ section }) => JSON.stringify(section.blocks) === JSON.stringify(hand) ? [] : ['a saved block changed'],
+    // What is in the way is saved as it was, field by field. The words of every paragraph are the judge's to compare.
+    after({ section }) {
+      const kept = block ?? heading;
+      return isDeepStrictEqual(section.blocks.find((each) => each.id === kept.id), kept) ? []
+        : [`the saved ${kind} changed`];
+    },
   });
 });
 

@@ -2,17 +2,14 @@
 // presses, and a real copy and paste through the browser's own clipboard. It presses keys and reads what is drawn; it
 // calls nothing of the editor's own. Escape is how an author ends writing (docs/decisions/0011).
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { EDITOR, keyboard, openEditor, until } from './dev-editor-tab.mjs';
 import { pageOf } from './one-text-blocks.mjs';
-import { ABOVE, judge, MARK, tidy } from './one-text-judge.mjs';
+import { ABOVE, MARK, tidy } from './one-text-judge.mjs';
 import { letterAt, said, savedWords, seen, writable } from './one-text-read.mjs';
 import { paperEditorFile } from './paper-editor.mjs';
 
 export const CTRL = 2, SHIFT = 8;
-/** @typedef {import('./one-text-judge.mjs').Unit} Unit */
 
 /** @param {import('node:test').TestContext} t @param {number} [width] */
 export async function author(t, width = 1440) {
@@ -40,6 +37,12 @@ export async function author(t, width = 1440) {
   const letter = (/** @type {string} */ text, /** @type {number} */ at) =>
     evaluate(`(${letterAt})(${JSON.stringify(text)}, ${at})`);
 
+  // Set up before the page's own scripts, so no listener of the page's can hide a paste. Only the browser's own pastes
+  // count: a page may clean one and send its own on.
+  await tab.send('Page.enable');
+  await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.oneTextPastes = [];
+    addEventListener('paste', (ev) => { if (ev.isTrusted) oneTextPastes.push({
+      html: ev.clipboardData.getData('text/html'), plain: ev.clipboardData.getData('text/plain') }); }, true);` });
   const load = async () => {
     // Nothing here asks to keep unsaved words when the page is left.
     await evaluate(`addEventListener('beforeunload', (ev) => ev.stopImmediatePropagation(), true)`);
@@ -47,9 +50,6 @@ export async function author(t, width = 1440) {
     await tab.ready();
     await until(() => evaluate(`!document.querySelector('meta[name=agility-paper-editor]')
       || !!customElements.get('bp-paper-canvas')`), 'the text editor');
-    await tab.evaluate(`oneTextPastes = []; addEventListener('paste', (ev) => oneTextPastes.push({
-      trusted: ev.isTrusted,
-      html: ev.clipboardData.getData('text/html'), plain: ev.clipboardData.getData('text/plain') }), true)`);
   };
   /** Waits until nothing on the page or in the saved document changes any more. */
   const rest = async (quiet = 500) => {
@@ -64,9 +64,10 @@ export async function author(t, width = 1440) {
     }
     throw new Error('the page never came to rest');
   };
-  /** Starts from these blocks, with no older steps to undo. @param {any[]} blocks @param {object} [values] */
-  const fresh = async (blocks, values) => {
-    const now = await draft(), section = pageOf(blocks);
+  /** Starts from these blocks, with no older steps to undo. @param {any[]} blocks @param {object} [values]
+   * @param {Record<string, number[]>} [phone] */
+  const fresh = async (blocks, values, phone) => {
+    const now = await draft(), section = pageOf(blocks, phone);
     const body = JSON.stringify({ ...now, section, fields: [], ...(values && { values }) });
     const res = await fetch(new URL('/api/draft', url), { method: 'PUT', body });
     assert.equal(res.status, 200, `the page to start from is accepted: ${await res.text()}`);
@@ -142,6 +143,23 @@ export async function author(t, width = 1440) {
     await sleep(80);
   };
   const pastes = () => evaluate('oneTextPastes');
+  /** Every text that comes into view within a second, also one that goes again. @param {string[]} before */
+  const heard = async (before) => {
+    /** @type {Set<string>} */ const all = new Set();
+    for (const end = performance.now() + 1000; performance.now() < end; await sleep(100))
+      for (const text of await notes()) if (!before.includes(text)) all.add(text);
+    return [...all];
+  };
+  /** Holds back every answer to the page for `ms`, saves too. Returns how long one now takes. @param {number} ms */
+  const slow = async (ms) => {
+    await tab.send('Network.enable');
+    await tab.send('Network.emulateNetworkConditions', { offline: false, latency: ms, downloadThroughput: -1,
+      uploadThroughput: -1 });
+    return evaluate(`(async () => { const start = performance.now(); await (await fetch('/api/draft')).text();
+      return Math.round(performance.now() - start); })()`);
+  };
+  const resize = (/** @type {number} */ to) => tab.send('Emulation.setDeviceMetricsOverride',
+    { width: to, height: 900, deviceScaleFactor: 1, mobile: false });
   const state = async () => {
     const all = await page(), top = all[0]?.box[1] ?? 0;
     return all.map((/** @type {any} */ each) => ({ text: tidy(each.text), top: Math.round(each.box[1] - top) }));
@@ -157,52 +175,9 @@ export async function author(t, width = 1440) {
     return { page: shown, saved: savedWords(section), again: await page(), section, said: [],
       ran: ran || await evaluate('!!window.oneTextRan'), unsafe: /javascript:|<script/i.test(JSON.stringify(section)) };
   };
-  return { ...tab, evaluate, send, slowest, counts, press, hit, type, race, copy, paste, pastes, open, fresh, load,
-    rest, page, notes, letter, state, found, mark: () => hit(MARK), writable: () => evaluate(`(${writable})()`) };
-}
-
-/** @typedef {{ case: string, place: string, passed: boolean, why: string[], counts?: boolean, lost?: number,
- *   moved?: number, extra?: number, keys?: number | null, px?: number, letters?: number,
- *   slowest?: { key: string, ms: number } }} Row */
-/** One result line for a case: printed, and kept in ONE_TEXT_OUT for scripts/one-text.mjs.
- * @param {import('node:test').TestContext} t @param {Row} row */
-export function report(t, row) {
-  const line = JSON.stringify(row), out = process.env.ONE_TEXT_OUT;
-  t.diagnostic(`ONE-TEXT ${line}`);
-  if (!out) return;
-  mkdirSync(out, { recursive: true });
-  appendFileSync(join(out, 'lines.jsonl'), `${line}\n`);
+  return { ...tab, evaluate, send, slowest, counts, press, hit, type, race, copy, paste, pastes, heard, slow, resize,
+    open, fresh, load, rest, page, notes, letter, state, found, mark: () => hit(MARK),
+    writable: () => evaluate(`(${writable})()`) };
 }
 
 /** @typedef {Awaited<ReturnType<typeof author>>} Page */
-/** @typedef {import('./one-text-judge.mjs').Seen} Seen */
-/** One case: the page it starts from, what the author does, and every paragraph that should then be on the page.
- * `hand` is the right result as blocks, when it is not paragraphs alone. `after` finds what only this case asks for.
- * @typedef {{ name: string, place: string, counts?: boolean, blocks: any[], values?: object, want: Unit[],
- *   hand?: any[], rule?: Parameters<typeof judge>[2],
- *   act: (page: Page, say: (what: unknown) => void) => Promise<Partial<Row> & { said?: string[], want?: Unit[] }>,
- *   after?: (got: Awaited<ReturnType<Page['found']>>, page: Page) => string[] | Promise<string[]> }} Case */
-
-/** Runs one case and reports it, also when it never gets to its end. Red unless the case passed.
- * @param {import('node:test').TestContext} t @param {Page} page @param {Case} each */
-export const runCase = (t, page, each) => t.test(`${each.name}, ${each.place}`, { timeout: 100000 }, async (s) => {
-  const { name, place, counts, blocks, values, rule } = each, log = /** @type {unknown[]} */ ([]);
-  /** @type {Row} */ let row = { case: name, place, passed: false, why: [] };
-  try {
-    await page.fresh(blocks, values);
-    page.counts.total = 0;
-    page.slowest.ms = 0;
-    const { why = [], said = [], want = each.want, ...more } = await each.act(page, (what) => log.push(what));
-    const got = { ...await page.found(), said }, keys = page.counts.total;
-    const texts = (/** @type {Seen[]} */ list) => list.map((one) => tidy(one.text));
-    log.push({ want: want.map((unit) => unit.text ?? unit.runs), page: texts(got.page), again: texts(got.again),
-      saved: got.saved.map((one) => one.runs) });
-    const end = judge(want, got, rule), all = [...why, ...end.why, ...await each.after?.(got, page) ?? []];
-    row = { ...row, ...end, ...more, keys, slowest: { ...page.slowest }, passed: !all.length, why: [...new Set(all)] };
-  } catch (error) { row.why = [`stopped: ${String(error?.message ?? error).split('\n')[0]}`]; }
-  if (counts === false) row.counts = false;
-  report(s, row);
-  if (row.passed) return;
-  for (const part of log) s.diagnostic(JSON.stringify(part).slice(0, 4000));
-  if (counts !== false) assert.fail(`${name}, ${place}: ${row.why.join(', ')}`);
-});

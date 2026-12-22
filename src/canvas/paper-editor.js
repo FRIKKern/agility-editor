@@ -2,7 +2,9 @@
 // parts and shortcuts of it a paragraph does without, and how to read it. The page names the script in
 // <meta name="agility-paper-editor" content="<address>" data-integrity="<hash>">. With no such name, or while the
 // script is missing, the canvas keeps its plain text box.
+import { fieldIssue } from '../core/block-content.js';
 import { cleanRuns, editorBlock, editorParagraphs } from '../model/editor-runs.js';
+import { safeActionUrl } from '../model/page-url.js';
 
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
 /** @typedef {HTMLElement & { blocks: unknown[], focusSelection(): boolean, can(name: string): boolean, undo(): boolean,
@@ -46,7 +48,12 @@ export function loadPaperEditor(doc) {
   else win.addEventListener('load', idle, { once: true });
 }
 
-const paragraphs = (/** @type {PaperBox} */ box) => (box.recoverySnapshot()?.blocks ?? []).flatMap(editorParagraphs);
+/** The addresses a paragraph was opened with. @type {WeakMap<PaperBox, Set<unknown>>} */ const stored = new WeakMap();
+
+/** A pasted link follows the rule of a typed one (link-field.js), or its words are plain. One stored before that rule
+ * stays. @param {PaperBox} box */
+const paragraphs = (box) => (box.recoverySnapshot()?.blocks ?? []).flatMap((block) => editorParagraphs(block, (href) =>
+  typeof href === 'string' && (stored.get(box)?.has(href) || !fieldIssue('href', href)) ? safeActionUrl(href) : ''));
 export const surfaceOf = (/** @type {PaperBox} */ box) =>
   /** @type {HTMLElement | null} */ (box.querySelector(SURFACE));
 
@@ -57,8 +64,11 @@ export function openPaper(host, words) {
   const before = [...host.childNodes];
   const box = /** @type {PaperBox} */ (host.ownerDocument.createElement(TAG));
   // Every aid of its own is off: what is typed is saved as typed, and only italic and links are here to use. The
-  // @-menu has a switch apart.
-  for (const part of ['helpers', 'mention-trigger']) box.setAttribute(part, 'off');
+  // @-menu has a switch apart. So does the box over a link, which the trial file does not know yet: until then
+  // layout.css hides it, and nothing of its own opens an address.
+  for (const part of ['helpers', 'mention-trigger', 'link-preview']) box.setAttribute(part, 'off');
+  box.addEventListener('bp-canvas-open-link', (ev) => { ev.preventDefault(); ev.stopPropagation(); });
+  stored.set(box, new Set(words.flat().map((run) => run.href)));
   box.setAttribute('data-vocabulary', VOCABULARY);
   box.style.cssText = LOOK;
   try {

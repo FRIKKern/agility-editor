@@ -2,7 +2,7 @@
 // after the empty paragraph is opened: paste three paragraphs; add " Later:" at the end of the paragraph above; join
 // that one with the first pasted, a space between; save. For each step the script tries the same fixed list of ways,
 // shortest first, on a page of its own, and films the first that works. A step no way can do ends the film there.
-//   node scripts/one-text-film.mjs    writes task-<width>.webm and task.json to AGILITY_EVIDENCE_DIR (or evidence)
+//   node scripts/one-text-film.mjs    writes task-<width>.webm and .json to AGILITY_EVIDENCE_DIR (or evidence)
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

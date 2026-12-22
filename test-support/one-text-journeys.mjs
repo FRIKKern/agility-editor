@@ -1,13 +1,16 @@
 // The longer cases: undo and redo all the way (T9), ten paragraphs typed in a row (T10), and the same paragraphs in the
 // same order everywhere else the page is shown.
+import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { project } from '../src/chrome/tui-project.js';
 import { between } from './one-text-blocks.mjs';
-import { ABOVE, apart, BELOW, judgeSteps, pasted, readCases, textOf, tidy } from './one-text-judge.mjs';
+import { ABOVE, apart, BELOW, pasted, readCases, textOf, tidy } from './one-text-judge.mjs';
 import { rule, text, under, WORDS } from './one-text-keys.mjs';
+import { judgeSteps } from './one-text-steps.mjs';
 import { CTRL, SHIFT } from './one-text-tab.mjs';
 
-/** @typedef {import('./one-text-tab.mjs').Case} Case */
+/** @typedef {import('./one-text-case.mjs').Case} Case */
 /** @typedef {import('./one-text-tab.mjs').Page} Page */
 
 /** Does each step and keeps what the page shows after it, then goes back and forth again by the keys alone.
@@ -18,6 +21,8 @@ export async function backAndForth(page, steps, pastes) {
     await step();
     await page.rest(300);
     made.push(await page.state());
+    // The editor's library makes one step of what is less than 500 ms apart. An author who stops to look is slower.
+    await sleep(650);
   }
   const travel = async (/** @type {number} */ modifiers) => {
     const states = [];
@@ -56,11 +61,16 @@ const STEPS = { name: 'T9', place: 'undo and redo all the way', blocks: between(
 export const TEN = ['One lamp by a door', 'two on a long shelf', 'three over a table', 'four in the hall',
   'five are at rest', 'six need new oil', 'seven burn all night', 'eight hang outside', 'nine wait in a box',
   'ten light the way'];
-const typed = (/** @type {string} */ place, /** @type {number} */ gap) => /** @type {Case} */ ({ name: 'T10', place,
-  rule, blocks: between(''), want: under(text(ABOVE), ...TEN.map(text), text(BELOW)),
+/** @param {string} place @param {number} gap ms between keys @param {number} [answer] ms until a save is answered
+ * @returns {Case} */
+const typed = (place, gap, answer = 0) => ({ name: 'T10', place, rule,
+  blocks: between(''), want: under(text(ABOVE), ...TEN.map(text), text(BELOW)),
   async act(page) {
     await page.open('');
-    return { pace: await page.race(TEN.join('\n'), gap) };
+    if (answer) assert.ok(await page.slow(answer) >= answer, 'the server answers late');
+    const pace = await page.race(TEN.join('\n'), gap);
+    if (answer) { await page.rest(answer * 3); await page.slow(0); }
+    return { pace };
   } });
 
 /** The words of a page's markup, each tag a space. @param {string} html */
@@ -93,15 +103,14 @@ const SURFACES = { name: 'P1', place: 'the same order everywhere', blocks: betwe
     const flat = (/** @type {string} */ words) => words.replace(/\s+/g, '');
     if (!inOrder(flat(JSON.stringify(project(section, {}, []).blocks)), texts.map(flat)))
       why.push('the terminal differs');
-    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 900, deviceScaleFactor: 1,
-      mobile: false });
+    await page.resize(390);
     await page.rest(400);
     const narrow = await page.page();
     if (narrow.map((each) => tidy(each.text)).join('|') !== texts.join('|')) why.push('the narrow page differs');
     if (!apart(narrow)) why.push('words overlap on the narrow page');
-    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1,
-      mobile: false });
+    await page.resize(1440);
     return why;
   } };
 
-export const JOURNEY_CASES = [STEPS, typed('steady, 100 ms a key', 100), typed('fast, 25 ms a key', 25), SURFACES];
+export const JOURNEY_CASES = [STEPS, typed('steady, 100 ms a key', 100), typed('fast, 25 ms a key', 25),
+  typed('slow saves, 100 ms a key', 100, 300), typed('slow saves, 25 ms a key', 25, 300), SURFACES];

@@ -9,8 +9,12 @@ while it is open, undo is the editor's own. Bold is left out: what Agility store
 
 **What is stored.** Only what Agility already understands: the plain string when nothing is formatted, else its own
 paragraph with words, italic and safe links. The editor's own format and ids are never stored, so changing or going
-back to an older editor never touches a document. A paragraph with formatting Agility cannot hold does not open, and a
-note says so. A document changes only when a paragraph is edited.
+back to an older editor never touches a document. A document changes only when a paragraph is edited, and then what the
+author did not change is stored exactly as it was: keys Agility does not know, on the document, its paragraph, a piece
+of text or a mark, stay where they were (`src/model/kept-runs.js`). A new paragraph from a split starts without the
+first one's own keys. A paragraph with formatting Agility cannot hold does not open, and a note says so. One that holds
+both `text` and `content` takes plain words only, in the box from 0009, so neither is lost. A new address follows
+the link field's rule however it came in; one stored earlier stays.
 
 **When the editor is not there.** It is fetched after the page is ready, from an address that holds its hash. Until it
 arrives, or if it is refused or broken, plain paragraphs open in the box from 0009 and formatted ones stay readable
@@ -21,7 +25,8 @@ the panel stays for bound fields, for windows under 640 px, where the link field
 when the editor is not there.
 
 **One place each.** `src/canvas/paper-editor.js` is the only file that knows the editor: what is switched off, which
-shortcuts are kept from it and how its words are read. `src/model/editor-runs.js` turns those words into Agility's.
+shortcuts are kept from it, how its words are read and that it opens no address by itself. `src/model/editor-runs.js`
+turns those words into Agility's, and `src/model/kept-runs.js` puts them into what was stored.
 `src/canvas/open-changes.js` alone says whether open words are unsaved.
 
 **Consequences.** `textEditors` stays 1. The box from 0009 cannot go while headings use it.

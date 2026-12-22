@@ -11,10 +11,11 @@ export const JOBS = [
     name: 'rich writing',
     run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=3'
       + ' scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-paste.test.mjs'
-      + ' scripts/dev-rich-leave.test.mjs'
-      + ' src/element/rich-paragraph.test.mjs'
+      + ' scripts/dev-rich-leave.test.mjs scripts/dev-rich-links.test.mjs'
+      + ' src/element/rich-paragraph.test.mjs src/element/rich-paragraph-kept.test.mjs'
       + ' src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs'
       + ' src/element/rich-paragraph-unsaved.test.mjs src/element/rich-paragraph-aids.test.mjs'
+      + ' src/element/paragraph-form-kept.test.mjs'
       + ' src/element/paper-editor-missing.test.mjs'
       + ' test/rich-paragraph-leave.test.mjs',
     minutes: 10,
@@ -23,7 +24,12 @@ export const JOBS = [
   {
     name: 'rich writing fails on main',
     run: 'git fetch -q --depth=1 origin main && git checkout -q FETCH_HEAD -- src'
-      + ' && if node --test --test-reporter=tap scripts/dev-rich-writing.test.mjs; then exit 1; fi',
+      + ' && if node --test --test-reporter=tap scripts/dev-rich-writing.test.mjs; then exit 1; fi'
+      // And the tests of review round 1 on the src/ that was reviewed. The log names each one that fails there.
+      + ' && git fetch -q --depth=1 origin 3f628492496b444ebfd4ed9c5ba46aeee85cdf63'
+      + ' && git checkout -q FETCH_HEAD -- src && if node --test --test-reporter=tap --test-concurrency=1'
+      + ' scripts/dev-rich-links.test.mjs src/element/rich-paragraph-kept.test.mjs'
+      + ' src/element/paragraph-form-kept.test.mjs; then exit 1; fi',
     minutes: 8,
   },
   // Every typed character and every pasted word, on the trial file (some cases shared with its tests).

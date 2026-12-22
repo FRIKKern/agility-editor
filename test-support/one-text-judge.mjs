@@ -143,11 +143,15 @@ export function compare(want, list, { signs = [], letters: single = false } = {}
 
 /** The verdict on one case, and why it is not passed. `lost`, `moved` and `extra` are the worst of the readings.
  * @param {Unit[]} want @param {Found} found
- * @param {{ signs?: string[], letters?: boolean, start?: Unit[], refusable?: boolean }} [rule] */
-export function judge(want, found, { start, refusable = false, ...rule } = {}) {
-  // A text may be turned away whole, if the author is told and nothing of the page has changed.
-  if (refusable && start && found.said?.length && judge(start, { ...found, said: [] }).passed)
-    return { ...judge(start, { ...found, said: [] }), refused: true };
+ * @param {{ signs?: string[], letters?: boolean, start?: Unit[], refusable?: boolean, blank?: boolean }} [rule] */
+export function judge(want, found, { start, refusable = false, blank = false, ...rule } = {}) {
+  // A text may be turned away whole, in any words, if the page, what is saved and the reload are as they were.
+  if (refusable && start && tells(found.said ?? [])) {
+    // An empty paragraph opened for the paste may be saved as one. The author had it before the paste too.
+    const saved = blank ? found.saved.filter((each) => tidy(each.text)) : found.saved;
+    const left = judge(start, { ...found, saved, said: [] });
+    if (left.passed) return { ...left, refused: true };
+  }
   const [page, saved, again] = [found.page, found.saved, found.again].map((list) => compare(want, list, rule));
   const all = [page, saved, again], most = (/** @type {'lost' | 'moved' | 'extra'} */ key) =>
     Math.max(...all.map((each) => each[key]));
@@ -162,44 +166,11 @@ export function judge(want, found, { start, refusable = false, ...rule } = {}) {
   return { passed: !why.length, lost: most('lost'), moved: most('moved'), extra: most('extra'), ...checks, why };
 }
 
+const long = (/** @type {string} */ text) => text.trim().split(/\s+/).length > 2;
+/** Whether the author was told something: a new text of three words or more. @param {string[]} said */
+export const tells = (said) => said.some(long);
 const NAMES = { picture: /\b(image|picture|photo|figure)\b/i, list: /\blist\b/i,
   heading: /\b(heading|headline|title)\b/i, field: /\b(field|filled|fills|bound|connected|linked)\b/i };
 /** A note that says why a paragraph could not be joined names what is in the way.
  * @param {string[]} said text that came into view @param {keyof typeof NAMES} kind */
-export const saysWhy = (said, kind) => said.some((text) => NAMES[kind].test(text)
-  && text.trim().split(/\s+/).length > 2);
-
-/** @typedef {{ text: string, top: number }[]} State what the page shows at one moment, and where */
-/** @param {State} a @param {State} b */
-export const sameState = (a, b) => a.length === b.length
-  && a.every((each, i) => each.text === b[i].text && Math.abs(each.top - b[i].top) <= 4);
-
-/** Undo and redo all the way. `made` holds the page before the first step and after each one, `pastes` the
- * places in it right after a paste.
- * @param {State[]} made @param {State[]} back @param {State[]} forth @param {number[]} pastes */
-export function judgeSteps(made, back, forth, pastes) {
-  const once = (/** @type {State[]} */ list) => list.filter((each, i) => !i || !sameState(each, list[i - 1]));
-  const end = made[made.length - 1], down = once([end, ...back]), up = once([down[down.length - 1], ...forth]);
-  const why = [];
-  if (!sameState(down[down.length - 1], made[0])) why.push('undo stops early');
-  if (!sameState(up[up.length - 1], end)) why.push('redo stops early');
-  let at = 0;
-  const places = [...made].reverse().map((state) => {
-    const found = down.findIndex((each, i) => i >= at && sameState(each, state));
-    if (found >= 0) at = found;
-    return found;
-  }).reverse();
-  if (places.includes(-1)) why.push('a step is skipped');
-  else if (pastes.some((i) => places[i - 1] !== places[i] + 1)) why.push('a paste is not one step');
-  const turned = [...up].reverse();
-  if (turned.length !== down.length || !turned.every((each, i) => sameState(each, down[i])))
-    why.push('redo passes other places than undo');
-  return { passed: !why.length, why, undo: down.length - 1, redo: up.length - 1 };
-}
-
-/** How far the caret moved sideways on its way to the next line, at most one letter's width.
- * @param {number} from @param {{ x: number, letter: number }} to */
-export function judgeColumn(from, to) {
-  const px = Math.round(Math.abs(to.x - from) * 10) / 10, letters = Math.round(px / to.letter * 100) / 100;
-  return { px, letters, passed: letters <= 1 };
-}
+export const saysWhy = (said, kind) => said.some((text) => NAMES[kind].test(text) && long(text));

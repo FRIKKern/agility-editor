@@ -7,7 +7,8 @@ import { tidy } from './one-text-judge.mjs';
  * @returns {import('./one-text-judge.mjs').Seen[]} */
 export function seen() {
   const canvas = document.querySelector('[data-slot=agility-canvas]');
-  const aside = '[role=status], [role=alert], [role=note], [role=tooltip], [role=dialog], [aria-hidden=true]';
+  const aside = '[role=status], [role=alert], [role=note], [role=tooltip], [role=dialog], '
+    + '[role=alertdialog], [aria-hidden=true]';
   /** @type {{ on: Element, picture?: boolean, runs: any[], rects: DOMRect[] }[]} */ const groups = [];
   const flows = (el) => /^(inline|contents|ruby)/.test(getComputedStyle(el).display);
   const group = (/** @type {Element} */ el) => {
@@ -59,7 +60,7 @@ export function seen() {
 /** Every text in the window that is not the page's own words: notes, statuses, panels. @returns {string[]} */
 export function said() {
   const canvas = document.querySelector('[data-slot=agility-canvas]'), out = [];
-  const notes = '[role=status], [role=alert], [role=note], [role=tooltip]';
+  const notes = '[role=status], [role=alert], [role=note], [role=tooltip], [role=dialog], [role=alertdialog]';
   for (const el of document.body.querySelectorAll('*')) {
     if (el.closest('script, style, template') || (canvas.contains(el) && !el.closest(notes))) continue;
     if (![...el.childNodes].some((node) => node.nodeType === 3 && node.nodeValue.trim())) continue;
