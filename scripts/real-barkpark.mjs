@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const real = spawnSync('node', ['scripts/real-publish.mjs'], { stdio: 'inherit' }).status;
+// The server takes 60 writes a minute from one key.
+spawnSync('sleep', ['65']);
 const first = spawnSync('node', ['scripts/first-save-real.mjs'], { stdio: 'inherit' }).status;
 let panel = 0;
 if (process.env.BARKPARK_VERSION === 'next') {
