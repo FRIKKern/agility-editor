@@ -16,7 +16,8 @@ export function moveWrites(host, locked, take, move, end) {
   const say = text => host.onSay?.(text);
   // A local acceptance unlocks before rendering. A blur or ops listener can already undo again
   // synchronously, even though the outer action still has to finish publishing its events.
-  const pending = () => saving || history.length > 0 ||
+  // A writer's own step does not wait for the save (write-on.js).
+  const pending = () => (saving && locked()) || history.length > 0 ||
     (locked() && (active !== null || (!host.isReadOnly() && host.getContract?.() === '0.2')));
 
   function clear() {
@@ -91,7 +92,7 @@ export function moveWrites(host, locked, take, move, end) {
     // Standalone locks the editor from its ops listener until the PUT completes.
     // Core has already advanced its revision by the time the submission settles.
     settled(/** @type {boolean} */ failed) {
-      if (!failed && host.isReadOnly()) {
+      if (!failed && host.isReadOnly(true)) {
         saving = true;
         host.onSyncChrome();
       } else finish(failed);

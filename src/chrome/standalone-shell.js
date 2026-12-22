@@ -65,7 +65,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const history = mountStandaloneHistory(el, ledger);
   const retry = byId('retry-save');
   const saveState = createSaveState(el, retry, byId('draft-error'));
-  let saving = false;
+  /** @type {SaveKind | false} */ let saving = false;
+  /** Whether the author wrote on while a save was on its way: the next save takes it. */ let more = false;
   let busy = true;
   /** @type {{ id: string, cb: OnBusy }[]} */
   const busySubscribers = [];
@@ -73,7 +74,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   const conflict = mountConflict(el, retry,
     { load: () => save(null, 'load'), saved: () => saved, hold: showHeld });
   const reset = mountReset(doc, {
-    isBusy: () => !!store || !saved || saving || saveState.conflicted,
+    isBusy: () => !!store || !saved || !!saving || saveState.conflicted,
     isStart: () => Boolean(saved?.start) && !saveState.hasError,
     startBlocks: () => startBlocks,
     current: () => el.section && { section: el.section, fields: el.fields, values: el.values },
@@ -83,10 +84,11 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   });
 
   function syncControls() {
-    const locked = !saved || saving;
+    const locked = !saved || !!saving;
     el.toggleAttribute('draft-unsaved', saveState.hasError);
     conflict.sync(saveState.conflicted, locked);
     el.readOnly = locked;
+    el.toggleAttribute('draft-saving', saving === 'save'); // A writer goes on meanwhile (../element/write-on.js).
     history?.sync(locked);
     if (locked !== busy) {
       busy = locked;
@@ -107,7 +109,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     showEmpty(!draft.section.blocks.length);
     if (draft.start) startBlocks = draft.section.blocks.length;
     if (replace) ledger.clear();
-    el.fields = draft.fields;
+    if (!more) el.fields = draft.fields;
     if (replace) { el.values = draft.values; el.section = draft.section; }
     el.rev = draft.rev;
     history?.watch(draft, (edit) => {
@@ -132,7 +134,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   /** @param {Section | null} section @param {SaveKind} [kind] */
   async function save(section, kind = section ? 'save' : 'reset', fields = el.fields, values = el.values) {
     const handle = doc.activeElement?.closest?.('[data-resize=e]');
-    saving = true;
+    saving = kind;
+    more = false;
     syncControls();
     const isSave = kind === 'save';
     saveState.start(isSave);
@@ -158,23 +161,24 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (isSave && runId) showProof(UNCHECKED);
       saveState.failed(error, kind);
     } finally {
-      saving = false;
+      saving = draft && more ? 'save' : false;
       syncControls();
       if (handle && doc.activeElement === doc.body && el.contains(handle)) {
         /** @type {HTMLElement} */ (handle).focus({ preventScroll: true });
       }
     }
     if (draft) notifySaved(draft);
-    return draft;
+    return saving ? save(el.section) : draft;
   }
 
   el.frame = frameAt(win.innerWidth, el);
   el.addEventListener('bp-agility:ops', (event) => {
-    if (!saved || saving || saveState.conflicted) return;
+    if (!saved || (saving && saving !== 'save') || saveState.conflicted) return;
     const section = el.section;
     if (!section) return;
     el.fields = ledger.settle(el.fields, section, /** @type {CustomEvent} */ (event).detail?.history);
-    void save(section);
+    if (saving) more = true;
+    else void save(section);
   });
   el.addEventListener('bp-agility:error', (event) => {
     const message = /** @type {CustomEvent} */ (event).detail.message;
