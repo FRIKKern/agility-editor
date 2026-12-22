@@ -6,3 +6,16 @@ export const OPEN_DETAILS = `(() => {
   if (button?.checkVisibility() && button.getAttribute('aria-expanded') !== 'true') button.click();
   return true;
 })()`;
+
+/** Puts the caret in a field of the form, opened first.
+ * @param {any} author text-owner-author.mjs @param {string} find */
+export async function field(author, find) {
+  await author.evaluate(OPEN_DETAILS);
+  await author.field(find);
+}
+
+/** Presses Layout, which is in the form on a phone. @param {any} author text-owner-author.mjs */
+export async function layout(author) {
+  await author.evaluate(OPEN_DETAILS);
+  await author.pressOn(`document.querySelector('[data-slot=agility-place-toggle] [data-slot=button]')`);
+}

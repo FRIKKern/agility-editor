@@ -1,6 +1,5 @@
 // An author in a real Chrome for the text-owner cases (docs/TEXT-OWNER.md): real keys and presses, and what can be
 // seen, what is stored, what the page says and whether leaving it asks. The same on Agility's own page and in an app.
-import { OPEN_DETAILS } from './details.mjs';
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
@@ -147,7 +146,6 @@ export async function author(port, at, start = {}) {
   const applyForm = async () => { if ((await seen()).form !== null) await pressOn(button('Apply paragraph')); };
   /** Goes to the end of a field in the panel. @param {string} find a selector */
   const field = async (find) => {
-    if (find.includes('agility-')) await evaluate(OPEN_DETAILS);
     if (!await soon(() => evaluate(`(() => { const at = document.querySelector('${find}');
       if (!at || at.readOnly || at.disabled) return false; at.focus(); return document.activeElement === at; })()`)))
       throw new Refused(`the field ${find} does not take words`);

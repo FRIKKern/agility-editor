@@ -141,7 +141,8 @@ export function mountPanelLine({ doc, editor, inspector }) {
     if (over > 0) win.scrollBy({ top: Math.max(0, Math.min(over, block.top - top - GAP)), behavior: 'instant' });
   }
 
-  const { draw: said, answer } = mountLineSaid({ editor, panel, closed: () => !shown && !beside(), open: () => open(true) });
+  const { draw: said, answer } = mountLineSaid({ editor, panel, closed: () => !shown && !beside(),
+    open: () => open(true) });
   forms.set(aside, open);
   // The page's only block can't be deleted. The reason stands under the button in the form, which may be closed.
   const refused = () => {
