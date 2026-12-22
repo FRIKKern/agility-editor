@@ -186,8 +186,8 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
             ? Promise.resolve(Response.json({ error: 'The disk is full.' }, { status: 500 })) : real(path, options);
         })()`);
         await resetPage(evaluate, click);
-        await wait("document.getElementById('draft-error').textContent.startsWith('Could not')");
-        assert.equal(await text('draft-error'), 'Could not reset the page. The page is unchanged. The disk is full.');
+        await wait("document.getElementById('reset-status').textContent.startsWith('Could not')");
+        assert.equal(await text('reset-status'), 'Could not reset the page. The page is unchanged. The disk is full.');
         assert.equal(await evaluate('editor.section.blocks.length'), 17);
         assert.equal((await draft()).rev, String(rev));
         await evaluate('scrollTo(0, 0)');

@@ -36,6 +36,12 @@ function open(t) {
   };
   return { window, doc, byId, editor, state, reset, aloud, heard, seen };
 }
+/** The editor's own line for what the author just did. */
+function keyNote(doc, editor) {
+  const note = doc.createElement('p');
+  ok(putSaid(editor, [note], 'answer'));
+  return note;
+}
 
 for (const toFix of [{ text: 'The second paragraph is too long.', blocks: [] }, undefined]) {
   test(`after Retry save, an Undo that is not kept is seen, ${toFix ? 'with what to fix' : 'alone'}`, async t => {
@@ -52,6 +58,38 @@ for (const toFix of [{ text: 'The second paragraph is too long.', blocks: [] }, 
     deepEqual(await seen(), [!!toFix, true]);
   });
 }
+
+for (const [kind, what] of [['reset', 'reset the page'], ['restore', 'undo the reset']]) {
+  test(`could not ${what}: it is said, and the next thing the author does is answered`, async t => {
+    const { doc, byId, editor, state, heard } = open(t), note = keyNote(doc, editor);
+    const undo = byId('undo-reset'), words = `Could not ${what}. The page is unchanged. The disk is full.`;
+    // Undo reset is offered from before, so it is there to be tried again.
+    undo.hidden = false;
+    state.start(false);
+    state.failed(new Error('The disk is full.'), kind);
+    await pause(80);
+    const shown = () => [...doc.querySelectorAll('[data-slot=agility-said-line] > :not([hidden]) > p')]
+      .map(({ textContent }) => textContent).filter(Boolean);
+    deepEqual([shown(), heard], [[words], [words]]);
+    equal(undo.closest('[hidden]'), null, 'beside the button that tries again');
+    sayIn(note, 'Lifted block 2 of 4.');
+    deepEqual(shown(), ['Lifted block 2 of 4.']);
+    sayIn(note, '');
+    deepEqual(shown(), [words], 'and it comes back');
+  });
+}
+
+test('could not reset the page, with an edit that isn’t saved: the error stands as before', async t => {
+  const { doc, byId, editor, state, seen } = open(t), note = keyNote(doc, editor);
+  state.start(true);
+  state.failed(new Error('No room.'), 'save');
+  state.start(false);
+  state.failed(new Error('The disk is full.'), 'reset');
+  sayIn(note, 'Lifted block 2 of 4.');
+  deepEqual(await seen(), [true, false]);
+  equal(byId('draft-error').textContent, 'Could not reset the page. The page is unchanged. The disk is full. '
+    + 'Draft not saved. Your edits are still here. No room.');
+});
 
 test('Reset on a page that is already the first one is answered each time', async t => {
   const { window, byId, heard } = open(t), words = 'Nothing to reset: the page already has its 4 blocks.';

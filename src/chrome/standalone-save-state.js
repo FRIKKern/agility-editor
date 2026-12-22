@@ -1,6 +1,6 @@
 import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
 import { createChromeButton } from './button.js';
-import { putSaid, settleSaid } from './said-place.js';
+import { putSaid, sayIn, settleSaid } from './said-place.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 
@@ -78,6 +78,7 @@ export function createSaveState(editor, retry, region) {
   goTo.hidden = true;
   region.after(goTo);
   region.style.whiteSpace = 'pre-line';
+  /** Says it where Reset speaks. @type {((text: string, short: string) => void) | undefined} */ let answer;
   const placed = mountStatus();
 
   /** The page says how saving went, and what Reset did, in the bar's own place for words. */
@@ -91,6 +92,10 @@ export function createSaveState(editor, retry, region) {
       // Undo reset is offered also when it was tried and refused, and the line has no words.
       putSaid(editor, own, () => status.hasAttribute('data-stands') ? 'stands' : 'answer', { fits: true,
         speaks: () => !!status.textContent || !!undo && !undo.hidden, empty() { status.textContent = ''; } });
+      answer = (text, short) => {
+        status.removeAttribute('data-stands');
+        sayIn(status, text, { short });
+      };
     }
     // index.html gives them margins for the place they had, above the bar.
     for (const node of [region, ...own, ...[retry, undo].map((part) => part?.querySelector?.('button'))]) {
@@ -189,7 +194,10 @@ export function createSaveState(editor, retry, region) {
         show(saveError);
       } else {
         const what = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' }[kind];
-        show(`Could not ${what}. The page is unchanged. ${error.message} ${saveError}`.trim());
+        const words = `Could not ${what}. The page is unchanged. ${error.message}`;
+        // It answers what the author did, and nothing is wrong with the page: what they do next is answered too.
+        if (answer && !saveError) answer(words, `Could not ${what}. ${error.message}`);
+        else show(`${words} ${saveError}`.trim());
       }
     },
     /** The page it was about is no longer open. */
