@@ -22,11 +22,12 @@ export function mountCheckAnswer(doc, toResult) {
   for (const type of ACTS) win.addEventListener(type, act, { capture: true, passive: true });
 
   const line = doc.createElement('div'), over = doc.createElement('div');
-  const ready = createChromeButton(doc, 'Check done · Show result', () => {
+  const ready = createChromeButton(doc, 'Show result', () => {
     toResult(() => {});
     line.hidden = true;
   });
   ready.setDisabled(false);
+  ready.slot.title = 'The check is done';
   ready.slot.setAttribute('style', `${BUTTON_WRAP} pointer-events: auto; background-color: var(--ui-background)`);
   line.dataset.slot = 'agility-check-ready';
   line.setAttribute('style', LINE);
