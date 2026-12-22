@@ -1,5 +1,6 @@
 // The words for one or more article blocks that are chosen, moved or can't move.
 import { stepName } from '../model/block-said.js';
+import { drawnOrder } from './article-order.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -20,6 +21,13 @@ export function partPlace(section, ids) {
   if (at.length < 2) return `Block ${first} ${of}`;
   if (at.length > 2 && last - first === at.length - 1) return `Blocks ${first} to ${last} ${of}`;
   return `Blocks ${at.slice(0, -1).join(', ')} and ${last} ${of}`;
+}
+
+/** That a move made in `frame` changed the order in the other layout too, or nothing when it didn't.
+ * @param {Section} before @param {Section} after @param {string} frame */
+export function pageFollows(before, after, frame) {
+  const [other, name] = frame === 'compact' ? ['wide', 'wide'] : ['compact', 'phone'];
+  return drawnOrder(before, other) === drawnOrder(after, other) ? '' : ` The ${name} page follows.`;
 }
 
 /** Why the blocks stay when a key would take one of them past the first or last place.
