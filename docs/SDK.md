@@ -86,7 +86,7 @@ const review = await app.reviewPublish(); // Publishes nothing. Show review.chan
 await app.publish(review); // Only when the author presses.
 ```
 
-`app.publishBlock` is what to do first, in one sentence, or `''`. Nothing is published before this exact version has
+`app.publishBlock` is what to do first, in one sentence, or `''`. Nothing is published before this very version has
 passed your check. Without one, tell the panel what to say instead: `{ checkFirst: 'We can’t check pages here yet.' }`.
 
 ```js
@@ -96,7 +96,7 @@ await app.editor.proof(); // Again after each save. An edit makes the answer voi
 
 `review.changes` holds every difference, as `kind`, `what`, `from` and `to`. `stored` ones look the same to readers.
 `before` and `after` are the whole pages. `first`: readers can't see the page now. `replaced`: someone else published
-after it was opened here. Put the words in the page as text.
+after it was opened here. Put the words in as text.
 
 Both reject without publishing, with an `error.message` for the author and an `error.reason`: `unsaved`, `unchecked`,
 `nothing`, `changed` (reload), `outdated` (show a new review), `forbidden`, `unsupported`, `to-fix` or `failed`. Only

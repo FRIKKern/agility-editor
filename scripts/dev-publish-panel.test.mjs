@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { paperHandler } from '../examples/paper-consumer/server.mjs';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
+import { publishedAgain } from '../test-support/barkpark-rows.mjs';
 import { publisher, savedDraft } from '../test-support/barkpark-publish.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -63,23 +64,34 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
     await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'));
   };
 
+  /** Opens Paper over `backend`. @param {number} width @param {string} scheme */
+  async function open(width, scheme) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    assert.equal((await send('Page.navigate', { url: `http://127.0.0.1:${site}/` })).errorText, undefined);
+    await wait("document.querySelector('#status')?.dataset.state === 'ready'");
+    await wait("document.querySelector('#publish h2')");
+  }
+  /** A clean check, as a host gives it. Then focus is on the panel's first button. */
+  async function checked() {
+    await evaluate(`(() => { const editor = document.querySelector('bp-agility');
+      editor.setProof({ status: 'pass', rev: editor.rev }); })()`);
+    await wait(`${said}.startsWith('This page has changes')`);
+    await evaluate(`(() => { const status = document.querySelector('#publish [role=status]');
+      status.scrollIntoView({ block: 'center' }); status.focus(); })()`);
+    await key('Tab');
+    assert.equal(await focused(), 'See what changes');
+  }
+
   for (const width of [390, 1440]) {
     for (const scheme of ['light', 'dark']) {
       const name = `publish-${width}-${scheme}`;
       backend = edited();
-      await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-      assert.equal((await send('Page.navigate', { url: `http://127.0.0.1:${site}/` })).errorText, undefined);
-      await wait("document.querySelector('#status')?.dataset.state === 'ready'");
-      await wait("document.querySelector('#publish h2')");
+      await open(width, scheme);
       assert.match(await evaluate(said), /^This example has no Check page/);
-      await evaluate(`(() => { const editor = document.querySelector('bp-agility');
-        editor.setProof({ status: 'pass', rev: editor.rev }); })()`);
-      await wait(`${said}.startsWith('This page has changes')`);
-      await evaluate(`(() => { const status = document.querySelector('#publish [role=status]');
-        status.scrollIntoView({ block: 'center' }); status.focus(); })()`);
-      await key('Tab');
-      assert.equal(await focused(), 'See what changes', name);
+      await evaluate("document.querySelector('#publish').scrollIntoView({ block: 'end' })");
+      await shot(`${name}-0-no-check`);
+      await checked();
       await shot(`${name}-1-ready`);
       await key('Enter');
       await wait("document.querySelectorAll('#publish li').length > 3");
@@ -96,5 +108,28 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
       assert.equal(backend.rows.published.title, 'A weekend by the coast');
       await shot(`${name}-4-published`);
     }
+  }
+
+  // What can come in the way, once in each scheme.
+  for (const [width, scheme] of /** @type {[number, string][]} */ ([[390, 'dark'], [1440, 'light']])) {
+    const name = `stopped-${width}-${scheme}`;
+    backend = edited();
+    await open(width, scheme);
+    await checked();
+    await key('Enter');
+    await wait("document.querySelectorAll('#publish li').length > 3");
+    backend.rows.published = publishedAgain();
+    await key('Tab');
+    await key('Enter');
+    await wait(`${said}.includes('Someone else published')`);
+    await shot(`${name}-1-outdated`);
+    assert.equal(backend.rows.published._rev, 'p2', 'theirs still stands');
+    backend = publisher({ version: 'in-use' });
+    await open(width, scheme);
+    await checked();
+    await key('Enter');
+    await wait(`${said}.includes('Publish the page in Barkpark instead')`);
+    await shot(`${name}-2-no-reviews`);
+    assert.equal(backend.sent().length, 0);
   }
 });

@@ -48,6 +48,7 @@ test('looking shows the change with its words before and after; only Publish now
   await press(LOOK);
   assert.deepEqual(buttons(), [SEND, STOP]);
   assert.equal(document.activeElement, status);
+  assert.equal(status.textContent, 'Readers will see 1 change. Nothing is published yet.');
   assert.deepEqual(items(), ['Changed · Paragraph “New words”: the text'
     + `Readers see now${fullPage().sections[0].blocks[1].text}After you publishNew words`]);
   const button = place.querySelector(`ui-button[aria-label="${SEND}"] [data-slot=button]`);
@@ -61,6 +62,13 @@ test('looking shows the change with its words before and after; only Publish now
   await pause(5);
   assert.match(status.textContent, /^Published/, 'and it stays until the page changes');
   assert.equal(place.querySelector('section')?.getAttribute('aria-labelledby'), place.querySelector('h2')?.id);
+});
+
+test('Publish request in the bar goes on to the review, and publishes nothing', async (t) => {
+  const { server, app, buttons, status } = await mount(t);
+  app.editor.querySelector('ui-button[aria-label="Publish request"] [data-slot=button]').click();
+  for (let i = 0; i < 50 && /…$/.test(status.textContent); i += 1) await pause(5);
+  assert.deepEqual([buttons(), server.sent()], [[SEND, STOP], []]);
 });
 
 test('Don’t publish, and any edit, put the review away', async (t) => {

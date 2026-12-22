@@ -18,7 +18,7 @@ const own = (/** @type {any} */ value, /** @type {string} */ key) => Object.hasO
 const isRecord = (/** @type {any} */ value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const NAMES = new Map(Object.entries({ title: 'The page’s title', slug: 'The page’s web address',
   description: 'The page’s description', sections: 'The page’s sections', fields: 'The page’s fields',
-  values: 'What the fields hold' }));
+  values: 'What the fields hold', seo: 'Search settings' }));
 const PARTS = new Map(Object.entries({ text: 'text', content: 'text', body: 'text', quote: 'text', heading: 'heading',
   title: 'title', label: 'label', alt: 'image description', caption: 'caption', src: 'image', href: 'link',
   attribution: 'attribution', items: 'list', type: 'kind', layout: 'layout',

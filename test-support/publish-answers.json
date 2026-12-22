@@ -1,0 +1,86 @@
+{
+ "in-use": {
+  "review 404": {
+   "error": {
+    "code": "not_found",
+    "message": "document not found",
+    "hint": "Check the document _id, type, and dataset in the URL — the resource does not exist in this scope."
+   }
+  }
+ },
+ "next": {
+  "review 200": {
+   "id": "story",
+   "type": "page",
+   "review": "A-REVIEW-CODE",
+   "diffDigest": "6DE015E9226990CFF5A17A871D22301127366F0BDC6686172801A9C2D1EE0331",
+   "draftHash": "FEA3874A910F15121FD1547B1D72A958CA9257DC2D70EF03D7B0258C79A1651C",
+   "draftRevision": "9af5ff5edb429668fd963668c7dea410",
+   "publicId": "story",
+   "publishedRevision": "0e62f0f115cad729b9b0ea12bc45d8f3"
+  },
+  "publish 200": {
+   "transactionId": "36b57bcecec3765e76f73ae67afe9ec1",
+   "results": [
+    {
+     "id": "story",
+     "operation": "publish",
+     "document": {
+      "_id": "story",
+      "_rev": "cfeb9e36df86ba5d26cd449533bec91e"
+     }
+    }
+   ]
+  },
+  "review 403": {
+   "error": {
+    "code": "forbidden",
+    "message": "this token or seat can write drafts but cannot publish",
+    "reason": "publish_not_permitted",
+    "hint": "Publishing, unpublishing and deleting a published document need two things: a member, admin or owner seat (a contributor seat edits drafts only), and a token that holds `publish` or `admin` (a token with `write` alone edits drafts only). Ask a workspace admin to publish the draft, to change your role, or to mint you a token with `bp token create <label> --permissions read,write,publish`. `GET /v1/auth/token` shows both (`permissions`, `seat.can.publish`)."
+   }
+  },
+  "publish 403": {
+   "error": {
+    "code": "forbidden",
+    "message": "this token or seat can write drafts but cannot publish",
+    "reason": "publish_not_permitted",
+    "hint": "Publishing, unpublishing and deleting a published document need two things: a member, admin or owner seat (a contributor seat edits drafts only), and a token that holds `publish` or `admin` (a token with `write` alone edits drafts only). Ask a workspace admin to publish the draft, to change your role, or to mint you a token with `bp token create <label> --permissions read,write,publish`. `GET /v1/auth/token` shows both (`permissions`, `seat.can.publish`)."
+   }
+  },
+  "publish 412": {
+   "error": {
+    "code": "precondition_failed",
+    "message": "document revision mismatch",
+    "hint": "Re-fetch the document and retry with the current revision — it changed under you.",
+    "details": {
+     "id": "drafts.story",
+     "index": 0,
+     "actual": "fd458bccb7358b4580d52c09dd175104",
+     "expected": "644598ecd6985c03e1805b2b987ea4d6"
+    }
+   }
+  },
+  "review 404": {
+   "error": {
+    "code": "not_found",
+    "message": "document not found",
+    "hint": "Check the document _id, type, and dataset in the URL — the resource does not exist in this scope."
+   }
+  },
+  "publish 409": {
+   "error": {
+    "code": "publish_review_stale",
+    "message": "Review the current draft and published version again.",
+    "hint": "Request a fresh review and confirm the current changes."
+   }
+  },
+  "publish 428": {
+   "error": {
+    "code": "publish_approval_required",
+    "message": "Review the full document and confirm publication.",
+    "hint": "Show the full publish review and ask the publisher to confirm."
+   }
+  }
+ }
+}
