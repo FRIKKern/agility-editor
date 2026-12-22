@@ -1,6 +1,7 @@
-// Opening and closing the text box of a block on an article's line leaves its words where they stand. A paragraph loses
-// the direction of its words while the box holds them, so words from right to left are measured too, and a quote of
-// them is centred both ways. Each kind of block with a text box in place: heading, paragraph, quote and button.
+// Opening and closing the text box of a block in an article leaves its words where they stand. A paragraph loses the
+// direction of its words while the box holds them, so words from right to left are measured too. A quote is centred,
+// whichever way it reads, open and closed. Each kind of block with a text box in place: heading, paragraph, quote and
+// button.
 import { equal, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -72,6 +73,7 @@ test('the words of a block stay where they stand when its text box opens and clo
       if ([during, after].some(({ align, at }) => align !== before.align || Math.abs(at - before.at) > 1)) {
         moved.push(`${width} ${id}: ${line}`);
       }
+      equal(before.align === 'middle', id.endsWith('quote'), `${width} ${id}: ${line}`);
     }
   }
   equal(moved.join('\n'), '');

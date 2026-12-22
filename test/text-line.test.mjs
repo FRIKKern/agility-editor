@@ -1,4 +1,4 @@
-// The editor puts words, lists and quotes on an article's line inline, and readers get it from a stylesheet. Hold the
+// The editor puts words and lists on an article's line inline, and readers get it from a stylesheet. Hold the
 // two together, and leave every other block and every other page alone. dev-left-edge.test.mjs and
 // dev-list-room.test.mjs measure the pixels.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -12,7 +12,6 @@ import { blockHtml } from '../src/canvas/page-render.js';
 
 const { document } = new JSDOM('').window;
 const START = 'padding-inline-start', SIDES = ['margin-inline-start', START];
-const QUOTE = [[START, 'var(--inset)'], ['--quote', 'self-start'], ['--quote-words', 'start']];
 const items = (/** @type {number} */ count) => Array.from({ length: count }, (_, i) => `Item ${i + 1}`);
 const steps = items(10).map((text) => ({ title: 'Step', text }));
 const quote = { type: 'quote', text: 'Words.' };
@@ -25,7 +24,7 @@ const BLOCKS = [
   { id: 'tasks', type: 'list', task: true, items: [{ text: 'One', checked: true }] },
   { id: 'quote', ...quote },
   { id: 'arabic', type: 'quote', text: '« 1. الطعام Good food »', attribution: 'A grower' },
-  { id: 'arabic-pull', type: 'pullquote', text: 'الطعام الجيد' },
+  { id: 'pull', type: 'pullquote', text: 'Words.' },
   { id: 'card', type: 'callout', text: 'Words.' },
   { id: 'columns', type: 'columns', columns: [{ blocks: [{ id: 'within', ...quote }] }] },
   { id: 'photo', type: 'figure', src: '/media/start-shape.png', alt: 'A shape' },
@@ -45,7 +44,7 @@ function draw(article) {
   };
 }
 
-test('a list and a quote get the same rule in the editor as for readers', () => {
+test('a list gets the same rule in the editor as for readers', () => {
   const at = draw(true);
   for (const id of ['dots', 'numbers', 'steps']) {
     const [node, list] = at(id);
@@ -56,12 +55,6 @@ test('a list and a quote get the same rule in the editor as for readers', () => 
         ok(value && css.includes(`${side}: ${value} !important;`), `${id}: ${side}: ${value}`);
       }
     }
-  }
-  const [node] = at('quote');
-  deepEqual(QUOTE.map(([key]) => [key, node.style.getPropertyValue(key)]), QUOTE);
-  const rule = QUOTE.map(([key, value]) => `${key}: ${value};`).join(' ');
-  for (const css of [LIVE_CSS, SITE_CSS]) {
-    ok(css.includes(`:has(> blockquote):not(:has(> blockquote > p:dir(rtl))) { ${rule} }`));
   }
   equal(at('words')[0].style.getPropertyValue(START), 'var(--inset)');
   equal(at('tasks')[1].style.getPropertyValue(START), '0px');
@@ -77,20 +70,14 @@ test('a list says how many digits its longest number has, the same in the editor
   }
 });
 
-test('pictures, cards and right-to-left quotes keep their place, and without the article look every block does', () => {
-  const still = ['arabic', 'arabic-pull', 'card', 'columns', 'photo'];
+test('pictures, cards and quotes keep their place, and without the article look every block does', () => {
+  const still = ['quote', 'arabic', 'pull', 'card', 'columns', 'photo'];
   for (const [article, ids] of /** @type {[boolean, string[]][]} */ ([[true, still],
     [false, BLOCKS.map(({ id }) => id)]])) {
     const at = draw(article);
     for (const id of ids) {
       ok(!('line' in at(id)[0].dataset), id);
-      for (const key of [...SIDES, '--quote']) equal(at(id)[0].style.getPropertyValue(key), '', `${id} ${key}`);
+      for (const key of SIDES) equal(at(id)[0].style.getPropertyValue(key), '', `${id} ${key}`);
     }
   }
-});
-
-test('a quote inside a column of an article is still centred', () => {
-  const [node] = draw(true)('columns'), within = node.querySelector('blockquote');
-  ok(within?.getAttribute('style')?.includes('justify-items: var(--quote, center)'));
-  for (let up = within?.parentElement; up; up = up.parentElement) equal(up.style.getPropertyValue('--quote'), '');
 });

@@ -74,10 +74,9 @@ export const CARD = `background: var(--ui-muted-hover, var(--ui-muted)); ` +
 export const METRIC = 'background: var(--ui-muted-hover, var(--ui-muted)); ' +
   `border-radius: var(--ui-radius, 0.375rem); padding: calc(${UNIT}*3) calc(${UNIT}*4); ${WRAP}`;
 const FIGURE = 'font-size: 2rem; line-height: 1.25; font-variant-numeric: tabular-nums;';
-// The block supplies the outer gap. Only the attribution needs space inside the quote. text-line.js starts an article's
-// own quotes where its text does; any other is centred, as in an email.
-export const QUOTE = 'display: grid; justify-items: var(--quote, center); text-align: var(--quote-words, center); '
-  + `margin: 0; gap: calc(${UNIT}*2); font-size: 1.5em; line-height: 1.3;`;
+// The block supplies the outer gap. Only the attribution needs space inside the quote.
+export const QUOTE = 'display: grid; justify-items: center; text-align: center; margin: 0; '
+  + `gap: calc(${UNIT}*2); font-size: 1.5em; line-height: 1.3;`;
 const SLANT = 'margin: 0; font-style: italic;';
 
 /**
