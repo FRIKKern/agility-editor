@@ -123,10 +123,10 @@ test('a pasted address follows the rule of a typed one, and no word is lost', as
 
 test('an address stored before that rule stays when the paragraph is edited', async (t) => {
   const { block } = await mount(t, { content: portableParagraph([{ text: 'Read ' }, { text: 'this', href: LOOSE }]) });
-  await select(0);
-  await type('Now ');
+  await select(4);
+  await type(' all');
   await key('Escape');
-  assert.deepEqual(block().content, portableParagraph([{ text: 'Now Read ' }, { text: 'this', href: LOOSE }]));
+  assert.deepEqual(block().content, portableParagraph([{ text: 'Read all ' }, { text: 'this', href: LOOSE }]));
 });
 
 test('no link in the open text opens an address', async (t) => {
