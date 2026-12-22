@@ -8,10 +8,13 @@ import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { keepLow } from './inspector-low.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
+import { withShort } from './said-fit.js';
 import { locked } from './save-lock.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 const CANVAS = '[data-slot=agility-canvas]';
+export const NOT_APPLIED = withShort('Not applied: the edit before it didn’t save. Your words are still here. '
+  + 'Apply them once it saves.', 'Not applied. Apply it once it saves.');
 /** The room kept above a block brought in by its top, for its focus ring. */
 const RING = 16;
 
@@ -182,7 +185,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
       if (saving() || explicit === undefined) return;
       waiting = undefined;
       if (editor.hasAttribute('draft-unsaved')) {
-        say('Not applied: the edit before it didn’t save. Your words are still here. Apply them once it saves.');
+        say(NOT_APPLIED);
         return;
       }
       const field = doc.activeElement?.closest('input[name], textarea[name]');

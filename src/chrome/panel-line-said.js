@@ -4,6 +4,7 @@
 // in one place each.
 import { createChromeButton } from './button.js';
 import { NO_DESCRIPTION } from './picture-words.js';
+import { shortOf } from './said-fit.js';
 import { putSaid, sayIn } from './said-place.js';
 
 const GROUP = ':scope > [data-block-type]:not([hidden])', LAYOUT = ':scope > [data-slot=agility-place-disclosure]';
@@ -37,7 +38,7 @@ export function mountLineSaid({ editor, panel, closed, open }) {
   // Nobody sees the form, so no answer covers what is wrong there, and it stands until mended. Only a save that failed
   // goes before it.
   putSaid(editor, [fault, go.host], () => grave, { fits: true });
-  putSaid(editor, [photo], () => kind);
+  putSaid(editor, [photo], () => kind, { fits: true });
 
   /** What was said last. In little room the place writes fewer words, and the same is not said twice for that.
    * @type {Map<HTMLElement, string>} */ const told = new Map();
@@ -72,11 +73,10 @@ export function mountLineSaid({ editor, panel, closed, open }) {
     // A picture that never had a description only waits for one: that gives way to answers.
     grave = asks?.textContent === NO_DESCRIPTION
       && !asks.parentElement?.querySelector('ui-button:not([disabled])') ? 'stands' : 'fault';
-    const end = other.indexOf('applied.') + 8;
     const words = asks?.textContent || (label ? `${label} not saved.` : other);
-    say(fault, words, words === other && end > 8 ? other.slice(0, end) : '');
+    say(fault, words, shortOf(words));
     kind = wrong ? 'fault' : group?.getAttribute('data-agility-unsaved') === 'true' ? 'stands' : 'answer';
-    say(photo, wrong || news);
+    say(photo, wrong || news, shortOf(wrong || news));
   }
 
   let queued = false;
