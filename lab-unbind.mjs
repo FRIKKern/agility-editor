@@ -1,7 +1,7 @@
 // LAB, never merge. Runs scripts/dev-binding-name.test.mjs over and over on two versions, side by side under load, and
 // writes down each press on "Stop filling this block": where it landed, the step, what was sent, what was shown.
-import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -60,9 +60,15 @@ function plant(source, still) {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b.x, y: b.y });
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...opts });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...opts });`;
+  // What the author sees when the save has ended: is the focused control in the window?
+  swap("  await evaluate(`document.querySelector('${UNBIND}').focus()`);\n", `  const seen = await evaluate(\`(() => {
+    const at = document.activeElement, r = at.getBoundingClientRect();
+    return { on: at.closest('ui-button')?.getAttribute('aria-label') ?? at.dataset.slot ?? at.localName,
+      top: Math.round(r.top), inside: r.top >= 0 && r.bottom <= innerHeight }; })()\`);
+  await evaluate(\`document.querySelector('\${UNBIND}').focus()\`);\n`);
   swap("  await click(UNBIND);\n  await until(words, ([text, binding]) => text === STORED"
     + " && binding.endsWith('not filled from a field'));\n",
-  `  const rec = {};
+  `  const rec = { seen };
   try {
     ${press}
     await until(words, ([text, binding]) => text === STORED && binding.endsWith('not filled from a field'));
@@ -80,13 +86,23 @@ function plant(source, still) {
 }
 
 const sh = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
-const KINDS = [['before978', BEFORE, false], ['main', MAIN, false], ['main-still', MAIN, true]];
+const KINDS = [['before978', BEFORE, false], ['main', MAIN, false], ['fix', 'fix', false], ['fix', 'fix', false]];
 sh('git', ['fetch', '-q', '--depth', '1', 'origin', BEFORE, MAIN]);
-for (const sha of [BEFORE, MAIN]) {
+for (const sha of [BEFORE, MAIN, 'fix']) {
   const dir = join(base, sha);
   if (existsSync(dir)) continue;
-  sh('git', ['worktree', 'add', '-q', '--detach', dir, sha]);
+  sh('git', ['worktree', 'add', '-q', '--detach', dir, sha === 'fix' ? MAIN : sha]);
   sh('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], dir);
+}
+for (const file of ['src/canvas/figure.js', 'src/canvas/picture-room.js']) cpSync(file, join(base, 'fix', file));
+const STAY = 'scripts/dev-panel-stays-put.test.mjs';
+for (const sha of [BEFORE, MAIN, 'fix']) {
+  cpSync(STAY, join(base, sha, STAY));
+  for (let i = 0; i < 4; i++) {
+    const { stdout, status } = spawnSync(process.execPath, ['--test', STAY], { cwd: join(base, sha), encoding: 'utf8' });
+    console.log('STAY', sha.slice(0, 8), status, stdout.split('\n').filter((l) => /^\s*# (?!Sub|Chrome)|error:/.test(l)
+      && !/# (tests|suites|pass|fail|cancel|skip|todo|dur)/.test(l)).map((l) => l.trim()).join(' | '));
+  }
 }
 for (const [kind, sha, still] of KINDS)
   writeFileSync(join(base, sha, `scripts/lab-${kind}.test.mjs`), plant(readFileSync(join(base, sha, FILE), 'utf8'), still));
@@ -106,7 +122,7 @@ function once(kind, sha, load) {
       const at = rec ? rec.log.findLastIndex((e) => e.what === 'pointerdown') : -1;
       const tail = rec ? rec.log.slice(Math.max(0, rec.log.findLastIndex((e) => e.what === 'PUT' && e.sent) - 2)) : [];
       const down = rec?.log[at];
-      const row = { kind, load, code, pressed: !!rec, ok: rec?.ok, down: down?.on,
+      const row = { kind, load, code, pressed: !!rec, ok: rec?.ok, seen: rec?.seen, down: down?.on,
         moved: rec?.box && down ? Math.round((down.top - rec.box.top) * 10) / 10 : undefined,
         step: tail.some((e) => e.what === 'ops' && e.ops?.includes('clear-block-binding')),
         sentEmpty: tail.some((e) => e.what === 'PUT' && e.sent === null), stored: rec?.stored, shown: rec?.shown };
@@ -125,12 +141,12 @@ async function phase(load, minutes) {
     while (Date.now() < end) { const [kind, sha] = KINDS[turn++ % KINDS.length]; await once(kind, sha, load); }
   }));
 }
-await phase(3, Number(process.env.LAB_A ?? 5));
-await phase(7, Number(process.env.LAB_B ?? 6));
-for (const load of [3, 7]) for (const [kind] of KINDS) {
+await phase(3, Number(process.env.LAB_A ?? 4));
+await phase(7, Number(process.env.LAB_B ?? 4.5));
+for (const load of [3, 7]) for (const [kind] of KINDS.slice(0, 3)) {
   const rows = all.filter((r) => r.kind === kind && r.load === load && r.pressed);
   console.log('TOTAL', JSON.stringify({ kind, atOnce: load, presses: rows.length, failed: rows.filter((r) => !r.ok).length,
-    beside: rows.filter((r) => r.down !== 'UNBIND').length, movedAfterMeasure: rows.filter((r) => r.moved).length,
+    focusedOutsideWindow: rows.filter((r) => !r.seen?.inside).length, beside: rows.filter((r) => r.down !== 'UNBIND').length, movedAfterMeasure: rows.filter((r) => r.moved).length,
     onButtonNoStep: rows.filter((r) => r.down === 'UNBIND' && !r.step).length,
     stepNotStored: rows.filter((r) => r.step && r.stored).length,
     neverPressed: all.filter((r) => r.kind === kind && r.load === load && !r.pressed).length }));
