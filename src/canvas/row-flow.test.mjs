@@ -5,6 +5,7 @@ import { applyMoveBlock } from '../ops/move-block.js';
 import { applyOp } from '../ops/place.js';
 import { columnsPage as columns, overlaps } from '../../test-support/columns-page.mjs';
 import { drawnOrder } from './article-order.js';
+import { placed } from './drop-shown.js';
 import { resolvePlaces } from './frames.js';
 import { dropRows, stepRows } from './row-flow.js';
 
@@ -124,4 +125,10 @@ test('a host that takes no new order still goes past the row, on the grid alone'
   const up = run(start, ops);
   equal(order(up), order(step(start, 'quote', -1)));
   equal(read(up), read(start));
+});
+
+test('the page a drag is drawn on ahead takes only the steps for the page in sight', () => {
+  const start = columns(3), { ops } = dropRows(start, ['quote'], [4, 5, 5, 21], 3.4, 'wide');
+  const phone = { op: 'place', id: 'quote', frame: 'compact', area: [2, 1, 3, 9] };
+  deepEqual(areas(placed(start, 'wide', [...ops, phone])), areas(run(start, ops)));
 });

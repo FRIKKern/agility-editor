@@ -32,7 +32,7 @@ const bareOf = (section) => ({ ...section, blocks: section.blocks.map(({ id, typ
 /** `page` with the places and the new blocks of `ops` in it. Not step by step: when a row closes, all that stands below
  * gets a step, and each would copy the page. @param {Section} page @param {string} frame @param {any[]} ops
  * @returns {Section} */
-function placed(page, frame, ops) {
+export function placed(page, frame, ops) {
   const places = { ...resolvePlaces(page, frame) }, blocks = [...page.blocks];
   for (const { op, id, area, z, afterId, block, frame: on } of ops) {
     // A move on the wide page can bring steps for the phone page too.
