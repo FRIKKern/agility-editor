@@ -32,7 +32,13 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
       await me.click(ADD);
       await me.wait(`!!document.activeElement?.closest('[data-slot=agility-block-palette]')`);
       for (const letter of kind) await press(letter);
-      if (type === 'quote') await me.shot('pinned-palette');
+      if (type === 'quote') {
+        await me.settle();
+        const palette = await evaluate(`document.activeElement.closest('ui-popover-content')
+          .getBoundingClientRect().top`);
+        if (palette < (await me.see()).over) wrong.push(`${after}: the palette lies over the strip, from ${palette}`);
+        await me.shot('pinned-palette');
+      }
       const { rev } = before;
       await press('Enter');
       await me.wait(`${EDITOR}.rev !== ${JSON.stringify(rev)} && !${EDITOR}.readOnly`);
@@ -58,7 +64,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
 
 for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, 'wide', 'dark', 16],
   [390, 'compact', 'light', 16], [390, 'compact', 'dark', 16], [320, 'compact', 'light', 16],
-  [1440, 'compact', 'light', 32], [390, 'compact', 'light', 32], [1800, 'wide', 'light', 16]])) {
+  [1440, 'compact', 'light', 32], [390, 'compact', 'light', 32], [1900, 'wide', 'light', 16]])) {
   test(`at ${lookName(look)} the strip is low, whole and clear of the panel`, { skip, timeout: 120000 }, async (t) => {
     const me = await writer(t, look);
     await me.shot('pinned-top');
@@ -81,7 +87,11 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
     }
     held.sort((a, b) => a.left - b.left);
     for (let i = 1; i < held.length; i++) ok(held[i].left >= held[i - 1].right + 8, 'two controls stand apart');
-    if (far.inspector.top < far.strip.bottom) ok(far.strip.right <= far.inspector.left + 1, 'clear of the column');
+    // From 1820 px the inspector is a column beside this canvas, as high as the window; narrower, a sheet below.
+    if (look[0] === 1900) {
+      ok(far.inspector.top < far.strip.bottom, 'the inspector is a column here');
+      ok(far.strip.right <= far.inspector.left + 1, 'the strip ends where the column starts');
+    } else ok(far.inspector.top > far.strip.bottom, 'the sheet is below the strip');
     // Back at the top the header has its own controls again, where they were.
     await me.evaluate("scrollTo({ top: 0, behavior: 'instant' })");
     await me.settle();

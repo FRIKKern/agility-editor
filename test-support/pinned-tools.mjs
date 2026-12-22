@@ -27,6 +27,33 @@ export const SEEN = `(() => {
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 })()`;
 
+/** Where the writing point stands in the open text: its line's top and bottom, and how many characters come before
+ * it. A textarea doesn't say, so its words are set once more in a box as wide, unseen, up to the point. `off` is how
+ * far that copy's height is from the textarea's own: a measure that doesn't match proves nothing. Null when shut. */
+export const CARET = `(() => {
+  const open = document.querySelector('[data-slot=agility-text]'), at = document.activeElement;
+  if (!open || !(open === at || open.contains(at))) return null;
+  if (at.localName !== 'textarea') {
+    const seen = getSelection();
+    if (!seen.rangeCount || !open.contains(seen.focusNode)) return null;
+    const range = seen.getRangeAt(0).cloneRange(), line = range.getClientRects()[0];
+    range.setStart(open, 0);
+    return line ? { top: line.top, bottom: line.bottom, before: range.toString().length, off: 0 } : null;
+  }
+  const copy = document.createElement('div'), point = document.createElement('span'), box = at.getBoundingClientRect();
+  const style = getComputedStyle(at);
+  for (const key of ['font', 'lineHeight', 'letterSpacing', 'wordSpacing', 'textAlign', 'textIndent', 'direction',
+    'fontKerning', 'fontFeatureSettings', 'padding', 'border', 'boxSizing']) copy.style[key] = style[key];
+  Object.assign(copy.style, { position: 'fixed', top: box.top + 'px', left: box.left + 'px', width: box.width + 'px',
+    visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word' });
+  point.textContent = '\\u200b';
+  copy.append(at.value.slice(0, at.selectionStart), point, at.value.slice(at.selectionStart));
+  document.body.append(copy);
+  const { top, bottom } = point.getBoundingClientRect(), off = copy.getBoundingClientRect().height - box.height;
+  copy.remove();
+  return { top, bottom, before: at.selectionStart, off };
+})()`;
+
 /** @param {import('node:test').TestContext} t @param {Look} look */
 export async function writer(t, look, section = longArticle()) {
   const tab = await devLooks(t), { evaluate, send, still, wait } = tab;

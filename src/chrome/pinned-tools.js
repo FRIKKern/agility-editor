@@ -23,6 +23,8 @@ const SLACK = 8;
 const WORDS = 9;
 /** Width's open tools; they lie fixed over the canvas where the window is small (viewport-bar.js). */
 const WIDTH = '[data-slot=agility-viewport-tools]:not([hidden])';
+/** How far under + Block its palette opens while it is held: clear of the strip's lower edge. */
+const UNDER = '18';
 const PAD = 'scroll-padding-block-start';
 const HELD = ['position', 'left', 'top', 'z-index', 'margin'];
 
@@ -84,6 +86,8 @@ export function mountPinnedTools({ doc, editor, inspector }) {
   const find = (/** @type {string} */ selector) => /** @type {HTMLElement | null} */ (doc.querySelector(selector));
   const add = find('[data-slot=agility-block-popover] ui-popover-trigger > button');
   const edit = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-bar] > ui-toolbar'));
+  const palette = find('[data-slot=agility-block-popover] ui-popover-content');
+  const under = palette?.getAttribute('side-offset') ?? '0';
   const check = find('#check > button'), said = doc.getElementById('proof-state');
   if (!win?.requestAnimationFrame || !win.ResizeObserver || !add || !edit || !check) return;
   const tools = [tool(add), tool(edit, /** @type {HTMLElement} */ (edit.parentElement)), tool(check)];
@@ -111,6 +115,8 @@ export function mountPinnedTools({ doc, editor, inspector }) {
     if (root.getPropertyValue(PAD) !== pad) root.setProperty(PAD, pad);
     const shown = room > 0 && history.place().top < top(history) + (strip.hidden ? 0 : SLACK);
     strip.hidden = !shown;
+    const offset = shown ? UNDER : under;
+    if (palette && palette.getAttribute('side-offset') !== offset) palette.setAttribute('side-offset', offset);
     if (!shown) { for (const each of tools) each.free(); return; }
     const { left } = editor.getBoundingClientRect(), width = editor.clientWidth;
     first.pin(left + edge, top(first));
