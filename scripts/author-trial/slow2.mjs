@@ -1,6 +1,6 @@
 // A slow server: every answer after 300 ms, and a save that fails. What is seen, and is anything lost?
 import { lap, METER } from './meter.mjs';
-import { inject, slowly, words } from './seed.mjs';
+import { inject, seed, slowly, words } from './seed.mjs';
 
 const ROWS = ['The kitchen is closed on Mondays.', 'On Tuesdays we bake bread.', 'On Wednesdays we eat it.',
   'Nobody remembers what we do on Thursdays.'];
@@ -10,13 +10,14 @@ const kept = async (me, url, when) => {
   await me.log(`KEPT ${when}: ${ROWS.map((row, i) => `row ${i + 1} stored ${all.includes(row)} shown ${
     page.includes(row)}`).join('; ')}`);
 };
-export const slow = (how) => async (me, { url }) => {
+export const slow = (how, place = 'Start with a shape') => async (me, { url }) => {
+  if (place !== 'Start with a shape') await seed(url, 'article');
   await inject(me, METER);
   await me.open('/');
   await me.wait(1500);
   await me.tab.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/draft', requestStage: 'Request' }] });
   await slowly(me, 300);
-  await me.clickText('Start with a shape', { times: 2 });
+  await me.clickText(place, { times: 2 });
   await me.wait(400);
   await me.key('Control+a');
   await me.type(ROWS[0], 40);
@@ -28,6 +29,9 @@ export const slow = (how) => async (me, { url }) => {
   await me.key('Enter');
   await me.type(ROWS[2], 40);
   await me.see('typed on after the failed save');
+  await me.log(`the message about it stands at ${JSON.stringify(await me.evaluate(
+    '(({ top, height }) => [top, height])(document.getElementById("draft-error").getBoundingClientRect())'))}: ${
+    await me.evaluate('document.getElementById("draft-error").textContent')}`);
   await me.wait(1500);
   await kept(me, url, 'after the failed save');
   await me.key('Enter');
