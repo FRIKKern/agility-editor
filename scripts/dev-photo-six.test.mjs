@@ -20,7 +20,7 @@ test('six photos fit on one page, which reloads, undoes and redoes exactly', {
       caption: `Photo ${id}` })));
   });
   const { evaluate, draft, saved, select, choose, said, settled, shot } = tab;
-  const files = await drawPhotos(tab.port, [wide, tall, wide, web, tall, web, wide].map((size, i) =>
+  const files = await drawPhotos(tab.port, [wide, tall, wide, web, tall, web, wide, tall].map((size, i) =>
     ({ ...size, seed: 10 + i, type: 'image/jpeg', quality: 0.93 })));
   const page = async () => (await draft()).section;
   const put = async (/** @type {number} */ i) => {
