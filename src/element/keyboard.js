@@ -1,5 +1,5 @@
 import { partName } from '../canvas/article-said.js';
-import { newlyCovered, refusal } from '../canvas/covered.js';
+import { newlyCovered, refusal, resized } from '../canvas/covered.js';
 import { resolvePlaces } from '../canvas/grid.js';
 import { stepRows } from '../canvas/row-flow.js';
 import { createGroupKeyLift, groupPlaceOps } from '../core/keys/group-lift.js';
@@ -64,7 +64,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
   /** Why a drop is not made, or ''.
    * @param {Section} base @param {PlaceOp[]} ops @param {string} frame @param {string[]} ids */
   const stays = (base, ops, frame, ids) =>
-    kept && ops.length ? refusal(base, landed(base, ops), frame, ids, getFields?.()) : '';
+    kept && ops.length && !resized(base, frame, ops) ? refusal(base, landed(base, ops), frame, ids, getFields?.()) : '';
   const single = createKeyLift({ history, boxes: resolvePlaces, getFields, say });
   const group = createGroupKeyLift({ history, boxes: resolvePlaces });
   /** @type {Section | null} */ let before = null;

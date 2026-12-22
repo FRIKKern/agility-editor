@@ -41,7 +41,9 @@ function open(page, frame = 'wide') {
       for (let i = 0; i < times; i++) dispatchFrom(doc.activeElement, 'keydown', { key, altKey: true });
       dispatchFrom(el, 'keyup', { key: 'Alt', altKey: false });
     },
-    press(/** @type {string} */ key) { dispatchFrom(doc.activeElement, 'keydown', { key }); },
+    press(/** @type {string} */ key, shiftKey = false) {
+      dispatchFrom(doc.activeElement, 'keydown', { key, shiftKey });
+    },
   };
 }
 
@@ -97,6 +99,15 @@ test('blocks lifted with Space stay where they were when the drop would cover an
     deepEqual(page.el.section, page.before);
     ok(/put back\. That would cover Paragraph “c0t” and 1 more block\.$/.test(page.note()), page.note());
   }
+});
+
+test('a lifted block that is made larger may cover the next one, as it may when it is not lifted', () => {
+  const page = open(columnsPage(2));
+  page.alt(['quote'], 'Shift', 0);
+  page.press(' ');
+  page.press('ArrowDown', true);
+  page.press(' ');
+  deepEqual(page.el.section.layout.frames.wide.places.quote.area, [6, 5, 8, 21]);
 });
 
 test('chosen blocks with others between them: 4 px moves nothing, and down never moves one up', () => {
