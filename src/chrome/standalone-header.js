@@ -55,9 +55,9 @@ export function mountMore(doc) {
 
 /**
  * Lays out the page nav after its panels have joined it.
- * @param {{ doc: Document, editor: HTMLElement, nav: Element | null, inspector?: Element | null }} ctx
+ * @param {{ doc: Document, editor: HTMLElement, nav: Element | null }} ctx
  */
-export function mountHeader({ doc, editor, nav, inspector }) {
+export function mountHeader({ doc, editor, nav }) {
   if (!nav) return;
   headerRoom(doc);
   const check = doc.getElementById('check');
@@ -99,5 +99,5 @@ export function mountHeader({ doc, editor, nav, inspector }) {
   // makes. A listener on the width set it a frame later, and everything under the header moved 24 px after a resize.
   const summary = /** @type {HTMLElement | null} */ (nav.querySelector('[data-slot=agility-surface-parity]'));
   if (summary) Object.assign(summary.style, { flex: '1 1 0', minInlineSize: '0', minBlockSize: TWO_LINES_NARROW });
-  mountPinnedTools({ doc, editor, inspector });
+  mountPinnedTools({ doc, editor });
 }

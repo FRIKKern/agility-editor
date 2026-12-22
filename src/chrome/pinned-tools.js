@@ -14,7 +14,7 @@
 // open.
 // index.html and layout.css are at their byte budgets, so the styles are inline, as header-room.js does it.
 
-import { keepClear, setRoom, trackPress } from './pinned-room.js';
+import { onSettle, setRoom, trackPress } from './pinned-room.js';
 
 /** The gap between two controls, and over and under the tallest one, in px at any text size: the strip stays low. */
 const GAP = 8, EDGE = 7;
@@ -77,9 +77,9 @@ export function fitTools(width, sizes) {
 
 /**
  * Holds the tools from the next frame, so the order the page's panels mount in doesn't matter.
- * @param {{ doc: Document, editor: HTMLElement, inspector?: Element | null }} ctx
+ * @param {{ doc: Document, editor: HTMLElement }} ctx
  */
-export function mountPinnedTools({ doc, editor, inspector }) {
+export function mountPinnedTools({ doc, editor }) {
   const win = doc.defaultView;
   const find = (/** @type {string} */ selector) => /** @type {HTMLElement | null} */ (doc.querySelector(selector));
   const add = find('[data-slot=agility-block-popover] ui-popover-trigger > button');
@@ -103,6 +103,7 @@ export function mountPinnedTools({ doc, editor, inspector }) {
 
   let high = 0, count = 0, edge = 0, wide = -1, rem = 16;
   const press = trackPress(win);
+  const canvas = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
   const [first, history, last] = tools;
   const top = (/** @type {{ high: number }} */ each) => (high - 1 - each.high) / 2;
   const place = () => {
@@ -112,7 +113,7 @@ export function mountPinnedTools({ doc, editor, inspector }) {
     const shown = room > 0 && history.place().top < top(history) + (strip.hidden ? 0 : SLACK)
       && editor.getBoundingClientRect().bottom > high;
     strip.hidden = !shown;
-    setRoom(doc, shown ? high : 0);
+    setRoom(doc, shown ? high : 0, room > 0 && !shown ? high : 0, canvas);
     const offset = shown ? UNDER : under;
     if (palette && palette.getAttribute('side-offset') !== offset) palette.setAttribute('side-offset', offset);
     if (!shown) { for (const each of tools) each.free(); return; }
@@ -165,10 +166,7 @@ export function mountPinnedTools({ doc, editor, inspector }) {
   const say = () => { state.textContent = said?.textContent ?? ''; };
   if (said) new win.MutationObserver(say).observe(said, { childList: true, characterData: true, subtree: true });
   say();
-  keepClear(doc, win, editor, inspector, press, (target) => {
-    if (!held()) place();
-    return tools.some(({ node }) => node.contains(target)) ? 0 : strip.getBoundingClientRect().right;
-  });
+  onSettle(doc, () => { if (!held()) place(); });
   // In the next frame, once every panel has mounted: the viewport tools style the editor's bar after the header, and a
   // page opened or loaded again far down holds the tools at once.
   queue(true);

@@ -7,6 +7,7 @@ import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
+import { pinnedRoom, settlePinned } from './pinned-room.js';
 import { locked } from './save-lock.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
@@ -22,6 +23,8 @@ const RING = 16;
  * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
  * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
  * handler would move the block.
+ * The tools pinned at the window's top take their room there too. All of it is one move, made as the block is chosen:
+ * nothing moves the page a moment later, when the author or another part of the page may have gone somewhere else.
  * @param {Document} doc @param {ShellEditor} editor @param {Element} aside
  */
 function keepSelectedClear(doc, editor, aside) {
@@ -29,8 +32,16 @@ function keepSelectedClear(doc, editor, aside) {
   if (!win) return;
   let pressed = false;
   let pending = false;
-  const reveal = () => {
+  /** @param {'press' | 'save' | ''} [after] what brings it in: a press, whose block the author already sees, or a save
+   * that landed, which asks no more than that the block isn't out of the window
+   * @param {boolean} [again] the tools were pinned, or let go, by the first move: the room is another */
+  const reveal = (after = '', again = false) => {
     pending = false;
+    const room = pinnedRoom(doc);
+    const settle = () => {
+      settlePinned(doc);
+      if (!again && pinnedRoom(doc) !== room) reveal('', true);
+    };
     const [id, other] = editor.selected;
     const style = win.getComputedStyle(aside);
     if (!id || other) return;
@@ -44,35 +55,38 @@ function keepSelectedClear(doc, editor, aside) {
     // leaves the bottom gutter and the edge of its selection behind the sheet.
     if (sheet && bottom > end) {
       const canvas = node.closest(CANVAS)?.getBoundingClientRect();
-      if (canvas && canvas.height > 0 && Math.ceil(canvas.height) < end) {
+      if (canvas && canvas.height > 0 && Math.ceil(canvas.height) < end - room) {
         win.scrollBy({ top: Math.ceil(canvas.bottom - end), behavior: 'instant' });
-        return;
+        return settle();
       }
     }
-    if (top >= 0 && bottom <= end) return;
+    const fits = bottom - top + RING <= end - room;
+    if (top >= (after === 'save' || (after && fits) ? 0 : room) && bottom <= end) return;
     // A block taller than the room (an image at phone width and 200 % text) shows its top, with room for its ring:
     // its name, words and picture start there. Aligned by its bottom, only an empty box and its handles showed.
-    if (bottom - top + RING <= end) {
+    if (fits) {
       // The desktop column has no sheet scroll margin. Keep the ring inside the viewport even
       // when scrollIntoView rounds a fractional bottom edge to the nearest CSS pixel.
       const margin = node.style.scrollMarginBlock;
       if (!sheet) node.style.scrollMarginBlock = '4px';
       node.scrollIntoView({ block: 'nearest' });
       if (!sheet) node.style.scrollMarginBlock = margin;
-      return;
+      return settle();
     }
     const margin = node.style.scrollMarginTop;
     node.style.scrollMarginTop = `${RING}px`;
     node.scrollIntoView({ block: 'start', behavior: 'instant' });
     node.style.scrollMarginTop = margin;
+    settle();
   };
   const release = () => {
     pressed = false;
-    if (pending) reveal();
+    if (pending) reveal('press');
   };
-  const queueReveal = () => {
+  /** @param {'save' | ''} [after] */
+  const queueReveal = (after) => {
     if (pressed) pending = true;
-    else reveal();
+    else reveal(after);
   };
   win.addEventListener('pointerdown', () => { pressed = true; }, true);
   win.addEventListener('pointerup', release);
@@ -85,13 +99,23 @@ function keepSelectedClear(doc, editor, aside) {
     const at = doc.activeElement;
     if (!at || at === doc.body || at === editor || at.closest(CANVAS) || aside.contains(at)) queueReveal();
   });
-  editor.addEventListener('focusin', (event) => {
-    if (event.target instanceof win.Element && event.target.closest(CANVAS)) queueReveal();
+  // A save draws the canvas again and gives the same block its focus back, whenever it lands: that is no arrival, and
+  // the author may have scrolled since. A key that moves the block is one.
+  let last = '', acted = false;
+  win.addEventListener('keydown', () => {
+    acted = true;
+    win.requestAnimationFrame?.(() => { acted = false; });
+  }, true);
+  doc.addEventListener('focusin', ({ target }) => {
+    const at = target instanceof win.Element && editor.contains(target) && target.closest(CANVAS)
+      ? target.closest('[data-block-id]')?.getAttribute('data-block-id') ?? '' : null;
+    if (at !== null) queueReveal(at && at === last && !acted ? 'save' : '');
+    last = at ?? '';
   });
   // Restoring the controls after a write can move the paragraph below the fold again.
   return () => {
     const focus = doc.activeElement;
-    if (focus?.matches('[data-slot=agility-block]') && editor.contains(focus)) queueReveal();
+    if (focus?.matches('[data-slot=agility-block]') && editor.contains(focus)) queueReveal('save');
   };
 }
 
