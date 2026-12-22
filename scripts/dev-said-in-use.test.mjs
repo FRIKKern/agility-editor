@@ -70,13 +70,13 @@ for (const width of [1440, 390]) {
   the('no button that is covered can be reached', async a => {
     a.server.answer({ change: (/** @type {any} */ draft) => { draft.toFix = toFix; } });
     await a.write('p1');
-    const go = query('[data-slot=agility-go-to-fix] button');
+    const go = query('[data-slot=agility-go-to-fix] [data-slot=button]');
     equal(await a.seen(go), true);
     await a.pressOn(a.block('p3'), 1, 5);
     await a.press('ArrowDown', ALT);
     await a.rest();
     deepEqual([await a.seen(NOTE), await a.seen(go)], [true, false]);
-    deepEqual(await a.evaluate(`[...document.querySelectorAll('[data-slot=agility-said] button')]
+    deepEqual(await a.evaluate(`[...document.querySelectorAll('[data-slot=agility-said] [data-slot=button]')]
       .filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => b.textContent)`), []);
   });
 

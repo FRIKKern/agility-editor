@@ -40,11 +40,11 @@ async function openPage(t, list = blocks) {
     const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
     await writeFile(join(process.env.AGILITY_EVIDENCE_DIR, `hold-${name}.jpg`), Buffer.from(data, 'base64'));
   };
-  /** Drags a block to where another one is, and waits for the save. */
+  /** Drags a block to where another one is, or to a height in the window, and waits for the save. */
   const drag = async (id, to) => {
     const spot = one => evaluate(`(() => { const r = ${node(one)}.getBoundingClientRect();
       return { x: r.left + r.width / 3, y: r.top + r.height / 2 }; })()`);
-    const from = await spot(id), end = await spot(to), rev = await evaluate(`${editor}.rev`);
+    const from = await spot(id), end = typeof to === 'number' ? { y: to } : await spot(to), rev = await evaluate(`${editor}.rev`);
     await mouse('mouseMoved', from);
     await mouse('mousePressed', from, 1);
     await mouse('mouseMoved', { x: from.x, y: from.y + 12 }, 1);
@@ -135,11 +135,14 @@ test('a press between the panel’s fields leaves the panel where it is', option
 test('a press on the block just dropped brings the panel back, and the block clear of it', options, async t => {
   const { evaluate, press, drag, position, shot, paint } = await openPage(t);
   await press(node('b6'));
-  await evaluate(`scrollBy(0, ${node('b7')}.getBoundingClientRect().bottom - innerHeight + 10); true`);
+  // The block stands right over the panel, and is dropped where the panel was.
+  await evaluate(`scrollBy(0, ${node('b6')}.getBoundingClientRect().bottom - ${panel}.getBoundingClientRect().top + 8);
+    true`);
   await paint();
-  await drag('b6', 'b7');
+  const top = await evaluate(`${panel}.getBoundingClientRect().top`);
+  await drag('b6', 800);
   equal(await position(), 'static', 'low after the drop');
-  ok(await evaluate(`${node('b6')}.getBoundingClientRect().bottom > innerHeight * 0.62`), 'far down in the window');
+  ok(await evaluate(`${node('b6')}.getBoundingClientRect().bottom`) > top, 'where the panel will be');
   await press(node('b6'), 0, true);
   await shot('panel-back');
   equal(await position(), 'sticky');
@@ -147,7 +150,7 @@ test('a press on the block just dropped brings the panel back, and the block cle
     'the block is clear of the panel');
 });
 
-test('the panel stays low through a Space lift, and comes back when something in it is wrong', options, async t => {
+test('the panel stays low through a Space lift', options, async t => {
   const { evaluate, press, drag, position, key, paint } = await openPage(t);
   await press(node('b4'));
   await drag('b4', 'b5');
@@ -155,7 +158,15 @@ test('the panel stays low through a Space lift, and comes back when something in
   for (const name of [' ', 'ArrowDown', ' ']) await key(name, name === ' ' ? 'Space' : name);
   await until(() => evaluate(`${editor}.readOnly`), locked => !locked);
   equal(await position(), 'static', 'a lift is a move');
-  await evaluate(`${panel}.querySelector('textarea, input').setAttribute('aria-invalid', 'true')`);
+});
+
+test('the panel comes back when something in it is wrong', options, async t => {
+  const { evaluate, press, drag, position, paint } = await openPage(t);
+  await press(node('b4'));
+  await drag('b4', 'b5');
+  equal(await position(), 'static');
+  equal(await evaluate(`(() => { const field = [...${panel}.querySelectorAll('textarea, input')]
+    .find(one => one.checkVisibility()); field?.setAttribute('aria-invalid', 'true'); return !!field; })()`), true);
   await paint();
   equal(await position(), 'sticky');
 });

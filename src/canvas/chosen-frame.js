@@ -12,7 +12,7 @@ const LOW = 48;
 const LINE = '1px solid var(--ui-ring-border)';
 
 /** @typedef {{ pointed: '' | 'mouse' | 'touch', drawn: string, node?: HTMLElement, low?: boolean,
- *   sized?: ResizeObserver }} Mark */
+ *   sized?: ResizeObserver, listens?: boolean, listen?: () => void }} Mark */
 /** @type {WeakMap<HTMLElement, Mark>} */
 const marks = new WeakMap();
 
@@ -33,23 +33,37 @@ function markOf(canvas) {
     draw(canvas);
   };
   const kind = (/** @type {PointerEvent} */ { pointerType: type }) => !type || type === 'mouse' ? 'mouse' : 'touch';
-  canvas.addEventListener('pointerdown', (ev) => point(kind(ev)), true);
-  // Tab can come from anywhere on the page.
-  canvas.ownerDocument.addEventListener?.('keydown', ({ key }) => {
-    // Alt during a drag makes a copy, and alone it is no way to move about.
-    if (key === 'Alt') return;
-    point('');
-    canvas.toggleAttribute('data-keys', true);
-  }, true);
-  // The browser sends a move also when the page scrolls under a pointer that stands still.
   let last = '';
-  canvas.addEventListener('pointermove', (ev) => {
-    const at = `${ev.clientX} ${ev.clientY}`;
-    if (at === last) return;
-    last = at;
-    if (canvas.hasAttribute('data-keys')) canvas.toggleAttribute('data-keys', false);
-    if (mark.pointed === 'touch' && kind(ev) === 'mouse') point('mouse');
-  });
+  const heard = {
+    pointerdown: (/** @type {PointerEvent} */ ev) => point(kind(ev)),
+    keydown(/** @type {KeyboardEvent} */ { key }) {
+      // Alt during a drag makes a copy, and alone it is no way to move about.
+      if (key === 'Alt') return;
+      point('');
+      canvas.toggleAttribute('data-keys', true);
+    },
+    pointermove(/** @type {PointerEvent} */ ev) {
+      // The browser sends a move also when the page scrolls under a pointer that stands still.
+      const at = `${ev.clientX} ${ev.clientY}`;
+      if (at === last) return;
+      last = at;
+      if (canvas.hasAttribute('data-keys')) canvas.toggleAttribute('data-keys', false);
+      if (mark.pointed === 'touch' && kind(ev) === 'mouse') point('mouse');
+    },
+  };
+  // Tab, a press or a move of the mouse can come from anywhere on the page. An editor that is taken down stops
+  // listening at the next of them, and starts again when it is drawn again.
+  const doc = canvas.ownerDocument;
+  const hear = (/** @type {any} */ ev) => {
+    if (canvas.isConnected) return heard[/** @type {keyof typeof heard} */ (ev.type)](ev);
+    mark.listens = false;
+    for (const type of Object.keys(heard)) doc.removeEventListener(type, hear, true);
+  };
+  mark.listen = () => {
+    if (mark.listens) return;
+    mark.listens = true;
+    for (const type of Object.keys(heard)) doc.addEventListener?.(type, hear, true);
+  };
   for (const type of ['focusin', 'focusout']) canvas.addEventListener(type, () => draw(canvas));
   return mark;
 }
@@ -68,7 +82,9 @@ function watchHeight(mark, node) {
   Object.assign(mark, { node, low: false, sized: undefined });
   const Observer = node?.ownerDocument.defaultView?.ResizeObserver;
   if (!node || !Observer) return;
-  mark.sized = new Observer(([{ borderBoxSize: [size] }]) => {
+  mark.sized = new Observer((seen) => {
+    const size = seen?.[0]?.borderBoxSize?.[0];
+    if (!size) return;
     mark.low = size.blockSize < LOW;
     apply();
   });
@@ -78,6 +94,7 @@ function watchHeight(mark, node) {
 /** Draws the mark again after what is chosen, where, or where focus is has changed. @param {HTMLElement} canvas */
 export function frameChosen(canvas) {
   const mark = markOf(canvas);
+  mark.listen?.();
   const blocks = /** @type {HTMLElement[]} */ ([...canvas.querySelectorAll('[data-slot="agility-block"]')]);
   const chosen = blocks.filter((node) => node.getAttribute('aria-selected') === 'true');
   const [top, left, bottom, right] = around(chosen), many = chosen.length > 1;

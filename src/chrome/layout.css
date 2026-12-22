@@ -43,7 +43,7 @@ bp-agility [data-slot=agility-block][aria-selected=true] {
   z-index:1;border-color: var(--ui-ring-border);box-shadow:none;
   [data-together]>&,&:has(textarea){border-color:transparent}
   &:focus-visible{outline:0}
-  :not([data-pointed])>&:focus-visible{
+  :not([data-pointed])>&:focus{
   border-color:var(--ui-ring-border);outline:1px solid var(--ui-ring-border);outline-offset:0}
 }
 bp-agility :has(>[data-slot=agility-ghost])>:is([data-selected],[data-slot=agility-chosen]){
@@ -57,7 +57,7 @@ color:var(--bark-base-background)
 }
 bp-agility:not([data-readonly]){[data-arrangeable]{cursor:grab;touch-action:none;user-select:none}
   :not([data-many])>[data-selected]:not([aria-grabbed],:has(textarea))>[data-resize]{display:block;
-  :is([data-pointed=mouse]>*,:not([data-pointed])>:not(:focus-visible)):not(:hover)>&:not(:focus){visibility:hidden}}
+  :is([data-pointed=mouse]>*,:not([data-pointed])>:not(:focus)):not(:hover)>&:not(:focus){visibility:hidden}}
 }
 [data-slot=agility-binding-panel]:not([hidden]),[data-slot=agility-field-creation]{display:grid;
 gap:var(--agility-gap-s,calc(var(--ui-spacing,.25rem)*2));justify-items:start

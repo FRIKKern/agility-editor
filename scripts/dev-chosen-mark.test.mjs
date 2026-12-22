@@ -152,7 +152,7 @@ test('the faint line under the pointer goes at a key, until the pointer moves', 
 test('a finger gets the handles also on a machine with a mouse, and a mouse away from the block does not', {
   timeout: 90000, skip: !findChrome(),
 }, async t => {
-  const { click, away, middle, mark, send, mouse } = await openPage(t, LONG, 1440, 'light');
+  const { click, away, middle, mark, send } = await openPage(t, LONG, 1440, 'light');
   const all = ['e', 's', 'se'];
   await click('b2');
   await away();
@@ -161,7 +161,6 @@ test('a finger gets the handles also on a machine with a mouse, and a mouse away
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await mark('touch', { lines: [1], handles: all });
-  await mouse('mouseMoved', { x: at.x + 200, y: at.y + 300 });
   await away();
   await mark('mouse-again', { lines: [1] });
 });
