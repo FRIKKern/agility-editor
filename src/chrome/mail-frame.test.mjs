@@ -106,7 +106,7 @@ test('the Email frame loads only allowed images and follows only links within th
     assert.deepEqual(fromFrame(), [], 'blocked images: the frame asks the network for nothing');
     assert.deepEqual(await evaluate(`[q('[data-slot=agility-mail-images]').hidden,
       q('[data-slot=agility-mail-images] p').textContent, q('[aria-label="Load images"] span').ariaPressed]`),
-    [false, 'Remote images stay hidden until you allow them. Attached images load with the email.', 'false']);
+    [false, 'Remote images are hidden until loaded.', 'false']);
 
     for (const markup of ["<a href=/notes?title=it's>Notes</a>", '<svg><a href="#notes">Notes</a></svg>']) {
       const refused = mailFrameDoc(html.replace(/<a [^>]+>Read the guide<\/a>/, markup));

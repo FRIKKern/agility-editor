@@ -57,9 +57,10 @@ const PREVIEW_COPY = {
   ready: ['Email preview ready.', ''],
 };
 
+// One line under the buttons on a phone, so the email keeps its room.
 export const IMAGES_COPY = {
-  blocked: 'Remote images stay hidden until you allow them. Attached images load with the email.',
-  loaded: 'Remote images load from their web addresses. Opening them can notify the sender.',
+  blocked: 'Remote images are hidden until loaded.',
+  loaded: 'Loaded images can notify the sender.',
 };
 
 export const DARK_DESCRIPTION = 'Shows the email’s dark colors in clients like Apple Mail. ' +
