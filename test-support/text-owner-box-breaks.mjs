@@ -11,7 +11,7 @@ const NOT_ASKED = line('paragraph-editor.js', 'editing?.close(true) ?? true', 't
 export const LEFT = { files: [['paragraph-editor.js', '!pressed) was.close(); };', '!pressed) return; };'],
   ['paragraph-editor.js', 'editing?.close(true) ?? true', 'true']] };
 /** Nothing waits for an open box. */
-const NO_WAIT = line('open-box.js', "if (!Observer || !", 'if (Observer || !');
+const NO_WAIT = line('open-box.js', "if (!win?.setInterval || !", 'if (win?.setInterval || !');
 /** An agent's step doesn't wait for the form. */
 export const FORM_LEFT = line('standalone-history.js',
   'doc.activeElement?.closest?.(WRITING) ?? el.querySelector?.(FORM);',

@@ -1,5 +1,6 @@
-// What the shared text-owner cases don't show of the panel: that the author is told when kept words go, that a field
-// that can't be applied also holds the view, and that a new title comes to the canvas once the open text is closed.
+// What the shared text-owner cases don't show of the panel: that the author is told when kept words go, that they
+// outlive a visit to another block with the same fields, that a field that can't be applied also holds the view, and
+// that a new title comes to the canvas once the open text is closed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { freePort } from '../test-support/chrome-env.mjs';
@@ -51,6 +52,79 @@ for (const choose of ['p2', 'h1']) {
     assert.equal(await a.warns(), false, 'nothing is left to lose');
   });
 }
+
+/** Two blocks of each kind whose fields are shared: what can be applied in the first, and what can't.
+ * @type {[string, any, any, string, string, string][]} */
+const PAIRS = [
+  ['heading', { type: 'heading', level: 2, heading: 'Oil' }, { heading: 'Wick' }, 'heading', 'anchor', 'opening hours'],
+  ['action', { type: 'action', label: 'Oil', href: 'https://example.org/oil' }, { label: 'Wick' }, 'label', 'href',
+    'not an address'],
+  ['image', { type: 'image', src: 'https://example.org/oil.png', alt: 'Oil' }, { alt: 'Wick' }, 'alt', 'src', 'not a picture'],
+];
+for (const [kind, block, other, good, bad, words] of PAIRS) {
+  test(`words for one ${kind} that can’t be applied outlive a visit to another ${kind}`, options, async (t) => {
+    const a = await open(t, { blocks: [{ id: 'one', ...block }, { id: 'two', ...block, ...other },
+      { id: 'p1', type: 'paragraph', text: 'A drawer holds string.' }] });
+    const choose = (/** @type {string} */ id) => a.pressOn(`document.querySelector('[data-block-id=${id}]')`, 1, 5);
+    const at = (/** @type {string} */ name) => `${PANEL} div:not([hidden]) > ui-field [name=${name}], `
+      + `${PANEL} div[data-block-type]:not([hidden]) [name=${name}]`;
+    const stored = async (/** @type {string} */ name) => (await a.server.stored()).blocks[0][name];
+    /** The words are there, with the reason, and leaving asks. @param {string} when */
+    const held = async (when) => {
+      assert.equal(await a.evaluate(`document.querySelector('${at(bad)}').value`), words, `the words, ${when}`);
+      assert.ok(await a.evaluate(`document.querySelector('${at(bad)}').closest('ui-field')
+        .querySelector('ui-field-error').innerText.trim().length > 0`), `the reason, ${when}`);
+      assert.equal(await a.warns(), true, `leaving asks, ${when}`);
+    };
+    await choose('one');
+    await a.field(at(good));
+    await a.type(' lamp');
+    await a.press('Tab');
+    await a.rest();
+    assert.equal(await stored(good), 'Oil lamp');
+    await a.field(at(bad));
+    await a.press('a', CTRL);
+    await a.type(words);
+    for (const visit of ['the first time', 'the second time']) {
+      await choose('two');
+      await a.rest();
+      assert.notEqual(await a.evaluate(`document.querySelector('${at(bad)}').value`), words, 'the other has its own');
+      await choose('one');
+      await a.react();
+      await held(`back ${visit}`);
+    }
+    await a.pressOn(a.button('Undo'));
+    await a.rest();
+    assert.equal(await stored(good), 'Oil lamp', 'Undo waits');
+    assert.equal(await a.evaluate(`document.activeElement === document.querySelector('${at(bad)}')`), true,
+      'the caret is in the field');
+    await held('after Undo');
+    await a.pressOn(COMPACT);
+    await a.react();
+    assert.equal(await a.view(), 'wide', 'so does Compact');
+    await held('after Compact');
+
+    // The author gives the words up. Then Undo has nothing to wait for, and nothing to tell of.
+    await a.evaluate(`document.querySelector('${at(bad)}').focus()`);
+    await a.press('Escape');
+    await a.pressOn(a.button('Undo'));
+    await a.rest();
+    assert.equal(await stored(good), 'Oil');
+    assert.doesNotMatch((await a.told()).join('\n'), /is gone/, 'the author took them away');
+  });
+}
+
+test('a field that is drawn away while the author is in it holds the layout no longer', options, async (t) => {
+  const a = await open(t);
+  await a.pressOn(a.block('h1'), 1, 5);
+  await a.field(HEADING);
+  await a.resize(700);
+  await a.react();
+  assert.equal(await a.view(), 'wide', 'it waits for the field');
+  await a.evaluate(`document.addEventListener('focusout', (event) => event.stopImmediatePropagation(), true),
+    document.activeElement.remove()`);
+  assert.ok(await soon(async () => await a.view() === 'compact'), 'then it follows');
+});
 
 test('the view stays while a panel field can’t be applied', options, async (t) => {
   const a = await open(t);
