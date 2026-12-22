@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { renderLive } from '../scripts/lib/dev-live-page.mjs';
+import { LIVE_CSS, renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { renderLiveCss, renderLiveHtml } from '../scripts/lib/live-page.mjs';
 import { renderSitePage } from '../scripts/lib/site-live.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
@@ -96,30 +96,59 @@ test('a page without the article choice looks as it did, with and without column
   for (const name of ['live', 'site', 'published']) assert.equal(SURFACES[name](page, 'wide').article, false, name);
 });
 
-test('only a quote whose neighbour in the code stands above it gives up its air', () => {
+/** The section's opening tag on each surface that has the readers' quote rule, Check page's own copy among them.
+ * @param {any} page @param {string} frame @returns {Record<string, string>} */
+function tags(page, frame) {
+  const canvas = document.createElement('div');
+  renderCanvas(canvas, page, frame, { selected: [], lifted: null, fitContent: true });
+  // As scripts/lib/proof-canvas.mjs takes its copy of the editor's canvas.
+  const copy = /** @type {HTMLElement} */ (canvas.cloneNode(false));
+  copy.removeAttribute('style');
+  renderCanvas(copy, page, frame, { selected: [], lifted: null, showTypeNames: false });
+  const published = renderPageShape({ id: 'p', draft: false, rev: '1', updatedAt: '2026-12-01T10:00:00Z',
+    sections: [page], fields: [], readingOrder: page.blocks.map((/** @type {any} */ { id }) => id) }).html;
+  const drawn = { live: renderLive({ section: page }, frame), published,
+    site: renderSitePage({ page: { title: 'T' }, parts: [{ slot: 'main', section: page }] }, {}, frame, '') };
+  return { editor: /^<[^>]*>/.exec(canvas.outerHTML)?.[0] ?? '', copy: /^<[^>]*>/.exec(copy.outerHTML)?.[0] ?? '',
+    ...Object.fromEntries(Object.entries(drawn).map(([name, html]) =>
+      [name, /<section [^>]*data-section[^>]*>/.exec(html)?.[0] ?? ''])) };
+}
+
+test('one mark tells every surface whether quotes in one column may share their air', () => {
   const quote = (/** @type {string} */ id) => ({ id, type: 'quote', text: 'It was still dark.' });
-  /** @type {[string, number[][], boolean[]][]} */ const cases = [
-    ['stacked', [[1, 5, 2, 21], [2, 5, 3, 21]], [false, false]],
-    ['stacked with an empty row between', [[1, 5, 2, 21], [4, 5, 5, 21]], [false, false]],
-    ['stacked, one narrower', [[1, 5, 2, 21], [2, 9, 3, 13]], [false, false]],
-    ['side by side', [[1, 5, 2, 13], [1, 13, 2, 21]], [true, true]],
-    ['side by side, one taller', [[1, 5, 4, 13], [2, 13, 3, 21]], [true, true]],
-    ['the end of one column and the start of the next', [[2, 5, 3, 13], [1, 13, 2, 21]], [false, true]],
-    ['lower, in another column', [[1, 5, 2, 13], [2, 13, 3, 21]], [false, true]],
+  const stack = [[1, 1, 2, 9], [2, 1, 3, 9], [3, 1, 4, 9]];
+  /** @type {[string, number[][], number[][], string][]} */ const cases = [
+    ['stacked', [[1, 5, 2, 21], [2, 5, 3, 21]], stack, ''],
+    ['stacked with an empty row between', [[1, 5, 2, 21], [4, 5, 5, 21]], stack, ''],
+    ['stacked, one narrower', [[1, 5, 2, 21], [2, 9, 3, 13]], stack, ''],
+    ['stacked, the other way round on the phone', [[1, 5, 2, 21], [2, 5, 3, 21]], [stack[1], stack[0]], ''],
+    ['side by side', [[1, 5, 2, 13], [1, 13, 2, 21]], stack, 'columns'],
+    ['side by side, one taller', [[1, 5, 4, 13], [2, 13, 3, 21]], stack, 'columns'],
+    ['side by side below a quote', [[1, 5, 2, 21], [2, 5, 3, 13], [2, 13, 3, 21]], stack, 'columns'],
+    ['overlapping below a quote', [[1, 5, 2, 21], [2, 5, 3, 15], [2, 10, 3, 21]], stack, 'columns'],
+    ['side by side on the phone alone', [[1, 5, 2, 21], [2, 5, 3, 21]], [[1, 1, 2, 5], [1, 5, 2, 9]], 'columns'],
   ];
-  for (const [name, areas, kept] of cases) {
-    const page = startPage();
-    page.blocks = [quote('a'), quote('b')];
-    page.layout.frames.wide.places = { a: { area: areas[0] }, b: { area: areas[1] } };
-    page.layout.frames.compact.places = { a: { area: [1, 1, 2, 9] }, b: { area: [2, 1, 3, 9] } };
-    const { css } = renderPageShape({ id: 'p', draft: false, rev: '1', updatedAt: '2026-12-01T10:00:00Z',
-      sections: [page], fields: [], readingOrder: ['a', 'b'] });
-    const site = renderSitePage({ page: { title: 'T' }, parts: [{ slot: 'main', section: page }] }, {}, 'wide', '');
-    const air = (/** @type {string} */ sheet) => [...sheet.matchAll(/:nth-child\(\d\)\{grid-area:[^}]*\}/g)]
-      .map(([rule]) => rule.includes(';--quote-air:'));
-    assert.deepEqual(air(renderLive({ section: page }, 'wide')), kept, `${name}, live`);
-    assert.deepEqual(air(site), kept, `${name}, site`);
-    // Compact, Wide, then both again for a browser without container queries.
-    assert.deepEqual(air(css), [false, false, ...kept, false, false, ...kept], `${name}, published`);
+  for (const [name, wide, compact, mark] of cases) for (const chosen of [true, false]) {
+    const page = startPage(), ids = wide.map((_, i) => `q${i}`);
+    page.blocks = ids.map(quote);
+    page.layout.article = chosen;
+    for (const [frame, areas] of Object.entries({ wide, compact })) {
+      page.layout.frames[frame].places = Object.fromEntries(ids.map((id, i) => [id, { area: areas[i] }]));
+    }
+    for (const frame of ['wide', 'compact']) for (const [surface, tag] of Object.entries(tags(page, frame))) {
+      const says = / data-article(?:="([^"]*)")?[ >]/.exec(tag);
+      assert.equal(says ? says[1] ?? '' : null, chosen ? mark : null, `${name}, ${chosen}, ${frame}, ${surface}`);
+    }
+  }
+});
+
+test('the rule for quotes in one column asks for that mark, and every other rule for the look alone', () => {
+  const page = startPage(), published = renderPageShape({ id: 'p', draft: false, rev: '1',
+    updatedAt: '2026-12-01T10:00:00Z', sections: [page], fields: [], readingOrder: ['h1', 'p1', 'img', 'a1'] }).css;
+  for (const css of [LIVE_CSS, published]) {
+    const strict = [...css.matchAll(/^.*\[data-article=.*$/gm)].map(([line]) => line);
+    assert.equal(strict.length, 1);
+    assert.match(strict[0], /\[data-article=""\] (\S+:has\(> blockquote\)) \+ \1 \{ padding-block-start: 0; \}$/);
+    assert.ok(css.includes('[data-article] figcaption'));
   }
 });
