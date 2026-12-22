@@ -84,10 +84,10 @@ test('columns have air round them, and a picture belongs to what stands under it
     const order = blocks.map(({ id }) => id).filter((id) => box[id]), numbers = name === 'numbers';
     const round = (/** @type {number} */ n) => Math.round(n * 10) / 10;
     const over = (/** @type {string} */ id) => round(box[id].top - box[order[order.indexOf(id) - 1]].bottom);
-    // Words start up to 20 px in from a picture's edge on a narrow page, as in every article.
+    // Where a picture is wider than the text, as in every article, words start in from its edge: 88 px at 600 px.
     const lefts = columns.map(([first]) => box[first].left), apart = lefts.slice(1).map((left, i) => left - lefts[i]);
     const say = [beside ? 'beside each other' : 'below each other'];
-    if (!apart.every((n) => beside ? n > 100 : Math.abs(n) <= 20)) wrong.push(`${where}: ${say}, ${lefts}`);
+    if (!apart.every((n) => beside ? n > 100 : Math.abs(n) <= 90)) wrong.push(`${where}: ${say}, ${lefts}`);
     if (beside) {
       const top = Math.min(...columns.map(([first]) => box[first].top));
       const above = round(top - box.photo.bottom);
@@ -130,10 +130,12 @@ test('columns have air round them, and a picture belongs to what stands under it
       const mail = await until(() => evaluate(BOXES(mailCopyIn(), 'body')), Boolean);
       judge(`${name}, email ${size}`, name, mail, WIDTHS[name][size], true);
       await evaluate(`{ const copy = document.querySelector('iframe[data-mail-copy]');
-        copy.style.visibility = 'visible'; copy.style.zIndex = '99';
+        for (const one of document.body.children) if (one !== copy) one.style.visibility = 'hidden';
+        copy.style.cssText += '; visibility: visible; z-index: 99; height: 0';
         copy.style.height = copy.contentDocument.documentElement.scrollHeight + 'px'; }`);
       await capture(`air-${name}-email-${size}`, 'iframe[data-mail-copy]');
-      await evaluate("document.querySelector('iframe[data-mail-copy]').remove()");
+      await evaluate(`document.querySelector('iframe[data-mail-copy]').remove();
+        for (const one of document.body.children) one.style.visibility = ''`);
     }
   }
   equal(wrong.join('\n'), '');

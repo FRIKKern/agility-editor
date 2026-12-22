@@ -96,7 +96,8 @@ test('a row gets one gap more above and below: on what opens it and what ends it
   assert.deepEqual(read(second), [ABOVE, '', '', ABOVE, '', '']);
   const free = ctrl.section;
   delete free.layout.article;
-  assert.deepEqual(first.map(rowAir(free, 'wide', free.layout.frames.wide.places)), ['', '', '', '', '', ''], 'only in an article');
+  assert.deepEqual(first.map(rowAir(free, 'wide', free.layout.frames.wide.places)), first.map(() => ''),
+    'only in an article');
   assert.equal(rowAir(null, 'wide', {})('x'), '');
 });
 
