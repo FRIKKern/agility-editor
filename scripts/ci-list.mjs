@@ -6,39 +6,6 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  // The rich canvas text alone, first and with its pictures (draft PR only). It leaves before the PR is ready.
-  {
-    name: 'rich writing',
-    run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=3'
-      + ' scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-paste.test.mjs'
-      + ' scripts/dev-rich-leave.test.mjs scripts/dev-rich-links.test.mjs scripts/dev-slow-save.test.mjs'
-      + ' src/element/rich-paragraph.test.mjs src/element/rich-paragraph-kept.test.mjs'
-      + ' src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs'
-      + ' src/element/rich-paragraph-unsaved.test.mjs src/element/rich-paragraph-aids.test.mjs'
-      + ' src/element/paragraph-form-kept.test.mjs'
-      + ' src/element/paper-editor-missing.test.mjs'
-      + ' test/rich-paragraph-leave.test.mjs',
-    minutes: 10,
-  },
-  // The same browser test on main's src/ must fail: main cannot do any of it.
-  {
-    name: 'rich writing fails on main',
-    run: 'git fetch -q --depth=1 origin main && git checkout -q FETCH_HEAD -- src'
-      + ' && if node --test --test-reporter=tap scripts/dev-rich-writing.test.mjs; then exit 1; fi'
-      // And the tests of review round 1 on the src/ that was reviewed. The log names each one that fails there.
-      + ' && git fetch -q --depth=1 origin 3f628492496b444ebfd4ed9c5ba46aeee85cdf63'
-      + ' && git checkout -q FETCH_HEAD -- src && if node --test --test-reporter=tap --test-concurrency=1'
-      + ' scripts/dev-rich-links.test.mjs src/element/rich-paragraph-kept.test.mjs'
-      + ' src/element/paragraph-form-kept.test.mjs; then exit 1; fi',
-    minutes: 8,
-  },
-  // Every typed character and every pasted word, on the trial file (some cases shared with its tests).
-  {
-    name: 'typed and pasted text',
-    run: 'node --test --test-reporter=tap --test-concurrency=2 scripts/paper-editor-trial-tables.mjs'
-      + ' scripts/rich-typed.mjs',
-    minutes: 5,
-  },
   // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
   // (max-parallel: 2) and at most 2 runs go at once (held by hand; GitHub cannot cap runs without cancelling them).
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run), and

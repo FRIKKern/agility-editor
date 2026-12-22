@@ -212,7 +212,7 @@ export function createController(host) {
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
-        fields: host.getFields?.(), flow: history.canReorder(), local: request.local() };
+        fields: host.getFields?.(), flow: history.canReorder() };
     },
     get selected() { return [...selected]; },
     get rev() { return rev; },

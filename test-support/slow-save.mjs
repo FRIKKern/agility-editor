@@ -1,44 +1,62 @@
-// A writer on the dev page whose server answers late, for scripts/dev-slow-save.test.mjs. Keys go to Chrome at a steady
-// pace and never wait for the page. Works with the shared editor and with the plain text box.
+// A writer whose server answers late, for scripts/dev-slow-save*.test.mjs: on Agility's own page, or in an app that
+// mounts the editor. Keys go to Chrome at a steady pace and never wait for the page.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { EDITOR, keyboard, openEditor, until } from './dev-editor-tab.mjs';
-import { paperEditorFile } from './paper-editor.mjs';
+import { EDITOR, keyboard, openEditor } from './dev-editor-tab.mjs';
+import { openPaper } from './slow-paper.mjs';
 
 export const CTRL = 2, START = 'The lamp stands here.', NEXT = 'The last one.';
 const PAGE = `[...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id] p')]
   .filter((p) => !p.querySelector('p')).map((p) =>
   p.querySelector('textarea')?.value ?? p.textContent).filter(Boolean)`;
 
-/** The page with two paragraphs, p1 and p2. @param {import('node:test').TestContext} t */
-export async function slowWriter(t) {
-  process.env.AGILITY_PAPER_EDITOR = await paperEditorFile();
-  const tab = await openEditor(t, 1440, 'light', (section) => {
-    section.blocks = section.blocks.filter((block) => ['h1', 'p1'].includes(block.id));
-    Object.assign(section.blocks[1], { text: START });
-    section.blocks.push({ id: 'p2', type: 'paragraph', text: NEXT });
-    for (const frame of Object.values(section.layout.frames)) if (frame.places) {
-      for (const id of Object.keys(frame.places)) if (!['h1', 'p1'].includes(id)) delete frame.places[id];
-      const [, left, end, right] = frame.places.p1.area;
-      frame.places.p2 = { ...frame.places.p1, area: [end, left, end + 1, right] };
-    }
-  });
-  const { evaluate, send, draft } = tab, { press } = keyboard(tab);
-  const loaded = () => until(() => evaluate(`!document.querySelector('meta[name=agility-paper-editor]')
-    || !!customElements.get('bp-paper-canvas')`), 'the text editor');
+/** The page with two paragraphs, p1 and p2. @param {any} section */
+function twoParagraphs(section) {
+  section.blocks = section.blocks.filter((/** @type {any} */ block) => ['h1', 'p1'].includes(block.id));
+  Object.assign(section.blocks[1], { text: START });
+  section.blocks.push({ id: 'p2', type: 'paragraph', text: NEXT });
+  for (const frame of /** @type {any[]} */ (Object.values(section.layout.frames))) if (frame.places) {
+    for (const id of Object.keys(frame.places)) if (!['h1', 'p1'].includes(id)) delete frame.places[id];
+    const [, left, end, right] = frame.places.p1.area;
+    frame.places.p2 = { ...frame.places.p1, area: [end, left, end + 1, right] };
+  }
+}
+
+/** Agility's own page. @param {import('node:test').TestContext} t */
+async function openOwn(t) {
+  const tab = await openEditor(t, 1440, 'light', twoParagraphs), { evaluate } = tab;
+  return {
+    ...tab, path: '/api/draft',
+    saving: () => evaluate(`${EDITOR}.readOnly`),
+    resting: () => evaluate(`!${EDITOR}.readOnly`),
+    /** The next save is answered with `status`, after a while. */
+    refuse: (/** @type {number} */ status) => evaluate(`(() => { const send = window.fetch;
+      window.fetch = async (path, init) => {
+        if (init?.method !== 'PUT') return send(path, init);
+        window.fetch = send;
+        await new Promise((done) => setTimeout(done, 600));
+        return new Response('{"error":"No room"}', { status: ${status} });
+      }; })()`),
+    said: () => evaluate(`({ '': 'failed', conflict: 'conflict' })[${EDITOR}.getAttribute('draft-unsaved')] ?? ''`),
+  };
+}
+
+/** @param {import('node:test').TestContext} t @param {boolean} [mounted] in an app, not on Agility's own page */
+export async function slowWriter(t, mounted = false) {
+  const tab = await (mounted ? openPaper(t, twoParagraphs) : openOwn(t));
+  const { evaluate, send, draft, saving, resting } = tab, { press } = keyboard(tab);
   /** Holds back every answer to the page for `ms`, saves too. */
   const slow = async (/** @type {number} */ ms) => {
     await send('Network.enable');
     await send('Network.emulateNetworkConditions', { offline: false, latency: ms, downloadThroughput: -1,
       uploadThroughput: -1 });
     if (ms) assert.ok(await evaluate(`(async () => { const start = performance.now();
-      await (await fetch('/api/draft')).text(); return performance.now() - start; })()`) >= ms, 'it answers late');
+      await (await fetch('${tab.path}')).text(); return performance.now() - start; })()`) >= ms, 'it answers late');
   };
-  const saving = () => evaluate(`${EDITOR}.readOnly`);
   /** Until nothing is being saved, for a while. */
   const rest = async (quiet = 400) => {
     for (let since = performance.now(), end = since + 60000; performance.now() - since < quiet; await sleep(30)) {
-      if (await saving()) since = performance.now();
+      if (!await resting()) since = performance.now();
       assert.ok(performance.now() < end, 'the page never came to rest');
     }
   };
@@ -78,7 +96,6 @@ export async function slowWriter(t) {
     await tab.ready();
     return [...all, await page()];
   };
-  await loaded();
   /** Opens p1 at its end, and a new paragraph under it. */
   const begin = async () => {
     await open('p1');
@@ -86,5 +103,7 @@ export async function slowWriter(t) {
     await press('End');
     await sleep(80);
   };
-  return { ...tab, press, slow, rest, open, race, paste, page, saved, three, begin, saving };
+  /** Whether the browser would ask before the page is left. */
+  const warns = () => evaluate(`!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))`);
+  return { ...tab, press, slow, rest, open, race, paste, page, saved, three, begin, saving, warns };
 }

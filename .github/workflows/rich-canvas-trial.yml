@@ -9,9 +9,14 @@ concurrency:
   group: rich-canvas-trial
   cancel-in-progress: true
 jobs:
-  slow-saves:
+  typing:
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [new, main]
+    name: typing during a save, ${{ matrix.code }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -21,14 +26,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: this branch
-        run: node --test --test-reporter=tap --test-name-pattern='press on the last|ends in|Escape, and' scripts/dev-slow-save.test.mjs
-      - name: presses, this branch
-        if: always()
-        run: node --test --test-reporter=tap scripts/trial-press.mjs || true
-      - name: presses, main
-        if: always()
+      - if: matrix.code == 'main'
         run: |
-          git fetch -q --depth=1 origin main
-          git checkout -q FETCH_HEAD -- src scripts/dev.mjs scripts/lib/dev-site.mjs
-          node --test --test-reporter=tap scripts/trial-press.mjs || true
+          git fetch -q --depth=1 origin 2f045897e54a3f83cb98cc324f9194289885a847
+          git checkout -q FETCH_HEAD -- src
+      - name: held saves
+        run: node --test --test-reporter=tap src/element/write-while-saving.test.mjs test/sdk-type-while-saving.test.mjs
+      - name: Agility's own page
+        if: always()
+        run: node --test --test-reporter=tap scripts/dev-slow-save.test.mjs
+      - name: an app
+        if: always()
+        run: node --test --test-reporter=tap scripts/dev-slow-save-app.test.mjs
+      - name: checks
+        if: always() && matrix.code == 'new'
+        run: node scripts/check.mjs

@@ -15,9 +15,7 @@ import {
 import {
   FRAMES, largeTextFindings, LiveMeasurementError, measureCanvases, measureLarge, measureLive, withLargeText,
 } from './lib/proof-canvas.mjs';
-import {
-  devSite, paperEditorAsset, START_IMAGE, startImage, startPage, withPaperEditor,
-} from './lib/dev-site.mjs';
+import { devSite, START_IMAGE, startImage, startPage } from './lib/dev-site.mjs';
 
 export { stopOwnedChrome };
 
@@ -85,8 +83,7 @@ function listen(server, port) {
 export async function startDevServer(port = 4173, runProof = prove, readAsset = resolveAsset,
   agent = undefined) {
   const assets = loadBarkuiAssets(ROOT, PARTS);
-  const paper = paperEditorAsset();
-  const index = withPaperEditor(injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets), paper);
+  const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'), assets);
   const liveLinks = stylesheets(assets.baseCss);
   const image = startImage();
   const page = devDocument(agent, startPage());
@@ -125,7 +122,6 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
         if (pathname === '/api/draft') return json(200, page.draft);
         if (agent && pathname === '/api/draft/events')
           return page.listen(res, req.headers['last-event-id'] ?? searchParams.get('after'));
-        if (paper && pathname === paper.path) return send(200, paper.body, MIME['.js'], paper.headers);
         const asset = readAsset(assets, pathname);
         if (asset) return send(200, asset.body, asset.type);
       }

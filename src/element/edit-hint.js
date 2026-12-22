@@ -18,21 +18,14 @@ export function editHintText(multiline, platform, paragraph = false, title = fal
 }
 
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
- * @param {HTMLElement} canvas @param {HTMLElement} box @param {boolean} multiline */
+ * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline */
 export function showEditHint(canvas, box, multiline, paragraph = false, title = false, quoteAdded = false,
   cancel = false) {
   const platform = canvas.ownerDocument.defaultView?.navigator?.platform ?? '';
   const text = cancel ? 'Enter saves. Esc cancels.'
     : (quoteAdded ? 'Added Quote. ' : '') + editHintText(multiline, platform, paragraph, title);
   box.setAttribute('aria-description', text);
-  sayWhile(canvas, box, text);
-}
-
-/** Shows `text` by the canvas until focus leaves `box`. With no box it stays until another block is selected.
- * @param {HTMLElement} canvas @param {Element | null} box @param {string} text */
-export function sayWhile(canvas, box, text) {
   sayKey(canvas, text);
-  if (!box) return;
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);
