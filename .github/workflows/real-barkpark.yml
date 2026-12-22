@@ -11,6 +11,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   real:
+    name: real Barkpark, ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: next
+            commit: 2d0ce54a65707217cb8c4a9d48f0c561e980e542
+          - version: in-use
+            commit: 382b4a590b3ee09234e6cd366ac8f72615619ba0
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -23,13 +32,14 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - id: barkpark
-        uses: FRIKKern/barkpark/.github/actions/barkpark@4150f93d8f97054afa0bbe08b4bba00dcd347e5f
+        uses: FRIKKern/barkpark/.github/actions/barkpark@3a60d9477ba26027b53b58f0166bdd4dee23f023
         with:
-          commit: 2d0ce54a65707217cb8c4a9d48f0c561e980e542
+          commit: ${{ matrix.commit }}
       - name: real Barkpark
         run: node scripts/real-barkpark.mjs
         timeout-minutes: 8
         env:
+          BARKPARK_VERSION: ${{ matrix.version }}
           BARKPARK_API: ${{ steps.barkpark.outputs.api-url }}
           BARKPARK_URL: ${{ steps.barkpark.outputs.url }}
           EDITOR_KEY: ${{ steps.barkpark.outputs.editor-key }}
