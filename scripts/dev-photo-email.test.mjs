@@ -39,6 +39,7 @@ test('a picture an email could show is still one it can show, or the panel says 
     await settled();
     const { src } = await saved(), kind = /^data:image\/(\w+)/.exec(src)?.[1] ?? '';
     console.log(`${name}: ${files[i].length} bytes of ${type} -> ${Math.floor(src.length * 0.75)} of ${kind}`);
+    ok(src.length * 0.75 < 120100, `${name} is an ordinary picture and takes no more than one`);
     ok(stored.includes(kind), `${name} is stored as ${kind}`);
     equal((await said()).includes(MAIL_HIDES), kind === 'webp', `${name}: ${await said()}`);
     if (kind === 'webp') await shot(`mail-${i}`);
