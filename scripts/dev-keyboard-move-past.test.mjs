@@ -113,9 +113,9 @@ test('a heading held past three blocks says the overlap once as it begins and on
         assert.equal(await focused(), 'h1', 'focus stays on the moved heading');
         const shown = await evaluate(`(() => {
           const el = document.querySelector('${NOTE}'), r = el.getBoundingClientRect();
-          return [getComputedStyle(el).position, el.textContent, r.top >= 0 && r.bottom <= innerHeight];
+          return [el.textContent, r.height > 0 && r.top >= 0 && r.bottom <= innerHeight];
         })()`);
-        assert.deepEqual(shown, ['fixed', said.at(-1), true], 'the note shows the words the press said, in view');
+        assert.deepEqual(shown, [said.at(-1), true], 'the note shows the words the press said, in view');
         assert.equal(await evaluate('document.scrollingElement.scrollWidth <= innerWidth'), true);
         await shot(`moved-past-${width}-${theme}`);
 

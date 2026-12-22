@@ -31,7 +31,9 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   let pending = false;
   // A drag has the panel low, so that the page is in view. It stays so after the drop, until the author does
   // something else than move: a panel that grew at once would push the blocks just moved out of the window.
-  const low = (/** @type {boolean} */ on) => Object.assign(aside.style, { position: on ? 'static' : '', maxHeight: '' });
+  const low = (/** @type {boolean} */ on) => {
+    Object.assign(aside.style, { position: on ? 'static' : '', maxHeight: '' });
+  };
   const other = (/** @type {Event} */ event) => {
     const { key = '', altKey = false } = /** @type {KeyboardEvent} */ (event);
     if (key !== 'Alt' && !(altKey && key.startsWith('Arrow'))) low(false);

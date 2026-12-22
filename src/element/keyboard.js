@@ -55,13 +55,17 @@ export function moveByKey(section, frame, ids, ev, fields) {
 }
 
 /** The keyboard lift for one editor. `onSay` hears what each lift, move, drop and put-back did, in words.
- * @param {{ getFields?: () => FieldTitles, onSay?: (text: string) => void }} [host] */
+ * @param {{ getFields?: () => FieldTitles, onSay?: import('./host-local.js').SayNote }} [host] */
 export function createKeyboardLift({ getFields, onSay } = {}) {
   // The key models plan the move here. The editor records its own undo step after acceptance.
   const history = createStack({ limit: 1 });
   let landing = '';
   // A drop says where the block lands too, once the rows it left close under it, and what it now overlaps.
-  const say = (/** @type {string} */ text) => { if (text) onSay?.(landing ? `${text}. ${landing}` : text); };
+  const say = (/** @type {string} */ text) => {
+    // How to go on after a lift is about keys. What was lifted comes first.
+    const lifted = text.endsWith(LIFT_KEYS) && { short: text.slice(0, -LIFT_KEYS.length - 1), keys: true };
+    if (text) onSay?.(landing ? `${text}. ${landing}` : text, lifted || undefined);
+  };
   const single = createKeyLift({ history, boxes: resolvePlaces, getFields, say });
   const group = createGroupKeyLift({ history, boxes: resolvePlaces });
   /** @type {Section | null} */ let before = null;

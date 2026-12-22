@@ -9,16 +9,10 @@ const watched = new WeakSet();
 function markPointer(canvas) {
   if (watched.has(canvas)) return;
   watched.add(canvas);
-  let pressing = false;
   const mark = (/** @type {boolean} */ on) => { canvas.toggleAttribute('data-pointed', on); };
-  canvas.addEventListener('pointerdown', () => {
-    mark(pressing = true);
-    setTimeout(() => { pressing = false; });
-  }, true);
-  canvas.addEventListener('keydown', () => mark(false), true);
-  canvas.addEventListener('focusin', (ev) => {
-    if (!pressing && !canvas.contains(/** @type {Node | null} */ (ev.relatedTarget))) mark(false);
-  });
+  canvas.addEventListener('pointerdown', () => mark(true), true);
+  // Tab can come from anywhere on the page.
+  canvas.ownerDocument.addEventListener?.('keydown', () => mark(false), true);
 }
 
 /** @param {HTMLElement} canvas */
@@ -40,6 +34,7 @@ export function frameChosen(canvas) {
   const frame = canvas.ownerDocument.createElement('div');
   frame.dataset.slot = 'agility-chosen';
   frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'z-index:1;pointer-events:none;border:1px solid var(--ui-ring-border)';
   frame.style.gridRow = `${top} / ${bottom}`;
   frame.style.gridColumn = `${left} / ${right}`;
   canvas.append(frame);

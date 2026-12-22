@@ -1,17 +1,17 @@
-@media (10em > width){bp-agility{--ui-spacing:1.25vw}}
-bp-agility, bp-agility [data-slot$=canvas] {
+@media (10em>width){bp-agility{--ui-spacing:1.25vw}}
+bp-agility, bp-agility [data-slot$=canvas]{
   --u: min(1.25*var(--agility-vw,1vw),var(--ui-spacing,.25rem));
   --agility-unit:var(--u);--pad:calc(var(--u)*3);
   --agility-row-s:calc(8*var(--u));--agility-row-m:calc(12*var(--u));--agility-row-l:calc(16*var(--u));
-  --agility-gap-s:calc(var(--u)*2);--agility-gap-m:calc(var(--u)*4);--agility-gap-l: calc(var(--u)*6)
+  --agility-gap-s:calc(var(--u)*2);--agility-gap-m:calc(var(--u)*4);--agility-gap-l:calc(var(--u)*6)
 }
-bp-agility {
+bp-agility{
   --editor-unit:var(--u);
   display:flex;flex-direction:column;gap:var(--pad);padding:var(--pad);
   background:var(--ui-background);color:var(--ui-foreground);font-family:var(--ui-font-sans);
   [role=img]{display:grid;place-items:center;aspect-ratio:2;border:1px dashed}
   [data-resize],[data-slot=agility-ghost]{position:absolute;box-sizing:border-box}
-  [data-resize]{display:none;opacity:0;width:9px;height:9px;
+  [data-resize]{display:none;width:9px;height:9px;
     border:1px solid var(--ui-ring-border);background:var(--ui-background)}
   [data-slot=agility-ghost]{pointer-events:none;z-index:2147483647;border:2px dashed var(--ui-ring-border)}
   [data-resize=e]{right:-5px;cursor:ew-resize}
@@ -22,7 +22,7 @@ bp-agility {
 bp-agility :is([data-slot$=canvas], [data-slot=agility-block]) {
   position:relative;border: 1px solid transparent;background:inherit
 }
-bp-agility [data-slot$=canvas] {
+bp-agility [data-slot$=canvas]{
   isolation:isolate;display:grid;
   grid-template-columns:repeat(var(--agility-cols,24),minmax(0,1fr));
   grid-auto-rows:minmax(var(--agility-row,var(--agility-row-m)),auto);
@@ -40,18 +40,19 @@ bp-agility [data-slot=agility-block] {
 bp-agility [data-article] > [data-slot=agility-block] {
   >:is(p,[dir]):not([data-slot]){max-inline-size:var(--agility-column)}
   &:has(>:is(a,h1)),&[data-line]:has(:dir(rtl)){padding-inline-end:var(--inset)}
-  figcaption { padding-top:var(--agility-gap-s); font:var(--cap); color:var(--ink) }
+  figcaption {padding-top:var(--agility-gap-s); font:var(--cap); color:var(--ink)}
 }
 bp-agility [data-slot=agility-block][aria-selected=true] {
   z-index:1;border-color: var(--ui-ring-border);box-shadow:none;
   &:focus-visible{outline:1px solid var(--ui-ring-border);outline-offset:0}
-  [data-together]>&{border-color:transparent;&:focus-visible{outline:1px dotted;outline-offset:-5px}}
+  [data-together]>&,&:has(textarea){border-color:transparent}
+  [data-together]>&:focus-visible{outline:1px dotted;outline-offset:-5px}
   [data-pointed]>&:focus-visible{outline:0}
+  @media(forced-colors:active){border-color:Highlight}
 }
 bp-agility :has(>[data-slot=agility-ghost]:not([hidden]))>:is([aria-selected=true],[data-slot=agility-chosen]){
-  border-color:transparent;opacity:.4;>[data-resize]{visibility:hidden}
+  border-color:transparent!important;opacity:.4;>[data-resize]{visibility:hidden}
 }
-bp-agility [data-slot=agility-chosen]{z-index:1;pointer-events:none;border:1px solid var(--ui-ring-border)}
 bp-agility a[data-slot=agility-action] {
   display:inline-block;padding:var(--u) var(--agility-gap-s);cursor:inherit;
   background:var(--ui-primary);color:var(--ui-primary-foreground)
@@ -62,17 +63,14 @@ bp-agility [data-article] a[data-slot=agility-action] {
 bp-agility:not([data-readonly]) {
   [data-arrangeable]{cursor:grab;touch-action:none;user-select:none}
   :not([data-many])>[data-selected]:not([aria-grabbed],:has(textarea))>[data-resize]{display:block;
-    :is(:hover,:focus-visible)>&,&:focus{opacity:1}
-    @media (hover:none){opacity:1}
+    @media(hover:hover){:not(:hover,:focus-visible)>&:not(:focus){opacity:0}}
   }
 }
-
 [data-slot=agility-binding-panel]:not([hidden]),
 [data-slot=agility-field-creation] {
   display:grid;gap:var(--agility-gap-s,calc(var(--ui-spacing,.25rem)*2));justify-items:start
 }
-
 [data-slot=agility-current-binding]{margin:0}
 [data-slot=agility-binding-actions]{display:flex;flex-wrap:wrap;gap:inherit}
-
 [data-slot=agility-surface-bar]{display:contents}
+[data-said]::before{content:attr(data-said)/""}

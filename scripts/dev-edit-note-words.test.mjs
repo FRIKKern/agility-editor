@@ -44,7 +44,7 @@ const UNDER = `(() => {
     .map((c) => (c.textContent || c.getAttribute('aria-label') || c.localName).trim());
   // And the note is drawn on top, over the sheet too (it lets presses through, so it takes them only to be found).
   note.style.pointerEvents = 'auto';
-  const shown = document.elementFromPoint((n.left + n.right) / 2, (n.top + n.bottom) / 2) === note;
+  const shown = note.contains(document.elementFromPoint((n.left + n.right) / 2, (n.top + n.bottom) / 2));
   note.style.pointerEvents = 'none';
   return [words, controls, meets(f) ? [focus.localName] : [], shown];
 })()`;
