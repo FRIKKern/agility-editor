@@ -50,11 +50,13 @@ test('a note about a picture says what works here', async (t) => {
     ['words with a picture', '<p>Two <img src="https://example.org/a.png" alt="A"> three</p>', 'Two  three', [],
       /^Pasted the text\. Left out: an image\./],
     ['a picture file', '', '', [file()], /^Nothing was pasted\. Pictures cannot be placed/],
-    ['a file and a table', '<table><tr><td>North</td></tr></table>', 'North', [file()], /^Nothing was pasted\./],
+    // Cells often come with a picture of themselves. The words are what the author wants.
+    ['a file and a table', '<table><tr><td>North</td></tr></table>', 'North', [file()],
+      /^Nothing was pasted\. .* Paste text with Ctrl\+Shift\+V\.$/],
   ])) {
     await paste(html, text, files);
     assert.match(said(), starts, name);
-    assert.ok(said().endsWith(add), `${name}: ${said()}`);
+    assert.equal(said().endsWith(add), !name.includes('table'), `${name}: ${said()}`);
     assert.doesNotMatch(said(), /\bdrag\b|\bmenu\b/, name);
   }
   await key('Escape');

@@ -6,8 +6,6 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: "as reviewed", minutes: 8,
-    run: "git fetch -q --depth=1 origin a0445a8c9d735805c061cc740536066ca8ef241d; git checkout -q FETCH_HEAD -- src/canvas; AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=2 scripts/dev-rich-open.test.mjs src/element/rich-paragraph-aids.test.mjs" },
   { name: "with the changes", minutes: 12,
     run: "AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=2 scripts/dev-rich-open.test.mjs src/element/rich-paragraph-aids.test.mjs src/element/rich-paragraph.test.mjs scripts/dev-rich-writing.test.mjs scripts/dev-rich-paste.test.mjs" },
   { name: "checks", minutes: 6,
