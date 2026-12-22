@@ -62,11 +62,11 @@ for (const look of LOOKS) {
     const said = [];
     for (const button of [TOP, PANEL]) {
       await me.choose('p5-3');
-      if (button === TOP) await evaluate("scrollTo({ top: 0, behavior: 'instant' })");
-      await me.settle();
       const { section: { blocks: { length } } } = await me.draft();
       await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'p9-1',
         set: { text: 'Saved ${said.length}' } }, 'Edit')`);
+      if (button === TOP) await evaluate("scrollTo({ top: 0, behavior: 'instant' })");
+      await me.settle();
       await me.openWith(button);
       await me.type('hea');
       await press('Enter');
