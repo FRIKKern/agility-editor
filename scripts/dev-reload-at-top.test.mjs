@@ -1,6 +1,7 @@
 // A reload brings the author back to where they were, also with 200 % text on a phone: to the top of the page, a little
 // down, and in the middle of a long article, three times in a row. The browser finds that place itself, and the room
-// the bar keeps at the window's top once took it 304 px past the header (keep-place.js). A first visit opens at the top.
+// the bar keeps at the window's top once took it 304 px past the header (keep-place.js).
+// A first visit opens at the top.
 import { equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { devLooks, EDITOR, lookName } from '../test-support/dev-looks.mjs';
