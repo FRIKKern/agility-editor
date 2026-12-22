@@ -40,6 +40,18 @@ test('read-only set by the host during a save stops new edits at once, and stays
   assert.deepEqual([stored().blocks.at(-1).text, warns(), editor.readOnly], [`${LAST}!`, false, false]);
 });
 
+test('a step finished during a save, before the host’s read-only, is stored too', async (t) => {
+  const { editor, open, type, key, settle, words, stored, warns } = await during(t);
+  await open('p1');
+  await type('!');
+  await key('Escape');
+  editor.readOnly = true;
+  assert.equal(editor.apply({ op: 'patch-block', id: 'h1', set: { text: 'No' } }), false);
+  await settle();
+  assert.deepEqual(words(), ['Draft', 'One', `${LAST}!`]);
+  assert.deepEqual([stored(), warns(), editor.hasAttribute('readonly')], [editor.section, false, true]);
+});
+
 test('read-only lifted by the host during a save changes nothing about the save', async (t) => {
   const { editor, settle, stored } = await during(t);
   editor.readOnly = true;
@@ -160,4 +172,18 @@ test('an edit from someone else leaves the words in a field beside the canvas al
   field.blur();
   await quiet();
   assert.deepEqual(words(), ['Draft', 'Mine', LAST]);
+});
+
+test('Undo in the toolbar is ready after a new visit, for a step written during a save', async (t) => {
+  const { open, type, key, settle, reopened, stored, doc } = await during(t);
+  await open('p1');
+  await type('!');
+  await key('Escape');
+  await settle();
+  assert.deepEqual(await reopened(), ['Draft', 'One', `${LAST}!`]);
+  const undo = /** @type {any} */ (doc.querySelector('ui-button[aria-label="Undo"] [data-slot=button]'));
+  assert.equal(undo.hasAttribute('data-disabled'), false);
+  undo.click();
+  await settle();
+  assert.deepEqual(stored().blocks.map((/** @type {any} */ block) => block.text), ['Draft', 'One', LAST]);
 });
