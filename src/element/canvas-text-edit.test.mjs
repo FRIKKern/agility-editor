@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boundNote, cleanText, textField } from '../canvas/text-edit.js';
+import { boundNote } from '../canvas/bound-note.js';
+import { cleanText, textField } from '../canvas/text-edit.js';
 import {
   box, createM1Page, dispatchFrom, editing, field, flush, key, mount, node, words,
 } from './text-edit-harness.mjs';

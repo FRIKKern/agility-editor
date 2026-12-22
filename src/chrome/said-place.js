@@ -7,6 +7,7 @@
 // - What is covered is `hidden`, buttons and all, and comes back.
 // - One live region reads each message once, also one that is covered. The parts themselves are not live.
 import { followHands } from '../canvas/hands.js';
+import { later, readOut } from './said-aloud.js';
 import { fitWords, forTouch, shortOf, write } from './said-fit.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
@@ -32,8 +33,6 @@ const HEIGHT = 'clamp(1.25rem,(20rem - 100vw)*999,2.5rem)';
 const HOLD = `flex:1 1 20rem;min-width:0;order:2;align-self:center;min-height:${HEIGHT}`;
 const LINE = 'display:grid;align-items:center;font-size:0.875rem;line-height:1.25rem;color:var(--ui-foreground);';
 const SHOWN = 'display:flex;flex-wrap:wrap;align-items:center;gap:0.25rem 0.75rem;min-width:0';
-/** How long to gather what is said at one time, and how long it stays for a screen reader to come upon, in ms. */
-const GATHER = 50, STAY = 2000;
 
 /** Where words go in `editor`, made the first time; null for an editor without a bar.
  * @param {Element | null} editor @returns {HTMLElement | null} */
@@ -102,15 +101,6 @@ function look(bar, line) {
   settle(line);
 }
 
-/** @param {Place} place @param {() => void} run @param {number} ms */
-function later(place, run, ms) {
-  const timer = setTimeout(() => {
-    place.timers.delete(timer);
-    run();
-  }, ms);
-  place.timers.add(timer);
-}
-
 /** The editor is taken down, and all of this stops. Put back, it starts again when something is said or chosen.
  * @param {Element | null} editor */
 export function stopSaid(editor) {
@@ -121,22 +111,6 @@ export function stopSaid(editor) {
 export function settleSaid(node) {
   const line = /** @type {HTMLElement | null | undefined} */ (node.closest?.(LINE_SLOT));
   if (line) settle(line);
-}
-
-/** Reads `words` to a screen reader, once. New elements are read also when they say the same as before.
- * @param {Place} place @param {string} words */
-function readOut(place, words) {
-  const { aloud, queue } = place;
-  if (!place.stop || queue.push(words) > 1) return;
-  later(place, () => {
-    const said = queue.splice(0).map((text) => {
-      const one = aloud.ownerDocument.createElement('p');
-      one.textContent = text;
-      return one;
-    });
-    aloud.replaceChildren?.(...said);
-    later(place, () => { for (const one of said) one.remove(); }, STAY);
-  }, GATHER);
 }
 
 /** @param {HTMLElement} line @param {boolean} [refit] */

@@ -1,6 +1,7 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
-import { boundNote, cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
+import { boundNote } from '../canvas/bound-note.js';
+import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
