@@ -1,12 +1,10 @@
-// Main as it was and the branch keep-the-look, side by side in the runner's temp folder, each with its own server code.
+// The trees asked for, in the runner's temp folder, with its own server code.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, symlinkSync } from 'node:fs';
+import { symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const SHAS = { before: 'f69bc0027990777858ab984268f29dba098eddbf', after: '2fb0f55bbfcaf189d3c3d80b25389fdd3f6ac4cf' };
-const TEST = 'scripts/dev-keep-the-look.test.mjs';
-
+const SHAS = { now: '15811e7d33567cb410983cf8124a9c94999d4a69' };
 export async function trees() {
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
   const git = (...args) => execFileSync('git', ['-c', 'credential.helper=', ...args], { env, stdio: 'inherit' });
@@ -17,15 +15,6 @@ export async function trees() {
     git('worktree', 'add', '--detach', dir, sha);
     symlinkSync(resolve('node_modules'), join(dir, 'node_modules'));
     found[name] = { dir, ...await import(join(dir, 'scripts/dev.mjs')) };
-  }
-  copyFileSync(join(found.after.dir, TEST), join(found.before.dir, TEST));
-  for (const [name, { dir }] of Object.entries(found)) {
-    console.log(`=== the browser test on ${name}`);
-    try {
-      execFileSync('node', ['--test', TEST], { cwd: dir, stdio: 'inherit',
-        env: { ...process.env, AGILITY_EVIDENCE_DIR: resolve('trial-out', `test-${name}`) } });
-      console.log(`=== ${name}: green`);
-    } catch { console.log(`=== ${name}: RED`); }
   }
   return found;
 }
