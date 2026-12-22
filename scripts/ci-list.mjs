@@ -11,7 +11,7 @@ export const JOBS = [
     name: 'rich writing',
     run: 'AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=3'
       + ' scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-paste.test.mjs'
-      + ' scripts/dev-rich-leave.test.mjs scripts/dev-rich-links.test.mjs scripts/dev-slow-save.test.mjs'
+      + ' scripts/dev-rich-leave.test.mjs scripts/dev-rich-links.test.mjs'
       + ' src/element/rich-paragraph.test.mjs src/element/rich-paragraph-kept.test.mjs'
       + ' src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs'
       + ' src/element/rich-paragraph-unsaved.test.mjs src/element/rich-paragraph-aids.test.mjs'

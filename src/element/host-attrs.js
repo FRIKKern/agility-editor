@@ -6,7 +6,6 @@ import { titlesChanged } from './history-view.js';
 import { reviewProposal } from './proposal-door.js';
 
 export { fenceReviews } from './proposal-door.js';
-export { locked } from './write-on.js';
 
 export class ReflectedAttrs extends HTMLElement {
   /** @type {import('../model/bound-display.js').FieldTitles} */ #fields;

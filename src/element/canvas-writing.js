@@ -11,7 +11,6 @@ import { articleColumn } from '../model/article.js';
 import { sameRuns, storedRuns } from '../model/editor-runs.js';
 import { sayWhile, showEditHint } from './edit-hint.js';
 import { bodiesOf, insertParagraphs } from './paragraph-insert.js';
-import { asWriter } from './write-on.js';
 
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
@@ -28,10 +27,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
   /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode]
    * @param {MouseEvent} [press] the double-click that opens it */
-  const open = (node, key = '', mode = 'edit', undoable = mode === 'quote', press = undefined) =>
-    asWriter(() => openBox(node, key, mode, undoable, press));
-  /** @type {typeof open} */
-  function openBox(node, key, mode, undoable, press) {
+  function open(node, key = '', mode = 'edit', undoable = mode === 'quote', press = undefined) {
     const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
@@ -86,7 +82,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     /** @param {Words} value @param {boolean} [advance] @param {string | Words[]} [tail] the paragraphs after it
      * @param {number} [caret] counts to the one the caret is in, the last when unset
      * @returns {string | Promise<string>} */
-    const commit = (value, advance = false, tail = '', caret = 0) => asWriter(() => {
+    const commit = (value, advance = false, tail = '', caret = 0) => {
       const remove = !value && removable;
       if (!value && !remove && field !== 'caption') return '';
       const more = typeof tail !== 'string' ? tail : tail ? [tail] : [];
@@ -153,14 +149,13 @@ export function canvasWriter(canvas, ctrl, say, wait) {
           if (advance && !error && target && deepActiveElement(canvas) === target) enter(target);
         },
       });
-    });
-    const undo = undoable ? () => asWriter(ctrl.undo) : undefined;
+    };
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     if (runs) {
       const host = press && textHost(node), at = host ? pressedAt(host, press.clientX, press.clientY) : null;
       const rich = editRich(node, {
         runs, continuation, starter, label, say, commit, wait, current, empty, resume,
-        at: mode === 'start' ? 0 : at ?? undefined, undo,
+        at: mode === 'start' ? 0 : at ?? undefined, undo: undoable ? ctrl.undo : undefined,
         hint: (box, text) => text ? sayWhile(canvas, box, text) : showEditHint(canvas, box, true, true),
         link(ask) {
           if ((doc.defaultView?.innerWidth ?? 0) >= NARROW) return openLinkField(ask);
@@ -175,7 +170,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     }
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
-      empty, resume, atStart: mode === 'start', undo,
+      empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
       hint: (box) => prose && state === 'ready' && block.content != null ? sayWhile(canvas, box, TWO_TEXTS)
         : showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote', !!inlineField),
     });

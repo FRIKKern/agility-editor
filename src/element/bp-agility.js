@@ -12,7 +12,7 @@ import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
 import { sayKey } from './key-note.js';
-import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
+import { fenceReviews, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
 
@@ -34,7 +34,7 @@ export class BpAgility extends ReflectedAttrs {
     this.#ctrl = fenceReviews(this, createController({
       getDocument: () => this.ownerDocument,
       getFrame: () => this.frame, getFields: () => this.fields,
-      isReadOnly: (strict) => locked(this, strict),
+      isReadOnly: () => this.readOnly,
       getContract: () => this.contract,
       requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),
       hasFocus: () => hasCanvasFocus(this.#canvas),

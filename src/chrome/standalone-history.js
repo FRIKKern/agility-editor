@@ -31,7 +31,6 @@ export function mountStandaloneHistory(el, ledger) {
   const store = historyStore(doc.defaultView);
   /** @type {EventSource | undefined} */ let stream;
   /** @type {Draft | undefined} the page as the server last gave it, which the next save builds on */ let known;
-  /** @type {ReturnType<typeof steps> | undefined} the steps as they were when a save was sent */ let sent;
   const steps = () => ({ ...stack().snapshot(STORED_STEPS), fields: ledger.fields() });
   // Undo and Redo sit once, in the editor's bar over the canvas, naming the step each would take. The panel lists
   // the steps by name, with Restore revision; it repeats no Undo or Redo of its own.
@@ -46,8 +45,7 @@ export function mountStandaloneHistory(el, ledger) {
   return {
     sync(/** @type {boolean} */ busy) {
       // The shell turns busy right before it sends a save, with the edited page on the canvas (standalone-shell.js).
-      sent = busy ? steps() : undefined;
-      if (sent && known) store.sending(known, { section: el.section, fields: el.fields, values: el.values }, sent);
+      if (busy && known) store.sending(known, { section: el.section, fields: el.fields, values: el.values }, steps());
       sync({ undoSteps: stack().steps('undo').slice(0, STORED_STEPS),
         redoSteps: stack().steps('redo').slice(0, STORED_STEPS), currentRev: el.rev, busy });
     },
@@ -63,8 +61,7 @@ export function mountStandaloneHistory(el, ledger) {
     /** @returns {string | undefined} the note to keep in the status line */
     save(/** @type {Draft} */ draft) {
       known = draft;
-      // What was written after it was sent goes with the next save.
-      const failed = store.save(draft, sent ?? steps());
+      const failed = store.save(draft, steps());
       if (told === 'over') return;
       if (!failed) { if (told === 'shown') told = 'over'; return; }
       told = 'shown';
