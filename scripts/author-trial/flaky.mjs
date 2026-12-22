@@ -10,31 +10,23 @@ const LOW = `(() => { window.low = 0; window.wrong = 0; let was = 0; const look 
 const long = (section) => { for (let i = 0; i < 20; i++) { section.blocks.push({ id: 'x' + i, type: 'paragraph', text: ('Line ' + i + ' of the article. ').repeat(14) });
   for (const [name, frame] of Object.entries(section.layout.frames)) if (frame.places) frame.places['x' + i] = { area: name === 'wide' ? [20 + i, 5, 21 + i, 21] : [30 + i, 1, 31 + i, 9] }; } };
 const many = (n, ...what) => Array.from({ length: n }, () => what);
-const all = [150, 300, 600, 1000].flatMap((ms) => ['reloaded again after', 'left for another page after'].flatMap((how) => many(3, 'long', 'light', 900, `${how} ${ms} ms`)));
-test('the way back', { concurrency: 3 }, async (t) => {
-  await Promise.all(all.map(([page, scheme, from, way], n) => t.test(`${n} ${page} ${scheme} ${from} ${way}`, { timeout: 60000 }, async (s) => {
-    const tab = await openEditor(s, 390, scheme, page === 'long' ? long : () => {}), { send, evaluate, click } = tab, back = [], seen = [];
+const START = `window.began = history.scrollRestoration;`;
+const all = [50, 120, 250, 450, 700, 1000].flatMap((ms) => ['reloaded', 'left'].flatMap((how) => many(4, how, ms)));
+test('left before it was done', { concurrency: 3 }, async (t) => {
+  await Promise.all(all.map(([how, ms], n) => t.test(`${n} ${how} ${ms}`, { timeout: 60000 }, async (s) => {
+    const tab = await openEditor(s, 390, 'light', long), { send, evaluate } = tab;
     await ciFont(send); await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
-    await send('Page.addScriptToEvaluateOnNewDocument', { source: LOW });
-    const home = `${await evaluate('location.origin')}/?again${way.endsWith('#') ? '#proof-status' : ''}`;
-    await send('Page.navigate', { url: home }); await pause(300); await tab.ready(); await pause(700);
-    if (way.startsWith('another')) { await evaluate(`[...document.querySelectorAll('[data-slot=agility-viewport-tools] [role=radio]')].find((i) => i.textContent.trim() === '430 px').click()`); await pause(400); }
-    await evaluate(`scrollTo({ top: ${from}, behavior: 'instant' })`); await pause(300);
-    for (let i = 0; i < 3; i++) {
-      if (way === 'away and back') { await send('Page.navigate', { url: 'about:blank' }); await pause(400); const { currentIndex, entries } = await send('Page.getNavigationHistory');
-        await send('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id }); } else await send('Page.reload');
-      const early = /(\d+) ms$/.exec(way);
-      if (early) { await pause(Number(early[1])); if (way.startsWith('reloaded')) await send('Page.reload'); else {
-        await send('Page.navigate', { url: 'about:blank' }); await pause(400); const { currentIndex, entries } = await send('Page.getNavigationHistory');
-        await send('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id }); } }
-      if (way.startsWith('the author')) { for (let k = 0; k < 60 && !(await evaluate(`!!document.querySelector('[data-slot=agility-block]')`).catch(() => false)); k++) await pause(10);
-        await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 300, deltaX: 0, deltaY: 250 }); }
-      await pause(300); await tab.ready(); await pause(900);
-      back.push(await evaluate('Math.round(scrollY)')); seen.push(await evaluate('Math.round(low) + " px in " + Math.round(wrong) + " ms"'));
-      if (way.startsWith('the author')) { await evaluate(`scrollTo(0, 0)`); await pause(300); }
-    }
-    let email = '';
-    if (!from && !way) { await click(EMAIL); await pause(1500); email = await evaluate(`!!document.querySelector('#mail-preview iframe')?.srcdoc`) ? ' | Email opened' : ' | EMAIL MISSED'; }
-    s.diagnostic(`BACK ${page} ${scheme} from ${from}${way && `, ${way}`} | back at ${back}${from || way.startsWith('the author') || way.endsWith('#') ? '' : ` | seen down ${seen.join(', ')}`} | restores ${await evaluate('history.scrollRestoration')}${email}`);
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: START });
+    await send('Page.navigate', { url: `${await evaluate('location.origin')}/?again` }); await pause(300); await tab.ready(); await pause(700);
+    const reload = async () => { await send('Page.reload').catch(() => {}); await pause(300); await tab.ready(); await pause(900); };
+    const said = async () => evaluate(`began + '/' + history.scrollRestoration + ' ' + Math.round(scrollY)`);
+    await send('Page.reload'); await pause(ms);
+    const early = await evaluate(`document.readyState + ' ' + history.scrollRestoration`).catch(() => 'gone');
+    if (how === 'left') { await send('Page.navigate', { url: 'about:blank' }); await pause(400); const { currentIndex, entries } = await send('Page.getNavigationHistory');
+      await send('Page.navigateToHistoryEntry', { entryId: entries[currentIndex - 1].id }); await pause(300); await tab.ready(); await pause(900); } else await reload();
+    const first = await said(); // began as / is now
+    await evaluate(`scrollTo({ top: 900, behavior: 'instant' })`); await pause(400);
+    await reload(); const second = await said(); await reload(); const third = await said();
+    s.diagnostic(`BACK ${how} | from the top, at ${early} | then ${first} | from 900: ${second} | ${third}`);
   })));
 });

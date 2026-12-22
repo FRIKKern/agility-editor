@@ -1,3 +1,5 @@
 import { resolve } from 'node:path';
-export const tests = [resolve('scripts/author-trial/flaky.mjs')];
+const T = (name) => `scripts/dev-${name}.test.mjs`;
+export const tests = [...['flaky', 'repo'].map((name) => resolve(`scripts/author-trial/${name}.mjs`)),
+  ...['reload-at-top', 'keep-place', 'keep-place-gone'].map(T)];
 export const words = false;
