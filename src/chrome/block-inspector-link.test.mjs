@@ -56,6 +56,7 @@ function mount(t, answer = () => undefined, type = 'action', name = 'href') {
       { key: 'Enter', cancelable: true, isComposing })),
     clickApply: () => apply.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })),
     pressOutside: () => outside.dispatchEvent(new Event('pointerdown', { bubbles: true })),
+    release: () => outside.dispatchEvent(new Event('pointerup', { bubbles: true })),
     compose: (/** @type {'start' | 'end'} */ when) => input.dispatchEvent(new Event(`composition${when}`)),
     pressApply: () => apply.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })),
   };
@@ -186,6 +187,18 @@ test('a refused or waiting edit keeps the completed address in the box', (t) => 
   i.edit(TYPED);
   i.enter();
   assert.deepEqual([i.input.value, i.note.textContent, i.disabled()], [ADDRESS, ADDED, false]);
+});
+
+test('during a press the note waits, so the pressed button stays under the pointer', async (t) => {
+  const i = mount(t);
+  i.sync({ block: i.action });
+  i.edit(TYPED);
+  i.pressOutside();
+  i.outside.focus();
+  assert.deepEqual([i.input.value, i.note.textContent, i.calls], [ADDRESS, '', [PATCH]]);
+  i.release();
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(i.note.textContent, ADDED);
 });
 
 test('an address is not completed while its letters are being composed, or in a read-only box', (t) => {
