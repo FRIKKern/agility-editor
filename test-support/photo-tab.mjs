@@ -28,7 +28,7 @@ export async function openPhotoTab(t, edit, width = 1440, scheme = 'light') {
       `the panel for ${id}`);
   };
   const said = () => evaluate(`[...${query(FIELD)}.querySelectorAll('[role=alert], [role=status]')]
-    .filter((node) => node.checkVisibility()).map((node) => node.textContent).join(' ')`);
+    .filter((node) => node.checkVisibility()).map((node) => node.textContent).filter(Boolean).join(' ')`);
   /** Chooses a file, as the system's picker would hand it over, and gives its path. @param {string} name
    * @param {Buffer} bytes */
   const choose = async (name, bytes) => {
