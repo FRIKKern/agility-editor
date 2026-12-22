@@ -42,6 +42,11 @@ const visit = (scheme) => async (me) => {
   await me.click('View', { role: 'button' }); await see('view-open');
   await me.click('Grid guides'); await me.click('768 px'); await see('view-768');
   await me.key('Escape'); await see('view-768-closed');
+  await me.wheel(250); await see('view-768-scrolled'); await me.evaluate('scrollTo(0, 0)');
+  await me.log(`768: ${await me.evaluate(ROWS)}`);
+  await me.click('View', { role: 'button' }); await me.click('Your own text');
+  await me.click('Text 40% longer'); await me.key('Escape'); await me.key('Escape'); await see('test-text-closed');
+  await me.log(`names ${await me.evaluate(`[...document.querySelectorAll('[role=option]')].map((o) => o.textContent).join('|')`)}`);
   await me.click('More', { role: 'button' }); await see('more-open'); await me.key('Escape');
   await me.click('+ Block', { role: 'button' }); await see('block-open'); await me.key('Escape');
   await me.log(`ROWS\n  ${await me.evaluate(ROWS)}`);
