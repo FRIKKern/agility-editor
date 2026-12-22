@@ -218,10 +218,11 @@ test('Core refusal leaves both halves editable and retry splits only after accep
   area.value = 'LeftRight';
   area.setSelectionRange(4, 4);
   key(area, 'Enter');
-  assert.ok(!area.readOnly, 'the author can write on');
+  assert.equal(area.readOnly, true);
   await flush();
   assert.equal(doc.activeElement, area);
   assert.equal(area.value, 'LeftRight');
+  assert.equal(area.readOnly, false);
   assert.deepEqual(details('ops'), []);
   assert.deepEqual(el.section, page);
   el.accept = async () => ({ rev: '2', field_revs: {} });

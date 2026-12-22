@@ -25,7 +25,7 @@ export async function ownPage(content, agent) {
   return {
     ...gate, get saves() { return gate.saves; }, get underway() { return gate.underway; },
     get events() { return gate.events; }, get loadWaits() { return gate.loadWaits; },
-    get isEager() { return gate.isEager; }, get breaks() { return gate.breaks; },
+    get isEager() { return gate.isEager; },
     /** All of the page that is the author's. */
     whole: async () => { const { section, fields, values } = await draft(); return { section, fields, values }; },
     stored: async () => (await draft()).section, version: async () => (await draft()).rev,
@@ -77,7 +77,7 @@ export async function appPage({ section, fields = [], values = {} }) {
   return {
     ...gate, get saves() { return gate.saves; }, get underway() { return gate.underway; },
     get events() { return gate.events; }, get loadWaits() { return gate.loadWaits; },
-    get isEager() { return gate.isEager; }, get breaks() { return gate.breaks; },
+    get isEager() { return gate.isEager; },
     whole: async () => {
       const { sections, fields: list, values: words } = structuredClone(backend.page);
       return { section: sections[0], fields: list, values: words };

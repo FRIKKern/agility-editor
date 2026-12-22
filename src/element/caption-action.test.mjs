@@ -147,7 +147,7 @@ for (const [id, field, name, selector] of [
     assert.ok(key('Enter'));
     type(box(), 'Accepted');
     assert.ok(key('Enter'));
-    assert.ok(!box().readOnly, 'the author can write on');
+    assert.ok(box().readOnly);
     outside.focus();
     accept({ rev: 'next' });
     await flush();

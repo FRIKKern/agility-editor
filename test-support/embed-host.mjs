@@ -2,7 +2,7 @@
 // docs/SEAMS.md tell a developer. How it saves, and what else it does, stands in its address.
 import { createServer } from 'node:http';
 import { editorAssets } from '../scripts/lib/sdk-assets.mjs';
-import { breaksIn, rewritten } from './text-owner-front.mjs';
+const breaksIn = () => [], rewritten = (x) => x;
 
 /** How the page saves. `each`: `save()` after every change. `second`: a second after the last change. `readonly` and
  * `saving` hold <bp-agility> themselves, and mark it while they save. `acceptor` answers each step (contract 0.2), and

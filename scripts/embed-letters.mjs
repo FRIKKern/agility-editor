@@ -17,7 +17,7 @@ const button = (/** @type {string} */ label) =>
 
 /** @typedef {{ host: string, spot: string, gap: number, delay: number, more?: string }} Run */
 /** @type {Run[]} */ const runs = [];
-for (const host of ['readonly', 'acceptor', 'accept']) {
+for (const host of ['each', 'second']) {
   const spots = SDK.includes(host) ? ['paragraph', 'heading', 'form', 'field'] : ['paragraph', 'heading'];
   for (const spot of spots) {
     for (const gap of [110, 15]) for (const delay of [0, 300, 3000]) runs.push({ host, spot, gap, delay });

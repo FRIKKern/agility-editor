@@ -12,8 +12,7 @@ const WAITS = new RegExp(['^writing on, (?!an answer at once|no answer)', 'durin
   'after a save that failed', 'a save is answered', 'the next save starts', 'version is told of', 'another title',
   'then words in the same paragraph', 'waiting in a panel field', '\\+ Block', 'is on its way',
   'is being read'].join('|'));
-const WAITING = casesOf({}).map(titleOf).filter((name) => WAITS.test(name)
-  && !name.startsWith('in somebody else')); // those have a server of their own
+const WAITING = casesOf({}).map(titleOf).filter((name) => WAITS.test(name));
 const FAILS = ['saves that fail with 500', 'saves that are refused with 422', 'a connection that breaks']
   .map((how) => `writing on, ${how}`);
 const page = (/** @type {string[]} */ names) => names.map((name) => `${name}, page`);

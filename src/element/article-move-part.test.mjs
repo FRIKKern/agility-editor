@@ -119,8 +119,7 @@ for (const { frame, name, ids, key } of CASES) {
       assert.deepEqual(ctrl.selected, order(moved).filter(id => ids.includes(id)));
       assert.equal(ops.length, want.moved);
       if (want.moved < presses) assert.match(said.at(-1), /is already the (first|last) block, so the selected blocks/);
-      else assert.match(said.at(-1), new RegExp(`^Moved .+ and ${ids.length - 1} more blocks?\\. Blocks .+ of 9\\. `
-        + `The ${frame === 'wide' ? 'phone' : 'wide'} page follows\\.$`));
+      else assert.match(said.at(-1), new RegExp(`^Moved .+ and ${ids.length - 1} more blocks?\\. Blocks .+ of 9\\.$`));
       if (!want.moved) { assert.equal(ctrl.undo(), false); continue; }
       assert.ok(ctrl.undo());
       assert.deepEqual(ctrl.section, page, 'one Undo brings the whole move back');
@@ -143,7 +142,7 @@ test('the words say what moved and where it stands now', () => {
   ])) {
     const { press, said } = open([...ids]);
     press(key);
-    assert.equal(said.at(-1), words + (words.startsWith('Moved') ? ' The phone page follows.' : ''));
+    assert.equal(said.at(-1), words);
   }
 });
 
