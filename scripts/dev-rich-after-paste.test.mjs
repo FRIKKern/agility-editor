@@ -60,7 +60,7 @@ for (const { from, clip, how, leave, slow } of all)
       await press('Escape');
       await sleep(100);
       assert.ok(await evaluate(`${EDITOR}.readOnly`), 'a save is on its way');
-      start += 'Ok. ';
+      start += 'Ok.'; // A paragraph is stored without its outer spaces.
     }
     await pasted(page, clip);
     await leave(page);
@@ -104,10 +104,11 @@ for (const width of [1440, 390]) for (const scheme of /** @type {const} */ (['li
       return r.top >= 0 && r.bottom <= innerHeight; })()`);
     assert.ok(seen, 'the end of the paste is in sight');
     assert.ok(await evaluate(`${TEXT}.scrollWidth <= ${TEXT}.clientWidth + 1`), 'no line runs out of the box');
-    // Where each paragraph's words begin, on the page.
+    // Where each paragraph's words begin, under the title: while it saves, the page has a line more above the canvas.
     const lines = () => evaluate(`[...document.querySelectorAll('[data-slot=agility-block] p')]
       .filter((p) => !p.querySelector('p')).map((p) => { const range = document.createRange();
-        range.selectNodeContents(p); return Math.round(range.getBoundingClientRect().top + scrollY); })`);
+        range.selectNodeContents(p); return Math.round(range.getBoundingClientRect().top
+          - document.querySelector('[data-block-id=h1]').getBoundingClientRect().top); })`);
     const open = await lines();
     await press('Escape');
     await until(async () => (await saved()).blocks.length > 5, 'the pasted paragraphs');
@@ -117,6 +118,7 @@ for (const width of [1440, 390]) for (const scheme of /** @type {const} */ (['li
       `no line moves when the box closes: ${open} and ${closed}`);
     assert.equal(await evaluate(`${EDITOR}.selected.join() === ${EDITOR}.section.blocks.at(-3).id`), true,
       'the last pasted paragraph is chosen');
+    await until(() => evaluate(`!${EDITOR}.readOnly`), 'the save');
     await shot('rich-article-saved');
     await press('z', CTRL);
     await until(async () => (await saved()).blocks.length < 6, 'the paste taken back');
