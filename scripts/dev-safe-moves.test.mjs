@@ -36,7 +36,7 @@ for (const n of [2, 3]) for (const width of [1440, 390]) {
     });
     pid = await startTestChrome(t, port);
     tab = await openTab(port);
-    const { evaluate, key, send } = tab, { open, block, carry, wait, draft } = dropper(tab, server.url);
+    const { evaluate, send } = tab, { open, block, carry, wait, draft } = dropper(tab, server.url);
     const settled = () => wait(`${EDITOR}.readOnly === false && !document.querySelector('${GHOST}')`);
     const shot = async (/** @type {string} */ name) => {
       if (!CAPTURES) return;
@@ -59,7 +59,11 @@ for (const n of [2, 3]) for (const width of [1440, 390]) {
       ['c1t', 'ArrowUp', 1], ['c0t', 'ArrowDown', 2], ['button', 'ArrowUp', 7]])) {
       await open(width, 2400, 16, false, columnsPage(n));
       await evaluate(`${EDITOR}.focusBlock('${id}')`);
-      for (let i = 0; i < times; i++) await key(name, name, 1);
+      // Alt is held for all the presses, which makes them one step.
+      for (let i = 0; i < times; i++) for (const type of ['rawKeyDown', 'keyUp']) {
+        await send('Input.dispatchKeyEvent', { type, key: name, code: name, modifiers: 1 });
+      }
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Alt', code: 'AltLeft' });
       await settled();
       await evaluate(`new Promise((done) => setTimeout(done, 700))`); // A row of keys ends after 600 ms.
       await settled();
