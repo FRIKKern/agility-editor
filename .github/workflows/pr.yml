@@ -37,8 +37,8 @@ jobs:
     needs: plan
     strategy:
       fail-fast: false
-      # 4 jobs at a time until 2026-12-25 14:00, then 2 again (see scripts/ci-list.mjs).
-      max-parallel: 4
+      # 2 jobs at a time: agility holds 4 hosted jobs at once across its runs (see scripts/ci-list.mjs).
+      max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     uses: ./.github/workflows/run.yml
     with:
