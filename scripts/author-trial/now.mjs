@@ -1,125 +1,69 @@
-// The stories the next run plays. Sixth look: the whole article, a long undo, a field, the keyboard alone, the phone.
+// The stories the next run plays. Seventh look: typing at once in every new block, leaving while writing, the phone.
 const add = async (me, name) => { await me.click('+ Block'); await me.click(name); await me.wait(600); };
-const write = async (me, old, words) => {
-  await me.click(old, { any: true, times: 2, dx: -40 });
-  await me.wait(300);
-  await me.key('Control+a');
-  await me.type(words);
-};
+const NEW = ['Heading', 'Paragraph', 'Image', 'Quote', 'Action', 'Add Hero', 'Add Split feature', 'Add Callout card',
+  'Add Metric strip', 'Add List', 'Add Form group'];
+const typed = (name) => [`new-${name.replace('Add ', '').replace(/ /g, '-').toLowerCase()}`, {
+  async play(me) {
+    await me.open('/');
+    await add(me, name);
+    await me.at(`NEW ${name}, before typing`);
+    await me.type('Opening hours today');
+    await me.at(`NEW ${name}, after typing`);
+    await me.see('typed at once');
+    await me.key('Escape');
+    await me.wait(500);
+    await me.history(`NEW ${name}, after Escape`);
+    await me.click('Undo');
+    await me.wait(500);
+    await me.history(`NEW ${name}, after one Undo`);
+    await me.see('one undo');
+  },
+}];
 export const stories = {
-  article: {
+  ...Object.fromEntries(NEW.map(typed)),
+  leaving: {
     async play(me) {
-      await me.open('/');
-      await write(me, 'Welcome', 'The Saturday market by the river');
-      await me.key('Enter');
-      await me.wait(500);
-      await me.at('Enter after the title');
-      await me.key('Control+a');
-      await me.type('Thirty growers, one square and the best strawberries of the year.');
-      for (const words of ['The market opens at nine every Saturday, rain or shine.',
-        'Bring a bag and some change.', 'Dogs are welcome on a lead.', 'The last stall closes at two.',
-        'Come early for the bread.']) { await me.key('Enter'); await me.wait(500); await me.type(words); }
-      await me.key('Escape');
-      await me.wait(500);
-      await me.see('title lead and five paragraphs', { full: true });
-      await add(me, 'Quote');
-      await me.type('We pick at five and sell at nine.');
-      await me.key('Escape');
-      await me.wait(400);
-      await add(me, 'Add List');
-      for (const [i, words] of ['Strawberries', 'New potatoes', 'Goat cheese'].entries()) {
-        await me.click(`Item ${i + 1}`);
+      const write = async (words) => {
+        await me.clickAt(480, 316, { times: 2 });
+        await me.wait(400);
         await me.key('Control+a');
         await me.type(words);
-      }
-      await me.click('Apply');
-      await me.wait(600);
-      await me.see('quote and list');
-      await write(me, 'Return to the top', 'See the map of stalls');
-      await me.key('Enter');
-      await me.wait(500);
-      await me.see('button named');
-      await add(me, 'Add Form group');
-      await me.see('form panel');
-      await me.see('whole article', { full: true });
-      await me.click('Check page');
-      await me.wait(16000);
-      await me.see('checked', { full: true });
-      await me.click('Email');
-      await me.wait(900);
-      await me.see('email', { full: true });
-      await me.click('Terminal');
-      await me.wait(900);
-      await me.see('terminal', { full: true });
-      await me.click('Web');
-      await me.click('Compact');
-      await me.wait(600);
-      await me.see('phone layout', { full: true });
-      await me.click('Wide');
-      for (let i = 0; i < 30; i++) await me.click('Undo');
-      await me.see('undone thirty times', { full: true });
+      };
+      await me.open('/');
+      await write('I was writing when I pressed reload and then Cancel');
+      me.tab.state.leave = false;
       await me.reload();
-      for (let i = 0; i < 30; i++) await me.click('Redo');
-      await me.see('reloaded and redone', { full: true });
+      await me.see('reload then cancel');
+      me.tab.state.leave = true;
+      await me.reload();
+      await me.see('reload then leave');
+      await me.clickAt(480, 316);
+      await me.click('Text', { role: 'textarea' });
+      await me.key('Control+a');
+      await me.type('In the panel when I pressed reload');
+      await me.reload();
+      await me.see('reload with panel words');
+    },
+  },
+  phone: {
+    width: 390,
+    async play(me) {
+      await me.open('/');
+      await me.click('+ Block');
+      await me.see('block menu');
+      await me.click('Add List');
+      await me.wait(700);
+      await me.see('after add list');
+      await me.click('+ Block');
+      await me.click('Paragraph');
+      await me.wait(700);
+      await me.type('Typed on the phone');
+      await me.see('after add paragraph');
+      await me.click('Check page');
+      await me.wait(15000);
+      await me.see('checked');
       await me.open('/live');
       await me.see('live', { full: true });
-    },
-  },
-  'field-change': {
-    async play(me) {
-      await me.open('/');
-      await me.clickAt(480, 316);
-      await me.click('Use “Body”');
-      await me.click('Add field and fill this block');
-      await me.wait(900);
-      await me.click('Show document field');
-      await me.wait(600);
-      await me.at('show document field');
-      await me.see('document field shown');
-      await me.clickAt(480, 316, { times: 2 });
-      await me.see('double clicked where the text was');
-      await me.click('Start with a shape', { any: true, times: 2, dx: -60 });
-      await me.wait(500);
-      await me.at('double-click on the filled text');
-      await me.see('double clicked the filled text');
-      await me.type('Words from the field');
-      await me.see('typed on the filled text');
-      await me.click('Stop filling this block');
-      await me.wait(600);
-      await me.see('stopped filling');
-    },
-  },
-  'type-in-new-again': {
-    async play(me) {
-      await me.open('/');
-      for (const name of ['Heading', 'Action', 'Paragraph']) {
-        await add(me, name);
-        await me.type('Opening hours today');
-        await me.see(`typed in new ${name}`);
-        await me.key('Escape');
-      }
-    },
-  },
-  'paste-in-text': {
-    async play(me) {
-      await me.open('/');
-      for (const source of ['plain', 'word', 'web']) {
-        await me.clickAt(480, 316, { times: 2 });
-        await me.wait(300);
-        await me.key('Control+a');
-        await me.paste(source);
-        await me.see(`${source} pasted`);
-        await me.key('Escape');
-        await me.wait(400);
-        await me.see(`${source} saved`, { full: true });
-      }
-    },
-  },
-  'keyboard-only': {
-    async play(me) {
-      await me.open('/');
-      for (let i = 0; i < 24; i++) { await me.key('Tab'); await me.at(`tab ${i + 1}`); }
-      await me.see('after tabs');
     },
   },
 };

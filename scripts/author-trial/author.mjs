@@ -80,6 +80,11 @@ export async function author({ port, url, out, name, width = 1440, files }) {
       await log(`${what}: typing goes to ${(await evaluate(CONTROLS)).split('\n').find((l) => l.includes('FOCUS'))
         ?? 'nothing'}`);
     },
+    /** The list under History, as the author reads it. */
+    async history(what) {
+      const words = await evaluate(`document.body.innerText.split('\\nHistory\\n').at(-1)`);
+      await log(`${what}: history says ${words.trim().split('\n').filter(Boolean).join(' / ').slice(0, 400)}`);
+    },
     async where(words, how) { return evaluate(find(words, how)); },
     /** Clicks the control or text that reads `words`. Says so, and goes on, when it is not on the screen. */
     async click(words, how = {}) {
