@@ -23,8 +23,7 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
         console.log(`PLACE ${lookName(look)} ${when} ${turn}: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
         ok(Math.abs(after.block - before.block) <= 2, `${turn}: ${before.block} before, ${after.block} after`);
       }
-      deepEqual(await me.evaluate(`[${EDITOR}.style.minHeight, ${EDITOR}.style.minBlockSize,
-        document.documentElement.style.length]`), ['', '', 0], 'nothing is left behind');
+      equal(await me.evaluate(`${EDITOR}.style.minBlockSize`), '', 'nothing is left behind');
       await me.shot(`keep-place-${when.replaceAll(' ', '-')}`);
     });
   }
@@ -44,23 +43,17 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
     page.open();
     picture.open();
     equal((await me.ready()).y, 0, 'the top, where the author went');
-    // Down again, and the pictures are still on their way as the author scrolls: what they look at stays put.
+    // Down again, and the pictures are still on their way as the author scrolls: no later move of the page.
     await evaluate(`scrollTo({ top: ${y}, behavior: 'instant' })`);
     await me.still();
     const again = gate();
     Object.assign(me.late, { page: 0, picture: again.kept });
     await me.reload();
-    await me.wait(`${EDITOR}?.readOnly === false`);
+    await me.wait(`${EDITOR}?.readOnly === false && Math.round(scrollY) === ${y}`);
     await wheel(-300);
-    await me.wait(`Math.round(scrollY) !== ${y}`);
-    await me.still();
-    const [id, top] = await evaluate(`(() => { const el = [...document.querySelectorAll('[data-slot=agility-block]')]
-      .find((node) => node.getBoundingClientRect().top >= 0);
-      return [el.dataset.blockId, Math.round(el.getBoundingClientRect().top)]; })()`);
+    await me.wait(`Math.round(scrollY) === ${y - 300}`);
     again.open();
-    await me.ready();
-    equal(await evaluate(`Math.round(document.querySelector('[data-block-id="${id}"]').getBoundingClientRect().top)`),
-      top);
+    equal((await me.ready()).y, y - 300, 'where the author went');
   });
 }
 

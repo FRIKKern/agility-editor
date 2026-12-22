@@ -1,9 +1,7 @@
 // After a reload the browser puts the author back where they were, by itself: it did so while the page was still empty,
 // so there was nowhere to go but the top. Here the canvas keeps the height it had until the editor knows what it
 // shows, and the browser finds its way.
-// A picture above has no height until it arrives. Meanwhile the browser would hold on to whatever stands in the window
-// too early (scroll anchoring) and end up elsewhere, so it lets go until the pictures are there, or until the author
-// does something: from then on what they look at stays put.
+// A picture above has no height until it arrives, so the height is kept for those too: then all of it is as it was.
 // A page with no blocks, or one that couldn't be loaded, has no place to go back to. The height goes at once, and an
 // author who has done nothing yet sees the page from its top, where it says so, as after a reload without all this.
 
@@ -38,11 +36,10 @@ export function keepPlace(doc, editor) {
   const [visit] = /** @type {PerformanceNavigationTiming[]} */ (win.performance.getEntriesByType('navigation'));
   // An address with a # names its own place, and another width gives the page another height.
   const keeps = was?.wide === win.innerWidth && !hash && /^(reload|back_forward)$/.test(visit?.type);
-  const root = doc.documentElement.style, failed = doc.getElementById('draft-error');
+  const failed = doc.getElementById('draft-error');
   let acted = false, keeping = false, drawn = false;
   const act = () => {
     acted = true;
-    root.removeProperty('overflow-anchor');
     for (const type of ACTS) win.removeEventListener(type, act, true);
   };
   const end = () => {
@@ -79,6 +76,5 @@ export function keepPlace(doc, editor) {
   if (!was || !keeps) return;
   keeping = true;
   editor.style.minBlockSize = `${was.high}px`;
-  root.setProperty('overflow-anchor', 'none');
   for (const type of ACTS) win.addEventListener(type, act, { capture: true, passive: true });
 }
