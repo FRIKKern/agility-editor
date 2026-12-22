@@ -81,7 +81,8 @@ test('Load the newer version takes a photo on its way with it', OPTIONS, async (
   equal(await evaluate(`fetch('/api/draft', { method: 'PUT', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ section: ${JSON.stringify(theirs)}, fields: [] }) }).then((res) => res.status)`), 200);
   await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Mine' } })`);
-  await until(() => evaluate(`${query('#load-newer [data-slot=button]')}?.checkVisibility() === true`), 'the refused save');
+  await until(() => evaluate(`${query('#load-newer [data-slot=button]')}?.checkVisibility() === true`),
+    'the refused save');
   await loadNewer(evaluate, press);
   await until(() => evaluate(`${EDITOR}.section.blocks[0].heading === 'Theirs'`), 'their version');
   await dropped(theirs);

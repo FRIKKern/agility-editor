@@ -16,9 +16,9 @@ export const CHANGED = 'The image was not added: the picture here changed while 
 export const STOPPED = 'The chosen image was not added, since you began to write an address.';
 export const SAME = 'This picture is already here.';
 export const READY = 'The image is ready. It goes in when you have finished the text you are writing.';
-/** How long a finished picture waits for a save, in ms, and how often it asks. It waits for the author's own writing
- * for as long as that takes. */
-const SAVE_WAIT = 30000, SAVE_ASK = 200;
+/** How often a finished picture asks whether it can go in, in ms. It waits for a save or for the author's own writing
+ * for as long as that takes; an editor that refuses it for another reason gets this long. */
+const ASK = 200, REFUSAL_WAIT = 5000;
 /** How often a picture is made ready again when the page has filled up meanwhile. */
 const TRIES = 3;
 
@@ -84,9 +84,9 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
         if (place.imageIssue?.(patch)) return 'full';
         if (place.onPatch(patch, false) !== false) return 'in';
       }
-      if (waited >= SAVE_WAIT || (!writing && place.block()?.id === start.id && locked())) return REFUSED;
-      if (!writing) waited += SAVE_ASK;
-      await new Promise((done) => win.setTimeout(done, SAVE_ASK));
+      if (waited >= REFUSAL_WAIT || (!writing && place.block()?.id === start.id && locked())) return REFUSED;
+      if (!writing && !page.saving()) waited += ASK;
+      await new Promise((done) => win.setTimeout(done, ASK));
     }
   }
 
