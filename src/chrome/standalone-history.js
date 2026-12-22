@@ -87,7 +87,8 @@ export function mountStandaloneHistory(el, ledger) {
         // were written there, they're being saved by then, and the page says that it changed somewhere else too.
         live.close();
         const again = () => {
-          if (doc.activeElement === text) return;
+          // A formatted paragraph has focus on its words, inside the box.
+          if (doc.activeElement?.closest?.(WRITING) === text) return;
           for (const type of ['focusin', 'focusout']) doc.removeEventListener(type, later);
           if (stream === live) this.watch(draft, onEdit);
         };

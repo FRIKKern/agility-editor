@@ -3,9 +3,10 @@
 // the typing and its own undo while the box is open. Leaving it is one step in the page's history.
 import { cleanRuns } from '../model/editor-runs.js';
 import { deepActiveElement } from './canvas-focus.js';
+import { COMPOSING, markComposing } from './composing.js';
 import { openChanges } from './open-changes.js';
-import { caretAfter, caretPlace, openPaper, paperKey, placeCaret, readPaper, surfaceOf,
-  takeNote } from './paper-editor.js';
+import { caretPlace, openPaper, paperKey, placeCaret, readPaper, surfaceOf, takeNote } from './paper-editor.js';
+import { linkPart } from './rich-link.js';
 import { textHost } from './text-host.js';
 
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
@@ -57,11 +58,12 @@ export function editRich(node, edit, draft) {
   // A render can take the box away before its words are saved, and the editor empties itself when that happens.
   const read = () => box.isConnected ? words = readPaper(box) : words;
   const blank = () => !surface.textContent?.trim();
-  const focused = () => box.contains(deepActiveElement(box)) || !!link?.contains(deepActiveElement(box));
+  const inside = (/** @type {Node | null} */ node) => box.contains(node) || link.holds(node);
+  const focused = () => inside(deepActiveElement(box));
   const close = (/** @type {boolean} */ refocus) => {
     const back = refocus && focused();
     open = false;
-    tell(false);
+    link.tell(false);
     if (edit.continuation) host.remove();
     else host.replaceChildren(...shown);
     if (back && node.isConnected) node.focus({ preventScroll: true });
@@ -71,39 +73,6 @@ export function editRich(node, edit, draft) {
   hint.setAttribute('aria-hidden', 'true');
   hint.style.cssText = 'position:absolute;color:var(--ui-muted-foreground)';
   const showHint = () => { if (blank()) host.prepend(hint); else hint.remove(); };
-  /** @type {OpenLink | null} */ let link = null;
-  /** Focus is on its way into the link field. */ let linking = false;
-  // The panel's Link button follows this: whether there is anything to link, and the link the caret is in.
-  const tell = (/** @type {boolean} */ on) => {
-    const { selection, link: at } = on ? box.state() : { selection: { empty: true }, link: null };
-    box.dispatchEvent(new (doc.defaultView?.CustomEvent ?? CustomEvent)('agility-link-state', { bubbles: true,
-      detail: { words: !selection.empty, href: at?.href ?? '', open: openLink } }));
-  };
-  const openLink = () => {
-    const { selection, link: at } = box.state(), here = doc.getSelection();
-    if (link || saving || !open || !here?.rangeCount) return;
-    if (selection.empty && !at) { edit.hint(surface, 'Select the words to link first.'); return; }
-    const range = here.getRangeAt(0).cloneRange(), from = range.startContainer;
-    const whole = selection.empty && (from.nodeType === 1 ? /** @type {Element} */ (from) : from.parentElement)
-      ?.closest('a');
-    if (whole) range.selectNodeContents(whole);
-    linking = true;
-    link = edit.link?.({
-      box, range, href: at?.href ?? '',
-      save: (href) => box.toggleMark('link', { href }),
-      remove: () => { box.toggleMark('link'); },
-      typed: address,
-      closed(how) {
-        link = null;
-        address(false);
-        if (how === 'left') { left(); return; }
-        box.focusSelection();
-        // The next keystroke goes after the linked words. After a cancel they are selected as they were.
-        if (how === 'saved') caretAfter(box);
-      },
-    }) ?? null;
-    linking = false;
-  };
   const cancelDraft = () => { close(true); edit.resume?.(); };
   /** @param {boolean} refocus @param {number} [split] how many paragraphs stay before the caret's */
   const finish = async (refocus, advance = false, split = 0) => {
@@ -169,7 +138,7 @@ export function editRich(node, edit, draft) {
       else if (back && !draft && !box.can('redo') && !ev.repeat) edit.undo?.();
     } else if (mod && key === 'k' && !ev.shiftKey) {
       stop();
-      if (!ev.repeat) openLink();
+      if (!ev.repeat) link.open();
     } else if (ev.key === 'Escape') {
       stop();
       finish(true);
@@ -206,7 +175,9 @@ export function editRich(node, edit, draft) {
   // unsaved words hears one for each step.
   const changed = () => box.dispatchEvent(new (doc.defaultView?.Event ?? Event)('input', { bubbles: true }));
   box.addEventListener('bp-canvas-history', changed);
-  const address = openChanges(box, edit.runs, read);
+  const link = linkPart(box, surface, { ask: edit.link, hint: edit.hint, ready: () => open && !saving,
+    address: openChanges(box, edit.runs, read), left: () => left() });
+  markComposing(box);
   if (draft) changed();
   showHint();
   // As the plain box: commit after the render or press that took focus, and keep the box when the window is left.
@@ -214,17 +185,19 @@ export function editRich(node, edit, draft) {
   const left = () => {
     if (!open) return;
     read();
-    queueMicrotask(() => {
+    const leave = () => {
       if (!open || (box.isConnected && doc.hasFocus?.() === false)) return;
       if (!wait(held)) finish(false);
-    });
+    };
+    // Leaving ends a letter that was being composed: its last form comes first.
+    box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
   };
-  box.addEventListener('blur', () => { if (link) link.close(); else left(); });
+  box.addEventListener('blur', () => { if (link.field) link.field.close(); else left(); });
   box.addEventListener('focusout', (ev) => {
     const to = /** @type {Node | null} */ (/** @type {FocusEvent} */ (ev).relatedTarget);
-    if (!box.contains(to) && !link?.contains(to) && !linking) left();
+    if (!inside(to)) left();
   });
-  box.addEventListener('bp-selection-change', () => { if (open && !link) tell(true); });
+  box.addEventListener('bp-selection-change', () => { if (open && !link.field) link.tell(true); });
   if (!draft || deepActiveElement(node) === node) {
     box.focusSelection();
     const end = Infinity;
