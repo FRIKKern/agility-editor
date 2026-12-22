@@ -37,9 +37,11 @@ function drawing(size) {
 const MOVING = Buffer.from('47494638396101000100800000000000ffffff21ff0b4e45545343415045322e300301000000'
   + '21f90400640000002c000000000100010000020244010021f90400640000002c00000000010001000002024c01003b', 'hex');
 
-for (const width of [1440, 390]) {
-  test(`a new picture asks for its own words at ${width}`, { timeout: 240000, skip: !findChrome() }, async (t) => {
-    const tab = await openPhotoTab(t, undefined, width);
+for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dark']])) {
+  test(`a new picture asks for its own words at ${width} in ${scheme}`, {
+    timeout: 240000, skip: !findChrome(),
+  }, async (t) => {
+    const tab = await openPhotoTab(t, undefined, width, scheme);
     const { evaluate, saved, select, choose, said, settled, shot, click, send } = tab;
     const [photo, other] = await drawPhotos(tab.port, [6, 7].map((seed) =>
       ({ width: 1600, height: 1200, seed, type: 'image/jpeg', quality: 0.9 })));
@@ -65,6 +67,7 @@ for (const width of [1440, 390]) {
     await choose('holiday.jpg', Buffer.from('Not a picture at all.'));
     await until(async () => /“holiday\.jpg” could not be opened/.test(await said()), 'the plain message');
     deepEqual(await saved(), start);
+    await shot('no-picture');
 
     await choose('market.jpg', photo);
     await become(({ src }) => src !== start.src, 'the new picture');

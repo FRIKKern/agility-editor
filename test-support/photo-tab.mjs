@@ -11,11 +11,12 @@ export const button = (/** @type {string} */ name) => `${PANEL} ui-button[aria-l
 export const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const CAPTURES = process.env.AGILITY_PHOTO_CAPTURES;
 
-/** @param {import('node:test').TestContext} t @param {(section: any) => void} [edit] @param {number} [width] */
-export async function openPhotoTab(t, edit, width = 1440) {
+/** @param {import('node:test').TestContext} t @param {(section: any) => void} [edit] @param {number} [width]
+ * @param {'light' | 'dark'} [scheme] */
+export async function openPhotoTab(t, edit, width = 1440, scheme = 'light') {
   const dir = await mkdtemp(join(tmpdir(), 'agility-photo-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const tab = await openEditor(t, width, 'light', edit, CAPTURES), { evaluate, send, draft } = tab;
+  const tab = await openEditor(t, width, scheme, edit, CAPTURES), { evaluate, send, draft } = tab;
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   /** How large the window is and how many device pixels a CSS pixel has. @param {number} w @param {number} sharp */
   const view = (w, sharp) => send('Emulation.setDeviceMetricsOverride',
