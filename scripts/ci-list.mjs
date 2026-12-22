@@ -7,6 +7,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 export const CAP = 15;
 export const JOBS = [
   { name: 'the panel and the form', run: 'sh scripts/lab.sh new', minutes: 15 },
+  { name: 'as it was reviewed', run: 'sh scripts/lab.sh before', minutes: 15 },
   { name: 'the proof', run: 'sh scripts/lab.sh proof', minutes: 15 },
   {
     name: 'who owns the words',

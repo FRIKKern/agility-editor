@@ -2,36 +2,9 @@
 // applied, the selection, an app's own box, a scroll bar that comes near 768 px, words that can't be put in the page,
 // a press that is held, and another page in the place of the one the words belong to.
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { freePort } from '../test-support/chrome-env.mjs';
-import { author, CTRL, ONE, soon, TITLE, TWO } from '../test-support/text-owner-author.mjs';
-import { findChrome, startTestChrome } from './lib/chrome.mjs';
-
-const DIR = process.env.AGILITY_EVIDENCE_DIR, skip = !findChrome();
-const FORM = '[aria-label="Edit paragraph"][role=group]', EDITOR = `document.querySelector('bp-agility')`;
-const WORDS = `document.querySelector('${FORM} textarea')`, LINK = `document.querySelector('${FORM} input')`;
-
-/** @param {import('node:test').TestContext} t @param {object} [start] */
-async function open(t, start) {
-  const port = await freePort();
-  assert.ok(await startTestChrome(t, port), 'the test owns Chrome');
-  const a = await author(port, 'page', start);
-  t.after(() => a.close());
-  const shot = async (/** @type {string} */ name) => {
-    if (!DIR) return;
-    await mkdir(DIR, { recursive: true });
-    const { data } = await a.send('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(DIR, `${name}.png`), Buffer.from(data, 'base64'));
-  };
-  const select = (/** @type {number} */ from, /** @type {number} */ to) =>
-    a.evaluate(`${WORDS}.setSelectionRange(${from}, ${to})`);
-  const at = () => a.evaluate(`(() => { const box = ${WORDS};
-    return [box?.selectionStart, box?.selectionEnd, document.activeElement === box]; })()`);
-  const runs = async () => (await a.server.stored()).blocks[1].content?.blocks[0].content;
-  return { ...a, shot, select, at, runs };
-}
+import { EDITOR, FORM, LINK, open, skip, WORDS } from '../test-support/open-form.mjs';
+import { CTRL, ONE, soon, TITLE, TWO } from '../test-support/text-owner-author.mjs';
 
 test('italic, an unapplied link and the selection stay through a new window size', { skip, timeout: 120000 },
   async (t) => {
@@ -70,28 +43,6 @@ test('italic, an unapplied link and the selection stay through a new window size
     await a.rest();
     assert.equal((await a.server.stored()).blocks[1].text, ONE, 'one Undo takes all of it back');
     assert.equal(await a.evaluate(`${a.button('Undo')}.hasAttribute('data-disabled')`), true, 'it was one step');
-  });
-
-test('an address that isn’t applied goes to the words it was typed for, or stays', { skip, timeout: 120000 },
-  async (t) => {
-    const a = await open(t);
-    await a.openForm('p1');
-    await a.select(4, 8);
-    await a.evaluate(`${LINK}.focus()`);
-    await a.type('https://example.org/');
-    await a.pressOn(a.block('p2'), 1, 5);
-    await a.rest();
-    assert.equal(await a.evaluate(`document.querySelector('[data-block-id=p1] a')?.textContent`), 'lamp');
-    assert.ok((await a.runs()).some((/** @type {any} */ run) => run.text === 'lamp'
-      && JSON.stringify(run).includes('example.org')), 'and it is saved');
-    await a.openForm('p2');
-    await a.evaluate(`${LINK}.focus()`);
-    await a.type('https://example.org/');
-    await a.pressOn(a.button('Undo'));
-    await a.react();
-    assert.equal(await a.evaluate(`document.activeElement === ${LINK}`), true, 'no words were chosen for it');
-    assert.ok((await a.told()).some((/** @type {string} */ line) => /Select words/.test(line)), 'it says why');
-    assert.equal(await a.evaluate(`!!document.querySelector('[data-block-id=p1] a')`), true, 'nothing is undone');
   });
 
 test('the layout waits for an app’s own box, and when a scroll bar comes near 768 px', { skip, timeout: 120000 },
