@@ -1,12 +1,14 @@
-import { canvasLabel, shortLabel } from '../model/block-name.js';
-import { displayBlock, fieldTitle } from '../model/bound-display.js';
+import { shortLabel } from '../model/block-name.js';
+import { fieldTitle } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
-import { fieldGone } from '../model/missing-field.js';
 import { mountParagraphEditor } from './paragraph-editor.js';
-import { fieldFlow } from './field-flow.js';
 import { createBindingPanel } from './binding-panel.js';
+import { choiceWords } from './field-choice.js';
+import { fieldFlow } from './field-flow.js';
+import { mountFieldWords } from './field-words.js';
+import { movesWords, selectedBlock, stoppedLabel, valueWords } from './filled-block.js';
 
-export { compatibleTypes, fieldIssue };
+export { compatibleTypes, fieldIssue, selectedBlock, stoppedLabel };
 
 /** @typedef {import('../model/binding.js').BindingBlock} BindingBlock */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
@@ -27,25 +29,6 @@ export { compatibleTypes, fieldIssue };
 const EVENTS = ['bp-agility:select', 'bp-agility:ops', 'bp-agility:error'];
 const WRAP = { boxSizing: 'border-box', maxWidth: '100%', height: 'auto', minHeight: 'var(--bark-button-height)',
   paddingBlock: 'var(--ui-spacing, 0.25rem)', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'start' };
-
-/**
- * What the panel shows for the editor's current selection: one selected block, or nothing.
- * @param {Pick<Editor, 'section' | 'selected' | 'values'>} editor @param {DocField[]} [fields]
- * @returns {PanelBlock | null}
- */
-export function selectedBlock({ section, selected, values }, fields) {
-  const block = selected.length === 1 ? section?.blocks.find(({ id }) => id === selected[0]) : undefined;
-  if (!block) return null;
-  const field = block.binding?.field;
-  const types = block.type === 'cards' || block.type === 'divider' ? [] : compatibleTypes(block, block.binding?.mode);
-  return { id: block.id, label: canvasLabel(displayBlock(block, values, fields)),
-    binding: typeof field === 'string' ? field : null, compatibleTypes: types };
-}
-
-/** Stop filling's step, by the field's title, or in quotes when `fields` lacks it, as the panel names it.
- * @param {string} field @param {readonly DocField[]} fields */
-export const stoppedLabel = (field, fields) =>
-  `Stopped filling from ${fieldGone(field, fields) ? `“${field}”` : shortLabel(fieldTitle(field, fields))}`;
 
 /**
  * Mounts the field binding panel as a `.panel` region in `parent` and keeps it in step with the editor's selection.
@@ -89,24 +72,27 @@ export function mountBindingPanel(editor, parent, {
       const chosen = fields.find(f => f.name === field);
       if (!chosen) return;
       const pick = overwrite => attempt(() => flow.pick(id, chosen, overwrite));
-      if (flow.valueOf(field) != null) return inspector.confirmField(fieldTitle(field, fields), pick);
-      if (flow.prose(flow.target(id))) pick(false);
-      else bind(id, field);
+      const held = flow.valueOf(field), own = flow.own(id, chosen);
+      const same = JSON.stringify(held) === JSON.stringify(own);
+      if (editor.accept) bind(id, field);
+      // An empty field takes the block's words, so none leave the page. One that holds others is the author's to settle.
+      else if (held == null || held === '' || own === undefined || same) pick(!same && own !== undefined);
+      else return inspector.confirmField(choiceWords(fieldTitle(field, fields), valueWords(held), valueWords(own)), pick);
       sync();
+      if (words.empty) words.focus();
     },
     onUnbind: (id) => {
-      const field = editor.section?.blocks.find((block) => block.id === id)?.binding?.field;
-      editor.apply({ op: 'clear-block-binding', id }, field ? stoppedLabel(field, fields) : undefined);
+      const field = flow.target(id)?.binding?.field;
+      if (field) flow.stop(id, stoppedLabel(field, fields));
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {
       const field = { name, title: title.trim(), type: /** @type {DocField['type']} */ (type) };
       // Only local drafts can commit a field value. With an acceptor, let addField report and roll back the bind.
-      if (!editor.accept && flow.prose(flow.target(bindBlockId))) {
-        return attempt(() => flow.create(bindBlockId, field));
-      }
-      addField(field, bindBlockId);
+      if (!editor.accept) attempt(() => flow.create(bindBlockId, field));
+      else addField(field, bindBlockId);
       sync();
+      if (words.empty) words.focus();
     },
     // The field comes back with the title and type it last had here, else titled by its name, as "Add field" makes it.
     onAddBack: (id, name) => {
@@ -144,8 +130,11 @@ export function mountBindingPanel(editor, parent, {
   const onStep = (event) => {
     if (event.target !== editor) return;
     const detail = /** @type {CustomEvent} */ (event).detail;
-    if (detail?.ops?.some(op => op.op === 'field-value' && (op.before.created || op.after.created))) {
-      fields.splice(0, fields.length, ...docFields(editor.fields, null));
+    for (const { op, before, after } of detail?.ops ?? []) {
+      if (op !== 'field-value' || !(before.created || after.created)) continue;
+      const { name } = before.created ?? after.created, at = fields.findIndex(field => field.name === name);
+      if (after.created) fields.splice(at < 0 ? fields.length : at, Number(at >= 0), { ...after.created });
+      else if (at >= 0) fields.splice(at, 1);
       report();
     }
     const side = detail?.history;
@@ -174,9 +163,11 @@ export function mountBindingPanel(editor, parent, {
   // The region's heading names it; a second "Fill from a field" name would be read twice.
   inspector.panel.removeAttribute('aria-label');
   const empty = doc.createElement('p');
-  empty.textContent = 'Select one block on the canvas to fill it from a document field.';
+  empty.textContent = 'Select one block on the canvas to fill it from a document field. '
+    + 'Several blocks can show the same field, so you change its words once.';
   host.append(heading, empty, inspector.panel);
   parent.append(host);
+  const words = mountFieldWords(editor, inspector.panel, flow, fields);
   // Its one column follows the window, so nothing scrolls sideways on a phone at 200 % text (WCAG 1.4.10): the
   // fields narrow, and a button's words wrap inside it, growing it down rather than out.
   const creation = /** @type {HTMLElement} */ (inspector.panel.querySelector('[data-slot=agility-field-creation]'));
@@ -192,6 +183,7 @@ export function mountBindingPanel(editor, parent, {
   const paragraph = mountParagraphEditor(editor, inspector.panel, flow, fields);
   function sync() {
     paragraph.sync();
+    words.sync();
     for (const field of fields) known.set(field.name, { ...field });
     const block = selectedBlock(editor, fields);
     if (block && flow.prose(flow.target(block.id))) {
@@ -199,6 +191,7 @@ export function mountBindingPanel(editor, parent, {
       if (suggestion?.type === 'portableDoc') block.compatibleTypes = ['portableDoc'];
       Object.assign(block, { suggestion });
     }
+    if (block) Object.assign(block, { moves: movesWords(editor.section, block.id) });
     inspector.sync({ block, fields: fields.map((field) => ({ ...field })), readOnly: editor.readOnly });
     empty.hidden = Boolean(block);
   }
@@ -225,6 +218,7 @@ export function mountBindingPanel(editor, parent, {
     get fields() { return fields.map((field) => ({ ...field })); },
     destroy() {
       paragraph.destroy();
+      words.destroy();
       for (const name of EVENTS) editor.removeEventListener(name, sync);
       editor.removeEventListener('bp-agility:ops', onStep, true);
       host.remove();

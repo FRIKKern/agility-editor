@@ -11,6 +11,10 @@ export function inspectorBinding(block, keys, fields, values) {
 
 const BOUND_START = 'Filled from ';
 const BOUND_END = '. Stop filling this block to edit these words here.';
+// The words a field keeps are written in Fill from a field (field-words.js), where the button under this note leads.
+const SHOWN_THERE = new Set(['heading', 'text', 'body', 'quote', 'metricLabel']);
+const WORDS_END = '. To change these words, press Show document field.';
+const LINK_END = '. To change this link, press Show document field.';
 
 /** @param {HTMLInputElement | HTMLTextAreaElement} input */
 export function setInspectorTextDirection(input) {
@@ -39,6 +43,8 @@ export function bindingNote(note, field, fields, hint = '', end = BOUND_END) {
   // A field the document's list lacks is named in quotes, as Fill from a field names it.
   const gone = Boolean(field) && fieldGone(field, fields);
   const [start, close] = gone ? [`${BOUND_START}“`, `”, ${NO_LONGER}`] : [BOUND_START, ''];
+  const key = note.closest('ui-field')?.querySelector('input, textarea')?.getAttribute('name') ?? '';
+  if (field && !gone) end = SHOWN_THERE.has(key) ? WORDS_END : key === 'href' ? LINK_END : end;
   const text = field ? start + label + close + end : hint;
   if (note.textContent !== text || Boolean(note.firstElementChild) !== wrapPath) {
     if (wrapPath) note.replaceChildren(start, fieldPathText(note.ownerDocument, field), close + end);

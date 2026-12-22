@@ -23,8 +23,8 @@ export function wordsNote({ title, link, others, source, fallback }) {
   if (!source) {
     const start = link ? 'Paste the link here.' : 'Write the words here.';
     if (fallback) return `${start} Until then this block shows “${fallback}”.`;
-    return `${start} ${others ? `They show in this block and in ${reach}.`.replace('They show', link ? 'It works'
-      : 'They show') : 'Readers don’t see this block until you do.'}`;
+    if (others) return `${start} ${link ? 'It works' : 'They show'} in this block and in ${reach}.`;
+    return `${start} Readers don’t see this block until you do.`;
   }
   const what = link ? 'this link' : 'these words';
   return others ? `${title} keeps ${what}. A change here also changes ${reach}.`
