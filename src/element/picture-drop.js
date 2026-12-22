@@ -29,9 +29,7 @@ export const WORDS = {
   choose: 'Choose a picture on the page first, then paste. Or drop the file where you want it.',
   busy: 'The picture was not added: finish or cancel what is open first.',
 };
-// An edge in the page's own colour keeps the mark apart from a chosen block's frame right beside it.
-const MARK = 'position:fixed;z-index:4;pointer-events:none;box-sizing:border-box;border:0 solid var(--ui-foreground);'
-  + 'outline:3px solid var(--ui-background)';
+const MARK = 'position:fixed;z-index:4;pointer-events:none;box-sizing:border-box;border:0 solid var(--ui-foreground)';
 const LABEL = 'position:absolute;margin:0;max-inline-size:min(22rem,80vw);inline-size:max-content;font-size:0.875rem;'
   + 'padding:calc(var(--ui-spacing)*1.5) calc(var(--ui-spacing)*3);background-color:var(--ui-foreground);'
   + 'color:var(--ui-background);outline:3px solid var(--ui-background);';
@@ -94,7 +92,8 @@ export function mountPictureDrop(doc, editor) {
     // A file held still goes on asking several times a second. One that stopped has left without a word.
     idle = win.setTimeout(() => show(null), 3000);
     const box = to.at?.getBoundingClientRect(), { innerWidth: wide, innerHeight: high } = win;
-    // Kept inside the window, so a tall picture's frame and words are seen whole.
+    // Kept inside the window, so a tall picture's frame and words are seen whole. Its edge in the page's own colour
+    // keeps it apart from a chosen block's frame right beside it.
     const edge = (/** @type {number} */ value, /** @type {number} */ most) => Math.min(Math.max(value, 4), most);
     const place = { left: event.clientX + 16, top: event.clientY + 16, right: 0, bottom: 0 }; // words alone
     if (box && to.does === 'replace') Object.assign(place, { left: edge(box.left, wide), top: edge(box.top, high - 48),
@@ -102,7 +101,8 @@ export function mountPictureDrop(doc, editor) {
     if (box && to.does === 'after') Object.assign(place, { left: edge(box.left, wide), top: edge(box.bottom, high - 48),
       right: edge(box.right, wide - 4), bottom: edge(box.bottom, high - 48) + 6 });
     if (to.does === 'no') place.left = edge(place.left, Math.max(4, wide - 360));
-    frame.style.cssText = `${to.does === 'no' ? MARK.replace(/outline.*/, '') : MARK + ';'}left:${place.left}px;top:${edge(place.top, high - 72)}px;`
+    frame.style.cssText = `${MARK};left:${place.left}px;top:${edge(place.top, high - 72)}px;`
+      + `outline:${to.does === 'no' ? 0 : '3px solid var(--ui-background)'};`
       + `width:${Math.max(0, place.right - place.left)}px;height:${Math.max(0, place.bottom - place.top)}px;`
       + `border-width:${to.does === 'replace' ? '4px' : to.does === 'after' ? '6px 0 0' : 0}`;
     label.style.cssText = LABEL + (to.does === 'after' ? ON_LINE : IN_CORNER);
@@ -158,7 +158,7 @@ export function mountPictureDrop(doc, editor) {
   }
 
   doc.addEventListener('dragstart', () => { own = true; });
-  doc.addEventListener('dragend', () => { own = false; });
+  for (const type of ['dragend', 'pointerdown']) doc.addEventListener(type, () => { own = false; });
   for (const type of /** @type {const} */ (['dragenter', 'dragover'])) {
     win.addEventListener(type, (event) => {
       if (!ours(event)) return;
