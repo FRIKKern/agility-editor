@@ -26,13 +26,16 @@ export function mount(id = 'img') {
   // Opened, but jsdom can't draw it: as a page with no room for any size of it.
   Object.assign(window, { createImageBitmap: async () => { opened++; return { width: 9, height: 9, close() {} }; } });
   window.HTMLCanvasElement.prototype.getContext = () => null;
-  let blocks = structuredClone(START), selected = id, room = Infinity;
+  let blocks = structuredClone(START), selected = id, room = Infinity, broken = false;
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
   let inspector;
   try {
     inspector = createBlockInspector(window.document, {
       linkPage: () => ({ sectionId: 's1', blocks }),
-      imageIssue: ({ set }) => String(set.src).startsWith('data:') && room <= 0 ? 'too big' : '',
+      imageIssue: ({ set }) => {
+        if (broken) throw new Error('broken');
+        return String(set.src).startsWith('data:') && room <= 0 ? 'too big' : '';
+      },
       onPatch: (patch) => {
         tried.push(patch);
         if (locked(editor)) return false;
@@ -60,6 +63,7 @@ export function mount(id = 'img') {
     replace: (next) => { prepare = () => {}; blocks = next; selected = ''; sync(); },
     select: (next) => { selected = next; sync(); },
     room: (left) => { room = left; },
+    /** Something in the page fails when it is asked. */ breaks: () => { broken = true; },
     said: () => [...field.querySelectorAll('[role=alert], [role=status]')]
       .filter((/** @type {any} */ node) => !node.hidden).map((node) => node.textContent).join(' '),
     async choose(bytes, name = 'a.png', type = 'image/png') {

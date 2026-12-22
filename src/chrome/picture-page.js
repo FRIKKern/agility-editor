@@ -30,6 +30,8 @@ export function picturePage(doc, panel) {
       const el = editor();
       return el !== null && locked(el);
     },
+    /** Whether another page is being put in this one's place. */
+    replacing: () => editor()?.getAttribute('draft-saving') === 'load',
     /** Whether the author has a text open on the canvas. */
     writing: () => Boolean(editor()?.querySelector(WRITING)),
     /** Says something about the page as a whole, where it says that it was reset: no block is selected then. An app
