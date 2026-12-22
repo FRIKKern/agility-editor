@@ -7,6 +7,9 @@
 // No message moves a control: each stands at its own px, and the words get a box of a fixed size, cut with an
 // ellipsis. Nor does a message above the canvas ("Saving…") bring the strip or take it away: that goes by the
 // editor's own bar, which the browser keeps where it is in the window while the lines above it come and go.
+// The strip leaves with the article, as a bar that sticks inside the editor would: once the canvas has scrolled off the
+// window's top, what stands there is the result of a check, the answer to Publish request or a panel, which the page
+// or the author went to on purpose, and nothing lies over it.
 // Width's tools take the window's top on a phone, where there isn't height for both: the strip gives way while they are
 // open.
 // index.html and layout.css are at their byte budgets, so the styles are inline, as header-room.js does it.
@@ -98,7 +101,7 @@ export function mountPinnedTools({ doc, editor, inspector }) {
   strip.append(state);
   doc.body.append(strip);
 
-  let high = 0, count = 0, edge = 0, wide = -1;
+  let high = 0, count = 0, edge = 0, wide = -1, rem = 16;
   const press = trackPress(win);
   const [first, history, last] = tools;
   const top = (/** @type {{ high: number }} */ each) => (high - 1 - each.high) / 2;
@@ -106,7 +109,8 @@ export function mountPinnedTools({ doc, editor, inspector }) {
     // The strip takes over as the editor's bar reaches it. Before that, Undo and Redo are in view where they stand.
     const open = /** @type {HTMLElement | null} */ (editor.querySelector(WIDTH));
     const room = high && open?.style.position !== 'fixed' ? high : 0;
-    const shown = room > 0 && history.place().top < top(history) + (strip.hidden ? 0 : SLACK);
+    const shown = room > 0 && history.place().top < top(history) + (strip.hidden ? 0 : SLACK)
+      && editor.getBoundingClientRect().bottom > high;
     strip.hidden = !shown;
     setRoom(doc, shown ? high : 0);
     const offset = shown ? UNDER : under;
@@ -117,13 +121,13 @@ export function mountPinnedTools({ doc, editor, inspector }) {
     if (count > 1) history.pin(left + edge + first.wide + GAP, top(history));
     if (count > 2) last.pin(left + width - edge - last.wide, top(last));
     const from = edge + first.wide + history.wide + 3 * GAP, to = edge + last.wide + 2 * GAP;
-    const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
     state.hidden = count < 3 || width - from - to < WORDS * rem;
     Object.assign(strip.style, { left: `${left}px`, width: `${width}px`, height: `${high}px`,
       paddingInline: state.hidden ? '0' : `${from}px ${to}px` });
   };
   const fit = () => {
     wide = editor.clientWidth;
+    rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
     for (const each of tools) { each.free(); each.measure(); }
     ({ count, edge } = tools[0].wide ? fitTools(wide, tools.map(({ wide }) => wide))
       : { count: 0, edge: 0 });
@@ -144,8 +148,10 @@ export function mountPinnedTools({ doc, editor, inspector }) {
     });
   };
   press.onEnd(() => queue(false));
-  // At once, and before the key note, which finds its place again on the same scroll.
-  win.addEventListener('scroll', () => { if (!held()) place(); }, { capture: true, passive: true });
+  // At once, and before the key note, which finds its place again on the same scroll. A panel's own scroll moves
+  // nothing here.
+  win.addEventListener('scroll', ({ target }) => { if (target === doc && !held()) place(); },
+    { capture: true, passive: true });
   win.addEventListener('resize', () => queue(true));
   // A line more while someone writes only asks where the strip belongs; a new width, or a control of another size (its
   // font came in), measures again.
