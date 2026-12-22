@@ -93,5 +93,5 @@ test('a page without the article choice looks as it did, with and without column
   const alone = SURFACES.editor(page, 'wide');
   for (const { id, area } of COLUMNS.halves) page.layout.frames.wide.places[id].area = area;
   assert.deepEqual(SURFACES.editor(page, 'wide'), alone);
-  for (const read of [SURFACES.live, SURFACES.site, SURFACES.published]) assert.equal(read(page, 'wide').article, false);
+  for (const name of ['live', 'site', 'published']) assert.equal(SURFACES[name](page, 'wide').article, false, name);
 });

@@ -79,7 +79,7 @@ test('two blocks side by side leave the look of every other block alone, and one
       await capture(`${stage}-editor-${width}-${theme}`, EDITOR);
     }
     for (const theme of ['dark', 'light']) {
-      await view(1440, theme);
+      await view(1440, theme, 2400); // Tall enough for the preview to show the whole email.
       await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
       await choose('email');
       out[`email ${theme}`] = await until(() => evaluate(MAIL), Boolean);
