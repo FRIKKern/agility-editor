@@ -15,8 +15,8 @@ bp-agility {
     border:1px solid var(--ui-ring-border);background:var(--ui-background)}
   [data-slot=agility-ghost]{pointer-events:none;z-index:2147483647;border:2px dashed var(--ui-ring-border)}
   [data-resize=e]{right:-5px;cursor:ew-resize}
-  [data-resize=s]{bottom:-5px;left:calc(50% - 4px);cursor:ns-resize}
-  [data-resize=se]{right:-5px;bottom:-5px;cursor:nwse-resize}
+  [data-resize=s]{left:calc(50% - 4px);cursor:ns-resize}
+  [data-resize=se]{right:-5px;cursor:nwse-resize}
   >[data-slot=agility-bar]{display:flex;align-items:center;justify-content:space-between;gap:var(--pad);flex-wrap:wrap}
 }
 bp-agility :is([data-slot$=canvas], [data-slot=agility-block]) {
@@ -47,11 +47,10 @@ bp-agility [data-slot=agility-block][aria-selected=true] {
   &:focus-visible{outline:1px solid var(--ui-ring-border);outline-offset:0}
   [data-together]>&{border-color:transparent;&:focus-visible{outline:1px dotted;outline-offset:-5px}}
 }
-bp-agility [data-slot=agility-chosen]{z-index:1;pointer-events:none;border:1px solid var(--ui-ring-border)}
-bp-agility [data-slot=agility-key-note]{
-  margin:calc(var(--pad)/-2) 0;min-height:1.25rem;font-size:.875rem;line-height:1.25rem;
-  @media (width<600px){min-height:2.5rem}
+bp-agility :has(>[data-slot=agility-ghost]:not([hidden]))>:is([aria-selected=true],[data-slot=agility-chosen]){
+  border-color:transparent;opacity:.4;>[data-resize]{visibility:hidden}
 }
+bp-agility [data-slot=agility-chosen]{z-index:1;pointer-events:none;border:1px solid var(--ui-ring-border)}
 bp-agility a[data-slot=agility-action] {
   display:inline-block;padding:var(--u) var(--agility-gap-s);cursor:inherit;
   background:var(--ui-primary);color:var(--ui-primary-foreground)
@@ -61,7 +60,7 @@ bp-agility [data-article] a[data-slot=agility-action] {
 }
 bp-agility:not([data-readonly]) {
   [data-arrangeable]{cursor:grab;touch-action:none;user-select:none}
-  :not([data-together])>[data-selected]:not([aria-grabbed])>[data-resize]{display:block;
+  :not([data-many])>[data-selected]:not([aria-grabbed],:has(textarea))>[data-resize]{display:block;
     :is(:hover,:focus-visible)>&,&:focus{opacity:1}
     @media (hover:none){opacity:1}
   }
