@@ -32,7 +32,7 @@ export class BpAgility extends ReflectedAttrs {
     super();
     this.#ctrl = fenceReviews(this, createController({
       getDocument: () => this.ownerDocument,
-      getFrame: () => this.frame, getFields: () => this.fields,
+      getFrame: () => this.frame, getFields: () => this.fields, getValues: () => this.values,
       isReadOnly: () => locked(this),
       getContract: () => this.contract,
       requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),

@@ -2,60 +2,33 @@ import { articleFlow, articleTarget, reorderArticle } from './article-flow.js';
 import { partName } from './article-said.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
-import { snapshot } from '../geometry/snapshot.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
 import { startDrag, updateDrag, dropDragOps, DRAG_COPY_LABEL } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
+import { rehearsal } from './drop-shown.js';
+import { measureGrid } from './grid-measure.js';
 import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
+
+export { measureGrid };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** @typedef {import('../core/gesture/drag.js').Drag | import('../core/gesture/resize.js').ResizeState} State */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ section: Section, frame: string, epoch: number, ids: string[], selGen: number,
- *   fields?: FieldTitles, flow?: boolean }} Context */
+ *   fields?: FieldTitles, values?: Record<string, unknown>, flow?: boolean }} Context */
 /** @typedef {import('../core/gesture/drag.js').DragOp | import('./article-flow.js').FlowOp} DragOp */
 /** @typedef {(ops: DragOp | DragOp[], label: string) => void} Commit */
 /** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
 
-// Taken once at load, so a page that replaces Number.isFinite later cannot let an Infinity row step through.
-const isFiniteNumber = Number.isFinite;
-
 const HANDLE = '[data-resize]';
 const WIDTH = '[data-resize="e"]';
 const THRESHOLD = 4;
+const STILL = { x: 0, y: 0, width: 0, height: 0 };
 const WIDTH_STEP = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -Infinity, End: Infinity };
 
 function derivedPlaces(/** @type {Section} */ section, /** @type {string} */ frame) {
   return frameAt(section, frame)?.places ? undefined : resolvePlaces(section, frame);
-}
-
-const pixels = (/** @type {string} */ s) => Number.parseFloat(s) || 0;
-const tracks = (/** @type {string} */ s) => s.trim().split(/\s+/).filter((v) => v.endsWith('px')).map(pixels);
-
-/** Read the rendered grid, including its inset. Client coordinates are relative to the current grid origin. */
-export function measureGrid(/** @type {HTMLElement} */ canvas) {
-  const css = canvas.ownerDocument.defaultView.getComputedStyle(canvas);
-  const cols = tracks(css.gridTemplateColumns), rows = tracks(css.gridTemplateRows);
-  if (cols.length !== Number(canvas.dataset.cols) || !rows.length) return null;
-  const borderX = pixels(css.borderLeftWidth), borderY = pixels(css.borderTopWidth);
-  const insetX = pixels(css.paddingLeft), insetY = pixels(css.paddingTop);
-  const grid = snapshot({ left: 0, cols, rows, columnGap: pixels(css.columnGap), rowGap: pixels(css.rowGap) });
-  // The snapshot's own tracks and step: tracks it refuses leave no columns, and a step it cannot use is Infinity.
-  if (!grid.cols.length || !isFiniteNumber(grid.pitch) || grid.pitch <= 0) return null;
-  return {
-    grid,
-    point(/** @type {Point} */ ev) {
-      const { left, top } = canvas.getBoundingClientRect();
-      return { x: ev.clientX - left - borderX - insetX, y: ev.clientY - top - borderY - insetY,
-        shift: ev.shiftKey, alt: ev.altKey };
-    },
-    offset(/** @type {HTMLElement} */ block, /** @type {Box} */ home) {
-      const origin = canvas.getBoundingClientRect(), rect = block.getBoundingClientRect();
-      return { x: rect.left - origin.left - borderX - home.x, y: rect.top - origin.top - borderY - home.y,
-        width: rect.width - home.width, height: rect.height - home.height };
-    },
-  };
 }
 
 /** @param {HTMLElement} ghost @param {Box} box @param {Box} offset */
@@ -96,7 +69,8 @@ function widthKey(ev, { section, frame, fields }, block, commit) {
 /**
  * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State | null,
  *   flow: boolean, slot?: ReturnType<typeof articleTarget>,
- *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean }} Press
+ *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean,
+ *   shown?: ReturnType<typeof rehearsal> }} Press
  * @param {HTMLElement} canvas
  * @param {{ context: (id: string) => Context | null, commit: Commit, click?: (id: string) => void }} host
  */
@@ -178,7 +152,8 @@ export function createPointer(canvas, host) {
         if (active.slot) return active;
         point.y = origin.y;
       }
-      active.state = 'dir' in state ? updateResize(state, point) : updateDrag(state, point);
+      active.state = 'dir' in state ? updateResize(state, point)
+        : updateDrag(state, measurement.steps(state, point));
     }
     return active;
   }
@@ -188,6 +163,9 @@ export function createPointer(canvas, host) {
     if (!active?.dragged || !active.state) return;
     const { state, previews } = active;
     const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
+    // A free drop closes the rows it leaves, and a row is as tall as what stands in it: the box is where it will land.
+    const landing = 'dir' in state || active.flow ? null
+      : (active.shown ??= rehearsal(canvas))(active.context, state);
     previews.forEach((preview, i) => {
       // One slot, one outline, however many blocks are on their way there.
       if (active.slot && i) { preview.ghost?.remove(); preview.ghost = null; return; }
@@ -199,7 +177,7 @@ export function createPointer(canvas, host) {
         canvas.append(ghost);
       }
       const offset = active.slot ? active.measurement.offset(active.slot.node, boxes[i]) : preview.offset;
-      paintGhost(preview.ghost, boxes[i], offset);
+      paintGhost(preview.ghost, landing?.[i] ?? boxes[i], landing ? STILL : offset);
     });
   });
   canvas.addEventListener('pointerup', (ev) => {
