@@ -1,1 +1,1 @@
-src/chrome/picture-words.test.mjs src/chrome/block-inspector-file.test.mjs scripts/dev-photo-size.test.mjs scripts/dev-photo-six.test.mjs scripts/dev-photo-words.test.mjs scripts/dev-photo-email.test.mjs
+test/picture-likeness.test.mjs src/chrome/block-inspector-file.test.mjs scripts/dev-photo-detailed.test.mjs scripts/dev-photo-size.test.mjs scripts/dev-photo-six.test.mjs scripts/dev-photo-email.test.mjs scripts/dev-photo-words.test.mjs

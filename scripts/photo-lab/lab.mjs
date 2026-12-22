@@ -10,9 +10,7 @@ const C = 'https://upload.wikimedia.org/wikipedia/commons/', agent = { 'user-age
 const PHOTOS = { mist: 'd/db/Forest_trees_in_dense_mist.jpg', harbour: 'd/d8/Yokohama_harbour_pilot_boats_2.jpg',
   snow: '6/63/Marmolada%2C_Italy.jpg', green: 'd/db/Green_Mountain_Landscape_%28Unsplash%29.jpg',
   boats: '7/7f/Some_Boats_in_harbour.jpg', marina: 'e/e3/Valenica_Mar_Harbour_Spain_-_Image_with_boats_in_line_up.jpg',
-  beach: '4/42/Boat_Harbour_Beach_20190722-004.jpg', lake: '7/75/Lake_Mountain_Landscape.jpg',
-  clouds: '5/5b/Mountain_landscape_beneath_dense_clouds.jpg', tree: '8/80/Tree_in_a_forest.jpg',
-  stump: '9/9b/Spruce_tree_stump_in_Gullmarsskogen_ravine.jpg', fog: '0/09/Forest_trees_in_thick_fog.jpg' };
+  tree: '8/80/Tree_in_a_forest.jpg' };
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const files = new Map();
 async function get(name, url) {
@@ -28,11 +26,12 @@ const { query } = await (await fetch(`${api}105440593`, { headers: agent })).jso
 await get('face', Object.values(query.pages)[0].imageinfo[0].url);
 for (const [name, path] of Object.entries(PHOTOS)) await get(name, C + path);
 
-const code = readFileSync('src/chrome/image-shrink.js', 'utf8');
+const code = readFileSync('src/chrome/image-shrink.js', 'utf8').replace('../model/picture-likeness.js', '/like.js');
+const like = readFileSync('src/model/picture-likeness.js', 'utf8');
 const server = createServer((req, res) => {
-  const size = /^\/(\d+)\.js$/.exec(req.url)?.[1], photo = files.get(req.url.slice(1));
+  const size = /^\/(\d+|like)\.js$/.exec(req.url)?.[1], photo = files.get(req.url.slice(1));
   res.writeHead(200, { 'content-type': size ? 'text/javascript' : photo ? 'image/jpeg' : 'text/html' });
-  res.end(size ? code.replace('PICTURE_BYTES = 120000', `PICTURE_BYTES = ${size}000`)
+  res.end(size === 'like' ? like : size ? code
     : photo ?? '<!doctype html><title>lab</title>');
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
@@ -41,7 +40,7 @@ const { port: at } = /** @type {import('node:net').AddressInfo} */ (server.addre
 /** Runs in the page. */
 async function measure({ photo, size, crop }) {
   const { shrinkPicture } = await import(`/${size}.js`);
-  const small = await shrinkPicture(/** @type {any} */ (globalThis), photo, async () => true);
+  const small = (await shrinkPicture(/** @type {any} */ (globalThis), photo, async () => true)).blob;
   const [a, b] = [await createImageBitmap(photo), await createImageBitmap(small)];
   const w = Math.min(1808, a.width), h = Math.round(w * a.height / a.width);
   const draw = (from, x, y) => {
@@ -82,7 +81,8 @@ async function measure({ photo, size, crop }) {
   };
   const sheet = Object.assign(document.createElement('canvas'), { width: 1400, height: 700 });
   const paint = sheet.getContext('2d');
-  [one, two].forEach(({ canvas }, i) => paint.drawImage(canvas, (w - 700) / 2, h * crop, 700, 700, i * 700, 0, 700, 700));
+  [one, two].forEach(({ canvas }, i) =>
+    paint.drawImage(canvas, (w - 700) / 2, h * crop, 700, 700, i * 700, 0, 700, 700));
   const n = (v) => +v.toFixed(3);
   return { row: { size, bytes: small.size, wide: b.width, tall: b.height, mean: n(mean(all)),
     p5: n(all.sort((x, y) => x - y)[Math.floor(all.length / 20)]), lost: n(share(all, 0.6)), quiet: n(mean(quiet)),
@@ -91,8 +91,7 @@ async function measure({ photo, size, crop }) {
   sheet: sheet.toDataURL('image/jpeg', 0.93) };
 }
 
-const LOOK = { mist: [120, 160, 200, 240], face: [120, 200], harbour: [120, 200], tree: [120, 200], stump: [120, 200],
-  fog: [120, 200], boats: [120], marina: [120] };
+const LOOK = { mist: [120], face: [120], harbour: [120], boats: [120], marina: [120], snow: [120], tree: [120] };
 const MADE = [[1, 4032, 3024], [2, 3024, 4032], [10, 4032, 3024], [11, 3024, 4032], [14, 3024, 4032], [15, 2400, 1600]];
 const port = await freePort(), pid = await startChrome(port), tab = await openTab(port, { timeoutMs: 120000 });
 try {
@@ -109,8 +108,9 @@ try {
       }
     }
   };
-  for (const name of files.keys()) await run(name, `await (await fetch('/${name}')).blob()`, [120, 160, 200, 240]);
-  for (const [seed, width, height] of MADE) await run(`made-${seed}`, `await new Promise((done) => drawPhoto({ seed: ${seed},
+  for (const name of files.keys()) await run(name, `await (await fetch('/${name}')).blob()`, [120]);
+  for (const [seed, width, height] of MADE) await run(`made-${seed}`, `await new Promise((done) =>
+    drawPhoto({ seed: ${seed},
     width: ${width}, height: ${height} }).toBlob(done, 'image/jpeg', 0.93))`, [120]);
 } finally {
   await tab.close();
