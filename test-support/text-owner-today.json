@@ -1,1 +1,244 @@
-{ "about": "Text-owner cases that are red today.", "red": [] }
+{
+ "about": "Text-owner cases that are red today: what each one fails on, the row in docs/FAULTS.md, and why. The list only shrinks: whoever fixes a fault takes its cases off.",
+ "red": [
+  {
+   "case": "writing on, answers after 1500 ms",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "writing on, saves that are refused with 422",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "writing on, a connection that breaks",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "writing on, answers after 300 ms, in a narrow window",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "Undo during a save, then words in an open text when the answer comes",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the text of p1 does not open"
+   ],
+   "row": 2,
+   "why": "No text opens during a save."
+  },
+  {
+   "case": "one Undo and one Redo for each paragraph written during saves",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "Undo takes something else",
+    "Redo takes something else",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "writing on in a new paragraph that is itself being saved",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the new paragraph does not open"
+   ],
+   "row": 1,
+   "why": "No text opens during a save."
+  },
+  {
+   "case": "Home during a save, and words in front",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "everything in the box selected when the save fails",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "the host locks the page in the middle of a save, with a text open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the text of p2 does not open"
+   ],
+   "row": 22,
+   "why": "No text opens during a save, so the lock can only be set after it."
+  },
+  {
+   "case": "an agent changes another paragraph while a text is open",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the text is closed",
+    "letters are lost"
+   ],
+   "row": 14,
+   "why": "The agent's step closes the open text, and its words are dropped."
+  },
+  {
+   "case": "writing on, answers after 300 ms",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "writing on, saves that fail with 500",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page",
+    "what is stored",
+    "a reload"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "writing on, someone else’s version",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the text is closed",
+    "the page"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "writing on, no answer at all",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "letters are lost",
+    "the page"
+   ],
+   "row": 1,
+   "why": "Letters typed after Enter are dropped while the last save has no answer."
+  },
+  {
+   "case": "Undo during a save takes the last step at once",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "Undo waits for the answer"
+   ],
+   "row": 2,
+   "why": "Undo waits for the answer, and no text opens until it comes."
+  },
+  {
+   "case": "Undo during a save, then words in another paragraph",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the text of p2 does not open"
+   ],
+   "row": 2,
+   "why": "No text opens during a save."
+  },
+  {
+   "case": "a move by key during a save, then words in the same paragraph",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the text of p1 does not open"
+   ],
+   "row": 2,
+   "why": "No text opens during a save."
+  },
+  {
+   "case": "another paragraph is chosen during a save",
+   "at": [
+    "page"
+   ],
+   "fails": [
+    "the text of p2 does not open"
+   ],
+   "row": 1,
+   "why": "No text opens during a save."
+  }
+ ]
+}

@@ -120,6 +120,32 @@ export async function author(port, at, { blocks: list = blocks(), fields = [], v
     await Promise.all(sent);
     await sleep(60);
   };
+  const openForm = async (/** @type {string} */ id) => {
+    await pressOn(block(id), 1, 5);
+    if (!await evaluate(`${button('Edit paragraph')}?.getClientRects().length > 0
+      && !${button('Edit paragraph')}.hasAttribute('data-disabled')`))
+      throw new Refused(`the form of ${id} does not open`);
+    await pressOn(button('Edit paragraph'));
+    if ((await seen()).form === null) throw new Refused(`the form of ${id} does not open`);
+    await press('End');
+  };
+  /** Applies the form if it is still open. */
+  const applyForm = async () => { if ((await seen()).form !== null) await pressOn(button('Apply paragraph')); };
+  /** Goes to the end of a field in the panel. @param {string} find a selector */
+  const field = async (find) => {
+    if (!await evaluate(`(() => { const at = document.querySelector('${find}');
+      if (!at || at.readOnly || at.disabled) return false; at.focus(); return document.activeElement === at; })()`))
+      throw new Refused(`the field ${find} does not take words`);
+    await press('End');
+  };
+  /** Whether these words can be seen on the page, or in a form or field that is open. */
+  const holds = async (/** @type {string} */ text) => (await words()).includes(text) || (await seen()).form === text
+    || evaluate(`[...document.querySelectorAll('.inspector :is(input, textarea)')].some((at) => at.value === ${
+      JSON.stringify(text)} && at.getClientRects().length > 0)`);
+  /** Wide or Compact, as it is drawn. */
+  const view = () => evaluate(`document.querySelector('[data-slot=agility-canvas]').dataset.frame`);
+  /** Every line of text in sight, for what the page says. */
+  const linesSeen = () => evaluate(`document.body.innerText.split('\\n').map((line) => line.trim()).filter(Boolean)`);
   const reload = async () => {
     await send('Page.reload');
     await sleep(300);
@@ -152,6 +178,6 @@ export async function author(port, at, { blocks: list = blocks(), fields = [], v
   };
   const close = async () => { await tab.close().catch(() => {}); await server.close(); };
   return { ...tab, server, at, press, type, open, pressOn, block, button, writing, resize, seen, words, stored, said,
-    warns, saysSaved, rest, reload, honest, ends, close, ready };
+    openForm, applyForm, field, holds, view, linesSeen, warns, saysSaved, rest, reload, honest, ends, close, ready };
 }
 /** @typedef {Awaited<ReturnType<typeof author>>} Author */

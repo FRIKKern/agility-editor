@@ -13,7 +13,9 @@ const ENV = { BARKPARK_URL: 'https://example.org', BARKPARK_WORKSPACE: 'w', BARK
   BARKPARK_DATASET: 'test', BARKPARK_PAGE_ID: 'story', BARKPARK_TOKEN: 'test-only' };
 /** `after`: ms until the answer. `how`: '' stores the page; a number refuses it with that status; 'lost' breaks the
  * connection before the page is stored, 'stored' after it; 'never' neither stores nor answers.
- * @typedef {{ after?: number, how?: '' | number | 'lost' | 'stored' | 'never', body?: object }} Answer */
+ * `change` gives the answer other content than what was sent.
+ * @typedef {{ after?: number, how?: '' | number | 'lost' | 'stored' | 'never', body?: object,
+ *   change?: (answer: any) => void }} Answer */
 /** @typedef {{ section: any, fields: any[], values?: any }} Content */
 
 const listen = (/** @type {import('node:http').Server} */ server) => new Promise((done) =>
@@ -28,7 +30,7 @@ async function front(behind) {
     || /\/query\//.test(req.url))) || req.url === '/api/reset';
   let seen = 0;
   const server = createServer(async (req, res) => {
-    const save = isSave(req), { after = 0, how = '', body: refusal } = save ? saves : isLoad(req) ? loads : {};
+    const save = isSave(req), { after = 0, how = '', body: refusal, change } = save ? saves : isLoad(req) ? loads : {};
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     if (save) seen++;
@@ -46,6 +48,14 @@ async function front(behind) {
     const next = forward(new URL(req.url, to), { method: req.method, headers }, async (answer) => {
       await late;
       if (how === 'stored') return void req.socket.destroy();
+      if (change) {
+        const parts = [];
+        for await (const part of answer) parts.push(part);
+        const body = JSON.parse(Buffer.concat(parts).toString());
+        change(body);
+        res.writeHead(answer.statusCode, { 'content-type': 'application/json' });
+        return void res.end(JSON.stringify(body));
+      }
       res.writeHead(answer.statusCode, answer.headers);
       answer.pipe(res);
     });
