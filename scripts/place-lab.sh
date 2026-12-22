@@ -1,18 +1,13 @@
 #!/bin/sh
-# Lab only, never merged: the reload and the check, with the reviewed parts and with the change, beside #1004.
+# Lab only, never merged.
 s=0
-mkdir -p evidence
-run() { node --test --test-reporter=tap --test-concurrency=1 $1 || s=1; }
-MINE="scripts/dev-keep-place-gone.test.mjs scripts/dev-check-answer.test.mjs scripts/dev-keep-place.test.mjs"
-if [ "$1" = old ]; then
-  git fetch -q --depth=1 origin 6963dffa752194e4e7af8e4bd2b1a0529924a0e6
-  for f in keep-place check-answer; do git show FETCH_HEAD:src/chrome/$f.js > src/chrome/$f.js; done
-  run "$MINE"
+if [ "$1" = why ]; then
+  node --test --test-reporter=tap scripts/dev-why.test.mjs || s=1
+  npx --no-install tsc -p jsconfig.json; node scripts/check.mjs || s=1
 else
-  AGILITY_EVIDENCE_DIR=evidence run "$MINE"
-  run "scripts/dev-check-says-result.test.mjs scripts/dev-first-visit.test.mjs scripts/dev-publish-focus.test.mjs
-    scripts/dev-publish-next-in-view.test.mjs"
-  node scripts/check.mjs || s=1
-  npx --no-install tsc -p jsconfig.json || s=1
+  for i in 1 2 3; do cp scripts/dev-keep-place-gone.test.mjs scripts/dev-gone-$i.test.mjs; done
+  # Four at once on a small machine: slower than any shard.
+  node --test --test-reporter=tap --test-concurrency=4 scripts/dev-keep-place-gone.test.mjs scripts/dev-gone-*.test.mjs || s=1
+  node --test --test-reporter=tap --test-concurrency=1 scripts/dev-keep-place.test.mjs || s=1
 fi
 exit $s

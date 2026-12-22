@@ -1,6 +1,5 @@
 import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
 import { createChromeButton } from './button.js';
-import { mountSavePlace } from './save-place.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 
@@ -72,10 +71,9 @@ export function createSaveState(editor, retry, region) {
   retry.addEventListener('action', () => { pressed = true; });
   const goTo = doc.createElement('div');
   goTo.setAttribute('data-slot', 'agility-go-to-fix');
-  goTo.setAttribute('style', 'display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 1rem 1.75rem;');
+  goTo.setAttribute('style', 'display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 1rem 0.75rem;');
   goTo.hidden = true;
   region.after(goTo);
-  mountSavePlace(editor, [region, goTo, retry, ...['reset-status', 'undo-reset'].map((id) => doc.getElementById(id))]);
   region.style.whiteSpace = 'pre-line';
 
   /** A button for each block to fix, which puts focus on it. @param {ToFix['blocks']} [blocks] */
@@ -112,8 +110,6 @@ export function createSaveState(editor, retry, region) {
     region.setAttribute('aria-live', news && news === said ? 'off' : 'polite');
     said = news;
     region.textContent = text;
-    // One line alone fits in the strip under the bar, and moves nothing.
-    region.style.margin = calm && !standing ? '0 1rem' : '';
   }
 
   return {

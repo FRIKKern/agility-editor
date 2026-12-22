@@ -78,3 +78,33 @@ test('a height is kept for its own address and the width the page opens with, an
   await me.wait(`location.search === '?other' && ${EDITOR}?.readOnly === false`);
   ok(!('agility-canvas-height:/?other' in await kept()));
 });
+
+/** The longest wait ends when the test says so, not by the clock: `limits` holds what would run after 10 s. */
+const LIMITS = `window.limits = []; { const real = setTimeout; window.setTimeout = (then, ms, ...rest) => {
+  if (ms !== 10000) return real(then, ms, ...rest);
+  limits.push(then); return 0; }; }`;
+
+test('a page that answers after the longest wait opens at the top, and keeps its height for the next reload', {
+  skip, timeout: 120000,
+}, async (t) => {
+  const me = await reader(t, [1440, 'wide', 'light', 16]), { evaluate, send } = me, page = gate();
+  const held = `[${EDITOR}.style.minBlockSize !== '', scrollY > 1000, ${EDITOR}.readOnly, limits.length]`;
+  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source: LIMITS });
+  me.late.page = page.kept;
+  await me.reload();
+  await me.wait('scrollY > 1000');
+  await me.still();
+  deepEqual(await evaluate(held), [true, true, true, 1], 'the height is kept while the page is on its way');
+  await evaluate('limits[0]()');
+  await me.still();
+  deepEqual(await evaluate(held), [false, false, true, 1], 'and goes after the longest wait');
+  equal(await evaluate('scrollY'), 0);
+  await evaluate('sessionStorage.clear()');
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  page.open();
+  equal((await me.ready()).y, 0);
+  me.late.page = 0;
+  await me.reload();
+  await me.ready();
+  ok(await evaluate("JSON.parse(sessionStorage.getItem('agility-canvas-height:/')).high > 5000"));
+});

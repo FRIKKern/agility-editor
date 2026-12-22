@@ -67,7 +67,7 @@ test('an address with a # finds its own place, and a new visit opens at the top'
     await send('Page.navigate', { url: 'about:blank' });
     await me.wait("location.href === 'about:blank'");
     await send('Page.navigate', { url: new URL(path, me.url).href });
-    await me.wait(`!!${EDITOR} && document.readyState !== 'loading'`);
+    await me.wait(`!!${EDITOR} && document.readyState === 'complete'`);
     if (path === '/') deepEqual(await evaluate(held), ['', 0]);
     else {
       await me.ready();
