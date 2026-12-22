@@ -104,7 +104,7 @@ function focusState(selector) {
     const sheet = document.querySelector('.inspector').getBoundingClientRect();
     const inInspector = el.closest('.inspector');
     const ring = inInspector || el.matches('[data-slot=agility-text]')
-      ? css.boxShadow !== 'none' || css.outlineStyle !== 'none' : css.outlineOffset === '-6px';
+      ? css.boxShadow !== 'none' || css.outlineStyle !== 'none' : css.outline.endsWith('solid 1px');
     const limit = inInspector ? Math.min(innerHeight, sheet.bottom) : sheet.top;
     return [el.matches(${JSON.stringify(selector)}), el.matches(':focus-visible'), ring,
       top >= (inInspector ? Math.max(0, sheet.top) : 0) && bottom <= limit];
