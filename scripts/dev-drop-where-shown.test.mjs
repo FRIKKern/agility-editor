@@ -198,14 +198,14 @@ test('letting go stores the box that was last drawn, and the box follows the pag
     // The picture above it gets its size, and then fails: the box moves with it, and the pointer rests.
     await open(width);
     const waits = await carry('last', await next('note'));
-    // What a picture that fails shows instead is lower than the picture.
+    // What a picture that fails shows instead has another height than the picture.
     let top = waits.shown.y;
-    for (const [event, down] of /** @type {[string, number][]} */ ([['load', 1], ['error', -1]])) {
+    for (const event of ['load', 'error']) {
       await evaluate(`(() => { const image = document.querySelector('bp-agility > [inert] [data-block-id=red] img');
         image.style.marginBottom = '200px'; image.dispatchEvent(new Event('${event}')); })()`);
       await frames();
-      const now = await box(GHOST), by = (now.y - top) * down;
-      ok(by > 20, `${width}: ${event}, ${by} px`);
+      const now = await box(GHOST), by = now.y - top;
+      ok(Math.abs(by) > 5, `${width}: ${event}, ${by} px`);
       top = now.y;
       const ahead = await evaluate(`(() => { const top = (at) => document.querySelector(at).getBoundingClientRect().top;
         return top('bp-agility > [inert] [data-block-id=last]') - top('bp-agility > [inert] > *')

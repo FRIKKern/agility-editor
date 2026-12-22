@@ -6,28 +6,32 @@
  * @param {Pick<Window, 'requestAnimationFrame'> | null | undefined} view @param {() => void} run */
 export function onceAFrame(view, run) {
   const frames = Boolean(view?.requestAnimationFrame);
-  let used = false, asked = false, over = false;
-  const next = (/** @type {() => void} */ then) => view.requestAnimationFrame(() => { if (!over) then(); });
-  // By now this frame's events are heard, so what it draws leaves the next frame free.
-  const late = () => {
-    if (used || !asked) return;
-    asked = false;
-    run();
+  // `used`: this frame has its drawing. `asked`: something came after it. `waiting`: the next frame is asked for.
+  let used = false, asked = false, waiting = false, over = false;
+  const wait = () => {
+    if (waiting) return;
+    waiting = true;
+    view.requestAnimationFrame(() => {
+      waiting = used = false;
+      if (!asked || over) return;
+      asked = false;
+      run();
+    });
   };
   return {
     /** The pointer has moved. */
     now() {
+      if (frames) wait();
       if (used) { asked = true; return; }
       asked = false;
       used = frames;
-      if (frames) next(() => { used = false; if (asked) next(late); });
       run();
     },
     /** Something else has changed: on the next frame, also when the pointer rests. */
     later() {
       if (!frames) { run(); return; }
-      if (!asked && !used) next(late);
       asked = true;
+      wait();
     },
     end() { over = true; },
   };
