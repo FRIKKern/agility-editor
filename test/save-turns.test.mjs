@@ -14,7 +14,8 @@ function page() {
     signal?.addEventListener('abort', () => fail(signal.reason), { once: true });
     sends.push({ sent, answer(error) { if (error) return fail(error); stored = sent; done({ words: sent }); } });
   }), () => stored === words ? { words: stored } : null);
-  return { save: turns.save, turns, sends, type(/** @type {string} */ more) { words += more; }, back() { words = stored; },
+  return { save: turns.save, turns, sends,
+    type(/** @type {string} */ more) { words += more; }, back() { words = stored; },
     get stored() { return stored; } };
 }
 
@@ -78,7 +79,7 @@ test('without changes since, nothing more is sent', async () => {
   assert.equal(a.sends.length, 1);
 });
 
-test('words taken back after a save that failed: the next one asks the server, and says nothing by itself', async () => {
+test('words taken back after a save that failed: the next one asks the server', async () => {
   const a = page();
   a.type('a');
   const first = a.save(), second = a.save();

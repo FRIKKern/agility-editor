@@ -38,7 +38,7 @@ const form = (app, host) => {
 };
 
 for (const typed of [false, true]) {
-  test(`a form that is open${typed ? ' with words in it' : ''}: the waiting save is refused, not “saved”`, async (t) => {
+  test(`an open form${typed ? ' with words in it' : ''}: the waiting save is refused, not “saved”`, async (t) => {
     const { app, host, server, write, letGo } = await slow(t);
     write('First');
     const first = ends(app.save());
@@ -73,7 +73,7 @@ test('one caller stops a shared save that is stored already: the other hears tha
 });
 
 for (const signal of [undefined, new AbortController().signal]) {
-  test(`reopen right after a save${signal ? ', the next one with a signal' : ''}: refused while one waits`, async (t) => {
+  test(`reopen after a save${signal ? ', the next one with a signal' : ''}: refused while one waits`, async (t) => {
     const { app, write, letGo, stored } = await slow(t);
     write('First');
     const reopened = app.save().then(() => ends(app.reopen({ discard: true })));
