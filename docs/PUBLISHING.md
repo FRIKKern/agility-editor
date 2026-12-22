@@ -4,7 +4,8 @@ Publishing takes two presses. The first one asks Barkpark what readers have now,
 makes the whole saved draft public.
 
 **No Barkpark server in use supports it yet:** it needs v0.2.44, which can review a publish. On an older one
-`reviewPublish()` rejects, says that the author can publish in Barkpark instead, and sends no publish.
+`reviewPublish()` rejects, tells the author to look the page over in Barkpark before publishing it there, and sends no
+publish.
 
 ```js
 import { mountPublishPanel } from '@agility/editor';

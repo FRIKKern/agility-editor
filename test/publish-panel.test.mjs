@@ -95,7 +95,7 @@ test('nothing to publish, and a type without drafts, is one sentence and no butt
 
 test('no right, and a server without reviews: the reason and what to do instead, and no button', async (t) => {
   for (const [setup, says] of /** @type {[any, RegExp][]} */ ([[{ mayPublish: false }, /Ask someone who can publish/],
-    [{ version: 'in-use' }, /too old for publishing from Agility.*draft in Barkpark\. Look it over there before you publish it,/]])) {
+    [{ version: 'in-use' }, /too old for publishing from Agility.*draft in Barkpark\. Look it over there before/]])) {
     const { server, status, buttons, press } = await mount(t, setup);
     await press(STEP);
     assert.match(status.textContent, says);
