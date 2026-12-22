@@ -10,7 +10,8 @@ import { figureCaption, isRichParagraph } from '../model/block-words.js';
 import { articleColumn } from '../model/article.js';
 import { sameRuns, storedRuns } from '../model/editor-runs.js';
 import { sayWhile, showEditHint } from './edit-hint.js';
-import { asWriter, bodiesOf, insertParagraphs } from './paragraph-insert.js';
+import { bodiesOf, insertParagraphs } from './paragraph-insert.js';
+import { asWriter } from './write-on.js';
 
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */

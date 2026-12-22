@@ -2,8 +2,6 @@
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { keptBodies } from '../model/kept-runs.js';
 
-export { asWriter } from './write-on.js';
-
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** Plain words, or words with italic and links. @typedef {string | import('../model/paragraph-runs.js').Run[]} Words */
