@@ -1,4 +1,4 @@
-import { FORM } from '../canvas/open-box.js';
+import { WRITING } from '../canvas/open-box.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createHistoryPanel } from './history-panel.js';
 import { historyStore, STORED_STEPS } from './standalone-history-store.js';
@@ -22,9 +22,6 @@ export const HISTORY_NOT_KEPT = {
   blocked: "Your edit is saved. Undo can't be kept after a reload: the browser doesn't let this page store it.",
 };
 export const HISTORY_LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
-
-/** Where words are written that aren't in the page yet: a text or a form on the canvas, or a field beside it. */
-const WRITING = `[data-slot=agility-text], ${FORM}, [data-slot=agility-block-inspector] :is(input, textarea)`;
 
 /** @param {HistoryEditor} el @param {Ledger} ledger */
 export function mountStandaloneHistory(el, ledger) {

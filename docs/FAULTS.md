@@ -6,7 +6,6 @@ The places are in `ab6524df`, unless something else is said. The places are read
 
 | # | | What happens | Rule | Where |
 |---|---|---|---|---|
-| 5 | B | With a panel field open, the layout doesn't wait for a new window size. The words stay. | 3 | `viewport-mount.js`, `fit-frame.js` |
 | 6 | C | Undo steps kept for a reload are matched by revision number alone, so Undo can write another page's words into this one. | 4, 6 | `standalone-history-store.js:95, 108, 138` |
 | 7 | C | Steps are also set aside for Reset, Load and saves that were refused. After a reload the page can then say it was changed elsewhere when it wasn't. | 5 | `standalone-history.js:48`, `standalone-history-store.js:143-147` |
 | 8 | D | Unapplied Layout numbers: an invalid one stops counting when the field is left. In an app they never count. | 5 | `standalone-leave.js:22-23, 42`, `place-inspector.js:103-117`, `open-words.js:9-11` |
@@ -16,11 +15,8 @@ The places are in `ab6524df`, unless something else is said. The places are read
 | 12 | D | A box counts as unsaved after it is typed back to what it was. | 5 | `open-words.js:41-45` |
 | 13 | E | When the answer is lost after the server stored the page, the next save meets the author's own version, and the page blames someone else. | 7 | `standalone-shell.js:141-157`, `standalone-save-state.js:30, 138-141`, `barkpark-draft.js:76-89`, `sdk.js:132-143` |
 | 15 | D | Copy my edit leaves out every formatted paragraph, an open "Edit paragraph" form and fields that can't be applied. Load doesn't ask when only a box is unsaved. Together they lose the words. | 4, 7 | `standalone-conflict.js:21-33, 89, 104, 120-125` |
-| 16 | B | Someone else's version moves the caret out of the "Edit paragraph" form or a panel field. | 2, 3 | `standalone-conflict.js:151, 154` |
 | 17 | D | The Paper app goes on sending saves after a 412. | 7 | `examples/paper-consumer/app.js:135-136, 157, 166-169` |
-| 19 | B | Undo writes over words in an open panel field, and kept words for a block that Undo changed come back later. | 6 | `block-inspector.js:165-167, 183, 223-229` |
 | 20 | D | A picture that is still being read is dropped without a word when another block is chosen, and can land in a block with the same id in a new page. Both are seen in Chrome. | 4 | `block-inspector-image.js:61-71` |
-| 21 | B | When a save's answer changes a field's name or title, the canvas is redrawn, and that can close an open box. | 2, 3 | `host-attrs.js:17`, `history-view.js:87-88` |
 | 23 | D | `readOnly` from a host is announced only when the author tries to finish the box, and for words in a panel field the leave warning goes once the author has left the field. Seen in Chrome. | host's row, 5 | `bp-agility.js:110-120`, `paragraph-editor.js:98-99`, `standalone-leave.js:9, 22` |
 | 24 | D | If the page can't be drawn after a step, the step is in the page, but nobody is told to save it. Seen in Chrome, on Agility's own page and in an app. | 7 | `controller.js:114-126` |
 
