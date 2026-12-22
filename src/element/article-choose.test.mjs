@@ -23,7 +23,7 @@ for (const frame of ['wide', 'compact']) {
     assert.deepEqual(el.selected, ['h1', 'p1']);
     assert.equal(doc.activeElement, block('p1'), 'focus goes along, so the page follows');
     assert.equal(note(), '2 blocks selected. Alt+Up or Alt+Down moves them together.');
-    assert.equal(count(), '2 blocks selected');
+    assert.equal(count(), '', 'a screen reader hears the number once');
     press('ArrowDown');
     press('ArrowDown');
     assert.deepEqual(el.selected, ['h1', 'p1', 'img', 'a1']);
@@ -98,7 +98,7 @@ test('in an article Alt+Shift never lays a block over other words', () => {
   const { el, press, page, note, details } = open();
   el.focusBlock('p1');
   assert.ok(press('ArrowDown', { altKey: true }));
-  assert.match(note(), /^Paragraph .+ can't grow here\. It would cover the block below\.$/);
+  assert.match(note(), /^Paragraph .+ can't grow here\. It would cover another block\.$/);
   el.select(['h1', 'p1']);
   for (const key of ['ArrowDown', 'ArrowDown']) assert.ok(press(key, { altKey: true }));
   assert.equal(note(), 'Alt+Up or Alt+Down moves the selected blocks together.');
@@ -110,6 +110,93 @@ test('in an article Alt+Shift never lays a block over other words', () => {
   press('ArrowDown', { altKey: true });
   dispatchFrom(el, 'keyup', { key: 'Alt' });
   assert.deepEqual(el.section.layout.frames.wide.places.a1.area, [9, 5, 11, 21]);
+});
+
+test('at a limit Alt+Shift says why nothing changes', () => {
+  for (const [frame, ids, key, words] of /** @type {const} */ ([
+    ['wide', ['a1'], 'ArrowUp', /is already 1 row tall\.$/],
+    ['compact', ['p1'], 'ArrowRight', /is already as wide as it can go\.$/],
+    ['wide', ['h1', 'p1'], 'ArrowUp', /^The selected blocks are already in row 1\.$/],
+    ['compact', ['h1', 'p1', 'img', 'a1'], 'ArrowLeft', /^The selected blocks are already at the left edge\.$/],
+  ])) {
+    const { el, block, press, page, note } = open(frame);
+    el.select([...ids]);
+    block(ids[0]).focus();
+    assert.ok(press(key, { altKey: true }));
+    dispatchFrom(el, 'keyup', { key: 'Alt' });
+    assert.match(note(), words);
+    assert.deepEqual(el.section, page);
+  }
+});
+
+test('a phone layout arranged by hand keeps Shift+Down for the size, while the wide article chooses', () => {
+  const page = startPage(), { img, a1 } = page.layout.frames.compact.places;
+  page.layout.compactOrder = 'separate';
+  [a1.area, img.area] = [[6, 1, 8, 9], [8, 1, 14, 9]];
+  const phone = open('compact', page);
+  phone.el.focusBlock('img');
+  assert.ok(phone.press('ArrowDown'));
+  assert.deepEqual(phone.el.selected, ['img']);
+  assert.deepEqual(phone.el.section.layout.frames.compact.places.img.area, [8, 1, 15, 9]);
+  const wide = open('wide', page);
+  wide.el.focusBlock('img');
+  wide.press('ArrowDown');
+  assert.deepEqual(wide.el.selected, ['img', 'a1']);
+});
+
+test('Escape goes back to the block with focus, and says which', () => {
+  const { el, doc, block, press, note, count, details } = open();
+  const escape = () => press('Escape', { shiftKey: false });
+  el.select(['h1', 'p1', 'img', 'a1']);
+  block('p1').focus();
+  assert.ok(escape());
+  assert.deepEqual(el.selected, ['p1']);
+  assert.equal(doc.activeElement, block('p1'));
+  assert.match(note(), /^Only Paragraph .+ is selected now\.$/);
+  assert.equal(count(), '');
+  assert.equal(escape(), false, 'with one block Escape is left to the page');
+  press('ArrowDown');
+  assert.deepEqual(el.selected, ['p1', 'img'], 'choosing starts again from there');
+  assert.deepEqual(details('ops'), []);
+});
+
+test('Escape first ends a sideways move that is still held, and only then the selection', () => {
+  const { el, block, press } = open();
+  el.select(['h1', 'p1']);
+  block('h1').focus();
+  press('ArrowRight', { shiftKey: false, altKey: true });
+  press('Escape', { shiftKey: false });
+  assert.deepEqual(el.selected, ['h1', 'p1']);
+  press('Escape', { shiftKey: false });
+  assert.deepEqual(el.selected, ['h1']);
+});
+
+test('with every block chosen, Shift+Up and Shift+Down both lead back to one', () => {
+  for (const [key, left] of [['ArrowUp', 'h1'], ['ArrowDown', 'a1']]) {
+    const { el, block, press } = open();
+    el.select(['h1', 'p1', 'img', 'a1']);
+    block('h1').focus();
+    for (const n of [3, 2, 1]) {
+      assert.ok(press(key));
+      assert.equal(el.selected.length, n);
+    }
+    assert.deepEqual(el.selected, [left]);
+  }
+});
+
+test('a click forgets where the keys began, and a block added past a gap can be taken back', () => {
+  const { el, block, press } = open();
+  el.focusBlock('p1');
+  press('ArrowDown');
+  el.focusBlock('h1');
+  el.select(['h1', 'p1']);
+  press('ArrowDown');
+  assert.deepEqual(el.selected, ['h1', 'p1', 'img']);
+  el.select(['h1', 'img']);
+  block('img').focus();
+  press('ArrowDown');
+  press('ArrowUp');
+  assert.deepEqual(el.selected, ['h1', 'img']);
 });
 
 function dragging(ids, accept) {

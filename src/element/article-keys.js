@@ -12,6 +12,7 @@ import { moveSaid, stuckSaid } from './move-said.js';
 /** @import { Key } from './keyboard.js' */
 // A waiting move names every block it was typed for, so a changed selection cancels it.
 const JOIN = '\0';
+const FIXED = "The selected blocks can't be moved up or down together here.";
 
 /** @param {import('./host-local.js').ControllerHost} host
  * @param {ReturnType<typeof import('./keyboard.js').createKeyRun>} run
@@ -28,19 +29,23 @@ export function editorKeys(host, run, commit, read, callbacks) {
   const gesture = moveGesture(() => host.getDocument?.(), callbacks.finishKeyRun);
   const writes = moveWrites(host, () => read().locked, callbacks.takeHistory, move, gesture.end);
   const say = text => host.onSay?.(text);
-  const choose = blockChooser(say);
+  const chooser = blockChooser(say);
   // The blocks last moved. While a write runs, several blocks go on only if they are the ones already moving.
   let part = '';
+
+  // Once its last write has landed the part rests, and a later save holds it back like any other.
+  function rested() { if (!writes.saving && !writes.waiting) part = ''; }
 
   /** Keys that would lay article blocks over other words: say what to do instead.
    * @param {Key} ev @param {Section} page @param {string} frame @param {string[]} ids */
   function refused(ev, page, frame, ids) {
-    const many = ids.length > 1, resize = keyChord(ev) === 'resize';
+    const many = ids.length > 1;
+    const resize = keyChord(ev) === 'resize' && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown');
     if (!resize && !(many && ev.key === ' ' && keyFlags(ev).plain) || !articleFlow(page, frame, ids)) return false;
     const fields = host.getFields?.();
     if (resize && !covers(page, frame, ids, moveByKey(page, frame, ids, ev, fields).ops)) return false;
-    say(many ? 'Alt+Up or Alt+Down moves the selected blocks together.'
-      : `${partName(page, ids, fields)} can't grow here. It would cover the block below.`);
+    say(!many ? `${partName(page, ids, fields)} can't grow here. It would cover another block.`
+      : read().allowed ? 'Alt+Up or Alt+Down moves the selected blocks together.' : FIXED);
     return true;
   }
 
@@ -82,8 +87,10 @@ export function editorKeys(host, run, commit, read, callbacks) {
   }
 
   const input = {
-    clear: writes.clear, end: gesture.end, settled: writes.settled, resume: writes.resume, cancelWaiting: writes.cancel,
-    deselect() { gesture.end(); writes.cancelWaiting(); },
+    clear: writes.clear, end: gesture.end, cancelWaiting: writes.cancel,
+    settled(/** @type {boolean} */ failed) { writes.settled(failed); rested(); },
+    resume(/** @type {boolean} */ failed) { writes.resume(failed); rested(); },
+    deselect() { gesture.end(); writes.cancelWaiting(); chooser.reset(); },
     finish() {
       const { section } = read();
       const batch = run.take(section);
@@ -107,10 +114,15 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (ev.key === 'Escape' && writes.cancel()) return true;
       const before = read();
       if (!before.section || !before.ids.length) return false;
+      const running = !!run.preview;
       if (!before.locked && run.interrupts(ev)) callbacks.finishKeyRun();
       const { section, ids, frame, keys, gen, epoch, locked } = read();
       if (!section || gen !== before.gen || epoch !== before.epoch) return false;
-      if (!keys.lifted() && choose(ev, { section, ids, movable: read().allowed && !host.isReadOnly() })) return true;
+      if (!keys.lifted()) {
+        if (chooser.step(ev, { section, frame, ids, movable: read().allowed && !host.isReadOnly() })) return true;
+        // Escape first ends what is under way: a drag, a waiting move, a lift, or a gesture still held.
+        if (!running && chooser.one(ev, { section, ids, fields: host.getFields?.() })) return true;
+      }
       if (input.reorder(ev)) return true;
       if (locked) return false;
       if (!keys.lifted() && refused(ev, run.preview ?? section, frame, ids)) return true;
@@ -140,7 +152,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
         if (locked) say(`Wait for saving to finish before moving ${ids.length > 1 ? 'these blocks' : 'this block'}.`);
         // This host can't take a new order. Going one grid row at a time would cover other words, so stay.
         else if (flow && ids.length > 1 && !horizontal && !keys.lifted()) {
-          say("The selected blocks can't be moved up or down together here.");
+          say(FIXED);
           return true;
         }
         return locked;
