@@ -6,7 +6,7 @@ The places are in `ab6524df`, unless something else is said. The places are read
 
 | # | | What happens | Rule | Where |
 |---|---|---|---|---|
-| 3 | B | The "Edit paragraph" form stands inside the canvas, and **every** redraw wipes it with its words: a new window size, Wide/Compact, Undo in the bar, any other step. The email preview leaves the form open, unapplied. | 3 | `paragraph-editor.js:117, 139`, `grid.js:173`, `viewport-mount.js:94-97`, `fit-frame.js:26` |
+| 3 | B | The "Edit paragraph" form stands inside the canvas, and **every** redraw wipes it with its words: a new window size, Wide/Compact, Undo in the bar, any other step. The email preview and Canvas text leave the form open, unapplied; under Canvas text it is out of reach. | 3 | `paragraph-editor.js:117, 139`, `grid.js:173`, `viewport-mount.js:94-97`, `fit-frame.js:26` |
 | 4 | B | Choosing another block closes that form and throws its words away without a word. | 3 | `paragraph-editor.js:140` |
 | 5 | B | A new window size closes an open canvas text in the middle of a word. With a panel field open the words stay, but the layout doesn't wait. | 3 | `viewport-mount.js:94-97`, `grid.js:98-107` |
 | 6 | C | Undo steps kept for a reload are matched by revision number alone, so Undo can write another page's words into this one. | 4, 6 | `standalone-history-store.js:95, 108, 138` |

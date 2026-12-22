@@ -28,7 +28,8 @@ export const blocks = () => /** @type {any[]} */ ([{ id: 'h1', type: 'heading', 
 
 /** @param {number} port of a Chrome that runs @param {'page' | 'app'} at
  * @param {{ blocks?: any[], fields?: any[], values?: any, width?: number, agent?: { name: string, token: string },
- *   broken?: { files?: [string, string, string][], blind?: boolean } }} [start] */
+ *   broken?: { files?: [string, string, string][], blind?: boolean, dead?: boolean } }} [start] `dead`: Backspace
+ * and Delete take nothing away. */
 export async function author(port, at, start = {}) {
   const { blocks: list = blocks(), fields = [], values, width = 1440, agent, broken } = start;
   const content = { section: sectionOf(list), fields, ...(values && { values }) };
@@ -38,7 +39,7 @@ export async function author(port, at, start = {}) {
   /** @param {string} key @param {number} [modifiers] */
   const press = async (key, modifiers) => {
     const erase = { Backspace: [8, 'DeleteBackward'], Delete: [46, 'DeleteForward'] }[key];
-    if (!erase) return keys.press(key, modifiers);
+    if (!erase || broken?.dead) return keys.press(key, modifiers);
     // Without its number and its command Chrome takes nothing away.
     const event = { key, code: key, windowsVirtualKeyCode: erase[0], modifiers };
     await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event, commands: [erase[1]] });
@@ -176,7 +177,7 @@ export async function author(port, at, start = {}) {
     const why = [], page = await words(), kept = await stored();
     if (!isDeepStrictEqual(page, want)) why.push('the page');
     if (!isDeepStrictEqual(kept, want)) why.push('what is stored');
-    why.push(...await honest());
+    why.push(...await honest({ box: (await seen()).form !== null }));
     if (reloaded) {
       await reload();
       if (!isDeepStrictEqual(await words(), want)) why.push('a reload');

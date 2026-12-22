@@ -1,4 +1,8 @@
 [
+{ "row": 3, "why": "Canvas text hides the page with the form still open in it, unapplied and out of reach.",
+  "fails": ["the form is not applied", "what is stored", "a reload"], "cases": [
+  "Canvas text shows longer words with the form open, app",
+  "Canvas text shows longer words with the form open, page" ] },
 { "row": 3, "why": "The form stays open behind the preview.",
   "fails": ["the form is not applied"], "cases": [
   "the email preview is pressed with the form open, page" ] },

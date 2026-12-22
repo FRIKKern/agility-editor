@@ -11,8 +11,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { parseArgs } from 'node:util';
 import { casesOf, titleOf } from '../test-support/text-owner-cases.mjs';
+import { against } from '../test-support/text-owner-list.mjs';
 
 const TODAY = 'test-support/text-owner-today';
 const { values: { known, only } } = parseArgs({ options: { known: { type: 'boolean' }, only: { type: 'string' } } });
@@ -25,16 +26,11 @@ rmSync(lines, { force: true });
 const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'scripts/text-owner-run.mjs'],
   { stdio: 'inherit', env: { ...env, TEXT_OWNER_OUT: out } });
 
-/** @typedef {{ case: string, at: string, passed: boolean, why: string[] }} Row */
-/** @type {Row[]} */
+/** @type {import('../test-support/text-owner-list.mjs').Row[]} */
 const rows = existsSync(lines) ? readFileSync(lines, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
 const nameOf = (/** @type {{ case: string, at: string }} */ row) => titleOf({ name: row.case, at: row.at });
 const planned = casesOf(env).map(titleOf);
 const missing = planned.filter((name) => rows.filter((row) => nameOf(row) === name).length !== 1);
-/** One file for each part of the work, A to E. @type {{ cases: string[], fails: string[], row: number | null,
- *   why: string }[]} */
-const list = readdirSync(TODAY).flatMap((name) => JSON.parse(readFileSync(join(TODAY, name), 'utf8')));
-const listed = (/** @type {Row} */ row) => list.find((each) => each.cases.includes(nameOf(row)));
 
 console.log('');
 for (const name of planned) {
@@ -46,14 +42,11 @@ console.log(`\n${rows.length - red.length} of ${rows.length} pass. Lines: ${line
 for (const name of missing) console.log(`No single result for ${name}`);
 let wrong = red.length;
 if (known) {
-  const worse = red.filter((row) => !isDeepStrictEqual([...row.why].sort(), listed(row)?.fails.toSorted()));
-  const better = rows.filter((row) => row.passed && listed(row));
-  const all = new Set(casesOf({}).map(titleOf));
-  const stray = list.flatMap((each) => each.cases).filter((name) => !all.has(name));
-  for (const row of worse) console.log(`Not a known fault: ${nameOf(row)}: ${row.why.join('; ')}`);
-  for (const row of better) console.log(`Passes now, take it off the list: ${nameOf(row)}`);
-  for (const name of stray) console.log(`On the list, but no such case: ${name}`);
-  wrong = worse.length + better.length + stray.length;
+  // One file for each part of the work, A to E.
+  const list = readdirSync(TODAY).flatMap((name) => JSON.parse(readFileSync(join(TODAY, name), 'utf8')));
+  const off = against(rows, list, casesOf({}).map(titleOf));
+  for (const line of off) console.log(line);
+  wrong = off.length;
   if (!wrong) console.log('Red exactly where the list says, and for the reasons it gives.');
 }
 process.exitCode = wrong || missing.length || !rows.length || run.signal || run.error ? 1 : 0;
