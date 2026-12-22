@@ -1,1 +1,1 @@
-scripts/dev-reader-polish-4.test.mjs src/chrome/mail-frame-layout.test.mjs scripts/dev-preview-dock-room.test.mjs scripts/dev-docked-tab.test.mjs scripts/dev-preview-controls-tabs.test.mjs scripts/dev-heading-anchor-removed-1280-light.test.mjs
+scripts/dev-heading-anchor-removed-1280-light.test.mjs scripts/dev-heading-anchor-removed-390-dark.test.mjs scripts/dev-reader-polish-4.test.mjs
