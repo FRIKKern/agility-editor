@@ -67,7 +67,7 @@ for (const [kind, what] of [['reset', 'reset the page'], ['restore', 'undo the r
     // Undo reset is offered from before, so it is there to be tried again.
     undo.hidden = false;
     state.start(false);
-    state.failed(new Error('The disk is full.'), kind);
+    state.failed(new Error('The disk is full.'), /** @type {any} */ (kind));
     await pause(80);
     const shown = () => [...doc.querySelectorAll('[data-slot=agility-said-line] > :not([hidden]) > p')]
       .map(({ textContent }) => textContent).filter(Boolean);
