@@ -64,8 +64,9 @@ export function blockChooser(say) {
         latest.ids === nameOf(ids) ? latest.end : '');
       if (!next) { say(`The ${step < 0 ? 'first' : 'last'} block is already selected.`); return true; }
       const count = next.ids.length;
+      const along = movable && articleFlow(section, frame, next.ids);
       choose(at, next.ids, next.end, count < 2 ? '1 block selected.'
-        : `${count} blocks selected.${movable ? ' Alt+Up or Alt+Down moves them together.' : ''}`);
+        : `${count} blocks selected.${along ? ' Alt+Up or Alt+Down moves them together.' : ''}`);
       return true;
     },
     /** Escape with several blocks chosen: only the one with focus stays. @param {Key} ev
