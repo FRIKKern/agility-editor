@@ -30,7 +30,8 @@ export const NINE = [
       get: () => el.hasAttribute('readonly') || el.getAttribute('draft-saving') === 'load',
       set: (on) => { el.toggleAttribute('readonly', on); } });`)],
   ['3', 'the bar moves under the press', page(...['Compact is pressed', 'a width is pressed', 'Undo in the bar']
-    .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])), AS_IT_IS,
+    .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
+    line(STATE, 'if (!putSaid(editor, [region, goTo, retry],', 'if (region || !putSaid(editor, [region, goTo, retry],'),
     /view does not change|Undo takes something else/],
   ['3', 'right: the line about saving takes no room', page(...['Compact is pressed', 'a width is pressed',
     'Undo in the bar'].flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),

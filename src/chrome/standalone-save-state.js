@@ -1,5 +1,6 @@
 import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
 import { createChromeButton } from './button.js';
+import { stillUnderPress } from './press-still.js';
 import { putSaid, settleSaid, writeLine } from './said-place.js';
 import { pageShort } from './standalone-history.js';
 
@@ -85,6 +86,7 @@ export function createSaveState(editor, retry, region) {
     if (!putSaid(editor, [region, goTo, retry],
       // What must be fixed before publishing stands until it is: the words after a move go before it.
       () => !region.hasAttribute('data-saving') ? 'error' : notes ? 'page' : 'saving')) return;
+    stillUnderPress(editor);
     const own = status ? [status, ...undo ? [undo] : []] : [];
     if (status) putSaid(editor, own, 'page', { fits: true, refit: () => {
       if (status.textContent) writeLine(status, status.textContent, { short: pageShort(status.textContent) });
