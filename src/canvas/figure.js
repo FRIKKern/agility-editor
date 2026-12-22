@@ -16,7 +16,6 @@ import { measureNode, measureStyle, measureWidth, needsMeasure } from './reader-
 import { figureCaption } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { focalPosition, readFigure, readFocal, record, safeEscape } from './figure-read.js';
-import { roomFor } from './picture-room.js';
 
 export const REFUSED = 'A web page can’t use this Image URL. Use one that starts with https:// or /, or choose a '
   + 'PNG, JPEG, GIF, WebP or AVIF file.';
@@ -151,8 +150,7 @@ export function buildFigure(doc, block, p) {
     img.setAttribute('alt', typeof alt === 'string' ? alt : '');
     for (let i = 0; i < size.length; i++) img.setAttribute(size[i][0], size[i][1]);
     const crop = cropOf(focal, fig) || boxOf(fig), box = drawnBox(fig, focal);
-    // A crop or a stored size keeps the picture's room already.
-    img.setAttribute('style', IMAGE_STYLE + (crop ? ` ${crop}` : size.length ? '' : roomFor(img, src)));
+    img.setAttribute('style', crop ? `${IMAGE_STYLE} ${crop}` : IMAGE_STYLE);
     // The image stays, hidden, so its address and alt text are still the block's; the frame says what to do, in the
     // box the picture had, so nothing below it moves.
     img.addEventListener('error', () => {
