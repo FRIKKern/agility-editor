@@ -1,5 +1,7 @@
 // After a paste of several paragraphs: where does the next block go, and where does a paste land after a visit to
 // another tab?
+import './text2.mjs';
+
 const list = async (me, url, what) => {
   const { section } = await (await fetch(new URL('/api/draft', url))).json();
   await me.log(`ORDER ${what}: ${section.blocks.map((b) => JSON.stringify(b.text ?? b.heading ?? b.label ?? b.quote

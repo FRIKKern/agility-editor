@@ -108,7 +108,7 @@ export async function author({ port, url, out, name, width = 1440, files }) {
       return true;
     },
     /** Finds words in the text by scrolling as a reader does, and clicks right before the first letter (or after). */
-    async clickText(words, { times = 1, after = false, nth = 0 } = {}) {
+    async clickText(words, { times = 1, after = false, nth = 0, mods = 0 } = {}) {
       let at;
       for (let i = 0; i < 40; i++) {
         at = await evaluate(textAt(words, nth));
@@ -121,7 +121,7 @@ export async function author({ port, url, out, name, width = 1440, files }) {
       const x = after ? at.right : at.left + 1, y = (at.top + at.bottom) / 2;
       await log(`click ${times > 1 ? 'twice ' : ''}${after ? 'after' : 'before'} "${words}" @${Math.round(x)},${
         Math.round(y)}`);
-      await me.clickAt(x, y, { times });
+      await me.clickAt(x, y, { times, mods });
       return true;
     },
     /** The clicks, keys and scrolling since last time. */
