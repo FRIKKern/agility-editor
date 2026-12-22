@@ -6,6 +6,9 @@
 // author who has done nothing yet sees the page from its top, where it says so, as after a reload without all this.
 
 const ACTS = ['pointerdown', 'wheel', 'touchmove', 'keydown'];
+/** On the page's root while the browser may still be finding its way back. Room kept at the window's top then
+ * (calm-bar.js) took it past the header: at 390 px and 200 % text a page left at its top came back 304 px down. */
+export const RETURNING = 'data-returning';
 /** The longest wait for the page, and then for its pictures, in ms. */
 const LIMIT = 10000;
 
@@ -34,16 +37,22 @@ export function keepPlace(doc, editor) {
   });
 
   const [visit] = /** @type {PerformanceNavigationTiming[]} */ (win.performance.getEntriesByType('navigation'));
+  const returns = /^(reload|back_forward)$/.test(visit?.type), root = doc.documentElement;
+  root.toggleAttribute(RETURNING, returns);
   // An address with a # names its own place, and another width gives the page another height.
-  const keeps = was?.wide === win.innerWidth && !hash && /^(reload|back_forward)$/.test(visit?.type);
+  const keeps = was?.wide === win.innerWidth && !hash && returns;
   const failed = doc.getElementById('draft-error');
   let acted = false, keeping = false, drawn = false;
   const act = () => {
     acted = true;
     for (const type of ACTS) win.removeEventListener(type, act, true);
   };
+  // The browser looks for its place until the page's load event.
+  const arrived = () => root.removeAttribute(RETURNING);
   const release = () => {
     clearTimeout(limit);
+    if (doc.readyState === 'complete') arrived();
+    else win.addEventListener('load', () => win.requestAnimationFrame(arrived), { once: true });
     if (!keeping) return;
     keeping = false;
     editor.style.minBlockSize = '';
