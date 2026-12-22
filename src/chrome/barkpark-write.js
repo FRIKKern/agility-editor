@@ -39,7 +39,7 @@ export function draftRoutes({ origin, workspace, project, dataset, id }) {
   const config = { apiUrl, dataset, apiVersion: API_VERSION, perspective: 'drafts' };
   const wrong = configFindings(config, id).map(({ path: at }) => at === 'apiUrl' ? 'origin' : at);
   if (!wrong.includes('id') && id.startsWith('drafts.')) wrong.push('id');
-  if (wrong.length) throw new Error(['Invalid draft settings.', ...wrong.map(name => SETTINGS[name])].join(' '));
+  if (wrong.length) throw new Error(['Invalid draft settings.', ...wrong.map(name => SETTINGS[name] ?? '')].join(' '));
   const mutate = version => `${apiUrl}/v${version}/data/mutate/${dataset}`;
   const firstUrl = mutate('1');
   return { id, draftId: `drafts.${id}`, readUrl: pageQueryUrl(config, id), writeUrl: mutate(API_VERSION),

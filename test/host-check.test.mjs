@@ -1,10 +1,9 @@
-// Four mistakes a developer makes when putting the editor in an app, and what they are told: no styles or parts, a
-// second editor in a container, a page of the wrong shape and a wrong setting. What isn't a mistake is left alone: a
-// framework that mounts, gives that up and mounts again. No message holds a setting's value or the page's words.
+// Four mistakes a developer makes when putting the editor in an app, and what they are told: no styles, a second editor
+// in a container, a page of the wrong shape and a wrong setting. A mount that is given up with its signal leaves room
+// for the next. No message holds a setting's value or anything from the page.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { setTimeout as pause } from 'node:timers/promises';
 import { JSDOM } from 'jsdom';
 import { mountAgilityEditor } from '@agility/editor';
 import { editorAssets } from '@agility/editor/server';
@@ -19,7 +18,7 @@ const guide = readFileSync(new URL('../docs/SDK.md', import.meta.url), 'utf8');
 const [, code] = /## A whole section\n[\s\S]*?```js\n([\s\S]*?)```/.exec(guide);
 /** The section in docs/SDK.md, a new one each time. */
 const whole = () => new Function(`${code}\nreturn section;`)();
-const TAKEN = /^This container already holds an editor, .*Call `app\.destroy\(\)` on that one first/;
+const TAKEN = 'This container already holds an editor. Call `app.destroy()` on that one first.';
 const SECRET = 'Hemmelig brev';
 
 function container(t) {
@@ -34,9 +33,10 @@ const refusal = work => work.then(() => assert.fail('it was not refused'), error
 
 /** A mount as a framework does it: `stop` is its clean-up, which may come before the editor is ready. */
 function effect(host, options) {
-  let app, gone = false;
-  const ready = mountAgilityEditor(host, options).then(made => { if (gone) made.destroy(); else app = made; });
-  return { ready, get app() { return app; }, stop() { gone = true; app?.destroy(); } };
+  const signal = new AbortController(), made = { app: undefined, error: undefined };
+  const ready = mountAgilityEditor(host, { ...options, signal: signal.signal })
+    .then(app => { made.app = app; }, error => { made.error = error; });
+  return { made, ready, stop() { signal.abort(); made.app?.destroy(); } };
 }
 /** A page in Barkpark that is read when `open` is called. */
 function slow() {
@@ -50,83 +50,55 @@ function slow() {
 test('a second editor in a container is refused, and the first one stays; after destroy there is room', async t => {
   const host = container(t), first = await mountAgilityEditor(host, { section: whole() });
   const error = await refusal(mountAgilityEditor(host, { section: whole() }));
-  assert.match(error.message, TAKEN);
+  assert.equal(error.message, TAKEN);
   assert.equal(editors(host), 1);
   assert.ok(first.editor.isConnected);
   first.destroy();
   const next = await mountAgilityEditor(host, { section: whole() });
-  t.after(next.destroy);
   assert.equal(editors(host), 1);
+  host.replaceChildren();
+  const last = await mountAgilityEditor(host, { section: whole() });
+  assert.equal(editors(host), 1, 'a container that was emptied has room too');
+  next.destroy();
+  last.destroy();
+  assert.equal(host.children.length, 0);
 });
 
-test('two mounts at once in one container: the later one is refused', async t => {
+test('two mounts at once in one container: one goes in, whichever is ready first', async t => {
   const host = container(t);
   const both = await Promise.allSettled([1, 2].map(() => mountAgilityEditor(host, { section: whole() })));
   assert.deepEqual(both.map(({ status }) => status), ['fulfilled', 'rejected']);
-  assert.match(/** @type {any} */ (both[1]).reason.message, TAKEN);
+  assert.equal(/** @type {any} */ (both[1]).reason.message, TAKEN);
   assert.equal(editors(host), 1);
   /** @type {any} */ (both[0]).value.destroy();
-});
 
-test('mounted twice, and the earlier one comes last: both are in, and the console says so', async t => {
-  const said = t.mock.method(console, 'error', () => {});
-  const host = container(t), page = slow();
-  const early = mountAgilityEditor(host, { barkpark: page.barkpark });
+  const page = slow(), early = refusal(mountAgilityEditor(host, { barkpark: page.barkpark }));
   const late = await mountAgilityEditor(host, { section: whole() });
+  t.after(late.destroy);
   page.open();
-  const app = await early;
-  t.after(() => { app.destroy(); late.destroy(); });
-  assert.equal(editors(host), 2);
-  await pause(700);
-  assert.equal(said.mock.callCount(), 1);
-  assert.match(said.mock.calls[0].arguments[0], TAKEN);
+  assert.equal((await early).message, TAKEN);
+  assert.equal(editors(host), 1);
+  assert.ok(late.editor.isConnected);
 });
 
-for (const order of ['one after the other', 'the given up one comes last', 'the given up one comes first']) {
-  test(`mounted, given up before it is ready and mounted again, ${order}: one editor, and no word`, async t => {
-    const said = t.mock.method(console, 'error', () => {});
+for (const order of ['in memory', 'the given up one is answered first', 'the given up one is answered last']) {
+  test(`mounted, given up with its signal and mounted again, ${order}: one editor`, async t => {
     const host = container(t), pages = [slow(), slow()];
-    const inMemory = order === 'one after the other';
-    const [first, second] = pages.map((page, i) => {
-      const mount = effect(host, inMemory ? { section: whole() } : { barkpark: page.barkpark });
-      if (!i) mount.stop();
-      return mount;
-    });
-    const turns = order.endsWith('last') ? [1, 0] : [0, 1];
-    for (const i of turns) {
+    const options = page => order === 'in memory' ? { section: whole() } : { barkpark: page.barkpark };
+    const first = effect(host, options(pages[0]));
+    first.stop();
+    const second = effect(host, options(pages[1]));
+    t.after(second.stop);
+    for (const i of order.endsWith('last') ? [1, 0] : [0, 1]) {
       pages[i].open();
-      if (!inMemory) await [first, second][i].ready;
+      await [first, second][i].ready;
     }
-    await Promise.all([first.ready, second.ready]);
-    t.after(() => second.stop());
-    assert.equal(first.app, undefined);
-    assert.ok(second.app.editor.isConnected);
-    assert.equal(editors(host), 1);
-    await pause(700);
-    assert.equal(said.mock.callCount(), 0);
+    assert.equal(first.made.app, undefined);
+    assert.equal(first.made.error.name, 'AbortError');
+    assert.ok(second.made.app.editor.isConnected);
+    assert.equal(host.children.length, 1, 'the one that was given up left nothing');
   });
 }
-
-test('mounted, destroyed and mounted again at once, and a container that was emptied, have room', async t => {
-  const host = container(t), first = effect(host, { section: whole() });
-  await first.ready;
-  first.stop();
-  const second = await mountAgilityEditor(host, { section: whole() });
-  host.replaceChildren();
-  const third = await mountAgilityEditor(host, { section: whole() });
-  t.after(() => { second.destroy(); third.destroy(); });
-  assert.equal(editors(host), 1);
-});
-
-test('a mount that waits for room stops at its signal', async t => {
-  const host = container(t), first = await mountAgilityEditor(host, { section: whole() });
-  t.after(first.destroy);
-  const stop = new AbortController();
-  setTimeout(() => stop.abort(), 100);
-  const error = await refusal(mountAgilityEditor(host, { section: whole(), signal: stop.signal }));
-  assert.equal(error.name, 'AbortError');
-  assert.equal(editors(host), 1);
-});
 
 test('the whole section in the guide mounts as it stands', async t => {
   const app = await mountAgilityEditor(container(t), { section: whole() });
@@ -136,23 +108,30 @@ test('the whole section in the guide mounts as it stands', async t => {
   await app.save();
 });
 
-test('a page of the wrong shape: the message says where and what, and never the words', async t => {
-  const at = { area: [1, 1, 2, 2] }, orphans = { a: at, b: at, c: at, d: at };
-  const wide = places => { const page = whole(); Object.assign(page.layout.frames.wide.places, places); return page; };
-  const lead = whole();
-  lead.layout.relations = [{ rel: 'lead', block: SECRET }, { rel: { text: SECRET } }];
+test('a page of the wrong shape: the message says where and what should be there, never what was', async t => {
+  const at = { area: [1, 1, 2, 2] };
+  /** The guide's section after `change`. */
+  const but = change => { const page = whole(); change(page); return page; };
+  const places = 'places should be an object with a place for each block, by the id of a block in this section';
+  const relations = 'relations should be a list of lead and align, about blocks in this section';
   const cases = [
-    [{ blocks: whole().blocks }, 'type: type is "section"; layout: layout is an object'],
-    [{ ...whole(), blocks: [{ type: 'paragraph', text: SECRET }] },
-      'blocks.0: a block is an object with a string id and type'],
-    [{ ...whole(), layout: { mode: 'place' } },
-      'layout.grid: grid has row and gap; layout.frames: frames is an object keyed by frame name'],
-    [SECRET, 'section: a stored section is an object'],
-    [wide({ [SECRET]: at }), 'layout.frames.wide.places.…: it is not a child of this section'],
-    [lead, 'layout.relations.0.block: it is not a child of this section; '
-      + 'layout.relations.1.rel: it is not in the v1 vocabulary (lead, align)'],
-    [wide(orphans), `${['a', 'b', 'c'].map(id => `layout.frames.wide.places.${id}: it is not a child of this section`)
-      .join('; ')}; and 1 more`],
+    [{ blocks: whole().blocks }, 'type: type should be "section"; '
+      + 'layout: layout should be an object with mode, grid, frames and relations'],
+    [but(page => { delete page.blocks[0].id; page.blocks[0].heading = SECRET; }),
+      'blocks.0: blocks should be a list of objects, each with an id and a type'],
+    [SECRET, 'section: section should be an object with type, id, blocks and layout'],
+    [but(page => { page.layout.grid.row = 'token:secret.hemmelig-brev'; }),
+      'layout.grid.row: row should be the name of a token, such as token:row.m or token:gap.m'],
+    [but(page => Object.assign(page.layout.frames.wide.places, { [SECRET]: at, hemmelig: at, 90012345: at })),
+      `layout.frames.wide.places.…: ${places}`],
+    [but(page => { page.layout.frames.hemmelig = page.layout.frames.compact; }),
+      'layout.frames.…: frames should be an object with wide and compact, exactly one of them with ref: true'],
+    [but(page => { page.layout.relations = [{ rel: 'lead', block: SECRET }, { rel: { text: SECRET } }]; }),
+      `layout.relations.0.…: ${relations}; layout.relations.1.…: ${relations}`],
+    [but(page => { page.blocks[1].hemmelig = new Date(); }),
+      'blocks.1.…: everything in a section should be plain JSON'],
+    [{ type: 'hemmelig', blocks: [], layout: { mode: 'hemmelig' } }, 'type: type should be "section"; '
+      + 'layout.mode: mode should be "place"; layout.grid: grid should be an object with row and gap'],
   ];
   for (const [section, what] of cases) {
     const host = container(t);
@@ -191,45 +170,41 @@ test('a wrong setting is named, with what it should be and never what it was', a
   }
 });
 
-test('the console says once which styles and parts are missing, and nothing when all is there', async t => {
+test('the console says once that the styles are missing, and nothing when it can’t tell or all is there', async t => {
   const said = t.mock.method(window.console, 'warn', () => {});
-  /** @type {Set<() => void>} */ const asked = new Set();
-  const timer = window.setTimeout, clear = window.clearTimeout, look = window.getComputedStyle;
-  const known = customElements.get.bind(customElements);
-  const has = { layout: false, colours: false, parts: false };
-  // The question asked two seconds after the page has loaded is asked here when the test says so.
-  window.setTimeout = (run, ms, ...more) => {
-    if (ms !== 2000) return timer.call(window, run, ms, ...more);
-    asked.add(run);
-    return run;
-  };
-  window.clearTimeout = id => { if (!asked.delete(id)) clear.call(window, id); };
-  t.after(() => Object.assign(window, { setTimeout: timer, clearTimeout: clear }));
-  const ask = () => {
-    window.getComputedStyle = () => ({ getPropertyValue: name =>
-      (name === '--editor-unit' ? has.layout : has.colours) ? '4px' : '' });
-    customElements.get = name => has.parts && name.startsWith('ui-') ? HTMLElement : known(name);
-    try { for (const run of asked) run(); } finally {
-      window.getComputedStyle = look;
-      delete customElements.get;
-    }
-  };
-  const app = await mountAgilityEditor(container(t), { section: whole() });
-  assert.equal(said.mock.callCount(), 0);
-  ask();
-  assert.equal(said.mock.callCount(), 1);
-  const [words] = said.mock.calls[0].arguments;
-  assert.match(words, /^Agility: this page lacks the layout styles \(`@agility\/editor\/css`\) and BarkUI’s styles/);
-  assert.match(words, /BarkUI’s parts \([^)]*ui-button[^)]*\)/);
-  assert.match(words, /docs\/SDK\.md .*“Mount a workspace”/);
-  Object.assign(has, { colours: true, parts: true });
-  ask();
-  assert.match(said.mock.calls[1].arguments[0], /lacks the layout styles \(`@agility\/editor\/css`\), so /);
-  has.layout = true;
-  ask();
-  assert.equal(said.mock.callCount(), 2, 'all is there');
-  app.destroy();
-  assert.equal(asked.size, 0, 'an editor that is destroyed no longer asks');
+  const mount = async () => { t.after((await mountAgilityEditor(container(t), { section: whole() })).destroy); };
+  await mount();
+  assert.equal(said.mock.callCount(), 0, 'jsdom draws nothing, so nobody can tell');
+
+  // From here on the canvas is drawn, with the styles in `has`.
+  const has = { layout: true, colours: true }, look = window.getComputedStyle;
+  const rects = window.Element.prototype.getClientRects;
+  window.Element.prototype.getClientRects = () => [new window.DOMRect(0, 0, 100, 100)];
+  window.getComputedStyle = (node, ...more) => new Proxy(look.call(window, node, ...more), { get(style, key) {
+    const canvas = node.dataset?.slot === 'agility-canvas';
+    if (canvas && key === 'display') return has.layout ? 'grid' : 'block';
+    if (canvas && key === 'getPropertyValue')
+      return name => name === '--ui-background' && has.colours ? '#fff' : style.getPropertyValue(name);
+    return typeof style[key] === 'function' ? style[key].bind(style) : style[key];
+  } });
+  t.after(() => { window.getComputedStyle = look; window.Element.prototype.getClientRects = rects; });
+  await mount();
+  assert.equal(said.mock.callCount(), 0, 'all is there');
+
+  Object.assign(has, { layout: false, colours: false });
+  const link = document.createElement('link');
+  Object.assign(link, { rel: 'stylesheet', href: '/late.css' });
+  document.head.append(link);
+  t.after(() => link.remove());
+  await mount();
+  assert.equal(said.mock.callCount(), 0, 'a stylesheet is on its way');
+  Object.defineProperty(link, 'sheet', { value: {} });
+  link.dispatchEvent(new Event('load'));
+  assert.deepEqual(said.mock.calls.map(({ arguments: [words] }) => words), [
+    'Agility: this page lacks the layout styles (`@agility/editor/css`) and BarkUI’s styles, so the editor '
+      + 'looks wrong. Load them as docs/SDK.md says under “Mount a workspace”.']);
+  await mount();
+  assert.equal(said.mock.callCount(), 1, 'a second bare editor adds no line');
 });
 
 test('a page without the marker for styles and parts is refused by editorAssets().html()', () => {

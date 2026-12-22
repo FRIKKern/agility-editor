@@ -47,6 +47,9 @@ up. `app.reopen()` still rejects while a save is on its way or waits.
 Mount and reopen read the draft, or the published page when it has no draft. `app.published` is true for the published
 page, so you can tell the author which one they see.
 
+A container holds one editor, and a second mount there is refused. To give up a mount before it is ready, as a framework
+may in development, abort the `signal` you gave it: it rejects and leaves nothing. Later, call `app.destroy()`.
+
 ### A page that has no draft
 
 Opening it stores nothing. The first save of a change makes the draft, and `app.published` turns false. The published
@@ -159,7 +162,7 @@ const section = {
 ```
 
 `area` is the grid lines the block stands between, counted from 1: top, left, bottom, right. A section that can't be
-read is refused, and `error.message` names up to three places where it is wrong.
+read is refused, and `error.message` names up to three places and what should be there.
 
 ## Edit rich text alone
 
