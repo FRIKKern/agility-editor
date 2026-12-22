@@ -42,6 +42,8 @@ export function dropper({ send, evaluate }, url) {
   const draft = () => fetch(draftUrl).then((res) => res.json());
   /** Opens the page as it was. */
   async function open(width, height = 3600, font = 16) {
+    // The last page's steps are not this one's: a line about them would push the canvas down.
+    await evaluate('try { sessionStorage.clear(); } catch {}');
     await send('Page.navigate', { url: 'about:blank' });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await send('Page.setFontSizes', { fontSizes: { standard: font } });

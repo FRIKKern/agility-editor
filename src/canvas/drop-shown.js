@@ -24,44 +24,37 @@ function dropped({ section, ids }, state) {
   return { next, ids: landed ?? ('members' in state ? state.members.map(({ id }) => id) : ids) };
 }
 
-/** @param {HTMLElement} canvas the one the author sees */
-export function rehearsal(canvas) {
-  /** @type {HTMLElement | null} */ let stage = null;
-  let last = '';
-  /** @type {Box[] | null} */ let boxes = null;
-
-  /** @param {Context} context @param {Drag} state */
-  function read(context, state) {
-    const { next, ids } = dropped(context, state);
-    if (!stage) {
-      stage = /** @type {HTMLElement} */ (canvas.cloneNode(false));
-      stage.inert = true;
-      stage.setAttribute('aria-hidden', 'true');
-      Object.assign(stage.style, HIDDEN, { width: `${canvas.getBoundingClientRect().width}px` });
-      canvas.after(stage);
-    }
-    const { frame, fields, values } = context;
+/** The boxes the carried blocks will have on the canvas, or null where nothing is laid out. The hidden page is gone
+ * again before anyone else can look. @param {HTMLElement} canvas the one the author sees @param {Context} context
+ * @param {Drag} state @returns {Box[] | null} */
+function rehearse(canvas, context, state) {
+  const { next, ids } = dropped(context, state), { frame, fields, values } = context;
+  const stage = /** @type {HTMLElement} */ (canvas.cloneNode(false));
+  Object.assign(stage.style, HIDDEN, { width: `${canvas.getBoundingClientRect().width}px` });
+  canvas.after(stage);
+  try {
     renderCanvas(stage, next, frame, { selected: [], lifted: null, fields, values, fitContent: true });
     keepRoom(stage);
     const from = stage.getBoundingClientRect(), nodes = [...stage.children];
-    if (!from.width) return null; // Nothing is laid out.
+    if (!from.width) return null;
     return ids.map((id) => {
       const node = nodes.find((each) => /** @type {HTMLElement} */ (each).dataset.blockId === id);
       const { left, top, width, height } = node.getBoundingClientRect();
       return { x: left - from.left - stage.clientLeft, y: top - from.top - stage.clientTop, width, height };
     });
-  }
+  } finally { stage.remove(); }
+}
 
-  return {
-    /** The boxes the carried blocks will have, on the canvas; null when the drop can't be drawn ahead.
-     * @param {Context} context @param {Drag} state */
-    land(context, state) {
-      const at = `${state.copy} ${state.target}`;
-      if (at === last) return boxes;
-      last = at;
-      try { boxes = read(context, state); } catch { boxes = null; }
-      return boxes;
-    },
-    end() { stage?.remove(); },
+/** Reads the boxes again only when the drop would land somewhere else; null when it can't be drawn ahead.
+ * @param {HTMLElement} canvas */
+export function rehearsal(canvas) {
+  let last = '';
+  /** @type {Box[] | null} */ let boxes = null;
+  return (/** @type {Context} */ context, /** @type {Drag} */ state) => {
+    const at = `${state.copy} ${state.target}`;
+    if (at === last) return boxes;
+    last = at;
+    try { boxes = rehearse(canvas, context, state); } catch { boxes = null; }
+    return boxes;
   };
 }
