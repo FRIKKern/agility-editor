@@ -145,7 +145,9 @@ for (const [width, height] of [[1280, SHORT], [375, HEIGHT]]) {
     assert.equal(await tab.evaluate(clear), false, 'the link is under the sheet before Apply');
     await pressWhenStill(tab, button);
     await until(() => tab.evaluate(`document.activeElement === ${link}`), 'Apply to focus the link');
-    assert.equal(await tab.evaluate(clear), true, 'the focused link clears the sheet');
+    const [end, top] = await tab.evaluate(`[${link}.getBoundingClientRect().bottom,
+      document.querySelector('.inspector').getBoundingClientRect().top]`);
+    assert.ok(end <= top, `the link (${end}) clears the sheet (${top})`);
     assert.equal(await tab.evaluate(`${link}.textContent`), 'Back to the top');
   });
 }

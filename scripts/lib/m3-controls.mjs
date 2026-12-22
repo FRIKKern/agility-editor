@@ -147,7 +147,12 @@ export async function inspectBlock(tab, row) {
       await press('Enter');
       equal(await tab.evaluate("document.querySelector('[data-slot=agility-place-toggle] > *').ariaExpanded"), 'true');
       equal((await current(tab)).name.value, 'Row');
-      there = true;
+      // On a phone Delete block comes between the two: go back, so that no control is passed by.
+      there = !await tab.evaluate(`(() => { const row = document.activeElement;
+        const toggle = document.querySelector('[data-slot=agility-place-toggle] > *');
+        const first = Boolean(toggle.compareDocumentPosition(row) & 4);
+        if (first) toggle.focus();
+        return first; })()`);
       await painted(tab, row);
       const expanded = await inspector(tab);
       ok(expanded.some((n) => n.name.value === 'Row'), 'Layout has no row input');

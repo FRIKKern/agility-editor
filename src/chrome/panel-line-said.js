@@ -45,8 +45,9 @@ export function mountLineSaid({ editor, panel, closed, open }) {
   function draw() {
     const shut = closed(), group = shut ? panel.querySelector(GROUP) : null;
     const from = group?.querySelector('ui-field:has([name=src])');
-    const wrong = wordsOf(from?.querySelector(':scope > [role=alert]'));
-    const news = wordsOf(from?.querySelector(':scope > [role=status]'));
+    // The photo's own two (block-inspector-image.js): the address has an error and a status of its own beside them.
+    const wrong = wordsOf(from?.querySelector(':scope > p[role=alert]'));
+    const news = wordsOf(from?.querySelector(':scope > ui-field-description[role=status]'));
     const marked = [group, shut ? panel.querySelector(LAYOUT) : null]
       .map((part) => part?.querySelector('ui-field[invalid]:not([hidden])')).find(Boolean);
     // A question about the old picture's words, or a picture without any.

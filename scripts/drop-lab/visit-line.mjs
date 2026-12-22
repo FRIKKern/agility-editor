@@ -74,7 +74,7 @@ test('the line', { timeout: 780000 }, async (t) => {
   const KINDS = [['heading', 'h'], ['paragraph', 'p'], ['picture', 'img'], ['list', 'l'], ['form', 'f'], ['quote', 'q'], ['action', 'a']];
 
   for (const [width, height, theme, font] of [[1440, 900, 'light', 16], [900, 900, 'light', 16], [390, 844, 'light', 16], [1440, 900, 'dark', 16],
-    [390, 844, 'dark', 16], [390, 844, 'light', 32], [390, 664, 'light', 32], [1440, 900, 'light', 32]]) {
+    [390, 844, 'dark', 16], [390, 844, 'light', 32], [390, 664, 'light', 32], [320, 640, 'light', 32], [1440, 900, 'light', 32]]) {
     const name = `${width}x${height}-${theme}${font > 16 ? '-large' : ''}`;
     await step(name, async () => {
       await open(width, height, theme, font);

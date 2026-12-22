@@ -102,11 +102,11 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     deepEqual(edges[1].slice(0, 2), [edges[1][2], edges[1][2]], 'and the others have none');
   });
   test(`a drag and its drop at ${width} px, ${theme}`, { timeout: 90000, skip: !findChrome() }, async t => {
-    const { click, mouse, middle, mark, evaluate, paint } = await openPage(t, LONG, width, theme);
+    const { click, mouse, middle, mark, evaluate, paint, details } = await openPage(t, LONG, width, theme);
     const place = `(() => ({ scroll: Math.round(scrollY),
       panel: Math.round(${query('.inspector')}.getBoundingClientRect().top + scrollY) }))()`;
     await click('b5');
-    await paint();
+    await details();
     const from = await middle('b5'), to = await middle('b6'), rev = await evaluate(`${editor}.rev`);
     await mouse('mouseMoved', from);
     await mouse('mousePressed', from, 1);
