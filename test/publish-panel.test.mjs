@@ -141,7 +141,7 @@ test('an outdated review shows a new one, and publishes nothing by itself', asyn
   await press(LOOK);
   server.rows.published = publishedAgain();
   await press(SEND);
-  assert.match(status.textContent, /^What you looked at is out of date, so nothing was published/);
+  assert.match(status.textContent, /^Nothing was published\. The page changed, or you waited more than 30 minutes/);
   assert.match(status.textContent, /Someone else published this page after you opened it/);
   assert.match(items()[0], /Readers see nowPublished againAfter you publishNew words$/);
   assert.deepEqual([buttons(), server.sent().length], [[SEND, STOP], 1]);
