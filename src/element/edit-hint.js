@@ -1,7 +1,7 @@
 // The key note describes the current text box and disappears when editing ends.
 import { followHands } from '../canvas/hands.js';
 import { forTouch } from '../chrome/said-fit.js';
-import { sayKey } from './key-note.js';
+import { sayKey, stopWith } from './key-note.js';
 
 const NOTE = 'agility-key-note';
 const apple = (/** @type {string} */ platform) => /mac|iphone|ipad/i.test(platform);
@@ -45,6 +45,7 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   const describe = () => box.setAttribute('aria-description', forTouch(doc, text, how) || text);
   describe();
   const leave = followHands(doc, describe);
+  stopWith(canvas, leave);
   sayKey(canvas, text, how);
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
