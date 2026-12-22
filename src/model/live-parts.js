@@ -4,6 +4,7 @@
 import { projectBlock } from './binding.js';
 import { itemAt, push, recordOf, sizeOf } from './plain-tools.js';
 import { filled } from './plain-words.js';
+import { plainWords } from './readable-values.js';
 import { getTypeContract } from './type-contracts.js';
 
 /** @typedef {import('./plain-tools.js').Data} Data */
@@ -19,9 +20,14 @@ function live(d, doc) {
   const { fallback: _, ...binding } = /** @type {Data} */ (recordOf(d.binding));
   const block = /** @type {any} */ ({ ...d, binding }), next = /** @type {any} */ (projectBlock(block, doc));
   if (next === block) return undefined;
-  if (!getTypeContract(d.type)) return filled(d, next.content);
+  const contract = getTypeContract(d.type), { content } = next;
+  // A type with no place for a value is the value itself; a form has its intro.
+  if (!contract || (!contract.bindingModes.length && d.type !== 'form')) return filled(d, content);
   const { binding: __, ...shown } = next;
-  return shown;
+  // A heading takes plain words only, as in bound-display.js.
+  if (d.type !== 'heading' || typeof content !== 'object') return shown;
+  const words = plainWords(content);
+  return { ...shown, content: words, text: words, heading: words };
 }
 
 /** @template B @param {B} block @param {DocValues} doc @returns {B} */

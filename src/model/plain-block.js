@@ -1,20 +1,23 @@
-// A block as a surface can show it. A type the surface draws itself comes back untouched. Any other type, one this
-// editor has never heard of included, becomes a paragraph of its words in reading order (plain-words.js), so no stored
-// block is ever blank without a word. When more than words was there (a chart's shape, a film, a picture), one short
-// line in italics after the words says so. On Web a container keeps its blocks as blocks. The stored block is only
-// read: a save writes it back as it was. Built-ins are taken at load, as in plain-read.js.
+// A block as a surface can show it. A type the surface draws itself comes back untouched. Any other type this editor
+// knows becomes a paragraph of its words in reading order (plain-words.js), and one it doesn't know a neutral line, so
+// no stored block is ever blank without a word. When more than words was there (a chart's shape, a film, a picture),
+// one short line in italics after the words says so. On Web a container keeps its blocks as blocks. The stored block
+// is only read: a save writes it back as it was. Built-ins are taken at load, as in plain-read.js.
 import { typeName } from './block-type-name.js';
+import { isKnown } from './content-fields.js';
 import { isList } from './own-data.js';
 import { broken, MORE, richText, textOf } from './plain-runs.js';
 import {
   isInline, listed, listItems, names, push, recordOf, rowsOf, sizeOf, trimmed,
 } from './plain-tools.js';
-import { isKnown, isProse, plainLines } from './plain-words.js';
+import { isProse, plainLines } from './plain-words.js';
 import { respelled } from './respelled.js';
 
 /** @typedef {import('./types.js').Block} Block */
 /** @typedef {import('./plain-read.js').Run} Run */
 /** @typedef {import('./plain-read.js').Data} Data */
+
+export { isUnknown } from './content-fields.js';
 
 const keysOf = Object.keys, call = Reflect.apply;
 const TEXT = ['action', 'button', 'callout', 'cards', 'divider', 'field-bound', 'figure', 'form', 'heading', 'hero',
@@ -62,13 +65,11 @@ export function isReadOnlyType(block) {
   return !!d && filled(d.type) && (!listed(EDITED, d.type) || holdsWords(d));
 }
 
-/** The line a reader gets after the words, or '' when the words are all there is. A type nobody named here has no
- * name a reader would know. @param {Data} d @param {ReturnType<typeof plainLines>} read */
+/** The line a reader gets after the words, or '' when the words are all there is. A type nobody knows has said its
+ * neutral line already (plain-read.js). @param {Data} d @param {ReturnType<typeof plainLines>} read */
 function noteOf(d, { lines, lossy }) {
-  if (isProse(d.type) && !lossy) return '';
-  const name = isKnown(d.type) ? typeName(d.type) : '';
-  if (lines.length) return name ? `${name}, shown as text only.` : 'Shown as text only.';
-  return name ? `${name}: can’t be shown here.` : 'This part of the page can’t be shown here.';
+  if (!isKnown(d.type) || (isProse(d.type) && !lossy)) return '';
+  return `${typeName(d.type)}${lines.length ? ', shown as text only.' : ': can’t be shown here.'}`;
 }
 
 /** The block as one paragraph. Its mail intent stays. Its binding does not: the value is in the words by now, and
@@ -163,11 +164,12 @@ export function readerSection(section) {
   return { ...section, blocks };
 }
 
-/** The first line of a block no surface draws itself, for its name; undefined for any other block.
+/** The first line of a block no surface draws itself, for its name; undefined for any other block, one
+ * of a type nobody knows included: only its author asks for its name, and gets it from the usual fields.
  * @param {unknown} block @returns {string | undefined} */
 export function plainName(block) {
   const d = recordOf(block);
-  if (!d || !filled(d.type) || ((listed(WEB, d.type) || listed(READER, d.type)) && !holdsWords(d))) return undefined;
+  if (!d || !isKnown(d.type) || ((listed(WEB, d.type) || listed(READER, d.type)) && !holdsWords(d))) return undefined;
   const { lines } = plainLines(d, true);
   return lines.length ? trimmed(rowsOf(textOf(lines[0]))[0]) : '';
 }

@@ -4,6 +4,7 @@
 // and must be 0 to 2^32 - 1; no prototype member a page can replace runs; a hostile proxy reads as no words instead
 // of throwing. It returns plain text the surface escapes.
 import { fieldPath } from './binding.js';
+import { isUnknownType } from './content-fields.js';
 
 // Taken once, so a page that replaces one cannot change which nodes count as ancestors.
 const setHas = Set.prototype.has;
@@ -143,7 +144,8 @@ function wordsOf(value, resolveBindings) {
           if (kind === BLOCKS) push(' ', NODE);
           push(item, NODE);
         }
-      } else if (length === -2) {
+      } else if (length === -2 && !isUnknownType(own(node, 'type'))) {
+        // A block, or a part of a line, of a type nobody knows has no words for a reader.
         const binding = resolveBindings && own(node, 'binding');
         if (binding && fieldPath(own(binding, 'field'))) {
           const mode = own(binding, 'mode'), fallback = own(binding, 'fallback');

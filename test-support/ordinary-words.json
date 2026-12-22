@@ -1,0 +1,245 @@
+{
+ "heading 1": {
+  "published page": "Write a heading",
+  "published page, phone": "Write a heading",
+  "/live": "Write a heading",
+  "email": "Write a heading",
+  "email, text part": "Write a heading",
+  "terminal": "Write a heading\n───────────────",
+  "editor": "Write a heading"
+ },
+ "paragraph 1": {
+  "published page": "Write a paragraph.",
+  "published page, phone": "Write a paragraph.",
+  "/live": "Write a paragraph.",
+  "email": "Write a paragraph.",
+  "email, text part": "Write a paragraph.",
+  "terminal": "Write a paragraph.",
+  "editor": "Write a paragraph."
+ },
+ "image 1": {
+  "published page": "",
+  "published page, phone": "",
+  "/live": "",
+  "email": "",
+  "email, text part": "",
+  "terminal": "",
+  "editor": "No image yet"
+ },
+ "quote 1": {
+  "published page": "Add a quotation",
+  "published page, phone": "Add a quotation",
+  "/live": "Add a quotation",
+  "email": "Add a quotation",
+  "email, text part": "Add a quotation",
+  "terminal": "▎ Add a quotation",
+  "editor": "Add a quotation"
+ },
+ "action 1": {
+  "published page": "Name this link",
+  "published page, phone": "Name this link",
+  "/live": "Name this link",
+  "email": "Name this link",
+  "email, text part": "Name this link (https://example.com/)",
+  "terminal": "[ Name this link ]\n→ https://example.com/",
+  "editor": "Name this link"
+ },
+ "hero 1": {
+  "published page": "Introduce your page",
+  "published page, phone": "Introduce your page",
+  "/live": "Introduce your page",
+  "email": "Introduce your page",
+  "email, text part": "Introduce your page",
+  "terminal": "Introduce your page\n───────────────────",
+  "editor": "Introduce your page"
+ },
+ "hero 2": {
+  "published page": "Explain what readers will find here.",
+  "published page, phone": "Explain what readers will find here.",
+  "/live": "Explain what readers will find here.",
+  "email": "Explain what readers will find here.",
+  "email, text part": "Explain what readers will find here.",
+  "terminal": "Explain what readers will find here.",
+  "editor": "Explain what readers will find here."
+ },
+ "hero 3": {
+  "published page": "Name this link",
+  "published page, phone": "Name this link",
+  "/live": "Name this link",
+  "email": "Name this link",
+  "email, text part": "Name this link (https://example.com/)",
+  "terminal": "[ Name this link ]\n→ https://example.com/",
+  "editor": "Name this link"
+ },
+ "split-feature 1": {
+  "published page": "Feature title",
+  "published page, phone": "Feature title",
+  "/live": "Feature title",
+  "email": "Feature title",
+  "email, text part": "Feature title",
+  "terminal": "Feature title\n─────────────",
+  "editor": "Feature title"
+ },
+ "split-feature 2": {
+  "published page": "Describe the feature.",
+  "published page, phone": "Describe the feature.",
+  "/live": "Describe the feature.",
+  "email": "Describe the feature.",
+  "email, text part": "Describe the feature.",
+  "terminal": "Describe the feature.",
+  "editor": "Describe the feature."
+ },
+ "split-feature 3": {
+  "published page": "",
+  "published page, phone": "",
+  "/live": "",
+  "email": "",
+  "email, text part": "",
+  "terminal": "",
+  "editor": "No image yet"
+ },
+ "callout-card 1": {
+  "published page": "Add a key detail.",
+  "published page, phone": "Add a key detail.",
+  "/live": "Add a key detail.",
+  "email": "Add a key detail.",
+  "email, text part": "Add a key detail.",
+  "terminal": "▌ Add a key detail.",
+  "editor": "Add a key detail."
+ },
+ "metric-strip 1": {
+  "published page": "00%Say what this figure counts",
+  "published page, phone": "00%Say what this figure counts",
+  "/live": "00%Say what this figure counts",
+  "email": "00%Say what this figure counts",
+  "email, text part": "00%\nSay what this figure counts",
+  "terminal": "▌ 00%\n▌\n▌ Say what this figure counts",
+  "editor": "00%Say what this figure counts"
+ },
+ "metric-strip 2": {
+  "published page": "0 minSay what this figure counts",
+  "published page, phone": "0 minSay what this figure counts",
+  "/live": "0 minSay what this figure counts",
+  "email": "0 minSay what this figure counts",
+  "email, text part": "0 min\nSay what this figure counts",
+  "terminal": "▌ 0 min\n▌\n▌ Say what this figure counts",
+  "editor": "0 minSay what this figure counts"
+ },
+ "metric-strip 3": {
+  "published page": "00Say what this figure counts",
+  "published page, phone": "00Say what this figure counts",
+  "/live": "00Say what this figure counts",
+  "email": "00Say what this figure counts",
+  "email, text part": "00\nSay what this figure counts",
+  "terminal": "▌ 00\n▌\n▌ Say what this figure counts",
+  "editor": "00Say what this figure counts"
+ },
+ "list 1": {
+  "published page": "First pointSecond pointThird point",
+  "published page, phone": "First pointSecond pointThird point",
+  "/live": "First pointSecond pointThird point",
+  "email": "First pointSecond pointThird point",
+  "email, text part": "• First point\n• Second point\n• Third point",
+  "terminal": "• First point\n• Second point\n• Third point",
+  "editor": "First pointSecond pointThird point"
+ },
+ "form-group 1": {
+  "published page": "Form titleAdd form instructions.Your response—SubmitThis form is a preview and can’t be sent yet: nothing collects its answers.",
+  "published page, phone": "Form titleAdd form instructions.Your response—SubmitThis form is a preview and can’t be sent yet: nothing collects its answers.",
+  "/live": "Form titleAdd form instructions.Your response—SubmitThis form is a preview and can’t be sent yet: nothing collects its answers.",
+  "email": "Form titleAdd form instructions.Your response: —Open the page to see this form.",
+  "email, text part": "Form title\nAdd form instructions.\nYour response: —\nOpen the page to see this form.",
+  "terminal": "Form title\n\nAdd form instructions.\n\nYour response: [ — ]\n\n[ Submit ]",
+  "editor": "Form titleAdd form instructions.Your response—SubmitThis form is a preview and can’t be sent yet: nothing collects its answers."
+ },
+ "a filled form": {
+  "published page": "Trail dayTell us if you can come.Your name—Will you come?Yes / NoMealFish / VegetarianDaysFriday / SaturdayEmailyou@example.comGuests2Anything else?—Send RSVPThis form is a preview and can’t be sent yet: nothing collects its answers.",
+  "published page, phone": "Trail dayTell us if you can come.Your name—Will you come?Yes / NoMealFish / VegetarianDaysFriday / SaturdayEmailyou@example.comGuests2Anything else?—Send RSVPThis form is a preview and can’t be sent yet: nothing collects its answers.",
+  "/live": "Trail dayTell us if you can come.Your name—Will you come?Yes / NoMealFish / VegetarianDaysFriday / SaturdayEmailyou@example.comGuests2Anything else?—Send RSVPThis form is a preview and can’t be sent yet: nothing collects its answers.",
+  "email": "Trail dayTell us if you can come.Your name: —Will you come? Yes / NoMeal: Fish / VegetarianDays: Friday / SaturdayEmail: you@example.comGuests: 2Anything else? —Open the page to see this form.",
+  "email, text part": "Trail day\nTell us if you can come.\nYour name: —\nWill you come? Yes / No\nMeal: Fish / Vegetarian\nDays: Friday / Saturday\nEmail: you@example.com\nGuests: 2\nAnything else? —\nOpen the page to see this form. (https://example.com/a)",
+  "terminal": "Trail day\n\nTell us if you can come.\n\nYour name: [ — ]\nWill you come? [ Yes / No ]\nMeal: [ Fish / Vegetarian ]\nDays: [ Friday / Saturday ]\nEmail: [ you@example.com ]\nGuests: [ 2 ]\nAnything else? [ — ]\n\n[ Send RSVP ] → https://example.com/a",
+  "editor": "Trail dayTell us if you can come.Your name—Will you come?Yes / NoMealFish / VegetarianDaysFriday / SaturdayEmailyou@example.comGuests2Anything else?—Send RSVPThis form is a preview and can’t be sent yet: nothing collects its answers."
+ },
+ "a link by its title": {
+  "published page": "Read more",
+  "published page, phone": "Read more",
+  "/live": "Read more",
+  "email": "",
+  "email, text part": "https://example.com/a",
+  "terminal": "Read more\n→ https://example.com/a",
+  "editor": "Read more"
+ },
+ "a text by its title": {
+  "published page": "Hello",
+  "published page, phone": "Hello",
+  "/live": "Hello",
+  "email": "Hello",
+  "email, text part": "",
+  "terminal": "Hello",
+  "editor": "Hello"
+ },
+ "cards with a type of their own": {
+  "published page": "OneFirst",
+  "published page, phone": "OneFirst",
+  "/live": "OneFirst",
+  "email": "OneFirst",
+  "email, text part": "One\nFirst",
+  "terminal": "One\n\nFirst",
+  "editor": "OneFirst"
+ },
+ "a list with typed items": {
+  "published page": "OneTwo",
+  "published page, phone": "OneTwo",
+  "/live": "OneTwo",
+  "email": "OneTwo",
+  "email, text part": "- One\n- Two",
+  "terminal": "• One\n• Two",
+  "editor": "OneTwo"
+ },
+ "in columns": {
+  "published page": "Read moreHelloOpen",
+  "published page, phone": "Read moreHelloOpen",
+  "/live": "Read moreHelloOpen",
+  "email": "",
+  "email, text part": "",
+  "terminal": "Columns",
+  "editor": "Read moreHelloOpen"
+ },
+ "in a step": {
+  "published page": "OneRead moreHelloOpen",
+  "published page, phone": "OneRead moreHelloOpen",
+  "/live": "OneRead moreHelloOpen",
+  "email": "",
+  "email, text part": "",
+  "terminal": "Steps",
+  "editor": "OneRead moreHelloOpen"
+ },
+ "in a tab": {
+  "published page": "OneRead moreHelloOpen",
+  "published page, phone": "OneRead moreHelloOpen",
+  "/live": "OneRead moreHelloOpen",
+  "email": "",
+  "email, text part": "",
+  "terminal": "Tabs",
+  "editor": "OneRead moreHelloOpen"
+ },
+ "in a fold": {
+  "published page": "OneRead moreHelloOpen",
+  "published page, phone": "OneRead moreHelloOpen",
+  "/live": "OneRead moreHelloOpen",
+  "email": "",
+  "email, text part": "https://example.com/a\n\nOpen (https://example.com/a)",
+  "terminal": "Expandable",
+  "editor": "OneRead moreHelloOpen"
+ },
+ "in a card": {
+  "published page": "OneRead moreOpen",
+  "published page, phone": "OneRead moreOpen",
+  "/live": "OneRead moreOpen",
+  "email": "",
+  "email, text part": "One\nhttps://example.com/aOpen (https://example.com/a)",
+  "terminal": "One",
+  "editor": "OneRead moreOpen"
+ }
+}

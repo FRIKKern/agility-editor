@@ -82,7 +82,8 @@ export function listItems(value) {
 }
 
 const INLINE = names(['br', 'break', 'hardBreak', 'hard-break', 'text', 'link', 'bold', 'italic', 'strong', 'em',
-  'emphasis', 'underline', 'strike', 'strikethrough', 'highlight', 'mark', 'sub', 'sup', 'mention']);
+  'emphasis', 'underline', 'strike', 'strikethrough', 's', 'highlight', 'mark', 'sub', 'sup', 'mention', 'tag',
+  'chip', 'blockref', 'valueref', 'wikilink']);
 /** A run or a mark inside a line, never a block of its own. @param {unknown} type */
 export const isInline = (type) => listed(INLINE, type);
 /** A web address a reader can open. @param {unknown} value @returns {value is string} */

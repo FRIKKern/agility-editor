@@ -15,13 +15,14 @@ const read = (/** @type {number} */ part) =>
 /** @type {Record<string, { block: any, words: string[] }>} */
 export const EXAMPLES = { ...read(1), ...read(2) };
 
-/** Types no code has heard of, with fields that must be saved and fields that must never be shown. */
+/** Types no code has heard of, saved whole and shown to their author alone. `words`: what a reader sees. */
 export const INVENTED = {
   'x-forecast': {
     block: { type: 'x-forecast', headline: 'Rain by noon', text: 'Bring a coat.', caption: 'Coast only',
       mode: 'raw_mode', none: null, zero: 0, off: false, empty: '', list: [], map: {}, 'a.b': 1, _key: 'k1',
       feed: 'https://private.example/feed.json', deep: { a: [{ b: [1, null, 'é\u2028'] }] } },
-    words: ['Rain by noon', 'Bring a coat.', 'Coast only'],
+    words: [], author: ['headline: Rain by noon', 'text: Bring a coat.', 'caption: Coast only', 'mode: raw_mode',
+      'feed: https://private.example/feed.json'],
   },
   'section with x-inner': {
     block: { type: 'section', unknown: { keep: [1, { a: null }] }, blocks: [
@@ -29,7 +30,7 @@ export const INVENTED = {
       { type: 'x-inner', title: 'Inside', items: [{ label: 'High', value: 12 }, { label: 'Low', value: 4 }],
         odd: [null] },
       { type: 'paragraph', content: [{ type: 'text', value: 'After it.' }] }] },
-    words: ['Before it.', 'Inside', 'High', '12', 'Low', '4', 'After it.'],
+    words: ['Before it.', 'After it.'], author: ['title: Inside', 'label: High', 'value: 12', 'label: Low'],
   },
 };
 
@@ -53,9 +54,10 @@ export const pageOf = (block, values = {}) => ({
       end: { area: [3, 1, 4, 13] } } }, compact: { cols: 8, derived: true } } } }],
 });
 
+const { DOMParser } = new JSDOM('').window;
 /** An element's words, a picture's alt among them. @param {string} html @param {string} selector */
 function textAt(html, selector) {
-  const { document } = new JSDOM(html).window;
+  const document = new DOMParser().parseFromString(html, 'text/html');
   const drawn = document.querySelector(selector), node = drawn?.closest('[data-slot=agility-block]') ?? drawn;
   if (!node) return '';
   for (const image of node.querySelectorAll('img')) image.replaceWith(`${image.alt} `);
@@ -89,16 +91,19 @@ export function terminalOf(page, cols = 120) {
     .map((row) => row.slice(1, -1).trim()).join('\n').trim() : '';
 }
 
-/** The editor's canvas as the element draws it (element/bp-agility.js), without the author's own label and handles.
+/** The editor's canvas as the element draws it (element/bp-agility.js), without the type's label and the handles. What
+ * readers don't see of the block is listed after its words.
  * @param {any} page */
 export function editorOf(page) {
-  const { document } = new JSDOM('<main></main>').window, canvas = document.querySelector('main');
+  const { window } = new JSDOM('<main></main>'), canvas = window.document.querySelector('main');
   renderCanvas(canvas, page.sections[0], 'wide', { selected: [], lifted: null, fields: page.fields,
     values: page.values, fitContent: true });
   const tile = canvas.querySelector('[data-block-id=old]');
   for (const own of tile.querySelectorAll('[data-slot=agility-read-only], [data-resize]')) own.remove();
   for (const image of tile.querySelectorAll('img')) image.replaceWith(`${image.alt} `);
-  return tile.textContent;
+  const text = tile.textContent;
+  window.close();
+  return text;
 }
 
 /** Each surface's words for the block under test. @type {Record<string, (page: any) => string>} */

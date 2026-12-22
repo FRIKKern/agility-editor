@@ -2,7 +2,7 @@
 import { actionWords, attributionLine, blockWords, headingWords, isLead, isMetric } from '../model/block-words.js';
 import { boundField, noValueText } from '../model/bound-display.js';
 import { paragraphMarkup } from '../model/paragraph-runs.js';
-import { readerBlock } from '../model/plain-block.js';
+import { isUnknown, readerBlock } from '../model/plain-block.js';
 import { mailForm } from './mail-form.js';
 import { mailImage } from './mail-image.js';
 import { mailList } from './mail-list.js';
@@ -32,8 +32,8 @@ function heading(value, level = 2, style = '', pictures = undefined) {
 function card(content, row, value, lead) {
   const { title, body, media, action: link } = record(content.slots);
   const name = value ?? content.heading ?? content.title ?? title;
-  const picture = record(content.media ?? media);
-  const call = record(content.action ?? link);
+  const [picture, call] = [content.media ?? media, content.action ?? link].map((part) =>
+    record(isUnknown(part) ? undefined : part));
   // A card's title is a paragraph, as on /live; a Hero's is its heading.
   return (name == null ? '' : lead ? heading(name, content.level ?? 2, '', row.pictures) : paragraph(name))
     + optionalParagraph(content.text ?? content.body ?? content.content ?? body)
@@ -115,7 +115,8 @@ export function renderContent(node, value, row, pageUrl) {
     default: {
       // A type with no row of its own is sent as its words (model/plain-block.js), never dropped or refused.
       const field = boundField(content), words = value ?? (field && noValueText(field, fieldsOf(node.boundFields)));
-      const shown = readerBlock({ ...content, ...(words && { content: words }), id: node.id, type: typeOf(node) });
+      const live = words != null && words !== '' && { content: words, text: undefined };
+      const shown = readerBlock({ ...content, ...live, id: node.id, type: typeOf(node) });
       if (shown.type !== 'paragraph' || typeOf(node) === 'video')
         return refuse('mail-node', 'unsupported mail node type');
       return renderContent({ id: node.id, type: 'paragraph', content: shown }, undefined, row, pageUrl);

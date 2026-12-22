@@ -2,6 +2,7 @@
 // and the same depth-limited nested blocks used by galleries and steps.
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
+import { isUnknown } from '../model/content-fields.js';
 import { isInline } from '../model/plain-tools.js';
 import { shortLabel } from '../model/short-label.js';
 import { measuredStyle } from './reader-type.js';
@@ -93,6 +94,7 @@ function pictures(root, value, c) {
   let label = '';
   for (let i = 0; i < list.length; i++) {
     const item = list[i], data = c.read(item).data;
+    if (isUnknown(data)) continue;
     const child = c.read(data.child).data, content = c.read(data.content).data;
     const alt = data.alt ?? child.alt ?? content.alt;
     const caption = words(data.caption ?? child.caption ?? content.caption);
@@ -151,6 +153,7 @@ function card(data, c) {
   let name = title || body || alt;
   for (let i = 0; i < actions.length; i++) {
     const item = actions[i], action = c.read(item).data;
+    if (isUnknown(action)) continue;
     const href = safeActionUrl(action.href);
     const label = words(action.text) || words(action.label) || words(typeof item === 'string' ? item : action);
     if (!label) continue;
@@ -183,6 +186,7 @@ function columns(data, c) {
 /** @param {unknown} value @param {Ctx} c */
 function cellText(value, c) {
   const data = c.read(value).data, raw = data.value ?? value;
+  if (isUnknown(data)) return '';
   // A projected block can still carry its stale value. Plain scalar cells retain their original precedence.
   const projected = data.text ?? data.content;
   if (data.type && projected != null) return words(projected) || words(data.label);

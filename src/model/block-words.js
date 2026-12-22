@@ -1,7 +1,8 @@
 // Shared readers for a callout's title and body and a quote's text and attribution. A block, its slots, its cards and
-// rich words are read once each as own enumerable data (a list: one length, one key list, one read per item): no
-// getter runs, no prototype supplies words, a hole is no card, and a hostile proxy reads as no block, never throwing.
+// rich words are read once each as own enumerable data: no getter runs, no prototype supplies words, a hole is no
+// card, and a hostile proxy reads as no block, never throwing.
 // Every built-in is taken at load and called through the saved Reflect.apply, so replacing one later changes nothing.
+import { isUnknownType } from './content-fields.js';
 import { isList, ownData } from './own-data.js';
 
 /** @typedef {{ title: string, text: string, attribution: string }} BlockWords */
@@ -90,7 +91,7 @@ function plainWords(value) {
         continue;
       }
       const d = ownData(node);
-      if (!d) continue;
+      if (!d || isUnknownType(d.type)) continue;
       if (isList(d.blocks)) push(d.blocks, BLOCKS);
       else {
         push(d.heading ?? d.text ?? d.content ?? d.inline ?? d.runs ?? d.children

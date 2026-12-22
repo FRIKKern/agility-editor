@@ -62,6 +62,43 @@ for (const [what, [value, fieldType, shown]] of Object.entries(VALUES)) {
   }
 }
 
+/** Types of this editor that hold other words than their field's. A Hero keeps its heading beside the value, also
+ * when it stands on the page itself, as before. */
+const HOLDERS = {
+  ...STORED, card: { type: 'card', title: 'Old words' }, list: { type: 'list', items: ['Old words'] },
+  table: { type: 'table', rows: [['Old words']] }, tabs: { type: 'tabs', tabs: [{ label: 'Old words', blocks: [] }] },
+  steps: { type: 'steps', steps: [{ title: 'Old words' }] },
+  expandable: { type: 'expandable', summary: 'Old words', blocks: [] },
+  columns: { type: 'columns', columns: [[{ type: 'paragraph', text: 'Old words' }]] },
+  'heading with a heading': { type: 'heading', level: 2, heading: 'Old words', text: 'Old words' },
+};
+for (const [what, [value, , shown]] of Object.entries(VALUES)) {
+  if (value === undefined) continue;
+  test(`a block in a section shows ${what} once, and nothing old`, () => {
+    const wrong = Object.entries(HOLDERS).flatMap(([name, stored]) => {
+      const block = { ...stored, id: 'in', binding: { field: 'lead', fallback: 'Fallback' } };
+      const page = pageOf({ type: 'section', blocks: [block] }, { lead: value });
+      return Object.entries(SURFACES).flatMap(([surface, draw]) => {
+        let text;
+        try { text = draw(page); } catch (error) { text = `threw ${error.message}`; }
+        return text.split(shown).length === 2 && !/Old|Fallback|threw/.test(text) ? []
+          : [`${name}, ${surface}: ${text.slice(0, 120)}`];
+      });
+    });
+    assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} fail`);
+  });
+}
+
+test('a value of 0 or no is a value', () => {
+  for (const value of [0, false]) {
+    const node = { id: 'old', type: 'ingress', content: { text: 'Old words', binding: { field: 'lead' } },
+      boundFields: [{ field: { name: 'lead', title: 'A field' }, placeholder: false, value }] };
+    const html = renderMailHtml(/** @type {any} */ ([node]));
+    assert.doesNotMatch(html, /Old words/);
+    assert.match(html, new RegExp(`>${value}<`));
+  }
+});
+
 test('a block mail has no row for shows no stored words while its field has no value', () => {
   const node = { id: 'old', type: 'ingress', content: { text: 'Old words', binding: { field: 'lead' } },
     boundFields: [{ field: { name: 'lead', title: 'A field' }, placeholder: true }] };

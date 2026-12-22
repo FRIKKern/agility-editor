@@ -4,6 +4,8 @@
 // hostile or revoked proxy, a list whose own length is not 0 to 65,535, content nested past 64 levels and words or
 // escaped text past 1,000,000 UTF-16 code units are refused.
 
+import { isUnknownType } from '../model/content-fields.js';
+
 const apply = Reflect.apply, describe = Object.getOwnPropertyDescriptor, hasOwn = Object.hasOwn;
 const freeze = Object.freeze, isArray = Array.isArray, isFinite = Number.isFinite, isInteger = Number.isInteger;
 const SavedMap = Map, SavedString = String, mapGet = Map.prototype.get, mapSet = Map.prototype.set;
@@ -92,6 +94,8 @@ export function plain(value) {
    * @param {number} depth @returns {string} */
   const words = (from, depth) => {
     if (read(from, LIST) === true) return join(from, depth, '');
+    // A block, or a part of a line, of a type nobody knows has no words for a reader.
+    if (isUnknownType(read(from, 'type'))) return '';
     const blocks = read(from, 'blocks');
     if (blocks !== null && typeof blocks === 'object' && read(blocks, LIST) === true) {
       return join(blocks, depth + 1, '\n');

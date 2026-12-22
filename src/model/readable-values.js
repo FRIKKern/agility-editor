@@ -22,7 +22,7 @@ export function readableValues(value, depth = 0) {
   if (value === null || typeof value !== 'object' || depth > MAX_DEPTH) return value;
   const d = recordOf(value), rich = d ? isList(d.blocks) : isRich(value);
   // A block in a value that a field fills in turn stays, so a field that fills itself is still refused.
-  if (rich) return mailReads(value, true) ? value : /** @type {any} */ (richText(plainRuns(value), false));
+  if (rich) return d && mailReads(value, true) ? value : /** @type {any} */ (richText(plainRuns(value), false));
   if (!d) return value;
   const keys = call(keysOf, undefined, [d]);
   let same = true;

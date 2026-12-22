@@ -144,15 +144,17 @@ function resolveCopy(words, fields, path) {
 
 // The types text/plain words itself (mail-plain-text.js), beside the ones readerBlock leaves alone.
 const WORDED = names(['doc', 'section', 'list-item', 'listItem', 'bullet-list', 'bulletList', 'ordered-list',
-  'orderedList', 'audio', 'embed', 'media']);
+  'orderedList', 'media']);
 
 /** Any other type as its words, with the document's values in them, a section's own blocks too. */
 function worded(block, fields) {
   if (!isRecord(block) || typeof block.type !== 'string') return block;
   const next = listed(WORDED, block.type) ? block : readerShown(block, fields);
-  if (!isArray(next.blocks)) return next;
+  const section = next.type === 'section', inside = next.blocks ?? (section ? next.children ?? [] : undefined);
+  if (!isArray(inside)) return next;
   const blocks = [];
-  for (let i = 0; i < next.blocks.length; i++) put(blocks, i, worded(next.blocks[i], fields));
+  if (section && next.title) put(blocks, 0, { type: 'paragraph', text: next.title });
+  for (let i = 0; i < inside.length; i++) put(blocks, blocks.length, worded(inside[i], fields));
   return { ...next, blocks };
 }
 
@@ -160,7 +162,8 @@ function readDocument(doc) {
   const source = copy(doc, 'doc');
   const fields = readableValues(source.values ?? (source.fields === undefined ? { __proto__: null } : source.fields));
   if (!isRecord(fields)) refuse('mail-data', 'doc.fields', 'expected a field record');
-  if (isArray(source.blocks)) put(source, 'blocks', worded({ type: 'doc', blocks: source.blocks }, fields).blocks);
+  const key = isArray(source.blocks) ? 'blocks' : 'sections';
+  if (isArray(source[key])) put(source, key, worded({ type: 'doc', blocks: source[key] }, fields).blocks);
   return { source, fields };
 }
 
