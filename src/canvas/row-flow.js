@@ -11,7 +11,8 @@ import { columnsOf, holds, rowFlow, sameColumn } from './row-groups.js';
 /** @import { Area, Section } from '../model/types.js' */
 /** @import { FlowOp } from './article-flow.js' */
 /** @import { Cell, Group } from './row-groups.js' */
-/** @typedef {{ ops: FlowOp[], left?: boolean }} Step `left`: the block went out of its row */
+/** @typedef {{ ops: FlowOp[], left?: number }} Step `left`: the block went out of its row, and now stands above (-1) or
+ * below (1) it */
 
 /** The groups one below the other, each with its own height, and the air each place had above it. A new line
  * takes none.
@@ -114,7 +115,7 @@ export function stepRows(section, ids, step, frame, reorder = true) {
     const mate = column[column.indexOf(cell) + step];
     return mate
       ? { ops: opsTo(section, frame, groups, exchange(groups, cell, mate), reorder, [cell.id, mate.id]) }
-      : { ops: opsTo(section, frame, groups, leave(section, frame, groups, cell, at, step > 0), reorder), left: true };
+      : { ops: opsTo(section, frame, groups, leave(section, frame, groups, cell, at, step > 0), reorder), left: step };
   }
   const next = [...groups], last = next.length - 1;
   const mine = (/** @type {Group} */ group) => ids.includes(group.cells[0].id);
@@ -126,7 +127,8 @@ export function stepRows(section, ids, step, frame, reorder = true) {
 }
 
 /** What a drop on `target` does when it would cover another block: it goes past the place there, above it when it is
- * held over its upper half. Null when it covers nothing, or where this rule has no say.
+ * held over its upper half. Null when it covers nothing, or where this rule has no say. Chosen blocks with others
+ * between them keep their distance, and are not moved together.
  * @param {Section} section @param {string[]} ids @param {Area} target @param {number} top the row line its top edge is
  * held at, with the part of a row @param {string} frame @param {boolean} [reorder] @returns {Step | null} */
 export function dropRows(section, ids, target, top, frame, reorder = true) {
@@ -140,9 +142,11 @@ export function dropRows(section, ids, target, top, frame, reorder = true) {
   if (ids.length === 1 && own.cells.length > 1) {
     return at === own
       ? { ops: opsTo(section, frame, groups, exchange(groups, cell, under), reorder, [cell.id, under.id]) }
-      : { ops: opsTo(section, frame, groups, leave(section, frame, groups, cell, at, after), reorder), left: true };
+      : { ops: opsTo(section, frame, groups, leave(section, frame, groups, cell, at, after), reorder),
+        left: groups.indexOf(at) < groups.indexOf(own) ? -1 : 1 };
   }
   const mine = groups.filter((group) => ids.includes(group.cells[0].id));
+  if (groups.indexOf(mine[mine.length - 1]) - groups.indexOf(mine[0]) >= mine.length) return null;
   const next = groups.filter((group) => !mine.includes(group));
   next.splice(next.indexOf(at) + Number(after), 0, ...mine);
   return { ops: opsTo(section, frame, groups, next, reorder) };

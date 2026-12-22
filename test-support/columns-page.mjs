@@ -1,4 +1,4 @@
-// A page stored as an article with two or three columns, and what lies on what in it.
+// A page stored as an article with two to four columns, and what lies on what in it.
 import { resolvePlaces } from '../src/canvas/frames.js';
 
 const block = (/** @type {string} */ id) => id === 'title' ? { id, type: 'heading', level: 1, heading: id }
@@ -6,7 +6,7 @@ const block = (/** @type {string} */ id) => id === 'title' ? { id, type: 'headin
     : /^c.h$/.test(id) ? { id, type: 'heading', level: 2, heading: id } : { id, type: 'paragraph', text: id };
 /** Title, `n` columns of picture, heading and text, a quote and a button; read column by column. */
 export function columnsPage(n = 3, read = 'columns') {
-  const width = n === 3 ? 6 : 8, ids = ['title'], wide = { title: { area: [1, 5, 3, 21] } };
+  const width = [16, 8, 6, 4][n - 1], ids = ['title'], wide = { title: { area: [1, 5, 3, 21] } };
   const cell = (/** @type {number} */ c, /** @type {number} */ r) => {
     const id = `c${c}${'pht'[r]}`;
     ids.push(id);

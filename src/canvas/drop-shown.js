@@ -2,77 +2,60 @@
 // it, so the place can't be read off the page as it is drawn now. While the drag lasts, the page after the drop stands
 // out of sight beside the canvas, drawn by the same renderer, and the block's box is read there. The canvas the author
 // sees is not touched, so nothing moves while they carry.
-import { closeGestureRows } from '../ops/remove-block.js';
+import { closeGesture } from '../ops/close-rows.js';
 import { dropDragOps } from '../core/gesture/drag.js';
+import { runSteps } from '../ops/run-steps.js';
+import { articleFlow } from './article-order.js';
+import { refusal } from './covered.js';
 import { articleColumn, canvasRows } from './frames.js';
-import { frameAt, keepRoom, paintArea, renderCanvas, resolvePlaces } from './grid.js';
+import { frameAt, keepRoom, paintArea, renderCanvas } from './grid.js';
 import { dropRows } from './row-flow.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** @typedef {import('../core/gesture/drag.js').Drag} Drag */
 /** @typedef {import('./pointer.js').Context} Context */
 /** @typedef {import('../model/types.js').Section} Section */
+/** The steps to store, and the boxes the carried blocks will have on the canvas; null when they can't be drawn ahead.
+ * `why`: the drop is not made, and the boxes stand where the blocks do. `left`: a block goes out of its row, and will
+ * stand above (-1) or below (1) it.
+ * @typedef {{ ops: any[], boxes: Box[] | null, refused: boolean, why?: string, left?: number }} Proposal */
 
 // Its frame has no height, so it makes no page longer, whatever it stands in. The page inside has its own.
 const FRAME = { position: 'fixed', top: '0', left: '0', height: '0', overflow: 'hidden', visibility: 'hidden' };
 
-/** The steps a drop makes. One that would cover another block goes past it instead, on a page with rows.
- * @param {Context} context @param {Drag} state @returns {any[]} */
-export function dropSteps({ section, frame, ids, flow }, state) {
-  const { pitch } = 'members' in state ? state.grid : state.m;
-  const past = state.copy ? null
-    : dropRows(section, ids, state.target, state.ghost.y / pitch + 1, frame, flow !== false);
-  return past?.ops ?? dropDragOps(section, state);
-}
-
-/** `section` without its words. They don't change in a drop, and copying them for each new place is most of the work.
- * @param {Section} section @returns {any} */
-const bareOf = (section) => ({ ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
-
-/** `page` with the places and the new blocks of `ops` in it. Not step by step: when a row closes, all that stands below
- * gets a step, and each would copy the page. @param {Section} page @param {string} frame @param {any[]} ops
- * @returns {Section} */
-export function placed(page, frame, ops) {
-  const places = { ...resolvePlaces(page, frame) }, blocks = [...page.blocks];
-  for (const { op, id, area, z, afterId, block, frame: on } of ops) {
-    // A move on the wide page can bring steps for the phone page too.
-    if (op === 'place' && on === frame) places[id] = { ...places[id], area, ...(z !== undefined && { z }) };
-    else if (op === 'insert-after') blocks.splice(blocks.findIndex((each) => each.id === afterId) + 1, 0, block);
+/** The steps of a drop, and the page once they are made: worked out by the editor's own steps, once. The box is drawn
+ * from that page, and those steps are the ones that are stored.
+ * @param {any[]} ops @param {Section} bare @param {Map<string, Section>} copied the page with the same copies in it,
+ * from the place before
+ * @returns {{ ops: any[], page: Section }} */
+function planned(ops, bare, copied) {
+  if (!ops.length) return { ops, page: bare };
+  const copies = ops.filter(({ op }) => op === 'insert-after');
+  if (!copies.length && ops.some(({ op }) => op !== 'place')) return { ops, page: runSteps(bare, ops) };
+  if (!copies.length) {
+    const closed = closeGesture(bare, ops);
+    return { ops: closed.ops, page: closed.section };
   }
-  const frames = { ...page.layout.frames, [frame]: { ...frameAt(page, frame), places } };
-  return { ...page, blocks, layout: { ...page.layout, frames } };
-}
-
-/** The section once `state` is dropped, as the editor's own commit plans it, and the blocks that were carried.
- * @param {Context} context @param {Drag} state @param {Section} bare its places alone @param {any[]} ops its steps */
-function dropped({ section, frame, ids }, state, bare, ops) {
-  const copies = ops.some(({ op }) => op === 'insert-after');
-  const grid = ops.length && ops.every(({ op }) => op === 'place');
-  const next = placed(bare, frame, grid ? closeGestureRows(bare, ops) : ops);
-  const landed = copies ? ops.filter(({ op }) => op === 'place').map(({ id }) => id) : null;
-  const from = new Map(ops.filter(({ op }) => op === 'insert-after').map(({ block, afterId }) => [block.id, afterId]));
-  const words = new Map(section.blocks.map((block) => [block.id, block]));
-  return {
-    next, ids: landed ?? ('members' in state ? state.members.map(({ id }) => id) : ids),
-    /** With the words, to draw. */
-    whole: () => ({ ...next,
-      blocks: next.blocks.map(({ id }) => words.get(id) ?? { ...words.get(from.get(id)), id }) }),
-  };
+  const which = copies.map(({ afterId, block }) => `${afterId} ${block.id}`).join();
+  if (!copied.has(which)) copied.set(which, runSteps(bare, copies));
+  return { ops, page: runSteps(copied.get(which), ops.filter(({ op }) => op === 'place')) };
 }
 
 /** The page after a drop, drawn once out of sight when the drag begins. After that only the places in it change, so a
- * new place costs one small layout and no new page. @param {HTMLElement} canvas the one the author sees */
-export function rehearsal(canvas) {
+ * new place costs one small layout and no new page. @param {HTMLElement} canvas the one the author sees
+ * @param {() => void} changed a picture in it got its size, or failed: the same drop can land elsewhere */
+export function rehearsal(canvas, changed) {
   // One, or two: a page can lose or get back the look of an article when blocks stand beside each other. A copy is one
   // block more once it is off its place.
   /** @type {Map<string, HTMLElement>} */ const stages = new Map();
   /** @type {HTMLElement | null} */ let hidden = null;
   /** @type {Section | undefined} */ let bare;
+  /** @type {Map<string, Section>} */ const copied = new Map();
   let last = '';
-  /** @type {Box[] | null} */ let boxes = null;
+  /** @type {Proposal | undefined} */ let proposal;
 
-  /** @param {Section} next @param {() => Section} whole @param {Context} context */
-  function drawn(next, whole, { frame, fields, values }) {
+  /** @param {Section} next @param {Context} context */
+  function drawn(next, { section, frame, fields, values }) {
     const look = `${articleColumn(next)} ${next.blocks.length}`, made = stages.get(look);
     if (made) return made;
     if (!hidden) {
@@ -86,19 +69,26 @@ export function rehearsal(canvas) {
     stages.set(look, stage);
     Object.assign(stage.style, { boxSizing: 'border-box', width: `${canvas.getBoundingClientRect().width}px` });
     hidden.append(stage);
-    renderCanvas(stage, whole(), frame, { selected: [], lifted: null, fields, values, fitContent: true });
+    // With the words. A copy brought its own.
+    const words = new Map(section.blocks.map((block) => [block.id, block]));
+    const whole = { ...next, blocks: next.blocks.map((block) => words.get(block.id) ?? block) };
+    renderCanvas(stage, whole, frame, { selected: [], lifted: null, fields, values, fitContent: true });
     keepRoom(stage);
-    // A picture that arrives meanwhile can make its row taller.
-    stage.addEventListener('load', () => { last = ''; }, true);
+    const again = () => { last = ''; changed(); };
+    stage.addEventListener('load', again, true);
+    stage.addEventListener('error', again, true);
     return stage;
   }
 
-  /** @param {Context} context @param {Drag} state @param {any[]} ops */
-  function read(context, state, ops) {
-    const { next, ids, whole } = dropped(context, state, bare, ops), stage = drawn(next, whole, context);
-    const { rows } = canvasRows(next, context.frame, frameAt(next, context.frame).cols);
+  /** @param {Section} next @param {Context} context @param {string[]} ids */
+  function read(next, context, ids) {
+    const stage = drawn(next, context), { rows } = canvasRows(next, context.frame, frameAt(next, context.frame).cols);
     const nodes = /** @type {HTMLElement[]} */ ([...stage.children]);
-    nodes.forEach((node, i) => { if (node.dataset.area !== rows[i].area.join()) paintArea(node, rows[i].area); });
+    const at = new Map(next.blocks.map(({ id }, i) => [id, rows[i].area]));
+    for (const node of nodes) {
+      const area = at.get(node.dataset.blockId);
+      if (node.dataset.area !== area.join()) paintArea(node, area);
+    }
     const from = stage.getBoundingClientRect();
     if (!from.width) return null;
     return ids.map((id) => {
@@ -107,20 +97,39 @@ export function rehearsal(canvas) {
     });
   }
 
+  /** @param {Context} context @param {Drag} state @param {ReturnType<typeof dropRows>} past @returns {Proposal} */
+  function propose(context, state, past) {
+    const { section, frame, fields } = context;
+    // The words don't change in a drop, and copying them for each new place is most of the work.
+    bare ??= /** @type {any} */ ({ ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
+    const steps = past?.ops ?? dropDragOps(section, state);
+    let plan;
+    // Steps the editor refuses are stored as they are: that says why.
+    try { plan = planned(steps, bare, copied); } catch { return { ops: steps, boxes: null, refused: true }; }
+    const own = 'members' in state ? state.members.map(({ id }) => id) : context.ids;
+    const landing = state.copy && plan.ops.length
+      ? plan.ops.filter(({ op }) => op === 'place').map(({ id }) => id) : own;
+    // In one column a host that takes no new order can only go over the others.
+    const apart = context.flow !== false || !articleFlow(section, frame, own);
+    const why = apart && plan.ops.length ? refusal(section, plan.page, frame, landing, fields) : '';
+    let boxes = null;
+    // Nothing is laid out: the plain outline stays.
+    try { boxes = why ? read(bare, context, own) : read(plan.page, context, landing); } catch {}
+    return { ops: why ? [] : plan.ops, boxes, refused: false, why, left: past?.left };
+  }
+
   return {
-    /** The boxes the carried blocks will have on the canvas, read again only when the drop would land somewhere else;
-     * null when nothing is laid out or the drop can't be drawn ahead. @param {Context} context @param {Drag} state */
-    boxes(context, state) {
-      try {
-        bare ??= bareOf(context.section);
-        // Over a row the same place on the grid can mean above it or below.
-        const ops = dropSteps({ ...context, section: bare }, state);
-        const at = `${state.target} ${ops.map(({ id, area }) => `${id} ${area}`)}`;
-        if (at === last) return boxes;
-        last = at;
-        boxes = read(context, state, ops);
-      } catch { boxes = null; }
-      return boxes;
+    /** What letting go now would do, and where it would show. Worked out again only when the drop would land somewhere
+     * else. @param {Context} context @param {Drag} state @returns {Proposal} */
+    propose(context, state) {
+      const { section, frame, ids, flow } = context, { pitch } = 'members' in state ? state.grid : state.m;
+      const past = state.copy ? null
+        : dropRows(section, ids, state.target, state.ghost.y / pitch + 1, frame, flow !== false);
+      // Over a row the same place on the grid can mean above it or below.
+      const at = `${state.target} ${past?.ops.map((op) => `${op.op} ${'area' in op ? `${op.id} ${op.area}` : ''}`)}`;
+      if (proposal && at === last) return proposal;
+      last = at;
+      return proposal = propose(context, state, past);
     },
     end() { hidden?.remove(); },
   };

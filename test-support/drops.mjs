@@ -43,16 +43,18 @@ export const DROPS = /** @type {const} */ ([
 export function dropper({ send, evaluate }, url) {
   const wait = waiter(evaluate), draftUrl = new URL('/api/draft', url);
   const draft = () => fetch(draftUrl).then((res) => res.json());
-  /** Opens the page as it was, or another section. @param {any} [section] */
-  async function open(width, height = 3600, font = 16, article = false, section = undefined) {
+  /** Opens the page as it was, with `change` made to it, or another section.
+   * @param {any} [change] a section, or what to do with this one */
+  async function open(width, height = 3600, font = 16, article = false, change = undefined) {
     // The last page's steps are not this one's: a line about them would push the canvas down.
     await evaluate('try { sessionStorage.clear(); } catch {}');
     await send('Page.navigate', { url: 'about:blank' });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await send('Page.setFontSizes', { fontSizes: { standard: font } });
     const page = await draft();
-    if (section) page.section = section;
-    else rowsOfEveryHeight(page.section, article);
+    rowsOfEveryHeight(page.section, article);
+    if (typeof change === 'function') change(page.section);
+    else if (change) page.section = change;
     const put = await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(page) });
     if (put.status !== 200) throw new Error(await put.text());
     await send('Page.navigate', { url });
@@ -91,6 +93,9 @@ export function dropper({ send, evaluate }, url) {
         modifiers);
       await during();
     }
+    // Of several moves in one frame only the first is drawn at once, and the newest on the next.
+    await evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() =>
+      requestAnimationFrame(() => done(true)))))`);
     return { from, shown: await box(GHOST), let: () => mouse('mouseReleased', end.x, end.y, 0, modifiers) };
   }
   /** One drop: how far the block landed from the dashed box, on the page and in the window.

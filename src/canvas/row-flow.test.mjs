@@ -5,7 +5,6 @@ import { applyMoveBlock } from '../ops/move-block.js';
 import { applyOp } from '../ops/place.js';
 import { columnsPage as columns, overlaps } from '../../test-support/columns-page.mjs';
 import { drawnOrder } from './article-order.js';
-import { placed } from './drop-shown.js';
 import { resolvePlaces } from './frames.js';
 import { dropRows, stepRows } from './row-flow.js';
 
@@ -19,8 +18,8 @@ const step = (/** @type {any} */ page, /** @type {string | string[]} */ ids, /**
   frame = 'wide') =>
   run(page, stepRows(page, [ids].flat(), by, frame).ops);
 
-test('nothing ever lies on anything: every block, both ways, 1, 2 and 7 presses, two and three columns', () => {
-  for (const n of [2, 3]) for (const how of ['columns', 'rows']) for (const frame of ['wide', 'compact']) {
+test('nothing ever lies on anything: every block, both ways, 1, 2 and 7 presses, two to four columns', () => {
+  for (const n of [2, 3, 4]) for (const how of ['columns', 'rows']) for (const frame of ['wide', 'compact']) {
     const start = columns(n, how);
     for (const { id } of start.blocks) for (const by of [-1, 1]) for (const presses of [1, 2, 7]) {
       let page = start;
@@ -62,7 +61,7 @@ test('inside a row a block changes place in its own column, and then leaves with
   equal(read(up), 'title c0p c0h c0t c1p c1t c1h c2p c2h c2t quote button');
   equal(order(up, 'compact'), read(up));
   const top = step(up, 'c1t', -1), did = stepRows(top, ['c1t'], -1, 'wide'), out = run(top, did.ops);
-  equal(did.left, true);
+  equal(did.left, -1);
   equal(areas(out).c1t, '3,5,4,21');
   deepEqual([areas(out).c1p, areas(out).c0p, areas(out).c1h], ['5,11,6,17', '4,5,5,11', '6,11,7,17']);
   equal(read(out), 'title c1t c0p c0h c0t c1p c1h c2p c2h c2t quote button');
@@ -125,10 +124,4 @@ test('a host that takes no new order still goes past the row, on the grid alone'
   const up = run(start, ops);
   equal(order(up), order(step(start, 'quote', -1)));
   equal(read(up), read(start));
-});
-
-test('the page a drag is drawn on ahead takes only the steps for the page in sight', () => {
-  const start = columns(3), { ops } = dropRows(start, ['quote'], [4, 5, 5, 21], 3.4, 'wide');
-  const phone = { op: 'place', id: 'quote', frame: 'compact', area: [2, 1, 3, 9] };
-  deepEqual(areas(placed(start, 'wide', [...ops, phone])), areas(run(start, ops)));
 });
