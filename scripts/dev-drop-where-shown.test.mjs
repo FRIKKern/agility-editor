@@ -56,7 +56,9 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
   const areas = async () => (await draft()).section.layout.frames;
   for (const width of [1440, 390]) {
     await open(width, 900);
-    await evaluate("document.querySelector('[data-block-id=red]').scrollIntoView({ block: 'start' }); scrollBy(0, -120)");
+    await evaluate(`${editor}.select(['blue'])`); // The panel comes up, and the page settles, before anything is held.
+    await evaluate(`document.querySelector('[data-block-id=red]').scrollIntoView({ block: 'start' });
+      scrollBy(0, -120)`);
     const near = await block('red'), before = await areas(), kept = () => evaluate(`[scrollY,
       document.querySelector('${CANVAS}').getBoundingClientRect().height,
       document.querySelector('[data-block-id=red]').getBoundingClientRect().top]`);
@@ -79,7 +81,8 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
     const title = await block('title'), over = await carry('blue', { x: title.x, y: title.y });
     await over.let();
     await wait(`${editor}.readOnly === false && !document.querySelector('${GHOST}')`);
-    equal(await note(), 'Moved Image “Picture blue”. Overlaps Heading “A quiet day”: one hides part of the other.');
+    equal(await note(), 'Moved Image “Picture blue”. Overlaps Heading “A quiet day”: one hides part of the other.',
+      `${width}: said once, as a key says it`);
     const on = await box('[data-block-id=blue]');
     ok(Math.abs(on.y - over.shown.y) <= 1, `${width}: over the title, as shown`);
   }

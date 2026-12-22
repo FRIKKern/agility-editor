@@ -4,7 +4,7 @@ import { snapshot } from '../geometry/snapshot.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
-/** @typedef {{ x: number, y: number, shift: boolean, alt: boolean }} At */
+/** @typedef {{ x: number, y: number, shift?: boolean, alt?: boolean }} At */
 
 // Taken once at load, so a page that replaces Number.isFinite later cannot let an Infinity row step through.
 const isFiniteNumber = Number.isFinite;
