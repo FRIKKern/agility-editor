@@ -68,7 +68,8 @@ export function sentences(page, touch) {
   for (const text of ['Cancelled waiting moves.', 'Cancelled 2 queued Undo and Redo requests.',
     'Save failed. The move has not been undone.', 'Save failed. Cancelled waiting moves.',
     'Finish saving the moves before using Redo.', 'Cannot use Undo while the editor is locked.',
-    'Undo 12 after saving.', 'There is no saved move left to undo.', 'Paragraph split.', 'Added Quote.', backspaceHint('MacIntel'),
+    'Undo 12 after saving.', 'There is no saved move left to undo.', 'Paragraph split.',
+    'Added Quote.', backspaceHint('MacIntel'),
     backspaceHint('Win32')]) add(text, new RegExp('^' + text.replace(/[.+]/g, '\\$&') + '$'));
   add('Could not add Quote. The page is too large to save. Take out a picture and try again.',
     /^Could not add Quote\. .*again\.$/, {}, true);

@@ -70,10 +70,12 @@ for (const width of [1440, 768, 390]) for (const size of [16, 32]) {
       await saved();
       const said = await evaluate(`${query(NOTE)}.textContent`);
       const other = await evaluate(`${editor}.frame`) === 'compact' ? 'wide' : 'phone';
-      equal(said, `Moved Heading “Warm water from the harbour and the old engine”. Block 4 of 10. The ${other} page follows.`);
+      equal(said, 'Moved Heading “Warm water from the harbour and the old engine”. '
+        + `Block 4 of 10. The ${other} page follows.`);
       equal(await top(), rest, 'nothing moves when the note speaks');
       // Messages about saving stand in the page as after a refusal.
-      await evaluate(`${query('#draft-error')}.textContent = 'Not saved. The server said no. Your edits are still here.';
+      await evaluate(`${query('#draft-error')}.textContent =
+          'Not saved. The server said no. Your edits are still here.';
         ${query('#reset-status')}.textContent = 'Undo starts over from the page before the reset.'; true`);
       const wrong = [];
       for (let y = 0; y <= 900; y += 30) {
