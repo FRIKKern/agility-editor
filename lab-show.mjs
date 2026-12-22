@@ -1,0 +1,79 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const MAIN = '60efd6fd1298fb79245a135dc5286534fb3e0497', FIX = '200307a4b7758d1c0fef22fbb7429088ee48dbc5';
+const base = '/tmp/show'; mkdirSync(base, { recursive: true });
+function watch(SHOW) {
+  const lab = window.lab = { log: [], seen: '' };
+  const q = (s) => document.querySelector(s), tag = (n) => n?.outerHTML ? n.outerHTML.split('>')[0].slice(0, 140) : String(n?.nodeName);
+  const state = () => { const r = q(SHOW)?.getBoundingClientRect(); return { top: r && Math.round(r.top * 10) / 10, h: r && Math.round(r.height),
+    y: Math.round(scrollY), page: document.documentElement.scrollHeight, canvas: Math.round(q('[data-slot=agility-canvas]').getBoundingClientRect().height),
+    stage: Math.round(q('[data-slot=agility-mail-stage]')?.getBoundingClientRect().height ?? -1), mailHidden: q('#mail-preview')?.hidden,
+    active: document.activeElement?.dataset?.blockId ?? tag(document.activeElement).slice(0, 50),
+    pics: [...document.querySelectorAll('[data-slot=agility-canvas] img')].map((i) => [i.getAttribute('src').slice(-12), i.complete, i.naturalWidth, i.style.aspectRatio].join(' ')).join() }; };
+  const add = (what, more = {}) => lab.log.push({ t: Math.round(performance.now()), what, ...more, ...state() });
+  for (const type of ['pointerdown', 'pointerup', 'click', 'focusin']) addEventListener(type, (e) => add(type,
+    { on: q(SHOW)?.contains(e.target) ? 'SHOW' : tag(e.target), x: Math.round(e.clientX ?? 0), y0: Math.round(e.clientY ?? 0) }), true);
+  addEventListener('load', (e) => { if (/img|iframe/.test(e.target.localName)) add('load ' + e.target.localName); }, true);
+  new MutationObserver((l) => { if (l.some((m) => m.addedNodes.length)) add('canvas drawn'); }).observe(q('[data-slot=agility-canvas]'), { childList: true });
+  add('start');
+  const frame = () => { const s = JSON.stringify(state()); if (s !== lab.seen) { lab.seen = s; add('frame'); } if (window.lab === lab) requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+}
+function plant(s) {
+  const from = `      await press(MAIL_SHOW);
+      await until(() => evaluate(\`document.activeElement?.dataset.blockId === '\${ID}'
+        && \${query(WEB)}.getAttribute('aria-selected') === 'true' && document.getElementById('mail-preview').hidden\`),
+      Boolean);
+`;
+  if (s.split(from).length !== 2) throw new Error('not once');
+  return s.replace(from, () => `      { const rec = { tag };
+      try {
+        await evaluate(\`(${watch})(\${JSON.stringify(MAIL_SHOW)})\`);
+        await scroll(MAIL_SHOW);
+        rec.box = await evaluate(\`(() => { const r = \${query(MAIL_SHOW)}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, t: Math.round(performance.now()) }; })()\`);
+        const opts = { x: rec.box.x, y: rec.box.y, button: 'left', clickCount: 1 };
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rec.box.x, y: rec.box.y });
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...opts });
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...opts });
+${from.split('\n').slice(1).join('\n')}
+        rec.ok = true;
+      } catch (e) { rec.why = e.message; throw e; }
+      finally { rec.log = await evaluate('window.lab.log').catch(() => []); rec.end = await evaluate(\`({ active: document.activeElement?.outerHTML.slice(0, 160), hidden: document.getElementById('mail-preview').hidden, sel: document.querySelector('bp-agility').selected })\`).catch(() => null);
+        (await import('node:fs')).appendFileSync(process.env.LAB_OUT, JSON.stringify(rec) + '\\n'); } }
+`);
+}
+const sh = (c, a, cwd) => execFileSync(c, a, { cwd, stdio: ['ignore', 'ignore', 'inherit'] });
+sh('git', ['fetch', '-q', '--depth', '1', 'origin', MAIN, FIX]);
+for (const sha of [MAIN, FIX]) {
+  const dir = join(base, sha); sh('git', ['worktree', 'add', '-q', '--detach', dir, sha]); sh('cp', ['-r', 'node_modules', dir]);
+  writeFileSync(join(dir, 'scripts/lab-show.test.mjs'), plant(readFileSync(join(dir, 'scripts/dev-empty-image.test.mjs'), 'utf8')));
+}
+const all = []; let seq = 0, details = 0;
+const once = (kind, sha, load) => new Promise((done) => {
+  const out = join(base, `${++seq}.jsonl`); let text = '';
+  const c = spawn(process.execPath, ['--test', '--test-reporter=tap', 'scripts/lab-show.test.mjs'], { cwd: join(base, sha), env: { ...process.env, LAB_OUT: out } });
+  c.stdout.on('data', (d) => { text += d; });
+  c.on('close', (code) => {
+    const recs = existsSync(out) ? readFileSync(out, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+    for (const r of recs) {
+      const down = r.log.find((e) => e.what === 'pointerdown'), up = r.log.find((e) => e.what === 'pointerup'), click = r.log.find((e) => e.what === 'click');
+      Object.assign(r, { kind, load, down: down?.on, up: up?.on, click: click?.on, moved: down ? Math.round((down.top - r.box.top) * 10) / 10 : null,
+        drawn: r.log.some((e) => e.what === 'canvas drawn'), loading: r.log.some((e) => / false /.test(e.pics)), ratio: r.log.some((e) => /auto/.test(e.pics)) });
+      if (!r.ok || r.down !== 'SHOW' || r.moved) { if (details++ < 14) console.log('DETAIL', JSON.stringify(r)); }
+    }
+    all.push({ kind, load, code, recs });
+    if (code && !recs.some((r) => !r.ok)) console.log('OTHER', kind, text.split('\n').filter((l) => /error:|mjs:\d+/.test(l)).slice(0, 3).join(' '));
+    done();
+  });
+});
+const K = [['main', MAIN], ['fix', FIX]];
+const phase = async (load, min) => { const end = Date.now() + min * 60000; let turn = 0;
+  await Promise.all(Array.from({ length: load }, async () => { while (Date.now() < end) { const [k, s] = K[turn++ % 2]; await once(k, s, load); } })); };
+await phase(3, 4); await phase(7, 7);
+for (const load of [3, 7]) for (const [kind] of K) {
+  const runs = all.filter((r) => r.kind === kind && r.load === load), p = runs.flatMap((r) => r.recs), n = (f) => p.filter(f).length;
+  console.log('TOTAL', JSON.stringify({ kind, atOnce: load, runs: runs.length, redRuns: runs.filter((r) => r.code).length, presses: p.length, failed: n((r) => !r.ok),
+    downBeside: n((r) => r.down !== 'SHOW'), upBeside: n((r) => r.up !== 'SHOW'), clickOther: n((r) => r.click !== 'SHOW'), movedAfterMeasure: n((r) => r.moved),
+    canvasDrawn: n((r) => r.drawn), pictureLoading: n((r) => r.loading), ratio: n((r) => r.ratio) }));
+}
