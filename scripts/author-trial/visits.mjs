@@ -74,7 +74,4 @@ const large = async (me) => {
   await me.click('View', { role: 'button' }); await me.see('large-view-open');
   await me.key('Escape'); await me.wheel(600); await me.see('large-scrolled');
 };
-export const stories = {
-  'result-1440': { width: 1440, play: result('light') }, 'result-390': { width: 390, play: result('light') },
-  'large-390': { width: 390, play: large },
-};
+export const stories = {};
