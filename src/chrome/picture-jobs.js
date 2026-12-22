@@ -36,7 +36,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
   /** The file behind each block's picture, to know it when it is chosen again. */
   const marks = /** @type {Map<string, { src: string, mark?: string }>} */ (new Map());
   const group = alt.closest('[data-block-type]');
-  const page = picturePage(win.document, /** @type {Element} */ (group?.parentElement));
+  const page = picturePage(alt.ownerDocument, /** @type {Element} */ (group?.parentElement));
   let mark = page.mark();
 
   group?.addEventListener('input', ({ target }) => {
