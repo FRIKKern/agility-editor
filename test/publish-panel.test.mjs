@@ -142,7 +142,7 @@ test('no answer: it says so, and there is a way out', async (t) => {
   assert.match(status.textContent, /^It isn’t clear whether this page was published/);
   assert.deepEqual([buttons(), server.sent().length], [[ASK], 1]);
   await press(ASK);
-  assert.match(status.textContent, /^Readers already see this page/, 'looking found out, and sent no publish');
+  assert.equal(status.textContent, 'Published. Readers see this page now.', 'looking found out, and sent no publish');
   assert.equal(server.sent().length, 1);
 });
 
