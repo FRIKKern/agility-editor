@@ -1,4 +1,4 @@
-// One row, one height: the editor's bar as an author sees it all day. Wide or Compact, View, Undo and Redo, then room
+// One row, one height: the editor's bar as an author sees it all day. Wide or Compact, Undo and Redo, View, then room
 // for what the page has to say. It stays at the top of the window while the page scrolls and while a block is moved.
 // index.html and layout.css are at their byte budgets, so the styles are inline, as visually-hidden.js does it.
 import { saidPlace } from './said-place.js';
