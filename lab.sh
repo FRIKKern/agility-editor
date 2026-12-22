@@ -8,4 +8,4 @@ npx --no-install tsc -p jsconfig.json || true; node scripts/check.mjs | grep -v 
 echo "== drops"; AGILITY_EVIDENCE_DIR= node $R scripts/dev-drop-where-shown.test.mjs | grep -E "$G" | head -40 || true
 echo "== units"; node $R src/canvas/*.test.mjs src/element/*.test.mjs src/chrome/*.test.mjs src/core/gesture/*.test.mjs test/*.test.mjs | grep -E "$G" | grep -v draft-error | head -60 || true
 echo "== browser"; node $R scripts/dev-article-order.test.mjs scripts/dev-move-a-part.test.mjs scripts/dev-top-block-moves.test.mjs scripts/dev-move-says-both.test.mjs scripts/dev-keyboard-move-words.test.mjs scripts/dev-keyboard-move-past.test.mjs judge/browser/m1-feel.test.mjs | grep -E "$G" | head -60 || true
-for f in evidence/*.png; do echo "SHOT $f $(base64 -w 0 $f)"; done
+for f in evidence/{carried,landed,key-quote,key-c1p}-[23]-*.png; do echo "SHOT $f $(base64 -w 0 $f)"; done

@@ -34,8 +34,9 @@ const bareOf = (section) => ({ ...section, blocks: section.blocks.map(({ id, typ
  * @returns {Section} */
 function placed(page, frame, ops) {
   const places = { ...resolvePlaces(page, frame) }, blocks = [...page.blocks];
-  for (const { op, id, area, z, afterId, block } of ops) {
-    if (op === 'place') places[id] = { ...places[id], area, ...(z !== undefined && { z }) };
+  for (const { op, id, area, z, afterId, block, frame: on } of ops) {
+    // A move on the wide page can bring steps for the phone page too.
+    if (op === 'place' && on === frame) places[id] = { ...places[id], area, ...(z !== undefined && { z }) };
     else if (op === 'insert-after') blocks.splice(blocks.findIndex((each) => each.id === afterId) + 1, 0, block);
   }
   const frames = { ...page.layout.frames, [frame]: { ...frameAt(page, frame), places } };

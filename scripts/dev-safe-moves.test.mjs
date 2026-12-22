@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { columnsPage } from '../test-support/columns-page.mjs';
-import { dropper, GHOST } from '../test-support/drops.mjs';
+import { CANVAS, dropper, GHOST } from '../test-support/drops.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -36,7 +36,7 @@ for (const n of [2, 3]) for (const width of [1440, 390]) {
     });
     pid = await startTestChrome(t, port);
     tab = await openTab(port);
-    const { evaluate, send } = tab, { open, block, carry, wait, draft } = dropper(tab, server.url);
+    const { evaluate, send } = tab, { open, box, block, carry, wait, draft } = dropper(tab, server.url);
     const settled = () => wait(`${EDITOR}.readOnly === false && !document.querySelector('${GHOST}')`);
     const shot = async (/** @type {string} */ name) => {
       if (!CAPTURES) return;
@@ -76,13 +76,15 @@ for (const n of [2, 3]) for (const width of [1440, 390]) {
     for (const [id, over, part] of DRAGS) {
       await open(width, 2400, 16, false, columnsPage(n));
       const at = await block(over), what = `${id} dragged onto ${over}`;
-      const held = await carry(id, { x: at.x, y: at.y + at.h * part });
+      const held = await carry(id, { x: at.x, y: at.y + at.h * part }), from = await box(CANVAS);
       if (id === 'quote' && over === 'c0p') await shot('carried');
       await held.let();
       await settled();
       await evaluate(`new Promise((done) => setTimeout(done, 150))`);
-      const landed = await block(id), on = await evaluate(COVERED);
-      const away = Math.round(Math.hypot(landed.x - held.shown.x, landed.y - held.shown.y));
+      // From the canvas: a line above it can come and go while the page is saved.
+      const landed = await block(id), to = await box(CANVAS), on = await evaluate(COVERED);
+      const away = Math.round(Math.hypot(landed.x - to.x - held.shown.x + from.x,
+        landed.y - to.y - held.shown.y + from.y));
       t.diagnostic(`${what}: ${on.join(', ') || 'clear'}, ${away} px from its box`);
       if (on.length || away > 1) bad.push(what);
       if (id === 'quote' && over === 'c0p') await shot('landed');
