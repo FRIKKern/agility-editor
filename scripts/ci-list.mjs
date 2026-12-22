@@ -8,7 +8,7 @@ export const CAP = 15;
 export const JOBS = [
   {
     name: 'the proof',
-    run: 'node --test --test-reporter=tap --test-name-pattern="picture" scripts/text-owner-proof.mjs',
+    run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs',
     minutes: 15,
   },
 ];
