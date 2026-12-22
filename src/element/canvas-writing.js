@@ -125,9 +125,11 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         : plain ? blockEditLabel(block, set) : 'Edited paragraph';
       if (!advance && (!continuation || !ctrl.selected.includes(id))) return ctrl.applyText(ops, step);
 
+      // The plain box splits with one tail and leaves the caret in it. The shared editor counts to it.
+      const inside = caret || (typeof tail === 'string' && tail);
       // Place the caret before the standalone host hears the ops and locks the canvas.
       const enter = (/** @type {HTMLElement} */ target) => {
-        if (open(target, '', first || caret ? 'start' : 'draft', ops.length > 0)) {
+        if (open(target, '', first || inside ? 'start' : 'draft', ops.length > 0)) {
           if (more.length) say('Paragraph split.');
         } else if (first) say(boundNote(first, context.fields) || 'This paragraph cannot be edited here.');
       };

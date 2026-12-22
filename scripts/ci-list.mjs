@@ -13,7 +13,8 @@ export const JOBS = [
       + ' scripts/dev-rich-writing.test.mjs scripts/dev-link-field.test.mjs scripts/dev-rich-paste.test.mjs'
       + ' src/element/rich-paragraph.test.mjs'
       + ' src/element/rich-paragraph-link.test.mjs src/element/rich-paragraph-panel.test.mjs'
-      + ' src/element/rich-paragraph-unsaved.test.mjs src/element/paper-editor-missing.test.mjs',
+      + ' src/element/rich-paragraph-unsaved.test.mjs src/element/paper-editor-missing.test.mjs'
+      + ' test/rich-paragraph-leave.test.mjs',
     minutes: 10,
   },
   // The same browser test on main's src/ must fail: main cannot do any of it.
