@@ -6,7 +6,7 @@ import { createChromeButton } from './button.js';
 
 /** @typedef {import('./barkpark-publish.js').Review} Review */
 /** The mounted editor. @typedef {{ editor: HTMLElement & { focusBlock(id: string): boolean }, publishBlock: string,
- *   unsaved: boolean, publishUnconfirmed: boolean, reviewPublish(): Promise<Review>,
+ *   unsaved: boolean, published: boolean, publishUnconfirmed: boolean, reviewPublish(): Promise<Review>,
  *   publish(review: Review): Promise<unknown> }} App */
 
 const READY = 'This page is saved as a draft.';
@@ -70,7 +70,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
 
   /** @type {Review | undefined} */ let review;
   /** What the last press came to, until the page changes. */ let said = '';
-  let busy = false, gone = false, block = '';
+  /** `unsure`: what stands here says that nobody knows whether the last publish worked. */
+  let busy = false, gone = false, block = '', unsure = false;
 
   /** Moves to what happened, unless the author has gone on to something else meanwhile. */
   function land() {
@@ -112,7 +113,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   function idle() {
     review = undefined;
     block = app.publishBlock;
-    const first = block === SAY.checkFirst ? checkFirst : block, unsure = app.publishUnconfirmed;
+    unsure = app.publishUnconfirmed;
+    const first = block === SAY.checkFirst ? checkFirst : block;
     name(look, unsure ? 'Ask Barkpark' : START);
     say(said || (unsure ? `${UNSURE} ${first || FIND}` : first || READY));
     offer(block || said ? [] : [look]);
@@ -152,6 +154,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     try { review = await app.reviewPublish(); } catch (reason) { error = reason; }
     busy = false;
     if (gone) return;
+    // Looking found out that the last publish worked.
+    if (error && unsure && app.published && !app.publishUnconfirmed) return done();
     if (error) return failed(error);
     const { first, replaced } = review;
     const known = `${first ? FIRST : AGAIN} ${app.publishUnconfirmed ? WAITING : NOT_YET}`;
@@ -182,6 +186,10 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
       return offer([send, cancel]);
     }
     if (error) return failed(error);
+    done();
+  }
+  /** The page is public, and the app is told. */
+  function done() {
     said = app.unsaved ? OLDER : DONE;
     idle();
     land();
@@ -190,6 +198,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   /** @param {any} error */
   function failed(error) {
     review = undefined;
+    // What has to be done first may have changed while Barkpark was asked.
+    block = app.publishBlock;
     said = error.message.replace(SAY.checkFirst, checkFirst);
     say(said);
     fix(error.toFix?.blocks);
