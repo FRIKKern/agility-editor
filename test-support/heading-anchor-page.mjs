@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { pressWhenStill } from './chrome-env.mjs';
 import { openEditor, until } from './dev-editor-tab.mjs';
-import { mailBodyIn, pointerClick } from './mail-frame.mjs';
+import { mailBodyIn, pointerClick, pressSurface } from './mail-frame.mjs';
 
 export const LOOKS = /** @type {const} */ ([[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']]);
 /**
@@ -94,7 +94,9 @@ export async function openProduct(t, width, scheme, specs, href) {
   };
   /** Shows a surface preview, at its narrow width and with dark checks to match the look. @param {string} value */
   const surface = async (value) => {
-    await press(`[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`);
+    // The page can still be moving after a scroll: press the switch once it stands still, and see that it changed.
+    await pressSurface(tab, value);
+    await waitFor(`${q('[data-slot=agility-surface-bar] ui-segmented-control')}.value === '${value}'`, `${value} chosen`);
     if (value !== 'email') return;
     if (width === 390) await press(`${PANEL} [aria-label="Email width"] ui-segmented-control-item[value=mobile]`);
     if (scheme === 'dark') {
