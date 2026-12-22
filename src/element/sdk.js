@@ -160,8 +160,9 @@ export async function mountAgilityEditor(container, options = {}) {
       publishing = sending = false;
       over();
       tell();
-      // Also one that failed may have found out what became of the last publish.
-      if (kind === 'load') editor.dispatchEvent(new CustomEvent('bp-agility:reopen', { bubbles: true }));
+      // Also one that failed may have found out what became of the last publish, and so may a save.
+      if (!lifetime.signal.aborted && (kind === 'load' || publisher.landed))
+        editor.dispatchEvent(new CustomEvent('bp-agility:reopen', { bubbles: true }));
     }
   }
 

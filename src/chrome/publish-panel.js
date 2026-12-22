@@ -140,8 +140,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     idle();
     status.focus();
   }
-  /** Check page answers without an event of its own, and a reopen may have found something out. */
-  function checked() { if (app.publishBlock !== block) changed(); }
+  /** Check page answers without an event of its own, and a reopen or a save may have found something out. */
+  function checked() { if (app.publishBlock !== block || (owed && app.publishLanded)) changed(); }
 
   /** @param {string} [why] what stopped the publish before this */
   async function show(why = '') {
