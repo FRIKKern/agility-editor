@@ -1,5 +1,7 @@
 // A host may call save() while a save is on its way (docs/SDK.md). All calls that come meanwhile share the next one: it
 // starts in the same step as the running one ends, and takes the page as it is then.
+// One refusal is for all who had asked by then: the author's page was published, and the next save would make a new
+// draft of it (`hear` in ../chrome/barkpark-answer.js). They get it too, and nothing is sent. The next call is sent.
 
 /** @template T @param {(signal: AbortSignal) => Promise<T>} save sends the page as it is now
  * @param {() => T | null} stored what the last save has stored, when that is all there is */
@@ -16,13 +18,13 @@ export function saveTurns(save, stored) {
   /** @param {Turn} mine */
   function run(mine) {
     running = mine;
-    const answer = save(mine.stop.signal), over = (/** @type {boolean} */ well) => {
+    const answer = save(mine.stop.signal), over = (/** @type {boolean} */ well, /** @type {any} */ error = null) => {
       const after = next, same = well && after ? stored() : null;
       running = next = null;
-      if (same) after?.end(same); else if (after) run(after);
+      if (same) after?.end(same); else if (error?.hear) after?.end(Promise.reject(error)); else if (after) run(after);
     };
     mine.end(answer);
-    answer.then(() => over(true), () => over(false));
+    answer.then(() => over(true), (error) => over(false, error));
   }
   return {
     /** Whether a save is on its way or waits. */ get pending() { return running !== null; },
