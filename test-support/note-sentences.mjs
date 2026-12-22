@@ -3,19 +3,23 @@
 // since it asks for something or warns, and has no shorter form.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
+import { kindIssue } from '../src/chrome/image-file.js';
 import { addedSaid } from '../src/chrome/palette-mount.js';
+import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid } from '../src/element/move-said.js';
+import { WORDS } from '../src/element/picture-drop.js';
 
 const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 16, 'choose-blocks.js': 2, 'keyboard.js': 6, 'move-writes.js': 7,
-  'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1, 'controller.js': 1 };
+  'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1, 'controller.js': 1,
+  'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1 };
 
-/** @typedef {import('../src/chrome/said-place.js').Fewer} Fewer
+/** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp, lines?: boolean }} Said */
 
 /** @param {import('../src/model/types.js').Section} page an article @param {boolean} touch @returns {Said[]} */
@@ -27,8 +31,8 @@ export function sentences(page, touch) {
   for (const part of parts) for (const other of ['phone', 'wide']) for (const alone of [true, false]) {
     const page2 = ` The ${other} page ${alone ? 'stays as it was' : 'follows'}.`;
     const label = `Moved ${HEADING}${part.length > 1 ? ` and ${part.length - 1} more blocks` : ''}`;
-    const end = alone ? `(\\. Not on the ${other} page\\.|\\.${page2})$` : `\\.(${page2})?$`;
-    add(`${label}. ${partPlace(page, part)}${page2}`, new RegExp(`^(Moved|Now) .*\\d of ${ids.length}${end}`),
+    const end = alone ? `(, not on the ${other} page\\.|\\.${page2})$` : `\\.(${page2})?$`;
+    add(`${label}. ${partPlace(page, part)}${page2}`, new RegExp(`^Moved .*\\d of ${ids.length}${end}`),
       movedShown(page, part, page2));
   }
   for (const step of [-1, 1]) for (const part of [[ids[0]], ids]) add(partStuck(page, part, step), /lready/,
@@ -78,10 +82,21 @@ export function sentences(page, touch) {
   add('This paragraph cannot be edited here.', /cannot be edited here/);
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
     [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of ['', 'Added Quote. ']) {
-    add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? quote ? /^Added Quote\.$/ : /^$/ : /save/,
+    add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
       { short: (quote + editHintShort(multiline, paragraph, !!title, touch)).trim(), keys: true });
   }
-  add('Enter saves. Esc cancels.', touch ? /^$/ : /^Enter saves\. Esc cancels\.$/, { short: '', keys: true });
+  add('Enter saves. Esc cancels.', touch ? /^Tap outside to save\.$/ : /^Enter saves\. Esc cancels\.$/,
+    { short: touch ? editHintShort(false, false, false, touch) : '', keys: true });
+  // What a picture dropped or pasted gets for an answer. Two of the words only stand beside the pointer.
+  const { replace, after, ...answers } = WORDS;
+  for (const words of Object.values(answers)) {
+    add(words, /added|first|[Ff]illed|address|Drop|Paste/, { short: shortOf(words) });
+  }
+  for (const [type, name] of [['image/svg+xml', 'map.svg'], ['image/heic', 'Warm water from the pier.heic'],
+    ['text/plain', 'Warm water from the pier.txt']]) {
+    const words = kindIssue(/** @type {File} */ ({ type, name }));
+    add(words, /SVG .*PNG|HEIC photo.*JPEG|not an image/, { short: shortOf(words) });
+  }
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
     add(stepSaid(side, 'Undo ' + label), /^(Undid|Redid|Undone|Redone)/);

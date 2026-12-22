@@ -45,8 +45,8 @@ export function mountMore(doc) {
 }
 
 /**
- * Lays out the header after its panels have joined it, in one row: what you make to the left (the name, + Block and
- * the surfaces), what you end with to the right (Live page, More, what the check found, Check page, Publish request).
+ * Lays out the header after its panels have joined it, in one row: to the left the name, + Block, the surfaces, Live
+ * page and More, to the right what you end with: what the check found, Check page and Publish request.
  * On a phone it is two rows. index.html breaks the nav in two with an empty line, whose gap is the space at the foot.
  * @param {{ doc: Document, editor: Element, nav: Element | null }} ctx
  */
@@ -82,8 +82,10 @@ export function mountHeader({ doc, editor, nav }) {
   if (add) nav.prepend(add);
   const last = doc.createElement('div');
   last.dataset.slot = 'agility-header-end';
+  // It takes the empty middle, and what the check found grows into it. The buttons keep to the end.
   last.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;'
-    + 'margin-inline-start:auto';
+    + 'min-inline-size:0';
+  if (more) nav.append(more);
   nav.append(last);
   /** @type {HTMLElement} */ (nav).style.display = 'contents';
   const brand = /** @type {HTMLElement | null | undefined} */ (header?.firstElementChild);
@@ -91,23 +93,23 @@ export function mountHeader({ doc, editor, nav }) {
   const [phone, tight] = [PHONE, TIGHT].map((width) => doc.defaultView?.matchMedia?.(width));
   if (found) found.style.cssText = UNSEEN;
   const beside = found && drawFound({ doc, editor, found, tight });
-  last.append(...[more, found, beside, check, publish].filter((node) => node !== null));
+  last.append(...[found, beside, check, publish].filter((node) => node !== null));
   const fit = () => {
     const small = Boolean(phone?.matches), away = Boolean(tight?.matches);
     if (header) Object.assign(header.style, { alignItems: 'center', justifyContent: 'flex-start',
       gap: small ? '4px 8px' : '0.5rem', padding: `${small ? '6px' : '0.5rem'} ${EDGE} 0` });
-    // The phone's second row: More under the name, the pair at the end.
-    last.style.flex = small ? '1 1 100%' : '';
-    if (more) more.style.marginInlineEnd = small ? 'auto' : '';
+    // With the result in it, in one row as long as there is room for the buttons and "Not checked yet". On a phone
+    // the second row has More under the name and the pair at the end.
+    last.style.flex = away ? '1 1 auto' : '1 1 calc(var(--ui-spacing)*94)';
     for (const item of /** @type {NodeListOf<HTMLElement>} */ (surfaces?.querySelectorAll('[value]') ?? [])) {
       item.style.paddingInline = small ? '6px' : '';
     }
     // After Reset, which More has had first since it was made.
     if (live && away) more?.querySelector('ui-popover-content')?.append(live);
-    else if (live) last.prepend(live);
+    else if (live) more?.before(live);
     // Its focus ring is its own (live-link.js), so only its place is set.
     if (live) Object.assign(live.style,
-      { marginBlock: away ? '0.75rem 0.25rem' : '', marginInlineEnd: away ? '' : '0.5rem' });
+      { marginBlock: away ? '0.75rem 0.25rem' : '', marginInline: away ? '' : '0.5rem' });
   };
   fit();
   for (const width of [phone, tight]) width?.addEventListener?.('change', fit);
