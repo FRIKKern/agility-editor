@@ -96,15 +96,16 @@ export async function openTyping(t, width, scheme) {
       const old = new Set(['h1', 'p1', 'img', 'a1']);
       /** @type {any[]} */ let found = [];
       const deadline = performance.now() + ms;
-      let last = '';
+      let last = '', changed = performance.now();
       do {
         await idle();
         found = (await draft()).section.blocks.filter(({ id }) => !old.has(id));
         const now = JSON.stringify(found);
         if (found.length === added && now === last) break;
+        if (now !== last) changed = performance.now();
         last = now;
         await pause(60);
-      } while (performance.now() < deadline);
+      } while (performance.now() < deadline && performance.now() - changed < 6000);
       return found;
     },
     async undo() {

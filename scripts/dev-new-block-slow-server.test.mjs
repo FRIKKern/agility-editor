@@ -8,7 +8,8 @@ import { findChrome } from './lib/chrome.mjs';
 
 /** Paragraphs so short that the next one ends while the last is still being saved. */
 const SHORT = ['Oil', 'Wick', 'Tea', 'Rye', 'Jam', 'Salt', 'Soap', 'Ink', 'Rope', 'Wax'];
-const LONG = ['One lamp by a door', 'two on a long shelf', 'three over a table', 'four in the hall', 'five are at rest'];
+const LONG = ['One lamp by a door', 'two on a long shelf', 'three over a table', 'four in the hall',
+  'five are at rest'];
 
 for (const answer of [300, 1500]) {
   for (const [name, words, gap] of /** @type {const} */ ([['short', SHORT, 50], ['longer', LONG, 25]])) {
