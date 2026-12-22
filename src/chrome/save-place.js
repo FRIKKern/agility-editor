@@ -37,7 +37,6 @@ export function mountSavePlace(editor, parts) {
   /** @type {Set<number>} */ const down = new Set();
   /** @type {ReturnType<typeof setTimeout> | undefined} */ let over;
   const free = () => {
-    clearTimeout(over);
     down.clear();
     place.style.height = '';
     said.style.pointerEvents = 'auto';

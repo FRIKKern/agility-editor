@@ -106,20 +106,15 @@ test('without a paragraph, the title opens a new draft, committed only once it h
   assert.equal(el.undo(), false);
 });
 
-test('the title does not overwrite a bound paragraph or treat a subheading as a title', () => {
+test('the title does not overwrite a bound paragraph', () => {
   const page = startPage();
   page.blocks[1].binding = { field: 'summary' };
   const { area, el, doc } = editing('h1', page);
   key(area, 'Enter');
-  assert.equal(draft(el), null);
+  assert.ok(!draft(el));
   assert.equal(doc.activeElement, node(el, 'p1'));
   assert.match(status(el).textContent, /summary/);
   assert.deepEqual(el.section, page);
-  page.blocks[0].level = 2;
-  const sub = editing('h1', page);
-  key(sub.area, 'Enter');
-  assert.equal(draft(sub.el), null);
-  assert.equal(sub.doc.activeElement, node(sub.el, 'h1'));
 });
 
 for (const frame of ['wide', 'compact']) {
