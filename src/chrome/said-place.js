@@ -2,8 +2,11 @@
 // the buttons where there is room, else on a line of its own under them. It has its height also when nothing is said,
 // so nothing moves when it speaks, and it lies over no words and no controls. Scrolled past, it stands at the top of
 // the window, with the page under it.
+import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
-const HOLD = 'flex:1 1 20rem;min-width:0;order:2;align-self:center;min-height:1.25rem';
+// Two lines where text is so large that one holds only a few words, as on a phone at 200 %.
+const HOLD = 'flex:1 1 20rem;min-width:0;order:2;align-self:center;'
+  + 'min-height:clamp(1.25rem,(20rem - 100vw)*999,2.5rem)';
 const LINE = 'display:grid;align-items:center;font-size:0.875rem;line-height:1.25rem;color:var(--ui-foreground);';
 const TOP = 'position:fixed;top:0;z-index:3;box-sizing:border-box;padding-block:6px;background:var(--ui-background);';
 
@@ -18,6 +21,8 @@ function follow(hold, line) {
     away = width > 0 && top < 0;
     if (away === was) return;
     line.style.cssText = LINE + (away ? `${TOP}width:${hold.clientWidth}px` : '');
+    // The canvas comes after the bar in the page, and would be drawn over it.
+    if (hold.parentElement) hold.parentElement.style.zIndex = away ? '3' : '';
     root.style.scrollPaddingTop = away ? `${line.offsetHeight}px` : '';
   }, { threshold: [0, 0.5, 1] }).observe(hold);
 }
@@ -41,19 +46,49 @@ export function saidPlace(editor) {
   return line;
 }
 
-const CUT = 'overflow:hidden;text-overflow:ellipsis;white-space:pre;min-width:0;flex:0 ';
+/** Whether the author works by touch, where advice about keys is of no use. @param {Document} doc */
+export const byTouch = (doc) => doc.defaultView?.matchMedia?.('(hover: none)').matches ?? false;
 
-/** Writes `text` on one line in `node`. Where it doesn't fit, a block's quoted name is cut first, then the end. The
- * whole sentence stays in the page for a screen reader. @param {HTMLElement} node @param {string} text */
-export function writeLine(node, text) {
-  node.textContent = text;
-  if (!text || !node.replaceChildren) return;
-  const [, start = '', name = '', end = text] = /^([^“]*“)(.*)(”[^”]*)$/s.exec(text) ?? [];
-  node.style.cssText = 'display:flex;min-width:0;margin:0';
-  node.replaceChildren(...[[start, '0'], [name, '1000'], [end, '1']].filter(([part]) => part).map(([part, shrink]) => {
-    const span = node.ownerDocument.createElement('span');
-    span.style.cssText = CUT + shrink + ' auto';
-    span.textContent = part;
-    return span;
-  }));
+/** How to show words where they don't fit whole. `short` says the same in fewer words, and never leaves out what
+ * happened or what the author must do. `keys`: the words after what happened are about keys.
+ * @typedef {{ short?: string, keys?: boolean }} Fewer */
+
+/** `text` with every quoted name cut to at most `most` letters. @param {string} text @param {number} most */
+const cut = (text, most) => text.replace(/“([^”]*)”/g, (whole, /** @type {string} */ name) =>
+  name.length > most ? `“${name.slice(0, most).trimEnd()}…”` : whole);
+
+/** Writes `text` in `node`, in the lines its place keeps free. Too long, its names are cut first. Then `short` stands
+ * for it. What is still too long takes the lines it needs: nothing else is ever cut. A screen reader gets all of
+ * `text`. @param {HTMLElement} node @param {string} text @param {Fewer} [fewer] */
+export function writeLine(node, text, { short = '', keys = false } = {}) {
+  const doc = node.ownerDocument, win = doc.defaultView;
+  const show = (/** @type {string} */ words) => {
+    node.textContent = text;
+    node.toggleAttribute('data-said', words !== text);
+    if (words === text) return;
+    // The whole text stays, without room, and the shorter one is drawn by layout.css.
+    const whole = doc.createElement('span');
+    whole.style.cssText = VISUALLY_HIDDEN;
+    whole.textContent = text;
+    node.replaceChildren(whole);
+    node.dataset.said = words;
+  };
+  show(text);
+  const hold = text && node.closest('[data-slot="agility-said"]');
+  if (!hold || !win?.getComputedStyle || !node.replaceChildren) return;
+  const free = parseFloat(win.getComputedStyle(hold).minHeight) || 0;
+  const fits = (/** @type {string} */ words) => { show(words); return node.offsetHeight <= free + 1; };
+  for (const words of short ? keys && byTouch(doc) ? [short] : [text, short] : [text]) {
+    if (fits(words)) return;
+    let low = 3, high = Math.max(...[...words.matchAll(/“([^”]*)”/g)].map(([, name]) => name.length), 0);
+    if (high <= low || !fits(cut(words, low))) continue;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (fits(cut(words, middle))) low = middle;
+      else high = middle;
+    }
+    show(cut(words, low));
+    return;
+  }
+  show(cut(short || text, 24));
 }

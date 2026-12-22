@@ -1,7 +1,8 @@
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
- * @typedef {(text: string, section?: import('../model/types.js').Section) => void} SayNote */
+ * @typedef {(text: string, how?: import('../chrome/said-place.js').Fewer & {
+ *   section?: import('../model/types.js').Section }) => void} SayNote */
 /** @typedef {{ getFrame: () => string, isReadOnly: () => boolean, requiresAccept?: () => boolean,
  *   getDocument?: () => Document,
  *   getContract?: () => string, getFields?: () => import('../model/bound-display.js').FieldTitles,

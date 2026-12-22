@@ -45,6 +45,7 @@ function insertParagraphs(section, afterId, texts, ops) {
 }
 
 const CLOSED = 'The heading is closed. Letters typed now go nowhere. Press Enter to write in it again.';
+const CLOSED_SHORT = { short: 'The heading is closed. Enter opens it.' };
 
 /** The paragraph right below heading `id`, in its own column, if it still waits for the author's words.
  * @param {Section} section @param {string} id */
@@ -172,7 +173,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
       closed: field !== 'heading' || leads ? undefined
-        : () => { if (deepActiveElement(canvas) === current()) sayKey(canvas, CLOSED); },
+        : () => { if (deepActiveElement(canvas) === current()) sayKey(canvas, CLOSED, CLOSED_SHORT); },
       hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
         mode === 'quote', !!inlineField),
     });

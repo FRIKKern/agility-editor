@@ -20,7 +20,7 @@ const editor = query('bp-agility'), canvas = '[data-slot=agility-canvas]';
 const node = id => query(`${canvas} [data-block-id=${id}]`);
 
 for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
-  test(`${width} ${theme}`, { timeout: 170000 }, async t => {
+  test(`${width} ${theme}`, { timeout: 220000 }, async t => {
     await mkdir(SHOTS, { recursive: true });
     const tab = await lookTab(t, START), { view, open, evaluate, send, key } = tab;
     const shot = async name => {
@@ -39,7 +39,7 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     const mouse = (type, at, buttons = 0) => send('Input.dispatchMouseEvent',
       { type, ...at, buttons, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
     const middle = id => evaluate(`(() => { const r = ${node(id)}.getBoundingClientRect();
-      return { x: r.left + r.width / 3, y: r.top + r.height / 2 }; })()`);
+      return { x: r.left + r.width / 3, y: r.top + Math.min(r.height / 2, 60) }; })()`);
     const click = async (id, modifiers = 0) => {
       const at = { ...await middle(id), modifiers };
       await mouse('mouseMoved', at);
@@ -62,6 +62,13 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await away();
     await shot('03-one-mouse-away');
     await where('one', 'p1');
+    const media = (...features) => send('Emulation.setEmulatedMedia', { features:
+      [{ name: 'prefers-color-scheme', value: theme }, ...features] });
+    await media({ name: 'hover', value: 'none' });
+    await shot('03-one-touch');
+    await media({ name: 'forced-colors', value: 'active' });
+    await shot('15-forced-one');
+    await media({ name: 'hover', value: 'hover' });
     await click('img');
     await shot('04-picture');
     await fresh(START, 'keys');
@@ -72,6 +79,9 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await key('ArrowUp', 'ArrowUp');
     await key('ArrowDown', 'ArrowDown', 8);
     await shot('06-two-keyboard');
+    await media({ name: 'forced-colors', value: 'active' });
+    await shot('16-forced-two-keyboard');
+    await media({ name: 'hover', value: 'hover' });
     await key('ArrowDown', 'ArrowDown', 1);
     await saved();
     await shot('07-moved-keyboard');
@@ -115,5 +125,21 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await click('p1');
     await key('Enter', 'Enter');
     await shot('14-writing');
+    await fresh(START, 'refused');
+    await evaluate(`(() => { const real = window.fetch; window.fetch = (url, init) => init?.method && init.method !== 'GET'
+      ? Promise.resolve(new Response('{"error":"The server said no."}', { status: 500 })) : real(url, init); return true; })()`);
+    await evaluate(`${editor}.focusBlock('p1')`);
+    await key('ArrowDown', 'ArrowDown', 1);
+    await pause(1500);
+    await away();
+    await shot('17-refused-save');
+    if (width === 1440) {
+      await view(900, theme, 900);
+      await fresh(START, 'rest900');
+      await shot('01-rest-at-900');
+      await click('p1');
+      await away();
+      await shot('03-one-at-900');
+    }
   });
 }
