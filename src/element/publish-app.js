@@ -14,7 +14,6 @@ const NOT_HERE = 'Only a page in Barkpark can be published.';
  *   unsaved: () => boolean, editing: () => boolean,
  *   request: (work: (signal: AbortSignal) => Promise<any>, signal?: AbortSignal) => Promise<any> }} app */
 export function publishApp({ store, editor, page, keep, unsaved, editing, request }) {
-  /** A review or a publish that is on its way. @type {Promise<unknown> | undefined} */ let asking;
   /** @type {{ seen: Review, answer: Promise<Draft> } | undefined} */ let publishing;
 
   /** What to do before this page can be published. @returns {{ reason: Reason, what: string, whole?: boolean } | null}
@@ -45,8 +44,7 @@ export function publishApp({ store, editor, page, keep, unsaved, editing, reques
     if (!store.unsettled(page()) && store.standing(page()) !== 'published') {
       try { ready(); } catch (error) { return Promise.reject(error); }
     }
-    const answer = asking = request(work, signal).finally(() => { if (asking === answer) asking = undefined; });
-    return answer;
+    return request(work, signal);
   }
 
   /** @param {AbortSignal} [signal] @returns {Promise<Review>} */
@@ -76,7 +74,6 @@ export function publishApp({ store, editor, page, keep, unsaved, editing, reques
   }
 
   return { review, publish,
-    get asking() { return asking; },
     get block() { return store ? first()?.what ?? '' : NOT_HERE; },
     get unconfirmed() { return store?.standing(page()) === 'unknown'; } };
 }
