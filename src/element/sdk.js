@@ -10,14 +10,14 @@ import { openWords } from './open-words.js';
 
 export { portableParagraph } from '../model/paragraph-runs.js';
 
-/** @typedef {import('../chrome/standalone-shell.js').Draft} Draft */
+/** @typedef {import('../chrome/barkpark-draft.js').Draft} Draft */
 /** @typedef {import('../model/doc-fields.js').DocField} DocField */
 /** @typedef {{section?: Draft['section'], fields?: DocField[], values?: Draft['values'],
  *   barkpark?: Parameters<typeof barkparkDraft>[0], signal?: AbortSignal}} Options */
 
 let nextPanel = 0;
 
-/** Mount one local editor, optionally seeded from an existing Barkpark draft.
+/** Mount one local editor, optionally seeded from a page in Barkpark.
  * @param {Element} container @param {Options} [options] */
 export async function mountAgilityEditor(container, options = {}) {
   const { barkpark, section, fields, values, signal } = options;
@@ -151,6 +151,8 @@ export async function mountAgilityEditor(container, options = {}) {
     editor, undo, redo,
     get editing() { return editing(); },
     get dirty() { return dirty(); },
+    /** Whether this is the published page, without a draft. The first save of a change makes the draft. */
+    get published() { return Boolean(store) && saved.draft === false; },
     /** Whether an editor that is still open holds words that aren't in the document yet. */
     get typing() { return open.changed; },
     /** Whether leaving now could lose words: unsaved edits, words in an open editor, a changed page on its way to

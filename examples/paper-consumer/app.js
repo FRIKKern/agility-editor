@@ -27,7 +27,7 @@ try {
   // The local server replaces this marker only for the configured draft's query and mutation.
   const options = config ? { barkpark: { ...config, origin: location.origin, token: () => 'paper' } } : { section };
   const paper = await mountAgilityEditor(main, options);
-  const scope = config ? 'Barkpark draft' : 'In memory';
+  const scope = () => !config ? 'In memory' : paper.published ? 'Published page' : 'Barkpark draft';
   let timer, rev, said;
   // `failed` stands until a save succeeds. `toFix` belongs to a saved page that can't be published yet.
   let failed = '', toFix, unconfirmed = false, waitUntil = 0;
@@ -37,7 +37,7 @@ try {
   function report(state, message, standing = '') {
     status.dataset.state = state;
     status.toggleAttribute('data-not-saved', Boolean(failed));
-    const text = scope + ' · ' + message + (standing && '\n' + standing);
+    const text = scope() + ' · ' + message + (standing && '\n' + standing);
     if (status.textContent === text) return;
     // Lines that stand are read out once. A new count in them ("now 611") is shown without being read out again.
     const news = standing.replace(/\d+/g, '#');
@@ -52,7 +52,7 @@ try {
   // The page is all saved only when no open box holds words either.
   function settle(message) {
     if (paper.unsaved) show('dirty', 'Unsaved changes');
-    else show('saved', message);
+    else show('saved', paper.published && message === 'Saved' ? 'No changes' : message);
   }
   function allowReopen() {
     // After a save nobody confirmed, Reopen is a way to see what Barkpark holds.
@@ -176,7 +176,8 @@ try {
   save.disabled = reopen.disabled = false;
   save.addEventListener('click', () => run(paper.save, 'Saved', true));
   reopen.addEventListener('click', () => run(paper.reopen, 'Reopened'));
-  report('ready', 'Ready');
+  report('ready', paper.published
+    ? 'Ready. Your first change is saved as a draft, and the published page stays as it is.' : 'Ready');
 } catch (error) {
   status.dataset.state = 'error';
   status.textContent = error.message;

@@ -1,0 +1,208 @@
+// A page that is published and has no draft: opened, changed and saved through the handle an app uses.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { barkparkDraft } from '@agility/editor/barkpark';
+import { barkpark, contentOf, fullPage, publishedAgain, theirDraft, unsafe, withWords }
+  from '../test-support/barkpark-rows.mjs';
+
+const lost = () => { throw new TypeError('Failed to fetch'); };
+/** @param {Parameters<typeof barkpark>[0]} [rows] */
+async function open(rows) {
+  const server = barkpark(rows);
+  const store = barkparkDraft(server.options);
+  const page = /** @type {any} */ (await store.load());
+  const write = (/** @type {string} */ text, from = page) => {
+    const next = structuredClone(from);
+    next.section.blocks[1].text = text;
+    return next;
+  };
+  return { server, store, page, write };
+}
+const refusal = (/** @type {Promise<any>} */ save) => save.then(() => assert.fail('it was saved'), error => error);
+
+test('a published page opens, and opening it sends no save', async () => {
+  const { server, store, page } = await open();
+  assert.equal(page.draft, false);
+  assert.equal(page.section.blocks[1].text, fullPage().sections[0].blocks[1].text);
+  const same = await store.save(page);
+  assert.equal(same.rev, page.rev, 'a save without a change is answered here');
+  assert.equal(same.draft, false);
+  assert.deepEqual(server.posts(), []);
+  assert.equal(server.rows.draft, null);
+});
+
+test('the first change makes the draft, and nothing else on the page is different', async () => {
+  const { server, store, write } = await open();
+  const saved = /** @type {any} */ (await store.save(write('New words')));
+  assert.deepEqual(server.rows.published, fullPage(), 'the published page is as it was');
+  assert.deepEqual(contentOf(server.rows.draft), contentOf(withWords(fullPage(), 'New words')));
+  assert.equal(JSON.stringify(server.rows.draft.sections[1]), JSON.stringify(fullPage().sections[1]),
+    'a later section keeps its spelling and its order');
+  assert.equal(saved.draft, true);
+  assert.equal(saved.rev, server.rows.draft._rev);
+  assert.equal(saved.toFix, undefined, 'Barkpark’s note that a draft was made is nothing to fix');
+  assert.deepEqual(server.saves().map(({ patch }) => Object.keys(patch.set)), [['sections[0]']]);
+  assert.deepEqual(unsafe(server.posts()), []);
+  const again = /** @type {any} */ (await store.save(write('Newer words', saved)));
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Newer words');
+  assert.equal(server.rows.draft._rev, again.rev);
+  assert.equal(server.saves().at(-1)?.patch.id, 'drafts.story');
+  assert.deepEqual(server.rows.published, fullPage());
+});
+
+test('fields and values are sent only when they were changed', async () => {
+  const { server, store, page } = await open();
+  await store.save({ ...page, values: { ingress: 'Words' } });
+  assert.deepEqual(server.saves()[0].patch.set, { values: { ingress: 'Words' } });
+  assert.deepEqual(contentOf(server.rows.draft), contentOf({ ...fullPage(), values: { ingress: 'Words' } }));
+});
+
+test('a Barkpark that stores added types gets them in the edited section only', async () => {
+  const { server, store, write } = await open({ storesAddedTypes: true });
+  await store.save(write('New words'));
+  assert.equal(server.rows.draft.sections[0].blocks[2]._type, 'relief', 'needs v0.2.44');
+  assert.deepEqual(server.rows.draft.sections[1], fullPage().sections[1]);
+});
+
+for (const [who, change] of /** @type {[string, (server: any) => void][]} */ ([
+  ['made a draft', server => { server.rows.draft = theirDraft(); }],
+  ['published again', server => { server.rows.published = publishedAgain(); }],
+])) {
+  for (const when of ['before the save', 'between the rehearsal and the save']) {
+    test(`somebody else ${who} ${when}: theirs stands, and the author is told`, async () => {
+      const { server, store, write } = await open();
+      const mine = write('My words');
+      server.hooks.before = (/** @type {any} */ call) => {
+        if (call.method === 'POST' && call.dry === (when === 'before the save')) {
+          server.hooks.before = null;
+          change(server);
+        }
+      };
+      const error = await refusal(store.save(mine));
+      assert.equal(error.name, 'DraftConflict');
+      assert.match(error.message, /changed elsewhere, so your last edit wasn’t saved\. Your edits are still here\.$/);
+      const { draft, published } = server.rows;
+      assert.equal(error.rev, (draft ?? published)._rev);
+      assert.deepEqual(draft, who === 'made a draft' ? theirDraft() : null);
+      assert.deepEqual(published, who === 'made a draft' ? fullPage() : publishedAgain());
+      assert.equal(mine.section.blocks[1].text, 'My words');
+      assert.equal((await refusal(store.save(mine))).name, 'DraftConflict', 'and again, until the page is reopened');
+      assert.deepEqual(unsafe(server.posts()), []);
+    });
+  }
+}
+
+/** Loses the answer to the next real save, after it was stored or before. */
+function loseSave(/** @type {any} */ server, /** @type {boolean} */ stored) {
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method !== 'POST' || call.dry) return run();
+    server.hooks.answer = null;
+    if (stored) await run();
+    return lost();
+  };
+}
+for (const stored of [true, false]) {
+  test(`a lost answer, and the save ${stored ? 'arrived' : 'didn’t'}: the page is read before anything is sent`,
+    async () => {
+      const { server, store, write } = await open();
+      loseSave(server, stored);
+      assert.equal((await refusal(store.save(write('My words')))).unconfirmed, true);
+      const before = server.log.length;
+      const saved = /** @type {any} */ (await store.save(write('My words')));
+      assert.equal(server.log[before].method, 'GET');
+      assert.equal(server.saves().length, stored ? 1 : 2);
+      assert.equal(saved.draft, true);
+      assert.equal(saved.rev, server.rows.draft._rev);
+      assert.deepEqual(contentOf(server.rows.draft), contentOf(withWords(fullPage(), 'My words')));
+      assert.deepEqual(server.rows.published, fullPage());
+      assert.deepEqual(unsafe(server.posts()), []);
+    });
+}
+
+test('a type the read adds to a new block is no conflict after a lost answer', async () => {
+  const { server, store, write } = await open();
+  const mine = write('My words');
+  mine.section.blocks[2] = { id: 'img', type: 'acme-chart', kind: 'bar' };
+  loseSave(server, true);
+  await refusal(store.save(mine));
+  const saved = await store.save(mine);
+  assert.equal(saved.rev, server.rows.draft._rev);
+  assert.equal(server.saves().length, 1);
+});
+
+test('after a lost answer, words written since are saved on top of the draft that arrived', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, true);
+  await refusal(store.save(write('My words')));
+  await store.save(write('My words, and more'));
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'My words, and more');
+  assert.equal(server.saves().at(-1)?.patch.id, 'drafts.story');
+});
+
+test('a save that arrives late, after the page was read, is no conflict', async () => {
+  const { server, store, write } = await open();
+  /** @type {any} */ let late;
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method !== 'POST' || call.dry) return run();
+    late = run;
+    server.hooks.answer = null;
+    return lost();
+  };
+  await refusal(store.save(write('My words')));
+  server.hooks.before = async (/** @type {any} */ call) => {
+    if (call.method === 'POST') { server.hooks.before = null; await late(); }
+  };
+  const saved = await store.save(write('My words'));
+  assert.equal(saved.rev, server.rows.draft._rev);
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'My words');
+});
+
+test('a lost answer and somebody else’s draft is a conflict, and nothing is sent', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, false);
+  await refusal(store.save(write('My words')));
+  server.rows.draft = theirDraft();
+  const before = server.posts().length;
+  assert.equal((await refusal(store.save(write('My words')))).name, 'DraftConflict');
+  assert.equal(server.posts().length, before);
+  assert.deepEqual(server.rows.draft, theirDraft());
+});
+
+test('a draft that arrived and was published meanwhile is no conflict either', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, true);
+  await refusal(store.save(write('My words')));
+  server.rows.published = { ...server.rows.draft, _id: 'story', _rev: 'p2' };
+  server.rows.draft = null;
+  const saved = /** @type {any} */ (await store.save(write('My words')));
+  assert.deepEqual([saved.draft, saved.rev], [false, 'p2']);
+  assert.equal(server.rows.draft, null);
+  await store.save(write('More', saved));
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'More');
+});
+
+test('reconcile says whether a first save arrived, and sends nothing', async () => {
+  for (const stored of [true, false]) {
+    const { server, store, write } = await open();
+    loseSave(server, stored);
+    const mine = write('My words');
+    await refusal(store.save(mine));
+    const before = server.posts().length;
+    const { landed, draft } = await store.reconcile(mine);
+    assert.equal(landed, stored);
+    assert.equal(draft.rev, stored ? server.rows.draft._rev : 'p1');
+    assert.equal(server.posts().length, before);
+  }
+});
+
+test('a page with a draft opens and saves as before', async () => {
+  const { server, store, page, write } = await open({ draft: theirDraft() });
+  assert.equal(page.draft, true);
+  await store.save(write('New words'));
+  const [save] = server.posts();
+  assert.equal(server.posts().length, 1);
+  assert.equal(save.path, '/w/w/p/p/v2025-02-19/data/mutate/test');
+  assert.deepEqual(Object.keys(save.patch), ['id', 'ifRevisionID', 'set']);
+  assert.deepEqual(Object.keys(save.patch.set), ['sections', 'fields', 'values']);
+  assert.deepEqual(server.rows.published, fullPage());
+});

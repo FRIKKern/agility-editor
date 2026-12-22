@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { draftRoutes } from '@agility/editor/barkpark';
+import { draftRoutes, draftWrite } from '@agility/editor/barkpark';
 import { editorAssets } from '@agility/editor/server';
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
@@ -42,9 +42,12 @@ export function paperHandler(env, request = fetch) {
         if (asset) return send(200, asset.body, asset.type);
       }
       if (!live || req.headers.authorization !== 'Bearer paper') return send(404, '{}');
-      const target = req.method === 'GET' ? routes.readUrl : routes.writeUrl;
-      const url = new URL(target);
-      if (path !== url.pathname + url.search || !['GET', 'POST'].includes(req.method)) return send(404, '{}');
+      // One read and three saves are passed on (docs/SDK.md): to the draft, and the two that make a draft of a
+      // published page. The last two name the published page, which only draftWrite may do.
+      const { readUrl, writeUrl, tryUrl, firstUrl } = routes;
+      const allowed = { GET: [readUrl], POST: [writeUrl, tryUrl, firstUrl] }[req.method] ?? [];
+      const target = allowed.find(url => path === new URL(url).pathname + new URL(url).search);
+      if (!target) return send(404, '{}');
       let body;
       if (req.method === 'POST') {
         const chunks = [];
@@ -57,11 +60,10 @@ export function paperHandler(env, request = fetch) {
         try { mutations = JSON.parse(Buffer.concat(chunks).toString())?.mutations; }
         catch { return send(400, '{}'); }
         const patch = mutations?.[0]?.patch;
-        if (mutations?.length !== 1 || patch?.id !== routes.draftId || typeof patch.ifRevisionID !== 'string'
-          || !patch.ifRevisionID || !patch.set) return send(400, '{}');
-        const { sections, fields, values } = patch.set;
-        body = JSON.stringify({ mutations: [{ patch: { id: routes.draftId, ifRevisionID: patch.ifRevisionID,
-          set: { sections, fields, values } } }] });
+        if (mutations?.length !== 1 || !patch?.set || patch.id !== (target === writeUrl ? routes.draftId : id))
+          return send(400, '{}');
+        try { body = draftWrite(routes, target, patch.ifRevisionID, patch.set); }
+        catch { return send(400, '{}'); }
       }
       const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
       const result = await request(target, { method: req.method, headers, body, redirect: 'error' });
