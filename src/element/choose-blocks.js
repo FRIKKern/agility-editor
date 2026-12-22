@@ -47,7 +47,7 @@ export function blockChooser(say) {
     selectionFocusTarget(canvas, end, null)?.focus();
     const count = editor.querySelector('[data-slot="agility-count"]');
     if (count) count.textContent = '';
-    say(words, section);
+    say(words, section && { section, short: `${ids.length} blocks selected.`, keys: true });
   }
 
   return {

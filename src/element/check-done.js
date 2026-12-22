@@ -1,10 +1,22 @@
 // Check page's answer, for an author who has gone on meanwhile: the check takes seconds. One who has done nothing since
 // the press is taken to the result (../chrome/standalone-proof.js). One who has scrolled, pressed or typed stays where
-// they are: the note beside the canvas says how it went, and until the result is seen, Check page in the header is
-// Show result.
-import { sayKey } from './key-note.js';
+// they are: the bar's place for words (../chrome/said-place.js) says how it went, and until the result is seen, Check
+// page in the header is Show result.
+import { putSaid, sayIn } from '../chrome/said-place.js';
 
 const ACTS = ['pointerdown', 'wheel', 'touchmove', 'keydown'];
+const FAILED = 'Couldn’t check', CLEAN = 'Clean on Web, Email and Terminal', NOTHING = /^Clean| not checked$/;
+
+/** What the bar says of a result, and the same for little room. Of several parts the short one has the first that found
+ * something. @param {string} how the result's first line @param {number} fixes how many things are listed to fix */
+function wordsFor(how, fixes) {
+  if (how === FAILED) return ['Check page couldn’t finish', 'Check page couldn’t finish.'];
+  const all = how === 'Blocked' && fixes ? `${fixes} ${fixes === 1 ? 'thing' : 'things'} to fix`
+    : how.replace(/\.$/, '');
+  const parts = all.split(' · '), found = parts.find((part) => !NOTHING.test(part)) ?? parts[0];
+  const short = all === CLEAN ? 'All clean' : `${found}${parts.length > 1 ? ', and more' : ''}`;
+  return [`Check page is done: ${all}`, `Checked. ${short}.`];
+}
 
 /** Call before the page boots, so a press on Show result comes here first. @param {Document} doc
  * @param {HTMLElement} editor */
@@ -14,18 +26,19 @@ export function mountCheckDone(doc, editor) {
   const button = check?.querySelector('button');
   if (!check || !button || !result || !state) return;
   const { textContent: label, title } = button;
-  let acted = false, y = 0, told = '';
+  let acted = false, y = 0, told = '', placed = false;
   const act = (/** @type {Event} */ event) => { acted ||= !(/** @type {KeyboardEvent} */ (event).repeat); };
   for (const type of ACTS) win.addEventListener(type, act, { capture: true, passive: true });
+  const words = doc.createElement('p');
+  words.dataset.slot = 'agility-check-done';
+  words.style.margin = '0';
 
   /** Says `text` and offers the result, or takes both back. The button keeps its size, so nothing in the header moves.
-   * @param {string} text */
-  const tell = (text) => {
+   * @param {string} text @param {string} [short] */
+  const tell = (text, short = '') => {
     if (text === told) return;
-    const canvas = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
-    // The note may say something else by now.
-    if (text || editor.querySelector('[data-slot=agility-key-note]')?.textContent === told) sayKey(canvas, text);
     told = text;
+    sayIn(words, text, { short });
     Object.assign(button.style, text ? { inlineSize: `${button.getBoundingClientRect().width}px`, paddingInline: '0' }
       : { inlineSize: '', paddingInline: '' });
     button.textContent = text ? 'Show result' : label;
@@ -46,14 +59,15 @@ export function mountCheckDone(doc, editor) {
     if (!acted && win.scrollY === y && /** @type {CustomEvent} */ (event).detail) return;
     event.preventDefault();
     const { top, bottom } = state.getBoundingClientRect();
-    // In the window it is read where it stands, and said by its own region.
+    // In the window it is read where it stands, and said by its own region. So it is where the bar has no place.
     if (top + bottom >= 0 && top + bottom <= 2 * win.innerHeight) return;
-    result.setAttribute('aria-live', 'off'); // The note says it, once.
+    // An answer to the press: an open text's hint, an answer too, comes back once this one goes.
+    placed ||= putSaid(editor, [words], 'answer', { fits: true, empty: () => tell('') });
+    if (!placed) return;
+    result.setAttribute('aria-live', 'off'); // The bar says it, once.
     queueMicrotask(() => {
-      const fixes = doc.querySelectorAll('#proof-issues > li').length, how = state.textContent ?? '';
-      const found = how === 'Blocked' && fixes ? `${fixes} ${fixes === 1 ? 'thing' : 'things'} to fix` : how;
-      const done = how === 'Couldn’t check' ? 'Check page couldn’t finish' : `Check page is done: ${found}`;
-      tell(`${done.replace(/\.$/, '')}. The result is at the bottom of the page.`);
+      const [text, short] = wordsFor(state.textContent ?? '', doc.querySelectorAll('#proof-issues > li').length);
+      tell(`${text}. The result is at the bottom of the page.`, short);
     });
   });
   // The result is seen, or an edit or a new check has cleared it.

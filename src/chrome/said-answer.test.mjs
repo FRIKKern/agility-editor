@@ -1,0 +1,100 @@
+// The answer to a press in the bar's place for words: it ends when it has come, so that what stands is seen again, it
+// is read each time the author asks, and an editor that is taken down says nothing more.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
+import { createM1Page } from '../model/m1-page.js';
+import { putSaid, sayIn, saidPlace, stopSaid } from './said-place.js';
+import { HISTORY_NOT_KEPT } from './standalone-history.js';
+import { mountReset } from './standalone-reset.js';
+import { createSaveState } from './standalone-save-state.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+/** @param {any} t */
+function open(t) {
+  const { window } = new JSDOM(`<main><p id="draft-error" role="status"></p>
+    <ui-button id="retry-save"><button type="button" data-slot="button">Retry save</button></ui-button>
+    <p id="reset-status" role="status"></p>
+    <ui-button id="undo-reset"><button type="button" data-slot="button">Undo reset</button></ui-button>
+    <ui-button id="reset"><button type="button" data-slot="button">Reset</button></ui-button>
+    <ui-dialog id="reset-dialog"></ui-dialog><p id="reset-detail"></p>
+    <bp-agility><div data-slot="agility-bar"><a>Undo</a></div></bp-agility></main>`);
+  t.after(() => window.close());
+  const { document: doc } = window, byId = id => doc.getElementById(id), editor = doc.querySelector('bp-agility');
+  const state = createSaveState(editor, byId('retry-save'), byId('draft-error'));
+  const page = { section: createM1Page(), fields: [] };
+  const reset = mountReset(doc, { isBusy: () => false, isStart: () => true, current: () => page,
+    reset: async () => undefined, restore: async () => undefined, focusEditor() {} });
+  const aloud = doc.querySelector('[data-slot=agility-said-aloud]'), heard = [];
+  new window.MutationObserver(records => records.forEach(({ addedNodes }) =>
+    addedNodes.forEach(node => heard.push(node.textContent)))).observe(aloud, { childList: true });
+  const seen = async () => {
+    await pause(5);
+    return ['draft-error', 'reset-status'].map(id => !byId(id).parentElement.hidden);
+  };
+  return { window, doc, byId, editor, state, reset, aloud, heard, seen };
+}
+
+for (const toFix of [{ text: 'The second paragraph is too long.', blocks: [] }, undefined]) {
+  test(`after Retry save, an Undo that is not kept is seen, ${toFix ? 'with what to fix' : 'alone'}`, async t => {
+    const { window, byId, state, reset, seen } = open(t);
+    state.start(true);
+    state.failed(new Error('No room.'), 'save');
+    deepEqual(await seen(), [true, false]);
+    byId('retry-save').dispatchEvent(new window.Event('action'));
+    state.start(true);
+    equal(byId('draft-error').textContent, 'Saving…');
+    deepEqual(await seen(), [true, false], 'the answer is on its way');
+    state.succeeded(toFix);
+    reset.edited(HISTORY_NOT_KEPT.blocked);
+    deepEqual(await seen(), [!!toFix, true]);
+  });
+}
+
+test('Reset on a page that is already the first one is answered each time', async t => {
+  const { window, byId, heard } = open(t), words = 'Nothing to reset: the page already has its 4 blocks.';
+  for (let i = 0; i < 2; i++) {
+    byId('reset').dispatchEvent(new window.Event('click'));
+    equal(byId('reset-status').textContent, words);
+    await pause(80);
+  }
+  deepEqual(heard, [words, words]);
+});
+
+test('an editor that is taken down says nothing more, and speaks again when it is put back', async t => {
+  const { window, doc, editor, aloud } = open(t), home = editor.parentElement, live = new Set();
+  const frames = [];
+  Object.assign(window, { requestAnimationFrame: run => frames.push(run), cancelAnimationFrame: id => {
+    frames[id - 1] = undefined;
+  } });
+  window.ResizeObserver = class {
+    constructor(run) { this.run = run; }
+    observe() { live.add(this); this.run(); }
+    disconnect() { live.delete(this); }
+  };
+  stopSaid(editor);
+  const note = doc.createElement('p');
+  ok(putSaid(editor, [note], 'answer'));
+  sayIn(note, 'Moved to block 2 of 4.');
+  deepEqual([live.size, frames.filter(Boolean).length], [1, 1]);
+  editor.remove();
+  stopSaid(editor);
+  await pause(80);
+  deepEqual([live.size, frames.filter(Boolean).length, aloud.childElementCount], [0, 0, 0]);
+  sayIn(note, 'Moved to block 3 of 4.');
+  await pause(80);
+  equal(aloud.childElementCount, 0, 'nor what is said while it is away');
+  // Nobody follows what is written in it either.
+  const { parentElement: box } = note;
+  note.textContent = '';
+  await pause(5);
+  equal(box.hidden, false);
+  home.append(editor);
+  saidPlace(editor);
+  equal(box.hidden, true);
+  sayIn(note, 'Moved to block 4 of 4.');
+  await pause(80);
+  equal(aloud.textContent, 'Moved to block 4 of 4.');
+});

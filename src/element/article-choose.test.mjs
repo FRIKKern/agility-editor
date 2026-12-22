@@ -70,7 +70,7 @@ test('chosen with the keys, the part moves with Alt and can go on being chosen',
   assert.ok(press('ArrowDown', { shiftKey: false, altKey: true }));
   dispatchFrom(el, 'keyup', { key: 'Alt' });
   assert.deepEqual(el.section.blocks.map(b => b.id), ['img', 'h1', 'p1', 'a1']);
-  assert.match(note(), /^Moved Heading .+ and 1 more block\. Blocks 2 and 3 of 4\.$/);
+  assert.match(note(), /^Moved Heading .+ and 1 more block\. Blocks 2 and 3 of 4\. The phone page follows\.$/);
   assert.deepEqual(el.selected, ['h1', 'p1']);
   press('ArrowDown');
   assert.deepEqual(el.selected, ['h1', 'p1', 'a1']);

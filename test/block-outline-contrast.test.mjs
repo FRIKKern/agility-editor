@@ -26,7 +26,6 @@ function token(css, head, pattern) {
 }
 
 const OUTLINES = {
-  'hovered edge': token(LAYOUT, '&:hover {', /border-color: var\((--[\w-]+)\)/),
   'selected edge': token(LAYOUT, '[data-slot=agility-block][aria-selected=true] {', /border-color: var\((--[\w-]+)\)/),
   'keyboard focus ring': token(BASE, '[data-slot]:focus-visible,', /0 0 0 4px var\((--[\w-]+)\)/),
 };
@@ -34,6 +33,21 @@ const OUTLINES = {
 test('resting canvas and blocks reserve a transparent edge', () => {
   equal(token(LAYOUT, 'bp-agility :is([data-slot$=canvas], [data-slot=agility-block]) {',
     /border: 1px solid (\w+);/), 'transparent');
+});
+
+// The line under the pointer is a hint, and not the only sign of anything: the pointer is there. It is fainter on
+// purpose, so that it isn't taken for a choice, and needn't reach 3:1. What is chosen, and the keyboard's ring, must.
+test('the edge under the pointer is fainter than any that says something, and seen', () => {
+  // The ring's own colour, let through to 15 %.
+  equal(token(LAYOUT, '&:hover {', /border-color: var\((--[\w-]+)\)/), '--ui-ring');
+  const rings = read('../node_modules/@barkpark/barkui/tokens.css').match(/--bark-base-ring:.*/g);
+  equal(rings.length, SKINS.length);
+  for (const ring of rings) equal(ring.match(/ \/ 0\.15\)/g)?.length, 2, ring);
+  for (const scheme of ['light', 'dark']) for (const skin of SKINS) {
+    const ground = colour('--ui-background', skin, scheme), line = colour('--ui-ring-border', skin, scheme);
+    const faint = ratio(ground.map((c, i) => c * 0.85 + line[i] * 0.15), ground);
+    ok(faint > 1.1 && faint < 2, `${skin} ${scheme} ${faint}`);
+  }
 });
 
 test('every skin is read, neutral first', () => {

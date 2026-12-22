@@ -3,6 +3,7 @@
 // where a block has the same id. The author may also have a text open on the canvas: putting a picture in draws the
 // canvas again, which would close it, so the picture waits.
 import { STANDALONE_HISTORY } from '../history/stack.js';
+import { shortOf, withShort } from './said-fit.js';
 import { locked } from './save-lock.js';
 
 /** @typedef {HTMLElement & { readOnly: boolean,
@@ -14,7 +15,8 @@ const WRITING = '[data-agility-unsaved]:not([data-block-type]), [data-slot=agili
   + '[aria-label="Edit paragraph"][role=group]';
 
 /** @param {string} name */
-export const replacedWords = (name) => `“${name}” was not added, since the page it was chosen for was replaced.`;
+export const replacedWords = (name) => withShort(
+  `“${name}” was not added, since the page it was chosen for was replaced.`, `“${name}” was not added.`);
 
 /** @param {Document | undefined} doc none in a panel that stands alone @param {Element} panel the block inspector */
 export function picturePage(doc, panel) {
@@ -40,7 +42,10 @@ export function picturePage(doc, panel) {
       if (!doc) return;
       const line = doc.getElementById('reset-status');
       if (line) {
-        line.textContent = [line.textContent, words].filter(Boolean).join(' ');
+        const both = [line.textContent, words].filter(Boolean);
+        // Alone it stands until the next edit. After what Reset says, it is part of that answer.
+        if (both.length < 2) line.toggleAttribute('data-stands', true);
+        line.textContent = withShort(both.join(' '), both.map((text) => shortOf(text) || text).join(' '));
         return;
       }
       if (!own) {

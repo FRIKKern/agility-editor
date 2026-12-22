@@ -2,8 +2,8 @@
 // block inspector. Leaving the page would lose them, so the browser asks first. A save that is on its way or has
 // failed is the save state's to warn about (../chrome/standalone-save-state.js).
 import { HOLDS_CHANGES } from '../chrome/standalone-save-state.js';
+import { keepPlace } from '../chrome/keep-place.js';
 import { mountTabNearest } from '../chrome/tab-nearest.js';
-import { mountCheckDone } from './check-done.js';
 import { openWords, UNSAVED } from './open-words.js';
 
 const PANEL = '[data-slot=agility-block-inspector]';
@@ -12,11 +12,11 @@ const APPLY = `${PANEL} :is(ui-button[aria-label=Apply], ui-button[aria-label="A
 const NOT_APPLIED = `${PANEL} [data-slot=agility-block-errors]`;
 /** A picture that is being read (../chrome/block-inspector-image.js). */ const READING = `${PANEL} [${UNSAVED}=true]`;
 
-/** What listens to the whole page: Tab's order (tab-nearest.js), Check page's answer (check-done.js), and leaving it.
+/** What listens to the whole page: Tab's order (tab-nearest.js), leaving it, and coming back (keep-place.js).
  * @param {Document} doc @param {HTMLElement} editor */
 export function mountPage(doc, editor) {
   mountTabNearest(doc);
-  mountCheckDone(doc, editor);
+  keepPlace(doc, editor);
   const win = doc.defaultView;
   const open = openWords(editor, () => guard());
   /** The field the author is typing in, and what it held: words that can't be applied yet dim Apply without a line.
