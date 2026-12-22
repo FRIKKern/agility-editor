@@ -22,7 +22,8 @@ const RESIZE = 'Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown';
 /** What the canvas says about its keys, for its description. */
 export const CANVAS_KEYS = 'Arrow keys go from block to block, Home and End to the first and last. '
   + 'Enter or F2 edits the block. Alt with an arrow key moves it, or Space lifts it to move with arrows. '
-  + 'Shift with an arrow key resizes it.';
+  + 'Shift with an arrow key resizes it. In an article, Shift with Up or Down selects more blocks instead, '
+  + 'and Alt with Up or Down moves them together.';
 
 /** A selected block's state: 'selected', or 'selected with 1 other' when more blocks are selected.
  * @param {number} others */
