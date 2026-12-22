@@ -17,6 +17,18 @@ export const listen = (/** @type {import('node:http').Server} */ server) => new 
 const textsOf = (body) => (body.section ?? body.mutations[0].patch.set.sections[0]).blocks
   .map((/** @type {any} */ each) => each.heading ?? each.text ?? '');
 
+/** A file of the editor's with lines changed, for the proof. @param {string} code
+ * @param {[string, string, string][]} breaks */
+export function rewritten(code, breaks) {
+  for (const [file, find, put] of breaks) {
+    if (!code.includes(find)) code = `throw new Error(${JSON.stringify(`${file} has no such line to break`)});`;
+    code = code.replace(find, () => put);
+  }
+  return code;
+}
+/** @param {[string, string, string][]} breaks @param {string} url */
+export const breaksIn = (breaks, url) => breaks.filter(([file]) => url.split('?')[0].endsWith(`/${file}`));
+
 /** @param {() => string} behind the address of the server behind it @param {Content} content the page it starts with
  * @param {(body: any) => void} blind makes a save forget which version it builds on */
 export async function front(behind, content, blind) {
@@ -78,15 +90,11 @@ export async function front(behind, content, blind) {
       if (how === 'stored') return void req.socket.destroy();
       if (save && answer.statusCode === 200)
         answered.push({ t: Date.now(), texts: textsOf(JSON.parse(Buffer.concat(chunks).toString())) });
-      const broken = breaks.filter(([file]) => req.url.split('?')[0].endsWith(`/${file}`));
+      const broken = breaksIn(breaks, req.url);
       if (broken.length) {
         const parts = [];
         for await (const part of answer) parts.push(part);
-        let code = Buffer.concat(parts).toString();
-        for (const [file, find, put] of broken) {
-          if (!code.includes(find)) code = `throw new Error(${JSON.stringify(`${file} has no such line to break`)});`;
-          code = code.replace(find, () => put);
-        }
+        const code = rewritten(Buffer.concat(parts).toString(), broken);
         res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
         return void res.end(code);
       }
@@ -116,6 +124,7 @@ export async function front(behind, content, blind) {
     /** The next load waits, or a Reset. */ holdLoad() { loads = { held: true }; },
     letLoadGo: () => letGo(false, undefined),
     get loadWaits() { return waiting.some((each) => !each.save); },
+    get breaks() { return breaks; },
     /** Nothing waits: only in the proof. */ get isEager() { return eager; },
     /** How many steps of an agent the page has been told of. */ get events() { return events; },
     /** How many saves have been sent, and how many of them have no answer yet. */

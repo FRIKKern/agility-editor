@@ -1,7 +1,7 @@
 // The editor in somebody else's page (test-support/embed-host.mjs), in the window of the text-owner cases. The host
 // answers when the case lets it (docs/TEXT-OWNER.md, rules 1, 2, 3 and 6).
 import { embedHost } from './embed-host.mjs';
-import { ONE, TITLE, TWO } from './text-owner-author.mjs';
+import { CTRL, ONE, TITLE, TWO } from './text-owner-author.mjs';
 import { must, Refused, soon } from './text-owner-order.mjs';
 
 /** @typedef {import('./text-owner-author.mjs').Author} Author */
@@ -103,4 +103,60 @@ export const EMBEDDED = [
     await a.type(' too');
     return [];
   }, [TITLE, `${ONE} abc`, 'Tea 日本 too', TWO]),
+  embedded('a heading that is written anew is refused first', 'acceptor', async (a, at) => {
+    await a.open('h1');
+    await a.press('a', CTRL);
+    await a.type('New title\nSecond');
+    await at.answer(true);
+    return at.seen('New title', 'Second');
+  }, ['New title', 'Second', ONE, TWO]),
+  embedded('a host with contract 0.1 refuses the step', 'accept', async (a, at) => {
+    await step(a, at, ' abc\ndef');
+    await at.answer(true);
+    return [...await at.waits() ? ['it is sent again'] : [], ...await at.seen('abc', 'def')];
+  }, [TITLE, `${ONE} abc`, 'def', TWO]),
+  embedded('an emptied paragraph is deleted before the host has answered', 'acceptor&loose', async (a, at) => {
+    await a.open('h1');
+    await a.type(' x');
+    await a.open('p2');
+    await a.press('a', CTRL);
+    await a.press('Backspace');
+    await a.press('Backspace');
+    must(await at.waits() === 1, 'more than one step is on its way');
+    return [];
+  }, [`${TITLE} x`, ONE]),
+  embedded('the host refuses to delete a paragraph, and the author writes on', 'acceptor&loose', async (a, at) => {
+    await a.open('p2');
+    await a.press('a', CTRL);
+    await a.press('Backspace');
+    await a.press('Backspace');
+    await a.type('hello');
+    await at.answer(true);
+    const says = await a.evaluate(`document.querySelector('[data-slot="agility-status"]').textContent`);
+    return [.../Press Esc to retry/.test(says) ? [] : [`the page says: ${says}`], ...await at.seen('hello')];
+  }, [TITLE, ONE, 'hello']),
+  embedded('words go in below the title with another text open', 'acceptor', async (a, at) => {
+    await a.open('h1');
+    await a.type(' x\nabc');
+    await a.open('p1');
+    await a.type(' def');
+    await at.answer();
+    await a.type('g');
+    return at.seen(`${ONE} defg`);
+  }, [`${TITLE} x`, 'abc', `${ONE} defg`, TWO]),
+  embedded('Undo in the empty text after an answer', 'acceptor', async (a, at) => {
+    await step(a, at, ' abc\n');
+    await at.answer();
+    await a.press('z', CTRL);
+    return [];
+  }, [TITLE, ONE, TWO]),
+  embedded('one Undo takes back all that was written before the answer', 'acceptor', async (a, at) => {
+    await step(a, at, ' abc\ndef\ngh');
+    await a.press('Escape');
+    await at.answer();
+    await at.answer();
+    const why = await at.seen('abc', 'def', 'gh');
+    await a.evaluate('editor.undo()');
+    return why;
+  }, [TITLE, `${ONE} abc`, TWO]),
 ];

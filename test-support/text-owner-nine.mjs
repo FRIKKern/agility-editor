@@ -91,9 +91,9 @@ export const NINE = [
     [SHELL, 'if (saving) return save(', `if (saving) await new Promise((done) => setTimeout(done, 200));
     if (saving) return save(`]] }, /too early/],
   ['7.3', '“Saved” is said while a box holds words', ['writing on, answers three paragraphs late, app'],
-    line('app.js', "if (paper.unsaved) show('dirty', 'Unsaved changes');\n    else show(", 'show('), /too early/],
+    line('app.js', "if (paper.unsaved) show('dirty', 'Unsaved changes');\n    else if", 'if'), /too early/],
   ['7.4', 'the move is dropped', twice('a move by key during a save, then words in the same paragraph'),
-    line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id: ids[0], frame });', ''), /the page/],
+    line('article-keys.js', 'writes.enqueue({ key: ev.key, group, id, frame });', ''), /the page/],
   ['7.4', 'the move is not in what is sent', page('a move by key during a save, then words in the same paragraph'),
     line(SHELL, 'await sendDraft(section, payload ??', `await sendDraft(section, payload && ((body) => {
           body.section.blocks.sort((a, b) => a.id < b.id ? -1 : 1);

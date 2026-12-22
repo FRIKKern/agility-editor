@@ -13,9 +13,9 @@ const NO_REDO = line('controller.js', "redo: () => input.history('redo'),", 'red
 const SILENT = line('sdk.js', 'const unsaved = () =>', 'const unsaved = () => false &&');
 export const DROPPED = { files: [['text-edit.js', 'if (!focused()) finish(false);', 'if (!focused()) close(false);'],
   ['text-edit.js', 'if (!wait(held)) finish(false);', 'if (!wait(held)) close(false);']] };
-const EXTRA = line('text-edit.js', 'raw.slice(0, split) : raw, multiline)',
-  "raw.slice(0, split) : raw, multiline) || (edit.continuation ? 'x' : '')");
-const HALF = line('text-edit.js', 'cleanText(raw.slice(split), true)', "''");
+const EXTRA = line('text-edit.js', 'value = cleanText(first, multiline);',
+  "value = cleanText(first, multiline) || (edit.continuation ? 'x' : '');");
+const HALF = line('text-edit.js', 'raw.slice(split)]', "'']");
 const ONE_COLUMN = line('article-keys.js', 'try { run.push(', 'try { if (!run.preview) run.push(');
 const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.finish(section, false);');
 const FORM_KEPT = line('paragraph-editor.js', "=== 'Escape') finish();", "=== 'Escape') apply();");

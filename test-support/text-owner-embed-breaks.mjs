@@ -1,0 +1,35 @@
+// What the cases in somebody else's page (text-owner-embed.mjs) refuse (scripts/text-owner-proof.mjs).
+import { each, line } from './text-owner-breaks.mjs';
+
+const AT = 'in somebody else’s page, ';
+/** @param {string} file @param {string} find @param {string} put @param {RegExp} wrong @param {string[]} names */
+const broken = (file, find, put, wrong, ...names) =>
+  each(line(file, find, put), wrong, ...names.map((name) => `${AT}${name}, app`));
+
+/** The case, what is broken, and what the case must then say. @type {[string, object, RegExp][]} */
+export const EMBED_BREAKS = [
+  ...broken('text-edit.js', 'way.send(tail.length', 'box.readOnly = true; way.send(tail.length', /letters are lost/,
+    'four paragraphs are written before the host has answered the first',
+    'the host refuses the step, and the author writes on'),
+  ...broken('host-local.js', 'late && host.onAnswer', 'late && !host.onAnswer', /the text is closed/,
+    'another block is opened before the host has answered'),
+  ...broken('text-edit.js', 'edit.go(own, rest, place?.count ?? 1, place?.blank ?? true);', '', /the text is closed/,
+    'the host answers in the middle of a word'),
+  ...broken('text-wait.js', 'if (composing) {', 'if (!canvas) {', /the page/,
+    'a letter is being composed when the host answers'),
+  ...broken('text-edit.js', 'several ||= was || (advance && Boolean(value));', 'several = false;', /the page/,
+    'a heading that is written anew is refused first'),
+  ...broken('text-edit.js', '      wish = null;\n      answered = false;', "      wish = { how: 'enter' };",
+    /sent again/, 'a host with contract 0.1 refuses the step'),
+  ...broken('text-edit.js', "(!box.value.trim()) wish = { how: 'remove' };", '(!box.value.trim()) wish = null;',
+    /the page/, 'an emptied paragraph is deleted before the host has answered'),
+  ...broken('text-edit.js', '!retry.value.trim() && edit.empty', 'edit.empty', /the page says: .+Backspace/,
+    'the host refuses to delete a paragraph, and the author writes on'),
+  ...broken('text-edit.js', 'start: box.selectionStart, end: box.selectionEnd', 'start: 0, end: 0', /the page/,
+    'words go in below the title with another text open'),
+  ...broken('canvas-writing.js', 'undo: undoable ? ctrl.undo : undefined', 'undo: undefined', /the page/,
+    'Undo in the empty text after an answer'),
+  ...broken('canvas-writing.js', 'const paragraphs = continuation',
+    'if (tail.length > 1) tail.pop(); const paragraphs = continuation', /letters are lost/,
+    'one Undo takes back all that was written before the answer'),
+];

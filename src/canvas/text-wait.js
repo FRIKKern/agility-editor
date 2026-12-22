@@ -79,7 +79,7 @@ export function sentWords(box, say) {
 export const openTexts = new WeakMap();
 
 /** Lets an answer change the canvas. Every box that isn't its own stays as it is, and it waits for a letter that is
- * being composed. @param {HTMLElement} canvas @param {() => void} answer */
+ * being composed. @param {HTMLElement} canvas @param {(texts: boolean) => void} answer `texts`: whether one is open */
 export function keepTexts(canvas, answer) {
   const composing = canvas.querySelector(`[${COMPOSING}]`);
   if (composing) {
@@ -88,5 +88,5 @@ export function keepTexts(canvas, answer) {
     return;
   }
   const back = [...canvas.querySelectorAll('[data-slot="agility-text"]')].map((box) => openTexts.get(box)?.());
-  try { answer(); } finally { for (const put of back) put?.(); }
+  try { answer(back.length > 0); } finally { for (const put of back) put?.(); }
 }

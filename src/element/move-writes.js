@@ -71,8 +71,7 @@ export function moveWrites(host, locked, take, move, end) {
     }
     active = null;
     saving = false;
-    // An open text that was finished meanwhile goes first (../canvas/text-wait.js).
-    if (history.length || waiting.length) setTimeout(drain);
+    if (history.length || waiting.length) queueMicrotask(drain);
   }
 
   return {

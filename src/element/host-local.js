@@ -8,7 +8,8 @@ import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.
  *   onPreview?: (section: import('../model/types.js').Section, frame: string, ids: string[]) => void,
  *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,
  *   onSyncSelection: () => void, onFocusSelected: (reveal?: boolean) => void, onSay?: SayNote,
- *   onEmit: (name: string, detail: object) => void, onAnswer?: (run: () => void) => void }} ControllerHost */
+ *   onEmit: (name: string, detail: object) => void,
+ *   onAnswer?: (run: (texts?: boolean) => void) => void }} ControllerHost */
 
 /** @param {ControllerHost} host @param {() => number} epoch @param {ControllerHost['onEmit']} emit
  * @param {(failed: boolean) => void} settled */
@@ -85,11 +86,13 @@ export function createSubmission(host, epoch, emit, settled) {
       // An answer that comes later finds the author writing on: their boxes stay (../canvas/text-wait.js).
       let late = false;
       const run = (body, failed = false) => {
-        const answer = () => {
+        const answer = (texts = false) => {
           if (!live()) return;
           pending = null;
           settle(at, body);
-          if (at === epoch()) settled(failed);
+          const done = () => { if (at === epoch()) settled(failed); };
+          // A text that was finished meanwhile goes before an Undo that was asked for after it.
+          if (texts && !failed) setTimeout(done); else done();
         };
         if (live()) late && host.onAnswer ? host.onAnswer(answer) : answer();
       };
