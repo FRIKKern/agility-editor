@@ -100,7 +100,7 @@ export function renderContent(node, value, row, pageUrl) {
     case 'rich-text': {
       const body = value ?? content.text ?? content.content ?? record(content.slots).body;
       const style = lead ? (row.pictures ? INTRO : LEAD_INTRO) : '';
-      const rich = storedMarkup(value, content) ?? paragraphMarkup(body, escape);
+      const rich = storedMarkup(node, value) ?? paragraphMarkup(body, escape);
       return optionalParagraph(content.title) + (rich === undefined
         ? paragraph(body, style, typeOf(node) === 'paragraph') : `<p${style} data-rich="true" dir="auto">${rich}</p>`);
     }

@@ -1,7 +1,7 @@
 import { isDataRecord } from '../model/intent.js';
 import { mailLayout } from './mail-columns.js';
 import { field, MailTransformError, refuse } from './mail-context.js';
-import { cleanStored } from './mail-stored.js';
+import { cleanStored, storedRuns } from './mail-stored.js';
 import { readContext } from './mail-transform-context.js';
 import { mailNode, stack } from './mail-transform-node.js';
 import { append, cloneSpent, newReader, put, spendOutput, STEPS } from './mail-transform-budget.js';
@@ -49,7 +49,7 @@ export function transformWebToMail(section, context) {
 /** The mail table and the bound context it was made from. @param {Reader} reader @param {unknown} section
  * @param {unknown} context */
 function mailOf(reader, section, context) {
-  const web = cleanStored(readArg(reader, section, 'section'));
+  const web = readArg(reader, section, 'section');
   const id = field(web, 'id'), blocks = /** @type {unknown[]} */ (field(web, 'blocks'));
   if (field(web, 'type') !== 'section' || typeof id !== 'string' || !apply(trim, id, []) ||
     !apply(isArray, undefined, [blocks]) || !blocks.length)
@@ -62,7 +62,6 @@ function mailOf(reader, section, context) {
     if (key !== 'id' && key !== 'type' && key !== 'blocks' && key !== 'layout') put(sectionData, key, field(web, key));
   }
   const state = readContext(reader, context);
-  cleanStored(state.doc);
   const ids = construct(SavedSet, []);
   /** @type {{ path: string, blockId: string, reason: string }[]} */ const omissions = [];
   /** @type {MailNode[]} */ const nodes = [];
@@ -72,8 +71,9 @@ function mailOf(reader, section, context) {
       apply(setHas, ids, [blockId])) refuse('mail-block-id', path, 'each block needs a unique id');
     apply(setAdd, ids, [blockId]);
     if (typeof type !== 'string' || !apply(trim, type, [])) refuse('mail-block-shape', path, 'missing block type');
-    const node = mailNode(reader, /** @type {BindingBlock} */ (block), state, path);
-    if (typeof node !== 'string') append(nodes, node);
+    const runs = storedRuns(block, state.doc);
+    const node = cleanStored(mailNode(reader, /** @type {BindingBlock} */ (cleanStored(block)), state, path));
+    if (typeof node !== 'string') append(nodes, runs ? { ...node, runs } : node);
     else append(omissions, { path: 'blocks', blockId, reason: node });
   }
   const chunks = stack(reader, nodes);

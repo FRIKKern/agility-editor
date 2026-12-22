@@ -2,6 +2,7 @@
 // before they read anything: it becomes the runs an ordinary paragraph has, `text` with marks, and a link as a node
 // around its runs. Only the types in KNOWN say anything, each its own words, marks and address; every other run, with
 // all it holds, is dropped. A paragraph of ordinary runs is left as it is. The values are the caller's own copies.
+import { resolveBlockValue } from '../model/binding.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { field } from './mail-context.js';
 import { ABSOLUTE, escape, safeUrl, visible } from './mail-markup.js';
@@ -19,7 +20,7 @@ const NONE = Object.freeze({ __proto__: null }), TAGS = Object.freeze(['strong',
 const BREAKS = Object.freeze({ __proto__: null, hardBreak: true, hard_break: true, break: true });
 /** What a cleaned paragraph keeps beside its words. */
 const KEPT = Object.freeze({ __proto__: null, id: true, type: true, content: true, tone: true, binding: true,
-  intent: true, anchor: true, storedRuns: true });
+  intent: true, anchor: true });
 
 /** An address a reader can open from the message, else ''. @param {any} from */
 function address(from) {
@@ -79,18 +80,22 @@ function runsOf(content) {
   return out;
 }
 
+function storedIn(node, depth) {
+  if (field(node, 'type') !== 'paragraph' || isList(field(node, 'blocks'))) return;
+  const content = field(node, 'text') ?? field(node, 'content');
+  return isList(content) && stored(content, depth) ? content : undefined;
+}
+
 /** Cleans every stored paragraph in `value`, in place, and gives it back: a section, a document or its field values,
  * as a copy the caller made. @template T @param {T} value @param {number} [depth] @returns {T} */
 export function cleanStored(value, depth = 0) {
   if (value === null || typeof value !== 'object' || depth > MAX_DEPTH) return value;
   const node = /** @type {any} */ (value), keys = apply(keysOf, undefined, [node]);
-  const prose = field(node, 'type') === 'paragraph' && !isList(field(node, 'blocks'));
-  const content = prose ? field(node, 'text') ?? field(node, 'content') : undefined;
-  if (isList(content) && (field(node, 'storedRuns') !== undefined || stored(content, depth))) {
+  const content = storedIn(node, depth);
+  if (content !== undefined) {
     const runs = runsOf(content);
     for (let i = 0; i < keys.length; i++) if (!KEPT[keys[i]]) apply(drop, undefined, [node, keys[i]]);
     put(node, 'content', runs);
-    put(node, 'storedRuns', true);
     return value;
   }
   for (let i = 0; i < keys.length; i++) cleanStored(node[keys[i]], depth + 1);
@@ -111,15 +116,28 @@ function draw(runs) {
   return out;
 }
 
-/** The markup of a block, or of its bound value, that holds a cleaned paragraph; undefined for any other.
- * @param {any} value @param {any} content @returns {string | undefined} */
-export function storedMarkup(value, content) {
-  const blocks = value == null ? [content] : isRecord(value) && isList(value.blocks) ? value.blocks : [];
-  let out = '', found = false;
-  for (let i = 0; i < blocks.length; i++) found ||= isRecord(blocks[i]) && blocks[i].storedRuns === true;
-  for (let i = 0; found && i < blocks.length; i++) {
-    const block = /** @type {any} */ (blocks[i]);
-    out += (i ? '<br>' : '') + (block?.storedRuns === true ? draw(block.content) : escapeText(plain(block), true));
+/** A block's stored paragraphs as runs, or undefined: a list per block of its field value, null for an ordinary one.
+ * They stand beside the mail node's content, where nothing stored can reach. @param {any} block @param {any} doc */
+export function storedRuns(block, doc) {
+  const binding = field(block, 'binding'), name = field(binding, 'field');
+  const value = name === undefined ? null : resolveBlockValue({ id: '', type: '', binding: { field: name } }, doc);
+  const blocks = value != null ? field(value, 'blocks') : field(binding, 'fallback') === undefined ? [block] : [];
+  let lists = [], found = false;
+  for (let i = 0; isList(blocks) && i < blocks.length; i++) {
+    const content = storedIn(blocks[i], 0);
+    append(lists, content ? runsOf(content) : null);
+    found ||= !!content;
   }
-  return found ? out : undefined;
+  return found ? lists : undefined;
+}
+
+/** A mail node's runs as markup, cleaned again. @param {any} node @param {any} value its bound value */
+export function storedMarkup({ runs: lists }, value) {
+  if (!isList(lists)) return;
+  let out = '';
+  for (let i = 0; i < lists.length; i++) {
+    out += (i ? '<br>' : '') + (lists[i] ? draw(runsOf(lists[i])) : escapeText(plain(value?.blocks?.[i]), true));
+    if (out.length > MAX_TEXT) refuse('mail-text', `text longer than ${MAX_TEXT} characters`);
+  }
+  return out;
 }

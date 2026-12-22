@@ -50,8 +50,9 @@ function parts(place, content, more = {}) {
 
 const secret = 'SECRET', link = 'https://example.com/a', kids = [run(secret)];
 const UNKNOWN = ['mention', 'comment', 'image', 'figure', 'video', 'media', 'embed', 'form', 'list', 'list-item',
-  'cards', 'card', 'hero', 'quote', 'callout', 'heading', 'section', 'action', 'button', 'field-bound', 'table', 'footnote',
-  'wikilink', 'tag', 'chip', 'valueref', 'doc', 'toString', '__proto__', '', 'x-unknown', undefined, null, 7];
+  'cards', 'card', 'hero', 'quote', 'callout', 'heading', 'section', 'action', 'button', 'field-bound', 'table',
+  'footnote', 'wikilink', 'tag', 'chip', 'valueref', 'doc', 'toString', '__proto__', '', 'x-unknown', undefined,
+  null, 7];
 /** @type {Record<string, any>} */ const HOLDERS = {
   value: secret, text: secret, content: kids, children: kids, blocks: [{ type: 'paragraph', content: kids }],
   inline: kids, runs: kids, label: secret, name: secret, title: secret, heading: secret, alt: secret, caption: secret,
