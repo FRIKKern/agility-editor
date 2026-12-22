@@ -12,7 +12,7 @@ const skip = !findChrome();
 
 for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16]])) {
   for (const [when, delay] of /** @type {const} */ ([['at once', {}], ['slow pictures', { picture: 900 }],
-    ['a slow start', { page: 3000, picture: 300 }]])) {
+    ['a slow start', { page: 3000, picture: 300 }], ['pictures in parts', { parts: true }]])) {
     test(`at ${lookName(look)} a reload keeps the place: ${when}`, { skip, timeout: 120000 }, async (t) => {
       const me = await reader(t, look), before = await me.evaluate(PLACE);
       await me.shot(`keep-place-before`);
@@ -28,7 +28,8 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
     });
   }
 
-  test(`at ${lookName(look)} a reload never moves an author who has scrolled`, { skip, timeout: 120000 }, async (t) => {
+  for (const parts of [false, true]) test(`at ${lookName(look)} a reload never moves what an author who has scrolled ${''
+  }reads${parts ? ', pictures in parts' : ''}`, { skip, timeout: 120000 }, async (t) => {
     const me = await reader(t, look), { evaluate, send } = me, { y } = await evaluate(PLACE);
     const wheel = (/** @type {number} */ deltaY) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200,
       y: 300, deltaX: 0, deltaY });
@@ -47,13 +48,18 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
     await evaluate(`scrollTo({ top: ${y}, behavior: 'instant' })`);
     await me.still();
     const again = gate();
-    Object.assign(me.late, { page: 0, picture: again.kept });
+    Object.assign(me.late, { page: 0, picture: again.kept, parts });
     await me.reload();
     await me.wait(`${EDITOR}?.readOnly === false && Math.round(scrollY) === ${y}`);
     await wheel(-300);
     await me.wait(`Math.round(scrollY) === ${y - 300}`);
+    await me.still();
+    // The pictures above make the page longer. What counts is where the words stand in the window.
+    const read = await evaluate(PLACE);
     again.open();
-    equal((await me.ready()).y, y - 300, 'where the author went');
+    const after = await me.ready();
+    console.log(`WORDS ${lookName(look)} ${parts}: ${JSON.stringify(read)} -> ${JSON.stringify(after)}`);
+    ok(Math.abs(after.block - read.block) <= 2, `${read.block} before the pictures, ${after.block} after`);
   });
 }
 

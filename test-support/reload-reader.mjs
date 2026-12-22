@@ -38,8 +38,10 @@ export const PLACE = `(() => { const block = document.querySelector('[data-block
     images: images.filter(({ complete, naturalWidth }) => complete && naturalWidth).length }; })()`;
 
 /** Between the browser and the server: pictures and the page itself arrive as late as `late` says, in ms, or once its
- * promise is kept, and the page not at all while it `fails`.
- * @typedef {{ picture: number | Promise<unknown>, page: number | Promise<unknown>, fails: boolean }} Late
+ * promise is kept, and the page not at all while it `fails`. With `parts` a picture says its size first, and the rest
+ * of it, and the next picture, come later.
+ * @typedef {{ picture: number | Promise<unknown>, page: number | Promise<unknown>, fails: boolean, parts?: boolean }}
+ *   Late
  * @param {import('node:test').TestContext} t @param {string} to @param {Late} late */
 async function slowly(t, to, late) {
   const { hostname, port } = new URL(to);
@@ -55,7 +57,16 @@ async function slowly(t, to, late) {
     const ask = request({ hostname, port, path: req.url, method: req.method,
       headers: { ...req.headers, host: `${hostname}:${port}` } }, (answer) => {
       res.writeHead(answer.statusCode ?? 500, { ...answer.headers, ...(picture && { 'cache-control': 'no-store' }) });
-      answer.pipe(res);
+      if (!picture || !late.parts) return answer.pipe(res);
+      /** @type {Buffer[]} */ const bytes = [];
+      answer.on('data', (chunk) => bytes.push(chunk));
+      answer.on('end', async () => {
+        const all = Buffer.concat(bytes);
+        await pause(300 * Number(req.url?.at(-1)));
+        res.write(all.subarray(0, 60));
+        await pause(200);
+        res.end(all.subarray(60));
+      });
     });
     ask.on('error', () => res.destroy());
     req.pipe(ask);

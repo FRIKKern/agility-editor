@@ -40,6 +40,7 @@ export function keepPlace(doc, editor) {
   let acted = false, keeping = false, drawn = false;
   const act = () => {
     acted = true;
+    doc.body.style.overflowAnchor = '';
     for (const type of ACTS) win.removeEventListener(type, act, true);
   };
   const release = () => {
@@ -68,7 +69,8 @@ export function keepPlace(doc, editor) {
     if (waits) return;
     watch.disconnect();
     for (const type of ['load', 'error']) editor.removeEventListener(type, look, true);
-    release();
+    // Let go in the picture's own frame, the browser would not hold the words still under it.
+    win.requestAnimationFrame(() => win.requestAnimationFrame(release));
   };
   const watch = new win.MutationObserver(look);
   watch.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ['readonly'] });
@@ -78,5 +80,8 @@ export function keepPlace(doc, editor) {
   if (!was || !keeps) return;
   keeping = true;
   editor.style.minBlockSize = `${was.high}px`;
+  // The browser holds the words in view still while pictures above them come. Before the author has done anything those
+  // are the wrong words: their place is right once the pictures are there.
+  doc.body.style.overflowAnchor = 'none';
   for (const type of ACTS) win.addEventListener(type, act, { capture: true, passive: true });
 }
