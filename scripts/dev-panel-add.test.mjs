@@ -108,3 +108,32 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
     ok(await evaluate(`document.querySelector('${TOP}') !== null`));
   });
 }
+
+test('an Undo by keys that takes the chosen block away closes the palette opened for it', {
+  skip, timeout: 60000,
+}, async (t) => {
+  const me = await author(t, [1440, 'wide', 'light', 16]), { evaluate, press, wait } = me;
+  await me.choose('p5-3');
+  await me.openWith(PANEL);
+  await me.type('hea');
+  const { rev, section: { blocks: { length } } } = await me.draft();
+  await press('Enter');
+  await me.saved(rev);
+  await me.settle();
+  await me.openWith(PANEL);
+  // From the filter to a button: in a text box the keys are the box's own Undo.
+  for (let i = 0; i < 4 && await evaluate("document.activeElement.localName === 'input'"); i++) await press('Tab');
+  ok(await evaluate(`!!document.activeElement?.closest('${PALETTE}')`), 'focus is on a block to add');
+  const added = (await me.draft()).rev;
+  await press('z', 2);
+  await wait(`${EDITOR}.rev !== ${JSON.stringify(added)} && !${EDITOR}.readOnly`);
+  await me.settle();
+  const left = await evaluate(`({ chosen: ${EDITOR}.selected.length, button: document.querySelector('${PANEL}')
+    .checkVisibility(), palette: document.querySelector('${PALETTE}').checkVisibility(),
+    focus: document.activeElement.outerHTML.slice(0, 90) })`);
+  console.log(`UNDONE ${JSON.stringify(left)}`);
+  equal((await me.draft()).section.blocks.length, length, 'the added block is gone');
+  equal(left.palette, left.button, 'the palette is open only with its button');
+  equal(left.chosen === 1, left.button);
+  ok(!left.focus.startsWith('<body'), 'focus is somewhere');
+});

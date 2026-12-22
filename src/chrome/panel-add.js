@@ -13,14 +13,18 @@ const ROW = 'display: flex; flex-wrap: nowrap; align-items: center; gap: 0.75rem
 // At 320 px and 200 % text the two have no room side by side: the heading is cut there, and read whole.
 const TITLE = 'margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap';
 
-// UI SDK draws a popover's trigger as a button of its own, a little higher and rounder than BarkUI's. The header sizes
-// its triggers (standalone-header.js); this one takes the size of a small BarkUI button. Its edge is UI SDK's.
+// UI SDK draws a popover's trigger as a button of its own, a little higher than BarkUI's, with an even curve. The header
+// sizes its triggers and cuts their corners in BarkUI's stitches (standalone-header.js); so does this one, small.
 const SMALL = 'flex: none; block-size: calc(var(--ui-spacing) * 7); padding-inline: calc(var(--ui-spacing) * 2.5);'
-  + ' border-radius: var(--bark-corner); font-size: 0.8125rem; line-height: 1';
+  + ' font-size: 0.8125rem; line-height: 1';
+const C = 'var(--bark-corner)', S = 'var(--bark-corner-step)', FC = `calc(100% - ${C})`, FS = `calc(100% - ${S})`;
+const STITCHED = `polygon(0 ${C}, ${S} ${C}, ${S} ${S}, ${C} ${S}, ${C} 0, ${FC} 0, ${FC} ${S}, ${FS} ${S}, ${FS} ${C},
+  100% ${C}, 100% ${FC}, ${FS} ${FC}, ${FS} ${FS}, ${FC} ${FS}, ${FC} 100%, ${C} 100%, ${C} ${FS}, ${S} ${FS},
+  ${S} ${FC}, 0 ${FC})`;
 
 /**
  * @param {{ doc: Document, inspector?: Element | null }} ctx
- * @param {HTMLElement} popover the palette's
+ * @param {HTMLElement & { open?: boolean }} popover the palette's
  */
 export function mountPanelAdd({ doc, inspector }, popover) {
   const title = /** @type {HTMLElement | null | undefined} */ (inspector?.querySelector('#block-inspector-label'));
@@ -35,6 +39,14 @@ export function mountPanelAdd({ doc, inspector }, popover) {
   button.title = 'Add a block after this one';
   button.setAttribute('aria-label', '+ Block after this one');
   trigger.append(button);
+  // The cut would take the focus ring with it, and the edge in forced colours.
+  const forced = doc.defaultView?.matchMedia?.('(forced-colors: active)');
+  const cut = () => {
+    button.style.clipPath = forced?.matches || button.matches(':focus-visible') ? 'none' : STITCHED;
+  };
+  for (const type of ['focus', 'blur']) button.addEventListener(type, cut);
+  forced?.addEventListener?.('change', cut);
+  cut();
   const row = doc.createElement('div');
   row.dataset.slot = 'agility-panel-add';
   row.style.cssText = ROW;
@@ -53,7 +65,11 @@ export function mountPanelAdd({ doc, inspector }, popover) {
   // or a deleted block (block-inspector.js). Its Apply row goes with the fields then, and this goes with that row.
   const actions = title.closest('.panel')?.querySelector(':scope > [data-slot=agility-block-actions]');
   if (!actions) return;
-  const sync = () => { trigger.hidden = actions.hasAttribute('hidden'); };
+  // A palette opened from here goes too: there is no block left for its choice to follow.
+  const sync = () => {
+    trigger.hidden = actions.hasAttribute('hidden');
+    if (trigger.hidden && button.getAttribute('aria-expanded') === 'true') popover.open = false;
+  };
   new (/** @type {typeof globalThis} */ (/** @type {unknown} */ (doc.defaultView)).MutationObserver)(sync)
     .observe(actions, { attributes: true, attributeFilter: ['hidden'] });
   sync();
