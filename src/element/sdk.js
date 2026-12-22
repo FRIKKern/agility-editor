@@ -42,7 +42,7 @@ export async function mountAgilityEditor(container, options = {}) {
   const panelId = `agility-fields-${++nextPanel}`;
   const ledger = createFieldLedger();
   const lifetime = new AbortController();
-  let busy = false;
+  /** The request on its way. It ends without saying how. @type {Promise<void> | null} */ let busy = null;
   /** @type {ReturnType<typeof mountBindingPanel>} */
   let binding;
   function load(draft) {
@@ -112,6 +112,8 @@ export async function mountAgilityEditor(container, options = {}) {
   async function request(kind, signal, discard = false, work = undefined) {
     // An autosave may come while the author publishes. It waits its turn, rather than fail.
     if (kind === 'save') while (publisher.asking) await publisher.asking.catch(() => {});
+    // The author may press Publish while the page is saved or opened. That waits too, and is then about what came.
+    while (work && busy) await busy;
     if (busy) throw new Error('A draft request is already in progress.');
     const pending = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
     pending.throwIfAborted();
@@ -124,7 +126,8 @@ export async function mountAgilityEditor(container, options = {}) {
         throw new Error('Save your changes before reopening.');
     };
     check();
-    busy = true;
+    let over = () => {};
+    busy = new Promise(done => { over = done; });
     sending = kind === 'save' && !sameData(before, baseline);
     try {
       if (kind === 'load') {
@@ -150,7 +153,9 @@ export async function mountAgilityEditor(container, options = {}) {
       if (kind === 'save' && error.unconfirmed) unconfirmed = true;
       throw error;
     } finally {
-      busy = sending = false;
+      busy = null;
+      sending = false;
+      over();
       tell();
     }
   }

@@ -242,3 +242,165 @@ for (const [version, answers] of Object.entries(REAL)) {
     }
   });
 }
+
+/** The first save changes the published page and its answer is lost: `liveEdit` was turned on after the rehearsal.
+ * @param {any} server @param {boolean} stays whether it is still on afterwards */
+function goesLive(server, stays) {
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method === 'GET' || call.dry) return run();
+    server.hooks.live = true;
+    await run();
+    server.hooks.live = stays;
+    return lost();
+  };
+}
+for (const stays of [true, false]) {
+  test(`a first save changed the published page and had no answer, liveEdit ${stays ? 'on' : 'off again'}: only once`,
+    async () => {
+      const { server, store, page } = await edited();
+      goesLive(server, stays);
+      await refusal(store.save(page));
+      assert.equal(server.rows.draft, null);
+      assert.equal(server.rows.published.sections[0].blocks[1].text, 'My words', 'it went public');
+      const once = JSON.stringify(server.rows.published), sent = server.saves().length;
+      const more = structuredClone(page);
+      more.section.blocks[1].text = 'More words';
+      for (const next of [page, more, page]) {
+        const error = await refusal(store.save(next));
+        assert.match(error.message, /An edit you saved here is public/, 'and the author is told');
+        assert.equal(error.name, 'DraftConflict');
+      }
+      assert.equal(JSON.stringify(server.rows.published), once, 'nothing more is published');
+      assert.equal(server.saves().length, sent);
+    });
+}
+
+test('reconcile takes only a draft for the save that arrived, and the page can be saved again', async () => {
+  const { server, store, page } = await edited();
+  server.rows.published = { ...fullPage(), _rev: 'p2' };
+  server.rows.published.sections[0].blocks[1].text = 'My words';
+  const { landed, draft } = await store.reconcile(page);
+  assert.deepEqual([landed, draft.rev], [false, 'p1']);
+  const opened = structuredClone(await store.load());
+  opened.section.blocks[1].text = 'More words';
+  assert.equal((await store.save(opened)).draft, true);
+});
+
+/** A first save without an answer that goes public during the next one, before its rehearsal or its save arrives.
+ * @param {boolean} dry @param {string} words what the author saves then */
+async function lateDuring(dry, words) {
+  const { server, store, page } = await edited();
+  /** @type {any} */ let late;
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method === 'GET' || call.dry) return run();
+    late = run;
+    return lost();
+  };
+  await refusal(store.save(page));
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (late && call.method === 'POST' && call.dry === dry) {
+      server.hooks.live = true;
+      await late();
+      late = server.hooks.live = false;
+    }
+    return run();
+  };
+  const next = structuredClone(page);
+  next.section.blocks[1].text = words;
+  return { server, store, next };
+}
+for (const dry of [true, false]) {
+  for (const words of ['My words', 'More words']) {
+    test(`a late first save goes public right before the next ${dry ? 'rehearsal' : 'save'}, “${words}”: it is said`,
+      async () => {
+        const { server, store, next } = await lateDuring(dry, words);
+        for (let i = 0; i < 2; i += 1) {
+          const error = await refusal(store.save(next));
+          assert.match(error.message, /^An edit you saved here is public/);
+          assert.equal(error.rev, server.rows.published._rev);
+          const sent = server.posts().length;
+          assert.equal(sent, dry ? 3 : 4, 'nothing more is sent');
+        }
+        assert.equal(server.rows.published.sections[0].blocks[1].text, 'My words');
+        assert.equal(server.rows.draft, null);
+      });
+  }
+}
+
+test('when the page can’t be read after that, the first refusal stands', async () => {
+  const { server, store, next } = await lateDuring(true, 'More words');
+  let reads = 0;
+  const { answer } = server.hooks;
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+    call.method === 'GET' && (reads += 1) === 2 ? lost() : answer(call, run);
+  const error = await refusal(store.save(next));
+  assert.deepEqual([error.name, reads], ['DraftConflict', 2]);
+  assert.match(error.message, /^This page changed elsewhere/);
+});
+
+test('a first save that something on the way gave up waiting for may have arrived', async () => {
+  const { server, store, page } = await edited();
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method === 'GET' || call.dry) return run();
+    server.hooks.live = true;
+    await run();
+    server.hooks.live = false;
+    return new Response('', { status: 408 });
+  };
+  const error = await refusal(store.save(page));
+  assert.equal(error.unconfirmed, true);
+  assert.match(error.message, /the save isn’t confirmed/);
+  assert.match((await refusal(store.save(page))).message, /^An edit you saved here is public/);
+  assert.equal(server.saves().length, 1);
+});
+
+test('a late first save goes public after the page was opened again: it is said', async () => {
+  const { server, store, page } = await edited();
+  /** @type {any} */ let late;
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method === 'GET' || call.dry) return run();
+    late = run;
+    return lost();
+  };
+  await refusal(store.save(page));
+  const next = /** @type {any} */ (structuredClone(await store.load()));
+  next.section.blocks[1].text = 'More words';
+  server.hooks.live = true;
+  await late();
+  server.hooks.live = false;
+  assert.match((await refusal(store.save(next))).message, /^An edit you saved here is public/);
+  assert.equal(server.saves().length, 1);
+});
+
+test('an edit went public under somebody else’s draft: it is said once that draft is gone', async () => {
+  const { server, store, page } = await edited();
+  goesLive(server, false);
+  await refusal(store.save(page));
+  server.rows.draft = theirDraft();
+  assert.match((await refusal(store.save(page))).message, /^This page changed elsewhere/);
+  server.rows.draft = null;
+  assert.match((await refusal(store.save(page))).message, /^An edit you saved here is public/);
+  assert.equal(server.saves().length, 1);
+});
+
+test('a first save answered without a version, and public before it is read back: it is said', async () => {
+  for (const [who, theirs, says] of /** @type {[string, string, RegExp][]} */ ([
+    ['the same words', '', /^An edit you saved here is public/], ['others', 'Theirs', /^This page changed elsewhere/]])) {
+    const { server, store, page } = await edited({ published: { ...fullPage(), fields: [], values: {} } });
+    server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+      if (call.method === 'GET' || call.dry) return run();
+      server.hooks.answer = null;
+      await run();
+      server.rows.published = { ...server.rows.draft, _id: 'story', _rev: 'p2' };
+      server.rows.draft = null;
+      if (theirs) server.rows.published.sections[0].blocks[1].text = theirs;
+      return Response.json({ results: [{ id: 'drafts.story' }] });
+    };
+    for (let press = 0; press < 2; press += 1) {
+      const error = await refusal(store.save(page));
+      assert.deepEqual([error.name, error.rev], ['DraftConflict', 'p2'], who);
+      assert.match(error.message, says, who);
+    }
+    assert.equal(server.saves().length, 1, 'and nothing more is sent');
+  }
+});

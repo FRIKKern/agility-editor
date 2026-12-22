@@ -60,6 +60,11 @@ starts with what is known.
 `app.publishBlock` is what to do before the page can be published, in one sentence, or `''`. Never call `publish` from
 a timer, a retry or an autosave.
 
+Pressed while the page is being saved or opened, both methods wait for that first, and are then about the page as it is.
+
+`mountPublishPanel(app, sidebar, { onPublished })` calls `onPublished` when the panel has published the page, and when
+Ask Barkpark finds out that a publish without an answer worked.
+
 ## If your host passes requests on
 
 Let three more through. `publishRoutes(settings)` from `@agility/editor/barkpark` returns the addresses.
