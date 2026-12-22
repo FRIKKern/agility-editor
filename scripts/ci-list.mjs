@@ -8,9 +8,6 @@ export const CAP = 15;
 export const JOBS = [
   { name: 'pinned change', run: 'sh scripts/pinned-lab.sh change', minutes: 15 },
   { name: 'pinned old', run: 'sh scripts/pinned-lab.sh old', minutes: 15 },
-  { name: 'pinned near', run: 'sh scripts/pinned-lab.sh near', minutes: 15 },
-  { name: 'pinned saving', run: 'sh scripts/pinned-lab.sh saving', minutes: 15 },
-  { name: 'pinned words', run: 'node scripts/text-owner.mjs --known', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

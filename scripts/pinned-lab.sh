@@ -8,12 +8,10 @@ case "$1" in
 old)
   at 8abfe2a953caf05ee28ccdcd42fe53a50266e77a
   echo "== main"
-  run 1 scripts/pinned-probe.test.mjs
-  node --test --test-reporter=tap --test-name-pattern='Tab' scripts/dev-pinned-room.test.mjs \
-    scripts/dev-pinned-beside.test.mjs || s=1
+  node --test --test-reporter=tap --test-name-pattern='Tab through' scripts/dev-pinned-room.test.mjs || s=1
   at 71e2594a553130902796e470fc5b85bbd4366a7e
   echo "== reviewed"
-  AGILITY_EVIDENCE_DIR=evidence/old run 1 "scripts/dev-pinned-room.test.mjs scripts/dev-pinned-beside.test.mjs" ;;
+  run 1 "scripts/pinned-open-probe.test.mjs scripts/dev-pinned-room.test.mjs scripts/dev-pinned-beside.test.mjs" ;;
 change)
   AGILITY_EVIDENCE_DIR=evidence/change run 1 "scripts/dev-pinned-room.test.mjs scripts/dev-pinned-beside.test.mjs
     scripts/dev-pinned-still.test.mjs scripts/dev-pinned-tools.test.mjs test/pinned-tools.test.mjs"

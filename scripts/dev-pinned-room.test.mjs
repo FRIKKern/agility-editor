@@ -3,11 +3,11 @@
 // a window too short for it has none.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { createM1Page } from '../src/model/m1-page.js';
 import { lookName } from '../test-support/dev-looks.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
 import { block, EDITOR, STOP, writer } from '../test-support/pinned-tools.mjs';
 import { findChrome } from './lib/chrome.mjs';
-import { startPage } from './lib/start-page.mjs';
 
 /** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
 const skip = !findChrome();
@@ -48,7 +48,7 @@ for (const look of [WIDE, PHONE]) {
 
 for (const look of [WIDE, PHONE, LARGE]) {
   test(`at ${lookName(look)} room is made for the strip only while it shows`, { skip, timeout: 120000 }, async (t) => {
-    const me = await writer(t, look), { evaluate, press } = me;
+    const me = await writer(t, look), { evaluate } = me;
     await me.settle();
     equal(await evaluate(PAD), '', 'none at the top of the page');
     await me.choose('p5-3');
@@ -62,15 +62,10 @@ for (const look of [WIDE, PHONE, LARGE]) {
   test(`at ${lookName(look)} Tab through the email, over the canvas, stops on nothing under the sheet`, {
     skip, timeout: 120000,
   }, async (t) => {
-    // With a picture, so Email lists a difference from Web and its controls.
-    const section = longArticle(), last = section.blocks.length + 1;
-    const picture = startPage().blocks.find((b) => b.type === 'figure');
-    section.blocks.push(/** @type {any} */ (picture));
-    const { wide, compact } = /** @type {any} */ (section.layout.frames);
-    wide.places[picture.id] = { area: [last, 5, last + 1, 21] };
-    compact.places[picture.id] = { area: [last, 1, last + 1, 9] };
+    // The page Email's own tests use: its list of differences from Web always comes.
+    const section = createM1Page(), [, { id }] = section.blocks;
     const me = await writer(t, look, section), { evaluate, press } = me;
-    await me.choose('p1-1');
+    await me.choose(id);
     await evaluate("scrollTo({ top: 0, behavior: 'instant' })");
     await me.settle();
     const [x, y] = await evaluate(`(() => { const r = [...document.querySelectorAll('.top [role=radio]')]
@@ -82,14 +77,17 @@ for (const look of [WIDE, PHONE, LARGE]) {
     await me.wait(`!document.querySelector('[data-slot=agility-surface-parity]').hasAttribute('aria-busy')
       && document.querySelectorAll('#mail-preview [data-slot=agility-surface-differences] li').length > 0`);
     const stops = [];
-    for (let i = 0; i < 24 && stops.at(-1)?.name !== 'Width'; i++) {
-      await press('Tab');
-      await me.settle();
-      if (await evaluate("document.activeElement.localName === 'iframe'")) continue;
-      stops.push({ ...await evaluate(STOP), end: Math.round((await me.see()).end) });
+    // Down to Width in the editor's bar, and back up into the preview.
+    for (const [shift, last] of /** @type {const} */ ([[0, 'Width'], [8, 'Email']])) {
+      for (let i = 0; i < 24 && stops.at(-1)?.name !== last; i++) {
+        await press('Tab', shift);
+        await me.settle();
+        if (await evaluate("document.activeElement.localName === 'iframe'")) continue;
+        stops.push({ ...await evaluate(STOP), end: Math.round((await me.see()).end) });
+      }
     }
     console.log(`DOCK ${lookName(look)} ${JSON.stringify(stops)}`);
-    equal(stops.at(-1)?.name, 'Width');
+    ok(stops.some(({ name }) => name === 'Width'), 'Tab reaches the editor\'s bar');
     deepEqual(stops.filter(({ seen, box, end }) => !seen || (box[1] > end && box[0] > 24)), []);
   });
 }
