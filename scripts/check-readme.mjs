@@ -12,6 +12,9 @@ const hero = 'docs/images/hero.svg';
 const light = 'docs/images/brand/hero-light.svg';
 const dark = 'docs/images/brand/hero-dark.svg';
 const banned = /\b(?:TBD|TODO|FIXME|Claude|GPT|Gemini|Astra|Opus|Fable|Neon)\b|\/Users\//i;
+// The README is in the npm package too, without the files it links to, so its links have full addresses. Here they are
+// followed in this checkout.
+const here = (url) => url.replace(/^https:\/\/github\.com\/FRIKKern\/agility-editor\/blob\/main\//, '');
 const ns = 'http://www.w3.org/2000/svg';
 
 function checkSvg(source, file, errors) {
@@ -71,7 +74,7 @@ function checkPictures(doc, failures) {
     if (!pair.dark || !pair.light || pair.dark === pair.light || !fallback) {
       failures.push(`${fallback ?? 'picture'}: need dark and light sources and an image`);
     }
-    if (pic.closest('a')?.getAttribute('href') === hero && pair.dark === dark
+    if (here(pic.closest('a')?.getAttribute('href') ?? '') === hero && pair.dark === dark
       && pair.light === light && fallback === light) linked = true;
   }
   if (!linked) failures.push('missing linked light and dark hero');
@@ -82,7 +85,8 @@ function checkPictures(doc, failures) {
 
 function checkLinks(root, doc, failures) {
   const seen = new Set();
-  const inspect = (url, image) => {
+  const inspect = (address, image) => {
+    const url = here(address);
     if (/^(?:https?:|mailto:|\/\/)/i.test(url)) return;
     let path, fragment;
     try {

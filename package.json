@@ -39,6 +39,8 @@
     "./fields": "./src/chrome/binding-mount.js",
     "./layout": "./src/chrome/viewport-mount.js",
     "./css": "./src/chrome/layout.css",
+    "./parts": "./scripts/lib/sdk-parts.mjs",
+    "./parts.css": "./scripts/lib/sdk-parts.css",
     "./server": "./scripts/lib/sdk-assets.mjs"
   },
   "files": [
@@ -48,6 +50,8 @@
     "src/model/*.d.ts",
     "src/chrome/layout.css",
     "scripts/lib/sdk-assets.mjs",
+    "scripts/lib/sdk-parts.mjs",
+    "scripts/lib/sdk-parts.css",
     "scripts/lib/barkui-serve.mjs",
     "scripts/lib/barkui-neutral.mjs",
     "scripts/lib/barkui-parts.mjs",
