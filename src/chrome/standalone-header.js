@@ -2,6 +2,7 @@
 // it never sits beside them. Undo and Redo stay in the editor's own bar, over the canvas they change.
 import { besideCheckPage } from './bar.js';
 import { headerRoom } from './header-room.js';
+import { mountPinnedTools } from './pinned-tools.js';
 
 // UI SDK draws popover triggers smaller than BarkUI buttons and gives them rounded corners. The page's nav gives
 // its triggers the button's size and stepped clip. The standalone stylesheet applies the clip and focus ring.
@@ -54,9 +55,9 @@ export function mountMore(doc) {
 
 /**
  * Lays out the page nav after its panels have joined it.
- * @param {{ doc: Document, editor: Element, nav: Element | null }} ctx
+ * @param {{ doc: Document, editor: HTMLElement, nav: Element | null, inspector?: Element | null }} ctx
  */
-export function mountHeader({ doc, editor, nav }) {
+export function mountHeader({ doc, editor, nav, inspector }) {
   if (!nav) return;
   headerRoom(doc);
   const check = doc.getElementById('check');
@@ -98,4 +99,5 @@ export function mountHeader({ doc, editor, nav }) {
   // makes. A listener on the width set it a frame later, and everything under the header moved 24 px after a resize.
   const summary = /** @type {HTMLElement | null} */ (nav.querySelector('[data-slot=agility-surface-parity]'));
   if (summary) Object.assign(summary.style, { flex: '1 1 0', minInlineSize: '0', minBlockSize: TWO_LINES_NARROW });
+  mountPinnedTools({ doc, editor, inspector });
 }
