@@ -64,11 +64,15 @@ export function moveSaid(section, frame, ids, resize, fields, before, open, lift
     lifted ? ESCAPE : undefined)].filter(Boolean).join(' ');
 }
 
-/** What stands for `moveSaid` where there is little room: an overlap alone, without names. Undefined without one.
+/** What stands for `moveSaid`, or a drop's words, where there is little room: an overlap alone, without names, or where
+ * the block is without the rows that closed. Undefined for words that are few already.
  * @param {Section} section @param {string} frame @param {string[]} ids @param {FieldTitles} [fields]
- * @param {Section} [before] @param {boolean} [lifted]
+ * @param {Section} [before] @param {boolean} [lifted] @param {Section} [open] as in moveSaid; none for a resize
  * @returns {{ short: string } | undefined} */
-export function moveShort(section, frame, ids, fields, before, lifted = false) {
-  const short = overlapSaid(section, frame, ids, before, fields, 'count', false, lifted ? ESCAPE : undefined);
-  return short ? { short } : undefined;
+export function moveShort(section, frame, ids, fields, before, lifted = false, open = undefined) {
+  const over = overlapSaid(section, frame, ids, before, fields, 'count', false, lifted ? ESCAPE : undefined);
+  if (over) return { short: over };
+  if (!open || ids.length > 1 || !landedSaid(section, frame, ids[0], open)) return undefined;
+  const [row, column] = resolvePlaces(section, frame)[ids[0]].area;
+  return { short: `Row ${row}, column ${column}.` };
 }

@@ -10,6 +10,7 @@ import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid, stuckShort } from '../src/element/move-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
 import { barSentences } from './bar-sentences.mjs';
+import { moveSentences } from './move-sentences.mjs';
 
 const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
@@ -42,11 +43,6 @@ export function sentences(page, touch) {
     add(`Moved ${HEADING} out of the row, to a line of its own ${end}.${page2}`,
       new RegExp(`^Moved .*out of the row.*${alone}`), movedShown(page, [ids[1]], page2, 'wide', left));
   }
-  // A move that would lay a block over another is not made.
-  const back = ['', `${HEADING} put back. `, '12 blocks put back. '];
-  for (const what of back) for (const [n, few] of [['', 'Quote'], [' and 12 more blocks', '13 blocks']]) {
-    add(`${what}That would cover ${QUOTE}${n}.`, /That would cover .*\.$/, { short: `That would cover ${few}.` });
-  }
   for (const step of [-1, 1]) for (const part of [[ids[0]], ids]) add(partStuck(page, part, step, 'wide'), /lready/,
     { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` });
   for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) for (const part of [[ids[0]], ids.slice(0, 2)])
@@ -77,29 +73,7 @@ export function sentences(page, touch) {
     add(`Dropped ${what}`, /^Dropped/);
     add(`${what} put back`, /put back$/);
   }
-  // On a free grid a move can cover other blocks.
-  add('Row 12, column 12.', /^Row 12, column 12\.$/);
-  add('16 columns wide, 12 rows tall.', /^16 columns wide, 12 rows tall\.$/);
-  add(`Row 12, column 2. The 3 empty rows above it close. No longer overlaps ${HEADING}.`, /No longer overlaps .*\.$/,
-    { short: 'No longer overlaps Heading.' });
-  for (const key of ['Undo', 'Escape']) for (const did of [`Dropped ${HEADING}. Row 12, column 2.`,
-    'Row 12, column 2.', '16 columns wide, 12 rows tall.']) {
-    add(`${did} Covers ${QUOTE}. ${key} takes it back.`, /Covers .*\. (Undo|Escape) takes it back\.$/,
-      { short: `Covers Quote. ${key} takes it back.` });
-    add(`${did} Covers ${QUOTE} and ${HEADING}. Lies under ${QUOTE}. ${key} takes it back.`,
-      /(Lies under|Overlaps) .*\. (Undo|Escape) takes it back\.$/,
-      { short: `Overlaps 3 blocks. ${key} takes it back.` });
-  }
-  // After a drop only the overlap is shown, and in little room without names: it never takes a line more.
-  for (const [over, short] of [[`Covers ${QUOTE}.`, 'Covers Quote.'], [`Lies under ${QUOTE}.`, 'Lies under Quote.'],
-    [`Covers ${QUOTE} and ${HEADING}.`, 'Covers 2 blocks.'], [`Covers ${QUOTE}. Lies under ${HEADING}.`,
-      'Overlaps 2 blocks.']]) for (const did of [`Moved ${HEADING}.`, 'Duplicated a block by dragging.']) {
-    const undo = 'Undo takes it back.';
-    add(`${did} ${over} ${undo}`, /(Covers|Lies under|Overlaps) .*\. Undo takes it back\.$/,
-      { shown: `${over} ${undo}`, short: `${short} ${undo}` });
-  }
-  add(`Moved ${HEADING}. No longer overlaps ${QUOTE}.`, /No longer overlaps .*\.$/,
-    { shown: `No longer overlaps ${QUOTE}.`, short: 'No longer overlaps Quote.' });
+  moveSentences(add);
   for (const text of ['Cancelled waiting moves.', 'Cancelled 2 queued Undo and Redo requests.',
     'Save failed. The move has not been undone.', 'Save failed. Cancelled waiting moves.',
     'Finish saving the moves before using Redo.', 'Cannot use Undo while the editor is locked.',
