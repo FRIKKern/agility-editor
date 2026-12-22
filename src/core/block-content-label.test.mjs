@@ -16,6 +16,10 @@ test('an edit that leaves the words alone names the field it changed, in History
     'Changed the level and link target of Heading “Harbour notes”']);
   const image = { id: 'i', type: 'image', src: 'https://example.test/a.png', alt: 'A plain triangle.' };
   equal(blockEditLabel(image, { src: 'https://example.test/b.png' }).startsWith('Changed the image of Image'), true);
+  const swap = { src: 'https://example.test/b.png', width: 30, height: 40 };
+  equal(blockEditLabel(image, swap).startsWith('Changed the image of Image'), true, 'its size follows along');
+  equal(blockEditLabel(image, { ...swap, alt: '' }).startsWith('Changed the image and alt text of Image'), true);
+  equal(blockEditLabel(image, { width: 30 }).startsWith('Edited Image'), true, 'a size alone is another edit');
 });
 
 test('an edit to the words still reads as an edit, named by the words it leaves', () => {
