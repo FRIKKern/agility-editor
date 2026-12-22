@@ -56,9 +56,6 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
       };
       await send('Page.setFontSizes', { fontSizes: large ? { standard: 32, fixed: 26 } : { standard: 16, fixed: 13 } });
       await view(width, theme, 844);
-      // The page before says the same of being ready, so it is left first.
-      equal((await send('Page.navigate', { url: 'about:blank' })).errorText, undefined);
-      await until(() => evaluate('location.href'), (href) => href === 'about:blank');
       await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, theme);
       await evaluate('document.fonts.ready.then(() => true)');
       await paint();

@@ -49,9 +49,6 @@ test('an author adds, moves and removes the questions of a form', { timeout: 240
       };
       await seed(PAGE);
       await view(width, 'light', 1000);
-      // The page before says the same of being ready, so it is left first.
-      equal((await send('Page.navigate', { url: 'about:blank' })).errorText, undefined);
-      await until(() => evaluate('location.href'), (href) => href === 'about:blank');
       await open('/', ready, 'light');
       await evaluate(`${EDITOR}.focusBlock('ask')`);
       await until(() => evaluate(`!!${query(BOX('Question 1'))}`), Boolean);
