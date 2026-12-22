@@ -10,10 +10,12 @@ export function insetRules(css) {
 /** @param {string} scope @returns {[string, string][]} */
 export function readerRules(scope) {
   const block = `${scope} [data-article] [data-slot=agility-block]`;
+  const quote = `${block}:has(> blockquote):not(:has(> blockquote > p:dir(rtl)))`;
   return [
     [`${block}:has(> :is([dir],ul,ol))`, 'padding-inline-start'],
-    [`${block}:has(> blockquote)`, 'padding-inline-start'],
-    [`${block}:has(> :is(a,h1)), ${block}:has(> :is([dir],ul,ol,blockquote)):has(:dir(rtl))`, 'padding-inline-end'],
+    [quote, 'padding-inline-start'],
+    [`${block}:has(> :is(a,h1)), ${block}:has(> :is([dir],ul,ol)):has(:dir(rtl)), ${quote}:has(:dir(rtl))`,
+      'padding-inline-end'],
   ];
 }
 
