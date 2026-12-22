@@ -19,7 +19,8 @@ export const ORDER = ['error', 'answer', 'stands', 'saving', 'check'];
 /** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what was read last.
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,
  *   empty?: () => void, fewer?: Fewer, given?: string, last?: string, at: number }} Part */
-/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, turn: number }} Place */
+/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, turn: number,
+ *   width: number, sized?: ResizeObserver }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
 const places = new WeakMap();
 
@@ -38,7 +39,10 @@ export function saidPlace(editor) {
   const bar = /** @type {HTMLElement | null} */ (editor?.querySelector?.('[data-slot="agility-bar"]') ?? null);
   if (!bar) return null;
   const found = /** @type {HTMLElement | null} */ (bar.querySelector(LINE_SLOT));
-  if (found) return found;
+  if (found) {
+    watchWidth(bar, found);
+    return found;
+  }
   const doc = bar.ownerDocument, win = doc.defaultView;
   const [hold, line, aloud] = ['', '-line', '-aloud'].map((name) => {
     const made = doc.createElement('div');
@@ -53,23 +57,35 @@ export function saidPlace(editor) {
   bar.append(hold);
   // The buttons stay together when the place needs a row of its own.
   bar.style.justifyContent = 'flex-start';
-  places.set(line, { parts: [], aloud, queue: [], tall: 0, turn: 0 });
+  places.set(line, { parts: [], aloud, queue: [], tall: 0, turn: 0, width: 0 });
   if (win?.MutationObserver) {
     new win.MutationObserver(() => settle(line)).observe(line,
       { subtree: true, childList: true, characterData: true, attributeFilter: ['hidden', 'data-saving'] });
   }
   // Once focus has left a part, it may be covered. While it goes from one button to the next it is nowhere.
   line.addEventListener('focusout', () => { setTimeout(() => settle(line)); });
-  // Another width has other room. An observer goes with the element it looks at, when the editor is taken down.
-  let width = 0;
-  if (win?.ResizeObserver) {
-    new win.ResizeObserver(() => win.requestAnimationFrame?.(() => {
-      if (bar.clientWidth === width) return;
-      width = bar.clientWidth;
-      settle(line, true);
-    })).observe(bar);
-  }
+  watchWidth(bar, line);
   return line;
+}
+
+/** Another width has other room. @param {HTMLElement} bar @param {HTMLElement} line */
+function watchWidth(bar, line) {
+  const place = places.get(line), win = bar.ownerDocument.defaultView;
+  if (!place || place.sized || !win?.ResizeObserver || !bar.isConnected) return;
+  place.sized = new win.ResizeObserver(() => win.requestAnimationFrame?.(() => {
+    if (bar.clientWidth === place.width) return;
+    place.width = bar.clientWidth;
+    settle(line, true);
+  }));
+  place.sized.observe(bar);
+}
+
+/** The editor is taken down. Put back, it is looked at again as soon as something is said or chosen.
+ * @param {Element | null} editor */
+export function stopSaid(editor) {
+  const place = places.get(/** @type {HTMLElement} */ (editor?.querySelector(LINE_SLOT)));
+  place?.sized?.disconnect();
+  if (place) place.sized = undefined;
 }
 
 /** Shows what `node` says at once, for whoever moves focus to it next. @param {HTMLElement} node */

@@ -12,7 +12,7 @@ import {
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
-import { replacePage, sayKey } from './key-note.js';
+import { replacePage, sayKey, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
@@ -98,6 +98,7 @@ export class BpAgility extends ReflectedAttrs {
     this.#pointer?.cancel();
     this.#ctrl.disconnectKeys();
     this.#fit.disconnect();
+    stopLooking(this.#canvas);
     super.disconnectedCallback();
   }
 

@@ -1,8 +1,7 @@
-// In Chrome with a mouse: the mark round what is chosen. One thin line by mouse, a thicker one by keyboard. Small
-// handles only with the pointer over the block, by keyboard or on touch, and only the width's on a low block. Blocks
-// chosen together share one frame only when all inside it are chosen. The faint line under the pointer goes at a key.
-// A drag shows the dashed box alone, and the drop moves neither the page nor the panel. AGILITY_EVIDENCE_DIR keeps
-// pictures.
+// In Chrome with a mouse: the mark round what is chosen. One thin line by mouse, a thicker one by keyboard. Three small
+// handles on one chosen block, whether the pointer is there or not, and none on several. Blocks chosen together share
+// one frame only when all inside it are chosen. The faint line under the pointer goes at a key. A drag shows the
+// dashed box alone, and the drop moves neither the page nor the panel. AGILITY_EVIDENCE_DIR keeps pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -76,7 +75,7 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
       getComputedStyle(${query(canvas)}).backgroundColor]`);
     if (/^rgb\(/.test(ground)) ok(contrast(line, ground) >= 3, `${line} on ${ground}`);
     await away();
-    await mark('mouse-away', { lines: [1] });
+    await mark('mouse-away', { lines: [1], handles: all });
     await click('b5', SHIFT);
     await mark('two-by-mouse', { lines: [0, 0], frames: [1] });
     await key('Escape', 'Escape');
@@ -147,22 +146,6 @@ test('the faint line under the pointer goes at a key, until the pointer moves', 
   equal(await faint(), none);
   await mouse('mouseMoved', { ...now, x: now.x + 9 });
   ok(await faint() !== none);
-});
-
-test('a finger gets the handles also on a machine with a mouse, and a mouse away from the block does not', {
-  timeout: 90000, skip: !findChrome(),
-}, async t => {
-  const { click, away, middle, mark, send } = await openPage(t, LONG, 1440, 'light');
-  const all = ['e', 's', 'se'];
-  await click('b2');
-  await away();
-  await mark('mouse-first', { lines: [1] });
-  const at = await middle('b2');
-  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
-  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await mark('touch', { lines: [1], handles: all });
-  await away();
-  await mark('mouse-again', { lines: [1] });
 });
 
 test('one frame only when all inside it are chosen', { timeout: 90000, skip: !findChrome() }, async t => {

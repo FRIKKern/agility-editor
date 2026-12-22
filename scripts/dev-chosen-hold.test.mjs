@@ -1,5 +1,5 @@
 // In Chrome with a mouse: what the mark round a chosen block must hold to. It lies over every block. The handles stand
-// on the block's own lines, and take no press while they aren't seen or that is meant for a neighbour. The panel goes
+// on the block's own lines, and take no press that is meant for a neighbour. The panel goes
 // low after a drag only, and comes back with the chosen block clear of it.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -44,7 +44,8 @@ async function openPage(t, list = blocks) {
   const drag = async (id, to) => {
     const spot = one => evaluate(`(() => { const r = ${node(one)}.getBoundingClientRect();
       return { x: r.left + r.width / 3, y: r.top + r.height / 2 }; })()`);
-    const from = await spot(id), end = typeof to === 'number' ? { y: to } : await spot(to), rev = await evaluate(`${editor}.rev`);
+    const from = await spot(id), end = typeof to === 'number' ? { y: to } : await spot(to);
+    const rev = await evaluate(`${editor}.rev`);
     await mouse('mouseMoved', from);
     await mouse('mousePressed', from, 1);
     await mouse('mouseMoved', { x: from.x, y: from.y + 12 }, 1);
@@ -100,7 +101,7 @@ test('the two lower handles stand on the lower line, or are not there on a block
   deepEqual(found, { 47: one, 47.9: one, 48: all, 48.1: all, 49: all });
 });
 
-test('a handle takes no press while it is not seen, and none meant for the block below', options, async t => {
+test('a handle takes no press that is meant for the block below', options, async t => {
   const { evaluate, press, away } = await openPage(t);
   const at = (where, dy) => evaluate(`(() => { const r = ${node('b4')}.getBoundingClientRect();
     const hit = document.elementFromPoint(${where}, r.bottom + ${dy});
@@ -108,12 +109,10 @@ test('a handle takes no press while it is not seen, and none meant for the block
   })()`);
   await press(node('b4'));
   await away();
-  for (const where of ['r.left + r.width / 2', 'r.right - 4']) {
-    for (const dy of [-12, -2]) equal(await at(where, dy), 'b4', `away, ${dy} px from the line`);
+  for (const where of ['r.left + r.width / 2', 'r.right - 8']) {
+    equal(await at(where, -12), 'handle', 'inside the block');
+    for (const dy of [6, 9, 12]) ok(await at(where, dy) !== 'handle', `${dy} px below the line`);
   }
-  await press(node('b4'));
-  equal(await at('r.left + r.width / 2', -12), 'handle', 'with the mouse over the block');
-  for (const dy of [6, 9, 12]) ok(await at('r.left + r.width / 2', dy) !== 'handle', `${dy} px below the line`);
 });
 
 test('a press between the panel’s fields leaves the panel where it is', options, async t => {

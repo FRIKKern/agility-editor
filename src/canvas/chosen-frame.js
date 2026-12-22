@@ -11,62 +11,62 @@ const OVER = 2147483646;
 const LOW = 48;
 const LINE = '1px solid var(--ui-ring-border)';
 
-/** @typedef {{ pointed: '' | 'mouse' | 'touch', drawn: string, node?: HTMLElement, low?: boolean,
- *   sized?: ResizeObserver, listens?: boolean, listen?: () => void }} Mark */
+/** @typedef {{ drawn: string, node?: HTMLElement, low?: boolean, sized?: ResizeObserver, listen: () => void,
+ *   stop: () => void }} Mark */
 /** @type {WeakMap<HTMLElement, Mark>} */
 const marks = new WeakMap();
 
-/** How the author last pointed, or that the keyboard came after: the line round a chosen block is thicker then, to
- * show where the keyboard is. (Chrome's own :focus-visible holds after a press with the mouse too.) What shows the
- * handles is this as well, not what the machine can do. The faint line under the pointer goes at a key, until the
- * pointer moves: a key can bring another block under it. @param {HTMLElement} canvas @returns {Mark} */
+/** `data-keys` on the canvas says that a key came after the last press: the line round the chosen block is thicker
+ * then, to show where the keyboard is. (Chrome's own :focus-visible holds after a press with the mouse too.) It is
+ * empty until the pointer moves, and the faint line under the pointer is away so long: a key can bring another block
+ * under it. @param {HTMLElement} canvas @returns {Mark} */
 function markOf(canvas) {
   const known = marks.get(canvas);
   if (known) return known;
-  /** @type {Mark} */ const mark = { pointed: '', drawn: '' };
-  marks.set(canvas, mark);
-  const point = (/** @type {Mark['pointed']} */ how) => {
-    if (how === mark.pointed) return;
-    mark.pointed = how;
-    if (how) canvas.setAttribute('data-pointed', how);
-    else canvas.removeAttribute('data-pointed');
+  const doc = canvas.ownerDocument;
+  let last = '', listens = false;
+  canvas.setAttribute('data-keys', 'before');
+  const press = () => {
+    if (!canvas.hasAttribute('data-keys')) return;
+    canvas.removeAttribute('data-keys');
     draw(canvas);
   };
-  const kind = (/** @type {PointerEvent} */ { pointerType: type }) => !type || type === 'mouse' ? 'mouse' : 'touch';
-  let last = '';
-  const heard = {
-    pointerdown: (/** @type {PointerEvent} */ ev) => point(kind(ev)),
-    keydown(/** @type {KeyboardEvent} */ { key }) {
-      // Alt during a drag makes a copy, and alone it is no way to move about.
-      if (key === 'Alt') return;
-      point('');
-      canvas.toggleAttribute('data-keys', true);
+  const key = (/** @type {KeyboardEvent} */ ev) => {
+    // Alt during a drag makes a copy, and alone it is no way to move about.
+    if (ev.key === 'Alt') return;
+    const pressed = !canvas.hasAttribute('data-keys');
+    canvas.setAttribute('data-keys', '');
+    if (pressed) draw(canvas);
+  };
+  const move = (/** @type {PointerEvent} */ { clientX, clientY }) => {
+    // The browser sends a move also when the page scrolls under a pointer that stands still.
+    const at = `${clientX} ${clientY}`;
+    if (at !== last && canvas.getAttribute('data-keys') === '') canvas.setAttribute('data-keys', 'before');
+    last = at;
+  };
+  // Tab, a press or a move of the mouse can come from anywhere on the page.
+  /** @type {[string, any][]} */ const heard = [['pointerdown', press], ['keydown', key], ['pointermove', move]];
+  /** @type {Mark} */ const mark = {
+    drawn: '',
+    listen() {
+      if (listens || !canvas.isConnected) return;
+      listens = true;
+      for (const [type, hear] of heard) doc.addEventListener?.(type, hear, true);
     },
-    pointermove(/** @type {PointerEvent} */ ev) {
-      // The browser sends a move also when the page scrolls under a pointer that stands still.
-      const at = `${ev.clientX} ${ev.clientY}`;
-      if (at === last) return;
-      last = at;
-      if (canvas.hasAttribute('data-keys')) canvas.toggleAttribute('data-keys', false);
-      if (mark.pointed === 'touch' && kind(ev) === 'mouse') point('mouse');
+    stop() {
+      listens = false;
+      for (const [type, hear] of heard) doc.removeEventListener?.(type, hear, true);
+      mark.sized?.disconnect();
+      mark.node = mark.sized = undefined;
     },
   };
-  // Tab, a press or a move of the mouse can come from anywhere on the page. An editor that is taken down stops
-  // listening at the next of them, and starts again when it is drawn again.
-  const doc = canvas.ownerDocument;
-  const hear = (/** @type {any} */ ev) => {
-    if (canvas.isConnected) return heard[/** @type {keyof typeof heard} */ (ev.type)](ev);
-    mark.listens = false;
-    for (const type of Object.keys(heard)) doc.removeEventListener(type, hear, true);
-  };
-  mark.listen = () => {
-    if (mark.listens) return;
-    mark.listens = true;
-    for (const type of Object.keys(heard)) doc.addEventListener?.(type, hear, true);
-  };
+  marks.set(canvas, mark);
   for (const type of ['focusin', 'focusout']) canvas.addEventListener(type, () => draw(canvas));
   return mark;
 }
+
+/** The editor is taken down. Drawn again, it listens again. @param {HTMLElement} canvas */
+export const stopMark = (canvas) => marks.get(canvas)?.stop();
 
 /** Shows on a low block only the handle of its width, halfway down. The browser tells the height, before it paints.
  * @param {Mark} mark @param {HTMLElement | undefined} node the one block that is chosen */
@@ -94,7 +94,7 @@ function watchHeight(mark, node) {
 /** Draws the mark again after what is chosen, where, or where focus is has changed. @param {HTMLElement} canvas */
 export function frameChosen(canvas) {
   const mark = markOf(canvas);
-  mark.listen?.();
+  mark.listen();
   const blocks = /** @type {HTMLElement[]} */ ([...canvas.querySelectorAll('[data-slot="agility-block"]')]);
   const chosen = blocks.filter((node) => node.getAttribute('aria-selected') === 'true');
   const [top, left, bottom, right] = around(chosen), many = chosen.length > 1;
@@ -123,7 +123,7 @@ function draw(canvas) {
   /** @type {[number[], boolean][]} where a line goes, and whether it is the keyboard's */
   const lines = together ? [[around(chosen), false]] : [];
   for (const node of chosen) {
-    const keys = !mark.pointed && focus === node;
+    const keys = canvas.hasAttribute('data-keys') && focus === node;
     // While its words are written, the text has the line.
     const writing = focus && focus !== node && node.contains(focus);
     if (keys ? raised || chosen.length > 1 : raised && !together && !writing) lines.push([areaOf(node), keys]);
