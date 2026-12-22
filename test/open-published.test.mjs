@@ -340,7 +340,7 @@ for (const [what, change, words] of /** @type {[string, (server: any) => void, s
   test(`a draft ${what} right after a save without a version: a conflict, not “Saved”, and not stuck`, async () => {
     const { server, store, write } = await drafted();
     answerWithoutVersion(server, () => change(server));
-    const error = await store.save(write(words)).then((saved) => assert.fail(`saved: ${saved.rev}`), (reason) => reason);
+    const error = await store.save(write(words)).then((it) => assert.fail(`saved: ${it.rev}`), (reason) => reason);
     assert.equal(error.name, 'DraftConflict');
     assert.doesNotMatch((await refusal(store.save(write('After')))).message, /Open the page before saving/);
     const again = /** @type {any} */ (await store.load());
@@ -540,15 +540,30 @@ test('a lost answer and somebody else’s draft is a conflict, and nothing is se
   assert.deepEqual(server.rows.draft, theirDraft());
 });
 
-test('a draft that arrived and was published meanwhile is no conflict either', async () => {
+// The same is read when the save changed the published page itself (test/open-published-guards.test.mjs).
+test('a draft nobody confirmed and somebody published: the author is told, and goes on after opening it', async () => {
   const { server, store, write } = await open();
   loseSave(server, true);
   await refusal(store.save(write('My words')));
   server.rows.published = { ...server.rows.draft, _id: 'story', _rev: 'p2' };
   server.rows.draft = null;
-  const saved = /** @type {any} */ (await store.save(write('My words')));
-  assert.deepEqual([saved.draft, saved.rev], [false, 'p2']);
+  const error = await refusal(store.save(write('My words')));
+  assert.match(error.message, /An edit you saved here is public.*until the page is opened again/);
   assert.equal(server.rows.draft, null);
+  const opened = /** @type {any} */ (await store.load());
+  assert.deepEqual([opened.draft, opened.rev, opened.section.blocks[1].text], [false, 'p2', 'My words']);
+  await store.save(write('More', opened));
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'More');
+});
+
+test('a confirmed draft that somebody published is no conflict', async () => {
+  const { server, store, write } = await open();
+  const mine = await store.save(write('My words'));
+  server.rows.published = { ...server.rows.draft, _id: 'story', _rev: 'p2' };
+  server.rows.draft = null;
+  const again = /** @type {any} */ ({ ...mine, draft: false, rev: 'p1' });
+  const saved = /** @type {any} */ (await store.save(again));
+  assert.deepEqual([saved.draft, saved.rev], [false, 'p2']);
   await store.save(write('More', saved));
   assert.equal(server.rows.draft.sections[0].blocks[1].text, 'More');
 });
