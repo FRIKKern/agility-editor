@@ -141,7 +141,9 @@ test('an answer to the panel’s question leaves focus on what it was about', op
       await ui.evaluate(`(() => { const select = ${query(`${PANEL} ui-select[aria-label="Document field"]`)};
         select.value = '${field}'; select.dispatchEvent(new Event('valuechange')); return true; })()`);
       await ui.push('Fill this block');
-      equal(await focused(), 'button Keep existing value', 'the question takes focus');
+      equal(await focused(), 'agility-field-question', 'the question takes focus, and is read first');
+      await ui.press('Tab');
+      equal(await focused(), 'button Keep existing value', 'its first answer is the next stop');
       await ui.push(answer);
       equal(await focused(), lands, `${field}: ${answer}`);
       await ui.saved();

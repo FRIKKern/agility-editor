@@ -39,6 +39,8 @@ export function createFieldChoice(doc, locked, after) {
     ask(words, apply, answers = KEEP) {
       const prompt = doc.createElement('p');
       prompt.textContent = words;
+      prompt.dataset.slot = 'agility-field-question';
+      prompt.tabIndex = -1;
       prompt.style.cssText = 'flex:1 0 100%;margin:0';
       node.replaceChildren(prompt);
       node.setAttribute('aria-label', answers === KEEP ? 'Existing field content'
@@ -52,7 +54,9 @@ export function createFieldChoice(doc, locked, after) {
         option.setDisabled(false);
         node.append(option.host);
       }
-      /** @type {HTMLElement | null} */ (node.querySelector('span'))?.focus();
+      // The question takes focus, so it is read before its answers, which come next by Tab. BarkUI makes a new button
+      // focusable only a moment later: focus asked of an answer now would stay on the button that was pressed.
+      prompt.focus();
     },
   };
 }
