@@ -45,9 +45,10 @@ export function keepBarInView(editor, bar) {
   let fixed = false;
   const fit = () => {
     const high = bar.getBoundingClientRect().height;
-    // How much of the bar is let out over the window's top: all above the line of messages, or nothing.
+    // How much of the bar is let out over the window's top: all above the line of messages, so that no edge of a
+    // button is left there, or nothing.
     const out = high * 5 <= win.innerHeight || !said ? 0
-      : Math.max(0, said.getBoundingClientRect().top - bar.getBoundingClientRect().top - 6);
+      : Math.max(0, Math.ceil(said.getBoundingClientRect().top - bar.getBoundingClientRect().top));
     const stays = high > 0 && (out > 0 || high * 5 <= win.innerHeight);
     const box = editor.getBoundingClientRect(), scrolls = editor.style.overflowX === 'auto';
     const next = stays && scrolls && box.top < -out && box.bottom > high - out;

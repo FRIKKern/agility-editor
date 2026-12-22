@@ -79,7 +79,8 @@ test('at 390 px and 200 % text the line of messages alone stays at the top, what
   const { evaluate, send, wait, still, open, shot } = await devLooks(t);
   await open([390, 'compact', 'light', 32]);
   const SAID = '[data-slot=agility-said]', BAR = '[data-slot=agility-bar]';
-  // What stands at the window's top: the whole bar (its top at 0), or the line of messages, 6 px under the edge.
+  // What stands at the window's top: the whole bar (its top at 0), or the line of messages, with no edge of a
+  // button left over it.
   const place = async () => {
     await evaluate('scrollTo(0, 0)');
     await still();
@@ -90,7 +91,9 @@ test('at 390 px and 200 % text the line of messages alone stays at the top, what
     return evaluate(`(() => {
       const bar = ${q(BAR)}.getBoundingClientRect(), said = ${q(SAID)}.getBoundingClientRect();
       const room = Math.round(parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
-      return { bar: Math.round(bar.top) === 0, line: Math.round(said.top) === 6,
+      return { bar: Math.round(bar.top) === 0, line: Math.abs(said.top) <= 1
+        && [...document.querySelectorAll('[data-slot=agility-bar] :is(button, [data-slot=button], [role=radio])')]
+          .filter((node) => node.checkVisibility()).every((node) => node.getBoundingClientRect().bottom <= 1),
         room: Math.abs(room - bar.bottom) <= 1 }; })()`);
   };
   const LINE = { bar: false, line: true, room: true }, WHOLE = { bar: true, line: false, room: true };
