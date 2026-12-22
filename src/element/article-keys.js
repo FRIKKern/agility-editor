@@ -1,8 +1,10 @@
 // One held Alt gesture can cross multiple writes. Keep directions, never precomputed positions or
 // revision fences. Each key is planned against the last accepted section once its save has settled.
 import { articleFlow, stepArticle } from '../canvas/article-flow.js';
-import { pageFollows, partName, partPlace, partStuck } from '../canvas/article-said.js';
+import { outOfRow, pageFollows, partName, partPlace, partStuck } from '../canvas/article-said.js';
 import { overlapSaid } from '../canvas/landed-said.js';
+import { stepRows } from '../canvas/row-flow.js';
+import { rowFlow } from '../canvas/row-groups.js';
 import { blockChooser } from './choose-blocks.js';
 import { isArrow } from '../core/keys/lift.js';
 import { covers, handleMoveKey, keyChord, moveByKey } from './keyboard.js';
@@ -89,14 +91,16 @@ export function editorKeys(host, run, commit, read, callbacks) {
     const { section: page, ids, allowed, frame: active } = read();
     const drawn = run.preview ?? page;
     if (!page || !drawn || !ids.length || !allowed || frame !== active || ids.join(JOIN) !== id ||
-      !articleFlow(drawn, frame, ids)) {
+      !(articleFlow(drawn, frame, ids) || rowFlow(drawn, frame, ids))) {
       writes.cancelWaiting();
       say('The selection or layout changed. Cancelled the waiting move.');
       return;
     }
     const fields = host.getFields?.();
     const step = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
-    const ops = step ? stepArticle(drawn, ids, step, frame) : moveByKey(drawn, frame, ids, { key }, fields).ops;
+    const row = step ? stepRows(drawn, ids, step, frame) : null;
+    const ops = row?.ops ?? (step ? stepArticle(drawn, ids, step, frame)
+      : moveByKey(drawn, frame, ids, { key }, fields).ops);
     if (!ops.length) {
       say(step ? partStuck(drawn, ids, step, fields) : stuckSaid(drawn, ids, { key }, fields));
       if (writes.waiting) queueMicrotask(writes.drain);
@@ -105,7 +109,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
     const label = `Moved ${partName(drawn, ids, fields)}`;
     const batch = run.take(page);
     send(page, label, [...(batch?.ops ?? []), ...ops], group, accepted =>
-      step ? `${label}. ${partPlace(accepted, ids)}${pageFollows(page, accepted, frame)}`
+      step ? `${label}${row?.left ? outOfRow(step) : `. ${partPlace(accepted, ids, row ? frame : '')}`}${
+        pageFollows(page, accepted, frame)}`
         : moveSaid(accepted, frame, ids, false, fields, page, accepted));
   }
 
@@ -192,12 +197,13 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!section || (locked && !busy && !writes.saving)) return false;
       if (writes.historyPending) { say('Wait for Undo or Redo to finish.'); return true; }
       const horizontal = ev.key === 'ArrowLeft' || ev.key === 'ArrowRight';
-      const flow = articleFlow(run.preview ?? section, frame, ids);
+      const page = run.preview ?? section, article = articleFlow(page, frame, ids);
+      const flow = article || (!horizontal && Boolean(rowFlow(page, frame, ids)));
       const id = ids.join(JOIN);
       if (!allowed || !ids.length || !flow || (locked && ids.length > 1 && id !== part)) {
         if (locked) say(`Wait for saving to finish before moving ${ids.length > 1 ? 'these blocks' : 'this block'}.`);
         // This host can't take a new order. Going one grid row at a time would cover other words, so stay.
-        else if (flow && ids.length > 1 && !horizontal && !keys.lifted()) {
+        else if (article && ids.length > 1 && !horizontal && !keys.lifted()) {
           say(FIXED);
           return true;
         }

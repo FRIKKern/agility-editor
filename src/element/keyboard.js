@@ -1,4 +1,6 @@
+import { partName } from '../canvas/article-said.js';
 import { resolvePlaces } from '../canvas/grid.js';
+import { stepRows } from '../canvas/row-flow.js';
 import { createGroupKeyLift, groupPlaceOps } from '../core/keys/group-lift.js';
 import { createKeyLift, isArrow, placeOpFor } from '../core/keys/lift.js';
 import { createStack } from '../history/stack.js';
@@ -47,6 +49,10 @@ export function covers(section, frame, ids, ops, lifted = false) {
 /** @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev
  * @param {FieldTitles} [fields] */
 export function moveByKey(section, frame, ids, ev, fields) {
+  const step = ev.shiftKey ? 0 : ev.key === 'ArrowUp' ? -1 : ev.key === 'ArrowDown' ? 1 : 0;
+  // A host that takes no new order still moves past a whole row, on the grid alone.
+  const past = step && /** @type {{ ops: PlaceOp[] } | null} */ (stepRows(section, ids, step, frame, false));
+  if (past) return { ops: past.ops, label: `Moved ${partName(section, ids, fields)}` };
   if (ids.length > 1) return { ops: groupPlaceOps(section, { frame, ids }, ev, resolvePlaces), label: GROUP_LABEL };
   const id = ids[0];
   const op = /** @type {PlaceOp | null} */ (placeOpFor(section, { frame, id }, ev, resolvePlaces));

@@ -43,20 +43,21 @@ export const DROPS = /** @type {const} */ ([
 export function dropper({ send, evaluate }, url) {
   const wait = waiter(evaluate), draftUrl = new URL('/api/draft', url);
   const draft = () => fetch(draftUrl).then((res) => res.json());
-  /** Opens the page as it was. */
-  async function open(width, height = 3600, font = 16, article = false) {
+  /** Opens the page as it was, or another section. @param {any} [section] */
+  async function open(width, height = 3600, font = 16, article = false, section = undefined) {
     // The last page's steps are not this one's: a line about them would push the canvas down.
     await evaluate('try { sessionStorage.clear(); } catch {}');
     await send('Page.navigate', { url: 'about:blank' });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await send('Page.setFontSizes', { fontSizes: { standard: font } });
     const page = await draft();
-    rowsOfEveryHeight(page.section, article);
+    if (section) page.section = section;
+    else rowsOfEveryHeight(page.section, article);
     const put = await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(page) });
     if (put.status !== 200) throw new Error(await put.text());
     await send('Page.navigate', { url });
     await wait(`document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false
-      && document.querySelectorAll('${CANVAS} img').length === 3
+      && document.querySelectorAll('${CANVAS} img').length > 1
       && [...document.querySelectorAll('${CANVAS} img')].every((img) => img.naturalWidth)`);
     await evaluate('document.fonts.ready.then(() => true)');
   }

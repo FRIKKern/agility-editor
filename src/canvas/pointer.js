@@ -3,9 +3,9 @@ import { partName } from './article-said.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { areaOf, dropOp } from '../core/gesture/drop.js';
-import { startDrag, updateDrag, dropDragOps, DRAG_COPY_LABEL } from '../core/gesture/drag.js';
+import { startDrag, updateDrag, DRAG_COPY_LABEL } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
-import { rehearsal } from './drop-shown.js';
+import { dropSteps, rehearsal } from './drop-shown.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, resolvePlaces, selectionFocusTarget } from './grid.js';
 
@@ -197,13 +197,13 @@ export function createPointer(canvas, host) {
       return;
     }
     const resize = 'dir' in state;
-    const ops = resize ? [dropOp(state)].filter(Boolean) : dropDragOps(section, state);
+    const ops = resize ? [dropOp(state)].filter(Boolean) : dropSteps(active.context, state);
     if (!ops.length) return;
     if (!resize && state.copy) host.commit(ops, DRAG_COPY_LABEL);
     else if ('members' in state) host.commit(ops, 'Moved selected blocks');
     else {
       const name = stepName(section.blocks.find((item) => item.id === blockId), undefined, fields);
-      host.commit(ops[0], `${resize ? 'Resized' : 'Moved'} ${name}`);
+      host.commit(ops.length > 1 ? ops : ops[0], `${resize ? 'Resized' : 'Moved'} ${name}`);
     }
   });
   const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };

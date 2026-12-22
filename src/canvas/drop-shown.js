@@ -6,6 +6,7 @@ import { closeGestureRows } from '../ops/remove-block.js';
 import { dropDragOps } from '../core/gesture/drag.js';
 import { articleColumn, canvasRows } from './frames.js';
 import { frameAt, keepRoom, paintArea, renderCanvas, resolvePlaces } from './grid.js';
+import { dropRows } from './row-flow.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** @typedef {import('../core/gesture/drag.js').Drag} Drag */
@@ -15,26 +16,39 @@ import { frameAt, keepRoom, paintArea, renderCanvas, resolvePlaces } from './gri
 // Its frame has no height, so it makes no page longer, whatever it stands in. The page inside has its own.
 const FRAME = { position: 'fixed', top: '0', left: '0', height: '0', overflow: 'hidden', visibility: 'hidden' };
 
+/** The steps a drop makes. One that would cover another block goes past it instead, on a page with rows.
+ * @param {Context} context @param {Drag} state @returns {any[]} */
+export function dropSteps({ section, frame, ids, flow }, state) {
+  const { pitch } = 'members' in state ? state.grid : state.m;
+  const past = state.copy ? null
+    : dropRows(section, ids, state.target, state.ghost.y / pitch + 1, frame, flow !== false);
+  return past?.ops ?? dropDragOps(section, state);
+}
+
+/** `section` without its words. They don't change in a drop, and copying them for each new place is most of the work.
+ * @param {Section} section @returns {any} */
+const bareOf = (section) => ({ ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
+
 /** `page` with the places and the new blocks of `ops` in it. Not step by step: when a row closes, all that stands below
  * gets a step, and each would copy the page. @param {Section} page @param {string} frame @param {any[]} ops
  * @returns {Section} */
-function placed(page, frame, ops) {
+export function placed(page, frame, ops) {
   const places = { ...resolvePlaces(page, frame) }, blocks = [...page.blocks];
-  for (const { op, id, area, z, afterId, block } of ops) {
-    if (op === 'place') places[id] = { ...places[id], area, ...(z !== undefined && { z }) };
+  for (const { op, id, area, z, afterId, block, frame: on } of ops) {
+    // A move on the wide page can bring steps for the phone page too.
+    if (op === 'place' && on === frame) places[id] = { ...places[id], area, ...(z !== undefined && { z }) };
     else if (op === 'insert-after') blocks.splice(blocks.findIndex((each) => each.id === afterId) + 1, 0, block);
   }
   const frames = { ...page.layout.frames, [frame]: { ...frameAt(page, frame), places } };
   return { ...page, blocks, layout: { ...page.layout, frames } };
 }
 
-/** The section once `state` is dropped, as the editor's own commit plans it, and the blocks that were carried. Planned
- * on the places alone: the words don't change, and copying them for each new place is most of the work.
- * @param {Context} context @param {Drag} state */
-function dropped({ section, frame, ids }, state) {
-  const bare = { ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) };
-  const ops = /** @type {any[]} */ (dropDragOps(bare, state)), copies = ops.some(({ op }) => op === 'insert-after');
-  const next = placed(bare, frame, ops.length && !copies ? closeGestureRows(bare, ops) : ops);
+/** The section once `state` is dropped, as the editor's own commit plans it, and the blocks that were carried.
+ * @param {Context} context @param {Drag} state @param {Section} bare its places alone @param {any[]} ops its steps */
+function dropped({ section, frame, ids }, state, bare, ops) {
+  const copies = ops.some(({ op }) => op === 'insert-after');
+  const grid = ops.length && ops.every(({ op }) => op === 'place');
+  const next = placed(bare, frame, grid ? closeGestureRows(bare, ops) : ops);
   const landed = copies ? ops.filter(({ op }) => op === 'place').map(({ id }) => id) : null;
   const from = new Map(ops.filter(({ op }) => op === 'insert-after').map(({ block, afterId }) => [block.id, afterId]));
   const words = new Map(section.blocks.map((block) => [block.id, block]));
@@ -53,6 +67,7 @@ export function rehearsal(canvas) {
   // block more once it is off its place.
   /** @type {Map<string, HTMLElement>} */ const stages = new Map();
   /** @type {HTMLElement | null} */ let hidden = null;
+  /** @type {Section | undefined} */ let bare;
   let last = '';
   /** @type {Box[] | null} */ let boxes = null;
 
@@ -78,9 +93,9 @@ export function rehearsal(canvas) {
     return stage;
   }
 
-  /** @param {Context} context @param {Drag} state */
-  function read(context, state) {
-    const { next, ids, whole } = dropped(context, state), stage = drawn(next, whole, context);
+  /** @param {Context} context @param {Drag} state @param {any[]} ops */
+  function read(context, state, ops) {
+    const { next, ids, whole } = dropped(context, state, bare, ops), stage = drawn(next, whole, context);
     const { rows } = canvasRows(next, context.frame, frameAt(next, context.frame).cols);
     const nodes = /** @type {HTMLElement[]} */ ([...stage.children]);
     nodes.forEach((node, i) => { if (node.dataset.area !== rows[i].area.join()) paintArea(node, rows[i].area); });
@@ -96,10 +111,15 @@ export function rehearsal(canvas) {
     /** The boxes the carried blocks will have on the canvas, read again only when the drop would land somewhere else;
      * null when nothing is laid out or the drop can't be drawn ahead. @param {Context} context @param {Drag} state */
     boxes(context, state) {
-      const at = `${state.target}`;
-      if (at === last) return boxes;
-      last = at;
-      try { boxes = read(context, state); } catch { boxes = null; }
+      try {
+        bare ??= bareOf(context.section);
+        // Over a row the same place on the grid can mean above it or below.
+        const ops = dropSteps({ ...context, section: bare }, state);
+        const at = `${state.target} ${ops.map(({ id, area }) => `${id} ${area}`)}`;
+        if (at === last) return boxes;
+        last = at;
+        boxes = read(context, state, ops);
+      } catch { boxes = null; }
       return boxes;
     },
     end() { hidden?.remove(); },
