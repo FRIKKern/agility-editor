@@ -1,10 +1,15 @@
 import { readPageShape } from '../core/page-shape.js';
-import { answerError, checkShape, problem, savedToFix, unreachable } from './barkpark-answer.js';
+import { answerError, checkShape, LIVE, problem, savedToFix, unreachable } from './barkpark-answer.js';
 import { firstSaves } from './barkpark-first-save.js';
+import { publishing } from './barkpark-publish.js';
+import { publishRoutes, publishWrite } from './barkpark-publish-write.js';
 import { asSent, draftRoutes, draftWrite, sameStored } from './barkpark-write.js';
 import { DraftConflict } from './standalone-save-state.js';
 
-export { draftRoutes, draftWrite };
+const PUBLISH_UNKNOWN = 'Could not ask Barkpark whether the page was published, so your last edit wasn’t saved. '
+  + 'Try again in a moment. Your edits are still here.';
+
+export { draftRoutes, draftWrite, publishRoutes, publishWrite };
 
 /** `draft` is false for a page that is only published. Its first save makes the draft.
  * @typedef {import('./standalone-shell.js').Draft & { draft?: boolean }} Draft */
@@ -15,11 +20,10 @@ export { draftRoutes, draftWrite };
 export function barkparkDraft({ origin, workspace, project, dataset, id, token, request = fetch }) {
   const routes = draftRoutes({ origin, workspace, project, dataset, id });
   const { draftId, readUrl, writeUrl } = routes;
-  /** @param {string} url @param {AbortSignal} [signal] @param {import('./barkpark-answer.js').SentPage} [sent]
-   * @param {string} [rev] @param {Record<string, unknown>} [set] */
-  async function send(url, signal, sent, rev, set) {
-    const body = sent && draftWrite(routes, url, rev, set);
-    const step = !sent || url === writeUrl ? undefined : url === routes.tryUrl ? 'try' : 'first';
+  /** One request, authorized by the host. `change` says that it may change something, answered or not.
+   * @param {string} url @param {AbortSignal | undefined} signal @param {string | undefined} body
+   * @param {boolean} change */
+  async function reach(url, signal, body, change) {
     const bearer = await token();
     if (!bearer) throw new Error('Sign in to access this draft.');
     const headers = { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' };
@@ -27,14 +31,23 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
     try {
       response = await request(url, { method: body ? 'POST' : 'GET', headers, body, signal, redirect: 'error' });
     } catch (error) {
-      throw unreachable(error, signal?.aborted || error?.name === 'AbortError', !!sent && step !== 'try');
+      throw unreachable(error, signal?.aborted || error?.name === 'AbortError', change);
     }
-    const data = await response.json().catch(() => null);
+    return { response, data: await response.json().catch(() => null) };
+  }
+  /** @param {string} url @param {AbortSignal} [signal] @param {import('./barkpark-answer.js').SentPage} [sent]
+   * @param {string} [rev] @param {Record<string, unknown>} [set] */
+  async function send(url, signal, sent, rev, set) {
+    const body = sent && draftWrite(routes, url, rev, set);
+    const step = !sent || url === writeUrl ? undefined : url === routes.tryUrl ? 'try' : 'first';
+    const { response, data } = await reach(url, signal, body, !!sent && step !== 'try');
     const refused = answerError(response, data, sent, step);
     if (refused) throw refused;
     return data;
   }
   const first = firstSaves({ routes, contentOf: content, read, save, send });
+  const publishes = publishing({ routes: publishRoutes({ origin, workspace, project, dataset, id }),
+    contentOf: content, read, reach, check: first.check, opened: first.open });
   /** The mounted canvas edits the first section. Carry the rest through each atomic patch.
    * @param {AbortSignal} [signal] @returns {Promise<Draft>} */
   async function read(signal) {
@@ -50,7 +63,10 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
    * @param {AbortSignal} [signal] */
   async function load(signal) {
     const draft = await read(signal);
-    if (!draft.draft) first.open(draft);
+    if (!draft.draft) {
+      first.open(draft);
+      publishes.saw(draft);
+    }
     return draft;
   }
   /** @param {Draft} draft */
@@ -77,10 +93,19 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   }
   /** Resolves only for a saved draft, or for a published page without a change. `toFix` on it is what Barkpark will
    * refuse to publish.
-   * @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Draft>} */
-  async function save(draft, signal) {
+   * @param {Draft} edited @param {AbortSignal} [signal] @returns {Promise<Draft>} */
+  async function save(edited, signal) {
     first.check();
-    if (draft.draft === false) return first.save(draft, signal);
+    // After a publish without an answer, this version may be public by now. Then the save makes a new draft of it.
+    const draft = publishes.unsettled(edited) ? await publishes.settle(edited, signal).catch(({ cause }) => {
+      throw problem(PUBLISH_UNKNOWN, { cause });
+    }) : edited;
+    if (draft.draft === false) {
+      return first.save(draft, signal).catch((error) => {
+        if (error.message === LIVE) publishes.live();
+        throw error;
+      });
+    }
     const set = content(draft);
     const receipt = await send(writeUrl, signal, set, draft.rev, set);
     const toFix = savedToFix(receipt, set);
@@ -95,5 +120,8 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
       throw new DraftConflict('The server draft differs from your edit. Your edits are still here.');
     return { ...fresh, toFix };
   }
-  return { load, save, reconcile };
+  const { review, publish, settle, unsettled, unsure, lost, settled } = publishes;
+  return { load, save, reconcile, review, publish, settle, unsettled, unsure, lost, settled,
+    /** Whether a save has shown that this type has no drafts, so that nothing can be published from here. */
+    get noDrafts() { return publishes.noDrafts; } };
 }
