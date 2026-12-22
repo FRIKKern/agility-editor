@@ -48,15 +48,13 @@ test('on the email’s frame, coming in beside it or straight onto it', OPTIONS,
     const words = what === LINK ? WORDS.link : WORDS.elsewhere;
     await over(what, '.top nav');
     await answered(what, FRAME, words);
-    equal(await pointer(), 'auto', 'a frame takes the pointer again after the drop');
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 300 });
+    equal(await pointer(), 'auto', 'a frame takes the pointer again once it moves after the drop');
     // To fetch a file the pointer leaves the window, and the file may come back straight over the frame.
     await evaluate(`document.documentElement.dispatchEvent(new MouseEvent('mouseleave'))`);
     equal(await pointer(), 'none');
     await answered(what, FRAME, words);
   }
-  await evaluate(`document.documentElement.dispatchEvent(new MouseEvent('mouseleave'))`);
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 300 });
-  equal(await pointer(), 'auto', 'and with the first move of the mouse');
 });
 
 test('on the email at 100%, at 390', OPTIONS, async (t) => {
@@ -66,8 +64,9 @@ test('on the email at 100%, at 390', OPTIONS, async (t) => {
   const big = 'ui-dialog-content:not([hidden]) iframe';
   await until(() => evaluate(`${query(big)}?.checkVisibility() === true`), 'the big email');
   await over(file, 'ui-dialog-content:not([hidden])', 0.5, 0.02);
+  await over(file, big);
+  await shot('drag-over-big-email');
   await answered(file, big, WORDS.elsewhere);
-  await shot('drop-on-big-email');
   await answered(LINK, big, WORDS.link);
 });
 

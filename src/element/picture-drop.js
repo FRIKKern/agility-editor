@@ -87,7 +87,7 @@ export function mountPictureDrop(doc, editor) {
   function show(to, event) {
     win.clearTimeout(idle);
     if (!to || !event) return shown.hide();
-    frames.off(); // until the drop, or the first move of the pointer after it
+    frames.off(); // until the pointer itself moves in the page again
     // A file held still goes on asking several times a second. One that stopped has left without a word.
     idle = win.setTimeout(() => show(null), 3000);
     shown.show(to, event);
@@ -161,7 +161,6 @@ export function mountPictureDrop(doc, editor) {
   win.addEventListener('dragleave', ({ target }) => { if (target === over) show(null); });
   win.addEventListener('drop', (event) => {
     show(null);
-    frames.on();
     if (!ours(event)) return;
     event.preventDefault();
     const to = aim(event), [file, more] = /** @type {DataTransfer} */ (event.dataTransfer).files;
