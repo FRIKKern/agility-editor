@@ -6,7 +6,7 @@
 // - What stands until something is done about it is shown together, when nothing goes before it.
 // - What is covered is `hidden`, buttons and all, and comes back.
 // - One live region reads each message once, also one that is covered. The parts themselves are not live.
-import { byTouch, fitWords, shortOf, write } from './said-fit.js';
+import { fitWords, followHands, forTouch, shortOf, write } from './said-fit.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 /** What went wrong; the answer to what the author just did (moves, choices, Undo, Reset, Retry save); what stands, such
@@ -84,7 +84,9 @@ function look(bar, line) {
     });
   });
   sized?.observe(bar);
+  const leave = followHands(bar.ownerDocument, () => settle(line, true));
   place.stop = () => {
+    leave();
     words?.disconnect();
     sized?.disconnect();
     if (place.frame !== undefined) win.cancelAnimationFrame?.(place.frame);
@@ -151,7 +153,9 @@ function settle(line, refit = false) {
     part.last = words;
     part.at = ++place.turn;
     fresh.add(part);
-    if (words && !node.hasAttribute('data-quiet') && !node.hasAttribute('aria-hidden')) readOut(place, words);
+    if (words && !node.hasAttribute('data-quiet') && !node.hasAttribute('aria-hidden')) {
+      readOut(place, forTouch(node.ownerDocument, words, part.fewer) || words);
+    }
   }
   const root = /** @type {Document} */ (line.getRootNode?.() ?? line.ownerDocument), focus = root.activeElement;
   const kinds = new Map(parts.map((part) => [part, part.kind()])), rank = (/** @type {Part} */ part) =>
@@ -212,7 +216,7 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {
   box.style.cssText = 'display:none';
   if (node.hasAttribute('role')) node.setAttribute('aria-live', 'off');
   places.get(line)?.parts.push({ box, nodes, fits, empty, at: 0, last: '', kind: typeof kind === 'function' ? kind
-    : () => kind, speaks: speaks ?? (() => !!node.textContent && node.dataset.said !== '') });
+    : () => kind, speaks: speaks ?? (() => !!node.textContent) });
   line.append(box);
   settle(line);
   return true;
@@ -223,8 +227,7 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {
 export function sayIn(node, text, fewer = {}) {
   const line = /** @type {HTMLElement | null} */ (node.closest?.(LINE_SLOT) ?? null);
   const part = line && places.get(line)?.parts.find(({ nodes }) => nodes[0] === node);
-  // Advice about keys and nothing else: by touch it is read out only.
-  write(node, text, part && text && fewer.keys && !fewer.short && byTouch(node.ownerDocument) ? '' : text);
+  write(node, text);
   if (!part) return;
   Object.assign(part, { fewer, given: text, last: text && undefined });
   settle(/** @type {HTMLElement} */ (line));

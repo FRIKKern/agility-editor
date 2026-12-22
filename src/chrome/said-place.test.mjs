@@ -4,7 +4,7 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { withShort } from './said-fit.js';
+import { byTouch, withShort } from './said-fit.js';
 import { emptySaid, ORDER, putSaid, sayIn } from './said-place.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -150,4 +150,40 @@ test('what stands keeps the room seen while an answer speaks, and never more tha
   match(hold.style.minHeight, /min\(422px, 50dvh\)/);
   sayIn(note.words, '');
   ok(stands.seen() && !hold.style.minHeight.includes('422'));
+});
+
+test('advice follows what the author used last, touch or keys, also while it stands there', async t => {
+  const { window, document, put, heard, listen } = open(t), note = put('answer', { fits: true });
+  const field = document.querySelector('main').appendChild(document.createElement('textarea'));
+  // No layout here: drawn, and never with room for more than the fewest words.
+  Object.defineProperty(note.words, 'offsetHeight', { value: 20 });
+  const use = (at, type, how) => at.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), how));
+  const finger = () => use(document.body, 'pointerdown', { pointerType: 'touch' });
+  const drawn = () => note.words.dataset.said ?? note.words.textContent;
+  listen();
+  const advice = { keys: true, short: 'Esc saves.', touch: 'Tap outside to save.' };
+  sayIn(note.words, 'Esc or Ctrl+Enter saves.', advice);
+  equal(drawn(), 'Esc saves.');
+  finger();
+  equal(drawn(), 'Tap outside to save.');
+  // A keyboard on the screen: letters, Enter and the arrows of its own, in a field.
+  for (const key of ['a', 'Enter', 'Backspace', 'ArrowLeft', 'Unidentified']) use(field, 'keydown', { key });
+  use(document.body, 'keydown', { key: 'Unidentified' });
+  equal(byTouch(document), true);
+  // A real one: a key outside a field, or one that no keyboard on the screen has.
+  for (const [at, how] of [[document.body, { key: 'ArrowDown' }], [field, { key: 'Escape' }], [field, { key: 'Tab' }],
+    [field, { key: 'b', ctrlKey: true }]]) {
+    finger();
+    use(at, 'keydown', how);
+    deepEqual([byTouch(document), drawn()], [false, 'Esc saves.'], how.key);
+  }
+  finger();
+  use(document.body, 'pointerdown', { pointerType: 'mouse' });
+  equal(byTouch(document), false);
+  await pause(80);
+  deepEqual(heard, ['Esc or Ctrl+Enter saves.'], 'a change of hands is not read out');
+  finger();
+  sayIn(note.words, 'Esc or Ctrl+Enter saves.', advice);
+  await pause(80);
+  deepEqual(heard.slice(1), ['Tap outside to save.'], 'nor are keys, by touch');
 });
