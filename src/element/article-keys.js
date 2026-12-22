@@ -87,7 +87,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
   }
 
   const input = {
-    clear: writes.clear, end: gesture.end, cancelWaiting: writes.cancel,
+    end: gesture.end, cancelWaiting: writes.cancel,
+    clear() { writes.clear(); chooser.reset(); },
     settled(/** @type {boolean} */ failed) { writes.settled(failed); rested(); },
     resume(/** @type {boolean} */ failed) { writes.resume(failed); rested(); },
     deselect() { gesture.end(); writes.cancelWaiting(); chooser.reset(); },
@@ -100,7 +101,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (batch.chord === 'move' && gesture.group) send(section, batch.label, batch.ops, gesture.group);
       else commit(section, batch.label, batch.ops, 'key', true, undefined, () => host.onRender());
     },
-    undoTitle: writes.undoTitle, redoTitle: writes.redoTitle, beginHistory: writes.begin, reject: writes.reject,
+    undoTitle: writes.undoTitle, redoTitle: writes.redoTitle, reject: writes.reject,
+    beginHistory(/** @type {'undo' | 'redo'} */ side) { chooser.reset(); writes.begin(side); },
     history(/** @type {'undo' | 'redo'} */ side) {
       if (run.preview && gesture.group) input.finish();
       gesture.end();

@@ -74,3 +74,25 @@ for (const [way, open] of Object.entries(WAYS)) {
     assert.deepEqual(page.stored(), editor.section);
   });
 }
+
+for (const how of ['refused', 'lost']) {
+  test(`a save that is ${how}: the part chosen meanwhile stays moved, and the next save takes the page`, async t => {
+    const page = await own(t, [], /** @type {any} */ ({ section: startPage() })), { editor, key } = page;
+    const order = (section = editor.section) => section.blocks.map(b => b.id).join();
+    editor.focusBlock('a1');
+    await key('ArrowUp', { altKey: true });
+    editor.focusBlock('h1');
+    await key('ArrowDown', { shiftKey: true });
+    await key('ArrowDown', { altKey: true });
+    page.fail(how);
+    await page.answer();
+    assert.equal(order(), 'a1,h1,p1,img');
+    assert.deepEqual(editor.selected, ['h1', 'p1']);
+    assert.deepEqual([page.unsaved(), page.warns(), order(page.stored())], [true, true, 'h1,p1,img,a1']);
+    page.fail('');
+    page.undo();
+    await page.settle();
+    assert.equal(order(), 'h1,p1,a1,img', 'one Undo takes only the part back');
+    assert.deepEqual([page.unsaved(), page.stored()], [false, editor.section]);
+  });
+}
