@@ -99,6 +99,7 @@ test('leaving by Tab, Apply or another block stores it; one Undo takes back the 
       assert.deepEqual(await box(HREF), [ADDRESS, added(ADDRESS), ''], name);
       assert.ok((await heard()).includes(added(ADDRESS)), 'a screen reader has the words');
     }
+    if (name === 'Apply') assert.equal(await evaluate(`document.activeElement === ${q(HREF)}`), true, 'focus stays');
     await evaluate(`${EDITOR}.focusBlock('a1')`);
     await press('z', MOD);
     assert.equal(await evaluate(`${block('a1')}.href`), before, `${name}: one Undo`);
