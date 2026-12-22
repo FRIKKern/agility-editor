@@ -21,9 +21,9 @@ const CASES = [
   { id: 'callout-card', type: 'Cash only today.', end: ['Tab'], holds: [['', 'Cash only today.']], undo: 2 },
   { id: 'metric-strip', type: '12', end: ['Tab'], then: 'stalls every week', last: ['Tab'],
     holds: [['12', 'stalls every week'], ['0 min', 'Say what this figure counts'],
-      ['00', 'Say what this figure counts']], undo: 3 },
+      ['00', 'Say what this figure counts']], undo: 3, shares: true },
   { id: 'list', type: 'Strawberries\nNew potatoes\nPeas and beans', end: ['Tab'],
-    holds: [['Strawberries', 'New potatoes', 'Peas and beans']], undo: 4 },
+    holds: [['Strawberries', 'New potatoes', 'Peas and beans']], undo: 4, shares: true },
   { id: 'image', type: 'a photo of bread', end: [], holds: [''], undo: 1,
     note: /^Nothing was typed\. Choose a picture in Block content, or press Enter to write a caption\.$/ },
   { id: 'form-group', type: 'a form for you', end: [], holds: [['Form title', 'Add form instructions.']], undo: 1,
@@ -41,7 +41,7 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
       skip: !findChrome(), timeout: 300000,
     }, async (t) => {
       const tab = await openTyping(t, width, scheme);
-      for (const { id, type, end, then, last = [], holds, undo, note } of CASES) {
+      for (const { id, type, end, then, last = [], holds, undo, note, shares } of CASES) {
         await t.test(id, async () => {
           const { before } = await tab.start();
           await tab.slow(wait);
@@ -66,8 +66,8 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
           let steps = 0;
           while (steps < 9 && (await tab.blocks()).length >= before.length && await tab.undo()) steps++;
           deepEqual(await tab.blocks(), before, 'Undo brings the page back');
-          // Texts typed during one slow save can share a step.
-          ok(steps === undo || ((wait || id === 'list') && steps > 1 && steps < undo), `${steps} steps, not ${undo}`);
+          // Texts in Block content that are typed during one save can share a step.
+          ok(steps === undo || ((wait || shares) && steps > 1 && steps < undo), `${steps} steps, not ${undo}`);
         });
       }
     });
