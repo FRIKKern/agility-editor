@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { readBands } from '../src/ops/tui-bands.js';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { columnDraft } from '../test-support/column-draft.mjs';
 import { startDevServer } from './dev.mjs';
@@ -52,7 +52,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
   await columnDraft(server);
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  const { send, evaluate, click } = tab;
+  const { send, evaluate } = tab;
   const theme = (value) => send('Emulation.setEmulatedMedia',
     { features: [{ name: 'prefers-color-scheme', value }] });
   const open = async () => {
@@ -60,8 +60,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     await until(() => evaluate(`document.readyState === 'complete'
       && document.querySelector('bp-agility')?.readOnly === false`), Boolean);
   };
-  const scroll = (selector) => evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
-  const press = async (selector) => { await scroll(selector); await click(selector); };
+  const press = (selector) => pressInView(tab, selector);
   const choose = (surface) => press(`[data-slot=agility-surface-bar] [value=${surface}]`);
   const capture = async (name, selector) => {
     if (!CAPTURES) return;
