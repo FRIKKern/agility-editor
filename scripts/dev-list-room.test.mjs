@@ -35,7 +35,8 @@ function sitePage() {
   const section = startPage();
   section.blocks = BLOCKS.map(({ wide: _w, compact: _c, ...block }) => block);
   for (const frame of /** @type {const} */ (['wide', 'compact'])) {
-    section.layout.frames[frame].places = Object.fromEntries(BLOCKS.map((b) => [b.id, { area: b[frame] }]));
+    section.layout.frames[frame].places = Object.fromEntries(BLOCKS.map((b) =>
+      [b.id, /** @type {import('../src/model/types.js').Place} */ ({ area: b[frame] })]));
   }
   const page = renderPageShape({ id: 'market', draft: false, rev: '1', updatedAt: '2026-12-01T10:00:00Z',
     sections: [section], fields: [], readingOrder: section.blocks.map(({ id }) => id) });
