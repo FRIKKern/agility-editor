@@ -1,45 +1,35 @@
-// What scrolls the page as it opens at 390 px: every call that can scroll, and the page's place, in five ways of opening it.
+// The browser's own way back after a reload, with the bar's scroll padding there or not as the page is left and as it opens.
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 const at = (path) => import(`${process.cwd()}/${path}`);
 const [{ openEditor }, { ciFont }] = await Promise.all([at('test-support/dev-editor-tab.mjs'), at('test-support/chrome-env.mjs')]);
-const WATCH = `(() => { const now = () => Math.round(performance.now()); window.told = []; let last = -1, high = 0;
-  const tell = (what) => { if (told.length < 60) told.push(now() + ' ' + what); };
-  const where = () => scrollY + ' of ' + document.documentElement?.scrollHeight + ' header ' + Math.round(document.querySelector('.top')
-    ?.getBoundingClientRect().height ?? -1) + ' bar ' + Math.round(document.querySelector('[data-slot=agility-bar]')?.getBoundingClientRect().top ?? -1)
-    + ' editor min ' + (document.querySelector('bp-agility')?.style.minBlockSize || '-') + ' pad ' + document.documentElement?.style.scrollPaddingTop;
-  const stack = () => new Error().stack.split('\\n').slice(3, 7).map((l) => l.trim().replace(/https?:\\/\\/[^/]+/, '')).join(' < ');
-  for (const [on, names] of [[window, ['scrollTo', 'scrollBy', 'scroll']], [Element.prototype, ['scrollIntoView', 'scrollBy', 'scrollTo', 'focus']],
-    [HTMLElement.prototype, ['focus']]]) for (const name of names) { const was = on[name]; if (typeof was !== 'function' || !Object.hasOwn(on, name)) continue;
-    on[name] = function (...args) { tell('CALL ' + name + ' ' + JSON.stringify(args[0] ?? '') + ' ' + stack()); const out = was.apply(this, args);
-      tell('  then ' + where()); return out; }; }
-  const step = () => { const seen = where(); if (seen !== last) tell('at ' + (last = seen)); if (performance.now() < 8000) requestAnimationFrame(step); };
-  requestAnimationFrame(step);
-  window.addEventListener('scroll', () => tell('SCROLL ' + where()), true);
-  tell('nav ' + performance.getEntriesByType('navigation')[0]?.type + ' restore ' + history.scrollRestoration + ' kept '
-    + JSON.stringify({ ...sessionStorage }));
-})()`;
-const WAYS = { 'first visit, 200 %': [32, false, 0], 'text made larger, then a reload at once': [16, 32, 0],
-  'text made larger, 2 s, a reload': [16, 32, 2000], 'a reload, 200 % all along': [32, 32, 500], 'a reload, 100 %': [16, 16, 500] };
-const TIMES = process.cwd().includes('main') ? 3 : 5;
-test('how it opens', { concurrency: 3 }, async (t) => {
-  await Promise.all(Object.entries(WAYS).flatMap(([name, [first, then, wait]]) => Array.from({ length: TIMES }, (_, i) =>
-    t.test(`${name} ${i + 1}`, { timeout: 60000 }, async (s) => {
-      const tab = await openEditor(s, 390, 'light', () => {}), { send, evaluate } = tab, size = (n) => send('Page.setFontSizes',
-        { fontSizes: { standard: n, fixed: Math.round(n * 13 / 16) } });
-      await ciFont(send);
-      await send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
-      await size(first);
-      await send('Page.navigate', { url: `${await evaluate('location.origin')}/?again` });
-      await pause(300); await tab.ready(); await pause(400);
-      const before = await evaluate('[scrollY, ...told]');
-      if (then) {
-        await size(then); if (wait) await pause(wait);
-        const left = await evaluate('scrollY'), more = await evaluate(`told.slice(${before.length - 1})`);
-        await send('Page.reload'); await pause(300); await tab.ready(); await pause(400);
-        const after = await evaluate('[scrollY, ...told]');
-        s.diagnostic(`WAY ${name}: opened at ${before[0]}, left at ${left}, came back at ${after[0]}`);
-        if (i < 2) for (const line of ['-- before', ...before.slice(1), '-- text larger', ...more, '-- after the reload', ...after.slice(1)]) s.diagnostic(String(line).slice(0, 330));
-      } else { s.diagnostic(`WAY ${name}: opened at ${before[0]}`); if (i < 1) for (const line of before.slice(1)) s.diagnostic(String(line).slice(0, 330)); }
-    }))));
+// data-off on html takes the padding away: while the page opens, and again as it is left.
+const code = (opening, leaving) => `(() => { const off = (on) => document.documentElement?.toggleAttribute('data-off', on);
+  const put = () => { if (!document.documentElement) return requestAnimationFrame(put); const s = document.createElement('style');
+    s.textContent = 'html[data-off]{scroll-padding-top:0!important}'; document.documentElement.append(s); off(${opening}); };
+  if (document.documentElement) put(); else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); put(); } })
+    .observe(document, { childList: true });
+  setTimeout(() => off(false), 2500);
+  addEventListener('beforeunload', () => { off(${leaving}); getComputedStyle(document.documentElement).scrollPaddingTop; }); })()`;
+const WAYS = { 'as it is': [false, false], 'none as it opens': [true, false], 'none as it is left': [false, true], 'none at both': [true, true] };
+const SEEN = `(() => { const b = (id) => Math.round(document.querySelector('[data-slot=agility-canvas] [data-block-id=' + id + ']').getBoundingClientRect().top * 10) / 10;
+  return JSON.stringify({ y: Math.round(scrollY), h1: b('h1'), x9: b('x9'), pad: getComputedStyle(document.documentElement).scrollPaddingTop }); })()`;
+const long = (section) => { for (let i = 0; i < 20; i++) { section.blocks.push({ id: 'x' + i, type: 'paragraph', text: ('Line ' + i + ' of the article. ').repeat(14) });
+  for (const [name, frame] of Object.entries(section.layout.frames)) if (frame.places) frame.places['x' + i] = { area: name === 'wide' ? [20 + i, 5, 21 + i, 21] : [30 + i, 1, 31 + i, 9] }; } };
+test('the way back', { concurrency: 3 }, async (t) => {
+  const all = [];
+  for (const [width, font] of [[390, 16], [390, 32], [1440, 16]]) for (const place of [0, 40, 900]) for (const [name, how] of Object.entries(WAYS)) all.push([width, font, place, name, how]);
+  await Promise.all(all.map(([width, font, place, name, how]) => t.test(`${width} ${font} ${place} ${name}`, { timeout: 60000 }, async (s) => {
+    const tab = await openEditor(s, width, 'light', long), { send, evaluate } = tab;
+    await ciFont(send);
+    await send('Page.setFontSizes', { fontSizes: { standard: font, fixed: Math.round(font * 13 / 16) } });
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: code(...how) });
+    await send('Page.navigate', { url: `${await evaluate('location.origin')}/?again` });
+    await pause(300); await tab.ready(); await pause(2800);
+    await evaluate(`scrollTo({ top: ${place}, behavior: 'instant' })`); await pause(500);
+    const was = await evaluate(SEEN), turns = [];
+    for (let i = 0; i < 2; i++) { await send('Page.reload'); await pause(300); await tab.ready(); await pause(3000); turns.push(await evaluate(SEEN)); }
+    const y = (x) => { const v = JSON.parse(x); return v.y; }, off = (x) => Math.round(JSON.parse(x).x9 - JSON.parse(was).x9);
+    s.diagnostic(`BACK ${width} px ${font} | from ${place} | ${name} | y ${y(was)} -> ${turns.map(y)} | words moved ${turns.map(off)} px | ${JSON.parse(was).pad}`);
+  })));
 });
