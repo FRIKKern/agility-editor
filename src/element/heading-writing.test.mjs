@@ -18,7 +18,7 @@ const at = (doc, area) => assert.ok(area && doc.activeElement === area, 'the car
 function withHeading(level, index) {
   const page = startPage(), { wide, compact } = page.layout.frames;
   page.blocks.splice(index, 0, { id: 's', type: 'heading', level, heading: 'Hours' });
-  for (const [frame, left, right] of [[wide, 5, 21], [compact, 1, 9]]) {
+  for (const [frame, left, right] of /** @type {const} */ ([[wide, 5, 21], [compact, 1, 9]])) {
     const above = page.blocks[index - 1].id, row = frame.places[above].area[2];
     for (const place of Object.values(frame.places)) {
       const [top, x, end, y] = place.area;
@@ -156,7 +156,7 @@ test('a slow save opens the paragraph once accepted; a refused one keeps the wor
     type(area, 'Opening hours');
     key(area, 'Enter');
     await flush();
-    assert.equal(doc.activeElement.value, 'Opening hours', 'the words stay in sight while it is saved');
+    assert.equal(box(el, 's').value, 'Opening hours', 'the words stay in sight while it is saved');
     if (refuse) answer.reject({ code: 'stale', message: 'No.' });
     else answer.resolve({ rev: '2', field_revs: {} });
     await flush();

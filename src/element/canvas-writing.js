@@ -173,8 +173,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
       closed: field !== 'heading' || leads ? undefined
         : () => { if (deepActiveElement(canvas) === current()) sayKey(canvas, CLOSED); },
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads && 'heading'), mode === 'quote',
-        !!inlineField),
+      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
+        mode === 'quote', !!inlineField),
     });
   }
   return open;
