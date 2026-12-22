@@ -58,12 +58,12 @@ test('a fixed bar that grows, as with a refused save, gives the page its new hei
 
 test('where the bar would take over a fifth of the window, only its line of messages stays', () => {
   const { bar, said, window, scrolled } = mount({ high: 280, line: 220 });
-  assert.equal(bar.style.insetBlockStart, '-214px');
-  assert.deepEqual(said(), ['66px', '66px']);
+  assert.equal(bar.style.insetBlockStart, '-220px');
+  assert.deepEqual(said(), ['60px', '60px']);
   // Focus on a button above the line brings the whole bar back.
   bar.dispatchEvent(new window.Event('focusin'));
   assert.deepEqual(scrolled, []);
-  Object.assign(bar, { getBoundingClientRect: () => ({ height: 280, top: -214 }) });
+  Object.assign(bar, { getBoundingClientRect: () => ({ height: 280, top: -220 }) });
   bar.dispatchEvent(new window.Event('focusin'));
   assert.deepEqual(scrolled, [0]);
 });

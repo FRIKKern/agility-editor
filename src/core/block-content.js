@@ -114,13 +114,17 @@ const CHANGED = /** @type {Record<string, string>} */ ({
  * @param {Block} block @param {Record<string, unknown>} [set] the patch-block set
  */
 export function blockEditLabel(block, set = {}) {
-  const edits = entries(set);
-  const name = stepName(record(copy(block), edits));
-  let what = '';
+  const edits = entries(set), fields = /** @type {string[]} */ ([]);
+  const name = stepName(record(copy(block), edits)), swap = own(set, 'src') !== undefined;
   for (let at = 0; at < edits.length; at++) {
-    const field = own(CHANGED, edits[at][0]);
+    const key = edits[at][0];
+    if (!swap || (key !== 'width' && key !== 'height')) put(fields, fields.length, key); // a new image's own size
+  }
+  let what = '';
+  for (let at = 0; at < fields.length; at++) {
+    const field = own(CHANGED, fields[at]);
     if (typeof field !== 'string') return `Edited ${name}`;
-    what = at === 0 ? field : at === edits.length - 1 ? `${what} and ${field}` : `${what}, ${field}`;
+    what = at === 0 ? field : at === fields.length - 1 ? `${what} and ${field}` : `${what}, ${field}`;
   }
   return what ? `Changed the ${what} of ${name}` : `Edited ${name}`;
 }

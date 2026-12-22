@@ -2,14 +2,15 @@
 // where there is room for it. The summary itself (surface-parity.js) is read out only. From 1000 px it is drawn beside
 // Check page, in a place of one size, so a new result moves no button. Under that, in the bar's line of messages
 // while nothing else is said there (said-place.js); alone there, "Not checked yet" needs its subject.
+import { listed } from './proof-headline.js';
 import { putSaid } from './said-place.js';
 
 const CUT = 'margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;';
-// As wide as one row of controls leaves free. The lines are broken by `lines`, each cut at its end if it must be:
+// As wide as the header's empty middle. The lines are broken by `lines`, each cut at its end if it must be:
 // Proof has all the words.
-const BESIDE = `${CUT}flex:none;margin-inline-start:8px;font-size:0.8125rem;line-height:1.25;max-block-size:2.5em;`
-  + 'text-align:end;white-space:pre;inline-size:clamp(76px, 100vw - 884px, 300px)';
-const DOT = ' · ';
+const BESIDE = `${CUT}flex:1 1 0;min-width:76px;margin-inline-start:8px;font-size:0.8125rem;line-height:1.25;`
+  + 'max-block-size:2.5em;text-align:end;white-space:pre';
+const DOT = ' · ', NOTHING = /^Clean| not checked$/, CLEAN = /^Clean on ([^,]+)$/;
 
 /** The words, without what the summary itself hides. @param {HTMLElement} found */
 const wordsOf = (found) => [...found.childNodes].map((node) =>
@@ -22,6 +23,23 @@ function lines(node, text) {
   if (text.includes(DOT) && node.scrollWidth > node.clientWidth) node.textContent = text.replace(DOT, '\n');
 }
 
+/** In one line whole, or else its first part that found something, and that there is more where that is not clean.
+ * Clean everywhere is said once. Never half a word.
+ * @param {HTMLElement} node @param {string} text */
+function whole(node, text) {
+  node.textContent = text;
+  node.style.whiteSpace = 'nowrap';
+  const parts = text.split(DOT);
+  if (parts.length > 1 && node.scrollWidth > node.clientWidth) {
+    const first = parts.find((part) => !NOTHING.test(part)) ?? parts[0], clean = parts.map((part) => CLEAN.exec(part));
+    const more = parts.some((part, i) => part !== first && !clean[i]);
+    node.textContent = more ? `${first}${DOT}more in Proof`
+      : clean.every(Boolean) ? `Clean on ${listed(clean.map((found) => found?.[1] ?? ''))}` : first;
+  }
+  // At large text, where the bar keeps two lines, these few words may take both.
+  node.style.whiteSpace = '';
+}
+
 /** @param {{ doc: Document, editor: Element, found: HTMLElement, tight?: MediaQueryList }} ctx `tight`: the header has
  * no room for them @returns {HTMLElement} the words beside Check page */
 export function drawFound({ doc, editor, found, tight }) {
@@ -31,7 +49,7 @@ export function drawFound({ doc, editor, found, tight }) {
     words.setAttribute('aria-hidden', 'true');
     return words;
   });
-  line.style.cssText = `${CUT}white-space:nowrap`;
+  line.style.cssText = `${CUT}flex:1 1 0`;
   putSaid(editor, [line], 'check');
   let last = '';
   const draw = () => {
@@ -41,15 +59,21 @@ export function drawFound({ doc, editor, found, tight }) {
     beside.style.cssText = BESIDE;
     if (away) beside.style.display = 'none';
     lines(beside, text);
-    line.textContent = !away ? '' : text === 'Not checked yet' ? 'Page not checked yet' : text;
+    whole(line, below());
   };
-  const Observer = doc.defaultView?.MutationObserver;
+  const below = () => {
+    const text = tight?.matches ? wordsOf(found) : '';
+    return text === 'Not checked yet' ? 'Page not checked yet' : text;
+  };
+  const Observer = doc.defaultView?.MutationObserver, Sized = doc.defaultView?.ResizeObserver;
   if (Observer) {
     new Observer(draw).observe(found, { childList: true, characterData: true, subtree: true, attributes: true });
   }
   tight?.addEventListener?.('change', draw);
   // Its place gets wider and narrower with the window.
   doc.defaultView?.addEventListener?.('resize', () => { if (!tight?.matches) lines(beside, wordsOf(found)); });
+  // Nor has the line a width while something else is said there.
+  if (Sized) new Sized(() => whole(line, below())).observe(line);
   // The beginning is drawn once it stands in the page, where its width can be read.
   Promise.resolve().then(draw);
   return beside;

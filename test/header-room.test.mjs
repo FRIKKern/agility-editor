@@ -114,6 +114,27 @@ test('what the check found stands beside Check page, and where the header is ful
   assert.deepEqual(shown(), ['1 problem on Web\nEmail: 3 differences', '']);
 });
 
+test('in a narrow bar the result shows whole parts only, and says there is more', async () => {
+  const page = open({ width: 390, height: 844, em: 16 });
+  const line = /** @type {HTMLElement} */ (page.editor.querySelector('[data-slot=agility-found]'));
+  // Ten px a letter, in 340 px.
+  Object.defineProperties(line, { scrollWidth: { get: () => (line.textContent ?? '').length * 10 },
+    clientWidth: { value: 340 } });
+  const says = async (/** @type {string} */ words) => {
+    /** @type {Element} */ (page.doc.querySelector('[data-slot=agility-surface-parity]')).textContent = words;
+    await new Promise((done) => { setTimeout(done); });
+    return line.textContent;
+  };
+  assert.equal(await says('7 problems on Web · Email: 7 differences from Web · Terminal: 8'),
+    '7 problems on Web · more in Proof');
+  assert.equal(await says('Clean on Web · Email: 7 differences · Terminal: 8'), 'Email: 7 differences · more in Proof');
+  assert.equal(await says('Clean on Web · Terminal: 2'), 'Clean on Web · Terminal: 2', 'what fits stays whole');
+  // More is said to be there only when it found something, or was not checked.
+  assert.equal(await says('Clean on Web · Clean on Email · Clean on Terminal'), 'Clean on Web, Email and Terminal');
+  assert.equal(await says('Email: 7 differences from Web · Clean on Terminal'), 'Email: 7 differences from Web');
+  assert.equal(await says('Clean on Web and Email · Terminal not checked'), 'Clean on Web and Email · more in Proof');
+});
+
 test('Publish request stands right after Check page', () => {
   const { doc } = open({ width: 1280, height: 800, em: 16 });
   assert.equal(doc.getElementById('check')?.nextElementSibling, doc.querySelector('[data-slot=agility-publish]'),

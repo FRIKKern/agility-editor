@@ -2,7 +2,7 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { frameChosen } from './chosen-frame.js';
+import { frameChosen, stopMark } from './chosen-frame.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const AREAS = { left: '1,1,3,9', middle: '1,9,3,17', right: '1,17,3,25', under: '3,1,4,25' };
@@ -37,14 +37,25 @@ test('blocks chosen together get one frame only when nothing else is inside it',
   deepEqual(choose(), none);
 });
 
-test('a press marks the canvas as pointed at, and any key takes that away', t => {
-  const { window, canvas, choose } = canvasOf(t), pointed = () => canvas.hasAttribute('data-pointed');
+test('a key anywhere on the page counts until the next press, and an editor taken down hears nothing', t => {
+  const { window, canvas, choose } = canvasOf(t), keys = () => canvas.getAttribute('data-keys');
+  const send = (type, at = {}) => window.document.querySelector('i').dispatchEvent(
+    Object.assign(new window.Event(type, { bubbles: true }), at));
   choose('left');
-  equal(pointed(), false);
-  canvas.firstElementChild.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
-  equal(pointed(), true);
+  send('pointerdown');
+  equal(keys(), null);
   choose('middle');
-  equal(pointed(), true, 'choosing does not change it');
-  window.document.querySelector('i').dispatchEvent(new window.Event('keydown', { bubbles: true }));
-  equal(pointed(), false, 'a key anywhere on the page');
+  equal(keys(), null, 'choosing does not change it');
+  send('keydown');
+  equal(keys(), '');
+  send('pointermove', { clientX: 5, clientY: 5 });
+  equal(keys(), 'before', 'the pointer moves: the keyboard still came last');
+  send('pointerdown');
+  equal(keys(), null);
+  stopMark(canvas);
+  send('keydown');
+  equal(keys(), null);
+  choose('left');
+  send('keydown');
+  equal(keys(), '', 'drawn again, it listens again');
 });

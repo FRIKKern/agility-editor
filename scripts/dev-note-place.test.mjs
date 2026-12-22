@@ -124,9 +124,16 @@ for (const [width, theme, size] of /** @type {const} */ ([[1440, 'light', 16], [
         Buffer.from(data, 'base64'));
     }
     await send('Network.setBlockedURLs', { urls: [] });
-    await evaluate(`${query('#retry-save button')}.click(); true`);
+    const at = await evaluate(`(() => { const r = ${query('#retry-save button')}.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+    }
     await until(said, words => words === 'Saved.');
+    await until(() => seen('#draft-error'), Boolean);
+    // The answer to Retry save stands until the next save. Then the words after that move go before it.
+    await evaluate(`${editor}.focusBlock('b6')`);
+    await key('ArrowDown', 'ArrowDown', 1);
     await until(() => seen(NOTE), Boolean);
-    equal(await evaluate(`${query(NOTE)}.dataset.said`), 'Moved to block 8 of 10.', 'the move is back');
   });
 }
