@@ -4,12 +4,12 @@
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
-import { addedSaid } from '../src/chrome/palette-mount.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid } from '../src/element/move-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
+import { barSentences } from './bar-sentences.mjs';
 
 const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
@@ -128,8 +128,7 @@ export function sentences(page, touch) {
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
     add(stepSaid(side, 'Undo ' + label), /^(Undid|Redid|Undone|Redone)/);
-  for (const blockIds of [ids, ids.slice(0, 1)]) add(addedSaid(/** @type {any} */ (
-    { label: 'Inserted Hero', blockIds, state: { section: page } })), /^Added Hero[.:]/, {}, true);
+  barSentences(page, add);
   return out;
 }
 
