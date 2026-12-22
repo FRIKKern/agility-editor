@@ -49,7 +49,13 @@ async function open(id) {
   say('Ready');
 }
 addEventListener('beforeunload', event => { if (window.app?.unsaved) event.preventDefault(); });
-window.go = async id => { window.app.destroy(); window.app = null; status.textContent = ''; await open(id); };
+window.go = async id => {
+  window.app.destroy();
+  window.app = null;
+  status.textContent = '';
+  history.pushState(null, '', '?page=' + id);
+  await open(id);
+};
 await open(new URLSearchParams(location.search).get('page'));`;
 
 /** @param {{ surface: string, state: 'published' | 'draft', numbers?: 'same' | 'different' }} options */

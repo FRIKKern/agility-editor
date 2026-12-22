@@ -117,9 +117,12 @@ export async function visit(port, server, surface) {
       await type(text, 20);
       return evaluate(`${at}.value.includes(${JSON.stringify(text)})`);
     },
-    /** The paragraphs as drawn, an open text box included. */
-    paragraphs: () => evaluate(`${EDITOR}.section.blocks.filter((b) => b.type === 'paragraph').map((b) => {
-      const el = document.querySelector('[data-block-id="' + CSS.escape(b.id) + '"]');
-      return (el?.querySelector('textarea')?.value ?? el?.textContent ?? '').trim(); }).join(' ')`),
+    /** The words of the paragraphs in the editor, and those in an open text box that aren't among them yet. A box for
+     * the next paragraph is open inside the one above it, whose words are still there. */
+    paragraphs: () => evaluate(`(() => {
+      const open = ${BOX}, on = open?.closest('[data-block-id]')?.dataset.blockId;
+      const next = open?.getAttribute('aria-label')?.startsWith('New paragraph');
+      return ${EDITOR}.section.blocks.filter((b) => b.type === 'paragraph').map((b) =>
+        b.id !== on ? b.text : next ? b.text + ' ' + open.value : open.value).join(' '); })()`),
     openBox: () => evaluate(`${BOX}?.value ?? null`) };
 }

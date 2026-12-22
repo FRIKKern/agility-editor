@@ -1,6 +1,7 @@
 // Two pages after each other in one tab: does anything of one ever reach the other? TREE names the code under test.
 import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { startPages, WORDS } from '../test-support/two-pages-server.mjs';
 import { chrome, visit } from '../test-support/two-pages-tab.mjs';
@@ -64,6 +65,9 @@ test(`two pages in one tab, ${TREE}`, async (t) => {
 
       server.control.delay = 700;
       await tab.write(' beacon');
+      // Paper waits 350 ms before it saves.
+      if (surface === 'paper') await sleep(450);
+      seen.onItsWay = server.control.inflight;
       if (surface !== 'own') await tab.go('two');
       server.control.delay = 0;
       if (surface !== 'own') {
