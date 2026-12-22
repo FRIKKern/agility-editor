@@ -49,7 +49,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       t.diagnostic(`hero: ${JSON.stringify(hero)}`);
       deepEqual(hero, { said: 'Added Hero: heading, paragraph, action. Enter saves and '
         + 'goes to the first paragraph below. Esc saves here.',
-        role: 'status', shown: true, focus: 'hero-title-1', typing: true }, 'the Hero is named with its parts, and its title is open');
+        role: 'status', shown: true, focus: 'hero-title-1', typing: true },
+      'the Hero is named with its parts, and its title is open');
       await shot('palette-said-hero');
 
       await add('heading', 'heading-block-1');

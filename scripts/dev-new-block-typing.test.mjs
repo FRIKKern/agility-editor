@@ -143,3 +143,16 @@ test('words typed while + Block waits for the save before it go into the new blo
     ok((await tab.blocks()).find((block) => block.id === 'p1').text.endsWith('More words.'));
   }
 });
+
+test('a paragraph that grows while it is typed stays above the inspector at 390', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const tab = await openTyping(t, 390, 'light');
+  await tab.start();
+  await tab.add('paragraph');
+  await tab.type('The market opens at nine and closes when the last loaf of bread is sold, so come early and hungry.');
+  await tab.shot('typing-grows');
+  const [box, sheet] = await tab.evaluate(`[document.activeElement.getBoundingClientRect().bottom,
+    document.querySelector('.inspector').getBoundingClientRect().top]`);
+  ok(box <= sheet, `the last line ends at ${box}, above ${sheet}`);
+});
