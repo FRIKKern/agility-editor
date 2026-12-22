@@ -4,7 +4,7 @@
 // in one place each.
 import { createChromeButton } from './button.js';
 import { NO_DESCRIPTION } from './picture-words.js';
-import { putSaid, sayIn } from './said-place.js';
+import { putSaid, sayIn, settleSaid } from './said-place.js';
 
 const GROUP = ':scope > [data-block-type]:not([hidden])', LAYOUT = ':scope > [data-slot=agility-place-disclosure]';
 /** @param {Element | null | undefined} node */
@@ -70,11 +70,13 @@ export function mountLineSaid({ editor, panel, closed, open }) {
     }
     go.host.hidden = !label;
     // A picture that never had a description only waits for one: that gives way to answers.
+    const was = grave;
     grave = asks?.textContent === NO_DESCRIPTION
       && !asks.parentElement?.querySelector('ui-button:not([disabled])') ? 'stands' : 'fault';
     const end = other.indexOf('applied.') + 8;
     const words = asks?.textContent || (label ? `${label} not saved.` : other);
     say(fault, words, words === other && end > 8 ? other.slice(0, end) : '');
+    if (grave !== was) settleSaid(fault); // the same words can weigh more, or less
     kind = wrong ? 'fault' : group?.getAttribute('data-agility-unsaved') === 'true' ? 'stands' : 'answer';
     say(photo, wrong || news);
   }

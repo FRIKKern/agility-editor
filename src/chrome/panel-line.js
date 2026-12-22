@@ -21,6 +21,13 @@ const NAME = '1.75rem', TALL = `calc(${NAME} + 0.5rem + var(--ui-spacing)*9)`;
 /** Opens the form, before something puts the focus in a field of it. @param {Element | null | undefined} inspector */
 export const openForm = (inspector) => { if (inspector) forms.get(inspector)?.(); };
 
+/** Puts the focus in a field of the panel. The form opens first where the closed line hasn't the field.
+ * @param {HTMLElement} field */
+export function enterField(field) {
+  if (!field.getClientRects?.().length) openForm(field.closest?.('.inspector'));
+  field.focus();
+}
+
 /** @param {{ doc: Document, editor: Element, inspector?: Element | null, popover?: { open?: boolean },
  *   say?: (words: string) => void }} ctx `popover` is + Block's menu */
 export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) {
@@ -171,7 +178,11 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
   // Another block, or one that is filled from a field now: the line has other fields.
   for (const type of ['select', 'ops']) editor.addEventListener(`bp-agility:${type}`, draw);
   for (const size of [media, narrow]) size.addEventListener?.('change', draw);
-  new win.MutationObserver(draw).observe(actions, { attributes: true, attributeFilter: ['hidden'] });
+  // Whether a block is chosen, and whether there is a name to show: a page put in anew sends no choice.
+  const watch = new win.MutationObserver(draw);
+  for (const node of [actions, ...title ? [title] : []]) {
+    watch.observe(node, { attributes: true, attributeFilter: ['hidden'] });
+  }
   // Another width, a longer name, larger text, or a block of another kind: the line has other room.
   const sized = win.ResizeObserver && new win.ResizeObserver(draw);
   for (const node of [page, name, ...panel.querySelectorAll(':scope > [data-in-line]')]) sized?.observe(node);
