@@ -100,9 +100,10 @@ export function createSaveState(editor, retry, region) {
     win[sent || unsaved ? 'addEventListener' : 'removeEventListener']('beforeunload', warnUnsaved);
   }
 
-  /** `standing` lines follow the message, and are read out once, not again after each edit.
+  /** `standing` lines follow the message, and are read out once, not again after each edit. A `short` message takes no
+   * room, so it moves nothing.
    * @param {string} message @param {string} [standing] */
-  function show(message, calm = false, standing = '') {
+  function show(message, calm = false, standing = '', short = calm) {
     region.style.color = 'var(--ui-foreground)';
     region.toggleAttribute('data-saving', calm);
     const text = [message, standing].filter(Boolean).join('\n');
@@ -112,8 +113,7 @@ export function createSaveState(editor, retry, region) {
     region.setAttribute('aria-live', news && news === said ? 'off' : 'polite');
     said = news;
     region.textContent = text;
-    // "Saving…" and "Saved." take no room, so they move nothing.
-    sayShort(region, calm ? message.length + Number(Boolean(message && standing)) : 0);
+    sayShort(region, short ? message.length + Number(Boolean(message && standing)) : 0);
   }
 
   return {
@@ -125,7 +125,8 @@ export function createSaveState(editor, retry, region) {
       sent = isSave || !conflicted;
       guard();
       // An error stays in view while a save an edit started is on its way.
-      if (!isSave || pressed || !saveError) show(isSave ? 'Saving…' : '', isSave, isSave ? notes : '');
+      // Retry save stays beside the words while it is tried.
+      if (!isSave || pressed || !saveError) show(isSave ? 'Saving…' : '', isSave, isSave ? notes : '', !saveError);
       pressed = false;
     },
     /** @param {ToFix} [toFix] */

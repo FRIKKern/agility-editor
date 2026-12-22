@@ -10,7 +10,7 @@
 // canvas scrolls sideways, as the bar does.
 const PLACE = 'position:sticky;inset-inline-start:0;z-index:1;display:flex;flex-wrap:wrap;align-items:baseline;'
   + 'margin:calc(var(--pad)*-1) calc(var(--pad)*-1) 0;font-size:0.875rem;line-height:1.5';
-const SHORT = 'position:absolute;inset:1px auto auto 1rem;font-size:0.8125rem;line-height:1.25rem;pointer-events:none';
+const SHORT = 'position:absolute;inset:3px auto auto 1rem;font-size:0.8125rem;line-height:1.25rem;pointer-events:none';
 
 /** Moves the save status, its buttons and Reset's own line under the editor's bar. @param {HTMLElement} editor
  * @param {(HTMLElement | null | undefined)[]} parts */

@@ -9,14 +9,14 @@ import { freePort } from '../test-support/chrome-env.mjs';
 import { author, ONE } from '../test-support/text-owner-author.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
 
+const CONTROL = ':is(a, button, [data-slot=button], [role=radio])', BAR = 'bp-agility > [data-slot=agility-bar]';
 const DIR = process.env.AGILITY_EVIDENCE_DIR;
 const REASON = 'The second paragraph is longer than this page allows. Make it shorter, or split it in two, and save '
   + 'the page again.';
 /** Where every control in the header and the bar stands in the page, by name, and the canvas. */
 const PLACES = `(() => {
   const at = (node) => { const r = node.getBoundingClientRect(); return [r.left, r.top + scrollY].map(Math.round); };
-  const controls = document.querySelectorAll('.top :is(a, [data-slot=button], [role=radio]), '
-    + 'bp-agility > [data-slot=agility-bar] :is([data-slot=button], [role=radio])');
+  const controls = document.querySelectorAll('.top ${CONTROL}, ${BAR} ${CONTROL}');
   return { controls: Object.fromEntries([...controls].filter((node) => node.getClientRects().length)
     .map((node) => [node.textContent.trim(), at(node)])),
   canvas: at(document.querySelector('[data-slot=agility-canvas]')) };
@@ -28,8 +28,8 @@ const CLEAR = `(() => {
   const said = box(document.querySelector('#draft-error')), meets = (r) => r.left < said.right && said.left < r.right
     && r.top < said.bottom && said.top < r.bottom;
   return said.width > 20 && said.left >= 0 && said.right <= innerWidth
-    && ![...document.querySelectorAll('bp-agility > [data-slot=agility-bar] :is([data-slot=button], [role=radio]), '
-      + '[data-block-id] :is(h1, p)')].some((node) => meets(box(node)) || meets(node.getBoundingClientRect()));
+    && ![...document.querySelectorAll('${BAR} ${CONTROL}, #retry-save button, [data-block-id] :is(h1, p)')]
+      .some((node) => meets(box(node)) || meets(node.getBoundingClientRect()));
 })()`;
 
 /** @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} scheme @param {number} px
@@ -88,7 +88,12 @@ for (const [width, scheme, px] of RUNS) {
     a.hold();
     await a.pressOn(`document.querySelector('#retry-save button')`);
     await a.sent();
-    await a.during(async () => assert.deepEqual(await a.places(), before, 'nor for the next try'));
+    await a.during(async () => {
+      assert.equal(await a.said(), 'Saving…');
+      assert.deepEqual((await a.places()).controls, before.controls, 'nor for the next try');
+      assert.equal(await a.clear(), true, '“Saving…” stands beside Retry save');
+      await a.shot('trying-again');
+    });
     await a.answered();
     assert.equal(await a.said(), 'Saved.');
     assert.deepEqual(await a.places(), before, 'all is where it was');
