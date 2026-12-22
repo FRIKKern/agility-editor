@@ -39,8 +39,13 @@ export function withAssetBase(html, origin) {
   return html.replace('<meta charset="utf-8">', `<meta charset="utf-8"><base href="${origin}/">`);
 }
 
+const MARKER = '<!-- barkui -->';
 export function injectBarkui(template, assets) {
-  return template.replace('<!-- barkui -->', [
+  if (!template.includes(MARKER)) {
+    throw new Error(`The page has no ${MARKER} marker, so the editor’s styles and parts can’t be put in. `
+      + 'Write it in <head>, spaces and all.');
+  }
+  return template.replace(MARKER, [
     stylesheets(assets.css),
     `<script type="importmap">${JSON.stringify(assets.importMap)}</script>`,
     '<script type="module" src="/barkui/boot.js"></script>',

@@ -66,8 +66,9 @@ async function open(t, at = 1440) {
 }
 
 test('a fresh load picks Wide at 1440 px and Compact at 390 px', async t => {
-  assert.deepEqual((await open(t, 1440)).shown(), ['wide', '1440px', '1440 px · Wide']);
-  (await open(t, 1440)).app.destroy();
+  const wide = await open(t, 1440);
+  assert.deepEqual(wide.shown(), ['wide', '1440px', '1440 px · Wide']);
+  wide.app.destroy();
   assert.deepEqual((await open(t, 390)).shown(), ['compact', '375px', '375 px · Compact']);
 });
 

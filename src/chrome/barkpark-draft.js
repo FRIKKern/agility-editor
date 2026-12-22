@@ -24,6 +24,8 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
    * @param {string} url @param {AbortSignal | undefined} signal @param {string | undefined} body
    * @param {boolean} change */
   async function reach(url, signal, body, change) {
+    if (typeof token !== 'function')
+      throw new TypeError('token is not a function. Give `token` a function that returns the access token.');
     const bearer = await token();
     if (!bearer) throw new Error('Sign in to access this draft.');
     const headers = { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' };

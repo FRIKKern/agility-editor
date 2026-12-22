@@ -53,6 +53,9 @@ up. `app.reopen()` still rejects while a save is on its way or waits.
 Mount and reopen read the draft, or the published page when it has no draft. `app.published` is true for the published
 page, so you can tell the author which one they see.
 
+A container holds one editor, and a second mount there is refused. To give up a mount before it is ready, as a framework
+may in development, abort the `signal` you gave it: it rejects and leaves nothing. Later, call `app.destroy()`.
+
 ### A page that has no draft
 
 Opening it stores nothing. The first save of a change makes the draft, and `app.published` turns false. The published
@@ -155,6 +158,31 @@ After an uncertain `store.save(snapshot)` on a `barkparkDraft` handle, call
 This reads once without writing. A newer revision with matching sections, fields and values returns the server draft.
 Otherwise you get the original snapshot and revision. A mismatch cannot rule out a later writer or a pending commit.
 Keep any subsequent local edits separate.
+
+## A whole section
+
+A section holds blocks and says where each one stands. This is all it needs:
+
+```js
+const section = {
+  type: 'section', id: 's1',
+  blocks: [ // In the order they are read. Each has an id of its own.
+    { id: 'h1', type: 'heading', level: 1, heading: 'A day by the sea' },
+    { id: 'p1', type: 'paragraph', text: 'Take the first boat.' },
+  ],
+  layout: {
+    mode: 'place', article: true, relations: [],
+    grid: { row: 'token:row.m', gap: 'token:gap.m' },
+    frames: { // The wide page and the phone.
+      wide: { cols: 24, ref: true, places: { h1: { area: [1, 5, 2, 21] }, p1: { area: [2, 5, 3, 21] } } },
+      compact: { cols: 8, places: { h1: { area: [1, 1, 2, 9] }, p1: { area: [2, 1, 3, 9] } } },
+    },
+  },
+};
+```
+
+`area` is the grid lines the block stands between, counted from 1: top, left, bottom, right. A section that can't be
+read is refused, and `error.message` names up to three places and what should be there.
 
 ## Edit rich text alone
 
