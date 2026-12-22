@@ -106,6 +106,16 @@ export async function popup(tab, row, trigger) {
     const node = await visit(tab, row);
     if (!pending.delete(indexOf(row, node))) continue;
     if (node.name.value === 'Reset') {
+      // Reset closes the menu. What follows it there, as Live page in a narrow window, is tried first.
+      const after = pending.size;
+      for (let n = 0; n < after; n++) {
+        await press('Tab');
+        const next = await visit(tab, row);
+        ok(pending.delete(indexOf(row, next)), next.name.value + ' after Reset');
+        await exercise(tab, row, next);
+        operated(row, next);
+      }
+      for (let n = 0; n < after; n++) await press('Tab', SHIFT);
       await resetDialog(tab, row);
       operated(row, node);
       deepEqual([...pending], [], 'More menu');
@@ -191,15 +201,16 @@ export async function exercise(tab, row, node) {
     await press('Home', SHIFT);
     ok(await tab.evaluate('document.activeElement.selectionEnd > document.activeElement.selectionStart'), name);
   } else {
-    ok(['button', 'searchbox', 'textbox', 'spinbutton'].includes(role), role + ' ' + name);
-    const event = role === 'button' ? 'click' : 'beforeinput';
+    const pressed = ['button', 'link'].includes(role);
+    ok(pressed || ['searchbox', 'textbox', 'spinbutton'].includes(role), role + ' ' + name);
+    const event = pressed ? 'click' : 'beforeinput';
     await tab.evaluate(`window.activated = false;
       document.activeElement.addEventListener('${event}', (e) => {
         window.activated = !e.defaultPrevented;
         e.preventDefault();
         e.stopImmediatePropagation();
       }, { capture: true, once: true })`);
-    await press(role === 'button' ? 'Enter' : '1');
+    await press(pressed ? 'Enter' : '1');
     equal(await tab.evaluate('window.activated'), true, name + ' keyboard ' + event);
   }
 }
