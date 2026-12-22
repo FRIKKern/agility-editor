@@ -4,12 +4,16 @@ import { each, line, twice } from './text-owner-breaks.mjs';
 const both = (/** @type {string[]} */ ...names) => names.flatMap(twice);
 const page = (/** @type {string[]} */ ...names) => names.map((name) => `${name}, page`);
 /** The form throws its words away when the author turns to something else. */
-const THROWN = line('paragraph-editor.js', '!pressed) was.close(); };', '!pressed) was.finish(); };');
+export const THROWN = line('paragraph-editor.js', '!pressed) was.close(); };', '!pressed) was.finish(); };');
 /** Nobody asks an open form. */
 const NOT_ASKED = line('paragraph-editor.js', 'editing?.close(true) ?? true', 'true');
+/** The form stays open, wherever the author goes. */
+export const LEFT = { files: [['paragraph-editor.js', '!pressed) was.close(); };', '!pressed) return; };'],
+  ['paragraph-editor.js', 'editing?.close(true) ?? true', 'true']] };
 /** Nothing waits for an open box. */
 const NO_WAIT = line('open-box.js', "if (!Observer || !", 'if (Observer || !');
-const FORM_LEFT = line('standalone-history.js',
+/** An agent's step doesn't wait for the form. */
+export const FORM_LEFT = line('standalone-history.js',
   'doc.activeElement?.closest?.(WRITING) ?? el.querySelector?.(FORM);',
   "doc.activeElement?.closest?.('[data-slot=agility-text]');");
 const ESCAPE = line('paragraph-editor.js', 'if (event.isComposing || event.keyCode === 229) return;', '');
@@ -31,7 +35,7 @@ export const BOX_BREAKS = [
   ...each(line('standalone-conflict.js', 'doc.activeElement?.closest?.(WRITING)', 'false'), /letters are lost/,
     ...page('someone else’s version is told of while a panel field is open',
       'someone else’s version is told of while the form is open')),
-  ...each(line('block-inspector-row.js', 'filter((id) => !undone.includes(id))', 'filter(Boolean)'),
+  ...each(line('block-inspector-row.js', 'sync(false, Boolean(back) && undone.includes(chosen), undone);', 'sync();'),
     /old words come back/, ...page('words kept for a block that Undo changes')),
   ...each(line('block-inspector-row.js', 'return !wrong;', 'return true;'), /Undo goes on without the words/,
     ...page('Undo in the bar with words in a panel field that can’t be applied')),

@@ -1,6 +1,7 @@
 // Nine ways these tests once let a wrong page through, or would have stopped a right one. For each: what is changed,
 // the case that must see it, and what it then says. Without words the case must pass: the page is right, only made in
 // another way (scripts/text-owner-proof.mjs).
+import { FORM_LEFT, LEFT, THROWN } from './text-owner-box-breaks.mjs';
 import { BLIND, CARET, DROPPED, line, SHELL, STATE, twice } from './text-owner-breaks.mjs';
 
 /** @typedef {[point: string, what: string, names: string[], broken: object, wrong?: RegExp]} Nine */
@@ -31,7 +32,8 @@ export const NINE = [
       set: (on) => { el.toggleAttribute('readonly', on); } });`)],
   ['3', 'the bar moves under the press', page(...['Compact is pressed', 'a width is pressed', 'Undo in the bar']
     .flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
-    line(STATE, 'mountSavePlace(editor, ', '((...parts) => parts)(editor, '),
+    { files: [[STATE, 'mountSavePlace(editor, ', '((...parts) => parts)(editor, '],
+      [STATE, 'sayShort(region, short ?', 'sayShort(region, false ?']] },
     /view does not change|Undo takes something else/],
   ['3', 'right: the line about saving stands in a corner', page(...['Compact is pressed', 'a width is pressed',
     'Undo in the bar'].flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
@@ -65,7 +67,7 @@ export const NINE = [
     'an agent changes another paragraph while a text is open',
     'an agent changes another paragraph while a panel field is open'), BLIND, /written over/],
   ['7.2', 'the agent’s step closes the form', page('an agent changes another paragraph while the form is open'),
-    AS_IT_IS, /letters are lost.*not told/],
+    FORM_LEFT, /letters are lost/],
   ['7.2', 'nobody says that the page changed somewhere else', page(
     'someone else’s version is told of while a text is open',
     'an agent changes another paragraph while a text is open'),
@@ -119,7 +121,7 @@ export const NINE = [
     'a width is pressed with a text open, app', 'the email preview is pressed with a text open, page'], DROPPED,
     /letters are lost/],
   ['8.3', 'the form is left behind', [...twice('Canvas text shows longer words with the form open'),
-    ...page('the email preview is pressed with the form open')], AS_IT_IS, /form is not applied/],
-  ['8.3', 'the press closes the form without its words', twice('a width is pressed with the form open'), AS_IT_IS,
+    ...page('the email preview is pressed with the form open')], LEFT, /form is not applied/],
+  ['8.3', 'the press closes the form without its words', twice('a width is pressed with the form open'), THROWN,
     /letters are lost/],
 ];
