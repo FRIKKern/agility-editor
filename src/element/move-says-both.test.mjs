@@ -134,7 +134,7 @@ test('a block without a place of its own on the phone: moved past it and back, t
     key(arrow);
     assert.equal(order(), now);
     assert.deepEqual(el.section.layout.frames.compact, compact);
-    assert.match(note(), /^Moved Image .+\. Block [34] of 4\.$/);
+    assert.match(note(), /^Moved Image .+\. Block [34] of 4\. The phone page stays as it was\.$/);
   }
 });
 
