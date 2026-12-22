@@ -1,4 +1,0 @@
-{
- "about": "Text-owner cases that are red today: what each one fails on, the row in docs/FAULTS.md, and why. The list only shrinks: whoever fixes a fault takes its cases off.",
- "red": []
-}
