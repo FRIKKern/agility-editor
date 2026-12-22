@@ -9,6 +9,9 @@ import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { completeAddressBox } from './address-box.js';
 import { createChromeButton } from './button.js';
 import { locked } from './save-lock.js';
+import { hasAddress } from './words-address.js';
+
+const ADDRESS = 'Press Apply link, or clear the address.';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
  * @param {ReturnType<typeof import('./field-flow.js').fieldFlow>} flow
@@ -44,12 +47,16 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     if (was) was.form.querySelector(`[${COMPOSING}]`) ? setTimeout(run) : queueMicrotask(run);
   };
   const press = event => {
-    if (!event.target.closest?.('[data-slot=agility-canvas]') || !editing || editing.form.contains(event.target)) {
-      return;
-    }
+    if (event.button || !event.target.closest?.('[data-slot=agility-canvas]') || !editing
+      || editing.form.contains(event.target)) return;
     pressed = true;
-    const end = () => setTimeout(() => { pressed = false; leave(); });
-    for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, end, { once: true, capture: true });
+    const win = doc.defaultView, heard = new win.AbortController(), { signal } = heard;
+    const end = () => { heard.abort(); setTimeout(() => { pressed = false; leave(); }); };
+    // The last two: nobody hears of the release.
+    for (const type of ['pointerup', 'pointercancel', 'contextmenu']) {
+      doc.addEventListener(type, end, { signal, capture: true });
+    }
+    win.addEventListener('blur', end, { signal });
   };
   editor.addEventListener('pointerdown', press, true);
   const forget = askFirst(editor, () => editing?.close(true) ?? true);
@@ -107,28 +114,29 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       });
     };
     let refused = '', linked = '';
+    const say = text => { if (note.textContent !== text) note.textContent = text; };
+    /** Whether an address is written that the chosen words don't have. Nobody guesses what it was for, or drops it. */
+    const unfinished = () => rich && link.value !== linked
+      && !hasAddress(runs, input.selectionStart, input.selectionEnd, link.value);
     /** `asked`: for something that waits when the words can't be put in the page. */
     const close = (asked = false) => {
       // The author is still in it, or only looks at another window.
       const here = form.contains(deepActiveElement(form)) || (form.isConnected && doc.hasFocus?.() === false);
       if (here && !asked && current()?.id === block.id) return false;
       if (page() !== from || !flow.target(block.id)) { finish(); return true; }
-      // An address that was typed belongs to the words that were selected for it.
-      const address = rich && link.value && link.value !== linked;
-      if (!address || mark('link', false)) {
-        const now = JSON.stringify(runs);
-        if (now === opened) { finish(); return true; }
-        if (asked || refused !== now) apply();
-        if (editing?.form !== form) return true;
-        refused = now;
-      }
+      const address = unfinished(), now = JSON.stringify(runs);
+      if (!address && now === opened) { finish(); return true; }
+      if (address) say(ADDRESS);
+      else if (asked || refused !== now) apply();
+      if (editing?.form !== form) return true;
+      if (!address) refused = now;
       // A drawing took it away: it goes back to its paragraph, and stays until the words can be used.
       if (!form.isConnected) shownAt(block)?.after(form);
-      if (asked) (address && link.value !== linked ? link : input).focus();
+      if (asked) (address ? link : input).focus();
       return false;
     };
     editing = { id: block.id, form, finish, close };
-    const mark = (kind, stay = true) => {
+    const mark = (kind) => {
       if (kind === 'link') completeAddressBox(link);
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
@@ -137,7 +145,6 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (kind === 'link') linked = link.value;
       note.textContent = '';
       preview();
-      if (!stay) return true;
       input.focus();
       input.setSelectionRange(a, b);
     };
@@ -146,6 +153,13 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       words = input.value;
       preview();
     });
+    link.addEventListener('input', () => { if (note.textContent === ADDRESS && !unfinished()) say(''); });
+    /** What the author asks for with the button or Ctrl+Enter. */
+    const applyNow = () => {
+      if (!unfinished()) return apply();
+      say(ADDRESS);
+      link.focus();
+    };
     const apply = () => {
       if (!words.trim()) return void (note.textContent = 'Enter paragraph text.');
       try {
@@ -166,7 +180,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       // Escape and Enter belong to a letter that is being composed (229: Safari).
       if (event.isComposing || event.keyCode === 229) return;
       if (event.key === 'Escape') finish();
-      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') apply();
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') applyNow();
     });
     function button(label, action) {
       const item = createChromeButton(doc, label, action, true);
@@ -176,7 +190,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     form.append(input.parentElement);
     if (rich) form.append(button('Italic', () => mark('italic')), link.parentElement,
       button('Apply link', () => mark('link')));
-    form.append(button('Apply paragraph', apply), button('Cancel paragraph', finish), note);
+    form.append(button('Apply paragraph', applyNow), button('Cancel paragraph', finish), note);
     anchor.after(form);
     input.focus();
     return true;
