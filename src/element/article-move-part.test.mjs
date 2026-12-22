@@ -26,10 +26,10 @@ function article() {
   page.blocks = BLOCKS.map(({ rows, ...block }) => structuredClone(block));
   for (const [name, left, right, extra] of /** @type {const} */ ([['wide', 5, 21, 0], ['compact', 1, 9, 1]])) {
     let row = 1;
-    page.layout.frames[name].places = Object.fromEntries(BLOCKS.map(({ id, rows }) => {
+    page.layout.frames[name].places = /** @type {any} */ (Object.fromEntries(BLOCKS.map(({ id, rows }) => {
       const area = [row, left, row += rows + extra, right];
       return [id, { area }];
-    }));
+    })));
   }
   return page;
 }
@@ -48,7 +48,7 @@ function open(ids, { frame = 'wide', contract = '0.1', page = article() } = {}) 
   });
   ctrl.setSection(page);
   ctrl.select(ids);
-  const press = (key, props = { altKey: true }) => ctrl.handleKey({ key, ...props });
+  const press = (/** @type {string} */ key, /** @type {object} */ props = { altKey: true }) => ctrl.handleKey({ key, ...props });
   const release = () => ctrl.releaseKey({ key: 'Alt', altKey: false });
   return { ctrl, page, said, errors, ops, press, release };
 }

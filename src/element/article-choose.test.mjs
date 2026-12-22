@@ -94,6 +94,24 @@ test('a free grid keeps Shift+Down for the size, and so does Alt+Shift in an art
   assert.deepEqual(article.el.selected, ['h1']);
 });
 
+test('in an article Alt+Shift never lays a block over other words', () => {
+  const { el, press, page, note, details } = open();
+  el.focusBlock('p1');
+  assert.ok(press('ArrowDown', { altKey: true }));
+  assert.match(note(), /^Paragraph .+ can't grow here\. It would cover the block below\.$/);
+  el.select(['h1', 'p1']);
+  for (const key of ['ArrowDown', 'ArrowDown']) assert.ok(press(key, { altKey: true }));
+  assert.equal(note(), 'Alt+Up or Alt+Down moves the selected blocks together.');
+  dispatchFrom(el, 'keyup', { key: 'Alt' });
+  assert.deepEqual(el.section, page);
+  assert.deepEqual(details('ops'), []);
+  // The last block has nothing below it to cover.
+  el.focusBlock('a1');
+  press('ArrowDown', { altKey: true });
+  dispatchFrom(el, 'keyup', { key: 'Alt' });
+  assert.deepEqual(el.section.layout.frames.wide.places.a1.area, [9, 5, 11, 21]);
+});
+
 function dragging(ids, accept) {
   const { el, doc, details, block, page } = open();
   if (accept) el.accept = accept;

@@ -6,16 +6,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  {
-    "name": "lab main",
-    "run": "for f in article-flow article-order frames pointer roving; do cp main-src/$f.js src/canvas/$f.js; done; cp main-src/article-keys.js src/element/article-keys.js; rm src/canvas/article-said.js src/element/choose-blocks.js; export AGILITY_PART_SHOTS=shots; s=0; node --test --test-concurrency=2 src/element/article-move-part.test.mjs src/element/article-choose.test.mjs scripts/dev-move-a-part.test.mjs || s=1; for f in shots/*.jpg; do echo \"SHOT $f\"; base64 -w 4000 $f; done; echo SHOTEND; exit $s",
-    "minutes": 12
-  },
-  {
-    "name": "lab new",
-    "run": "rm -rf main-src; export AGILITY_PART_SHOTS=shots; s=0; node --test --test-concurrency=2 src/element/article-move-part.test.mjs src/element/article-choose.test.mjs scripts/dev-move-a-part.test.mjs || s=1; for f in shots/*.jpg; do echo \"SHOT $f\"; base64 -w 4000 $f; done; echo SHOTEND; node --test --test-concurrency=2 src/element/article-*.test.mjs src/element/keyboard*.test.mjs src/element/group-gestures.test.mjs src/element/bp-agility-multiselect.test.mjs src/element/bp-agility-pointer.test.mjs src/canvas/pointer.test.mjs src/canvas/roving*.test.mjs test/article-*.test.mjs scripts/dev-article-order.test.mjs scripts/dev-canvas-roving.test.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; git checkout -q HEAD -- main-src; rm -rf main-src shots; node scripts/check.mjs || s=1; exit $s",
-    "minutes": 15
-  }
+  { name: 'lab main', run: 'bash main-src/lab-main.sh', minutes: 12 },
+  { name: 'lab new', run: 'bash main-src/lab-new.sh', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

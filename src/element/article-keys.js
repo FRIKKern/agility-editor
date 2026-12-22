@@ -3,7 +3,7 @@
 import { articleFlow, stepArticle } from '../canvas/article-flow.js';
 import { partName, partPlace, partStuck } from '../canvas/article-said.js';
 import { blockChooser } from './choose-blocks.js';
-import { handleMoveKey, keyChord, keyFlags, moveByKey } from './keyboard.js';
+import { covers, handleMoveKey, keyChord, keyFlags, moveByKey } from './keyboard.js';
 import { moveWrites } from './move-writes.js';
 import { moveGesture } from './move-gesture.js';
 import { moveSaid, stuckSaid } from './move-said.js';
@@ -29,6 +29,20 @@ export function editorKeys(host, run, commit, read, callbacks) {
   const writes = moveWrites(host, () => read().locked, callbacks.takeHistory, move, gesture.end);
   const say = text => host.onSay?.(text);
   const choose = blockChooser(say);
+  // The blocks last moved. While a write runs, several blocks go on only if they are the ones already moving.
+  let part = '';
+
+  /** Keys that would lay article blocks over other words: say what to do instead.
+   * @param {Key} ev @param {Section} page @param {string} frame @param {string[]} ids */
+  function refused(ev, page, frame, ids) {
+    const many = ids.length > 1, resize = keyChord(ev) === 'resize';
+    if (!resize && !(many && ev.key === ' ' && keyFlags(ev).plain) || !articleFlow(page, frame, ids)) return false;
+    const fields = host.getFields?.();
+    if (resize && !covers(page, frame, ids, moveByKey(page, frame, ids, ev, fields).ops)) return false;
+    say(many ? 'Alt+Up or Alt+Down moves the selected blocks together.'
+      : `${partName(page, ids, fields)} can't grow here. It would cover the block below.`);
+    return true;
+  }
 
   /** @param {Section} page @param {string} label @param {Parameters<typeof commit>[2]} ops
    * @param {symbol} group @param {(accepted: Section) => string} [message] */
@@ -99,12 +113,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!keys.lifted() && choose(ev, { section, ids, movable: read().allowed && !host.isReadOnly() })) return true;
       if (input.reorder(ev)) return true;
       if (locked) return false;
-      // Lifted, several blocks would go one grid row at a time and land on the words between.
-      if (ev.key === ' ' && keyFlags(ev).plain && ids.length > 1 && !keys.lifted() &&
-        articleFlow(section, frame, ids)) {
-        say('Alt+Up or Alt+Down moves the selected blocks together.');
-        return true;
-      }
+      if (!keys.lifted() && refused(ev, run.preview ?? section, frame, ids)) return true;
       return handleMoveKey(keys, ev, {
         ...callbacks, section: run.preview ?? section, ids, frame: () => frame, fields: host.getFields,
         move(ops, label) {
@@ -126,7 +135,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (writes.historyPending) { say('Wait for Undo or Redo to finish.'); return true; }
       const horizontal = ev.key === 'ArrowLeft' || ev.key === 'ArrowRight';
       const flow = articleFlow(run.preview ?? section, frame, ids);
-      if (!allowed || !ids.length || !flow) {
+      const id = ids.join(JOIN);
+      if (!allowed || !ids.length || !flow || (locked && ids.length > 1 && id !== part)) {
         if (locked) say(`Wait for saving to finish before moving ${ids.length > 1 ? 'these blocks' : 'this block'}.`);
         // This host can't take a new order. Going one grid row at a time would cover other words, so stay.
         else if (flow && ids.length > 1 && !horizontal && !keys.lifted()) {
@@ -137,8 +147,9 @@ export function editorKeys(host, run, commit, read, callbacks) {
       }
       const preview = horizontal && (!gesture.group || run.preview) && !locked && !writes.waiting;
       const group = gesture.touch();
+      part = id;
       if (preview) return false;
-      writes.enqueue({ key: ev.key, group, id: ids.join(JOIN), frame });
+      writes.enqueue({ key: ev.key, group, id, frame });
       return true;
     },
   };
