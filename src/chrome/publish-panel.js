@@ -29,6 +29,8 @@ const FIRST_LAST = 'When you publish, everyone who can open the site can read th
 const START = 'Publish…', SEND = 'Publish now', STOP = 'Don’t publish';
 const FLAT = 'margin:0;max-width:70ch;overflow-wrap:anywhere;';
 let next = 0;
+/** How many panels stand in for the bar's Publish request. @type {WeakMap<Element, number>} */
+const panels = new WeakMap();
 
 /** @param {Document} doc @param {string} tag @param {string} [text] @param {string} [style] */
 function make(doc, tag, text = '', style = '') {
@@ -215,26 +217,37 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     land();
   }
 
-  const bar = app.editor.querySelector('[data-slot=agility-publish] [data-slot=button]');
+  const asks = /** @type {HTMLElement | null} */ (app.editor.querySelector('[data-slot=agility-publish]'));
+  const bar = asks?.querySelector('[data-slot=button]'), held = Boolean(asks?.contains(doc.activeElement));
+  /** One place says whether the page can be published: the bar's Publish request is away while a panel is here.
+   * @param {number} more */
+  function standIn(more) {
+    if (!asks) return;
+    const count = (panels.get(asks) ?? 0) + more;
+    panels.set(asks, count);
+    asks.hidden = count > 0;
+    // Its own style would show it.
+    asks.style.display = count > 0 ? 'none' : 'grid';
+  }
   const Observer = doc.defaultView?.MutationObserver;
-  // The bar's Publish request follows Check page. What stands here follows it.
+  // It still follows Check page, unseen. What stands here follows it.
   const watch = bar && Observer ? new Observer(checked) : undefined;
   watch?.observe(bar, { attributes: true, attributeFilter: ['data-disabled', 'title'] });
   app.editor.addEventListener('bp-agility:ops', changed);
   app.editor.addEventListener('bp-agility:unsaved', changed);
   app.editor.addEventListener('bp-agility:reopen', checked);
-  // The bar's Publish request goes on to here.
-  const requested = () => { if (!busy && !review) void show(); };
-  app.editor.addEventListener('bp-agility:publish-request', requested);
   fix();
   idle();
+  standIn(1);
+  if (held) status.focus();
   return { refresh: changed, destroy() {
+    if (gone) return;
     gone = true;
+    standIn(-1);
     watch?.disconnect();
     app.editor.removeEventListener('bp-agility:ops', changed);
     app.editor.removeEventListener('bp-agility:unsaved', changed);
     app.editor.removeEventListener('bp-agility:reopen', checked);
-    app.editor.removeEventListener('bp-agility:publish-request', requested);
     root.remove();
   } };
 }

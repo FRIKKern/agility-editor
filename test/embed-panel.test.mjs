@@ -36,3 +36,60 @@ test('on a phone the bar of an embedded editor is as narrow as on Agility’s ow
   assert.deepEqual(parts.map((node) => node.textContent), ['Wide', 'Compact', 'Undo', 'Redo']);
   for (const node of parts) assert.match(node.style.paddingInline, narrow, node.textContent);
 });
+
+const inBar = (/** @type {any} */ app) => !group(app).hidden && group(app).style.display !== 'none';
+
+test('while the panel is there it alone says whether the page can be published; taken away, the bar does again',
+  async (t) => {
+    const { app, place, status, buttons, check } = await mount(t, {}, false);
+    assert.equal(inBar(app), false, 'no second button, and no second reason');
+    assert.deepEqual([status.textContent, buttons()], ['Check the page first, then publish.', []]);
+    // The panel still follows Check page, which has no event of its own.
+    check();
+    await pause(5);
+    assert.deepEqual([inBar(app), buttons()], [false, [STEP]]);
+    // An app may put a new panel in before it takes the old one away.
+    const second = mountPublishPanel(app, place);
+    second.destroy();
+    assert.equal(inBar(app), false, 'one is still there');
+  });
+
+test('the bar’s Publish request comes back with the look it had, and asks the app as before', async (t) => {
+  const server = publisher(), host = document.body.appendChild(document.createElement('div'));
+  const app = /** @type {any} */ (await mountAgilityEditor(host, { barkpark: server.options }));
+  t.after(() => { app.destroy(); host.remove(); });
+  const before = group(app).style.cssText, place = host.appendChild(document.createElement('div'));
+  let asked = 0;
+  app.editor.addEventListener('bp-agility:publish-request', () => { asked += 1; });
+  app.editor.setProof({ status: 'pass', rev: app.editor.rev });
+  assert.equal(inBar(app), true, 'without the panel it is as before');
+  button(app).click();
+  assert.equal(asked, 1);
+  const panel = mountPublishPanel(app, place);
+  assert.equal(inBar(app), false);
+  // An app may take the panel's place away first, and call twice.
+  place.remove();
+  panel.destroy();
+  panel.destroy();
+  assert.deepEqual([inBar(app), group(app).style.cssText], [true, before]);
+  button(app).click();
+  assert.deepEqual([asked, server.kinds()], [2, ['read']], 'and nothing of the panel listens any more');
+});
+
+test('focus on the bar’s Publish request goes to what the panel says', async (t) => {
+  const server = publisher(), host = document.body.appendChild(document.createElement('div'));
+  const app = /** @type {any} */ (await mountAgilityEditor(host, { barkpark: server.options }));
+  t.after(() => { app.destroy(); host.remove(); });
+  button(app).tabIndex = 0;
+  button(app).focus();
+  assert.equal(document.activeElement, button(app));
+  const place = host.appendChild(document.createElement('div')), panel = mountPublishPanel(app, place);
+  assert.equal(document.activeElement?.textContent, 'Check the page first, then publish.');
+  assert.ok(place.contains(document.activeElement));
+  panel.destroy();
+  // Elsewhere it stays where the author is.
+  const field = host.appendChild(document.createElement('input'));
+  field.focus();
+  mountPublishPanel(app, place);
+  assert.ok(document.activeElement === field);
+});

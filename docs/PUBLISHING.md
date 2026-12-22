@@ -15,6 +15,10 @@ await app.publish(review); // Only when the author presses.
 
 The panel stays on the page after `app.destroy()`. Take it away with `panel.destroy()`.
 
+While the panel is there, Publish request is gone from the editor's bar, so that one place says whether the page can be
+published. It comes back after `panel.destroy()`. If your panel is out of sight, as in a drawer, give the drawer a
+button of your own. `app.publishBlock` tells it what to say.
+
 ## Your check comes first
 
 Nothing is published before this very version has passed your check. An edit makes the answer void, so check again after
