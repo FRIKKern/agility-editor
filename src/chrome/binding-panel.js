@@ -6,6 +6,7 @@ import { fieldGone, goneWords } from '../model/missing-field.js';
 import { withoutStop } from '../model/short-label.js';
 import { syncSelect } from './binding-select.js';
 import { createChromeButton } from './button.js';
+import { createFieldChoice } from './field-choice.js';
 import { fieldPathText } from './field-path-text.js';
 import { NAME_REQUIRED, createTakenPick, fieldLabels, fieldNameIssue } from './field-name-words.js';
 let titleHints = 0;
@@ -13,7 +14,7 @@ let titleHints = 0;
 /** @typedef {import('./binding-select.js').SelectPart} SelectPart */
 /** @typedef {{ name: string, title?: string, type: string }} Field */
 /** @typedef {{ id: string, label: string, binding?: string | null, compatibleTypes: string[],
- * suggestion?: Field }} Block */
+ * suggestion?: Field, moves?: string }} Block */
 /** @typedef {{ block: Block | null, fields?: Field[], readOnly?: boolean }} BindingState */
 /** @typedef {{ name: string, title: string, type: string, bindBlockId: string }} FieldRequest */
 
@@ -36,6 +37,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   const nameField = nameInput.closest('ui-field');
   const nameError = nameField.querySelector('ui-field-error');
   const creation = /** @type {HTMLElement} */ (panel.querySelector('[data-slot="agility-field-creation"]'));
+  const moves = /** @type {HTMLElement} */ (creation.querySelector('[data-slot=agility-field-moves]'));
   const limitHint = doc.createElement('p');
   limitHint.dataset.slot = 'agility-field-limit';
   limitHint.textContent = TOO_MANY_FIELDS;
@@ -132,7 +134,7 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
   /** @param {BindingState} state */
   function sync({ block: next, fields: list, readOnly = false }) {
     const fields = list ?? [];
-    choice.replaceChildren();
+    choice.clear();
     note.textContent = '';
     const changedBlock = next?.id !== block?.id;
     const changedBinding = (next?.binding || null) !== (block?.binding || null);
@@ -163,6 +165,8 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     fieldNames = new Set(fields.map(({ name }) => name).filter((name) => name?.trim()));
     atLimit = fields.length >= MAX_DOC_FIELDS;
     limitHint.hidden = !atLimit;
+    moves.textContent = block?.moves ?? '';
+    moves.hidden = !moves.textContent || atLimit;
     compatibleTypes = new Set(block?.compatibleTypes ?? []);
     const focusWasInCreation = creation.contains(doc.activeElement);
     creation.hidden = Boolean(boundName) || !compatibleTypes.size;
@@ -205,27 +209,10 @@ export function createBindingPanel(doc, { onBind, onUnbind, onCreateField, onAdd
     if (boundName && focusWasInCreation) (locked ? summary : unbind.slot).focus();
   }
 
-  const choice = doc.createElement('div'), note = doc.createElement('p');
-  choice.setAttribute('role', 'group');
-  choice.setAttribute('aria-label', 'Existing field content');
+  const note = doc.createElement('p');
   note.setAttribute('role', 'status');
-  panel.insertBefore(choice, creation);
+  const choice = createFieldChoice(doc, () => locked, () => { if (!block?.binding) bind.slot.focus(); });
+  panel.insertBefore(choice.node, creation);
   panel.append(note);
-  function confirmField(title, apply) {
-    const prompt = doc.createElement('p');
-    prompt.textContent = `“${title}” already has content. Overwriting changes every block using it.`;
-    choice.replaceChildren(prompt);
-    for (const [label, value] of [['Keep existing value', false], ['Overwrite with this block', true],
-      ['Cancel', null]]) {
-      const option = createChromeButton(doc, String(label), () => {
-        choice.replaceChildren();
-        if (value !== null && !locked) apply(value);
-        if (!block?.binding) bind.slot.focus();
-      }, true);
-      option.setDisabled(false);
-      choice.append(option.host);
-    }
-    choice.querySelector('span')?.focus();
-  }
-  return { panel, sync, confirmField, error(message) { note.textContent = message; } };
+  return { panel, sync, confirmField: choice.ask, error(message) { note.textContent = message; } };
 }
