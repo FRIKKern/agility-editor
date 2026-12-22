@@ -128,7 +128,7 @@ test('an embedded SVG explains that it cannot be shown and can be replaced with 
   const gif = 'data:image/gif;base64,R0lGODlhAgABAIAAAAAAAP///yH5BAEAAAAALAAAAAACAAEAAAICBAoAOw==';
   i.type(gif);
   i.press('Apply');
-  assert.deepEqual(i.calls.at(-1).set, { src: gif }, 'its description is still for the picture that was meant');
+  assert.deepEqual(i.calls.at(-1).set, { src: gif, alt: '' });
 });
 
 test('a read-only editor shows the description and cannot replace it', () => {

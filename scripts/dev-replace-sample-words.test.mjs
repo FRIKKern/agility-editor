@@ -1,6 +1,6 @@
 // Typing replaces words that do not belong to what the author is writing now, in headless Chrome against the dev
-// server at 1440×900 and 390×844 in light and dark. Choose image… hands focus to Alt text with the old image's
-// description selected. Enter on a block that still holds its template's words opens them selected: the canvas box
+// server at 1440×900 and 390×844 in light and dark. Choose image… empties the old image's description
+// and hands focus to Alt text. Enter on a block that still holds its template's words opens them selected: the canvas box
 // for headings, paragraphs, quotes and action labels, the inspector for the rest. Typing replaces them, Cmd+Enter
 // saves and Undo brings them back. Blocks with the author's own words still open with the caret at the end.
 // Set AGILITY_REPLACE_WORDS_CAPTURES to a folder to save each look there as <what>-<width>-<scheme>.png.
@@ -19,7 +19,6 @@ const META = 4;
 const PANEL = '[data-slot=agility-block-inspector]';
 const ALT = `${PANEL} [name=alt]`, FILE = `${PANEL} input[type=file]`;
 const ACTION_LABEL = 'textarea[data-slot=agility-text][aria-label="Action label"]';
-const OLD_ALT = 'A triangle centered on a plain background.';
 const EMPTY = { schema: { type: 'document', fields: [] }, doc: {} };
 const TEMPLATES = ['heading', 'paragraph', 'quote', 'action', 'metric-strip', 'list', 'form-group', 'callout-card'];
 /** Each template block with starter words: the words, where the draft keeps them and the field that opens. */
@@ -104,19 +103,19 @@ for (const [width, height, scheme] of LOOKS) {
       await reveal(FOCUSED);
     };
 
-    // A new image: its alt text described the old one, so it opens selected and typing replaces it.
+    // A new image: its alt text described the old one, so it is emptied and ready to write in.
     await evaluate(`${EDITOR}.select(['img'])`);
     await until(() => evaluate(`!!${query(FILE)}`), 'Choose image…');
     const { result } = await send('Runtime.evaluate', { expression: query(FILE) });
     await send('DOM.setFileInputFiles', { files: [picture], objectId: result.objectId });
     await until(() => evaluate(`document.activeElement.matches(${JSON.stringify(ALT)})`), 'focus on Alt text');
-    deepEqual(await focused(), { value: OLD_ALT, start: 0, end: OLD_ALT.length, in: 'inspector' },
-      'the old description is selected whole');
+    deepEqual(await focused(), { value: '', start: 0, end: 0, in: 'inspector' },
+      'the old description is gone');
     ok(await ring(ALT), 'Alt text shows its focus ring');
     await reveal(query(ALT));
-    await shot('image-alt-selected');
+    await shot('image-alt-empty');
     await send('Input.insertText', { text: 'A blue rectangle' });
-    equal((await focused()).value, 'A blue rectangle', 'typing replaced the old description');
+    equal((await focused()).value, 'A blue rectangle', 'the new description');
     await press('Enter');
     await until(async () => (await block('img')).alt === 'A blue rectangle', 'the new alt text saved');
 
