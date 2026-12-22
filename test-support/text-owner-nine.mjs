@@ -52,7 +52,8 @@ export const NINE = [
   ['5', 'a save that starts ends a move that is held', [
     'a block lifted with Space is held while the next save starts, app',
     'a move sideways by key is held while the next save starts, app'],
-    line('sdk.js', '    busy = true;', '    busy = true; editor.readOnly = true; editor.readOnly = false;'),
+    line('sdk.js', 'busy = new Promise(done => { over = done; });',
+      'busy = new Promise(done => { over = done; }); editor.readOnly = true; editor.readOnly = false;'),
     /cut short/],
   ['6', 'the step that couldn’t be drawn is never sent', twice('the page can’t be drawn after a step'), AS_IT_IS,
     /not saved.*not told/],

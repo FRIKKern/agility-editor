@@ -28,7 +28,9 @@ const LANDMARK = new Set(['banner', 'main', 'navigation', 'complementary', 'regi
 const CANVAS = 'agility-canvas';
 // On 2026-12-14 the loaded page held 302 nodes, 161 of them read, and 18 controls outside the canvas.
 const MIN_READ = 100;
-const MIN_CONTROLS = 15;
+// On 2026-12-22 main had 20 controls, and a page that keeps the seldom used ones in a closed View menu has 13.
+// The count only tells a page that started from one that didn't; the controls that must be there are named below.
+const MIN_CONTROLS = 11;
 
 /** @param {DomNode | undefined} n @returns {Record<string, string>} */
 function attrs(n) {
