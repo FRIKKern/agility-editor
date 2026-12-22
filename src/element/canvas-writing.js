@@ -166,7 +166,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const by = join === 'after' ? stands.length : 0;
       const joined = { ...rest, value: by ? stands + rest.value : rest.value + stands, start: rest.start + by,
         end: rest.end + by, ends: rest.ends.map((at) => at + by) };
-      if (again(joined, next, how)) return;
+      if (again(joined, next, how)) return void (how === 'start' && !join && say('Paragraph split.'));
       if (!rest.value.trim()) enter?.();
       else if (!again(rest, led.own, 'draft')) say(`Not saved. Dropped: ${rest.value}`);
     };

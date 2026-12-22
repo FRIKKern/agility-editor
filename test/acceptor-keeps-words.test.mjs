@@ -15,8 +15,9 @@ const BOX = '[data-slot="agility-text"]';
 const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((done) => setTimeout(done, 0)); };
 
 /** An editor on a page, and what an author does in it. `slow`: each step waits for `answer`.
- * @param {import('node:test').TestContext} t @param {{ slow?: boolean, contract?: string }} [how] */
-function writer(t, { slow = true, contract = '0.2' } = {}) {
+ * `locks`: the host saves by itself and is read-only meanwhile.
+ * @param {import('node:test').TestContext} t @param {{ slow?: boolean, contract?: string, locks?: boolean }} [how] */
+function writer(t, { slow = true, contract = '0.2', locks = false } = {}) {
   const el = /** @type {any} */ (document.createElement('bp-agility'));
   /** @type {((refuse?: boolean) => void)[]} */ const waiting = [];
   let rev = 0;
@@ -29,6 +30,16 @@ function writer(t, { slow = true, contract = '0.2' } = {}) {
   if (slow) el.accept = () => new Promise((done, fail) => {
     waiting.push((refuse) => refuse ? fail(new Error('Too long')) : done({ rev: `r${++rev}`, field_revs: {} }));
   });
+  let again = false;
+  const save = () => {
+    if (el.readOnly) { again = true; return; }
+    el.readOnly = true;
+    waiting.push(() => {
+      el.readOnly = false;
+      if (again) { again = false; save(); }
+    });
+  };
+  if (locks) el.addEventListener('bp-agility:ops', save);
   const box = () => /** @type {HTMLTextAreaElement} */ (document.activeElement?.closest(BOX));
   /** One key, as a browser has it: what nobody takes is written in the box. */
   const key = (/** @type {string} */ name, more = {}) => {
@@ -291,5 +302,25 @@ test('no letter is lost or doubled, also when steps are refused and the author g
     const got = a.words().join('').replace(TITLE, '').replace('One', '');
     assert.deepEqual([...got].sort(), [...took].sort(), `${told(acts)} gave ${JSON.stringify(a.words())}, ${a.said()}`);
     assert.ok(!a.words().some((/** @type {string} */ words) => words.includes('\n')), 'each Enter ends a paragraph');
+  });
+});
+
+test('no letter is lost with a host that is read-only while it saves, although docs/SDK.md advises against it', async (t) => {
+  for (let seed = 1; seed <= SEEDS; seed++) await t.test(`seed ${seed}`, async (one) => {
+    const acts = plan(dice(seed), ['Escape']), roll = dice(seed + 11000), a = writer(one, { slow: false, locks: true });
+    let took = '';
+    for (const act of acts) {
+      took += await does(a, act);
+      while (a.waiting.length && roll() < 0.3) await a.answer();
+    }
+    for (let i = 0; i < 12; i++) {
+      await a.settle();
+      const left = a.el.querySelector(BOX);
+      if (!left) break;
+      left.focus();
+      a.key('Escape');
+    }
+    const got = a.words().join('').replace(TITLE, '').replace('One', '');
+    assert.deepEqual([...got].sort(), [...took].sort(), `${told(acts)} gave ${JSON.stringify(a.words())}, ${a.said()}`);
   });
 });
