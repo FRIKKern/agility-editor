@@ -14,7 +14,7 @@ test('Backspace names the forward delete key on this platform', () => {
 test('a heading ends on Enter; a paragraph on Cmd+Enter on a Mac and Ctrl+Enter elsewhere', () => {
   equal(editHintText(false, 'MacIntel'), 'Enter or Esc saves your words.');
   equal(editHintText(false, 'MacIntel', false, 'heading'),
-    'Enter saves and goes on in a paragraph below. Esc saves here.');
+    'Enter saves and goes on below. Esc saves.');
   equal(editHintText(true, 'MacIntel'), '⌘Enter saves your words. Esc saves too. Enter adds a line.');
   for (const [platform, key] of [['MacIntel', '⌘'], ['Win32', 'Ctrl+']]) {
     equal(editHintText(true, platform, true), `Esc or ${key}Enter saves. Enter splits or adds a paragraph. `

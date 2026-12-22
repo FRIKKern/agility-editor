@@ -13,7 +13,7 @@ const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
 export const PLACES = { 'article-keys.js': 16, 'choose-blocks.js': 2, 'keyboard.js': 6, 'move-writes.js': 7,
-  'canvas-writing.js': 4, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1, 'controller.js': 1 };
+  'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1, 'controller.js': 1 };
 
 /** @typedef {import('../src/chrome/said-place.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp, lines?: boolean }} Said */
@@ -76,8 +76,6 @@ export function sentences(page, touch) {
     /^Could not add Quote\. .*again\.$/, {}, true);
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
-  add('The heading is closed. Letters typed now go nowhere. Press Enter to write in it again.',
-    /^The heading is closed\./, { short: 'The heading is closed. Enter opens it.' });
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
     [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of ['', 'Added Quote. ']) {
     add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? quote ? /^Added Quote\.$/ : /^$/ : /save/,

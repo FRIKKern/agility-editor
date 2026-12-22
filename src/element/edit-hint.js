@@ -12,7 +12,7 @@ export function backspaceHint(/** @type {string} */ platform) {
 /** @param {boolean} multiline @param {string} platform @param {boolean} [paragraph]
  * @param {boolean | 'heading'} [title] a heading whose Enter goes on below: the article's title, or another */
 export function editHintText(multiline, platform, paragraph = false, title = false) {
-  if (title === 'heading') return 'Enter saves and goes on in a paragraph below. Esc saves here.';
+  if (title === 'heading') return 'Enter saves and goes on below. Esc saves.';
   if (title) return 'Enter saves and goes to the first paragraph below. Esc saves here.';
   if (!multiline) return 'Enter or Esc saves your words.';
   const mod = apple(platform) ? '⌘' : 'Ctrl+';
