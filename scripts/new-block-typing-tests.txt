@@ -11,7 +11,3 @@ src/element/palette-mount.test.mjs
 src/element/edit-hint.test.mjs
 test/block-palette-popover.test.mjs
 src/chrome/list-inspector-apply.test.mjs
-scripts/dev-rich-writing.test.mjs
-scripts/dev-rich-leave.test.mjs
-src/element/rich-paragraph.test.mjs
-src/element/rich-paragraph-unsaved.test.mjs
