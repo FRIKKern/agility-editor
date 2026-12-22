@@ -60,13 +60,15 @@ export const PANEL = both('a press on a panel control right after a save', async
       section.blocks.find((/** @type {any} */ { id }) => id === 'photo').src = host.src;
     });
     await a.reload();
-    const shown = () => until(() => a.evaluate(
-      `[...document.images].some((img) => img.src === '${host.src}' && img.naturalWidth)`), 'the picture');
+    const PHOTO = `[...document.images].find((img) => img.src === '${host.src}')`;
+    const shown = () => until(() => a.evaluate(`${PHOTO}?.naturalWidth > 0`), 'the picture');
     await shown();
     await a.pressOn(a.block('p1'));
     await a.rest(300);
-    await a.evaluate(`addEventListener('pointerdown', ({ target }) => {
-      window.landed = ${BUTTON}.contains(target) ? '' : target.outerHTML.split('>')[0].slice(0, 80) + '>';
+    await a.evaluate(`window.seen = 0; addEventListener('pointerdown', ({ target }) => {
+      if (window.landed !== null) return; // Not one of the presses that are counted.
+      window.seen++;
+      window.landed = ${BUTTON}?.contains(target) ? '' : (target?.outerHTML ?? 'the page').split('>')[0].slice(0, 80);
     }, true)`);
     await a.send('Network.enable');
     /** Now and then the browser loads a picture again when the canvas is drawn anew. Now it does: turning its cache
@@ -76,26 +78,36 @@ export const PANEL = both('a press on a panel control right after a save', async
     };
     const place = () => a.evaluate(`(() => { const r = ${BUTTON}.getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const isLead = `${BUTTON}?.getAttribute('aria-pressed')`;
+    let presses = 0, idle = 0;
     /** Presses there, and says what was hit instead of the button. */
     const press = async (/** @type {{ x: number, y: number }} */ at) => {
+      const was = await a.evaluate(`window.landed = null; ${isLead}`);
       for (const type of ['mousePressed', 'mouseReleased']) {
         await a.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
       }
-      return /** @type {Promise<string>} */ (a.evaluate('window.landed'));
+      const on = /** @type {string | null} */ (await a.evaluate('window.landed'));
+      if (on === null) throw new Error('a press reached nothing');
+      presses++;
+      if (!on && await a.evaluate(isLead) === was) idle++;
+      return on;
     };
     /** The button near the foot of the window, as when an author has scrolled down just far enough. */
     const find = () => a.evaluate(`${BUTTON}.scrollIntoView({ block: 'end' }); scrollBy(0, 60); ${FRAMES}`);
     await find();
-    let beside = 0, unsaved = 0, moved = 0;
+    let beside = 0, unsaved = 0, moved = 0, kept = 0;
     /** @type {Record<string, number>} */ const landed = {};
     for (let i = 0; i < PRESSES; i++) {
       await forget();
       host.hold();
+      await a.evaluate(`window.photo = ${PHOTO}`);
       const at = await place(), first = await press(at);
       if (first) throw new Error(`the button can't be pressed where it is: ${first}`);
       if (!await a.evaluate(SAVED)) unsaved++;
       await a.evaluate(FRAMES);
-      await until(async () => host.asked > 0, 'the picture to be asked for again');
+      // A page that keeps the picture itself when it draws has nothing to load.
+      if (await a.evaluate('window.photo.isConnected && window.photo.naturalWidth > 0')) kept++;
+      else await until(async () => host.asked > 0, 'the picture to be asked for again');
       moved = Math.max(moved, Math.round(Math.abs((await place()).y - at.y)));
       const on = await press(at);
       if (on) {
@@ -110,10 +122,13 @@ export const PANEL = both('a press on a panel control right after a save', async
       if (on) await find();
       await a.evaluate(FRAMES);
     }
+    // Two for each round: the step, and the press while its picture is on its way.
+    if (presses !== PRESSES * 2 || await a.evaluate('window.seen') !== presses) throw new Error('a press is missing');
     const why = [];
     if (beside) why.push('presses land beside the button');
+    if (idle) why.push('a press on the button does nothing');
     if (unsaved) why.push('a step is not saved');
-    console.log("SAW", JSON.stringify({ at: a.at, why, beside, landed, unsaved, moved }));
-    return { why, presses: PRESSES, beside, landed, unsaved, moved };
+    console.log('SAW', JSON.stringify({ at: a.at, why, presses, beside, idle, unsaved, moved, kept }));
+    return { why, presses: PRESSES, beside, landed, idle, unsaved, moved, kept };
   } finally { host.close(); }
 }, { blocks: [h1, p1, { id: 'photo', type: 'figure', alt: 'A dark square' }, p2] });
