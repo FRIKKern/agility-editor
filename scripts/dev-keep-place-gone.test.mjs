@@ -1,0 +1,80 @@
+// What a reload does when there is no place to go back to, in headless Chrome at 1440 and 390 px: an empty page and one
+// that couldn't be loaded say so in the window, with no blank canvas. And whose height is kept, and when none is. With
+// AGILITY_EVIDENCE_DIR set it saves keep-place-<what>-<look>.png there.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
+import { EDITOR, lookName } from '../test-support/dev-looks.mjs';
+import { gate, reader } from '../test-support/reload-reader.mjs';
+import { findChrome } from './lib/chrome.mjs';
+
+/** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
+const skip = !findChrome();
+
+for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'compact', 'light', 16]])) {
+  for (const what of ['an empty page', 'a page that could not be loaded']) {
+    test(`at ${lookName(look)} a reload to ${what} shows the author what it says`, {
+      skip, timeout: 120000,
+    }, async (t) => {
+      const me = await reader(t, look), { evaluate } = me, empty = what === 'an empty page';
+      const words = empty ? '[data-slot=agility-canvas-empty]' : '#draft-error';
+      if (empty) {
+        const { section, fields } = await me.draft();
+        section.blocks = [];
+        for (const frame of Object.values(section.layout.frames)) /** @type {any} */ (frame).places = {};
+        const put = await fetch(new URL('/api/draft', me.server.url), { method: 'PUT',
+          body: JSON.stringify({ section, fields }) });
+        equal(put.status, 200);
+      }
+      const page = gate();
+      Object.assign(me.late, { page: page.kept, fails: !empty });
+      await me.reload();
+      await me.still();
+      page.open();
+      await me.wait(`!!document.querySelector('${words}')?.textContent.trim()`);
+      await pause(400);
+      await me.still();
+      const seen = await evaluate(`(() => { const r = document.querySelector('${words}').getBoundingClientRect();
+        return { y: Math.round(scrollY), top: Math.round(r.top), bottom: Math.round(r.bottom), high: innerHeight,
+          page: document.documentElement.scrollHeight, editor: ${EDITOR}.offsetHeight }; })()`);
+      console.log(`NOTHING ${lookName(look)} ${what}: ${JSON.stringify(seen)}`);
+      await me.shot(`keep-place-${empty ? 'empty' : 'failed'}`);
+      ok(seen.top >= 0 && seen.bottom <= seen.high, `the words are in the window: ${seen.top} to ${seen.bottom}`);
+      ok(seen.editor < seen.high, `no blank canvas is left: ${seen.editor} px`);
+      deepEqual(await evaluate(`[${EDITOR}.style.minBlockSize, document.documentElement.style.length]`), ['', 0]);
+    });
+  }
+}
+
+test('a height is kept for its own address and the width the page opens with, and never when storage is full', {
+  skip, timeout: 120000,
+}, async (t) => {
+  const me = await reader(t, [1440, 'wide', 'light', 16]), { evaluate, send } = me;
+  const kept = () => evaluate(`Object.fromEntries(Object.entries(sessionStorage)
+    .filter(([key]) => key.startsWith('agility-canvas-height')).map(([key, value]) => [key, JSON.parse(value).high]))`);
+  await me.reload();
+  await me.ready();
+  const first = await kept();
+  deepEqual(Object.keys(first), ['agility-canvas-height:/']);
+  ok(first['agility-canvas-height:/'] > 5000);
+  // A phone's width is chosen: the article is higher than the page opens with.
+  await evaluate(`[...document.querySelectorAll('[data-slot=agility-viewport-tools] [role=radio]')]
+    .find((item) => item.textContent.trim() === '375 px').click()`);
+  await me.wait(`document.querySelector('[data-slot=agility-canvas]').dataset.viewport === '375'`);
+  await me.reload();
+  await me.ready();
+  deepEqual(await kept(), {}, 'no height after a chosen width');
+  // The next reload keeps one again, and a full storage then takes it away.
+  await me.reload();
+  await me.ready();
+  deepEqual(Object.keys(await kept()), ['agility-canvas-height:/']);
+  await evaluate(`Storage.prototype.setItem = () => { throw new DOMException('Full.', 'QuotaExceededError'); }`);
+  await me.reload();
+  await me.ready();
+  deepEqual(await kept(), {}, 'nor after a full storage');
+  // Another address has a height of its own.
+  await evaluate('sessionStorage.clear()');
+  await send('Page.navigate', { url: new URL('/?other', me.url).href });
+  await me.wait(`location.search === '?other' && ${EDITOR}?.readOnly === false`);
+  ok(!('agility-canvas-height:/?other' in await kept()));
+});

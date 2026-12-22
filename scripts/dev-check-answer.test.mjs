@@ -21,10 +21,60 @@ const RECORDER = `window.said = []; new MutationObserver(() => {
   said.push([document.getElementById('proof-state').textContent, region.getAttribute('aria-live') !== 'off']);
 }).observe(document.getElementById('proof-status'), { subtree: true, childList: true, characterData: true })`;
 const STATE = `(() => { const ready = ${query(READY)}, at = document.activeElement;
-  const box = ready?.checkVisibility() && ready.querySelector('[data-slot=button]').getBoundingClientRect();
+  const box = ready?.checkVisibility() && getComputedStyle(ready).visibility !== 'hidden'
+    && ready.querySelector('[data-slot=button]').getBoundingClientRect();
   return { y: Math.round(scrollY), focus: at.id || at.dataset.slot || at.dataset.blockId || at.localName,
     ready: box ? [box.left, box.top, box.right, box.bottom].map(Math.round) : null,
     result: Math.round(document.getElementById('proof-status').getBoundingClientRect().top) }; })()`;
+
+/** What the button lies over of the header, the editor's bar and the place for words about saving. */
+const COVERED = `(() => { const b = ${query(READY)}.querySelector('[data-slot=button]').getBoundingClientRect();
+  return ['.top', '[data-slot=agility-bar]', '[data-slot=agility-save-place]'].filter((at) => {
+    const r = document.querySelector(at)?.getBoundingClientRect();
+    return r?.height && r.top < b.bottom && b.top < r.bottom; }).join(); })()`;
+
+for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
+  test(`at ${width} ${text} px the button lies over no control and no word about the page`, {
+    skip: !findChrome(), timeout: 120000,
+  }, async (t) => {
+    const { blocks, layout: { frames } } = longArticle(6);
+    const list = /** @type {any} */ (blocks.map((block) => ({ ...block, wide: frames.wide.places[block.id].area,
+      compact: frames.compact.places[block.id].area })));
+    const look = await lookTab(t, list), { evaluate, send } = look, { press } = keyboard(look);
+    const height = width === 390 ? 844 : 900;
+    await look.view(width, 'light', height);
+    await send('Page.setFontSizes', { fontSizes: { standard: text, fixed: text * 13 / 16 } });
+    await look.open('/', `${EDITOR}?.readOnly === false`, 'light');
+    // The check is refused at once; the author has turned the wheel, and stands at the top of the page.
+    await evaluate(`{ const real = fetch; window.fetch = (path, init) => String(path).includes('/api/proof')
+      ? new Promise((done) => { window.__answer = () => done(new Response('{"error":"No."}', { status: 500 })); })
+      : real(path, init); }`);
+    await evaluate(`${query(CHECK)}.focus()`);
+    await press('Enter');
+    await until(() => evaluate('!!window.__answer'), Boolean);
+    await evaluate("window.dispatchEvent(new WheelEvent('wheel')); window.__answer()");
+    await until(() => evaluate("document.getElementById('proof-state').textContent"), (state) => /^Couldn/.test(state));
+    /** @type {string[]} */ const wrong = [];
+    for (const words of ['', 'Draft not saved. Your edits are still here. The server refused the request.']) {
+      await evaluate(`document.getElementById('draft-error').textContent = ${JSON.stringify(words)}`);
+      for (const where of ['top', 'header', 'bar', 'far']) {
+        await evaluate(`(() => { const at = (s) => document.querySelector(s).getBoundingClientRect();
+          scrollTo({ top: 0, behavior: 'instant' });
+          scrollBy({ top: { top: 0, header: at('.top').bottom - 20, bar: at('[data-slot=agility-bar]').top - 4,
+            far: 2500 }.${where}, behavior: 'instant' }); })()`);
+        for (let i = 0; i < 4; i++) await evaluate(PAINT);
+        const { ready } = await evaluate(STATE), covered = ready ? await evaluate(COVERED) : '';
+        console.log(`BOX ${width} ${text} ${where}${words && ' with words'} ${JSON.stringify(ready)}`);
+        if (covered) wrong.push(`${where}: it lies over ${covered}`);
+        if (where === 'far' ? ready?.[1] !== 8 : text === 16 && !ready) {
+          wrong.push(`${where}: ${JSON.stringify(ready)}`);
+        }
+        if (ready && (ready[0] < 0 || ready[2] > width || ready[3] > height)) wrong.push(`${where}: not whole`);
+      }
+    }
+    equal(wrong.join('\n'), '');
+  });
+}
 
 for (const [width, height, theme, text] of /** @type {const} */ ([[1440, 900, 'light', 16], [390, 844, 'dark', 16],
   [390, 844, 'light', 32]])) {
@@ -87,6 +137,7 @@ for (const [width, height, theme, text] of /** @type {const} */ ([[1440, 900, 'l
     equal(read.y, reading.y, 'the page stays where the author reads');
     ok(read.ready, 'a button says the result is there');
     ok(read.ready[0] >= 0 && read.ready[2] <= width && read.ready[1] >= 0 && read.ready[3] <= height / 4, 'whole');
+    equal(await evaluate(COVERED), '');
     await heard();
     await shot('reading');
     const [left, top, right, bottom] = read.ready;
@@ -113,7 +164,8 @@ for (const [width, height, theme, text] of /** @type {const} */ ([[1440, 900, 'l
     await heard();
     await shot('writing');
     await press('x');
-    ok(await evaluate("document.activeElement.value?.includes('morex') ?? true"), 'the letters go on');
+    ok(await evaluate("(document.activeElement.value ?? document.activeElement.textContent).includes('morex')"),
+      'the letters go on');
     // An edit is a new page: the old result is gone, and so is the way to it.
     await press('Escape');
     await until(() => evaluate("document.getElementById('proof-state').textContent"), (state) => /^Not/.test(state));

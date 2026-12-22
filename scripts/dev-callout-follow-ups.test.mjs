@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 import { mailCopyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -76,8 +76,7 @@ test('the dev surfaces agree on callout content; an unresolved action is a place
     };
     const choose = async (value) => {
       const item = `${BAR} ui-segmented-control-item[value=${value}]`;
-      await evaluate(`${query(item)}.scrollIntoView({ block: 'nearest' })`);
-      await click(item);
+      await pressInView(tab, item, 'nearest');
       await ready(`${query(`${BAR} ui-segmented-control`)}.value === ${JSON.stringify(value)}`);
     };
     const action = (selector) => evaluate(`(() => {
@@ -108,14 +107,12 @@ test('the dev surfaces agree on callout content; an unresolved action is a place
           /Filled from Guide URL\. Stop filling this block to edit the URL here\./);
         await shoot(`web-${label}`, width < 768 ? INSPECTOR : '');
         // On a phone the inspector's sheet covers the blocks below the selection: scroll to the next one first.
-        await evaluate(`${query('[data-block-id=backed]')}.scrollIntoView({ block: 'nearest' })`);
-        await click('[data-block-id=backed]');
+        await pressInView(tab, '[data-block-id=backed]', 'nearest');
         deepEqual(await boxes(), [[false, 'Read the guide'], [true, '/fallback']]);
 
         await choose('email');
         if (theme === 'dark') {
-          await evaluate(`${query(DARK)}.scrollIntoView({ block: 'center' })`);
-          await click(DARK);
+          await pressInView(tab, DARK);
         }
         const mail = await ready(`(async () => {
           const doc = await ${mailCopyIn()};

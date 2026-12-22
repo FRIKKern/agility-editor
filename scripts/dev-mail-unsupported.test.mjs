@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 import { everyBlockPage } from '../test-support/every-block-page.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
@@ -49,17 +49,14 @@ test('the every-block draft renders Email at both widths and can show omitted bl
 
   pid = await startChrome(port);
   tab = await openTab(port, { timeoutMs: 5000 });
-  const { send, evaluate, click } = tab;
+  const { send, evaluate } = tab;
   await send('Page.enable');
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 2400, deviceScaleFactor: 1, mobile: false });
   equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
   await until(() => evaluate(`document.readyState === 'complete'
     && document.querySelector('bp-agility')?.readOnly === false`), Boolean);
-  const press = async (selector) => {
-    await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`);
-    await click(selector);
-  };
+  const press = (selector) => pressInView(tab, selector);
   await evaluate(`document.addEventListener('load', (event) => {
     if (event.target.matches?.('#mail-preview iframe') && event.target.srcdoc) {
       window.loadedMail = event.target.srcdoc;
