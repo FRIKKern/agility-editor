@@ -25,7 +25,8 @@ const PAGE = [
   { id: 'boats', type: 'action', label: 'Back to the top', href: '#' },
 ].map((block, i) => ({ ...block, wide: [i + 1, 1, i + 2, 13], compact: [i + 1, 1, i + 2, 9] }));
 const FIELDS = [['title', 'headline', 'Headline', 'Harbour notes'], ['lead', 'intro', 'Intro', PAGE[1].text],
-  ['quote', 'saying', 'Saying', PAGE[2].text], ['coat', 'advice', 'Advice', PAGE[3].text], ['boats', 'link', 'Link', '#']];
+  ['quote', 'saying', 'Saying', PAGE[2].text], ['coat', 'advice', 'Advice', PAGE[3].text],
+  ['boats', 'link', 'Link', '#']];
 
 /** @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} theme */
 async function author(t, width, theme, blocks = PAGE) {
