@@ -1,6 +1,7 @@
 // The words beside a picture when another one takes its place. A description says what its picture shows, so it goes
 // out in the same step as the old picture and the author is asked for a new one, never given one. A caption is the
 // author's text on the page: it stays, and is marked as written for the old picture until they change or keep it.
+import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
@@ -14,6 +15,12 @@ export const OLD_CAPTION = 'This caption was written for the old picture. Does i
 const filled = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() !== '';
 const decorative = (/** @type {Block} */ { decorative: mark }) => mark === true || mark === 'yes';
 
+/** Whether a new address repairs the old picture's: the page refused that one, it did not load, or only https:// is
+ * new. The words are still for the picture the author means. @param {string} old @param {unknown} next
+ * @param {string} broken the source that did not load */
+const repairs = (old, next, broken) => old === broken || !safePageUrl(old, true)
+  || (/^http:/i.test(old) && next === old.replace(/^http:/i, 'https:'));
+
 /**
  * Where the panel's picture edits go: every edit that puts in another picture passes `onPatch` here, so a chosen file
  * and a new web address treat the old words alike.
@@ -24,7 +31,7 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
   const place = {
     imageIssue, block,
     /** The last picture put in and the words of the one before. @type {Swap | undefined} */ swap: undefined,
-    /** The source that did not load: its description is still for the picture the author means. */ broken: '',
+    /** The source that did not load. */ broken: '',
     page: () => linkPage?.().sectionId,
     /** @param {string} id @returns {Block | null | undefined} */
     find: (id) => block()?.id === id ? block() : linkPage?.().blocks.find((other) => other.id === id),
@@ -32,7 +39,7 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     onPatch(patch, explicit) {
       const old = place.find(patch.id), { src, alt } = patch.set, was = place.swap;
       if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null
-        || old.src === place.broken) return onPatch(patch, explicit);
+        || repairs(String(old.src), src, place.broken)) return onPatch(patch, explicit);
       const empties = alt === undefined && filled(old.alt) && !decorative(old);
       place.swap = { id: patch.id, src: String(src), alt: empties ? String(old.alt) : '',
         caption: patch.set.caption === undefined && filled(old.caption) ? String(old.caption) : '' };

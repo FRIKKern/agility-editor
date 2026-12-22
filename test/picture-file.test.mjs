@@ -15,7 +15,7 @@ const COLOUR = part(0xe2, Buffer.from('ICC_PROFILE\0\x01\x01colours', 'latin1'))
 const TABLE = part(0xdb, Buffer.alloc(65, 3));
 const SCAN = [0xff, 0xda, 0, 4, 1, 1, 7, 0xff, 0, 8, 0xff, 0xd0, 9, 0xff, 0xd9];
 
-test('a JPEG keeps its tables, colours and scan, and loses camera, place, comments and what follows the picture', () => {
+test('a JPEG keeps its tables, colours and scan, and loses camera, place, comments and what follows', () => {
   const dirty = bytes(SOI, JFIF, part(0xe1, exif(1)), COLOUR, part(0xe2, Buffer.from('MPF\0second')),
     part(0xed, SECRET), part(0xfe, SECRET), TABLE, SCAN, SOI, SECRET);
   const { clean, ...rest } = readPicture(dirty);
