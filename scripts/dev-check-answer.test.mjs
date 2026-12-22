@@ -45,9 +45,13 @@ for (const [width, height, theme, text] of /** @type {const} */ ([[1440, 900, 'l
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(DIR, `check-answer-${name}-${width}-${text}-${theme}.png`), Buffer.from(data, 'base64'));
     };
-    /** Opens the page and presses Check page. */
-    const check = async () => {
+    /** Opens the page and presses Check page. With `held`, the answer waits until `answered` asks for it. */
+    const check = async (held = false) => {
       await look.open('/', `${EDITOR}?.readOnly === false`, theme);
+      if (held) await evaluate(`{ const real = fetch, go = new Promise((done) => { window.__answer = done; });
+        window.fetch = async (path, init) => { const answer = await real(path, init);
+          if (String(path).includes('/api/proof')) await go;
+          return answer; }; }`);
       await evaluate(RECORDER);
       await evaluate(`${query(CHECK)}.focus()`);
       await press('Enter');
@@ -55,6 +59,7 @@ for (const [width, height, theme, text] of /** @type {const} */ ([[1440, 900, 'l
         (state) => state === 'Checking');
     };
     const answered = async () => {
+      await evaluate('window.__answer?.()');
       await until(() => evaluate("document.getElementById('proof-state').textContent"),
         (state) => state && !/^(Checking|Not checked)/.test(state));
       await still();
@@ -73,7 +78,7 @@ for (const [width, height, theme, text] of /** @type {const} */ ([[1440, 900, 'l
     ok(waited.result >= 0 && waited.result < height, 'the result is in view');
 
     // Reading: the wheel, and nothing else. Focus is still on Check page.
-    await check();
+    await check(true);
     await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: width / 2, y: height / 2, deltaX: 0,
       deltaY: 1500 });
     await still();
@@ -95,7 +100,7 @@ for (const [width, height, theme, text] of /** @type {const} */ ([[1440, 900, 'l
     ok(went.result >= 0 && went.result < height);
 
     // Writing: a paragraph's words are open, and letters go in.
-    await check();
+    await check(true);
     await evaluate(`${EDITOR}.focusBlock('p5-3')`);
     await press('Enter');
     await until(() => evaluate("!!document.activeElement.closest('[data-slot=agility-text]')"), Boolean);

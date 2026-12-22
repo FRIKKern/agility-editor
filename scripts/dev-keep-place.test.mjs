@@ -100,10 +100,12 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
   }
 
   test(`at ${lookName(look)} a reload never moves an author who has scrolled`, { skip, timeout: 120000 }, async (t) => {
-    const me = await reader(t, look), { evaluate, send } = me;
-    Object.assign(me.late, { page: 1200, picture: 900 });
+    const me = await reader(t, look), { evaluate, send } = me, { y } = await evaluate(PLACE);
+    Object.assign(me.late, { page: 1500, picture: 900 });
     await me.reload();
-    await pause(300);
+    // The browser has put the author back, on a canvas not drawn yet.
+    await me.wait(`Math.round(scrollY) === ${y}`);
+    equal(await evaluate("!!document.querySelector('[data-slot=agility-block]')"), false);
     const wheel = (/** @type {number} */ deltaY) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200,
       y: 300, deltaX: 0, deltaY });
     await wheel(-20000);
