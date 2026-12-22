@@ -19,10 +19,10 @@ const SMALL = 'flex: none; block-size: calc(var(--ui-spacing) * 7); padding-inli
   + ' border-radius: var(--bark-corner); font-size: 0.8125rem; line-height: 1';
 
 /**
- * @param {{ doc: Document, editor: { selected: string[] } & EventTarget, inspector?: Element | null }} ctx
+ * @param {{ doc: Document, inspector?: Element | null }} ctx
  * @param {HTMLElement} popover the palette's
  */
-export function mountPanelAdd({ doc, editor, inspector }, popover) {
+export function mountPanelAdd({ doc, inspector }, popover) {
   const title = /** @type {HTMLElement | null | undefined} */ (inspector?.querySelector('#block-inspector-label'));
   if (!title) return;
   popover.id ||= 'agility-block-add';
@@ -49,8 +49,12 @@ export function mountPanelAdd({ doc, editor, inspector }, popover) {
   };
   narrow?.addEventListener?.('change', fit);
   fit();
-  // With several blocks chosen, as with none, the panel is about no single block: its fields are gone, and so is this.
-  const sync = () => { trigger.hidden = editor.selected.length !== 1; };
-  editor.addEventListener('bp-agility:select', sync);
+  // The inspector knows whether it is about one block, also when nothing is said of a choice: after Reset, a newer page
+  // or a deleted block (block-inspector.js). Its Apply row goes with the fields then, and this goes with that row.
+  const actions = title.closest('.panel')?.querySelector(':scope > [data-slot=agility-block-actions]');
+  if (!actions) return;
+  const sync = () => { trigger.hidden = actions.hasAttribute('hidden'); };
+  new (/** @type {typeof globalThis} */ (/** @type {unknown} */ (doc.defaultView)).MutationObserver)(sync)
+    .observe(actions, { attributes: true, attributeFilter: ['hidden'] });
   sync();
 }
