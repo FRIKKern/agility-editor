@@ -60,7 +60,10 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
   file.addEventListener('change', async () => {
     const [chosen] = file.files ?? [], at = place.id();
     if (!chosen || locked()) return;
-    const { src, issue } = await readImageFile(win, chosen);
+    // Until it is in the page it isn't saved, and leaving would lose it (../element/open-words.js).
+    group.setAttribute('data-agility-unsaved', 'true');
+    const { src, issue } = await readImageFile(win, chosen).finally(() =>
+      group.removeAttribute('data-agility-unsaved'));
     if (place.id() !== at) return; // another block was selected while the file was read
     /** @type {Patch} */ const patch = { op: 'patch-block', id: String(at), set: { src } };
     const refused = issue || place.imageIssue?.(patch) || (place.onPatch(patch, false) === false ? REFUSED : '');

@@ -1,5 +1,5 @@
-// A save that fails while Apply waits for it: the Apply is not run on the page the server doesn't have, the words
-// stay in the field, and the author reads why beside Apply, in view and on top. Retry save, then Apply, applies them.
+// Apply pressed while a save is on its way is taken at once, and goes with the next save. If the first save fails, the
+// page keeps both edits and says they aren't saved, and Retry save stores both.
 // While the save has failed, Check page is held, and so is Go to Check page after the canvas: still a Tab stop.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -26,19 +26,8 @@ const GATE = `window.gate = null;
     }
     return fetched(url, init);
   };`;
-// [the note shows, whole in the window, on top at its first line, and it overlaps no control or the focus]
-const NOTE_SEEN = `(() => {
-  const note = document.querySelector('${NOTE}'), r = note.getBoundingClientRect();
-  const hit = document.elementFromPoint(r.left + 4, r.top + 8);
-  const meets = (b) => b.width && b.height && b.left < r.right && r.left < b.right
-    && b.top < r.bottom && r.top < b.bottom;
-  const controls = [...document.querySelectorAll('a[href], button, input, textarea, [tabindex]')]
-    .filter((c) => !note.contains(c) && !c.contains(note) && meets(c.getBoundingClientRect()));
-  return [!note.hidden, r.top >= 0 && r.bottom <= innerHeight && r.height > 0, !!hit && note.contains(hit),
-    controls.length === 0];
-})()`;
 
-test('a save that fails while Apply waits: nothing applied on top, the words kept, and why said beside Apply', {
+test('a save that fails after Apply was pressed during it: both edits stay, unsaved, and Retry save stores both', {
   skip: !findChrome(), timeout: 180000,
 }, async (t) => {
   const port = await freePort();
@@ -76,9 +65,8 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
       assert.equal((await send('Page.navigate', { url: new URL('/', server.url).href })).errorText, undefined);
       await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
       await evaluate('document.fonts.ready.then(() => true)');
-      const before = await evaluate(`${LINK}.href`);
 
-      // The link's words, then its URL while that save is held, then Apply: it waits for the save.
+      // The link's words, then its URL while that save is held, then Apply: it's taken at once.
       await evaluate(`${EDITOR}.focusBlock('a1')`);
       await press('F2');
       assert.equal(await evaluate(is(`${PANEL} input[name=label]`)), true);
@@ -94,21 +82,15 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
       for (let i = 0; i < 6 && !(await evaluate(is(APPLY))); i++) await press('Tab');
       assert.equal(await evaluate(is(APPLY)), true, 'Tab reaches Apply');
       await press('Enter');
-      assert.equal(await evaluate(`${LINK}.href`), before, 'Apply waits while the save runs');
+      assert.equal(await evaluate(`${LINK}.href`), 'https://example.org/', 'Apply is taken during the save');
 
-      // The save fails: the Apply that waited is not run, and the author is told so beside Apply.
+      // The save fails: both edits stay on the page, which says they aren't saved.
       await evaluate('window.release(true); true');
       await wait(`/^Draft not saved\\./.test(document.getElementById('draft-error').textContent)`);
-      await wait(`!document.querySelector('${NOTE}').hidden`);
       await evaluate(PAINT);
-      assert.equal(await evaluate(`document.querySelector('${NOTE}').textContent`),
-        'Not applied: the edit before it didn’t save. Your words are still here. Apply them once it saves.');
-      assert.equal(await evaluate(`${LINK}.href`), before, 'nothing is applied on top of the failed save');
-      const url = await evaluate(`document.querySelector('${PANEL} textarea[name=href]').value`);
-      assert.equal(url, 'https://example.org/', 'the words stay in the field');
-      assert.equal(await evaluate(is(APPLY)), true, 'focus stays on Apply');
-      assert.deepEqual(await evaluate(SEEN), [true, true, true], 'Apply shows, whole and on top');
-      assert.deepEqual(await evaluate(NOTE_SEEN), [true, true, true, true], 'the note shows, on top, covering nothing');
+      assert.deepEqual(await evaluate(`[${LINK}.label, ${LINK}.href]`), ['Opening hours', 'https://example.org/']);
+      assert.equal(await evaluate(`${EDITOR}.hasAttribute('draft-unsaved')`), true);
+      assert.equal(await evaluate(`document.querySelector('${NOTE}').hidden`), true, 'nothing waits, so no note');
       const dir = process.env.AGILITY_EVIDENCE_DIR;
       if (dir) {
         await mkdir(dir, { recursive: true });
@@ -128,7 +110,7 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
         await writeFile(join(dir, `3-save-failed-skip-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
       }
 
-      // Retry save works now and says so; the note goes, and Apply applies the kept words.
+      // Retry save works now, says so and stores both.
       await evaluate(`window.gate = null; document.querySelector('#retry-save [data-slot=button]').click(); true`);
       await wait(`${EDITOR}.readOnly === false && !${EDITOR}.hasAttribute('draft-unsaved')`);
       if (dir) {
@@ -137,11 +119,9 @@ test('a save that fails while Apply waits: nothing applied on top, the words kep
         await writeFile(join(dir, `4-saved-${width}-${scheme}.png`), Buffer.from(data, 'base64'));
       }
       assert.equal(await evaluate("document.getElementById('draft-error').textContent"), 'Saved.');
-      assert.equal(await evaluate(`document.querySelector('${NOTE}').hidden`), true);
-      await evaluate(`document.querySelector('${APPLY}').focus()`);
-      await press('Enter');
-      await wait(`${LINK}.href === 'https://example.org/'`);
-      assert.equal(await evaluate(`${LINK}.label`), 'Opening hours');
+      const { section } = await (await fetch(new URL('/api/draft', server.url))).json();
+      const { label, href } = section.blocks.find((/** @type {any} */ b) => b.id === 'a1');
+      assert.deepEqual([label, href], ['Opening hours', 'https://example.org/']);
     });
   }
 });

@@ -26,11 +26,9 @@ async function writing(t, enter = false, section = null) {
   for (const name of ['section', 'rev', 'readOnly', 'selected', 'frame']) {
     Object.defineProperty(editor, name, { get: () => el[name], set: value => { el[name] = value; } });
   }
-  const toggle = editor.toggleAttribute.bind(editor);
-  editor.toggleAttribute = (name, force) => {
-    if (name === 'draft-unsaved') el.toggleAttribute(name, force);
-    return toggle(name, force);
-  };
+  for (const name of ['toggleAttribute', 'setAttribute', 'removeAttribute', 'getAttribute', 'hasAttribute']) {
+    editor[name] = el[name].bind(el);
+  }
   Object.assign(editor, { apply: el.apply.bind(el), focusBlock: el.focusBlock.bind(el) });
   el.addEventListener('bp-agility:ops', () => editor.dispatchEvent(new Event('bp-agility:ops')));
   const chrome = createMockDoc(), nav = new MockElement('nav', chrome);
@@ -150,7 +148,7 @@ test('Escape saves words typed into the next paragraph while the first PUT is pe
   const draft = draftBox(el);
   draft.value = 'Keep this too';
   key(draft, 'Escape');
-  assert.equal(details('ops').length, 1);
+  assert.equal(details('ops').length, 2, 'at once, and the next save takes it');
   await finish();
   assert.equal(el.section.blocks[2].text, 'Keep this too');
   assert.equal(doc.activeElement.getAttribute('data-block-id'), el.section.blocks[2].id);
@@ -170,17 +168,19 @@ test('a queued + Block choice does not follow the selection to another block', a
   assert.match(palette.status.textContent, /page changed/i);
 });
 
-test('a failed first PUT keeps the second paragraph open without a second write', async t => {
-  const { el, doc, typed, finish, details } = await writing(t, true);
+test('a failed first PUT keeps the second paragraph on the page without a second write', async t => {
+  const { el, doc, finish, details, fetch } = await writing(t, true);
   const draft = draftBox(el);
   draft.value = 'Still here';
   key(draft, 'Escape');
+  const page = el.section;
   await finish(false);
-  assert.equal(doc.activeElement, draft);
-  assert.equal(draft.readOnly, false);
-  assert.equal(draft.value, 'Still here');
-  assert.equal(details('ops').length, 1);
-  assert.deepEqual(el.section, typed);
+  assert.equal(doc.activeElement.getAttribute('data-block-id'), page.blocks[2].id);
+  assert.equal(page.blocks[2].text, 'Still here');
+  assert.deepEqual(el.section, page);
+  assert.equal(details('ops').length, 2);
+  assert.equal(fetch.mock.calls.length, 2, 'the page was loaded, and sent once');
+  assert.ok(el.hasAttribute('draft-unsaved'));
 });
 
 test('+ Block after Enter saves only the edited words and the chosen block', async t => {
@@ -214,7 +214,7 @@ test('the new quote accepts typing before its own PUT finishes and saves those w
   assert.match(draft.getAttribute('aria-description'), /Added Quote.*Esc saves/);
   draft.value = 'A quotation of my own';
   key(draft, 'Escape');
-  assert.equal(details('ops').length, 2);
+  assert.equal(details('ops').length, 3, 'at once');
   complete(Response.json({ section: added, rev: '3' }));
   await setImmediate();
   await setImmediate();
