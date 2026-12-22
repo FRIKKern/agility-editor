@@ -52,7 +52,9 @@ const MEASURE = `(() => {
   const top = (selector) => document.querySelector(selector).getBoundingClientRect().top;
   const style = getComputedStyle(aside);
   return {
-    top: aside.getBoundingClientRect().top, heading: top('#block-inspector-label'),
+    top: aside.getBoundingClientRect().top,
+    // With nothing chosen, the panel is one line to read.
+    heading: top('#block-inspector-label:not([hidden]), [data-slot=agility-block-empty]:not([hidden])'),
     field: document.querySelector('.inspector [name=heading]').getBoundingClientRect().bottom,
     sticky: style.position === 'sticky', column: getComputedStyle(aside.parentElement).display === 'grid',
     page: document.documentElement.scrollWidth - innerWidth, editor: editor.scrollWidth - editor.clientWidth,

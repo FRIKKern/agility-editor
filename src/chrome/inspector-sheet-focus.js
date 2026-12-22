@@ -80,10 +80,10 @@ export function keepSheetFocusInView(win, aside, settle = () => {}) {
       back?.getClientRects().length ? back.getBoundingClientRect().bottom : -Infinity);
     const field = fieldOf(target).getBoundingClientRect();
     // The row's fade (its ::before) dims what is just above it, so the field ends above the fade. A row that goes
-    // with the fields leaves the sheet's whole height, but for the ring of a control at the field's end, as does one
-    // before the field (Layout's fields): pinned at the foot, it never sits over what follows it.
-    const free = win.getComputedStyle(row).bottom === 'auto' || follows(row, target);
-    const bottom = free ? box.bottom - RING : Math.min(row.getBoundingClientRect().top - fadeOf(row), box.bottom);
+    // with the fields, is beside them or before them (Layout's) leaves the sheet's whole height, but for the last ring.
+    const at = row.getBoundingClientRect(), beside = at.left > field.left && at.left >= field.right;
+    const free = beside || win.getComputedStyle(row).bottom === 'auto' || follows(row, target);
+    const bottom = free ? box.bottom - RING : Math.min(at.top - fadeOf(row), box.bottom);
     // A field that fits shows whole, from above or below. One taller than the room keeps its label in view, as far
     // as the focused control stays whole: a control near the field's end brings that end up to the row.
     const control = target.getBoundingClientRect();

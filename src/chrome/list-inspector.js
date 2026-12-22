@@ -25,6 +25,7 @@ export function createListInspector(doc, options) {
   items.style.cssText = `${COLUMNS};gap:calc(var(--ui-spacing)*4)`;
   const add = createChromeButton(doc, 'Add item', () => addAfter(rows.length - 1));
   add.slot.dataset.variant = 'outline';
+  add.slot.style.justifySelf = 'start';
   // Blank items never block Apply: the note says which are left out, then how many were dropped.
   const note = doc.createElement('p');
   note.dataset.slot = 'agility-list-note';

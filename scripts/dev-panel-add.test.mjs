@@ -65,16 +65,18 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
       const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
       const field = title.closest('.panel').querySelector('[data-block-type]:not([hidden])').getBoundingClientRect();
       const line = title.getBoundingClientRect();
-      return { heading: line.right, from: line.top, words: words.right, start: field.top, left, right, top, bottom,
+      return { heading: line.right, from: line.top, words: words.right, start: field.top, beside: field.left, left, right, top, bottom,
         width, height,
         text: button.textContent, wide: document.documentElement.clientWidth,
         sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     })()`);
     console.log(`PANEL ${lookName(look)} ${JSON.stringify(panel)}`);
-    ok(Math.abs(panel.start - panel.from - 36 * scale) <= 1, 'the fields start where they did under the heading');
+    // From 1088 px the fields stand beside the name, on its row; else right under it.
+    const row = panel.beside >= panel.right;
+    ok(row || Math.abs(panel.start - panel.bottom - 8 * scale) <= 1, 'the fields start right under the button');
     ok(panel.left >= panel.heading + 4 && panel.right <= panel.wide - 4, 'the button is beside the heading, whole');
     if (look[0] !== 320 || scale === 1) ok(panel.words <= panel.heading + 0.5, 'the heading is whole');
-    ok(panel.bottom <= panel.start && panel.width >= 24 && panel.height >= 24, 'clear of the fields, and big enough');
+    ok((row || panel.bottom <= panel.start) && panel.width >= 24 && panel.height >= 24, 'clear of the fields, and big enough');
     ok(panel.sideways <= 0, 'nothing scrolls sideways');
     const y = await evaluate('scrollY');
     await me.openWith(PANEL);

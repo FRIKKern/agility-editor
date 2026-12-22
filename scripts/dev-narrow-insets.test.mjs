@@ -25,7 +25,7 @@ const SHARE = `(() => {
     return [name, text && box ? Math.round(100 * width(text) / width(box)) : null];
   }));
 })()`;
-// The side insets, in px: .top, .details, the Proof panel, History's margin and the inspector sheet.
+// The side insets, in px: .top, .details, the Proof panel (it has no frame), History's margin and the inspector sheet.
 const INSETS = `['.top', '.details', '.details > .panel', '.details + .panel', 'main > .inspector'].map((s, i) => {
   const style = getComputedStyle(document.querySelector(s));
   return parseFloat(i === 3 ? style.marginLeft : style.paddingLeft);
@@ -74,12 +74,12 @@ test('at 200 % text in a phone window the panels give their words the width', {
     const [width, , scheme] = at;
     await t.test(`${width}-${scheme}, then 768`, async () => {
       await open(at);
-      assert.deepEqual(await evaluate(INSETS), [width < 600 ? 12 : 16, 16, 16, 16, 16], `${width}: every inset`);
+      assert.deepEqual(await evaluate(INSETS), [width < 600 ? 12 : 16, 16, 0, 16, 16], `${width}: every inset`);
       if (width !== 1440) return;
       const metrics = { width: 768, height: 900, deviceScaleFactor: 1, mobile: false };
       await send('Emulation.setDeviceMetricsOverride', metrics);
       await still();
-      assert.deepEqual(await evaluate(INSETS), [16, 16, 16, 16, 16], '768: every inset is 1rem');
+      assert.deepEqual(await evaluate(INSETS), [16, 16, 0, 16, 16], '768: every inset is 1rem');
     });
   }
 });

@@ -42,11 +42,15 @@ export function sayKey(canvas, text, { section = null, ...fewer } = {}) {
   sayIn(entry.note, text, fewer);
 }
 
-/** Delete asks nothing first, so what it took and the way back are said after it.
- * @param {HTMLElement} canvas @param {import('../model/types.js').Block} block */
+/** Delete asks nothing first, so what it took and the way back are said after it, in all its words and in few.
+ * @param {import('../model/types.js').Block} block */
+export const deletedSaid = (block) => [stepName(block), typeName(block.type)]
+  .map((name) => `Deleted ${name}. Undo takes it back.`);
+
+/** @param {HTMLElement} canvas @param {import('../model/types.js').Block} block */
 export function sayDeleted(canvas, block) {
-  const back = 'Undo takes it back.';
-  sayKey(canvas, `Deleted ${stepName(block)}. ${back}`, { short: `Deleted ${typeName(block.type)}. ${back}` });
+  const [words, short] = deletedSaid(block);
+  sayKey(canvas, words, { short });
 }
 
 /** Puts the note in place and empties it once the selected ids change, or the layout that a note was written for.
