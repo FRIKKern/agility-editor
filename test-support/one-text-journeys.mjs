@@ -70,9 +70,11 @@ const typed = (place, gap, answer = 0, paragraphs = TEN) => ({ name: 'T10', plac
   async act(page) {
     await page.open('');
     if (answer) assert.ok(await page.slow(answer) >= answer, 'the server answers late');
-    const pace = await page.race(paragraphs.join('\n'), gap);
-    if (answer) { await page.rest(answer * 3); await page.slow(0); }
-    return { pace };
+    try {
+      const pace = await page.race(paragraphs.join('\n'), gap);
+      if (answer) await page.rest(answer * 3);
+      return { pace };
+    } finally { if (answer) await page.slow(0); }
   } });
 
 /** The words of a page's markup, each tag a space. @param {string} html */

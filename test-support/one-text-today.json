@@ -141,6 +141,16 @@
     "the phone shows other paragraphs"
    ],
    "why": "Paragraphs are never joined, as in T4. The blocks nobody touched do keep their place."
+  },
+  {
+   "case": "T10",
+   "place": "slow saves, short, 50 ms a key",
+   "fails": [
+    "words",
+    "split",
+    "format"
+   ],
+   "why": "A paragraph that ends while the last one is still being saved waits for that save, and the keys pressed meanwhile are dropped."
   }
  ]
 }

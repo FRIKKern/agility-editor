@@ -8,7 +8,6 @@ import { ABOVE, BELOW, judge, textOf, tidy } from '../test-support/one-text-judg
 import { groupsOf } from '../test-support/one-text-all.mjs';
 import { backAndForth, TEN } from '../test-support/one-text-journeys.mjs';
 import { step, WORDS } from '../test-support/one-text-keys.mjs';
-import { PHONE } from '../test-support/one-text-phone.mjs';
 import { author, SHIFT } from '../test-support/one-text-tab.mjs';
 
 /** @typedef {import('../test-support/one-text-judge.mjs').Unit} Unit */

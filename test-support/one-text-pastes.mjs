@@ -23,6 +23,8 @@ export const pasteCases = (file) => /** @type {(keyof typeof PLACES)[]} */ (Obje
         await page.paste();
         const said = await page.heard(before);
         await page.rest(400);
+        // A page busy with a long text may only tell once it is done.
+        said.push(...(await page.notes()).filter((words) => !before.includes(words)));
         const [came, ...more] = await page.pastes();
         assert.ok(came && !more.length, 'the browser pasted once');
         const lines = (/** @type {string} */ text) => text.replace(/\r\n/g, '\n');

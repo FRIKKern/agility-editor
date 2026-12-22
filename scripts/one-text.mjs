@@ -38,13 +38,13 @@ const counted = rows.filter((row) => row.counts !== false), red = counted.filter
 const list = known && !file ? JSON.parse(readFileSync('test-support/one-text-today.json', 'utf8')).red
   .filter((/** @type {{ case: string, place: string }} */ each) => new RegExp(only || '').test(nameOf(each))) : [];
 
-console.log(`\n${'case'.padEnd(34)}result  lost moved keys  more`);
+console.log(`\n${'case'.padEnd(40)}result  lost moved keys  more`);
 for (const row of rows.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'en', { numeric: true }))) {
   const { lost = '', moved = '', keys = '', px, letters, slowest } = row;
   const more = [row.counts === false && 'for information', letters !== undefined && `${px} px, ${letters} letters`,
     slowest?.ms >= 1000 && `${slowest.key} held the page for ${slowest.ms} ms`,
     ...row.why].filter(Boolean).join('; ');
-  console.log(nameOf(row).padEnd(34) + (row.passed ? 'pass' : 'RED').padEnd(8) + String(lost).padEnd(5)
+  console.log(nameOf(row).padEnd(40) + (row.passed ? 'pass' : 'RED').padEnd(8) + String(lost).padEnd(5)
     + String(moved).padEnd(6) + String(keys).padEnd(6) + more);
 }
 const sum = (/** @type {'lost' | 'moved'} */ key) => counted.filter((row) => !row.case.startsWith('T'))
