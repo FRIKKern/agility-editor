@@ -48,7 +48,8 @@ export async function writing(t, width, scheme, words, edit) {
     // For 200 ms after it gets focus the editor's library undoes a caret moved to the very start (Home). A writer's
     // next key comes later than that.
     await sleep(300);
-    assert.ok(await evaluate(`!!${TEXT}`), 'the text is open');
+    assert.ok(await evaluate(`!!document.querySelector('[data-block-id=p1] [data-slot=agility-text]')`),
+      'the text is open, in the shared editor or in the plain box');
   };
   const saved = async () => (await tab.draft()).section;
   const block = async (id = 'p1') => (await saved()).blocks.find((b) => b.id === id);
