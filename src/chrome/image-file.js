@@ -1,8 +1,10 @@
-// An image chosen from the author's computer, read as the base64 data URL the page already stores (safePageUrl's
-// PNG, JPEG, GIF, WebP and AVIF), or the plain words for why it cannot be. A file that could never fit in a draft is
-// refused before it is read; the inspector then measures the whole draft the way the save does.
-import { DRAFT_IMAGE_TOO_LARGE, MAX_DRAFT_BYTES } from '../model/draft-size.js';
+// An image chosen from the author's computer, as the base64 data URL the page already stores (safePageUrl's PNG,
+// JPEG, GIF, WebP and AVIF), or the plain words for why it cannot be. A small one is kept byte for byte, but for what
+// a camera wrote beside it (picture-file.js). A larger one is made smaller here in the browser (image-shrink.js). A
+// moving one can't be without stopping it, so it is kept or refused. The page's own size limit has the last word.
+import { pictureMark, readPicture } from '../model/picture-file.js';
 import { safePageUrl } from '../model/page-url.js';
+import { PICTURE_BYTES, shrinkPicture } from './image-shrink.js';
 
 export const IMAGE_TYPES = 'image/png,image/jpeg,image/gif,image/webp,image/avif';
 export const LOAD_ERROR = 'No image could be loaded from this address. '
@@ -13,34 +15,65 @@ export const notAnImage = (name) => `“${name}” is not an image the page can 
   + FORMATS;
 /** @param {string} name */
 export const unreadable = (name) => `“${name}” could not be opened as an image. Choose another file.`;
+/** @param {string} name */
+export const heicPhoto = (name) => `“${name}” is a HEIC photo, which web pages can’t show. `
+  + 'Save it as JPEG and choose that file.';
+export const PAGE_FULL = 'There isn’t enough room left on this page for the picture, even made smaller: '
+  + 'the page would be over 1 MB. Take another picture off the page, or paste a web address.';
+export const MOVING_TOO_LARGE = 'This moving picture is too big: with it, the page would be over 1 MB. '
+  + 'Making it smaller here would stop it moving. Choose a smaller one, or paste a web address.';
+export const MOVING_HELD = 'This moving picture holds data about where or how it was made that can’t be taken out '
+  + 'here. Save it as a GIF or WebP and choose that file.';
 
-/** @param {Window & typeof globalThis} win @param {File} file @returns {Promise<string>} */
-function dataUrl(win, file) {
+/** @param {number} bytes */
+export const sizeWords = (bytes) => bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1000))} KB`
+  : `${(bytes / 1e6).toFixed(1)} MB`;
+
+/** @template {'readAsDataURL' | 'readAsArrayBuffer'} How
+ * @param {Window & typeof globalThis} win @param {Blob} file @param {How} how
+ * @returns {Promise<(How extends 'readAsDataURL' ? string : ArrayBuffer) | null>} */
+function read(win, file, how) {
   return new Promise((done) => {
     const reader = new win.FileReader();
-    reader.addEventListener('load', () => done(String(reader.result)));
-    reader.addEventListener('error', () => done(''));
-    reader.readAsDataURL(file);
+    reader.addEventListener('load', () => done(/** @type {any} */ (reader.result)));
+    reader.addEventListener('error', () => done(null));
+    reader[how](file);
   });
 }
 
+/** @typedef {{ src?: string, issue?: string, mark?: string, from?: number, to?: number }} Chosen
+ * `mark` knows the same file again. `from` and `to` are its sizes when it was made smaller. */
+
 /**
- * The chosen file as `{ src }`, or `{ issue }` saying what is wrong with it.
- * @param {Window & typeof globalThis} win @param {File} file @returns {Promise<{ src?: string, issue?: string }>}
+ * The chosen file as `{ src }`, or `{ issue }` saying what is wrong with it. Never rejects.
+ * @param {Window & typeof globalThis} win @param {File} file
+ * @param {(src: string) => boolean} [fits] whether the page can be saved with it
+ * @returns {Promise<Chosen>}
  */
-export async function readImageFile(win, file) {
+export async function readImageFile(win, file, fits = () => true) {
   if (file.type === 'image/svg+xml') return { issue: 'SVG files can’t be added from your computer. ' + FORMATS };
+  if (/^image\/hei[cf]/.test(file.type) || /\.hei[cf]$/i.test(file.name)) return { issue: heicPhoto(file.name) };
   if (!IMAGE_TYPES.split(',').includes(file.type)) return { issue: notAnImage(file.name) };
-  // Base64 is four characters for every three bytes, so a file over three quarters of the limit can never fit.
-  if (file.size > MAX_DRAFT_BYTES * 0.75) return { issue: DRAFT_IMAGE_TOO_LARGE };
-  const src = safePageUrl(await dataUrl(win, file), true);
-  if (!src) return { issue: unreadable(file.name) };
+  const bytes = await read(win, file, 'readAsArrayBuffer');
+  const picture = bytes && readPicture(new Uint8Array(bytes));
+  if (!picture) return { issue: unreadable(file.name) };
+  const { type, moving, redraw, held, clean } = picture;
+  if (held) return { issue: MOVING_HELD };
+  const url = async (/** @type {Blob} */ blob) => safePageUrl(await read(win, blob, 'readAsDataURL'), true);
   try {
-    const probe = new win.Image();
-    probe.src = src;
-    await probe.decode();
+    const mark = pictureMark(new Uint8Array(bytes)), stored = new win.Blob([clean], { type });
+    if (!redraw && (moving || clean.length <= PICTURE_BYTES)) {
+      const src = await url(stored), probe = new win.Image();
+      probe.src = src;
+      await probe.decode();
+      if (fits(src)) return { src, mark };
+      if (moving) return { issue: MOVING_TOO_LARGE };
+    }
+    // The browser reads the whole file here, since what says which way up it goes is not in the clean one.
+    const small = await shrinkPicture(win, new win.Blob([bytes], { type }), async (blob) => fits(await url(blob)));
+    if (!small) return { issue: PAGE_FULL };
+    return { src: await url(small), mark, from: file.size, to: small.size };
   } catch {
     return { issue: unreadable(file.name) };
   }
-  return { src };
 }

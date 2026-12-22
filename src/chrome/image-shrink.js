@@ -1,0 +1,86 @@
+// Makes a chosen picture small enough to store in the page, in the author's own browser. It is drawn at most at twice
+// the width an article shows it (904 px), so it is as sharp on a sharp screen, then stored as WebP, or as JPEG (PNG
+// when it is see-through) where the browser can't write WebP. The browser turns it the right way as it opens it, and
+// a drawn picture carries no place, camera or time.
+
+/** The most bytes one picture takes. Six are 960 KB as text in the page, which leaves room for the article's words. */
+export const PICTURE_BYTES = 120000;
+// A page with less room left takes a picture this much smaller. Below the last one the loss would show.
+const ROOMS = [PICTURE_BYTES, 96000, 72000];
+const WIDTHS = [1808, 1600, 1356, 1200];
+// Under this quality a smaller picture looks better than a coarser one.
+const COARSEST = 0.2, FINEST = 0.92, TRIES = 6;
+const LONGEST = 8000; // WebP holds 16383 px a side
+// A PNG up to this size may be a drawing or a screenshot: it is tried without any loss first.
+const DRAWING_BYTES = 1500000;
+
+/** @param {HTMLCanvasElement} canvas @param {string} type @param {number} [quality] @returns {Promise<Blob | null>} */
+const encode = (canvas, type, quality) => new Promise((done) => {
+  canvas.toBlob((blob) => done(blob && blob.type === type ? blob : null), type, quality);
+});
+
+/** @param {Document} doc @param {ImageBitmap} picture @param {number} width */
+function drawAt(doc, picture, width) {
+  const scale = Math.min(1, width / picture.width, LONGEST / Math.max(picture.width, picture.height));
+  const canvas = doc.createElement('canvas'), context = canvas.getContext('2d');
+  if (!context) return null;
+  canvas.width = Math.max(1, Math.round(picture.width * scale));
+  canvas.height = Math.max(1, Math.round(picture.height * scale));
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+/** @param {HTMLCanvasElement} canvas */
+function seeThrough(canvas) {
+  const { data } = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'))
+    .getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return true;
+  return false;
+}
+
+/** The finest encoding within `most` bytes, or null when even the coarsest is larger.
+ * @param {HTMLCanvasElement} canvas @param {string} type @param {number} most */
+async function finest(canvas, type, most) {
+  let low = COARSEST, high = FINEST, best = await encode(canvas, type, low);
+  if (!best || best.size > most) return null;
+  for (let i = 0; i < TRIES; i++) {
+    const quality = (low + high) / 2, blob = await encode(canvas, type, quality);
+    if (blob && blob.size <= most) [best, low] = [blob, quality];
+    else high = quality;
+  }
+  return best;
+}
+
+/**
+ * The picture as one smaller file that `fits`, or null when the page has no room for one that still looks right.
+ * Rejects when the browser cannot open it.
+ * @param {Window & typeof globalThis} win @param {Blob} file its type is its real kind
+ * @param {(blob: Blob) => Promise<boolean>} fits @returns {Promise<Blob | null>}
+ */
+export async function shrinkPicture(win, file, fits) {
+  const picture = await win.createImageBitmap(file);
+  try {
+    const first = drawAt(win.document, picture, WIDTHS[0]);
+    if (!first) return null;
+    if (file.type === 'image/png' && file.size <= DRAWING_BYTES) {
+      const exact = await encode(first, 'image/webp', 1);
+      if (exact && exact.size <= PICTURE_BYTES && await fits(exact)) return exact;
+    }
+    const type = await encode(first, 'image/webp', COARSEST) ? 'image/webp'
+      : seeThrough(first) ? 'image/png' : 'image/jpeg';
+    for (const most of ROOMS) {
+      for (const width of WIDTHS) {
+        if (width !== WIDTHS[0] && width >= first.width) continue;
+        const canvas = width === WIDTHS[0] ? first : drawAt(win.document, picture, width);
+        const blob = canvas && await finest(canvas, type, most);
+        if (!blob) continue;
+        if (await fits(blob)) return blob;
+        break;
+      }
+    }
+    return null;
+  } finally {
+    picture.close();
+  }
+}

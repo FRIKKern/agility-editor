@@ -4,6 +4,7 @@ import { isDataRecord } from '../model/intent.js';
 import { canParseHttp, safeContactUrl } from '../model/page-url.js';
 import { validateSection } from '../model/place.js';
 import { COLLECTION_FIELDS, boundCollectionEdit, sameData } from './collection-fields.js';
+import { swapped } from './picture-swap.js';
 import { applyOp, isArrangeVerb, OpRefused } from './place.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -182,12 +183,14 @@ export function applyBlockPatch(section, op) {
   const saved = restore?.type === type ? restore.slots : undefined;
   /** @type {Restoration['slots']} */
   const slots = new Map();
+  const swap = swapped(block, changes);
   for (const [field, value] of changes) {
     if (!Object.hasOwn(FIELDS[kind], field)) throw new OpRefused('field', 'field is not editable on this block');
     const check = FIELDS[kind][field];
     const removable = (field === 'label' && type !== 'action') || field === 'anchor';
     const copied = copy(value, 'set');
-    if (!saved?.has(field) && !(removable && copied === undefined) && !check(copied, block))
+    if (!saved?.has(field) && !(removable && copied === undefined) && !check(copied, block)
+      && !(swap && field === 'alt'))
       throw new OpRefused('value', `invalid value for ${field}`);
 
     const old = Object.getOwnPropertyDescriptor(block, field);

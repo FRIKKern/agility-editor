@@ -1,23 +1,30 @@
 // Choose image… in Block content: a chosen file becomes one patch-block with its data URL and focus moves to Alt
-// text; a file that is not an image, or too large for the draft, is refused in words and nothing is patched.
+// text; a file that is not an image, or that the page has no room for, is refused in words and nothing is patched.
+// jsdom has no canvas: scripts/dev-photo-size.test.mjs proves that a large one is made smaller.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { DRAFT_IMAGE_TOO_LARGE } from '../model/draft-size.js';
 import { createBlockInspector } from './block-inspector.js';
-import { notAnImage, readImageFile, unreadable } from './image-file.js';
+import { heicPhoto, MOVING_TOO_LARGE, notAnImage, PAGE_FULL, readImageFile, unreadable } from './image-file.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 // A 1×1 PNG, written out so the test reads no file.
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg'
   + '==', 'base64');
 
+// Two frames of one pixel.
+const MOVING = Buffer.from('474946383961010001008000000000ffffff2c000000000100010000020244010021f904006400'
+  + '00002c00000000010001000002024c01003b', 'hex');
+
 function mount({ readOnly = false, issue = '' } = {}) {
   const { window } = new JSDOM('');
   // jsdom decodes no images; the browser test (scripts/dev-image-from-computer.test.mjs) proves a real one.
   window.Image = class extends window.EventTarget { decode() { return Promise.resolve(); } };
   const calls = [];
+  // As a browser that opens the picture but can't draw it at any size.
+  Object.assign(window, { createImageBitmap: async () => ({ width: 4000, height: 3000, close() {} }) });
+  window.HTMLCanvasElement.prototype.getContext = () => null;
   Object.defineProperty(globalThis, 'DOMParser', { configurable: true, value: window.DOMParser });
   let inspector;
   try {
@@ -99,7 +106,7 @@ test('the file input is no field: no file key reaches a patch, a kept draft or t
   assert.deepEqual(named(), ['src', 'alt', 'caption']);
 });
 
-test('a file that is not an image, or too large, is refused in words and patches nothing', async () => {
+test('a file that is not an image, or finds no room, is refused in words and patches nothing', async () => {
   const i = mount();
   await i.pick(['Not a picture.'], 'notes.txt', 'text/plain');
   assert.deepEqual([i.problem().hidden, i.problem().textContent], [false, notAnImage('notes.txt')]);
@@ -107,10 +114,14 @@ test('a file that is not an image, or too large, is refused in words and patches
   assert.match(i.problem().textContent, /SVG files can’t be added from your computer/);
   assert.match(i.problem().textContent, /PNG, JPEG, GIF, WebP or AVIF/);
   await i.pick([new Uint8Array(800 * 1024)], 'big.png', 'image/png');
-  assert.equal(i.problem().textContent, DRAFT_IMAGE_TOO_LARGE, 'over 3/4 MiB never fits once base64');
-  const full = mount({ issue: DRAFT_IMAGE_TOO_LARGE });
+  assert.equal(i.problem().textContent, unreadable('big.png'), 'its bytes decide, not its name');
+  await i.pick([PIXEL], 'IMG_1.HEIC', 'image/heic');
+  assert.equal(i.problem().textContent, heicPhoto('IMG_1.HEIC'));
+  const full = mount({ issue: 'over the limit' });
   await full.pick([PIXEL], 'pixel.png', 'image/png');
-  assert.equal(full.problem().textContent, DRAFT_IMAGE_TOO_LARGE, 'measured with the rest of the draft');
+  assert.equal(full.problem().textContent, PAGE_FULL, 'measured with the rest of the draft');
+  await full.pick([MOVING], 'moving.gif', 'image/gif');
+  assert.equal(full.problem().textContent, MOVING_TOO_LARGE);
   assert.deepEqual([i.calls, full.calls], [[], []]);
   assert.notEqual(i.window.document.activeElement, i.alt);
 });
