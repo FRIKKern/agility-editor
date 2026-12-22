@@ -6,22 +6,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: 'the panel and the form', run: 'sh scripts/lab.sh new', minutes: 15 },
-  { name: 'as it was reviewed', run: 'sh scripts/lab.sh before', minutes: 15 },
-  { name: 'the proof', run: 'sh scripts/lab.sh proof', minutes: 15 },
-  {
-    name: 'who owns the words',
-    run: 's=0; AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known || s=1;'
-      + ' node --test test/text-owner-list.test.mjs test/text-owner-words.test.mjs || s=1;'
-      + ' node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
-    minutes: 15,
-  },
-  {
-    name: 'the same with the CPU loaded',
-    run: 'p=; for i in $(seq $(nproc)); do (while :; do :; done) & p="$p $!"; done; s=0;'
-      + ' AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known || s=1; kill $p; exit $s',
-    minutes: 15,
-  },
+  { name: 'every way out', run: 'sh scripts/lab.sh ways', minutes: 15 },
   { name: 'what stands near', run: 'sh scripts/lab.sh near', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).

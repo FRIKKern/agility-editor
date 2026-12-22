@@ -60,16 +60,12 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
   /** @returns {HTMLElement | null} */
   const differences = () => previews.tui.region.querySelector('[data-slot=agility-surface-differences]');
   /** @type {Surface} */ let surface = 'web';
-  /** An open form that says why has the focus then, and keeps it. */ let refused = false;
   /** @type {unknown} */ let section;
   const bar = createSurfaceBar(nav.ownerDocument, {
     presets: false,
     controls: { web: editor.id, email: previews.email.region.id, tui: previews.tui.region.id },
     // An open form is put in the page first. When it can't be, the surface stays.
-    onSurfaceChange: (next) => {
-      refused = !applyOpen(editor);
-      if (refused) syncBar(); else choose(next);
-    },
+    onSurfaceChange: (next) => { if (applyOpen(editor)) choose(next); else syncBar(); },
   });
   nav.append(bar.bar);
   const status = bar.bar.querySelector('[data-slot=agility-surface-status]');
@@ -158,9 +154,9 @@ export function mountSurfaceSwitch(nav, dock, editor, proofNote, inspector) {
     const item = event.target instanceof Element ? event.target.closest(ITEM) : null;
     if (!item || item.hasAttribute('disabled') || item.parentElement?.hasAttribute('disabled')) return;
     // The bar requests the surface in a microtask; this one follows it, so it focuses the surface just chosen.
-    refused = false;
     queueMicrotask(() => {
-      if (refused) return;
+      // It was refused: the form that says why has the focus, and keeps it.
+      if (item.getAttribute('value') !== surface) return;
       if (surface === 'email') return revealEmail(previews.email);
       if (surface !== 'web') return previews[surface].heading.focus();
       focusCanvas();

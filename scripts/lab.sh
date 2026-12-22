@@ -4,6 +4,8 @@ s=0; mkdir -p evidence/change
 export AGILITY_EVIDENCE_DIR=evidence/change
 t() { node --test --test-reporter=tap --test-concurrency=2 "$@" || s=1; }
 case "$1" in
+ways) node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1
+  t scripts/dev-box-way-out.test.mjs scripts/dev-box-keeps-words.test.mjs scripts/dev-panel-keeps-words.test.mjs ;;
 note) t scripts/dev-save-words-note.test.mjs ;;
 before) echo "== as reviewed: every case but the last way back must be red"
   git fetch -q --depth=1 origin d6e04422749b5d825fde4e6040deaabf2b8f9963 \
