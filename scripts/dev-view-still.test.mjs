@@ -22,6 +22,10 @@ const PLACES = `[...document.querySelectorAll('[data-slot=agility-bar] :is([role
     const { left, top, right } = node.getBoundingClientRect(), view = node.matches(${JSON.stringify(VIEW)});
     return [view ? 'View' : node.textContent.trim() || node.id, left, top, ...view ? [] : [right]].join(' '); })`;
 
+const saying = (/** @type {(code: string) => Promise<any>} */ evaluate) => (/** @type {string} */ text) => evaluate(
+  `import('/src/element/key-note.js').then(({ sayKey }) => sayKey(${q('[data-slot=agility-canvas]')},
+    ${JSON.stringify(text)}))`);
+
 for (const look of LOOKS) {
   test(`nothing in the bar or in View's menu moves when something is switched on at ${lookName(look)}`, {
     skip: !findChrome(), timeout: 120000,
@@ -45,8 +49,8 @@ for (const look of LOOKS) {
     await shot('view-open');
     // A phone's Compact page keeps its layout: 430 px is one of its widths.
     const width = phone ? '430' : '768';
-    for (const [name, value, said] of [['Grid guides', 'on', phone ? 'View: guides' : 'View: grid'],
-      ['Preview width', width, `View: ${width} px${phone ? '' : ', grid'}`]]) {
+    for (const [name, value, said] of [['Grid guides', 'on', 'View: guides'],
+      ['Preview width', width, `View: ${width} px${phone ? '' : ', guides'}`]]) {
       await click(item(name, value));
       await wait(`${q(VIEW)}.textContent === ${JSON.stringify(said)}`);
       await still();
@@ -103,8 +107,7 @@ test('at 390 px and 200 % text the line of messages alone stays at the top, what
   const LINE = { bar: false, line: true, room: true }, WHOLE = { bar: true, line: false, room: true };
   assert.deepEqual(await place(), LINE, 'the line alone');
   await shot('line-alone');
-  const say = (/** @type {string} */ text) => evaluate(`import('/src/element/key-note.js').then(({ sayKey }) =>
-    sayKey(${q('[data-slot=agility-canvas]')}, ${JSON.stringify(text)}))`);
+  const say = saying(evaluate);
   await say('These words are long, so that they take many more lines in the bar than the ones that were there before.');
   assert.deepEqual(await place(), LINE, 'after a higher message');
   await say('');
@@ -138,7 +141,7 @@ test('at 390 px and 200 % text the line of messages alone stays at the top, what
 test('at 390 px and 200 % text three messages that stand take at most half the window, and scroll inside it', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
-  const { evaluate, key, still, open, shot } = await devLooks(t);
+  const { evaluate, key, still, open, shot } = await devLooks(t), say = saying(evaluate);
   await open([390, 'compact', 'light', 32]);
   const SAID = '[data-slot=agility-said]';
   await evaluate(`import('/src/chrome/said-place.js').then(({ putSaid }) => {
@@ -159,7 +162,7 @@ test('at 390 px and 200 % text three messages that stand take at most half the w
     await still();
     await still();
     const seen = await evaluate(`(() => { const said = ${q(SAID)}, r = said.getBoundingClientRect();
-      const first = said.querySelector('p').getBoundingClientRect();
+      const first = [...said.querySelectorAll('p')].find((p) => p.checkVisibility()).getBoundingClientRect();
       return { half: r.height <= innerHeight / 2 + 1, scrolls: said.scrollHeight > said.clientHeight,
         first: first.top >= r.top && first.height > 0,
         wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
@@ -173,5 +176,18 @@ test('at 390 px and 200 % text three messages that stand take at most half the w
       return at === ${q('#go button')} && r.top >= 0 && r.bottom <= innerHeight
         && at.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`), true,
     'its button is reached by key, whole and on top');
+    // An answer over them takes the room they had: nothing under it moves, and the page isn't covered by an empty box.
+    await evaluate(`${q('#go button')}.blur()`);
+    await still();
+    const high = `${q(SAID)}.getBoundingClientRect().height`, stood = await evaluate(high);
+    await say('Moved to block 2 of 4.');
+    await still();
+    assert.ok(await evaluate(`${q(SAID)}.innerText.includes('Moved to block 2 of 4.')
+      && !${q('#go')}.checkVisibility()`), 'the answer is shown alone');
+    assert.ok(Math.abs(await evaluate(high) - stood) <= 1, `${await evaluate(high)} px after ${stood}`);
+    await shot(`three-stand-answer-${y}`);
+    await say('');
+    await still();
+    assert.ok(Math.abs(await evaluate(high) - stood) <= 1, 'and they come back as they were');
   }
 });

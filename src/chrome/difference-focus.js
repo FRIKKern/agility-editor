@@ -69,9 +69,6 @@ function fitUnderReturn(inspector, field, end) {
   // Move the field up to the row, or down from under it while it still ends above the pinned actions.
   const delta = top - below;
   if (delta > 0 || bottom - delta <= end) inspector.scrollBy({ top: delta, behavior: 'instant' });
-  // A sheet that ends before the field gets there would cut what is above it. Where all of it has room, it goes back.
-  const now = field.getBoundingClientRect();
-  if (now.top - below > 1 && now.bottom + inspector.scrollTop <= end) inspector.scrollTop = 0;
 }
 
 /**
@@ -90,6 +87,10 @@ export function focusDifference(inspector, { fix, fieldIndex = 0 }, putBackIn) {
     revealField(field, inspector);
   }
 }
+
+/** In the inspector it stays at the top while the fields scroll under it (index.html has its top padding). */
+const PINNED = 'flex-basis:100%;position:sticky;top:-0.625rem;z-index:2;padding-block:0.25rem;'
+  + 'background:var(--ui-background)';
 
 /** @param {Element} home */
 export function mountDifferenceReturn(home) {
@@ -118,7 +119,9 @@ export function mountDifferenceReturn(home) {
       onBack = run;
       back.host.setAttribute('aria-label', label);
       back.slot.textContent = label;
-      if (row.parentElement !== parent) parent.prepend(row);
+      if (row.parentElement === parent) return;
+      row.style.cssText = parent.matches('.inspector') ? PINNED : 'flex-basis:100%;margin-block-end:0.75rem';
+      parent.prepend(row);
     },
     hide,
   };

@@ -14,8 +14,7 @@ const PALETTE = '[data-slot=agility-block-popover] [data-slot=popover-trigger]';
 const TEXT = '[data-slot=agility-text]';
 const NOTE = 'document.querySelector("[data-slot=agility-key-note]")?.textContent ?? ""';
 const PROOF = 'Run Check page to test this page at 5 widths and in Email and Terminal. Its result shows here.';
-const EMPTY = 'Select a block on the canvas to edit its content here. '
-  + 'Double-click or press Enter to edit headings, paragraphs, quotes, image captions and action labels in place.';
+const EMPTY = 'Choose a block to edit it here. Double-click its words to write in the page.';
 const ENDS = `Esc or ${process.platform === 'darwin' ? '⌘' : 'Ctrl+'}Enter saves. `
   + 'Enter splits or adds a paragraph. Shift+Enter adds a line.';
 // The controls outside the canvas the note meets, by name: none may be under it.

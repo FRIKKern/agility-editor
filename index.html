@@ -43,12 +43,7 @@
       bp-agility > [data-slot=agility-bar] {
         column-gap: var(--ui-spacing);
         & > [data-slot=segmented-control] [role=radio],
-        & > ui-toolbar [data-slot=button],
-        & > [data-slot=agility-viewport-bar] > ui-button [data-slot=button] { padding-inline: var(--ui-spacing); }
-      }
-      [data-slot=agility-viewport-status] > span,
-      .top nav [data-slot=agility-surface-status] {
-        position: absolute; inline-size: 1px; overflow: hidden; clip-path: inset(50%);
+        & > ui-toolbar [data-slot=button] { padding-inline: var(--ui-spacing); }
       }
     }
     [data-slot=agility-block-popover] [data-slot=popover-content] {
@@ -56,6 +51,7 @@
     }
     .details { justify-content: flex-start; }
     .panel { flex: 1 1 17rem; min-width: 0; border: 1px solid var(--ui-border); padding: 1rem min(1rem, 5vw); }
+    .details > .panel, .details + .panel { border-width: 1px 0 0; padding: 0.75rem 0; }
     #tui-preview, #mail-preview { flex-basis: 100%; }
     @container preview (width >= 58rem) {
       #mail-preview {
@@ -82,34 +78,45 @@
     #proof-surfaces > p + p { margin-block-start: 0.25rem; }
     #proof-warnings { white-space: pre-line; }
     #proof-issues { margin-block-end: 0.75rem; }
-    [data-slot=agility-block-inspector] > div {
-      display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem 1rem;
+    /* As high as it needs: what is chosen, its fields, its buttons. */
+    [data-slot=agility-block-inspector] {
+      &, & > div { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem 1rem; }
+      & > *, & > div > p { flex: 1 1 100%; min-width: 0; margin: 0; }
+      & > p:empty { position: absolute; }
     }
-    [data-slot=agility-block-inspector] > [data-slot=agility-block-actions] { margin-top: 0.75rem; }
-    .inspector [id^=agility-delete-note-] { flex-basis: 100%; margin: 0; }
     @media (width < 600px) {
       .inspector [data-slot=field] { flex: 1 1 100%; width: 100%; }
       .inspector :is([data-slot=input], textarea, [data-slot=select-trigger]) { width: 100%; }
     }
-    [data-slot=agility-difference-return] { flex-basis: 100%; }
-    .inspector > [data-slot=agility-difference-return] {
-      position: sticky; top: -1rem; z-index: 2; padding-block: 0.25rem; background: var(--ui-background);
-    }
     .inspector:has(> [data-slot=agility-difference-return]:not([hidden])) { scroll-padding-block-start: 4rem; }
-    #field-binding > [data-slot=agility-difference-return] { margin-block-end: 0.75rem; }
     /* Pin block actions and fade the edges of the inspector as it scrolls. */
     .inspector {
-      scroll-timeline: --inspector y; scroll-padding-block: 2rem calc(var(--ui-spacing)*9 + 5rem);
+      scroll-timeline: --inspector y; scroll-padding-block: 2rem calc(var(--ui-spacing)*9 + 3.5rem);
       & > .panel::before, & [data-slot=agility-block-actions]::before {
         content: ''; display: block; block-size: 2rem; pointer-events: none; opacity: 0;
         background: linear-gradient(var(--ui-background), transparent);
       }
-      & > .panel::before { position: sticky; top: -1rem; z-index: 1; margin-block-end: -2rem; }
+      & > .panel::before { position: sticky; top: -0.625rem; z-index: 1; flex: 0 0 100%; margin-block-end: -2.5rem; }
       & [data-slot=agility-block-actions] {
-        position: sticky; bottom: -1rem; z-index: 1; padding-block: 0.75rem 1.75rem; margin-top: 0;
+        position: sticky; bottom: 0; z-index: 1; padding-block: 0.5rem 0.625rem; margin-block-end: -0.625rem;
         background: var(--ui-background);
       }
       & [data-slot=agility-block-actions]::before { position: absolute; inset: auto 0 100%; rotate: 180deg; }
+    }
+    /* Where there is room, the buttons stand on the fields' row. */
+    @media (68em <= width < 1660px) {
+      .inspector { scroll-padding-block-end: 0.5rem; }
+      .inspector > .panel {
+        & > [data-slot=agility-panel-add] { flex: none; }
+        & > [data-block-type] { flex: 1 1 20rem; }
+        & > [data-slot=agility-block-actions] {
+          flex: 0 1 auto; top: 0; bottom: auto; padding-block-start: 1.375rem;
+          &::before { display: none; }
+          & > p { width: 0; min-width: 100%; }
+          & ~ * { order: 1; }
+        }
+        & > p { order: 1; }
+      }
     }
     @supports (animation-timeline: scroll()) {
       .inspector > .panel::before {
@@ -126,10 +133,10 @@
     #retry-save [data-slot=button], #undo-reset [data-slot=button] { margin: 0 1rem 0.75rem; }
     :is([data-slot=agility-block-errors], [data-slot=agility-inspector-edit-status]):empty { margin: 0; }
     /* The sheet needs scroll margin on focused blocks. */
-    .inspector { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; padding: 1rem min(1rem, 5vw); }
+    .inspector { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; padding: 0.625rem min(1rem, 5vw); }
     .inspector > .panel { flex: 1 1 17rem; border: 0; padding: 0; }
     @media (width < 1660px) {
-      .inspector { border-top: 2px solid var(--ui-input); }
+      .inspector { border-top: 1px solid var(--ui-input); }
       main:has([data-slot=agility-block][aria-selected=true]):not(:has([data-slot=agility-ghost])) > .inspector {
         position: sticky; bottom: 0; z-index: 1; max-height: 38dvh; overflow: auto; background: var(--ui-background);
       }
@@ -150,7 +157,7 @@
       main:has([data-viewport="1440"]:not([hidden])) {
         display: block;
         & > .inspector {
-          position: static; max-height: none; border-inline-start: 0; border-top: 2px solid var(--ui-input);
+          position: static; max-height: none; border-inline-start: 0; border-top: 1px solid var(--ui-input);
         }
         &:has([data-slot=agility-block][aria-selected=true]):not(:has([data-slot=agility-ghost])) > .inspector {
           position: sticky; top: auto; bottom: 0; z-index: 1; max-height: 38dvh; background: var(--ui-background);

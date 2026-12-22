@@ -45,6 +45,19 @@ test('View is a popover like More, with every control under its name', () => {
   assert.equal(wide?.style.display, 'none', 'offered only at large text');
 });
 
+test('the menu stays under its button, no higher than the room there, unless that is next to nothing', () => {
+  const { button, popover } = mount(), root = button.ownerDocument.documentElement;
+  const content = /** @type {HTMLElement} */ (popover.querySelector('ui-popover-content'));
+  let bottom = 545;
+  Object.defineProperty(root, 'clientHeight', { value: 844 });
+  button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ bottom });
+  button.click();
+  assert.equal(content.style.maxBlockSize, '275px', '8 px under the button and 16 px inside the window');
+  bottom = 700;
+  button.click();
+  assert.match(content.style.maxBlockSize, /--available-height/, 'the part finds the better side');
+});
+
 test('Grid guides shows Off or On, not a button that looks the same either way', () => {
   const { bar, sync } = mount();
   const guides = bar.querySelector('[aria-label="Grid guides"]');
@@ -60,8 +73,8 @@ const all = { ...REST, width: 768, stress: /** @type {const} */ ('missing'), sho
 test('a wide window says all that is on, the test text first', () => {
   const { button, sync } = mount();
   for (const [state, name] of /** @type {[object, string][]} */ ([
-    [{}, 'View'], [{ width: 768 }, 'View: 768 px'], [{ showGuides: true }, 'View: grid'],
-    [{ wide: true, frame: 'wide' }, 'View: wide'], [all, 'View: test text, 768 px, grid'], [{}, 'View'],
+    [{}, 'View'], [{ width: 768 }, 'View: 768 px'], [{ showGuides: true }, 'View: guides'],
+    [{ wide: true, frame: 'wide' }, 'View: wide'], [all, 'View: test text, 768 px, guides'], [{}, 'View'],
   ])) {
     sync({ ...REST, ...state });
     assert.equal(button.textContent, name);
@@ -73,9 +86,9 @@ test('a phone says the first alone, and a screen reader hears them all', () => {
   const { button, sync, resize } = mount({ phone: true });
   sync(all);
   assert.deepEqual([button.textContent, button.getAttribute('aria-label')],
-    ['View: test text', 'View: test text, 768 px, grid']);
+    ['View: test text', 'View: test text, 768 px, guides']);
   resize(false);
-  assert.deepEqual([button.textContent, button.getAttribute('aria-label')], ['View: test text, 768 px, grid', null]);
+  assert.deepEqual([button.textContent, button.getAttribute('aria-label')], ['View: test text, 768 px, guides', null]);
 });
 
 test('a phone calls the grid by its name in the menu', () => {

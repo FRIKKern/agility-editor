@@ -88,10 +88,7 @@ function fieldNote(doc, field, words, actions) {
   text.style.cssText = 'margin:0;color:var(--ui-foreground);font-size:.8125rem;font-weight:600';
   row.style.cssText = 'display:flex;flex-wrap:wrap;gap:var(--agility-gap-s, calc(var(--ui-spacing)*2))';
   const buttons = actions.map(([label, press]) => createChromeButton(doc, label, press, true));
-  for (const { host, slot } of buttons) {
-    slot.dataset.size = 'sm';
-    row.append(host);
-  }
+  row.append(...buttons.map(({ host }) => host));
   note.append(text, row);
   note.hidden = true;
   field.append(note);

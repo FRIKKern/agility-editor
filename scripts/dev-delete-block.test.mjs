@@ -47,6 +47,7 @@ test('standalone deletion by key and button preserves the only block and Undo re
     const { section } = await draft();
     const focus = () => evaluate('document.activeElement.dataset.blockId');
     const status = () => evaluate("document.querySelector('[data-slot=agility-status]')?.textContent");
+    const said = () => evaluate("document.querySelector('[data-slot=agility-key-note]').textContent");
     const clickInView = async (selector) => {
       await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'nearest' })`);
       await click(selector);
@@ -94,7 +95,7 @@ test('standalone deletion by key and button preserves the only block and Undo re
     await clickInView(DELETE);
     await settled(2);
     assert.equal(await focus(), 'p1');
-    assert.equal(await status(), 'Block deleted');
+    assert.equal(await said(), 'Deleted Heading “Welcome”. Undo takes it back.');
     assert.deepEqual((await draft()).section.blocks, section.blocks.slice(1));
     await screenshot('02-focus-follows-delete.png');
 
@@ -121,7 +122,7 @@ test('standalone deletion by key and button preserves the only block and Undo re
     await key('Delete');
     await settled(6);
     assert.equal(await focus(), 'img');
-    assert.equal(await status(), 'Block deleted');
+    assert.match(await said(), /^Deleted Paragraph “.+”\. Undo takes it back\.$/);
     await undo();
     await settled(7);
     assert.deepEqual((await draft()).section, section);

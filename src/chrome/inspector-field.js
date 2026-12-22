@@ -76,11 +76,11 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
     input.setAttribute('aria-label', label);
   }
   nameField(label);
+  if (!settings.type) fillField(field);
   input.addEventListener('input', refresh);
   watchInput?.(input);
   const binding = settings.binding && onShowBinding && createChromeButton(doc, 'Show document field', onShowBinding);
   if (binding) {
-    binding.slot.dataset.size = 'sm';
     field.appendChild(doc.createElement('div')).append(binding.host);
   }
   return {
@@ -104,12 +104,27 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
   };
 }
 
+/** Lets a field and its box take the width they are given, where a BarkUI field has one of its own.
+ * @param {HTMLElement} field @param {string} [flex] beside others */
+export function fillField(field, flex) {
+  field.style.setProperty('--bark-field-width', '100%');
+  Object.assign(field.style, { inlineSize: flex ? 'auto' : '100%', maxInlineSize: 'none', minInlineSize: '0' });
+  if (flex) field.style.flex = flex;
+  for (const box of field.querySelectorAll('ui-input, ui-textarea, ui-select, input, textarea')) {
+    /** @type {HTMLElement} */ (box).style.inlineSize = '100%';
+  }
+}
+
+/** As many columns as there is room for: a list's items and a form's fields. */
+export const COLUMNS = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))';
+const GAP = 'gap:var(--agility-gap-s, calc(var(--ui-spacing)*2))';
+
 /** @param {Document} doc @param {string} kind */
 export function inspectorGroup(doc, kind) {
   const node = doc.createElement('div');
   node.dataset.blockType = kind;
   node.hidden = true;
   const stack = node.appendChild(doc.createElement('div'));
-  stack.style.cssText = 'display:grid;gap:var(--agility-gap-s, calc(var(--ui-spacing)*2))';
+  stack.style.cssText = `flex:1 1 100%;min-inline-size:0;${kind === 'form' ? COLUMNS : 'display:grid'};${GAP}`;
   return { node, stack };
 }

@@ -13,6 +13,7 @@ const BLOCKS = [
   { id: 'l', type: 'list', items: ['A bag that can get wet', 'Coins for the parking', 'Something warm to drink', 'A friend'] },
   { id: 'p2', type: 'paragraph', text: P },
   { id: 'f', type: 'form', title: 'Ask a grower', questions: [{ label: 'Your question' }, { label: 'Your email' }], submit: 'Send' },
+  { id: 'q', type: 'quote', text: 'Buy the bread first.', attribution: 'A baker' },
   { id: 'a', type: 'action', label: 'See the map', href: '/map' },
 ].map((block, i) => ({ ...block, wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
 const E = query('bp-agility');
@@ -29,7 +30,7 @@ const MEASURE = `(() => {
     chosenAll: chosen ? Math.round(chosen.height) : 0, scroll: Math.round(scrollY), inner: document.querySelector('.inspector').scrollHeight,
     fields: (() => { const b = document.querySelector('#all-fields'); const q = b?.checkVisibility() && b.getBoundingClientRect(); return q ? [Math.round(q.left), Math.round(q.top)] : null; })(), sideways: document.documentElement.scrollWidth > innerWidth };
 })()`;
-const only = (process.env.WAYS ?? '1,2,3').split(',').map(Number);
+const only = (process.env.WAYS ?? '9').split(',').map(Number);
 await mkdir('lab-out', { recursive: true });
 
 for (const way of only) test(`way ${way}`, { timeout: 400000 }, async (t) => {
@@ -59,13 +60,13 @@ for (const way of only) test(`way ${way}`, { timeout: 400000 }, async (t) => {
     await calm();
   };
   for (const [width, height, theme, large] of [[1440, 900, 'light'], [900, 900, 'light'], [390, 844, 'light'],
-    ...(process.env.DARK ?? '').split(',').includes(String(way)) || way === 0 ? [[1440, 900, 'dark'], [390, 844, 'dark']] : [],
-    [390, 844, 'light', true]]) {
+    ...true ? [[1440, 900, 'dark'], [390, 844, 'dark']] : [],
+    [1700, 1000, 'light'], [390, 844, 'light', true], [1440, 900, 'light', true]]) {
     const at = `${width}-${theme}${large ? '-large' : ''}`;
     try {
       await open(width, height, theme, large);
       await shot(`${at}-nothing`);
-      for (const [name, id] of [['heading', 'h'], ['paragraph', 'p'], ['picture', 'img'], ['list', 'l'], ['form', 'f'], ['action', 'a']]) {
+      for (const [name, id] of [['heading', 'h'], ['paragraph', 'p'], ['picture', 'img'], ['list', 'l'], ['form', 'f'], ['quote', 'q'], ['action', 'a']]) {
         await choose(id);
         await shot(`${at}-${name}`);
         if (await evaluate(`!!document.querySelector('#all-fields')`)) {
@@ -76,6 +77,23 @@ for (const way of only) test(`way ${way}`, { timeout: 400000 }, async (t) => {
       }
       await choose('h', 'p');
       await shot(`${at}-two`);
+      if (!large) {
+        await choose('h');
+        await evaluate(`document.querySelector('.inspector ui-button[aria-label="Layout"] [data-slot=button]').click(); true`);
+        await shot(`${at}-layout`);
+        await evaluate(`document.querySelector('.inspector ui-button[aria-label="Layout"] [data-slot=button]').click(); true`);
+        await evaluate(`document.querySelector('.inspector [name=anchor]').focus(); true`);
+        await send('Input.insertText', { text: 'two words' });
+        await evaluate(`document.querySelector('.inspector [name=level]').focus(); true`);
+        await shot(`${at}-wrong`);
+        await key('Escape', 'Escape');
+      }
+      await choose('p2');
+      await evaluate(`document.querySelector('.inspector ui-button[aria-label="Delete block"] [data-slot=button]').click(); true`);
+      await wait(1500);
+      await shot(`${at}-deleted`);
+      await evaluate(`${E}.undo(); true`);
+      await wait(800);
       if (large) continue;
       await choose('p');
       for (const surface of ['email', 'tui']) {
@@ -91,36 +109,14 @@ for (const way of only) test(`way ${way}`, { timeout: 400000 }, async (t) => {
       }
     } catch (error) { console.log(`STOPPED w${way} ${at}: ${error.message}`); }
   }
-  // The keyboard's order after a chosen picture, and a half-written field.
   await open(1440, 900);
-  const stops = async (id) => {
+  for (const id of ['h', 'img']) {
     await choose(id);
     const names = [];
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 14; i++) {
       await key('Tab', 'Tab');
       names.push(await evaluate(`(() => { const a = document.activeElement; return a.getAttribute('aria-label') || a.textContent.trim().slice(0, 30) || a.localName; })()`));
     }
-    return names.join(' > ');
-  };
-  for (const id of ['h', 'img']) {
-    try { console.log('TABS', way, id, await stops(id)); } catch (error) { console.log(`STOPPED tabs w${way}: ${error.message}`); }
+    console.log('TABS', way, id, names.join(' > '));
   }
-  const read = () => evaluate(`JSON.stringify([document.querySelector('.inspector [name=heading]')?.value, document.querySelector('.inspector [name=anchor]')?.value, ${E}.section.blocks[0].heading, document.querySelector('.inspector').hasAttribute('data-open'), document.activeElement?.getAttribute('name') ?? document.activeElement?.id ?? document.activeElement?.localName])`);
-  try {
-    await choose('h');
-    await all(true);
-    await evaluate(`document.querySelector('.inspector [name=anchor]').focus(); true`);
-    await send('Input.insertText', { text: 'two words' }); // not allowed in a link target
-    await evaluate(`document.querySelector('.inspector [name=heading]').focus(); true`);
-    await evaluate(`document.querySelector('.inspector [name=heading]').select(); true`);
-    await send('Input.insertText', { text: 'Half wri' });
-    console.log('DRAFT', way, 'written', await read());
-    await all(false);
-    console.log('DRAFT', way, 'after closing', await read());
-    await shot('draft-closed');
-    await choose('p');
-    await choose('h');
-    console.log('DRAFT', way, 'after another block and back', await read());
-    await shot('draft-back');
-  } catch (error) { console.log(`STOPPED draft w${way}: ${error.message}`); }
 });

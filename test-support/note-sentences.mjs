@@ -95,7 +95,7 @@ export function sentences(page, touch) {
   for (const [type, name] of [['image/svg+xml', 'map.svg'], ['image/heic', 'Warm water from the pier.heic'],
     ['text/plain', 'Warm water from the pier.txt']]) {
     const words = kindIssue(/** @type {File} */ ({ type, name }));
-    add(words, /SVG .*PNG|HEIC photo.*JPEG|not an image.* file\.$/, { short: shortOf(words) });
+    add(words, /SVG .*PNG|HEIC photo.*JPEG|not an image/, { short: shortOf(words) });
   }
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])

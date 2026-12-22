@@ -98,8 +98,10 @@ function paint(view, selector, cornerPaint) {
   for (const el of root.querySelectorAll(controls)) {
     if (!visible(el)) continue;
     const style = css(el);
-    // A row of buttons with no frame of its own: each button is measured by itself.
+    // A row of buttons with no frame of its own: each button is measured by itself. While a block's words are written,
+    // their box has the line, and is measured too.
     if (el.matches('[role=toolbar]') && !parseFloat(style.borderTopWidth)) continue;
+    if (el.dataset.slot === 'agility-block' && el.querySelector('textarea[data-slot=agility-text]')) continue;
     const name = el.ariaLabel || el.textContent.trim().slice(0, 25) || el.dataset.slot;
     const outside = background(el.parentElement);
     if (el.dataset.slot === 'agility-block' && !el.matches(':hover, [aria-selected=true]')) {

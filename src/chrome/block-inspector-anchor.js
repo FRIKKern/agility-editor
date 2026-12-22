@@ -65,7 +65,7 @@ export function createAnchorTools(doc, panel, { page: linkPage, submit }) {
     anchor.dispatchEvent(new Input('input', { bubbles: true }));
     anchor.focus();
   }, true);
-  Object.assign(use.slot.dataset, { variant: 'outline', size: 'sm' });
+  use.slot.dataset.variant = 'outline';
   // In a div, as the field's other button is, the button keeps to its words instead of the field's width.
   const wrap = doc.createElement('div');
   wrap.append(use.host);
