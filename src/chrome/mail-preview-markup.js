@@ -44,7 +44,8 @@ export function showImages(images, shown) {
 }
 
 /** A button in that row, as tall as a choice in the switches above it, and narrow enough that the heading and both
- * buttons share one row in the narrowest column beside the settings (303 px), so the note is always next. @param {HTMLElement} slot */
+ * buttons share one row in the narrowest column beside the settings (303 px), so the note is always next.
+ * @param {HTMLElement} slot */
 export function lowButton(slot) {
   Object.assign(slot.style, { minHeight: '1.75rem', paddingBlock: '0.125rem', paddingInline: '0.5rem' });
 }
