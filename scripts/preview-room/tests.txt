@@ -1,1 +1,1 @@
-src/chrome/preview-dock.test.mjs src/chrome/surface-switch.test.mjs src/chrome/mail-frame.test.mjs src/chrome/mail-frame-dialog.test.mjs scripts/dev-mail-row.test.mjs scripts/dev-preview-dock-states.test.mjs scripts/dev-preview-dock-room.test.mjs
+scripts/dev-mail-preview.test.mjs scripts/dev-preview-dock-room.test.mjs scripts/dev-preview-sheet-focus.test.mjs scripts/dev-start-image.test.mjs scripts/dev-image-from-computer.test.mjs src/chrome/mail-start-page.test.mjs src/chrome/mail-checks-words.test.mjs src/chrome/mail-frame-height.test.mjs

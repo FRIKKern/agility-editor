@@ -10,6 +10,21 @@ async function frames(evaluate, /** @type {string} */ condition, /** @type {stri
   }
 }
 
+/** Presses `selector` in a dialog that has just opened, until the press reaches it. For a frame or so Chrome can still
+ * send a press to the sandboxed email frame the dialog covers (see pointerClick in mail-frame.mjs), which ignores it.
+ * @param {(expression: string) => Promise<any>} evaluate @param {(selector: string) => Promise<void>} click
+ * @param {string} selector */
+async function pressInDialog(evaluate, click, selector) {
+  await evaluate(`document.querySelector('${selector}').addEventListener('pointerdown',
+    () => { window.dialogPressed = true; }, { once: true }), window.dialogPressed = false`);
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await click(selector);
+    if (await evaluate('window.dialogPressed')) return;
+    await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
+  }
+  throw new Error(`No press reached ${selector}`);
+}
+
 /** Opens More with `click` and waits until its Reset can be pressed. */
 export async function openMore(/** @type {(expression: string) => Promise<any>} */ evaluate,
   /** @type {(selector: string) => Promise<void>} */ click) {
@@ -24,7 +39,7 @@ export async function resetPage(/** @type {(expression: string) => Promise<any>}
   await click('#reset button');
   const open = "document.querySelector('#reset-dialog [data-slot=dialog-content]').hasAttribute('data-open')";
   await frames(evaluate, open, 'the Reset dialog did not open');
-  await click(CONFIRM_RESET);
+  await pressInDialog(evaluate, click, CONFIRM_RESET);
 }
 
 /** After a save conflict, presses Load the newer version with `click`, confirms, and waits until the page has it:
@@ -33,7 +48,7 @@ export async function loadNewer(/** @type {(expression: string) => Promise<any>}
   /** @type {(selector: string) => Promise<void>} */ click) {
   await click('#load-newer [data-slot=button]');
   await frames(evaluate, "!!document.querySelector('ui-dialog-content:not([hidden])')", 'the Load dialog did not open');
-  await click('ui-dialog-close[value=load] button');
+  await pressInDialog(evaluate, click, 'ui-dialog-close[value=load] button');
   const loaded = "!document.querySelector('bp-agility').hasAttribute('draft-unsaved')";
   await frames(evaluate, loaded, 'the newer version did not load');
 }
