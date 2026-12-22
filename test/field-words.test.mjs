@@ -55,32 +55,25 @@ for (const { type, words, block, next = 'New words, just written.' } of FILLED) 
     assert.equal(ui.block().binding.field, 'story', 'and leaves the field in place');
   });
 
-  test(`${type}: a change reaches every block that shows the field and says so first; one Undo`, (t) => {
-    const ui = mountWords(t, [{ id: 'b0', type, ...block }, { id: 'b1', type, ...block }, { id: 'b2', type, ...block }]);
+  test(`${type}: a change reaches every block that shows the field and says so first; one Undo`, async (t) => {
+    const ui = mountWords(t, ['b0', 'b1', 'b2'].map((id) => ({ id, type, ...block })));
     ui.editor.select(['b0']);
     ui.create();
     for (const id of ['b1', 'b2']) {
       ui.editor.select([id]);
-      ui.panel.host.querySelector('ui-select').value = 'story';
-      ui.panel.host.querySelector('ui-select').dispatchEvent(new ui.window.Event('valuechange'));
+      await ui.pick('story');
     }
-    return Promise.resolve().then(async () => {
-      for (const id of ['b1', 'b2']) {
-        ui.editor.select([id]);
-        await ui.pick('story');
-      }
-      assert.match(ui.note(), /A change here also changes 2 other blocks\.$/);
-      const before = state(ui);
-      ui.type(ui.box(), next);
-      ui.box().dispatchEvent(new ui.window.Event('blur'));
-      assert.equal(ui.editor.values.story, next, 'leaving the box saves, as in Block content');
-      for (const id of ['b0', 'b1', 'b2']) {
-        if (link) assert.equal(read(ui, id).href, next, id);
-        else assert.ok(read(ui, id).canvas.includes(next), id);
-      }
-      assert.equal(ui.editor.undo(), true);
-      assert.deepEqual(state(ui), before);
-    });
+    assert.match(ui.note(), /A change here also changes 2 other blocks\.$/);
+    const before = state(ui);
+    ui.type(ui.box(), next);
+    ui.box().dispatchEvent(new ui.window.Event('blur'));
+    assert.equal(ui.editor.values.story, next, 'leaving the box saves, as in Block content');
+    for (const id of ['b0', 'b1', 'b2']) {
+      if (link) assert.equal(read(ui, id).href, next, id);
+      else assert.ok(read(ui, id).canvas.includes(next), id);
+    }
+    assert.equal(ui.editor.undo(), true);
+    assert.deepEqual(state(ui), before);
   });
 
   test(`${type}: Stop filling keeps what the page shows, and Undo fills it again`, (t) => {
@@ -179,8 +172,10 @@ test('a change made while a save runs waits for it, whichever block is selected 
 });
 
 test('italic and link stay when the words around them change; formatting the box can’t hold is left alone', (t) => {
-  const text = (/** @type {string} */ words, /** @type {object[]} */ marks = []) => ({ type: 'text', text: words, marks });
-  const body = { blocks: [{ type: 'paragraph', content: [text('Boats leave at '), text('six', [{ type: 'italic' }])] }] };
+  /** @param {string} said @param {object[]} marks */
+  const text = (said, marks = []) => ({ type: 'text', text: said, marks });
+  const six = text('six', [{ type: 'italic' }]);
+  const body = { blocks: [{ type: 'paragraph', content: [text('Boats leave at '), six] }] };
   const fields = [{ name: 'body', title: 'Body', type: /** @type {const} */ ('portableDoc') }];
   const block = { id: 'b0', type: 'paragraph', binding: { field: 'body', mode: 'rich' } };
   const ui = mountWords(t, [block], { fields, values: { body } });
@@ -188,7 +183,7 @@ test('italic and link stay when the words around them change; formatting the box
   assert.equal(ui.box().value, 'Boats leave at six');
   ui.type(ui.box(), 'All boats leave at six');
   ui.click('Save words');
-  assert.deepEqual(ui.editor.values.body.blocks[0].content.at(-1), text('six', [{ type: 'italic' }]));
+  assert.deepEqual(ui.editor.values.body.blocks[0].content.at(-1), six);
   const two = mountWords(t, [block], { fields, values: { body: { blocks: [...body.blocks, ...body.blocks] } } });
   two.editor.select(['b0']);
   assert.ok(two.box().closest('ui-field').hidden);

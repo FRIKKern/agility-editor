@@ -44,7 +44,10 @@ const paragraph = { type: 'paragraph', id: 'p1', text: 'Find the trail.' };
 const figure = { type: 'figure', id: 'img', alt: 'A fork in the trail', caption: 'The fork' };
 const action = { type: 'action', id: 'a1', label: 'Trail map', href: '#map' };
 const bound = (/** @type {Block} */ block, field = 'title') => ({ ...block, binding: { field } });
-const note = (/** @type {string} */ field) => `Filled from ${field}. Stop filling this block to edit these words here.`;
+// The words a field keeps are changed there; a slot no box in Fill from a field holds is the block's once it stops.
+const note = (/** @type {string} */ field, label = 'Heading') => `Filled from ${field}. ` + (label === 'Heading'
+  || label === 'Text' ? 'To change these words, press Show document field.'
+  : 'Stop filling this block to edit these words here.');
 const FOREGROUND = 'var(--ui-foreground)';
 
 test('a bound slot shows the surfaces\' words read-only, says why, and leaves the other slots editable', () => {
@@ -67,11 +70,11 @@ test('a bound slot shows the surfaces\' words read-only, says why, and leaves th
     assert.ok(box.hasAttribute('readonly') && box.hasAttribute('data-readonly'));
     assert.equal(box.hasAttribute('data-disabled'), false);
     assert.equal(box.style.getPropertyValue(`--bark-${box.dataset.slot}-fg`), FOREGROUND);
-    assert.equal(i.note(label).textContent, note(field));
+    assert.equal(i.note(label).textContent, note(field, label));
     assert.equal(i.note(label).hidden, false);
     // With the document's field list, the note and the placeholder name the field by its title.
     i.sync({ block, fields: [{ name: field, title: 'Trail title' }] });
-    assert.equal(i.note(label).textContent, note('Trail title'));
+    assert.equal(i.note(label).textContent, note('Trail title', label));
     assert.equal(box.value, '[Trail title: no value yet]', label);
     i.sync({ block });
     for (const other of boxes.filter(({ readOnly }) => !readOnly)) {
@@ -125,7 +128,7 @@ test('Apply never writes a bound slot\'s stored words, but still applies its unb
   assert.equal(i.control('Link text').value, '[cta: no value yet]');
   assert.equal(i.control('Link URL').value, '');
   assert.equal(i.control('Link URL').readOnly, true);
-  assert.equal(i.note('Link URL').textContent, 'Filled from cta. Stop filling this block to edit the URL here.');
+  assert.equal(i.note('Link URL').textContent, 'Filled from cta. To change this link, press Show document field.');
   i.sync({ block: action });
   assert.equal(i.control('Link URL').value, action.href);
   assert.equal(i.control('Link URL').readOnly, false);
