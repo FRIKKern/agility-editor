@@ -46,7 +46,8 @@ const STOP = `(() => {
 // the box, and nothing else stands in the gap between them.
 const NOTES = `(() => {
   const box = document.getElementById('mail-preview').getBoundingClientRect();
-  const parts = [...document.querySelectorAll('#mail-preview :is([data-slot=button], [role=radio], p, h3, iframe)')];
+  const parts = [...document.querySelectorAll(
+    '#mail-preview :is([data-slot=button], [role=radio], p, h3, iframe)')];
   const far = (note, control) => {
     const n = document.querySelector('#mail-preview ' + note).getBoundingClientRect();
     const c = document.querySelector('#mail-preview ' + control).getBoundingClientRect();
