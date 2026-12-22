@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { EDITOR, keyboard, until } from './dev-editor-tab.mjs';
-import { ear, look } from './text-owner-ear.mjs';
+import { ear, look, textOf } from './text-owner-ear.mjs';
 import { order, Refused, soon } from './text-owner-order.mjs';
 import { formatted, loaded } from './text-owner-rich.mjs';
 import { appPage, ownPage } from './text-owner-servers.mjs';
@@ -68,10 +68,6 @@ export async function author(port, at, start = {}) {
   const seen = () => /** @type {Promise<{ list: { id: string, text: string }[], form: string | null }>} */ (
     evaluate(`(${look})()`));
   const words = async () => (await seen()).list.map(({ text }) => text);
-  const textOf = (/** @type {any} */ section) => section.blocks.map((/** @type {any} */ block) => (block.heading
-    ?? (typeof block.text === 'string' ? block.text : (block.text ?? block.content)?.blocks
-      ?.flatMap((/** @type {any} */ each) => each.content.map((/** @type {any} */ run) => run.text)).join('') ?? ''))
-    .trim());
   const stored = async () => textOf(await server.stored());
   const warns = () => evaluate(`!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))`);
   /** Whether the page says that all is saved. Agility's own page says so with an empty line, when no text is open.

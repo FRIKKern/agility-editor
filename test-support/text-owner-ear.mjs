@@ -20,6 +20,12 @@ export function look() {
     ?.value ?? null };
 }
 
+/** The words of each stored block, as they are seen. */
+export const textOf = (/** @type {any} */ section) => section.blocks.map((/** @type {any} */ block) => (block.heading
+  ?? (typeof block.text === 'string' ? block.text : (block.text ?? block.content)?.blocks
+    ?.flatMap((/** @type {any} */ each) => each.content.map((/** @type {any} */ run) => run.text)).join('') ?? ''))
+  .trim());
+
 /** @param {{ evaluate: (code: string) => Promise<any> }} tab
  * @param {{ answered: { t: number, texts: string[] }[], first: string[] }} server @param {'page' | 'app'} at
  * @param {string} line where the page speaks of saving */
