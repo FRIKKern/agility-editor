@@ -68,7 +68,8 @@ function writer(editor) {
  * @param {Parameters<typeof bootStandalone>[1]} [panels] @param {{ watch?: boolean }} [also] */
 export async function own(t, panels = [], also = {}) {
   const hold = gate(), warns = leaving(window, t);
-  /** @type {any} */ let page = { id: 'story', rev: '1', section: initialPage().sections[0], fields: [], values: {}, ...also };
+  /** @type {any} */
+  let page = { id: 'story', rev: '1', section: initialPage().sections[0], fields: [], values: {}, ...also };
   /** @type {Error | undefined} */ let failure;
   window.sessionStorage.clear();
   async function mount() {

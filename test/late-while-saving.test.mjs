@@ -104,3 +104,47 @@ for (const writes of [true, false]) test(`an edit from someone else while a text
   await theirs();
   assert.deepEqual([words().at(-1), editor.rev], ['Theirs', `${rev}1`], 'it comes once the text is closed');
 });
+
+test('what the page says while several saves follow each other: an error is over, and “Saved.” said, with the last',
+  async (t) => {
+    const { doc, editor, open, type, key, answer, fail, waiting, settle } = await during(t);
+    const said = () => doc.getElementById('draft-error').textContent;
+    /** @type {string[]} */ const all = [];
+    const watch = new view.MutationObserver(() => all.push(said()));
+    watch.observe(doc.getElementById('draft-error'), { childList: true, characterData: true, subtree: true });
+    t.after(() => watch.disconnect());
+    fail('500');
+    await answer();
+    assert.match(said(), /^Draft not saved\. Your edits are still here\./);
+    fail('');
+    all.length = 0;
+    // The first save that works again, with two more behind it.
+    for (const words of [' a', ' b', ' c']) {
+      await open('p1');
+      await key('End');
+      await type(words);
+      await key('Escape');
+    }
+    assert.equal(waiting(), 1);
+    await answer();
+    assert.equal(waiting(), 1, 'what was written meanwhile is on its way');
+    assert.match(said(), /^Draft not saved/, 'not all of it is saved yet');
+    assert.equal(editor.hasAttribute('draft-unsaved'), true);
+    await settle();
+    assert.equal(said(), 'Saved.');
+    assert.deepEqual(all, ['Saved.'], 'once');
+    assert.equal(editor.hasAttribute('draft-unsaved'), false);
+  });
+
+test('Check page and Publish request wait until the last save is stored', async (t) => {
+  const { doc, editor, open, type, key, answer, settle } = await during(t);
+  const held = () => [doc.getElementById('check').hasAttribute('disabled'), editor.readOnly];
+  await open('p1');
+  await type('!');
+  await key('Escape');
+  assert.deepEqual(held(), [true, true]);
+  await answer();
+  assert.deepEqual(held(), [true, true], 'the first is stored, the second not');
+  await settle();
+  assert.equal(editor.readOnly, false);
+});

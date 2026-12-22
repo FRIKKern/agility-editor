@@ -26,6 +26,7 @@ const GATE = `window.gate = null;
     }
     return fetched(url, init);
   };`;
+
 test('a save that fails after Apply was pressed during it: both edits stay, unsaved, and Retry save stores both', {
   skip: !findChrome(), timeout: 180000,
 }, async (t) => {
