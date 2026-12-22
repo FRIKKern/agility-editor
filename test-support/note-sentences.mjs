@@ -126,7 +126,7 @@ export function sentences(page, touch) {
     jobs.CHANGED, jobs.STOPPED, jobs.FAILED, jobs.SAME, jobs.READY, LOAD_ERROR, NO_DESCRIPTION, OLD_DESCRIPTION,
     OLD_CAPTION, hereWords(file), comingWords([file]), comingWords([file, file]), landedWords(kept),
     landedWords({ ...kept, worse: true }), landedWords({ src: 'data:image/webp;base64,A' })]) {
-    add(words, /added|Added|opened|pixels|room|already|eady|loads|loaded|description|caption|on the page|show it|too big|GIF/,
+    add(words, /[Aa]dded|opened|pixels|room|already|eady|load|description|caption|on the page|show it|too big|GIF/,
       { short: shortOf(words) });
   }
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
