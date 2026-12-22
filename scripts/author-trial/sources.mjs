@@ -64,8 +64,11 @@ async function draw(tab, path, w, h, type, noise) {
 }
 
 export async function makePictures(tab, dir) {
-  const files = { photo: join(dir, 'IMG_4211.jpg'), small: join(dir, 'market-stalls.png') };
+  const files = { photo: join(dir, 'IMG_4211.jpg'), small: join(dir, 'market-stalls.png'),
+    web: join(dir, 'stalls-for-web.jpg'), web2: join(dir, 'berries-for-web.jpg') };
   const photo = await draw(tab, files.photo, 4032, 3024, 'image/jpeg', true);
   const small = await draw(tab, files.small, 1200, 800, 'image/png', false);
-  return { files, said: `IMG_4211.jpg ${photo} bytes, market-stalls.png ${small} bytes` };
+  const web = await draw(tab, files.web, 1600, 1067, 'image/jpeg', true);
+  const web2 = await draw(tab, files.web2, 1600, 1067, 'image/jpeg', true);
+  return { files, said: `bytes: phone photo ${photo}, drawing ${small}, two photos made for the web ${web} ${web2}` };
 }

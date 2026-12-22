@@ -88,6 +88,8 @@ export async function author({ port, url, out, name, width = 1440, files }) {
     async where(words, how) { return evaluate(find(words, how)); },
     /** Clicks the control or text that reads `words`. Says so, and goes on, when it is not on the screen. */
     async click(words, how = {}) {
+      // Finding a control may scroll the page or a menu, so look again once it has come to rest.
+      if (await me.where(words, how)) await pause(250);
       const at = await me.where(words, how);
       if (!at) { await log(`NOT ON SCREEN: "${words}"`); return false; }
       await log(`click "${words}" -> "${at.name}" @${Math.round(at.x)},${Math.round(at.y)}`
@@ -104,6 +106,14 @@ export async function author({ port, url, out, name, width = 1440, files }) {
         await pause(25);
       }
       if (drop) { await me.mouse('mouseReleased', x2, y2, { button: 'left', clickCount: 1 }); await pause(400); }
+    },
+    /** Drags a file from a folder on the computer and lets go of it over the page. */
+    async dropFile(path, x, y) {
+      await log(`drop file at ${x},${y}`);
+      const data = { items: [], files: [path], dragOperationsMask: 1 };
+      for (const type of ['dragEnter', 'dragOver', 'drop']) await send('Input.dispatchDragEvent', { type, x, y, data });
+      await pause(1500);
+      await log(`the tab now shows ${(await evaluate('location.href')).replace(/^file:.*\//, 'file: ')}`);
     },
     async wheel(dy, x = width / 2, y = 450) {
       await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy });
