@@ -24,7 +24,7 @@ export const EMPTY_HINT = `${EMPTY_PAGE} There is nothing to check yet. `
   + 'Use Start again on the canvas to bring back the starting blocks.';
 
 /**
- * What the Proof note warns of on the saved page, as it counts it: blocks with starter words or a starter link, and
+ * What the Proof note warns of on the saved page, as it counts it: blocks with a starter link, and
  * blocks readers won't see. Never throws.
  * @param {import('./standalone-shell.js').Draft | undefined} saved @returns {import('./proof-headline.js').ReaderNotes}
  */
@@ -32,7 +32,7 @@ export function readerNotes(saved) {
   try {
     const shown = readerState(/** @type {any} */ (saved?.section), saved?.fields, saved?.values);
     const notes = starterNotes(directBlocks(shown.section), shown.context.doc, saved?.fields);
-    return { starters: notes.length, links: !notes.every(({ words }) => words), unseen: shown.gaps.length };
+    return { links: notes.length, words: notes.some(({ words }) => words), unseen: shown.gaps.length };
   } catch { return {}; }
 }
 
@@ -184,7 +184,7 @@ export function mountStandaloneProof(doc, showIssue) {
       cleanWeb = web;
       checked = saved;
       listSurfaces(true);
-      placePublish(doc, true);
+      placePublish(doc, !readerNotes(saved).words);
       return;
     }
     // One row per issue, with Show; the notes (reader gaps, starter words, video) follow, as on a clean proof. The

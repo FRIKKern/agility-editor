@@ -2,6 +2,7 @@
 // the words that describe the button already, and moves focus to the one next thing to do. It never does that thing,
 // and never publishes. The button keeps its name and stays disabled to a screen reader; its reason is its description.
 import { EMPTY_SLOT } from '../canvas/empty-page.js';
+import { starterBlocks, starterStop } from '../core/starter-blocks.js';
 import { putSaid, sayIn } from './said-place.js';
 
 const CHECK = ['#check [data-slot=button]'];
@@ -19,7 +20,8 @@ export const LEADS = {
   'No blocks yet. Use Start again below.': [`[data-slot=${EMPTY_SLOT}] [data-slot=button]`],
 };
 
-/** @param {{ doc: Document, editor: Element, group: HTMLElement }} ctx `group`: the `agility-publish` group */
+/** @typedef {Element & { section?: any, fields?: any, values?: any, focusBlock?: (id: string) => boolean }} Editor */
+/** @param {{ doc: Document, editor: Editor, group: HTMLElement }} ctx `group`: the `agility-publish` group */
 export function mountPublishWhy({ doc, editor, group }) {
   const slot = /** @type {HTMLElement | null} */ (group.querySelector('[data-slot=button]'));
   const note = group.querySelector('small'), Observer = doc.defaultView?.MutationObserver;
@@ -40,6 +42,13 @@ export function mountPublishWhy({ doc, editor, group }) {
     const why = note.textContent ?? '';
     if (!slot.hasAttribute('data-disabled') || !slot.title) return;
     told = slot.title;
+    const starters = starterBlocks(editor), stop = starterStop(starters);
+    if (stop?.what === told) {
+      // The block first: what the canvas says of a choice would take the place of the answer.
+      editor.focusBlock?.(starters[0].id);
+      sayIn(line, stop.what, { short: stop.short });
+      return covered();
+    }
     sayIn(line, why.endsWith('.') ? why : `${why}.`);
     covered();
     for (const part of LEADS[why] ?? []) {

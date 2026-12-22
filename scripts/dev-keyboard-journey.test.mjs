@@ -121,7 +121,7 @@ test('a whole edit by keyboard only: every step is reached, said and kept in vie
       step('2 edit words');
 
       await finishKeyboardEdit({ width, heading, evaluate, wait, settled, press, type, tabTo, arrowTo,
-        step, shot, counts });
+        step, shot });
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no sideways scroll');
       t.diagnostic(`${width} ${scheme} key presses: ${JSON.stringify(counts)}`);
     });

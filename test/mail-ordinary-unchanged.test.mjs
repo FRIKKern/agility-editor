@@ -32,7 +32,7 @@ const BEFORE = {
   '+ hero': '28acfca39dca3440',
   '+ split-feature': '4fbb8a6481549b24',
   '+ callout-card': 'be20ac1444d4e9b7',
-  '+ metric-strip': 'f135363971658bdd',
+  '+ metric-strip': '603ff94ce0710aec',
   '+ list': 'eddda910f080f145',
   '+ form-group': '59f08f063c0620ac',
 };

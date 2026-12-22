@@ -22,7 +22,7 @@ const ACTION = 'Action “Name this link” still says its starter words and lin
 const HERO = ['Heading “Introduce your page” still says its starter words.',
   'Paragraph “Explain what readers will find here” still says its starter words.', ACTION];
 const MANY = '6 blocks still have their starter words: Heading “Introduce your page”, Paragraph “Explain what readers '
-  + 'will find here”, Action “Name this link” (also links to example.com), Metric “00%”, Metric “0 min”, Metric “00”.';
+  + 'will find here”, Action “Name this link” (also links to example.com), Metric “00%”, Metric “00 min”, Metric “00”.';
 const LOOKS = [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']];
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 

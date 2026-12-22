@@ -163,22 +163,23 @@ export function blockedLayoutLine(widths, shift, at, over = shift > 1) {
   return `${MATCHES}${shift ? ` Largest shift ${shift}px (limit 1px).` : ''}`;
 }
 
-/** @typedef {{ starters?: number, links?: boolean, unseen?: number }} ReaderNotes what the Proof note warns of on Web:
- * blocks with starter words (`links`: or a starter link) and blocks readers won't see. */
+/** @typedef {{ links?: number, unseen?: number, words?: boolean }} ReaderNotes what the Proof note warns of on Web that
+ * a publish can still have: blocks with their template's link and blocks readers won't see. Starter `words` stop it
+ * before this. */
 
 /**
  * The next step after a publish request on the dev server, in an author's words: no revision number and no "proof".
- * Problems on Web, starter words and blocks readers won't see don't block publishing: an author may mean to publish
+ * Problems on Web, starter links and blocks readers won't see don't block publishing: an author may mean to publish
  * them. So the note counts each as the Proof lists it instead of calling the page ready. The editor only hands the
  * request to the page that hosts it; this server has no publish step, so nothing leaves the browser.
  * @param {number} [problems] the problems on Web the Proof lists @param {ReaderNotes} [notes]
  */
-export function publishNote(problems = 0, { starters = 0, links = false, unseen = 0 } = {}) {
+export function publishNote(problems = 0, { links = 0, unseen = 0 } = {}) {
   const blocks = (/** @type {number} */ count) => `${count} ${count === 1 ? 'block' : 'blocks'}`;
   const found = [problems && problemsOnWeb(problems),
-    starters && `${blocks(starters)} with starter words${links ? ' or links' : ''}`,
+    links && `${blocks(links)} with a starter link`,
     unseen && `${blocks(unseen)} readers won’t see`].filter((words) => typeof words === 'string');
-  const one = problems + starters + unseen === 1;
+  const one = problems + links + unseen === 1;
   return (found.length
     ? `Checked: ${listed(found)}. ${one ? 'It doesn’t' : 'They don’t'} block publishing. `
     : 'This version of the page passed Check page and is ready to publish. ')

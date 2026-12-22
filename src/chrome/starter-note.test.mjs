@@ -30,7 +30,7 @@ test('past three starter blocks the note names them in one sentence, before the 
   const text = note([...inserted('hero'), ...inserted('metric-strip')]);
   ok(text.startsWith('6 blocks still have their starter words: Heading “Introduce your page”, '
     + 'Paragraph “Explain what readers will find here”, Action “Name this link” (also links to example.com), '
-    + 'Metric “00%”, Metric “0 min”, Metric “00”. Write your own before you publish.'), text);
+    + 'Metric “00%”, Metric “00 min”, Metric “00”. Write your own before you publish.'), text);
 });
 
 test('the Image basic starts without a caption: a reader gap once, never a starter caption', () => {

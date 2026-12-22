@@ -10,8 +10,9 @@
 // good for one publish. After a publish without an answer, both rows are read before anything is sent again.
 //
 // `standing` is the one place that decides what is known about the last publish, and every sentence starts with it.
-import { NO_DRAFTS, NOTHING, publishError, reviewError, said, SAY, stopped, UNKNOWN }
-  from './barkpark-publish-answer.js';
+import {
+  NO_DRAFTS, NOTHING, publishError, reviewError, said, SAY, starterRefusal, stopped, UNKNOWN,
+} from './barkpark-publish-answer.js';
 import { publishWrite } from './barkpark-publish-write.js';
 import { isRecord, isText, reviewIn, sameAsStored, samePublished, shownOf } from './barkpark-published.js';
 import { asSent } from './barkpark-write.js';
@@ -96,7 +97,7 @@ export function publishing({ routes, contentOf, read, check, opened, reach }) {
     return seen;
   }
 
-  /** The page as it is when `record` has been published as `rev`. @param {Record_} record @param {string} rev */
+  /** The page once `record` is published as `rev`. @param {Record_} record @param {string} rev */
   function landed(record, rev) {
     const page = { ...record.draft, draft: false, rev, toFix: undefined };
     opened(page);
@@ -124,10 +125,10 @@ export function publishing({ routes, contentOf, read, check, opened, reach }) {
     record.over = record.lost = true;
     return 'changed';
   }
-  /** Whether this version was sent to be published, or is on its way. @param {Draft} draft */
+  /** Whether this version was sent. @param {Draft} draft */
   const unsettled = (draft) => latest !== undefined && draft.draft !== false && latest.draft.rev === draft.rev
     && Boolean(latest.unsure || latest.sending || latest.done);
-  /** The page `draft` has become, when a publish of it without an answer turns out to have worked; else `draft`.
+  /** The page `draft` has become, when an unanswered publish of it worked; else `draft`.
    * @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Draft>} */
   async function settle(draft, signal) {
     const record = latest;
@@ -148,7 +149,7 @@ export function publishing({ routes, contentOf, read, check, opened, reach }) {
     }
     signal?.throwIfAborted();
     const body = publishWrite(routes, routes.publishUrl, draft.rev, record.code);
-    // From here it may have worked, also for a caller that has stopped listening, until Barkpark says no to it.
+    // From here it may have worked, also when the caller has gone, until Barkpark says no.
     record.unsure = true;
     const { response, data } = await reach(routes.publishUrl, signal, body, true).catch((error) => {
       if (error.unconfirmed) throw unanswered(draft, error);
@@ -189,6 +190,8 @@ export function publishing({ routes, contentOf, read, check, opened, reach }) {
     if (!same || !samePublished(asSent(contentOf(draft)), record.sent)) {
       throw refuse(draft, { reason: 'outdated', what: SAY.outdated });
     }
+    const starters = starterRefusal(contentOf(draft));
+    if (starters) throw refuse(draft, starters);
     record.sending = send(record, signal).finally(() => { record.sending = undefined; });
     return record.sending;
   }

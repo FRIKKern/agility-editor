@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { EMPTY_SLOT } from '../src/canvas/empty-page.js';
+import { starterBlocks, starterStop } from '../src/core/starter-blocks.js';
 import { publishBlock } from '../src/element/history-view.js';
 import { createProofState } from '../src/element/proof.js';
 import { checkRunning, createChromeBar, NOT_CHECKED, NOTHING_TO_CHECK } from '../src/chrome/bar.js';
@@ -32,8 +33,8 @@ function open() {
   const group = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=agility-publish]'));
   const button = /** @type {HTMLElement} */ (group.querySelector('[data-slot=button]'));
   const line = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=agility-publish-why]'));
-  const state = (/** @type {string} */ proofBlock, readOnly = false) =>
-    sync({ frame: 'wide', canUndo: false, undoTitle: '', readOnly, proofBlock });
+  const state = (/** @type {string} */ proofBlock, readOnly = false, proofNote = '') =>
+    sync({ frame: 'wide', canUndo: false, undoTitle: '', readOnly, proofBlock, proofNote });
   state(NOT_CHECKED);
   /** Something else that is said in the bar. @param {'answer' | 'error'} kind */
   const other = (kind) => {
@@ -81,6 +82,22 @@ test('each reason is said as it stands, and leads to the one next thing', async 
   await pressed(page, 'Load the newer version first.', 'load-newer');
   state(NOTHING_TO_CHECK);
   await pressed(page, 'No blocks yet. Use Start again below.', 'Start again');
+});
+
+test('starter words: a press says how many are left and which come first, and goes to that block', async () => {
+  const { doc, state, button, line, published } = open(), editor = /** @type {any} */ (doc.querySelector('main > div'));
+  /** @type {string[]} */ const went = [];
+  const page = { section: { type: 'section', id: 's', blocks: [
+    { id: 'own', type: 'heading', heading: 'Opening hours', level: 1 },
+    { id: 'first', type: 'heading', heading: 'Write a heading', level: 2 },
+    { id: 'second', type: 'paragraph', text: 'Write a paragraph.' }] } };
+  Object.assign(editor, page, { focusBlock: (/** @type {string} */ id) => went.push(id) });
+  const stop = starterStop(starterBlocks(page));
+  state(stop?.what ?? '', false, stop?.note);
+  assert.equal(doc.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent, 'Starter words in 2 blocks');
+  button.click();
+  assert.deepEqual([line.textContent, went, published()], ['2 blocks still have starter words. The first says '
+    + '“Write a heading”. Write something else there, or delete the block.', ['first'], 0]);
 });
 
 test('a reason that passes by itself is said, and focus stays where it was', async () => {

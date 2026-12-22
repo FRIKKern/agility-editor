@@ -2,23 +2,29 @@
 // holds Publish request back. After an Undo or Redo, the canvas says what it did and shows the block with focus.
 import { compactOrder, followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
+import { starterBlocks, starterStop } from '../core/starter-blocks.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
 import { sayKey } from './key-note.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
-/** @typedef {{ readOnly: boolean, getAttribute(name: string): string | null, canRedo(): boolean,
- *  redoTitle(): string }} Host */
+/** @typedef {{ readOnly: boolean, fields?: FieldTitles, values?: any, getAttribute(name: string): string | null,
+ *  canRedo(): boolean, redoTitle(): string }} Host */
 
-/** Why Publish request waits: a draft that didn't save (the button then is Retry save), or the proof.
- * @param {Host} host @param {Controller} ctrl */
-export function publishBlock(host, ctrl) {
+/** Why Publish request waits: a draft that didn't save (the button then is Retry save), starter words, or the proof.
+ * `note`: the same for the small room under the button. @param {Host} host @param {Controller} ctrl
+ * @returns {{ why: string, note?: string }} */
+function publishWaits(host, ctrl) {
   const unsaved = host.getAttribute('draft-unsaved');
-  if (unsaved === null) return ctrl.proofBlock();
   // A page that changed elsewhere can't be saved: its way forward is Load (standalone-conflict.js).
-  return unsaved === 'conflict' ? 'Load the newer version first' : 'Retry save first';
+  if (unsaved !== null) return { why: unsaved === 'conflict' ? 'Load the newer version first' : 'Retry save first' };
+  // Before the check, as writing over them asks for a new one.
+  const { fields, values } = host, stop = starterStop(starterBlocks({ section: ctrl.rawSection, fields, values }));
+  return stop ? { why: stop.what, note: stop.note } : { why: ctrl.proofBlock() };
 }
+/** @param {Host} host @param {Controller} ctrl */
+export const publishBlock = (host, ctrl) => publishWaits(host, ctrl).why;
 
 /** @param {Controller} ctrl */
 function orderNotice(ctrl) {
@@ -42,13 +48,14 @@ function orderNotice(ctrl) {
 export function chromeState(host, ctrl) {
   const undoTitle = ctrl.undoTitle(), redoTitle = host.redoTitle();
   const moveUndo = ctrl.moveUndo(undoTitle), moveRedo = ctrl.moveRedo(redoTitle);
+  const waits = host.readOnly ? { why: 'The editor is read-only' } : publishWaits(host, ctrl);
   return {
     frame: ctrl.activeFrame(), orderNotice: orderNotice(ctrl),
     frames: ctrl.availableFrames(),
     canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
     undoTitle: moveUndo || undoTitle,
     canRedo: !!moveRedo || host.canRedo(), moveRedo, redoTitle: moveRedo || redoTitle,
-    proofBlock: host.readOnly ? 'The editor is read-only' : publishBlock(host, ctrl),
+    proofBlock: waits.why, proofNote: waits.note,
     readOnly: ctrl.isReadOnly(),
   };
 }

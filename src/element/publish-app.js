@@ -1,7 +1,7 @@
 // Publishing from a mounted editor: the step before it, and the press. What has to be done first is decided here, once,
 // for the panel, for the methods and for the host. What is known about the last publish is the handle's to say
 // (standing in chrome/barkpark-publish.js).
-import { NO_DRAFTS, NOTHING, SAY, stopped } from '../chrome/barkpark-publish-answer.js';
+import { NO_DRAFTS, NOTHING, SAY, starterRefusal, stopped } from '../chrome/barkpark-publish-answer.js';
 
 export { saveTurns } from './save-turns.js';
 
@@ -20,8 +20,8 @@ export function publishApp({ store, editor, page, keep, unsaved, editing, reques
 
   /** Whether the author's own publish is known to have landed as the version shown. */
   const landed = () => store?.standing(page()) === 'published';
-  /** What to do before this page can be published. @returns {{ reason: Reason, what: string, whole?: boolean } | null}
-   *   `whole`: it says it all, whatever is known */
+  /** What to do before this page can be published. @returns {{ reason: Reason, what: string, whole?: boolean,
+   *   more?: any } | null} `whole`: it says it all, whatever is known */
   function first() {
     if (store.lost(page())) return { reason: 'changed', what: SAY.reload };
     if (store.noDrafts) return { reason: 'nothing', what: NO_DRAFTS, whole: true };
@@ -29,6 +29,9 @@ export function publishApp({ store, editor, page, keep, unsaved, editing, reques
     if (page().draft === false || landed()) return { reason: 'nothing', what: NOTHING, whole: true };
     if (editing()) return { reason: 'unsaved', what: SAY.closeFirst };
     if (editor.readOnly) return { reason: 'unchecked', what: SAY.readOnly };
+    // Before the check, as writing over them asks for a new one.
+    const { section, fields, values } = page(), starters = starterRefusal({ sections: [section], fields, values });
+    if (starters) return starters;
     // As the bar's Publish request: a clean check of this very version.
     return editor.isProofClean() ? null : { reason: 'unchecked', what: SAY.checkFirst };
   }
@@ -79,6 +82,8 @@ export function publishApp({ store, editor, page, keep, unsaved, editing, reques
 
   return { review, publish,
     get block() { return store ? first()?.what ?? '' : NOT_HERE; },
+    /** The blocks to go to for what `block` says. */
+    get fix() { return store ? first()?.more?.toFix?.blocks ?? [] : []; },
     get landed() { return landed(); },
     get unconfirmed() { return store?.standing(page()) === 'unknown'; } };
 }

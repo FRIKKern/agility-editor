@@ -26,6 +26,13 @@ await app.editor.proof();
 The panel tells the author to use Check page. If your app has no such button, say something else instead:
 `{ checkFirst: 'We can’t check pages here yet.' }`.
 
+## Starter words come first too
+
+A block from + Block starts with words such as “Write a heading”, and readers would get them as they stand. So nothing
+is published while a block has them: `app.publishBlock` says how many blocks are left and what the first one says,
+`app.publishFix` lists them as `{ id, name }`, and the panel has a button that goes to the first. An author who means
+exactly those words has to write something else.
+
 ## What a review holds
 
 | Field | What it says |
@@ -47,7 +54,7 @@ Both methods reject with an `error.message` for the author and an `error.reason`
 | `nothing` | Readers already see this page |
 | `changed` | Someone else changed the page. Reload it |
 | `outdated` | Ask for a new review |
-| `to-fix` | The page breaks Barkpark's rules. `error.toFix` says where |
+| `to-fix` | Starter words are left, or the page breaks Barkpark's rules. `error.toFix` says where |
 | `forbidden`, `unsupported` | It can't be done from here |
 | `failed` | Try again later |
 | `unconfirmed` | No answer came. The page may be public |

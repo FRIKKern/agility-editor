@@ -109,19 +109,19 @@ test('after a publish request with problems on Web, the next step names them, ne
   match(next.textContent, /^Checked: 2 problems on Web\. They don’t block publishing\. Your site publishes it;/);
 });
 
-test('after a publish request, starter words and blocks readers won’t see are counted, never called ready', (t) => {
+test('after a publish request, starter links and blocks readers won’t see are counted, never called ready', (t) => {
   // Proof's note lists them, so Publish request warns with the same counts; it doesn't block: an author may mean it.
   const { doc, elements } = standaloneFixture(t);
   const { showBundle, showPublished } = mountStandaloneProof(/** @type {any} */ (doc), () => {});
-  const blocks = [{ id: 'h', type: 'heading', text: 'Introduce your page', level: 1 },
-    { id: 'p', type: 'paragraph', text: 'Explain what readers will find here.' },
+  const blocks = [{ id: 'h', type: 'action', label: 'Plan your visit', href: 'https://example.com/' },
+    { id: 'p', type: 'action', label: 'Find us', href: 'https://example.com/' },
     { id: 'i1', type: 'image' }, { id: 'i2', type: 'image' }];
   showBundle(/** @type {any} */ ({ section: { blocks }, rev: '1' }), { bundle: clean, omitted: 2 });
   showPublished();
   const next = elements.get('proof-next').textContent;
-  equal(next, 'Checked: 2 blocks with starter words and 2 blocks readers won’t see. They don’t block publishing. '
+  equal(next, 'Checked: 2 blocks with a starter link and 2 blocks readers won’t see. They don’t block publishing. '
     + 'Your site publishes it; this local copy of the editor doesn’t, so nothing was sent.');
   showBundle(/** @type {any} */ ({ section: { blocks: blocks.slice(1, 2) }, rev: '2' }), { bundle: clean });
   showPublished();
-  match(elements.get('proof-next').textContent, /^Checked: 1 block with starter words\. It doesn’t block/);
+  match(elements.get('proof-next').textContent, /^Checked: 1 block with a starter link\. It doesn’t block/);
 });

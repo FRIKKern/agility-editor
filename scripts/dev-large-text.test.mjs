@@ -18,7 +18,7 @@ const MORE = '#more ui-popover-trigger > button';
 // Every reason Publish request gives beside Check page (bar.js, proof.js, history-view.js).
 const REASONS = ['Run Check page first', 'Waiting for Check page', 'Check page couldn’t run. Try again.',
   'Finish the current edit first', 'Fix the issue in Proof first', 'Fix the issues in Proof first',
-  'Retry save first', 'The editor is read-only'];
+  'Retry save first', 'The editor is read-only', 'Starter words in 12 blocks'];
 
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const READY = `document.readyState === 'complete' && document.fonts.status === 'loaded'

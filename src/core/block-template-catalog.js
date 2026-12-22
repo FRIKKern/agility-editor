@@ -16,7 +16,8 @@ const IDS = [];
 /** The same ids, asked through Set methods taken at load. */
 const TAKEN = /** @type {Set<string>} */ (construct(SavedSet, []));
 
-/** A figure over its label, 7 tracks wide. @param {string} key @param {string} title @param {number} col
+/** A figure over its label, 7 tracks wide. No author writes these figures as their own: a page can't be published while
+ * one is left, so "0 min" would stop one who means it. @param {string} key @param {string} title @param {number} col
  * @returns {Member} */
 const metric = (key, title, col) => ({
   key, block: { type: 'callout', tone: 'metric', title, text: 'Say what this figure counts' },
@@ -57,7 +58,7 @@ export const COMPOSITIONS = [
   ]),
   composition('metric-strip', 'Metric strip', 'normal', [
     metric('first', '00%', 1),
-    metric('second', '0 min', 8),
+    metric('second', '00 min', 8),
     metric('third', '00', 15),
   ]),
   composition('list', 'List', 'normal', [

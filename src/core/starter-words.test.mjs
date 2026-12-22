@@ -5,6 +5,7 @@ import { applyBlockPatch } from '../ops/patch-block.js';
 import { patchSet } from './block-content.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import { instantiateTemplate } from './block-templates.js';
+import { formBoxes } from './form-content.js';
 import { starterNotes, starterText } from './starter-words.js';
 
 const LINK = 'https://example.com/';
@@ -53,7 +54,8 @@ test('the Basics Action names its starter words and its link, and goes quiet onc
   const { state, blockIds } = instantiateTemplate('action', { section: createM1Page(), ...EMPTY });
   const [id] = blockIds;
   deepEqual(starterNotes(state.section.blocks), [{
-    blockId: id, alone: 'Action “Name this link” still says its starter words and links to example.com.',
+    blockId: id, name: 'Action “Name this link”',
+    alone: 'Action “Name this link” still says its starter words and links to example.com.',
     item: 'Action “Name this link” (also links to example.com)', words: true, fix: 'label',
   }]);
   const action = { id, type: 'action', label: 'Name this link', href: LINK };
@@ -81,7 +83,7 @@ test('the starter link counts as the browser reads it, and only on the type and 
 test('a metric reads as the palette names it, by its figure; Optional fields start empty, so never count', () => {
   const { state, blockIds } = instantiateTemplate('metric-strip', { section: createM1Page(), ...EMPTY });
   deepEqual(alone(state.section.blocks.filter(({ id }) => blockIds.includes(id))), [
-    'Metric “00%” still says its starter words.', 'Metric “0 min” still says its starter words.',
+    'Metric “00%” still says its starter words.', 'Metric “00 min” still says its starter words.',
     'Metric “00” still says its starter words.',
   ]);
   deepEqual(alone([{ id: 'm', type: 'callout', tone: 'metric', title: '48%', text: 'Say what this figure counts' }]),
@@ -145,4 +147,14 @@ test('a list keeps its commas and full stop outside the quoted words, never “D
   doesNotMatch(starterText(starterNotes(blocks.slice(0, 3))), /\.”/);
   ok(starterText(starterNotes(blocks.slice(1, 4).concat({ id: 'p2', type: 'paragraph', text: words[1] })))
     .endsWith('Paragraph “Write a paragraph”. Write your own before you publish.'));
+});
+
+test('a form’s starter title or intro leads to the field that the form’s panel has for it', () => {
+  const form = { id: 'f', type: 'form', kind: 'questionnaire', title: 'Form title', intro: 'Tell us if you can come.' };
+  const names = formBoxes(/** @type {any} */ (form), []).map(({ name }) => name);
+  for (const [block, fix] of /** @type {const} */ ([[form, 'form-title'],
+    [{ ...form, title: 'Trail day', intro: 'Add form instructions.' }, 'form-intro']])) {
+    equal(starterNotes([block])[0].fix, fix);
+    ok(names.includes(fix), fix);
+  }
 });

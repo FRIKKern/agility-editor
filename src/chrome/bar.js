@@ -51,6 +51,7 @@ const FRAMES = [
  * @property {boolean} readOnly
  * @property {boolean} [canRedo]
  * @property {string} [redoTitle]
+ * @property {string} [proofNote] why Publish request waits, for the small room under it
  * @property {string} [proofBlock]
  * @property {import('./article-order.js').OrderNotice} [orderNotice]
  */
@@ -154,7 +155,8 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     // Keep the last reason in the grid so enabling Publish request does not shift the canvas.
     note.style.visibility = reason ? '' : 'hidden';
     if (reason) {
-      const said = reason === NOTHING_TO_CHECK ? NOTHING_SHORT : reason;
+      const said = reason === NOTHING_TO_CHECK ? NOTHING_SHORT
+        : reason === proofBlock && state.proofNote || reason;
       if (note.textContent !== said) note.textContent = said;
       publish.slot.setAttribute('aria-describedby', note.id);
     } else {

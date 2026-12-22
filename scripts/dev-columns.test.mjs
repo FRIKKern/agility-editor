@@ -13,7 +13,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_COLUMNS_CAPTURES;
 const STACK = 'Web placement becomes a single-column stack.';
-const METRICS = ['00%', '0 min', '00'];
+const METRICS = ['00%', '00 min', '00'];
 const TUI = '#tui-preview pre';
 const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 
@@ -159,7 +159,7 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     const at120 = await until(() => evaluate(`${query(TUI)}?.textContent`),
       (frame) => frame?.split('\n')[0].length === 120 && frame.includes('▀'));
     const lines = at120.split('\n');
-    match(lines.find((line) => line.includes('00%')) ?? '', /^│ {3}▌ 00% +│ {2}│ {3}▌ 0 min +│ {2}│ {3}▌ 00 +│$/);
+    match(lines.find((line) => line.includes('00%')) ?? '', /^│ {3}▌ 00% +│ {2}│ {3}▌ 00 min +│ {2}│ {3}▌ 00 +│$/);
     ok(lines.some((line) => /^│ {3}Start with a shape\..*│ {2}[│┃] {3}▀{24} +[│┃]$/u.test(line)), 'text by its art');
     // The differences are compared again for the new width when the page is idle.
     const differences = () => evaluate(`document.querySelector('#tui-preview [data-slot=agility-surface-differences]')

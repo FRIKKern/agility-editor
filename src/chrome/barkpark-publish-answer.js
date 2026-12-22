@@ -1,6 +1,7 @@
 // Barkpark's answers to a review and to a publish, in the author's words: what happened, and what to do instead. Only
 // an answer's status, code and findings are read. Its own sentences never reach the page, and nor does the review code.
 import { findingsOf, toFix } from '../core/save-findings.js';
+import { starterFix } from '../core/starter-blocks.js';
 import { answerError, problem } from './barkpark-answer.js';
 import { DraftConflict } from './standalone-save-state.js';
 
@@ -8,7 +9,8 @@ import { DraftConflict } from './standalone-save-state.js';
 /** @typedef {import('../core/save-findings.js').SentPage} SentPage */
 /** Why a page wasn't published. `unsaved` and `unchecked`: something to do in the editor first. `nothing`: readers
  * already see it. `changed`: someone else changed it, so reload. `outdated`: go through the step again. `unsupported`
- * and `forbidden`: it can't be done from here. `to-fix`: Barkpark's rules. `unconfirmed`: nobody knows yet.
+ * and `forbidden`: it can't be done from here. `to-fix`: starter words, or Barkpark's rules. `unconfirmed`: nobody
+ * knows yet.
  * @typedef {'unsaved' | 'unchecked' | 'nothing' | 'changed' | 'outdated' | 'unsupported' | 'forbidden' | 'to-fix'
  *   | 'unconfirmed' | 'failed'} Reason */
 /** @typedef {DraftError & { reason: Reason }} PublishError */
@@ -62,6 +64,12 @@ export const stopped = (reason, message, more = {}) => /** @type {PublishError} 
  *   more?: object }} Refusal */
 /** @param {Reason} reason @param {string} what @param {object} [more] @returns {Refusal} */
 const no = (reason, what, more) => ({ reason, what, more });
+/** Whoever asks for a publish: it can't be undone, and readers would get the starter words. Null when there are none.
+ * @param {SentPage} page @returns {Refusal | null} */
+export function starterRefusal({ sections, fields, values }) {
+  const fix = starterFix({ section: sections[0], fields, values });
+  return fix && no('to-fix', fix.text, { toFix: fix });
+}
 export const UNKNOWN = no('unconfirmed', SAY.again, { unconfirmed: true });
 
 /** Barkpark is busy, down or has too many requests. @param {Response} response @param {any} data */

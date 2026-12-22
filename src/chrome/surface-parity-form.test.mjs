@@ -39,6 +39,6 @@ test('Email and Terminal explain what readers miss when the form has no public p
   equal(tui.state, 'differs');
   deepEqual(tui.differences, [
     { blockId: 'form', message: 'The form is shown as text. Open the page to see it.' },
-    { blockId: 'form', fix: 'title', message: 'Still uses starter words.' },
+    { blockId: 'form', message: 'Still uses starter words.' },
   ]);
 });

@@ -15,7 +15,7 @@ import {
 /** @typedef {import('./starter-words-read.js').Memo} Memo */
 
 /** The slots a template fills with words for the author to replace: never its type, tone, kind or level. */
-const WORD_SLOTS = ['heading', 'text', 'title', 'label', 'caption', 'attribution', 'alt', 'items'];
+const WORD_SLOTS = ['heading', 'text', 'title', 'label', 'caption', 'attribution', 'alt', 'items', 'intro'];
 /** The slots a template fills with a link for the author to replace. */
 const LINK_SLOTS = ['href'];
 /** More starter blocks than this are named in one sentence. */
@@ -61,6 +61,7 @@ function wordField(block, slot) {
   if (isMetric(block)) return slot === 'title' ? 'metricFigure' : 'metricLabel';
   if (slot === 'text' && block.type === 'callout') return 'body';
   if (slot === 'text' && block.type === 'quote') return 'quote';
+  if (block.type === 'form') return `form-${slot}`;
   return slot === 'items' ? 'list-item' : slot;
 }
 
@@ -139,7 +140,8 @@ export function starterWords(block, doc, fields) {
  * the blocks readers see (a block they miss is named as such). Never throws.
  * @param {unknown} blocks @param {import('../model/binding.js').DocValues} [doc]
  * @param {import('../model/bound-display.js').FieldTitles} [fields]
- * @returns {{ blockId: string, alone: string, item: string, words: boolean, fix?: string, fieldIndex?: number }[]}
+ * @returns {{ blockId: string, name: string, alone: string, item: string, words: boolean, fix?: string,
+ *   fieldIndex?: number }[]}
  */
 export function starterNotes(blocks, doc, fields) {
   /** @type {ReturnType<typeof starterNotes>} */ const notes = [];
@@ -172,7 +174,7 @@ function noteOf(data, docData, titles, seen) {
   const item = link ? `${name} (${words ? 'also ' : ''}links to ${link})` : name;
   const hit = hits.length === 1 ? hits[0] : undefined;
   /** @type {ReturnType<typeof starterNotes>[number]} */
-  const note = { blockId: primitiveText(data.id), alone: `${name} still ${joined(said, ' and ')}.`, item, words };
+  const note = { blockId: primitiveText(data.id), name, alone: `${name} still ${joined(said, ' and ')}.`, item, words };
   if (hit !== undefined) put(note, 'fix', wordField(shown, hit.slot));
   if (hit !== undefined && hit.slot === 'items') put(note, 'fieldIndex', hit.index);
   return note;

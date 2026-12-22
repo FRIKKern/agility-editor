@@ -11,10 +11,10 @@ const LAYOUT = `${PANEL} ui-button[aria-label=Layout] [data-slot=button]`;
  *   wait: (condition: string) => Promise<void>, settled: () => Promise<void>,
  *   press: (key: string, modifiers?: number) => Promise<void>, type: (words: string) => Promise<void>,
  *   tabTo: (selector: string, modifiers?: number) => Promise<void>, arrowTo: (id: string) => Promise<void>,
- *   step: (name: string) => void, shot: (name: string) => Promise<void>, counts: Record<string, number> }} journey
+ *   step: (name: string) => void, shot: (name: string) => Promise<void> }} journey
  */
 export async function finishKeyboardEdit({ width, heading, evaluate, wait, settled, press, type, tabTo, arrowTo,
-  step, shot, counts }) {
+  step, shot }) {
   const count = () => evaluate(`${EDITOR}.section.blocks.length`);
 
   const note = () => evaluate(`document.querySelector('${NOTE}')?.textContent ?? ''`);
@@ -120,10 +120,10 @@ export async function finishKeyboardEdit({ width, heading, evaluate, wait, settl
   await press('Enter');
   await wait(`document.getElementById('proof-state')?.textContent.startsWith('Clean')`);
   step('8 check page');
-  await tabTo(PUBLISH);
+  // New blocks keep starter words, so it waits: a press says so and goes to the first of them.
+  await tabTo(PUBLISH, 8);
   await press('Enter');
-  // new blocks keep starter words: counted, never "ready"
-  await wait(`/Checked: .*starter words.* block publishing/.test(document.body.innerText)`);
+  await wait(`/starter words/.test(document.querySelector('[data-slot=agility-publish-why]')?.textContent ?? '')`);
+  assert.equal(await evaluate(is('[data-block-id]')), true, 'focus is on the block');
   step('9 publish request');
-  assert.ok(counts['9 publish request'] <= 3, 'at most 2 presses from the result');
 }

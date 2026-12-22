@@ -1,4 +1,5 @@
-// The start page with a Form group from the palette passes Check page, so Publish request opens: the canvas draws the
+// The start page with a Form group from the palette passes Check page. Publish request waits for the form's starter
+// words, and opens once they are written over. The canvas draws the
 // line under the form's Submit that /live shows, so the proof measures the same words at all 5 widths. Checked at
 // 1280 and 390, light and dark, as added (no questions yet) and with questions filled in. With AGILITY_EVIDENCE_DIR
 // set it saves <what>-<width>-<scheme>.png there.
@@ -23,7 +24,7 @@ const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.str
 const READY = `document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false
   && !${q('[data-slot=agility-surface-parity]')}?.hasAttribute('aria-busy')`;
 
-test('the start page with a Form group passes Check page, and Publish request opens',
+test('the start page with a Form group passes Check page, and Publish request opens once it has words',
   { skip: !findChrome(), timeout: 300000 }, async (t) => {
     const port = await freePort();
     const server = await startDevServer(0, (origin, draft) => prove(origin, draft, undefined, port));
@@ -62,7 +63,7 @@ test('the start page with a Form group passes Check page, and Publish request op
       await evaluate(`${q(selector)}.scrollIntoView({ block: 'center' })`);
       await click(selector);
     };
-    const check = async (/** @type {string} */ at, /** @type {string} */ name) => {
+    const check = async (/** @type {string} */ at, /** @type {string} */ name, waits = false) => {
       await press(CHECK);
       await until(`/^(Blocked|Clean)/.test(${q('#proof-state')}?.textContent ?? '')`, `${at}: Check page ends`);
       const [state, summary] = [await words('#proof-state'), await words('#proof-summary')];
@@ -70,7 +71,9 @@ test('the start page with a Form group passes Check page, and Publish request op
       await shot(name);
       ok(state.startsWith('Clean'), `${at}: Check page passes, not "${state} · ${summary}"`);
       ok(summary.startsWith('The live page matches the canvas at all 5 widths.'), `${at}: ${summary}`);
-      await until(`${q(PUBLISH)}.getAttribute('aria-disabled') !== 'true'`, `${at}: Publish request opens`);
+      const note = `${q('[data-slot=agility-publish] small')}.textContent`;
+      await (waits ? until(`${note} === 'Starter words in 1 block'`, `${at}: Publish request waits`)
+        : until(`${q(PUBLISH)}.getAttribute('aria-disabled') !== 'true'`, `${at}: Publish request opens`));
     };
 
     // The start page, then "+ Block → Form group", as an author adds it.
@@ -103,7 +106,7 @@ test('the start page with a Form group passes Check page, and Publish request op
       await open(width, scheme);
       await evaluate(`${q(WEB)}.scrollIntoView({ block: 'center' })`);
       await shot(`form-${width}-${scheme}`);
-      await check(`${at}, as added`, `checked-${width}-${scheme}`);
+      await check(`${at}, as added`, `checked-${width}-${scheme}`, true);
     }
 
     await until(`${q(WEB)}?.textContent.includes(${JSON.stringify(PREVIEW)})`, 'the canvas says what /live says');

@@ -1,11 +1,12 @@
 // Publish, beside the editor: first a step that says what a publish does to what readers have, then the press that
 // makes the page public. It asks Barkpark only when the author presses, and publishes only on Publish now. It says only
-// what is known. While something has to be done first, it says so in one sentence and has no button.
+// what is known. While something has to be done first, it says so, with no button to publish.
 import { SAY } from './barkpark-publish-answer.js';
 import { createChromeButton } from './button.js';
 
 /** @typedef {import('./barkpark-publish.js').Review} Review */
 /** The mounted editor. @typedef {{ editor: HTMLElement & { focusBlock(id: string): boolean }, publishBlock: string,
+ *   publishFix?: { id: string, name: string }[],
  *   unsaved: boolean, publishLanded: boolean, publishUnconfirmed: boolean, reviewPublish(): Promise<Review>,
  *   publish(review: Review): Promise<unknown> }} App */
 
@@ -119,6 +120,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     owed = unsure;
     block = app.publishBlock;
     const first = block === SAY.checkFirst ? checkFirst : block;
+    // One at a time: the next is there once this one is written over.
+    if (!said) fix(app.publishFix?.slice(0, 1));
     say(said || (unsure ? `${UNSURE} ${first || FIND}` : first || READY));
     offer(block || said ? [] : [look]);
     if (landed) onPublished?.();
@@ -204,7 +207,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     block = app.publishBlock;
     said = error.message.replace(SAY.checkFirst, checkFirst);
     say(said);
-    fix(error.toFix?.blocks);
+    fix(app.publishFix?.length ? app.publishFix.slice(0, 1) : error.toFix?.blocks);
     // Trying again helps only when Barkpark was busy or away.
     offer(['failed', 'unconfirmed'].includes(error.reason) ? [look] : []);
     land();
