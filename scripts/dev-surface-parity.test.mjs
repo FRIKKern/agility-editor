@@ -1,6 +1,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
+import { pressInView } from '../test-support/chrome-env.mjs';
 import { until } from '../test-support/look-tab.mjs';
 import { resetPage } from '../test-support/reset.mjs';
 import { columnDraft } from '../test-support/column-draft.mjs';
@@ -103,8 +104,7 @@ test('the editor page says next to the surface switch how the saved page transla
     const selected = '[data-slot=agility-block][aria-selected=true]';
     const showOnWeb = async (panel, id, name) => {
       const show = showBlock(panel, name);
-      await evaluate(`document.querySelector('${show}').scrollIntoView({ block: 'nearest' })`);
-      await click(show);
+      await pressInView(tab, show, 'nearest');
       deepEqual(await until(() => evaluate(`[document.querySelector('${bar}').value,
         document.getElementById('${panel}').hidden,
         document.activeElement.dataset.blockId, document.querySelector('${selected}')?.dataset.blockId]`),
@@ -123,8 +123,7 @@ test('the editor page says next to the surface switch how the saved page transla
     for (const width of [375, 1280]) {
       await load(width);
       equal(await until(line, (text) => !text.includes('not checked')), START.replace(/Terminal: 2$/, 'Terminal: 3'));
-      await evaluate(`document.querySelector('${SURFACE('tui')}').scrollIntoView({ block: 'nearest' })`);
-      await click(SURFACE('tui'));
+      await pressInView(tab, SURFACE('tui'), 'nearest');
       deepEqual(await until(() => list('tui-preview'), (rows) => rows.length > 0), [
         ...startingRows,
         [`${SHORT_NOTE} — Does not fit at 80 characters.`, SHOW(SHORT_NOTE)],
