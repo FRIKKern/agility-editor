@@ -4,7 +4,7 @@ import { deepActiveElement, liveBlock, selectionFocusTarget } from '../canvas/gr
 import { boundNote, textField } from '../canvas/text-edit.js';
 import { letterOf } from '../canvas/typed-keys.js';
 import { starterWords } from '../core/starter-words.js';
-import { sayKey } from './key-note.js';
+import { keyNote, sayKey } from './key-note.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** A Space this soon after a letter is part of the typing, so it does not pick the block up. */
@@ -17,16 +17,18 @@ function howTo(block, bound, several) {
   if (!block) return 'Select a block to write in it.';
   if (bound) return bound.endsWith('.') ? bound : `${bound}.`;
   const field = textField(block);
-  if (field === 'caption') return 'Press Enter to write a caption.';
+  if (field === 'caption') {
+    return block.src ? 'Press Enter to write a caption.'
+      : 'Choose a picture in Block content, or press Enter to write a caption.';
+  }
   return field ? 'Press Enter to write in this block.' : 'Press Enter to edit this block.';
 }
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
- * @param {ReturnType<typeof import('./canvas-writing.js').canvasWriter>} open */
-export function strayTyping(canvas, ctrl, open) {
+ * @param {ReturnType<typeof import('./canvas-writing.js').canvasWriter>} open
+ * @param {ReturnType<typeof import('./key-queue.js').keyQueue>} queue */
+export function strayTyping(canvas, ctrl, open, queue) {
   let typed = -Infinity, on = '';
-  const noteText = () => [...canvas.parentElement?.children ?? []]
-    .find((el) => el.getAttribute('data-slot') === 'agility-key-note')?.textContent ?? '';
 
   canvas.addEventListener('keydown', (ev) => {
     const target = /** @type {Element} */ (ev.target);
@@ -42,16 +44,19 @@ export function strayTyping(canvas, ctrl, open) {
     on = id;
     typed = ev.timeStamp;
     let said = '';
-    if (ctrl.lifted()) { ctrl.dropLift(true); said = noteText(); }
+    if (ctrl.lifted()) { ctrl.dropLift(true); said = keyNote(canvas); }
     const words = ctrl.rawSection?.blocks.find((b) => b.id === id);
     const node = id && !other ? selectionFocusTarget(canvas, id, null) : null;
     if (node && words && words.type !== 'form' && words.binding == null && deepActiveElement(canvas) === node
-      && starterWords(words).size && open(node, 'Enter') && deepActiveElement(canvas) !== node) {
-      on = ''; // the letter lands in the field that has focus now
-      return;
+      && starterWords(words).size) {
+      on = '';
+      if (queue.saving() && queue.hold(letter)) { ev.preventDefault(); return; }
+      // The letter lands in the field that has focus after this.
+      if (open(node, 'Enter') && deepActiveElement(canvas) !== node) return;
+      on = id;
     }
     const bound = boundNote(words, ctrl.pointerContext(id)?.fields);
     const note = `${said && `${said.replace(/\.?$/, '.')} `}Nothing was typed. ${howTo(words, bound, !!other)}`;
-    if (!noteText().endsWith(note)) sayKey(canvas, note);
+    if (!keyNote(canvas).endsWith(note)) sayKey(canvas, note);
   });
 }

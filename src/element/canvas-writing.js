@@ -1,5 +1,4 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
-import { leadsOn } from './block-insert.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { boundNote, cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
@@ -74,8 +73,11 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       return true;
     }
     const epoch = ctrl.epoch, multiline = continuation || field === 'text' || field === 'quote';
+    // A heading from + Block leads into the sample paragraph that came with it.
+    const { blocks: page } = context.section, below = page[page.indexOf(block) + 1];
+    const sampleBelow = below?.type === 'paragraph' && starterWords(below).size > 0;
     // Free-grid headings keep Enter-to-save. Only the article's first H1 leads into the body.
-    const title = field === 'heading' && (mode === 'quote' && leadsOn(context.section.blocks, id)
+    const title = field === 'heading' && (mode === 'quote' && sampleBelow
       || block.level === 1 && articleColumn(context.section)
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id);
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'

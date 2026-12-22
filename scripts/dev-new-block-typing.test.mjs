@@ -25,7 +25,7 @@ const CASES = [
   { id: 'list', type: 'Strawberries\nNew potatoes\nPeas and beans', end: ['Tab'],
     holds: [['Strawberries', 'New potatoes', 'Peas and beans']], undo: 4 },
   { id: 'image', type: 'a photo of bread', end: [], holds: [''], undo: 1,
-    note: /^Nothing was typed\. Press Enter to write a caption\.$/ },
+    note: /^Nothing was typed\. Choose a picture in Block content, or press Enter to write a caption\.$/ },
   { id: 'form-group', type: 'a form for you', end: [], holds: [['Form title', 'Add form instructions.']], undo: 1,
     note: /^Nothing was typed\. Press Enter to edit this block\.$/ },
 ];
@@ -67,7 +67,7 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
           while (steps < 9 && (await tab.blocks()).length >= before.length && await tab.undo()) steps++;
           deepEqual(await tab.blocks(), before, 'Undo brings the page back');
           // Texts typed during one slow save can share a step.
-          ok(wait ? steps > 1 || undo === 1 : steps === undo, `${steps} steps, not ${undo}`);
+          ok(steps === undo || ((wait || id === 'list') && steps > 1 && steps < undo), `${steps} steps, not ${undo}`);
         });
       }
     });

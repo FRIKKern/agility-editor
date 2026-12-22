@@ -199,7 +199,8 @@ test('an insert closes the palette, focuses the new block and saves one undo ste
   await openPalette();
   await tab.click('[data-template-id=hero] [data-slot=button]');
   const s = await until(state, (v) => v && !v.open, 'the insert did not close it');
-  equal(s.focus, 'hero-title-1', 'focus lands on the first new block');
+  equal(s.focus, 'textarea', 'the first new block is open for typing');
+  equal(await tab.evaluate(`document.activeElement.closest('[data-block-id]').dataset.blockId`), 'hero-title-1');
   const draft = () => fetch(new URL('/api/draft', server.url)).then((r) => r.json());
   const ids = (d) => d?.section.blocks.map(({ id }) => id);
   await until(draft, (d) => ids(d)?.includes('hero-title-1'), 'the insert was not saved');

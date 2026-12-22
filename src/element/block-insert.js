@@ -3,18 +3,10 @@
 // new batch and locks the canvas.
 import { deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { addedName, addedWords } from '../core/added-said.js';
-import { templateGroupAt } from '../core/block-templates.js';
 import { noteAdded } from './edit-hint.js';
 
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
-
-/** Whether the heading `id` came with a paragraph right below it, so Enter goes on there.
- * @param {import('../model/types.js').Block[]} blocks @param {string} id */
-export function leadsOn(blocks, id) {
-  const at = blocks.findIndex((block) => block.id === id), next = blocks[at + 1];
-  return next?.type === 'paragraph' && templateGroupAt(blocks, at).includes(next.id);
-}
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl @param {(text: string) => string} say
  * @param {ReturnType<typeof import('./canvas-writing.js').canvasWriter>} open */

@@ -7,13 +7,11 @@ import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
-import { blockInserter } from './block-insert.js';
+import { canvasTyping } from './canvas-typing.js';
 import { backspaceHint } from './edit-hint.js';
 import { canvasWriter } from './canvas-writing.js';
 import { sayKey, syncKeyNote } from './key-note.js';
-import { keyQueue } from './key-queue.js';
 import { isDeleteKey } from './keyboard.js';
-import { strayTyping } from './stray-typing.js';
 
 /** @import { Section } from '../model/types.js' */
 
@@ -123,11 +121,8 @@ export function createCanvas(doc, ctrl) {
     const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
     if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
   });
-  const typeKeys = keyQueue(canvas, ctrl);
-  strayTyping(canvas, ctrl, open);
   return Object.assign(canvas, {
-    insertBlock: blockInserter(canvas, ctrl, say, open), typeKeys,
-    deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
+    ...canvasTyping(canvas, ctrl, say, open), deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
   });
 }
 
@@ -218,10 +213,11 @@ function handleCanvasKey(ev, ctrl, canvas) {
   if (ctrl.handleKey(ev)) ev.preventDefault();
 }
 
-/** @param {import('./bp-agility.js').BpAgility} editor @param {HTMLElement} canvas @param {Controller} ctrl
- * @param {() => boolean} cancelPointer */
+/** @param {import('./bp-agility.js').BpAgility} editor @param {ReturnType<typeof createCanvas>} canvas
+ * @param {Controller} ctrl @param {() => boolean} cancelPointer */
 export function bindCanvasKeys(editor, canvas, ctrl, cancelPointer) {
   editor.addEventListener('keyup', ctrl.releaseKey);
+  editor.addEventListener('bp-agility:ops', canvas.keysSent);
   editor.addEventListener('keydown', (ev) => {
     if (ev.defaultPrevented || !isNode(ev.target) || !ev.target.isConnected || !editor.contains(ev.target)) return;
     if (isTextInput(ev)) return;
