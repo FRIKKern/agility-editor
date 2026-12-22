@@ -1,185 +1,171 @@
-// What a publish changes for readers, in the author's words: one line for each thing, with the words before and after.
-// It compares two whole stored pages and leaves nothing out: a key it doesn't know is named from its own path, and
-// null, nothing and an empty text are different things. Order in a list counts, order of keys doesn't.
-import { blockName } from '../model/block-name.js';
-import { typeName } from '../model/block-type-name.js';
+// What a publish changes for readers, in the author's words: one entry for each thing. It compares two whole stored
+// pages and leaves nothing out. What it can't show in words it says in a sentence, never with a key or a value from the
+// stored page. Order in a list counts, order of keys doesn't.
 import { migrateSection } from '../model/migrate-section.js';
-import { shortLabel, withoutStop } from '../model/short-label.js';
+import { shortLabel } from '../model/short-label.js';
+import { blockChanges, differing, fieldTitle, kindOf, list, nameOf, putter, shown } from './publish-block.js';
+import { layoutChanges, sameStoredData } from './publish-layout.js';
+import { isRecord, known, own, said, UNSEEN, wordsIn } from './publish-words.js';
+
+export { wordsIn };
 
 /** @typedef {{ title: string | null, content: Record<string, unknown> }} Version */
-/** `what` names it. `from` and `to` are its words, '' for none. When something `changed` and they are the same, it is
- * something without words, such as formatting or a layout. `stored`: Barkpark keeps it in another form, and readers see
- * the same. `block` is one on the canvas, in the first section.
+/** `what` names it. `from` and `to` are its words now and after, '' for none. `note` says what is different when the
+ * words don't. `stored`: it is kept in another form, or is a part that readers don't get, so they see the same.
+ * `block` is one on the canvas, in the first section. `path` is for code, never for the page.
  * @typedef {{ kind: 'added' | 'removed' | 'changed' | 'moved' | 'stored', what: string, from: string, to: string,
- *   path: string, block?: string }} Change */
+ *   path: string, note?: string, block?: string }} Change */
 /** @typedef {{ what: string, path: string, block?: string }} Place */
 
-const own = (/** @type {any} */ value, /** @type {string} */ key) => Object.hasOwn(value, key);
-const isRecord = (/** @type {any} */ value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const NAMES = new Map(Object.entries({ title: 'The page’s title', slug: 'The page’s web address',
-  description: 'The page’s description', sections: 'The page’s sections', fields: 'The page’s fields',
-  values: 'What the fields hold', seo: 'Search settings' }));
-const PARTS = new Map(Object.entries({ text: 'text', content: 'text', body: 'text', quote: 'text', heading: 'heading',
-  title: 'title', label: 'label', alt: 'image description', caption: 'caption', src: 'image', href: 'link',
-  attribution: 'attribution', items: 'list', type: 'kind', layout: 'layout',
-  binding: 'field it is filled from' }));
-/** Where a site reads nothing, null and empty as the same (PAGE_QUERY in page-shape.js). */
-const READ_ALIKE = new Set(['/sections', '/fields', '/values']);
-/** Names and measures, which say nothing to a reader. */
-const SILENT = new Set(['id', '_id', '_key', '_type', 'type', 'layout', 'binding']);
+const PAGE = new Map([['slug', 'The page’s web address'], ['description', 'The page’s description']]);
+const SEARCH = new Map([['title', 'The title in search results'], ['metaTitle', 'The title in search results'],
+  ['description', 'The description in search results'], ['metaDescription', 'The description in search results']]);
+const SECTION = new Map([['title', 'the title'], ['pageUrl', 'the page’s address']]);
+const MARGINS = 'Its side margins are different.';
 
-/** 'metaTitle' as 'meta title'. @param {string} key */
-const spaced = (key) => key.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase() || key;
 const lower = (/** @type {string} */ text) => /^(?:The|Section) /.test(text)
   ? text.charAt(0).toLowerCase() + text.slice(1) : text;
-const upper = (/** @type {string} */ text) => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** @param {any} a @param {any} b @returns {boolean} */
-function sameStoredData(a, b) {
-  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((item, i) =>
-    sameStoredData(item, b[i]));
-  if (!isRecord(a)) return a === b;
-  const keys = Object.keys(a);
-  return isRecord(b) && keys.length === Object.keys(b).length
-    && keys.every((key) => own(b, key) && sameStoredData(a[key], b[key]));
-}
-
-/** Where a piece of text goes, or ''. @param {any} item */
-function linkOf(item) {
-  const mark = Array.isArray(item.marks) ? item.marks.find((/** @type {any} */ one) => one?.type === 'link') : null;
-  const href = mark?.href ?? mark?.attrs?.href;
-  return typeof href === 'string' && href ? ` (${href})` : '';
-}
-/** Every word in a value, in order. @param {any} value @returns {string} */
-export function wordsIn(value) {
-  if (typeof value === 'string') return value.startsWith('data:') ? 'a file kept in the page' : value;
-  if (typeof value === 'number') return String(value);
-  if (typeof value === 'boolean') return value ? 'yes' : 'no';
-  if (value === null || value === undefined) return '';
-  // The pieces of one line of text belong together. Everything else is set apart.
-  const pieces = Array.isArray(value) && value.every((item) => isRecord(item) && item.type === 'text');
-  if (pieces) return value.map((/** @type {any} */ item) => wordsIn(item.value ?? item.text) + linkOf(item)).join('');
-  const parts = Array.isArray(value) ? value.map(wordsIn)
-    : Object.keys(value).filter((key) => !SILENT.has(key)).map((key) => wordsIn(value[key]));
-  return parts.filter((part) => part.trim()).join(' · ');
-}
-
-/** The ids of a list whose items all have one of their own, or null. @param {any} list @returns {string[] | null} */
-function idsOf(list) {
-  if (!Array.isArray(list) || !list.length) return Array.isArray(list) ? [] : null;
-  const ids = list.map((item) => isRecord(item) ? item.id ?? item._key : undefined);
+/** The ids of a list whose items all have one of their own, or null. @param {any} items @returns {string[] | null} */
+function idsOf(items) {
+  if (!Array.isArray(items)) return null;
+  const ids = items.map((item) => own(item, 'id') ?? own(item, '_key'));
   return ids.every((id) => typeof id === 'string' && id) && new Set(ids).size === ids.length ? ids : null;
 }
-
 /** @param {any} section */
 function readSection(section) {
   try { return migrateSection(section).section; } catch { return section; }
 }
-
-/** Everything that differs between what readers have (`before`, null for a page that was never published) and what
- * they would get. Empty only when the two are the same. @param {Version | null} before @param {Version} after
+/** Everything that differs between what readers have (`before`, null when they can't see the page) and what they would
+ * get. Empty only when the two are the same. @param {Version | null} before @param {Version} after
  * @returns {Change[]} */
 export function publishChanges(before, after) {
   /** @type {Change[]} */ const out = [];
   const was = before?.content ?? {}, now = after.content;
+  const put = putter(out);
 
-  /** @param {Place} place @param {any} from @param {any} to @param {boolean} had @param {boolean} has */
-  function put({ what, path, block }, from, to, had, has) {
-    const a = had ? wordsIn(from) : '', b = has ? wordsIn(to) : '';
-    const same = READ_ALIKE.has(path) && [from, to].every((value) => value == null || !Object.keys(value).length);
-    const kind = same ? 'stored' : !had ? 'added' : !has ? 'removed' : 'changed';
-    out.push({ kind, what, from: a, to: b, path, ...(block === undefined ? {} : { block }) });
-  }
-  /** @param {any} a @param {any} b @param {(key: string) => Place & { whole?: boolean }} placeOf
-   * @param {string[]} [skip] */
-  function keys(a, b, placeOf, skip = []) {
-    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      if (skip.includes(key)) continue;
-      const had = own(a, key), has = own(b, key);
-      if (had && has && sameStoredData(a[key], b[key])) continue;
-      const { whole, ...place } = placeOf(key);
-      if (!whole && had && has) values(place, a[key], b[key]);
-      else put(place, a[key], b[key], had, has);
-    }
-  }
-  /** Two values that differ, down to the smallest part that can be named. @param {Place} place @param {any} a
-   * @param {any} b */
-  function values(place, a, b) {
-    const text = (/** @type {any} */ value) => Array.isArray(value) && value.some((item) => isRecord(item)
-      && (item.type === 'text' || Array.isArray(item.content)));
-    if (isRecord(a) && isRecord(b) && !text(a.blocks) && !text(b.blocks)) {
-      return keys(a, b, (key) => ({ ...place, what: `${place.what}, ${spaced(key)}`, path: `${place.path}/${key}` }));
-    }
-    put(place, a, b, true, true);
-  }
-  /** Items that are known by their ids: added, removed, moved, and `each` for one that differs.
-   * @param {any[]} a @param {any[]} b @param {(item: any, id: string) => Place} placeOf @param {Place} order
-   * @param {(place: Place, a: any, b: any) => void} each @returns {boolean} false when they have no ids */
-  function items(a, b, placeOf, order, each) {
-    const before = idsOf(a), after = idsOf(b);
-    if (!before || !after) return false;
-    after.forEach((id, i) => {
-      const at = before.indexOf(id), place = placeOf(b[i], id);
-      if (at < 0) put(place, undefined, b[i], false, true);
-      else if (!sameStoredData(a[at], b[i])) each(place, a[at], b[i]);
+  /** Items known by their ids: added, removed, moved, and `each` for one that differs. @param {any[]} a
+   * @param {any[]} b @param {(item: any, id: string, here: boolean) => Place} placeOf @param {Place} order
+   * @param {(item: any, page: Version | null) => string} words @param {(place: Place, a: any, b: any) => void} each
+   * @returns {boolean} false when they have no ids */
+  function items(a, b, placeOf, order, words, each) {
+    const old = idsOf(a), ids = idsOf(b);
+    if (!old || !ids) return false;
+    ids.forEach((id, i) => {
+      const at = old.indexOf(id), place = placeOf(b[i], id, true);
+      if (at < 0) {
+        const to = words(b[i], after);
+        put('added', place, to ? { to } : { note: UNSEEN });
+      } else if (!sameStoredData(a[at], b[i])) each(place, a[at], b[i]);
     });
-    before.forEach((id, i) => { if (!after.includes(id)) put(placeOf(a[i], id), a[i], undefined, true, false); });
-    const kept = after.filter((id) => before.includes(id));
-    if (!sameStoredData(before.filter((id) => after.includes(id)), kept)) {
-      out.push({ ...order, kind: 'moved', from: '', to: '' });
-    }
+    old.forEach((id, i) => {
+      if (ids.includes(id)) return;
+      const from = words(a[i], before);
+      put('removed', placeOf(a[i], id, false), from ? { from } : { note: UNSEEN });
+    });
+    const kept = ids.filter((id) => old.includes(id));
+    if (!sameStoredData(old.filter((id) => ids.includes(id)), kept)) put('moved', order);
     return true;
   }
 
-  /** @param {any} block @param {Version | null} page */
-  function nameOf(block, page) {
-    const { values: held, fields } = /** @type {any} */ (page?.content ?? {});
-    const type = typeName(block?.type);
-    const name = withoutStop(blockName(block, isRecord(held) ? held : {}, Array.isArray(fields) ? fields : []));
-    return name && name !== type ? `${type} “${name}”` : type;
-  }
   /** What differs in one section. @param {Place} place @param {any} a @param {any} b */
   function section(place, a, b) {
     const [from, to] = [a, b].map(readSection);
-    if (sameStoredData(from, to)) return void out.push({ ...place, kind: 'stored', from: '', to: '' });
-    const first = /** @type {any} */ (now.sections)[0] === b, at = place.path;
-    const block = (/** @type {any} */ item, /** @type {string} */ id) => {
-      const here = to.blocks.includes(item);
-      const what = nameOf(item, here ? after : before) + (first ? '' : ` in ${lower(place.what)}`);
-      return { what, path: `${at}/blocks/${id}`, ...(first && here ? { block: id } : {}) };
-    };
-    const order = { what: `The order of the blocks in ${lower(place.what)}`, path: `${at}/blocks` };
-    const apart = items(from.blocks, to.blocks, block, order, (spot, one, two) =>
-      keys(one, two, (key) => ({ ...spot, what: `${spot.what}: ${PARTS.has(key) ? `the ${PARTS.get(key)}`
-        : spaced(key)}`, path: `${spot.path}/${key}` })));
-    keys(from, to, (key) => ({ what: `${place.what}: ${PARTS.has(key) ? `the ${PARTS.get(key)}` : spaced(key)}`,
-      path: `${at}/${key}`, whole: key === 'layout' }), apart ? ['blocks'] : []);
+    if (sameStoredData(from, to)) return put('stored', place);
+    const first = list(now.sections)[0] === b;
+    /** @type {(item: any, id: string, here: boolean) => Place} */
+    const placeOf = (item, id, here) => ({ path: `${place.path}/blocks/${id}`, ...(first && here ? { block: id } : {}),
+      what: nameOf(item, here ? after : before) + (first ? '' : ` in ${lower(place.what)}`) });
+    const order = { what: `The order of the blocks in ${lower(place.what)}`, path: `${place.path}/blocks` };
+    const apart = items(own(from, 'blocks'), own(to, 'blocks'), placeOf, order, shown,
+      (spot, one, two) => out.push(...blockChanges(spot, one, two, before, after)));
+    let unseen = false;
+    for (const key of differing(from, to)) {
+      const label = SECTION.get(key), path = `${place.path}/${key}`;
+      if (key === 'layout') layout(place, placeOf, from, to);
+      else if (key === 'variant') put('changed', { ...place, path }, { note: MARGINS });
+      else if (label) {
+        put(kindOf(from[key], to[key]), { ...place, what: `${place.what}: ${label}`, path }, said(from[key], to[key]));
+      } else if (key !== 'blocks' || !apart) unseen = true;
+    }
+    if (unseen) put('changed', place, { note: UNSEEN });
+  }
+  /** @param {Place} place @param {(item: any, id: string, here: boolean) => Place} placeOf @param {any} from
+   * @param {any} to */
+  function layout(place, placeOf, from, to) {
+    const [a, b] = [from, to].map((one) => list(one.blocks));
+    const find = (/** @type {any[]} */ blocks, /** @type {string} */ id) => blocks.find((one) => own(one, 'id') === id);
+    const pages = (/** @type {string} */ id) => [a, b].filter((blocks) => find(blocks, id)).length;
+    for (const { id, note, stored } of layoutChanges(from.layout, to.layout, pages)) {
+      const spot = id === undefined ? { ...place, what: `${place.what}: the layout` } : placeOf(find(b, id), id, true);
+      put(stored ? 'stored' : 'changed', id === undefined ? { ...spot, path: `${place.path}/layout` }
+        : { ...spot, what: `${spot.what}: place and size`, path: `${place.path}/layout/${id}` }, { note });
+    }
   }
 
-  if ((before ? before.title : null) !== after.title) {
-    put({ what: NAMES.get('title'), path: '/title' }, before?.title, after.title, before?.title != null,
-      after.title !== null);
-  }
-  const lists = /** @type {any[]} */ ([was.sections, now.sections]);
-  const [had, has] = lists.map((list) => list ?? []);
-  const sections = lists.some(Array.isArray) && items(had, has, (item, id) => {
-    const title = typeof item.title === 'string' ? shortLabel(item.title).trim() : '';
-    const at = (has.includes(item) ? has : had).indexOf(item) + 1;
-    return { what: title ? `The section “${title}”` : `Section ${at}`, path: `/sections/${id}` };
-  }, { what: 'The order of the sections', path: '/sections' }, section);
-  // A list that was missing and is now empty, or the other way, is a difference too.
-  const both = own(was, 'sections') === own(now, 'sections') && lists.every(Array.isArray);
-  const done = sections && (both || out.some(({ path }) => path.startsWith('/sections')));
-  const apart = isRecord(was.values) && isRecord(now.values);
-  if (apart) {
-    keys(was.values, now.values, (name) => {
-      const list = Array.isArray(now.fields) ? now.fields : [];
-      const title = list.find((/** @type {any} */ field) => field?.name === name)?.title;
-      return { what: `The field “${typeof title === 'string' && title ? shortLabel(title) : upper(spaced(name))}”`,
-        path: `/values/${name}` };
-    });
-  }
-  keys(was, now, (key) => ({ what: NAMES.get(key) ?? upper(spaced(key)), path: `/${key}` }),
-    [...(done ? ['sections'] : []), ...(apart ? ['values'] : [])]);
+  const same = (before ? before.title : null) === after.title;
+  if (!same) put(kindOf(before?.title, after.title), { what: 'The page’s title', path: '/title' },
+    said(before?.title, after.title));
+  content();
   return out;
+
+  function content() {
+    let unseen = false;
+    for (const key of differing(was, now)) {
+      const [a, b] = [own(was, key), own(now, key)], path = `/${key}`, what = PAGE.get(key);
+      // A site reads nothing, null and empty as the same here (PAGE_QUERY in page-shape.js).
+      const empty = [a, b].every((one) => one == null || !Object.keys(one).length);
+      if (['sections', 'fields', 'values'].includes(key) && empty) {
+        put('stored', { what: 'The page', path });
+      } else if (key === 'sections') sections(a ?? [], b ?? []);
+      else if (key === 'values') values(isRecord(a) ? a : {}, isRecord(b) ? b : {});
+      else if (key === 'fields') {
+        // Which fields there are is for the editor. What they hold is said under `values`.
+        put('stored', { what: 'The page’s fields', path });
+      } else if (key === 'seo' && [a, b].every((one) => one == null || (isRecord(one) && known(one)))) {
+        for (const one of differing(a ?? {}, b ?? {})) {
+          const name = SEARCH.get(one), [from, to] = [own(a, one), own(b, one)];
+          if (name) put(kindOf(from, to), { what: name, path: `${path}/${one}` }, said(from, to)); else unseen = true;
+        }
+        if (!differing(a ?? {}, b ?? {}).length) unseen = true;
+      } else if (what) {
+        const text = (/** @type {any} */ one) => key === 'slug' ? own(one, 'current') ?? one : one;
+        put(kindOf(a, b), { what, path }, said(text(a), text(b)));
+      } else unseen = true;
+    }
+    if (unseen) put(before ? 'changed' : 'added', { what: 'Something else on the page', path: '/' }, { note: UNSEEN });
+  }
+  /** @param {any} a @param {any} b */
+  function sections(a, b) {
+    const words = (/** @type {any} */ item, /** @type {Version | null} */ page) => [wordsIn(own(item, 'title')),
+      ...list(own(item, 'blocks')).map((one) => shown(one, page))].filter((part) => part.trim()).join(' · ');
+    const apart = Array.isArray(a) && Array.isArray(b) && items(a, b, (item, id, here) => {
+      const title = shortLabel(wordsIn(own(item, 'title'))).trim();
+      return { what: title ? `The section “${title}”` : `Section ${(here ? b : a).indexOf(item) + 1}`,
+        path: `/sections/${id}` };
+    }, { what: 'The order of the sections', path: '/sections' }, words, section);
+    if (!apart) put('changed', { what: 'The page’s sections', path: '/sections' }, { note: UNSEEN });
+  }
+  /** What the fields hold. Only a field that the page has a definition of is shown. @param {any} a @param {any} b */
+  function values(a, b) {
+    const rest = [structuredClone(a), structuredClone(b)];
+    const fields = new Map([...list(was.fields), ...list(now.fields)].filter((one) =>
+      typeof own(one, 'name') === 'string').map((one) => [own(one, 'name'), one]));
+    for (const [name, field] of fields) {
+      const path = name.split('.'), [from, to] = [a, b].map((one) => path.reduce(own, one));
+      for (const one of rest) {
+        const holder = path.slice(0, -1).reduce(own, one);
+        if (isRecord(holder)) delete holder[/** @type {string} */ (path.at(-1))];
+      }
+      if (sameStoredData(from, to)) continue;
+      const what = fieldTitle(name, list(now.fields).includes(field) ? after : before);
+      const words = own(field, 'type') === 'image' && wordsIn(from) === wordsIn(to)
+        ? said(from, to, 'It has a new picture.') : said(answer(from), answer(to));
+      put(kindOf(from, to), { what: what.charAt(0).toUpperCase() + what.slice(1), path: `/values/${name}` }, words);
+    }
+    if (sameStoredData(rest[0], rest[1])) return;
+    put(before ? 'changed' : 'added', { what: 'Something in the page’s fields', path: '/values' }, { note: UNSEEN });
+  }
 }
+/** A switch says yes or no. @param {any} value */
+const answer = (value) => typeof value === 'boolean' ? value ? 'Yes' : 'No' : value;
+

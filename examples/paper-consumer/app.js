@@ -173,7 +173,9 @@ try {
     else if (!save.disabled) allowReopen();
   });
   if (config) {
-    mountPublishPanel(paper, document.querySelector('#publish'), { onPublished: () => settle('Published'),
+    mountPublishPanel(paper, document.querySelector('#publish'), {
+      // What was still to fix before a publish is fixed.
+      onPublished() { toFix = undefined; offer(); settle('Published'); },
       checkFirst: 'This example has no Check page, so it can’t publish yet. Your draft is saved in Barkpark.' });
   }
   paper.editor.select([paper.editor.section.blocks[0]?.id].filter(Boolean));

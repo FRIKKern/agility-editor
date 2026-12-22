@@ -15,12 +15,16 @@ const env = { BARKPARK_URL: 'https://example.org', BARKPARK_WORKSPACE: 'w', BARK
   BARKPARK_DATASET: 'test', BARKPARK_PAGE_ID: 'story', BARKPARK_TOKEN: 'test-only' };
 const WORDS = 'Our weekend guide to the coast, with the new ferry times and a longer walk along the harbour.';
 
-/** A server with a draft that differs in words, title, an added block and a later section. */
+/** A server with a draft that differs in words, title, a place, a field that fills a block, and a later section. */
 function edited() {
   const draft = savedDraft(WORDS);
   draft.title = 'A weekend by the coast';
   draft.sections[1].blocks[1].text = 'Changed further down, where the canvas doesn’t show it.';
   draft.seo.metaTitle = 'Coast';
+  draft.sections[0].layout.frames.wide.places.p1.area = [7, 3, 9, 14];
+  draft.fields = [{ name: 'headline', title: 'Headline', type: 'string' }];
+  draft.values = { headline: 'Welcome aboard' };
+  draft.sections[0].blocks[0].binding = { field: 'headline', mode: 'text' };
   return publisher({ draft });
 }
 
@@ -95,6 +99,9 @@ test('publish by keyboard at 390 and 1440, light and dark', { skip: !findChrome(
       await shot(`${name}-1-ready`);
       await key('Enter');
       await wait("document.querySelectorAll('#publish li').length > 3");
+      const words = await evaluate("document.querySelector('#publish ul').textContent");
+      assert.match(words, /now come from the field “Headline”/);
+      assert.doesNotMatch(words, /token:|frames|"|\bcols\b/, `${name}: nothing internal is shown`);
       await evaluate("document.querySelector('#publish').scrollIntoView()");
       await shot(`${name}-2-review`);
       await key('Tab');

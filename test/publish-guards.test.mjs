@@ -71,7 +71,8 @@ test('what Barkpark would publish must be what is on the screen, all of it that 
   const { store, page } = await open({ result: version => ({ title: 'New title',
     content: { ...version.content, main_tag: 'news' } }) });
   const { changes: seen } = await store.review(page);
-  assert.deepEqual(seen.map(({ what }) => what), ['The page’s title', 'Paragraph “New words”: the text', 'Main tag']);
+  assert.deepEqual(seen.map(({ what }) => what), ['The page’s title', 'Paragraph “New words”: the text',
+    'Something else on the page']);
 });
 
 test('a reference that waited for its page is no difference', async () => {

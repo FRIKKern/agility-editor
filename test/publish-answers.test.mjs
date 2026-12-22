@@ -82,6 +82,7 @@ test('each refusal of a publish says that nothing was published, and only a miss
     [() => new Response('{}', { status: 404 }), 'unsupported', false], [code(404, 'not_found'), 'outdated', false],
     [code(409, 'publish_review_stale'), 'outdated', false], [code(412, 'precondition_failed'), 'outdated', false],
     [code(409, 'halted'), 'failed', false], [code(422, 'x'), 'failed', false], [code(429, 'rate'), 'failed', false],
+    [code(408, 'x'), 'unconfirmed', true],
     [code(500, 'internal_error'), 'unconfirmed', true], [lost, 'unconfirmed', true],
     [() => new Response('<h1>'), 'unconfirmed', true], [() => Response.json({}), 'unconfirmed', true],
     [() => Response.json({ results: [{ id: 'story', operation: 'noop', document: { _rev: 'x' } }] }), 'unconfirmed',

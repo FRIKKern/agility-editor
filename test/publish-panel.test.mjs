@@ -2,42 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { JSDOM } from 'jsdom';
-import { mountAgilityEditor, mountPublishPanel } from '@agility/editor';
+import { mountPublishPanel } from '@agility/editor';
 import { fullPage, publishedAgain, theirDraft } from '../test-support/barkpark-rows.mjs';
-import { publisher, savedDraft } from '../test-support/barkpark-publish.mjs';
+import { savedDraft } from '../test-support/barkpark-publish.mjs';
+import { document, LOOK, mountPanel as mount, SEND, STOP } from '../test-support/publish-panel.mjs';
 
-const { window } = new JSDOM('<main></main>', { url: 'https://example.org' });
-const { document, HTMLElement, customElements, Event, CustomEvent, DOMParser } = window;
-Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, DOMParser,
-  CSS: { escape: (/** @type {string} */ id) => id } });
-
-/** @param {any} t @param {Parameters<typeof publisher>[0]} [setup] @param {boolean} [checked] */
-async function mount(t, setup, checked = true) {
-  const server = publisher(setup), host = document.createElement('div'), place = document.createElement('div');
-  document.body.append(host, place);
-  const app = /** @type {any} */ (await mountAgilityEditor(host, { barkpark: server.options }));
-  const check = () => app.editor.setProof({ status: 'pass', rev: app.editor.rev });
-  if (checked) check();
-  let published = 0;
-  const panel = mountPublishPanel(app, place, { onPublished: () => { published += 1; } });
-  t.after(() => { panel.destroy(); app.destroy(); host.remove(); place.remove(); });
-  const status = /** @type {any} */ (place.querySelector('[role=status]'));
-  const buttons = () => [...place.querySelectorAll('ui-button')].filter((button) => !button.closest('[hidden]'))
-    .map((button) => button.getAttribute('aria-label'));
-  const press = async (/** @type {string} */ label) => {
-    const button = place.querySelector(`ui-button[aria-label="${label}"] [data-slot=button]`);
-    assert.ok(button && !button.closest('[hidden]') && !button.closest('[disabled]'), label);
-    button.click();
-    for (let i = 0; i < 50 && /…$/.test(status.textContent); i += 1) await pause(5);
-  };
-  const write = async (/** @type {string} */ text) => {
-    assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text } }, 'Edited'));
-  };
-  const items = () => [...place.querySelectorAll('li')].map((item) => item.textContent);
-  return { server, app, place, status, buttons, press, write, check, items, published: () => published };
-}
-const LOOK = 'See what changes', SEND = 'Publish now', STOP = 'Don’t publish';
 const untouched = (/** @type {any} */ server) =>
   assert.deepEqual([server.rows.published, server.rows.draft], [fullPage(), savedDraft()]);
 
@@ -159,7 +128,7 @@ test('somebody else’s draft: told to reload, and no button', async (t) => {
   assert.deepEqual(buttons(), []);
 });
 
-test('no answer: it says so, and Publish again asks first', async (t) => {
+test('no answer: it says so, and there is a way out', async (t) => {
   const { server, status, buttons, press } = await mount(t);
   await press(LOOK);
   server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
@@ -170,7 +139,25 @@ test('no answer: it says so, and Publish again asks first', async (t) => {
   };
   await press(SEND);
   assert.match(status.textContent, /may or may not be published/);
-  assert.deepEqual(buttons(), ['Publish again']);
+  assert.deepEqual(buttons(), ['Publish again', 'Not now']);
+  await press('Not now');
+  assert.match(status.textContent, /^It isn’t clear whether this page was published/);
+  assert.deepEqual([buttons(), server.sent().length], [[LOOK], 1]);
+  await press(LOOK);
+  assert.match(status.textContent, /^Readers already see this page/, 'looking found out, and sent no publish');
+  assert.equal(server.sent().length, 1);
+});
+
+test('no answer, and it worked: Publish again finds it, and sends nothing more', async (t) => {
+  const { server, status, press } = await mount(t);
+  await press(LOOK);
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.kind !== 'publish') return run();
+    server.hooks.answer = null;
+    await run();
+    throw new TypeError('Failed to fetch');
+  };
+  await press(SEND);
   await press('Publish again');
   assert.match(status.textContent, /^Published/);
   assert.equal(server.sent().length, 1);

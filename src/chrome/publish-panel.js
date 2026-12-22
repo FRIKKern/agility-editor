@@ -3,65 +3,30 @@
 // sentence and has no button.
 import { SAY } from './barkpark-publish-answer.js';
 import { createChromeButton } from './button.js';
+import { changeRow, make } from './publish-row.js';
 
 /** @typedef {import('./barkpark-publish.js').Review} Review */
 /** @typedef {import('../core/publish-changes.js').Change} Change */
 /** The mounted editor. @typedef {{ editor: HTMLElement & { focusBlock(id: string): boolean }, publishBlock: string,
- *   reviewPublish(): Promise<Review>, publish(review: Review): Promise<unknown> }} App */
+ *   unsaved: boolean, reviewPublish(): Promise<Review>, publish(review: Review): Promise<unknown> }} App */
 
 const READY = 'This page has changes that readers don’t see yet.';
 const NOT_YET = 'Nothing is published yet.';
 const FIRST = `Readers can’t see this page now. This is what they will get. ${NOT_YET}`;
-const SAME = 'Readers will see no difference. Only the way Barkpark stores the page changes.';
+const SAME = 'Readers will see no difference. Only parts that they don’t see are different.';
 const REPLACED = 'Someone else published this page after you opened it. If you publish, yours replaces theirs.';
 const AGAIN = 'Nothing was published. The page changed, or you waited more than 30 minutes. '
   + 'These are the changes as they are now.';
 const DONE = 'Published. Readers see this page now.';
+const OLDER = 'The version you looked at is published. What you have written since isn’t. '
+  + 'Save it and look at the changes again to publish that too.';
+const LEFT = 'It isn’t clear whether this page was published. See what changes to find out. That publishes nothing.';
+const GONE = 'That block is no longer on the page.';
 const LAST = 'When you publish, this takes the place of what readers see now. Agility can’t undo a publish. '
   + 'To change the page again, edit it and publish once more.';
 const FIRST_LAST = 'When you publish, everyone who can open the site can read this page. Agility can’t undo a publish.';
-const KINDS = { added: 'New', removed: 'Removed', changed: 'Changed', moved: 'Moved', stored: '' };
 const FLAT = 'margin:0;max-width:70ch;overflow-wrap:anywhere;';
 let next = 0;
-
-/** @param {Document} doc @param {string} tag @param {string} [text] @param {string} [style] */
-function make(doc, tag, text = '', style = '') {
-  const node = doc.createElement(tag);
-  if (text) node.textContent = text;
-  if (style) node.setAttribute('style', style);
-  return node;
-}
-
-/** One change: what it is, then its words now and after, whole. Side by side where there is room.
- * @param {Document} doc @param {Change} change */
-function row(doc, { kind, what, from, to }) {
-  const item = make(doc, 'li', '', 'display:grid;gap:.5rem;padding-block:1rem;min-width:0;overflow-wrap:anywhere;'
-    + 'border-block-start:1px solid var(--ui-input)');
-  const name = make(doc, 'p', '', 'margin:0');
-  name.append(make(doc, 'strong', KINDS[kind]), ` · ${what}`);
-  item.append(name);
-  if (kind === 'moved') return item;
-  if (kind === 'changed' && from === to) {
-    item.append(make(doc, 'p', 'The words are the same. Something else is different, such as its place or formatting.',
-      'margin:0'));
-    return item;
-  }
-  const sides = make(doc, 'dl', '', 'margin:0;display:grid;gap:.5rem;'
-    + 'grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))');
-  // The new words have the strong line, so the eye finds what will be public.
-  for (const [label, words, line, had] of /** @type {const} */ ([
-    ['Readers see now', from, '1px solid var(--ui-input)', kind !== 'added'],
-    ['After you publish', to, '3px solid var(--ui-foreground)', kind !== 'removed'],
-  ])) {
-    if (!had) continue;
-    const side = make(doc, 'div', '', `min-width:0;padding:.125rem .75rem;border-inline-start:${line}`);
-    side.append(make(doc, 'dt', label, 'font-size:.8125rem;font-weight:600;margin-block-end:.25rem'),
-      make(doc, 'dd', words || 'Nothing', 'margin:0;white-space:pre-wrap;max-block-size:16rem;overflow:auto'));
-    sides.append(side);
-  }
-  item.append(sides);
-  return item;
-}
 
 /** @param {App} app what `mountAgilityEditor` returned @param {Element} container
  * @param {{ onPublished?: () => void, checkFirst?: string }} [options] `checkFirst` is said while this version hasn't
@@ -90,7 +55,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   const actions = make(doc, 'div', '', row_), fixes = make(doc, 'div', '', row_);
   const look = createChromeButton(doc, 'See what changes', () => { void show(); }, true);
   const send = createChromeButton(doc, 'Publish now', () => { void publish(); }, true);
-  const cancel = createChromeButton(doc, 'Don’t publish', () => { idle(); status.focus(); }, true);
+  const cancel = createChromeButton(doc, 'Don’t publish', () => { leave(); }, true);
   const buttons = [look, send, cancel];
   send.slot.dataset.variant = 'solid';
   send.slot.setAttribute('aria-describedby', last.id);
@@ -125,16 +90,18 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   /** @param {readonly Change[]} [changes] */
   function draw(changes = []) {
     const seen = changes.filter(({ kind }) => kind !== 'stored'), kept = changes.length - seen.length;
-    list.replaceChildren(...seen.map((change) => row(doc, change)));
+    list.replaceChildren(...seen.map((change) => changeRow(doc, change)));
     list.hidden = !seen.length;
     rest.hidden = !kept;
-    rest.textContent = kept ? `${seen.length ? 'Also, ' : ''}${kept} ${kept === 1 ? 'part is' : 'parts are'} stored `
-      + 'in a newer form. It looks the same to readers.' : '';
+    rest.textContent = kept ? `${seen.length ? 'Also, ' : ''}${kept} ${kept === 1 ? 'part' : 'parts'} that `
+      + `readers don’t see ${kept === 1 ? 'is' : 'are'} different.` : '';
   }
   /** @param {{ id: string, name: string }[]} [blocks] */
   function fix(blocks = []) {
     fixes.replaceChildren(...blocks.map(({ id, name }) => {
-      const button = createChromeButton(doc, `Go to ${name}`, () => { app.editor.focusBlock(id); }, true);
+      const button = createChromeButton(doc, `Go to ${name}`, () => {
+        if (!app.editor.focusBlock(id)) say(GONE);
+      }, true);
       button.setDisabled(false);
       return button.host;
     }));
@@ -156,6 +123,21 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     idle();
   }
 
+  /** @param {{ host: HTMLElement, slot: HTMLElement }} button @param {string} label */
+  function name({ host, slot }, label) {
+    slot.textContent = label;
+    host.setAttribute('aria-label', label);
+  }
+  /** The author doesn't publish. After a publish without an answer, that alone doesn't tell what happened. */
+  function leave() {
+    const unsure = cancel.slot.textContent === 'Not now';
+    idle();
+    if (unsure && !block) {
+      say(LEFT);
+      offer([look]);
+    }
+    status.focus();
+  }
   /** Check page answers without an event of its own. */
   function checked() { if (app.publishBlock !== block) changed(); }
 
@@ -165,8 +147,8 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     fix();
     draw();
     busy = true;
-    send.slot.textContent = 'Publish now';
-    send.host.setAttribute('aria-label', 'Publish now');
+    name(send, 'Publish now');
+    name(cancel, 'Don’t publish');
     say(`${why ? `${why}\n\n` : ''}Asking Barkpark what would change…`);
     status.focus();
     offer([look]);
@@ -196,12 +178,12 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     if (error?.reason === 'outdated') return void show(AGAIN);
     if (error?.reason === 'unconfirmed') {
       say(error.message);
-      send.slot.textContent = 'Publish again';
-      send.host.setAttribute('aria-label', 'Publish again');
-      return offer([send]);
+      name(send, 'Publish again');
+      name(cancel, 'Not now');
+      return offer([send, cancel]);
     }
     if (error) return failed(error);
-    said = DONE;
+    said = app.unsaved ? OLDER : DONE;
     idle();
     land();
     onPublished?.();
