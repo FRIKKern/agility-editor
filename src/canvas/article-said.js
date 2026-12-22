@@ -23,11 +23,12 @@ export function partPlace(section, ids) {
   return `Blocks ${at.slice(0, -1).join(', ')} and ${last} ${of}`;
 }
 
-/** The same in few words, for a phone: "Moved to block 2 of 6." or "Moved 3 blocks, now 2 to 4 of 6."
- * @param {Section} section @param {string[]} ids */
-export function movedShort(section, ids) {
-  const [, , at] = /^(Blocks?) (.*)$/.exec(partPlace(section, ids)) ?? [];
-  return ids.length > 1 ? `Moved ${ids.length} blocks, now ${at}` : `Moved to block ${at}`;
+/** The same in few words, for a phone: "Moved to block 2 of 6, wide page too." or "Moved to 2, 3 and 5 of 6."
+ * @param {Section} section @param {string[]} ids @param {string} [follows] what pageFollows says */
+export function movedShort(section, ids, follows = '') {
+  const at = partPlace(section, ids).replace(/^Blocks /, '').replace(/^B/, 'b');
+  const [, page] = /The (\w+) page/.exec(follows) ?? [];
+  return `Moved to ${page ? `${at.slice(0, -1)}, ${page} page too.` : at}`;
 }
 
 /** That a move made in `frame` changed the order in the other layout too, or nothing when it didn't.

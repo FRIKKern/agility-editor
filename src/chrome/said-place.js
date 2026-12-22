@@ -5,16 +5,18 @@
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 // Two lines where text is so large that one holds only a few words, as on a phone at 200 %.
-const HOLD = 'flex:1 1 20rem;min-width:0;order:2;align-self:center;'
-  + 'min-height:clamp(1.25rem,(20rem - 100vw)*999,2.5rem)';
+const HEIGHT = 'clamp(1.25rem,(20rem - 100vw)*999,2.5rem)';
+const HOLD = `flex:1 1 20rem;min-width:0;order:2;align-self:center;min-height:${HEIGHT}`;
 const LINE = 'display:grid;align-items:center;font-size:0.875rem;line-height:1.25rem;color:var(--ui-foreground);';
-const TOP = 'position:fixed;top:0;z-index:3;box-sizing:border-box;padding-block:6px;background:var(--ui-background);';
+const TOP = 'position:fixed;top:0;z-index:3;padding-block:var(--said,0);background:var(--ui-background);';
 
 /** Keeps the line in view when its place in the bar has scrolled out at the top, and keeps the room it takes there
  * free for a block that is scrolled to. @param {HTMLElement} hold @param {HTMLElement} line */
 function follow(hold, line) {
   const { documentElement: root, defaultView: win } = hold.ownerDocument;
   if (!win?.IntersectionObserver) return;
+  // Always, since the page has scrolled by the time the line is known to stand there.
+  root.style.scrollPaddingTop = `calc(${HEIGHT} + 12px)`;
   let away = false;
   new win.IntersectionObserver((seen) => {
     const { width, top } = seen[seen.length - 1].boundingClientRect, was = away;
@@ -23,8 +25,8 @@ function follow(hold, line) {
     line.style.cssText = LINE + (away ? `${TOP}width:${hold.clientWidth}px` : '');
     // The canvas comes after the bar in the page, and would be drawn over it.
     if (hold.parentElement) hold.parentElement.style.zIndex = away ? '3' : '';
-    root.style.scrollPaddingTop = away ? `${line.offsetHeight}px` : '';
-  }, { threshold: [0, 0.5, 1] }).observe(hold);
+  // The window's top is the only edge that counts: a jump from below the window to above it is seen too.
+  }, { rootMargin: '0px 0px 1000000px', threshold: [0, 0.5, 1] }).observe(hold);
 }
 
 /** Where words go in `editor`, made the first time; null for an editor without a bar.
@@ -74,8 +76,9 @@ export function writeLine(node, text, { short = '', keys = false } = {}) {
     node.dataset.said = words;
   };
   show(text);
-  const hold = text && node.closest('[data-slot="agility-said"]');
-  if (!hold || !win?.getComputedStyle || !node.replaceChildren) return;
+  const hold = /** @type {HTMLElement | null} */ (node.closest('[data-slot="agility-said"]'));
+  hold?.style.setProperty('--said', hold.textContent ? '6px' : '0px');
+  if (!text || !hold || !win || !(node.offsetHeight > 0)) return;
   const free = parseFloat(win.getComputedStyle(hold).minHeight) || 0;
   const fits = (/** @type {string} */ words) => { show(words); return node.offsetHeight <= free + 1; };
   for (const words of short ? keys && byTouch(doc) ? [short] : [text, short] : [text]) {

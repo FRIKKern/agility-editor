@@ -27,8 +27,8 @@ export function sentences(page, touch) {
     const follows = other && ` The ${other} page follows.`;
     const label = `Moved ${HEADING}${part.length > 1 ? ` and ${part.length - 1} more blocks` : ''}`;
     add(`${label}. ${partPlace(page, part)}${follows}`,
-      new RegExp('^Moved .*\\d of ' + ids.length + '\\.' + follows.replace('.', '\\.') + '$'),
-      { short: movedShort(page, part) + follows });
+      new RegExp(`^Moved .*\\d of ${ids.length}(\\.${follows}${other ? `|, ${other} page too.` : ''})$`),
+      { short: movedShort(page, part, follows) });
   }
   for (const step of [-1, 1]) for (const part of [[ids[0]], ids]) add(partStuck(page, part, step), /lready/,
     { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` });
