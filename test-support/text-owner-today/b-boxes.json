@@ -18,7 +18,9 @@
   "a width is pressed with the form open, page" ] },
 { "row": 3, "why": "The new view redraws the canvas, and the form goes with its words.",
   "fails": ["the view changes anyway", "the form is closed"], "cases": [
-  "Compact is pressed with an empty form, app",
+  "Compact is pressed with an empty form, app" ] },
+{ "row": 3, "why": "The new view redraws the canvas, and the form goes with its words. The page has never said why.",
+  "fails": ["the view changes anyway", "the form is closed", "nothing says why"], "cases": [
   "Compact is pressed with an empty form, page" ] },
 { "row": 3, "why": "Undo redraws the canvas, and the form goes with its words.",
   "fails": ["Undo takes something else", "Redo does not bring the words back", "the page", "what is stored", "a reload"], "cases": [
@@ -56,15 +58,5 @@
   "Undo in the bar with words in a panel field that can’t be applied, page" ] },
 { "row": 21, "why": "The answer redraws the canvas, and the text closes.",
   "fails": ["the text is closed", "the page", "what is stored", "a reload"], "cases": [
-  "a field gets another title while a text is open, page" ] },
-{ "row": 26, "why": "The press applies the box, but the button has moved before it is let go.",
-  "fails": ["Undo takes something else"], "cases": [
-  "Undo in the bar with a panel field open, page",
-  "Undo in the bar with a text open, page" ] },
-{ "row": 26, "why": "The press applies the box, but the button has moved before it is let go.",
-  "fails": ["the view does not change"], "cases": [
-  "Compact is pressed with a panel field open, page",
-  "Compact is pressed with a text open, page",
-  "a width is pressed with a panel field open, page",
-  "a width is pressed with a text open, page" ] }
+  "a field gets another title while a text is open, page" ] }
 ]

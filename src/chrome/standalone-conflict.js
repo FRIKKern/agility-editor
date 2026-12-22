@@ -40,9 +40,9 @@ export function mountConflict(el, retry, hooks) {
   const loadButton = button('Load the newer version');
   const load = make(doc, 'ui-button', { id: 'load-newer', 'focusable-when-disabled': '' }, loadButton);
   const copy = make(doc, 'ui-button', { id: 'copy-edit', 'focusable-when-disabled': '' }, button('Copy my edit'));
-  const note = make(doc, 'p', { role: 'status' });
+  const note = make(doc, 'p', { role: 'status', style: 'margin: 0' });
   const wrap = make(doc, 'div', { 'data-slot': 'agility-conflict',
-    style: 'display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 1rem 0.75rem;' },
+    style: 'display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;' },
   load, copy, note);
   const close = (/** @type {string} */ label, value = '') => make(doc, 'ui-dialog-close', value ? { value } : {},
     make(doc, 'ui-button', {}, button(label, value ? { 'data-variant': 'destructive' } : {})));

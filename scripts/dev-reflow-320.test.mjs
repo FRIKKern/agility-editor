@@ -52,8 +52,16 @@ const sideways = (root = 'body') => `(() => {
 
 const SIDEWAYS = sideways();
 const PANEL = sideways('#field-binding');
-const LIVE = `[document.querySelector('.top a[href="/live"]').getClientRects().length,
-  ...[document.querySelector('.top > div')].map((row) => row.scrollWidth - row.clientWidth)]`;
+// Live page is in More, which opens inside the window.
+const LIVE = `(async () => {
+  document.querySelector('#more button').click();
+  await new Promise((done) => setTimeout(done, 300));
+  const link = document.querySelector('.top a[href="/live"]'), { left, right } = link.getBoundingClientRect();
+  const seen = [link.getClientRects().length, left >= 0 && right <= innerWidth];
+  document.querySelector('#more button').click();
+  await new Promise((done) => setTimeout(done, 300));
+  return seen;
+})()`;
 
 for (const [width, font, scheme] of /** @type {const} */ ([[320, 16, 'light'], [320, 16, 'dark'],
   [320, 32, 'light'], [320, 32, 'dark'], [390, 32, 'light'], [390, 32, 'dark']])) {
@@ -97,7 +105,7 @@ for (const [width, font, scheme] of /** @type {const} */ ([[320, 16, 'light'], [
       document.querySelector('bp-agility [data-slot=agility-canvas]').getBoundingClientRect().right,
       document.documentElement.clientWidth,
       document.querySelector('[data-slot=agility-viewport-status]').getBoundingClientRect().height]`);
-    assert.deepEqual(await evaluate(LIVE), [1, 0], 'Live page is one box, cut off nowhere');
+    assert.deepEqual(await evaluate(LIVE), [1, true], 'Live page is one box, cut off nowhere');
     assert.deepEqual(await evaluate(PANEL), [], 'the panel fits while it says to select a block');
     if (!large) {
       assert.deepEqual(await evaluate(SIDEWAYS), [], 'nothing scrolls sideways at the start');
