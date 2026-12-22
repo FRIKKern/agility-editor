@@ -60,10 +60,11 @@ export async function ring(tab, id) {
     const el = document.activeElement, r = el.getBoundingClientRect(), s = getComputedStyle(el);
     if (!el.matches(':focus-visible') || !r.width || !r.height) throw new Error('No keyboard focus');
     // A width handle stands on the line round its block, which meets its ring above and below: look at its side.
+    // The ring round its 9 px has round corners, so only the middle three pixels of the side are straight.
     const side = el.matches('[data-resize=e]');
     const x = Math.round(side ? r.left : (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2);
     const bottom = !side && r.top < 8;
-    const y = Math.round(side ? (r.top + r.bottom) / 2 : bottom ? r.bottom : r.top);
+    const y = Math.round(side ? Math.round(r.top) + Math.floor(r.height / 2) : bottom ? r.bottom : r.top);
     return { x, y, side, bottom, selected: el.hasAttribute('data-block-id'), left: scrollX, top: scrollY,
       height: innerHeight, shadow: s.boxShadow,
       border: parseFloat(bottom ? s.borderBottomWidth : s.borderTopWidth), outline: s.outlineColor,
@@ -75,13 +76,13 @@ export async function ring(tab, id) {
   try { bands = stripes(style); }
   catch (error) { throw Error(id + ': ' + error.message + ' ' + JSON.stringify(style)); }
   // Beyond-viewport capture can move the pinned sheet. Stay on screen and pass document coordinates.
-  const clip = side ? { x: left + x - 8, y: top + y - 2, width: 16, height: 5, scale: 1 }
+  const clip = side ? { x: left + x - 8, y: top + y - 1, width: 16, height: 3, scale: 1 }
     : { x: left + x - 2, y: top + y - 8, width: 5, height: 16, scale: 1 };
   const { data } = await tab.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: false });
   const pixels = pngPixels(Buffer.from(data, 'base64'));
   if (bottom) pixels.reverse();
   const scan = side ? pixels : pixels[0].map((_, i) => pixels.map((line) => line[i]));
   const value = pixelContrast(scan, bands);
-  ok(value >= law.threshold.nonText, id + ' focus contrast ' + value + ' ' + JSON.stringify({ style, line: scan[2] }));
+  ok(value >= law.threshold.nonText, id + ' focus contrast ' + value + ' ' + JSON.stringify({ style, line: scan[scan.length >> 1] }));
   return value;
 }
