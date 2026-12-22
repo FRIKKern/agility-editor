@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
+import { MISSING } from '../src/chrome/view-menu.js';
 import { createViewportBar } from '../src/chrome/viewport-bar.js';
 
 /** @param {{ phone?: boolean, forced?: boolean }} [look] */
@@ -96,4 +97,18 @@ test('taken down, it shuts', () => {
   popover.open = true;
   destroy();
   assert.equal(popover.open, false);
+});
+
+test('without the popover part the menu stays shut, and the console says once what is missing', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { window } = new JSDOM('<main></main>'), noop = () => {};
+  /** @type {string[]} */ const told = [];
+  Object.assign(window.console, { warn: (/** @type {string} */ words) => told.push(words) });
+  Object.assign(window, { setTimeout: globalThis.setTimeout });
+  Object.defineProperty(window.document, 'readyState', { value: 'complete' });
+  const { bar } = createViewportBar(window.document,
+    { onWidthChange: noop, onToggleGuides: noop, onStressChange: noop });
+  t.mock.timers.tick(3000);
+  assert.deepEqual(told, [MISSING]);
+  assert.equal(bar.querySelector('ui-popover-content')?.hasAttribute('hidden'), true);
 });

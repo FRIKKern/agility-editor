@@ -27,8 +27,8 @@ export const UNSEEN = 'position:absolute;margin:0;inline-size:1px;overflow:hidde
  * Keeps the bar at the window's top while its canvas scrolls under it. Sticky does it, unless the canvas is wider than
  * the editor, which then scrolls sideways and so catches the bar's sticky: there it is fixed for as long as the
  * editor's top is above the window's, with its room kept. At large text on a phone, where the rows would take more than
- * a fifth of the window, it scrolls away as before.
- * The page's scroll padding is as high as the bar, so a block brought into view never lands under it, and
+ * a fifth of the window, the buttons scroll away as before and only the line of messages under them stays.
+ * The page's scroll padding is as high as what stays, so a block brought into view never lands under it, and
  * --agility-bar-height says that height to what works out a scroll itself.
  * @param {HTMLElement} editor @param {HTMLElement} bar @returns {{ fit: () => void, destroy: () => void }}
  */
@@ -37,15 +37,17 @@ export function keepBarInView(editor, bar) {
   const pad = 'calc(var(--pad)*-1)';
   Object.assign(bar.style, { zIndex: '2', background: 'var(--ui-background)', borderBottom: LINE,
     margin: pad, padding: `calc(var(--u)*1.5) ${EDGE}`, rowGap: 'calc(var(--u)/2)' });
-  // Scrolled away, the bar still leaves its line of words at the window's top (said-place.js), with room of its own.
-  const before = root.style.scrollPaddingTop;
   let fixed = false;
   const fit = () => {
-    const high = bar.getBoundingClientRect().height, stays = high > 0 && high * 5 <= win.innerHeight;
+    const high = bar.getBoundingClientRect().height, said = bar.querySelector('[data-slot=agility-said]');
+    // How much of the bar is let out over the window's top: all above the line of messages, or nothing.
+    const out = high * 5 <= win.innerHeight || !said ? 0
+      : Math.max(0, said.getBoundingClientRect().top - bar.getBoundingClientRect().top - 6);
+    const stays = high > 0 && (out > 0 || high * 5 <= win.innerHeight);
     const box = editor.getBoundingClientRect(), scrolls = editor.style.overflowX === 'auto';
-    const next = stays && scrolls && box.top < 0 && box.bottom > high;
+    const next = stays && scrolls && box.top < -out && box.bottom > high - out;
     // In a box that scrolls, sticky counts from inside its padding, so there the bar gives the padding back.
-    bar.style.insetBlockStart = stays && (next || !scrolls) ? '0' : 'auto';
+    bar.style.insetBlockStart = stays && (next || !scrolls) ? `${-out}px` : 'auto';
     if (next !== fixed) {
       editor.style.paddingBlockStart = next ? `${high}px` : '';
       bar.style.margin = next ? '0' : pad;
@@ -54,10 +56,17 @@ export function keepBarInView(editor, bar) {
     }
     Object.assign(bar.style, { insetInlineStart: next ? `${box.left}px` : scrolls ? pad : '0',
       inlineSize: next ? `${editor.clientWidth}px` : '', boxSizing: next ? 'border-box' : '' });
-    const room = `${stays ? Math.ceil(high) : 0}px`;
-    root.style.scrollPaddingTop = stays ? room : before;
+    const room = `${stays ? Math.ceil(high - out) : 0}px`;
+    root.style.scrollPaddingTop = room;
     editor.style.setProperty('--agility-bar-height', room);
   };
+  // A button let out over the top comes back with the keyboard's focus: the page scrolls up to the whole bar.
+  const back = (/** @type {Event} */ { target }) => {
+    if (/** @type {Element} */ (target).getBoundingClientRect().top < 0) {
+      win.scrollBy({ top: Math.min(0, editor.getBoundingClientRect().top), behavior: 'instant' });
+    }
+  };
+  bar.addEventListener('focusin', back);
   const Observer = win?.ResizeObserver, sized = Observer && new Observer(fit);
   for (const node of [bar, editor]) sized?.observe(node);
   win.addEventListener('scroll', fit, { passive: true });
@@ -65,9 +74,10 @@ export function keepBarInView(editor, bar) {
   fit();
   return { fit, destroy() {
     sized?.disconnect();
+    bar.removeEventListener('focusin', back);
     win.removeEventListener('scroll', fit);
     win.removeEventListener('resize', fit);
-    root.style.scrollPaddingTop = before;
+    root.style.scrollPaddingTop = '';
     editor.style.removeProperty('--agility-bar-height');
   } };
 }
