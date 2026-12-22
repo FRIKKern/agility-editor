@@ -41,24 +41,10 @@ export async function openReloadTab(t) {
   const fate = (/** @type {boolean} */ stores) =>
     /** @type {Promise<number>} */ (new Promise((done) => { next = { stores, done }; }));
 
-  // A page that is gone listens to nothing.
-  const add = window.addEventListener;
-  /** @type {any[]} */ let leaving = [];
-  window.addEventListener = (/** @type {any[]} */ ...args) => {
-    if (args[0] === 'beforeunload') leaving.push(args[1]);
-    return add.apply(window, args);
-  };
-  const forget = () => {
-    for (const listener of leaving) window.removeEventListener('beforeunload', listener);
-    leaving = [];
-  };
-  t.after(() => { forget(); window.addEventListener = add; });
-
   /** @type {any} */ let editor;
   // The editor counts its own edits up at once, so its `rev` doesn't say what the server has answered. This does.
   let heard = '';
   const reload = async () => {
-    forget();
     document.body.replaceWith(template.cloneNode(true));
     editor = document.querySelector('bp-agility');
     await bootStandalone(editor, [{ id: 'heard', mount: () => (draft) => { heard = draft.rev; } }]);
@@ -103,8 +89,5 @@ export async function openReloadTab(t) {
       note: text('reset-status'), error: text('draft-error'),
       undo: editor[STANDALONE_HISTORY]().steps('undo').length, redo: editor[STANDALONE_HISTORY]().steps('redo').length,
     }),
-    /** Whether leaving the page now warns. */
-    warns: () => !window.dispatchEvent(new window.Event('beforeunload', { cancelable: true })),
-    storage: window.sessionStorage,
   };
 }
