@@ -61,8 +61,11 @@ export async function author({ port, url, out, name, width = 1440, files }) {
       } else {
         await me.mouse('mouseMoved', x, y);
         for (let clickCount = 1; clickCount <= times; clickCount++) {
-          for (const type of ['mousePressed', 'mouseReleased'])
-            await me.mouse(type, x, y, { button: 'left', clickCount, modifiers: mods });
+          // A person holds the button about 60 ms and waits about 90 ms between two clicks.
+          await me.mouse('mousePressed', x, y, { button: 'left', clickCount, modifiers: mods });
+          await pause(60);
+          await me.mouse('mouseReleased', x, y, { button: 'left', clickCount, modifiers: mods });
+          if (clickCount < times) await pause(90);
         }
       }
       await pause(300);
