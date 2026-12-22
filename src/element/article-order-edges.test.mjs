@@ -26,7 +26,7 @@ for (const frame of ['wide', 'compact']) {
   test('a Compact resize across the next row still follows a move from ' + frame, () => {
     const initial = startPage();
     const { el, details } = mount({ frame: 'compact' }, initial);
-    down(el, 'img', { shiftKey: true });
+    down(el, 'img', { altKey: true, shiftKey: true });
     const taller = el.section;
     const image = taller.layout.frames.compact.places.img;
     assert.deepEqual(image.area, [6, 1, 13, 9]);
@@ -88,7 +88,7 @@ for (const frame of ['wide', 'compact']) {
   for (const [resize, move, other] of [['img', 'h1', 'p1'], ['h1', 'img', 'a1']]) {
     test(frame + ' only moves the crossed pair when another Compact block is taller: ' + resize, () => {
       const { el, details } = mount({ frame: 'compact' }, startPage());
-      down(el, resize, { shiftKey: true });
+      down(el, resize, { altKey: true, shiftKey: true });
       const taller = el.section;
       const before = taller.layout.frames.compact.places;
       assert.deepEqual(before[resize].area, resize === 'img' ? [6, 1, 13, 9] : [1, 1, 4, 9]);
@@ -205,7 +205,7 @@ test('Undo of a first Compact resize restores the derived frame and its separate
   page.layout.frames.compact = { cols: 8 };
   page.layout.compactOrder = 'separate';
   const { el } = mount({ frame: 'compact' }, page);
-  down(el, 'img', { shiftKey: true });
+  down(el, 'img', { altKey: true, shiftKey: true });
   const taller = el.section;
   assert.ok(taller.layout.frames.compact.places.img);
   assert.equal(taller.layout.compactOrder, 'separate');

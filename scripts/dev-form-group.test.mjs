@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -47,7 +47,7 @@ test('"+ Block → Form group" adds one form with its own words, and it reads so
   if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  const { send, evaluate, click } = tab;
+  const { send, evaluate } = tab;
   const open = async (/** @type {string} */ path, /** @type {string} */ ready) => {
     const url = new URL(path, server.url).href;
     equal((await send('Page.navigate', { url })).errorText, undefined);
@@ -55,7 +55,7 @@ test('"+ Block → Form group" adds one form with its own words, and it reads so
       && document.readyState === 'complete' && (${ready})`), Boolean);
   };
   const scroll = (/** @type {string} */ selector) => evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
-  const press = async (/** @type {string} */ selector) => { await scroll(selector); await click(selector); };
+  const press = (/** @type {string} */ selector) => pressInView(tab, selector);
   const choose = (/** @type {string} */ surface) => press(`[data-slot=agility-surface-bar] [value=${surface}]`);
   const words = (/** @type {string} */ selector) => evaluate(`${query(selector)}?.innerText ?? ''`);
   const mailFindings = () => until(() => words(FINDINGS), (text) => text?.includes(NOTE));

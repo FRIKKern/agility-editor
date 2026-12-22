@@ -1,16 +1,18 @@
 import { deepEqual, equal, rejects } from 'node:assert/strict';
 import { test } from 'node:test';
-import { pressWhenStill } from '../test-support/chrome-env.mjs';
+import { pressInView, pressWhenStill } from '../test-support/chrome-env.mjs';
 
 // A fake page and tab: the target's top is `top(frame)`, each animation frame moves the clock on, a point hits the
-// target only inside its current box, and a press sends pointerdown to whatever is under it then.
-function page(top, { cover = false } = {}) {
+// target only inside its current box, and the mouse sends its event to whatever is under it then. The first `undrawn`
+// events go to a frame of its own instead, which the page hears nothing of. `over` takes the moves on the page.
+function page(top, { cover = false, undrawn = 0, over = undefined } = {}) {
   let frame = 0;
   const other = { outerHTML: '<div class="picker">x</div>' };
   const target = {
     outerHTML: '<button aria-label="Apply">Apply</button>',
     getBoundingClientRect: () => ({ x: 10, y: top(frame), width: 60, height: 30 }),
     contains: (node) => node === target,
+    scrollIntoView: ({ block }) => { scrolls.push(block); },
   };
   const document = {
     querySelector: () => target,
@@ -19,22 +21,26 @@ function page(top, { cover = false } = {}) {
       return !cover && x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height ? target : other;
     },
   };
-  const window = {}, listeners = [], presses = [];
+  const window = {}, presses = [], scrolls = [];
+  let listeners = [];
   const globals = {
     document, window,
     requestAnimationFrame: (run) => setImmediate(() => { frame += 1; run(); }),
     setTimeout: (run, ms) => setTimeout(run, ms).unref(),
-    addEventListener: (type, run) => listeners.push(run),
+    addEventListener: (type, run) => listeners.push({ type, run }),
   };
   const evaluate = async (expression) => new Function(...Object.keys(globals), `return ${expression}`)(
     ...Object.values(globals));
   const send = async (method, { type, x, y }) => {
     equal(method, 'Input.dispatchMouseEvent');
     presses.push([type, x, y]);
-    if (type !== 'mousePressed') return;
-    for (const run of listeners.splice(0)) run({ target: document.elementFromPoint(x, y) });
+    const event = { mouseMoved: 'pointermove', mousePressed: 'pointerdown' }[type];
+    if (!event || undrawn-- > 0) return;
+    const heard = listeners.filter((each) => each.type === event), at = document.elementFromPoint(x, y);
+    listeners = listeners.filter((each) => each.type !== event);
+    for (const { run } of heard) run({ target: event === 'pointermove' && over ? over : at });
   };
-  return { tab: { evaluate, send }, presses };
+  return { tab: { evaluate, send }, presses, scrolls };
 }
 
 test('pressWhenStill waits out a target that moves for a few frames and presses where it came to rest', async () => {
@@ -68,4 +74,28 @@ test('pressWhenStill fails when the press lands somewhere else', async () => {
   };
   await rejects(pressWhenStill(tab, '[aria-label=Apply]', { name: 'Apply' }),
     /^Error: Apply: the press landed on <div class="picker">$/);
+});
+
+test('pressWhenStill presses once, when the scroll is drawn and the mouse reaches the control', async () => {
+  const { tab, presses, scrolls } = page(() => 100, { undrawn: 3 });
+  await pressInView(tab, '[aria-label=Apply]', 'nearest');
+  deepEqual(scrolls, ['nearest'], 'scrolled once');
+  deepEqual(presses.map(([type]) => type), [...Array(4).fill('mouseMoved'), 'mousePressed', 'mouseReleased']);
+  deepEqual(presses.at(-1), ['mouseReleased', 40, 115], 'in the middle');
+});
+
+test('pressWhenStill never presses a control the mouse does not reach, and says who has the mouse', async () => {
+  const lost = page(() => 100, { undrawn: Infinity });
+  await rejects(pressWhenStill(lost.tab, '[aria-label=Apply]', { name: 'Apply', timeoutMs: 50 }),
+    /^Error: Apply did not hold still to be pressed in 50 ms: it has not got the pointer: what the browser drew there/);
+  const taken = page(() => 100, { over: { outerHTML: '<div class="veil">x</div>' } });
+  await rejects(pressWhenStill(taken.tab, '[aria-label=Apply]', { name: 'Apply', timeoutMs: 50 }),
+    /Apply did not hold still to be pressed in 50 ms: it has not got the pointer: <div class="veil"> has$/);
+  for (const { presses } of [lost, taken]) equal(presses.some(([type]) => type !== 'mouseMoved'), false);
+});
+
+test('pressWhenStill presses a control that does nothing only once, and leaves it to the test to notice', async () => {
+  const { tab, presses } = page(() => 100);
+  await pressWhenStill(tab, '[aria-label=Apply]');
+  equal(presses.filter(([type]) => type === 'mousePressed').length, 1);
 });
