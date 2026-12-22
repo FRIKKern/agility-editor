@@ -132,6 +132,15 @@
     "a step is skipped"
    ],
    "why": "Undo goes back to where Enter split the paragraph and stops: the steps before it cannot be reached with the keys."
+  },
+  {
+   "case": "P2",
+   "place": "phone layout after a join",
+   "fails": [
+    "split",
+    "the phone shows other paragraphs"
+   ],
+   "why": "Paragraphs are never joined, as in T4. The blocks nobody touched do keep their place."
   }
  ]
 }
