@@ -12,7 +12,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const SAVED = `data:image/png;base64,${startImage().body.toString('base64')}`;
 const WORDS = 'Embedded image (PNG, 360 × 240)';
-const NOTE = 'Saved inside the page. Choose another image, or use a web address instead.';
+const NOTE = 'The picture is inside the page. Choose another image, or use a web address instead.';
 const HINT = IMAGE_HINT;
 const BIG = `data:image/png;base64,${'A'.repeat(4096)}`;
 

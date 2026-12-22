@@ -96,7 +96,7 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
         id: n.getAttribute('data-block-id'), role: n.getAttribute('role'), label: n.getAttribute('aria-label'),
         area: n.getAttribute('data-area'), gridRow: n.style.gridRow, gridColumn: n.style.gridColumn,
         selected: n.getAttribute('aria-selected'), dataSelected: n.hasAttribute('data-selected'),
-        grabbed: n.getAttribute('aria-grabbed'), clipPath: cs.clipPath, boxShadow: cs.boxShadow,
+        grabbed: n.getAttribute('aria-grabbed'), line: cs.border, shadow: cs.boxShadow,
       };
     });
     const wide = q('ui-segmented-control-item[value="wide"]');
@@ -136,15 +136,15 @@ describe('<bp-agility> in headless Chrome', { skip }, () => {
     ]);
   });
 
-  test('press selects with BarkUI knit outline, ArrowRight emits { ops, rev }, Undo reverses it', async () => {
+  test('press selects with one thin line, ArrowRight emits { ops, rev }, Undo reverses it', async () => {
     await mount();
     await tab.click('[data-block-id="h1"]');
     const s1 = await snap();
     assert.deepEqual(s1.events.filter((e) => e.name === 'select'), [{ name: 'select', detail: { ids: ['h1'] } }]);
     assert.equal(s1.blocks[0].selected, 'true');
     assert.equal(s1.blocks[0].dataSelected, true);
-    assert.match(s1.blocks[0].clipPath, /^polygon\(/);
-    assert.notEqual(s1.blocks[0].boxShadow, 'none');
+    assert.match(s1.blocks[0].line, /^1px solid rgb\(/);
+    assert.equal(s1.blocks[0].shadow, 'none');
 
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const s2 = await snap();

@@ -31,7 +31,8 @@ const UNDER = `(() => {
 test('a first visit is told what Proof and the inspector are for, and how a text edit on the canvas ends', {
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
-  const tab = await journeyTab(t);
+  // By touch the note shows no advice about keys.
+  const tab = await journeyTab(t, { mouse: true });
   const { evaluate, send, server } = tab;
   const wait = waiter(evaluate);
   const text = (/** @type {string} */ selector) => evaluate(`document.querySelector('${selector}')?.textContent`);

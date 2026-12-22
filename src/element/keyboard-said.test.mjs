@@ -105,7 +105,7 @@ test('an overlap begun on two blocks names both; moving between blocks says noth
     'Row 4, column 14. No longer overlaps Action “Return to the top”.');
 });
 
-test('the key note is a polite status after the canvas, shown while it has words, emptied by a new selection', () => {
+test('the key note is a polite status, there before it speaks, and emptied by a new selection', () => {
   const { window } = new JSDOM('<main><div data-slot="agility-canvas"></div></main>');
   try {
     const canvas = /** @type {HTMLElement} */ (window.document.querySelector('[data-slot=agility-canvas]'));
@@ -114,21 +114,17 @@ test('the key note is a polite status after the canvas, shown while it has words
     assert.equal(note.dataset.slot, 'agility-key-note');
     assert.equal(note.getAttribute('role'), 'status');
     assert.equal(note.textContent, '');
-    assert.equal(note.style.position, 'absolute', 'empty, it takes no room');
 
     sayKey(canvas, 'Row 6, column 2. Lies under Action “Return to the top”. Undo takes it back.');
     assert.match(note.textContent ?? '', OVERLAP);
-    assert.equal(note.style.position, 'fixed');
-    assert.match(note.style.top, /^\d+px$/, 'placed by its top edge in the window');
+    assert.equal(note.style.position, '', 'in its place, over nothing');
 
     syncKeyNote(canvas, ['p1']);
     assert.match(note.textContent ?? '', OVERLAP, 'the same selection keeps the words');
     syncKeyNote(canvas, ['h1']);
     assert.equal(note.textContent, '');
-    assert.equal(note.style.position, 'absolute');
 
     sayKey(canvas, 'Row 1, column 1.');
-    assert.equal(note.style.pointerEvents, 'none', 'presses reach what the note covers');
     canvas.dispatchEvent(new window.FocusEvent('focusout', { relatedTarget: null }));
     assert.equal(note.textContent, 'Row 1, column 1.', 'a blur to nowhere, as a re-render makes, keeps the words');
     const outside = window.document.createElement('div');
@@ -136,86 +132,6 @@ test('the key note is a polite status after the canvas, shown while it has words
     window.document.body.append(outside);
     canvas.dispatchEvent(new window.FocusEvent('focusout', { relatedTarget: outside }));
     assert.equal(note.textContent, '', 'focus on something outside the canvas ends them');
-  } finally {
-    window.close();
-  }
-});
-
-test('the key note sits above a host sheet, beside the focus rather than over it, and clear of other controls', () => {
-  const { window } = new JSDOM('<main><div data-slot="agility-canvas"></div></main><aside></aside>');
-  try {
-    const { document } = window;
-    const canvas = /** @type {HTMLElement} */ (document.querySelector('[data-slot=agility-canvas]'));
-    const sheet = /** @type {HTMLElement} */ (document.querySelector('aside'));
-    sheet.style.position = 'sticky';
-    const rect = (top, bottom) => /** @type {DOMRect} */ ({ top, bottom, left: 16, right: 374, width: 358,
-      height: bottom - top });
-    sheet.getBoundingClientRect = () => rect(500, 768);
-    canvas.getBoundingClientRect = () => rect(100, 160);
-    document.elementsFromPoint = (x, y) => (y > 500 ? [sheet, document.body] : [canvas, document.body]);
-    syncKeyNote(canvas, ['p1']);
-    const note = /** @type {HTMLElement} */ (canvas.nextElementSibling);
-    note.getBoundingClientRect = () => rect(700, 750);
-    const at = () => [note.style.top, note.style.bottom];
-
-    sayKey(canvas, 'Row 4, column 1.');
-    assert.deepEqual(at(), ['434px', 'auto'], 'above the sheet (top 500), with a 16 px gap, 50 px tall');
-
-    canvas.tabIndex = 0;
-    canvas.focus();
-    canvas.getBoundingClientRect = () => rect(420, 480);
-    sayKey(canvas, 'Row 5, column 1.');
-    assert.deepEqual(at(), ['354px', 'auto'], 'the focused element stays in view: the words go just above it');
-    canvas.getBoundingClientRect = () => rect(200, 260);
-    syncKeyNote(canvas, ['p1']);
-    assert.deepEqual(at(), ['434px', 'auto'], 'a render that moves the focus places the words again');
-    canvas.getBoundingClientRect = () => rect(420, 480);
-    window.dispatchEvent(new window.Event('scroll'));
-    assert.deepEqual(at(), ['354px', 'auto'], 'and so does a scroll');
-
-    const control = document.createElement('div');
-    control.tabIndex = 0;
-    control.getBoundingClientRect = () => rect(340, 370);
-    document.body.append(control);
-    sayKey(canvas, 'Row 6, column 1.');
-    assert.deepEqual(at(), ['16px', 'auto'], 'a control there too: the words go to the top');
-  } finally {
-    window.close();
-  }
-});
-
-test('the key note keeps clear of the canvas\'s words too, in a gap between them, and reads past a hidden name', () => {
-  const { window } = new JSDOM('<main><div data-slot="agility-canvas"><h1>Welcome</h1><span>Image</span>'
-    + '<p>A study in simple shapes.</p></div></main><aside></aside>');
-  try {
-    const { document } = window;
-    const canvas = /** @type {HTMLElement} */ (document.querySelector('[data-slot=agility-canvas]'));
-    const sheet = /** @type {HTMLElement} */ (document.querySelector('aside'));
-    sheet.style.position = 'sticky';
-    const rect = (top, bottom, width = 358) => /** @type {DOMRect} */ ({ top, bottom, left: 16, right: 16 + width,
-      width, height: bottom - top });
-    sheet.getBoundingClientRect = () => rect(500, 768);
-    canvas.getBoundingClientRect = () => rect(0, 500);
-    /** @type {Record<string, DOMRect>} */
-    const at = { H1: rect(20, 40), SPAN: rect(400, 401, 1), P: rect(440, 460) };
-    for (const el of canvas.children) el.getBoundingClientRect = () => at[el.tagName];
-    // Each run of words sits in its element's box.
-    window.Range.prototype.getClientRects = function () {
-      return [this.startContainer.parentElement.getBoundingClientRect()];
-    };
-    document.elementsFromPoint = (x, y) => (y > 500 ? [sheet, document.body] : [canvas, document.body]);
-    syncKeyNote(canvas, ['p1']);
-    const note = /** @type {HTMLElement} */ (canvas.nextElementSibling);
-    note.getBoundingClientRect = () => rect(700, 750);
-
-    sayKey(canvas, '⌘Enter saves your words, Enter starts a new line, Esc cancels.');
-    // Above the sheet (434) is over the caption and the window's top (16) over the heading: the gap just above the
-    // caption is clear. The hidden name, a pixel square at 400, is not words to keep clear of.
-    assert.deepEqual([note.style.top, note.style.bottom], ['382px', 'auto']);
-
-    at.P = rect(60, 480);
-    sayKey(canvas, 'Row 1, column 1.');
-    assert.deepEqual([note.style.top, note.style.bottom], ['434px', 'auto'], 'no gap is clear: above the sheet');
   } finally {
     window.close();
   }

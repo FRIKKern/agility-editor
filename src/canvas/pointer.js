@@ -19,7 +19,9 @@ export { measureGrid };
 /** @typedef {{ section: Section, frame: string, epoch: number, ids: string[], selGen: number,
  *   fields?: FieldTitles, values?: Record<string, unknown>, flow?: boolean }} Context */
 /** @typedef {import('../core/gesture/drag.js').DragOp | import('./article-flow.js').FlowOp} DragOp */
-/** @typedef {(ops: DragOp | DragOp[], label: string, planned?: { left?: number }) => void} Commit */
+/** `how`: what stands for the words in little room, for a drop that is not made.
+ * @typedef {{ left?: number, how?: { short: string } }} Planned */
+/** @typedef {(ops: DragOp | DragOp[], label: string, planned?: Planned) => void} Commit */
 /** @typedef {Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>} Point */
 
 const HANDLE = '[data-resize]';
@@ -207,7 +209,7 @@ export function createPointer(canvas, host) {
       return;
     }
     // Nothing is stored: only why.
-    if (proposal?.why) { host.commit([], proposal.why); return; }
+    if (proposal?.why) { host.commit([], proposal.why.text, { how: proposal.why.how }); return; }
     const resize = 'dir' in state, planned = proposal && !proposal.refused ? proposal : undefined;
     const ops = proposal?.ops ?? /** @type {any[]} */ (dropDragOps(section, /** @type {any} */ (state)));
     if (!ops.length) return;

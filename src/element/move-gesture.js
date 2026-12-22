@@ -1,5 +1,5 @@
 // Undo groups end independently of the save queue. A delayed move retains the group it was typed in.
-import { KEY_IDLE_MS } from './keyboard.js';
+import { KEY_IDLE_MS } from './key-run.js';
 
 /** @param {() => Document | undefined} documentFor @param {() => void} finish */
 export function moveGesture(documentFor, finish) {

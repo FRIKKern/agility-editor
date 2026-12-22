@@ -78,7 +78,7 @@ for (const [width, height, text, theme] of /** @type {const} */ ([
       'after the result\'s Publish request, the answer is whole in the window and focus is on the result');
 
     // The bar's, from the top of the page: the answer is already written, so only its place can change.
-    await evaluate(`${query('.top a[href="/live"]')}.focus(); scrollTo(0, 0)`);
+    await evaluate(`${query('#more ui-popover-trigger button')}.focus(); scrollTo(0, 0)`);
     for (let i = 0; i < 4 && !(await evaluate(is(BAR))); i++) await press('Tab');
     ok(await evaluate(is(BAR)), 'Tab reached the bar\'s Publish request');
     await press('Enter');

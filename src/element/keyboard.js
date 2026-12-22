@@ -8,7 +8,10 @@ import { createStack } from '../history/stack.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows, collapseLiftOps } from './commit.js';
-import { landingSaid, moveSaid, stuckSaid, unmoved } from './move-said.js';
+import { MODIFIERS } from './key-run.js';
+import { landingSaid, moveSaid, moveShort, stuckSaid, unmoved } from './move-said.js';
+
+export { createKeyRun } from './key-run.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -17,7 +20,6 @@ import { landingSaid, moveSaid, stuckSaid, unmoved } from './move-said.js';
 
 const GROUP_LABEL = 'Moved selected blocks';
 const LIFT_KEYS = 'Arrows move, Space drops, Escape puts back';
-const MODIFIERS = new Set(['Shift', 'Meta', 'Control', 'Alt']);
 
 /** @param {Key} ev */
 export function keyFlags({ key, shiftKey, metaKey, ctrlKey, altKey }) {
@@ -54,17 +56,22 @@ export function moveByKey(section, frame, ids, ev, fields) {
 }
 
 /** The keyboard lift for one editor. `onSay` hears what each lift, move, drop and put-back did, in words.
- * @param {{ getFields?: () => FieldTitles, onSay?: (text: string) => void }} [host] */
+ * @param {{ getFields?: () => FieldTitles, onSay?: import('./host-local.js').SayNote }} [host] */
 export function createKeyboardLift({ getFields, onSay } = {}) {
   // The key models plan the move here. The editor records its own undo step after acceptance.
   const history = createStack({ limit: 1 });
   let landing = '', kept = false;
+  /** @type {{ short: string } | undefined} */ let landingHow;
   // A drop says where the block lands too, once the rows it left close under it, and what it now overlaps.
-  const say = (/** @type {string} */ text, more = landing) => { if (text) onSay?.(more ? `${text}. ${more}` : text); };
-  /** Why a drop is not made, or ''.
+  const say = (/** @type {string} */ text, more = landing, how = landingHow) => {
+    // How to go on after a lift is about keys. What was lifted comes first.
+    const lifted = text.endsWith(LIFT_KEYS) && { short: text.slice(0, -LIFT_KEYS.length - 1), keys: true };
+    if (text) onSay?.(more ? `${text}. ${more}` : text, lifted || how);
+  };
+  /** Why a drop is not made, or null.
    * @param {Section} base @param {PlaceOp[]} ops @param {string} frame @param {string[]} ids */
   const stays = (base, ops, frame, ids) =>
-    kept ? wouldCover(base, ops, frame, ids, getFields?.()) : '';
+    kept ? wouldCover(base, ops, frame, ids, getFields?.()) : null;
   const single = createKeyLift({ history, boxes: resolvePlaces, getFields, say });
   const group = createGroupKeyLift({ history, boxes: resolvePlaces });
   /** @type {Section | null} */ let before = null;
@@ -83,7 +90,8 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
     } catch { return; }
     // Alt+Down on the bottom block: its row closes back under it, so it has not moved.
     if (!lifted && unmoved(section, next, frame)) { say(stuckSaid(section, ids, ev, getFields?.())); return; }
-    say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section, open, lifted));
+    say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section, open, lifted), '',
+      moveShort(next, frame, ids, getFields?.(), section, lifted));
   }
 
   return {
@@ -120,8 +128,8 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       const held = group.lifted();
       if (held) {
         const { ops } = group.press(section, held, { key: drop ? 'Enter' : 'Escape' });
-        const n = held.ids.length, over = drop && stays(base, ops, held.frame, held.ids);
-        say(drop && !over ? `Dropped ${n} blocks` : `${n} blocks put back`, over || '');
+        const n = held.ids.length, over = !drop ? null : stays(base, ops, held.frame, held.ids);
+        say(drop && !over ? `Dropped ${n} blocks` : `${n} blocks put back`, over?.text ?? '', over?.how);
         return { base, ops: over ? [] : ops, label: GROUP_LABEL };
       }
       const target = single.lifted();
@@ -131,15 +139,17 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
       const over = stays(base, ops, target.frame, [target.id]);
       // The drop says an overlap it makes too, as a key move does.
       try {
-        landing = ops.length
-          ? over || landingSaid(landed(base, ops), target.frame, target.id, section, base) : '';
+        const after = ops.length && !over ? landed(base, ops) : null;
+        landing = over?.text ?? (after ? landingSaid(after, target.frame, target.id, section, base) : '');
+        landingHow = over?.how
+          ?? (after ? moveShort(after, target.frame, [target.id], getFields?.(), base) : undefined);
       }
-      catch { landing = ''; }
+      catch { landing = ''; landingHow = undefined; }
       try {
         if (over) ops = [];
         if (drop && !over) single.drop();
         else single.press(section, target, { key: 'Escape' });
-      } finally { landing = ''; }
+      } finally { landing = ''; landingHow = undefined; }
       const name = stepName(base.blocks.find((block) => block.id === target.id), undefined, getFields?.());
       return { base, ops, label: `Moved ${name} by keyboard` };
     },
@@ -177,76 +187,11 @@ export function handleMoveKey(keys, ev, { section, ids, frame, fields, drop, can
   if (alt || (arrow && ev.shiftKey)) {
     const { ops, label } = moveByKey(section, frame(), ids, step, fields?.());
     const over = apart && wouldCover(section, ops, frame(), ids, fields?.());
-    if (over) { keys.say(over); return true; }
+    if (over) { keys.say(over.text, '', over.how); return true; }
     if (alt || ops.length) move(ops, label);
     keys.tell(section, frame(), ids, step, ops);
     return true;
   }
   if (plain && ev.key === ' ' && keys.begin(section, frame(), ids, ev, apart)) { begin(); return true; }
   return false;
-}
-
-// A direct keyboard gesture previews the open grid, like a Space lift, until the chord ends.
-export const KEY_IDLE_MS = 600;
-
-/** @param {Key} ev */
-export function keyChord(ev) {
-  if (!ev.altKey || !isArrow(ev.key) || ev.metaKey || ev.ctrlKey) return null;
-  return ev.shiftKey ? 'resize' : 'move';
-}
-
-/** @param {() => void} finish */
-export function createKeyRun(finish) {
-  /** @type {Section | null} */ let preview = null;
-  /** @type {Map<string, PlaceOp>} */ const plan = new Map();
-  /** @type {ReturnType<typeof keyChord>} */ let chord = null;
-  let label = '';
-  /** @type {ReturnType<typeof setTimeout>} */ let timer;
-
-  function clear() {
-    const active = !!preview;
-    clearTimeout(timer);
-    preview = null;
-    plan.clear();
-    return active;
-  }
-
-  return {
-    get preview() { return preview; },
-    /** @param {Key} ev */
-    interrupts: (ev) => !!preview && !MODIFIERS.has(ev.key) && keyChord(ev) !== chord,
-    /** @param {Key} ev */
-    release(ev) {
-      if (preview && ((ev.key === 'Alt' && !ev.altKey)
-        || (chord === 'resize' && ev.key === 'Shift' && !ev.shiftKey))) finish();
-    },
-    clear,
-    /** @param {Section} base @param {PlaceOp[]} ops @param {string} name
-     * @param {NonNullable<ReturnType<typeof keyChord>>} kind */
-    push(base, ops, name, kind) {
-      if (ops.length) {
-        // The preview closes the rows the move leaves, as the commit will, so the block stays where it is shown.
-        const from = preview ?? base, planned = closeGestureRows(from, ops);
-        preview = planned.reduce((next, op) => applyOp(next, op).section, from);
-        for (const op of planned) {
-          const derived = plan.get(op.id)?.derived ?? op.derived;
-          plan.set(op.id, derived ? { ...op, derived } : op);
-        }
-        chord = kind;
-        label = name;
-      }
-      if (preview) {
-        clearTimeout(timer);
-        timer = setTimeout(finish, KEY_IDLE_MS);
-      }
-    },
-    /** @param {Section} base */
-    take(base) {
-      if (!preview) return null;
-      const start = resolvePlaces(base, plan.values().next().value.frame);
-      const ops = [...plan.values()].filter(({ id, area }) => area.some((edge, i) => edge !== start[id]?.area[i]));
-      clear();
-      return { ops, label, chord };
-    },
-  };
 }

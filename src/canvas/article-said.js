@@ -26,13 +26,43 @@ export function partPlace(section, ids, frame = '') {
 }
 
 /** After a block's name, when it left the ones it stood beside. @param {number} step */
-export const outOfRow = (step) => ` out of the row, to a line of its own ${step < 0 ? 'above' : 'below'} it.`;
+const outOfRow = (step) => ` out of the row, to a line of its own ${step < 0 ? 'above' : 'below'} it`;
 
-/** That a move made in `frame` changed the order in the other layout too, or nothing when it didn't.
+/** What a move shows: "Moved to block 2 of 6." or "Moved 3 blocks, now 2, 3 and 5 of 6." That the other page follows is
+ * read out only. That it doesn't is shown, since the author wouldn't expect it. `short` is for a phone.
+ * @param {Section} section @param {string[]} ids @param {string} [other] what otherPage says
+ * @param {string} [frame] as in partPlace @param {number} [left] it stands above (-1) or below (1) its old row */
+export function movedShown(section, ids, other = '', frame = '', left = 0) {
+  const at = partPlace(section, ids, frame).replace(/^Blocks /, '').replace(/^B/, 'b');
+  const [, page] = /The (\w+) page stays/.exec(other) ?? [];
+  if (left) {
+    const end = page ? `, not on the ${page} page.` : '.';
+    return { shown: `Moved${outOfRow(left)}${end}`, short: `Moved out of the row${end}` };
+  }
+  const few = `Moved to ${at.replace('block ', '')}`;
+  if (page) {
+    const not = `, not on the ${page} page.`;
+    return { shown: `Moved ${ids.length > 1 ? `${ids.length} blocks to ` : 'to '}${at.slice(0, -1)}${not}`,
+      short: few.slice(0, -1) + not };
+  }
+  return { shown: ids.length > 1 ? `Moved ${ids.length} blocks, now ${at}` : `Moved to ${at}`, short: few };
+}
+
+/** Whether a move made in `frame` changed the order in the other layout too.
  * @param {Section} before @param {Section} after @param {string} frame */
-export function pageFollows(before, after, frame) {
+export function otherPage(before, after, frame) {
   const [other, name] = frame === 'compact' ? ['wide', 'wide'] : ['compact', 'phone'];
-  return drawnOrder(before, other) === drawnOrder(after, other) ? '' : ` The ${name} page follows.`;
+  return ` The ${name} page ${drawnOrder(before, other) === drawnOrder(after, other) ? 'stays as it was' : 'follows'}.`;
+}
+
+/** What a move did, read out in full, and what is shown of it. A key and the mouse say the same.
+ * @param {Section} before @param {Section} now @param {string} frame @param {string[]} ids @param {string} label
+ * @param {{ grid?: boolean, left?: number }} [how] `grid`: blocks are counted as they are drawn; `left` as above
+ * @returns {{ text: string, how: { shown: string, short: string } }} */
+export function movedSaid(before, now, frame, ids, label, { grid = false, left = 0 } = {}) {
+  const other = otherPage(before, now, frame), at = grid ? frame : '';
+  return { text: `${label}${left ? `${outOfRow(left)}.` : `. ${partPlace(now, ids, at)}`}${other}`,
+    how: movedShown(now, ids, other, at, left) };
 }
 
 /** Why the blocks stay when a key would take one of them past the first or last place, as they are drawn in `frame`.

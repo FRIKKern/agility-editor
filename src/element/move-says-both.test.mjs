@@ -83,19 +83,19 @@ for (const frame of ['wide', 'compact']) {
   }
 }
 
-test('a phone with its own order does not follow: a key says only the move, and a drag says nothing', () => {
+test('a phone with its own order does not follow, and a key and a drag say so', () => {
   const same = startPage();
   same.layout.compactOrder = 'separate';
   for (const make of [ownOrder, () => structuredClone(same)]) {
     const keyed = open('wide', make());
     keyed.choose(['h1']);
     keyed.key('ArrowDown');
-    assert.match(keyed.note(), /^Moved Heading “[^”]+”\. Block 2 of 4\.$/);
+    assert.match(keyed.note(), /^Moved Heading “[^”]+”\. Block 2 of 4\. The phone page stays as it was\.$/);
     const dragged = open('wide', make());
     dragged.choose(['h1']);
     dragged.drag();
     assert.equal(dragged.order(), 'p1,img,h1,a1');
-    assert.equal(dragged.note(), '');
+    assert.match(dragged.note(), /^Moved .+ The phone page stays as it was\.$/);
     const phone = open('compact', make());
     phone.choose(['h1']);
     phone.key('ArrowDown');
@@ -113,7 +113,7 @@ test('a phone composed with a picture under the words stays, and a move made on 
   const wide = composed('wide');
   wide.choose(['p1']);
   wide.key('ArrowDown');
-  assert.match(wide.note(), /^Moved Paragraph .+\. Block 3 of 4\.$/);
+  assert.match(wide.note(), /^Moved Paragraph .+\. Block 3 of 4\. The phone page stays as it was\.$/);
   for (const way of ['key', 'drag']) {
     const phone = composed('compact'), { compact } = phone.el.section.layout.frames;
     phone.choose(['h1']);
@@ -134,7 +134,7 @@ test('a block without a place of its own on the phone: moved past it and back, t
     key(arrow);
     assert.equal(order(), now);
     assert.deepEqual(el.section.layout.frames.compact, compact);
-    assert.match(note(), /^Moved Image .+\. Block [34] of 4\.$/);
+    assert.match(note(), /^Moved Image .+\. Block [34] of 4\. The phone page stays as it was\.$/);
   }
 });
 
