@@ -18,7 +18,7 @@ function open(frame, page = startPage(), attrs = {}) {
   const choose = ids => { el.select(ids); block(ids[0]).focus(); };
   return {
     el, doc, details, block, canvas, choose,
-    note: () => el.querySelector('[data-slot="agility-key-note"]').textContent,
+    note: () => el.querySelector('[data-slot="agility-key-note"]')?.textContent ?? '',
     order: () => el.section.blocks.map(b => b.id).join(),
     key(key, times = 1) {
       for (let i = 0; i < times; i++) dispatchFrom(doc.activeElement, 'keydown', { key, altKey: true });
@@ -148,7 +148,7 @@ for (const [answer, words] of /** @type {const} */ ([
 ])) {
   test('a slow save that is ' + answer + ': nothing is said before the answer', async () => {
     const page = open('wide', startPage(), { contract: '0.2' });
-    let done;
+    /** @type {any} */ let done;
     page.el.accept = () => new Promise((yes, no) => {
       done = () => answer === 'accepted' ? yes({ rev: '2', field_revs: {} }) : no(new Error('Declined'));
     });
