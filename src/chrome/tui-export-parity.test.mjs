@@ -1,7 +1,7 @@
 // The Terminal export says what the Terminal preview says: a video is left out, and an image with an address but no
 // alt is "no description" (or "decorative"), so the export's parity check passes for it and the rows agree. Email
 // still needs alt.
-import { deepEqual, ok } from 'node:assert/strict';
+import { deepEqual, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildSurfaceExport } from '../core/surface-export.js';
 import { createM1Page } from '../model/m1-page.js';
@@ -49,7 +49,8 @@ test('an image with no alt still blocks Email, which needs alt, while Terminal d
   deepEqual([parity.tui?.ok, tui.art.map(({ id }) => id).at(-1)], [true, 'beds']);
 });
 
-test('a media block with nothing to name still fails the export check, as on main', () => {
-  const { parity } = buildSurfaceExport(page([intro, { id: 'sound', type: 'audio', caption: '' }]));
-  deepEqual(parity.tui?.issues.map(({ code }) => code), ['media-fallback']);
+test('a sound with nothing to name is exported as a line that says so', () => {
+  const { parity, tui } = buildSurfaceExport(page([intro, { id: 'sound', type: 'audio', caption: '' }]));
+  deepEqual(parity.tui?.issues, []);
+  match(tui.frame, /Audio: can’t be shown here\./);
 });

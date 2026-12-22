@@ -1,6 +1,7 @@
 // A pane's title and lines: own data, each object described once per call, built-ins taken at load. A list hole, a
 // bad length, a throwing trap or a revoked proxy throws a fresh TypeError.
 import { typeName } from '../model/block-type-name.js';
+import { isUnknownType, UNKNOWN } from '../model/content-fields.js';
 import { formName } from '../model/form-words.js';
 import { listOf } from '../model/list-items.js';
 import { richText } from '../model/rich-text.js';
@@ -132,6 +133,7 @@ export function blockTitle(block, media) {
   /** @type {Reads} */ const reads = new SavedMap();
   const b = record(reads, block);
   if (!b) refuse('a block is a record');
+  if (isUnknownType(b.type)) return UNKNOWN;
   if (b.type === 'divider') return DIVIDER_RULE;
   if (b.type === 'form') return formName(b);
   const card = firstCard(reads, b);

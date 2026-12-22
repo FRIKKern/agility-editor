@@ -1,7 +1,6 @@
 import { starterNotes } from '../core/starter-words.js';
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { readerState } from '../model/bound-display.js';
-import { deadAnchorLinks } from '../model/heading-anchor.js';
 import { inPageOrder, refusedImagesIn } from '../model/refused-image.js';
 import { tuiBands } from '../ops/tui-bands.js';
 import { actionDestination } from '../ops/tui-destination.js';
@@ -10,6 +9,7 @@ import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { referenceFrame, webStackGroups } from '../ops/web-placement-loss.js';
 import { inspectSection, own } from './mail-preview-view.js';
 import { DEFAULT_TUI_COLS, project } from './tui-preview-panel.js';
+import { deadAnchorLinks, deadLinksIn, hiddenIn } from './web-problems.js';
 
 /** `groups`: the blocks a page-wide difference is about, by id, in groups; the row names them (surface-parity.js).
  * `stops`: it stops Email being built. */
@@ -69,9 +69,10 @@ function emailParity(section, context, gaps) {
  * difference.
  * @param {unknown} section @param {number} cols
  * @param {import('../model/bound-display.js').FieldTitles} fields
- * @param {ReadonlySet<string>} artIds @param {ReaderGap[]} gaps @returns {Parity}
+ * @param {ReadonlySet<string>} artIds @param {ReaderGap[]} gaps @param {any[]} web the blocks as Web has them
+ * @returns {Parity}
  */
-function tuiParity(section, cols, fields, artIds, gaps) {
+function tuiParity(section, cols, fields, artIds, gaps, web) {
   const blocks = /** @type {any[]} */ (directBlocks(section).filter((block) => isId(own(block, 'id'))));
   if (!blocks.length) return gaps.length ? result(missed(gaps)) : UNCHECKED;
   const sectionId = own(section, 'id');
@@ -85,7 +86,8 @@ function tuiParity(section, cols, fields, artIds, gaps) {
   const differences = [
     ...missed(gaps),
     ...shown.blocks.filter(({ type }) => type === 'form').map(({ id }) => ({ blockId: id, message: FORM_DIFFERENCE })),
-    ...blocks.filter(({ type }) => type === 'video').map(({ id }) => ({ blockId: id, message: VIDEO_LEFT_OUT })),
+    ...web.filter((block) => own(block, 'type') === 'video')
+      .map(({ id }) => ({ blockId: id, message: VIDEO_LEFT_OUT })),
     // Show leads to Link URL, as Email's own difference for the same link does.
     ...deadAnchorLinks(blocks, sectionId).map(({ blockId, message }) => ({ blockId, message, fix: 'href' })),
     ...expected.filter(({ figure }) => figure).map(({ id }) => ({
@@ -132,6 +134,7 @@ function tuiParity(section, cols, fields, artIds, gaps) {
 export function createSurfaceParity(section, fields, values = {}) {
   /** @type {ReturnType<typeof readerState> | undefined} */ let shown;
   /** @type {Parity | undefined} */ let email;
+  /** @type {import('./proof-note.js').WebProblem[] | undefined} */ let hidden;
   /** @param {(section: unknown, context: unknown, gaps: ReaderGap[]) => Parity} check @returns {Parity} */
   const run = (check) => {
     try {
@@ -144,8 +147,9 @@ export function createSurfaceParity(section, fields, values = {}) {
   return (cols = DEFAULT_TUI_COLS, /** @type {ReadonlySet<string>} */ artIds = new Set(),
     /** @type {import('../model/refused-image.js').ImageProblem[]} */ unseen = []) => {
     email ??= run(emailParity);
-    const tui = run((section, _, gaps) => tuiParity(section, cols, fields, artIds, gaps));
-    const blocks = directBlocks(shown?.section);
+    const tui = run((section, _, gaps) => tuiParity(section, cols, fields, artIds, gaps,
+      directBlocks(shown?.web)));
+    const blocks = directBlocks(shown?.web);
     const starters = starterNotes(blocks, shown?.context.doc, fields);
     const words = starters.filter((note) => note.words).map(({ blockId, fix, fieldIndex }) => ({
       blockId, message: 'Still uses starter words.', ...(fix && { fix }),
@@ -156,18 +160,10 @@ export function createSurfaceParity(section, fields, values = {}) {
     const deadLinks = deadLinksIn(blocks, own(shown?.section, 'id'));
     const doc = shown?.context.doc;
     const refusedImages = inPageOrder([...refusedImagesIn(blocks), ...unseen], blocks);
+    hidden ??= hiddenIn(directBlocks(section), values, fields);
     return { email: withWords(email), tui: withWords(tui), doc, gaps: shown?.gaps ?? [], starters, deadLinks,
-      refusedImages };
+      refusedImages, hidden };
   };
-}
-
-/** The page's links to a missing link target, named as the Web proof names a block, with Show at Link URL. Never
- * throws. @param {unknown[]} blocks @param {unknown} sectionId @returns {import('./proof-note.js').WebProblem[]} */
-function deadLinksIn(blocks, sectionId) {
-  try {
-    return deadAnchorLinks(/** @type {any[]} */ (blocks), sectionId)
-      .map(({ blockId, message }) => ({ blockId, message: `Action ${message}`, fix: 'href' }));
-  } catch { return []; }
 }
 
 /** @param {unknown} section @param {number} [cols] */

@@ -1,6 +1,8 @@
 import { IMAGE_URL_ERROR, LEVEL_ERROR, REQUIRED } from '../core/block-content.js';
 import { isMetric } from '../model/block-words.js';
+import { typeName } from '../model/block-type-name.js';
 import { ANCHOR_SHAPE_ERROR } from '../model/heading-anchor.js';
+import { figureOfWords, isReadOnlyType } from '../model/plain-block.js';
 import { IMAGE_TYPES } from './image-file.js';
 
 export { IMAGE_URL_ERROR };
@@ -15,12 +17,24 @@ export const LINK_HINT = 'Paste a web address, mailto: or tel: link (a button in
  * @param {import('../model/types.js').Block | null} block */
 export function inspectorKind(block) {
   if (block?.type === 'image') return 'figure';
+  if (figureOfWords(block)) return undefined;
   return isMetric(block) ? 'metric' : block?.type;
 }
 
 /** What the inspector says with no block selected: where its fields come from, and how to type on the canvas. */
 export const EMPTY_HINT = 'Select a block on the canvas to edit its content here. '
   + 'Double-click or press Enter to edit headings, paragraphs, quotes, image captions and action labels in place.';
+
+const READ_ONLY = ' is read-only here. You can move or delete it. Its content is saved as it is.';
+/** The same place while a block with no fields here is selected. Any other hint in that place stays, and nothing is
+ * written that is there already.
+ * @param {HTMLElement} place @param {import('../model/types.js').Block | null} block */
+export function showEmptyHint(place, block) {
+  const shown = place.textContent ?? '';
+  const hint = isReadOnlyType(block) ? typeName(block.type) + READ_ONLY
+    : shown.endsWith(READ_ONLY) ? EMPTY_HINT : shown;
+  if (hint !== shown) place.textContent = hint;
+}
 
 // In the bottom sheet, Chrome can leave a text box's top and bottom edge unpainted after the page scrolls. Containing
 // the box's paint keeps all four edges.

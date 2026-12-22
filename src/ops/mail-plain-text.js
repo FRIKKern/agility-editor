@@ -1,14 +1,12 @@
 // The message's text/plain part: each block's words in order, a bound field's value (or its no-value words), and a
-// cycle between fields refused. Its helpers serve the envelope too. It says what the HTML says (mail-render.js), by
-// the same rules: a list keeps its nested and task items with the same markers (list-items.js); a link keeps its
-// address only where a reader can open it from the message, so a fragment or a relative address (a website-only
-// link) reads as its words. An Action with no address yet is left out.
-// The document, fields and titles are read once per call as own data (mail-plain-read.js), and every built-in is
-// taken at load: no live array, string or set member, no spread or destructuring of what the caller gave. Reading
-// and rendering share one budget and depth cap per call (mail-plain-read.js).
+// cycle between fields refused. It says what the HTML says (mail-render.js), by the same rules: a list keeps its
+// nested and task items and markers (list-items.js); a link keeps its address only where a reader can open it from
+// the message. An Action with no address yet is left out. The document, fields and titles are read once per call as
+// own data, every built-in taken at load; reading and rendering share one budget (mail-plain-read.js).
 import { acceptsFieldValue, fieldPath, resolveBlockValue } from '../model/binding.js';
 import { attributionLine, titleWords } from '../model/block-words.js';
 import { noValueText } from '../model/bound-display.js';
+import { isUnknown, isUnknownType } from '../model/content-fields.js';
 import { isDataRecord } from '../model/intent.js';
 import { listLines, listOf } from '../model/list-items.js';
 import { FORM_NOTE, mailFormWords } from './mail-form.js';
@@ -89,7 +87,7 @@ function listText(node, spent) {
 /** The record's own data with `type` set, as a fresh record, each key charged. @param {unknown} value
  * @param {string} type @param {Budget} spent */
 function typed(value, type, spent) {
-  const from = record(value), names = keys(from), out = blank();
+  const from = record(type === 'card' || !isUnknown(value) ? value : null), names = keys(from), out = blank();
   charge(spent, names.length, 0);
   for (let i = 0; i < names.length; i++) put(out, names[i], from[names[i]]);
   put(out, 'type', type);
@@ -137,6 +135,7 @@ export function plainText(source, givenFields, givenTitles) {
 
   /** @param {Data} node @param {unknown} [bound] @param {string} [field] */
   function nodeText(node, bound, field) {
+    if (isUnknownType(node.type)) return '';
     const content = node.content, text = node.text, slots = node.slots;
     const type = typeof node.type === 'string' ? node.type : '';
     const attrs = record(node.attrs);
@@ -180,7 +179,9 @@ export function plainText(source, givenFields, givenTitles) {
       const start = apply(isSafeInteger, undefined, [attrs.start]) ? /** @type {number} */ (attrs.start) : 1;
       /** @type {string[]} */ const parts = [];
       for (let i = 0; i < items.length; i++) {
-        const words = trimmed(render(items[i])), marker = ordered ? `${i + start}. ` : '- ';
+        // An item is a row of the list, whatever type it says it has.
+        const item = isUnknown(items[i]) ? typed(items[i], 'card', spent) : items[i];
+        const words = trimmed(render(item)), marker = ordered ? `${i + start}. ` : '- ';
         append(parts, words ? marker + lines(words, repeat(' ', marker.length)) : '');
       }
       return join(parts, '\n');

@@ -14,6 +14,8 @@ const REFUSED = Object.freeze({ __proto__: null });
 const ABSENT = Object.freeze({ __proto__: null, value: undefined, shown: false });
 /** What a bare fragment or a link to the section root reads as. */
 export const PAGE_TOP = 'top of page';
+/** Whether a pane can show the address as it is. @param {string} url */
+export const canShow = (url) => apply(exec, UNSHOWN, [url]) === null;
 
 /** @typedef {{ value: unknown, shown: boolean }} Entry */
 /** @typedef {(object: unknown, key: string | number) => Entry} Reader */
@@ -102,7 +104,7 @@ export function paneDestination(node, sectionId) {
     const type = read(node, 'type').value ?? read(block, 'type').value;
     const url = destination(type, read(block, 'href').value ?? read(node, 'href').value, sectionId);
     // The pane cannot show format characters visibly or round-trip whitespace through wrapping and padding.
-    return url !== PAGE_TOP && apply(exec, UNSHOWN, [url]) !== null ? '' : url;
+    return url !== PAGE_TOP && !canShow(url) ? '' : url;
   } catch {
     return '';
   }

@@ -2,6 +2,8 @@
 // and the same depth-limited nested blocks used by galleries and steps.
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
+import { isUnknown } from '../model/content-fields.js';
+import { isInline } from '../model/plain-tools.js';
 import { shortLabel } from '../model/short-label.js';
 import { measuredStyle } from './reader-type.js';
 import { apply, copy, figureOf, put, words } from './page-render-catalog-read.js';
@@ -66,7 +68,10 @@ function projected(data, c) {
       if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
     }
     let output = block;
-    if (depth && (block.type || own.data.binding)) {
+    // A run or a mark is part of a line, never a block to show in words.
+    const mark = slot === 'marks' || (isInline(block.type) && !own.data.binding && block.type !== 'text'
+      && block.type !== 'link');
+    if (depth && !mark && (block.type || own.data.binding)) {
       if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
         : slot === 'action' ? 'action' : 'paragraph');
       if (own.data.binding) put(block, 'binding', own.data.binding);
@@ -89,6 +94,7 @@ function pictures(root, value, c) {
   let label = '';
   for (let i = 0; i < list.length; i++) {
     const item = list[i], data = c.read(item).data;
+    if (isUnknown(data)) continue;
     const child = c.read(data.child).data, content = c.read(data.content).data;
     const alt = data.alt ?? child.alt ?? content.alt;
     const caption = words(data.caption ?? child.caption ?? content.caption);
@@ -147,6 +153,7 @@ function card(data, c) {
   let name = title || body || alt;
   for (let i = 0; i < actions.length; i++) {
     const item = actions[i], action = c.read(item).data;
+    if (isUnknown(action)) continue;
     const href = safeActionUrl(action.href);
     const label = words(action.text) || words(action.label) || words(typeof item === 'string' ? item : action);
     if (!label) continue;
@@ -173,12 +180,13 @@ function columns(data, c) {
     const items = c.read(blocks).items;
     for (let j = 0; !label && j < items.length; j++) label = words(items[j]);
   }
-  return named(root, label || 'Columns');
+  return named(root, label || (list.length === 1 ? 'Section' : 'Columns'));
 }
 
 /** @param {unknown} value @param {Ctx} c */
 function cellText(value, c) {
   const data = c.read(value).data, raw = data.value ?? value;
+  if (isUnknown(data)) return '';
   // A projected block can still carry its stale value. Plain scalar cells retain their original precedence.
   const projected = data.text ?? data.content;
   if (data.type && projected != null) return words(projected) || words(data.label);

@@ -7,6 +7,7 @@
 // nothing, a hole is no item, a length must be one, and a hostile proxy is no data. Non-finite numbers are no words.
 import { hasText } from './block-words.js';
 import { boundField } from './bound-display.js';
+import { isUnknownType } from './content-fields.js';
 import { isList, ownRecord } from './own-data.js';
 import { fold, trimSpace } from './short-label.js';
 
@@ -99,6 +100,7 @@ function runText(value) {
         }
       } else {
         const data = ownRecord(node);
+        if (isUnknownType(data.type)) continue;
         let next = data.type === 'text' && typeof data.value === 'string' ? data.value : undefined;
         for (let i = WORD_KEYS.length - 1; i >= 0; i -= 1) next = data[WORD_KEYS[i]] ?? next;
         const blocks = isList(data.blocks);

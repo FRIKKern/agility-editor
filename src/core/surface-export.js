@@ -6,7 +6,7 @@ import { projectBlock, projectSectionWithDoc, validateBindings } from '../model/
 import { isDataRecord } from '../model/intent.js';
 import { analyzeMailCompatibility } from '../ops/mail-compat.js';
 import { renderMailArticle } from '../ops/mail-render.js';
-import { verifyMailIntegrity } from '../ops/mail-transform.js';
+import { readableValues, sent, verifyMailIntegrity } from '../ops/mail-transform.js';
 import { mediaStandIn, paneDetail, paneExpectation, renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { transformWebToTui, verifyTuiSurfaceIntegrity } from '../ops/tui-transform.js';
 import { auditSurfaceParity } from './surface-parity.js';
@@ -47,6 +47,8 @@ export function buildSurfaceExport(input, options = {}) {
   /** @type {TuiExport} */ const tui = { ir: null, frame: null, art: [], findings: [] };
   /** @type {{ email: Parity | null, tui: Parity | null }} */ const parity = { email: null, tui: null };
   const bundle = { web, email, tui, parity, ok: false };
+  /** The blocks sent as words, which a field has filled by then. */
+  const plain = newSet();
   /** @type {Section} */ let section;
   /** @type {ExportOptions} */ let settings;
   /** @type {import('./surface-export-read.js').Invalid} */
@@ -66,19 +68,28 @@ export function buildSurfaceExport(input, options = {}) {
       web.snapshot = null;
       refuse('nested-section', 'section.blocks', 'Export takes one placed section of surface blocks');
     }
+    // Both text surfaces send a type they do not draw as its words. A video is left out of both.
+    const doc = isDataRecord(settings.doc) ? readableValues(settings.doc) : settings.doc ?? {};
+    section = { ...section, blocks: each(section.blocks, (block) => {
+      const next = sent(block, isDataRecord(doc) ? /** @type {any} */ (doc) : {});
+      if (own(next, 'type') !== own(block, 'type') || !own(next, 'binding')) add(plain, own(block, 'id'));
+      return next;
+    }) };
   } catch (error) {
     web.findings = failure(error, 'web-snapshot', 'section');
     return bundle;
   }
 
   // A default fills only an option left out: an explicit null is passed on, to be refused as before.
-  const doc = settings.doc === undefined ? {} : settings.doc;
+  const doc = settings.doc === undefined ? {} : readableValues(settings.doc);
   const schema = settings.schema === undefined ? { type: 'page', fields: [] } : settings.schema;
   const emailTheme = settings.emailTheme, terminal = settings.tui === undefined ? {} : settings.tui;
   const context = { doc, schema }, textOf = textReader();
   /** @type {Map<unknown, unknown>} */ const refs = newMap(), mailRefs = newMap();
   const wide = web.snapshot.frames.wide.blocks;
-  for (let i = 0; i < wide.length; i++) keyed(refs, wide[i].id, own(wide[i], 'boundFieldRefs'));
+  for (let i = 0; i < wide.length; i++) {
+    if (!has(plain, wide[i].id)) keyed(refs, wide[i].id, own(wide[i], 'boundFieldRefs'));
+  }
   const source = { blocks: each(section.blocks, parityBlock) };
 
   try {

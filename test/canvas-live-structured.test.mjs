@@ -83,7 +83,7 @@ test('names and descriptions identify the blocks, only the roving block takes Ta
     const block = group(i);
     assert.equal(block.getAttribute('aria-label'), name);
     const note = document.getElementById(block.getAttribute('aria-describedby'));
-    assert.equal(note?.textContent, (i + 1) + ' of 8. ' + descriptions[i]);
+    assert.equal(note?.textContent, (i + 1) + ' of 8. ' + descriptions[i] + '. Read-only');
     for (const root of roots(i)) {
       assert.equal(root.closest('[inert], [hidden], [aria-hidden=true]'), null);
       assert.equal(root.getAttribute('aria-label'), descriptions[i]);
@@ -203,7 +203,7 @@ for (const [name, column, expected] of [
       assert.equal(table.getAttribute('aria-label'), expected);
       assert.doesNotMatch(table.outerHTML, /Stale/);
     }
-    assert.equal(note, '1 of 1. ' + expected);
+    assert.equal(note, '1 of 1. ' + expected + '. Read-only');
   });
 }
 
@@ -223,7 +223,7 @@ for (const [block, expected] of [[run('Only'), 'Only'], [bound('Stale'), 'Fresh'
       assert.equal(column.textContent, expected);
       assert.equal(column.getAttribute('aria-label'), expected);
     }
-    assert.equal(note, '1 of 1. ' + expected);
+    assert.equal(note, '1 of 1. ' + expected + '. Read-only');
   });
 }
 

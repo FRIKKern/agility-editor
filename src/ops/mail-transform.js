@@ -1,4 +1,6 @@
 import { isDataRecord } from '../model/intent.js';
+import { readableValues } from '../model/readable-values.js';
+import { readerShown } from '../model/reader-shown.js';
 import { mailLayout } from './mail-columns.js';
 import { field, MailTransformError, refuse } from './mail-context.js';
 import { readContext } from './mail-transform-context.js';
@@ -7,7 +9,7 @@ import { append, cloneSpent, newReader, put, spendOutput, STEPS } from './mail-t
 import { readArg } from './mail-transform-read.js';
 import { verifyMail } from './mail-transform-verify.js';
 
-export { MailTransformError };
+export { MailTransformError, readableValues };
 
 /** @import { BindingBlock, DocSchema, DocValues, FieldSchema } from '../model/binding.js' */
 /** @import { AuthorIntent } from '../model/intent.js' */
@@ -38,6 +40,10 @@ function withReader(body) {
   }
 }
 
+/** A type with no row of its own as its words, with the document's values in them. A film is left out, as the ledger
+ * says. @param {any} block @param {DocValues} [doc] */
+export const sent = (block, doc) => field(block, 'type') === 'video' ? block : readerShown(block, doc);
+
 /** The section as one mail table, refused with a MailTransformError. `context` is read once: null or none is no
  * document, and its `doc` and `schema` must be own data properties.
  * @param {unknown} section @param {BindingContext | null} [context] */
@@ -60,12 +66,13 @@ function mailOf(reader, section, context) {
     const key = /** @type {string} */ (keys[i]);
     if (key !== 'id' && key !== 'type' && key !== 'blocks' && key !== 'layout') put(sectionData, key, field(web, key));
   }
-  const state = readContext(reader, context);
+  const given = readContext(reader, context), state = { ...given, doc: readableValues(given.doc) };
   const ids = construct(SavedSet, []);
   /** @type {{ path: string, blockId: string, reason: string }[]} */ const omissions = [];
   /** @type {MailNode[]} */ const nodes = [];
   for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i], path = `section.blocks[${i}]`, blockId = field(block, 'id'), type = field(block, 'type');
+    const block = sent(blocks[i], state.doc), path = `section.blocks[${i}]`;
+    const blockId = field(block, 'id'), type = field(block, 'type');
     if (!isDataRecord(block) || typeof blockId !== 'string' || !apply(trim, blockId, []) ||
       apply(setHas, ids, [blockId])) refuse('mail-block-id', path, 'each block needs a unique id');
     apply(setAdd, ids, [blockId]);

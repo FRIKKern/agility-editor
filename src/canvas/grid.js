@@ -1,7 +1,7 @@
 import { canvasLabel } from '../model/block-name.js';
 import { BLOCK_ROLE, blockSaid } from '../model/block-said.js';
 import { displayBlock } from '../model/bound-display.js';
-import { appendActionHint, buildBlockContent, contentSummary } from './block-content.js';
+import { appendHints, buildBlockContent, contentSummary } from './block-content.js';
 import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
 import { canvasType, proseHtml } from './prose.js';
@@ -165,7 +165,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
       node.setAttribute('aria-description', note ? `${summary}. ${note}` : summary);
     }
     if (content) node.append(content);
-    appendActionHint(node, shown);
+    appendHints(node, shown, showTypeNames, block);
     if (place) appendResizeHandles(node, label, place, cols);
     put(nodes, nodes.length, node);
   }

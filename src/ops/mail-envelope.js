@@ -4,6 +4,9 @@ import { acceptsFieldValue, fieldPath } from '../model/binding.js';
 import { budget, preheaderHtml, spacer } from './mail-inbox-copy.js';
 import { isMailbox } from './mail-address.js';
 import { boundValue, CONTROL, plainText } from './mail-plain-text.js';
+import { listed, names } from '../model/plain-tools.js';
+import { readableValues } from '../model/readable-values.js';
+import { readerShown } from '../model/reader-shown.js';
 import { OpRefused } from './place.js';
 
 const { apply, construct, defineProperty: define, getOwnPropertyDescriptor: describe, getPrototypeOf, ownKeys } =
@@ -139,10 +142,28 @@ function resolveCopy(words, fields, path) {
   return !missing ? text : fallback ?? refuse('mail-template-field', path, 'missing field fallback');
 }
 
+// The types text/plain words itself (mail-plain-text.js), beside the ones readerBlock leaves alone.
+const WORDED = names(['doc', 'section', 'list-item', 'listItem', 'bullet-list', 'bulletList', 'ordered-list',
+  'orderedList', 'media']);
+
+/** Any other type as its words, with the document's values in them, a section's own blocks too. */
+function worded(block, fields) {
+  if (!isRecord(block) || typeof block.type !== 'string') return block;
+  const next = listed(WORDED, block.type) ? block : readerShown(block, fields);
+  const section = next.type === 'section', inside = next.blocks ?? (section ? next.children ?? [] : undefined);
+  if (!isArray(inside)) return next;
+  const blocks = [];
+  if (section && next.title) put(blocks, 0, { type: 'paragraph', text: next.title });
+  for (let i = 0; i < inside.length; i++) put(blocks, blocks.length, worded(inside[i], fields));
+  return { ...next, blocks };
+}
+
 function readDocument(doc) {
   const source = copy(doc, 'doc');
-  const fields = source.values ?? (source.fields === undefined ? { __proto__: null } : source.fields);
+  const fields = readableValues(source.values ?? (source.fields === undefined ? { __proto__: null } : source.fields));
   if (!isRecord(fields)) refuse('mail-data', 'doc.fields', 'expected a field record');
+  const key = isArray(source.blocks) ? 'blocks' : 'sections';
+  if (isArray(source[key])) put(source, key, worded({ type: 'doc', blocks: source[key] }, fields).blocks);
   return { source, fields };
 }
 

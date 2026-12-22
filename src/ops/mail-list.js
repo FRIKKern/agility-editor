@@ -1,11 +1,12 @@
 // How Email draws a list block: a real `<ol start>` or `<ul>` a screen reader announces, nested lists inside their
 // item (mail-list-style.js), a task item's box in its words ("☐"). Items, words, numbering and nesting are read as
 // list-items.js reads them for Web and Terminal. A bound list is drawn by the caller, as its field's words.
-// Content is read as own enumerable data, each (object, key) described once per call, with built-ins taken at load:
-// no getter, setter or prototype member runs or supplies a value, and a hostile or revoked proxy is no data. A list
-// is read by index below its own length (0 to 65,535); runs past 64 levels are left out. Reading past 1,000,000
-// steps and characters, or markup past 1,000,000 characters, draws the empty list.
+// Content is read as own enumerable data, once per call, with built-ins taken at load: no getter, setter or prototype
+// member supplies a value, and a hostile proxy is no data. A list is read by index below its own length (0 to
+// 65,535); runs past 64 levels are left out. Past 1,000,000 steps and characters read, or characters of markup, it
+// draws an empty list.
 import { fieldPath } from '../model/binding.js';
+import { isUnknownType } from '../model/content-fields.js';
 import { LIST_ITEM, listBox } from './mail-list-style.js';
 
 /** @typedef {{ text: string, checked: boolean, lists: List[] }} Item */
@@ -21,7 +22,7 @@ const toWellFormed = String.prototype.toWellFormed;
 // Lists nest at most this many levels below the block, as list-items.js reads them.
 const MAX_LEVELS = 6;
 const MAX_LENGTH = 65535, MAX_DEPTH = 64, MAX_SIZE = 1_000_000;
-// What an unbound list with no items draws, so its row keeps its place.
+// What an unbound list with no items draws, to keep its place.
 const EMPTY = '<p></p>';
 // Thrown when reading or markup passes MAX_SIZE; never leaves the module.
 const TOO_BIG = freeze({ __proto__: null });
@@ -146,7 +147,7 @@ function runText(at, value) {
           if (blocks) put(stack, stack.length, [' ', false, false, 0]);
           put(stack, stack.length, [items[i][1], false, false, depth + 1]);
         }
-      } else {
+      } else if (!isUnknownType(at.field(node, 'type'))) {
         const own = at.field(node, 'type') === 'text' ? at.field(node, 'value') : undefined;
         let next = typeof own === 'string' ? own : undefined;
         for (let i = WORD_KEYS.length - 1; i >= 0; i -= 1) next = at.field(node, WORD_KEYS[i]) ?? next;

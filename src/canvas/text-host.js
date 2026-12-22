@@ -1,11 +1,12 @@
 // Only plain words can go through the canvas text box. Rich content waits for the paper editor (decision 0009).
 import { actionWords, isRichBody, isRichParagraph } from '../model/block-words.js';
+import { figureOfWords } from '../model/plain-block.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 const plain = (/** @type {unknown} */ value) => value == null || typeof value === 'string';
 
 export function textField(/** @type {Block | undefined} */ block) {
-  if (isRichParagraph(block)) return null;
+  if (isRichParagraph(block) || figureOfWords(block)) return null;
   if (block?.type === 'quote') return isRichBody(block) || typeof block.heading === 'string' ? null : 'quote';
   if (block?.type === 'action') return plain(actionWords(block)) ? 'label' : null;
   if (block?.type === 'figure' || block?.type === 'image') {

@@ -1,7 +1,9 @@
 import { canvasLabel } from '../model/block-name.js';
 import { liveReaderBlock } from '../model/reader-words.js';
+import { webBlock } from '../model/plain-block.js';
 import { buildAction } from './action.js';
 export { appendActionHint } from './action.js';
+export { appendHints } from './read-only.js';
 import { buildFigure } from './figure.js';
 import { buildForm } from './form.js';
 import { isAction } from './grid-read.js';
@@ -26,6 +28,7 @@ export function buildBlockContent(
   article = false,
 ) {
   const nested = at.length > 2;
+  block = webBlock(block);
   if (usesCatalog(block)) {
     const node = buildCatalog(doc, block, at, (inner, place) => {
       const shown = liveReaderBlock(/** @type {Block} */ (inner), fields);

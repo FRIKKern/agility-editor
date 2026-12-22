@@ -12,7 +12,7 @@ import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome
 
 const CAPTURES = process.env.AGILITY_MAIL_OMISSION_CAPTURES;
 const DIFFERENCES = '#mail-preview [data-slot=agility-surface-differences]';
-const OMITTED = [['Divider', 'xq-divider'], ['Video', 'xq-video']];
+const OMITTED = [['Divider', 'xq-divider']];
 const email = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=email]';
 const mode = (value) => `#mail-preview [aria-label="Email width"] ui-segmented-control-item[value=${value}]`;
 const show = (label) => `${DIFFERENCES} ui-button[aria-label="Show ${label} on the Web canvas"] [data-slot=button]`;

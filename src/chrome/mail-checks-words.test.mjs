@@ -117,10 +117,10 @@ test('a page with only omitted blocks shows an empty Email state and names the o
   const { document } = new JSDOM('').window;
   const panel = createMailPreviewPanel(document);
   document.body.append(panel.element);
-  panel.sync({ section: { ...section, blocks: [{ id: 'widget', type: 'widget' }] } });
+  panel.sync({ section: { ...section, blocks: [{ id: 'rule', type: 'divider' }] } });
   equal(panel.element.querySelector('[role=status]').textContent, 'No blocks to show in email.');
   ok(panel.element.querySelector('[data-slot=agility-mail-sheet]').hasAttribute('hidden'));
   equal(panel.element.querySelector('[data-slot=agility-mail-findings] li > span').textContent,
-    'Widget — not sent in email');
+    'Divider — not sent in email');
   panel.destroy();
 });

@@ -11,8 +11,7 @@ const body = { id: 'body', type: 'paragraph', text: 'Cross at the bridge.' };
 const section = (blocks) => ({ id: 'story', type: 'section', blocks });
 
 test('omission losses keep source order while only renderable blocks enter the mail stack and ledger', () => {
-  const widget = { id: 'extra', type: 'interactive-widget', required: true };
-  const web = section([divider, title, video, draft, widget, body]);
+  const web = section([divider, title, video, draft, body]);
   const kept = transformWebToMail(section([title, body]));
   const mail = transformWebToMail(web);
   assert.deepEqual(mail.chunks, kept.chunks);
@@ -21,10 +20,28 @@ test('omission losses keep source order while only renderable blocks enter the m
     { path: 'blocks', blockId: 'rule', reason: 'not sent in email' },
     { path: 'blocks', blockId: 'clip', reason: 'not sent in email' },
     { path: 'blocks', blockId: 'draft', reason: 'no text yet' },
-    { path: 'blocks', blockId: 'extra', reason: 'not sent in email' },
   ]);
   assert.equal(verifyMailIntegrity(web, mail).ok, true);
   assert.equal(verifyMailIntegrity(web, kept).ok, false, 'omissions must be recorded');
+});
+
+test('a type mail has no row for is sent as its words, and one nobody knows as a neutral line', () => {
+  const stat = { id: 'extra', type: 'stat', value: 'Tide <table>', max: 118 };
+  const widget = { id: 'extra', type: 'interactive-widget', required: true, title: 'Tide <table>', setting: 'raw' };
+  /** @type {[any, string][]} */ const cases = [
+    [stat, 'Tide &lt;table&gt;<br><em>Key figure, shown as text only\\.</em>'],
+    [widget, '<em>This part of the page can’t be shown here\\.</em>']];
+  for (const [block, says] of cases) {
+    const web = section([title, block]), mail = transformWebToMail(web);
+    assert.deepEqual(mail.ledger.losses, []);
+    const html = renderMailHtml(mail.chunks.flatMap(({ nodes }) => nodes), { expectedSpec: mail.ledger });
+    assert.match(html, new RegExp(`dir="auto">${says}</p>`));
+    assert.doesNotMatch(html, /raw|interactive|118/);
+    assert.equal(verifyMailIntegrity(web, mail).ok, true);
+    // A node that never went through the transform gets the same words.
+    const { id, type, ...content } = block;
+    assert.match(renderMailHtml([{ id, type, content }]), new RegExp(says));
+  }
 });
 
 test('omitting a placed block leaves the remaining columns intact', () => {

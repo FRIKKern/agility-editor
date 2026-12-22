@@ -5,7 +5,7 @@ import { cleanWords } from '../model/block-words.js';
 import { anchorOf, uniqueAnchors } from '../model/heading-anchor.js';
 import {
   EMPTY_READER_COPY, actionWords, addressLinkName, firstWords, headingWords, isAction, isHeading, liveReaderBlock,
-  printedAddress, readerSectionTitle,
+  printedAddress, readerSectionTitle, webBlock,
 } from '../model/reader-words.js';
 import { actionHref } from './action.js';
 import { figureCropStyle } from './figure.js';
@@ -48,6 +48,7 @@ export const imageFallback = (block, mark) => figureHtml(block, { mark, src: '',
  * @param {unknown} [pageUrl] @param {string | string[]} [at] */
 export function blockHtml(block, fields, anchors, pageUrl, at = '', article = false) {
   if (!block) return '';
+  block = webBlock(block);
   const kid = Array.isArray(at);
   const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;

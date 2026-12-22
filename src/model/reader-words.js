@@ -5,6 +5,7 @@ import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHea
 import { boundField, displayBlock, readerGap, shortFieldTitle } from './bound-display.js';
 import { listOf } from './list-items.js';
 import { fieldGone, goneWords } from './missing-field.js';
+import { webBlock } from './plain-block.js';
 import { shortLabel } from './short-label.js';
 
 /** @typedef {import('./types.js').Block} Block */
@@ -86,6 +87,7 @@ const own = (block, reads) => record(copy(block, reads));
 /** @param {unknown} v */
 const str = (v) => typeof v === 'string' ? v : undefined, text = (/** @type {unknown} */ v) => str(v) ?? '';
 
+export { webBlock };
 export const EMPTY_READER_COPY = 'This page has nothing to show yet.';
 
 /** @param {Record<string, unknown>} section */
@@ -129,8 +131,8 @@ export const emptyReaderBlock = (block) => emptyIn(block, scope());
 /** @param {unknown} block @param {FieldTitles | undefined} fields @param {Reads} reads */
 function liveIn(block, fields, reads, doc = {}) {
   const read = copy(block, reads), b = record(read);
-  if (!read || b.type === 'video' || own(readerGap(b, doc, fields), reads).message) return;
-  const shown = displayBlock(b, doc, fields);
+  if (!read || own(readerGap(b, doc, fields), reads).message) return;
+  const shown = webBlock(displayBlock(b, doc, fields), reads.lossy);
   if (!emptyIn(shown, reads)) return shown;
 }
 

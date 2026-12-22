@@ -30,7 +30,7 @@ export const EMPTY_HINT = `${EMPTY_PAGE} There is nothing to check yet. `
 export function readerNotes(saved) {
   try {
     const shown = readerState(/** @type {any} */ (saved?.section), saved?.fields, saved?.values);
-    const notes = starterNotes(directBlocks(shown.section), shown.context.doc, saved?.fields);
+    const notes = starterNotes(directBlocks(shown.web), shown.context.doc, saved?.fields);
     return { starters: notes.length, links: !notes.every(({ words }) => words), unseen: shown.gaps.length };
   } catch { return {}; }
 }
