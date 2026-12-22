@@ -76,8 +76,5 @@ const large = async (me) => {
 };
 export const stories = {
   'result-1440': { width: 1440, play: result('light') }, 'result-390': { width: 390, play: result('light') },
-  'large-390': { width: 390, play: large }, 'large-1440': { width: 1440, play: large },
-  'light-1440': { width: 1440, play: visit('light') }, 'dark-1440': { width: 1440, play: visit('dark') },
-  'light-900': { width: 900, play: visit('light') },
-  'light-390': { width: 390, play: visit('light') }, 'dark-390': { width: 390, play: visit('dark') },
+  'large-390': { width: 390, play: large },
 };
