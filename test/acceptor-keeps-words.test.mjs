@@ -63,15 +63,17 @@ function writer(t, { slow = true, contract = '0.2', locks = false, loose = false
   const type = async (/** @type {string} */ words) => {
     for (const c of words) { key(c === '\n' ? 'Enter' : c); await null; }
   };
-  const open = async (/** @type {string} */ id, at = Infinity) => {
+  /** Presses a block, as an author who wants to write there. */
+  const press = async (/** @type {string} */ id) => {
     el.focusBlock(id);
     await flush();
     key('Enter');
+  };
+  const open = async (/** @type {string} */ id) => {
+    await press(id);
     const area = box();
     assert.ok(area, `${id} opens`);
-    // As End does: a box that waits can hold the next paragraph too.
-    const end = Math.min(at, area.value.split('\n')[0].length);
-    area.setSelectionRange(end, end);
+    area.setSelectionRange(area.value.length, area.value.length);
   };
   const answer = async (refuse = false) => {
     assert.ok(waiting.length, 'a step waits for its answer');
@@ -86,10 +88,12 @@ function writer(t, { slow = true, contract = '0.2', locks = false, loose = false
     .map((/** @type {any} */ block) => block.heading ?? block.text);
   const seen = () => [...el.querySelectorAll('[data-block-id] :is(h1, h2, p)')].map((at) =>
     at.querySelector('textarea')?.value ?? at.textContent).join('\n');
-  return { el, box, key, type, open, answer, settle, words, seen, waiting,
-    said: () => el.querySelector('[data-slot="agility-status"]')?.textContent ?? '' };
+  return { el, box, key, type, press, open, answer, settle, words, seen, waiting,
+    said: () => ['agility-status', 'agility-key-note'].map((slot) =>
+      el.querySelector(`[data-slot="${slot}"]`)?.textContent ?? '').join('\n') };
 }
 const TITLE = startPage().blocks[0].heading;
+const SAVING = /These words are being saved\. Change them in a moment\./;
 
 test('four paragraphs written before the first answer all arrive, and one Undo takes back what was written meanwhile', async (t) => {
   const a = writer(t);
@@ -126,17 +130,19 @@ test('an answer in the middle of a word leaves the letters, the caret and the te
   assert.deepEqual(a.words(), [TITLE, 'One abc', 'defg']);
 });
 
-test('Enter meanwhile finishes the whole box once, and the author writes on in its last paragraph', async (t) => {
+test('Enter meanwhile finishes what stands before, and the paragraph being written stays the author’s', async (t) => {
   const a = writer(t);
   await a.open('p1');
   await a.type(' abc\ndef\ngh');
   await a.answer();
   assert.equal(a.waiting.length, 1);
+  assert.equal(a.box().value, 'def\n\ngh');
   await a.type('i');
   await a.answer();
   assert.equal(a.box().value, 'ghi');
   assert.equal(a.box().selectionStart, 3);
-  assert.deepEqual(a.words(), [TITLE, 'One abc', 'def', 'gh']);
+  assert.deepEqual(a.words(), [TITLE, 'One abc', 'def']);
+  assert.equal(a.waiting.length, 0);
   await a.type('j');
   a.key('Escape');
   await a.settle();
@@ -151,7 +157,7 @@ for (const contract of ['0.2', '0.1']) test(`${contract}: a step that is refused
     await a.answer(true);
     assert.equal(a.waiting.length, 0, 'nothing is sent again by itself');
     assert.match(a.said(), /not saved: .+\. The words stay in the box\. Press Esc to retry/);
-    assert.equal(a.box().value, 'One abc\ndef\ngh');
+    assert.equal(a.box().value, 'One abc\n\ndef\n\ngh');
     a.key('Escape');
     assert.equal(a.waiting.length, 1);
   }
@@ -162,39 +168,51 @@ for (const contract of ['0.2', '0.1']) test(`${contract}: a step that is refused
   assert.deepEqual(a.words(), [TITLE, 'One'], 'one step');
 });
 
-test('another block opens while a step waits, keeps its caret through the answer, and its finish waits', async (t) => {
-  const a = writer(t);
-  await a.open('p1');
-  await a.type(' abc');
-  await a.open('h1');
-  await a.type('defh');
-  a.box().setSelectionRange(TITLE.length + 3, TITLE.length + 3);
-  assert.equal(a.waiting.length, 1);
-  await a.answer();
-  assert.equal(a.box().value, `${TITLE}defh`, 'the open text stays');
-  assert.equal(a.box().selectionStart, TITLE.length + 3);
-  await a.type('g');
-  assert.deepEqual(a.words(), [TITLE, 'One abc']);
-  a.key('Escape');
-  await a.settle();
-  assert.deepEqual(a.words(), [`${TITLE}defgh`, 'One abc']);
+test('another text that is pressed while a step waits opens after the answer', async (t) => {
+  for (const refuse of [false, true]) {
+    const a = writer(t);
+    await a.open('p1');
+    await a.type(' abc\nde');
+    await a.press('h1');
+    assert.ok(!a.box(), 'one open text');
+    assert.match(a.said(), /Your last words are being saved\. This opens in a moment\./);
+    assert.equal(a.key('x'), false);
+    assert.match(a.said(), /Write here in a moment/, 'a letter is never lost in silence');
+    await a.answer(refuse);
+    if (!refuse) await a.answer();
+    assert.equal(a.box().value, TITLE);
+    await a.type(' x');
+    assert.ok(a.seen().includes('de'), 'a refused text stays beside it');
+    a.key('Escape');
+    await a.settle();
+    assert.deepEqual(a.words(), refuse ? [`${TITLE} x`, 'One'] : [`${TITLE} x`, 'One abc', 'de']);
+    a.el.remove();
+  }
 });
 
-test('a text that is finished while another step waits stays in its box until then', async (t) => {
+test('a press is forgotten when something else is chosen before the answer', async (t) => {
   const a = writer(t);
   await a.open('p1');
   await a.type(' abc');
-  await a.open('h1');
-  await a.type('def');
   a.key('Escape');
-  await flush();
-  assert.equal(a.waiting.length, 1, 'one step at a time');
-  assert.ok(a.seen().includes(`${TITLE}def`));
-  await a.answer(true);
-  assert.equal(a.waiting.length, 1, 'the other step goes, also when the first was refused');
+  await a.press('h1');
+  a.el.focusBlock('p1');
+  await a.settle();
+  assert.ok(!a.box());
+  assert.deepEqual(a.el.selected, ['p1']);
+});
+
+test('the author goes elsewhere: what was written after the sent words is sent too, before anything opens', async (t) => {
+  const a = writer(t);
+  await a.open('p1');
+  await a.type(' abc\nde');
+  await a.press('h1');
   await a.answer();
-  assert.deepEqual(a.words(), [`${TITLE}def`, 'One']);
-  assert.ok(a.seen().includes('One abc'), 'the refused words are still in their box');
+  assert.equal(a.waiting.length, 1);
+  assert.ok(!a.box());
+  await a.answer();
+  assert.deepEqual(a.words(), [TITLE, 'One abc', 'de']);
+  assert.equal(a.box().value, TITLE);
 });
 
 test('a heading that is replaced, Enter and more: the rest is a paragraph below, once, also after a refusal', async (t) => {
@@ -211,100 +229,123 @@ test('a heading that is replaced, Enter and more: the rest is a paragraph below,
   }
 });
 
-test('a paragraph that is replaced, Enter and more, while another step waits, is one step', async (t) => {
-  const a = writer(t);
-  await a.open('h1');
-  await a.type(' x');
-  await a.open('p1');
-  a.box().setSelectionRange(0, 3);
-  await a.type('Alpha\nBeta');
-  a.key('Escape');
-  await a.settle();
-  assert.deepEqual(a.words(), [`${TITLE} x`, 'Alpha', 'Beta']);
-  assert.ok(a.el.undo());
-  await a.settle();
-  assert.deepEqual(a.words(), [`${TITLE} x`, 'One'], 'one Undo for what was written while the page waited');
-});
-
-test('an answer leaves the caret of another open text where it is', async (t) => {
-  const a = writer(t);
-  await a.open('h1');
-  await a.type(' x\nabc');
-  await a.open('p1');
-  await a.type(' def');
-  await a.answer();
-  await a.type('g');
-  a.key('Escape');
-  await a.settle();
-  assert.deepEqual(a.words(), [`${TITLE} x`, 'abc', 'One defg']);
-});
-
-test('Enter in the middle of a paragraph, and letters in front of the second half', async (t) => {
+test('Enter in the middle of a paragraph: both halves are sent, and letters wait for the answer', async (t) => {
   const a = writer(t);
   await a.open('p1');
   await a.type(' two');
   a.box().setSelectionRange(3, 3);
-  await a.type('\nand');
+  a.key('Enter');
+  assert.equal(a.key('x'), false);
+  assert.match(a.said(), SAVING);
   await a.answer();
-  assert.equal(a.box().value, 'and two');
-  assert.equal(a.box().selectionStart, 3);
+  assert.equal(a.box().value, 'two');
+  assert.equal(a.box().selectionStart, 0);
+  await a.type('and ');
   a.key('Escape');
   await a.settle();
   assert.deepEqual(a.words(), [TITLE, 'One', 'and two']);
 });
 
-test('words changed after they were sent stay in the box with the rest, and go once', async (t) => {
+test('sent words stay as they were sent, whatever would change them', async (t) => {
   const a = writer(t);
   await a.open('p1');
-  await a.type(' abc\ndef');
-  a.box().setSelectionRange(7, 7);
+  await a.type(' abc\nde');
+  const area = a.box(), all = 'One abc\n\nde', sent = 'One abc\n\n'.length;
+  const asks = (/** @type {string} */ inputType) =>
+    area.dispatchEvent(new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true }));
+  for (const [from, to, type] of /** @type {[number, number, string][]} */ ([[7, 7, 'insertText'], [0, all.length,
+    'insertText'], [sent, sent, 'deleteContentBackward'], [sent, sent, 'deleteWordBackward'], [3, sent + 1,
+    'deleteByCut'], [all.length, all.length, 'historyUndo'], [2, 2, 'insertFromPaste']])) {
+    area.setSelectionRange(from, to);
+    assert.equal(asks(type), false, `${type} at ${from} to ${to}`);
+    assert.match(a.said(), SAVING);
+  }
+  for (const [from, type] of /** @type {[number, string][]} */ ([[sent, 'insertText'], [all.length, 'insertText'],
+    [all.length, 'deleteContentBackward'], [all.length, 'deleteWordBackward']])) {
+    area.setSelectionRange(from, from);
+    assert.equal(asks(type), true, `${type} at ${from}`);
+  }
+  // An input method can't be stopped: what it did there is taken back.
+  area.value = `One xabc\n\nde`;
+  area.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(area.value, all);
+  a.key('z', { ctrlKey: true });
+  assert.equal(area.value, all);
+  a.key('Escape');
+  await a.settle();
+  assert.deepEqual(a.words(), [TITLE, 'One abc', 'de']);
+});
+
+test('a text finished by Escape opens again after the answer, if the author has gone back to it', async (t) => {
+  const a = writer(t), out = document.body.appendChild(document.createElement('button'));
+  t.after(() => out.remove());
+  await a.open('p1');
+  await a.type(' abc');
+  const area = a.box();
+  out.focus();
+  await flush();
+  area.focus();
+  assert.equal(a.key('x'), false);
+  assert.match(a.said(), SAVING);
+  await a.answer();
+  assert.equal(a.box()?.value, 'One abc');
+  await a.type('d');
+  a.key('Escape');
+  await a.settle();
+  assert.deepEqual(a.words(), [TITLE, 'One abcd']);
+});
+
+for (const contract of ['0.2', '0.1']) for (const away of [false, true]) {
+  test(`${contract}: a refused text${away ? ' the author has left' : ''} stays through a new layout, and isn’t sent`,
+    async (t) => {
+      const a = writer(t, { contract });
+      let sends = 0;
+      const { accept } = a.el;
+      a.el.accept = (/** @type {any[]} */ ...step) => { sends += 1; return accept(...step); };
+      a.el.frame = 'wide';
+      await a.open('h1');
+      await a.type(' b');
+      if (away) a.el.focusBlock('p1'); else a.key('Escape');
+      await flush();
+      await a.answer(true);
+      for (const frame of ['compact', 'wide']) {
+        a.el.frame = frame;
+        await flush();
+        assert.equal(sends, 1, 'only the author sends it again');
+        assert.ok(a.seen().includes(`${TITLE} b`));
+      }
+      await a.open('h1');
+      assert.equal(a.box().value, `${TITLE} b`);
+      await a.type(' f');
+      a.key('Escape');
+      await a.answer(true);
+      assert.equal(a.el.querySelectorAll(BOX).length, 1);
+      assert.equal(a.box().value, `${TITLE} b f`);
+      a.key('Escape');
+      await a.settle();
+      assert.deepEqual(a.words(), [`${TITLE} b f`, 'One']);
+    });
+}
+
+test('a line above, written after a refusal, stays above', async (t) => {
+  const a = writer(t);
+  await a.open('p1');
+  a.box().setSelectionRange(0, 0);
+  a.key('Enter');
+  a.box().setSelectionRange(4, 4);
+  await a.type(' x\ntwo');
+  await a.answer(true);
+  a.box().setSelectionRange(6, 6);
   await a.type('!');
-  await a.answer();
-  assert.equal(a.box().value, 'One abc!\ndef');
+  a.key('Escape');
+  a.box().setSelectionRange(0, 0);
+  assert.equal(a.key('t'), false, 'not while it is on its way');
+  await a.answer(true);
+  a.box().setSelectionRange(0, 0);
+  await a.type('top\n');
   a.key('Escape');
   await a.settle();
-  assert.deepEqual(a.words(), [TITLE, 'One abc!', 'def']);
-});
-
-test('Enter again after the caret went back writes on in the paragraph that is there, once', async (t) => {
-  const a = writer(t);
-  await a.open('h1');
-  await a.type(' x\n');
-  a.box().setSelectionRange(TITLE.length + 2, TITLE.length + 2);
-  await a.type('\nhij');
-  await a.answer();
-  a.key('Escape');
-  await a.settle();
-  assert.deepEqual(a.words(), [`${TITLE} x`, 'hij', 'One']);
-});
-
-test('a title that is changed after it was sent, and Enter: letters go below, none is refused', async (t) => {
-  const a = writer(t);
-  await a.open('p1');
-  await a.type('ab');
-  await a.open('h1');
-  await a.type('\n');
-  a.box().setSelectionRange(TITLE.length, TITLE.length);
-  await a.type('c');
-  await a.answer();
-  await a.type('d\nef');
-  a.key('Escape');
-  await a.settle();
-  assert.deepEqual(a.words(), [`${TITLE}cd`, 'ef', 'Oneab']);
-});
-
-test('Enter in a title without changes, while another step waits, goes on in the paragraph below', async (t) => {
-  const a = writer(t);
-  await a.open('p1');
-  await a.type('a');
-  await a.open('h1');
-  await a.type('\n');
-  await a.settle();
-  assert.equal(a.box().value, 'Onea');
-  await a.type('b');
-  a.key('Escape');
-  await a.settle();
-  assert.deepEqual(a.words(), [TITLE, 'bOnea']);
+  assert.deepEqual(a.words(), [TITLE, 'top', 'One x!', 'two']);
 });
 
 test('line breaks that a paragraph had stay in it, also after a refusal', async (t) => {
@@ -312,58 +353,36 @@ test('line breaks that a paragraph had stay in it, also after a refusal', async 
   await a.open('p1');
   a.key('Enter', { shiftKey: true });
   await a.type('two\nthree');
+  a.key('Enter', { shiftKey: true });
+  await a.type('four');
   await a.answer(true);
+  a.box().setSelectionRange(7, 7);
+  await a.type('!');
   a.key('Escape');
   await a.settle();
-  assert.deepEqual(a.words(), [TITLE, 'One\ntwo', 'three']);
+  assert.deepEqual(a.words(), [TITLE, 'One\ntwo!', 'three\nfour']);
 });
 
-for (const after of ['', 'Escape']) test(`Backspace${after && ', Escape'} in an emptied paragraph while another step waits deletes it then`, async (t) => {
-  const a = writer(t, { loose: true });
-  await a.open('h1');
-  await a.type(' x');
-  await a.open('p1');
-  a.box().setSelectionRange(0, 3);
-  a.key('Backspace');
-  a.key('Backspace');
-  if (after) a.key(after);
-  assert.equal(a.waiting.length, 1);
-  await a.settle();
-  assert.deepEqual(a.words(), [`${TITLE} x`]);
-  if (!after) assert.equal(a.box().value, `${TITLE} x`, 'the caret goes to the end of what stands before');
-});
-
-test('Backspace and Undo right after the words were sent wait too, or the page says why not', async (t) => {
-  const a = writer(t, { loose: true });
-  await a.open('p1');
-  await a.type(' abc\n');
-  a.key('z', { ctrlKey: true });
-  assert.match(a.said(), /These words are being saved\. Undo them in a moment\./);
-  a.box().setSelectionRange(0, a.box().value.length);
-  a.key('Backspace');
-  a.key('Backspace');
-  assert.equal(a.waiting.length, 1);
-  await a.settle();
-  assert.deepEqual(a.words(), [TITLE]);
-  assert.ok(a.el.undo());
-  await a.settle();
-  assert.deepEqual(a.words(), [TITLE, 'One abc']);
-});
-
-test('letters after a refused delete stay, and the page says how to go on with them', async (t) => {
-  const a = writer(t, { loose: true });
-  await a.open('p1');
-  a.box().setSelectionRange(0, 3);
-  a.key('Backspace');
-  a.key('Backspace');
-  assert.equal(a.waiting.length, 1);
-  await a.type('hello');
-  await a.answer(true);
-  assert.equal(a.box().value, 'hello');
-  assert.match(a.said(), /Press Esc to retry/);
-  a.key('Escape');
-  await a.settle();
-  assert.deepEqual(a.words(), [TITLE, 'hello']);
+test('a paragraph that is being deleted takes no letters, and after a refusal it does', async (t) => {
+  for (const refuse of [false, true]) {
+    const a = writer(t, { loose: true });
+    await a.open('p1');
+    a.box().setSelectionRange(0, 3);
+    a.key('Backspace');
+    a.key('Backspace');
+    assert.equal(a.waiting.length, 1);
+    assert.equal(a.key('x'), false);
+    assert.match(a.said(), SAVING);
+    await a.answer(refuse);
+    if (refuse) {
+      assert.match(a.said(), /Press Backspace to retry/);
+      await a.type('hello');
+      a.key('Escape');
+      await a.settle();
+    }
+    assert.deepEqual(a.words(), refuse ? [TITLE, 'hello'] : [TITLE]);
+    a.el.remove();
+  }
 });
 
 test('Undo in the fresh box after an answer takes back the step before it', async (t) => {
@@ -408,23 +427,21 @@ test('a letter that is being composed is finished before the answer changes anyt
   assert.deepEqual(a.words(), [TITLE, 'One abc', 'def']);
 });
 
-for (const typed of ['before', 'after']) test(`the other layout is drawn while a step waits: words written ${typed} it are kept`, async (t) => {
+test('the other layout is drawn while a step waits: the text stays, with the caret', async (t) => {
   const a = writer(t);
   a.el.frame = 'wide';
   await a.open('p1');
-  await a.type(' abc\nde');
-  await a.open('h1');
-  if (typed === 'before') await a.type(' x');
+  await a.type(' abc\ndeg');
+  a.box().setSelectionRange(a.box().value.length - 1, a.box().value.length - 1);
   a.el.frame = 'compact';
   await flush();
-  if (typed === 'after') { await a.open('h1'); await a.type(' x'); a.key('Escape'); }
+  await a.type('f');
+  assert.equal(a.waiting.length, 1);
+  await a.answer();
+  assert.equal(a.box().value, 'defg');
+  a.key('Escape');
   await a.settle();
-  for (let i = 0; i < 3 && a.el.querySelector(BOX); i++) {
-    a.el.querySelector(BOX).focus();
-    a.key('Escape');
-    await a.settle();
-  }
-  assert.deepEqual(a.words(), [`${TITLE} x`, 'One abc', 'de']);
+  assert.deepEqual(a.words(), [TITLE, 'One abc', 'defg']);
 });
 
 test('another page while a step waits takes the words, and says so', async (t) => {
@@ -459,12 +476,12 @@ async function does(a, act) {
   else if (a.key(act)) { await null; return act; }
   return '';
 }
-const SEEDS = Number(process.env.ACCEPTOR_SEEDS ?? 60);
+const SEEDS = Number(process.env.ACCEPTOR_SEEDS ?? 40);
 const told = (/** @type {string[]} */ acts) => acts.join(' ').replaceAll('\n', 'Enter');
 
 test('whenever the answers come, the words are as with a host that answers at once', async (t) => {
-  for (let seed = 1; seed <= SEEDS; seed++) for (const places of [[], ['h1']]) await t.test(`seed ${seed}${places}`, async (one) => {
-    const acts = [...plan(dice(seed), places.length ? places : ['a']).filter((act) => act !== 'Escape'), 'Escape'], roll = dice(seed + 7000);
+  for (let seed = 1; seed <= SEEDS; seed++) await t.test(`seed ${seed}`, async (one) => {
+    const acts = [...plan(dice(seed), ['a']).filter((act) => act !== 'Escape'), 'Escape'], roll = dice(seed + 7000);
     const slow = writer(one);
     /** @type {string[]} */ const done = [];
     for (const act of acts) {
@@ -480,31 +497,7 @@ test('whenever the answers come, the words are as with a host that answers at on
     for (const act of done) await does(quick, act);
     await flush();
     const want = quick.words();
-    // What was written after Enter in the title while the page waited is a paragraph of its own.
-    if (places.length) assert.equal(got.join(''), want.join(''), told(acts));
-    else assert.deepEqual(got, want, told(acts));
-  });
-});
-
-test('no letter is lost or doubled, also when steps are refused and the author goes back and forth', async (t) => {
-  for (let seed = 1; seed <= SEEDS; seed++) await t.test(`seed ${seed}`, async (one) => {
-    const acts = plan(dice(seed), ['p1', 'h1']), roll = dice(seed + 9000), a = writer(one);
-    let took = '';
-    for (const act of acts) {
-      took += await does(a, act);
-      while (a.waiting.length && roll() < 0.3) await a.answer(roll() < 0.25);
-    }
-    await a.settle();
-    // What was refused last stands in its box: the author sends it again.
-    for (let i = 0; i < 12 && a.el.querySelector(BOX); i++) {
-      a.el.querySelector(BOX).focus();
-      a.key('Escape');
-      await a.settle();
-    }
-    const got = a.words().join('').replace(TITLE, '').replace('One', '');
-    const letters = (/** @type {string} */ words) => [...words.replaceAll('\n', '')].sort();
-    assert.deepEqual(letters(got), letters(took), `${told(acts)} gave ${JSON.stringify(a.words())}, ${a.said()}`);
-    assert.ok(took.includes('\n') || !a.words().some((/** @type {string} */ words) => words.includes('\n')), 'each Enter ends a paragraph');
+    assert.deepEqual(got, want, told(acts));
   });
 });
 

@@ -36,7 +36,9 @@ function there(a) {
     if (!same(stored, want)) why.push('what is stored');
     return { why, page, document, stored };
   };
-  return { waits, answer, seen, ends };
+  /** The page says so. @param {RegExp} what */
+  const told = async (what) => what.test((await a.told()).join('\n')) ? [] : ['the page does not say why'];
+  return { waits, answer, seen, told, ends };
 }
 
 /** @param {string} name @param {string} host
@@ -82,16 +84,19 @@ export const EMBEDDED = [
     await a.type('i');
     return why;
   }, [TITLE, `${ONE} abc`, 'def', 'ghi', TWO]),
-  embedded('another block is opened before the host has answered', 'acceptor', async (a, at) => {
+  embedded('another text is pressed before the host has answered', 'acceptor', async (a, at) => {
     await step(a, at, ' abc\n');
-    await a.open('h1');
-    await a.type(' defh');
-    await a.press('ArrowLeft');
+    await a.pressOn(a.block('h1'), 2, 5);
+    await a.react();
+    const why = await a.writing() ? ['two texts are open'] : [];
+    await a.type('x');
+    why.push(...await at.told(/being saved\. Write here in a moment/));
     await at.answer();
-    const why = await a.writing() ? [] : ['the text is closed'];
-    await a.type('g');
-    return [...why, ...await at.seen(`${TITLE} defgh`)];
-  }, [`${TITLE} defgh`, `${ONE} abc`, TWO]),
+    if (!await a.opens()) return [...why, 'the text does not open'];
+    await a.press('End');
+    await a.type(' def');
+    return why;
+  }, [`${TITLE} def`, `${ONE} abc`, TWO]),
   embedded('a letter is being composed when the host answers', 'acceptor', async (a, at) => {
     await step(a, at, ' abc\nTea ');
     const compose = (/** @type {string} */ text) => a.send('Input.imeSetComposition',
@@ -124,35 +129,46 @@ export const EMBEDDED = [
     await at.answer(true);
     return [...await at.waits() ? ['it is sent again'] : [], ...await at.seen('abc', 'def')];
   }, [TITLE, `${ONE} abc`, 'def', TWO]),
-  embedded('an emptied paragraph is deleted before the host has answered', 'acceptor&loose', async (a, at) => {
-    await a.open('h1');
-    await a.type(' x');
+  embedded('a letter is typed while a paragraph is being deleted', 'acceptor&loose', async (a, at) => {
     await a.open('p2');
     await a.press('a', CTRL);
     await a.press('Backspace');
     await a.press('Backspace');
-    must(await at.waits() === 1, 'more than one step is on its way');
-    return [];
-  }, [`${TITLE} x`, ONE]),
+    must(await at.waits() === 1, 'no step is sent');
+    await a.type('x');
+    return at.told(/being saved/);
+  }, [TITLE, ONE]),
   embedded('the host refuses to delete a paragraph, and the author writes on', 'acceptor&loose', async (a, at) => {
     await a.open('p2');
     await a.press('a', CTRL);
     await a.press('Backspace');
     await a.press('Backspace');
-    await a.type('hello');
     await at.answer(true);
-    const says = await a.evaluate(`document.querySelector('[data-slot="agility-status"]').textContent`);
-    return [.../Press Esc to retry/.test(says) ? [] : [`the page says: ${says}`], ...await at.seen('hello')];
+    const why = await at.told(/Press Backspace to retry/);
+    await a.type('hello');
+    return [...why, ...await at.seen('hello')];
   }, [TITLE, ONE, 'hello']),
-  embedded('words go in below the title with another text open', 'acceptor', async (a, at) => {
+  embedded('the host refuses the step, and then changes the layout', 'acceptor', async (a, at) => {
     await a.open('h1');
-    await a.type(' x\nabc');
-    await a.open('p1');
-    await a.type(' def');
-    await at.answer();
+    await a.type(' b');
+    await a.pressOn(a.block('p1'), 1, 5);
+    await at.answer(true);
+    await a.evaluate(`editor.frame = 'compact'`);
+    await a.react();
+    const why = [...await at.waits() ? ['it is sent again'] : [], ...await at.seen(`${TITLE} b`)];
+    await a.open('h1');
+    await a.type(' f');
+    return why;
+  }, [`${TITLE} b f`, ONE, TWO]),
+  embedded('two paragraphs are on their way, and the author goes back to them', 'acceptor', async (a, at) => {
+    await step(a, at, ' abc\ndef');
+    await at.answer(true);
+    await a.press('Escape');
+    must(await at.waits() === 1, 'no step is sent');
     await a.type('g');
-    return at.seen(`${ONE} defg`);
-  }, [`${TITLE} x`, 'abc', `${ONE} defg`, TWO]),
+    await a.press('z', CTRL);
+    return at.told(/being saved/);
+  }, [TITLE, `${ONE} abc`, 'def', TWO]),
   embedded('Undo in the empty text after an answer', 'acceptor', async (a, at) => {
     await step(a, at, ' abc\n');
     await at.answer();

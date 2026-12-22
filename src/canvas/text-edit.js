@@ -80,7 +80,8 @@ export function editText(node, edit, draft) {
     const grows = advance && !split && Boolean(value);
     /** The author may write on, after what is sent. */
     const hold = () => {
-      if (!was && advance && value && breakAt(split || raw.length)) {
+      if (!was && advance && value) {
+        breakAt(split || raw.length);
         several = true;
         sent = box.value;
       }
@@ -194,7 +195,8 @@ export function editText(node, edit, draft) {
       if (state === 'over' || (box.isConnected && doc.hasFocus?.() === false)) return;
       // With a host that answers, a drawing neither closes a text nor sends it: only the author does.
       if ((drawn || !box.isConnected) && putBack() && (refused || edit.stays(state === 'asked'))) return;
-      if (state === 'open' && !wait(held)) finish(false);
+      if (state === 'asked') return;
+      if (!wait(held)) finish(false);
     };
     // Leaving ends a letter that was being composed: its last form comes first.
     box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
