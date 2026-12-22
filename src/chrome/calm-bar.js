@@ -1,7 +1,6 @@
 // One row, one height: the editor's bar as an author sees it all day. Wide or Compact, Undo and Redo, View, then room
 // for what the page has to say. It stays at the top of the window while the page scrolls and while a block is moved.
 // index.html and layout.css are at their byte budgets, so the styles are inline, as visually-hidden.js does it.
-import { RETURNING } from './keep-place.js';
 import { saidPlace } from './said-place.js';
 
 /** A BarkUI button's height, which every control in a row shares. */
@@ -31,8 +30,7 @@ export const UNSEEN = 'position:absolute;margin:0;inline-size:1px;overflow:hidde
  * editor's top is above the window's, with its room kept. At large text on a phone, where the rows would take more than
  * a fifth of the window, the buttons scroll away as before and only the line of messages under them stays.
  * The page's scroll padding is as high as what stays, so a block brought into view never lands under it, and
- * --agility-bar-height says that height to what works out a scroll itself. After a reload the padding waits until the
- * browser has put the author back where they were (keep-place.js).
+ * --agility-bar-height says that height to what works out a scroll itself.
  * @param {HTMLElement} editor @param {HTMLElement} bar @returns {{ fit: () => void, destroy: () => void }}
  */
 export function keepBarInView(editor, bar) {
@@ -74,7 +72,7 @@ export function keepBarInView(editor, bar) {
     Object.assign(bar.style, { insetInlineStart: next ? `${box.left}px` : scrolls ? pad : '0',
       inlineSize: next ? `${editor.clientWidth}px` : '', boxSizing: next ? 'border-box' : '' });
     const room = `${stays ? Math.ceil(high - out) : 0}px`;
-    root.style.scrollPaddingTop = root.hasAttribute(RETURNING) ? '' : room;
+    root.style.scrollPaddingTop = room;
     editor.style.setProperty('--agility-bar-height', room);
   };
   // A button let out over the top comes back with the keyboard's focus: the page scrolls up to the whole bar.
@@ -86,14 +84,11 @@ export function keepBarInView(editor, bar) {
   bar.addEventListener('focusin', back);
   const Observer = win?.ResizeObserver, sized = Observer && new Observer(fit);
   for (const node of [bar, editor, line]) if (node) sized?.observe(node);
-  const returned = win?.MutationObserver && new win.MutationObserver(fit);
-  returned?.observe(root, { attributeFilter: [RETURNING] });
   win.addEventListener('scroll', fit, { passive: true });
   win.addEventListener('resize', fit);
   fit();
   return { fit, destroy() {
     sized?.disconnect();
-    returned?.disconnect();
     bar.removeEventListener('focusin', back);
     win.removeEventListener('scroll', fit);
     win.removeEventListener('resize', fit);

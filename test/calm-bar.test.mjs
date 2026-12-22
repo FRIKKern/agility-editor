@@ -4,13 +4,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { keepBarInView, rowHeight } from '../src/chrome/calm-bar.js';
-import { RETURNING } from '../src/chrome/keep-place.js';
 
 /** An editor `top` px down the window with a bar `high` px tall. */
-function mount({ high = 49, tall = 844, wide = false, line = 0, returning = false } = {}) {
+function mount({ high = 49, tall = 844, wide = false, line = 0 } = {}) {
   const { window } = new JSDOM('<main><div id=e><div id=b><p data-slot=agility-said></p></div></div></main>');
   /** @type {number[]} */ const scrolled = [];
-  window.document.documentElement.toggleAttribute(RETURNING, returning);
   Object.assign(window, { innerHeight: tall,
     scrollBy: (/** @type {{ top: number }} */ { top }) => scrolled.push(top) });
   const editor = /** @type {HTMLElement} */ (window.document.getElementById('e'));
@@ -35,16 +33,6 @@ test('the bar sticks to the window, and says its height to what brings a block i
   assert.notEqual(bar.style.position, 'fixed', 'sticky holds it');
   destroy();
   assert.deepEqual(said(), ['', '']);
-});
-
-test('after a reload it keeps no room at the top until the browser has found the author\'s place', async () => {
-  const { said, root, fit } = mount({ returning: true });
-  assert.deepEqual(said(), ['', '49px'], 'its height is said all the same');
-  fit();
-  assert.equal(root.style.scrollPaddingTop, '');
-  root.removeAttribute(RETURNING);
-  await new Promise((done) => { setTimeout(done); });
-  assert.deepEqual(said(), ['49px', '49px']);
 });
 
 test('over a canvas that scrolls sideways it is fixed while the editor passes under it, and keeps its room', () => {

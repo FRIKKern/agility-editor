@@ -4,11 +4,10 @@
 // A picture above has no height until it arrives, so the height is kept for those too: then all of it is as it was.
 // A page with no blocks, or one that couldn't be loaded, has no place to go back to. The height goes at once, and an
 // author who has done nothing yet sees the page from its top, where it says so, as after a reload without all this.
+// So does one who left the page at its top. There the browser is not asked to find the way: with 200 % text on a phone
+// it came back 112 or 304 px down, past the header, and the first press missed.
 
 const ACTS = ['pointerdown', 'wheel', 'touchmove', 'keydown'];
-/** On the page's root while the browser may still be finding its way back. Room kept at the window's top then
- * (calm-bar.js) took it past the header: at 390 px and 200 % text a page left at its top came back 304 px down. */
-export const RETURNING = 'data-returning';
 /** The longest wait for the page, and then for its pictures, in ms. */
 const LIMIT = 10000;
 
@@ -18,18 +17,19 @@ export function keepPlace(doc, editor) {
   const win = doc.defaultView;
   if (!win?.performance?.getEntriesByType) return;
   const { pathname, search, hash } = win.location, key = `agility-canvas-height:${pathname}${search}`;
-  /** @type {{ wide: number, high: number } | null} */ let was = null;
+  /** @type {{ wide: number, high?: number, down?: number } | null} */ let was = null;
   // A browser can refuse the page its storage: then it opens at the top.
   try { was = JSON.parse(win.sessionStorage.getItem(key) ?? 'null'); } catch { /* as a first visit */ }
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
   const width = () => `${canvas()?.dataset.viewport} ${editor.getAttribute('frame')}`;
   /** @type {string | undefined} the canvas's width as the page opens */ let opened;
   win.addEventListener('pagehide', () => {
+    if (atTop) win.history.scrollRestoration = 'auto'; // left again before it was done
     if (opened === undefined) return; // never loaded: what was kept still holds
     try {
       // At a width the author chose since, the height is another than the page opens with.
-      if (opened !== width()) win.sessionStorage.removeItem(key);
-      else win.sessionStorage.setItem(key, JSON.stringify({ wide: win.innerWidth, high: editor.offsetHeight }));
+      const high = opened === width() ? editor.offsetHeight : undefined;
+      win.sessionStorage.setItem(key, JSON.stringify({ wide: win.innerWidth, high, down: Math.round(win.scrollY) }));
     } catch {
       // Full: a height from before would be wrong.
       try { win.sessionStorage.removeItem(key); } catch { /* refused, as above */ }
@@ -37,26 +37,22 @@ export function keepPlace(doc, editor) {
   });
 
   const [visit] = /** @type {PerformanceNavigationTiming[]} */ (win.performance.getEntriesByType('navigation'));
-  const returns = /^(reload|back_forward)$/.test(visit?.type), root = doc.documentElement;
-  root.toggleAttribute(RETURNING, returns);
   // An address with a # names its own place, and another width gives the page another height.
-  const keeps = was?.wide === win.innerWidth && !hash && returns;
+  const returns = !!was && !hash && /^(reload|back_forward)$/.test(visit?.type);
+  const keeps = returns && was?.wide === win.innerWidth && !!was.high, atTop = returns && Number(was?.down) <= 0;
   const failed = doc.getElementById('draft-error');
   let acted = false, keeping = false, drawn = false;
   const act = () => {
     acted = true;
     for (const type of ACTS) win.removeEventListener(type, act, true);
   };
-  // The browser looks for its place until the page's load event.
-  const arrived = () => root.removeAttribute(RETURNING);
   const release = () => {
     clearTimeout(limit);
-    if (doc.readyState === 'complete') arrived();
-    else win.addEventListener('load', () => win.requestAnimationFrame(arrived), { once: true });
     if (!keeping) return;
     keeping = false;
     editor.style.minBlockSize = '';
-    if (!canvas()?.querySelector('[data-slot=agility-block]') && !acted) {
+    if (win.history.scrollRestoration === 'manual') win.history.scrollRestoration = 'auto';
+    if ((atTop || !canvas()?.querySelector('[data-slot=agility-block]')) && !acted) {
       win.scrollTo({ top: 0, behavior: 'instant' });
     }
     act();
@@ -87,8 +83,9 @@ export function keepPlace(doc, editor) {
   if (failed) watch.observe(failed, { childList: true, characterData: true, subtree: true });
   for (const type of ['load', 'error']) editor.addEventListener(type, look, true);
   let limit = setTimeout(release, LIMIT);
-  if (!was || !keeps) return;
+  if (!keeps && !atTop) return;
   keeping = true;
-  editor.style.minBlockSize = `${was.high}px`;
+  if (atTop) win.history.scrollRestoration = 'manual';
+  if (keeps) editor.style.minBlockSize = `${was?.high}px`;
   for (const type of ACTS) win.addEventListener(type, act, { capture: true, passive: true });
 }

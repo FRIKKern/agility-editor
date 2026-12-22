@@ -50,7 +50,8 @@ test('a height is kept for its own address and the width the page opens with, an
 }, async (t) => {
   const me = await reader(t, [1440, 'wide', 'light', 16]), { evaluate, send } = me;
   const kept = () => evaluate(`Object.fromEntries(Object.entries(sessionStorage)
-    .filter(([key]) => key.startsWith('agility-canvas-height')).map(([key, value]) => [key, JSON.parse(value).high]))`);
+    .filter(([key]) => key.startsWith('agility-canvas-height')).map(([key, value]) => [key, JSON.parse(value).high])
+    .filter(([, high]) => high))`);
   await me.reload();
   await me.ready();
   const first = await kept();
