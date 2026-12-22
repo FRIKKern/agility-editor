@@ -156,3 +156,18 @@ test('a paragraph that grows while it is typed stays above the inspector at 390'
     document.querySelector('.inspector').getBoundingClientRect().top]`);
   ok(box <= sheet, `the last line ends at ${box}, above ${sheet}`);
 });
+
+test('words typed after Enter stay in the box when the save it waited for fails', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const tab = await openTyping(t, 1440, 'light');
+  await tab.start();
+  await tab.slow(600);
+  await tab.fail();
+  await tab.add('paragraph');
+  await tab.type('Before the save.\nAnd after it.');
+  await tab.idle();
+  equal(await tab.box(), 'Before the save. And after it.');
+  equal(await tab.asks(), true, 'and they count as unsaved');
+  await tab.shot('typing-save-failed');
+});

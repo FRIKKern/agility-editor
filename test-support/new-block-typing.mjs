@@ -10,6 +10,7 @@ const SLOW = `(() => {
   const send = window.fetch;
   window.fetch = async (url, init) => {
     if (init?.method === 'PUT' && window.slow) await new Promise((done) => setTimeout(done, window.slow));
+    if (init?.method === 'PUT' && window.fail) return Response.json({ error: 'No.' }, { status: 500 });
     return send(url, init);
   };
 })()`;
@@ -52,6 +53,9 @@ export async function openTyping(t, width, scheme) {
       return { before: await blocks() };
     },
     slow: (/** @type {number} */ ms) => evaluate(`window.slow = ${ms}; true`),
+    fail: () => evaluate('window.fail = true'),
+    /** What is typed in the open box. */
+    box: () => evaluate(`(({ value, textContent }) => value ?? textContent)(document.activeElement)`),
     /** Opens + Block by keys and presses Enter on a block. Returns at once. @param {string} id */
     async add(id) {
       const button = `${CONTENT} [data-template-id=${id}] [data-slot=button]`;
