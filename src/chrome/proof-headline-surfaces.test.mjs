@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { standaloneFixture } from '../../test-support/standalone-shell.mjs';
 import { CLEAN, CLEAN_WITH_GAPS, SURFACES_EVENT, surfacesHeadline } from './proof-headline.js';
-import { mountStandaloneProof } from './standalone-proof.js';
+import { mountStandaloneProof, readerNotes } from './standalone-proof.js';
 import { mountSurfaceParity } from './surface-parity.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -124,4 +124,14 @@ test('after a publish request, starter links and blocks readers won’t see are 
   showBundle(/** @type {any} */ ({ section: { blocks: blocks.slice(1, 2) }, rev: '2' }), { bundle: clean });
   showPublished();
   match(elements.get('proof-next').textContent, /^Checked: 1 block with a starter link\. It doesn’t block/);
+});
+
+test('starter words are no link: each is counted as what it is', () => {
+  const of = (/** @type {any[]} */ ...blocks) => readerNotes(/** @type {any} */ ({ section: { blocks } }));
+  deepEqual(of({ id: 'h', type: 'heading', heading: 'Write a heading', level: 1 }),
+    { links: 0, words: true, unseen: 0 });
+  deepEqual(of({ id: 'a', type: 'action', label: 'Find us', href: 'https://example.com/' }),
+    { links: 1, words: false, unseen: 0 });
+  deepEqual(of({ id: 'a', type: 'action', label: 'Name this link', href: 'https://example.com/' }),
+    { links: 1, words: true, unseen: 0 });
 });

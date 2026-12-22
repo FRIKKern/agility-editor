@@ -111,6 +111,11 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
     }));
     fixes.hidden = !blocks.length;
   }
+  /** The page was opened again: the same words may stand in another block now. */
+  function follow() {
+    if (!busy && app.publishFix?.length) fix(app.publishFix.slice(0, 1));
+  }
+  app.editor.addEventListener('bp-agility:reopen', follow);
   /** Nothing is being looked at. A publish that worked is told here only, once, whoever found out. The app knows it
    * from `standing` in barkpark-publish.js. */
   function idle() {
@@ -229,6 +234,7 @@ export function mountPublishPanel(app, container, { onPublished, checkFirst = SA
   return { refresh: changed, destroy() {
     gone = true;
     watch?.disconnect();
+    app.editor.removeEventListener('bp-agility:reopen', follow);
     app.editor.removeEventListener('bp-agility:ops', changed);
     app.editor.removeEventListener('bp-agility:unsaved', changed);
     app.editor.removeEventListener('bp-agility:reopen', checked);

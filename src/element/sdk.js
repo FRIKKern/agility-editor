@@ -188,7 +188,7 @@ export async function mountAgilityEditor(container, options = {}) {
     save: saves.save,
     /** The step before publishing: `first` when readers can't see the page yet. It publishes nothing. */
     reviewPublish: publisher.review,
-    /** What to do before the page can be published, or why it can't be, in one sentence. '' when it can be tried. */
+    /** What to do before the page can be published, or why it can't be. '' when it can be tried. */
     get publishBlock() { return publisher.block; },
     /** The blocks that `publishBlock` is about, `{ id, name }`, for `editor.focusBlock(id)`. Often none. */
     get publishFix() { return publisher.fix; },

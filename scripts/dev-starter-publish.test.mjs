@@ -24,8 +24,14 @@ const PAGE = [
 const SAID = `(() => { const node = ${query('[data-slot=agility-publish-why]')}, box = node.getBoundingClientRect();
   return { text: node.textContent, seen: node.checkVisibility() && box.height > 0,
     inside: box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth }; })()`;
-const IN_VIEW = `(({ top, bottom }) => bottom > 0 && top < innerHeight)(
-  ${query('bp-agility [data-block-id=next]')}.getBoundingClientRect())`;
+/** Where the block is, between what stays over the page: the bar above, and on a phone the panel below. */
+const CLEAR = (/** @type {string} */ id) => `(() => {
+  const box = (node) => node?.checkVisibility() ? node.getBoundingClientRect() : undefined;
+  const block = box(${query('bp-agility [data-block-id=BLOCK]')}), bar = box(${query('[data-slot=agility-bar]')});
+  const panel = document.querySelector('.inspector'), style = getComputedStyle(panel);
+  const over = style.position === 'sticky' && style.bottom !== 'auto' ? box(panel) : undefined;
+  return { top: block.top, bottom: block.bottom, bar: Math.max(0, bar?.bottom ?? 0), low: over?.top ?? innerHeight };
+})()`.replace('BLOCK', id);
 
 test('Publish request waits for starter words, and a press goes to the first', { timeout: 240000, skip: !findChrome() },
   async (t) => {
@@ -49,21 +55,31 @@ test('Publish request waits for starter words, and a press goes to the first', {
       equal(await evaluate(NOTE), 'Starter words in 2 blocks', at);
       await shot('1-before');
 
-      if (phone) {
+      const clear = async (/** @type {string} */ id) => {
+        // At large text a block can be higher than the room there is: then its start is what shows.
+        await until(() => evaluate(CLEAR(id)), ({ top, bottom, bar, low }) => top >= bar - 1
+          && (bottom <= low + 1 || (bottom - top > low - bar && top < low)));
+      };
+      /** Presses Publish request, up in the header: by touch, with the keyboard or with the mouse. */
+      const ask = async () => {
+        await evaluate('scrollTo(0, 0)');
+        if (large && !phone) {
+          await evaluate(`${query(PUBLISH)}.focus()`);
+          return press('Enter');
+        }
+        if (!phone) return click(PUBLISH);
         const [x, y] = await evaluate(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(
           ${query(PUBLISH)}.getBoundingClientRect())`);
         await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
         await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      } else if (large) {
-        await evaluate(`${query(PUBLISH)}.focus()`);
-        await press('Enter');
-      } else await click(PUBLISH);
+      };
+      await ask();
       await until(() => evaluate(is('[data-block-id=next]')), Boolean);
       const said = await until(() => evaluate(SAID), ({ seen }) => seen);
       ok(said.inside, `${at}: the words are inside the window`);
       equal(said.text, '2 blocks still have starter words. The first says “Write a heading”. '
         + 'Write something else there, or delete the block.', at);
-      ok(await evaluate(IN_VIEW), `${at}: the block is in view`);
+      await clear('next');
       await shot('2-first');
 
       // Enter opens the words, chosen, so typing takes their place.
@@ -75,9 +91,14 @@ test('Publish request waits for starter words, and a press goes to the first', {
       deepEqual(await evaluate(`${EDITOR}.section.blocks.map((block) => block.heading ?? '')`),
         ['Trail guide', '', 'Before you go', ''], at);
       await until(() => evaluate(`!${EDITOR}.hasAttribute('draft-saving')`), Boolean);
-      await evaluate(`${EDITOR}.focusBlock('last')`);
+      await ask();
+      await until(() => evaluate(is('[data-block-id=last]')), Boolean);
+      equal((await until(() => evaluate(SAID), ({ seen }) => seen)).text, '1 block still has starter words: “Write a '
+        + 'paragraph”. Write something else there, or delete the block.', at);
+      await clear('last');
+      await shot('3-second');
       await press('Delete');
       await until(() => evaluate(NOTE), (note) => note === 'Run Check page first');
-      await shot('3-none-left');
+      await shot('4-none-left');
     }
   });

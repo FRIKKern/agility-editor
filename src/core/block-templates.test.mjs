@@ -170,7 +170,7 @@ test('form-group is one form whose own title and intro are its words, bound to n
     id: 'form-group-form-1', type: 'form', kind: 'questionnaire', title: 'Form title',
     intro: 'Add form instructions.', questions: undefined,
   });
-  assert.equal(form.questions[0].prompt, 'Your response');
+  assert.equal(form.questions[0].prompt, 'Write your question');
   assert.deepEqual(state.schema.fields, []);
   assert.deepEqual(state.doc, {});
 });

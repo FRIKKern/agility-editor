@@ -32,7 +32,8 @@ export function readerNotes(saved) {
   try {
     const shown = readerState(/** @type {any} */ (saved?.section), saved?.fields, saved?.values);
     const notes = starterNotes(directBlocks(shown.section), shown.context.doc, saved?.fields);
-    return { links: notes.length, words: notes.some(({ words }) => words), unseen: shown.gaps.length };
+    return { links: notes.filter(({ link }) => link).length, words: notes.some(({ words }) => words),
+      unseen: shown.gaps.length };
   } catch { return {}; }
 }
 

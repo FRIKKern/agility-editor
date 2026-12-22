@@ -34,9 +34,9 @@ test('every template’s own words hold a publish back, field by field; the star
 test('an author’s own “0 min” is no starter words; an old block with an untouched label still is', () => {
   deepEqual(starterBlocks(page(metric('0 min', 'Waiting time'))), []);
   const old = starterBlocks(page(metric('0 min', 'Say what this figure counts')));
-  deepEqual(old, [{ id: 'b1', name: 'Metric “0 min”', words: 'Say what this figure counts' }]);
+  deepEqual(old.map(({ name, words }) => [name, words]), [['Metric “0 min”', 'Say what this figure counts']]);
   equal(starterStop(old)?.what, '1 block still has starter words: “Say what this figure counts”. '
-    + 'Write something else there, or delete the block.');
+    + 'Write something else there.', 'the page’s only block can’t be deleted');
   equal(starterBlocks(page(metric('00 min', 'Waiting time'))).length, 1, 'the template’s figure is no answer');
 });
 
@@ -46,7 +46,7 @@ test('it says how many are left and names the first; one changed letter or a del
   deepEqual(starterStop(starterBlocks(page({ type: 'figure', caption: '' }, words, heading))), {
     what: '2 blocks still have starter words. The first says “Write a paragraph”. '
       + 'Write something else there, or delete the block.',
-    short: '2 blocks with starter words: “Write a paragraph”. Write something else, or delete it.',
+    short: '2 blocks with starter words: “Write a paragraph”. Write something else there, or delete the block.',
     note: 'Starter words in 2 blocks',
   });
   deepEqual(starterFix(page(words, heading))?.blocks,
@@ -58,9 +58,45 @@ test('it says how many are left and names the first; one changed letter or a del
 test('a link that is still the template’s is no words, and words from a field count as readers see them', () => {
   const link = { type: 'action', label: 'Name this link', href: 'https://example.com/' };
   deepEqual(starterBlocks(page({ ...link, label: 'Plan your visit' })), []);
-  deepEqual(starterBlocks(page(link)), [{ id: 'b1', name: 'Action “Name this link”', words: 'Name this link' }]);
+  deepEqual(starterBlocks(page(link)).map(({ words }) => words), ['Name this link']);
   const bound = { type: 'heading', heading: 'Write a heading', level: 2, binding: { field: 'intro' } };
   const fields = [{ name: 'intro', title: 'Intro', type: 'string' }];
   deepEqual(starterBlocks({ ...page(bound), fields, values: { intro: 'Opening hours' } }), []);
   equal(starterBlocks({ ...page(bound), fields, values: { intro: 'Write a heading' } }).length, 1);
+});
+
+const first = (/** @type {any} */ block) => starterBlocks(page(block))[0]?.words;
+
+test('a list counts as readers see it: with a tick, or below another; the old template’s only all three', () => {
+  const list = (/** @type {any[]} */ ...items) => first({ type: 'list', items });
+  equal(list('Bring water', { text: 'Write the first point.', checked: true }), 'Write the first point');
+  equal(list({ text: 'Bring', children: [{ type: 'list', items: ['Write the second point.'] }] }),
+    'Write the second point');
+  const old = ['First point', 'Second point', 'Third point'];
+  equal(list(...old), 'First point');
+  equal(list({ text: old[0], checked: false }, old[1], old[2], 'Another'), 'First point');
+  equal(list(old[0], 'Bring water', old[2]), undefined, 'an author may well write these');
+});
+
+test('a form counts its intro under each name it can have, and its question; not words that no reader gets', () => {
+  const form = { type: 'form', title: 'Trail day', questions: [{ id: 'q', type: 'text', prompt: 'Your name' }] };
+  for (const name of ['intro', 'text', 'description']) {
+    equal(first({ ...form, [name]: 'Add form instructions.' }), 'Add form instructions', name);
+  }
+  equal(first({ ...form, intro: 'Tell us if you can come.', text: 'Add form instructions.' }), undefined, 'unseen');
+  equal(first({ ...form, questions: [...form.questions, { id: 'r', label: 'Write your question' }] }),
+    'Write your question');
+  equal(first({ ...form, questions: [{ id: 'q', prompt: 'Your response' }] }), undefined);
+});
+
+test('in a block filled from a field the way out is the one that is open', () => {
+  const fields = [{ name: 'intro', title: 'Intro', type: 'string' }], binding = { field: 'intro', mode: 'text' };
+  const next = (/** @type {any} */ block, /** @type {string} */ value) =>
+    starterBlocks({ ...page({ ...block, binding }), fields, values: { intro: value } })[0]?.next;
+  equal(next({ type: 'heading', heading: 'Old', level: 2 }, 'Write a heading'),
+    'The words come from “Intro”. Change them there, or stop filling the block and write something else.');
+  equal(next(metric('00%', 'Say what this figure counts'), 'Visitors'), 'Write something else there.');
+  equal(next({ type: 'form', title: 'Trail day', intro: 'Add form instructions.' }, 'Open today'),
+    'The block is filled from “Intro”. Stop filling it, then write something else there.', 'readers get the intro');
+  equal(next({ type: 'list', items: ['Write the first point.'] }, 'Open today'), undefined);
 });

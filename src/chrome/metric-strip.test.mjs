@@ -12,7 +12,7 @@ import { transformWebToMail } from '../ops/mail-transform.js';
 import { renderTuiFrame, validateTuiFrame } from '../ops/tui-render.js';
 import { project } from './tui-project.js';
 
-const FIGURES = ['00%', '00 min', '00'];
+const FIGURES = ['00%', '00 min', '00 h'];
 const LABEL = 'Say what this figure counts';
 
 const strip = () => instantiateTemplate('metric-strip', {

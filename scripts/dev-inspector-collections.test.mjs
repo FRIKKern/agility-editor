@@ -172,7 +172,7 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo
     await until(() => evaluate(`${FIND(ordered)}.getAttribute('aria-checked')`), (state) => state === 'true',
       'Ordered checked');
     await edit(`${PANEL} [name=list-start]`, '3');
-    const points = ['Bring water', 'Pack a map', 'Second point', 'Third point'];
+    const points = ['Bring water', 'Pack a map', 'Write the second point.', 'Write the third point.'];
     const updated = await applied(list.id, (block) => block.start === 3);
     deepEqual([updated.ordered, updated.items], [true, [{ text: points[0], checked: false }, ...points.slice(1)]]);
     await surfaces(list.id, points, 'First point');
@@ -207,10 +207,11 @@ test('List and Form group Apply updates Web, /live, Email and Terminal, and Undo
     await edit(formBox('submit'), 'Send survey');
     await applied(form.id, (block) => block.questions[0].prompt === 'Your route');
     const words = ['Trail survey', 'Tell us about your hike.', 'Your route', 'Ridge path'];
-    await surfaces(form.id, [...words, 'Send survey'], 'Your response',
+    await surfaces(form.id, [...words, 'Send survey'], 'Write your question',
       [...words, 'Open the page to see this form.']);
     await select(form.id);
     await capture('form');
     await undo(form);
-    await until(() => read(BLOCK(form.id)), (text) => text.includes('Your response') && !text.includes('Your route'));
+    await until(() => read(BLOCK(form.id)), (text) =>
+      text.includes('Write your question') && !text.includes('Your route'));
   });

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { starterNotes, starterText, starterWords } from './starter-words.js';
 
 const HEADING = { id: 'h', type: 'heading', heading: 'Write a heading' };
+const POINTS = ['first', 'second', 'third'].map((nth) => `Write the ${nth} point.`);
 const HEADING_NOTE = 'Heading “Write a heading” still says its starter words.';
 /** @param {unknown} blocks */
 const alone = (blocks) => starterNotes(blocks).map((note) => note.alone);
@@ -161,16 +162,16 @@ test('the same proxy twice in a list, or as a block and its doc, is described on
 });
 
 test('a list block\'s items are described once and named with no live built-in', () => {
-  const LIST_NOTE = 'List “First point” still says its starter words.';
+  const LIST_NOTE = 'List “Write the first point” still says its starter words.';
   /** @type {Map<string, number>} */ const reads = new Map();
-  const items = counted(['First point', 'Second point', 'Third point'], reads, 'items');
+  const items = counted(POINTS, reads, 'items');
   deepEqual(alone([{ id: 'l', type: 'list', items }]), [LIST_NOTE]);
   for (const [key, count] of reads) {
     equal(key.includes(' get:'), false, `${key} is got`);
     equal(count, 1, `${key} once`);
   }
   equal(reads.get('items describe:length'), 1);
-  const list = { id: 'l', type: 'list', items: ['First point', 'Second point', 'Third point'] };
+  const list = { id: 'l', type: 'list', items: POINTS };
   /** @type {[object, PropertyKey, unknown][]} */ const members = [
     [Number, 'isSafeInteger', Number.isSafeInteger], [Number, 'isFinite', Number.isFinite],
     [Reflect, 'ownKeys', Reflect.ownKeys], [Reflect, 'apply', Reflect.apply],
@@ -199,10 +200,10 @@ test('a list whose own length is past 2^32 - 1 is unreadable and throws nothing'
       return key === 'length' ? { ...entry, value: 2 ** 40 } : entry;
     },
   });
-  deepEqual(alone([{ id: 'l', type: 'list', items: huge(['First point']) }, HEADING]), [HEADING_NOTE]);
+  deepEqual(alone([{ id: 'l', type: 'list', items: huge(['Write the first point.']) }, HEADING]), [HEADING_NOTE]);
   equal(starterText(/** @type {never} */ (huge([{ alone: 'One.', item: 'One', words: true }]))), '');
-  deepEqual(alone([{ id: 'l', type: 'list', items: ['First point'] }]),
-    ['List “First point” still says its starter words.']);
+  deepEqual(alone([{ id: 'l', type: 'list', items: ['Write the first point.'] }]),
+    ['List “Write the first point” still says its starter words.']);
 });
 
 test('15,000 levels or past 2^18 objects and keys stop the read, and no call throws', () => {

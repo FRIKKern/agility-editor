@@ -29,7 +29,7 @@ const STARTERS = [
   { id: 'quote-block-1', words: 'Add a quotation', read: (b) => b.text, field: 'textarea' },
   { id: 'action-block-1', words: 'Name this link', read: (b) => b.label, field: ACTION_LABEL },
   { id: 'metric-strip-first-1', words: '00%', read: (b) => b.title, field: '[name=metricFigure]' },
-  { id: 'list-items-1', words: 'First point', read: (b) => b.items[0], field: '[name=list-item]' },
+  { id: 'list-items-1', words: 'Write the first point.', read: (b) => b.items[0], field: '[name=list-item]' },
   { id: 'form-group-form-1', words: 'Form title', read: (b) => b.title, field: '[name=form-title]' },
   { id: 'callout-card-message-1', words: 'Add a key detail.', read: (b) => b.text, field: '[name=body]' },
 ];

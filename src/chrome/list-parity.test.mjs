@@ -10,7 +10,7 @@ import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
 import { mailBody } from '../../test-support/mail-frame.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const POINTS = ['First point', 'Second point', 'Third point'];
+const POINTS = ['Write the first point.', 'Write the second point.', 'Write the third point.'];
 const STEPS = { id: 'steps', type: 'list', ordered: true, items: ['Register', {
   text: 'Prepare', children: [{ type: 'list', items: ['Bring a notebook'] }] }, 'Arrive early'] };
 

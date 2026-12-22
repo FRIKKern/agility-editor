@@ -27,9 +27,9 @@ const TEMPLATES = {
   'split-feature': [['title', 'detail', 'media'], ['Feature title', 'Describe the feature.']],
   'callout-card': [['message'], ['Add a key detail.']],
   'metric-strip': [['first', 'second', 'third'],
-    ['00%', '00 min', '00'].flatMap((figure) => [figure, 'Say what this figure counts'])],
-  list: [['items'], ['First point', 'Second point', 'Third point']],
-  'form-group': [['form'], ['Form title', 'Add form instructions.', 'Your response']],
+    ['00%', '00 min', '00 h'].flatMap((figure) => [figure, 'Say what this figure counts'])],
+  list: [['items'], ['Write the first point.', 'Write the second point.', 'Write the third point.']],
+  'form-group': [['form'], ['Form title', 'Add form instructions.', 'Write your question']],
 };
 const query = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const ids = (draft) => draft.section.blocks.map(({ id }) => id);

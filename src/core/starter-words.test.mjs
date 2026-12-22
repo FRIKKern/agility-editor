@@ -54,7 +54,7 @@ test('the Basics Action names its starter words and its link, and goes quiet onc
   const { state, blockIds } = instantiateTemplate('action', { section: createM1Page(), ...EMPTY });
   const [id] = blockIds;
   deepEqual(starterNotes(state.section.blocks), [{
-    blockId: id, name: 'Action “Name this link”',
+    blockId: id, name: 'Action “Name this link”', link: true,
     alone: 'Action “Name this link” still says its starter words and links to example.com.',
     item: 'Action “Name this link” (also links to example.com)', words: true, fix: 'label',
   }]);
@@ -84,7 +84,7 @@ test('a metric reads as the palette names it, by its figure; Optional fields sta
   const { state, blockIds } = instantiateTemplate('metric-strip', { section: createM1Page(), ...EMPTY });
   deepEqual(alone(state.section.blocks.filter(({ id }) => blockIds.includes(id))), [
     'Metric “00%” still says its starter words.', 'Metric “00 min” still says its starter words.',
-    'Metric “00” still says its starter words.',
+    'Metric “00 h” still says its starter words.',
   ]);
   deepEqual(alone([{ id: 'm', type: 'callout', tone: 'metric', title: '48%', text: 'Say what this figure counts' }]),
     ['Metric “48%” still says its starter words.']);
@@ -100,7 +100,7 @@ test('a metric reads as the palette names it, by its figure; Optional fields sta
 test('one starter among changed words still counts; words that merely contain them do not', () => {
   deepEqual(starterNotes([
     { id: 'q', type: 'quote', text: 'Add a quotation', attribution: 'Ada' },
-    { id: 'l', type: 'list', items: ['Bring water', 'Second point'] },
+    { id: 'l', type: 'list', items: ['Bring water', 'Write the second point.'] },
     { id: 'p', type: 'paragraph', text: 'Write a paragraph. Then another.' },
     { id: 'h', type: 'paragraph', text: 'Write a heading' },
   ]).map(({ blockId }) => blockId), ['q', 'l'], 'a starter counts only in the slot and type it came from');

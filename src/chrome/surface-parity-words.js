@@ -1,6 +1,6 @@
 // The words the surface comparison says beside the surface switch's previews and in the Web proof's note: how each
 // preview compares with Web, and what stops one being built, named by block.
-import { starterText } from '../core/starter-words.js';
+import { STARTER_WORDS, starterText } from '../core/starter-words.js';
 import { gapLines } from './proof-note-shows.js';
 import { shortShowName } from './show-label.js';
 
@@ -67,7 +67,12 @@ export function proofNoteText(parity, cols, blockNames) {
     `${name} ${parity[key].blocked ? '' : 'shows '}${shortCopy(parity[key], where, blockNames)}`);
   const which = shown.map(([, name]) => name).join(' and ');
   // the note names whose differences don't block: a blocked Proof above it has its own that do
-  const free = `${which} differences don’t block publishing. See the ${which} preview${shown[1] ? 's' : ''}.`;
+  // Starter words do block it. They are in the counts, and their own line says what to do.
+  const starts = (parity.starters ?? []).some(({ words }) => words);
+  const other = shown.some(([key]) => parity[key].blocked
+    || parity[key].differences.some(({ message }) => message !== STARTER_WORDS));
+  const free = `${!starts ? `${which} differences don’t block publishing. ` : !other ? ''
+    : `The other ${which} differences don’t block publishing. `}See the ${which} preview${shown[1] ? 's' : ''}.`;
   const note = findings.length && `${findings.join(' and ')}.\n${free}`;
   const problems = [...parity.deadLinks ?? [], ...parity.refusedImages ?? []].map(({ message }) => message);
   return [...missing, starterText(parity.starters ?? []), ...problems, note].filter(Boolean).join('\n');

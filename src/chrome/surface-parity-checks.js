@@ -1,4 +1,4 @@
-import { starterNotes } from '../core/starter-words.js';
+import { STARTER_WORDS, starterNotes } from '../core/starter-words.js';
 import { auditTuiFocus } from '../core/tui-flow.js';
 import { readerState } from '../model/bound-display.js';
 import { deadAnchorLinks } from '../model/heading-anchor.js';
@@ -148,7 +148,7 @@ export function createSurfaceParity(section, fields, values = {}) {
     const blocks = directBlocks(shown?.section);
     const starters = starterNotes(blocks, shown?.context.doc, fields);
     const words = starters.filter((note) => note.words).map(({ blockId, fix, fieldIndex }) => ({
-      blockId, message: 'Still uses starter words.', ...(fix && { fix }),
+      blockId, message: STARTER_WORDS, ...(fix && { fix }),
       ...(fieldIndex !== undefined && { fieldIndex }),
     }));
     const withWords = (/** @type {Parity} */ parity) =>

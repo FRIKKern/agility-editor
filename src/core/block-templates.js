@@ -6,7 +6,7 @@ import { BREAKPOINT_WIDTHS, selectFrame } from '../geometry/breakpoints.js';
 import { frameAt, frameNames, isPinned, validateSection } from '../model/place.js';
 import { isHeading } from '../model/reader-words.js';
 import { OpRefused } from '../ops/place.js';
-import { COMPOSITIONS } from './block-template-catalog.js';
+import { COMPOSITIONS, QUESTION } from './block-template-catalog.js';
 import { mint, mintGroup, reservedNames } from './block-template-ids.js';
 import { isAdmittedComposition } from './composition-admission.js';
 import { add, edgeOf, has, includes, isTrack, MAX_TRACKS, newSet, planFrame, typeError }
@@ -200,7 +200,7 @@ function plan(r, template, doc, opts) {
     /** @type {Block} */ const next = { ...clone(members[i].block), id: blockIds[i] };
     if (below && own(next, 'level') === 1) put(next, 'level', 2);
     if (own(next, 'type') === 'form') {
-      put(next, 'questions', [{ id: mint(names, `${next.id}-response`), type: 'text', prompt: 'Your response' }]);
+      put(next, 'questions', [{ id: mint(names, `${next.id}-response`), type: 'text', prompt: QUESTION }]);
     }
     append(state.section.blocks, next);
   }

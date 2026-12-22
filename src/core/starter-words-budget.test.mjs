@@ -4,7 +4,7 @@ import { starterNotes, starterWords } from './starter-words.js';
 
 const HEADING = { id: 'h', type: 'heading', heading: 'Write a heading' };
 const HEADING_NOTE = 'Heading “Write a heading” still says its starter words.';
-const LIST_NOTE = 'List “First point” still says its starter words.';
+const LIST_NOTE = 'List “Write the first point” still says its starter words.';
 
 /** A copy of `base` with `count` more own keys. @param {object} base @param {number} count */
 function wide(base, count) {
@@ -14,7 +14,7 @@ function wide(base, count) {
 }
 
 test('a wide block or a long list repeated thousands of times is read and noted once per call', () => {
-  const block = wide(HEADING, 50_000), items = Array(50_000).fill('First point');
+  const block = wide(HEADING, 50_000), items = Array(50_000).fill('Write the first point.');
   const list = { id: 'l', type: 'list', items };
   const start = performance.now();
   const notes = [starterNotes(Array(5000).fill(block)), starterNotes(Array(5000).fill(list))];

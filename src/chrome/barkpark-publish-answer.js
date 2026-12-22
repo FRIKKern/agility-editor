@@ -70,6 +70,11 @@ export function starterRefusal({ sections, fields, values }) {
   const fix = starterFix({ section: sections[0], fields, values });
   return fix && no('to-fix', fix.text, { toFix: fix });
 }
+/** @param {SentPage} page @param {(no: Refusal) => Error} refuse */
+export function checkStarters(page, refuse) {
+  const starters = starterRefusal(page);
+  if (starters) throw refuse(starters);
+}
 export const UNKNOWN = no('unconfirmed', SAY.again, { unconfirmed: true });
 
 /** Barkpark is busy, down or has too many requests. @param {Response} response @param {any} data */

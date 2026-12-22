@@ -84,8 +84,15 @@ test('a press on the waiting Publish request goes to the block, and the canvas l
 test('an app that asks the handle itself is refused too, and nothing is sent', async () => {
   const server = publisher({ draft: savedDraft(WORDS) });
   const store = /** @type {any} */ (barkparkDraft(server.options)), page = await store.load();
-  const error = await refusal(store.publish(page, await store.review(page)));
+  const error = await refusal(store.review(page));
   assert.deepEqual([error.reason, error.message], ['to-fix', `Nothing was published. ${SAYS}`]);
+  assert.deepEqual(server.kinds(), ['read'], 'Barkpark isn’t asked for a review either');
+  const other = structuredClone(page);
+  other.section.blocks[1].text = 'My own words';
+  const saved = await store.save(other), review = await store.review(saved);
+  const wrong = structuredClone(saved);
+  wrong.section.blocks[1].text = WORDS;
+  assert.ok((await refusal(store.publish(wrong, review))).reason);
   assert.deepEqual([server.sent(), server.rows.published], [[], fullPage()]);
 });
 
@@ -110,4 +117,21 @@ test('an author’s own “0 min” is published', async (t) => {
   await press(STEP);
   await press(SEND);
   assert.equal(server.rows.published.sections[0].blocks[1].title, '0 min');
+});
+
+test('after a reopen “Go to” leads to the block that has the words now', async (t) => {
+  const { server, app, press, status, buttons } = await mount(t, { draft: savedDraft(WORDS) });
+  assert.deepEqual([status.textContent, buttons()], [SAYS, [GO]]);
+  const draft = savedDraft(WORDS), [section] = draft.sections;
+  section.blocks[1].id = 'p9';
+  for (const frame of Object.values(/** @type {any} */ (section.layout.frames))) {
+    if (!frame.places?.p1) continue;
+    frame.places.p9 = frame.places.p1;
+    delete frame.places.p1;
+  }
+  server.rows.draft = { ...draft, _rev: 'd8' };
+  await app.reopen();
+  assert.deepEqual([status.textContent, buttons()], [SAYS, [GO]], 'the same words, in another block');
+  await press(GO);
+  assert.deepEqual(app.editor.selected, ['p9']);
 });

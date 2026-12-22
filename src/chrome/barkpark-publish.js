@@ -11,7 +11,7 @@
 //
 // `standing` is the one place that decides what is known about the last publish, and every sentence starts with it.
 import {
-  NO_DRAFTS, NOTHING, publishError, reviewError, said, SAY, starterRefusal, stopped, UNKNOWN,
+  checkStarters, NO_DRAFTS, NOTHING, publishError, reviewError, said, SAY, stopped, UNKNOWN,
 } from './barkpark-publish-answer.js';
 import { publishWrite } from './barkpark-publish-write.js';
 import { isRecord, isText, reviewIn, sameAsStored, samePublished, shownOf } from './barkpark-published.js';
@@ -53,12 +53,13 @@ export function publishing({ routes, contentOf, read, check, opened, reach }) {
   /** @param {Draft} draft @param {any} [error] */
   const unanswered = (draft, error) =>
     refuse(draft, { ...UNKNOWN, more: { ...UNKNOWN.more, cause: error?.cause } });
-  /** The page has changed since a publish without an answer. @param {Draft} draft */
+  /** The page has changed since an unanswered publish. @param {Draft} draft */
   const lost = (draft) => latest?.draft.rev === draft.rev && Boolean(latest.lost);
 
   /** @param {Draft} draft @param {AbortSignal} [signal] @returns {Promise<Review>} */
   async function review(draft, signal) {
     check();
+    if (draft.draft !== false) checkStarters(contentOf(draft), (no) => refuse(draft, no));
     if ((await settle(draft, signal)).draft === false) {
       throw stopped('nothing', noDrafts ? NO_DRAFTS : NOTHING);
     }
@@ -90,7 +91,7 @@ export function publishing({ routes, contentOf, read, check, opened, reach }) {
     const replaced = before !== null && base !== undefined && base !== publishedRevision;
     const seen = Object.freeze({ first: before === null, replaced, before, after: result });
     if (base === undefined) base = publishedRevision;
-    // A publish of this version that had no answer may still arrive, whatever has been reviewed since.
+    // An unanswered publish may still arrive.
     const unsure = latest?.draft.rev === draft.rev && latest.unsure;
     latest = { draft, sent, code, base: publishedRevision, after: structuredClone(result), unsure };
     records.set(seen, latest);
@@ -106,7 +107,7 @@ export function publishing({ routes, contentOf, read, check, opened, reach }) {
     record.done = page;
     return page;
   }
-  /** What became of a publish that had no answer. Reads once and sends nothing.
+  /** What became of an unanswered publish. Reads once.
    * @param {Record_} record @param {AbortSignal} [signal] @returns {Promise<'landed' | 'waiting' | 'changed'>} */
   async function ask(record, signal) {
     const { response, data } = await reach(routes.rowsUrl, signal, undefined, false)
@@ -163,7 +164,7 @@ export function publishing({ routes, contentOf, read, check, opened, reach }) {
     }
     const refused = publishError(response, data, record.sent) ?? UNKNOWN;
     if (refused.reason === 'unconfirmed') throw refuse(draft, refused);
-    // This one was refused. One before it, without an answer, may have arrived after it was asked about.
+    // This one was refused. An unanswered one before it may have arrived since.
     record.unsure = before;
     const found = before ? await ask(record, signal) : undefined;
     if (found === 'landed') return record.done;
@@ -190,8 +191,7 @@ export function publishing({ routes, contentOf, read, check, opened, reach }) {
     if (!same || !samePublished(asSent(contentOf(draft)), record.sent)) {
       throw refuse(draft, { reason: 'outdated', what: SAY.outdated });
     }
-    const starters = starterRefusal(contentOf(draft));
-    if (starters) throw refuse(draft, starters);
+    checkStarters(contentOf(draft), (no) => refuse(draft, no));
     record.sending = send(record, signal).finally(() => { record.sending = undefined; });
     return record.sending;
   }

@@ -16,8 +16,14 @@ const IDS = [];
 /** The same ids, asked through Set methods taken at load. */
 const TAKEN = /** @type {Set<string>} */ (construct(SavedSet, []));
 
-/** A figure over its label, 7 tracks wide. No author writes these figures as their own: a page can't be published while
- * one is left, so "0 min" would stop one who means it. @param {string} key @param {string} title @param {number} col
+/** A page can't be published while a template's words are left (starter-blocks.js), so none of them is something an
+ * author may well write. */
+const LIST_ITEMS = ['Write the first point.', 'Write the second point.', 'Write the third point.'];
+/** A Form group's one question. */
+export const QUESTION = 'Write your question';
+
+/** A figure over its label, 7 tracks wide, in figures no author writes: "0 min" and "00" would be.
+ * @param {string} key @param {string} title @param {number} col
  * @returns {Member} */
 const metric = (key, title, col) => ({
   key, block: { type: 'callout', tone: 'metric', title, text: 'Say what this figure counts' },
@@ -59,10 +65,10 @@ export const COMPOSITIONS = [
   composition('metric-strip', 'Metric strip', 'normal', [
     metric('first', '00%', 1),
     metric('second', '00 min', 8),
-    metric('third', '00', 15),
+    metric('third', '00 h', 15),
   ]),
   composition('list', 'List', 'normal', [
-    { key: 'items', block: { type: 'list', items: ['First point', 'Second point', 'Third point'] },
+    { key: 'items', block: { type: 'list', items: LIST_ITEMS },
       wide: [1, 1, 2, 15] },
   ]),
   // A form names itself: its own title and intro are its words, edited in place like any block's.

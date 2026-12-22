@@ -32,9 +32,9 @@ const BEFORE = {
   '+ hero': '28acfca39dca3440',
   '+ split-feature': '4fbb8a6481549b24',
   '+ callout-card': 'be20ac1444d4e9b7',
-  '+ metric-strip': '603ff94ce0710aec',
-  '+ list': 'eddda910f080f145',
-  '+ form-group': '59f08f063c0620ac',
+  '+ metric-strip': '8dc09017202e70ca',
+  '+ list': '8e2c8017b73bf6e2',
+  '+ form-group': 'cc527b1ca609b14c',
 };
 
 const emailTheme = /** @type {any} */ ({ ink: [10, 10, 10], paper: [253, 252, 251] });

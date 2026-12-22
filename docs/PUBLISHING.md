@@ -31,7 +31,7 @@ The panel tells the author to use Check page. If your app has no such button, sa
 A block from + Block starts with words such as “Write a heading”, and readers would get them as they stand. So nothing
 is published while a block has them: `app.publishBlock` says how many blocks are left and what the first one says,
 `app.publishFix` lists them as `{ id, name }`, and the panel has a button that goes to the first. An author who means
-exactly those words has to write something else.
+exactly those words has to write something else. Only words that readers would see count.
 
 ## What a review holds
 
@@ -64,7 +64,7 @@ Both methods reject with an `error.message` for the author and an `error.reason`
 publish or save. If the page has changed since, it stays true until the page is loaded again or saved. Every message
 starts with what is known.
 
-`app.publishBlock` is what to do before the page can be published, in one sentence, or `''`. Never call `publish` from
+`app.publishBlock` is what to do before the page can be published, or `''`. Never call `publish` from
 a timer, a retry or an autosave.
 
 Pressed while the page is being saved or opened, both methods wait for that first, and are then about the page as it is.

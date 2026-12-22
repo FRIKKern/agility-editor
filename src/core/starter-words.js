@@ -3,10 +3,11 @@
 // Blocks, lists and notes are read as own data once per call, with built-ins taken at load (starter-words-read.js).
 import { canvasLabel, shortLabel } from '../model/block-name.js';
 import { typeName } from '../model/block-type-name.js';
-import { actionWords, blockWords, headingWords, isMetric, paragraphWords } from '../model/block-words.js';
+import { actionWords, blockWords, headingWords, isMetric } from '../model/block-words.js';
 import { displayBlock } from '../model/bound-display.js';
 import { withoutStop } from '../model/short-label.js';
-import { COMPOSITIONS } from './block-template-catalog.js';
+import { COMPOSITIONS, QUESTION } from './block-template-catalog.js';
+import { visibleSlots, wordField } from './starter-visible.js';
 import {
   append, blank, endsQuotedStop, flatOne, holds, host, joined, lookup, memo, normal, once, primitiveText, put,
   readRecord, readRecords, recordOrBlank, setOf, snapshot, textOr, trim,
@@ -15,13 +16,14 @@ import {
 /** @typedef {import('./starter-words-read.js').Memo} Memo */
 
 /** The slots a template fills with words for the author to replace: never its type, tone, kind or level. */
-const WORD_SLOTS = ['heading', 'text', 'title', 'label', 'caption', 'attribution', 'alt', 'items', 'intro'];
+const WORD_SLOTS = ['heading', 'text', 'title', 'label', 'caption', 'attribution', 'alt', 'items', 'below', 'intro',
+  'question'];
 /** The slots a template fills with a link for the author to replace. */
 const LINK_SLOTS = ['href'];
 /** More starter blocks than this are named in one sentence. */
 const ALONE_MAX = 3;
 /** What the author does about them: the note says what's wrong, then this. */
-export const STARTER_NEXT = 'Write your own before you publish.';
+export const STARTER_WORDS = 'Still uses starter words.', STARTER_NEXT = 'Write your own before you publish.';
 
 /** @type {Map<string, Set<string>>} each block type's starter words and links, by `type slot` */
 const STARTERS = new Map();
@@ -40,6 +42,21 @@ for (const { metadata, members } of COMPOSITIONS) {
   }
 }
 
+STARTERS.set('list below', STARTERS.get('list items') ?? new Set()).set('form question', new Set([QUESTION]));
+/** What a new list said before. An author may well write one of them, so only all three count. */
+const OLD_LIST = ['First point', 'Second point', 'Third point'];
+
+/** @param {string} words */
+const isOld = (words) => words === OLD_LIST[0] || words === OLD_LIST[1] || words === OLD_LIST[2];
+/** Whether a list still has all of its old template's items. @param {unknown[]} values */
+function untouched(values) {
+  let left = 0;
+  for (let i = 0; i < OLD_LIST.length; i++) {
+    for (let j = 0; j < values.length; j++) if (textOr(values[j]) === OLD_LIST[i]) { left++; break; }
+  }
+  return left === OLD_LIST.length;
+}
+
 /** The indices of `block[slot]`'s flat values that are a starter of the block's type, and those values.
  * @param {Record<string, unknown>} block @param {string} slot @param {(value: string) => string} read
  * @returns {{ index: number, value: string }[]} */
@@ -48,42 +65,13 @@ function starterIndices(block, slot, read) {
   const starters = typeof type === 'string' ? lookup(STARTERS, `${type} ${slot}`) : undefined;
   /** @type {{ index: number, value: string }[]} */ const out = [];
   if (starters === undefined) return out;
-  const values = flatOne(block[slot]);
+  const values = flatOne(block[slot]), old = slot === 'items' && untouched(values);
   for (let index = 0; index < values.length; index++) {
     const value = values[index];
-    if (typeof value === 'string' && holds(starters, read(value))) append(out, { index, value });
+    if (typeof value !== 'string') continue;
+    if (holds(starters, read(value)) || (old && isOld(read(value)))) append(out, { index, value });
   }
   return out;
-}
-
-/** The inspector's name for a visible word slot. @param {Record<string, unknown>} block @param {string} slot */
-function wordField(block, slot) {
-  if (isMetric(block)) return slot === 'title' ? 'metricFigure' : 'metricLabel';
-  if (slot === 'text' && block.type === 'callout') return 'body';
-  if (slot === 'text' && block.type === 'quote') return 'quote';
-  if (block.type === 'form') return `form-${slot}`;
-  return slot === 'items' ? 'list-item' : slot;
-}
-
-/** Canonical slots for the words a reader sees, including headings saved by earlier templates.
- * @param {Record<string, unknown>} block @param {Memo} seen @returns {Record<string, unknown>} */
-function visibleSlots(block, seen) {
-  const type = block.type, out = blank();
-  put(out, 'type', type);
-  switch (type) {
-    case 'heading': put(out, 'heading', headingWords(block)); return out;
-    case 'paragraph': put(out, 'text', paragraphWords(/** @type {never} */ (block))); return out;
-    case 'action': put(out, 'label', actionWords(block)); return out;
-    case 'quote':
-    case 'callout': {
-      const words = recordOrBlank(blockWords(block), seen);
-      put(out, 'title', words.title);
-      put(out, 'text', words.text);
-      put(out, 'attribution', words.attribution);
-      return out;
-    }
-    default: return block;
-  }
 }
 
 /** How the palette names the block, and its words without their full stop: a metric by its figure alone,
@@ -117,6 +105,17 @@ function wordHits(visible, seen) {
   return out;
 }
 
+/** The words `block` still shows from its template, with the slot each stands in. Never throws.
+ * @param {unknown} block @param {import('../model/binding.js').DocValues} [doc]
+ * @param {import('../model/bound-display.js').FieldTitles} [fields] @returns {{ slot: string, value: string }[]} */
+export function starterHits(block, doc, fields) {
+  try {
+    const seen = memo(), data = readRecord(block, seen);
+    return data ? wordHits(visibleSlots(shownOf(data, snapshot(doc, seen), snapshot(fields, seen), seen), seen), seen)
+      : [];
+  } catch { return []; }
+}
+
 /**
  * The words `block` still shows from its template, trimmed: a box or field that opens on one of them opens with it
  * selected, so typing replaces it. Never throws.
@@ -124,14 +123,10 @@ function wordHits(visible, seen) {
  * @param {import('../model/bound-display.js').FieldTitles} [fields] @returns {Set<string>}
  */
 export function starterWords(block, doc, fields) {
-  try {
-    const seen = memo(), data = readRecord(block, seen);
-    if (!data) return setOf([]);
-    const hits = wordHits(visibleSlots(shownOf(data, snapshot(doc, seen), snapshot(fields, seen), seen), seen), seen);
-    /** @type {string[]} */ const words = [];
-    for (let i = 0; i < hits.length; i++) append(words, trim(hits[i].value));
-    return setOf(words);
-  } catch { return setOf([]); }
+  const hits = starterHits(block, doc, fields);
+  /** @type {string[]} */ const words = [];
+  for (let i = 0; i < hits.length; i++) append(words, trim(hits[i].value));
+  return setOf(words);
 }
 
 /**
@@ -141,7 +136,7 @@ export function starterWords(block, doc, fields) {
  * @param {unknown} blocks @param {import('../model/binding.js').DocValues} [doc]
  * @param {import('../model/bound-display.js').FieldTitles} [fields]
  * @returns {{ blockId: string, name: string, alone: string, item: string, words: boolean, fix?: string,
- *   fieldIndex?: number }[]}
+ *   fieldIndex?: number, link?: boolean }[]}
  */
 export function starterNotes(blocks, doc, fields) {
   /** @type {ReturnType<typeof starterNotes>} */ const notes = [];
@@ -175,8 +170,10 @@ function noteOf(data, docData, titles, seen) {
   const hit = hits.length === 1 ? hits[0] : undefined;
   /** @type {ReturnType<typeof starterNotes>[number]} */
   const note = { blockId: primitiveText(data.id), name, alone: `${name} still ${joined(said, ' and ')}.`, item, words };
-  if (hit !== undefined) put(note, 'fix', wordField(shown, hit.slot));
+  const fix = hit && wordField(shown, hit.slot, hit.index);
+  if (fix) put(note, 'fix', fix);
   if (hit !== undefined && hit.slot === 'items') put(note, 'fieldIndex', hit.index);
+  if (link) put(note, 'link', true);
   return note;
 }
 
