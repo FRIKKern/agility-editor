@@ -18,26 +18,40 @@ export function keepPlace(doc, editor) {
   const win = doc.defaultView;
   if (!win?.performance?.getEntriesByType) return;
   const { pathname, search, hash } = win.location, key = `agility-canvas-height:${pathname}${search}`;
-  /** `asked`: this page had asked the browser not to look as it was left (see leave).
-   * @type {{ wide: number, high?: number, down?: number, asked?: boolean } | null} */ let was = null;
+  // Asking the browser not to look is kept with this visit, also where the page is left before it was done: taking it
+  // back on the way out can come too late. So the page notes that it asked, and the next opening takes it back first.
+  const asked = `agility-canvas-asked:${pathname}${search}`;
+  const note = (/** @type {boolean} */ on) => {
+    try {
+      if (on) win.sessionStorage.setItem(asked, '1');
+      else win.sessionStorage.removeItem(asked);
+      return true;
+    } catch { return false; }
+  };
+  try {
+    if (win.sessionStorage.getItem(asked) && win.history.scrollRestoration === 'manual') {
+      win.history.scrollRestoration = 'auto';
+      note(false);
+    }
+  } catch { /* no storage, so nothing was asked */ }
+  /** @type {{ wide: number, high?: number, down?: number } | null} */ let was = null;
   // A browser can refuse the page its storage: then it opens at the top.
   try { was = JSON.parse(win.sessionStorage.getItem(key) ?? 'null'); } catch { /* as a first visit */ }
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
   const width = () => `${canvas()?.dataset.viewport} ${editor.getAttribute('frame')}`;
   /** @type {string | undefined} the canvas's width as the page opens */ let opened;
   win.addEventListener('pagehide', () => {
-    const asked = mine || undefined;
-    leave(); // left again before it was done
+    if (mine) win.history.scrollRestoration = 'auto'; // left again before it was done: the note stays
     const down = Math.round(win.scrollY);
     try {
       // Never loaded: what was kept still holds, but for a place the author has gone to.
       if (opened === undefined) {
-        if (was) win.sessionStorage.setItem(key, JSON.stringify({ ...was, ...(down > 0 && { down }), asked }));
+        if (was && down > 0) win.sessionStorage.setItem(key, JSON.stringify({ ...was, down }));
         return;
       }
       // At a width the author chose since, the height is another than the page opens with.
       const high = opened === width() ? editor.offsetHeight : undefined;
-      win.sessionStorage.setItem(key, JSON.stringify({ wide: win.innerWidth, high, down, asked }));
+      win.sessionStorage.setItem(key, JSON.stringify({ wide: win.innerWidth, high, down }));
     } catch {
       // Full: a height from before would be wrong.
       try { win.sessionStorage.removeItem(key); } catch { /* refused, as above */ }
@@ -51,10 +65,12 @@ export function keepPlace(doc, editor) {
     && was.down <= 0;
   const failed = doc.getElementById('draft-error');
   let acted = false, keeping = false, drawn = false, mine = false;
-  /** The browser finds the way again from here on, if it was this page that asked it not to. On the way out that can
-   * come too late for the browser's own note, so the next opening says it again. */
+  /** The browser finds the way again from here on, if it was this page that asked it not to. */
   const leave = () => {
-    if (mine) win.history.scrollRestoration = 'auto';
+    if (mine) {
+      win.history.scrollRestoration = 'auto';
+      note(false);
+    }
     mine = false;
   };
   const act = () => {
@@ -98,10 +114,9 @@ export function keepPlace(doc, editor) {
   if (failed) watch.observe(failed, { childList: true, characterData: true, subtree: true });
   for (const type of ['load', 'error']) editor.addEventListener(type, look, true);
   let limit = setTimeout(release, LIMIT);
-  if (was?.asked && win.history.scrollRestoration === 'manual') win.history.scrollRestoration = 'auto';
   if (!keeps && !atTop) return;
   keeping = true;
-  if (atTop && win.history.scrollRestoration === 'auto') {
+  if (atTop && win.history.scrollRestoration === 'auto' && note(true)) {
     win.history.scrollRestoration = 'manual';
     mine = true;
   }
