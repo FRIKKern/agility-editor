@@ -29,7 +29,7 @@ const FIXED = "The selected blocks can't be moved up or down together here.";
 export function editorKeys(host, run, commit, read, callbacks) {
   const gesture = moveGesture(() => host.getDocument?.(), callbacks.finishKeyRun);
   const writes = moveWrites(host, () => read().locked, callbacks.takeHistory, move, gesture.end);
-  const say = text => host.onSay?.(text);
+  /** @type {import('./host-local.js').SayNote} */ const say = (text, section) => host.onSay?.(text, section);
   const chooser = blockChooser(say);
   // The blocks last moved. While a write runs, several blocks go on only if they are the ones already moving.
   let part = '';
@@ -50,8 +50,9 @@ export function editorKeys(host, run, commit, read, callbacks) {
     const { ops } = moveByKey(page, frame, ids, { key: ev.key }, host.getFields?.());
     if (!covers(page, frame, ids, ops, true)) { lift.left ||= ops.length > 0; return false; }
     // Out of the text column, Alt goes one row at a time and would cover them too.
-    say('The selected blocks would cover other words there.' + (lift.allowed && articleFlow(page, frame, ids)
-      ? ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.' : ''));
+    const stop = 'The selected blocks would cover other words there.';
+    if (!lift.allowed || !articleFlow(page, frame, ids)) say(stop);
+    else say(stop + ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.', page);
     return true;
   }
 
@@ -63,8 +64,9 @@ export function editorKeys(host, run, commit, read, callbacks) {
     if (!resize || !articleFlow(page, frame, ids)) return false;
     const fields = host.getFields?.();
     if (!covers(page, frame, ids, moveByKey(page, frame, ids, ev, fields).ops)) return false;
-    say(!many ? `${partName(page, ids, fields)} can't grow here. It would cover another block.`
-      : read().allowed ? 'Alt+Up or Alt+Down moves the selected blocks together.' : FIXED);
+    if (!many) say(`${partName(page, ids, fields)} can't grow here. It would cover another block.`);
+    else if (read().allowed) say('Alt+Up or Alt+Down moves the selected blocks together.', page);
+    else say(FIXED);
     return true;
   }
 
