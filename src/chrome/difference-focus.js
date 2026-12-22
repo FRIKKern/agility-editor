@@ -69,9 +69,6 @@ function fitUnderReturn(inspector, field, end) {
   // Move the field up to the row, or down from under it while it still ends above the pinned actions.
   const delta = top - below;
   if (delta > 0 || bottom - delta <= end) inspector.scrollBy({ top: delta, behavior: 'instant' });
-  // A sheet that ends before the field gets there would cut what is above it. Where all of it has room, it goes back.
-  const now = field.getBoundingClientRect();
-  if (now.top - below > 1 && now.bottom + inspector.scrollTop <= end) inspector.scrollTop = 0;
 }
 
 /**

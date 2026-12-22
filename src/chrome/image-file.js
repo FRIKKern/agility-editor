@@ -16,7 +16,7 @@ export const LOAD_ERROR = 'No image could be loaded from this address. '
 const FORMATS = 'Choose a PNG, JPEG, GIF, WebP or AVIF file.';
 /** @param {string} name */
 export const notAnImage = (name) => withShort(`“${name}” is not an image the page can show. `
-  + FORMATS, `“${name}” is not an image. Choose another file.`);
+  + FORMATS, `“${name}” is not an image.`);
 /** @param {string} name */
 export const unreadable = (name) => `“${name}” could not be opened as an image. Choose another file.`;
 /** @param {string} name */

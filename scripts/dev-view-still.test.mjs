@@ -159,7 +159,7 @@ test('at 390 px and 200 % text three messages that stand take at most half the w
     await still();
     await still();
     const seen = await evaluate(`(() => { const said = ${q(SAID)}, r = said.getBoundingClientRect();
-      const first = said.querySelector('p').getBoundingClientRect();
+      const first = [...said.querySelectorAll('p')].find((p) => p.checkVisibility()).getBoundingClientRect();
       return { half: r.height <= innerHeight / 2 + 1, scrolls: said.scrollHeight > said.clientHeight,
         first: first.top >= r.top && first.height > 0,
         wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
