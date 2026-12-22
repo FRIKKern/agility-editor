@@ -7,6 +7,8 @@
 //   false alarm   "changed elsewhere" is said only when somebody else did something, or an old save of the author's
 //                 arrived after they had opened the page again. Counted apart for a page that has a draft already,
 //                 which blames somebody else after one lost answer, as before this change
+// The seed is fixed, so the ordinary run is the same each time. To run more, and to see the shortest order of each kind:
+//   ORDERS=50000 SEED=2 SHOW=1 node --test test/open-published-orders.test.mjs
 // One case is accepted and counted: somebody else stores exactly the words of a save that may still arrive for all the
 // author can know. The two can't be told apart.
 import assert from 'node:assert/strict';
