@@ -135,7 +135,9 @@ test('Enter splits formatted words in one step, both halves keep it, and typing 
   await select(5);
   await type('s');
   await key('Escape');
-  assert.match(JSON.stringify(written()[1]), /guides/);
+  // A letter typed at a link's end is not part of the link. The italic goes on.
+  assert.deepEqual(written()[1], portableParagraph([{ text: 'guide', ...link }, { text: 's', italic: true },
+    { text: ' first.' }]));
   assert.ok(el.undo());
   assert.ok(el.undo());
   assert.deepEqual(el.section, start);

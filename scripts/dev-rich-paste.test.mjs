@@ -68,6 +68,40 @@ for (const [from, html, plain, words] of cases) for (const at of [5, 21]) test(`
   }
 });
 
+for (const width of [1440, 390]) test(`cells with a picture on the clipboard are refused aloud at ${width}`, {
+  timeout: 60000, skip: !findChrome(),
+}, async (t) => {
+  const page = await writing(t, width, 'light', { content: portableParagraph(RUNS) });
+  const { evaluate, press, type, move, open, saved, block } = page;
+  await page.loaded();
+  const before = await saved();
+  await open(1);
+  await move('End', 1);
+  const words = await evaluate(`${TEXT}.innerHTML`);
+  await evaluate(`(() => { const data = new DataTransfer();
+    data.setData('text/html', '<table><tr><td>North</td><td>12</td></tr></table>');
+    data.setData('text/plain', 'North\\t12');
+    data.items.add(new File(['x'], 'cells.png', { type: 'image/png' }));
+    ${TEXT}.dispatchEvent(new ClipboardEvent('paste',
+      { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+  await sleep(300);
+  await page.shot('rich-paste-refused');
+  const note = await evaluate(`(() => { const n = document.querySelector('[data-bp-paste-notice]');
+    const r = n.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { text: n.textContent, onTop: n.contains(at), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth
+      && r.bottom <= innerHeight, clear: r.top >= ${TEXT}.getBoundingClientRect().bottom - 1
+      || r.bottom <= ${TEXT}.getBoundingClientRect().top + 1 }; })()`);
+  t.diagnostic(JSON.stringify(note));
+  assert.match(note.text, /^Nothing was pasted\./);
+  assert.deepEqual([note.onTop, note.inside, note.clear], [true, true, true], 'seen whole, over none of the words');
+  assert.equal(await evaluate(`${TEXT}.innerHTML`), words, 'the page shows the same words');
+  assert.deepEqual(await saved(), before);
+  await type('!');
+  await press('Escape');
+  await until(async () => JSON.stringify(await block()).includes('first.!'), 'the words typed after it');
+  assert.deepEqual((await block()).content, portableParagraph([...RUNS.slice(0, 2), { text: ' first.!' }]));
+});
+
 test('Japanese through an input method, after formatted words', { timeout: 90000, skip: !findChrome() }, async (t) => {
   const page = await writing(t, 1440, 'light', { content: portableParagraph(RUNS) });
   const { evaluate, send, press, type, move, open, saved, block } = page;

@@ -59,8 +59,6 @@ export function editorRuns(block) {
       return;
     }
     const node = ownRecord(value), next = { ...look };
-    // Typed "[ ] " makes a checklist in the editor, which a paragraph here is not. The characters come back.
-    if (typeof node.checked === 'boolean') runs.push({ text: node.checked ? '[x] ' : '[ ] ' });
     if (node.type === 'em') next.italic = true;
     if (node.type === 'link' && safeActionUrl(node.href)) next.href = safeActionUrl(node.href);
     if (node.type === 'text' && typeof node.value === 'string') runs.push({ text: node.value, ...next });

@@ -68,11 +68,11 @@ export function writer({ window, document }) {
     document.dispatchEvent(new window.Event('selectionchange'));
     await settle();
   }
-  async function paste(html, text) {
+  async function paste(html, text, files = []) {
     const event = new window.Event('paste', { bubbles: true, cancelable: true });
     const data = { 'text/html': html, 'text/plain': text };
     Object.defineProperty(event, 'clipboardData', { value: { types: Object.keys(data).filter((k) => data[k]),
-      files: [], items: [], getData: (type) => data[type] ?? '' } });
+      files, items: [], getData: (type) => data[type] ?? '' } });
     surface().dispatchEvent(event);
     await settle();
   }

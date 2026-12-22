@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { openEditor } from '../test-support/dev-editor-tab.mjs';
+import { keyboard, openEditor } from '../test-support/dev-editor-tab.mjs';
+import { cleanRuns, editorParagraphs } from '../src/model/editor-runs.js';
 import { ID, serve, VOCABULARY } from './paper-editor-trial.mjs';
 import { PAGE } from './paper-editor-trial-page.mjs';
 
@@ -51,7 +52,7 @@ const PLACES = {
 /** Every run of words in document order, a line end after each block. Ids are left out: redo may give new ones, and
  * the page never stores the editor's. */
 function leaves(blocks) {
-  const out = [];
+  /** @type {{ text: string, italic?: boolean, bold?: boolean, href?: string }[]} */ const out = [];
   const walk = (node, look) => {
     if (Array.isArray(node)) { for (const each of node) walk(each, look); return; }
     if (!node || typeof node !== 'object') return;
@@ -84,7 +85,7 @@ function look(all, words) {
 test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
   const { server, url } = await serve();
   t.after(() => server.close());
-  const { evaluate } = await openEditor(t, 1440, 'light');
+  const tab = await openEditor(t, 1440, 'light'), { evaluate } = tab, { press } = keyboard(tab);
   const T = (code) => evaluate(`window.trial.${code}`);
   await evaluate(`(async () => {
     window.BP_PAPER_EDITOR_NO_INJECT = true;
@@ -94,6 +95,9 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
   })()`);
   await evaluate(`(${PAGE})(${JSON.stringify(ID)}, ${JSON.stringify(VOCABULARY)})`);
   const live = async () => (await T('el.recoverySnapshot()')).blocks;
+  /** What was pasted or typed, what the page shows, and what Agility would save of it. */
+  const report = async (given, blocks) => ({ given, page: await T('words()'), note: await T('note()'),
+    saved: blocks.flatMap(editorParagraphs).map(cleanRuns).filter((runs) => runs.length) });
   assert.equal(SHARED.length, 18, 'the shared cases are all here');
   for (const [from, list] of /** @type {const} */ ([['shared', SHARED], ['own', OWN]])) for (const c of list) {
     await t.test(`${from}: ${c.name}`, async (s) => {
@@ -107,7 +111,7 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
       await T(`paste(${JSON.stringify(c.html)}, ${JSON.stringify(c.plain)})`);
       await sleep(600);
       const pasted = await live(), all = leaves(pasted), text = all.map((leaf) => leaf.text).join('');
-      s.diagnostic(JSON.stringify(text));
+      s.diagnostic(JSON.stringify(await report(c.plain, pasted)));
       assert.equal(bare(text), bare(place.before + c.words.join('') + place.after), 'none lost, none twice, in order');
       assert.match(text, new RegExp(c.words.map(escape).join('\\s+')), 'no two lines or cells run together');
       for (const mark of c.marks) for (const leaf of look(all, mark.words)) {
@@ -122,4 +126,34 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
       assert.deepEqual(leaves(await live()), all, 'redo brings all of it back');
     });
   }
+  // The editor's own cases, not Agility's setup: a list where lists are allowed and bold is not, and bold's shortcut
+  // reaching the editor.
+  const some = { ...VOCABULARY, lists: ['bullet', 'number'] };
+  await t.test('editor: list in three levels with bold, lists allowed, bold not', async (s) => {
+    await T(`mount('bp-paper-canvas', [{ text: '' }], undefined, ${JSON.stringify(some)})`);
+    await T('el.focusSelection()');
+    const plain = 'Coat warm\nWool grey\nThin lined\nBoots';
+    const html = '<ul><li>Coat <b>warm</b><ul><li><b>Wool</b> grey<ul><li>Thin <b>lined</b></li></ul></li></ul></li>'
+      + '<li>Boots</li></ul>';
+    await T(`paste(${JSON.stringify(html)}, ${JSON.stringify(plain)})`);
+    await sleep(600);
+    const blocks = await live(), all = leaves(blocks);
+    s.diagnostic(JSON.stringify({ ...await report(plain, blocks), blocks }));
+    assert.equal(bare(all.map((leaf) => leaf.text).join('')), bare(plain), 'none lost, none twice, in order');
+    assert.ok(!all.some((leaf) => leaf.bold), 'no bold');
+  });
+  for (const [name, to, want] of /** @type {const} */ ([['at the caret', 4, 'The xylamp stands'],
+    ['on a selected word', 8, 'The xy stands']])) await t.test(`editor: Mod+B ${name}, then typing`, async (s) => {
+    await T(`mount('bp-paper-canvas', [{ text: 'The lamp stands' }])`);
+    await T('el.focusSelection()');
+    await T(`select(4, ${to})`);
+    await sleep(300);
+    await press('b', 2);
+    for (const c of 'xy') await press(c);
+    await sleep(600);
+    const blocks = await live();
+    s.diagnostic(JSON.stringify({ ...await report('Mod+B, xy', blocks), html: await T('html()'), blocks }));
+    assert.deepEqual(leaves(blocks), [{ text: want }, { text: '\n' }], 'the words, and no bold');
+    assert.deepEqual(await T('words()'), [want]);
+  });
 });

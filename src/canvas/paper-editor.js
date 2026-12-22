@@ -14,9 +14,12 @@ const TAG = 'bp-paper-canvas', SURFACE = '.ProseMirror';
 const VOCABULARY = JSON.stringify({
   styles: ['normal'], lists: [], marks: ['em'], annotations: [{ name: 'link' }], of: [],
 });
-// Words sit exactly where the paragraph's own do. src/chrome/layout.css drops the paragraphs' margins and hides the
-// block handle and its menu, which have no switch.
+// Words sit exactly where the paragraph's own do: src/chrome/layout.css drops the paragraphs' margins.
 const LOOK = 'display:block;position:relative;z-index:1;cursor:text';
+// The editor says here why it pasted nothing, or what it left out. It places the note; its page styles stay out.
+const NOTE = 'position:fixed;z-index:3;box-sizing:border-box;overflow:auto;padding:calc(var(--ui-spacing)*3);'
+  + 'border:1px solid var(--ui-input);border-radius:var(--ui-radius);background:var(--ui-background);'
+  + 'color:var(--ui-foreground);box-shadow:var(--ui-shadow);font:400 .875rem/1.4 var(--ui-font-sans)';
 
 /** @type {WeakMap<Document, 'loading' | 'ready' | 'failed'>} */
 const states = new WeakMap();
@@ -57,9 +60,15 @@ export const surfaceOf = (/** @type {PaperBox} */ box) =>
 export function openPaper(host, words) {
   const before = [...host.childNodes];
   const box = /** @type {PaperBox} */ (host.ownerDocument.createElement(TAG));
-  for (const part of ['format-bubble', 'slash-menu', 'mention-trigger']) box.setAttribute(part, 'off');
+  // Every aid of its own is off: what is typed is saved as typed, and only italic and links are here to use. The
+  // @-menu has a switch apart.
+  for (const part of ['helpers', 'mention-trigger']) box.setAttribute(part, 'off');
   box.setAttribute('data-vocabulary', VOCABULARY);
   box.style.cssText = LOOK;
+  for (const type of ['paste', 'drop']) box.addEventListener(type, () => {
+    const note = /** @type {HTMLElement | null} */ (box.querySelector('[data-bp-paste-notice]'));
+    if (note) note.style.cssText += NOTE;
+  });
   try {
     box.blocks = words.map((runs, i) => editorBlock(`words-${i}`, runs));
     host.replaceChildren(box);
@@ -152,8 +161,8 @@ export function caretPlace(box) {
 }
 
 const MOVES = ['Backspace', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowRight', 'Enter', 'Control', 'Meta', 'Shift'];
-/** Whether the editor may see a key. 'hide' leaves it to the browser: the editor binds more than a paragraph here can
- * hold (a Markdown view, a command list, copies, moves and other kinds of block), and a plain text box has none of
+/** Whether the editor may see a key. 'hide' leaves it to the browser: the editor binds keys for more than a paragraph
+ * here can hold (other kinds of block, other marks). Those of its aids that are off pass it by, on to the page around
  * it. 'block' also stops the browser's own bold and underline. @param {KeyboardEvent} ev @param {boolean} apple
  * @returns {'pass' | 'hide' | 'block'} */
 export function paperKey(ev, apple) {
@@ -164,7 +173,7 @@ export function paperKey(ev, apple) {
   if (ev.altKey) return 'hide';
   const key = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
   if (MOVES.includes(key)) return 'pass';
-  if (ev.shiftKey) return key === 'v' ? 'pass' : 'hide';
+  if (ev.shiftKey) return ['v', 'm', 'ArrowUp', 'ArrowDown'].includes(key) ? 'pass' : 'hide';
   if (key === 'b' || key === 'u') return 'block';
-  return ['a', 'c', 'i', 'v', 'x'].includes(key) ? 'pass' : 'hide';
+  return ['a', 'c', 'd', 'i', 'p', 'v', 'x'].includes(key) ? 'pass' : 'hide';
 }

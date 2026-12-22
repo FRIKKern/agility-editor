@@ -16,7 +16,7 @@ export const PAGE = String.raw`function install(id, vocabulary) {
   const style = document.createElement('style');
   style.textContent = 'bp-paper-editor, bp-paper-canvas { display: block }'
     + 'bp-paper-editor p, bp-paper-canvas p { margin: 0; font: inherit }'
-    + '.ProseMirror { outline: none } .bp-block-handle, .bp-block-drop { display: none !important }';
+    + '.ProseMirror { outline: none }';
   document.head.append(style);
   const T = window.trial = { ops: [], keys: [], events: [] };
   for (const name of ['bp-op', 'bp-canvas-ops']) {
@@ -29,7 +29,7 @@ export const PAGE = String.raw`function install(id, vocabulary) {
   addEventListener('keydown', (ev) => {
     if (T.el?.contains(ev.target)) T.keys.push([ev.key, ev.defaultPrevented ? 'taken' : 'free']);
   });
-  T.mount = async (kind, content, stored) => {
+  T.mount = async (kind, content, stored, allowed = vocabulary) => {
     T.el?.remove();
     const p = host();
     T.shown ??= p.innerHTML;
@@ -51,10 +51,9 @@ export const PAGE = String.raw`function install(id, vocabulary) {
     const block = { id, type: 'paragraph', content: stored ?? words(content) };
     const el = T.el = document.createElement(kind);
     if (kind === 'bp-paper-canvas') {
-      el.setAttribute('format-bubble', 'off');
-      el.setAttribute('slash-menu', 'off');
+      el.setAttribute('helpers', 'off');
       el.setAttribute('mention-trigger', 'off');
-      el.setAttribute('data-vocabulary', JSON.stringify(vocabulary));
+      el.setAttribute('data-vocabulary', JSON.stringify(allowed));
       el.blocks = [block];
     } else el.block = block;
     const start = performance.now();
@@ -88,6 +87,7 @@ export const PAGE = String.raw`function install(id, vocabulary) {
     const a = find(from), b = find(to);
     getSelection().setBaseAndExtent(...a, ...b);
   };
+  T.note = () => T.el.querySelector('[data-bp-paste-notice]')?.textContent ?? '';
   T.paste = (html, text) => {
     const data = new DataTransfer();
     data.setData('text/html', html);

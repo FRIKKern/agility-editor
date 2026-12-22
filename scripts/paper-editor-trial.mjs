@@ -3,18 +3,14 @@
 // prints what happened. It reports; it does not judge. Hosted CI only: node --test scripts/paper-editor-trial-*.mjs
 // The editor has no published tarball, so its built bytes come from a pinned commit and are held to a hash.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { keyboard, openEditor } from '../test-support/dev-editor-tab.mjs';
+import { ADDRESS, paperEditorBytes } from './lib/paper-editor.mjs';
 import { PAGE } from './paper-editor-trial-page.mjs';
 
-const SHA = 'da3f899fd840af86c3eb461e6b81e874ed0c09c6';
-const SHA256 = '9fc8edc83d9bf1b0a36d560fc48b95e93ebaeaaab2a5e167314c1a7c02c321c2';
-const BYTES = `https://raw.githubusercontent.com/FRIKKern/barkpark/${SHA}/api/priv/static/assets/`
-  + 'bp-paper-editor.bundle.js';
 export const ID = 'p1';
 const CTRL = 2, SHIFT = 8;
 const WORDS = 'A lamp should light the page and not the room, so we made the shade deep and the arm long. ';
@@ -29,10 +25,9 @@ const WEB = '<meta charset="utf-8"><span style="font-weight:700">Heavy</span> wo
   + '<a href="https://example.com/a">a link</a> and <a href="javascript:alert(1)">a trap</a>';
 
 export async function serve() {
-  const res = await fetch(BYTES);
+  const res = await fetch(ADDRESS);
   assert.equal(res.status, 200);
-  const body = Buffer.from(await res.arrayBuffer());
-  assert.equal(createHash('sha256').update(body).digest('hex'), SHA256);
+  const { body } = paperEditorBytes(Buffer.from(await res.arrayBuffer()));
   const server = createServer((_req, out) => {
     out.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
     out.end(body);

@@ -24,9 +24,6 @@ test('unknown formatting from the editor loses its mark, never its words', () =>
   const item = (text, more = {}) => ({ content: [words(text)], ...more });
   assert.deepEqual(editorParagraphs({ type: 'list', items: [item('x', { items: [item('y')] }), item('z')] }),
     [[{ text: 'x' }], [{ text: 'y' }], [{ text: 'z' }]]);
-  const tasks = [item('x', { checked: false }), item('y', { checked: true })];
-  assert.deepEqual(editorParagraphs({ type: 'list', items: tasks })
-    .map((runs) => runs.map((run) => run.text).join('')), ['[ ] x', '[x] y']);
   assert.deepEqual(editorParagraphs(editorBlock('a', RUNS)), [RUNS]);
 });
 

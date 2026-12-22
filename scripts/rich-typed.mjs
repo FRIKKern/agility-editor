@@ -1,10 +1,11 @@
 // What a writer types is what is saved, character for character, and formatting comes only from Cmd/Ctrl+I and
-// Cmd/Ctrl+K. In a real Chrome with the real editor, whose typing rules have no switch yet: until they do, some of
-// these fail, in a CI job of their own. Then this joins the other tests as scripts/dev-rich-typed.test.mjs.
+// Cmd/Ctrl+K. In a real Chrome with the real editor, its own aids switched off. Each case prints what was typed, what
+// the page showed and what was saved. It has a CI job of its own while the editor's file is a trial; then it joins the
+// other tests as scripts/dev-rich-typed.test.mjs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
-import { writing } from '../test-support/rich-writing.mjs';
+import { CTRL, writing } from '../test-support/rich-writing.mjs';
 
 const WORDS = 'The lamp stands here';
 /** Typed before the words. */
@@ -15,6 +16,18 @@ const NEW = ['``` x', '```js x', '[ ] x', '[] x', '# x', '- x', '1. x', '> x', '
 const LAST = [' *it* x', ' _it_ x', ' **it** x', ' `it` x', ' ~~it~~ x', ' ==it== x', ' example.com x',
   ' https://example.com x', ' me@example.com x', ' "it" x', ' \'it\' x', ' it\'s x', ' a -- b', ' a --- b', ' a -> b',
   ' a <- b', ' a => b', ' and ... x', ' 1/2 x', ' 2x3 x', ' (c) x', ' (r) x', ' (tm) x', ' +/- x', ' [[it]] x'];
+/** Shortcuts the editor or its aids would take, pressed in the middle of the words, then typing. */
+const SHIFT = 8, MID = 'The lamp'.length;
+/** @type {[string, string, number, boolean, string][]} name, key, modifiers, on a selected word, the words after */
+const KEYS = [
+  ['bold at the caret', 'b', CTRL, false, 'The lampxy stands here'],
+  ['bold on a selected word', 'b', CTRL, true, 'The xy stands here'],
+  ['command list', 'p', CTRL, false, 'The lampxy stands here'],
+  ['copy of the block', 'd', CTRL, false, 'The lampxy stands here'],
+  ['Markdown view', 'm', CTRL | SHIFT, false, 'The lampxy stands here'],
+  ['block up', 'ArrowUp', CTRL | SHIFT, false, 'xy stands here'],
+  ['block down', 'ArrowDown', CTRL | SHIFT, false, 'The lampxy'],
+];
 
 test('typed characters are saved as they were typed', { timeout: 240000 }, async (t) => {
   const page = await writing(t, 1440, 'light', WORDS);
@@ -26,11 +39,12 @@ test('typed characters are saved as they were typed', { timeout: 240000 }, async
     ...NEW.map((typed) => /** @type {[string, string, string[]]} */ ([typed, 'Enter', [WORDS, typed]])),
     ...LAST.map((typed) => /** @type {[string, string, string[]]} */ ([typed, 'End', [WORDS + typed]])),
   ];
-  for (const [typed, key, want] of cases) await t.test(`${key}, then ${JSON.stringify(typed)}`, async () => {
+  /** @param {string} name @param {string} typed @param {string[]} want @param {() => Promise<void>} place */
+  const one = (name, typed, want, place) => t.test(name, async (s) => {
     await open(3);
-    await move(key === 'Home' ? 'Home' : 'End', 1);
-    if (key === 'Enter') await move('Enter', 1);
+    await place();
     await type(typed);
+    const page = await evaluate(`[...document.querySelectorAll('.ProseMirror > *')].map((n) => n.innerText)`);
     await press('Escape');
     await until(() => evaluate(`!document.querySelector('.ProseMirror')`), 'the text to close');
     await until(async () => JSON.stringify((await saved()).blocks) !== start, 'the save');
@@ -43,7 +57,20 @@ test('typed characters are saved as they were typed', { timeout: 240000 }, async
       await until(async () => JSON.stringify((await saved()).blocks) !== last, 'the undo');
       await settled(JSON.stringify((await saved()).blocks));
     }
-    assert.deepEqual(blocks.filter((b) => b.type === 'paragraph').map((b) => b.text ?? b.content), want);
+    const words = blocks.filter((b) => b.type === 'paragraph').map((b) => b.text ?? b.content);
+    s.diagnostic(JSON.stringify({ typed, page, saved: words }));
+    assert.deepEqual(words, want);
+    assert.deepEqual(page.map((text) => text.trimEnd()), want.map((text) => text.trimEnd()), 'as the page showed');
     assert.equal(blocks.length, count + want.length - 1, 'no block of another kind');
+  });
+  for (const [typed, key, want] of cases) await one(`${key}, then ${JSON.stringify(typed)}`, typed, want, async () => {
+    await move(key === 'Home' ? 'Home' : 'End', 1);
+    if (key === 'Enter') await move('Enter', 1);
+  });
+  for (const [name, key, modifiers, word, want] of KEYS) await one(`${name}, then typing`, 'xy', [want], async () => {
+    await move('Home', 1);
+    await move('ArrowRight', word ? 'The '.length : MID);
+    if (word) await move('ArrowRight', 'lamp'.length, SHIFT);
+    await move(key, 1, modifiers);
   });
 });
