@@ -7,7 +7,7 @@ import { renderSitePage } from '../scripts/lib/site-live.mjs';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { createController } from '../src/element/controller.js';
-import { articleColumn } from '../src/model/article.js';
+import { articleColumn, articleLook } from '../src/model/article.js';
 import { validateSection } from '../src/model/place.js';
 
 const editor = readFileSync(new URL('../src/chrome/layout.css', import.meta.url), 'utf8');
@@ -81,7 +81,7 @@ for (const [name, id, key, shiftKey, expected] of [
     assert.deepEqual(validateSection(ctrl.section), []);
     assert.equal(articleColumn(ctrl.section), false);
     for (const frame of ['wide', 'compact']) {
-      assert.doesNotMatch(renderLive({ section: ctrl.section }, frame), /<section [^>]*data-article\b/);
+      assert.match(renderLive({ section: ctrl.section }, frame), /<section [^>]*data-article\b/, 'the look stays');
     }
     for (const [step, active] of [['undo', false], ['undo', true], ['redo', false], ['redo', false]]) {
       assert.ok(ctrl[step]());
@@ -101,5 +101,6 @@ test('malformed places cannot throw during article detection', () => {
   for (const bad of [null, {}, { area: null }, { area: [1] }]) {
     page.layout.frames.wide.places.img = bad;
     assert.equal(articleColumn(page), false);
+    assert.equal(articleLook(page), true, 'the look is the saved choice alone');
   }
 });

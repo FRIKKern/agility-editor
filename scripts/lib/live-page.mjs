@@ -2,7 +2,7 @@ import { SITE_BREAKPOINT } from '../../src/geometry/breakpoints.js';
 import {
   failedAltCss, figureBoxStyle, figureCropStyle, figureSizeAttributes, imageStyle,
 } from '../../src/canvas/figure.js';
-import { articleColumn } from '../../src/model/article.js';
+import { articleLook } from '../../src/model/article.js';
 import { actionWords, headingWords } from '../../src/model/block-words.js';
 import { canvasLabel, effectiveFrame, resolvePlaces, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { headingFitCss } from '../../src/canvas/lead.js';
@@ -209,7 +209,7 @@ export function renderLiveCss(section, { frame } = {}) {
   const gap = tokenVar(section.layout.grid.gap, 'gap-m');
   const padding = sectionPadding(section);
   const inset = padding ? ` padding-inline: ${padding};` : '';
-  const article = articleColumn(section);
+  const article = articleLook(section);
   const body = article ? '' : ':root[data-skin="neutral"] { --agility-type-body: 1rem; }';
   const tracks = article ? `calc(${row} / 8); row-gap: 0px; ${ARTICLE_WORDS}` : `${row};`;
   const tokens = `[data-section] { --agility-row: ${tracks} --agility-gap: ${gap};${inset} }`;
@@ -225,7 +225,7 @@ export function renderLiveCss(section, { frame } = {}) {
  */
 export function renderLiveHtml(section, { cssHrefs = DEFAULT_CSS, title, lang = 'en' } = {}) {
   const id = escapeHtml(section.id);
-  const article = articleColumn(section);
+  const article = articleLook(section);
   const heading = section.blocks.find((block) => block.type === 'heading');
   const pageTitle = escapeHtml(title ?? section.title ?? (heading && headingWords(heading)) ?? section.id);
   const sheets = cssHrefs.map((href) => safeUrl(href, /^https?:\/\//i)).filter(Boolean);

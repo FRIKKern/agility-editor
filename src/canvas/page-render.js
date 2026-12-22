@@ -10,7 +10,7 @@ import {
 import { actionHref } from './action.js';
 import { figureCropStyle } from './figure.js';
 import {
-  articleColumn, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding, tokenVar,
+  articleLook, effectiveFrame, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding, tokenVar,
 } from './grid.js';
 import { measureStyle } from './reader-type.js';
 import { headingStyle, leadStyle } from './lead.js';
@@ -103,7 +103,7 @@ function frameCss(section, scope, frameName) {
  * @param {Section} section @param {number} at @param {(Block | undefined)[]} shown the blocks readers see
  * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: unknown }} page */
 function sectionParts(section, at, shown, { anchors, fields, frame }) {
-  const article = articleColumn(section);
+  const article = articleLook(section);
   const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, article));
   const id = escapeHtml(section.id);
   if (!content.some(Boolean)) {

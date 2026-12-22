@@ -2,7 +2,7 @@
 // drawn as /live draws its one section (dev-live-page.mjs), with grid rules scoped to that part. Blocks are drawn by
 // the site renderer's blockHtml (src/canvas/page-render.js). The header and footer are the page's banner and
 // contentinfo landmarks, outside its main.
-import { articleColumn, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
+import { articleLook, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { blockHtml } from '../../src/canvas/page-render.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
 import { liveReaderBlock } from '../../src/model/reader-words.js';
@@ -21,7 +21,7 @@ const SITE_CSS = LIVE_CSS.replaceAll('main[data-live]', '[data-live]');
  * @param {ReadonlySet<string>} anchors */
 function drawPart({ section }, index, fields, anchors) {
   const scope = `[data-part="${index}"].canvas`;
-  const inArticle = articleColumn(section);
+  const inArticle = articleLook(section);
   const content = section.blocks.map((block) => blockHtml(liveReaderBlock(block, fields), fields, anchors,
     section.pageUrl, section.id, inArticle));
   const padding = sectionPadding(section);

@@ -3,13 +3,13 @@
 // frame-reads.js: a getter never runs, an inherited, hidden or symbol key names no frame, each (object, key) and each
 // key list is read once per call, and a throwing or revoked proxy holds nothing and throws nothing.
 import { compactSuggestion } from '../geometry/compact-policy.js';
-import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn } from '../model/article.js';
+import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn, articleLook } from '../model/article.js';
 import { COMPACT_COLS, frameAt, isImpliedFrame } from '../model/place.js';
 import { fresh, isRecord, itemsOf, keysOf, numbersOf, own, slot } from './frame-reads.js';
 import { field, larger, lengthOf, put, saved, textOf } from './grid-read.js';
 export { startOnLine } from './text-line.js';
 
-export { articleColumn, frameAt };
+export { articleColumn, articleLook, frameAt };
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/types.js').Place} Place */
@@ -35,7 +35,7 @@ export function canvasRows(section, name, cols) {
     const place = id && placeOf(places, id);
     put(rows, i, place && field(place, 'area') ? place : { area: [next, 1, ++next, cols + 1] });
   }
-  return { places, rows, article: count > 0 && articleColumn(section) };
+  return { places, rows, article: count > 0 && articleLook(section) };
 }
 
 /** Keep a tall compact box at its authored minimum without expanding other article rows.
@@ -169,8 +169,8 @@ export function resolvePlaces(section, frameName) {
 
 /** Reordering requires actual Wide slots in document order. A free grid may still use article typography.
  * @param {Section} section @param {string | string[]} moving the block or blocks being moved */
-export function wideFlow(section, moving = '', article = articleColumn(section)) {
-  if (!article) return false;
+export function wideFlow(section, moving = '') {
+  if (!articleColumn(section)) return false;
   const wide = section.layout.frames?.wide;
   if (!wide?.ref || wide.cols !== 24 || !wide.places || wide.pin || section.layout.relations?.length) return false;
   let end = 1;
@@ -192,10 +192,11 @@ export function wideFlow(section, moving = '', article = articleColumn(section))
   return count > 0;
 }
 
-/** @param {HTMLElement} canvas @param {Section | null} section */
+/** The look and the order each have their own mark. @param {HTMLElement} canvas @param {Section | null} section
+ * @param {boolean} [article] whether the canvas has the article look */
 export function articleFlags(canvas, section, article = false) {
   if (article) canvas.dataset.article = '';
   else delete canvas.dataset.article;
-  if (section && wideFlow(section, '', article)) canvas.dataset.articleFlow = '';
+  if (section && wideFlow(section)) canvas.dataset.articleFlow = '';
   else delete canvas.dataset.articleFlow;
 }

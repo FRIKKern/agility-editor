@@ -3,15 +3,21 @@ export const SERIF = 'Iowan Old Style, Charter, Georgia, Noto Serif, Liberation 
 export const ARTICLE_LEFT = 5, ARTICLE_RIGHT = 21;
 const { values } = Object, { sort } = Array.prototype, { isArray } = Array, { apply } = Reflect;
 
+/** Whether the page looks like an article: typeface, reading column, left edge and gaps, on every surface. That is the
+ * saved choice alone, so putting two blocks side by side changes those two and no other (decision 0012).
+ * @param {import('./types.js').Section} section */
+export const articleLook = (section) => section.layout?.article === true;
+
 /**
- * Article is a saved choice. Suspend it only while two wide boxes actually sit side by side.
+ * Whether an article's blocks also stand one below the other, so moves, keys and new blocks follow that order. It
+ * rests while two wide boxes actually sit side by side.
  * Both frames follow wide row order, independent of reading order, pinning and unplaced trailing
  * blocks. Boxes sharing rows still stack if one column span contains the other. Staggered
  * spans are separate columns even when their inside edges cross during a resize.
  * @param {import('./types.js').Section} section
  */
 export function articleColumn(section) {
-  if (section.layout?.article !== true) return false;
+  if (!articleLook(section)) return false;
   return oneColumn(values(section.layout.frames?.wide?.places ?? {}));
 }
 

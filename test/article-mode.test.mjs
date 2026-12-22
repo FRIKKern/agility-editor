@@ -6,7 +6,7 @@ import { renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { renderLiveCss } from '../scripts/lib/live-page.mjs';
 import { renderSitePage } from '../scripts/lib/site-live.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
-import { articleColumn } from '../src/canvas/frames.js';
+import { articleColumn, articleLook } from '../src/canvas/frames.js';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { insertionOps } from '../src/chrome/palette-insertion.js';
@@ -29,14 +29,15 @@ function mount(frame = 'wide', ids = [], section = startPage(), contract = '0.1'
   return ctrl;
 }
 
-function check(page, fitted = true) {
+function check(page, fitted = true, ordered = fitted) {
   assert.deepEqual(validateSection(page), []);
   for (const frame of frames) {
     renderCanvas(grid, page, frame, { selected: [], lifted: null, fitContent: true });
     assert.equal(grid.style.rowGap, fitted ? '0px' : '', frame);
     assert.equal(grid.style.getPropertyValue('--agility-row').endsWith('/ 8)'), fitted, frame);
   }
-  assert.equal(articleColumn(page), fitted, 'palette');
+  assert.equal(articleLook(page), fitted, 'look');
+  assert.equal(articleColumn(page), ordered, 'palette');
 }
 
 function readers(section, fitted) {
@@ -163,17 +164,19 @@ for (const [name, edit] of Object.entries({
   });
 }
 
-test('only a real side-by-side layout suspends article mode across surfaces, and undo restores it', () => {
+test('two blocks side by side keep the look on every surface and rest only the order, and undo restores it', () => {
   const ctrl = mount();
   const place = (id, area) => ({ op: 'place', frame: 'wide', id, area });
   assert.ok(ctrl.apply([place('p1', [4, 5, 7, 13]), place('img', [4, 13, 7, 21])], 'Split'));
-  check(ctrl.section, false);
-  readers(ctrl.section, false);
+  check(ctrl.section, true, false);
+  assert.equal(grid.hasAttribute('data-article-flow'), false, 'moves and keys are still the free grid’s');
+  readers(ctrl.section, true);
   assert.ok(ctrl.undo());
   check(ctrl.section);
+  assert.equal(grid.hasAttribute('data-article-flow'), true);
   readers(ctrl.section, true);
   assert.ok(ctrl.redo());
-  check(ctrl.section, false);
+  check(ctrl.section, true, false);
 });
 
 test('the starter saves its mode, and an identical unmarked page keeps normal grid tracks and template widths', () => {

@@ -1,6 +1,6 @@
 import { failedAltCss, figureCropStyle, UNSHOWN } from '../../src/canvas/figure.js';
 import {
-  DIVIDER_STYLE, EMPTY_BOX_STYLE, articleColumn, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
+  DIVIDER_STYLE, EMPTY_BOX_STYLE, articleLook, effectiveFrame, frameAt, resolvePlaces, sectionPadding, tokenVar,
 } from '../../src/canvas/grid.js';
 import { actionCss, lineCss, quoteAirCss } from '../../src/canvas/page-css.js';
 import { blockHtml, headingLevel, pageTitle } from '../../src/canvas/page-render.js';
@@ -190,7 +190,7 @@ export function renderLive({ section, fields, values }, frame, links) {
   // Blocks and the tab's name as a site page draws them (src/canvas/page-render.js): one copy of the markup.
   const title = pageTitle(shown, [section]) || undefined;
   const anchors = uniqueAnchors(shown.filter(Boolean), section.id);
-  const inArticle = articleColumn(section);
+  const inArticle = articleLook(section);
   const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, inArticle));
   const padding = sectionPadding(section);
   const css = LIVE_CSS + (padding ? `main[data-live] [data-section] { padding-inline: ${padding}; }` : '');
