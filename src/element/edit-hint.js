@@ -33,7 +33,7 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);
     box.removeEventListener('blur', done);
-    const note = [...canvas.parentElement?.children ?? []].find((el) => el.getAttribute('data-slot') === NOTE);
+    const note = canvas.parentElement?.querySelector(`[data-slot="${NOTE}"]`);
     if (note?.textContent === text) sayKey(canvas, '');
   };
   canvas.addEventListener('focusin', done);
