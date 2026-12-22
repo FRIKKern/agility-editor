@@ -1,4 +1,3 @@
-import { askFirst } from '../canvas/open-box.js';
 import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
@@ -144,26 +143,17 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   panel.classList.add('panel');
   panel.prepend(title);
   aside.prepend(panel);
-  // A field that is marked can't be applied. Undo, or another width, waits until the author has put it right.
-  askFirst(editor, () => {
-    const wrong = /** @type {HTMLElement | undefined} */ ([...panel.querySelectorAll('[data-invalid]')]
-      .find((field) => field.matches('input, textarea') && !field.closest('[hidden]')));
-    wrong?.focus();
-    return !wrong;
-  });
   const place = mountPlaceFields(doc, editor, panel, () => locked(editor));
   mountEmptyPage(doc, editor, panel);
 
-  /** `undone`: blocks whose kept words go. */
-  const sync = (selectionChanged = false, cancel = false, /** @type {string[]} */ undone = []) => {
+  const sync = (selectionChanged = false, cancel = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
     const readOnly = saving() ? editor.hasAttribute('readonly') : editor.readOnly;
     const state = { block, readOnly, onlyBlock: blocks.length === 1, fields: editor.fields,
       values: editor.values, cancel };
-    const keeps = blocks.map(({ id }) => id).filter((id) => !undone.includes(id));
-    return inspector.sync(state, new Set(keeps), selectionChanged);
+    return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   };
 
   // Said beside Apply, where the author is, when the save an apply waited for fails.
@@ -175,12 +165,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   note.style.cssText = 'flex-basis: 100%; margin: 0; color: var(--ui-foreground)';
   panel.querySelector('[data-slot=agility-block-actions]')?.append(note);
   const say = (/** @type {string} */ words = '') => { note.textContent = words; note.hidden = !words; };
-  /** What was said of the words kept for the block the author came back to. */ let back = '';
-  editor.addEventListener('bp-agility:select', () => {
-    say();
-    back = inspector.kept(editor.selected[0]) ?? '';
-    sync(true);
-  });
+  editor.addEventListener('bp-agility:select', () => { say(); sync(true); });
   editor.addEventListener('bp-agility:ops', () => say());
   // The save has ended: apply what waited, unless the author is still in a field, whose own Tab or Enter applies it.
   // After the shell has settled its controls, since the apply starts the next save. A save that failed leaves the
@@ -209,17 +194,8 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
     keepSheetFocusInView(doc.defaultView, aside, () => settle());
     settle = fitSheetToRoom(doc.defaultView, aside);
   }
-  // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save. Words that were
-  // kept for a block are about the block as it was: when Undo or Redo changes it, they go, and the panel says so.
-  editor.addEventListener('bp-agility:ops', (event) => {
-    const { history, ops } = /** @type {CustomEvent} */ (event).detail ?? {}, [chosen] = editor.selected;
-    /** @type {string[]} */ const undone = history ? ops.map((/** @type {{ id: string }} */ { id }) => id) : [];
-    const lost = undone.map((id) => id === chosen && back || inspector.kept(id)).find(Boolean);
-    sync(false, Boolean(back) && undone.includes(chosen), undone);
-    back = '';
-    const words = lost?.split(' wasn’t applied')[0], by = history === 'redo' ? 'Redo' : 'Undo';
-    if (words) say(`${words} is gone: ${by} changed that block.`);
-  });
+  // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
+  editor.addEventListener('bp-agility:ops', () => sync());
   const Observer = doc.defaultView?.MutationObserver;
   const attributeFilter = ['readonly', 'draft-saving'];
   if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter });

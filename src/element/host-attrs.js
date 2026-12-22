@@ -2,7 +2,6 @@
 // skin, scheme and readonly as data- attributes its stylesheet reads. The element adds the attributes with behaviour.
 // The host's event channel lives here too: emit, the contract announcement, and the agent proposal door.
 
-import { whenClosed } from '../canvas/open-box.js';
 import { titlesChanged } from './history-view.js';
 import { reviewProposal } from './proposal-door.js';
 
@@ -15,15 +14,13 @@ export class ReflectedAttrs extends HTMLElement {
   /** @type {import('../model/bound-display.js').FieldTitles} */ #fields;
   /** @type {Record<string, unknown> | undefined} */ #values;
   refreshValues() {}
-  #showTitles = () => this.refreshValues();
   get values() { return this.#values; }
   set values(doc) { this.#values = doc; this.refreshValues(); }
   get fields() { return this.#fields; }
   set fields(list) {
     const was = this.#fields;
     this.#fields = list;
-    // A save's answer can bring a new title. The canvas shows it once no box is open.
-    if (titlesChanged(list, was)) whenClosed(this, this.#showTitles);
+    if (titlesChanged(list, was)) this.refreshValues();
   }
   get docId() { return this.getAttribute('doc-id') ?? ''; }
   set docId(v) { v ? this.setAttribute('doc-id', v) : this.removeAttribute('doc-id'); }

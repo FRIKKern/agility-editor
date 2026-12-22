@@ -6,8 +6,10 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: 'two together', run: 'sh scripts/lab.sh new', minutes: 15 },
+  { name: 'the new version', run: 'sh scripts/lab.sh new', minutes: 15 },
+  { name: 'the reviewed version is red', run: 'sh scripts/lab.sh old', minutes: 15 },
   { name: 'the proof', run: 'sh scripts/lab.sh proof', minutes: 15 },
+  { name: 'what stands near', run: 'sh scripts/lab.sh near', minutes: 15 },
   {
     name: 'who owns the words',
     run: 's=0; AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known || s=1;'
