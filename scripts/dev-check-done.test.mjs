@@ -6,7 +6,6 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout } from 'node:timers/promises';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
@@ -101,14 +100,6 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
     ok(after.whole, 'its words fit');
     equal(after.note, 'Check page couldn’t finish. The result is at the bottom of the page.');
     await shot('header');
-    if (width === 1440 && text === 16) {
-      await wheel(10);
-      equal((await evaluate(STATE)).note, after.note, 'the note stays long enough to read');
-      await setTimeout(10100);
-      await wheel(10);
-      const later = await evaluate(STATE);
-      deepEqual([later.note, later.label], ['', 'Show result'], 'then it goes with the next act, and the way stays');
-    }
     // The author goes there with no button.
     await evaluate("document.getElementById('proof-status').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await until(() => evaluate(STATE), ({ label, note }) => label === 'Check page' && !note);

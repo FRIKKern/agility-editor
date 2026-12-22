@@ -5,8 +5,6 @@
 import { sayKey } from './key-note.js';
 
 const ACTS = ['pointerdown', 'wheel', 'touchmove', 'keydown'];
-/** The note may lie over words where a page has no gap: read, it goes with the next act. The button stays. */
-const READ_MS = 10000;
 
 /** Call before the page boots, so a press on Show result comes here first. @param {Document} doc
  * @param {HTMLElement} editor */
@@ -16,26 +14,18 @@ export function mountCheckDone(doc, editor) {
   const button = check?.querySelector('button');
   if (!check || !button || !result || !state) return;
   const { textContent: label, title } = button;
-  let acted = false, y = 0, told = '', since = 0;
-  const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
-  /** Empties the note, unless it says something else by now. */
-  const hush = () => {
-    if (told && editor.querySelector('[data-slot=agility-key-note]')?.textContent === told) sayKey(canvas(), '');
-  };
-  const act = (/** @type {Event} */ event) => {
-    acted ||= !(/** @type {KeyboardEvent} */ (event).repeat);
-    if (Date.now() - since > READ_MS) hush();
-  };
+  let acted = false, y = 0, told = '';
+  const act = (/** @type {Event} */ event) => { acted ||= !(/** @type {KeyboardEvent} */ (event).repeat); };
   for (const type of ACTS) win.addEventListener(type, act, { capture: true, passive: true });
 
   /** Says `text` and offers the result, or takes both back. The button keeps its size, so nothing in the header moves.
    * @param {string} text */
   const tell = (text) => {
     if (text === told) return;
-    if (text) sayKey(canvas(), text);
-    else hush();
+    const canvas = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
+    // The note may say something else by now.
+    if (text || editor.querySelector('[data-slot=agility-key-note]')?.textContent === told) sayKey(canvas, text);
     told = text;
-    since = Date.now();
     Object.assign(button.style, text ? { inlineSize: `${button.getBoundingClientRect().width}px`, paddingInline: '0' }
       : { inlineSize: '', paddingInline: '' });
     button.textContent = text ? 'Show result' : label;
