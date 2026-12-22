@@ -80,9 +80,9 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     };
     editing = { id: block.id, form, finish };
     const mark = (kind) => {
+      if (kind === 'link') completeAddressBox(link);
       const { selectionStart: a, selectionEnd: b } = input;
       if (a === b) return void (note.textContent = 'Select words to format first.');
-      if (kind === 'link') completeAddressBox(link);
       try { runs = formatRuns(runs, a, b, kind, link.value); }
       catch (error) { note.textContent = error.message; return; }
       note.textContent = '';
