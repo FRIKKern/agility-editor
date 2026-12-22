@@ -125,7 +125,8 @@ for (const [frame, areas, keys] of /** @type {const} */ ([
 ])) {
   test(frame + ': out of the text column the note no longer names Alt, which would lay words on words there', () => {
     const page = startPage();
-    for (const [id, area] of Object.entries(areas)) page.layout.frames[frame].places[id].area = [...area];
+    /** @type {any} */ const { places } = page.layout.frames[frame];
+    for (const [id, area] of Object.entries(areas)) places[id].area = [...area];
     const { el, press, note, lifted } = open(['h1', 'p1'], page, { frame });
     press(' ');
     press(keys[0]);
