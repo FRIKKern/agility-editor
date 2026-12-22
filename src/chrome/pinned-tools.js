@@ -7,6 +7,8 @@
 // No message moves a control: each stands at its own px, and the words get a box of a fixed size, cut with an
 // ellipsis. Nor does a message above the canvas ("Saving…") bring the strip or take it away: that goes by the
 // editor's own bar, which the browser keeps where it is in the window while the lines above it come and go.
+// Width's tools take the window's top on a phone, where there isn't height for both: the strip gives way while they are
+// open.
 // index.html and layout.css are at their byte budgets, so the styles are inline, as header-room.js does it.
 
 /** The gap between two controls, and over and under the tallest one, in px at any text size: the strip stays low. */
@@ -19,6 +21,8 @@ const SHARE = 1 / 5;
 const SLACK = 8;
 /** The least room worth starting the state's words in, in rem. */
 const WORDS = 9;
+/** Width's open tools; they lie fixed over the canvas where the window is small (viewport-bar.js). */
+const WIDTH = '[data-slot=agility-viewport-tools]:not([hidden])';
 const PAD = 'scroll-padding-block-start';
 const HELD = ['position', 'left', 'top', 'z-index', 'margin'];
 
@@ -42,7 +46,8 @@ function tool(node, row) {
     pin(left, top) {
       if (!undo) {
         const kept = HELD.map((key) => [key, node.style.getPropertyValue(key)]), position = row?.style.position;
-        gap.style.cssText = `flex: none; display: inline-block; width: ${this.wide}px; height: ${this.high}px`;
+        gap.style.cssText = `flex: none; display: inline-block; vertical-align: top; width: ${this.wide}px;`
+          + ` height: ${this.high}px`;
         node.after(gap);
         // The editor's bar is sticky sideways, which would stack it, with Width and all, as one over the strip.
         if (row) row.style.position = 'static';
@@ -99,7 +104,12 @@ export function mountPinnedTools({ doc, editor, inspector }) {
   const top = (/** @type {{ high: number }} */ each) => (high - 1 - each.high) / 2;
   const place = () => {
     // The strip takes over as the editor's bar reaches it. Before that, Undo and Redo are in view where they stand.
-    const shown = high > 0 && history.place().top < top(history) + (strip.hidden ? 0 : SLACK);
+    const open = /** @type {HTMLElement | null} */ (editor.querySelector(WIDTH));
+    const room = high && open?.style.position !== 'fixed' ? high : 0;
+    // The browser keeps this clear when it brings a caret, a focused control or a block in.
+    const pad = room ? `${room + RING}px` : '', root = doc.documentElement.style;
+    if (root.getPropertyValue(PAD) !== pad) root.setProperty(PAD, pad);
+    const shown = room > 0 && history.place().top < top(history) + (strip.hidden ? 0 : SLACK);
     strip.hidden = !shown;
     if (!shown) { for (const each of tools) each.free(); return; }
     const { left } = editor.getBoundingClientRect(), width = editor.clientWidth;
@@ -118,8 +128,6 @@ export function mountPinnedTools({ doc, editor, inspector }) {
       : { count: 0, edge: 0 });
     const tall = Math.ceil(Math.max(0, ...tools.slice(0, count).map((each) => each.high))) + 2 * EDGE + 1;
     high = count && tall <= win.innerHeight * SHARE ? tall : 0;
-    // The browser keeps this clear when it brings a caret, a focused control or a block in.
-    doc.documentElement.style.setProperty(PAD, high ? `${high + RING}px` : '');
     place();
   };
   let queued = 0, all = false;
@@ -143,6 +151,9 @@ export function mountPinnedTools({ doc, editor, inspector }) {
   win.addEventListener('resize', () => queue(true));
   const sizes = new win.ResizeObserver(() => queue(true));
   for (const node of [editor, find('.top')]) if (node) sizes.observe(node);
+  // Width's tools opened or folded.
+  new win.MutationObserver(() => queue(false)).observe(editor.querySelector('[data-slot=agility-bar]') ?? editor,
+    { subtree: true, attributeFilter: ['hidden'] });
   const say = () => { state.textContent = said?.textContent ?? ''; };
   if (said) new win.MutationObserver(say).observe(said, { childList: true, characterData: true, subtree: true });
   say();

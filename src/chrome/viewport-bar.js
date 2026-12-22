@@ -1,7 +1,6 @@
 import { selectFrame } from '../geometry/breakpoints.js';
 import { createChromeButton } from './button.js';
 import { ROOMY } from './header-room.js';
-import { pinnedRoom } from './pinned-tools.js';
 import { onCommittedValue, syncValue } from './value-part.js';
 import { revealWidth } from './viewport-reveal.js';
 import { isStressMode, STRESS_LABELS, STRESS_MARKUP } from './viewport-stress.js';
@@ -110,10 +109,9 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
   const roomy = view?.matchMedia?.(ROOMY);
 
   // Where they start folded, the open tools lie over the canvas: under the bar (its box, or the editor's bar it joins;
-  // at the window's top they covered it at 200 % text), at the top or under the pinned tools once the page scrolls the
-  // bar away, and never past the editor, which keeps room below for them so what follows is never under them. The page
-  // scrolls to show them whole and keep the selected block between them and the inspector. Escape, or a press or focus
-  // outside, folds them.
+  // at the window's top they covered it at 200 % text), at the top once the page scrolls the bar away, and never past
+  // the editor, which keeps room below for them so what follows is never under them. The page scrolls to show them
+  // whole and keep the selected block between them and the inspector. Escape, or a press or focus outside, folds them.
   const OVER = { position: 'fixed', insetInline: '0', zIndex: '2', flexWrap: 'wrap', alignItems: 'end',
     gap: space, padding: space, background: 'var(--ui-background)', borderBottom: '1px solid var(--ui-border)' };
   let over = false;
@@ -125,7 +123,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     const [at, high, end] = [box().bottom, tools.offsetHeight || 0, ed?.getBoundingClientRect().bottom ?? Infinity];
     const gap = Math.max(0, high - (end - at));
     if (ed && gap) ed.style.marginBlockEnd = `${gap}px`;
-    tools.style.top = `${Math.min(Math.max(pinnedRoom(doc), at), end + gap - high)}px`;
+    tools.style.top = `${Math.min(Math.max(0, at), end + gap - high)}px`;
   };
   /** @param {Event} event */
   const outside = (event) => { if (!bar.contains(/** @type {Node} */ (event.target))) fold(false); };
