@@ -4,8 +4,8 @@
 // A picture above has no height until it arrives, so the height is kept for those too: then all of it is as it was.
 // A page with no blocks, or one that couldn't be loaded, has no place to go back to. The height goes at once, and an
 // author who has done nothing yet sees the page from its top, where it says so, as after a reload without all this.
-// So does one who left the page at its top. There the browser is not asked to find the way. Chrome looks for what it saw
-// first in the window, and with room kept at the window's top (calm-bar.js) it takes that wrong at a page's very top:
+// So does one who left the page at its top. There the browser is not asked to find the way. Chrome looks for what it
+// saw first in the window, and with room kept at the window's top (calm-bar.js) it takes that wrong at a page's very top:
 // with 200 % text on a phone it came back 304 px down, past the header, and the first press missed.
 
 const ACTS = ['pointerdown', 'wheel', 'touchmove', 'keydown'];
