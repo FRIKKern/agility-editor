@@ -105,6 +105,8 @@ export function mountFieldWords(editor, panel, flow, fields) {
   function refresh() {
     if (now && box.field.hasAttribute('invalid')) box.issue(dirty() ? issue(now, clean(now)) : '');
     save.setDisabled(!dirty());
+    // Leaving the page asks first while it holds words no save has (open-words.js says what the attribute means).
+    root.setAttribute('data-agility-unsaved', String(dirty() || Boolean(waiting) || kept.size > 0));
   }
 
   function focus() {
@@ -128,12 +130,13 @@ export function mountFieldWords(editor, panel, flow, fields) {
       waiting = null;
       // After the shell has settled its controls: this starts the next save.
       queueMicrotask(() => {
-        if (editor.hasAttribute('draft-unsaved')) kept.set(words.name, value);
-        else send(words, value);
+        if (!editor.hasAttribute('draft-unsaved')) send(words, value);
+        else if (now?.name !== words.name) kept.set(words.name, value);
+        refresh();
       });
     }
     root.hidden = !now;
-    if (!now) return;
+    if (!now) return refresh();
     box.field.toggleAttribute('hidden', Boolean(now.closed));
     save.host.hidden = Boolean(now.closed);
     closed.hidden = !now.closed;
