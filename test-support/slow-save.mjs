@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { EDITOR, keyboard, openEditor } from './dev-editor-tab.mjs';
 import { openPaper } from './slow-paper.mjs';
 
-export const CTRL = 2, START = 'The lamp stands here.', NEXT = 'The last one.';
+export const CTRL = 2, REDO = 10, START = 'The lamp stands here.', NEXT = 'The last one.';
 const PAGE = `[...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id] p')]
   .filter((p) => !p.querySelector('p')).map((p) =>
   p.querySelector('textarea')?.value ?? p.textContent).filter(Boolean)`;
@@ -29,13 +29,16 @@ async function openOwn(t) {
     ...tab, path: '/api/draft',
     saving: () => evaluate(`${EDITOR}.readOnly`),
     resting: () => evaluate(`!${EDITOR}.readOnly`),
-    /** The next save is answered with `status`, after a while. */
-    refuse: (/** @type {number} */ status) => evaluate(`(() => { const send = window.fetch;
+    /** Each save from now on fails after a while: a status, 'lost' for a connection that breaks, or '' for none. */
+    refuse: (/** @type {string} */ how) => evaluate(`(() => { window.how = '${how}';
+      if (window.sent) return;
+      const send = window.sent = window.fetch;
       window.fetch = async (path, init) => {
-        if (init?.method !== 'PUT') return send(path, init);
-        window.fetch = send;
+        const how = window.how;
+        if (init?.method !== 'PUT' || !how) return send(path, init);
         await new Promise((done) => setTimeout(done, 600));
-        return new Response('{"error":"No room"}', { status: ${status} });
+        if (how === 'lost') throw new TypeError('Failed to fetch');
+        return new Response('{"error":"No room"}', { status: Number(how) });
       }; })()`),
     said: () => evaluate(`({ '': 'failed', conflict: 'conflict' })[${EDITOR}.getAttribute('draft-unsaved')] ?? ''`),
   };
@@ -82,8 +85,9 @@ export async function slowWriter(t, mounted = false) {
   };
   const paste = (/** @type {string} */ plain) => evaluate(`(() => { const data = new DataTransfer();
     data.setData('text/plain', ${JSON.stringify(plain)});
-    document.activeElement.dispatchEvent(new ClipboardEvent('paste',
-      { clipboardData: data, bubbles: true, cancelable: true })); })()`);
+    const goesOn = document.activeElement.dispatchEvent(new ClipboardEvent('paste',
+      { clipboardData: data, bubbles: true, cancelable: true }));
+    if (goesOn) document.execCommand('insertText', false, ${JSON.stringify(plain)}); })()`);
   const page = () => /** @type {Promise<string[]>} */ (evaluate(PAGE));
   const saved = async () => (await draft()).section.blocks.slice(1).map((/** @type {any} */ block) => block.text);
   /** The page, what is stored, and the page after a reload. */
@@ -103,7 +107,23 @@ export async function slowWriter(t, mounted = false) {
     await press('End');
     await sleep(80);
   };
+  /** Looks at every frame whether the caret is in sight after the last letter of an open text. Returns what was not so
+   * since `watchCaret`, and how many frames were looked at. */
+  const watchCaret = () => evaluate(`(() => { window.stray = []; window.frames_ = 0;
+    const look = () => {
+      const at = document.activeElement, r = at.getBoundingClientRect(); window.frames_++;
+      if (!at.matches('[data-slot=agility-text]') || at.selectionStart !== at.value.length
+        || at.selectionEnd !== at.value.length || r.bottom <= 0 || r.top >= innerHeight)
+        window.stray.push([at.localName, at.value, at.selectionStart, Math.round(r.top)].join(' '));
+      window.looking = requestAnimationFrame(look);
+    };
+    look(); })()`);
+  const strays = () => /** @type {Promise<[string[], number]>} */ (evaluate(`cancelAnimationFrame(window.looking),
+    [window.stray, window.frames_]`));
+  /** The words of the block that has the focus. */
+  const place = () => evaluate(`document.activeElement.closest('[data-block-id]')?.querySelector('p')?.textContent`);
   /** Whether the browser would ask before the page is left. */
   const warns = () => evaluate(`!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))`);
-  return { ...tab, press, slow, rest, open, race, paste, page, saved, three, begin, saving, warns };
+  return { ...tab, press, slow, rest, open, race, paste, page, saved, three, begin, saving, warns,
+    watchCaret, strays, place };
 }

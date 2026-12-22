@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { findChrome } from '../scripts/lib/chrome.mjs';
-import { EDITOR, until } from './dev-editor-tab.mjs';
-import { CTRL, NEXT, slowWriter, START } from './slow-save.mjs';
+import { until } from './dev-editor-tab.mjs';
+import { CTRL, NEXT, REDO, slowWriter, START } from './slow-save.mjs';
 
 const TEN = ['Oil', 'Wick', 'Tea', 'Rye', 'Jam', 'Salt', 'Soap', 'Ink', 'Rope', 'Wax'];
 const options = { timeout: 120000, skip: !findChrome() }, LETTERS = TEN.join('').length;
@@ -52,37 +52,51 @@ const CASES = [
 export function slowSaveTests(mounted) {
   for (const answer of [300, 1500]) for (const gap of [25, 50, 100]) {
     test(`ten short paragraphs, an answer after ${answer} ms, a key each ${gap} ms`, options, async (t) => {
-      const { begin, slow, race, press, three, rest, page, warns, evaluate } = await slowWriter(t, mounted);
-      const undoAll = async () => {
+      const { begin, slow, race, press, three, rest, page, warns, watchCaret, strays, place } =
+        await slowWriter(t, mounted);
+      const all = [START, ...TEN];
+      const undoAll = async (places = true) => {
         for (let left = TEN.length - 1; left >= 0; left--) {
           await press('z', CTRL);
           await rest(150);
-          assert.deepEqual(await page(), [START, ...TEN.slice(0, left), NEXT], 'one Undo for each paragraph');
+          assert.deepEqual(await page(), [...all.slice(0, left + 1), NEXT], 'one Undo for each paragraph');
+          if (places) assert.equal(await place(), all[left], 'at the paragraph above the one that went');
         }
       };
       await begin();
       await slow(answer);
-      await race(['', ...TEN].join('\n'), gap);
+      await press('Enter');
+      await sleep(40);
+      await watchCaret();
+      await race(TEN.join('\n'), gap);
       assert.equal(await warns(), true, 'leaving now asks first');
+      await sleep(answer * 2 + 700); // The answers come while the last paragraph is still open.
+      const [stray, frames] = await strays();
+      t.diagnostic(`the caret was elsewhere in ${stray.length} of ${frames} frames: ${stray.slice(0, 5).join(' | ')}`);
       await press('Escape');
-      // An app starts a new history when it opens, so there Undo and Redo come before the reload.
-      if (mounted) {
-        await slow(0);
-        await rest();
-        if (String(await page()) === String([START, ...TEN, NEXT])) {
-          await undoAll();
-          for (const _ of TEN) { await evaluate(`${EDITOR}.redo()`); await rest(150); }
+      await slow(0);
+      await rest();
+      const want = [...all, NEXT];
+      if (String(await page()) === String(want)) {
+        await undoAll();
+        for (let more = 1; more <= TEN.length; more++) {
+          await press('z', REDO);
+          await rest(150);
+          assert.deepEqual(await page(), [...all.slice(0, more + 1), NEXT], 'one Redo for each paragraph');
+          assert.equal(await place(), all[more], 'at the paragraph that came back');
         }
       }
-      const all = await three(), want = [START, ...TEN, NEXT];
+      const got = await three();
       const typed = (/** @type {string[]} */ words) => words.slice(1, -1).join('');
-      t.diagnostic(`lost: ${all.map((words) => lost(TEN.join(''), typed(words))).join(', ')} of ${LETTERS}`
-        + ` (page, stored, reload); stored: ${all[1].slice(1, -1).join(', ')}`);
-      assert.deepEqual(all, [want, want, want]);
+      t.diagnostic(`lost: ${got.map((words) => lost(TEN.join(''), typed(words))).join(', ')} of ${LETTERS}`
+        + ` (page, stored, reload); stored: ${got[1].slice(1, -1).join(', ')}`);
+      assert.deepEqual(got, [want, want, want]);
+      assert.deepEqual(stray, [], 'the caret stays after the last letter, in sight');
+      assert.ok(frames > 20, `${frames} frames`);
       assert.equal(await warns(), false, 'all is stored');
       // Agility's own page keeps Undo through the reload.
       await rest();
-      if (!mounted) await undoAll();
+      if (!mounted) await undoAll(false);
     });
   }
 
@@ -103,19 +117,23 @@ export function slowSaveTests(mounted) {
     assert.deepEqual([flat(all[0]), all[1], flat(all[2])], [flat(want), want, flat(want)]);
   });
 
-  for (const status of [500, 409]) test(`a save that ends in ${status} meanwhile`, options, async (t) => {
+  for (const how of ['500', 'lost', '422', '409']) test(`saves that fail meanwhile: ${how}`, options, async (t) => {
     const { begin, race, press, refuse, said, page, saved, three, rest, warns } = await slowWriter(t, mounted);
     await begin();
-    await refuse(status);
+    await refuse(how);
     await race('\nOne\nTwo\nThree and so on', 50);
     await until(said, 'the word that it is not saved').catch(() => {});
     const want = [START, 'One', 'Two', 'Three and so on', NEXT];
     t.diagnostic(`page: ${JSON.stringify(await page())}; ${await said()}`);
     assert.deepEqual(await page(), want, 'every letter is on the page');
-    assert.equal(await said(), status === 409 ? 'conflict' : 'failed');
+    assert.equal(await said(), how === '409' ? 'conflict' : 'failed');
     assert.equal(await warns(), true, 'leaving now asks first');
+    if (how !== '409') await refuse('');
     await press('Escape'); // The next step sends it all again, but never over another version.
-    if (status === 500) return assert.deepEqual(await three(), [want, want, want]);
+    if (how !== '409') {
+      assert.deepEqual(await three(), [want, want, want]);
+      return assert.deepEqual([await said(), await warns()], ['', false], 'nothing is left to save');
+    }
     await rest();
     assert.deepEqual([await page(), await saved(), await warns()], [want, [START, NEXT], true]);
   });

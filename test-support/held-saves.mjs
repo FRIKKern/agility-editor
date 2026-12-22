@@ -1,0 +1,145 @@
+// Someone writing while every save waits until the test answers it, without a browser: on Agility's own page (`own`)
+// and in an app that mounts the editor and saves after each edit (`app`). Both give the same writer.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { setImmediate } from 'node:timers/promises';
+import { JSDOM } from 'jsdom';
+import { mountAgilityEditor } from '@agility/editor';
+import { bootStandalone } from '../src/chrome/standalone-shell.js';
+import { DraftConflict } from '../src/chrome/standalone-save-state.js';
+import { initialPage, service } from './field-flow-service.mjs';
+import { leaving } from './save-answers.mjs';
+
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const { window } = new JSDOM(html.slice(html.indexOf('<body')),
+  { url: 'https://example.org', pretendToBeVisual: true });
+const { document, HTMLElement, customElements, Event, CustomEvent, DOMParser } = window;
+document.hasFocus = () => true;
+Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, DOMParser,
+  CSS: { escape: (/** @type {string} */ id) => id } });
+await import('../src/element/bp-agility.js');
+const { mountPage } = await import('../src/element/standalone-leave.js');
+const body = document.body.cloneNode(true);
+export const FAILURES = /** @type {const} */ (['500', 'lost', 'refused', 'conflict']);
+export const quiet = async () => { for (let i = 0; i < 4; i++) await setImmediate(); };
+const wordsOf = (/** @type {any} */ section) => section.blocks.map((/** @type {any} */ block) => block.text);
+
+/** Answers wait for `answer`. */
+function gate() {
+  /** @type {(() => void)[]} */ const waiting = [];
+  const answer = async () => { waiting.shift()?.(); await quiet(); };
+  return {
+    held: () => new Promise((done) => waiting.push(() => done(undefined))), answer,
+    waiting: () => waiting.length, settle: async () => { while (waiting.length) await answer(); },
+  };
+}
+
+/** @param {any} editor */
+function writer(editor) {
+  const box = () => /** @type {any} */ (document.activeElement);
+  const key = async (/** @type {string} */ name, props = {}) => {
+    box().dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...props }));
+    await quiet();
+  };
+  /** Letters as a browser types them: only in a text that takes them. */
+  const type = async (/** @type {string} */ words) => {
+    for (const letter of words) {
+      const at = box();
+      if (at.localName === 'textarea' && !at.readOnly) {
+        at.setRangeText(letter, at.selectionStart, at.selectionEnd, 'end');
+        at.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await quiet();
+    }
+  };
+  /** Where the next letter lands, or which block has the focus when no text is open. */
+  const caret = () => {
+    const at = box(), id = at.closest('[data-block-id]')?.dataset.blockId;
+    return at.localName === 'textarea' ? [id, at.value, at.selectionStart, at.selectionEnd] : [id];
+  };
+  const open = async (/** @type {string} */ id) => { editor.focusBlock(id); await quiet(); await key('Enter'); };
+  const words = () => /** @type {string[]} */ (wordsOf(editor.section));
+  return { editor, box, key, type, caret, open, words };
+}
+
+/** Agility's own page. @param {import('node:test').TestContext} t */
+async function own(t) {
+  const hold = gate(), warns = leaving(window, t);
+  /** @type {any} */ let page = { id: 'story', rev: '1', section: initialPage().sections[0], fields: [], values: {} };
+  /** @type {Error | undefined} */ let failure;
+  window.sessionStorage.clear();
+  async function mount() {
+    document.body.replaceWith(body.cloneNode(true));
+    const editor = /** @type {any} */ (document.querySelector('bp-agility'));
+    editor.draftStore = {
+      load: async () => structuredClone(page),
+      async save(/** @type {any} */ next) {
+        const sent = structuredClone(next);
+        await hold.held();
+        if (failure) throw failure;
+        assert.equal(sent.rev, page.rev, 'each save builds on the one before');
+        page = { ...sent, rev: String(Number(page.rev) + 1) };
+        return structuredClone(page);
+      },
+    };
+    await bootStandalone(editor, []);
+    mountPage(document, editor);
+    return editor;
+  }
+  const editor = await mount();
+  return {
+    ...writer(editor), ...hold, warns, stored: () => page.section,
+    undo: () => editor.undo(), redo: () => editor.redo(),
+    /** The next saves end so, until `fail('')`. */
+    fail(/** @type {string} */ how) {
+      failure = !how ? undefined : how === 'conflict' ? new DraftConflict('This page changed somewhere else.')
+        : how === 'lost' ? new TypeError('Failed to fetch') : new Error('No room');
+    },
+    unsaved: () => editor.hasAttribute('draft-unsaved'),
+    /** What a new visit shows. */
+    reopened: async () => wordsOf((await mount()).section),
+  };
+}
+
+/** An app over a fake Barkpark. @param {import('node:test').TestContext} t */
+async function app(t) {
+  const hold = gate(), warns = leaving(window, t), backend = service();
+  let failure = '';
+  const request = async (/** @type {any} */ url, /** @type {any} */ init) => {
+    if (init.method === 'POST') await hold.held();
+    if (init.method !== 'POST' || !failure) return backend.options.request(url, init);
+    if (failure === 'lost') throw new TypeError('Failed to fetch');
+    const status = { 500: 500, refused: 422, conflict: 412 }[failure];
+    return Response.json({ error: { message: 'No room' } }, { status });
+  };
+  document.body.replaceChildren(document.createElement('main'));
+  const mounted = await mountAgilityEditor(document.querySelector('main'),
+    { barkpark: { ...backend.options, request } });
+  t.after(mounted.destroy);
+  const { editor } = mounted;
+  let saving = false, refused = false;
+  editor.addEventListener('bp-agility:ops', async () => {
+    if (saving) return;
+    saving = true;
+    // As in the Paper app: one save at a time, and another when the author wrote on meanwhile.
+    try {
+      while (mounted.dirty) {
+        const sent = JSON.stringify(editor.section);
+        try { await mounted.save(); refused = false; } catch {
+          refused = true;
+          if (sent === JSON.stringify(editor.section)) return;
+        }
+      }
+    } finally { saving = false; }
+  });
+  window.addEventListener('beforeunload', (/** @type {any} */ event) => {
+    if (mounted.unsaved) event.preventDefault();
+  });
+  return {
+    ...writer(editor), ...hold, warns, stored: () => backend.page.sections[0], undo: mounted.undo, redo: mounted.redo,
+    fail(/** @type {string} */ how) { failure = how; },
+    unsaved: () => refused && mounted.unsaved,
+    reopened: async () => { await mounted.reopen(); return wordsOf(editor.section); },
+  };
+}
+export const WAYS = { 'Agility’s own page': own, 'an app': app };

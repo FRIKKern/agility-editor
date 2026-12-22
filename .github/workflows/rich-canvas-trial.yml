@@ -16,7 +16,7 @@ jobs:
         code: [new, main]
     name: typing during a save, ${{ matrix.code }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -28,10 +28,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - if: matrix.code == 'main'
         run: |
-          git fetch -q --depth=1 origin 2f045897e54a3f83cb98cc324f9194289885a847
+          git fetch -q --depth=1 origin ab6524df2764301051ce5ce0648d0c53f957399f
           git checkout -q FETCH_HEAD -- src
       - name: held saves
-        run: node --test --test-reporter=tap src/element/write-while-saving.test.mjs test/sdk-type-while-saving.test.mjs
+        run: node --test --test-reporter=tap src/element/write-while-saving.test.mjs test/typing-while-saving.test.mjs test/sdk-paper.test.mjs test/sdk-reconcile.test.mjs src/element/field-flow.test.mjs test/undo-reload-unsaved.test.mjs
       - name: Agility's own page
         if: always()
         run: node --test --test-reporter=tap scripts/dev-slow-save.test.mjs

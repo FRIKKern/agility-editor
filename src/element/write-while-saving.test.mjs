@@ -8,7 +8,6 @@ import { setImmediate } from 'node:timers/promises';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { DraftConflict } from '../chrome/standalone-save-state.js';
 import { initialPage } from '../../test-support/field-flow-service.mjs';
-import { leaving } from '../../test-support/save-answers.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
@@ -241,30 +240,4 @@ test('only a writer’s step goes on during a save: everything else, and any oth
   editor.focusBlock('p1');
   document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   assert.equal(document.querySelector('[data-slot=agility-text]'), null);
-});
-
-test('leaving the page warns whenever something is not stored, also after a save that failed', async (t) => {
-  const warns = leaving(window, t), { mountPage } = await import('./standalone-leave.js');
-  window.sessionStorage.clear();
-  const store = slowStore(), { editor, key, type, open, words, box } = await mount(store);
-  mountPage(document, editor);
-  const check = (/** @type {string} */ when) => {
-    const typed = box().localName === 'textarea' && box().value;
-    const lacking = typed || String(words()) !== String(store.page.section.blocks.map((block) => block.text));
-    if (lacking) assert.equal(warns(), true, when);
-  };
-  await open('h1');
-  for (const [i, paragraph] of TEN.entries()) {
-    await key('Enter');
-    check(`Enter before ${paragraph}`);
-    for (const letter of paragraph) { await type(letter); check(`${letter} in ${paragraph}`); }
-    store.fail = i === 4 ? new Error('Offline') : undefined;
-    if (i % 2 === 0) await store.answer();
-    check(`an answer after ${paragraph}`);
-  }
-  await key('Escape');
-  check('Escape');
-  await store.settle();
-  assert.deepEqual(words(), ['Draft', ...TEN, 'Another paragraph']);
-  assert.equal(warns(), false, 'all is stored');
 });
