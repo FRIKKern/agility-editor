@@ -1,7 +1,7 @@
 B=ba05afc730f7a2fb20bc5daf416e4d3d8f7b206c; git fetch -q --depth 1 origin $B; git worktree add -q --detach /tmp/before $B; cp -r node_modules /tmp/before/
 cp drops-lab.test.mjs scripts/; cp drops-lab.test.mjs /tmp/before/scripts/; cp test-support/drops.mjs /tmp/before/test-support/
 R="--test --test-reporter=tap"; G='^ *not ok|error:|^# (pass|fail)|px down|expected:|actual:|^ *[+-] '
-for d in /tmp/before .; do echo "== TABLE $d"; (cd $d && node $R scripts/drops-lab.test.mjs | grep -E 'DROP|PULL|not ok|error:') || true; done; rm scripts/drops-lab.test.mjs
+for d in /tmp/before; do echo "== TABLE $d"; (cd $d && node $R scripts/drops-lab.test.mjs | grep -E 'DROP|not ok|error:') || true; done; rm scripts/drops-lab.test.mjs
 npx --no-install tsc -p jsconfig.json || true
 node scripts/check.mjs | grep -v '^ok' || true
 export AGILITY_EVIDENCE_DIR=$PWD/evidence

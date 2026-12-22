@@ -63,7 +63,8 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
       document.querySelector('${CANVAS}').getBoundingClientRect().height,
       document.querySelector('[data-block-id=red]').getBoundingClientRect().top]`);
     const still = await kept(), drawn = [];
-    const held = await carry('blue', { x: near.x + near.w, y: near.y }, async () => { drawn.push(await kept()); });
+    const held = await carry('blue', { x: near.x + near.w, y: near.y },
+      { during: async () => { drawn.push(await kept()); } });
     for (const each of drawn) deepEqual(each, still, `${width}: nothing moves while a block is carried`);
     await shot(`carried-${width}`);
     await held.let();
@@ -85,5 +86,41 @@ test('in an ordinary window: scrolled, over other words, and one Undo', {
       `${width}: said once, as a key says it`);
     const on = await box('[data-block-id=blue]');
     ok(Math.abs(on.y - over.shown.y) <= 1, `${width}: over the title, as shown`);
+  }
+});
+
+test('several at once, a copy, and a page stored as an article land where they were shown', {
+  skip: !findChrome(), timeout: 120000,
+}, async (t) => {
+  const { tab: { evaluate }, open, block, box, carry, wait } = await start(t);
+  const settled = `document.querySelector('bp-agility').readOnly === false && !document.querySelector('${GHOST}')`;
+  const near = (/** @type {any} */ a, /** @type {any} */ b, /** @type {string} */ what) => {
+    for (const side of ['x', 'y', 'w', 'h']) ok(Math.abs(a[side] - b[side]) <= 1, `${what}: ${side} ${a[side]} ${b[side]}`);
+  };
+  for (const width of [1440, 390]) {
+    await open(width);
+    const red = await block('red'), note = await block('note');
+    const two = await carry('note', { x: red.x + red.w, y: red.y }, { chosen: ['note', 'last'] });
+    equal(await evaluate(`document.querySelectorAll('${GHOST}').length`), 2);
+    const second = await box(`${GHOST} ~ ${GHOST}`);
+    await two.let();
+    await wait(settled);
+    near(await block('note'), two.shown, `${width}: the first of two`);
+    near(await block('last'), second, `${width}: the second of two`);
+    ok(Math.abs((await block('note')).y - note.y) > 100, 'they were carried far');
+
+    await open(width);
+    const lead = await block('lead'), copy = await carry('note', { x: lead.x + lead.w, y: lead.y }, { modifiers: 1 });
+    await copy.let();
+    await wait(`${settled} && !!document.querySelector('[data-block-id=note-copy]')`);
+    near(await block('note-copy'), copy.shown, `${width}: a copy`);
+    near(await block('note'), copy.from, `${width}: the one it was made from stays`);
+
+    await open(width, 3600, 16, true);
+    const beside = await block('red'), held = await carry('blue', { x: beside.x + beside.w, y: beside.y });
+    await held.let();
+    await wait(settled);
+    near(await block('blue'), held.shown, `${width}: on a page stored as an article`);
+    ok(Math.abs((await block('blue')).y - (await block('red')).y) <= 1, `${width}: beside it`);
   }
 });

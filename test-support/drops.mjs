@@ -9,8 +9,9 @@ const picture = (/** @type {string} */ id, /** @type {string} */ src) =>
   ({ id, type: 'figure', src, alt: `Picture ${id}` });
 
 /** The page, free in both layouts: the tall picture is wider than the text, so nothing is an article's one column.
+ * `article` keeps it stored as an article, as a page is that began as one.
  * @param {any} section */
-export function rowsOfEveryHeight(section) {
+export function rowsOfEveryHeight(section, article = false) {
   const at = (/** @type {Record<string, number[]>} */ areas) =>
     Object.fromEntries(Object.entries(areas).map(([id, area]) => [id, { area }]));
   section.blocks = [
@@ -20,13 +21,15 @@ export function rowsOfEveryHeight(section) {
     { id: 'note', type: 'paragraph', text: 'We open when the ice is gone.' },
     { id: 'last', type: 'paragraph', text: 'Closed on Mondays.' },
   ];
-  delete section.layout.article;
-  delete section.layout.compactOrder;
+  if (!article) {
+    delete section.layout.article;
+    delete section.layout.compactOrder;
+  }
   section.layout.frames.wide.places = at({ title: [1, 5, 3, 15], lead: [3, 5, 4, 13], tall: [4, 5, 7, 25],
     red: [7, 5, 8, 11], blue: [8, 5, 9, 11], note: [9, 5, 10, 11], last: [10, 5, 11, 11] });
   section.layout.frames.compact = { cols: 8, pin: { by: 'owner', reason: 'Placed by hand.' }, places: at({
-    title: [1, 1, 3, 6], lead: [3, 1, 4, 5], tall: [4, 1, 7, 9], red: [7, 1, 8, 5], blue: [8, 1, 9, 5],
-    note: [9, 1, 10, 5], last: [10, 1, 11, 5] }) };
+    title: [1, 1, 3, 5], lead: [3, 1, 4, 5], tall: [4, 1, 7, 9], red: [7, 1, 8, 4], blue: [8, 1, 9, 4],
+    note: [9, 1, 10, 4], last: [10, 1, 11, 4] }) };
 }
 
 /** Which block is carried, which block's top it is held at, and at which side of it. `below` is under it. */
@@ -41,14 +44,14 @@ export function dropper({ send, evaluate }, url) {
   const wait = waiter(evaluate), draftUrl = new URL('/api/draft', url);
   const draft = () => fetch(draftUrl).then((res) => res.json());
   /** Opens the page as it was. */
-  async function open(width, height = 3600, font = 16) {
+  async function open(width, height = 3600, font = 16, article = false) {
     // The last page's steps are not this one's: a line about them would push the canvas down.
     await evaluate('try { sessionStorage.clear(); } catch {}');
     await send('Page.navigate', { url: 'about:blank' });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await send('Page.setFontSizes', { fontSizes: { standard: font } });
     const page = await draft();
-    rowsOfEveryHeight(page.section);
+    rowsOfEveryHeight(page.section, article);
     const put = await fetch(draftUrl, { method: 'PUT', body: JSON.stringify(page) });
     if (put.status !== 200) throw new Error(await put.text());
     await send('Page.navigate', { url });
@@ -61,23 +64,25 @@ export function dropper({ send, evaluate }, url) {
     if (!el) return null; const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height, scroll: scrollY }; })()`);
   const block = (/** @type {string} */ id) => box(`[data-block-id=${id}]`);
-  const mouse = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y, buttons = 0) =>
-    send('Input.dispatchMouseEvent', { type, x, y, buttons, button: buttons || type === 'mouseReleased' ? 'left'
+  const mouse = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y, buttons = 0,
+    modifiers = 0) => send('Input.dispatchMouseEvent', { type, x, y, buttons, modifiers, button: buttons || type === 'mouseReleased' ? 'left'
       : 'none', clickCount: 1 });
-  /** Carries `id` until its top left corner stands at `to`, and says where the dashed box is then.
+  /** Carries `id`, with all of `chosen`, until its top left corner stands at `to`, and says where the dashed box is
+   * then. `modifiers` are held from the press on.
    * @param {string} id @param {{ x: number, y: number }} to */
-  async function carry(id, to, during = async () => {}) {
-    await evaluate(`document.querySelector('bp-agility').select(['${id}'])`);
+  async function carry(id, to, { during = async () => {}, chosen = [id], modifiers = 0 } = {}) {
+    await evaluate(`document.querySelector('bp-agility').select(${JSON.stringify(chosen)})`);
     await sleep(60);
     const from = await block(id), grab = { x: 24, y: Math.min(14, from.h / 2) };
     const start = { x: from.x + grab.x, y: from.y + grab.y }, end = { x: to.x + grab.x, y: to.y + grab.y };
     await mouse('mouseMoved', start.x, start.y);
-    await mouse('mousePressed', start.x, start.y, 1);
+    await mouse('mousePressed', start.x, start.y, 1, modifiers);
     for (let i = 1; i <= 12; i++) {
-      await mouse('mouseMoved', start.x + (end.x - start.x) * i / 12, start.y + (end.y - start.y) * i / 12, 1);
+      await mouse('mouseMoved', start.x + (end.x - start.x) * i / 12, start.y + (end.y - start.y) * i / 12, 1,
+        modifiers);
       await during();
     }
-    return { from, shown: await box(GHOST), let: () => mouse('mouseReleased', end.x, end.y) };
+    return { from, shown: await box(GHOST), let: () => mouse('mouseReleased', end.x, end.y, 0, modifiers) };
   }
   /** One drop: how far the block landed from the dashed box, on the page and in the window.
    * @param {string} id @param {string} at @param {string} side */
@@ -90,14 +95,15 @@ export function dropper({ send, evaluate }, url) {
     await sleep(150);
     await wait(`document.querySelector('bp-agility').readOnly === false`);
     await sleep(150);
+    const gap = await evaluate(`parseFloat(getComputedStyle(document.querySelector('${CANVAS}')).rowGap)`);
     const landed = await block(id), now = await block(at), { shown } = held;
     const saved = await evaluate(`document.querySelector('bp-agility').rev`) !== rev;
     const note = await evaluate(`document.querySelector('[data-slot=agility-key-note]')?.textContent ?? ''`);
     return { id, at, side, saved, shown, landed, note,
       page: shown && Math.round(landed.y + landed.scroll - shown.y - shown.scroll),
       window: shown && Math.round(landed.y - shown.y), across: shown && Math.round(landed.x - shown.x),
-      // Beside: the two tops are level. Below: it starts where the other ends.
-      off: Math.round(side === 'below' ? landed.y - now.y - now.h : landed.y - now.y),
+      // Beside: the two tops are level. Below: it starts a gap under the other.
+      off: Math.round(side === 'below' ? landed.y - now.y - now.h - gap : landed.y - now.y),
       wanted: Math.round(near.y), area: (await evaluate(`(() => { const e = document.querySelector('bp-agility');
         return JSON.stringify([e.section.layout.frames[e.frame].places['${id}'].area,
           e.section.layout.frames[e.frame].places['${at}'].area]); })()`)) };
