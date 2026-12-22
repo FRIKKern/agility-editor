@@ -31,7 +31,7 @@ Main is `ab6524df`. "Typing branch" is `typing-during-save-wip` at `8fb0116c`, u
 | 23 | D | `readOnly` from a host is announced only when the author tries to finish the box, and in panel fields the leave warning goes. | host's row, 5 | `bp-agility.js:110-120`, `paragraph-editor.js:98-99`, `standalone-leave.js:9, 22` | same |
 | 24 | D | If the page can't be drawn after a step, the step is in the page, but nobody is told to save it. | 7 | `controller.js:114-126` | same |
 | 25 | A | A save starting or ending cancels a move by key that is under way. | 2 | `bp-agility.js:110-116` (start), `controller.js:219-224` (end) | start: same; end: fixed on the page |
-| 26 | B | Wide or Compact pressed with a text open does nothing on Agility's own page. The press applies the text, the save that starts changes what stands above the bar, and the release lands beside the button. | 3 | seen in Chrome; `standalone-save-state.js:107-110` shows the line | same |
+| 26 | B | Compact pressed with a text open does nothing on Agility's own page. Undo in the bar does nothing either, in some runs, with a text or a panel field open; probably for the same reason. The press applies the text, the save that starts changes what stands above the bar, and the release lands beside the button. | 3 | seen in Chrome; `standalone-save-state.js:107-110` shows the line | same |
 
 These are in open work, not in main: queued Undo or a move landing on newer words (#958 at `ef9238c7`), queued keys landing in the wrong block or page (#966), and queued field words that survive Load and Undo (#971). Rules 1, 4 and 6 forbid all three. **With rule 1 in place, none of them needs a queue.**
 
