@@ -4,6 +4,9 @@
 // no such call: it does that itself when it loses focus, and when the canvas is drawn anew.
 
 export const FORM = '[aria-label="Edit paragraph"][role=group]';
+/** The same of what a key passes on its way, which may be a document or a window. @param {any} node */
+export const isForm = (node) => node.getAttribute?.('role') === 'group'
+  && node.getAttribute('aria-label') === 'Edit paragraph';
 const UNSAVED = 'data-agility-unsaved'; // the mark of an app's own (../element/open-words.js)
 const BOX = `[data-slot=agility-text], ${FORM}, [${UNSAVED}]`;
 /** @type {WeakMap<Element, Set<() => void>>} */ const waiting = new WeakMap();
