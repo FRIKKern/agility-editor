@@ -10,6 +10,8 @@ import { inspectorRows } from './inspector-rows.js';
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {import('./inspector-field.js').InspectorOptions} InspectorOptions */
+/** @typedef {import('./inspector-rows.js').Row & { draft: ReturnType<typeof itemDraft>, added: boolean,
+ *   box: ReturnType<typeof inspectorField>, done: ReturnType<typeof listCheckbox> | null }} ItemRow */
 
 /** @param {Document} doc @param {InspectorOptions} options */
 export function createListInspector(doc, options) {
@@ -30,7 +32,7 @@ export function createListInspector(doc, options) {
   note.style.cssText = 'margin:0;color:var(--ui-foreground)';
   note.hidden = true;
   stack.append(binding.field, ordered, start.field, region, note, add.host);
-  /** @type {ReturnType<typeof inspectorRows<ReturnType<typeof makeRow>>>} */
+  /** @type {ReturnType<typeof inspectorRows<ItemRow>>} */
   const rows = inspectorRows(doc, { node, items, add, note, noun: 'item', whole: 'list', typing: '[name=list-item]',
     options, make: () => makeRow('', list.task, true), blank: (row) => words(row).empty, controls,
     locked: () => locked });
@@ -47,7 +49,7 @@ export function createListInspector(doc, options) {
     return { text, empty: !text && !draft.lists.length };
   }
 
-  /** @param {unknown} value @param {boolean} task */
+  /** @param {unknown} value @param {boolean} task @returns {ItemRow} */
   function makeRow(value, task, added = false) {
     const draft = itemDraft(value);
     const node = doc.createElement('div');

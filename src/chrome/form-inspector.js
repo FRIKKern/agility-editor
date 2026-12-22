@@ -10,6 +10,8 @@ import { inspectorRows } from './inspector-rows.js';
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {import('./inspector-field.js').InspectorOptions} InspectorOptions */
 /** @typedef {ReturnType<typeof formBoxes>[number]} FormBox */
+/** @typedef {FormBox & { control: ReturnType<typeof inspectorField> }} Box */
+/** @typedef {import('./inspector-rows.js').Row & { index?: number, ask: Box, example: Box, id: string }} QuestionRow */
 
 const LAST = 'A form keeps at least one question.';
 /** The boxes of a question that has no words yet. @type {FormBox[]} */
@@ -34,7 +36,7 @@ export function createFormInspector(doc, options) {
   note.dataset.slot = 'agility-form-note';
   note.setAttribute('aria-live', 'polite');
   reason.id = `agility-last-question-${++nextReasonId}`;
-  /** @type {ReturnType<typeof inspectorRows<ReturnType<typeof makeRow>>>} */
+  /** @type {ReturnType<typeof inspectorRows<QuestionRow>>} */
   const rows = inspectorRows(doc, { node, items, add, note, noun: 'question', whole: 'form',
     typing: '[data-block-type=form] :is(input, textarea)', options, make: () => makeRow(), blank, controls,
     locked: () => locked });
@@ -62,13 +64,13 @@ export function createFormInspector(doc, options) {
     Object.assign(box, next);
   }
 
-  /** @param {number} [index] in the stored questions; a new one has none @param {FormBox[]} [values] */
+  /** @param {number} [index] in the stored questions; a new one has none @param {FormBox[]} [values]
+   * @returns {QuestionRow} */
   function makeRow(index, values = NEW) {
     const [ask, example] = values.map(makeBox), node = doc.createElement('div');
     node.style.cssText = 'display:grid;gap:var(--agility-gap-s, calc(var(--ui-spacing)*2))';
     node.append(ask.control.field, example.control.field);
-    const row = { index, ask, example, node, box: ask.control, label: '', id: '',
-      remove: /** @type {ReturnType<typeof createChromeButton> | undefined} */ (undefined) };
+    const row = { index, ask, example, node, box: ask.control, label: '', id: '' };
     rows.actions(row);
     for (const { control } of [ask, example]) rows.onEnter(row, /** @type {HTMLInputElement} */ (control.input));
     return row;
