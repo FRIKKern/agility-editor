@@ -25,6 +25,10 @@ export const MOVING_TOO_LARGE = 'This moving picture is too big: with it, the pa
 export const MOVING_HELD = 'This moving picture holds data about where or how it was made that can’t be taken out '
   + 'here. Save it as a GIF or WebP and choose that file.';
 
+export const MAIL_HIDES = 'Some mail programs, such as older Outlook, won’t show it in an email.';
+/** Whether a stored picture is of a kind some mail programs leave out. @param {string} src */
+export const mailHides = (src) => /^data:image\/(?:webp|avif)[;,]/i.test(src);
+
 /** @param {number} bytes */
 export const sizeWords = (bytes) => bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1000))} KB`
   : `${(bytes / 1e6).toFixed(1)} MB`;

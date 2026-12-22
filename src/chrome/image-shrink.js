@@ -1,16 +1,17 @@
 // Makes a chosen picture small enough to store in the page, in the author's own browser. It is drawn at most at twice
-// the width an article shows it (904 px), so it is as sharp on a sharp screen, then stored as WebP, or as JPEG (PNG
-// when it is see-through) where the browser can't write WebP. The browser turns it the right way as it opens it, and
-// a drawn picture carries no place, camera or time.
+// the width an article shows it (904 px), so it is as sharp on a sharp screen. The page is also an email, and some mail
+// programs show no WebP, so a photo becomes a JPEG and a see-through picture a PNG. Only a see-through one too large
+// for that becomes WebP, and the panel says what it means. The browser turns the picture the right way as it opens
+// it, and a drawn picture carries no place, camera or time.
 
 /** The most bytes one picture takes. Six are 960 KB as text in the page, which leaves room for the article's words. */
 export const PICTURE_BYTES = 120000;
 // A page with less room left takes a picture this much smaller. Below the last one the loss would show.
 const ROOMS = [PICTURE_BYTES, 96000, 72000];
-const WIDTHS = [1808, 1600, 1356, 1200];
-// Under this quality a smaller picture looks better than a coarser one.
-const COARSEST = 0.2, FINEST = 0.92, TRIES = 6;
-const LONGEST = 8000; // WebP holds 16383 px a side
+const WIDTHS = [1808, 1600, 1356, 1200, 1085, 904];
+// Under this quality a sky or a face shows blocks, and a narrower picture looks better than a coarser one.
+const COARSEST = 0.35, FINEST = 0.92, TRIES = 6;
+const LONGEST = 8000; // a side; WebP holds 16383
 // A PNG up to this size may be a drawing or a screenshot: it is tried without any loss first.
 const DRAWING_BYTES = 1500000;
 
@@ -63,12 +64,13 @@ export async function shrinkPicture(win, file, fits) {
   try {
     const first = drawAt(win.document, picture, WIDTHS[0]);
     if (!first) return null;
-    if (file.type === 'image/png' && file.size <= DRAWING_BYTES) {
-      const exact = await encode(first, 'image/webp', 1);
+    const clear = file.type !== 'image/jpeg' && seeThrough(first);
+    if (clear || (file.type === 'image/png' && file.size <= DRAWING_BYTES)) {
+      const exact = await encode(first, 'image/png');
       if (exact && exact.size <= PICTURE_BYTES && await fits(exact)) return exact;
     }
-    const type = await encode(first, 'image/webp', COARSEST) ? 'image/webp'
-      : seeThrough(first) ? 'image/png' : 'image/jpeg';
+    // A browser that can't write WebP makes a see-through picture narrower, still as PNG.
+    const type = !clear ? 'image/jpeg' : await encode(first, 'image/webp', COARSEST) ? 'image/webp' : 'image/png';
     for (const most of ROOMS) {
       for (const width of WIDTHS) {
         if (width !== WIDTHS[0] && width >= first.width) continue;

@@ -51,7 +51,8 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     /** @param {Patch} patch @param {boolean} explicit */
     onPatch(patch, explicit) {
       const old = place.find(patch.id), { src, alt } = patch.set, was = place.swap;
-      if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null) return onPatch(patch, explicit);
+      if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null)
+        return onPatch(patch, explicit);
       const kind = change(String(old.src), String(src), place.broken);
       if (kind === 'same') return onPatch(patch, explicit);
       const stale = alt === undefined && filled(old.alt) && !decorative(old);

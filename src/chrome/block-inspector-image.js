@@ -1,7 +1,7 @@
 import { embeddedImageWords } from '../model/embedded-image.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
-import { LOAD_ERROR, readImageFile, sizeWords } from './image-file.js';
+import { LOAD_ERROR, MAIL_HIDES, mailHides, readImageFile, sizeWords } from './image-file.js';
 import { bindingNote, setReadOnly } from './inspector-field.js';
 import { createPictureNotes } from './picture-words.js';
 
@@ -96,7 +96,8 @@ export function createInspectorImage(doc, draft, refresh, locked, composing, pla
     if (!issue && !same) last = { src, mark: made.mark };
     const smaller = made.from && made.to && made.to < made.from
       ? `Saved inside the page as a smaller copy: ${sizeWords(made.from)} is now ${sizeWords(made.to)}.` : '';
-    tell(id, issue, issue ? '' : same ? SAME : smaller);
+    const news = [same ? SAME : smaller, mailHides(src) ? MAIL_HIDES : ''].filter(Boolean).join(' ');
+    tell(id, issue, issue ? '' : news);
     notes();
     if (issue || place.block()?.id !== id) return;
     const at = doc.activeElement;

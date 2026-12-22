@@ -3,6 +3,7 @@
 // size it is shown on a sharp screen. The photos are drawn here (test-support/photo-files.mjs).
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { MAIL_HIDES } from '../src/chrome/image-file.js';
 import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
 import { CAMERA, comparePictures, drawPhotos, fromPhone, PLACE } from '../test-support/photo-files.mjs';
 import { openPhotoTab, query } from '../test-support/photo-tab.mjs';
@@ -42,7 +43,8 @@ test('a 12-megapixel photo of each kind lands on the page and looks as it did', 
     const took = Math.round(performance.now() - start), stood = await tab.longest();
     ok(working, 'the panel says what it is doing meanwhile');
     await tab.settled();
-    const { src } = await saved(), bytes = Buffer.from(src.split(',')[1], 'base64');
+    const { src } = await saved(), kind = /^data:([^;]+)/.exec(src)?.[1];
+    const bytes = Buffer.from(src.split(',')[1], 'base64');
     await until(() => evaluate(`${query(IMG)}?.complete && ${query(IMG)}.currentSrc.length === ${src.length}`),
       'the picture drawn');
     const shown = await evaluate(`Math.round(${query(IMG)}.getBoundingClientRect().width * devicePixelRatio)`);
@@ -50,7 +52,7 @@ test('a 12-megapixel photo of each kind lands on the page and looks as it did', 
     const pair = JSON.stringify({ original, stored: src, shown });
     const seen = await evaluate(`comparePictures(${pair})`);
     await keep(`pair-${name}.jpg`, seen.sheet);
-    table.push({ name, from: files[i].length, to: bytes.length, stored: `${seen.width}×${seen.height}`, shown,
+    table.push({ name, from: files[i].length, to: bytes.length, kind, stored: `${seen.width}×${seen.height}`, shown,
       alike: +seen.alike.toFixed(3), worst: +seen.worst.toFixed(3), took, stood });
     console.log(JSON.stringify(table.at(-1)));
 
@@ -60,6 +62,8 @@ test('a 12-megapixel photo of each kind lands on the page and looks as it did', 
     deepEqual(seen.corners, UPRIGHT, `${name} is the right way up and whole`);
     equal(seen.solid === 0, Boolean(clear), `${name} is see-through where it was`);
     for (const secret of ['Exif', CAMERA, PLACE]) equal(bytes.includes(secret), false, `${name} stores no ${secret}`);
+    equal(kind, clear ? 'image/webp' : 'image/jpeg');
+    equal((await said()).includes(MAIL_HIDES), kind === 'image/webp', 'and says when an email may not show it');
     ok(seen.width >= 1200, `${name} has pixels enough for a sharp screen: ${seen.width}`);
     ok(seen.alike > 0.86 && seen.worst > 0.7, `${name} looks as it did: ${seen.alike}, ${seen.worst}`);
     ok(stood < 1000, `the page never stood still for a second: ${stood} ms`);

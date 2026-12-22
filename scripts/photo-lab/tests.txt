@@ -1,1 +1,1 @@
-src/chrome/picture-words.test.mjs src/chrome/block-inspector-embedded.test.mjs src/chrome/block-inspector.test.mjs scripts/dev-replace-sample-words.test.mjs scripts/dev-unseen-image.test.mjs scripts/dev-refused-image.test.mjs scripts/dev-photo-words.test.mjs scripts/dev-photo-size.test.mjs
+src/chrome/picture-words.test.mjs src/chrome/block-inspector-file.test.mjs scripts/dev-photo-size.test.mjs scripts/dev-photo-six.test.mjs scripts/dev-photo-words.test.mjs scripts/dev-photo-email.test.mjs
