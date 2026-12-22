@@ -115,6 +115,11 @@ export async function author({ port, url, out, name, width = 1440, files }) {
       await pause(1500);
       await log(`the tab now shows ${(await evaluate('location.href')).replace(/^file:.*\//, 'file: ')}`);
     },
+    /** The addresses of every open tab: a dropped file may open in a new one. */
+    async tabs() {
+      return (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter((t) => t.type === 'page')
+        .map((t) => t.url.replace(/^file:.*\//, 'file: '));
+    },
     async wheel(dy, x = width / 2, y = 450) {
       await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy });
       await pause(400);
