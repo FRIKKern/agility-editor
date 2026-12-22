@@ -208,7 +208,7 @@ export function createController(host) {
     },
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
-    history: () => ({ ...history, receive }),
+    history: () => ({ ...history, receive, epoch }),
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,

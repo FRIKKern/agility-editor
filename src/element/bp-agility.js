@@ -1,6 +1,7 @@
 import {
   canFocusCanvas, deepActiveElement, hasCanvasFocus, liveBlock, renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
+import { drawingWaits } from '../canvas/composing.js';
 import { createPointer } from '../canvas/pointer.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
@@ -17,8 +18,6 @@ import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
 
 export class BpAgility extends ReflectedAttrs {
-  static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly', 'draft-unsaved'];
-
   #mounted = false;
   #renderDepth = 0;
   #renderGen = 0;
@@ -115,7 +114,7 @@ export class BpAgility extends ReflectedAttrs {
     syncHostAttrs(this);
     if (this.#mounted) rerender ? this.#render() : this.#syncChrome();
     if (name === 'contract') this.announceContract();
-    if (name === 'readonly' && !this.readOnly) this.#ctrl.resumeKeys(this.hasAttribute('draft-unsaved'));
+    if (/^readonly$|saving/.test(name) && !this.readOnly) this.#ctrl.resumeKeys(this.hasAttribute('draft-unsaved'));
   }
   get frame() { return this.getAttribute('frame') || this.#fit.frame; }
   set frame(v) { this.setAttribute('frame', v || 'wide'); }
@@ -173,7 +172,7 @@ export class BpAgility extends ReflectedAttrs {
 
   #render() {
     const canvas = this.#canvas;
-    if (!canvas) return;
+    if (!canvas || drawingWaits(canvas, this.#ctrl.epoch, () => this.#render())) return;
     this.#pointer?.cancel();
     const gen = ++this.#renderGen;
     const active = deepActiveElement(canvas);

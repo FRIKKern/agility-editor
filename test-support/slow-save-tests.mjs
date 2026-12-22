@@ -136,6 +136,23 @@ export function slowSaveTests(mounted) {
     assert.deepEqual([flat(all[0]), all[1], flat(all[2])], [flat(want), want, flat(want)]);
   });
 
+  test('a letter is being composed when the answers come', options, async (t) => {
+    const { begin, slow, race, press, send, three, evaluate } = await slowWriter(t, mounted);
+    const compose = (/** @type {string} */ text) =>
+      send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await begin();
+    await slow(600);
+    await race('\nOne\nTwo ', 50);
+    await compose('か');
+    await sleep(1500);
+    await compose('かさ');
+    assert.equal(await evaluate('document.activeElement.value'), 'Two かさ', 'it goes on in the same text');
+    await send('Input.insertText', { text: '傘' });
+    await press('Escape');
+    const want = [START, 'One', 'Two 傘', NEXT];
+    assert.deepEqual(await three(), [want, want, want]);
+  });
+
   for (const how of ['500', 'lost', '422', '409']) test(`saves that fail meanwhile: ${how}`, options, async (t) => {
     const { begin, race, press, refuse, said, page, saved, three, rest, warns } = await slowWriter(t, mounted);
     await begin();

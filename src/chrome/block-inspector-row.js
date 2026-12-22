@@ -150,7 +150,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
-    const readOnly = editor.readOnly && !saving();
+    const readOnly = saving() ? editor.hasAttribute('readonly') : editor.readOnly;
     const state = { block, readOnly, onlyBlock: blocks.length === 1, fields: editor.fields,
       values: editor.values, cancel };
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
@@ -197,7 +197,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
   editor.addEventListener('bp-agility:ops', () => sync());
   const Observer = doc.defaultView?.MutationObserver;
-  if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter: ['readonly'] });
+  if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter: ['readonly', 'draft-saving'] });
   sync();
   return () => { sync(); place(); revealSaved?.(); };
 }

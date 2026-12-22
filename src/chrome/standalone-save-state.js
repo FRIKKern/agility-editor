@@ -34,6 +34,15 @@ export async function requestStandalone(path, options) {
   throw new Error(data.error || 'The editor’s server refused the request.');
 }
 
+/** Why Check page has no result. @param {Error} error */
+export const notChecked = (error) => error.cause instanceof TypeError
+  ? 'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.'
+  : `This version wasn’t checked. ${error.message}`;
+
+/** Stores the page, or resets it when there is none. @param {object | null} section @param {string} body */
+export const sendDraft = (section, body) =>
+  requestStandalone(section ? '/api/draft' : '/api/reset', { method: section ? 'PUT' : 'POST', body });
+
 /**
  * @param {import('./standalone-shell.js').ShellEditor} editor
  * @param {HTMLElement} retry
@@ -148,6 +157,14 @@ export function createSaveState(editor, retry, region) {
         const what = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' }[kind];
         show(`Could not ${what}. The page is unchanged. ${error.message} ${saveError}`.trim());
       }
+    },
+    /** The page it was about is no longer open. */
+    forget() {
+      saveError = notes = '';
+      saving = conflicted = sent = unsaved = false;
+      offer();
+      guard();
+      show('');
     },
     showEditorError(message) {
       if (!saving) show(saveError ? `${saveError} ${message}` : message);
