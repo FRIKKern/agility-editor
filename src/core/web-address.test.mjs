@@ -32,7 +32,7 @@ const COMPLETED = [
   ['market.example/map.', 'https://market.example/map.'],
   // A file on a site, and a site that says www, are sites.
   ['market.example/about.html', 'https://market.example/about.html'],
-  ['www.market.zip', 'https://www.market.zip'],
+  ['www.market.pdf', 'https://www.market.pdf'],
 ];
 const LEFT = [
   '', ' ', 'map', 'about.html', 'about.html#top', 'About.HTML?a=1', 'photo.jpg', 'menu.pdf', '../x', './x',

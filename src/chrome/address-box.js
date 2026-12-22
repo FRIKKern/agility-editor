@@ -4,7 +4,7 @@ import { completeAddress, START } from '../core/web-address.js';
 
 /** @typedef {HTMLInputElement | HTMLTextAreaElement} Box */
 /** `typed` is what the author last typed: an address that was stored like that is left alone. `put` is what the note is
- * about, and `later` says it once a press has ended. @type {WeakMap<Box, { note: HTMLElement, typed: string,
+ * about, and `later` says it once a press has ended. @type {WeakMap<Box, { note: HTMLElement, typed: string | null,
  *   put: string, composing: boolean, pressing: boolean, later: (() => void) | null }>} */
 const boxes = new WeakMap();
 // A screen reader reads a status that was there before its words. Empty, it takes no room.
@@ -20,8 +20,13 @@ function say(input, put) {
   box.note.textContent = put && `Added ${START} to the start: ${put}`;
 }
 
-/** Drops the note once the box holds something else. @param {Box} input */
-export const syncAddressBox = (input) => { if (boxes.get(input)?.put !== input.value) say(input, ''); };
+/** Drops the note, and what was typed, once the box holds something else: Escape, Undo or another block filled it.
+ * @param {Box} input */
+export function syncAddressBox(input) {
+  const box = boxes.get(input);
+  if (box && box.typed !== input.value) box.typed = null;
+  if (box?.put !== input.value) say(input, '');
+}
 
 /** Gets a box ready to complete and to speak. @param {Box} input */
 export function prepareAddressBox(input) {
@@ -32,7 +37,8 @@ export function prepareAddressBox(input) {
   note.style.cssText = EMPTY;
   const box = { note, typed: input.value, put: '', composing: false, pressing: false, later: null };
   boxes.set(input, box);
-  input.parentElement?.after(note);
+  // Last, so the box's help text stays where it was. Edit paragraph's box has none, and no field around it.
+  (input.closest('ui-field')?.querySelector('ui-field-error') ?? input.parentElement)?.after(note);
   input.addEventListener('input', () => { box.typed = input.value; syncAddressBox(input); });
   input.addEventListener('focus', () => say(input, ''));
   input.addEventListener('compositionstart', () => { box.composing = true; });
