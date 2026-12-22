@@ -1,4 +1,5 @@
 // The key note describes the current text box and disappears when editing ends.
+import { byTouch } from '../chrome/said-place.js';
 import { sayKey } from './key-note.js';
 
 const NOTE = 'agility-key-note';
@@ -19,6 +20,15 @@ export function editHintText(multiline, platform, paragraph = false, title = fal
   return `${mod}Enter saves your words. Esc saves too. Enter adds a line.`;
 }
 
+/** The same where there is little room: what saves, and on a touch screen without a key.
+ * @param {boolean} multiline @param {boolean} paragraph @param {boolean} leads @param {boolean} touch */
+export function editHintShort(multiline, paragraph, leads, touch) {
+  if (touch) return 'Tap outside to save.';
+  if (leads) return 'Enter saves and goes on below.';
+  return `${multiline ? 'Esc saves.' : 'Enter or Esc saves.'}${
+    paragraph ? ' Enter adds a paragraph.' : multiline ? ' Enter adds a line.' : ''}`;
+}
+
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
  * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline
  * @param {boolean} [paragraph] @param {boolean | 'heading'} [title] */
@@ -28,7 +38,9 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   const text = cancel ? 'Enter saves. Esc cancels.'
     : (quoteAdded ? 'Added Quote. ' : '') + editHintText(multiline, platform, paragraph, title);
   box.setAttribute('aria-description', text);
-  sayKey(canvas, text);
+  const short = cancel ? '' : (quoteAdded ? 'Added Quote. ' : '')
+    + editHintShort(multiline, paragraph, !!title, byTouch(canvas.ownerDocument));
+  sayKey(canvas, text, { short, keys: true });
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);
