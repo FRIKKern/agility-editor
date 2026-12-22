@@ -18,11 +18,13 @@ function page(t, wide = true, column = false) {
   const { window } = new JSDOM(`<main style="display:${column ? 'grid' : 'block'}"><bp-agility>
     <div data-slot="agility-bar"></div></bp-agility><aside class="inspector">
     <section data-slot="agility-block-inspector"><div data-slot="agility-panel-add"><h2>Heading</h2>
-    <ui-popover-trigger><button>+ Block</button></ui-popover-trigger></div><p data-slot="agility-block-empty" hidden></p>
+    <ui-popover-trigger>
+    <button>+ Block</button></ui-popover-trigger></div><p data-slot="agility-block-empty" hidden></p>
     <div data-block-type="heading">${field('heading', 'Heading')}${field('level', 'Level')}${
     field('anchor', 'Link target')}</div><p data-slot="agility-block-errors"></p>
     <div data-slot="agility-block-actions">${button('Apply')}<ui-button data-slot="agility-place-toggle"
-    aria-label="Layout"><span data-slot="button" aria-expanded="false">Layout</span></ui-button>${button('Delete block')}
+    aria-label="Layout">
+    <span data-slot="button" aria-expanded="false">Layout</span></ui-button>${button('Delete block')}
     <p hidden></p></div></section></aside></main>`);
   t.after(() => window.close());
   window.matchMedia = /** @type {any} */ (() => ({ matches: wide, addEventListener() {} }));
