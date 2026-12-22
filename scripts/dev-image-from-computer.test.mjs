@@ -1,14 +1,13 @@
 // Choose image… adds a picture from the author's computer. A synthetic PNG made here goes in through the file input
 // (CDP DOM.setFileInputFiles), shows on the canvas, Email and Terminal, is one undo step and hands focus to Alt text.
-// A text file, a file too large for the 1 MiB draft and an address that does not load each say what went wrong.
+// A text file, a file named as a picture that is none and an address that does not load each say what went wrong.
 import { equal, match, ok } from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
-import { LOAD_ERROR, notAnImage } from '../src/chrome/image-file.js';
-import { DRAFT_IMAGE_TOO_LARGE } from '../src/model/draft-size.js';
+import { LOAD_ERROR, notAnImage, unreadable } from '../src/chrome/image-file.js';
 import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -62,7 +61,7 @@ for (const [width, height, scheme] of LOOKS) {
     const files = { pattern: join(dir, 'pattern.png'), notes: join(dir, 'notes.txt'), big: join(dir, 'big.png') };
     await writeFile(files.pattern, png(48, 32));
     await writeFile(files.notes, 'Not a picture.\n');
-    // Named .png and never read: at 900 KiB its data URL alone would pass 1 MiB.
+    // Named .png, but its bytes are no picture.
     await writeFile(files.big, Buffer.alloc(900 * 1024, 7));
 
     const tab = await openEditor(t, width, scheme, (section) => {
@@ -123,8 +122,8 @@ for (const [width, height, scheme] of LOOKS) {
     await reveal(IMAGE_FIELD);
     await shot('03-not-an-image');
     await choose(files.big);
-    await until(async () => await text(PROBLEM) === DRAFT_IMAGE_TOO_LARGE, 'the too-large error');
-    await shot('04-too-large');
+    await until(async () => await text(PROBLEM) === unreadable('big.png'), 'the not-a-picture error');
+    await shot('04-unreadable');
     equal((await saved()).src, undefined, 'a refused file never reaches the draft');
 
     // A real image goes in as one patch, shows as its description and hands focus to Alt text.
