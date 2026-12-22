@@ -19,7 +19,8 @@ import { dropRows } from './row-flow.js';
 /** The steps to store, and the boxes the carried blocks will have on the canvas; null when they can't be drawn ahead.
  * `why`: the drop is not made, and the boxes stand where the blocks do. `left`: a block goes out of its row, and will
  * stand above (-1) or below (1) it.
- * @typedef {{ ops: any[], boxes: Box[] | null, refused: boolean, why?: string, left?: number }} Proposal */
+ * @typedef {{ ops: any[], boxes: Box[] | null, refused: boolean,
+ *   why?: import('./covered.js').Refusal | null, left?: number }} Proposal */
 
 // Its frame has no height, so it makes no page longer, whatever it stands in. The page inside has its own.
 const FRAME = { position: 'fixed', top: '0', left: '0', height: '0', overflow: 'hidden', visibility: 'hidden' };
@@ -123,7 +124,7 @@ export function rehearsal(canvas, changed) {
     const landing = state.copy ? plan.ops.filter(({ op }) => op === 'place').map(({ id }) => id) : own;
     // In one column a host that takes no new order can only go over the others.
     const apart = context.flow !== false || !articleFlow(section, frame, own);
-    const why = apart && plan.ops.length ? refusal(section, plan.page, frame, landing, fields) : '';
+    const why = apart && plan.ops.length ? refusal(section, plan.page, frame, landing, fields) : null;
     let boxes = null;
     // Nothing is stored: it stays where it stands. Nothing is laid out: the plain outline stays.
     try { boxes = why || !plan.ops.length ? boxesIn(canvas, own) : read(plan.page, context, landing); } catch {}
