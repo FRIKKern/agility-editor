@@ -123,3 +123,61 @@ test('two blocks side by side leave the look of every other block alone, and one
   await open('/live', `!!${query('[data-block=button]')}`, 'light');
   equal(await evaluate(`${query(live)}.hasAttribute('data-article')`), false);
 });
+
+// Neighbours in the page's code need not be neighbours on the screen: the second of two blocks side by side follows
+// the first in the code too. Each kind of block stands in a pair, and both start at the same height.
+const KINDS = {
+  quote: { type: 'quote', text: 'It was still dark.', attribution: 'A reader' },
+  heading: { type: 'heading', level: 2, heading: 'Before you come' },
+  paragraph: { type: 'paragraph', text: 'We waited for the light.' },
+  list: { type: 'list', items: ['A towel', 'A padlock'] },
+  numbers: { type: 'list', ordered: true, items: ['Rinse', 'Boil'] },
+  figure: { type: 'figure', src: '/media/start-shape.png', alt: 'A shape', caption: 'By the old bridge.' },
+  callout: { type: 'callout', title: 'Closed on Mondays', text: 'The square is empty then.' },
+  metric: { type: 'callout', tone: 'metric', title: '40', text: 'boats' },
+  eyebrow: { type: 'eyebrow', text: 'Before you go' },
+  action: { type: 'action', label: 'See prices', href: '/prices' },
+  form: { type: 'form', title: 'Ask us', questions: [{ label: 'Your question' }], submit: 'Send' },
+};
+const PAIRS = Object.entries(KINDS).flatMap(([kind, block], row) => [0, 1].map((side) => ({ ...block,
+  id: `${kind}-${side}`, wide: [row + 1, 5 + 8 * side, row + 2, 13 + 8 * side],
+  compact: [2 * row + side + 1, 1, 2 * row + side + 2, 9] })));
+// Under the pairs: two quotes that are stacked, then two columns where one ends and the next begins with a quote.
+const STACK = /** @type {[string, number[]][]} */ ([['under-1', [21, 5, 22, 21]], ['under-2', [22, 5, 23, 21]], ['left-end', [23, 5, 24, 13]],
+  ['right-start', [23, 13, 24, 21]]])
+  .map(([id, wide], i) => ({ ...KINDS.quote, id, wide, compact: [30 + i, 1, 31 + i, 9] }));
+
+test('two blocks of the same kind side by side start at the same height, in the editor and for readers', {
+  timeout: 180000, skip: !findChrome(),
+}, async (t) => {
+  const { view, open, evaluate, capture } = await lookTab(t, [...PAIRS, ...STACK], CAPTURES);
+  const tops = (/** @type {string} */ root) => evaluate(`(async () => { await document.fonts.ready;
+    const out = {}; for (const block of ${query(root)}.children) {
+      const id = block.dataset.blockId ?? block.querySelector('[data-block]').dataset.block;
+      const r = block.firstElementChild.getBoundingClientRect(); out[id] = [r.top, r.bottom]; } return out; })()`);
+  /** @type {string[]} */ const wrong = [];
+  for (const width of [1440, 768, 390]) for (const [path, root, ready] of [
+    ['/live', '[data-section]', `!!${query('[data-block=right-start]')}`],
+    ['/', EDITOR, "document.querySelector('bp-agility')?.readOnly === false"]]) {
+    const where = `${width} ${path === '/' ? 'editor' : 'reader'}`;
+    await view(width, 'light');
+    await open(path, ready, 'light');
+    const at = await tops(root);
+    await capture(`pairs-${where.replace(' ', '-')}`, root);
+    for (const kind of [...Object.keys(KINDS), 'ends']) {
+      const [a, b] = kind === 'ends' ? ['left-end', 'right-start'] : [`${kind}-0`, `${kind}-1`];
+      const off = Math.round((at[b][0] - at[a][0]) * 10) / 10;
+      if (width > 390 ? Math.abs(off) > 0.5 : off <= 0) wrong.push(`${where}, ${kind}: ${off} px apart`);
+    }
+    // Stacked quotes still share the air between them: one gap less than a quote has over and under it.
+    if (path === '/live') {
+      const pairs = width === 390 ? [['under-1', 'under-2'], ['quote-0', 'quote-1'], ['left-end', 'right-start']]
+        : [['under-1', 'under-2']];
+      for (const [a, b] of pairs) {
+        const air = at[b][0] - at[a][1];
+        if (Math.abs(air - 32) > 8) wrong.push(`${where}: ${air} px between the stacked quotes ${a} and ${b}`);
+      }
+    }
+  }
+  equal(wrong.join('\n'), '');
+});

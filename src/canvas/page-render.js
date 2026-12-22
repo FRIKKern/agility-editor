@@ -14,7 +14,7 @@ import {
 } from './grid.js';
 import { measureStyle } from './reader-type.js';
 import { headingStyle, leadStyle } from './lead.js';
-import { byText, PAGE, SITE_CSS } from './page-css.js';
+import { byText, PAGE, quoteAir, SITE_CSS } from './page-css.js';
 import { catalogHtml, usesCatalog } from './page-render-catalog.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -87,13 +87,14 @@ function frameCss(section, scope, frameName) {
   const places = resolvePlaces(section, frameName);
   const cols = line(frame?.cols);
   let next = Math.max(1, ...Object.values(places).map(({ area }) => line(area?.[2])));
+  const air = quoteAir();
   const rules = section.blocks.map(({ id }, i) => {
     const place = Object.hasOwn(places, id) ? places[id] : undefined;
     const [r0, c0, r1, c1] = place?.area ? place.area.map(line) : [next, 1, ++next, cols + 1];
     const item = `${scope} > :nth-child(${i + 1})`;
     const z = Number.isInteger(place?.z) ? place.z : 'auto';
     const crop = figureCropStyle(place);
-    const rule = `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${z}}`;
+    const rule = `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${z}${air(r0, c0, r1, c1)}}`;
     return crop ? `${rule}\n${item} > figure > img{${crop}}` : rule;
   });
   return [`${scope}{--agility-cols:${cols}}`, ...rules].join('\n');
