@@ -31,7 +31,8 @@ const STEPS = [
   { name: 'join it with the next', ways: [['" "', 'Delete'], ['Delete', '" "'], ['ArrowRight', 'Backspace', '" "'],
     ['Escape', 'ArrowDown', 'Enter', 'Home', 'Backspace', '" "'],
     ['Escape', 'ArrowDown', 'Enter', 'Ctrl+a', 'Ctrl+x', 'Backspace', '" "', 'Ctrl+v'],
-    ['Escape', 'ArrowDown', 'Enter', 'Ctrl+a', 'Ctrl+x', 'Escape', 'ArrowUp', 'Enter', 'End', '" "', 'Ctrl+v'],
+    // Where nothing joins two paragraphs, the words are typed again.
+    ['Escape', 'ArrowDown', 'Enter', 'Ctrl+a', 'Delete', 'Backspace', `" ${textOf(first)}"`],
   ], want: [text(`${ABOVE}${LATER} ${textOf(first)}`), ...others, text(BELOW)] },
   { name: 'save', ways: [['Escape']], want: [text(`${ABOVE}${LATER} ${textOf(first)}`), ...others, text(BELOW)] },
 ];
@@ -39,16 +40,21 @@ const STEPS = [
 const presses = (way) => way.reduce((all, key) => all + (key.startsWith('"') ? key.length - 2 : 1), 0);
 
 /** @param {import('../test-support/one-text-tab.mjs').Page} page @param {string[]} way
- * @param {(key: string) => Promise<unknown>} [pause] what comes after each press */
-async function go(page, way, pause = async () => {}) {
+ * @param {(key: string) => Promise<unknown>} [show] says the key about to be pressed, at an author's pace */
+async function go(page, way, show = async () => {}) {
   for (const key of way) {
+    if (key.startsWith('"')) {
+      for (const c of key.slice(1, -1)) { await show(c); await page.press(c); }
+      continue;
+    }
+    await show(key);
     if (key === 'Ctrl+v') await page.paste();
     else if (key.startsWith('Ctrl+')) await page.hit(key.slice(5), CTRL);
-    else if (key.startsWith('"')) for (const c of key.slice(1, -1)) { await page.press(c); await pause(c); }
     else await page.hit(key);
     // The next key waits for a save, as an author who looks at the page does.
-    if (!key.startsWith('"')) { await page.rest(250); await pause(key); }
+    await page.rest(250);
   }
+  await page.rest(250);
 }
 const start = async (/** @type {import('../test-support/one-text-tab.mjs').Page} */ page) => {
   await page.fresh(between(''));
@@ -65,7 +71,9 @@ for (const width of [1440, 390]) test(`the same task at ${width}`, { timeout: 42
       await start(page);
       for (const before of found) await go(page, before);
       try { await go(page, way); } catch { continue; }
-      if (compare(under(...want), await page.page()).split) { works = way; break; }
+      const shown = await page.page();
+      if (compare(under(...want), shown).split) { works = way; break; }
+      t.diagnostic(`${way.join(' ')} gives ${JSON.stringify(shown.map((each) => each.text))}`);
     }
     if (!works) break;
     found.push(works);
@@ -73,11 +81,10 @@ for (const width of [1440, 390]) test(`the same task at ${width}`, { timeout: 42
   await start(page);
   const reel = await film(page.port, await page.evaluate('location.href'));
   await sleep(800);
-  const pause = async (/** @type {string} */ key) => {
+  for (const way of found) await go(page, way, async (key) => {
+    await sleep(key.length === 1 ? 90 : 300);
     reel.say(key === ' ' ? 'Space' : key);
-    await sleep(220);
-  };
-  for (const way of found) await go(page, way, pause);
+  });
   await sleep(1200);
   const frames = await reel.stop(), steps = STEPS.map(({ name }, i) => ({ name, way: found[i] ?? null,
     presses: found[i] ? presses(found[i]) : null }));
