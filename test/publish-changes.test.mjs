@@ -7,7 +7,8 @@ import { stored } from '../test-support/barkpark-publish.mjs';
 
 const page = () => {
   const doc = /** @type {any} */ (fullPage());
-  doc.fields = [{ name: 'ingress', title: 'Ingress', type: 'portableDoc' }, { name: 'author.name', type: 'string' }];
+  doc.fields = [{ name: 'ingress', title: 'Ingress', type: 'portableDoc' },
+    { name: 'author.name', title: 'Author', type: 'string' }];
   doc.values = { ingress: { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello ', marks: [] },
     { type: 'text', text: 'there', marks: [{ type: 'link', href: 'https://example.org/a' }] }] }] },
   author: { name: 'Nobody' } };
@@ -40,14 +41,14 @@ test('each change is one line, with its words before and after', () => {
   })), [
     ['changed', 'The page’s title', 'A made-up page', 'Another title'],
     ['changed', 'Paragraph “New words”: the text', page().content.sections[0].blocks[1].text, 'New words'],
-    ['changed', 'The field “Author”, name', 'Nobody', 'Somebody'],
-    ['changed', 'Search settings, meta title', 'Made up', 'For search'],
-    ['removed', 'Hidden', 'no', ''], ['added', 'The page’s web address', '', 'made-up'],
+    ['changed', 'The title in search results', 'Made up', 'For search'],
+    ['changed', 'The field “Author”', 'Nobody', 'Somebody'],
+    ['added', 'The page’s web address', '', 'made-up'],
+    ['changed', 'Something else on the page', '', ''],
   ]);
 });
 
 test('blocks and sections that came, went or moved are named by their words', () => {
-  const first = page().content.sections[0].blocks[0];
   const list = changes((content) => {
     const [, two, ...rest] = content.sections[0].blocks;
     content.sections[0].blocks = [two, { id: 'new', type: 'paragraph', text: 'A new one' }, ...rest];
@@ -55,7 +56,7 @@ test('blocks and sections that came, went or moved are named by their words', ()
   });
   assert.ok(lines(list).some(([kind, what, , to]) => kind === 'added' && what.startsWith('Paragraph “A new one”')
     && to === 'A new one'));
-  assert.ok(lines(list).some(([kind, , from]) => kind === 'removed' && from === wordsIn(first)));
+  assert.ok(lines(list).some(([kind, , from]) => kind === 'removed' && from === 'Welcome'));
   assert.ok(list.some(({ kind, what }) => kind === 'moved' && what === 'The order of the sections'));
   const moved = changes((content) => { content.sections[0].blocks.reverse(); });
   assert.deepEqual(lines(moved), [['moved', 'The order of the blocks in section 1', '', '']]);
@@ -75,8 +76,9 @@ test('a link shows where it goes, and formatting is a change without other words
   });
   assert.deepEqual(lines(link), [['changed', 'The field “Ingress”', 'Hello there (https://example.org/a)',
     'Hello there (https://example.org/b)']]);
-  const [bold] = changes((content) => { content.values.ingress.blocks[0].content[0].marks = [{ type: 'italic' }]; });
-  assert.deepEqual([bold.kind, bold.from], ['changed', bold.to]);
+  const [italic] = changes((content) => { content.values.ingress.blocks[0].content[0].marks = [{ type: 'italic' }]; });
+  assert.deepEqual([italic.kind, italic.from, italic.to, italic.note],
+    ['changed', '', '', 'The words are the same. The formatting is different.']);
 });
 
 test('another spelling of the same section is no change for readers, and is still in the list', () => {
@@ -91,7 +93,7 @@ test('another spelling of the same section is no change for readers, and is stil
 
 test('a page that was never published is new in all its parts', () => {
   const list = publishChanges(null, page());
-  assert.ok(list.every(({ kind, from }) => kind === 'added' && from === ''));
+  assert.ok(list.every(({ kind, from, path }) => kind === (path === '/fields' ? 'stored' : 'added') && from === ''));
   const all = list.map(({ to }) => to).join('\n');
   for (const words of ['A made-up page', 'A later section, not shown here.', 'Hello there', 'Made up']) {
     assert.ok(all.includes(words), words);
@@ -99,9 +101,9 @@ test('a page that was never published is new in all its parts', () => {
   assert.deepEqual(publishChanges(null, { title: null, content: {} }), []);
 });
 
-test('a picture kept in the page is said, not printed', () => {
-  assert.equal(wordsIn({ src: 'data:image/png;base64,AAAA', alt: 'A harbour' }),
-    'a file kept in the page · A harbour');
+test('a picture is a sentence, and its data is never printed', () => {
+  assert.equal(wordsIn({ src: 'data:image/png;base64,AAAA', alt: 'A harbour' }), 'A harbour');
+  assert.equal(wordsIn('data:image/png;base64,AAAA'), '');
 });
 
 /** Every place in a value. @param {any} value @param {string[]} [at] @returns {string[][]} */
@@ -128,12 +130,28 @@ test('no change anywhere on a page is left out', () => {
         assert.equal(list.length === 0, same, `${at.join('/')} → ${JSON.stringify(other)}${swap ? ', back' : ''}`);
         for (const { what, from, to, path } of list) {
           assert.ok(what && typeof from === 'string' && typeof to === 'string' && path.startsWith('/'));
-          // The line is about the part that was changed: the same top part of the page.
-          assert.equal(path.split('/')[1], at[0] === 'title' ? 'title' : at[1]);
+          // The line is about the part that was changed, or says that something else on the page is.
+          const top = at[0] === 'title' ? 'title' : at[1];
+          const others = ['title', 'slug', 'description', 'sections', 'fields', 'values', 'seo'];
+          assert.ok(path.split('/')[1] === top || (path === '/' && (top === 'seo' || !others.includes(top)))
+            || top === 'fields' || top === 'values', `${at.join('/')}: ${path}`);
         }
         tried += 1;
       }
     }
   }
   assert.ok(tried > 2000, `${tried}`);
+});
+
+test('a value that is empty, nothing, zero or no is said as it is', () => {
+  const open = (/** @type {any} */ value) => {
+    const version = page();
+    version.content.fields = [{ name: 'a', title: 'Open today', type: 'boolean' }];
+    version.content.values = { a: value };
+    return version;
+  };
+  const now = (/** @type {any} */ value) => publishChanges(open(true), open(value))
+    .map(({ what, from, to }) => [what, from, to]);
+  assert.deepEqual([now(false), now(0), now('')], [[['The field “Open today”', 'Yes', 'No']],
+    [['The field “Open today”', 'Yes', '0']], [['The field “Open today”', 'Yes', '']]]);
 });

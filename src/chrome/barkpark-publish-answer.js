@@ -30,6 +30,8 @@ export const SAY = Object.freeze({
     + 'Ask someone who can publish to look it over and publish it in Barkpark.',
   signedOut: 'You are signed out of Barkpark, so nothing was published. Your draft is saved. '
     + 'Sign in again, then publish.',
+  closeFirst: 'Apply or cancel the paragraph edit first, then publish.',
+  readOnly: 'This page can’t be edited now, so it can’t be published from here either.',
   saveFirst: 'Save your changes first, then publish.',
   checkFirst: 'Check the page first, then publish.',
   different: 'Barkpark would publish something else than the page you see here, so nothing was published. '
@@ -84,6 +86,8 @@ export function publishError(response, data, page) {
       fix.text}`, { toFix: fix }) : stopped('failed', SAY.refused);
   }
   if (status === 409) return stopped('failed', SAY.refused);
+  // Something on the way gave up waiting. Barkpark may have done it all the same.
+  if (status === 408) return stopped('unconfirmed', SAY.unconfirmed, { unconfirmed: true });
   // Barkpark asks for the review that was sent with this, or doesn't know the request: something between changed it.
   if (status >= 400 && status < 500) return stopped('unsupported', SAY.notPassedOn);
   return response.ok ? null : stopped('unconfirmed', SAY.unconfirmed, { unconfirmed: true });

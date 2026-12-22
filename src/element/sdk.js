@@ -108,6 +108,15 @@ export async function mountAgilityEditor(container, options = {}) {
     editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
   }
   editor.addEventListener('bp-agility:ops', tell);
+  /** Why this page can't be published now. The bar's Publish request waits for a clean check of this very version, and
+   * so does this. A review says itself that there is nothing to publish. */
+  function publishable() {
+    if (!store) throw new Error('Only a page in Barkpark can be published.');
+    if (unsaved()) throw stopped('unsaved', SAY.unsaved);
+    if (editing()) throw stopped('unsaved', `${SAY.closeFirst} Nothing was published.`);
+    if (editor.readOnly) throw stopped('unchecked', `${SAY.readOnly} Nothing was published.`);
+    if (saved.draft && !editor.isProofClean()) throw stopped('unchecked', SAY.unchecked);
+  }
   // A save acknowledges only its own snapshot. Editing may continue while the request is in flight.
   /** @param {'load' | 'save' | 'review' | 'publish'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {Review} [seen] @returns {Promise<any>} */
@@ -119,16 +128,11 @@ export async function mountAgilityEditor(container, options = {}) {
     pending.throwIfAborted();
     const before = structuredClone(current());
     const check = () => {
+      if (kind === 'review' || kind === 'publish') return publishable();
       if (editing())
         throw new Error('Apply or cancel the paragraph edit first.');
       if (kind === 'load' && ((!discard && (dirty() || open.changed)) || !sameData(current(), before)))
         throw new Error('Save your changes before reopening.');
-      if (kind !== 'review' && kind !== 'publish') return;
-      if (!store) throw new Error('Only a page in Barkpark can be published.');
-      if (unsaved()) throw stopped('unsaved', SAY.unsaved);
-      // Publish request waits for a clean check of this very version, and so does this.
-      if (!saved.draft) return;
-      if (!editor.isProofClean()) throw stopped('unchecked', SAY.unchecked);
     };
     check();
     busy = true;
@@ -211,8 +215,10 @@ export async function mountAgilityEditor(container, options = {}) {
     get publishBlock() {
       if (!store) return 'Only a page in Barkpark can be published.';
       if (store.noDrafts) return SAY.noDrafts;
-      if (unsaved() || editing()) return SAY.saveFirst;
+      if (unsaved()) return SAY.saveFirst;
+      if (editing()) return SAY.closeFirst;
       if (saved.draft === false) return SAY.nothing;
+      if (editor.readOnly) return SAY.readOnly;
       return editor.isProofClean() ? '' : SAY.checkFirst;
     },
     /** Makes the page public, exactly as `review` showed it. Call it only when the author presses. */
