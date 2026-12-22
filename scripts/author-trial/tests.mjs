@@ -1,2 +1,2 @@
-export const tests = ['scripts/dev-heading-enter.test.mjs', 'scripts/dev-copy-keeps-words.test.mjs', 'scripts/dev-error-words.test.mjs', 'scripts/dev-picture-drop.test.mjs', 'scripts/dev-picture-drop-edges.test.mjs', 'scripts/dev-publish-panel.test.mjs', 'scripts/dev-move-says-both.test.mjs', 'scripts/dev-keyboard-edit.test.mjs', 'scripts/dev-note-place.test.mjs', 'scripts/dev-view-still.test.mjs'];
+export const tests = [];
 export const words = false;

@@ -1,3 +1,4 @@
+import { final } from './final.mjs';
 // The bar and the header as an author meets them: at rest, one block chosen, two chosen, just after a move, and further
 // down the page, at 1440 and 390, light and dark. Each picture has the controls' places beside it, in the .txt.
 const ROWS = `[...document.querySelectorAll('.top, .top nav, .top nav > *, .top nav > * > *, .top nav > * > * > *, [data-slot=agility-bar],'
@@ -74,4 +75,15 @@ const large = async (me) => {
   await me.click('View', { role: 'button' }); await me.see('large-view-open');
   await me.key('Escape'); await me.wheel(600); await me.see('large-scrolled');
 };
-export const stories = {};
+const surfaces = (scheme) => async (me) => {
+  await me.tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+  await me.open('/'); await me.see(`${scheme}-start-page`);
+  for (const name of ['Email', 'Terminal']) { await me.click(name, { role: 'radio' }); await me.wait(900); await me.see(`${scheme}-${name}`); }
+};
+export const stories = {
+  'set-1440-light': { width: 1440, play: final('light') }, 'set-1440-dark': { width: 1440, play: final('dark') },
+  'set-390-light': { width: 390, play: final('light') }, 'set-390-dark': { width: 390, play: final('dark') },
+  'surfaces-1440': { width: 1440, play: surfaces('light') }, 'surfaces-900': { width: 900, play: surfaces('light') },
+  'result-1440': { width: 1440, play: result('light') }, 'result-390': { width: 390, play: result('light') },
+  'large-390': { width: 390, play: large },
+};
