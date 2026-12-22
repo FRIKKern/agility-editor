@@ -2,6 +2,7 @@
 // docs/SEAMS.md tell a developer. How it saves, and what else it does, stands in its address.
 import { createServer } from 'node:http';
 import { editorAssets } from '../scripts/lib/sdk-assets.mjs';
+import { breaksIn, rewritten } from './text-owner-front.mjs';
 
 /** How the page saves. `each`: `save()` after every change. `second`: a second after the last change. `readonly` and
  * `saving` hold <bp-agility> themselves, and mark it while they save. `acceptor` answers each step (contract 0.2). */
@@ -157,8 +158,8 @@ input { padding: .5rem; font: inherit } header, footer { padding: 2rem } main { 
 <script type="module">${SCRIPT}</script></body></html>`);
 }
 
-/** The page, on a port of its own. */
-export async function embedHost() {
+/** The page, on a port of its own. @param {[string, string, string][]} [breaks] for scripts/text-owner-proof.mjs */
+export async function embedHost(breaks = []) {
   const assets = editorAssets();
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -168,7 +169,8 @@ export async function embedHost() {
     }
     const asset = assets.read(url.pathname);
     res.writeHead(asset ? 200 : 404, { 'content-type': asset?.type ?? 'text/plain', 'cache-control': 'no-store' });
-    res.end(asset?.body ?? '');
+    const broken = breaksIn(breaks, url.pathname);
+    res.end(broken.length ? rewritten(String(asset?.body), broken) : asset?.body ?? '');
   });
   await new Promise((done) => { server.listen(0, '127.0.0.1', () => done(undefined)); });
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());

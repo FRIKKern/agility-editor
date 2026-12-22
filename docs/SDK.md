@@ -162,6 +162,10 @@ const panel = mountBindingPanel(editor, sidebar, {
 const viewport = mountViewport(editor);
 ```
 
+While you save the page yourself, set `draft-saving="save"` on `<bp-agility>` and remove it after the answer. Never set
+`readOnly` for that: it is a lock, and the author can't write on. Don't put the editor inside an element with
+`contenteditable`: no text opens there. Moving the editor to another place in your page closes what is open in it.
+
 ## Run Paper
 
 From the checkout, run `npm run paper` and open `http://127.0.0.1:4174/` on the test host. Set `PORT` to change

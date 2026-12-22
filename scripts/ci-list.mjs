@@ -12,16 +12,15 @@ export const JOBS = [
     minutes: 15,
   },
   {
-    name: 'who owns the words',
-    run: 's=0; AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known || s=1;'
-      + ' node scripts/check.mjs; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
+    name: 'the proof',
+    run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs',
     minutes: 15,
   },
   {
-    name: 'the new cases without the fix',
-    run: 'git fetch -q --depth=1 origin ba05afc730f7a2fb20bc5daf416e4d3d8f7b206c; git checkout -q ba05afc730f7a2fb20bc5daf416e4d3d8f7b206c -- src;'
-      + ' node scripts/text-owner.mjs --only "somebody else"',
-    minutes: 10,
+    name: 'letters with the CPU loaded',
+    run: 'p=; for i in $(seq $(nproc)); do (while :; do :; done) & p="$p $!"; done; s=0;'
+      + ' node --test --test-reporter=tap scripts/embed-letters.mjs || s=1; kill $p; exit $s',
+    minutes: 15,
   },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).

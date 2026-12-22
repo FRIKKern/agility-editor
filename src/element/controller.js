@@ -212,7 +212,7 @@ export function createController(host) {
     /** 'text': also while an answer waits. 'again': chosen or not. */
     pointerContext(id, text = '') {
       if (!section || (text !== 'again' && !selected.includes(id)) || keys.lifted()
-        || (text ? host.isReadOnly() : locked())) return null;
+        || (text ? text === 'text' && host.isReadOnly() : locked())) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
         fields: host.getFields?.(), flow: history.canReorder() };
     },

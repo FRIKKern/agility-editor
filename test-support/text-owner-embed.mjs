@@ -43,7 +43,7 @@ function there(a) {
  * @param {(a: Author, at: ReturnType<typeof there>) => Promise<string[]>} act gives what is wrong before the end
  * @param {string[]} want @returns {Case} */
 const embedded = (name, host, act, want) => ({ name: `in somebody else’s page, ${name}`, at: 'app', async run(a) {
-  const page = await embedHost();
+  const page = await embedHost(a.server.breaks);
   try {
     await a.send('Page.navigate', { url: `${page.url}?host=${host}&hold` });
     must(await soon(() => a.evaluate('window.ready === true').catch(() => false), 20000), 'the page does not open');
