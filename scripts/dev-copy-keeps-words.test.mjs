@@ -50,7 +50,8 @@ test('every word on the canvas is in the copy, and one changed paragraph comes a
   assert.equal(await apply(BLOCKS.map((block, i) => ({ op: 'insert-after', block,
     afterId: i ? BLOCKS[i - 1].id : 'p1' }))), true);
   await wait(`!!document.querySelector('[data-block-id=go]')`);
-  const copied = await copy(), screen = tokens((await evaluate(SCREEN)).replace(FORM_PREVIEW, '')), has = new Set(tokens(copied));
+  const copied = await copy(), has = new Set(tokens(copied));
+  const screen = tokens((await evaluate(SCREEN)).replace(FORM_PREVIEW, ''));
   t.diagnostic(copied);
   assert.ok(screen.length > 40, `${screen.length} words on the screen`);
   assert.deepEqual(screen.filter((word) => !has.has(word)), [], 'no word is left behind');
