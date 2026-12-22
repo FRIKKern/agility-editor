@@ -85,9 +85,17 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await mark('keyboard', { lines: [2], handles: all });
     await key('ArrowDown', 'ArrowDown', SHIFT);
     await mark('two-by-keyboard', { lines: [0, 2], frames: [1] });
+    deepEqual(await evaluate(`[${node('b4')}, ${node('b5')}].map(el => getComputedStyle(el).zIndex)`), ['1', '2'],
+      'no neighbour covers a side of its line');
     await media([{ name: 'forced-colors', value: 'active' }]);
-    const forced = await evaluate(MARK);
-    ok(forced.frames[0] >= 1 && forced.lines[1] === 2, JSON.stringify(forced));
+    // The browser picks the colours then, one for a border and maybe another for an outline.
+    const forced = await evaluate(`[${node('b4')}, ${node('b5')}].map(el => { const css = getComputedStyle(el);
+      const seen = colour => colour !== css.backgroundColor && colour !== 'rgba(0, 0, 0, 0)';
+      return { border: seen(css.borderTopColor) && css.borderTopWidth,
+        outline: css.outlineStyle === 'solid' && seen(css.outlineColor) && css.outlineWidth }; })`);
+    deepEqual(forced[1], { border: '1px', outline: '1px' }, 'the keyboard has its thicker line');
+    equal(forced[0].outline, false, 'and the other one chosen has not');
+    deepEqual((await evaluate(MARK)).frames, [1]);
     await click('b4');
     await shot('forced');
     const edges = await evaluate(`[${node('b4')}, ${node('b6')}].map(el => { const css = getComputedStyle(el);
@@ -134,7 +142,11 @@ test('the faint line under the pointer goes at a key, until the pointer moves', 
   ok(await faint() !== none);
   await key('ArrowDown', 'ArrowDown');
   equal(await faint(), none);
-  await mouse('mouseMoved', { ...at, x: at.x + 9 });
+  // The key may scroll the page, and so may the author: a pointer that stands still doesn't bring the line back.
+  await evaluate(`${node('b2')}.scrollIntoView({ block: 'center' }); true`);
+  const now = await middle('b2');
+  equal(await faint(), none);
+  await mouse('mouseMoved', { ...now, x: now.x + 9 });
   ok(await faint() !== none);
 });
 
