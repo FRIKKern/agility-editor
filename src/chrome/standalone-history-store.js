@@ -92,8 +92,12 @@ export function historyStore(win) {
   function keptFor(draft) {
     const kept = read(keyOf(draft));
     if (kept && typeof kept.rev !== 'string') throw new Error('Invalid history revision');
-    if (kept?.rev === draft.rev) return kept;
-    const sent = read(sentKeyOf(draft));
+    const same = kept?.rev === draft.rev;
+    const sent = same ? undefined : read(sentKeyOf(draft));
+    // The page opens as it was before the save, so the edit is given up here. If the save arrives after this, it can't
+    // be told from someone else's save of the same words, and the page says what it says of theirs.
+    if (same || sent?.base === draft.rev) remove(sentKeyOf(draft));
+    if (same) return kept;
     // Nothing was kept, or the first edit's save never got to the server: there is nothing to say.
     if (!kept && (!sent || sent.base === draft.rev)) return null;
     if (!sent || !isNext(draft.rev, sent.base) || sent.mark !== markOf(draft)) return undefined;
