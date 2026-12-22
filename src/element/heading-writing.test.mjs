@@ -130,7 +130,7 @@ test('a heading in a column of its own goes on in that column', () => {
   assert.ok(places[added].area[0] >= places.h1.area[2] && places.p1.area[0] >= places[added].area[2]);
 });
 
-test('where another box crosses its column, and on a free grid, Enter saves and stays', async () => {
+test('where another box crosses its column, and on a free grid, Enter saves and says where letters go', async () => {
   const crossed = columns(), free = withHeading(2, 2);
   crossed.layout.frames.wide.places.h0.area = [1, 1, 2, 12];
   crossed.layout.frames.wide.places.h1.area = [1, 9, 2, 17];
@@ -143,6 +143,9 @@ test('where another box crosses its column, and on a free grid, Enter saves and 
     assert.ok(!draft(el));
     assert.equal(doc.activeElement.dataset.blockId, id);
     assert.equal(el.section.blocks.find((b) => b.id === id).heading, 'Saved');
+    assert.match(note(el), /Letters typed now go nowhere\. Press Enter to write in it again\./);
+    key(doc.activeElement, 'Enter');
+    assert.doesNotMatch(note(el), /go nowhere/);
   }
 });
 

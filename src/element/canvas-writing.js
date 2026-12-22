@@ -7,6 +7,7 @@ import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
+import { sayKey } from './key-note.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -42,6 +43,8 @@ function insertParagraphs(section, afterId, texts, ops) {
   }
   return ids[ids.length - 1];
 }
+
+const CLOSED = 'The heading is closed. Letters typed now go nowhere. Press Enter to write in it again.';
 
 /** The paragraph right below heading `id`, in its own column, if it still waits for the author's words.
  * @param {Section} section @param {string} id */
@@ -169,6 +172,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
+      closed: !heading || leads ? undefined
+        : () => { if (deepActiveElement(canvas) === current()) sayKey(canvas, CLOSED); },
       hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
         mode === 'quote', !!inlineField),
     });
