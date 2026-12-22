@@ -1,7 +1,7 @@
 // Words on Agility's own page that no save has been given yet: in an open text box on the canvas, or in a field of the
 // block inspector. Leaving the page would lose them, so the browser asks first. A save that is on its way or has
 // failed is the save state's to warn about (../chrome/standalone-save-state.js).
-import { HOLDS_CHANGES } from '../chrome/standalone-save-state.js';
+import { HOLDS_CHANGES, HOLDS_WHAT } from '../chrome/standalone-save-state.js';
 import { keepPlace } from '../chrome/keep-place.js';
 import { mountTabNearest } from '../chrome/tab-nearest.js';
 import { openWords, UNSAVED } from './open-words.js';
@@ -25,10 +25,12 @@ export function mountPage(doc, editor) {
    * @type {HTMLInputElement | HTMLTextAreaElement | null} */ let field = null;
   let held = '';
   const typing = () => Boolean(field?.isConnected && field.value !== held);
-  const unsaved = () => open.changed || typing() || Boolean(doc.querySelector(APPLY))
-    || Boolean(doc.querySelector(NOT_APPLIED)?.textContent) || Boolean(doc.querySelector(READING));
+  const words = () => open.changed || typing() || Boolean(doc.querySelector(APPLY))
+    || Boolean(doc.querySelector(NOT_APPLIED)?.textContent);
+  const picture = () => Boolean(doc.querySelector(READING));
+  const unsaved = () => words() || picture();
   // "Saved." isn't said while it is so.
-  Object.assign(editor, { [HOLDS_CHANGES]: unsaved });
+  Object.assign(editor, { [HOLDS_CHANGES]: unsaved, [HOLDS_WHAT]: () => ({ words: words(), picture: picture() }) });
   /** @param {BeforeUnloadEvent} event */
   function warn(event) {
     if (!unsaved()) return;
