@@ -4,11 +4,12 @@
 // - The published page holds exactly what the author started from: nobody's words are in the way. The author is told,
 //   and the next save makes a new draft of it (barkpark-first-save.js), with that route's own check of the version.
 //   It isn't made by itself: a save that works has no words for the author, who would go on as if nothing was public.
+//   What counts as the next save, when an app saves by itself or several at a time, is ../element/save-turns.js.
 // - It holds anything else, or there is a new draft: somebody else's version, as after a 412.
 // - It is gone, or can't be opened: said plainly.
 //
 // Every save is one try. Nothing here sends a change, and nothing asks again by itself.
-import { CHANGED, problem } from './barkpark-answer.js';
+import { CHANGED, problem, waitWords } from './barkpark-answer.js';
 import { asSent, sameStored } from './barkpark-write.js';
 import { DraftConflict } from './standalone-save-state.js';
 
@@ -17,12 +18,13 @@ import { DraftConflict } from './standalone-save-state.js';
 const HERE = ' Your edits are still here.';
 const NOT_YET = 'This page was published while you were writing, or its draft was removed, so your last edit wasn’t '
   + `saved yet. Save again to go on in a new draft. What readers see stays as it is.${HERE}`;
-const NO_PAGE = 'This page isn’t in Barkpark any more, or you can’t open it, so your last edit wasn’t saved. Copy '
-  + `your words, and ask for access if the page should be there.${HERE}`;
+const NO_PAGE = 'This page isn’t in Barkpark any more, or you can’t open it, so your last edit wasn’t saved.'
+  + `${HERE} Copy your words, and ask for access if the page should be there.`;
 const NO_RIGHT = 'You are not authorized to open this page any more, so your last edit wasn’t saved. Sign in again, '
   + `or ask for access.${HERE}`;
-const NOT_KNOWN = 'Your last edit wasn’t saved, and Barkpark didn’t answer when asked what happened to the page. '
-  + `Save again in a moment.${HERE}`;
+/** @param {number} [wait] seconds */
+const notKnown = (wait) => 'Your last edit wasn’t saved, and it couldn’t be found out what happened to the page. '
+  + `Try again ${waitWords(wait)}.${HERE}`;
 
 /** @param {{ read: (signal?: AbortSignal) => Promise<Draft>, contentOf: (draft: Draft) => SentPage,
  *   opened: (page: Draft) => void }} store */
@@ -57,7 +59,7 @@ export function goneDrafts({ read, contentOf, opened }) {
         if (error.missing) return problem(NO_PAGE);
         if (error.denied) return problem(NO_RIGHT);
         return 'unconfirmed' in error || error.retryAfter
-          ? problem(NOT_KNOWN, { cause: error, retryAfter: error.retryAfter }) : error;
+          ? problem(notKnown(error.retryAfter), { cause: error, retryAfter: error.retryAfter }) : error;
       }
       // The draft is there as it was, so something else said no.
       if (page.draft && page.rev === draft.rev) return refused;
@@ -65,7 +67,7 @@ export function goneDrafts({ read, contentOf, opened }) {
       if (!again || !known || !now || !sameStored(known, now)) return conflict(page.rev);
       opened(page);
       moved = { from: draft.rev, rev: page.rev };
-      return problem(NOT_YET);
+      return problem(NOT_YET, { hear: true, rev: page.rev });
     },
   };
 }

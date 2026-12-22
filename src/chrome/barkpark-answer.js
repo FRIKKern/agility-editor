@@ -11,8 +11,9 @@ import { DraftConflict } from './standalone-save-state.js';
 /** A refused or unconfirmed request. `toFix` names the fields a refused save has to fix, `retryAfter` is how many
  * seconds to wait, and `unconfirmed` means the save may or may not have reached Barkpark. `missing`: what was asked for
  * isn't there. `denied`: the author may not open the page. `unclear`: an answer to a read that says nothing certain.
+ * `hear`: the author has to hear this before anything more is sent (../element/save-turns.js).
  * @typedef {Error & { toFix?: ToFix, retryAfter?: number, unconfirmed?: boolean, missing?: boolean, denied?: boolean,
- *   unclear?: boolean }} DraftError */
+ *   unclear?: boolean, hear?: boolean, rev?: string }} DraftError */
 
 const AGAIN = 'Try again in a moment.';
 const WRONG_FORM = 'This page has a form Barkpark can’t use, so it wasn’t sent. '
@@ -50,11 +51,13 @@ function tooBig(details) {
   return problem(`The page is too big for Barkpark${numbers}. Use smaller images or shorten the page.`);
 }
 
+/** @param {number} [seconds] */
+export const waitWords = (seconds = 0) =>
+  seconds < 10 ? 'in a moment' : seconds <= 90 ? `in ${seconds} seconds` : 'in a few minutes';
 /** @param {unknown} asked */
 function tooMany(asked) {
   const retryAfter = Math.min(count(asked) || 1, MAX_WAIT);
-  const when = retryAfter < 10 ? 'in a moment' : retryAfter <= 90 ? `in ${retryAfter} seconds` : 'in a few minutes';
-  return problem(`Barkpark is getting too many saves right now. Try again ${when}.`, { retryAfter });
+  return problem(`Barkpark is getting too many saves right now. Try again ${waitWords(retryAfter)}.`, { retryAfter });
 }
 
 /** Why Barkpark can't be asked, or didn't answer. @param {unknown} cause @param {boolean} aborted
@@ -93,7 +96,7 @@ export function answerError(response, data, sent, step) {
         + 'Check the fields and words, then save again.');
   }
   // Something on the way gave up waiting. Barkpark may have done it all the same.
-  if (status >= 500 || (status === 408 && step === 'first')) {
+  if (status >= 500 || (status === 408 && (step === 'first' || !sent))) {
     const why = `Barkpark had a problem${unconfirmed ? ', so the save isn’t confirmed' : ''}. ${AGAIN}`;
     return problem(why, { unconfirmed });
   }
