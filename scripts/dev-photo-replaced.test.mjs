@@ -6,6 +6,7 @@ import { setTimeout } from 'node:timers/promises';
 import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 import { drawPhotos } from '../test-support/photo-files.mjs';
 import { openPhotoTab, query } from '../test-support/photo-tab.mjs';
+import { loadNewer, resetPage } from '../test-support/reset.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { timeout: 180000, skip: !findChrome() };
@@ -60,8 +61,7 @@ test('Reset and Undo reset take a photo on its way with them', OPTIONS, async (t
   await edit('Mine');
   const mine = (await draft()).section;
   await start();
-  await evaluate(`${query('#reset')}.click()`);
-  await press('#reset-dialog ui-dialog-close[value=reset] [data-slot=button]');
+  await resetPage(evaluate, press);
   await until(async () => JSON.stringify((await draft()).section) === JSON.stringify(first), 'the reset');
   await dropped(first);
   await evaluate(`${query('#reset-status')}.scrollIntoView({ block: 'center' })`);
@@ -74,15 +74,15 @@ test('Reset and Undo reset take a photo on its way with them', OPTIONS, async (t
 });
 
 test('Load the newer version takes a photo on its way with it', OPTIONS, async (t) => {
-  const { draft, press, start, dropped, evaluate, port: _ } = await open(t);
+  const { draft, press, start, dropped, evaluate } = await open(t);
   await start();
   const theirs = (await draft()).section;
   theirs.blocks[0].heading = 'Theirs';
   equal(await evaluate(`fetch('/api/draft', { method: 'PUT', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ section: ${JSON.stringify(theirs)}, fields: [] }) }).then((res) => res.status)`), 200);
   await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Mine' } })`);
-  await press('#load-newer [data-slot=button]');
-  await press('ui-dialog-close[value=load] [data-slot=button]');
+  await until(() => evaluate(`${query('#load-newer')}?.checkVisibility() === true`), 'the refused save');
+  await loadNewer(evaluate, press);
   await until(() => evaluate(`${EDITOR}.section.blocks[0].heading === 'Theirs'`), 'their version');
   await dropped(theirs);
 });

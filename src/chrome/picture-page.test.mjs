@@ -47,7 +47,7 @@ test('the words of a replaced page are not offered in the new one', async () => 
 
 test('a finished picture waits while the author has a text open on the canvas', async () => {
   for (const [name, value] of [['data-slot', 'agility-text'], ['data-agility-unsaved', 'false']]) {
-    const i = mount(), box = i.window.document.createElement('textarea');
+    const i = mount(), box = i.window.document.createElement('div');
     box.setAttribute(name, value);
     const at = await i.choose(picture(1));
     i.editor.append(box);
