@@ -10,7 +10,7 @@ import { figureCaption, isRichParagraph } from '../model/block-words.js';
 import { articleColumn } from '../model/article.js';
 import { sameRuns, storedRuns } from '../model/editor-runs.js';
 import { sayWhile, showEditHint } from './edit-hint.js';
-import { bodyOf, insertParagraphs } from './paragraph-insert.js';
+import { bodiesOf, insertParagraphs } from './paragraph-insert.js';
 
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
@@ -18,6 +18,7 @@ import { bodyOf, insertParagraphs } from './paragraph-insert.js';
 
 const UNKNOWN = 'This paragraph holds formatting that cannot be edited here. Nothing was changed.';
 const NARROW_LINK = 'On a narrow window, add or change a link with Edit paragraph, below the page.';
+const TWO_TEXTS = 'This paragraph also holds a second stored text, so only plain words can be written here.';
 const LOADING = 'The editor for formatted text is still loading. Try again in a moment.';
 
 /** @param {HTMLElement} canvas @param {Controller} ctrl @param {(text: string) => string} say
@@ -111,12 +112,13 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       }
       /** @type {EditorOp[]} */ const ops = [];
       // Plain words over plain words are the same op as ever. Anything else replaces the paragraph's whole field.
-      const body = bodyOf(value), plain = 'text' in body && (!runs || typeof block.text === 'string');
-      const set = 'text' in body && plain ? patchSet(block, field ?? 'text', body.text) : body;
+      const [body, ...tails] = bodiesOf(continuation ? null : block, [value, ...more]);
+      const plain = typeof body.text === 'string' && (!runs || typeof block.text === 'string');
+      const set = plain ? patchSet(block, field ?? 'text', body.text) : body;
       if (!continuation && changed) {
         ops.push(/** @type {EditorOp} */ ({ op: plain ? 'patch-block' : 'paragraph-content', id, set }));
       }
-      const paragraphs = continuation ? [value, ...more] : more;
+      const paragraphs = continuation ? [body, ...tails] : tails;
       const first = title && advance ? section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1)
         .find(b => b.type === 'paragraph') : null;
       const added = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : [];
@@ -169,7 +171,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title, continuation, label, words, starter, say, commit, wait, current,
       empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote', !!inlineField),
+      hint: (box) => prose && state === 'ready' && block.content != null ? sayWhile(canvas, box, TWO_TEXTS)
+        : showEditHint(canvas, box, multiline, paragraph, title, mode === 'quote', !!inlineField),
     });
   }
   return open;

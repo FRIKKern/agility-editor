@@ -13,7 +13,10 @@ export function openChanges(box, from, read) {
   const mark = () => {
     box.setAttribute('data-agility-unsaved', String(address || words(read()) !== start));
   };
-  for (const type of ['input', 'bp-canvas-history', 'bp-canvas-ops']) box.addEventListener(type, mark);
+  // The editor takes a typed letter in only after the browser's own event. bp-noop: typed and taken away again.
+  for (const type of ['input', 'bp-canvas-history', 'bp-canvas-ops', 'bp-noop']) {
+    box.addEventListener(type, () => { mark(); queueMicrotask(mark); });
+  }
   mark();
   return (open) => { address = open; mark(); };
 }

@@ -12,10 +12,14 @@ import { safeActionUrl } from './page-url.js';
 export function storedRuns(block) {
   const { type, heading, text, content } = ownRecord(block);
   if (type !== 'paragraph' || typeof heading === 'string') return undefined;
+  // Two texts at once: a save would keep only one of them.
+  if (text != null && content != null) return undefined;
   if (typeof text === 'string') return [{ text }];
   if (text == null && content == null) return [];
   // A plain `content` string is an earlier draft's placeholder. Only the plain text box knows it.
-  return typeof (text ?? content) === 'object' ? paragraphRuns(text ?? content) : undefined;
+  const doc = ownRecord(text ?? content), inner = ownRecord(ownList(doc.blocks).items[0]);
+  // An old single text that also holds a list: italic would have no room.
+  return inner.type === 'text' && inner.content != null ? undefined : paragraphRuns(doc);
 }
 
 /** Runs as they are saved: no empty run, equal neighbours joined, no space at either end. @param {Run[]} runs */
@@ -50,8 +54,9 @@ export function editorBlock(id, runs) {
 }
 
 /** Every word in one of the editor's blocks, in order. Italic and safe links stay; any other mark or part goes, its
- * words never do. @param {unknown} block @returns {Run[]} */
-export function editorRuns(block) {
+ * words never do. @param {unknown} block @param {(href: unknown) => string} [address] the address a link may have, or
+ *   '' for none @returns {Run[]} */
+export function editorRuns(block, address = safeActionUrl) {
   /** @type {Run[]} */ const runs = [];
   const walk = (/** @type {unknown} */ value, /** @type {Omit<Run, 'text'>} */ look) => {
     if (Array.isArray(value)) {
@@ -60,7 +65,7 @@ export function editorRuns(block) {
     }
     const node = ownRecord(value), next = { ...look };
     if (node.type === 'em') next.italic = true;
-    if (node.type === 'link' && safeActionUrl(node.href)) next.href = safeActionUrl(node.href);
+    if (node.type === 'link' && address(node.href)) next.href = address(node.href);
     if (node.type === 'text' && typeof node.value === 'string') runs.push({ text: node.value, ...next });
     else if (typeof node.text === 'string') runs.push({ text: node.text, ...next });
     for (const part of [node.content, node.children, node.items, node.rows, node.cells]) if (part) walk(part, next);
@@ -70,10 +75,10 @@ export function editorRuns(block) {
 }
 
 /** One of the editor's blocks as paragraphs: a list gives one for each item, in order, so no two run together.
- * @param {unknown} block @returns {Run[][]} */
-export function editorParagraphs(block) {
+ * @param {unknown} block @param {(href: unknown) => string} [address] @returns {Run[][]} */
+export function editorParagraphs(block, address) {
   const node = ownRecord(block);
-  if (!Array.isArray(node.items)) return [editorRuns(block)];
-  const inner = ownList(node.items).items.flatMap(editorParagraphs);
-  return node.content ? [editorRuns({ ...node, items: undefined }), ...inner] : inner;
+  if (!Array.isArray(node.items)) return [editorRuns(block, address)];
+  const inner = ownList(node.items).items.flatMap((item) => editorParagraphs(item, address));
+  return node.content ? [editorRuns({ ...node, items: undefined }, address), ...inner] : inner;
 }
