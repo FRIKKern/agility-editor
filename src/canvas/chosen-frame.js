@@ -17,8 +17,12 @@ function markPointer(canvas) {
     mark(false);
     canvas.toggleAttribute('data-keys', true);
   }, true);
-  canvas.addEventListener('pointermove', ({ movementX, movementY }) => {
-    if (movementX || movementY) canvas.toggleAttribute('data-keys', false);
+  // The browser sends a move also when the page scrolls under a pointer that stands still.
+  let last = '';
+  canvas.addEventListener('pointermove', ({ clientX, clientY }) => {
+    const at = `${clientX} ${clientY}`;
+    if (at !== last) canvas.toggleAttribute('data-keys', false);
+    last = at;
   });
 }
 

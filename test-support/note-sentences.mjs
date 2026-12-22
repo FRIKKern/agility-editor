@@ -27,7 +27,7 @@ export function sentences(page, touch) {
   for (const part of parts) for (const other of ['phone', 'wide']) for (const alone of [true, false]) {
     const page2 = ` The ${other} page ${alone ? 'stays as it was' : 'follows'}.`;
     const label = `Moved ${HEADING}${part.length > 1 ? ` and ${part.length - 1} more blocks` : ''}`;
-    const end = alone ? `(, but not on the ${other} page\\.|\\.${page2})$` : `\\.(${page2})?$`;
+    const end = alone ? `(\\. Not on the ${other} page\\.|\\.${page2})$` : `\\.(${page2})?$`;
     add(`${label}. ${partPlace(page, part)}${page2}`, new RegExp(`^(Moved|Now) .*\\d of ${ids.length}${end}`),
       movedShown(page, part, page2));
   }
@@ -37,7 +37,7 @@ export function sentences(page, touch) {
     for (const shiftKey of [false, true]) add(stuckSaid(page, part, { key, shiftKey }), /already|can't/, {}, true);
   const stop = 'The selected blocks would cover other words there.';
   add(stop + ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.', /cover other words there/,
-    { short: stop, keys: true });
+    { short: 'They would cover other words there.', keys: true });
   add('Alt+Up or Alt+Down moves the selected blocks together.', /^Alt\+Up or Alt\+Down moves/,
     { short: 'Alt+Up or Alt+Down moves them.' });
   add("The selected blocks can't be moved up or down together here.", /can't .*move.* up or down together here/,
@@ -80,10 +80,10 @@ export function sentences(page, touch) {
     /^The heading is closed\./, { short: 'The heading is closed. Enter opens it.' });
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
     [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of ['', 'Added Quote. ']) {
-    add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
-      { short: quote + editHintShort(multiline, paragraph, !!title, touch), keys: true });
+    add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? quote ? /^Added Quote\.$/ : /^$/ : /save/,
+      { short: (quote + editHintShort(multiline, paragraph, !!title, touch)).trim(), keys: true });
   }
-  add('Enter saves. Esc cancels.', /^Enter saves\. Esc cancels\.$/, { short: '', keys: true });
+  add('Enter saves. Esc cancels.', touch ? /^$/ : /^Enter saves\. Esc cancels\.$/, { short: '', keys: true });
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
     add(stepSaid(side, 'Undo ' + label), /^(Undid|Redid|Undone|Redone)/);

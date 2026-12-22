@@ -1,13 +1,11 @@
 @media (10em>width){bp-agility{--ui-spacing:1.25vw}}
 bp-agility, bp-agility [data-slot$=canvas] {
-  --u: min(1.25*var(--agility-vw,1vw),var(--ui-spacing,.25rem));
-  --agility-unit:var(--u);--pad:calc(var(--u)*3);
+  --u: min(1.25*var(--agility-vw,1vw),var(--ui-spacing,.25rem));--agility-unit:var(--u);--pad:calc(var(--u)*3);
   --agility-row-s:calc(8*var(--u));--agility-row-m:calc(12*var(--u));--agility-row-l:calc(16*var(--u));
   --agility-gap-s:calc(var(--u)*2);--agility-gap-m:calc(var(--u)*4);--agility-gap-l: calc(var(--u)*6)
 }
 bp-agility{
-  --editor-unit:var(--u);
-  display:flex;flex-direction:column;gap:var(--pad);padding:var(--pad);
+  --editor-unit:var(--u);display:flex;flex-direction:column;gap:var(--pad);padding:var(--pad);
   background:var(--ui-background);color:var(--ui-foreground);font-family:var(--ui-font-sans);
   [role=img]{display:grid;place-items:center;aspect-ratio:2;border:1px dashed}
   [data-resize],[data-slot=agility-ghost]{position:absolute;box-sizing:border-box}
@@ -33,7 +31,7 @@ bp-agility [data-slot=agility-block] {
   min-width:0;padding:var(--block-pad,var(--agility-gap-m)) var(--agility-gutter,var(--pad));
   outline:2px solid transparent;cursor:pointer;
   @media(forced-colors:active){border-color:Canvas;outline-color:Canvas}
-  :not([data-keys])>&:hover { border-color: var(--ui-border); }
+  :where(:not([data-keys]))>&:hover { border-color: var(--ui-ring); }
   &[aria-grabbed=true]{background:var(--bark-selected)}
   img{display:block;max-width:100%;height:auto}
   >:first-child{margin-block:0}
