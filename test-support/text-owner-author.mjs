@@ -36,7 +36,10 @@ export async function author(port, at, start = {}) {
   const content = { section: sectionOf(list), fields, ...(values && { values }) };
   const server = await (at === 'page' ? ownPage(content, agent) : appPage(content));
   if (broken) server.broken(broken);
-  const tab = await openTab(port, { timeoutMs: 8000 }), { send, evaluate } = tab, keys = keyboard(tab);
+  const tab = await openTab(port).catch(async (error) => { await server.close(); throw error; });
+  const { send, evaluate } = tab, keys = keyboard(tab);
+  const close = async () => { await tab.close().catch(() => {}); await server.close(); };
+  const said = () => evaluate(`document.querySelector('${SAID[at]}').textContent`);
   /** @param {string} key @param {number} [modifiers] */
   const press = async (key, modifiers) => {
     const erase = { Backspace: [8, 'DeleteBackward'], Delete: [46, 'DeleteForward'] }[key];
@@ -51,11 +54,14 @@ export async function author(port, at, start = {}) {
   const shows = () => until(() => evaluate(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
     && !!document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]')
     && ${at === 'page' || `document.querySelector('#status').dataset.state === 'ready'`}`)
-    .catch(() => false), 'the page');
+    .catch(() => false), 'the page', 30000);
   const ready = () => shows().catch(async () => assert.fail(`the page does not open: ${await said()}`));
-  await resize(width);
-  await send('Page.navigate', { url: server.url });
-  await ready();
+  // What is started is stopped, also when the page never opens.
+  try {
+    await resize(width);
+    await send('Page.navigate', { url: server.url });
+    await ready();
+  } catch (error) { await close(); throw error; }
 
   const seen = () => /** @type {Promise<{ list: { id: string, text: string }[], form: string | null }>} */ (
     evaluate(`(${look})()`));
@@ -65,7 +71,6 @@ export async function author(port, at, start = {}) {
       ?.flatMap((/** @type {any} */ each) => each.content.map((/** @type {any} */ run) => run.text)).join('') ?? ''))
     .trim());
   const stored = async () => textOf(await server.stored());
-  const said = () => evaluate(`document.querySelector('${SAID[at]}').textContent`);
   const warns = () => evaluate(`!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))`);
   /** Whether the page says that all is saved. Agility's own page says so with an empty line, when no text is open.
    * @param {boolean} [box] */
@@ -193,7 +198,6 @@ export async function author(port, at, start = {}) {
     }
     return { why, page, stored: kept };
   };
-  const close = async () => { await tab.close().catch(() => {}); await server.close(); };
   return { ...tab, ...steps, server, at, press, type, open, pressOn, block, button, writing, resize, seen, words,
     stored, said, hears, opens, openForm, applyForm, field, holds, view, told, listen, falseWords, warns, saysSaved,
     rest, reset, reload, honest, ends, close, ready };
