@@ -2,6 +2,7 @@
 // words (../chrome/said-place.js), there, empty, from the first selection sync, so screen readers hear its first words.
 // It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
 // canvas.
+import { stopMark } from '../canvas/chosen-frame.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string }>} */
@@ -60,5 +61,6 @@ export function replacePage(canvas, ctrl, section) {
 
 /** The editor is taken down: nothing of it looks at the page any more. @param {HTMLElement | null} canvas */
 export function stopLooking(canvas) {
+  if (canvas) stopMark(canvas);
   if (canvas) stopSaid(canvas.parentElement);
 }
