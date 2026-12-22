@@ -11,7 +11,8 @@
 
 import { lendUndo } from './bar.js';
 import { keepFocusInView } from './focus-in-view.js';
-import { withShort } from './said-fit.js';
+import { shortOf, withShort } from './said-fit.js';
+import { sayIn } from './said-place.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
@@ -38,11 +39,11 @@ export function mountReset(doc, hooks) {
   /** @type {Kept | null} */ let kept = null;
   /** the blocks the last reset left, which Undo reset's page is compared with */
   let resetTo = 0;
-  /** Answers what the author did, or says something that `stands` until the next edit.
+  /** Answers what the author did, each time they do it, or says something that `stands` until the next edit.
    * @param {string} text @param {string} [short] for little room @param {boolean} [stands] */
   const say = (text, short = '', stands = false) => {
     status.toggleAttribute('data-stands', stands);
-    status.textContent = short ? withShort(text, short) : text;
+    sayIn(status, short ? withShort(text, short) : text, { short: short || shortOf(text) });
   };
   undo.hidden = true;
   // At phone width with large text, Cancel is focused below the panel's edge unless it is brought into view.

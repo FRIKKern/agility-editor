@@ -8,9 +8,7 @@ export const CAP = 15;
 export const JOBS = [
   { name: 'mark tests', run: 'bash main-src/lab-new.sh', minutes: 15 },
   { name: 'note tests', run: 'bash main-src/note-new.sh', minutes: 15 },
-  { name: 'units element', run: 'rm -rf main-src; node --test --test-concurrency=3 src/element/*.test.mjs', minutes: 15 },
-  { name: 'units test', run: 'rm -rf main-src; node --test --test-concurrency=3 test/*.test.mjs', minutes: 15 },
-  { name: 'look', run: 'bash main-src/lab.sh', minutes: 15 },
+  { name: 'before', run: 'bash main-src/before.sh', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

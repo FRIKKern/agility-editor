@@ -20,7 +20,7 @@ export const ORDER = ['error', 'answer', 'stands', 'saving', 'check'];
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,
  *   empty?: () => void, fewer?: Fewer, given?: string, last?: string, at: number }} Part */
 /** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, turn: number,
- *   width: number, sized?: ResizeObserver }} Place */
+ *   width: number, timers: Set<ReturnType<typeof setTimeout>>, frame?: number, stop?: () => void }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
 const places = new WeakMap();
 
@@ -40,7 +40,7 @@ export function saidPlace(editor) {
   if (!bar) return null;
   const found = /** @type {HTMLElement | null} */ (bar.querySelector(LINE_SLOT));
   if (found) {
-    watchWidth(bar, found);
+    look(bar, found);
     return found;
   }
   const doc = bar.ownerDocument, win = doc.defaultView;
@@ -57,35 +57,60 @@ export function saidPlace(editor) {
   bar.append(hold);
   // The buttons stay together when the place needs a row of its own.
   bar.style.justifyContent = 'flex-start';
-  places.set(line, { parts: [], aloud, queue: [], tall: 0, turn: 0, width: 0 });
-  if (win?.MutationObserver) {
-    new win.MutationObserver(() => settle(line)).observe(line,
-      { subtree: true, childList: true, characterData: true, attributeFilter: ['hidden', 'data-saving'] });
-  }
+  places.set(line, { parts: [], aloud, queue: [], tall: 0, turn: 0, width: 0, timers: new Set() });
   // Once focus has left a part, it may be covered. While it goes from one button to the next it is nowhere.
-  line.addEventListener('focusout', () => { setTimeout(() => settle(line)); });
-  watchWidth(bar, line);
+  line.addEventListener('focusout', () => {
+    const place = places.get(line);
+    if (place?.stop) later(place, () => settle(line), 0);
+  });
+  look(bar, line);
   return line;
 }
 
-/** Another width has other room. @param {HTMLElement} bar @param {HTMLElement} line */
-function watchWidth(bar, line) {
+/** Follows what is written in the place, and how wide it is: another width has other room.
+ * @param {HTMLElement} bar @param {HTMLElement} line */
+function look(bar, line) {
   const place = places.get(line), win = bar.ownerDocument.defaultView;
-  if (!place || place.sized || !win?.ResizeObserver || !bar.isConnected) return;
-  place.sized = new win.ResizeObserver(() => win.requestAnimationFrame?.(() => {
-    if (bar.clientWidth === place.width) return;
-    place.width = bar.clientWidth;
-    settle(line, true);
-  }));
-  place.sized.observe(bar);
+  if (!place || place.stop || !win || !bar.isConnected) return;
+  const words = win.MutationObserver && new win.MutationObserver(() => settle(line));
+  words?.observe(line, { subtree: true, childList: true, characterData: true,
+    attributeFilter: ['hidden', 'data-saving'] });
+  const sized = win.ResizeObserver && new win.ResizeObserver(() => {
+    if (place.frame === undefined) place.frame = win.requestAnimationFrame?.(() => {
+      place.frame = undefined;
+      if (bar.clientWidth === place.width) return;
+      place.width = bar.clientWidth;
+      settle(line, true);
+    });
+  });
+  sized?.observe(bar);
+  place.stop = () => {
+    words?.disconnect();
+    sized?.disconnect();
+    if (place.frame !== undefined) win.cancelAnimationFrame?.(place.frame);
+    for (const timer of place.timers) clearTimeout(timer);
+    place.timers.clear();
+    place.queue.length = 0;
+    place.aloud.replaceChildren?.();
+    place.frame = place.stop = undefined;
+  };
+  // What was written while nobody looked.
+  settle(line);
 }
 
-/** The editor is taken down. Put back, it is looked at again as soon as something is said or chosen.
+/** @param {Place} place @param {() => void} run @param {number} ms */
+function later(place, run, ms) {
+  const timer = setTimeout(() => {
+    place.timers.delete(timer);
+    run();
+  }, ms);
+  place.timers.add(timer);
+}
+
+/** The editor is taken down, and all of this stops. Put back, it starts again when something is said or chosen.
  * @param {Element | null} editor */
 export function stopSaid(editor) {
-  const place = places.get(/** @type {HTMLElement} */ (editor?.querySelector(LINE_SLOT)));
-  place?.sized?.disconnect();
-  if (place) place.sized = undefined;
+  places.get(/** @type {HTMLElement} */ (editor?.querySelector(LINE_SLOT)))?.stop?.();
 }
 
 /** Shows what `node` says at once, for whoever moves focus to it next. @param {HTMLElement} node */
@@ -98,15 +123,15 @@ export function settleSaid(node) {
  * @param {Place} place @param {string} words */
 function readOut(place, words) {
   const { aloud, queue } = place;
-  if (queue.push(words) > 1) return;
-  setTimeout(() => {
+  if (!place.stop || queue.push(words) > 1) return;
+  later(place, () => {
     const said = queue.splice(0).map((text) => {
       const one = aloud.ownerDocument.createElement('p');
       one.textContent = text;
       return one;
     });
     aloud.replaceChildren?.(...said);
-    setTimeout(() => { for (const one of said) one.remove(); }, STAY);
+    later(place, () => { for (const one of said) one.remove(); }, STAY);
   }, GATHER);
 }
 
@@ -196,7 +221,7 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {
 /** Says `text` in `node`, which stands in the place, also when it says that already. Outside a place it only writes it.
  * @param {HTMLElement} node @param {string} text @param {Fewer} [fewer] */
 export function sayIn(node, text, fewer = {}) {
-  const line = /** @type {HTMLElement | null} */ (node.closest(LINE_SLOT));
+  const line = /** @type {HTMLElement | null} */ (node.closest?.(LINE_SLOT) ?? null);
   const part = line && places.get(line)?.parts.find(({ nodes }) => nodes[0] === node);
   // Advice about keys and nothing else: by touch it is read out only.
   write(node, text, part && text && fewer.keys && !fewer.short && byTouch(node.ownerDocument) ? '' : text);

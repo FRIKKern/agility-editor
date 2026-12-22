@@ -1,7 +1,6 @@
 import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
 import { createChromeButton } from './button.js';
-import { putSaid, settleSaid, writeLine } from './said-place.js';
-import { pageShort } from './standalone-history.js';
+import { putSaid, settleSaid } from './said-place.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 
@@ -69,6 +68,8 @@ export function createSaveState(editor, retry, region) {
   let notes = '';
   /** Whether the author pressed Retry save, as against a save an edit starts by itself. */
   let pressed = false;
+  /** Whether what is said now answers that press, from Saving… to how it went. */
+  let answering = false;
   let said = '';
   retry.addEventListener('action', () => { pressed = true; });
   const goTo = doc.createElement('div');
@@ -77,22 +78,25 @@ export function createSaveState(editor, retry, region) {
   goTo.hidden = true;
   region.after(goTo);
   region.style.whiteSpace = 'pre-line';
-  mountStatus();
+  const placed = mountStatus();
 
   /** The page says how saving went, and what Reset did, in the bar's own place for words. */
   function mountStatus() {
     const status = doc.getElementById?.('reset-status'), undo = doc.getElementById?.('undo-reset');
-    if (!putSaid(editor, [region, goTo, retry],
-      // What must be fixed before publishing stands until it is: the words after a move go before it.
-      () => !region.hasAttribute('data-saving') ? 'error' : notes ? 'page' : 'saving')) return;
+    const there = putSaid(editor, [region, goTo, retry], () => !region.hasAttribute('data-saving') ? 'error'
+      : answering ? 'answer' : notes ? 'stands' : 'saving', { speaks: () => conflicted || !!region.textContent });
+    if (!there) return false;
     const own = status ? [status, ...undo ? [undo] : []] : [];
-    if (status) putSaid(editor, own, 'page', { fits: true, refit: () => {
-      if (status.textContent) writeLine(status, status.textContent, { short: pageShort(status.textContent) });
-    } });
+    if (status) {
+      // Undo reset is offered also when it was tried and refused, and the line has no words.
+      putSaid(editor, own, () => status.hasAttribute('data-stands') ? 'stands' : 'answer', { fits: true,
+        speaks: () => !!status.textContent || !!undo && !undo.hidden, empty() { status.textContent = ''; } });
+    }
     // index.html gives them margins for the place they had, above the bar.
     for (const node of [region, ...own, ...[retry, undo].map((part) => part?.querySelector?.('button'))]) {
       if (node) node.style.margin = '0';
     }
+    return true;
   }
 
   /** A button for each block to fix, which puts focus on it. @param {ToFix['blocks']} [blocks] */
@@ -126,7 +130,10 @@ export function createSaveState(editor, retry, region) {
     if (region.textContent === text) return;
     // The same problem with a new count ("now 611") is the same news.
     const news = (standing || message).replace(/\d+/g, '#');
-    region.setAttribute('aria-live', news && news === said ? 'off' : 'polite');
+    const known = Boolean(news) && news === said;
+    // In the bar's place one live region reads for all (said-place.js).
+    region.setAttribute('aria-live', placed || known ? 'off' : 'polite');
+    region.toggleAttribute('data-quiet', known);
     said = news;
     region.textContent = text;
     settleSaid(region);
@@ -140,6 +147,7 @@ export function createSaveState(editor, retry, region) {
       // While a conflict stands only the newer version is loaded (standalone-shell.js): that sends nothing.
       sent = isSave || !conflicted;
       guard();
+      answering = isSave && pressed;
       // An error stays in view while a save an edit started is on its way.
       if (!isSave || pressed || !saveError) show(isSave ? 'Saving…' : '', isSave, isSave ? notes : '');
       pressed = false;
