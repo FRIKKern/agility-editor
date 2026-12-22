@@ -62,6 +62,13 @@ export function articleFlow(section, frameName = 'wide', moving = '') {
   return !compact || compact.kind === 'overlay' || (compact.kind === 'stack' && compact.order === 'article');
 }
 
+/** Whether the wide page and the phone show one reading order, so a move in either shows in both.
+ * @param {Section} section @param {string[]} moved the blocks just moved, which may stand out of the column */
+export function sharedOrder(section, moved) {
+  const compact = wideFlow(section, moved) ? compactStack(section, true) : null;
+  return !!compact?.follows && !compact.different;
+}
+
 /** Reserve the extra rows at resize time, while the stack is still unambiguous. Closing a negative
  * gap during a later reorder would lose the original geometry and push a different pair together.
  * Shift the tail by one common offset so all its gaps, columns, heights and image choices survive.

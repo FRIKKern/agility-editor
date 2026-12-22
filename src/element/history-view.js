@@ -1,11 +1,9 @@
 // What the bar shows of the history and the page's status: Undo and Redo with their titles, the frames, and what
 // holds Publish request back. After an Undo or Redo, the canvas says what it did and shows the block with focus.
-import { compactOrder, followArticle, sharedOrder } from '../canvas/article-order.js';
-import { movedSaid } from '../canvas/article-said.js';
+import { compactOrder, followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
-import { STANDALONE_HISTORY } from '../history/stack.js';
 import { isStepVerb } from '../history/step-said.js';
-import { settleFieldSteps } from './field-step.js';
+export { settleFieldSteps } from './field-step.js';
 import { sayKey } from './key-note.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
@@ -80,20 +78,6 @@ export function afterStep(canvas, ctrl, side, reveal) {
   const inCanvas = hasCanvasFocus(canvas);
   if (inCanvas) reveal();
   sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()), !inCanvas);
-}
-
-/** After an accepted step: the fields it changed, and what a drag to another place in the order moved. A drag shows
- * where the blocks went, but not that the other layout moved too. A key move has said just this already.
- * @param {import('./bp-agility.js').BpAgility} editor @param {any} detail */
-export function settleSteps(editor, detail) {
-  settleFieldSteps(editor, detail);
-  if (detail.history || !detail.ops.some((/** @type {any} */ { op }) => op === 'move-block')) return;
-  const canvas = /** @type {HTMLElement} */ (editor.querySelector('[data-slot="agility-canvas"]'));
-  const [step] = editor[STANDALONE_HISTORY]().steps('undo'), { section } = editor, ids = step?.before?.ids;
-  // A list of layers or a host that moves a block with focus elsewhere has words of its own.
-  if (!ids?.length || !step.label.startsWith('Moved ') || !hasCanvasFocus(canvas) || !sharedOrder(section, ids)) return;
-  const said = movedSaid(step.label, section, editor.frame, ids);
-  if (editor.querySelector('[data-slot="agility-key-note"]')?.textContent !== said) sayKey(canvas, said);
 }
 
 /** Whether the canvas must repaint for a new list of field titles: a Redo can bring a field's title back after the
