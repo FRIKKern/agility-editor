@@ -126,11 +126,11 @@ test('under the sheet, a block reached by focus scrolls clear of it', {
   assert.deepEqual({ scrolled, clear }, { scrolled: true, clear: true });
 });
 
-for (const width of [1280, 375]) {
+for (const [width, height] of [[1280, SHORT], [375, HEIGHT]]) {
   test(`at ${width} px, Apply returns focus to the selected link above the sheet`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
-    const tab = await openEditor(t, width);
+    const tab = await openEditor(t, width, height);
     const link = `document.querySelector(${JSON.stringify(block('a1'))})`;
     const button = '.inspector ui-button[aria-label=Apply] [data-slot=button]';
     const clear = `${link}.getBoundingClientRect().bottom <= document.querySelector('.inspector')

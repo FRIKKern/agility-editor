@@ -72,12 +72,12 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
     })()`);
     console.log(`PANEL ${lookName(look)} ${JSON.stringify(panel)}`);
     // From 1088 px the fields stand beside the name, on its row; else right under it.
-    const row = panel.beside >= panel.right;
-    ok(row || Math.abs(panel.start - panel.bottom - 8 * scale) <= 1, 'the fields start right under the button');
+    const row = look[0] >= 1088 && look[0] < 1660;
+    ok(row ? panel.beside >= panel.right : Math.abs(panel.start - panel.bottom - 8 * scale) <= 1,
+      row ? 'the fields stand beside the button' : 'the fields start right under the button');
     ok(panel.left >= panel.heading + 4 && panel.right <= panel.wide - 4, 'the button is beside the heading, whole');
     if (look[0] !== 320 || scale === 1) ok(panel.words <= panel.heading + 0.5, 'the heading is whole');
-    ok((row || panel.bottom <= panel.start) && panel.width >= 24 && panel.height >= 24,
-      'clear of the fields, and big enough');
+    ok(Math.abs(panel.height - 36 * scale) <= 0.5 && panel.width >= 24, `as high as the others: ${panel.height} px`);
     ok(panel.sideways <= 0, 'nothing scrolls sideways');
     const y = await evaluate('scrollY');
     await me.openWith(PANEL);
