@@ -35,12 +35,16 @@ test('the bar of an embedded editor fits, with and without the publish panel', {
     t.after(() => tab.close());
     const { port: at } = /** @type {import('node:net').AddressInfo} */ (server.address());
     for (const [width, scheme] of /** @type {const} */ ([[390, 'light'], [390, 'dark'], [1440, 'light']])) {
+      // The page before is as ready as the next one, so it is left first (look-tab.mjs).
+      await send('Page.navigate', { url: 'about:blank' });
+      await until(() => evaluate(`location.href === 'about:blank' && document.readyState === 'complete'`)
+        .catch(() => false), 'the page before to be left');
       await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: false });
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-      await send('Page.navigate', { url: 'about:blank' });
-      await send('Page.navigate', { url: `http://127.0.0.1:${at}/` });
-      const ready = `document.querySelector('#status')?.dataset.state === 'ready' && document.readyState === 'complete'
-        && !!customElements.get('ui-popover')`;
+      const url = `http://127.0.0.1:${at}/`;
+      await send('Page.navigate', { url });
+      const ready = `location.href === '${url}' && document.readyState === 'complete'
+        && document.querySelector('#status')?.dataset.state === 'ready' && !!customElements.get('ui-popover')`;
       await until(() => evaluate(ready).catch(() => false), 'Paper', 30000);
       // Paper without a Barkpark has no panel. This is the one an app would put in.
       await evaluate(`(async () => {

@@ -82,7 +82,7 @@ test('focus on the bar’s Publish request goes to what the panel says', async (
   t.after(() => { app.destroy(); host.remove(); });
   button(app).tabIndex = 0;
   button(app).focus();
-  assert.equal(document.activeElement, button(app));
+  assert.ok(document.activeElement === button(app));
   const place = host.appendChild(document.createElement('div')), panel = mountPublishPanel(app, place);
   assert.equal(document.activeElement?.textContent, 'Check the page first, then publish.');
   assert.ok(place.contains(document.activeElement));

@@ -147,9 +147,24 @@ test('without the popover part View is off and says why; it works once the part 
   t.mock.timers.tick(3000);
   assert.deepEqual(state(), ['true', true, CANT_OPEN]);
   button.focus();
-  assert.equal(window.document.activeElement, button, 'the keyboard still gets there, to hear why');
+  assert.ok(window.document.activeElement === button, 'the keyboard still gets there, to hear why');
   window.customElements.define('ui-popover', class extends window.HTMLElement {});
   await window.customElements.whenDefined('ui-popover');
   assert.deepEqual(state(), usual);
   destroy();
+});
+
+test('a menu that was taken down hears nothing of a part that comes later', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { window } = new JSDOM('<main></main>'), noop = () => {};
+  Object.assign(window.console, { warn: noop });
+  Object.assign(window, { setTimeout: globalThis.setTimeout });
+  Object.defineProperty(window.document, 'readyState', { value: 'complete' });
+  const { button, destroy } = createViewportBar(window.document,
+    { onWidthChange: noop, onToggleGuides: noop, onStressChange: noop });
+  t.mock.timers.tick(3000);
+  destroy();
+  window.customElements.define('ui-popover', class extends window.HTMLElement {});
+  await window.customElements.whenDefined('ui-popover');
+  assert.equal(button.title, CANT_OPEN);
 });

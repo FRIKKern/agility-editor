@@ -86,17 +86,17 @@ export function menu(doc, name) {
  * @param {Document} doc @param {(missing: boolean) => void} say also when the part comes after that */
 function tellIfMissing(doc, say) {
   const win = doc.defaultView;
-  let timer = 0;
+  let timer = 0, stopped = false;
   const ask = () => { timer = win.setTimeout(() => {
     if (win.customElements.get('ui-popover')) return;
     win.console.warn(MISSING);
     say(true);
-    void win.customElements.whenDefined('ui-popover').then(() => say(false));
+    void win.customElements.whenDefined('ui-popover').then(() => { if (!stopped) say(false); });
   }, 2000); };
   if (!win?.customElements) return () => {};
   if (doc.readyState === 'complete') ask();
   else win.addEventListener('load', ask, { once: true });
-  return () => { win.removeEventListener('load', ask); win.clearTimeout(timer); };
+  return () => { stopped = true; win.removeEventListener('load', ask); win.clearTimeout(timer); };
 }
 
 /** A control under its name. @param {Document} doc @param {string} name @param {HTMLElement} control */

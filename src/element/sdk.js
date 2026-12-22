@@ -196,7 +196,8 @@ export async function mountAgilityEditor(container, options = {}) {
     get publishBlock() { return publisher.block; },
     /** Whether nobody knows if the page was published. */
     get publishUnconfirmed() { return publisher.unconfirmed; },
-    /** Whether the author's last publish is known to have worked, and is the version shown. */
+    /** Whether the author's last publish is known to have worked, until a new draft is saved or another version is
+     * opened. Also while the author has written on: `unsaved` says that. */
     get publishLanded() { return publisher.landed; },
     /** Makes the page public, as it was when `review` was made. Call it only when the author presses. */
     publish: publisher.publish,
