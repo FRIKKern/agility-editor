@@ -11,6 +11,7 @@ import { dispatchFrom, mount } from './embed-harness.mjs';
 const ALONG = '2 blocks selected. Alt+Up or Alt+Down moves them together.';
 /** The heading and its text, half as wide as the column, `left` columns in. */
 const areas = left => ({ h1: [1, left, 4, left + 8], p1: [4, left, 6, left + 8] });
+/** @returns {any[]} */
 const place = left => Object.entries(areas(left)).map(([id, area]) =>
   ({ op: 'place', section: 's1', frame: 'wide', id, area }));
 
@@ -132,7 +133,7 @@ test('a drag sideways out of the column takes the note away', () => {
 
 test('a slow save that settles out of the column takes away the note written meanwhile', async () => {
   const page = open(5, { contract: '0.2' }), { el, press } = page;
-  let answer;
+  /** @type {any} */ let answer;
   el.accept = () => new Promise(done => { answer = () => done({ rev: '2', field_revs: {} }); });
   el.select(['h1', 'p1']);
   page.block('h1').focus();
