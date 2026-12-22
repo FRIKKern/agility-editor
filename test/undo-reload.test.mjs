@@ -143,6 +143,43 @@ test('a save that never got there leaves the page and the steps from before it',
   await step('undo', start);
 });
 
+// A reload that opened the page without the lost edit has given that edit up. Nothing later brings it back or tells of
+// it: the page can't know our own save, arriving late, from someone else's save of the same words.
+for (const [what, later] of /** @type {const} */ ([
+  ['other words saved elsewhere', 'Theirs'], ['the same words saved elsewhere', 'Lost'], ['our save arriving late', ''],
+])) {
+  test(`after a reload without the lost edit, ${what}: a tab with no steps says nothing`, async (t) => {
+    const tab = await openReloadTab(t);
+    const sent = tab.loseSave();
+    tab.edit('Lost');
+    const arrive = await sent;
+    await tab.reload();
+    assert.deepEqual(tab.state(), { ...QUIET, undo: 0, redo: 0 });
+    if (later) await tab.elsewhere(theirs(later));
+    else assert.equal(await arrive(), 200);
+    await tab.reload();
+    assert.equal(tab.heading(), later || 'Lost');
+    assert.deepEqual(tab.state(), { ...QUIET, undo: 0, redo: 0 });
+    tab.edit('Next');
+    await tab.saved('3');
+    assert.deepEqual(tab.state(), { ...QUIET, undo: 1, redo: 0 });
+  });
+
+  test(`after a reload without the lost edit, ${what}: earlier steps end, with a note`, async (t) => {
+    const { tab, untouched } = await edited(t);
+    const sent = tab.loseSave();
+    tab.edit('Lost');
+    const arrive = await sent;
+    await tab.reload();
+    assert.deepEqual(tab.state(), { ...QUIET, undo: 2, redo: 0 });
+    if (later) await tab.elsewhere(theirs(later));
+    else assert.equal(await arrive(), 200);
+    await tab.reload();
+    assert.deepEqual(tab.state(), CHANGED);
+    await untouched(later || 'Lost');
+  });
+}
+
 test('the same change made elsewhere, in place of our lost save, leaves the same page to undo', async (t) => {
   const { tab, step } = await edited(t);
   const sent = tab.loseSave();

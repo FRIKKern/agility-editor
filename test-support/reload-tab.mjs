@@ -22,24 +22,23 @@ export async function openReloadTab(t) {
   const server = await startDevServer(0);
   t.after(() => server.close());
   const talk = globalThis.fetch;
-  /** @type {{ stores: boolean, done: (status: number) => void } | undefined} */ let next;
+  /** @type {{ stores: boolean, done: (result: any) => void } | undefined} */ let next;
   t.mock.method(globalThis, 'fetch', async (/** @type {string} */ path, /** @type {RequestInit} */ init) => {
     const url = new URL(path, server.url);
     const fate = init?.method === 'PUT' ? next : undefined;
     if (!fate) return talk(url, init);
     next = undefined;
-    let status = 0;
-    if (fate.stores) {
+    const arrive = async () => {
       const answer = await talk(url, init);
       await answer.text();
-      status = answer.status;
-    }
-    fate.done(status);
+      return answer.status;
+    };
+    fate.done(fate.stores ? await arrive() : arrive);
     // The page never hears back: it is gone before the answer is.
     return new Promise(() => {});
   });
   const fate = (/** @type {boolean} */ stores) =>
-    /** @type {Promise<number>} */ (new Promise((done) => { next = { stores, done }; }));
+    /** @type {Promise<any>} */ (new Promise((done) => { next = { stores, done }; }));
 
   /** @type {any} */ let editor;
   // The editor counts its own edits up at once, so its `rev` doesn't say what the server has answered. This does.
@@ -61,7 +60,8 @@ export async function openReloadTab(t) {
     reload, draft,
     /** The next save is stored and its answer never arrives. Resolves with the server's status once it is stored. */
     holdAnswer: () => fate(true),
-    /** The next save never reaches the server. Resolves once the page has sent it. */
+    /** The next save never reaches the server. Resolves once the page has sent it, with a way to
+     * let it arrive late, which gives the server's status. */
     loseSave: () => fate(false),
     heading: () => editor.section.blocks[0].heading,
     /** Edits the heading; the save starts by itself. @param {string} heading */

@@ -126,6 +126,14 @@ test('steps kept beside a save come back only for exactly that page at the very 
 
   send();
   assert.deepEqual(store.load(a).history, answered, 'the save never got there: the steps from before it');
+  assert.equal(data.size, 1, 'and the lost edit is given up');
+  assert.deepEqual(store.load(stored), { changed: true });
+  store.sending(a, sent, history);
+  assert.deepEqual(store.load(a), {}, 'no steps from before it, so nothing to say');
+  assert.equal(data.size, 0);
+  assert.deepEqual(store.load(stored), {}, 'not later either');
+
+  send();
   assert.deepEqual(store.load(stored).history, history, 'the same page, whatever order its keys come in');
   assert.equal(data.size, 1);
   assert.deepEqual(store.load(stored).history, history, 'and again at the next load');
@@ -155,8 +163,10 @@ test('a full browser keeps the steps it had, and never takes our own save for an
   const answered = { undo: steps(1), redo: [], fields: [] };
   store.save(a, answered);
   room = 120;
-  store.sending(a, a, { undo: steps(2), redo: [], fields: [] });
+  const send = () => store.sending(a, a, { undo: steps(2), redo: [], fields: [] });
+  send();
   assert.deepEqual(store.load(a).history, answered);
+  send();
   assert.deepEqual(store.load({ ...a, rev: '11' }), { lost: true });
   assert.equal(data.size, 0);
 });
