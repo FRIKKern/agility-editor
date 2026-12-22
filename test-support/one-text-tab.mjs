@@ -47,7 +47,8 @@ export async function author(t, width = 1440) {
     await tab.ready();
     await until(() => evaluate(`!document.querySelector('meta[name=agility-paper-editor]')
       || !!customElements.get('bp-paper-canvas')`), 'the text editor');
-    await tab.evaluate(`oneTextPastes = []; addEventListener('paste', (ev) => oneTextPastes.push({ trusted: ev.isTrusted,
+    await tab.evaluate(`oneTextPastes = []; addEventListener('paste', (ev) => oneTextPastes.push({
+      trusted: ev.isTrusted,
       html: ev.clipboardData.getData('text/html'), plain: ev.clipboardData.getData('text/plain') }), true)`);
   };
   /** Waits until nothing on the page or in the saved document changes any more. */
@@ -156,8 +157,8 @@ export async function author(t, width = 1440) {
     return { page: shown, saved: savedWords(section), again: await page(), section, said: [],
       ran: ran || await evaluate('!!window.oneTextRan'), unsafe: /javascript:|<script/i.test(JSON.stringify(section)) };
   };
-  return { ...tab, evaluate, send, slowest, counts, press, hit, type, race, copy, paste, pastes, open, fresh, load, rest, page, notes, letter,
-    state, found, mark: () => hit(MARK), writable: () => evaluate(`(${writable})()`) };
+  return { ...tab, evaluate, send, slowest, counts, press, hit, type, race, copy, paste, pastes, open, fresh, load,
+    rest, page, notes, letter, state, found, mark: () => hit(MARK), writable: () => evaluate(`(${writable})()`) };
 }
 
 /** @typedef {{ case: string, place: string, passed: boolean, why: string[], counts?: boolean, lost?: number,
