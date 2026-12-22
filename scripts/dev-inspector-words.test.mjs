@@ -133,7 +133,7 @@ test('Block content edits a Callout card\'s title and body and a quote\'s text a
     await edit('title', ' \u202e ');
     equal(await applyOff(), true);
     await edit('title', ' Heads\u202eup ');
-    await edit('body', 'The trail\ncloses\^[at dusk.');
+    await edit('body', 'The trail\ncloses\u001bat dusk.');
     equal(await applyOff(), false);
     await scrollClick(`${APPLY} [data-slot=button]`);
     const saved = await until(() => api('/api/draft'),
@@ -182,7 +182,7 @@ test('Block content edits a Callout card\'s title and body and a quote\'s text a
       [['Text', QUOTE.text, false], ['Attribution', QUOTE.attribution, false]]);
     await edit('quote', QUOTE_TEXT);
     equal(await applyOff(), false);
-    await edit('attribution', 'A trail\^[builder');
+    await edit('attribution', 'A trail\u001bbuilder');
     await scrollClick(`${APPLY} [data-slot=button]`);
     const savedQuote = await until(() => api('/api/draft'),
       ({ section }) => section.blocks.some((block) => block.id === 'quote' && block.attribution === BY));
@@ -208,7 +208,7 @@ test('Block content edits a Callout card\'s title and body and a quote\'s text a
     equal((await api('/api/draft')).section.blocks.find((b) => b.id === id).text, BODY);
     for (const [id, field, input, expected] of [
       ['h1', 'heading', ' Trail\u2069guide ', 'Trailguide'],
-      ['p1', 'text', 'First\^[fork\nSecond\u202efork', 'First fork\nSecondfork'],
+      ['p1', 'text', 'First\u001bfork\nSecond\u202efork', 'First fork\nSecondfork'],
     ]) {
       await scrollClick(`bp-agility [data-block-id="${id}"]`);
       await edit(field, input);

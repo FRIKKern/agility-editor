@@ -59,7 +59,7 @@ test('a selected callout shows its title and body, a quote its text and attribut
   assert.equal(i.empty(), false);
   assert.deepEqual(i.boxes(), [['Title', 'Take note', false], ['Body', 'Add a key detail.', false]]);
   i.edit('title', ' Heads\u202eup ');
-  i.edit('body', 'The trail\ncloses\^[at dusk.');
+  i.edit('body', 'The trail\ncloses\u001bat dusk.');
   i.apply();
   assert.deepEqual(i.calls, [{ op: 'patch-block', id: 'c1',
     set: { title: 'Headsup', text: 'The trail\ncloses at dusk.' } }]);
@@ -70,7 +70,7 @@ test('a selected callout shows its title and body, a quote its text and attribut
   assert.deepEqual(i.boxes(), [['Text', quote.text, false], ['Attribution', 'A designer', false]]);
   i.edit('quote', ' Good tools stay\n out of the way. ');
   assert.equal(i.disabled(), false);
-  i.edit('attribution', 'A trail\^@builder');
+  i.edit('attribution', 'A trail\u0000builder');
   i.apply();
   assert.deepEqual(i.calls[1], { op: 'patch-block', id: 'q1',
     set: { text: 'Good tools stay\n out of the way.', attribution: 'A trail builder' } });

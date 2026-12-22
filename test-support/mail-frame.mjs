@@ -54,26 +54,30 @@ export async function inMailFrame(/** @type {number} */ port, /** @type {string}
   } finally { socket.close(); }
 }
 
+/** An expression: whether the control is on screen, enabled, still, and the topmost thing where it would be pressed.
+ * @param {string} selector @param {'center' | 'nearest'} [block] */
+const pressable = (selector, block = 'center') => `(async () => {
+  const find = () => document.querySelector(${JSON.stringify(selector)}), button = find();
+  const enabled = () => button?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    && !button.closest(':disabled, [disabled], [data-disabled], [aria-disabled=true]');
+  if (!enabled()) return false;
+  button.scrollIntoView({ block: '${block}' });
+  const before = button.getBoundingClientRect();
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  if (!enabled() || button !== find()) return false;
+  const { x, y, width, height } = button.getBoundingClientRect();
+  return width > 0 && height > 0 && x === before.x && y === before.y
+    && width === before.width && height === before.height
+    && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+})()`;
+
 /** Waits for a mail toggle to accept a pointer press and reach the requested state.
  * @param {Parameters<typeof pointerClick>[0]} tab @param {string} selector @param {boolean} pressed */
 export async function pressMailToggle(tab, selector, pressed) {
   const { evaluate } = tab;
   const target = `document.querySelector(${JSON.stringify(selector)})`;
   const hasExpectedState = `${target}?.getAttribute('aria-pressed') === '${pressed}'`;
-  const ready = `(async () => {
-    const button = ${target};
-    const enabled = () => button?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-      && !button.closest(':disabled, [disabled], [data-disabled], [aria-disabled=true]');
-    if (!enabled()) return false;
-    button.scrollIntoView({ block: 'center' });
-    const before = button.getBoundingClientRect();
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    if (!enabled() || button !== ${target}) return false;
-    const { x, y, width, height } = button.getBoundingClientRect();
-    return width > 0 && height > 0 && x === before.x && y === before.y
-      && width === before.width && height === before.height
-      && button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-  })()`;
+  const ready = pressable(selector);
   let retryAfter = 0;
   await until(async () => {
     if (await evaluate(hasExpectedState)) return true;
@@ -110,6 +114,16 @@ export async function pointerClick({ send, evaluate }, selector) {
     await evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))');
   }
   throw new Error(`No press reached ${selector}`);
+}
+
+/** Switches the editor to a surface, with a press that is known to reach the control. Right after Show or Tab has
+ * scrolled the page, a press sent to where the control was measured can land beside it, and the surface then never
+ * changes. A control that is hidden or has something over it is not pressed: a reader could not press it either.
+ * @param {Parameters<typeof pointerClick>[0]} tab @param {string} value web, email or tui */
+export async function pressSurface(tab, value) {
+  const item = `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
+  await until(() => tab.evaluate(pressable(item, 'nearest')), `${item} to be visible with nothing over it`);
+  await pointerClick(tab, item);
 }
 
 /** Opens the full-size Email dialog once its trigger can take a pointer press.

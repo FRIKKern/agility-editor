@@ -113,7 +113,11 @@ test('a figure bound in the Fill from a field panel shows its placeholder on Web
     deepEqual([bound.section.blocks[2].src, bound.section.blocks[2].caption], ['/favicon.svg', CAPTION],
       'the saved figure keeps its picture and caption');
     await ready();
-    deepEqual(await walk(ALT), before, 'the field takes the picture, so no reader misses it');
+    // The field takes the picture, so no reader misses it. Terminal also names the field, on a line of its own.
+    const filled = await walk(ALT);
+    const named = filled.tui.split('\n').filter((line) => line.includes('[field: Hero]'));
+    equal(named.length, 1);
+    deepEqual({ ...filled, tui: filled.tui.replace(`${named[0]}\n`, '') }, before);
     // The field emptied, as one that never had a picture.
     equal(await evaluate(`(() => { const el = document.querySelector('bp-agility');
       return el.apply({ op: 'field-value', id: 'img', name: 'hero', before: { value: el.values.hero }, after: {} },
