@@ -1,4 +1,4 @@
-// The author trial, lab for O1-AG-CALM-BAR-01: plays stories against the editor's own dev server, on main and
+// The author trial, lab for O1-AG-READY-COLUMNS-01: plays stories against the editor's own dev server, on main and
 // on what it will be today in one job, and saves a picture after every step in trial-out/. It judges nothing: a person reads
 // the pictures. A story that cannot go on takes one last picture and the run goes on with the next.
 import { spawn } from 'node:child_process';
@@ -59,7 +59,7 @@ if (words) await new Promise((done) => {
 for (const [name, { dir }] of tests.length ? Object.entries(sites) : []) await new Promise((done) => {
   const log = createWriteStream(resolve(out, name === 'now' ? 'tests.txt' : `tests-${name}.txt`));
   const run = spawn(process.execPath, ['--test', '--test-concurrency=3', '--test-reporter=spec', ...(name === 'now' ? tests : tests.slice(0, 1))],
-    { cwd: dir, env: { ...process.env, CI: '1' } });
+    { cwd: dir, env: { ...process.env, CI: '1', AGILITY_EVIDENCE_DIR: resolve(out, 'pictures') } });
   run.stdout.pipe(log); run.stderr.pipe(log);
   run.on('close', (code) => { console.log(`the tests of ${name} ended with ${code}`); if (code) stopped++; done(); });
 });
