@@ -51,7 +51,9 @@ export const find = (want, { nth = 0, role = '', any = false } = {}) => `(() => 
     const el = hits[${nth}];
     if (!el) continue;
     let r = el.getBoundingClientRect();
-    if (r.top < 60 || r.bottom > innerHeight - 40) { el.scrollIntoView({ block: 'center' });
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const under = el.closest('[popover]') && !el.contains(hit);
+    if (under || r.top < 60 || r.bottom > innerHeight - 40) { el.scrollIntoView({ block: 'center' });
       r = el.getBoundingClientRect(); }
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     let top = document.elementFromPoint(x, y); while (top?.shadowRoot?.elementFromPoint(x, y) && top !==

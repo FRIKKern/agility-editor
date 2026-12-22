@@ -43,7 +43,8 @@ export async function author({ port, url, out, name, width = 1440, files }) {
       const { data } = await send('Page.captureScreenshot', full ? { format: 'png', captureBeyondViewport: true,
         clip: { x: 0, y: 0, width: all.width, height: Math.min(all.height, 6000), scale: 1 } } : { format: 'png' });
       await writeFile(join(dir, `${id}.png`), Buffer.from(data, 'base64'));
-      const stored = await (await fetch(new URL('/api/draft', url))).text();
+      const stored = (await (await fetch(new URL('/api/draft', url))).text())
+        .replace(/data:image[^"]+/g, (data) => `(a picture, ${data.length} characters)`);
       await writeFile(join(dir, `${id}.txt`), `${await evaluate(CONTROLS)}\n\n--- words ---\n`
         + `${await evaluate('document.body.innerText')}\n\n--- stored page ---\n${stored.slice(0, 20000)}\n`);
     },
@@ -69,6 +70,11 @@ export async function author({ port, url, out, name, width = 1440, files }) {
         }
       }
       await pause(300);
+    },
+    /** Where the typing would go now, by its name: what an author sees as the blinking line. */
+    async at(what) {
+      await log(`${what}: typing goes to ${(await evaluate(CONTROLS)).split('\n').find((l) => l.includes('FOCUS'))
+        ?? 'nothing'}`);
     },
     async where(words, how) { return evaluate(find(words, how)); },
     /** Clicks the control or text that reads `words`. Says so, and goes on, when it is not on the screen. */
