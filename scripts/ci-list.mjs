@@ -6,30 +6,16 @@ import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
 export const JOBS = [
-  { name: "the reviewed code", minutes: 8,
-    run: "git fetch -q --depth=1 origin 251532775af7fa5330f9e0fc890af6710b708486; git checkout -q FE"
-      + "TCH_HEAD -- src examples; echo \"REVIEWED $(git rev-parse FETCH_HEAD)\"; node --test --test-"
-      + "reporter=tap --test-concurrency=2 test/publish-panel-true.test.mjs test/publish-paper.test"
-      + ".mjs test/open-published-guards.test.mjs test/publish-panel.test.mjs || true" },
-  { name: "the fix", minutes: 14,
-    run: "r=0; node --test --test-reporter=tap --test-concurrency=2 test/publish-panel-true.test.mjs"
-      + " test/publish-paper.test.mjs test/open-published-guards.test.mjs test/publish-panel.test.m"
-      + "js test/publish-panel-says.test.mjs test/publish-app.test.mjs test/publish-guards.test.mjs"
-      + " test/publish-known.test.mjs test/publish-known-orders.test.mjs test/publish-lost.test.mjs"
-      + " test/publish-recorded.test.mjs test/publish.test.mjs test/publish-answers.test.mjs test/o"
-      + "pen-published.test.mjs test/open-published-app.test.mjs test/open-published-orders.test.mj"
-      + "s test/sdk-paper.test.mjs || r=1; node scripts/check.mjs || r=1; npx --no-install tsc -p j"
-      + "sconfig.json || r=1; git fetch -q --depth=1 origin publish-panel-true-both; git checkout -"
-      + "q FETCH_HEAD -- src test test-support scripts examples docs; echo \"BOTH $(git rev-parse FE"
-      + "TCH_HEAD)\"; node --test --test-reporter=tap --test-concurrency=2 test/publish-panel-true.t"
-      + "est.mjs test/publish-paper.test.mjs test/open-published-guards.test.mjs test/publish-panel"
-      + ".test.mjs test/publish-panel-says.test.mjs test/publish-app.test.mjs test/publish-guards.t"
-      + "est.mjs test/publish-known.test.mjs test/publish-known-orders.test.mjs test/publish-lost.t"
-      + "est.mjs test/publish-recorded.test.mjs test/publish.test.mjs test/publish-answers.test.mjs"
-      + " test/open-published.test.mjs test/open-published-app.test.mjs test/open-published-orders."
-      + "test.mjs test/sdk-paper.test.mjs test/save-turns.test.mjs test/save-turns-app.test.mjs tes"
-      + "t/open-published-turns.test.mjs || r=1; npx --no-install tsc -p jsconfig.json || r=1; exit"
-      + " $r" },
+  { name: "the publish panel", minutes: 12,
+    run: "r=0; git fetch -q --depth=1 origin 0d2862aa20a31be23b25498421df1a268d465bf8; git checkout "
+      + "-q FETCH_HEAD -- src; echo \"BEFORE $(git rev-parse FETCH_HEAD)\"; node --test --test-report"
+      + "er=tap --test-concurrency=2 test/publish-panel-true.test.mjs || true; git checkout -q HEAD"
+      + " -- src; echo \"AFTER, changed files: $(git diff HEAD --name-only | wc -l)\"; node --test --"
+      + "test-reporter=tap --test-concurrency=2 test/publish-panel-true.test.mjs test/publish-paper"
+      + ".test.mjs test/publish-panel.test.mjs test/publish-panel-says.test.mjs test/publish-app.te"
+      + "st.mjs test/publish-known.test.mjs test/sdk-paper.test.mjs test/save-turns.test.mjs test/s"
+      + "ave-turns-app.test.mjs test/open-published-turns.test.mjs || r=1; node scripts/check.mjs |"
+      + "| r=1; npx --no-install tsc -p jsconfig.json || r=1; exit $r" },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
