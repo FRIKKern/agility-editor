@@ -5,7 +5,8 @@ import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
 import { cleanText, clearRefusal, refuseEmpty, textBox } from './text-box.js';
 import { coverWords, textHost } from './text-host.js';
-import { enterAt, openTexts, paragraphsIn, placeOf, waitingKey } from './text-wait.js';
+import { deleteKey, enterAt, splitAt, undoKey, waitingKey } from './text-keys.js';
+import { openTexts, paragraphsIn, placeOf, sentWords } from './text-wait.js';
 
 export { applyBoundNote, boundNote } from './bound-note.js';
 export { cleanText, flushText } from './text-box.js';
@@ -33,9 +34,7 @@ export function editText(node, edit, draft) {
    * The author writes on in all but the last. */
   let state = 'open', typed = Boolean(draft && draft.value !== words), answered = false;
   let { several = false, head = '', wish = null } = draft ?? /** @type {Partial<Kept>} */ ({});
-  /** Where the author writes on, once a word has changed there. When more than one paragraph is on its way, only there.
-   * @type {ReturnType<typeof placeOf> | null} */ let place = null;
-  /** @type {string[]} more than one paragraph that is on its way */ let many = [];
+  const way = sentWords(box, say);
   const focused = () => deepActiveElement(box) === box;
   const keep = (/** @type {Partial<Kept>} */ more = {}) => /** @type {Kept} */ ({ value: box.value,
     start: box.selectionStart, end: box.selectionEnd, several, head, wish, focus: focused(), ...more });
@@ -97,10 +96,8 @@ export function editText(node, edit, draft) {
       if (advance && value && !was) breakAt(split || raw.length);
       else if (!advance) leaveBox(refocus);
       sent = box.value;
-      many = tail.length ? all : [];
-      place = !advance || remove || tail.length ? null
-        : { before: sent.slice(0, was ? placeOf(all, caret).before.length : box.selectionStart), after: '', count: 1,
-          blank: true };
+      way.send(tail.length ? all : [], advance && !remove && !tail.length
+        ? sent.slice(0, was ? placeOf(all, caret).before.length : box.selectionStart) : null);
       several = false; // from here on: whether the author ends paragraphs meanwhile
       const own = head;
       why = await why;
@@ -116,7 +113,7 @@ export function editText(node, edit, draft) {
       const back = wish?.refocus && deepActiveElement(node) === node;
       wish = null;
       answered = false;
-      many = [];
+      way.send([], null);
       state = box.isConnected ? 'open' : 'over';
       if (back && state === 'open') box.focus({ preventScroll: true });
       const current = state === 'over' ? edit.current() : null;
@@ -130,17 +127,11 @@ export function editText(node, edit, draft) {
       }
       say(`${label} not saved: ${why}. Dropped: ${cleanText(box.value, multiline)}`);
     } else if (late) {
-      const here = wish?.how !== 'leave', now = keep({ focus: here }), { length } = now.value;
-      if (many.length && here) place ??= placeOf(many, now.start);
-      const { before = '', after = '', count = 1, blank = true } = place ?? {};
-      const goes = place && now.value.startsWith(before) && now.value.endsWith(after)
-        && length >= before.length + after.length;
-      const at = (/** @type {number} */ caretAt) => Math.max(0, caretAt - before.length);
-      const rest = !goes && !remove ? null : { ...now, value: now.value.slice(before.length, length - after.length),
-        start: at(now.start), end: at(now.end), head: '' };
+      const here = wish?.how !== 'leave', now = keep({ focus: here });
+      const { rest, place } = way.rest(now, here, remove);
       close(false);
       const own = !rest && (here || now.value !== sent) ? { ...now, several: several || Boolean(place) } : null;
-      edit.go(own, rest, count, blank);
+      edit.go(own, rest, place?.count ?? 1, place?.blank ?? true);
       return;
     }
     close(refocus && !advance);
@@ -167,7 +158,7 @@ export function editText(node, edit, draft) {
       if (waits === 'enter') {
         const { selectionStart: from, selectionEnd: to } = box;
         const next = from === to ? enterAt(box.value, from) : 0;
-        if (next < 0 || !free(from, to)) return;
+        if (next < 0 || !way.free(from, to)) return;
         if (next) box.setSelectionRange(next, next);
         else breakAt(from, to);
         several = true;
@@ -178,8 +169,7 @@ export function editText(node, edit, draft) {
     }
     if (state === 'asked') return;
     // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
-    if (edit.undo && !typed && box.value === words && (ev.metaKey || ev.ctrlKey)
-      && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 'z') {
+    if (edit.undo && !typed && box.value === words && undoKey(ev)) {
       if (ev.repeat || edit.undo()) ev.preventDefault();
       return;
     }
@@ -190,8 +180,7 @@ export function editText(node, edit, draft) {
       else finish(true);
       return;
     }
-    if (ev.key === 'Backspace' && (edit.continuation || edit.empty) && !ev.repeat && !ev.altKey
-      && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !box.selectionStart && !box.selectionEnd && !box.value.trim()) {
+    if ((edit.continuation || edit.empty) && deleteKey(ev) && !box.selectionEnd && !box.value.trim()) {
       ev.preventDefault();
       if (edit.continuation) cancelDraft();
       else if (state === 'turn') wish = { how: 'remove' };
@@ -201,17 +190,10 @@ export function editText(node, edit, draft) {
     if (ev.key !== 'Enter' || ev.altKey || state !== 'open') return;
     if (ev.repeat) { ev.preventDefault(); return; }
     const advance = !ev.metaKey && !ev.ctrlKey && !ev.shiftKey;
-    const { selectionStart: at, selectionEnd, value } = box;
-    let split = 0;
-    if (multiline && !ev.metaKey && !ev.ctrlKey) {
-      if (!edit.paragraph || ev.shiftKey || at !== selectionEnd) return;
-      if (at < value.length && (edit.empty !== 'commit' || value.trim())) {
-        if (!value.slice(0, at).trim() || !value.slice(at).trim()) return;
-        split = at;
-      }
-    }
+    const split = splitAt(ev, edit, box);
+    if (split < 0) return;
     ev.preventDefault();
-    if (edit.field === 'caption' || cleanText(value, multiline)) {
+    if (edit.field === 'caption' || cleanText(box.value, multiline)) {
       finish(true, advance && (multiline || !!edit.title), split).then(edit.closed);
       return;
     }
@@ -219,19 +201,6 @@ export function editText(node, edit, draft) {
     if (advance && edit.empty === 'commit') { finish(true, true); return; }
     if (edit.continuation && !advance) { cancelDraft(); return; }
     refuseEmpty(box, error, host, edit);
-  });
-  /** Whether words may change there: not in a paragraph that is on its way together with others. */
-  const free = (/** @type {number} */ from, /** @type {number} */ to) => {
-    if (state !== 'asked' || !many.length) return true;
-    place ??= placeOf(many, from);
-    if (from >= place.before.length && to <= box.value.length - place.after.length) return true;
-    say('These words are being saved. Change them in a moment.');
-    return false;
-  };
-  box.addEventListener('beforeinput', (ev) => {
-    const { selectionStart: from, selectionEnd: to } = box, back = /Backward/.test(ev.inputType) && from === to;
-    const on = /Forward/.test(ev.inputType) && from === to;
-    if (!free(from - Number(back), to + Number(on))) ev.preventDefault();
   });
   box.addEventListener('input', () => {
     typed = true;

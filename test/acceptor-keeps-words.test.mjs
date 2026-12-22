@@ -318,6 +318,20 @@ test('Undo in the fresh box after an answer takes back the step before it', asyn
   assert.deepEqual(a.words(), [TITLE, 'One']);
 });
 
+test('Undo in the bar while a step waits takes back what was written meanwhile, and Redo brings it again', async (t) => {
+  const a = writer(t), out = document.body.appendChild(document.createElement('button'));
+  t.after(() => out.remove());
+  await a.open('p1');
+  await a.type(' abc\ndef\ngh');
+  out.focus();
+  a.el.undo();
+  await a.settle();
+  assert.deepEqual(a.words(), [TITLE, 'One abc']);
+  a.el.redo();
+  await a.settle();
+  assert.deepEqual(a.words(), [TITLE, 'One abc', 'def', 'gh']);
+});
+
 test('a letter that is being composed is finished before the answer changes anything', async (t) => {
   const a = writer(t);
   await a.open('p1');
@@ -373,20 +387,24 @@ const told = (/** @type {string[]} */ acts) => acts.join(' ').replaceAll('\n', '
 test('whenever the answers come, the words are as with a host that answers at once', async (t) => {
   for (let seed = 1; seed <= SEEDS; seed++) for (const places of [[], ['h1']]) await t.test(`seed ${seed}${places}`, async (one) => {
     const acts = [...plan(dice(seed), places.length ? places : ['a']).filter((act) => act !== 'Escape'), 'Escape'], roll = dice(seed + 7000);
-    const quick = writer(one, { slow: false });
-    for (const act of acts) await does(quick, act);
-    await flush();
-    const want = quick.words();
-    quick.el.remove();
     const slow = writer(one);
+    /** @type {string[]} */ const done = [];
     for (const act of acts) {
-      await does(slow, act);
+      const took = await does(slow, act);
+      if (took || !/^[a-z]$/.test(act)) done.push(act);
+      else assert.match(slow.said(), /These words are being saved/, 'a letter that isn\'t taken is never lost in silence');
       while (slow.waiting.length && roll() < 0.3) await slow.answer();
     }
     await slow.settle();
+    const got = slow.words();
+    slow.el.remove();
+    const quick = writer(one, { slow: false });
+    for (const act of done) await does(quick, act);
+    await flush();
+    const want = quick.words();
     // What was written after Enter in the title while the page waited is a paragraph of its own.
-    if (places.length) assert.equal(slow.words().join(''), want.join(''), told(acts));
-    else assert.deepEqual(slow.words(), want, told(acts));
+    if (places.length) assert.equal(got.join(''), want.join(''), told(acts));
+    else assert.deepEqual(got, want, told(acts));
   });
 });
 

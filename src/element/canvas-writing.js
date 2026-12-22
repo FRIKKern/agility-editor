@@ -32,10 +32,11 @@ function waiting({ blocks, layout }, id) {
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
   /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode]
-   * @param {Kept} [kept] what the author wrote in the box before this one */
-  function open(node, key = '', mode = 'edit', undoable = mode === 'quote', kept = undefined) {
+   * @param {Kept} [kept] what the author wrote in the box before this one
+   * @param {boolean} [writes] whether the author was writing already: a host that is read-only while it saves waits */
+  function open(node, key = '', mode = 'edit', undoable = mode === 'quote', kept = undefined, writes = !!kept) {
     const continuation = mode === 'draft';
-    const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id, kept ? 'again' : 'text');
+    const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id, writes ? 'again' : 'text');
     if (!context || (!kept && context.ids.length !== 1)) return false;
     // Its text can be open already, unlike the new paragraph below it: a step waits, or was refused.
     const there = /** @type {HTMLElement | null | undefined} */ (
@@ -122,7 +123,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const set = patchSet(block, field, value);
       if (!continuation && changed) ops.push({ op: 'patch-block', id, set });
       const paragraphs = continuation ? [value, ...tail] : tail;
-      const first = !leads || !advance || tail.length ? null : !title ? waiting(section, id)
+      const first = !leads || continuation || !advance || tail.length ? null : !title ? waiting(section, id)
         : section.blocks.slice(section.blocks.findIndex(b => b.id === id) + 1).find(b => b.type === 'paragraph');
       const added = paragraphs.length ? insertParagraphs(section, id, paragraphs, ops) : [];
       const next = added.at(-1) ?? first?.id ?? id;
@@ -130,7 +131,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
 
       // Place the caret before the standalone host hears the ops and locks the canvas.
       const enter = (/** @type {HTMLElement} */ target) => {
-        if (open(target, '', first || tail.length ? 'start' : 'draft', ops.length > 0)) {
+        if (open(target, '', first || tail.length ? 'start' : 'draft', ops.length > 0, undefined, late)) {
           if (tail.length) say('Paragraph split.');
         } else if (first) say(boundNote(first, context.fields) || 'This paragraph cannot be edited here.');
       };

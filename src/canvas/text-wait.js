@@ -4,7 +4,8 @@
 // line a paragraph.
 import { COMPOSING } from './composing.js';
 
-/** What the author has asked for while the box waits. @typedef {{ how: 'enter' | 'leave' | 'remove', refocus?: boolean }} Wish */
+/** What the author has asked for while the box waits.
+ * @typedef {{ how: 'enter' | 'leave' | 'remove', refocus?: boolean }} Wish */
 /** What is in a box, to go on in another one. `several`: each line is a paragraph, but `head`, the first one, keeps the
  * line breaks it had. `focus`: left out, the box takes the caret when its block has it.
  * @typedef {{ value: string, start: number, end: number, several: boolean, head: string, wish: Wish | null,
@@ -17,8 +18,10 @@ export function paragraphsIn(value, several, head) {
   return kept ? [kept, ...value.slice(kept.length + 1).split('\n')] : value.split('\n');
 }
 
-/** Where the paragraph at `caret` stands: what is before and after it, and how many paragraphs with words come first.
- * @param {string[]} all @param {number} caret */
+/** Where a paragraph stands: what is before and after it, and how many paragraphs with words come first. `blank`: it
+ * had no words itself. @typedef {{ before: string, after: string, count: number, blank: boolean }} Place */
+
+/** The place of the paragraph at `caret`. @param {string[]} all @param {number} caret @returns {Place} */
 export function placeOf(all, caret) {
   let from = 0, count = 0, i = 0;
   while (i < all.length - 1 && caret > from + all[i].length) {
@@ -29,21 +32,46 @@ export function placeOf(all, caret) {
   return { before: value.slice(0, from), after: value.slice(to), count, blank: !all[i].trim() };
 }
 
-/** Enter at `from`: where the caret goes when the next paragraph is there already without words, -1 when the words before
- * it on the line are missing, so that nothing ends there, else 0. @param {string} value @param {number} from */
-export function enterAt(value, from) {
-  const [line = ''] = value.slice(value.lastIndexOf('\n', from - 1) + 1, from).split('\n').slice(-1);
-  if (!line.trim()) return -1;
-  return /^\n[^\S\n]*(\n|$)/.test(value.slice(from)) ? from + 1 : 0;
-}
-
-/** What a key does in a box that waits: '' leaves it to the browser. @param {KeyboardEvent} ev
- * @param {import('./text-box.js').TextEdit} edit @returns {'' | 'enter' | 'leave'} */
-export function waitingKey(ev, { multiline, paragraph, title }) {
-  const enter = ev.key === 'Enter' && !ev.altKey;
-  if (ev.key === 'Escape' || (enter && (ev.metaKey || ev.ctrlKey))) return 'leave';
-  if (!enter || ev.shiftKey || (multiline && !paragraph)) return '';
-  return paragraph || title ? 'enter' : 'leave';
+/** The words of `box` that are on their way, and where the author writes on meanwhile.
+ * @param {HTMLTextAreaElement} box @param {(text: string) => string} say */
+export function sentWords(box, say) {
+  /** @type {string[]} more than one paragraph */ let many = [];
+  /** @type {Place | null} */ let place = null;
+  /** Whether words may change there. Of several paragraphs on their way, only the first one that is changed. */
+  const free = (/** @type {number} */ from, /** @type {number} */ to) => {
+    if (!many.length) return true;
+    place ??= placeOf(many, from);
+    if (from >= place.before.length && to <= box.value.length - place.after.length) return true;
+    say('These words are being saved. Change them in a moment.');
+    return false;
+  };
+  box.addEventListener('beforeinput', (ev) => {
+    const { selectionStart: from, selectionEnd: to } = box, back = /Backward/.test(ev.inputType) && from === to;
+    const on = /Forward/.test(ev.inputType) && from === to;
+    if (!free(from - Number(back), to + Number(on))) ev.preventDefault();
+  });
+  return {
+    free,
+    /** @param {string[]} all @param {string | null} before with one paragraph, what the next one comes after */
+    send(all, before) {
+      many = all;
+      place = before === null ? null : { before, after: '', count: 1, blank: true };
+    },
+    /** What goes on in another box after the answer. Nothing when words that were sent have changed, or the caret is
+     * back among them: then all of it stays. `gone`: the paragraph is deleted.
+     * @param {Kept} now @param {boolean} here @param {boolean} gone
+     * @returns {{ rest: Kept | null, place: Place | null }} */
+    rest(now, here, gone) {
+      if (many.length && here) place ??= placeOf(many, now.start);
+      const { before = '', after = '' } = place ?? {}, { value } = now, to = value.length - after.length;
+      const goes = place && value.startsWith(before) && value.endsWith(after) && to >= before.length
+        && (many.length || now.start >= before.length);
+      if (!goes && !gone) return { rest: null, place };
+      const at = (/** @type {number} */ caret) => Math.max(0, caret - before.length);
+      return { place, rest: { ...now, value: value.slice(before.length, to), start: at(now.start), end: at(now.end),
+        head: '' } };
+    },
+  };
 }
 
 /** `take` is called before an answer to another step changes the canvas: what it returns puts the box back afterwards.

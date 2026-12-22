@@ -211,8 +211,8 @@ export function createController(host) {
     history: () => ({ ...history, receive, epoch }),
     /** 'text': also while an answer waits. 'again': chosen or not. */
     pointerContext(id, text = '') {
-      if (!section || (text !== 'again' && !selected.includes(id)) || keys.lifted()
-        || (text ? text === 'text' && host.isReadOnly() : locked())) return null;
+      if (!section || keys.lifted() || (text !== 'again' && (!selected.includes(id)
+        || (text ? host.isReadOnly() : locked())))) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
         fields: host.getFields?.(), flow: history.canReorder() };
     },
@@ -232,7 +232,7 @@ export function createController(host) {
     set fieldRevs(value) { request.fieldRevs = value; },
     get epoch() { return epoch; },
     get selGen() { return selGen; },
-    hasBlock: (id) => Boolean(section?.blocks?.some((b) => b.id === id)),
+    hasBlock: (id) => !!section?.blocks.some((b) => b.id === id),
     busy, isReadOnly: () => host.isReadOnly(), activeFrame,
     availableFrames: () => availableFrames(section),
     lifted: () => keys.lifted(),
@@ -279,8 +279,7 @@ export function createController(host) {
     applyText(op, label, follow = null) {
       return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
     },
-    undo: () => input.history('undo'),
-    redo: () => input.history('redo'),
+    undo: () => input.history('undo'), redo: () => input.history('redo'),
     focusBlock(id) {
       if (!this.hasBlock(id)) return false;
       input.end();
