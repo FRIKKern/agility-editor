@@ -72,7 +72,8 @@ for (const [width, scheme] of looks) test(`italic and a link typed in the paragr
     // The note's way is there: the button can be scrolled to, pressed, and opens a field for the address. It is off
     // until the save is done.
     await page.settled(JSON.stringify((await saved()).blocks));
-    const place = await evaluate(`(() => { const b = document.querySelector('ui-button[aria-label="Edit paragraph"]');
+    const place = await evaluate(`(() => {
+      const b = document.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]');
       b.scrollIntoView({ block: 'center' });
       const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
       const at = document.elementFromPoint(x, y), after = document.querySelector('bp-agility').getBoundingClientRect();
