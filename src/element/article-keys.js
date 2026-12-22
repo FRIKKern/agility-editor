@@ -1,7 +1,8 @@
 // One held Alt gesture can cross multiple writes. Keep directions, never precomputed positions or
 // revision fences. Each key is planned against the last accepted section once its save has settled.
 import { articleFlow, stepArticle } from '../canvas/article-flow.js';
-import { partName, partPlace, partStuck } from '../canvas/article-said.js';
+import { pageFollows, partName, partPlace, partStuck } from '../canvas/article-said.js';
+import { overlapSaid } from '../canvas/landed-said.js';
 import { blockChooser } from './choose-blocks.js';
 import { isArrow } from '../core/keys/lift.js';
 import { covers, handleMoveKey, keyChord, moveByKey } from './keyboard.js';
@@ -104,11 +105,30 @@ export function editorKeys(host, run, commit, read, callbacks) {
     const label = `Moved ${partName(drawn, ids, fields)}`;
     const batch = run.take(page);
     send(page, label, [...(batch?.ops ?? []), ...ops], group, accepted =>
-      step ? `${label}. ${partPlace(accepted, ids)}` : moveSaid(accepted, frame, ids, false, fields, page, accepted));
+      step ? `${label}. ${partPlace(accepted, ids)}${pageFollows(page, accepted, frame)}`
+        : moveSaid(accepted, frame, ids, false, fields, page, accepted));
   }
 
   const input = {
     end: gesture.end, cancelWaiting: writes.cancel,
+    /** The pointer's step. It shows where the blocks went, but not that the other page changed too, or that
+     * they cover others.
+     * @param {any} ops one, or a list @param {string} label */
+    drag(ops, label) {
+      const { section, ids, frame, locked } = read(), list = [ops].flat();
+      if (!section || locked) return;
+      commit(section, label, list, '', true, { report(error) {
+        const now = read().section, moved = !error && list.some(({ op }) => op === 'move-block');
+        const follows = moved && pageFollows(section, now, frame);
+        if (follows) say(`${label}. ${partPlace(now, ids)}${follows}`);
+        else if (!error) {
+          // A free drop can land on other words, or leave them clear: said as a key says it, once.
+          const at = list.filter(({ op }) => op === 'place').map(({ id }) => id), fields = host.getFields?.();
+          const over = overlapSaid(now, frame, at, undefined, fields) || overlapSaid(now, frame, at, section, fields);
+          if (over) say(`${label}. ${over}`);
+        }
+      } });
+    },
     clear() { writes.clear(); chooser.reset(); },
     settled(/** @type {boolean} */ failed) { writes.settled(failed); rested(); },
     resume(/** @type {boolean} */ failed) { writes.resume(failed); rested(); },

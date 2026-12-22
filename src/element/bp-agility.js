@@ -32,7 +32,7 @@ export class BpAgility extends ReflectedAttrs {
     super();
     this.#ctrl = fenceReviews(this, createController({
       getDocument: () => this.ownerDocument,
-      getFrame: () => this.frame, getFields: () => this.fields,
+      getFrame: () => this.frame, getFields: () => this.fields, getValues: () => this.values,
       isReadOnly: () => locked(this),
       getContract: () => this.contract,
       requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),
@@ -70,7 +70,7 @@ export class BpAgility extends ReflectedAttrs {
       this.#canvas.setAttribute('style', CANVAS_WORDS);
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
-        commit: (ops, label) => this.#ctrl.apply(ops, label, null, true),
+        commit: this.#ctrl.drag,
         click: (id) => this.#ctrl.focusBlock(id),
       });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
