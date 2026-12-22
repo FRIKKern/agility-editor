@@ -3,6 +3,7 @@
 // on the page, in one go with no wait between, this asks again whether it is still the last thing chosen for its block,
 // whether the page, the block and its old picture are still there, whether the author is in the middle of a text, and
 // whether the page still has room.
+import { cleanWords } from '../model/block-words.js';
 import { MAIL_HIDES, mailHides, PAGE_FULL, PAGE_TIGHT, readImageFile, sizeWords } from './image-file.js';
 import { picturePage, replacedWords } from './picture-page.js';
 
@@ -41,6 +42,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
   /** The file behind each block's picture, to know it when it is chosen again. */
   const marks = /** @type {Map<string, { src: string, mark?: string }>} */ (new Map());
   const group = alt.closest('[data-block-type]');
+  const caption = /** @type {HTMLInputElement | null} */ (group?.querySelector('[name="caption"]') ?? null);
   const page = picturePage(alt.ownerDocument, /** @type {Element} */ (group?.parentElement));
   let mark = page.mark();
 
@@ -65,13 +67,26 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
    * @param {Job} job @param {Block} start @param {Block} now @returns {Record<string, unknown>} */
   function written(job, start, now) {
     /** @type {Record<string, unknown>} */ const words = {};
-    const stored = typeof now.alt === 'string' ? now.alt : '';
-    const typed = place.block()?.id === now.id && !alt.readOnly && filled(alt.value)
-      && alt.value !== stored.replace(/[\r\n]+/g, ' ');
-    if (typed) words.alt = alt.value;
-    else if (job.alt && now.alt !== start.alt && filled(now.alt)) words.alt = now.alt;
-    if (job.caption && now.caption !== start.caption && filled(now.caption)) words.caption = now.caption;
+    const chosen = place.block()?.id === now.id;
+    for (const [name, field] of /** @type {const} */ ([['alt', alt], ['caption', caption]])) {
+      const typed = chosen && field && !field.readOnly ? cleanWords(field.value) : '';
+      if (filled(typed) && typed !== cleanWords(String(now[name] ?? ''))) words[name] = typed;
+      else if (job[name] && now[name] !== start[name] && filled(now[name])) words[name] = now[name];
+    }
     return words;
+  }
+
+  /** Runs `land`, which fills the panel's fields anew, and gives the author what they were typing in back as it was: a
+   * space at its end and the caret too. @param {() => unknown} land */
+  function whileTyping(land) {
+    const field = [alt, caption].find((one) => one && one === one.ownerDocument?.activeElement);
+    if (!field || field.readOnly) return land();
+    const { value, selectionStart, selectionEnd } = field, done = land();
+    if (field.value !== value && field.value === cleanWords(value)) {
+      field.value = value;
+      field.setSelectionRange(selectionStart, selectionEnd);
+    }
+    return done;
   }
 
   /** Puts the picture on the page once the editor takes steps and no text is open.
@@ -90,7 +105,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
         const set = { src, ...written(job, start, now) };
         /** @type {Patch} */ const patch = { op: 'patch-block', id: start.id, set };
         if (place.imageIssue?.(patch)) return 'full';
-        if (place.onPatch(patch, false) !== false) return 'in';
+        if (whileTyping(() => place.onPatch(patch, false)) !== false) return 'in';
       }
       if (waited >= REFUSAL_WAIT || (!writing && place.block()?.id === start.id && locked())) return REFUSED;
       if (!writing && !page.replacing()) waited += ASK;
@@ -152,7 +167,7 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     const { src = '', mark, from = 0, to = 0, worse } = made;
     if (!same) marks.set(id, { src, mark });
     const smaller = to && to < from
-      ? `Saved inside the page as a smaller copy: ${sizeWords(from)} is now ${sizeWords(to)}.` : '';
+      ? `Added to the page as a smaller copy: ${sizeWords(from)} is now ${sizeWords(to)}.` : '';
     tell(id, '', [same ? SAME : smaller, worse && !same ? PAGE_TIGHT : '', mailHides(src) ? MAIL_HIDES : '']
       .filter(Boolean).join(' '));
     if (!same) landed(id);
