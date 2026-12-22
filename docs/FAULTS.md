@@ -18,7 +18,7 @@ The places are in `ab6524df`, unless something else is said. The places are read
 | 12 | D | A box counts as unsaved after it is typed back to what it was. | 5 | `open-words.js:41-45` |
 | 13 | E | When the answer is lost after the server stored the page, the next save meets the author's own version, and the page blames someone else. | 7 | `standalone-shell.js:141-157`, `standalone-save-state.js:30, 138-141`, `barkpark-draft.js:76-89`, `sdk.js:132-143` |
 | 14 | B | An agent's step closes an open "Edit paragraph" form, and its words are dropped with only a spoken note. | 3 | `controller.js:188-195`, `standalone-history.js` |
-| 15 | D | Copy my edit leaves out an open "Edit paragraph" form and fields that can't be applied, and says so. Load doesn't ask when only a box is unsaved. | 4, 7 | `standalone-conflict.js:73, 100-107` |
+| 15 | D | Copy my edit leaves out an open "Edit paragraph" form and fields that can't be applied, and says so. Load doesn't ask when only a box is unsaved. | 4, 7 | `standalone-conflict.js` |
 | 16 | B | Someone else's version moves the caret out of the "Edit paragraph" form or a panel field. | 2, 3 | `standalone-conflict.js:151, 154` |
 | 17 | D | The Paper app goes on sending saves after a 412. | 7 | `examples/paper-consumer/app.js:135-136, 157, 166-169` |
 | 18 | B | Escape while a letter is being composed in the "Edit paragraph" form closes it and drops all its words. | 3 | `paragraph-editor.js:103-107` |
