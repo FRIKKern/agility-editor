@@ -131,9 +131,16 @@ export async function openTab(/** @type {number} */ port, { timeoutMs = 30000 } 
   });
   let seq = 0;
   /** @type {Error | null} */ let lost = null;
+  // A test that goes elsewhere leaves, also when the page asks first because something is unsaved. A "Leave page?" the
+  // test didn't cause by its own navigation stays open.
+  let leaving = false;
   const pending = new Map();
   ws.onmessage = (m) => {
     const msg = JSON.parse(String(m.data));
+    if (msg.method === 'Page.frameNavigated' && !msg.params.frame.parentId) leaving = false;
+    if (leaving && msg.method === 'Page.javascriptDialogOpening' && msg.params.type === 'beforeunload') {
+      ws.send(JSON.stringify({ id: ++seq, method: 'Page.handleJavaScriptDialog', params: { accept: true } }));
+    }
     const p = msg.id && pending.get(msg.id);
     if (!p) return;
     pending.delete(msg.id);
@@ -151,6 +158,7 @@ export async function openTab(/** @type {number} */ port, { timeoutMs = 30000 } 
     const id = ++seq;
     const timer = setTimeout(() => { pending.delete(id); rej(new Error(`${method} timed out`)); }, timeoutMs);
     pending.set(id, { res, rej, timer, method });
+    if (method === 'Page.navigate' || method === 'Page.reload') leaving = true;
     ws.send(JSON.stringify({ id, method, params }));
   });
   const evaluate = async (/** @type {string} */ expression) => {
@@ -183,6 +191,7 @@ export async function openTab(/** @type {number} */ port, { timeoutMs = 30000 } 
     }
   };
   const close = async () => { ws.close(); await fetch(`${base}/json/close/${target.id}`).catch(() => {}); };
+  await send('Page.enable');
   await ciFont(send);
   return { send, evaluate, click, key, close };
 }

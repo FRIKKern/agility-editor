@@ -51,9 +51,16 @@ seconds, and `error.unconfirmed` means the save may have reached Barkpark althou
 Put either `text` in the page as text, never as HTML. The editor doesn't retry by itself.
 
 Warn before the page is left only while something is unsaved. `app.unsaved` is true for edits that aren't saved, for
-words in an editor that is still open, and after a save nobody confirmed. `app.dirty` counts only the edits, and
-`app.typing` only the words in an open editor, so don't say "Saved" from one of them alone. The answer is worked out
-when you ask. `bp-agility:unsaved` is emitted when `app.typing` turns. Remove the listener when you destroy the editor.
+words in an editor that is still open, while a changed page is on its way, and after a save nobody confirmed. An edit
+undone during a save still counts until the answer comes, as Barkpark may have stored it. `app.dirty` counts only the
+edits, and `app.typing` only the words in an open editor, so don't say "Saved" from one of them alone. The answer is
+worked out when you ask. `bp-agility:unsaved` is emitted once each time `app.typing` or `app.unsaved` turns, also when
+a save's answer turns it.
+
+Closing the tab, a reload and another address all ask through `beforeunload`. Your own navigation doesn't: ask
+`app.unsaved` before you call `app.destroy()`, which cancels a save on its way. A phone may close a tab without asking.
+The editor sets no time limit on a save. Pass an `AbortSignal` with one, or a save without an answer never settles.
+Remove the listener when you destroy the editor.
 
 ```js
 const warn = event => { if (app.unsaved) event.preventDefault(); };
