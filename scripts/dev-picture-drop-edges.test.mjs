@@ -48,14 +48,14 @@ test('on the email’s frame, coming in beside it or straight onto it', OPTIONS,
   const tab = await open(t), { evaluate, press, over, answered, file, send } = tab;
   await press(EMAIL);
   await until(() => evaluate(`${query(FRAME)}?.checkVisibility() === true`), 'the email');
-  await evaluate(`window.seen = []; for (const type of ['pointermove', 'focus', 'blur', 'pointerdown', 'dragenter', 'dragover', 'drop'])
-    window.addEventListener(type, (event) => window.seen.push([type, event.movementX, event.movementY]), true)`);
+  await evaluate(`window.seen = []; for (const type of ['pointermove', 'focus', 'blur', 'dragover', 'drop'])
+    window.addEventListener(type, (event) => window.seen.push([type, event.clientX, event.clientY]), true)`);
   const pointer = () => evaluate(`getComputedStyle(${query(FRAME)}).pointerEvents`);
-  for (const what of [file, LINK]) {
+  for (const what of [file, LINK, file, LINK, file, LINK]) { // LAB: three times over
     const words = what === LINK ? WORDS.link : WORDS.elsewhere;
     await over(what, '.top nav');
     await answered(what, FRAME, words);
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 300 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: what === LINK ? 320 : 300, y: 300 });
     equal(await pointer(), 'auto', 'a frame takes the pointer again once it moves after the drop');
     // To fetch a file the pointer leaves the window, and the file may come back straight over the frame.
     await evaluate(`document.documentElement.dispatchEvent(new MouseEvent('mouseleave'))`);
