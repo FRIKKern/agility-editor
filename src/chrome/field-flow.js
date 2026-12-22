@@ -1,5 +1,6 @@
 import { suggestFieldBindings } from '../core/field-suggest.js';
 import { applyBoundFieldEdit, createFieldLiveHistory } from '../core/field-live-sync.js';
+import { blockWords } from '../model/block-words.js';
 import { fieldPath, projectBlock, resolveBlockValue } from '../model/binding.js';
 import { shortLabel } from '../model/short-label.js';
 import { planInlineBindFlow } from '../ops/inline-bind-flow.js';
@@ -13,6 +14,7 @@ export function fieldFlow(editor, fields) {
   const state = () => ({ section: editor.section, schema: { type: 'page', fields }, doc: editor.values ?? {} });
   const target = id => editor.section?.blocks.find(b => b.id === id);
   const prose = block => ['paragraph', 'rich-text'].includes(block?.type);
+  const quotes = block => blockWords(block) !== null;
   const valueOf = name => resolveBlockValue({ id: '', type: 'paragraph', binding: { field: name } }, state().doc);
 
   const step = field => `Filled from ${shortLabel(field.title)}`;
@@ -72,7 +74,10 @@ export function fieldFlow(editor, fields) {
       'Edited paragraph');
     const field = fields.find(f => f.name === block.binding.field);
     const next = write(id, field, value, block.binding.mode);
-    return editor.apply(delta(id, field.name, next.doc), `Edited ${shortLabel(field.title)}`);
+    // A quote or callout whose saved binding names no mode shows its own words: name it, so it shows these.
+    const named = editor.section.blocks.filter(b => quotes(b) && b.binding?.field === field.name && !b.binding.mode)
+      .map(b => ({ op: 'set-block-binding', id: b.id, ...b.binding, mode: fillMode(b, field.type) }));
+    return editor.apply([...named, delta(id, field.name, next.doc)], `Edited ${shortLabel(field.title)}`);
   }
 
   /** Binds the block and puts `value` in its field, as one step. */
@@ -91,8 +96,11 @@ export function fieldFlow(editor, fields) {
   }
 
   /** What the block's field shows in it now, undefined when that is nothing. */
-  const held = block => !editor.accept && shown(block.id) !== block
-    ? valueOf(block.binding.field) ?? block.binding.fallback : undefined;
+  function held(block) {
+    const now = shown(block.id);
+    if (editor.accept || now === block || (quotes(block) && blockWords(now).text === blockWords(block).text)) return;
+    return valueOf(block.binding.field) ?? block.binding.fallback;
+  }
   /** The words the block goes back to where Stop filling takes formatting off the page: the author hears it first. */
   const loses = id => losesFormat(target(id), held(target(id))) ? valueWords(ownValue(target(id), 'text')) : null;
 

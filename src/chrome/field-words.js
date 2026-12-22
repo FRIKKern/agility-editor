@@ -43,6 +43,7 @@ export function mountFieldWords(editor, panel, flow, fields) {
   box.field.style.gridTemplateColumns = 'minmax(0, 1fr)';
   root.style.gridTemplateColumns = 'minmax(0, 1fr)';
   root.style.justifyItems = 'start';
+  root.style.overflowWrap = 'anywhere';
   box.field.style.maxInlineSize = '100%';
   for (const part of [root, box.field, box.input.parentElement, box.input]) part.style.minInlineSize = '0';
   box.input.style.inlineSize = '100%';

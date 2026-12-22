@@ -56,3 +56,19 @@ test('Stop filling keeps italic and links, and asks first about formatting the b
   assert.equal(two.editor.undo(), true);
   assert.deepEqual(state(two), before);
 });
+
+test('a quote filled before its binding named a mode shows the words written in its field, and keeps them', (t) => {
+  const fields = [{ name: 'saying', title: 'Saying', type: /** @type {const} */ ('string') }];
+  const quote = { type: 'quote', text: 'Its own words.', binding: { field: 'saying' } };
+  const ui = mountWords(t, [{ id: 'b0', ...quote }, { id: 'b1', ...quote }], { fields });
+  ui.editor.select(['b0']);
+  const before = state(ui);
+  ui.type(ui.box(), 'The sea sets the clock.');
+  ui.click('Save words');
+  for (const id of ['b0', 'b1']) assert.match(read(ui, id).canvas, /The sea sets the clock\./, id);
+  assert.equal(ui.editor.undo(), true);
+  assert.deepEqual(state(ui), before, 'one step');
+  ui.editor.redo();
+  ui.click('Stop filling this block');
+  assert.equal(ui.block().text, 'The sea sets the clock.');
+});
