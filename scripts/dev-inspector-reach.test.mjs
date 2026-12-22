@@ -1,3 +1,4 @@
+import { OPEN_DETAILS } from '../test-support/details.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -161,16 +162,17 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
         'the 1440 px canvas');
     }
     await selectBlock(tab, 'h1');
+    await tab.evaluate(OPEN_DETAILS);
     await tab.evaluate('scrollTo(0, 0)');
     const read = () => tab.evaluate(`(() => {
       const sheet = document.querySelector('.inspector');
       const canvas = document.querySelector('[data-slot=agility-canvas]').getBoundingClientRect();
       const ghost = document.querySelector('[data-slot=agility-ghost]')?.getBoundingClientRect();
-      return { position: getComputedStyle(sheet).position, sheetTop: sheet.getBoundingClientRect().top,
+      return { low: sheet.offsetHeight < 60, sheetTop: sheet.getBoundingClientRect().top,
         canvas: [canvas.left, canvas.top], scroll: scrollY, ghostBottom: ghost?.bottom ?? null };
     })()`);
     const before = await read();
-    assert.equal(before.position, 'sticky');
+    assert.equal(before.low, false);
     assert.equal(before.scroll, 0);
     const start = await tab.evaluate(`(() => {
       const r = document.querySelector(${JSON.stringify(block('h1'))}).getBoundingClientRect();
@@ -184,20 +186,20 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
     await until(async () => (await read()).ghostBottom !== null, 'the drop ghost');
     const during = await read();
     assert.ok(during.ghostBottom > before.sheetTop, 'the ghost reaches the area previously covered by the sheet');
-    assert.equal(during.position, 'static');
+    assert.equal(during.low, true);
     assert.deepEqual(during.canvas, before.canvas, 'the canvas stays in place while the sheet steps aside');
     assert.equal(during.scroll, before.scroll);
     await mouse('mouseReleased', end, 0);
     await until(async () => (await read()).ghostBottom === null, 'the drop');
-    assert.equal((await read()).position, 'static', 'the blocks just moved stay in view');
+    assert.equal((await read()).low, true, 'the blocks just moved stay in view');
     if (next === 'Tab') {
       await tab.key('Tab');
-      return until(async () => (await read()).position === 'sticky', 'the sheet to return');
+      return until(async () => !(await read()).low, 'the sheet to return');
     }
     // A press in the header brings the panel back and scrolls nothing.
     const scrolled = await tab.evaluate('scrollY');
     await tab.click('#more button');
-    await until(async () => (await read()).position === 'sticky', 'the sheet to return on a press in the header');
+    await until(async () => !(await read()).low, 'the sheet to return on a press in the header');
     assert.equal(await tab.evaluate('scrollY'), scrolled, 'the button stays under the pointer');
   });
 }

@@ -160,5 +160,5 @@ test('with no block selected, the inspector shows its note in place and nothing 
       open: aside.querySelectorAll('[data-block-type]:not([hidden])').length,
       over: aside.scrollHeight - aside.clientHeight };
   })()`);
-  assert.deepEqual(empty, { position: 'static', note: true, open: 0, over: 0 });
+  assert.deepEqual(empty, { position: 'sticky', note: true, open: 0, over: 0 });
 });

@@ -57,9 +57,10 @@ test('Shift in the middle of a drag draws no line round what is held', options, 
 });
 
 test('a press between the panel’s fields leaves the panel where it is', options, async t => {
-  const { evaluate, press, position, key, paint } = await openPage(t);
+  const { evaluate, press, position, details, key, paint } = await openPage(t);
   await press(node('b3'));
-  equal(await position(), 'sticky');
+  await details();
+  equal(await position(), 'open');
   const field = '.inspector [data-slot=agility-block-inspector] input';
   await evaluate(`${query(field)}.focus(); true`);
   await key('x');
@@ -69,46 +70,49 @@ test('a press between the panel’s fields leaves the panel where it is', option
   await press(`document.querySelectorAll('${field}')[1]`, 0, true);
   await until(() => evaluate(`${editor}.rev`), now => now !== rev);
   await paint();
-  equal(await position(), 'sticky', 'after another field');
+  equal(await position(), 'open', 'after another field');
 });
 
 test('a press on the block just dropped brings the panel back, and the block clear of it', options, async t => {
-  const { evaluate, press, drag, position, shot, paint } = await openPage(t);
+  const { evaluate, press, drag, position, details, shot, paint } = await openPage(t);
   await press(node('b6'));
+  await details();
   // The block stands right over the panel, and is dropped where the panel was.
   await evaluate(`scrollBy(0, ${node('b6')}.getBoundingClientRect().bottom - ${panel}.getBoundingClientRect().top + 8);
     true`);
   await paint();
   const top = await evaluate(`${panel}.getBoundingClientRect().top`);
   await drag('b6', 800);
-  equal(await position(), 'static', 'low after the drop');
+  equal(await position(), 'low', 'low after the drop');
   ok(await evaluate(`${node('b6')}.getBoundingClientRect().bottom`) > top, 'where the panel will be');
   await press(node('b6'), 0, true);
   await shot('panel-back');
-  equal(await position(), 'sticky');
+  equal(await position(), 'open');
   ok(await evaluate(`${node('b6')}.getBoundingClientRect().bottom <= ${panel}.getBoundingClientRect().top + 1`),
     'the block is clear of the panel');
 });
 
 test('the panel stays low through a Space lift', options, async t => {
-  const { evaluate, press, drag, position, key, paint } = await openPage(t);
+  const { evaluate, press, drag, position, details, key, paint } = await openPage(t);
   await press(node('b4'));
+  await details();
   await drag('b4', 'b5');
-  equal(await position(), 'static');
+  equal(await position(), 'low');
   for (const name of [' ', 'ArrowDown', ' ']) await key(name, name === ' ' ? 'Space' : name);
   await until(() => evaluate(`${editor}.readOnly`), locked => !locked);
-  equal(await position(), 'static', 'a lift is a move');
+  equal(await position(), 'low', 'a lift is a move');
 });
 
 test('the panel comes back when something in it is wrong', options, async t => {
-  const { evaluate, press, drag, position, paint } = await openPage(t);
+  const { evaluate, press, drag, position, details, paint } = await openPage(t);
   await press(node('b4'));
+  await details();
   await drag('b4', 'b5');
-  equal(await position(), 'static');
+  equal(await position(), 'low');
   equal(await evaluate(`(() => { const field = [...${panel}.querySelectorAll('textarea, input')]
     .find(one => one.checkVisibility()); field?.setAttribute('aria-invalid', 'true'); return !!field; })()`), true);
   await paint();
-  equal(await position(), 'sticky');
+  equal(await position(), 'open');
 });
 
 test('beside the canvas, in a wide window, the panel does not change', options, async t => {

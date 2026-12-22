@@ -58,7 +58,13 @@ export function mountPanelLine({ doc, editor, inspector }) {
   const layout = /** @type {HTMLElement | null} */ (actions.querySelector('[data-slot=agility-place-toggle]'));
   const remove = /** @type {HTMLElement | null} */ (actions.querySelector('[aria-label="Delete block"]'));
   const media = win.matchMedia(WIDE);
-  const details = createChromeButton(doc, 'Details', () => open(!shown));
+  /** Whether the form was down for a drag as Details was pressed (inspector-low.js). */ let down = false;
+  const details = createChromeButton(doc, 'Details', () => {
+    // The press has already brought it back: that is what the author asked for, not to close it.
+    open(down || !shown);
+    down = false;
+  });
+  details.host.addEventListener('pointerdown', () => { down = aside.hasAttribute('data-low'); }, true);
   details.setDisabled(false);
   const line = doc.createElement('div');
   line.dataset.slot = 'agility-line-actions';
