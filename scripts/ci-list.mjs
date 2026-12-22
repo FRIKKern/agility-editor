@@ -13,6 +13,14 @@ export const JOBS = [
     run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known',
     minutes: 15,
   },
+  { name: 'the proof', run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs', minutes: 15 },
+  {
+    name: 'the new cases with the first try, must be red',
+    run: 'git fetch -q --depth=1 origin cd43d490945c6d6035983c943174370643e2960d; rm -rf src; git checkout -q cd43d490945c6d6035983c943174370643e2960d -- src;'
+      + ' node scripts/text-owner.mjs --only "somebody else"',
+    minutes: 10,
+  },
+  { name: 'letters', run: 'node --test --test-reporter=tap scripts/embed-letters.mjs', minutes: 15 },
   // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
   // (max-parallel: 2) and at most 2 runs go at once (held by hand; GitHub cannot cap runs without cancelling them).
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run), and
@@ -31,14 +39,6 @@ export const JOBS = [
   { name: 'tests 4 of 6', run: 'node --test --test-shard=4/6', minutes: 12 },
   { name: 'tests 5 of 6', run: 'node --test --test-shard=5/6', minutes: 12 },
   { name: 'tests 6 of 6', run: 'node --test --test-shard=6/6', minutes: 12 },
-  { name: 'the proof', run: 'node --test --test-reporter=tap scripts/text-owner-proof.mjs', minutes: 15 },
-  {
-    name: 'the new cases with the first try, must be red',
-    run: 'git fetch -q --depth=1 origin cd43d490945c6d6035983c943174370643e2960d; rm -rf src; git checkout -q cd43d490945c6d6035983c943174370643e2960d -- src;'
-      + ' node scripts/text-owner.mjs --only "somebody else"',
-    minutes: 10,
-  },
-  { name: 'letters', run: 'node --test --test-reporter=tap scripts/embed-letters.mjs', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

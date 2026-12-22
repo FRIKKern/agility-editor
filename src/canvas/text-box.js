@@ -59,6 +59,14 @@ export function textBox(doc, { multiline, paragraph, field, label }, value, hint
   return { box, error };
 }
 
+/** Where the next paragraph is written: it borrows the column of the one above until it has text. No block or place
+ * exists yet. @param {Document} doc */
+export function nextLine(doc) {
+  const line = doc.createElement('p');
+  line.style.marginBlock = 'var(--agility-gap-m) 0';
+  return line;
+}
+
 /** Says that the box can't be empty. @param {HTMLTextAreaElement} box @param {HTMLElement} error
  * @param {HTMLElement} host @param {TextEdit} edit */
 export function refuseEmpty(box, error, host, { field, label, say }) {
@@ -78,6 +86,14 @@ export function refuseEmpty(box, error, host, { field, label, say }) {
   say(label + instruction);
   host.append(error);
   box.setAttribute('aria-errormessage', error.id);
+}
+
+/** Says that a step was refused, and how to send what is in the box now. @param {HTMLTextAreaElement} box
+ * @param {TextEdit} edit @param {string} why */
+export function sayRefused(box, { label, empty, field, say }, why) {
+  box.title = `${label} not saved: ${why}`;
+  const key = !box.value.trim() && empty ? 'Backspace' : field ? 'Enter' : 'Esc';
+  say(`${box.title}. The words stay in the box. Press ${key} to retry.`);
 }
 
 /** Takes that away again. @param {HTMLTextAreaElement} box @param {HTMLElement} error */
