@@ -7,6 +7,7 @@
 import { instantiateTemplate, templateGroupAt } from '../core/block-templates.js';
 import { kindIssue } from '../chrome/image-file.js';
 import { insertionOps } from '../chrome/palette-insertion.js';
+import { picturePage } from '../chrome/picture-page.js';
 import { locked } from '../chrome/save-lock.js';
 import { sayKey } from './key-note.js';
 
@@ -41,12 +42,14 @@ export function mountPictureDrop(doc, editor) {
   const win = /** @type {Window & typeof globalThis} */ (doc.defaultView);
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
   const say = (/** @type {string} */ words) => sayKey(canvas(), words);
-  const mark = doc.createElement('div'), label = mark.appendChild(doc.createElement('p'));
-  mark.dataset.slot = 'agility-drop-mark';
-  mark.setAttribute('aria-hidden', 'true');
+  const { mark } = picturePage(doc, doc.body); // which page this is (picture-page.js)
+  const frame = doc.createElement('div'), label = frame.appendChild(doc.createElement('p'));
+  frame.dataset.slot = 'agility-drop-mark';
+  frame.setAttribute('aria-hidden', 'true');
   label.style.cssText = LABEL;
   /** Something dragged from this page itself (a picture, a link) is not ours to take. */ let own = false;
   /** What the drag last came into: it has left the page when it leaves that. @type {EventTarget | null} */ let over;
+  let idle = 0;
 
   /** The block a point belongs to: the one under it, or beside a block, the last one that starts above it.
    * @param {Element} under @param {number} y @returns {Element | undefined} */
@@ -82,7 +85,10 @@ export function mountPictureDrop(doc, editor) {
 
   /** @param {Aim | null} to @param {DragEvent} [event] */
   function show(to, event) {
-    if (!to || !event) return mark.remove();
+    win.clearTimeout(idle);
+    if (!to || !event) return frame.remove();
+    // A file held still goes on asking several times a second. One that stopped has left without a word.
+    idle = win.setTimeout(() => show(null), 3000);
     const box = to.at?.getBoundingClientRect(), { innerWidth: wide, innerHeight: high } = win;
     // Kept inside the window, so a tall picture's frame and words are seen whole.
     const edge = (/** @type {number} */ value, /** @type {number} */ most) => Math.min(Math.max(value, 4), most);
@@ -92,26 +98,31 @@ export function mountPictureDrop(doc, editor) {
     if (box && to.does === 'after') Object.assign(place, { left: edge(box.left, wide), top: edge(box.bottom, high - 48),
       right: edge(box.right, wide - 4), bottom: edge(box.bottom, high - 48) + 4 });
     if (to.does === 'no') place.left = edge(place.left, Math.max(4, wide - 360));
-    mark.style.cssText = `${MARK};left:${place.left}px;top:${edge(place.top, high - 72)}px;`
+    frame.style.cssText = `${MARK};left:${place.left}px;top:${edge(place.top, high - 72)}px;`
       + `width:${Math.max(0, place.right - place.left)}px;height:${Math.max(4, place.bottom - place.top)}px;`
       + `border-width:${to.does === 'replace' ? '4px' : to.does === 'after' ? '4px 0 0' : 0}`;
-    mark.dataset.does = to.does;
+    frame.dataset.does = to.does;
     if (label.textContent !== to.words) label.textContent = to.words;
-    if (!mark.isConnected) doc.body.append(mark);
+    if (!frame.isConnected) doc.body.append(frame);
   }
 
   /** Chooses the block. A text that is open is finished first, as when the author presses anywhere else. One that can't
    * be finished keeps its words, and nothing is added. @param {string} id */
-  function choose(id) {
-    const writing = /** @type {HTMLElement | null} */ (doc.activeElement);
-    if (writing?.closest(OPEN)) writing.blur();
-    return editor.focusBlock(id) && editor.selected[0] === id && !canvas()?.querySelector(OPEN);
+  async function choose(id) {
+    const open = () => canvas()?.querySelector(OPEN), page = mark(), writing = doc.activeElement;
+    if (open()) {
+      // A text stays open while its window is not the one in use, as it isn't during a drag from the desktop.
+      win.focus();
+      if (writing?.closest(OPEN)) /** @type {HTMLElement} */ (writing).blur();
+      for (let n = 0; n < 10 && open(); n++) await new Promise((done) => win.setTimeout(done, 50));
+    }
+    return !open() && !locked(editor) && mark() === page && editor.focusBlock(id) && editor.selected[0] === id;
   }
 
   /** The same road as Choose image…, for this block. @param {string} id @param {File} file */
-  function give(id, file) {
+  async function give(id, file) {
     const input = /** @type {HTMLInputElement | null} */ (doc.querySelector(FILE));
-    if (!choose(id) || !input) return say(WORDS.busy);
+    if (!await choose(id) || !input) return say(WORDS.busy);
     const one = new win.DataTransfer();
     one.items.add(file);
     input.files = one.files;
@@ -119,16 +130,16 @@ export function mountPictureDrop(doc, editor) {
   }
 
   /** @param {string} after @param {File} file */
-  function add(after, file) {
-    if (!choose(after)) return say(WORDS.busy);
-    const { section } = editor, frame = editor.frame === 'compact' ? 'compact' : 'wide';
+  async function add(after, file) {
+    if (!await choose(after)) return say(WORDS.busy);
+    const { section } = editor, layout = editor.frame === 'compact' ? 'compact' : 'wide';
     let id = '';
     try {
       const insertion = instantiateTemplate('image',
-        /** @type {any} */ ({ section, doc: {}, schema: { type: 'page', fields: [] } }), { frame });
+        /** @type {any} */ ({ section, doc: {}, schema: { type: 'page', fields: [] } }), { frame: layout });
       if (editor.apply(insertionOps(section, insertion, after), insertion.label)) [id] = insertion.blockIds;
     } catch { /* a page + Block can't add to either */ }
-    if (id) give(id, file);
+    if (id) await give(id, file);
     else say(WORDS.busy);
   }
 
@@ -160,8 +171,7 @@ export function mountPictureDrop(doc, editor) {
     if (!file || more) return say(more ? WORDS.several : WORDS.link);
     const wrong = kindIssue(file);
     if (wrong) return say(wrong);
-    if (to.does === 'replace') give(to.id, file);
-    else add(to.id, file);
+    void (to.does === 'replace' ? give : add)(to.id, file);
   });
 
   doc.addEventListener('paste', (event) => {
@@ -177,6 +187,6 @@ export function mountPictureDrop(doc, editor) {
     if (block.binding != null) return say(WORDS.bound);
     const wrong = kindIssue(file);
     if (wrong) return say(wrong);
-    give(id, file);
+    void give(id, file);
   });
 }

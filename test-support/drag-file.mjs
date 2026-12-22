@@ -39,10 +39,8 @@ export async function dragger(t, { send, evaluate }) {
       return evaluate(`(() => { const mark = ${query(MARK)}; return [mark.dataset.does, mark.textContent]; })()`);
     },
     drop: () => event('drop'),
-    /** Takes the file away again, out of the window. */
-    async leave() {
-      await event('dragCancel');
-    },
+    /** Takes the file away again. Chrome's tools send the page no event for it, so the mark must go by itself. */
+    leave: () => event('dragCancel'),
     /** What the editor says at the bottom of the canvas. */
     note: () => evaluate(`document.querySelector('[data-slot=agility-key-note]')?.textContent ?? ''`),
     /** Pastes a picture, as after a screenshot. @param {Buffer} png */

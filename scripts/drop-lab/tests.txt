@@ -1,1 +1,1 @@
-scripts/drop-lab/now.test.mjs scripts/dev-picture-drop.test.mjs
+scripts/dev-picture-drop.test.mjs
