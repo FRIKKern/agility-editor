@@ -1,0 +1,84 @@
+// A row of three in an article stands side by side only where each column gets 200 px. Below that the page shows its
+// Compact layout, in the middle. One number says where, and the editor, readers and Check page all use it.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { renderLive } from '../scripts/lib/dev-live-page.mjs';
+import { renderLiveCss } from '../scripts/lib/live-page.mjs';
+import { renderSitePage } from '../scripts/lib/site-live.mjs';
+import { startPage } from '../scripts/lib/start-page.mjs';
+import { renderCanvas } from '../src/canvas/grid.js';
+import { renderPageShape } from '../src/canvas/page-render.js';
+import { frameAt } from '../src/chrome/canvas-fit.js';
+import { columnLimit, wideFrom } from '../src/geometry/column-limit.js';
+
+/** The starting page with `count` texts beside each other, each `span` grid columns wide.
+ * @param {number} count @param {number} span @param {(section: any) => void} [edit] */
+function page(count, span, edit = () => {}) {
+  const section = startPage(), left = 1 + Math.floor((24 - count * span) / 2);
+  for (let i = 0; i < count; i++) {
+    const id = `c${i}`, from = left + i * span;
+    section.blocks.push({ id, type: 'paragraph', text: `Column ${i + 1}` });
+    section.layout.frames.wide.places[id] = { area: [12, from, 13, from + span] };
+    section.layout.frames.compact.places[id] = { area: [20 + i, 1, 21 + i, 9] };
+  }
+  edit(section);
+  return section;
+}
+const PAGES = {
+  'the starting page': [startPage(), 0],
+  'three': [page(3, 6), 61.5],
+  'three, with large gaps': [page(3, 6, (s) => { s.layout.grid.gap = 'token:gap.l'; }), 63],
+  'three wide ones': [page(3, 8), 0],
+  'two': [page(2, 8), 0],
+  'four': [page(4, 4), 0],
+  'three on a page without the article choice': [page(3, 6, (s) => { delete s.layout.article; }), 0],
+};
+const published = (/** @type {any} */ section) => renderPageShape({ id: 'p', draft: false, rev: '1',
+  updatedAt: '2026-12-01T10:00:00Z', sections: [section], fields: [],
+  readingOrder: section.blocks.map((/** @type {any} */ { id }) => id) }).css;
+const READERS = {
+  live: (section) => renderLive({ section }, null),
+  site: (section) => renderSitePage({ page: { title: 'T' }, parts: [{ slot: 'main', section }] }, {}, null, ''),
+  published, proof: (section) => renderLiveCss(section),
+};
+
+test('the limit is where three columns get 200 px each, with the page’s own margins and gaps', () => {
+  for (const [name, [section, limit]] of Object.entries(PAGES)) assert.equal(columnLimit(section), limit, name);
+  // 984 px: the page's 40 px of padding, 23 gaps of 16 and 24 columns of 24. Six of those and their gaps hold 200 px.
+  const column = (984 - 40 - 23 * 16) / 24;
+  assert.equal(6 * column + 5 * 16 - 24, 200);
+  assert.equal(wideFrom(page(3, 6)), 984);
+  assert.equal(wideFrom(startPage()), 768);
+  assert.equal(columnLimit(null), 0);
+});
+
+for (const [name, css] of Object.entries(READERS)) {
+  test(`the ${name} page goes over at the limit, and any other page is as it was`, () => {
+    for (const [what, [section, limit]] of Object.entries(PAGES)) {
+      const sheet = css(section);
+      const queries = [...sheet.matchAll(/^\s*@container (?:agility-)?page (.+) \{$/gm)].map((m) => m[1]);
+      assert.equal(queries.length, 2, what);
+      assert.equal(queries[0].endsWith(` or (${limit}rem > width)`), limit > 0, `${what}: ${queries[0]}`);
+      assert.equal(queries[1].endsWith(` and (width >= ${limit}rem)`), limit > 0, `${what}: ${queries[1]}`);
+      assert.equal(sheet.split('max-inline-size:40rem').length - 1, limit ? 2 : 0, `${what}: with and without queries`);
+      assert.equal(sheet.includes(`(min-width: ${limit ? limit * 16 : 768}px)`), true, what);
+      assert.equal(/rem\) \{/.test(sheet), limit > 0, `${what}: no other query in rem`);
+    }
+  });
+}
+
+test('the editor goes over at the same width, and keeps the narrower layout in the middle', () => {
+  const canvas = new JSDOM('<div></div>').window.document.querySelector('div');
+  canvas.ownerDocument.documentElement.style.fontSize = '16px';
+  for (const [name, [section, limit]] of Object.entries(PAGES)) {
+    for (const frame of ['wide', 'compact']) {
+      renderCanvas(canvas, section, frame, { selected: [], lifted: null, fitContent: true });
+      const from = wideFrom(section), inset = canvas.style.getPropertyValue('--agility-inset');
+      assert.deepEqual([frameAt(from - 1, canvas), frameAt(from, canvas)], ['compact', 'wide'], `${name} in ${frame}`);
+      assert.equal(inset.startsWith('max('), limit > 0 && frame === 'compact', `${name} in ${frame}: ${inset}`);
+    }
+  }
+  renderCanvas(canvas, null, 'wide', { selected: [], lifted: null });
+  assert.equal(frameAt(768, canvas), 'wide', 'an empty canvas has no limit');
+});

@@ -13,7 +13,7 @@ import {
   EMPTY_READER_COPY, headingGapWarning, liveReaderBlock, noHeadingWarnings, readerSectionTitle,
 } from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
-import { framesByText } from './live-page.mjs';
+import { columnLimit, framesByText, narrowCss } from './live-page.mjs';
 
 export const BREAKPOINT = 768;
 
@@ -169,7 +169,7 @@ export function frameCss(section, frameName, scope = '.canvas') {
     return `${item}{grid-area:${r0}/${c0}/${r1}/${c1};z-index:${place?.z ?? 'auto'}}` +
       (crop ? `${item} > figure > img{${crop}}` : '');
   });
-  return `${scope}{--agility-cols:${frame.cols}}\n${rules.join('\n')}`;
+  return `${scope}{--agility-cols:${frame.cols}}\n${rules.join('\n')}${narrowCss(section, frameName, scope)}`;
 }
 
 /** @param {import('../../src/model/types.js').Section} section */
@@ -197,7 +197,7 @@ export function renderLive({ section, fields, values }, frame, links) {
   if (!content.some(Boolean)) return assetDocument(liveSurface(liveEmptySection(section)), { css, links, title });
   // framesByText switches at 48em of page text, with a 768 px fallback.
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
-    : framesByText(frameCss(section, 'compact'), frameCss(section, 'wide'));
+    : framesByText(frameCss(section, 'compact'), frameCss(section, 'wide'), columnLimit(section));
   const style = `${css}
 .canvas { --agility-gap: ${tokenVar(section.layout.grid.gap, 'gap-m')}; }
 ${layout}`;

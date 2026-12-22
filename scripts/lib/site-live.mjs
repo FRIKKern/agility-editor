@@ -2,6 +2,7 @@
 // drawn as /live draws its one section (dev-live-page.mjs), with grid rules scoped to that part. Blocks are drawn by
 // the site renderer's blockHtml (src/canvas/page-render.js). The header and footer are the page's banner and
 // contentinfo landmarks, outside its main.
+import { columnLimit } from '../../src/canvas/narrow-page.js';
 import { articleLook, sectionPadding, tokenVar } from '../../src/canvas/grid.js';
 import { blockHtml } from '../../src/canvas/page-render.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
@@ -39,6 +40,7 @@ function drawPart({ section }, index, fields, anchors) {
 ${blocks}
 </section>`,
     css, compact: frameCss(section, 'compact', scope), wide: frameCss(section, 'wide', scope),
+    limit: columnLimit(section),
   };
 }
 
@@ -54,7 +56,14 @@ export function renderSitePage({ page, parts }, fields, frame, links) {
   const anchors = new Set([...uniqueAnchors(shown, undefined)].filter((slug) => !sectionIds.has(slug)));
   const drawn = parts.map((part, index) => ({ slot: part.slot, ...drawPart(part, index, fields, anchors) }));
   const pick = (/** @type {'compact' | 'wide'} */ name) => drawn.map((part) => part[name]).filter(Boolean).join('\n');
-  const layout = frame === 'compact' || frame === 'wide' ? pick(frame) : framesByText(pick('compact'), pick('wide'));
+  // A part with a column limit has its own queries; the rest share one pair.
+  const byLimit = (/** @type {number} */ limit) => {
+    const [compact, wide] = /** @type {const} */ (['compact', 'wide']).map((name) =>
+      drawn.filter((part) => (part.limit ?? 0) === limit).map((part) => part[name]).filter(Boolean).join('\n'));
+    return framesByText(compact, wide, limit);
+  };
+  const layout = frame === 'compact' || frame === 'wide' ? pick(frame)
+    : [...new Set(drawn.map((part) => part.limit ?? 0))].map(byLimit).join('\n');
   const body = Object.entries(LANDMARK).map(([slot, tag]) => {
     const html = drawn.filter((part) => part.slot === slot).map((part) => part.html);
     return html.length ? `<${tag} data-live data-site-part="${slot}">\n${html.join('\n')}\n</${tag}>` : '';

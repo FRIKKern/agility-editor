@@ -9,13 +9,15 @@ import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import {
-  articleFlags, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
+  articleFlags, canvasInset, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
 } from './frames.js';
 import {
   colsOf, copyOf, field, idsOf, lengthOf, listHas, put, saved, textOf,
 } from './grid-read.js';
 export { EMPTY_BOX_STYLE } from './empty-page.js';
-export { articleLook, availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
+export {
+  articleLook, availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, sectionPadding, tokenVar,
+} from './frames.js';
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
@@ -30,12 +32,6 @@ export { DIVIDER_STYLE } from './block-content.js';
 /** @typedef {{ frame: string } & ({ id: string } | { ids: string[] })} Lifted */
 
 const { apply, isInteger, toText, truthy, setHas, setAdd, weakGet, weakSet } = saved;
-
-/** Inset narrows the content with the large spacing token on both sides. Keep the viewport and grid lines intact.
- * @param {Section | null} section */
-export function sectionPadding(section) {
-  return field(section, 'variant') === 'inset' ? 'var(--agility-gap-l)' : '';
-}
 
 /** @param {HTMLElement} node @param {string} label @param {Place} place @param {number} cols */
 function appendResizeHandles(node, label, place, cols) {
@@ -178,7 +174,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
   articleFlags(canvas, section, article);
   if (fit) canvasType(canvas, article);
   canvas.dataset.section = sectionId;
-  canvas.style.setProperty('--agility-inset', sectionPadding(section));
+  canvas.style.setProperty('--agility-inset', canvasInset(section, active));
   canvas.dataset.frame = active;
   canvas.dataset.cols = toText(cols);
   canvas.style.setProperty('--agility-cols', toText(cols));

@@ -21,12 +21,25 @@ const textOf = (/** @type {Element | undefined} */ node) => {
     || parseFloat(style(doc.documentElement ?? node)?.fontSize ?? '') || 16;
 };
 
+/** The page's column limit in px (geometry/column-limit.js, set on the canvas in rem), 0 without one.
+ * @param {Element | undefined} node */
+const limitOf = (node) => {
+  const rem = Number(/** @type {HTMLElement | undefined} */ (node)?.dataset?.columnLimit ?? 0);
+  if (!rem) return 0;
+  const root = node?.ownerDocument?.documentElement;
+  return rem * (parseFloat(root?.ownerDocument.defaultView?.getComputedStyle?.(root)?.fontSize ?? '') || 16);
+};
+/** Whether the text alone makes `width` too narrow for Wide. @param {number} width @param {Element} [node] */
+const narrowFor = (width, node) => width < SITE_BREAKPOINT.em * textOf(node);
+
 /**
  * The frame a canvas `width` px wide shows. Wide needs 48em in the page's body text: 768 px at 16 px text, 1536 px
- * at 32 px, so large text gets Compact before its words break inside a narrow column. /live has the same rule.
+ * at 32 px, so large text gets Compact before its words break inside a narrow column. A page whose row of three needs
+ * more room gets Compact up to its own limit. /live has the same rules.
  * @param {number} width @param {Element} [node] a canvas in the page
  */
-export const frameAt = (width, node) => width < SITE_BREAKPOINT.em * textOf(node) ? 'compact' : 'wide';
+export const frameAt = (width, node) =>
+  narrowFor(width, node) || width < limitOf(node) ? 'compact' : 'wide';
 
 /** The canvas's widest size at `width`: the room there is for a Compact width, none for a Wide one. */
 export const fitCap = (/** @type {number} */ width, /** @type {Element} */ node) =>
@@ -75,7 +88,7 @@ export function canvasFit(editor, nodes, onChange) {
     frame,
     cap: (/** @type {number} */ width) => frame(width) === 'compact' ? ROOM : '',
     /** The choice, offered where the canvas's text makes a Wide width Compact; undefined at the usual text size. */
-    get offered() { return frameAt(SITE_BREAKPOINT.px, nodes[0]) === 'compact' ? fit.wide : undefined; },
+    get offered() { return narrowFor(SITE_BREAKPOINT.px, nodes[0]) ? fit.wide : undefined; },
     get narrowed() { return measure(); },
     disconnect() { observer?.disconnect(); },
   };

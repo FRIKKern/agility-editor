@@ -7,6 +7,8 @@ import { ARTICLE_LEFT, ARTICLE_RIGHT, articleColumn, articleLook } from '../mode
 import { COMPACT_COLS, frameAt, isImpliedFrame } from '../model/place.js';
 import { fresh, isRecord, itemsOf, keysOf, numbersOf, own, slot } from './frame-reads.js';
 import { field, larger, lengthOf, put, saved, textOf } from './grid-read.js';
+import { columnLimit } from './narrow-page.js';
+export { canvasInset, sectionPadding } from './narrow-page.js';
 export { startOnLine } from './text-line.js';
 
 export { articleColumn, articleLook, frameAt };
@@ -199,4 +201,7 @@ export function articleFlags(canvas, section, article = false) {
   else delete canvas.dataset.article;
   if (section && wideFlow(section)) canvas.dataset.articleFlow = '';
   else delete canvas.dataset.articleFlow;
+  const limit = columnLimit(section); // Read by chrome/canvas-fit.js, which picks the frame for a width.
+  if (limit) canvas.dataset.columnLimit = String(limit);
+  else delete canvas.dataset.columnLimit;
 }

@@ -50,7 +50,10 @@ export function mountViewport(editor, { width, parent } = {}) {
   const fittingWidth = (available, frames) => {
     if (!available) return undefined;
     const widths = VIEWPORT_WIDTHS.filter((width) => !frames.length || frames.includes(frameAt(width, canvas)));
-    return widths.findLast((width) => width <= available) ?? widths[0];
+    // The layout a reader gets in this room comes first: between a page's column limit and 1280 px that is Wide.
+    const same = widths.filter((width) => frameAt(width, canvas) === frameAt(available, canvas));
+    const fitting = same.length ? same : widths;
+    return fitting.findLast((width) => width <= available) ?? fitting[0];
   };
   /** @type {ViewportState} */
   const state = {
@@ -146,7 +149,12 @@ export function mountViewport(editor, { width, parent } = {}) {
 
   // The editor clears the canvas on every render and may change its frame from its own bar: follow both.
   const Observer = doc.defaultView?.MutationObserver ?? MutationObserver;
+  let opened = !!canvas.querySelector('[data-slot="agility-block"]');
   const observer = new Observer((records) => {
+    // A page that opens may have a column limit. Until the author picks a width, it opens in the layout readers get.
+    if (!opened && canvas.dataset.columnLimit && !pinned
+      && setWidth(fittingWidth(editor.clientWidth, availableFrames(editor.section)))) return;
+    opened ||= !!canvas.querySelector('[data-slot="agility-block"]');
     pinned ||= records.some(({ attributeName }) => attributeName === 'frame');
     const frame = activeFrame();
     if (fit.frame(state.width) !== frame) {

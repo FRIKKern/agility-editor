@@ -14,7 +14,7 @@ import {
 } from './grid.js';
 import { measureStyle } from './reader-type.js';
 import { headingStyle, leadStyle } from './lead.js';
-import { byText, PAGE, SITE_CSS } from './page-css.js';
+import { byText, columnLimit, narrowCss, PAGE, SITE_CSS } from './page-css.js';
 import { catalogHtml, usesCatalog } from './page-render-catalog.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -116,8 +116,9 @@ function sectionParts(section, at, shown, { anchors, fields, frame }) {
   const padding = sectionPadding(section);
   const gap = `${scope}{--agility-gap:${tokenVar(section.layout.grid?.gap, 'gap-m')}`
     + `${padding ? `;padding-inline:${padding}` : ''}}`;
-  const pick = (/** @type {string} */ name) => frameCss(section, scope, name);
-  const grid = frame === 'compact' || frame === 'wide' ? pick(frame) : byText(pick('compact'), pick('wide'));
+  const pick = (/** @type {string} */ name) => frameCss(section, scope, name) + narrowCss(section, name, scope);
+  const grid = frame === 'compact' || frame === 'wide' ? pick(frame)
+    : byText(pick('compact'), pick('wide'), columnLimit(section));
   const blocks = content.map((html) => `<div data-slot="agility-block">${html}</div>`).join('\n');
   return { css: `${gap}\n${grid}`, html: `<section data-section="${id}" data-agility-at="${at}" `
     + `data-slot="agility-canvas" id="${id}"${article ? ' data-article' : ''}>\n${blocks}\n</section>` };

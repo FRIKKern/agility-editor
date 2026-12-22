@@ -1,4 +1,5 @@
-import { SITE_BREAKPOINT } from '../../src/geometry/breakpoints.js';
+import { framesByText } from '../../src/canvas/page-css.js';
+import { columnLimit, narrowCss } from '../../src/canvas/narrow-page.js';
 import {
   failedAltCss, figureBoxStyle, figureCropStyle, figureSizeAttributes, imageStyle,
 } from '../../src/canvas/figure.js';
@@ -17,6 +18,7 @@ import { ARTICLE_WORDS, FIT_WORDS } from '../../src/canvas/prose.js';
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const RASTER = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/]+={0,2}$/i;
+export { columnLimit, framesByText, narrowCss };
 const DEFAULT_CSS = ['/barkui/tokens.css', '/barkui/css/base.css', '/live.css'];
 
 /** @param {unknown} text */
@@ -181,22 +183,8 @@ function frameCss(section, name) {
     if (crop && (block.type === 'figure' || block.type === 'image'))
       rules.push(`${selector} > :is(img[data-block], img.live-image-size) { ${crop} }`);
   }
-  return rules.join('\n');
+  return rules.join('\n') + narrowCss(section, name, '[data-section]');
 }
-
-/**
- * The frames by the page's own text, for this page and /live (dev-live-page.mjs): Wide from 48em of body, 768 px at
- * 16 px text, as the canvas's frameAt. A container query's em is the body's text; a media query's never sees a page
- * style. The queries name the body (page), so the section's word-fit container (prose.js) can't answer them for its
- * blocks. A browser without container queries keeps the 768 px media rules, so its readers still get a layout.
- * @param {string} compact @param {string} wide the two frames' rules
- */
-export const framesByText = (compact, wide) => ['body { container-type: inline-size; container-name: page; }',
-  `@container page (width < ${SITE_BREAKPOINT.em}em) {\n${compact}\n}`,
-  `@container page (width >= ${SITE_BREAKPOINT.em}em) {\n${wide}\n}`,
-  '@supports not (container-type: inline-size) {',
-  `@media not all and (min-width: ${SITE_BREAKPOINT.px}px) {\n${compact}\n}`,
-  `@media (min-width: ${SITE_BREAKPOINT.px}px) {\n${wide}\n}`, '}'].join('\n');
 
 /**
  * Geometry matches the canvas border box at the same width and origin, with matching BarkUI tokens and frame.
@@ -214,7 +202,8 @@ export function renderLiveCss(section, { frame } = {}) {
   const tracks = article ? `calc(${row} / 8); row-gap: 0px; ${ARTICLE_WORDS}` : `${row};`;
   const tokens = `[data-section] { --agility-row: ${tracks} --agility-gap: ${gap};${inset} }`;
   const frames = frame ? frameCss(section, frame)
-    : framesByText(frameCss(section, 'compact').replace(/^/gm, '  '), frameCss(section, 'wide').replace(/^/gm, '  '));
+    : framesByText(frameCss(section, 'compact').replace(/^/gm, '  '), frameCss(section, 'wide').replace(/^/gm, '  '),
+      columnLimit(section));
   return [BASE_CSS, body, tokens, frames, ''].join('\n');
 }
 
