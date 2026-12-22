@@ -65,9 +65,9 @@ for (const width of [390, 1440]) {
       await fill('a1', HREF, TYPED);
       // The help text: right under the box, how far down, and what a screen reader reads with the box.
       const help = async () => [...await evaluate(`(() => {
-        const frame = ${q(HREF)}.closest('ui-textarea'), hint = frame.nextElementSibling;
+        const hint = ${q(HREF)}.closest('ui-textarea').nextElementSibling;
         return [hint.textContent.replace(/\\s+/g, ' ').trim(),
-          Math.round(hint.getBoundingClientRect().top - frame.getBoundingClientRect().bottom)];
+          Math.round(hint.getBoundingClientRect().top - ${q(HREF)}.getBoundingClientRect().bottom)];
       })()`), ((await ax()).description ?? '').includes(LINK_HINT)];
       const before = await help();
       assert.deepEqual([before[0], before[2]], [LINK_HINT, true]);
