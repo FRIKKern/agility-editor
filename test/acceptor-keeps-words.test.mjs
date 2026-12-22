@@ -10,6 +10,7 @@ const { window } = new JSDOM('<main tabindex="0"></main>', { pretendToBeVisual: 
 const { document, HTMLElement, customElements, Event, CustomEvent, KeyboardEvent } = window;
 const CSS = { escape: (/** @type {string} */ id) => id };
 Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, CSS });
+document.hasFocus = () => true; // as in a window that is in front
 await import('../src/element/bp-agility.js');
 const BOX = '[data-slot="agility-text"]';
 const flush = async () => { for (let i = 0; i < 4; i++) await new Promise((done) => setTimeout(done, 0)); };
@@ -305,22 +306,25 @@ test('no letter is lost or doubled, also when steps are refused and the author g
   });
 });
 
-test('no letter is lost with a host that is read-only while it saves, although docs/SDK.md advises against it', async (t) => {
+test('a host that is read-only while it saves loses nothing either, although docs/SDK.md advises against it', async (t) => {
   for (let seed = 1; seed <= SEEDS; seed++) await t.test(`seed ${seed}`, async (one) => {
-    const acts = plan(dice(seed), ['Escape']), roll = dice(seed + 11000), a = writer(one, { slow: false, locks: true });
-    let took = '';
+    const acts = plan(dice(seed), ['h1']).filter((act) => act !== 'h1' && act !== 'Escape'), roll = dice(seed + 11000);
+    const quick = writer(one, { slow: false });
+    for (const act of [...acts, 'Escape']) await does(quick, act);
+    await flush();
+    const want = quick.words();
+    quick.el.remove();
+    const a = writer(one, { slow: false, locks: true });
     for (const act of acts) {
-      took += await does(a, act);
+      await does(a, act);
       while (a.waiting.length && roll() < 0.3) await a.answer();
     }
-    for (let i = 0; i < 12; i++) {
+    // Finishing is refused while the page is locked. The words stay, and the author tries again.
+    for (let i = 0; i < 12 && a.el.querySelector(BOX); i++) {
       await a.settle();
-      const left = a.el.querySelector(BOX);
-      if (!left) break;
-      left.focus();
       a.key('Escape');
     }
-    const got = a.words().join('').replace(TITLE, '').replace('One', '');
-    assert.deepEqual([...got].sort(), [...took].sort(), `${told(acts)} gave ${JSON.stringify(a.words())}, ${a.said()}`);
+    await a.settle();
+    assert.deepEqual(a.words(), want, `${told(acts)}, ${a.said()}`);
   });
 });
