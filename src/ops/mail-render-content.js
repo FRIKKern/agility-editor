@@ -5,6 +5,7 @@ import { paragraphMarkup } from '../model/paragraph-runs.js';
 import { mailForm } from './mail-form.js';
 import { mailImage } from './mail-image.js';
 import { mailList } from './mail-list.js';
+import { storedMarkup } from './mail-stored.js';
 import { action } from './mail-action.js';
 import { CREDIT, INTRO, TITLES } from './mail-article.js';
 import { FIGURE } from './mail-metric.js';
@@ -99,7 +100,7 @@ export function renderContent(node, value, row, pageUrl) {
     case 'rich-text': {
       const body = value ?? content.text ?? content.content ?? record(content.slots).body;
       const style = lead ? (row.pictures ? INTRO : LEAD_INTRO) : '';
-      const rich = paragraphMarkup(body, escape);
+      const rich = storedMarkup(value, content) ?? paragraphMarkup(body, escape);
       return optionalParagraph(content.title) + (rich === undefined
         ? paragraph(body, style, typeOf(node) === 'paragraph') : `<p${style} data-rich="true" dir="auto">${rich}</p>`);
     }

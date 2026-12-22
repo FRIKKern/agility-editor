@@ -1,6 +1,7 @@
 import { isDataRecord } from '../model/intent.js';
 import { mailLayout } from './mail-columns.js';
 import { field, MailTransformError, refuse } from './mail-context.js';
+import { cleanStored } from './mail-stored.js';
 import { readContext } from './mail-transform-context.js';
 import { mailNode, stack } from './mail-transform-node.js';
 import { append, cloneSpent, newReader, put, spendOutput, STEPS } from './mail-transform-budget.js';
@@ -48,7 +49,7 @@ export function transformWebToMail(section, context) {
 /** The mail table and the bound context it was made from. @param {Reader} reader @param {unknown} section
  * @param {unknown} context */
 function mailOf(reader, section, context) {
-  const web = readArg(reader, section, 'section');
+  const web = cleanStored(readArg(reader, section, 'section'));
   const id = field(web, 'id'), blocks = /** @type {unknown[]} */ (field(web, 'blocks'));
   if (field(web, 'type') !== 'section' || typeof id !== 'string' || !apply(trim, id, []) ||
     !apply(isArray, undefined, [blocks]) || !blocks.length)
@@ -61,6 +62,7 @@ function mailOf(reader, section, context) {
     if (key !== 'id' && key !== 'type' && key !== 'blocks' && key !== 'layout') put(sectionData, key, field(web, key));
   }
   const state = readContext(reader, context);
+  cleanStored(state.doc);
   const ids = construct(SavedSet, []);
   /** @type {{ path: string, blockId: string, reason: string }[]} */ const omissions = [];
   /** @type {MailNode[]} */ const nodes = [];
