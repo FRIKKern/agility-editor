@@ -37,7 +37,8 @@ export function prepareAddressBox(input) {
   note.style.cssText = EMPTY;
   const box = { note, typed: input.value, put: '', composing: false, pressing: false, later: null };
   boxes.set(input, box);
-  input.parentElement?.after(note);
+  // Last, so the box's help text stays where it was. Edit paragraph's box has none, and no field around it.
+  (input.closest('ui-field')?.querySelector('ui-field-error') ?? input.parentElement)?.after(note);
   input.addEventListener('input', () => { box.typed = input.value; syncAddressBox(input); });
   input.addEventListener('focus', () => say(input, ''));
   input.addEventListener('compositionstart', () => { box.composing = true; });
