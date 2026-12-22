@@ -1,5 +1,5 @@
-// + Block by keys says what it added, where moves and Undo speak (the canvas's key note, a polite status), and
-// focus lands on the first added block, with its ring: a Hero's title, where its reading starts. On main nothing
+// + Block by keys says what it added, where moves and Undo speak (the canvas's key note, a polite status), and the
+// first added block is open for typing: a Hero's title, where its reading starts. On main nothing
 // was said, and focus landed on the Hero's last part, its link. At 390 and 1440, light and dark.
 // With AGILITY_EVIDENCE_DIR set it saves palette-said-<step>-<width>-<scheme>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -14,11 +14,9 @@ const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.str
 // The note's words and role, whether it shows whole in the window, and the focused block with its ring.
 const HEARD = `(() => {
   const note = ${q(NOTE)}, r = note?.getBoundingClientRect(), el = document.activeElement;
-  const style = el && getComputedStyle(el);
   return { said: note?.textContent ?? '', role: note?.getAttribute('role') ?? '',
     shown: Boolean(r && r.width > 1 && r.top >= 0 && r.bottom <= innerHeight),
-    focus: el?.dataset.blockId ?? el?.localName ?? '',
-    ring: Boolean(el?.matches(':focus-visible') && (style.outlineStyle !== 'none' || style.boxShadow !== 'none')) };
+    focus: el?.closest('[data-block-id]')?.dataset.blockId ?? el?.localName ?? '', typing: el?.localName === 'textarea' };
 })()`;
 
 for (const [width, height] of [[390, 844], [1440, 900]]) {
@@ -48,17 +46,18 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await idle();
       const hero = await evaluate(HEARD);
       t.diagnostic(`hero: ${JSON.stringify(hero)}`);
-      deepEqual(hero, { said: 'Added Hero: heading, paragraph, action.', role: 'status', shown: true,
-        focus: 'hero-title-1', ring: true }, 'the Hero is named with its parts, and focus is on its title');
+      deepEqual(hero, { said: 'Added Hero: heading, paragraph, action. Enter saves and goes to the first paragraph below.'
+        + ' Esc saves here.', role: 'status', shown: true, focus: 'hero-title-1', typing: true },
+      'the Hero is named with its parts, and its title is open');
       await shot('palette-said-hero');
 
       await add('heading', 'heading-block-1');
       await idle();
       const heading = await evaluate(HEARD);
       t.diagnostic(`heading: ${JSON.stringify(heading)}`);
-      equal(heading.said, 'Added Heading.');
+      equal(heading.said, 'Added Heading. Enter or Esc saves your words.');
       equal(heading.focus, 'heading-block-1');
-      ok(heading.ring, 'the new heading shows its ring');
+      ok(heading.typing, 'the new heading is open');
       await shot('palette-said-heading');
 
       const { scrollWidth, clientWidth } = await evaluate(`(({ scrollWidth, clientWidth }) =>

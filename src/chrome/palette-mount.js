@@ -4,9 +4,10 @@
 // An empty section has no block to follow, so it is refused until Barkpark has a verb that adds into a section.
 // No template adds document fields: a block's words are its own until the author binds it.
 
-import { typeName } from '../model/block-type-name.js';
+import { addedWords } from '../core/added-said.js';
 import { createBlockPalette } from './block-palette.js';
 import { insertionOps } from './palette-insertion.js';
+import { nextStep, openInPanel, typedAhead, typedOnCanvas } from './palette-typing.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./block-palette.js').Insertion} Insertion */
@@ -18,10 +19,12 @@ import { insertionOps } from './palette-insertion.js';
  *   hasAttribute?: (name: string) => boolean,
  *   fields?: import('../model/bound-display.js').FieldTitles, doc?: Record<string, unknown>,
  *   schema?: { type: string, fields: any[] },
- *   apply: (ops: Op[], label?: string, quote?: string, trigger?: HTMLElement) => boolean,
+ *   apply: (ops: Op[], label?: string, write?: string, trigger?: HTMLElement) => boolean,
  *   focusBlock: (id: string) => boolean }} PaletteEditor
  * `say` speaks where the editor's moves and Undo do (its canvas's key note); `quiet` says without showing.
- * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, say?: (text: string, quiet?: boolean) => void,
+ * `type` types keys into the field that has focus.
+ * @typedef {{ doc: Document, editor: PaletteEditor, type?: (keys: string[]) => void,
+ *   nav: Element, say?: (text: string, quiet?: boolean) => void,
  *   getDraft?: () => unknown, isBusy?: () => boolean, onBusy?: (cb: (busy: boolean) => void) => unknown }} MountContext
  */
 
@@ -36,14 +39,7 @@ let mounts = 0;
 /** What an insert added, for the canvas's key note: "Added Heading.", "Added Hero: heading, paragraph, action.",
  * "Added Metric strip: 3 metrics." @param {Insertion} insertion */
 export function addedSaid({ label, state, blockIds }) {
-  const name = label.replace(/^Inserted /, '');
-  if (blockIds.length < 2) return `Added ${name}.`;
-  /** @type {Map<string, number>} */ const kinds = new Map();
-  for (const id of blockIds) {
-    const kind = typeName(state.section.blocks.find((block) => block.id === id)?.type).toLowerCase();
-    kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
-  }
-  return `Added ${name}: ${[...kinds].map(([kind, n]) => (n > 1 ? `${n} ${kind}s` : kind)).join(', ')}.`;
+  return addedWords(label, state.section.blocks.filter(({ id }) => blockIds.includes(id)));
 }
 
 /**
@@ -79,12 +75,13 @@ function compact(panel) {
 /**
  * Mounts "+ Block" into `ctx.nav` as a BarkUI popover: the trigger is a native button slot, like the nav's other
  * buttons, and the palette opens under it, over the page but not modal. Opening puts focus in the filter; Escape
- * closes it with focus back on the trigger, and a press or focus outside closes it. After an insert, focus goes to
- * the first new block (a Hero's title, where its reading starts), or back to the trigger when the editor cannot show
- * it yet, and the canvas's key note, where moves and Undo speak, says what was added.
+ * closes it with focus back on the trigger, and a press or focus outside closes it. After an insert, the first new
+ * block (a Hero's title, where its reading starts) is ready for typing: its words are open, all selected, on the page
+ * or in Block content. A picture or a form has focus only. Focus goes back to the trigger when the editor cannot show
+ * the block yet. The canvas's key note, where moves and Undo speak, says what was added.
  * @param {MountContext} ctx
  */
-export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
+export function mount({ doc, editor, nav, say, type, isBusy, getDraft, onBusy }) {
   const palette = createBlockPalette(doc, { onInsert });
   const { panel } = palette;
   const status = panel.querySelector('[role="status"]');
@@ -132,10 +129,12 @@ export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
 
   const isOpen = () => Boolean(popover.open);
   const open = () => { sync(); popover.open = true; };
-  const close = () => { waiting = null; popover.open = false; };
+  const close = () => { waiting = null; ahead.take(); popover.open = false; };
 
+  const WAITING = 'Adding the block when the save finishes.';
+  const ahead = typedAhead(content, () => Boolean(waiting), () => refuse(WAITING + ahead.said()));
   /** @param {string} message */
-  const refuse = (message) => { if (status) status.textContent = message; };
+  const refuse = (message) => { if (status) status.textContent = message + (waiting ? '' : ahead.lost()); };
 
   /** @param {Insertion} insertion */
   function onInsert(insertion) {
@@ -148,24 +147,26 @@ export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
     }
     if (saving()) {
       waiting ??= { insertion, page: page() };
-      return refuse('Adding the block when the save finishes.');
+      return refuse(WAITING + ahead.said());
     }
     const selected = now.selected.length === 1 ? now.selected[0] : undefined;
     const [id] = insertion.blockIds;
-    const quote = insertion.blockIds.length === 1 && insertion.state.section.blocks
-      .some(block => block.id === id && block.type === 'quote');
+    const first = insertion.state.section.blocks.find(block => block.id === id);
+    const write = typedOnCanvas(first);
     let ok = false;
     try {
       const ops = insertionOps(now.section, insertion, selected);
-      ok = quote ? editor.apply(ops, insertion.label, id, button) : editor.apply(ops, insertion.label);
+      ok = write ? editor.apply(ops, insertion.label, id, button) : editor.apply(ops, insertion.label);
     } catch { ok = false; }
     if (!ok) return refuse('Could not add the block. The page is unchanged.');
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
-    const writing = quote && editor.selected[0] === id;
+    const writing = write && editor.selected[0] === id, keys = ahead.take();
     const shown = writing || editor.focusBlock(id);
+    if (shown && !writing) openInPanel(editor, first, doc);
     close();
     if (!shown) button.focus();
-    if (!writing && (!quote || shown)) say?.(addedSaid(insertion), !shown);
+    if (!writing && (!write || shown)) say?.(`${addedSaid(insertion)} ${nextStep(first)}`.trim(), !shown);
+    if (keys.length) type?.(keys);
   }
 
   // the palette plans against the page as it is when it opens, however it was opened
