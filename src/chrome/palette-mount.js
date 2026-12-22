@@ -1,12 +1,14 @@
 // "+ Block" for the standalone editor: a trigger in the page nav that opens the block palette (block-palette.js) in
 // a popover under it. Choosing a template sends one batch of seam 2 ops (palette-insertion.js) through the editor's
-// own apply, so it is one undo step ("Undo Inserted Hero") and is saved like any other edit.
+// own apply, so it is one undo step ("Undo Inserted Hero") and is saved like any other edit: at once, also while a save
+// runs, and the next save takes it (save-lock.js). While the page is replaced nothing can be added, and it says so.
 // An empty section has no block to follow, so it is refused until Barkpark has a verb that adds into a section.
 // No template adds document fields: a block's words are its own until the author binds it.
 
 import { typeName } from '../model/block-type-name.js';
 import { createBlockPalette } from './block-palette.js';
 import { insertionOps } from './palette-insertion.js';
+import { locked } from './save-lock.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('./block-palette.js').Insertion} Insertion */
@@ -14,15 +16,15 @@ import { insertionOps } from './palette-insertion.js';
 /**
  * The editor this mounts beside: <bp-agility>, or anything shaped like it.
  * `doc` and `schema` are the document's values and fields, when the editor has a store for them.
- * @typedef {{ section: Section | null, selected: string[], frame: string, readOnly: boolean, rev?: string,
- *   hasAttribute?: (name: string) => boolean,
+ * @typedef {{ section: Section | null, selected: string[], frame: string, readOnly: boolean,
+ *   hasAttribute: (name: string) => boolean, getAttribute: (name: string) => string | null,
  *   fields?: import('../model/bound-display.js').FieldTitles, doc?: Record<string, unknown>,
  *   schema?: { type: string, fields: any[] },
  *   apply: (ops: Op[], label?: string, quote?: string, trigger?: HTMLElement) => boolean,
  *   focusBlock: (id: string) => boolean }} PaletteEditor
  * `say` speaks where the editor's moves and Undo do (its canvas's key note); `quiet` says without showing.
  * @typedef {{ doc: Document, editor: PaletteEditor, nav: Element, say?: (text: string, quiet?: boolean) => void,
- *   getDraft?: () => unknown, isBusy?: () => boolean, onBusy?: (cb: (busy: boolean) => void) => unknown }} MountContext
+ *   onBusy?: (cb: (busy: boolean) => void) => unknown }} MountContext
  */
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -80,12 +82,12 @@ function compact(panel) {
  * Mounts "+ Block" into `ctx.nav` as a BarkUI popover: the trigger is a native button slot, like the nav's other
  * buttons, and the palette opens under it, over the page but not modal. Opening puts focus in the filter; Escape
  * closes it with focus back on the trigger, and a press or focus outside closes it. After an insert, focus goes to
- * the first new block (a Hero's title, where its reading starts), or back to the trigger when the editor cannot show
- * it yet, and the canvas's key note, where moves and Undo speak, says what was added.
+ * the first new block (a Hero's title, where its reading starts), or back to the button that opened the palette when
+ * the editor cannot show it yet, and the canvas's key note, where moves and Undo speak, says what was added.
  * @param {MountContext} ctx
  */
-export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
-  const palette = createBlockPalette(doc, { onInsert });
+export function mount({ doc, editor, nav, say, onBusy }) {
+  const palette = createBlockPalette(doc, { onInsert, refresh: sync });
   const { panel } = palette;
   const status = panel.querySelector('[role="status"]');
   compact(panel);
@@ -110,21 +112,14 @@ export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
   content.append(title, panel);
   popover.append(trigger, content);
 
-  /** What the palette planned against: the section, the frame and the revision, as JSON. */
-  let planned = '';
-  const saving = () => Boolean(isBusy?.() && getDraft?.());
-  /** @type {{ insertion: Insertion, page: string } | null} */ let waiting = null;
-  const page = () => JSON.stringify([editor.frame, editor.selected, editor.section]);
-  const draft = () => {
-    const { section, selected, frame, readOnly, rev } = editor;
-    return { section, selected, frame, readOnly, rev, key: JSON.stringify([frame, rev ?? null, section]) };
-  };
+  /** Every button that opens this palette; panel-add.js puts its own here too. */
+  const triggers = [button];
+  const opener = () => triggers.find((each) => each.getAttribute('aria-expanded') === 'true') ?? button;
 
   function sync() {
-    const { section, frame, readOnly, key } = draft();
-    planned = key;
+    const { section, frame } = editor;
     palette.sync({
-      section, frame: frame === 'compact' ? 'compact' : 'wide', readOnly: Boolean(readOnly && !saving()),
+      section, frame: frame === 'compact' ? 'compact' : 'wide', readOnly: locked(editor),
       unavailableReason: section?.blocks.length === 0 ? EMPTY_SECTION : '',
       ...(editor.doc && { doc: editor.doc }), ...(editor.schema && { schema: editor.schema }),
     });
@@ -132,62 +127,38 @@ export function mount({ doc, editor, nav, say, isBusy, getDraft, onBusy }) {
 
   const isOpen = () => Boolean(popover.open);
   const open = () => { sync(); popover.open = true; };
-  const close = () => { waiting = null; popover.open = false; };
+  const close = () => { popover.open = false; };
 
   /** @param {string} message */
   const refuse = (message) => { if (status) status.textContent = message; };
 
-  /** @param {Insertion} insertion */
+  /** The palette has just read the page, so the plan is for the page as it is. @param {Insertion} insertion */
   function onInsert(insertion) {
-    const now = draft();
-    if (!now.section || (now.readOnly && !saving())) return refuse('Read-only. Blocks cannot be added.');
-    if (now.key !== planned) {
-      sync();
-      if (now.section.blocks.length) refuse('The page changed. Choose the block again.');
-      return;
-    }
-    if (saving()) {
-      waiting ??= { insertion, page: page() };
-      return refuse('Adding the block when the save finishes.');
-    }
-    const selected = now.selected.length === 1 ? now.selected[0] : undefined;
+    const { section, selected } = editor;
+    if (!section) return;
+    const from = opener();
     const [id] = insertion.blockIds;
     const quote = insertion.blockIds.length === 1 && insertion.state.section.blocks
       .some(block => block.id === id && block.type === 'quote');
     let ok = false;
     try {
-      const ops = insertionOps(now.section, insertion, selected);
-      ok = quote ? editor.apply(ops, insertion.label, id, button) : editor.apply(ops, insertion.label);
+      const ops = insertionOps(section, insertion, selected.length === 1 ? selected[0] : undefined);
+      ok = quote ? editor.apply(ops, insertion.label, id, from) : editor.apply(ops, insertion.label);
     } catch { ok = false; }
     if (!ok) return refuse('Could not add the block. The page is unchanged.');
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
     const writing = quote && editor.selected[0] === id;
     const shown = writing || editor.focusBlock(id);
     close();
-    if (!shown) button.focus();
+    if (!shown) from.focus();
     if (!writing && (!quote || shown)) say?.(addedSaid(insertion), !shown);
   }
 
-  // the palette plans against the page as it is when it opens, however it was opened
+  // what can be added is read when it opens, however it was opened, and again as the page is locked or let go
   popover.addEventListener('openchange', (/** @type {Event} */ event) => {
     if (/** @type {CustomEvent} */ (event).detail?.value) sync();
-    else waiting = null;
   });
-  // Leaving an inline editor to open the palette starts a PUT. The page stays usable through
-  // that temporary lock. Recheck the selection and contents before using the new revision.
-  onBusy?.(busy => {
-    if (!isOpen()) return;
-    sync();
-    if (busy || !waiting) return;
-    const choice = waiting;
-    queueMicrotask(() => {
-      if (waiting !== choice || !isOpen() || saving()) return;
-      waiting = null;
-      if (editor.hasAttribute?.('draft-unsaved')) return refuse('Retry the save before adding a block.');
-      if (page() !== choice.page) return refuse('The page changed. Choose the block again.');
-      onInsert(choice.insertion);
-    });
-  });
+  onBusy?.(() => { if (isOpen()) sync(); });
   nav.append(popover);
-  return { trigger: button, popover, panel, open, close, isOpen };
+  return { trigger: button, triggers, popover, panel, open, close, isOpen };
 }

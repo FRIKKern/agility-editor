@@ -39,8 +39,14 @@ export function mountLineSaid({ editor, panel, closed, open }) {
   putSaid(editor, [fault, go.host], () => grave, { fits: true });
   putSaid(editor, [photo], () => kind);
 
+  /** What was said last. In little room the place writes fewer words, and the same is not said twice for that.
+   * @type {Map<HTMLElement, string>} */ const told = new Map();
   /** @param {HTMLElement} node @param {string} words @param {string} [short] */
-  const say = (node, words, short = '') => { if (node.textContent !== words) sayIn(node, words, { short }); };
+  const say = (node, words, short = '') => {
+    if ((told.get(node) ?? '') === words) return;
+    told.set(node, words);
+    sayIn(node, words, { short });
+  };
 
   function draw() {
     const shut = closed(), group = shut ? panel.querySelector(GROUP) : null;

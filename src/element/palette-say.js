@@ -10,7 +10,7 @@ export function mountBlockPalette(ctx) {
   const canvas = () => /** @type {HTMLElement | null} */ (ctx.editor.querySelector('[data-slot=agility-canvas]'));
   const say = (/** @type {string} */ text) => sayKey(canvas(), text);
   const palette = mount({ ...ctx, say });
-  mountPanelAdd(ctx, palette.popover);
+  mountPanelAdd(ctx, palette);
   mountPanelLine({ ...ctx, say, popover: palette.popover });
   return palette;
 }

@@ -46,14 +46,18 @@ for (const [name, page] of Object.entries(mixedPage())) {
   });
 }
 
-for (const [name, id, key, shiftKey, expected] of [
-  ['grow the image', 'img', 'ArrowRight', true, [6, 5, 9, 14]],
-  ['move the action', 'a1', 'ArrowLeft', false, [8, 12, 9, 20]],
-]) {
-  test(name + ' one column into its neighbour without restoring article mode', () => {
+// A block may grow over its neighbour, but no move lays it there: then there is no step to undo, and Undo takes the one
+// before it, which put the two beside each other.
+for (const [name, id, key, shiftKey, expected, words] of /** @type {const} */ ([
+  ['the image grows one column into its neighbour', 'img', 'ArrowRight', true, [6, 5, 9, 14], /^9 columns wide/],
+  ['the action is not moved into its neighbour', 'a1', 'ArrowLeft', false, [8, 13, 9, 21],
+    /^That would cover Image “.+”\.$/],
+])) {
+  test(name + ', and the page does not go back to an article', () => {
+    /** @type {string[]} */ const said = [];
     const ctrl = createController({
       getFrame: () => 'wide', isReadOnly: () => false, onRender() {}, onSyncChrome() {}, onSyncSelection() {},
-      onFocusSelected() {}, onSay() {}, onPreview() {}, onEmit(type, detail) {
+      onFocusSelected() {}, onSay: (text) => { said.push(text); }, onPreview() {}, onEmit(type, detail) {
         if (type === 'error') assert.fail(detail.message);
       },
     });
@@ -76,6 +80,7 @@ for (const [name, id, key, shiftKey, expected] of [
     assert.equal(articleColumn(ctrl.section), false);
     ctrl.select([id]);
     ctrl.handleKey({ key, shiftKey, altKey: true });
+    assert.match(said.at(-1) ?? '', words);
     ctrl.finishKeyRun();
     assert.deepEqual(area(id), expected);
     assert.deepEqual(validateSection(ctrl.section), []);
@@ -83,8 +88,10 @@ for (const [name, id, key, shiftKey, expected] of [
     for (const frame of ['wide', 'compact']) {
       assert.doesNotMatch(renderLive({ section: ctrl.section }, frame), /<section [^>]*data-article\b/);
     }
-    for (const [step, active] of [['undo', false], ['undo', true], ['redo', false], ['redo', false]]) {
-      assert.ok(ctrl[step]());
+    const steps = shiftKey ? [['undo', false], ['undo', true], ['redo', false], ['redo', false]]
+      : [['undo', true], ['redo', false]];
+    for (const [step, active] of steps) {
+      assert.ok(ctrl[/** @type {'undo' | 'redo'} */ (step)]());
       assert.equal(articleColumn(ctrl.section), active);
     }
   });

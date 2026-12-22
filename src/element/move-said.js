@@ -42,13 +42,15 @@ export const unmoved = (section, next, frame) => {
 /** @param {Section} section the section after the key @param {string} frame @param {string[]} ids the moved blocks
  * @param {boolean} resize @param {FieldTitles} [fields] @param {Section} [before] the section before the key; without
  * it, every overlap is new @param {Section} [open] the section after the key, before its empty rows closed
+ * @param {boolean} [lifted] it is not dropped yet, so Escape takes it back and not Undo
  * @returns {string} */
-export function moveSaid(section, frame, ids, resize, fields, before, open) {
+export function moveSaid(section, frame, ids, resize, fields, before, open, lifted = false) {
   const area = resolvePlaces(section, frame)[ids[0]]?.area;
   if (!area) return '';
   const [r0, c0, r1, c1] = area;
   const where = ids.length > 1 ? ''
     : resize ? `${count(c1 - c0, 'column')} wide, ${count(r1 - r0, 'row')} tall.`
       : (open && landedSaid(section, frame, ids[0], open)) || `Row ${r0}, column ${c0}.`;
-  return [where, overlapSaid(section, frame, ids, before, fields)].filter(Boolean).join(' ');
+  return [where, overlapSaid(section, frame, ids, before, fields, false, false,
+    lifted ? 'Escape takes it back.' : undefined)].filter(Boolean).join(' ');
 }

@@ -20,9 +20,9 @@ const ROW = `${OPEN} input[name=row]`;
 const SAID = `${OPEN} [data-slot=agility-place-said]`;
 const ALT = 1;
 const P = 'Paragraph “Start with a shape. See how it fits on a wide…”';
-const OVER = `Overlaps ${P}: one hides part of the other.`;
+const OVER = `Lies under ${P}. Undo takes it back.`;
 // The drop and Layout name the block they cover by its type.
-const BRIEF = 'Overlaps Paragraph: one hides part of the other.';
+const BRIEF = 'Lies under Paragraph. Undo takes it back.';
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 // Each block's drawn [row, column, row end, column end], from its grid area.
 const DRAWN = `Object.fromEntries([...document.querySelectorAll('${CANVAS} > [data-slot=agility-block]')].map((n) => [

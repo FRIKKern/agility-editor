@@ -7,7 +7,7 @@ import { kindIssue } from '../src/chrome/image-file.js';
 import { addedSaid } from '../src/chrome/palette-mount.js';
 import { deletedSaid } from '../src/element/key-note.js';
 import { shortOf } from '../src/chrome/said-fit.js';
-import { backspaceHint, editHintShort, editHintText } from '../src/element/edit-hint.js';
+import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid } from '../src/element/move-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
@@ -16,9 +16,9 @@ const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
-export const PLACES = { 'article-keys.js': 16, 'choose-blocks.js': 2, 'keyboard.js': 6, 'move-writes.js': 7,
-  'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1, 'controller.js': 1,
-  'key-note.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1 };
+export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 7,
+  'move-writes.js': 7, 'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1,
+  'controller.js': 1, 'key-note.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp, lines?: boolean }} Said */
@@ -36,7 +36,19 @@ export function sentences(page, touch) {
     add(`${label}. ${partPlace(page, part)}${page2}`, new RegExp(`^Moved .*\\d of ${ids.length}${end}`),
       movedShown(page, part, page2));
   }
-  for (const step of [-1, 1]) for (const part of [[ids[0]], ids]) add(partStuck(page, part, step), /lready/,
+  // Out of a row of columns, to a line of its own.
+  for (const left of [-1, 1]) for (const other of ['phone page follows', 'wide page stays as it was']) {
+    const page2 = ` The ${other}.`, end = left < 0 ? 'above it' : 'below it';
+    const alone = other.startsWith('wide') ? '(, not on the wide page\\.| as it was\\.)$' : '\\.$';
+    add(`Moved ${HEADING} out of the row, to a line of its own ${end}.${page2}`,
+      new RegExp(`^Moved .*out of the row.*${alone}`), movedShown(page, [ids[1]], page2, 'wide', left));
+  }
+  // A move that would lay a block over another is not made. That warns, and says all it knows.
+  const back = ['', `${HEADING} put back. `, '12 blocks put back. '];
+  for (const what of back) for (const n of ['', ' and 12 more blocks']) {
+    add(`${what}That would cover ${QUOTE}${n}.`, /That would cover Quote .*\.$/, {}, true);
+  }
+  for (const step of [-1, 1]) for (const part of [[ids[0]], ids]) add(partStuck(page, part, step, 'wide'), /lready/,
     { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` });
   for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) for (const part of [[ids[0]], ids.slice(0, 2)])
     for (const shiftKey of [false, true]) add(stuckSaid(page, part, { key, shiftKey }), /already|can't/, {}, true);
@@ -69,8 +81,11 @@ export function sentences(page, touch) {
   add('16 columns wide, 12 rows tall.', /^16 columns wide, 12 rows tall\.$/);
   add(`Row 12, column 2. The 3 empty rows above it close. No longer overlaps ${HEADING}.`,
     /^Row 12, column 2\. The 3 empty rows above it close\. No longer overlaps /, {}, true);
-  add(`Dropped ${HEADING}. Row 12, column 2. Overlaps ${QUOTE} and ${HEADING}: one hides part of the other.`,
-    /Overlaps .*: one hides part of the other\.$/, {}, true);
+  for (const key of ['Undo', 'Escape']) for (const did of [`Dropped ${HEADING}. Row 12, column 2.`,
+    'Row 12, column 2.', `Moved ${HEADING}.`]) {
+    add(`${did} Covers ${QUOTE} and ${HEADING}. Lies under ${QUOTE}. ${key} takes it back.`,
+      /Covers .*\. Lies under .*\. (Undo|Escape) takes it back\.$/, {}, true);
+  }
   for (const text of ['Cancelled waiting moves.', 'Cancelled 2 queued Undo and Redo requests.',
     'Save failed. The move has not been undone.', 'Save failed. Cancelled waiting moves.',
     'Finish saving the moves before using Redo.', 'Cannot use Undo while the editor is locked.',
@@ -84,10 +99,10 @@ export function sentences(page, touch) {
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
     [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of ['', 'Added Quote. ']) {
     add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
-      { short: (quote + editHintShort(multiline, paragraph, !!title, touch)).trim(), keys: true });
+      { short: quote + editHintShort(multiline, paragraph, !!title), keys: true, touch: quote + TAP_SAVES });
   }
   add('Enter saves. Esc cancels.', touch ? /^Tap outside to save\.$/ : /^Enter saves\. Esc cancels\.$/,
-    { short: touch ? editHintShort(false, false, false, touch) : '', keys: true });
+    { keys: true, touch: TAP_SAVES });
   // What a picture dropped or pasted gets for an answer. Two of the words only stand beside the pointer.
   const { replace, after, ...answers } = WORDS;
   for (const words of Object.values(answers)) {

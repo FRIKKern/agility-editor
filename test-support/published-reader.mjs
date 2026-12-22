@@ -25,6 +25,16 @@ export async function siteHtml(sections) {
 export const resize = (tab, width, deviceScaleFactor = 1) => tab.send('Emulation.setDeviceMetricsOverride',
   { width, height: 900, deviceScaleFactor, mobile: false });
 
+/** Goes to a new page at `url`. The one before may stand at the same address and be just as ready, so it is left first,
+ * as in look-tab.mjs. */
+async function visit({ send, evaluate }, url) {
+  equal((await send('Page.navigate', { url: 'about:blank' })).errorText, undefined);
+  const left = () => evaluate("location.href === 'about:blank'").catch(() => false);
+  for (let i = 0; i < 300 && !await left(); i++) await pause(50);
+  ok(await left(), 'the page before was not left');
+  equal((await send('Page.navigate', { url })).errorText, undefined);
+}
+
 export async function drawPublished(tab, name, sections, root, width, scale = 1) {
   const { send, evaluate } = tab;
   const isSite = name === 'site';
@@ -34,7 +44,7 @@ export async function drawPublished(tab, name, sections, root, width, scale = 1)
   await send('Page.setFontSizes', { fontSizes: { standard: root, fixed: Math.round(root * 13 / 16) } });
   await resize(tab, width, scale);
   const url = new URL('/live', tab.server.url).href;
-  equal((await send('Page.navigate', { url })).errorText, undefined);
+  await visit(tab, url);
   const ready = 'document.readyState === "complete" && location.href === ' + JSON.stringify(url);
   for (let i = 0; i < 300 && !await evaluate(ready).catch(() => false); i++) await pause(50);
   ok(await evaluate(ready), 'reader origin did not load');
@@ -67,7 +77,7 @@ export async function show(tab, name, section, root, width, scale = 1) {
   const url = origin + (canvas ? '/' : '/live?rev=' + encodeURIComponent(saved.rev));
   await tab.send('Page.setFontSizes', { fontSizes: { standard: root, fixed: root * 13 / 16 } });
   await resize(tab, width, scale);
-  equal((await tab.send('Page.navigate', { url })).errorText, undefined);
+  await visit(tab, url);
   const selector = canvas ? 'bp-agility [data-slot=agility-canvas]' : 'main[data-live] [data-section]';
   const ready = `document.readyState === 'complete' && location.href === ${JSON.stringify(url)}
     && document.querySelector('${selector}')?.dataset.section === ${JSON.stringify(section.id)}

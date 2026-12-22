@@ -14,7 +14,7 @@ import { mountLineSaid } from './panel-line-said.js';
 /** 700 px, and more as the text gets larger. */
 const WIDE = '(width >= 43.75em)';
 const GAP = 8;
-/** The name's row where it stands alone, and the line's height with it. */
+/** The name's row where it stands alone, and the line's height with it. With nothing chosen there is no name. */
 const NAME = '1.75rem', TALL = `calc(${NAME} + 0.5rem + var(--ui-spacing)*9)`;
 /** @type {WeakMap<Element, () => void>} */ const forms = new WeakMap();
 
@@ -95,7 +95,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
       : { fontSize: '0.8125rem', lineHeight: '1.25' });
     // Two rows: the name's parts are parts of the line themselves, and so is Details.
     const two = !column && narrow.matches;
-    /** @type {HTMLElement} */ (aside).style.setProperty('--line', two ? TALL : '');
+    /** @type {HTMLElement} */ (aside).style.setProperty('--line', two && !title?.hidden ? TALL : '');
     Object.assign(/** @type {HTMLElement} */ (panel).style, { flexWrap: two && !shown ? 'wrap' : '' });
     Object.assign(line.style, { flexWrap: two ? 'wrap' : '', gap: two ? '0.5rem 1rem' : '' });
     details.slot.style.marginInlineStart = two ? 'auto' : '';
