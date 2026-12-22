@@ -32,7 +32,7 @@ test('mid-edit: a selection keeps the box, a frame change commits, a new section
   assert.deepEqual(replaced.details('ops'), []);
   assert.equal(field(replaced.el, 'h1', 'heading'), 'Welcome');
   assert.equal(replaced.el.querySelector('[data-slot="agility-key-note"]').textContent,
-    'Hero not saved: the document was replaced. Dropped: Hello');
+    'Heading “Hero” not saved: the document was replaced. Dropped: Hello');
   assert.ok(!notTaken(replaced.el)?.textContent, 'no box is left to mend');
 });
 
@@ -43,7 +43,7 @@ test('read-only mid-edit keeps the box and its words, says why, and commits once
   assert.equal(key(area, 'Enter').defaultPrevented, true);
   assert.equal(box(el, 'h1'), area);
   assert.equal(area.value, 'Hello');
-  assert.match(notTaken(el).textContent, /^Hero not saved: the editor is read-only\. The words stay in the box/);
+  assert.match(notTaken(el).textContent, /^Heading “Hero” not saved: the editor is read-only\. The words stay in/);
   assert.deepEqual(details('error'), [], 'refused before apply, so no error event');
   dispatchFrom(area, 'blur');
   await flush();
@@ -91,7 +91,7 @@ test('a commit while a save is in flight keeps the words, and the save landing c
   assert.equal(el.apply({ op: 'patch-block', id: 'p1', set: { text: 'Saving' } }), true);
   key(area, 'Enter');
   assert.equal(box(el, 'h1'), area);
-  assert.match(notTaken(el).textContent, /^Hero not saved: a save is still in progress\./);
+  assert.match(notTaken(el).textContent, /^Heading “Hero” not saved: a save is still in progress\./);
   assert.deepEqual(details('ops'), []);
   el.accept = null;
   land({ rev: '1' });
