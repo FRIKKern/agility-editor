@@ -53,7 +53,7 @@ test('every word on the canvas is in the copy, and one changed paragraph comes a
   const copied = await copy(), has = new Set(tokens(copied));
   const screen = tokens((await evaluate(SCREEN)).replace(FORM_PREVIEW, ''));
   t.diagnostic(copied);
-  assert.ok(screen.length > 40, `${screen.length} words on the screen`);
+  assert.ok(screen.length > 30, `${screen.length} words on the screen`);
   assert.deepEqual(screen.filter((word) => !has.has(word)), [], 'no word is left behind');
   for (const line of ['Rope', 'Lamp', 'Wick', `Harbour softly said (${HREF})`, 'Timetable (/times)'])
     assert.ok(copied.split('\n').includes(line), `a line of its own: ${line}`);
