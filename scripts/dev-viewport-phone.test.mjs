@@ -71,6 +71,9 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
     await writeFile(join(evidence, name), Buffer.from(data, 'base64'));
   };
   const frame = () => evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+  /** View is shut, and its menu has left the screen: while it fades, what is under it is still covered. */
+  const gone = (what) => until(() => evaluate(`${SIGHT}.expanded === 'false'
+    && !document.querySelector('[data-slot=agility-viewport-tools]').checkVisibility()`), what);
   /** Presses at a point, as a tap would. */
   const press = async (x, y) => {
     for (const type of ['mousePressed', 'mouseReleased']) {
@@ -99,8 +102,7 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
     'opening View moves nothing and focus goes into its tools');
   await shot('390-empty-view.png');
   await press(200, 800);
-  await frame();
-  assert.equal((await evaluate(SIGHT)).expanded, 'false', 'a press outside folds the tools');
+  await gone('a press outside to fold the tools');
 
   // The last block: the page scrolls it clear of the sheet, and the field being edited shows in the sheet.
   await evaluate(`${LAST}.scrollIntoView({ block: 'end' })`);
@@ -148,7 +150,7 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   await until(() => evaluate(`!${item}?.checkVisibility()`), 'the list to close');
   assert.equal((await evaluate(SIGHT)).expanded, 'true', 'Escape in the open list closes only the list');
   await key('Escape');
-  await frame();
+  await gone('Escape to fold the tools');
   const shut = await evaluate(SIGHT);
   assert.deepEqual([shut.expanded, shut.onView, shut.ring, shut.activeInWindow], ['false', true, true, true],
     'Escape folds the tools and focus returns to View, in sight');
@@ -161,6 +163,5 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   await frame();
   assert.deepEqual([(await evaluate(SIGHT)).expanded, (await evaluate(SIGHT)).canvasTop], ['true', still.canvasTop]);
   await press(1300, 880);
-  await frame();
-  assert.equal((await evaluate(SIGHT)).expanded, 'false');
+  await gone('a press outside to fold them at 1440 px too');
 });
