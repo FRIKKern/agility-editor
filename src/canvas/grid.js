@@ -17,7 +17,7 @@ export { articleColumn, availableFrames, effectiveFrame, frameAt, placeOf, resol
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
-  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, liveBlock, selectionFocusTarget,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, keepRoom, liveBlock, selectionFocusTarget,
 } from './canvas-focus.js';
 export { DIVIDER_STYLE } from './block-content.js';
 
