@@ -80,6 +80,14 @@ export function refuseEmpty(box, error, host, { field, label, say }) {
   box.setAttribute('aria-errormessage', error.id);
 }
 
+/** Says that a step was refused, and how to send what is in the box now. @param {HTMLTextAreaElement} box
+ * @param {TextEdit} edit @param {string} why */
+export function sayRefused(box, { label, empty, field, say }, why) {
+  box.title = `${label} not saved: ${why}`;
+  const key = !box.value.trim() && empty ? 'Backspace' : field ? 'Enter' : 'Esc';
+  say(`${box.title}. The words stay in the box. Press ${key} to retry.`);
+}
+
 /** Takes that away again. @param {HTMLTextAreaElement} box @param {HTMLElement} error */
 export function clearRefusal(box, error) {
   if (!box.hasAttribute('aria-invalid')) return;

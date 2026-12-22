@@ -317,6 +317,23 @@ test('Backspace in an emptied paragraph while another step waits deletes it then
   assert.equal(a.box().value, `${TITLE} x`, 'the caret goes to the end of what stands before');
 });
 
+test('Backspace and Undo right after the words were sent wait too, or the page says why not', async (t) => {
+  const a = writer(t, { loose: true });
+  await a.open('p1');
+  await a.type(' abc\n');
+  a.key('z', { ctrlKey: true });
+  assert.match(a.said(), /These words are being saved\. Undo them in a moment\./);
+  a.box().setSelectionRange(0, a.box().value.length);
+  a.key('Backspace');
+  a.key('Backspace');
+  assert.equal(a.waiting.length, 1);
+  await a.settle();
+  assert.deepEqual(a.words(), [TITLE]);
+  assert.ok(a.el.undo());
+  await a.settle();
+  assert.deepEqual(a.words(), [TITLE, 'One abc']);
+});
+
 test('letters after a refused delete stay, and the page says how to go on with them', async (t) => {
   const a = writer(t, { loose: true });
   await a.open('p1');

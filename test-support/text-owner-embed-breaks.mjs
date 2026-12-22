@@ -23,7 +23,7 @@ export const EMBED_BREAKS = [
     /sent again/, 'a host with contract 0.1 refuses the step'),
   ...broken('text-edit.js', "(!box.value.trim()) wish = { how: 'remove' };", '(!box.value.trim()) wish = null;',
     /the page/, 'an emptied paragraph is deleted before the host has answered'),
-  ...broken('text-edit.js', '!retry.value.trim() && edit.empty', 'edit.empty', /the page says: .+Backspace/,
+  ...broken('text-box.js', '!box.value.trim() && empty', 'empty', /the page says: .+Backspace/,
     'the host refuses to delete a paragraph, and the author writes on'),
   ...broken('text-edit.js', 'start: box.selectionStart, end: box.selectionEnd', 'start: 0, end: 0', /the page/,
     'words go in below the title with another text open'),

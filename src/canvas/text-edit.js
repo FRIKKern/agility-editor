@@ -3,7 +3,7 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
-import { cleanText, clearRefusal, refuseEmpty, textBox } from './text-box.js';
+import { cleanText, clearRefusal, refuseEmpty, sayRefused, textBox } from './text-box.js';
 import { coverWords, textHost } from './text-host.js';
 import { deleteKey, enterAt, splitAt, undoKey, waitingKey } from './text-keys.js';
 import { openTexts, paragraphsIn, sentWords } from './text-wait.js';
@@ -95,7 +95,7 @@ export function editText(node, edit, draft) {
       else if (!advance) leaveBox(refocus);
       sent = box.value;
       way.send(was || tail.length ? all : [], advance && !remove ? sent.slice(0, box.selectionStart) : null);
-      several = false;
+      several = typed = false;
     };
     if (was) writeOn();
     let why = value || edit.field === 'caption' || remove
@@ -123,12 +123,7 @@ export function editText(node, edit, draft) {
       const current = state === 'over' ? edit.current() : null;
       if (state === 'over') restore?.();
       const retry = state === 'open' ? box : current && editText(current, edit, keep({ focus: undefined }));
-      if (retry) {
-        retry.title = `${label} not saved: ${why}`;
-        const key = !retry.value.trim() && edit.empty ? 'Backspace' : edit.field ? 'Enter' : 'Esc';
-        say(`${retry.title}. The words stay in the box. Press ${key} to retry.`);
-        return;
-      }
+      if (retry) return sayRefused(retry, edit, why);
       say(`${label} not saved: ${why}. Dropped: ${cleanText(box.value, multiline)}`);
     } else if (late) {
       const here = wish?.how !== 'leave', now = keep({ focus: here });
@@ -171,7 +166,13 @@ export function editText(node, edit, draft) {
       else leaveBox(true);
       return goOn();
     }
-    if (state === 'asked') return;
+    if (state === 'asked') {
+      if (!typed && undoKey(ev)) {
+        ev.preventDefault();
+        say('These words are being saved. Undo them in a moment.');
+      } else if (edit.empty && deleteKey(ev) && !box.value.trim()) wish = { how: 'remove' };
+      return;
+    }
     // The fresh box has no native undo yet. Once typing starts, leave undo to the browser.
     if (edit.undo && !typed && box.value === words && undoKey(ev)) {
       if (ev.repeat || edit.undo()) ev.preventDefault();
