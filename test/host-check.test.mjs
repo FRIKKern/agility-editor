@@ -133,6 +133,20 @@ for (const [way, mount] of Object.entries(APPS)) {
   });
 }
 
+test('in a page without MessageChannel, as some test pages are, the next mount still waits for its turn', async t => {
+  const { MessageChannel } = globalThis;
+  delete globalThis.MessageChannel;
+  t.after(() => { globalThis.MessageChannel = MessageChannel; });
+  const host = container(t);
+  const first = mountAgilityEditor(host, { section: whole() }).then(app => app.destroy());
+  const second = await mountAgilityEditor(host, { section: whole() });
+  await first;
+  assert.ok(second.editor.isConnected);
+  assert.equal((await refusal(mountAgilityEditor(host, { section: whole() }))).message, TAKEN);
+  second.destroy();
+  assert.equal(host.children.length, 0);
+});
+
 test('the whole section in the guide mounts as it stands', async t => {
   const app = await mountAgilityEditor(container(t), { section: whole() });
   t.after(app.destroy);

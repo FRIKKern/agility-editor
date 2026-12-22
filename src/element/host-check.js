@@ -26,11 +26,12 @@ export const holdsEditor = container =>
 /** Lets clean-up that is already in line run. An app may mount, give that up and mount again, as React does in
  * development, and destroy the first editor once its mount is over. With `.then` or `await` that is one promise step
  * later, but each function of the app's own around the mount adds one, so no number of steps is enough for all. A new
- * task comes after every one of them. A message starts it, as a timer could be held back.
- * @returns {Promise<void>} */
+ * task comes after every one of them. A message starts it, as a timer could be held back. Some test pages have no
+ * messages, and get the timer. @returns {Promise<void>} */
 export const nextTask = () => new Promise(done => {
+  if (typeof MessageChannel !== 'function') return void setTimeout(done, 0);
   const { port1, port2 } = new MessageChannel();
-  port1.onmessage = () => { port1.close(); done(); };
+  port1.onmessage = () => { port1.close(); port2.close(); done(); };
   port2.postMessage('');
 });
 
