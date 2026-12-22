@@ -21,6 +21,7 @@ export const JOBS = [
     minutes: 15,
   },
   { name: 'what stands near', run: 'sh scripts/lab.sh near', minutes: 15 },
+  { name: 'the proof', run: 'sh scripts/lab.sh proof', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
