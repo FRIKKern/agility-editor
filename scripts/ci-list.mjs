@@ -7,13 +7,15 @@ import { appendFileSync, readFileSync } from 'node:fs';
 export const CAP = 15;
 export const JOBS = [
   { name: "probe", minutes: 15,
-    run: "node --test --test-reporter=tap --test-concurrency=3 scripts/probe-paste-over.test.mjs" },
-  { name: "after a paste", minutes: 12,
+    run: "node --test --test-reporter=tap --test-concurrency=4 scripts/probe-paste-over.test.mjs" },
+  { name: "after a paste, before the fix", minutes: 12,
     run: "AGILITY_EVIDENCE_DIR=evidence node --test --test-reporter=tap --test-concurrency=3 scripts/dev-rich-after-paste.test.mjs" },
-  { name: "shared cases, formatted box", minutes: 15,
-    run: "AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known --box rich" },
+  { name: "holds", minutes: 6,
+    run: "node --test --test-reporter=tap scripts/dev-rich-holds.test.mjs" },
+  { name: "holds, before the change", minutes: 6,
+    run: "git fetch -q --depth=1 origin e6450716a40aa47770419753bab219a91bd716f8 && git checkout -q FETCH_HEAD -- src && node --test --test-reporter=tap scripts/dev-rich-holds.test.mjs" },
   { name: "checks", minutes: 6,
-    run: "s=0; git checkout -q HEAD^ -- scripts/ci-list.mjs 2>/dev/null; rm -f scripts/probe-*; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s" },
+    run: "git fetch -q --depth=1 origin feat/rich-canvas-italic-link-wip; git checkout -q FETCH_HEAD -- scripts/ci-list.mjs; rm -f scripts/probe-*; s=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s" },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];

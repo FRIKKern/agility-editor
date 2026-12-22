@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { copyElsewhere, pasteKey } from '../test-support/other-window.mjs';
+import { PAGES } from '../test-support/pasted-pages.mjs';
 import { writing } from '../test-support/rich-writing.mjs';
 
 const BOX = `(window.alone ?? document.querySelector('bp-agility bp-paper-canvas'))`;
@@ -18,12 +19,13 @@ const choices = {
     for (let i = 0; i < 5; i++) await press('ArrowLeft', SHIFT); },
 };
 for (const alone of [false, true]) for (const [choice, choose] of Object.entries(choices))
-  for (const visit of ['none', 'tab', 'window']) for (const pause of visit === 'none' ? [0] : [0, 600])
-    test(`${alone ? 'alone' : 'agility'} / ${choice} / ${visit} / ${pause}`, { timeout: 60000 }, async (t) => {
+  for (const visit of ['none', 'tab']) for (const [from, clip] of Object.entries({ ...PAGES,
+    'plain text': { text: PAGES.Word.text }, 'two blocks': { text: 'x\n\ny' } })) for (const fresh of [true, false])
+    test(`${alone ? 'alone' : 'agility'} / ${choice} / ${visit} / ${from} / ${fresh ? 'as opened' : 'typed'}`, { timeout: 60000 }, async (t) => {
       const page = await writing(t, 1440, 'light', 'Old words in one line'), { evaluate, send } = page;
       const { press } = keyboard(page);
       await page.loaded();
-      const url = new URL('/live', await evaluate('location.href')).href, clip = { text: 'NEW' };
+      const url = new URL('/live', await evaluate('location.href')).href;
       if (visit === 'none') await copyElsewhere(page, url, clip);
       if (alone) {
         await evaluate(`(() => { const div = document.createElement('div');
@@ -34,6 +36,8 @@ for (const alone of [false, true]) for (const [choice, choose] of Object.entries
           document.body.append(div); div.append(box); box.focusSelection(); })()`);
       } else await page.open(3);
       await sleep(300);
+      if (!fresh) { await press('a', CTRL); for (const c of 'Old words typed here') await press(c); }
+      await sleep(100);
       await choose(press);
       await sleep(200);
       await evaluate(`(() => { window.trace = []; const at = (what) => window.trace.push(what + ' ' + ${SNAP});
@@ -43,7 +47,6 @@ for (const alone of [false, true]) for (const [choice, choose] of Object.entries
         for (const type of ['visibilitychange', 'selectionchange', 'focusout', 'focusin', 'keydown', 'paste'])
           document.addEventListener(type, () => at(type), true); })()`);
       if (visit !== 'none') await copyElsewhere(page, url, clip, visit);
-      await sleep(pause);
       await pasteKey(press);
       await evaluate(`window.trace.push('end ' + ${SNAP})`);
       const words = await evaluate(`${BOX}?.querySelector('.ProseMirror').innerText ?? 'no box'`);

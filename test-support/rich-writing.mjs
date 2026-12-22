@@ -82,7 +82,8 @@ export async function writing(t, width, scheme, words, edit) {
   /** "+ Block", and Heading in it. */
   const addHeading = async () => {
     await pressOn(`document.querySelector('[data-slot=agility-block-popover] ui-popover-trigger button')`);
-    const heading = `document.querySelector('[data-slot=agility-block-popover] [data-template-id=heading] button')`;
+    const heading = `document.querySelector('[data-slot=agility-block-popover] '
+      + '[data-template-id=heading] [data-slot=button]')`;
     await until(() => evaluate(`!!${heading}?.checkVisibility()`), 'the list of blocks');
     await pressOn(heading);
   };
