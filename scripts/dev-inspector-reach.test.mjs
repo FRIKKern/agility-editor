@@ -53,7 +53,6 @@ const MEASURE = `(() => {
   const style = getComputedStyle(aside);
   return {
     top: aside.getBoundingClientRect().top,
-    // With nothing chosen, the panel is one line to read.
     heading: top('#block-inspector-label:not([hidden]), [data-slot=agility-block-empty]:not([hidden])'),
     field: document.querySelector('.inspector [name=heading]').getBoundingClientRect().bottom,
     sticky: style.position === 'sticky', column: getComputedStyle(aside.parentElement).display === 'grid',
@@ -127,18 +126,18 @@ test('under the sheet, a block reached by focus scrolls clear of it', {
   assert.deepEqual({ scrolled, clear }, { scrolled: true, clear: true });
 });
 
-for (const width of [1280, 375]) {
+for (const [width, height] of [[1280, SHORT], [375, HEIGHT]]) {
   test(`at ${width} px, Apply returns focus to the selected link above the sheet`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
-    const tab = await openEditor(t, width);
+    const tab = await openEditor(t, width, height);
     const link = `document.querySelector(${JSON.stringify(block('a1'))})`;
     const button = '.inspector ui-button[aria-label=Apply] [data-slot=button]';
     const clear = `${link}.getBoundingClientRect().bottom <= document.querySelector('.inspector')
       .getBoundingClientRect().top`;
     await selectBlock(tab, 'a1');
     await until(() => tab.evaluate(clear), 'the selected link to clear the sheet');
-    await tab.evaluate('scrollBy(0, -250)');
+    await tab.evaluate('scrollTo(0, 0)');
     await tab.click('.inspector [name=label]');
     await tab.evaluate("document.querySelector('.inspector [name=label]').select()");
     await tab.send('Input.insertText', { text: 'Back to the top' });
@@ -155,7 +154,7 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
   test(`at ${width} px, the sheet steps aside during a drag and returns with ${next} after it`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
-    const tab = await openEditor(t, width);
+    const tab = await openEditor(t, width, SHORT);
     if (width === 1700) {
       await pickWidth(tab, 1440);
       await until(() => tab.evaluate(`!!document.querySelector('[data-viewport="1440"]:not([hidden])')`),
@@ -177,7 +176,7 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
       const r = document.querySelector(${JSON.stringify(block('h1'))}).getBoundingClientRect();
       return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
     })()`);
-    const end = { x: start.x, y: (before.sheetTop + HEIGHT) / 2 };
+    const end = { x: start.x, y: (before.sheetTop + SHORT) / 2 };
     const mouse = (type, point, buttons) => tab.send('Input.dispatchMouseEvent',
       { type, ...point, buttons, button: 'left', clickCount: 1 });
     await mouse('mousePressed', start, 1);

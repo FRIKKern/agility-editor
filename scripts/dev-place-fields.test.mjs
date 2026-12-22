@@ -2,13 +2,13 @@
 // headless Chrome at 390 and 1440, light and dark, 100 % and 200 % text.
 // - Handles: each selected block's handles are scanned point by point (the sheet hidden) for the box that takes their
 //   presses. Each takes a whole 24 px square, and in a block 70 px or more each way the three never share a point.
-// - Fields: a click on the heading and on Layout (it keeps the focus, and Row is one Tab away), then clicks and
+// - Fields: a click on the heading and on Layout (it keeps the focus; Row is after Delete block), then clicks and
 //   typing in its fields: Column span, then Column, each with a click on Apply layout. Each lands in the frame being
 //   edited, and one click on Undo takes each back. A field focused by a click shows whole below the inspector's top
 //   fade, clear of the pinned Apply row; typing, its control stays whole below the fade. Tab from Column span shows
 //   Apply layout's ring whole in the window. A column past the last and an empty row keep their field's own words
 //   and apply nothing.
-// AGILITY_EVIDENCE_DIR has place-fields-<width>-<font>-<scheme>-<step>.png, handles-<case>.json,
+// AGILITY_EVIDENCE_DIR: place-fields-<width>-<font>-<scheme>-<step>.png, handles-<case>.json,
 // focus-<case>.json.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -123,7 +123,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       await evaluate(PAINT); // after the sheet's focus fit
       const [x, y] = await evaluate(`(() => {
         const el = document.querySelector(${JSON.stringify(selector)}), sheet = el.closest('.inspector');
-        // As an author scrolls the sheet: below its top fade, above the pinned row.
+        // As an author scrolls: below the top fade, above the pinned row.
         const top = el.getBoundingClientRect().top - (sheet?.getBoundingClientRect().top ?? 0) - 80;
         if (sheet) sheet.scrollBy({ top, behavior: 'instant' });
         else el.scrollIntoView({ block: 'nearest' });
@@ -141,7 +141,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
     const type = async (name, words) => {
       await click(field(name));
       await wait(is(field(name)));
-      // Clicked: the field, label too, is whole below the top fade, clear of the Apply row.
+      // Clicked: field and label are whole, clear of fade and Apply row.
       const at = await evaluate(FOCUS);
       assert.ok(whole(at, at.field), `${name} ${JSON.stringify(at)}`);
       await press('a', MOD);
@@ -164,8 +164,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
     await click(toggle);
     await wait(`document.querySelector('${toggle}').getAttribute('aria-expanded') === 'true'`);
     assert.ok(await evaluate(is(toggle)), 'focus stays');
-    await press('Tab'); // Delete block, last in the row
-    await press('Tab');
+    for (const _ of [1, 2]) await press('Tab');
     await wait(is(`${PLACE} input[name=row]`));
     const [frame, start] = await evaluate(area);
     assert.equal(await evaluate(`document.querySelector('${PLACE} [data-slot=agility-place-status]').textContent`),

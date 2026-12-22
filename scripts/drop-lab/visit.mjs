@@ -28,7 +28,7 @@ const MEASURE = `(() => {
   return { page: seen(canvas, bar.bottom), room: Math.round(Math.max(0, floor - Math.max(0, bar.bottom))), wide: Math.round(canvas.width),
     panel: Math.round(Math.max(0, Math.min(aside.bottom, innerHeight) - aside.top)), preview: seen(preview), chosen: seen(chosen, bar.bottom),
     chosenAll: chosen ? Math.round(chosen.height) : 0, scroll: Math.round(scrollY), inner: document.querySelector('.inspector').scrollHeight,
-    fields: (() => { const b = document.querySelector('#all-fields'); const q = b?.checkVisibility() && b.getBoundingClientRect(); return q ? [Math.round(q.left), Math.round(q.top)] : null; })(), sideways: document.documentElement.scrollWidth > innerWidth };
+    fields: (() => { const b = document.querySelector('#all-fields'); const q = b?.checkVisibility() && b.getBoundingClientRect(); return q ? [Math.round(q.left), Math.round(q.top)] : null; })(), air: (() => { const r = (n) => document.querySelector('.inspector ui-button[aria-label="' + n + '"] [data-slot=button]')?.getBoundingClientRect(); const a = r('Layout'), b = r('Delete block'); return a && b && a.width ? Math.round(b.left - a.right) : null; })(), sideways: document.documentElement.scrollWidth > innerWidth };
 })()`;
 const only = (process.env.WAYS ?? '9').split(',').map(Number);
 await mkdir('lab-out', { recursive: true });
@@ -61,7 +61,7 @@ for (const way of only) test(`way ${way}`, { timeout: 400000 }, async (t) => {
   };
   for (const [width, height, theme, large] of [[1440, 900, 'light'], [900, 900, 'light'], [390, 844, 'light'],
     ...true ? [[1440, 900, 'dark'], [390, 844, 'dark']] : [],
-    [1700, 1000, 'light'], [390, 844, 'light', true], [1440, 900, 'light', true]]) {
+    [1700, 1000, 'light'], [1088, 900, 'light'], [390, 844, 'light', true], [1440, 900, 'light', true]]) {
     const at = `${width}-${theme}${large ? '-large' : ''}`;
     try {
       await open(width, height, theme, large);
