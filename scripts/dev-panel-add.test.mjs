@@ -64,14 +64,16 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
       const words = range.getBoundingClientRect(), button = document.querySelector('${PANEL}');
       const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
       const field = title.closest('.panel').querySelector('[data-block-type]:not([hidden])').getBoundingClientRect();
-      return { heading: words.right, line: title.getBoundingClientRect().height, start: field.top, left, right, top,
-        bottom, width, height, from: title.getBoundingClientRect().top, slot: button.dataset.slot,
+      const line = title.getBoundingClientRect();
+      return { heading: line.right, from: line.top, words: words.right, start: field.top, left, right, top, bottom,
+        width, height,
         text: button.textContent, wide: document.documentElement.clientWidth,
         sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     })()`);
     console.log(`PANEL ${lookName(look)} ${JSON.stringify(panel)}`);
     ok(Math.abs(panel.start - panel.from - 36 * scale) <= 1, 'the fields start where they did under the heading');
     ok(panel.left >= panel.heading + 4 && panel.right <= panel.wide - 4, 'the button is beside the heading, whole');
+    if (look[0] !== 320 || scale === 1) ok(panel.words <= panel.heading + 0.5, 'the heading is whole');
     ok(panel.bottom <= panel.start && panel.width >= 24 && panel.height >= 24, 'clear of the fields, and big enough');
     ok(panel.sideways <= 0, 'nothing scrolls sideways');
     const y = await evaluate('scrollY');
@@ -86,6 +88,12 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
     ok(open.bottom - open.top >= 200, `there is room to choose in: ${open.bottom - open.top} px`);
     ok(open.filter[0] >= open.top && open.filter[1] <= open.bottom, 'the filter shows');
     equal(open.y, y, 'the page stands still');
+    // Opened and closed, the button looks as it did.
+    await me.press('Escape');
+    await me.settle();
+    const { width, height } = await evaluate(box(`document.querySelector('${PANEL}')`));
+    equal(`${width} × ${height}`, `${panel.width} × ${panel.height}`);
+    await me.openWith(PANEL);
     // The last layout can be reached and pressed.
     const last = `${PALETTE} li:last-child [data-slot=button]`;
     const at = await evaluate(`(() => { const all = document.querySelectorAll('${last}'), el = all[all.length - 1];
