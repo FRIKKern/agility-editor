@@ -2,10 +2,11 @@
 // the press is taken to the result (../chrome/standalone-proof.js). One who has scrolled, pressed or typed stays where
 // they are: the bar's place for words (../chrome/said-place.js) says how it went, and until the result is seen, Check
 // page in the header is Show result.
-import { putSaid, sayIn } from '../chrome/said-place.js';
+import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
 
 const ACTS = ['pointerdown', 'wheel', 'touchmove', 'keydown'];
-const FAILED = 'Couldn’t check', CLEAN = 'Clean on Web, Email and Terminal', NOTHING = /^Clean| not checked$/;
+const FAILED = 'Couldn’t check', CLEAN = 'Clean on Web, Email and Terminal';
+const isClean = (/** @type {string} */ part) => part.startsWith('Clean') && !part.endsWith('with gaps');
 
 /** What the bar says of a result, and the same for little room. Of several parts the short one has the first that found
  * something. @param {string} how the result's first line @param {number} fixes how many things are listed to fix */
@@ -13,8 +14,9 @@ function wordsFor(how, fixes) {
   if (how === FAILED) return ['Check page couldn’t finish', 'Check page couldn’t finish.'];
   const all = how === 'Blocked' && fixes ? `${fixes} ${fixes === 1 ? 'thing' : 'things'} to fix`
     : how.replace(/\.$/, '');
-  const parts = all.split(' · '), found = parts.find((part) => !NOTHING.test(part)) ?? parts[0];
-  const short = all === CLEAN ? 'All clean' : `${found}${parts.length > 1 ? ', and more' : ''}`;
+  const parts = all.split(' · '), rest = parts.filter((part) => !isClean(part));
+  const first = rest.find((part) => !part.endsWith(' not checked')) ?? rest[0] ?? parts[0];
+  const short = all === CLEAN ? 'All clean' : `${first}${rest.length > 1 ? ', and more' : ''}`;
   return [`Check page is done: ${all}`, `Checked. ${short}.`];
 }
 
@@ -37,6 +39,8 @@ export function mountCheckDone(doc, editor) {
    * @param {string} text @param {string} [short] */
   const tell = (text, short = '') => {
     if (text === told) return;
+    // Read out when it comes. A count that changes is said by the summary beside the surfaces.
+    words.toggleAttribute('data-quiet', !!told);
     told = text;
     sayIn(words, text, { short });
     Object.assign(button.style, text ? { inlineSize: `${button.getBoundingClientRect().width}px`, paddingInline: '0' }
@@ -44,6 +48,12 @@ export function mountCheckDone(doc, editor) {
     button.textContent = text ? 'Show result' : label;
     button.title = text ? 'Go to what Check page found' : title;
     if (!text && doc.activeElement !== result) result.removeAttribute('aria-live');
+  };
+
+  /** What the result says now: the one place its count is kept. */
+  const say = () => {
+    const [text, short] = wordsFor(state.textContent ?? '', doc.querySelectorAll('#proof-issues > li').length);
+    tell(`${text}. The result is at the bottom of the page.`, short);
   };
 
   check.addEventListener('action', (event) => {
@@ -59,20 +69,19 @@ export function mountCheckDone(doc, editor) {
     if (!acted && win.scrollY === y && /** @type {CustomEvent} */ (event).detail) return;
     event.preventDefault();
     const { top, bottom } = state.getBoundingClientRect();
-    // In the window it is read where it stands, and said by its own region. So it is where the bar has no place.
+    // In the window it is read where it stands, and said by its own region. So it is where the bar can't say it.
     if (top + bottom >= 0 && top + bottom <= 2 * win.innerHeight) return;
     // An answer to the press: an open text's hint, an answer too, comes back once this one goes.
+    if (!editor.isConnected || !saidPlace(editor)) return;
     placed ||= putSaid(editor, [words], 'answer', { fits: true, empty: () => tell('') });
-    if (!placed) return;
     result.setAttribute('aria-live', 'off'); // The bar says it, once.
-    queueMicrotask(() => {
-      const [text, short] = wordsFor(state.textContent ?? '', doc.querySelectorAll('#proof-issues > li').length);
-      tell(`${text}. The result is at the bottom of the page.`, short);
-    });
+    queueMicrotask(say);
   });
-  // The result is seen, or an edit or a new check has cleared it.
+  // The result is seen, or an edit or a new check has cleared it. Until then its count can change, as with the
+  // Terminal's width.
   new win.IntersectionObserver((seen) => { if (seen.at(-1)?.isIntersecting) tell(''); }, { threshold: 0.5 })
     .observe(state);
-  new win.MutationObserver(() => { if (result.getAttribute('tabindex') !== '0') tell(''); })
-    .observe(result, { attributes: true, attributeFilter: ['tabindex'] });
+  new win.MutationObserver(() => {
+    if (told) result.getAttribute('tabindex') === '0' ? say() : tell('');
+  }).observe(result, { subtree: true, childList: true, characterData: true, attributeFilter: ['tabindex'] });
 }
