@@ -1,5 +1,5 @@
 // Undo and Redo by key: who gets them, and what comes before.
-import { FORM } from '../canvas/open-box.js';
+import { isForm } from '../canvas/open-box.js';
 
 /** What a key asks for, unless words are being written. The buttons of an open form belong to its words: the form takes
  * its own keys. @param {KeyboardEvent} ev @returns {'undo' | 'redo' | ''} */
@@ -10,7 +10,7 @@ function askedSide(ev) {
   if (ev.composedPath().some((target) => {
     const node = /** @type {Element} */ (target);
     return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName)
-      || node.matches?.(`:read-write, ${FORM}`);
+      || node.matches?.(':read-write') || isForm(node);
   })) return '';
   return key === 'y' || ev.shiftKey ? 'redo' : 'undo';
 }
