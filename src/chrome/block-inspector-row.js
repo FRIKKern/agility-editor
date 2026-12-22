@@ -1,3 +1,4 @@
+import { askFirst } from '../canvas/open-box.js';
 import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
 import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
@@ -8,106 +9,9 @@ import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 import { locked } from './save-lock.js';
+import { keepSelectedClear } from './selected-in-view.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
-const CANVAS = '[data-slot=agility-canvas]';
-/** The room kept above a block brought in by its top, for its focus ring. */
-const RING = 16;
-
-/**
- * Under 1660 px the inspector is a sheet pinned over the bottom of the canvas while a block is selected (index.html),
- * so a block can end up under it when selected or refocused. This lifts the block clear using its scroll margin.
- * Wider, the inspector is a column beside the canvas, and a block selected or focused outside the window (a new one
- * added at the end, or one reached by the arrows) is brought into it: the editor focuses blocks without scrolling.
- * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
- * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
- * handler would move the block.
- * @param {Document} doc @param {ShellEditor} editor
- */
-function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
-  const win = doc.defaultView;
-  if (!win) return;
-  let pressed = false;
-  let pending = false;
-  // A drag has the panel low, so that the page is in view. It stays so after the drop, until the author does
-  // something else than move: a panel that grew at once would push the blocks just moved out of the window.
-  const low = (/** @type {boolean} */ on) => {
-    Object.assign(aside.style, { position: on ? 'static' : '', maxHeight: '' });
-  };
-  const other = (/** @type {Event} */ event) => {
-    const { key = '', altKey = false } = /** @type {KeyboardEvent} */ (event);
-    if (key !== 'Alt' && !(altKey && key.startsWith('Arrow'))) low(false);
-  };
-  editor.addEventListener('bp-agility:ops', () => { if (pressed) low(true); });
-  for (const type of ['pointerdown', 'keydown']) win.addEventListener(type, other, true);
-  const reveal = () => {
-    pending = false;
-    const [id, other] = editor.selected;
-    const style = win.getComputedStyle(aside);
-    if (!id || other) return;
-    const node = /** @type {HTMLElement | undefined} */ ([...editor.querySelectorAll('[data-slot=agility-block]')]
-      .find((block) => block instanceof win.HTMLElement && block.dataset.blockId === id));
-    if (!node) return;
-    const { top, bottom } = node.getBoundingClientRect();
-    const sheet = style.position === 'sticky' && style.bottom !== 'auto';
-    const end = sheet ? aside.getBoundingClientRect().top : win.innerHeight;
-    // A short canvas fits above the sheet as a whole. Aligning the last block alone
-    // leaves the bottom gutter and the edge of its selection behind the sheet.
-    if (sheet && bottom > end) {
-      const canvas = node.closest(CANVAS)?.getBoundingClientRect();
-      if (canvas && canvas.height > 0 && Math.ceil(canvas.height) < end) {
-        win.scrollBy({ top: Math.ceil(canvas.bottom - end), behavior: 'instant' });
-        return;
-      }
-    }
-    // The bar's line of words can stand at the top of the window (said-place.js).
-    const from = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
-    if (top >= from && bottom <= end) return;
-    // A block taller than the room (an image at phone width and 200 % text) shows its top, with room for its ring:
-    // its name, words and picture start there. Aligned by its bottom, only an empty box and its handles showed.
-    if (bottom - top + RING <= end - from) {
-      // The desktop column has no sheet scroll margin. Keep the ring inside the viewport even
-      // when scrollIntoView rounds a fractional bottom edge to the nearest CSS pixel.
-      const margin = node.style.scrollMarginBlock;
-      if (!sheet) node.style.scrollMarginBlock = '4px';
-      node.scrollIntoView({ block: 'nearest' });
-      if (!sheet) node.style.scrollMarginBlock = margin;
-      return;
-    }
-    const margin = node.style.scrollMarginTop;
-    node.style.scrollMarginTop = `${RING}px`;
-    node.scrollIntoView({ block: 'start', behavior: 'instant' });
-    node.style.scrollMarginTop = margin;
-  };
-  const release = () => {
-    pressed = false;
-    if (pending) reveal();
-  };
-  const queueReveal = () => {
-    if (pressed) pending = true;
-    else reveal();
-  };
-  win.addEventListener('pointerdown', () => { pressed = true; }, true);
-  win.addEventListener('pointerup', release);
-  win.addEventListener('pointercancel', release);
-  win.addEventListener('blur', release);
-  // A selection made while focus is on a control outside the canvas and the inspector (the bar's Undo bringing a
-  // deleted block back) leaves the page put: the pressed control stays in the window, and focus moving to the block
-  // brings it in (below).
-  editor.addEventListener('bp-agility:select', () => {
-    const at = doc.activeElement;
-    if (!at || at === doc.body || at === editor || at.closest(CANVAS) || aside.contains(at)) queueReveal();
-  });
-  editor.addEventListener('focusin', (event) => {
-    if (event.target instanceof win.Element && event.target.closest(CANVAS)) queueReveal();
-  });
-  // Restoring the controls after a write can move the paragraph below the fold again.
-  return () => {
-    const focus = doc.activeElement;
-    if (focus?.matches('[data-slot=agility-block]') && editor.contains(focus)) queueReveal();
-  };
-}
-
 /**
  * Mounts the block inspector first in the standalone inspector, which keeps it in view beside or under the canvas.
  * A valid edit is one patch-block op through the editor's apply, so it lands in history as one undo step; the
@@ -156,17 +60,27 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   panel.classList.add('panel');
   panel.prepend(title);
   aside.prepend(panel);
+  // A field that is marked can't be applied. Undo, or another width, waits until the author has put it right.
+  askFirst(editor, () => {
+    inspector.mark();
+    const wrong = /** @type {HTMLElement | undefined} */ ([...panel.querySelectorAll('[data-invalid]')]
+      .find((field) => field.matches('input, textarea') && !field.closest('[hidden]')));
+    wrong?.focus();
+    return !wrong;
+  });
   const place = mountPlaceFields(doc, editor, panel, () => locked(editor));
   mountEmptyPage(doc, editor, panel);
 
-  const sync = (selectionChanged = false, cancel = false) => {
+  /** `undone`: blocks whose kept words go. */
+  const sync = (selectionChanged = false, cancel = false, /** @type {string[]} */ undone = []) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
     const readOnly = saving() ? editor.hasAttribute('readonly') : editor.readOnly;
     const state = { block, readOnly, onlyBlock: blocks.length === 1, fields: editor.fields,
       values: editor.values, cancel };
-    return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
+    const keeps = blocks.map(({ id }) => id).filter((id) => !undone.includes(id));
+    return inspector.sync(state, new Set(keeps), selectionChanged);
   };
 
   // Said beside Apply, where the author is, when the save an apply waited for fails.
@@ -178,7 +92,14 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
   note.style.cssText = 'flex-basis: 100%; margin: 0; color: var(--ui-foreground)';
   panel.querySelector('[data-slot=agility-block-actions]')?.append(note);
   const say = (/** @type {string} */ words = '') => { note.textContent = words; note.hidden = !words; };
-  editor.addEventListener('bp-agility:select', () => { say(); sync(true); });
+  /** What was said of words kept for the block that is chosen just now. Undo chooses the block it changes, and tells of
+   * its step right after. */ let back = '';
+  editor.addEventListener('bp-agility:select', () => {
+    say();
+    back = inspector.kept(editor.selected[0]) ?? '';
+    sync(true);
+    if (back) queueMicrotask(() => { back = ''; });
+  });
   editor.addEventListener('bp-agility:ops', () => say());
   // The save has ended: apply what waited, unless the author is still in a field, whose own Tab or Enter applies it.
   // After the shell has settled its controls, since the apply starts the next save. A save that failed leaves the
@@ -207,8 +128,16 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft, i
     keepSheetFocusInView(doc.defaultView, aside, () => settle());
     settle = fitSheetToRoom(doc.defaultView, aside);
   }
-  // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save.
-  editor.addEventListener('bp-agility:ops', () => sync());
+  // A bind, an unbind or its undo changes which slot the field owns: resync now, not after the save. Words that were
+  // kept for a block are about the block as it was: when Undo or Redo changes it, they go, and the panel says so.
+  editor.addEventListener('bp-agility:ops', (event) => {
+    const { history, ops } = /** @type {CustomEvent} */ (event).detail ?? {}, [chosen] = editor.selected;
+    /** @type {string[]} */ const undone = history ? ops.map((/** @type {{ id: string }} */ { id }) => id) : [];
+    const lost = undone.map((id) => id === chosen && back || inspector.kept(id)).find(Boolean);
+    sync(false, Boolean(back) && undone.includes(chosen), undone);
+    const words = lost?.split(' wasn’t applied')[0], by = history === 'redo' ? 'Redo' : 'Undo';
+    if (words) say(`${words} is gone: ${by} changed that block.`);
+  });
   const Observer = doc.defaultView?.MutationObserver;
   const attributeFilter = ['readonly', 'draft-saving'];
   if (Observer) new Observer(() => sync()).observe(editor, { attributes: true, attributeFilter });

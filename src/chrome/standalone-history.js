@@ -1,4 +1,4 @@
-import { FORM } from '../canvas/open-box.js';
+import { FORM, WRITING } from '../canvas/open-box.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createHistoryPanel } from './history-panel.js';
 import { historyStore, STORED_STEPS } from './standalone-history-store.js';
@@ -28,9 +28,6 @@ export const pageShort = (words) => words === HISTORY_CLEARED ? 'Undo starts ove
     : Object.values(HISTORY_NOT_KEPT).includes(words) ? "Undo can't be kept after a reload."
       // What happened comes first. The button beside it, or a second sentence, says how to go back.
       : /^[^.]+\./.exec(words)?.[0] ?? words;
-
-/** Where words are written that aren't in the page yet: a text or a form on the canvas, or a field beside it. */
-const WRITING = `[data-slot=agility-text], ${FORM}, [data-slot=agility-block-inspector] :is(input, textarea)`;
 
 /** @param {HistoryEditor} el @param {Ledger} ledger */
 export function mountStandaloneHistory(el, ledger) {

@@ -7,6 +7,7 @@
 // refused), Copy is hidden and Load asks nothing; an edit made after that is unsaved as a refused save's is, so Copy
 // shows and leaving the page warns. The buttons' words wrap at large text, and focus stays in view in the dialog.
 
+import { WRITING } from '../canvas/open-box.js';
 import { BUTTON_WRAP } from './button.js';
 import { focusInView, keepFocusInView } from './focus-in-view.js';
 import { HOLDS_CHANGES } from './standalone-save-state.js';
@@ -139,7 +140,7 @@ export function mountConflict(el, retry, hooks) {
       hooks.hold?.(on ? `${HELD}, then run Check page.` : '');
       track();
       // Nobody who is writing loses the caret, and the letters after it. The line is announced as it stands.
-      if (!appears || doc.activeElement?.closest?.('[data-slot=agility-text]')) return;
+      if (!appears || doc.activeElement?.closest?.(WRITING)) return;
       // At phone width the line sits at the top of the page, far above the block being edited.
       const region = doc.getElementById('draft-error');
       region?.focus();
