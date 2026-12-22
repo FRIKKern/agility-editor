@@ -51,7 +51,9 @@ export async function play(tab, frames, width) {
       pen.fillRect(0, 900, board.width, line);
       pen.fillStyle = '#fff';
       pen.font = '20px sans-serif';
-      pen.fillText(keys.slice(${width < 640 ? -5 : -14}).join('   '), 16, 900 + 31);
+      let from = keys.length - 1;
+      while (from > 0 && pen.measureText(keys.slice(from - 1).join('  ')).width < board.width - 32) from--;
+      pen.fillText(keys.slice(Math.max(0, from)).join('  '), 16, 900 + 31);
     };
     const recorder = new MediaRecorder(board.captureStream(30), { mimeType: 'video/webm;codecs=vp8',
       videoBitsPerSecond: 4000000 }), parts = [];

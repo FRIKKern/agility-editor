@@ -66,6 +66,17 @@ test('cells may share a paragraph with their neighbours, never a word', () => {
   assert.equal(as(['4,50', 'Tea', 'Cake']).moved, 1);
 });
 
+test('words around a pasted table may stand alone or join it, never what is outside', () => {
+  const want = pasted(cases.find(({ name }) => name === 'L7'), 'middle'), all = want.slice(2, -1).map(textOf);
+  const split = (/** @type {string[]} */ ...texts) =>
+    compare(want, read(around(texts.map((text) => ({ text }))))).split;
+  const [before, first, ...rest] = all, last = rest.pop(), end = rest.pop();
+  assert.deepEqual([before, first, end, last], ['Before', 'Ferries run all summer.', 'Bikes travel free.', 'after']);
+  assert.ok(split(...all));
+  assert.ok(split(`${before} ${first}`, ...rest, `${end} ${last}`));
+  assert.equal(split(before, `${first} ${rest[0]}`, ...rest.slice(1), end, last), false, 'a paragraph and a cell');
+});
+
 test('list signs may stay or go', () => {
   const each = cases.find(({ name }) => name === 'L5'), want = pasted(each, 'empty');
   const signed = want.map((unit) => ['Coat', 'Boots'].includes(unit.text) ? { text: `· ${unit.text}` } : unit);

@@ -50,7 +50,11 @@ describe('measured by hand', { concurrency: 3 }, () => {
       await page.hit('ArrowRight');
       assert.deepEqual((await page.notes()).filter((each) => !before.includes(each)), []);
       await page.hit('k', 2);
-      assert.match((await page.notes()).filter((each) => !before.includes(each)).join(), /Select the words to link/);
+      const linked = await page.notes();
+      assert.match(linked.filter((each) => !before.includes(each)).join(), /Select the words to link/);
+      assert.equal(await page.writable(), true);
+      await page.hit('Escape');
+      assert.equal(await page.writable(), false, 'a closed text is seen to be closed');
     });
     await t.test('the caret keeps its place on the way to the next line', async (s) => {
       const two = 'The first line of a single paragraph\nis followed by a second one like it';

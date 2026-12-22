@@ -4,8 +4,8 @@
 import { readFileSync } from 'node:fs';
 
 /** @typedef {{ text: string, italic?: boolean, bold?: boolean, href?: string }} Run */
-/** One paragraph to expect. Neighbouring cells may share one. @typedef {{ text?: string, runs?: Run[], cell?: boolean,
- *   kind?: string }} Unit */
+/** One paragraph to expect. Neighbouring cells may share one, and so may one that `joins` its neighbour.
+ * @typedef {{ text?: string, runs?: Run[], cell?: boolean, joins?: 'next' | 'previous', kind?: string }} Unit */
 /** One paragraph as read. @typedef {{ text: string, runs: Run[], kind?: string, box?: number[] }} Seen */
 /** @typedef {{ name: string, from?: string, plain?: string, html?: string, units?: Unit[], signs?: string[],
  *   counts?: boolean, refusable?: boolean, long?: number }} Case */
@@ -40,18 +40,17 @@ export const runsOf = (unit) => unit.runs ?? [{ text: unit.text ?? '' }];
 /** @param {Unit} unit */
 export const textOf = (unit) => tidy(runsOf(unit).map((run) => run.text).join(''));
 
-/** The paragraphs around and in a paste. The words before it join its first paragraph and the words after it its last;
- * beside a cell they may also stand alone. @param {Case} each @param {keyof typeof PLACES} place @returns {Unit[]} */
+/** The paragraphs around and in a paste. The words before it join its first paragraph and the words after it its last.
+ * Where the text has cells they may also stand alone. @param {Case} each @param {keyof typeof PLACES} place
+ * @returns {Unit[]} */
 export function pasted(each, place) {
   const { before, after } = PLACES[place], units = [...each.units ?? []];
+  if (before && units.some((unit) => unit.cell))
+    return around([{ text: before, joins: 'next' }, ...units, { text: after, joins: 'previous' }]);
   if (before) {
-    if (units[0].cell) units.unshift({ text: before, cell: true });
-    else units[0] = { ...units[0], runs: [{ text: before }, ...runsOf(units[0])] };
-  }
-  const last = units[units.length - 1];
-  if (after) {
-    if (last.cell) units.push({ text: after, cell: true });
-    else units[units.length - 1] = { ...last, runs: [...runsOf(last), { text: after }] };
+    units[0] = { ...units[0], runs: [{ text: before }, ...runsOf(units[0])] };
+    const last = units[units.length - 1];
+    units[units.length - 1] = { ...last, runs: [...runsOf(last), { text: after }] };
   }
   return around(units);
 }
@@ -84,15 +83,17 @@ export function countWords(want, got) {
 /** Whether `got` holds each unit as its own paragraph; cells beside each other may share one.
  * @param {Unit[]} want @param {string[]} got */
 export function sameSplit(want, got) {
+  const may = (/** @type {number} */ i) => i + 1 < want.length && ((want[i].cell && want[i + 1].cell)
+    || want[i].joins === 'next' || want[i + 1].joins === 'previous');
   let at = 0;
   for (const text of got) {
     if (at >= want.length) return false;
-    const { cell } = want[at];
-    // Cells in one paragraph may be kept apart by a space, a tab or a line end.
-    const whole = cell ? tidy(text.replace(/\n/g, ' ')) : text;
-    let joined = textOf(want[at++]);
-    while (joined !== whole && cell && want[at]?.cell) joined += ` ${textOf(want[at++])}`;
+    // What shares a paragraph may be kept apart in it by a space, a tab or a line end.
+    const whole = may(at) ? tidy(text.replace(/\n/g, ' ')) : text;
+    let joined = textOf(want[at]);
+    while (joined !== whole && may(at)) joined += ` ${textOf(want[++at])}`;
     if (joined !== whole) return false;
+    at++;
   }
   return at === want.length;
 }
