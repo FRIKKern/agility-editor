@@ -39,6 +39,13 @@ export const JOBS = [
       + ' scripts/rich-typed.mjs',
     minutes: 5,
   },
+  // Who owns the author's words while the page saves, loads, undoes or changes size: red when a case is wrong that is
+  // not on the list in test-support/text-owner-today.json, or passes and is still on it.
+  {
+    name: 'who owns the words',
+    run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known',
+    minutes: 15,
+  },
   // agility may hold 4 GitHub-hosted jobs at once, main included: pr.yml and main.yml run 2 of these at a time
   // (max-parallel: 2) and at most 2 runs go at once (held by hand; GitHub cannot cap runs without cancelling them).
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run), and

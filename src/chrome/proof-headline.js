@@ -29,24 +29,25 @@ const levelOf = ({ level }) => Math.min(6, Math.max(1, Math.round(typeof level =
 /**
  * Whether readers lose the page's main heading: the draft has headings, and every heading at its top level is left
  * out of the live page (a bound field with no value yet, or no words).
- * @param {readonly Block[]} blocks @param {FieldTitles} [fields]
+ * @param {readonly Block[]} blocks @param {FieldTitles} [fields] @param {object} [values] the fields' words
  */
-export function losesMainHeading(blocks, fields) {
+export function losesMainHeading(blocks, fields, values) {
   const headings = blocks.filter(isHeading);
   if (!headings.length) return false;
   const top = Math.min(...headings.map(levelOf));
-  return headings.every((block) => levelOf(block) !== top || !liveReaderBlock(block, fields));
+  return headings.every((block) => levelOf(block) !== top || !liveReaderBlock(block, fields, values));
 }
 
 /**
  * The fields of the blocks readers miss because the document no longer has their field, one per block. Such a block
  * warns and doesn't block, as one whose field has no value yet, but it can't be filled, so the Proof names it apart.
- * @param {readonly Block[]} blocks @param {FieldTitles} [fields] @returns {string[]}
+ * @param {readonly Block[]} blocks @param {FieldTitles} [fields] @param {object} [values]
+ * @returns {string[]}
  */
-export function goneFields(blocks, fields) {
+export function goneFields(blocks, fields, values) {
   return blocks.flatMap((block) => {
     const field = boundField(block);
-    return field && fieldGone(field, fields) && !liveReaderBlock(block, fields) ? [field] : [];
+    return field && fieldGone(field, fields) && !liveReaderBlock(block, fields, values) ? [field] : [];
   });
 }
 
@@ -59,11 +60,13 @@ export const warningsOnWeb = (count) => `${count} ${count === 1 ? 'warning' : 'w
  * and never calls Web clean.
  * @param {readonly Block[]} blocks @param {FieldTitles | undefined} fields
  * @param {number} omitted the blocks the live page leaves out @param {number} [warnings] the Proof's heading warnings
+ * @param {object} [values] the fields' words
  */
-export function cleanHeadline(blocks, fields, omitted, warnings = 0) {
+export function cleanHeadline(blocks, fields, omitted, warnings = 0, values = undefined) {
   if (warnings) return warningsOnWeb(warnings);
   const empty = blocks.length > 0 && omitted >= blocks.length;
-  return empty || losesMainHeading(blocks, fields) || goneFields(blocks, fields).length ? CLEAN_WITH_GAPS : CLEAN;
+  return empty || losesMainHeading(blocks, fields, values) || goneFields(blocks, fields, values).length
+    ? CLEAN_WITH_GAPS : CLEAN;
 }
 
 /**

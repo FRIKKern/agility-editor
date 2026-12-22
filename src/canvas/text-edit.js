@@ -5,6 +5,7 @@ import { shortLabel } from '../model/block-name.js';
 import { fieldTitle } from '../model/bound-display.js';
 import { fieldGone, NO_LONGER } from '../model/missing-field.js';
 import { deepActiveElement } from './canvas-focus.js';
+import { COMPOSING, markComposing } from './composing.js';
 import { coverWords, textHost } from './text-host.js';
 
 export { textField, textHost } from './text-host.js';
@@ -214,11 +215,14 @@ export function editText(node, edit, draft) {
   // press's own drag is never cut short.
   const held = () => { if (!focused()) finish(false); }; // a press back into the box keeps it open
   box.addEventListener('blur', () => {
-    if (open) queueMicrotask(() => {
+    const leave = () => {
       if (!open || (box.isConnected && doc.hasFocus?.() === false)) return;
       if (!wait(held)) finish(false);
-    });
+    };
+    // Leaving ends a letter that was being composed: its last form comes first.
+    if (open) box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
   });
+  markComposing(box);
   const restore = edit.field && coverWords(host, box);
   if (!restore) host.replaceChildren(box);
   if (edit.continuation) {

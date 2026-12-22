@@ -4,6 +4,7 @@ import { acceptsFieldValue, fieldPath } from '../model/binding.js';
 import { budget, preheaderHtml, spacer } from './mail-inbox-copy.js';
 import { isMailbox } from './mail-address.js';
 import { boundValue, CONTROL, plainText } from './mail-plain-text.js';
+import { cleanStored } from './mail-stored.js';
 import { OpRefused } from './place.js';
 
 const { apply, construct, defineProperty: define, getOwnPropertyDescriptor: describe, getPrototypeOf, ownKeys } =
@@ -140,7 +141,7 @@ function resolveCopy(words, fields, path) {
 }
 
 function readDocument(doc) {
-  const source = copy(doc, 'doc');
+  const source = cleanStored(copy(doc, 'doc'));
   const fields = source.values ?? (source.fields === undefined ? { __proto__: null } : source.fields);
   if (!isRecord(fields)) refuse('mail-data', 'doc.fields', 'expected a field record');
   return { source, fields };

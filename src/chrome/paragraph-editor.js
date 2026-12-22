@@ -7,6 +7,7 @@ import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { formatRuns, revise } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
 import { NARROW } from './link-field.js';
+import { locked } from './save-lock.js';
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
  * @param {ReturnType<typeof import('./field-flow.js').fieldFlow>} flow
@@ -18,7 +19,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   const edit = createChromeButton(doc, 'Edit paragraph', () => open(), true);
   const look = createChromeButton(doc, 'Lead paragraph', () => {
     const block = current();
-    if (!block || editor.readOnly) return;
+    if (!block || locked(editor)) return;
     const tone = block.tone === 'lead' ? 'body' : 'lead';
     editor.apply({ op: 'paragraph-content', id: block.id, tone: true, set: { tone } }, 'Changed paragraph style');
   }, true);
@@ -50,7 +51,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   let editing;
   function open() {
     const block = current();
-    if (!block || editor.readOnly || !flow.prose(block) || editing) return false;
+    if (!block || locked(editor) || !flow.prose(block) || editing) return false;
     const name = block.binding?.field, field = fields.find(f => f.name === name);
     if (name && !field) return false;
     const source = name ? flow.valueOf(name) ?? block.binding.fallback ?? '' : block.text ?? block.content ?? '';
@@ -164,8 +165,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       // The paragraph is edited in place. This form stays for a field's words, and for links on a narrow window.
       edit.host.hidden = !block?.binding && paperState(doc) === 'ready' && !narrow();
       look.slot.setAttribute('aria-pressed', String(block?.tone === 'lead'));
-      look.setDisabled(editor.readOnly || control.hidden);
-      edit.setDisabled(editor.readOnly || control.hidden || (Boolean(block?.binding) &&
+      look.setDisabled(locked(editor) || control.hidden);
+      edit.setDisabled(locked(editor) || control.hidden || (Boolean(block?.binding) &&
         !fields.some(f => f.name === block.binding.field)));
       if (editing && !editor.contains(editing.form)) editing = null;
       if (editing && editing.id !== block?.id) editing.finish();

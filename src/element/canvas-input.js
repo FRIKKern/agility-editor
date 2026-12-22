@@ -103,7 +103,12 @@ export function createCanvas(doc, ctrl) {
   const open = canvasWriter(canvas, ctrl, say, run => pressing && Boolean(held = run));
   const start = (/** @type {Event} */ ev, key = '', at = ev.target, press = undefined) => {
     const node = liveBlock(canvas, at);
-    return !!node && (!key || ev.target === node) && open(node, key, 'edit', false, press);
+    if (!node || (key && ev.target !== node)) return false;
+    // A move by key still shown lands first. Later it would take the open text away.
+    const { blockId } = node.dataset, moved = ctrl.keyRunActive();
+    if (moved) ctrl.finishKeyRun();
+    return open(moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node, key, 'edit', false,
+      press);
   };
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {

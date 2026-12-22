@@ -1,5 +1,6 @@
-// Typing into the next inspector field while the last edit saves: every key is kept, and the Tab out of the field
-// applies it once the save ends, as it does when nothing is saving.
+// Typing into an inspector field while the page is being replaced (a reset, or loading the newer version): every key is
+// kept, and the Tab out of the field applies it if the page stays. During the save of an edit nothing waits
+// (../../test/late-while-saving.test.mjs).
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
@@ -17,7 +18,7 @@ function saving() {
   const host = /** @type {any} */ (doc.querySelector('bp-agility'));
   const editor = Object.defineProperties(host, Object.getOwnPropertyDescriptors({
     section: createM1Page(), selected: ['h1'], fields: [],
-    get readOnly() { return host.hasAttribute('readonly'); },
+    get readOnly() { return host.hasAttribute('readonly') || host.hasAttribute('draft-saving'); },
     set readOnly(value) { host.toggleAttribute('readonly', value); },
     /** @param {any} op */
     apply(op) {
@@ -43,10 +44,12 @@ function saving() {
   } finally {
     Reflect.deleteProperty(globalThis, 'DOMParser');
   }
-  // As the standalone shell does: read-only, busy and draft-unsaved together, then the busy panels are told.
+  // As the standalone shell does while it replaces the page: the mark, busy and draft-unsaved together, then the busy
+  // panels are told.
   const save = async (/** @type {boolean} */ on, failed = false) => {
     busy = on;
-    editor.readOnly = on;
+    if (on) editor.setAttribute('draft-saving', 'load');
+    else editor.removeAttribute('draft-saving');
     editor.toggleAttribute('draft-unsaved', failed);
     follow(on);
     await setImmediate();
@@ -54,7 +57,7 @@ function saving() {
   return { window, doc, editor, calls, save };
 }
 
-test('keys typed while the last edit saves are kept, and the Tab out applies them when the save ends', async (t) => {
+test('keys typed while the page is held are kept, and the Tab out applies them when it is let go', async (t) => {
   const { window, doc, editor, calls, save } = saving();
   t.after(() => window.close());
   editor.dispatchEvent(new window.Event('bp-agility:select'));
@@ -62,7 +65,7 @@ test('keys typed while the last edit saves are kept, and the Tab out applies the
   const apply = /** @type {HTMLElement} */ (
     doc.querySelector('.inspector ui-button[aria-label=Apply] [data-slot=button]'));
   await save(true);
-  assert.equal(anchor.readOnly, false, 'the next field takes keys while the last edit saves');
+  assert.equal(anchor.readOnly, false, 'the next field takes keys meanwhile');
   anchor.focus();
   anchor.value = 'hours';
   anchor.dispatchEvent(new window.Event('input'));

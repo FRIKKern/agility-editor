@@ -24,7 +24,9 @@ export async function saving(t, failAt = 0, hold = 1) {
   for (const key of ['section', 'rev', 'readOnly']) {
     Object.defineProperty(editor, key, { get: () => el[key], set: value => { el[key] = value; } });
   }
-  editor.toggleAttribute = el.toggleAttribute.bind(el);
+  for (const name of ['toggleAttribute', 'setAttribute', 'removeAttribute', 'getAttribute', 'hasAttribute']) {
+    editor[name] = el[name].bind(el);
+  }
   el.addEventListener('bp-agility:ops', () => editor.dispatchEvent(new Event('bp-agility:ops')));
   await bootStandalone(editor);
   const puts = [];

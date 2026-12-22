@@ -49,8 +49,8 @@ export async function prove(origin, { section, fields, rev, values }, frames = F
     const snapshot = await measureLive(file, port, frames);
     const links = stylesheets(loadBarkuiAssets(ROOT, PARTS).baseCss);
     // The 200 % text pass runs in its own tab while the editor's canvases are measured.
-    const [{ canvasFrames, dropped }, large] = await Promise.all([measureCanvases(origin, port, { section, fields },
-      { frames, liveBlocks: snapshot.blocks, dir, links }), measureLarge(file, port)]);
+    const [{ canvasFrames, dropped }, large] = await Promise.all([measureCanvases(origin, port,
+      { section, fields, values }, { frames, liveBlocks: snapshot.blocks, dir, links }), measureLarge(file, port)]);
     const { input, findings } = liveProofInput({ ...snapshot, rev, canvas_frames: canvasFrames }, section);
     const largeFindings = largeTextFindings(large, section);
     const bundle = withLargeText(judge(input), largeFindings);
