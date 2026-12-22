@@ -77,10 +77,11 @@ export async function reader(t, look) {
   await evaluate(`scrollBy({ top: document.querySelector('[data-block-id="${HERE}"]').getBoundingClientRect().top - 120,
     behavior: 'instant' })`);
   await still();
+  // Not "interactive": the page's scripts run after that, so a test could look before the page had kept anything.
   const reload = async () => {
     await evaluate('window.__before = true');
     await send('Page.reload');
-    await wait('!window.__before && document.readyState !== "loading"');
+    await wait('!window.__before && document.readyState === "complete"');
   };
   const ready = async () => {
     await wait(`${EDITOR}?.readOnly === false && ${PLACE}.images === 3`, 30000);
