@@ -123,7 +123,7 @@ test('a Compact picture resized into the action follows a Wide move at 390px', {
   await open('/', ready, 'light');
   await pickFrame(tab, 430, 'img');
   const before = await evaluate(`${editor}.rev`);
-  await key('ArrowDown', 'ArrowDown', 8);
+  await key('ArrowDown', 'ArrowDown', 9);
   await until(() => evaluate(`${ready} && ${editor}.rev`), rev => !!rev && rev !== before);
   deepEqual(await evaluate(`${editor}.section.layout.frames.compact.places.img.area`), [6, 1, 13, 9]);
   await pickFrame(tab, 1440, 'img');
