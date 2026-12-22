@@ -93,7 +93,7 @@ export function fieldFlow(editor, fields) {
   /** What the block's field shows in it now, undefined when that is nothing. */
   const held = block => !editor.accept && shown(block.id) !== block
     ? valueOf(block.binding.field) ?? block.binding.fallback : undefined;
-  /** The words the block goes back to where Stop filling takes formatting off the page, which the author hears first. */
+  /** The words the block goes back to where Stop filling takes formatting off the page: the author hears it first. */
   const loses = id => losesFormat(target(id), held(target(id))) ? valueWords(ownValue(target(id), 'text')) : null;
 
   /** Stops filling the block, which keeps what its field showed. */

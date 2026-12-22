@@ -81,4 +81,4 @@ export const read = (/** @type {any} */ ui, id = 'b0') => {
   return { gap: readerGap(ui.block(id), ui.editor.values, ui.editor.fields).message, href: shown.href,
     canvas: ui.canvas(id).textContent };
 };
-export const state = (/** @type {any} */ { editor }) => structuredClone({ section: editor.section, values: editor.values });
+export const state = (/** @type {any} */ { editor: { section, values } }) => structuredClone({ section, values });
