@@ -1,4 +1,4 @@
-// The author trial, lab for O1-AG-READY-COLUMNS-01: plays stories against the editor's own dev server, on main and
+// The author trial, lab for O1-AG-KEEP-THE-LOOK-01: plays stories against the editor's own dev server, on main and
 // on what it will be today in one job, and saves a picture after every step in trial-out/. It judges nothing: a person reads
 // the pictures. A story that cannot go on takes one last picture and the run goes on with the next.
 import { mkdir } from 'node:fs/promises';
@@ -22,7 +22,7 @@ try {
   const { files, said } = await makePictures(desk, out);
   console.log(said);
   await desk.close();
-  for (const [name, { on = ['base'], width, play }] of Object.entries(stories)) for (const site of on) {
+  for (const [name, { on = ['before', 'after'], width, play }] of Object.entries(stories)) for (const site of on) {
     const server = await sites[site].startDevServer(0);
     const me = await author({ port, url: server.url, out, name: `${name}.${site}`, width, files });
     played++;
