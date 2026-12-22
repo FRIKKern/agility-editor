@@ -1,4 +1,4 @@
-// What paper-editor-trial-tables.mjs pastes. A case with WAITS in its name fails until the editor is changed.
+// What paper-editor-trial-tables.mjs pastes, and what must come of it.
 import { readFileSync } from 'node:fs';
 
 export const SHARED = JSON.parse(
@@ -45,26 +45,25 @@ export const NOTHING = [
   ['another kind of file', '', '', 'application/pdf']];
 
 /** One plain word pasted into "Read the guide first.", where "the guide" is a link or italic. It takes the formatting
- * around it, as in the editor's file 2fec77a7. Name, formatting, selection, the runs saved. */
-const WAITS = 'waits for Barkpark', LINK = { href: 'https://example.org/guide' }, ITALIC = { italic: true };
+ * around it. Name, formatting, selection, the runs saved. */
+const LINK = { href: 'https://example.org/guide' }, ITALIC = { italic: true };
 const into = (name, look, from, to, middle) => ({ name, look, from, to,
   want: [{ text: 'Read ' }, ...middle, { text: ' first.' }] });
 export const INTO = [
   into('the start of a link', LINK, 5, 5, [{ text: 'NEW' }, { text: 'the guide', ...LINK }]),
-  into(`the middle of a link, ${WAITS}`, LINK, 9, 9, [{ text: 'the NEWguide', ...LINK }]),
+  into('the middle of a link', LINK, 9, 9, [{ text: 'the NEWguide', ...LINK }]),
   into('the end of a link', LINK, 14, 14, [{ text: 'the guide', ...LINK }, { text: 'NEW' }]),
   into('the first word of a link, selected', LINK, 5, 8, [{ text: 'NEW' }, { text: ' guide', ...LINK }]),
-  into(`a selected part inside a link, ${WAITS}`, LINK, 9, 12, [{ text: 'the NEWde', ...LINK }]),
+  into('a selected part inside a link', LINK, 9, 12, [{ text: 'the NEWde', ...LINK }]),
   into('the start of italic', ITALIC, 5, 5, [{ text: 'NEW' }, { text: 'the guide', ...ITALIC }]),
-  into(`the middle of italic, ${WAITS}`, ITALIC, 9, 9, [{ text: 'the NEWguide', ...ITALIC }]),
-  into(`the end of italic, ${WAITS}`, ITALIC, 14, 14, [{ text: 'the guideNEW', ...ITALIC }]),
+  into('the middle of italic', ITALIC, 9, 9, [{ text: 'the NEWguide', ...ITALIC }]),
+  into('the end of italic', ITALIC, 14, 14, [{ text: 'the guideNEW', ...ITALIC }]),
 ].map((c) => ({ ...c, want: c.want.reduce((runs, run) => {
   const last = runs.at(-1);
   if (last && last.href === run.href && last.italic === run.italic) last.text += run.text;
   else runs.push({ ...run });
   return runs;
 }, /** @type {{ text: string, href?: string, italic?: boolean }[]} */ ([])) }));
-/** Lines of plain text, and the paragraphs they become today. Barkpark is asked for a line break at a single line end.
- * This only makes sure that a change is noticed. */
-export const LINES_TODAY = /** @type {const} */ ([['one\ntwo', ['one', 'two']], ['one\n\ntwo', ['one', 'two']],
-  ['one\n\n\ntwo\nthree', ['one', 'two', 'three']]]);
+/** Lines of plain text, and the paragraphs they become: a line end is a line break, a blank line ends the paragraph. */
+export const LINES_PASTED = /** @type {const} */ ([['one\ntwo', ['one\ntwo']], ['one\ntwo\nthree', ['one\ntwo\nthree']],
+  ['one\n\ntwo', ['one', 'two']], ['one\n\n\ntwo\nthree', ['one', 'two\nthree']]]);

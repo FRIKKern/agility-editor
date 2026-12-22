@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { keyboard, openEditor } from '../test-support/dev-editor-tab.mjs';
 import { cleanRuns, editorParagraphs } from '../src/model/editor-runs.js';
 import { ID, serve, VOCABULARY } from './paper-editor-trial.mjs';
-import { INTO, LINES_TODAY, NOTHING, OWN, SHARED, SIGNS } from './paper-editor-trial-cases.mjs';
+import { INTO, LINES_PASTED, NOTHING, OWN, SHARED, SIGNS } from './paper-editor-trial-cases.mjs';
 import { PAGE } from './paper-editor-trial-page.mjs';
 
 const LINKED = { text: 'Read the guide', italic: true, href: 'https://example.org/guide' };
@@ -126,7 +126,7 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
     assert.deepEqual(said.page, [want.map((run) => run.text).join('')]);
     assert.equal(await T(`el.querySelectorAll('.ProseMirror :is(a, em)').length`), 1, 'in one piece on the page');
   });
-  for (const [lines, want] of LINES_TODAY) await t.test(`lines as today: ${JSON.stringify(lines)}`, async (s) => {
+  for (const [lines, want] of LINES_PASTED) await t.test(`lines of plain text: ${JSON.stringify(lines)}`, async (s) => {
     await T(`mount('bp-paper-canvas', [{ text: '' }])`);
     await T('el.focusSelection()');
     await T(`paste('', ${JSON.stringify(lines)})`);

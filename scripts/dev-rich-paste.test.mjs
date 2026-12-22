@@ -124,7 +124,7 @@ test('plain text with Markdown signs is saved sign for sign', { timeout: 60000, 
   const { blocks } = await saved();
   const words = blocks.filter((b) => b.type === 'paragraph').map((b) => b.text ?? b.content);
   t.diagnostic(JSON.stringify(words));
-  assert.deepEqual(words, [`Start:${lines[0]}`, ...lines.slice(1)]);
+  assert.deepEqual(words, [`Start:${lines.join('\n')}`], 'one paragraph, with a line break at each line end');
   await page.settled(JSON.stringify(blocks));
   assert.ok(await evaluate(`${EDITOR}.undo()`));
   await page.settled(JSON.stringify(before.blocks));

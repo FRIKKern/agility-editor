@@ -15,8 +15,8 @@ import { DATASET } from './lib/draft.mjs';
 
 const HREF = 'https://example.org/lamps', WORDS = 'A lamp should light the page and not the room.';
 
-const looks = /** @type {const} */ ([[1440, 'light'], [390, 'light']]);
-for (const [width, scheme] of looks) test(`italic and a link typed in the paragraph, ${width}`, {
+const looks = /** @type {const} */ ([[1440, 'light'], [1440, 'dark'], [390, 'light']]);
+for (const [width, scheme] of looks) test(`italic and a link typed in the paragraph, ${width} ${scheme}`, {
   timeout: 90000, skip: !findChrome(),
 }, async (t) => {
   const page = await writing(t, width, scheme, WORDS), { evaluate, press, type, move, open, saved, block, shot } = page;
