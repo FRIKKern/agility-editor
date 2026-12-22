@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  cleanRuns, editorBlock, editorParagraphs, editorRuns, paragraphBody, sameRuns, storedRuns,
+  cleanRuns, editorBlock, editorParagraphs, editorRuns, sameRuns, storedRuns,
 } from './editor-runs.js';
 import { portableParagraph } from './paragraph-runs.js';
 
@@ -27,11 +27,6 @@ test('unknown formatting from the editor loses its mark, never its words', () =>
   assert.deepEqual(editorParagraphs(editorBlock('a', RUNS)), [RUNS]);
 });
 
-test('a paragraph is a plain string unless a word is formatted', () => {
-  assert.deepEqual(paragraphBody([{ text: 'a' }, { text: 'b' }]), { text: 'ab' });
-  assert.deepEqual(paragraphBody(RUNS), { content: portableParagraph(RUNS) });
-});
-
 test('saved runs have no outer space, no empty run and no equal neighbours', () => {
   assert.deepEqual(cleanRuns([{ text: ' ' }, { text: ' a', italic: true }, { text: '' }, { text: 'b', italic: true },
     { text: 'c ' }, { text: '  ', href: HREF }]), [{ text: 'ab', italic: true }, { text: 'c' }]);
@@ -47,6 +42,8 @@ test('only a paragraph the editor can hold in full gives runs', () => {
   assert.deepEqual(paragraph({ content: portableParagraph(RUNS) }), RUNS);
   assert.equal(paragraph({ content: 'placeholder' }), undefined);
   assert.equal(paragraph({ heading: 'h', text: 'a' }), undefined);
+  assert.equal(paragraph({ text: 'a', content: portableParagraph(RUNS) }), undefined, 'two texts');
+  assert.deepEqual(paragraph({ text: null, content: portableParagraph(RUNS) }), RUNS);
   assert.equal(paragraph({ content: [{ type: 'text', text: 'a' }] }), undefined);
   assert.equal(storedRuns({ type: 'heading', text: 'a' }), undefined);
   const bold = { blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'a', marks: [{ type: 'strong' }] }] }] };

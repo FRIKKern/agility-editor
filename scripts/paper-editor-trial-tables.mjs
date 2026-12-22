@@ -69,7 +69,7 @@ test('pasted tables, lists and headings', { timeout: 300000 }, async (t) => {
   const live = async () => (await T('el.recoverySnapshot()')).blocks;
   /** What was pasted or typed, what the page shows, and what Agility would save of it. */
   const report = async (given, blocks) => ({ given, page: await T('words()'), note: await T('note()'),
-    saved: blocks.flatMap(editorParagraphs).map(cleanRuns).filter((runs) => runs.length) });
+    saved: blocks.flatMap((block) => editorParagraphs(block)).map(cleanRuns).filter((runs) => runs.length) });
   assert.equal(SHARED.length, 18, 'the shared cases are all here');
   for (const [from, list] of /** @type {const} */ ([['shared', SHARED], ['own', OWN],
     ['signs', SIGNS]])) for (const c of list) {

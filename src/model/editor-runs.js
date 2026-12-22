@@ -2,7 +2,7 @@
 // Agility's own form is ever written back: a plain string, or runs of words with italic and a safe link. The editor's
 // form stays in the open box, so changing the editor's version changes no stored word.
 import { ownList, ownRecord } from './own-data.js';
-import { paragraphRuns, portableParagraph } from './paragraph-runs.js';
+import { paragraphRuns } from './paragraph-runs.js';
 import { safeActionUrl } from './page-url.js';
 
 /** @typedef {import('./paragraph-runs.js').Run} Run */
@@ -35,11 +35,6 @@ export function cleanRuns(runs) {
   for (let last = out.at(-1); last && !(last.text = last.text.trimEnd()); last = out.at(-1)) out.pop();
   return out;
 }
-
-/** The field a paragraph of these runs holds: a plain string as before, unless a word is italic or linked.
- * @param {Run[]} runs @returns {{ text: string } | { content: ReturnType<typeof portableParagraph> }} */
-export const paragraphBody = (runs) => runs.some((run) => run.italic || run.href)
-  ? { content: portableParagraph(runs) } : { text: runs.map((run) => run.text).join('') };
 
 /** @param {Run[]} a @param {Run[]} b */
 export const sameRuns = (a, b) => JSON.stringify(cleanRuns(a)) === JSON.stringify(cleanRuns(b));
