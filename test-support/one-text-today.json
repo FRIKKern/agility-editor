@@ -1,0 +1,137 @@
+{
+ "about": "Cases of scripts/one-text.mjs that are red today: what each one fails on, and why. Part of the tests; a solution does not change it.",
+ "red": [
+  {
+   "case": "L6",
+   "place": "empty",
+   "fails": [
+    "split",
+    "format"
+   ],
+   "why": "Text that the web page itself hides comes along and becomes visible words."
+  },
+  {
+   "case": "L6",
+   "place": "middle",
+   "fails": [
+    "split",
+    "format"
+   ],
+   "why": "Text that the web page itself hides comes along and becomes visible words."
+  },
+  {
+   "case": "L6",
+   "place": "selection",
+   "fails": [
+    "split",
+    "format"
+   ],
+   "why": "Text that the web page itself hides comes along and becomes visible words."
+  },
+  {
+   "case": "T4",
+   "place": "plain words",
+   "fails": [
+    "split"
+   ],
+   "why": "Backspace at the start of a paragraph does nothing: paragraphs are never joined with the one above."
+  },
+  {
+   "case": "T4",
+   "place": "italic and a link",
+   "fails": [
+    "split"
+   ],
+   "why": "Backspace at the start of a paragraph does nothing: paragraphs are never joined with the one above."
+  },
+  {
+   "case": "T5",
+   "place": "plain words",
+   "fails": [
+    "split"
+   ],
+   "why": "Delete at the end of a paragraph does nothing: paragraphs are never joined with the one below."
+  },
+  {
+   "case": "T5",
+   "place": "italic and a link",
+   "fails": [
+    "split"
+   ],
+   "why": "Delete at the end of a paragraph does nothing: paragraphs are never joined with the one below."
+  },
+  {
+   "case": "T6",
+   "place": "under a picture",
+   "fails": [
+    "no note says why"
+   ],
+   "why": "Nothing is joined or deleted, which is right, but no note says why."
+  },
+  {
+   "case": "T6",
+   "place": "under a list",
+   "fails": [
+    "no note says why"
+   ],
+   "why": "Nothing is joined or deleted, which is right, but no note says why."
+  },
+  {
+   "case": "T6",
+   "place": "under a heading",
+   "fails": [
+    "no note says why"
+   ],
+   "why": "Nothing is joined or deleted, which is right, but no note says why."
+  },
+  {
+   "case": "T6",
+   "place": "under a field",
+   "fails": [
+    "no note says why"
+   ],
+   "why": "Nothing is joined or deleted, which is right, but no note says why."
+  },
+  {
+   "case": "T7",
+   "place": "up from the first line",
+   "fails": [
+    "caret"
+   ],
+   "why": "The caret stays in its own paragraph: arrow keys do not go on to the next one."
+  },
+  {
+   "case": "T7",
+   "place": "down from the last line",
+   "fails": [
+    "caret"
+   ],
+   "why": "The caret stays in its own paragraph: arrow keys do not go on to the next one."
+  },
+  {
+   "case": "T8",
+   "place": "left from the start",
+   "fails": [
+    "caret"
+   ],
+   "why": "The caret stays in its own paragraph: arrow keys do not go on to the next one."
+  },
+  {
+   "case": "T8",
+   "place": "right from the end",
+   "fails": [
+    "caret"
+   ],
+   "why": "The caret stays in its own paragraph: arrow keys do not go on to the next one."
+  },
+  {
+   "case": "T9",
+   "place": "undo and redo all the way",
+   "fails": [
+    "undo stops early",
+    "a step is skipped"
+   ],
+   "why": "Undo goes back to where Enter split the paragraph and stops: the steps before it cannot be reached with the keys."
+  }
+ ]
+}

@@ -33,6 +33,15 @@ export const JOBS = [
       + ' scripts/rich-typed.mjs',
     minutes: 5,
   },
+  // Writing and pasting several paragraphs as one text, case by case: red when a case is red that is not listed in
+  // test-support/one-text-today.json. Then the same short piece of writing, filmed.
+  {
+    name: 'one text',
+    run: 's=0; export AGILITY_EVIDENCE_DIR=evidence; node scripts/one-text.mjs --known || s=1;'
+      + ' node --test --test-reporter=tap scripts/one-text-proof.mjs || s=1;'
+      + ' node --test --test-reporter=tap scripts/one-text-film.mjs || s=1; exit $s',
+    minutes: 15,
+  },
   // Until 2026-12-25 14:00 pr.yml and main.yml run 4 of these at a time (max-parallel: 4). After that it is 2 again:
   // agility may then hold 4 GitHub-hosted jobs at once, main included, with at most 2 runs at once (held by hand).
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run), and
