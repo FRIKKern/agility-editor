@@ -6,10 +6,13 @@ import { test } from 'node:test';
 import { BLOCKS, hashesBefore, hashesNow } from '../test-support/mail-and-terminal.mjs';
 
 test('Email, its text part, Terminal and the export are what they were, byte for byte', () => {
-  const before = hashesBefore(), now = hashesNow(), routes = ['email', 'email, text part', 'Terminal', 'the export'];
-  assert.deepEqual(Object.keys(before), Object.keys(BLOCKS));
-  assert.ok(Object.keys(BLOCKS).length > 190, `${Object.keys(BLOCKS).length} blocks`);
-  const changed = Object.keys(now).flatMap((name) => now[name].split(' ').flatMap((hash, i) =>
-    hash === before[name].split(' ')[i] ? [] : [`${name}, ${routes[i]}`]));
+  const before = hashesBefore(), now = hashesNow(), names = Object.keys(BLOCKS);
+  assert.ok(names.length > 190, `${names.length} blocks`);
+  assert.deepEqual(Object.keys(before), ['email', 'email, text part', 'terminal', 'export']);
+  const changed = Object.entries(before).flatMap(([route, all]) => {
+    assert.equal(all.length, 8 * names.length, `one hash for each block, ${route}`);
+    return names.filter((_, i) => all.slice(8 * i, 8 * i + 8) !== now[route].slice(8 * i, 8 * i + 8))
+      .map((name) => `${name}, ${route}`);
+  });
   assert.deepEqual(changed, []);
 });

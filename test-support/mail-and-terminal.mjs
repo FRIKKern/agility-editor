@@ -62,11 +62,21 @@ const routes = ([block, values = {}]) => {
 export const outputOf = (draw) => {
   try { return JSON.stringify(draw()); } catch (error) { return `stopped: ${error.message}`; }
 };
-/** Each route's hash for each block. @returns {Record<string, string>} */
-export const hashesNow = () => Object.fromEntries(Object.entries(BLOCKS).map(([name, given]) =>
-  [name, Object.values(routes(given)).map((draw) =>
-    createHash('sha256').update(outputOf(draw)).digest('hex').slice(0, 10)).join(' ')]));
-export const hashesBefore = () =>
-  JSON.parse(readFileSync(new URL('./mail-and-terminal.json', import.meta.url), 'utf8'));
+/** Each route's hashes, eight digits for each of BLOCKS in turn. @returns {Record<string, string>} */
+export function hashesNow() {
+  /** @type {Record<string, string>} */ const out = {};
+  for (const given of Object.values(BLOCKS)) {
+    for (const [route, draw] of Object.entries(routes(given))) {
+      out[route] = (out[route] ?? '') + createHash('sha256').update(outputOf(draw)).digest('hex').slice(0, 8);
+    }
+  }
+  return out;
+}
+/** @returns {Record<string, string>} */
+export const hashesBefore = () => Object.fromEntries(Object.entries(JSON.parse(readFileSync(
+  new URL('./mail-and-terminal.json', import.meta.url), 'utf8'))).map(([route, rows]) => [route, rows.join('')]));
 
-if (argv[1] === fileURLToPath(import.meta.url)) console.log(JSON.stringify(hashesNow(), null, 1));
+if (argv[1] === fileURLToPath(import.meta.url)) {
+  console.log(JSON.stringify(Object.fromEntries(Object.entries(hashesNow()).map(([route, all]) =>
+    [route, all.match(/.{1,96}/g)])), null, 1));
+}
