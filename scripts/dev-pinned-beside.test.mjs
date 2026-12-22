@@ -52,7 +52,11 @@ for (const look of [WIDE, PHONE]) {
     const ready = `document.readyState === 'complete' && ${EDITOR}?.readOnly === false && ${EDITOR}.section
       && !!${block('p5-3')}`;
     for (const how of ['a link to the result', 'a reload', 'already far down as it starts']) {
-      if (how === 'a reload') await send('Page.reload');
+      if (how === 'a reload') {
+        await evaluate('window.__before = true');
+        await send('Page.reload');
+        await me.wait('!window.__before');
+      }
       else {
         await send('Page.navigate', { url: 'about:blank' });
         await me.wait("location.href === 'about:blank' && document.readyState === 'complete'");
@@ -99,11 +103,11 @@ test('Tab goes the same way with Undo and Redo enabled, and focus in the strip m
   const { rev } = await me.draft();
   await me.click(UNDO);
   await me.saved(rev);
-  const names = ['+ Block', 'Wide', 'Undo', 'Width'];
+  const names = ['+ Block', 'Wide', 'Undo', 'Redo', 'Width'];
   /** From + Block, by Tab. */
   const walk = async () => {
     const stops = [await evaluate(STOP)];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       await press('Tab');
       await me.settle();
       stops.push(await evaluate(STOP));
@@ -113,6 +117,7 @@ test('Tab goes the same way with Undo and Redo enabled, and focus in the strip m
   await evaluate(`scrollTo({ top: 0, behavior: 'instant' }); document.querySelector('.top [role=radio]').focus()`);
   await press('Tab');
   const top = await walk();
+  console.log(`TABS ${JSON.stringify(top)}`);
   deepEqual(top.map(({ name, seen }) => [name, seen]), names.map((name) => [name, true]));
   // Far down: the palette opened and closed again leaves focus on + Block, in the strip.
   await me.choose('p5-3');
@@ -125,10 +130,11 @@ test('Tab goes the same way with Undo and Redo enabled, and focus in the strip m
   deepEqual([far.name, far.seen, await evaluate('scrollY')], ['+ Block', true, y]);
   await evaluate(`document.querySelector(${JSON.stringify(UNDO)}).focus({ preventScroll: true })`);
   await me.settle();
-  for (const name of ['Undo', 'Redo', 'Undo']) {
+  // From Undo to Redo and back, the strip stays and the page stands still.
+  for (const [name, shift] of /** @type {const} */ ([['Undo', 0], ['Redo', 8], ['Undo', 0]])) {
     const stop = await evaluate(STOP);
     deepEqual([stop.name, stop.seen, await evaluate('scrollY'), !!(await me.see()).strip], [name, true, y, true]);
-    await press(name === 'Undo' ? 'ArrowRight' : 'ArrowLeft');
+    await press('Tab', shift);
     await me.settle();
   }
   await me.choose('p5-3');

@@ -7,6 +7,7 @@ import { lookName } from '../test-support/dev-looks.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
 import { block, EDITOR, STOP, writer } from '../test-support/pinned-tools.mjs';
 import { findChrome } from './lib/chrome.mjs';
+import { startPage } from './lib/start-page.mjs';
 
 /** @typedef {import('../test-support/dev-looks.mjs').LOOKS[number]} Look */
 const skip = !findChrome();
@@ -53,17 +54,35 @@ for (const look of [WIDE, PHONE, LARGE]) {
     await me.choose('p5-3');
     const { over } = await me.see();
     equal(await evaluate(PAD), `${over + 8}px`, 'the strip and a ring while it shows');
-    // Email over the canvas, the sheet still pinned by the chosen block: Tab stops on nothing under the sheet.
     await evaluate("scrollTo({ top: 0, behavior: 'instant' })");
     await me.settle();
     equal(await evaluate(PAD), '', 'none once it is gone');
-    await evaluate(`[...document.querySelectorAll('.top [role=radio]')].find((r) => r.textContent.trim() === 'Email')
-      .click()`);
-    await me.wait(`!!document.activeElement?.closest('#mail-preview')
-      && !document.querySelector('[data-slot=agility-surface-parity]').hasAttribute('aria-busy')
+  });
+
+  test(`at ${lookName(look)} Tab through the email, over the canvas, stops on nothing under the sheet`, {
+    skip, timeout: 120000,
+  }, async (t) => {
+    // With a picture, so Email lists a difference from Web and its controls.
+    const section = longArticle(), last = section.blocks.length + 1;
+    const picture = startPage().blocks.find((b) => b.type === 'figure');
+    section.blocks.push(/** @type {any} */ (picture));
+    const { wide, compact } = /** @type {any} */ (section.layout.frames);
+    wide.places[picture.id] = { area: [last, 5, last + 1, 21] };
+    compact.places[picture.id] = { area: [last, 1, last + 1, 9] };
+    const me = await writer(t, look, section), { evaluate, press } = me;
+    await me.choose('p1-1');
+    await evaluate("scrollTo({ top: 0, behavior: 'instant' })");
+    await me.settle();
+    const [x, y] = await evaluate(`(() => { const r = [...document.querySelectorAll('.top [role=radio]')]
+      .find((radio) => radio.textContent.trim() === 'Email').getBoundingClientRect();
+      return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; })()`);
+    await me.mouse(x, y);
+    await me.wait("!!document.activeElement?.closest('#mail-preview')");
+    // The list of differences comes when the browser is idle, and moves what is below it.
+    await me.wait(`!document.querySelector('[data-slot=agility-surface-parity]').hasAttribute('aria-busy')
       && document.querySelectorAll('#mail-preview [data-slot=agility-surface-differences] li').length > 0`);
     const stops = [];
-    for (let i = 0; i < 20 && stops.at(-1)?.name !== 'Width'; i++) {
+    for (let i = 0; i < 24 && stops.at(-1)?.name !== 'Width'; i++) {
       await press('Tab');
       await me.settle();
       if (await evaluate("document.activeElement.localName === 'iframe'")) continue;
@@ -108,7 +127,15 @@ for (const look of [WIDE, PHONE, LARGE]) {
       ok(on, `${how}: ${id} is chosen`);
       if (!over || bottom - top <= end - over - 8) continue;
       tall.push(id);
-      if (bottom - top + 16 <= end) between++;
+      if (bottom - top + 16 <= end && !between++) {
+        // A save that lands brings the chosen block in again, and keeps it clear of the strip too.
+        const { rev } = await me.draft();
+        await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'l1', set: { items: ['A new line'] } }, 'Changed')`);
+        await me.saved(rev);
+        await me.settle();
+        const after = await evaluate(`${block(id)}.getBoundingClientRect().top`);
+        if (after < over || after > over + 32) wrong.push(`after a save ${id}: from ${Math.round(after)}`);
+      }
       if (top < over || top > over + 32) wrong.push(`${how} ${id}, ${Math.round(bottom - top)} px tall: from ${
         Math.round(top)}, strip to ${over}, sheet from ${Math.round(end)}`);
     }
