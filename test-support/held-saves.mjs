@@ -22,6 +22,7 @@ const body = document.body.cloneNode(true);
 await import('../src/element/bp-agility.js');
 const { mountPage } = await import('../src/element/standalone-leave.js');
 export const FAILURES = /** @type {const} */ (['500', 'lost', 'refused', 'conflict']);
+export const view = window;
 export const quiet = async () => { for (let i = 0; i < 4; i++) await setImmediate(); };
 const wordsOf = (/** @type {any} */ section) => section.blocks.map((/** @type {any} */ block) => block.text);
 
@@ -63,10 +64,11 @@ function writer(editor) {
   return { editor, box, key, type, caret, open, words };
 }
 
-/** Agility's own page. @param {import('node:test').TestContext} t */
-async function own(t) {
+/** Agility's own page. @param {import('node:test').TestContext} t
+ * @param {Parameters<typeof bootStandalone>[1]} [panels] @param {{ watch?: boolean }} [also] */
+export async function own(t, panels = [], also = {}) {
   const hold = gate(), warns = leaving(window, t);
-  /** @type {any} */ let page = { id: 'story', rev: '1', section: initialPage().sections[0], fields: [], values: {} };
+  /** @type {any} */ let page = { id: 'story', rev: '1', section: initialPage().sections[0], fields: [], values: {}, ...also };
   /** @type {Error | undefined} */ let failure;
   window.sessionStorage.clear();
   async function mount() {
@@ -83,7 +85,7 @@ async function own(t) {
         return structuredClone(page);
       },
     };
-    await bootStandalone(editor, []);
+    await bootStandalone(editor, panels);
     mountPage(document, editor);
     return editor;
   }
