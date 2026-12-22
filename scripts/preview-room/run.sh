@@ -1,7 +1,7 @@
 # Lab only. The reworked change: types, checks, the new test with pictures, then named tests.
 s=0
 mkdir -p lab-out/before lab-out/after
-rm -r scripts/preview-room/main scripts/preview-room/lab
+rm -rf scripts/preview-room/main scripts/preview-room/lab
 npx --no-install tsc -p jsconfig.json || s=1
 node scripts/check.mjs || s=1
 AGILITY_DOCK_EVIDENCE=lab-out/after node --test scripts/dev-email-first.test.mjs || s=1
