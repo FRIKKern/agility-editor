@@ -15,11 +15,11 @@ had columns in their names and gave rows, since in an article every part got a r
   picture, a heading and a text. The first heading opens for typing. One Undo takes all of it back.
 - **Where they stand:** two fill the text's width. Three go one grid column past it on each side, so all are equal and
   have 314 px each on a 1440 px page. "Split feature" and "Metric strip" follow the same rule. The title stays.
-- **At most three beside each other, and equal ones never narrower than 200 px.** A page with a row of three equal columns shows its phone layout
-  below 984 px, in the middle and at most 600 px wide, instead of below 768 px. The number is worked out from the
-  places, the gap and the page's own padding each time (`src/geometry/column-limit.js`). The editor, all readers and
-  Check page ask there. A page with a row of four is left as it is, and so are three that the author made uneven: a
-  narrow column among them would give a 1280 px window the phone's layout.
+- **At most three beside each other, and equal ones never narrower than 200 px.** A page with a row of three equal
+  columns shows its phone layout below 984 px, in the middle and at most 600 px wide, instead of below 768 px. The
+  number is worked out from the places, the gap and the page's own padding each time (`src/geometry/column-limit.js`).
+  The editor, all readers and Check page ask there. A page with a row of four is left as it is, and so are three that
+  the author made uneven: a narrow column among them would give a 1280 px window the phone's layout.
 - **Air:** a row gets one gap more above and below, 32 px in all (`src/geometry/row-air.js`).
 - **The email** has 536 px for a row. Two columns get 256 px each. Three would get 163, so they come one below the
   other. The row starts at the text's own edge, and columns start level. It needs no media query. Two pictures right
