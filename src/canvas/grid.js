@@ -48,9 +48,8 @@ function appendResizeHandles(node, label, place, cols) {
     const handle = node.ownerDocument.createElement('span');
     handle.dataset.resize = edge;
     if (edge === 'e') {
-      // The 24px target reaches 7px below the centre. Raise it 10px on narrow blocks so
-      // the centre still starts a move. Vertical margin percentages follow the block's width.
-      handle.style.cssText = 'top:max(10px,50% - 17px);margin-top:clamp(0px,100% - 54px,10px)';
+      // Halfway down the line. On a block of one row it goes up, so its target stays off the corner's.
+      handle.style.cssText = 'top:min(50% - 4px,100% - 32px)';
       handle.tabIndex = -1;
       handle.setAttribute('role', 'slider');
       handle.setAttribute('aria-label', `${label} width`);
@@ -58,10 +57,9 @@ function appendResizeHandles(node, label, place, cols) {
       handle.setAttribute('aria-valuemax', toText(cols + 1 - c0));
       handle.setAttribute('aria-valuenow', toText(c1 - c0));
     } else handle.setAttribute('aria-hidden', 'true');
-    // Presses land on 24px square (WCAG 2.5.8), up and left of the 14px handle: in the block, whose clip-path cuts
-    // what is outside it. Inline, as layout.css is at its byte budget.
+    // Presses land on 24px square (WCAG 2.5.8) round the small handle. Inline, for layout.css's byte budget.
     const hit = node.ownerDocument.createElement('span');
-    hit.style.cssText = 'position:absolute;inset:-13px -3px -3px -13px';
+    hit.style.cssText = 'position:absolute;inset:-9px';
     handle.append(hit);
     node.append(handle);
   }

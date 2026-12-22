@@ -17,7 +17,7 @@ const UNWRAPPED = 'details, summary';
  * @param {HTMLElement} root
  */
 export function stripInteraction(root) {
-  for (const handle of root.querySelectorAll('[data-resize]')) handle.remove();
+  for (const handle of root.querySelectorAll('[data-resize], [data-slot=agility-chosen]')) handle.remove();
   const doc = root.ownerDocument;
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('*'))) {
     if (node.matches(REPLACED)) {
