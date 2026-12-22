@@ -65,19 +65,32 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [1440, '
       const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
       const field = title.closest('.panel').querySelector('[data-block-type]:not([hidden])').getBoundingClientRect();
       const line = title.getBoundingClientRect();
-      return { heading: line.right, words: words.right, start: field.top,
+      return { heading: line.right, words: words.right, start: field.top, under: line.bottom,
         high: title.closest('.inspector').getBoundingClientRect().height,
         left, right, top, bottom, width, height,
         text: button.textContent, wide: document.documentElement.clientWidth,
         sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth };
     })()`);
     console.log(`PANEL ${lookName(look)} ${JSON.stringify(panel)}`);
-    // Under the page it is one line: a button, half a rem over and under it, and the edge. In the column the fields
-    // start right under the button.
-    const under = look[0] < 1660, off = under ? panel.high - 52 * scale - 1 : panel.start - panel.bottom - 8 * scale;
+    // Under the page it is one line: a button, half a rem over and under it, and the edge. With large text on a phone
+    // the name stands on a row over it. In the column the fields start right under the button.
+    const under = look[0] < 1660, two = look[0] / look[3] < 17;
+    const off = under ? panel.high - (two ? 88 : 52) * scale - 1 : panel.start - panel.bottom - 8 * scale;
     ok(Math.abs(off) <= 1, `${under ? 'one line' : 'the fields right under the button'}: ${off} px off`);
-    ok(panel.left >= panel.heading + 4 && panel.right <= panel.wide - 4, 'the button is beside the heading, whole');
-    if (look[0] !== 320 || scale === 1) ok(panel.words <= panel.heading + 0.5, 'the heading is whole');
+    ok((two ? panel.top >= panel.under : panel.left >= panel.heading + 4) && panel.right <= panel.wide - 4,
+      `the button is ${two ? 'under' : 'beside'} the heading, whole`);
+    ok(panel.words <= panel.heading + 0.5, 'the heading is whole');
+    if (under) {
+      const high = async (/** @type {string[]} */ ...ids) => {
+        await evaluate(`${EDITOR}.select(${JSON.stringify(ids)})`);
+        await me.settle();
+        return evaluate(`Math.round(document.querySelector('.inspector').getBoundingClientRect().height)`);
+      };
+      const heights = [await high(), await high('p5-3', 'p5-4'), await high('p5-3')];
+      console.log(`HEIGHTS ${lookName(look)} none, two, one: ${heights}`);
+      equal(new Set(heights).size, 1, `as high with nothing chosen and with two: ${heights}`);
+      await me.choose('p5-3');
+    }
     ok(Math.abs(panel.height - 36 * scale) <= 0.5 && panel.width >= 24, `as high as the others: ${panel.height} px`);
     ok(panel.sideways <= 0, 'nothing scrolls sideways');
     const y = await evaluate('scrollY');

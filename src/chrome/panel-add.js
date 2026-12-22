@@ -6,7 +6,7 @@
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
 /** Under 17 of the browser's text size, the heading leaves room for the sign alone. */
-const NARROW = '(width < 17em)';
+export const NARROW = '(width < 17em)';
 const ROW = 'display: flex; flex-wrap: nowrap; align-items: center; gap: 0.75rem;'
   + ' min-block-size: calc(var(--ui-spacing) * 9)';
 // At 320 px and 200 % text the two have no room side by side: the heading is cut there, and read whole.

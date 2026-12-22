@@ -2,16 +2,20 @@
 // It holds what can't be done in the page itself (a heading's level, a picture's file and alt text, a link's address),
 // and Details opens the whole form over it. The line stands still then, at the form's foot: only its fields go up.
 // The order in the page is the order you see, so the block's name and + Block move into the line as the form opens.
-// On a phone the line has the block's name, + Block and Details, and the form has the rest.
+// On a phone the line has the block's name, + Block and Details, and the form has the rest. With text so large that
+// the three have no room side by side, the name stands on a row of its own over the two.
 // The form can be closed over a field with something wrong in it, or a photo on its way: that is then said in the bar
 // (panel-line-said.js). From 1660 px the panel is a column beside the page, with no line (index.html).
 import { createChromeButton } from './button.js';
+import { NARROW } from './panel-add.js';
 import { markForm } from './panel-line-fields.js';
 import { mountLineSaid } from './panel-line-said.js';
 
 /** 700 px, and more as the text gets larger. */
 const WIDE = '(width >= 43.75em)';
 const GAP = 8;
+/** The name's row where it stands alone, and the line's height with it. */
+const NAME = '1.75rem', TALL = `calc(${NAME} + 0.5rem + var(--ui-spacing)*9)`;
 /** @type {WeakMap<Element, () => void>} */ const forms = new WeakMap();
 
 /** Opens the form, before something puts the focus in a field of it. @param {Element | null | undefined} inspector */
@@ -31,7 +35,9 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
   const slotOf = (/** @type {Element | null} */ host) => /** @type {HTMLElement | null | undefined} */ (
     host?.querySelector('[data-slot=button]'));
   const expanded = () => slotOf(layout)?.getAttribute('aria-expanded') === 'true';
-  const media = win.matchMedia(WIDE), beside = () => win.getComputedStyle(page).display === 'grid';
+  const title = /** @type {HTMLElement | null} */ (name.querySelector('h2'));
+  const media = win.matchMedia(WIDE), narrow = win.matchMedia(NARROW);
+  const beside = () => win.getComputedStyle(page).display === 'grid';
 
   /** Whether the author has it open. It stays so from block to block. */ let wanted = false;
   /** Whether it is open now: with no block chosen, or beside the page, there is nothing to open. */ let shown = false;
@@ -86,8 +92,16 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     // Two lines of the hint are as high as a button, so a phone's line is no higher with nothing chosen.
     if (hint) Object.assign(hint.style, column ? { fontSize: '', lineHeight: '' }
       : { fontSize: '0.8125rem', lineHeight: '1.25' });
+    // Two rows: the name's parts are parts of the line themselves, and so is Details.
+    const two = !column && narrow.matches;
+    aside.style.setProperty('--line', two ? TALL : '');
+    Object.assign(/** @type {HTMLElement} */ (panel).style, { flexWrap: two && !shown ? 'wrap' : '' });
+    Object.assign(line.style, { flexWrap: two ? 'wrap' : '', gap: two ? '0.5rem 1rem' : '' });
+    details.slot.style.marginInlineStart = two ? 'auto' : '';
+    if (title) Object.assign(title.style, { flex: two ? '1 1 100%' : '', lineHeight: two ? NAME : '' });
     // On a phone + Block stands by Details, at the end.
-    Object.assign(name.style, { flex: column ? '' : !chosen ? 'none' : shown || !wide ? '1 1 0' : '0 1 auto',
+    Object.assign(name.style, { display: two ? 'contents' : 'flex',
+      flex: column ? '' : !chosen ? 'none' : shown || !wide ? '1 1 0' : '0 1 auto',
       justifyContent: wide || column ? 'flex-start' : 'space-between' });
     // An open menu hangs on + Block, so it closes before its button moves.
     if ((name.parentElement === line) !== shown && popover && name.querySelector('[aria-expanded=true]')) {
@@ -150,7 +164,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
   editor.addEventListener('bp-agility:edit-block', () => open(true), true);
   // Another block, or one that is filled from a field now: the line has other fields.
   for (const type of ['select', 'ops']) editor.addEventListener(`bp-agility:${type}`, draw);
-  media.addEventListener?.('change', draw);
+  for (const size of [media, narrow]) size.addEventListener?.('change', draw);
   new win.MutationObserver(draw).observe(actions, { attributes: true, attributeFilter: ['hidden'] });
   // Another width, a longer name, larger text, or a block of another kind: the line has other room.
   const sized = win.ResizeObserver && new win.ResizeObserver(draw);

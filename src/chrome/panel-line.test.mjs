@@ -3,6 +3,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { NARROW } from './panel-add.js';
 import { openForm, mountPanelLine } from './panel-line.js';
 import { NO_DESCRIPTION } from './picture-words.js';
 import { putSaid, stopSaid } from './said-place.js';
@@ -23,8 +24,9 @@ const picture = `<ui-field><ui-field-label>Image URL</ui-field-label>
   <div>${button('Choose image…')}</div></ui-field>${field('alt', 'Alt text', note)}`;
 
 /** @param {import('node:test').TestContext} t
- * @param {{ wide?: boolean, column?: boolean, fields?: string }} [how] */
-function page(t, { wide = true, column = false, fields = heading } = {}) {
+ * @param {{ wide?: boolean, column?: boolean, large?: boolean, fields?: string }} [how] `large`: text so large that a
+ * phone's line has two rows */
+function page(t, { wide = true, column = false, large = false, fields = heading } = {}) {
   const { window } = new JSDOM(`<main style="display:${column ? 'grid' : 'block'}"><bp-agility>
     <div data-slot="agility-bar"></div></bp-agility><aside class="inspector">
     <section data-slot="agility-block-inspector"><div data-slot="agility-panel-add"><h2>Heading</h2>
@@ -39,7 +41,8 @@ function page(t, { wide = true, column = false, fields = heading } = {}) {
   const media = { matches: wide, addEventListener: (/** @type {string} */ _, /** @type {() => void} */ run) => {
     narrow = run;
   } };
-  window.matchMedia = /** @type {any} */ (() => media);
+  window.matchMedia = /** @type {any} */ ((/** @type {string} */ query) =>
+    query === NARROW ? { matches: large } : media);
   const doc = window.document, one = (/** @type {string} */ selector) =>
     /** @type {HTMLElement} */ (doc.querySelector(selector));
   const editor = one('bp-agility'), inspector = one('.inspector'), popover = { open: false };
@@ -90,9 +93,22 @@ test('the order in the page is the order you see, closed and open', (t) => {
 
 test('on a phone the line has + Block and Details, and the form the rest', (t) => {
   const { order, press, inspector } = page(t, { wide: false });
-  equal(inspector.getAttribute('data-line'), 'phone'); // index.html hides the line's fields there
+  equal(inspector.getAttribute('data-line'), 'phone'); // index.html hides level
   press('Details');
   deepEqual(order(), ['heading', 'level', 'anchor', 'Apply', 'Layout', 'Delete block', '+ Block', 'Details']);
+});
+
+test('with large text on a phone the name has a row of its own, in the same order', (t) => {
+  const { order, press, one, inspector } = page(t, { wide: false, large: true });
+  const rows = () => [one('[data-slot=agility-panel-add]').style.display, one('h2').style.flex];
+  deepEqual(rows(), ['contents', '1 1 100%']);
+  deepEqual(order(), ['+ Block', 'level', 'Details']); // index.html hides level
+  const high = inspector.style.getPropertyValue('--line');
+  ok(high);
+  press('Details');
+  deepEqual(rows(), ['contents', '1 1 100%']);
+  equal(inspector.style.getPropertyValue('--line'), high);
+  deepEqual(order().slice(-2), ['+ Block', 'Details']);
 });
 
 test('beside the page there is no line, and nothing has moved', (t) => {
