@@ -168,6 +168,49 @@ test('Paper: a lost answer is checked before the page is saved again', async (t)
   assert.equal(leave(), false);
 });
 
+test('Paper: two saves in a row without an answer, and the next one is saved', async (t) => {
+  const { server, status, state, write, leave } = await openPaper(t);
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+    call.method === 'POST' && !call.dry ? run().then(lost) : run();
+  for (const words of ['One', 'Two']) {
+    write(words);
+    await state('error');
+    assert.doesNotMatch(status.textContent, /changed elsewhere/);
+    assert.equal(leave(), true);
+  }
+  server.hooks.answer = null;
+  write('Three');
+  await state('saved');
+  assert.equal(status.textContent, `${DRAFT}Saved`);
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Three');
+  assert.equal(leave(), false);
+});
+
+for (const when of ['after', 'between']) {
+  test(`Paper: somebody else’s change ${when} two saves without an answer stands, and is told`, async (t) => {
+    const { server, status, state, write, words, leave } = await openPaper(t);
+    server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+      call.method === 'POST' && !call.dry ? run().then(lost) : run();
+    write('One');
+    await state('error');
+    if (when === 'between') server.rows.draft = theirDraft();
+    write('Two');
+    await state('error');
+    if (when === 'after') {
+      assert.doesNotMatch(status.textContent, /changed elsewhere/);
+      server.rows.draft = theirDraft();
+      server.hooks.answer = null;
+      write('Three');
+      await state('error');
+    }
+    assert.match(status.textContent, /Not saved\. Your words are still here\.\nThis page changed elsewhere/);
+    assert.equal(words(), when === 'after' ? 'Three' : 'Two');
+    assert.equal(leave(), true);
+    assert.deepEqual(server.rows.draft, theirDraft());
+    assert.deepEqual(server.rows.published, fullPage());
+  });
+}
+
 test('Paper: a type without drafts isn’t saved, and the author reads why', async (t) => {
   const { server, status, state, write, leave } = await openPaper(t, { liveEdit: true });
   write('My words');

@@ -119,6 +119,87 @@ for (const stored of [true, false]) {
     });
 }
 
+for (const times of [2, 3, 8]) {
+  test(`${times} saves in a row without an answer, all stored or only the first: no conflict`, async () => {
+    for (const all of [true, false]) {
+      const { server, store, write } = await open();
+      let saves = 0;
+      server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+        if (call.method !== 'POST' || call.dry) return run();
+        saves += 1;
+        if (all || saves === 1) await run();
+        return lost();
+      };
+      // As an app does: each save starts from the page as it was opened, as no answer has come.
+      for (let i = 1; i <= times; i += 1) {
+        const error = await refusal(store.save(write(`Words ${i}`)));
+        assert.deepEqual([error.name, error.unconfirmed], ['Error', true], `save ${i}`);
+      }
+      server.hooks.answer = null;
+      const saved = /** @type {any} */ (await store.save(write('Last words')));
+      assert.deepEqual([saved.draft, saved.rev], [true, server.rows.draft._rev]);
+      assert.deepEqual(contentOf(server.rows.draft), contentOf({ ...withWords(fullPage(), 'Last words'),
+        fields: [], values: {}, sections: server.rows.draft.sections }));
+      assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Last words');
+      assert.deepEqual(server.rows.published, fullPage());
+      assert.deepEqual(unsafe(server.posts()), []);
+    }
+  });
+}
+
+for (const when of ['after the two', 'between the two']) {
+  for (const [what, theirs] of /** @type {[string, (mine: any) => any][]} */ ([
+    ['other words', () => theirDraft()],
+    ['the words of my first save again', (mine) => ({ ...mine, _rev: 'd9' })],
+  ])) {
+    // Between the two, the same words can't be told from my own save: nothing of anybody's is lost by taking them.
+    if (when === 'between the two' && what !== 'other words') continue;
+    test(`two saves without an answer, and somebody else’s change ${when}, ${what}: theirs stands`, async () => {
+      const { server, store, write } = await open();
+      loseSave(server, true);
+      await refusal(store.save(write('One')));
+      const first = structuredClone(server.rows.draft);
+      if (when === 'after the two') {
+        loseSave(server, true);
+        assert.equal((await refusal(store.save(write('Two')))).unconfirmed, true);
+        assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Two');
+      }
+      server.rows.draft = theirs(first);
+      const before = server.posts().length, mine = write('Three');
+      for (let i = 0; i < 2; i += 1) {
+        const error = await refusal(store.save(mine));
+        assert.equal(error.name, 'DraftConflict');
+        assert.match(error.message, /This page changed elsewhere/);
+        assert.equal(error.rev, 'd9');
+      }
+      assert.equal(server.posts().length, before, 'nothing is sent');
+      assert.deepEqual(server.rows.draft, theirs(first));
+      assert.deepEqual(server.rows.published, fullPage());
+      assert.equal(mine.section.blocks[1].text, 'Three');
+    });
+  }
+}
+
+test('a second save that arrives late, on top of the draft, is no conflict', async () => {
+  const { server, store, write } = await open();
+  loseSave(server, true);
+  await refusal(store.save(write('One')));
+  /** @type {any} */ let late;
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.method !== 'POST') return run();
+    late = run;
+    server.hooks.answer = null;
+    return lost();
+  };
+  await refusal(store.save(write('Two')));
+  server.hooks.before = async (/** @type {any} */ call) => {
+    if (call.method === 'POST') { server.hooks.before = null; await late(); }
+  };
+  const saved = await store.save(write('Three'));
+  assert.equal(saved.rev, server.rows.draft._rev);
+  assert.equal(server.rows.draft.sections[0].blocks[1].text, 'Three');
+});
+
 test('a type the read adds to a new block is no conflict after a lost answer', async () => {
   const { server, store, write } = await open();
   const mine = write('My words');
