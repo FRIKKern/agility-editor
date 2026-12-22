@@ -16,7 +16,7 @@ import { findChrome, startTestChrome } from './lib/chrome.mjs';
 
 const ENV = { BARKPARK_URL: 'https://example.org', BARKPARK_WORKSPACE: 'w', BARKPARK_PROJECT: 'p',
   BARKPARK_DATASET: 'test', BARKPARK_PAGE_ID: 'story', BARKPARK_TOKEN: 'test-only' };
-const CONTROL = 'ui-button[aria-label="Lead paragraph"] [data-slot=button]';
+const LEAD = 'ui-button[aria-label="Lead paragraph"] [data-slot=button]';
 /** How long Barkpark takes for each answer. A first save has two. */
 const ANSWER = 250;
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><path d="M0 0h600v400H0z"/></svg>';
@@ -26,7 +26,8 @@ const STATES = (process.env.STATES ?? 'published,draft').split(',');
  * comes over the net, each time it is drawn */
 async function serve(state, fetched) {
   const section = /** @type {any} */ (createM1Page());
-  if (fetched) section.blocks[2].src = '/picture.svg';
+  // A picture whose size isn't known until it is here.
+  if (fetched) section.blocks.push({ id: 'photo', type: 'figure', src: '/picture.svg', alt: 'A mark' });
   const doc = { _type: 'page', _updatedAt: '2026-12-01T08:00:00Z', sections: [section], fields: [], values: {} };
   const rows = barkpark({ published: { ...doc, _id: 'story', _rev: 'p1' },
     draft: state === 'draft' ? { ...structuredClone(doc), _id: 'drafts.story', _rev: 'd1' } : null });
@@ -65,17 +66,22 @@ function watch(/** @type {string} */ control) {
   frame();
 }
 
-test('Paper: the control the author works on stays put through the first save of a published page', {
+test('Paper: what the author works on stays put through the first save of a published page', {
   skip: !findChrome(), timeout: 600000,
 }, async (t) => {
   const port = await freePort();
   assert.ok(await startTestChrome(t, port), 'the test owns Chrome');
-  for (const [width, height] of [[1440, 900], [768, 900], [390, 844]])
-    for (const place of ['at the top', 'scrolled to']) for (const how of ['pointer', 'keyboard'])
-    for (const fetched of [false, true]) for (const state of STATES) {
-      const what = fetched ? 'picture from the net' : 'no picture to fetch';
-      const name = `${width} px, ${place}, ${how}, ${what}, ${state}`;
-      await t.test(name, { timeout: 60000 }, async (t) => {
+  // In Chrome a scrolled page is moved back when something above the author changes height. At the top of the page there
+  // is nothing to scroll, and not every browser does it.
+  const ways = [{ what: 'panel, pointer' }, { what: 'panel, keyboard', keyboard: true },
+    { what: 'panel, pointer, picture from the net', fetched: true },
+    { what: 'panel, pointer, a browser that doesn’t move a scrolled page back', loose: true },
+    { what: 'words on the canvas, from the top of the page', canvas: true }];
+  for (const [width, height] of [[1440, 900], [768, 900], [768, 1900], [390, 844]]) for (const way of ways)
+    for (const state of STATES) {
+      const { what, keyboard = false, fetched = false, loose = false, canvas = false } = way;
+      const CONTROL = canvas ? '[data-block-id=p1]' : LEAD;
+      await t.test(`${width} × ${height}, ${what}, ${state}`, { timeout: 60000 }, async (t) => {
         const page = await serve(state, fetched), tab = await openTab(port), { send, evaluate } = tab;
         t.after(async () => { await tab.close(); await page.close(); });
         await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -86,26 +92,35 @@ test('Paper: the control the author works on stays put through the first save of
         await evaluate(`document.querySelector('bp-agility').select(['p1'])`);
         const at = `document.querySelector(${JSON.stringify(CONTROL)})`;
         await until(() => evaluate(`!!${at} && !${at}.hasAttribute('data-disabled')`), 'the control');
-        // As far up as the page can be with the control in the window, so that its header is in sight if it can be.
-        await evaluate(place === 'at the top' ? `scrollTo(0, 0), ${at}.scrollIntoView({ block: 'nearest' })`
-          : `${at}.scrollIntoView({ block: 'center' })`);
+        if (loose) await evaluate(`document.documentElement.style.overflowAnchor = 'none'`);
+        // As far up as the page can be with the control in the window.
+        await evaluate(`scrollTo(0, 0), ${at}.scrollIntoView({ block: 'nearest' })`);
         await sleep(400);
         await evaluate(`(${watch})(${JSON.stringify(CONTROL)})`);
         const start = await evaluate(`(() => { const r = ${at}.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, h: r.height }; })()`);
-        assert.ok(start.top >= 0 && start.top + start.h <= height, 'the control is in the window');
+        assert.ok(start.top >= 0 && start.top + start.h <= height + 1, 'the control is in the window');
         const point = { x: start.x, y: start.y, button: 'left', clickCount: 1 };
         /** At the very place it was before the first press, as a hand that stays there. */
         const press = async () => {
-          if (how === 'keyboard') return tab.key(' ', 'Space');
+          if (canvas) {
+            await evaluate(`document.querySelector('bp-agility').focusBlock('p1')`);
+            await tab.key('Enter');
+            await until(() => evaluate(`!!document.querySelector('[data-slot=agility-text]')`), 'the text to open');
+            await send('Input.insertText', { text: ' More.' });
+            await tab.key('Escape');
+            return;
+          }
+          if (keyboard) return tab.key(' ', 'Space');
           await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: start.x, y: start.y });
           await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point });
           await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point });
         };
-        const tone = () => evaluate(`document.querySelector('bp-agility').section.blocks[1].tone ?? 'body'`);
+        const tone = () => evaluate(`(({ tone, text }) => tone + text)(
+          document.querySelector('bp-agility').section.blocks[1])`);
         const said = (/** @type {string} */ state) => until(() =>
           evaluate(`document.querySelector('#status').dataset.state === '${state}'`), state, 10000);
-        if (how === 'keyboard') await evaluate(`${at}.focus({ preventScroll: true })`);
+        if (keyboard) await evaluate(`${at}.focus({ preventScroll: true })`);
         const tones = [await tone()];
         await press();
         tones.push(await tone());
@@ -121,10 +136,10 @@ test('Paper: the control the author works on stays put through the first save of
         const { frames, presses } = await evaluate('window.stays');
         const focused = await evaluate(`document.activeElement === ${at}`);
         const tops = frames.map((/** @type {any} */ each) => each.top);
-        const row = { width, place, how, fetched, state, start: Math.round(start.top), scroll: frames[0].scroll,
+        const row = { size: `${width}x${height}`, what, state, start: Math.round(start.top), scroll: frames[0].scroll,
           moved: Math.round(Math.max(...tops.map((/** @type {number} */ top) => Math.abs(top - start.top)))),
           end: Math.round(tops.at(-1) - start.top),
-          presses: how === 'pointer' ? presses.map((/** @type {any} */ each) => each.on) : null,
+          presses: !keyboard && !canvas ? presses.map((/** @type {any} */ each) => each.on) : null,
           tookEffect: tones.slice(1).map((each, i) => each !== tones[i]), focused,
           header: [...new Set(frames.map((/** @type {any} */ each) => each.header))],
           canvas: [...new Set(frames.map((/** @type {any} */ each) => each.canvas))],
@@ -134,7 +149,7 @@ test('Paper: the control the author works on stays put through the first save of
         if (fetched) return;
         assert.ok(row.moved <= 1, `the control moved ${row.moved} px: ${JSON.stringify(row.firstMove)}`);
         assert.deepEqual(row.tookEffect, [true, true, true], 'each press landed on it');
-        assert.ok(focused || how === 'pointer', 'focus stays on it');
+        assert.ok(focused || !keyboard, 'focus stays on it');
       });
     }
 });

@@ -6,5 +6,9 @@ git fetch -q --depth 1 origin $MAIN && git archive FETCH_HEAD | tar -x -C "$RUNN
 cp -a node_modules "$RUNNER_TEMP/main/"; cp $F "$RUNNER_TEMP/main/$F"
 cp test-support/barkpark-rows.mjs "$RUNNER_TEMP/main/test-support/"
 echo "=== #965"; node --test $F || s=1
+# The same with a line that is as long as the one a page with a draft has.
+sed -i "/report('ready', paper.published/{N;s/.*/  report('ready', 'Ready');/}" examples/paper-consumer/app.js
+grep -n "report('ready'" examples/paper-consumer/app.js; node --check examples/paper-consumer/app.js || exit 1
+echo "=== short"; STATES=published node --test $F || echo "short is red"
 echo "=== main"; (cd "$RUNNER_TEMP/main" && STATES=draft node --test $F) || echo "main is red"
 exit $s
