@@ -35,10 +35,12 @@ export function pageFollows(before, after, frame) {
   return drawnOrder(before, other) === drawnOrder(after, other) ? '' : ` The ${name} page follows.`;
 }
 
-/** Why the blocks stay when a key would take one of them past the first or last place.
- * @param {Section} section @param {string[]} ids @param {number} step @param {FieldTitles} [fields] */
-export function partStuck(section, ids, step, fields) {
-  const { blocks } = section, edge = blocks[step < 0 ? 0 : blocks.length - 1];
+/** Why the blocks stay when a key would take one of them past the first or last place, as they are drawn in `frame`.
+ * @param {Section} section @param {string[]} ids @param {number} step @param {string} frame
+ * @param {FieldTitles} [fields] */
+export function partStuck(section, ids, step, frame, fields) {
+  const order = drawnOrder(section, frame).split('\0'), first = order[step < 0 ? 0 : order.length - 1];
+  const edge = section.blocks.find(({ id }) => id === first);
   const why = `${stepName(edge, undefined, fields)} is already the ${step < 0 ? 'first' : 'last'} block`;
   return ids.length > 1 ? `${why}, so the selected blocks stay where they are.` : `${why}.`;
 }

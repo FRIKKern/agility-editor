@@ -15,7 +15,7 @@ const open = (/** @type {number} */ n, frame = 'wide') => {
 };
 
 test('every block, both ways, 1, 2 and 7 presses: nothing lies on anything, and one Undo brings the page back', () => {
-  for (const n of [2, 3]) for (const frame of ['wide', 'compact']) {
+  for (const n of [2, 3, 4]) for (const frame of ['wide', 'compact']) {
     const every = columnsPage(n).blocks.flatMap(({ id }) => ['ArrowUp', 'ArrowDown'].flatMap((key) =>
       [1, 2, 7].map((times) => /** @type {const} */ ([id, key, times]))));
     for (const [id, key, times] of every) {

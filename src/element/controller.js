@@ -100,7 +100,7 @@ export function createController(host) {
     };
     try {
       plan = history.copy(rawOps);
-      if (arrange && plan.every((op) => op.op === 'place')) plan = closeGestureRows(base, plan);
+      if (arrange) plan = closeGestureRows(base, plan, arrange);
       ops = tagOps(history.prepare(base, plan), base.id, rev);
     } catch (err) {
       rollback?.();

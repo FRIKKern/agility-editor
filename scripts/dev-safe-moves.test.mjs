@@ -1,4 +1,4 @@
-// On a page with two or three columns, in a real browser: a key or a drag takes a block past a whole row, never on top
+// On a page with two to four columns, in a real browser: a key or a drag takes a block past a whole row, never on top
 // of anything, and a drag lands where its dashed box stood. One Undo brings the page back.
 import { deepEqual } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -25,7 +25,7 @@ const COVERED = `(() => { const all = [...document.querySelectorAll('[data-slot=
     Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2)
     .map(([b]) => a + ' on ' + b)); })()`;
 
-for (const n of [2, 3]) for (const width of [1440, 390]) {
+for (const n of [2, 3, 4]) for (const width of [1440, 390]) {
   test(`${n} columns at ${width} px: keys and drags go past a whole row`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {
@@ -90,6 +90,19 @@ for (const n of [2, 3]) for (const width of [1440, 390]) {
       if (id === 'quote' && over === 'c0p') await shot('landed');
       await undone(what);
     }
+    // A copy has no row to go past: laid on one it is not made. The box stands where the block does, and it says why.
+    await open(width, 2400, 16, false, columnsPage(n));
+    const over = await block('c0p'), home = await block('quote');
+    const copy = await carry('quote', { x: over.x, y: over.y + 10 }, { modifiers: 1 });
+    await shot('refused');
+    await copy.let();
+    await settled();
+    t.diagnostic(`a copy on the row: box ${Math.round(copy.shown.y - home.y)} px from the block`);
+    if (Math.abs(copy.shown.y - home.y) > 12 || Math.abs(copy.shown.h - home.h) > 24) bad.push('a refused copy');
+    if (!(await evaluate("document.querySelector('[data-slot=agility-key-note]').textContent"))
+      .startsWith('That would cover Image')) bad.push('no words about it');
+    await shot('refused-said');
+    deepEqual(await evaluate(`${EDITOR}.section`), columnsPage(n));
     deepEqual(bad, [], 'moves that end on another block, or away from their dashed box');
   });
 }

@@ -1,4 +1,4 @@
-// The places in the order on a page with things side by side. Two or three blocks beside each other, and what stands
+// The places in the order on a page with things side by side. Two to four blocks beside each other, and what stands
 // under them in the same columns, are one place. Grids that overlap or have uneven rows have no places here.
 import { articleFlow } from './article-order.js';
 import { canvasRows, frameAt } from './frames.js';
@@ -8,7 +8,7 @@ import { canvasRows, frameAt } from './frames.js';
 /** @typedef {{ cells: Cell[], top: number, bottom: number, air: number }} Group one place in the order; `air`: the
  * empty rows above it */
 
-const MOST = 3;
+const MOST = 4;
 /** The columns of a place, from the left: each its first and last line. */
 export const columnsOf = (/** @type {Group} */ group) => [...new Set(group.cells
   .map(({ area }) => `${area[1]} ${area[3]}`))].map((key) => key.split(' ').map(Number)).sort((a, b) => a[0] - b[0]);
