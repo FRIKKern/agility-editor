@@ -13,25 +13,35 @@ const NOT_APPLIED = `${PANEL} [data-slot=agility-block-errors]`;
  * @param {Document} doc @param {HTMLElement} editor */
 export function mountPage(doc, editor) {
   mountTabNearest(doc);
-  const open = openWords(editor, () => {});
+  const win = doc.defaultView;
+  const open = openWords(editor, () => guard());
   /** The field the author is typing in, and what it held: words that can't be applied yet dim Apply without a line.
    * @type {HTMLInputElement | HTMLTextAreaElement | null} */ let field = null;
   let held = '';
+  const typing = () => Boolean(field?.isConnected && field.value !== held);
+  const unsaved = () => open.changed || typing() || Boolean(doc.querySelector(APPLY))
+    || Boolean(doc.querySelector(NOT_APPLIED)?.textContent);
+  /** @param {BeforeUnloadEvent} event */
+  function warn(event) {
+    if (!unsaved()) return;
+    event.preventDefault();
+    event.returnValue = true;
+  }
+  // Listens only while there is something to lose: a page that listens is slower to leave.
+  function guard() { win[unsaved() ? 'addEventListener' : 'removeEventListener']('beforeunload', warn); }
+
   doc.addEventListener('beforeinput', ({ target }) => {
     const input = /** @type {typeof field} */ (target);
     if (input === field || !input.closest(PANEL)) return;
     field = input;
     held = input.value;
   });
+  doc.addEventListener('input', guard);
+  const done = () => { field = null; guard(); };
   // Leaving the window keeps the field; leaving the field applies its words, or says why not.
-  doc.addEventListener('focusout', () => { if (doc.activeElement !== field) field = null; });
-  editor.addEventListener('bp-agility:ops', () => { field = null; });
-  const typing = () => Boolean(field?.isConnected && field.value !== held);
-  const unsaved = () => open.changed || typing() || Boolean(doc.querySelector(APPLY))
-    || Boolean(doc.querySelector(NOT_APPLIED)?.textContent);
-  doc.defaultView.addEventListener('beforeunload', (event) => {
-    if (!unsaved()) return;
-    event.preventDefault();
-    event.returnValue = true;
-  });
+  doc.addEventListener('focusout', () => { if (doc.activeElement !== field) done(); });
+  editor.addEventListener('bp-agility:ops', done);
+  // Apply and the line beside it follow every other change: Add item, Escape, another block, a save that ended.
+  new win.MutationObserver(guard).observe(doc.querySelector('.inspector'),
+    { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['disabled'] });
 }
