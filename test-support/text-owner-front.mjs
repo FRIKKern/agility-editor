@@ -39,8 +39,8 @@ export async function front(behind, content, blind) {
   const server = createServer(async (req, res) => {
     const save = isSave(req), load = !save && isLoad(req), asked = save ? saves : load ? loads : {};
     let { how = '', body: refusal, change } = asked;
-    // When a connection that was used before breaks, Chrome sends the request again by itself, and the page never hears of
-    // it. So each has its own.
+    // When a connection that was used before breaks, Chrome sends the request again by itself, and the page never hears
+    // of it. So each has its own.
     res.shouldKeepAlive = false;
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
