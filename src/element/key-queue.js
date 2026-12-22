@@ -45,6 +45,14 @@ export function keyQueue(canvas, ctrl) {
     return true;
   }
 
+  /** Types `text`, then goes on in a moment: the shared editor reads what was typed after the browser has drawn it in,
+   * and a key that follows at once would find the box as it was. */
+  function put(/** @type {HTMLElement} */ field, /** @type {string} */ text, /** @type {string} */ selector) {
+    typeInto(field, text);
+    holding = true;
+    setTimeout(() => drain(selector));
+  }
+
   function drain(selector = BOX) {
     release();
     const Key = canvas.ownerDocument.defaultView?.KeyboardEvent ?? KeyboardEvent;
@@ -62,13 +70,13 @@ export function keyQueue(canvas, ctrl) {
       }
       let text = '';
       while (field && [...keys[0] ?? ''].length === 1) text += keys.shift();
-      if (text) { typeInto(field, text); continue; }
+      if (text) { put(field, text, selector); return; }
       const key = keys.shift();
       const press = new Key('keydown', { key, bubbles: true, cancelable: true, composed: true });
       const free = (field ?? active).dispatchEvent(press);
-      if (field) { if (free && key === 'Enter' && field.localName === 'textarea') typeInto(field, '\n'); }
+      if (field) { if (free && key === 'Enter' && field.localName === 'textarea') put(field, '\n', selector); }
       // A letter that opened the block it was pressed on goes in there.
-      else if (free && !holding && [...key].length === 1 && at(selector)) typeInto(at(selector), key);
+      else if (free && !holding && [...key].length === 1 && at(selector)) put(at(selector), key, selector);
     }
     if (!holding && keyNote(canvas) === WAITING) sayKey(canvas, '');
   }
