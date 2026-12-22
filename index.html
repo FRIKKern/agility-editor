@@ -78,7 +78,7 @@
     #proof-surfaces > p + p { margin-block-start: 0.25rem; }
     #proof-warnings { white-space: pre-line; }
     #proof-issues { margin-block-end: 0.75rem; }
-    /* As high as it needs: what is chosen, its fields, its buttons. */
+    /* As high as it needs. */
     [data-slot=agility-block-inspector] {
       &, & > div { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem 1rem; }
       & > *, & > div > p { flex: 1 1 100%; min-width: 0; margin: 0; }
@@ -89,7 +89,7 @@
       .inspector :is([data-slot=input], textarea, [data-slot=select-trigger]) { width: 100%; }
     }
     .inspector:has(> [data-slot=agility-difference-return]:not([hidden])) { scroll-padding-block-start: 4rem; }
-    /* Pin the buttons and fade the edges as it scrolls. */
+    /* Pin the buttons and fade the edges. */
     .inspector {
       scroll-timeline: --inspector y; scroll-padding-block: 2rem calc(var(--ui-spacing)*9 + 3.5rem);
       & > .panel::before, & [data-slot$=-actions]::before {
@@ -143,9 +143,11 @@
     /* The sheet needs scroll margin on focused blocks. */
     .inspector { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; padding: 0.625rem min(1rem, 5vw); }
     .inspector > .panel { flex: 1 1 17rem; border: 0; padding: 0; margin-block-start: -0.5rem; }
-    bp-agility :is([data-slot=agility-block], [data-slot=agility-block] *) { scroll-margin: 4px 0 4rem; }
+    bp-agility :is([data-slot=agility-block], [data-slot=agility-block] *) {
+      scroll-margin: 4px 0 clamp(4rem, (17rem - 100vw)*999, 6rem);
+    }
     main:has(> .inspector[data-open]) :is([data-slot=agility-block], [data-slot=agility-block] *) {
-      scroll-margin-block-end: 38dvh;
+      scroll-margin-block-end: calc(38dvh + 1px);
     }
     @media (width >= 1660px) {
       main { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; align-items: start; }

@@ -44,6 +44,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
   /** Whether the form was down for a drag as Details was pressed (inspector-low.js). */ let down = false;
   /** Whether Details or Layout was pressed by key: the focus then goes to the first field that came. By mouse or
    * touch it stays, so that a phone's keyboard doesn't come up. */ let byKey = false;
+  /** Whether a pointer is down. */ let pressed = false;
 
   const details = createChromeButton(doc, 'Details', () => {
     // The press has already brought it back: that is what the author asked for, not to close it.
@@ -88,13 +89,13 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     aside.toggleAttribute('data-open', shown);
     details.host.hidden = column || !chosen;
     details.slot.setAttribute('aria-expanded', String(shown));
-    line.hidden = column;
+    line.hidden = column || !chosen;
     // Two lines of the hint are as high as a button, so a phone's line is no higher with nothing chosen.
     if (hint) Object.assign(hint.style, column ? { fontSize: '', lineHeight: '' }
       : { fontSize: '0.8125rem', lineHeight: '1.25' });
     // Two rows: the name's parts are parts of the line themselves, and so is Details.
     const two = !column && narrow.matches;
-    aside.style.setProperty('--line', two ? TALL : '');
+    /** @type {HTMLElement} */ (aside).style.setProperty('--line', two ? TALL : '');
     Object.assign(/** @type {HTMLElement} */ (panel).style, { flexWrap: two && !shown ? 'wrap' : '' });
     Object.assign(line.style, { flexWrap: two ? 'wrap' : '', gap: two ? '0.5rem 1rem' : '' });
     details.slot.style.marginInlineStart = two ? 'auto' : '';
@@ -128,10 +129,13 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     draw();
   };
 
-  /** The form that opened may lie over the block it is about: the page scrolls the block clear of it. */
+  /** The form that opened may lie over the block it is about: the page scrolls the block clear of it. The block just
+   * chosen isn't marked yet. A pointer that is down may begin a drag: then it waits (block-inspector-row.js). */
   const reveal = () => {
-    const block = editor.querySelector('[data-slot=agility-block][aria-selected=true]')?.getBoundingClientRect();
-    if (!block) return;
+    const [id] = /** @type {{ selected?: string[] }} */ (/** @type {unknown} */ (editor)).selected ?? [];
+    const block = [...editor.querySelectorAll('[data-slot=agility-block]')]
+      .find((node) => node.getAttribute('data-block-id') === id)?.getBoundingClientRect();
+    if (!block || pressed) return;
     const top = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
     const over = block.bottom + GAP - aside.getBoundingClientRect().top;
     if (over > 0) win.scrollBy({ top: Math.max(0, Math.min(over, block.top - top - GAP)), behavior: 'instant' });
@@ -142,9 +146,11 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
   // Each press says anew how it was made, so one that was broken off leaves nothing behind.
   for (const type of ['pointerdown', 'keydown']) win.addEventListener(type, (event) => {
     const { target, key } = /** @type {KeyboardEvent} */ (event), at = /** @type {Node} */ (target);
+    pressed = type === 'pointerdown';
     byKey = (key === 'Enter' || key === ' ') && Boolean(details.host.contains(at) || layout?.contains(at));
     down = type === 'pointerdown' && aside.hasAttribute('data-low') && details.host.contains(at);
   }, true);
+  for (const type of ['pointerup', 'pointercancel']) win.addEventListener(type, () => { pressed = false; }, true);
   // Layout's fields are in the form, just above the line.
   layout?.addEventListener('click', () => { if (!shown && !expanded() && !beside()) open(true); }, true);
   layout?.addEventListener('click', () => {
