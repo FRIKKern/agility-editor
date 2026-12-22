@@ -68,7 +68,7 @@ export function createController(host) {
     return reqEpoch === epoch;
   }
 
-  function setSelection(/** @type {string[]} */ ids) {
+  function setSelection(ids) {
     const at = epoch, gen = selGen;
     const changed = ids.length !== selected.length || ids.some((id, i) => id !== selected[i]);
     if (changed) finishKeyRun();
@@ -209,8 +209,10 @@ export function createController(host) {
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
     history: () => ({ ...history, receive, epoch }),
-    pointerContext(/** @type {string} */ id) {
-      if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
+    /** 'text': also while an answer waits. 'again': chosen or not. */
+    pointerContext(id, text = '') {
+      if (!section || (text !== 'again' && !selected.includes(id)) || keys.lifted()
+        || (text ? host.isReadOnly() : locked())) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
         fields: host.getFields?.(), flow: history.canReorder() };
     },
@@ -230,7 +232,7 @@ export function createController(host) {
     set fieldRevs(value) { request.fieldRevs = value; },
     get epoch() { return epoch; },
     get selGen() { return selGen; },
-    hasBlock: (/** @type {string} */ id) => Boolean(section?.blocks?.some((b) => b.id === id)),
+    hasBlock: (id) => Boolean(section?.blocks?.some((b) => b.id === id)),
     busy,
     isReadOnly: () => host.isReadOnly(),
     activeFrame,
@@ -246,11 +248,10 @@ export function createController(host) {
     disconnectKeys() { input.clear(); run.clear(); },
     proof,
     setSelection,
-    select(/** @type {string[]} */ ids) {
-      const wanted = new Set(ids);
-      setSelection(section?.blocks.map((block) => block.id).filter((id) => wanted.has(id)) ?? []);
+    select(ids) {
+      setSelection(section?.blocks.map((block) => block.id).filter((id) => ids.includes(id)) ?? []);
     },
-    toggleBlock(/** @type {string} */ id) {
+    toggleBlock(id) {
       if (section) setSelection(toggleSelection(section, selected, id));
     },
     cancelLift,
@@ -284,7 +285,7 @@ export function createController(host) {
     },
     undo: () => input.history('undo'),
     redo: () => input.history('redo'),
-    focusBlock(/** @type {string} */ id) {
+    focusBlock(id) {
       if (!this.hasBlock(id)) return false;
       input.end();
       const startEpoch = epoch, gen = selGen;

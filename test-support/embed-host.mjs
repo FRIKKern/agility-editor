@@ -8,8 +8,9 @@ import { editorAssets } from '../scripts/lib/sdk-assets.mjs';
 export const HOSTS = /** @type {const} */ (['each', 'second', 'readonly', 'saving', 'acceptor']);
 
 const SECTION = { type: 'section', id: 's1', blocks: [
-  { id: 'h1', type: 'heading', level: 1, heading: 'Lamp notes' }, { id: 'p1', type: 'paragraph', text: 'First.' },
-  { id: 'p2', type: 'paragraph', text: 'Second.' }],
+  { id: 'h1', type: 'heading', level: 1, heading: 'Lamp notes' },
+  { id: 'p1', type: 'paragraph', text: 'The lamp stands here.' },
+  { id: 'p2', type: 'paragraph', text: 'A drawer holds string.' }],
 layout: { mode: 'place', article: true, compactOrder: 'article', grid: { row: 'token:row.m', gap: 'token:gap.m' },
   relations: [], frames: { wide: { cols: 24, ref: true, places: { h1: { area: [1, 5, 3, 21] },
     p1: { area: [3, 5, 5, 21] }, p2: { area: [5, 5, 7, 21] } } } } } };
@@ -17,6 +18,11 @@ layout: { mode: 'place', article: true, compactOrder: 'article', grid: { row: 't
 /** Runs in the page. */
 const SCRIPT = `
 const asked = new URLSearchParams(location.search), how = asked.get('host'), delay = Number(asked.get('delay'));
+/** With hold in the address an answer waits until the test lets it go, or refuses it. */
+const answers = window.answers = [];
+const held = () => new Promise((done, fail) => {
+  answers.push((refuse) => refuse ? fail(Object.assign(new Error('Too long'), { status: 422 })) : done());
+});
 const fate = asked.get('fate'), back = asked.has('back'), place = document.querySelector('#editor');
 const section = ${JSON.stringify(SECTION)}, sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const say = (words) => { document.querySelector('#state').textContent = words; };
@@ -27,7 +33,7 @@ async function put(page) {
   const first = ++log.saves === 1;
   log.underway++;
   try {
-    await sleep(delay);
+    await (asked.has('hold') ? held() : sleep(delay));
     if (first && fate === 'lost') throw new TypeError('Failed to fetch');
     if (first && fate === 'refused') throw Object.assign(new Error('Too long'), { status: 422 });
     if (page) window.stored = structuredClone(page);
@@ -59,7 +65,11 @@ if (how === 'each' || how === 'second') {
       say('Saving…');
       const draft = await app.save();
       say(app.unsaved ? 'Unsaved changes' : 'Saved');
-      if (back) { editor.section = draft.section ?? draft.sections[0]; editor.rev = draft.rev; editor.values = draft.values; }
+      if (back) {
+        editor.section = draft.section ?? draft.sections[0];
+        editor.rev = draft.rev;
+        editor.values = draft.values;
+      }
     } catch (error) {
       say(error.message);
       log.errors.push(error.message);

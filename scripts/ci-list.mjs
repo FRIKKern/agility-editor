@@ -7,15 +7,21 @@ import { appendFileSync, readFileSync } from 'node:fs';
 export const CAP = 15;
 export const JOBS = [
   {
-    name: 'letters, with what main will be',
+    name: 'letters',
     run: 'node --test --test-reporter=tap scripts/embed-letters.mjs',
     minutes: 15,
   },
   {
-    name: 'letters, on main',
-    run: 'git fetch -q --depth=1 origin 9984fdedf585aba655b62a6bbefcf8baa1028eae && git checkout -q FETCH_HEAD -- src;'
-      + ' node --test --test-reporter=tap scripts/embed-letters.mjs',
+    name: 'who owns the words',
+    run: 's=0; AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known || s=1;'
+      + ' node scripts/check.mjs; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
     minutes: 15,
+  },
+  {
+    name: 'the new cases without the fix',
+    run: 'git fetch -q --depth=1 origin ba05afc730f7a2fb20bc5daf416e4d3d8f7b206c; git checkout -q ba05afc730f7a2fb20bc5daf416e4d3d8f7b206c -- src;'
+      + ' node scripts/text-owner.mjs --only "somebody else"',
+    minutes: 10,
   },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).

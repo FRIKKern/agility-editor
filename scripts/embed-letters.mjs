@@ -45,6 +45,7 @@ async function write(port, url, { host, spot, gap, delay, more = '' }) {
       await sleep(120);
     }
   };
+  let during = null;
   const writing = `!!document.activeElement.closest('[data-slot=agility-text]')`;
   const block = (/** @type {string} */ id) => `document.querySelector('[data-block-id=${id}] :is(h1, h2, p)')`;
   try {
@@ -53,12 +54,13 @@ async function write(port, url, { host, spot, gap, delay, more = '' }) {
     if (!await soon('window.ready === true')) return { lost: 'the page does not open', log: await evaluate('window.log') };
     let moved = false;
     /** @type {Promise<void>[]} */ const keys = [];
+    let typedBefore = false;
     const type = async (/** @type {string} */ words) => {
       const start = performance.now();
       for (const [i, c] of [...words].entries()) {
         await sleep(Math.max(0, start + i * gap - performance.now()));
         keys.push(press(c === '\n' ? 'Enter' : c));
-        if (i !== 17) continue;
+        if (i !== 17 || typedBefore) continue;
         if (more === 'moves') await evaluate('move()');
         if (more === 'focus') { await Promise.all(keys); moved = await evaluate(`document.querySelector('#search').focus(), true`); }
       }
@@ -68,13 +70,17 @@ async function write(port, url, { host, spot, gap, delay, more = '' }) {
       await pressOn(block('p1'), 2);
       if (!await soon(writing)) return { lost: 'no text opens' };
       await press('End');
-      await type([LETTERS.slice(0, 8), LETTERS.slice(8, 16), LETTERS.slice(16, 24), LETTERS.slice(24)].join('\n'));
+      const parts = [LETTERS.slice(0, 8), LETTERS.slice(8, 16), LETTERS.slice(16, 24), LETTERS.slice(24)];
+      // A page that waits a second saves only once the author rests.
+      if (host === 'second') { await type(`${parts.shift()}\n`); during = await soon('log.underway > 0', 3000); }
+      await type(parts.join('\n'));
     } else {
       // Another paragraph is on its way when the author starts here.
       await pressOn(block('p2'), 2);
       if (!await soon(writing)) return { lost: 'no text opens' };
       await press('.');
       await press('Escape');
+      if (host === 'second') during = await soon('log.underway > 0', 3000);
       if (spot === 'heading') {
         await pressOn(block('h1'), 2);
         if (!await soon(writing, 1500)) return { lost: 'no text opens while it saves' };
@@ -93,7 +99,7 @@ async function write(port, url, { host, spot, gap, delay, more = '' }) {
     const saves = await evaluate('log.saves');
     const count = (/** @type {string} */ words) => [...LETTERS].filter((c) => words.includes(c)).length;
     // Only what was typed: the words that stood there before are taken away.
-    const typed = (/** @type {string} */ words) => count(words.replace(/Lamp notes|First\.|Second\.|\n/g, ''));
+    const typed = (/** @type {string} */ words) => count(words.replace(/Lamp notes|The lamp stands here\.|A drawer holds string\.|\n/g, ''));
     const screen = `[...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id]')].map((block) =>
       [...block.querySelectorAll('h1, p')].map((el) => el.querySelector('textarea')?.value ?? el.innerText).join('')).join('')
       + (document.querySelector('#editor input[aria-label="Field title"]')?.value ?? '')`;
@@ -110,7 +116,7 @@ async function write(port, url, { host, spot, gap, delay, more = '' }) {
       : JSON.stringify(block.content ?? block.text))).join('')`;
     const page = spot === 'field' ? typed(await evaluate(screen)) : typed(await evaluate(`editor.section${words}`));
     const stored = spot === 'field' ? null : typed(await evaluate(`stored${words}`));
-    return { seen, page, stored, saves, search, moved, said: await evaluate(`document.querySelector('#state').textContent`),
+    return { seen, page, stored, during, saves, search, moved, said: await evaluate(`document.querySelector('#state').textContent`),
       unsaved: await evaluate('window.app ? app.unsaved : null'), log: await evaluate('log') };
   } finally { await tab.close().catch(() => {}); }
 }

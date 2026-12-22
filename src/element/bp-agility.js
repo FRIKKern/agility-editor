@@ -1,6 +1,6 @@
 import {
-  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, keepRoom, liveBlock, renderCanvas,
-  selectionFocusTarget,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, keepRoom, keepTexts, liveBlock,
+  renderCanvas, selectionFocusTarget,
 } from '../canvas/grid.js';
 import { createPointer } from '../canvas/pointer.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
@@ -15,7 +15,6 @@ import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } f
 import { sayKey } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
-/** @import { EditorOp } from './proof.js' */
 
 export class BpAgility extends ReflectedAttrs {
   #mounted = false;
@@ -51,6 +50,7 @@ export class BpAgility extends ReflectedAttrs {
         this.#focusSelected();
         if (reveal) revealBlock(this.#canvas);
       },
+      onAnswer: (run) => keepTexts(this.#canvas, run),
       onSay: (text, section) => sayKey(this.#canvas, text, false, section),
       onEmit: (name, detail) => {
         if (name === 'ops') settleFieldSteps(this, detail);
@@ -128,7 +128,7 @@ export class BpAgility extends ReflectedAttrs {
   get fieldRevs() { return this.#ctrl.fieldRevs; }
   set fieldRevs(v) { this.#ctrl.fieldRevs = v; }
   get selected() { return this.#ctrl.selected; }
-  select(/** @type {string[]} */ ids) { this.#ctrl.select(ids); }
+  select(ids) { this.#ctrl.select(ids); }
 
   get section() { return this.#ctrl.section; }
   set section(value) { this.#ctrl.setSection(value); }
@@ -140,7 +140,7 @@ export class BpAgility extends ReflectedAttrs {
   setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
   isProofClean() { return !publishBlock(this, this.#ctrl); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
-  apply(/** @type {EditorOp | EditorOp[]} */ ops, label, quote = '', from) {
+  apply(ops, label, quote = '', from) {
     if (quote && this.#canvas) return this.#canvas.insertQuote(ops, label, quote, from);
     return this.#ctrl.apply(ops, label);
   }
@@ -149,7 +149,7 @@ export class BpAgility extends ReflectedAttrs {
   redo() { return this.#ctrl.redo(); }
   canRedo() { return this.#ctrl.canRedo(); }
   redoTitle() { return this.#ctrl.redoTitle(); }
-  focusBlock(/** @type {string} */ id) {
+  focusBlock(id) {
     if (!this.#ctrl.hasBlock(id)) return false;
     this.#focusGen += 1;
     return this.#ctrl.focusBlock(id);
