@@ -49,17 +49,46 @@ for (const frame of FRAMES) for (const [name, props] of Object.entries(MODS)) {
   });
 }
 
-test('Space and Escape for every choice of blocks', () => {
+test('Space lifts every choice of blocks, Escape puts them back, and the next Escape goes back to one', () => {
   for (const frame of FRAMES) for (const ids of PARTS) {
     const { el, press, note, details } = open(frame, ids), page = el.section;
     assert.ok(press(' ', {}));
-    assert.ok(note());
-    assert.equal(press('Escape', {}), true, 'puts a lifted block back, or goes back to one');
+    assert.match(note(), /^Lifted /);
+    assert.equal(el.querySelectorAll('[aria-grabbed="true"]').length, ids.length);
+    press('ArrowRight', {});
+    assert.equal(press('Escape', {}), true);
+    assert.deepEqual([el.section, el.selected], [page, ids]);
+    assert.equal(press('Escape', {}), ids.length > 1);
     assert.deepEqual(el.selected, [ids[0]]);
-    assert.deepEqual(el.section, page);
     assert.deepEqual(details('ops'), []);
   }
 });
+
+for (const frame of FRAMES) for (const drop of [' ', 'Enter']) {
+  test(`${frame}: every arrow while several blocks are lifted, up to the limit, then ${drop === ' ' ? 'Space' : drop}`,
+    () => {
+      for (const ids of PARTS.filter(part => part.length > 1)) for (const key of ARROWS) {
+        for (const props of [{}, ...Object.values(MODS)]) {
+          const { el, press, note, details } = open(frame, ids), page = el.section;
+          const at = [frame, key, JSON.stringify(props), ids].join(' ');
+          press(' ', {});
+          for (let i = 0; i < 6; i++) {
+            const before = JSON.stringify(el.section);
+            assert.ok(press(key, props), at);
+            if (before === JSON.stringify(el.section)) assert.ok(note(), at + ' says why');
+            assert.deepEqual(covered(el.section), [], at);
+          }
+          assert.ok(press(drop, {}), at);
+          assert.deepEqual(covered(el.section), [], at + ' dropped');
+          assert.deepEqual(details('error'), [], at);
+          assert.deepEqual(el.selected, ids);
+          if (details('ops').length) assert.ok(el.undo(), at);
+          assert.deepEqual(el.section, page, at + ' one Undo');
+          assert.equal(el.undo(), false, at);
+        }
+      }
+    });
+}
 
 test('any run of these keys leaves every word in view, and Undo leads all the way back', () => {
   let seed = 978;
@@ -81,5 +110,29 @@ test('any run of these keys leaves every word in view, and Undo leads all the wa
     assert.deepEqual(details('error'), []);
     for (let i = 0; i < 80 && el.undo(); i++);
     assert.deepEqual(el.section, page, frame + ' ' + keys.join(' '));
+  }
+});
+
+test('any run of arrows while several blocks are lifted leaves every word in view, and one Undo takes it back', () => {
+  let seed = 990;
+  const draw = n => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return Math.floor(seed / 4294967296 * n);
+  };
+  const several = PARTS.filter(part => part.length > 1);
+  for (let run = 0; run < 150; run++) {
+    const { el, press, details } = open(FRAMES[run % 2], several[draw(several.length)]), page = el.section;
+    const keys = [];
+    press(' ', {});
+    for (let i = 0; i < 25; i++) {
+      keys.push(ARROWS[draw(4)]);
+      assert.ok(press(keys.at(-1), {}));
+      assert.deepEqual(covered(el.section), [], keys.join(' '));
+    }
+    press(' ', {});
+    assert.deepEqual(covered(el.section), [], keys.join(' ') + ', dropped');
+    assert.deepEqual(details('error'), []);
+    if (details('ops').length) assert.ok(el.undo());
+    assert.deepEqual(el.section, page);
   }
 });

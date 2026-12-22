@@ -3,7 +3,8 @@
 import { articleFlow, stepArticle } from '../canvas/article-flow.js';
 import { partName, partPlace, partStuck } from '../canvas/article-said.js';
 import { blockChooser } from './choose-blocks.js';
-import { covers, handleMoveKey, keyChord, keyFlags, moveByKey } from './keyboard.js';
+import { isArrow } from '../core/keys/lift.js';
+import { covers, handleMoveKey, keyChord, moveByKey } from './keyboard.js';
 import { moveWrites } from './move-writes.js';
 import { moveGesture } from './move-gesture.js';
 import { moveSaid, stuckSaid } from './move-said.js';
@@ -36,14 +37,31 @@ export function editorKeys(host, run, commit, read, callbacks) {
   // Once its last write has landed the part rests, and a later save holds it back like any other.
   function rested() { if (!writes.saving && !writes.waiting) part = ''; }
 
-  /** Keys that would lay article blocks over other words: say what to do instead.
+  // Several blocks lifted in an article: whether Alt can move them instead, and whether they have left their rows.
+  /** @type {{ allowed: boolean, left: boolean } | null} */ let lift = null;
+
+  /** An arrow that would lay several lifted article blocks over other words is not taken. Sideways they stay in
+   * their own rows, so that is free until they have gone up or down.
+   * @param {Key} ev @param {Section} page @param {string} frame @param {string[]} ids */
+  function held(ev, page, frame, ids) {
+    if (!lift || !isArrow(ev.key) || ev.metaKey || ev.ctrlKey) return false;
+    const vertical = ev.key === 'ArrowUp' || ev.key === 'ArrowDown';
+    if (!vertical && !lift.left) return false;
+    const { ops } = moveByKey(page, frame, ids, { key: ev.key }, host.getFields?.());
+    if (!covers(page, frame, ids, ops, true)) { lift.left ||= ops.length > 0; return false; }
+    say('The selected blocks would cover other words there.'
+      + (lift.allowed ? ' Drop them with Space. Then Alt+Up or Alt+Down moves them past a block.' : ''));
+    return true;
+  }
+
+  /** Alt+Shift+Up or Alt+Shift+Down that would lay article blocks over other words: say what to do instead.
    * @param {Key} ev @param {Section} page @param {string} frame @param {string[]} ids */
   function refused(ev, page, frame, ids) {
     const many = ids.length > 1;
     const resize = keyChord(ev) === 'resize' && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown');
-    if (!resize && !(many && ev.key === ' ' && keyFlags(ev).plain) || !articleFlow(page, frame, ids)) return false;
+    if (!resize || !articleFlow(page, frame, ids)) return false;
     const fields = host.getFields?.();
-    if (resize && !covers(page, frame, ids, moveByKey(page, frame, ids, ev, fields).ops)) return false;
+    if (!covers(page, frame, ids, moveByKey(page, frame, ids, ev, fields).ops)) return false;
     say(!many ? `${partName(page, ids, fields)} can't grow here. It would cover another block.`
       : read().allowed ? 'Alt+Up or Alt+Down moves the selected blocks together.' : FIXED);
     return true;
@@ -127,9 +145,12 @@ export function editorKeys(host, run, commit, read, callbacks) {
       }
       if (input.reorder(ev)) return true;
       if (locked) return false;
-      if (!keys.lifted() && refused(ev, run.preview ?? section, frame, ids)) return true;
+      const page = run.preview ?? section;
+      if (keys.lifted()) { if (held(ev, page, frame, ids)) return true; }
+      else if (refused(ev, page, frame, ids)) return true;
+      else lift = ids.length > 1 && articleFlow(page, frame, ids) ? { allowed: read().allowed, left: false } : null;
       return handleMoveKey(keys, ev, {
-        ...callbacks, section: run.preview ?? section, ids, frame: () => frame, fields: host.getFields,
+        ...callbacks, section: page, ids, frame: () => frame, fields: host.getFields,
         move(ops, label) {
           const chord = keyChord(ev);
           if (!chord) { commit(section, label, ops, 'key', true); return; }
