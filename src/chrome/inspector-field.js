@@ -58,9 +58,10 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
   const box = settings.multiline
     ? '<ui-textarea><textarea data-slot="textarea" aria-label="Content" rows="2"></textarea></ui-textarea>'
     : '<ui-input><input data-slot="input"></ui-input>';
+  // The error starts with words and is never emptied: BarkUI writes its own in one that is found empty, from then on.
   const markup = `<ui-field data-slot="field"><ui-field-label data-slot="field-label"></ui-field-label>${box}
     <ui-field-description data-slot="field-description" hidden></ui-field-description>
-    <ui-field-error data-slot="field-error" hidden></ui-field-error></ui-field>`;
+    <ui-field-error data-slot="field-error" hidden>Check this field.</ui-field-error></ui-field>`;
   const parsed = new doc.defaultView.DOMParser().parseFromString(markup, 'text/html');
   const field = /** @type {HTMLElement} */ (doc.importNode(parsed.body.firstElementChild, true));
   const title = field.querySelector('ui-field-label');
@@ -94,7 +95,7 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
       }
     },
     issue(/** @type {string} */ message) {
-      if (error.textContent !== message) error.textContent = message;
+      if (message && error.textContent !== message) error.textContent = message;
       error.hidden = !message;
       field.toggleAttribute('invalid', Boolean(message));
       input.toggleAttribute('data-invalid', Boolean(message));
