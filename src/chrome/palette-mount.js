@@ -20,7 +20,7 @@ import { nextStep, openInPanel, typedAhead, typedOnCanvas } from './palette-typi
  *   fields?: import('../model/bound-display.js').FieldTitles, doc?: Record<string, unknown>,
  *   schema?: { type: string, fields: any[] },
  *   apply: (ops: Op[], label?: string, write?: string, trigger?: HTMLElement) => boolean,
- *   focusBlock: (id: string) => boolean }} PaletteEditor
+ *   focusBlock: (id: string) => boolean, dispatchEvent?: (event: Event) => boolean }} PaletteEditor
  * `say` speaks where the editor's moves and Undo do (its canvas's key note); `quiet` says without showing.
  * `type` types keys into the field that has focus.
  * @typedef {{ doc: Document, editor: PaletteEditor, type?: (keys: string[]) => void,

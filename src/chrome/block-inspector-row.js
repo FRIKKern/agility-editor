@@ -28,7 +28,7 @@ function keepSelectedClear(doc, editor, aside) {
   if (!win) return;
   let pressed = false;
   let pending = false;
-  const reveal = () => {
+  const reveal = (typing = false) => {
     pending = false;
     const [id, other] = editor.selected;
     const style = win.getComputedStyle(aside);
@@ -48,7 +48,7 @@ function keepSelectedClear(doc, editor, aside) {
         return;
       }
     }
-    if (top >= 0 && bottom <= end) return;
+    if ((top >= 0 && bottom <= end) || (typing && bottom - top + RING > end)) return;
     // A block taller than the room (an image at phone width and 200 % text) shows its top, with room for its ring:
     // its name, words and picture start there. Aligned by its bottom, only an empty box and its handles showed.
     if (bottom - top + RING <= end) {
@@ -86,6 +86,10 @@ function keepSelectedClear(doc, editor, aside) {
   });
   editor.addEventListener('focusin', (event) => {
     if (event.target instanceof win.Element && event.target.closest(CANVAS)) queueReveal();
+  });
+  // A line typed at the bottom of the page would go in under the sheet. Text taller than the room keeps its place.
+  editor.addEventListener('input', (event) => {
+    if (event.target instanceof win.Element && event.target.closest(CANVAS)) reveal(true);
   });
   // Restoring the controls after a write can move the paragraph below the fold again.
   return () => {
