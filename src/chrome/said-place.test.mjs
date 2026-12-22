@@ -155,7 +155,7 @@ test('what stands keeps the room seen while an answer speaks, and never more tha
 
 test('advice follows what the author used last, touch or keys, also while it stands there', async t => {
   const { window, document, editor, put, heard, listen } = open(t), note = put('answer', { fits: true });
-  const field = editor.appendChild(document.createElement('textarea'));
+  const field = editor.appendChild(document.createElement('bp-paper-editor'));
   // No layout here, and no room for more than the fewest words until the note is said to be low.
   let high = 20;
   Object.defineProperty(note.words, 'offsetHeight', { get: () => high });

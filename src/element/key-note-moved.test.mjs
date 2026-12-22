@@ -73,8 +73,9 @@ test('a touch screen gets no advice about keys, also where there is room', () =>
       lines(window, 200, touch);
       const text = '2 blocks selected. Alt+Up or Alt+Down moves them together.';
       sayKey(canvas, text, { short: '2 blocks selected.', keys: true });
-      assert.equal(note.dataset.said ?? note.textContent, touch ? '2 blocks selected.' : text);
-      assert.equal(note.textContent, text);
+      // Nor does a screen reader that comes upon it: the words for touch are all there is.
+      const words = touch ? '2 blocks selected.' : text;
+      assert.deepEqual([note.dataset.said ?? note.textContent, note.textContent], [words, words]);
     } finally { window.close(); }
   }
 });
