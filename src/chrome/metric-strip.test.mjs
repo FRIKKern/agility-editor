@@ -41,11 +41,13 @@ test('the metric strip starts at the page edge and each metric spans one row', (
     [[14, 1, 15, 9], [15, 1, 16, 9], [16, 1, 17, 9]]);
 });
 
-test('Email keeps three metric columns, each figure large over its label on a plain tile, and reads them back', () => {
+test('Email puts the metrics below each other, each figure large over its label on a tile, and reads them back', () => {
   const ir = transformWebToMail(strip().state.section);
   const nodes = ir.chunks.flatMap(({ nodes }) => nodes);
   const html = renderMailHtml(nodes, { expectedSpec: ir.ledger, sectionId: ir.id, bands: ir.bands });
-  equal(ir.columns, 3);
+  // Three beside each other would get 163 px each (mail-columns.js). The starting text and picture stay side by side.
+  equal(ir.columns, 2);
+  deepEqual(ir.bands.map(({ columns }) => columns), [[['p1'], ['img']]]);
   for (const figure of FIGURES) {
     ok(html.includes(`<p${FIGURE} dir="auto"><strong>${figure}</strong></p><p dir="auto">${LABEL}</p>`), figure);
   }

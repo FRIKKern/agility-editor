@@ -125,14 +125,14 @@ export function createCanvas(doc, ctrl) {
     const handle = /** @type {Element} */ (at).closest?.('[data-resize]');
     if (!handle && !isTextInput(ev) && start(ev, '', at)) ev.preventDefault();
   });
-  // Like Enter, a palette quote or columns' heading needs its caret before the host hears and locks the canvas.
+  // Like Enter, what the palette opens for typing needs its caret before the host hears and locks the canvas.
   /** @param {import('./proof.js').EditorOp | import('./proof.js').EditorOp[]} ops
    * @param {string} label @param {string} id @param {HTMLElement} [trigger] */
   function insertQuote(ops, label, id, trigger) {
-    const said = `Added ${label.replace('Inserted ', '')}.`, from = deepActiveElement(canvas);
+    const said = `Added ${/^Insert\w* (.+)/.exec(label)?.[1] ?? 'Quote'}.`, from = deepActiveElement(canvas);
     const result = ctrl.applyText(ops, label, {
       after: [id],
-      // A slow host can accept after the palette closes. Respect focus that left it.
+      // A slow host can accept late. Respect focus that left the palette.
       get focus() { return [from, trigger].includes(deepActiveElement(canvas)); },
       report(error) {
         if (error) { say(`Could not add${said.slice(5)} ${error.message}`); return; }

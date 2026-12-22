@@ -21,7 +21,8 @@ test('the other layouts say what is in them, not where it stands', () => {
 test('the filter finds columns by their number, and the other layouts by the words they had', () => {
   const input = /** @type {HTMLInputElement} */ (panel.querySelector('input'));
   const both = ['two-columns', 'three-columns'];
-  for (const [typed, ...ids] of [['columns', ...both, 'metric-strip'], ['three columns', 'three-columns'],
+  for (const [typed, ...ids] of [['columns', ...both, 'metric-strip'],
+    ['three columns', 'three-columns', 'metric-strip'],
     ['two columns', 'two-columns'], ['side by side', ...both], ['numbers columns', 'metric-strip'],
     ['alongside', 'split-feature'], ['feature text alongside an image', 'split-feature']]) {
     input.value = typed;

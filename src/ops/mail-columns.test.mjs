@@ -69,7 +69,9 @@ test('three beside each other would get 163 px each, so they come one below the 
 });
 
 test('two equal columns get 256 px each, and each starts level whatever it opens on', () => {
-  const page = createM1Page(), types = [['heading', { level: 2, heading: 'Boats' }], ['list', { items: ['Oars'] }]];
+  /** @type {[string, object][]} */ const types = [['heading', { level: 2, heading: 'Boats' }],
+    ['list', { items: ['Oars'] }]];
+  const page = createM1Page();
   types.forEach(([type, words], i) => {
     page.blocks.push({ id: `c${i}`, type, ...words }, { id: `t${i}`, type: 'paragraph', text: 'Rent one.' });
     for (const [n, id] of [`c${i}`, `t${i}`].entries()) {

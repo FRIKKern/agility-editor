@@ -76,7 +76,7 @@ export function createBlockPalette(doc, { onInsert }) {
     const line = words ? [doc.createElement('p')] : [];
     for (const node of line) node.textContent = words;
     node.append(heading, ...line, list);
-    return { name, node, list };
+    return { name, title, node, list };
   });
   // the status sits under the filter, where a refusal is seen without scrolling the list
   panel.append(field, status, ...groups.map(({ node }) => node));
@@ -120,7 +120,7 @@ export function createBlockPalette(doc, { onInsert }) {
     }
     owner.list.append(item);
     return { item, add, owner, name: title.toLowerCase(),
-      searchText: `${title} ${category} ${owner.name} ${description} ${also}`.toLowerCase() };
+      searchText: `${title} ${category} ${owner.title} ${description} ${also}`.toLowerCase() };
   });
 
   function refresh() {

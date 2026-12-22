@@ -6,7 +6,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
-import { mailCopyIn } from '../test-support/mail-frame.mjs';
+import { mailCopyIn, pressMailToggle } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_EVIDENCE_DIR;
@@ -92,7 +92,7 @@ test('two presses give three columns, the first heading is open for typing, and 
 test('filled in, they stand side by side with 200 px or more, else one below the other, on every surface', {
   timeout: 300000, skip: !findChrome(),
 }, async (t) => {
-  const { view, open, evaluate, click, capture, choose, pick } = await lookTab(t, START, CAPTURES);
+  const { view, open, evaluate, click, capture, choose, pick, send } = await lookTab(t, START, CAPTURES);
   await view(1440, 'light');
   await open('/', READY, 'light');
   await click(TRIGGER);
@@ -138,6 +138,7 @@ test('filled in, they stand side by side with 200 px or more, else one below the
     await view(1440, theme, 2600);
     await open('/', READY, theme);
     await choose('email');
+    await pressMailToggle({ evaluate, send }, '#mail-preview [aria-label="Load images"] [data-slot=button]', true);
     await pick('Dark-mode checks', theme === 'dark' ? 'on' : 'off');
     for (const size of ['desktop', 'mobile']) {
       await pick('Email width', size);
