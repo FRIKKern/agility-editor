@@ -1,6 +1,6 @@
 # Handover: #978, and #958 after it
 
-Written 22 December 2026. #978's head is `86338b808ca390447c1e20a0565d1cb2ce3a171f`, with main at `27caa4ef` merged in. Its full run is 51029874020. The run before, 51023558014, was on `77fc9552`. It was red only in 11 older tests, and the new push stopped it before the Fluid section box law was done. The 11 tests expected steps to wait for a save or used a stand-in without the new mark, and are corrected in this head. Review 1's one fault, "Saved." said while a box held changes, is fixed here too.
+Written 22 December 2026. #978's head is `86338b808ca390447c1e20a0565d1cb2ce3a171f`, with main at `27caa4ef` merged in. Its full run is 51029874020. The run before, 51023558014, was on `77fc9552`. It was red only in 11 older tests. The 11 tests expected steps to wait for a save or used a stand-in without the new mark, and are corrected in this head. Review 1's one fault, "Saved." said while a box held changes, is fixed here too.
 
 | Branch | Holds |
 |---|---|
