@@ -1,91 +1,152 @@
 // The words Copy my edit takes (standalone-conflict.js): what the author has changed and no save has stored, as plain
-// text that can be pasted anywhere. Each block is read from what readers see of it (../canvas/page-render.js), so
-// formatted words, lists and nested blocks come along, a line for each. A link has its address after it.
-import { FORM_PREVIEW } from '../canvas/form.js';
-import { blockHtml } from '../canvas/page-render.js';
-import { liveReaderBlock } from '../model/reader-words.js';
+// text that can be pasted anywhere. One walk over what is stored takes every string it meets, in nested blocks too, but
+// for the settings in LEAVE. So a field nobody has thought of is copied, not lost.
+import { boundField, displayBlock, noValueText } from '../model/bound-display.js';
+import { goneText } from '../model/missing-field.js';
 
 /** @typedef {import('./standalone-shell.js').Section} Section */
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
-/** @typedef {{ fields?: any, values?: Record<string, unknown> }} Fields */
+/** @typedef {{ fields?: any, values?: Record<string, any> }} Fields */
 
-const WORDS = new Set(['heading', 'title', 'text', 'content', 'body', 'alt', 'caption', 'attribution', 'items', 'slots',
-  'media', 'action']);
-const RICH = new Set(['href', 'blocks', 'children', 'marks', 'attrs']), LINKS = new Set(['action', 'button', 'link']);
-const SIGNS = /** @type {Record<string, string>} */ ({ lt: '<', gt: '>', quot: '"', '#39': "'", amp: '&' });
-const LETTER = /[\p{L}\p{N}]/u, CUT = '\u0000';
+const list = (/** @type {string} */ words) => words.split(' ');
+const LEAVE = new Set(list('id type binding marks tone priority size style intent align aspect fit crop lang emphasis '
+  + 'layout spans scope kind variant mode anchor'));
+/** In a document field's own data, a size or a kind is something the author wrote. */
+const OWN_DATA = new Set(list('id type binding marks'));
+/** Known fields as they are read. The others come after them. */
+const ORDER = list('eyebrow title heading summary intro label text value content body slots runs inline blocks '
+  + 'children items steps tabs columns head header rows cells questions media child alt caption attribution cite '
+  + 'action submit src href');
+const RUNS = new Set(list('text link em strong bold italic code underline strike s strikethrough'));
+const BREAKS = new Set(list('hardBreak hard_break break')), LINKS = new Set(list('action button link'));
+/** Where a run has its words, and what else it may hold and still be nothing but a run. */
+const INSIDE = list('text value children content runs'), RUN = new Set([...INSIDE, ...list('type marks href attrs')]);
+const DATA = /^\s*data:(?=[^\s,]*[/;])[^]*|\bdata:(?=[^\s,]*[/;])[^\s,]*,\S*/gi;
 const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
+const isRecord = (/** @type {any} */ value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+/** Formatted text and not a block. */
+const isRun = (/** @type {any} */ node) => isRecord(node) && (BREAKS.has(node.type)
+  || ((RUNS.has(node.type) || (!node.type && Array.isArray(node.marks)))
+    && Object.keys(node).every((key) => RUN.has(key)) && INSIDE.filter((key) => node[key] != null).length === 1));
+const linkOf = (/** @type {any} */ node) => {
+  const link = [node, ...Array.isArray(node.marks) ? node.marks : []].find((each) => each?.type === 'link');
+  return link?.href ?? link?.attrs?.href;
+};
+const place = (/** @type {string} */ key) => ORDER.includes(key) ? ORDER.indexOf(key) : ORDER.length;
 
-/** Our own markup as lines of text. @param {string} html */
-const linesOf = (html) => html
-  .replace(/<img\b[^>]*?\salt="([^"]*)"[^>]*>/g, `${CUT}$1${CUT}`)
+/** Reads values as lines of words. `pictures` are those it met that no text can hold. @param {Fields} page */
+function reader({ fields, values }) {
+  /** @type {Set<string>} */ const pictures = new Set();
+  let leaveOf = (/** @type {any} */ _) => LEAVE;
+  const clean = (/** @type {unknown} */ text) => `${text}`.replace(DATA, (data) => { pictures.add(data); return ''; });
   // An address inside the page says nothing anywhere else.
-  .replace(/<a\b[^>]*?\shref="([^"#][^"]*)"[^>]*>([^]*?)<\/a>/g, (_, href, words) =>
-    words.trim() === href ? words : `${words.trimEnd()} (${href})${words.slice(words.trimEnd().length)}`)
-  .replace(/<\/?(?:a|em|strong|span|small|i|b|code)\b[^>]*>/g, '').replace(/<br>/g, '\n').replace(/<[^>]*>/g, CUT)
-  .replace(/&(lt|gt|quot|#39|amp);/g, (_, sign) => SIGNS[sign])
-  // What a form says of itself, and the dash where an answer goes, aren't the author's.
-  .split(CUT).map((line) => line.trim()).filter((line) => line && line !== '—' && line !== FORM_PREVIEW)
-  .join('\n');
-
-/** The words and addresses a block is stored with. `runs`: also those of its formatted text, one by one.
- * @param {any} value @param {boolean} runs @param {string} [key] @returns {string[]} */
-function storedIn(value, runs, key = '') {
-  if (typeof value === 'string') return value.trim() && !(key === 'href' && value[0] === '#') ? [value.trim()] : [];
-  if (Array.isArray(value)) return value.flatMap((each) => storedIn(each, runs, key));
-  if (!value || typeof value !== 'object') return [];
-  const link = key === 'action' || LINKS.has(value.type);
-  return Object.keys(value).filter((name) => RICH.has(name) || (link && name === 'label')
-    || (runs && name === 'value') || (WORDS.has(name) && (runs || value.type !== 'text')))
-    .flatMap((name) => storedIn(value[name], runs, name));
-}
-
-/** Whether `text` says `words`, not only as a part of a longer word. @param {string} text @param {string} words */
-function says(text, words) {
-  const [all, part] = [` ${text} `, words].map((each) => each.replace(/\s+/g, ' '));
-  for (let at = all.indexOf(part); at >= 0; at = all.indexOf(part, at + 1)) {
-    if (!LETTER.test(all[at - 1]) && !LETTER.test(all[at + part.length] ?? '')) return true;
+  const address = (/** @type {unknown} */ href) =>
+    typeof href === 'string' && href[0] !== '#' ? clean(href).trim() : '';
+  const linked = (/** @type {string} */ words, /** @type {string} */ href) => {
+    const end = words.trimEnd().length;
+    return !href || words.trim() === href ? words : `${words.slice(0, end)} (${href})${words.slice(end)}`;
+  };
+  /** Runs, each with its address. @param {any} node @param {string} [href] @returns {[string, string][]} */
+  function runs(node, href = '') {
+    if (Array.isArray(node)) return node.flatMap((each) => runs(each, href));
+    if (!isRecord(node)) return [[node === undefined || node === null ? '' : clean(node), href]];
+    if (BREAKS.has(node.type)) return [['\n', href]];
+    return runs(node[INSIDE.find((key) => node[key] != null) ?? ''], address(linkOf(node)) || href);
   }
-  return false;
-}
-
-/** A block's words, and under them what it holds that readers don't see. @param {any} block @param {Fields} page */
-function wordsOf(block, { fields, values }) {
-  let text = '';
-  try {
-    const shown = liveReaderBlock(block, fields, values);
-    if (shown) text = linesOf(blockHtml(shown, fields, new Set()));
-  } catch { /* A block that can't be drawn still gives the words it is stored with. */ }
-  // Formatted words are lines that readers see. Only their addresses may be missing there.
-  return [text, ...storedIn(block, !text).filter((words) => !says(text, words))].filter(Boolean).join('\n');
+  /** One line of formatted text. A link that is part in italic has its address once. @param {any} nodes */
+  function line(nodes) {
+    /** @type {[string, string][]} */ const links = [];
+    for (const [text, href] of runs(nodes)) {
+      const last = links.at(-1);
+      if (last && last[1] === href) last[0] += text;
+      else links.push([text, href]);
+    }
+    return links.map(([text, href]) => linked(text, href)).join('').trim();
+  }
+  /** @param {any} value @param {string} [key] @returns {string[]} */
+  function lines(value, key = '') {
+    if (typeof value === 'string') return [key === 'href' || key === 'src' ? address(value) : clean(value).trim()];
+    if (typeof value === 'number') return ORDER.includes(key) ? [`${value}`] : [];
+    if (isRun(value) || (Array.isArray(value) && (key === 'runs' || (value.some(isRun)
+      && value.every((each) => typeof each !== 'object' || isRun(each)))))) return [line(value)];
+    if (Array.isArray(value)) return value.flatMap((each) => lines(each, key));
+    return isRecord(value) ? record(value) : [];
+  }
+  /** @param {any} stored @returns {string[]} */
+  function record(stored) {
+    const field = boundField(stored), node = { ...field ? displayBlock(stored, values, fields) : stored };
+    if (field) {
+      // The field's value is shown in place of these.
+      if (isRecord(node.slots)) node.slots = { ...node.slots, body: undefined };
+      if (LINKS.has(node.type) && node.binding.mode === 'text') delete node.label;
+    }
+    node.href ??= linkOf(node);
+    const words = typeof node.href === 'string'
+      && ['label', 'text', 'title'].find((key) => typeof node[key] === 'string' && node[key].trim());
+    if (words) {
+      node[words] = linked(node[words], address(node.href));
+      delete node.href;
+    }
+    // A name that is shown only when these say nothing.
+    const shown = node.type === 'heading' ? node.heading ?? node.text ?? node.content
+      : node.type === 'figure' || node.type === 'image' ? node.caption ?? node.text : undefined;
+    const named = shown != null ? ['label', 'name'] : 'type' in node || 'label' in node ? ['name'] : [];
+    const take = (/** @type {string[]} */ keys) => keys.flatMap((key) => lines(node[key], key)).filter(Boolean);
+    const all = take(Object.keys(node).filter((key) => !leaveOf(node).has(key) && !named.includes(key))
+      .sort((a, b) => place(a) - place(b)));
+    if (!field) return all.length ? all : take(named);
+    const none = [noValueText(field, fields), goneText(field)];
+    return [...new Set(all)].filter((each) => !none.includes(each));
+  }
+  /** @param {any} value @param {boolean} [data] a document field's value */
+  function words(value, data = false) {
+    leaveOf = (node) => data && !('type' in node) ? OWN_DATA : LEAVE;
+    return typeof value === 'boolean' ? `${value}` : lines(value, 'value').filter(Boolean).join('\n');
+  }
+  return { pictures, words };
 }
 
 /** The one block that differs from the saved page, or the whole page when no single block does (a move, a delete, or
- * several edits). @param {Section | null} page @param {Section} [saved] @param {Fields} [fields] */
-export function unsavedText(page, saved, fields = {}) {
+ * several edits). @param {Section | null} page @param {Section} [saved] @param {ReturnType<typeof reader>} [read] */
+export function unsavedText(page, saved, read = reader({})) {
   const before = new Map(saved?.blocks.map((block) => [block.id, JSON.stringify(block)]));
   const blocks = page?.blocks ?? [];
   const changed = blocks.filter((block) => before.get(block.id) !== JSON.stringify(block));
-  const one = changed.length === 1 && wordsOf(changed[0], fields);
-  return one || blocks.map((block) => wordsOf(block, fields)).filter(Boolean).join('\n\n');
+  const one = changed.length === 1 && read.words(changed[0]);
+  return one || blocks.map((block) => read.words(block)).filter(Boolean).join('\n\n');
 }
 
-/** All of it: the page's words, each changed field after its title, and each new picture's address. `picture`: one was
- * chosen from the computer, which no text can hold.
- * @param {Fields & { section: Section | null }} now @param {Draft} [saved] */
-export function unsavedWords({ section, fields, values }, saved) {
-  const was = new Map((saved?.fields ?? []).map((field) => [field.name, field]));
-  const lines = (/** @type {any[]} */ (fields ?? [])).filter((field) => !same(field, was.get(field.name))
-    || !same(values?.[field.name], saved?.values?.[field.name])).map(({ name, title }) => {
-    const value = values?.[name], words = typeof value === 'object' && value
-      ? wordsOf({ id: '', type: 'paragraph', content: value }, {}) : `${value ?? ''}`;
-    return `${title || name}: ${words}`.trim();
+/** Each document field by its path, with those that only have a value. @param {Fields} page */
+function fieldsOf({ fields, values }) {
+  /** @type {Map<string, { title: string, value: unknown }>} */ const all = new Map();
+  const listed = new Map((/** @type {any[]} */ (fields ?? [])).map((field) => [field.name, field.title || field.name]));
+  const at = (/** @type {string} */ path) =>
+    path.split('.').reduce((value, key) => value?.[key], /** @type {any} */ (values));
+  for (const [path, title] of listed) all.set(path, { title, value: at(path) });
+  const walk = (/** @type {any} */ value, /** @type {string} */ path) => {
+    if (listed.has(path)) return;
+    // Formatted words and a picture are one value. Anything else that holds more is a group of fields.
+    if (!isRecord(value) || (path && list('type blocks runs src').some((key) => key in value)))
+      all.set(path, { title: path, value });
+    else for (const key of Object.keys(value)) walk(value[key], path ? `${path}.${key}` : key);
+  };
+  walk(values ?? {}, '');
+  return all;
+}
+
+/** All of it: the page's words, and each changed field after its title. `picture`: one was chosen from the computer,
+ * which no text can hold. @param {Fields & { section: Section | null }} now @param {Draft} [saved] */
+export function unsavedWords(now, saved) {
+  const read = reader(now), was = fieldsOf(saved ?? {}), before = reader(saved ?? {});
+  const changed = [...fieldsOf(now)].filter(([path, field]) => !same(field, was.get(path)));
+  const fields = changed.flatMap(([path, { title, value }]) => {
+    const words = read.words(value, true);
+    return words || title !== was.get(path)?.title ? [`${title}: ${words}`.trim()] : [];
   });
-  const old = new Map(saved?.section.blocks.map((block) => [block.id, block.src]));
-  const pictures = (section?.blocks ?? []).map((block) => block.src !== old.get(block.id) && block.src).filter(Boolean);
-  const text = !lines.length || !same(section, saved?.section)
-    ? unsavedText(section, saved?.section, { fields, values }) : '';
-  const file = (/** @type {unknown} */ src) => /^data:/i.test(String(src));
-  return { text: [text, ...pictures.filter((src) => !file(src)), lines.join('\n')].filter(Boolean).join('\n\n'),
-    picture: pictures.some(file) };
+  const text = !changed.length || !same(now.section, saved?.section)
+    ? unsavedText(now.section, saved?.section, read) : '';
+  // A picture that was there before is not a part of the edit.
+  for (const part of [saved?.section?.blocks, saved?.values]) before.words(part, true);
+  return { text: [text, fields.join('\n')].filter(Boolean).join('\n\n'),
+    picture: [...read.pictures].some((picture) => !before.pictures.has(picture)) };
 }

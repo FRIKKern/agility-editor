@@ -105,6 +105,7 @@ export function mountConflict(el, retry, hooks) {
     if (!first || !el.focusBlock(first.id)) el.focus();
   }
   copy.addEventListener('action', async () => {
+    if (locked) return;
     note.textContent = '';
     const { text, picture } = unsavedWords(el, hooks.saved());
     // An open text goes into the page as the button is pressed. A form or a field does so only when it is applied.
