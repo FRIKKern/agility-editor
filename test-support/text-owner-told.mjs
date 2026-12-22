@@ -109,7 +109,7 @@ const TOLD = [
     await a.press('Backspace');
     await a.press('Backspace');
     await sleep(500);
-    if (!await a.holds(ONE)) throw new Error('it is not typed back');
+    if ((await a.words())[1] !== ONE) throw new Error('it is not typed back');
     return { why: await a.warns() ? ['leaving asks with nothing to lose'] : [] };
   }),
   { name: 'Copy my edit takes a formatted paragraph', at: 'page', async run(a) {

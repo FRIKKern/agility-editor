@@ -177,7 +177,7 @@ export async function author(port, at, start = {}) {
     const why = [], page = await words(), kept = await stored();
     if (!isDeepStrictEqual(page, want)) why.push('the page');
     if (!isDeepStrictEqual(kept, want)) why.push('what is stored');
-    why.push(...await honest());
+    why.push(...await honest({ box: (await seen()).form !== null }));
     if (reloaded) {
       await reload();
       if (!isDeepStrictEqual(await words(), want)) why.push('a reload');
