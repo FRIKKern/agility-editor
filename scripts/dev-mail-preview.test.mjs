@@ -95,7 +95,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     await choose('email', 'mail-preview-heading');
     const opened = await shows('Welcome');
     deepEqual([opened.surface, opened.hidden, opened.buttons],
-      ['email', false, ['View HTML source', 'Load images']]);
+      ['email', false, ['Load images', 'View HTML source']]);
     equal(opened.status, 'Email preview ready.');
     ok(opened.content.includes('Start with a shape.'));
     const terminal = () => evaluate(`document.querySelector('#tui-preview pre')?.textContent ?? ''`);
@@ -127,8 +127,8 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       await choose('email', 'mail-preview-heading');
       await assertFits('mail-preview', size);
       deepEqual(await evaluate(`(() => {
-        const [mode, dark] = ['segmented-control', 'field-label'].map((slot) =>
-          document.querySelector('#mail-preview [data-slot=' + slot + ']').getBoundingClientRect());
+        const at = (part, i) => document.querySelectorAll('#mail-preview [data-slot=' + part + ']')[i]
+          .getBoundingClientRect(), mode = at('segmented-control', 0), dark = at('field-label', 1);
         return [dark.left - mode.right >= 8 || dark.top - mode.bottom >= 8,
           document.querySelector('#mail-preview iframe').getBoundingClientRect().width === 600];
       })()`), [true, !scrolls], `Email at ${size}`);

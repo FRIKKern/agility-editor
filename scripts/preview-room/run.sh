@@ -1,8 +1,12 @@
-# Lab only. Traces the Load dialog's press with the first helper, on the change.
-cp scripts/preview-room/lab/reset-trace.mjs test-support/reset.mjs
-for i in 1 2 3 4 5 6 7 8; do
-  node --test scripts/dev-mail-preview.test.mjs > one.txt 2>&1 && echo "MEASURE $i pass" \
-    || echo "MEASURE $i $(grep -m1 'error:' one.txt)"
-  grep TRACE one.txt
-done
-exit 0
+# Lab only. The reworked change: types, checks, the new test with pictures, then named tests.
+s=0
+mkdir -p lab-out/before lab-out/after
+rm -r scripts/preview-room/main scripts/preview-room/lab
+npx --no-install tsc -p jsconfig.json || s=1
+node scripts/check.mjs || s=1
+AGILITY_DOCK_EVIDENCE=lab-out/after node --test scripts/dev-email-first.test.mjs || s=1
+for i in 1 2 3 4 5; do node --test scripts/dev-mail-preview.test.mjs > one.txt 2>&1 && echo "MEASURE $i pass" \
+  || { echo "MEASURE $i"; s=1; cat one.txt; }; done
+for f in $(cat scripts/preview-room/tests.txt); do echo "=== $f"; node --test $f || s=1; done
+node scripts/preview-room/print.mjs
+exit $s
