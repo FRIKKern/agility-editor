@@ -52,7 +52,7 @@ test('Row 2 on the top block: it lands in row 2, over the paragraph, and the edi
   assert.equal(resolvePlaces(editor.section, 'wide').h1.area[0], 2, 'the heading is in row 2');
   assert.deepEqual(resolvePlaces(editor.section, 'wide').p1.area, [4, 2, 7, 12], 'the paragraph stays');
   assert.equal(input('row').value, '2', 'the Row field shows where the block is');
-  assert.equal(said.textContent, 'Overlaps Paragraph: one hides part of the other.', 'Row shows the row; brief');
+  assert.equal(said.textContent, 'Lies under Paragraph. Undo takes it back.', 'Row shows the row; brief');
 
   // A move that keeps the overlap says nothing new; one that ends it says so; another block clears the words.
   enter('col', String(c0 + 1));
@@ -61,7 +61,7 @@ test('Row 2 on the top block: it lands in row 2, over the paragraph, and the edi
   enter('row', '1');
   assert.equal(said.textContent, 'No longer overlaps Paragraph.');
   enter('row', '7');
-  assert.equal(said.textContent, 'Overlaps Action: one hides part of the other.');
+  assert.equal(said.textContent, 'Lies under Action. Undo takes it back.');
   editor.selected = ['p1'];
   editor.dispatchEvent(new window.Event('bp-agility:select'));
   assert.equal(said.textContent, '', 'another block\'s Layout starts without the words');

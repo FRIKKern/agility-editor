@@ -208,7 +208,7 @@ test('an overlap that was said stays when the key is let go', () => {
   page.el.focusBlock('p1');
   page.press('ArrowUp', { altKey: true });
   const said = page.note();
-  assert.ok(said.includes('Overlaps ' + NAME), said);
+  assert.ok(/(Covers|Lies under) /.test(said) && said.includes(NAME), said);
   page.release();
   assert.deepEqual(page.el.section.layout.frames.wide.places.p1.area, [3, 5, 5, 13]);
   assert.equal(page.note(), said);

@@ -50,7 +50,8 @@ async function mount(/** @type {Tab} */ tab, /** @type {string} */ url) {
 async function proveGroupMove(/** @type {Tab} */ tab) {
   const snap = () => tab.evaluate(`(() => {
     const { el, commits } = window.editor;
-    const blocks = [...el.querySelectorAll('${BLOCK}')];
+    // The author's canvas. While a drag lasts, the page after the drop stands out of sight beside it.
+    const blocks = [...el.querySelector('${CANVAS}').querySelectorAll('${BLOCK}')];
     const boxes = Object.fromEntries(blocks.map((block) => {
       const { x, y, width, height } = block.getBoundingClientRect();
       return [block.dataset.blockId, { x, y, width, height }];

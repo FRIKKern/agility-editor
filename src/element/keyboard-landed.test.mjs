@@ -39,7 +39,7 @@ const named = (said) => (said.at(-1)?.match(/Row (\d+), column (\d+)\./) ?? []).
 test('Alt+Down on the top heading lands it a row down, over the paragraph, as a drag lands it, and says so', () => {
   const { ctrl, said, shown, places } = mount('wide', 'h1');
   ctrl.handleKey(altDown);
-  assert.deepEqual(said, [`Row 2, column 2. Overlaps ${P}: one hides part of the other.`]);
+  assert.deepEqual(said, [`Row 2, column 2. Lies under ${P}. Undo takes it back.`]);
   const preview = places(shown.at(-1));
   ctrl.finishKeyRun();
   const after = places();
@@ -66,7 +66,7 @@ test('Alt+Down twice moves the top heading two rows; held on, it passes the bloc
 test('a Space lift dropped two rows down lands there and says the overlap it makes', () => {
   const { said, places, press } = mount('wide', 'h1');
   press([{ key: ' ' }, { key: 'ArrowDown' }, { key: 'ArrowDown' }, { key: ' ' }]);
-  assert.equal(said.at(-1), `Dropped ${H}. Row 3, column 2. Overlaps Paragraph: one hides part of the other.`);
+  assert.equal(said.at(-1), `Dropped ${H}. Row 3, column 2. Lies under Paragraph. Undo takes it back.`);
   assert.deepEqual(places().h1.slice(0, 2), named(said));
   assert.deepEqual(places().p1, [4, 2, 7, 12]);
 });
@@ -75,7 +75,7 @@ test('on a phone, Alt+Down on a block alone in its rows moves it onto the image,
   const { ctrl, said, places } = mount('compact', 'p1');
   ctrl.handleKey(altDown);
   ctrl.finishKeyRun();
-  assert.match(said[0], /^Row 4, column 1\. Overlaps Image/);
+  assert.match(said[0], /^Row 4, column 1\. Lies under Image/);
   assert.deepEqual(places().p1.slice(0, 2), named(said));
   assert.deepEqual(places().img, createM1Page().layout.frames.compact.places.img.area);
 });
