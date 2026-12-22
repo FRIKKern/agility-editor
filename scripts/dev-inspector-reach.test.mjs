@@ -1,8 +1,7 @@
-import { OPEN_DETAILS } from '../test-support/details.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { openTab } from '../src/element/chrome-harness.mjs';
+import { openTab } from '../test-support/details.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
@@ -71,13 +70,13 @@ const selectBlock = async (tab, id) => {
 };
 
 for (const width of [375, 1280, 1920]) {
-  test(`at a ${width} px window, clicking a block brings its Block content panel on screen`, {
+  test(`at a ${width} px window, a clicked block has its Block content on screen`, {
     timeout: 60000, skip: !findChrome(),
   }, async (t) => {
     const tab = await openEditor(t, width, SHORT);
     const before = await tab.evaluate(MEASURE);
-    // The sheet's edge can peek into view while its content is still below the fold.
-    if (width < 1660) assert.ok(before.heading >= SHORT, `Block content starts at ${before.heading}`);
+    // Its line is at the window's foot from the start.
+    if (width < 1660) assert.ok(before.heading < SHORT, `Block content starts at ${before.heading}`);
     assert.equal(before.column, width >= 1660);
 
     const page = `JSON.stringify(document.querySelector('bp-agility').section)`;
@@ -162,7 +161,6 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
         'the 1440 px canvas');
     }
     await selectBlock(tab, 'h1');
-    await tab.evaluate(OPEN_DETAILS);
     await tab.evaluate('scrollTo(0, 0)');
     const read = () => tab.evaluate(`(() => {
       const sheet = document.querySelector('.inspector');

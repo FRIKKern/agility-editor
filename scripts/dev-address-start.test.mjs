@@ -2,7 +2,8 @@
 // and presses in Chrome, in the three boxes that take an address: a button, a picture and a link in a paragraph.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { openEditor } from '../test-support/details.mjs';
+import { until } from '../test-support/dev-editor-tab.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { LINK_START_ERROR } from '../src/core/block-content.js';
 import { LINK_HINT } from '../src/chrome/block-inspector-markup.js';
