@@ -38,9 +38,10 @@ bp-agility [data-slot=agility-block] {
   > :first-child{margin-block:0}
 }
 bp-agility [data-article] > [data-slot=agility-block] {
-  > :is(p:not([data-slot]),h1,h2,h3,h4,h5,h6) { margin-inline:auto; max-inline-size:var(--agility-column) }
-  &:has(> :is(a,h1)) { padding-inline:var(--inset) }
-  figcaption { padding-top:var(--agility-gap-s); font:var(--cap); color:var(--ink) }
+  >:is(p,[dir]):not([data-slot]){max-inline-size:var(--agility-column)}
+  &:has(>[dir]){padding-inline-start:var(--inset)}
+  &:has(>:is(a,h1,[dir]:dir(rtl))){padding-inline:var(--inset)}
+  figcaption{padding-top:var(--agility-gap-s);font:var(--cap);color:var(--ink)}
 }
 bp-agility [data-slot=agility-block][aria-selected=true] {
   z-index:1;border-color: var(--ui-ring-border);

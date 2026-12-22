@@ -27,24 +27,27 @@ const canvas = document.createElement('div');
 renderCanvas(canvas, section, 'wide', { selected: [], lifted: null, showTypeNames: false });
 const layout = readFileSync(new URL('../src/chrome/layout.css', import.meta.url), 'utf8');
 const faces = replay(units, labels);
+// The title and a link end with the column too. So do words from right to left, which only a browser can tell.
+const TITLE = /:has\(>\s?:is\(a,h1,\[dir\]:dir\(rtl\)\)\)\s?\{\s?padding-inline:\s?var\(--inset\)/;
+const titled = css => TITLE.test(css) && ':is(a,h1)';
 
 for (const [name, css] of Object.entries({ canvas: layout, live: LIVE_CSS, site: site.css })) {
   test(name + ' keeps the measured subheading and quote outside the title inset', () => {
-    const selector = /:has\(> (.*)\) \{\s*padding-inline:\s*var\(--inset\)/.exec(css)?.[1];
+    const selector = titled(css);
     ok(selector);
     const cell = type => name === 'canvas' ? canvas.querySelector(`[data-block-id="kind-${type}"]`).firstElementChild
       : (name === 'site' ? page : document).querySelector(`[data-block="kind-${type}"]`);
     ok(cell('action').matches(selector));
     for (const kind of ['paragraph', 'eyebrow', 'list', 'steps']) equal(cell(kind).matches(selector), false, kind);
-    const center = /> :is\((.+)\) \{\s*margin-inline:\s*auto;\s*max-inline-size:\s*var\(--agility-column\)/;
-    const centered = center.exec(css)?.[1];
-    ok(centered);
-    for (const kind of ['paragraph', 'heading']) ok(cell(kind).matches(centered));
-    equal(cell('eyebrow').matches(centered), false, 'eyebrows have tracking and a separate measured cap');
+    const capped = />\s?(:is\(p,\[dir\]\):not\(\[data-slot\]\))\s?\{\s?max-inline-size:\s?var\(--agility-column\)/
+      .exec(css)?.[1];
+    ok(capped);
+    for (const kind of ['paragraph', 'heading']) ok(cell(kind).matches(capped));
+    equal(cell('eyebrow').matches(capped), false, 'eyebrows have tracking and a separate measured cap');
     const tracked = cell('eyebrow').getAttribute('style');
     const column = tracked.slice(tracked.indexOf('--agility-column:'));
     equal(resolve(column, 0.5942383, true), 74, 'Iowan Old Style Bold uppercase at 0.08em tracking');
-    ok(QUOTE.includes('justify-items: center'));
+    ok(QUOTE.includes('justify-items: var(--quote, center)'));
     for (const kind of ['heading', 'quote', 'pullquote']) {
       const root = cell(kind);
       equal(root.matches(selector), false, kind + ' capped at body size');
@@ -107,7 +110,7 @@ test('a nested paragraph keeps the body measure while preceding labels use plain
 
 test('the title takes its inset from the regular body font on every surface', () => {
   for (const css of [layout, LIVE_CSS, site.css]) {
-    const selector = /:has\(> (.*)\) \{\s*padding-inline:\s*var\(--inset\)/.exec(css)?.[1];
+    const selector = titled(css);
     ok(selector);
     ok(document.createElement('h1').matches(selector), 'H1 must use the body inset before its font doubles');
     ok(!document.createElement('p').matches(selector));

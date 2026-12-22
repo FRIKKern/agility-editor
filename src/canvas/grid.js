@@ -5,6 +5,7 @@ import { appendActionHint, buildBlockContent, contentSummary } from './block-con
 import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
 import { canvasType, proseHtml } from './prose.js';
+import { startOnLine } from './text-line.js';
 import { applyBoundNote, flushText } from './text-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
@@ -165,6 +166,7 @@ export function renderCanvas(canvas, rawSection, frameName, state) {
       node.setAttribute('aria-description', note ? `${summary}. ${note}` : summary);
     }
     if (content) node.append(content);
+    if (content && article) startOnLine(node, content);
     appendActionHint(node, shown);
     if (place) appendResizeHandles(node, label, place, cols);
     put(nodes, nodes.length, node);
