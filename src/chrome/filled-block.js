@@ -148,10 +148,11 @@ export function selectedBlock({ section, selected, values }, fields) {
   const block = selected.length === 1 ? section?.blocks.find(({ id }) => id === selected[0]) : undefined;
   if (!block) return null;
   const field = block.binding?.field, label = canvasLabel(displayBlock(block, values, fields));
-  const types = fillTypes(block, block.binding?.mode);
+  const held = block.binding && fields?.find(({ name }) => name === field)?.type;
+  // A paragraph with formatted words on the page moves to a formatted field only, also when its binding names no mode.
+  const types = fillTypes(block, block.binding?.mode ?? (held === 'portableDoc' ? 'rich' : undefined));
   // A block saved with a field its type doesn't take still names that field and can have it added back.
   if (block.binding) {
-    const held = fields?.find(({ name }) => name === field)?.type;
     for (const type of compatibleTypes(block, block.binding.mode)) {
       if (!types.includes(type) && (type === held || (!held && !types.length))) types.push(type);
     }

@@ -92,7 +92,8 @@ test('the link target suggested for a filled title is one the live page has, and
     await ui.click(APPLY);
     await until(ui.draft, (now) => now?.section.blocks[0].anchor === 'morning-at-the-pier');
     await ui.saved();
-    match(await ui.evaluate(`${EDITOR}.querySelector('ui-button[aria-label=Undo] [data-slot=button]').title`), /link target of Heading “Morning at the pier”/);
+    const undo = await ui.evaluate(`${EDITOR}.querySelector('ui-button[aria-label=Undo] [data-slot=button]').title`);
+    match(undo, /link target of Heading “Morning at the pier”/);
     // The button's own list names the title as the page shows it; its choice is the address the live page has.
     await ui.select('boats');
     deepEqual(await ui.evaluate(`document.querySelector('${INSPECTOR} ui-select[aria-label="Link to a heading"]')
