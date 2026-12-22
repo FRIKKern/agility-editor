@@ -2,6 +2,7 @@
 // the canvas is in the copy, whatever kind of block it stands in and however it is formatted.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FORM_PREVIEW } from '../src/canvas/form.js';
 import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { openConflictTab } from '../test-support/conflict-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -20,11 +21,10 @@ const BLOCKS = [
   { id: 'table', type: 'table', rows: [['Monday', 'Nine'], ['Tuesday', 'Ten']] },
   { id: 'go', type: 'action', label: 'Timetable', href: '/times' },
 ];
-/** The words on the canvas, but not what a preview says of itself. */
+/** The words on the canvas. */
 const SCREEN = `[...document.querySelectorAll('[data-slot=agility-canvas] [data-block-id]')].map((block) => {
   const seen = block.cloneNode(true);
   document.body.append(seen);
-  seen.querySelectorAll('[id$=note], [data-resize]').forEach((part) => part.remove());
   const words = seen.innerText;
   seen.remove();
   return words; }).join(' ')`;
@@ -50,7 +50,7 @@ test('every word on the canvas is in the copy, and one changed paragraph comes a
   assert.equal(await apply(BLOCKS.map((block, i) => ({ op: 'insert-after', block,
     afterId: i ? BLOCKS[i - 1].id : 'p1' }))), true);
   await wait(`!!document.querySelector('[data-block-id=go]')`);
-  const copied = await copy(), screen = tokens(await evaluate(SCREEN)), has = new Set(tokens(copied));
+  const copied = await copy(), screen = tokens((await evaluate(SCREEN)).replace(FORM_PREVIEW, '')), has = new Set(tokens(copied));
   t.diagnostic(copied);
   assert.ok(screen.length > 40, `${screen.length} words on the screen`);
   assert.deepEqual(screen.filter((word) => !has.has(word)), [], 'no word is left behind');
