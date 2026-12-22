@@ -16,8 +16,8 @@ for (const { type, words, block, next = 'New words, just written.' } of FILLED) 
     assert.equal(ui.block().binding.field, 'story');
     assert.deepEqual(read(ui), { ...seen, gap: '' }, 'the reader sees what was there');
     assert.deepEqual([ui.box().value, ui.box().getAttribute('aria-label'), ui.boxShown()], [words, label, true]);
-    assert.match(ui.note(), link ? /^Story keeps this link\. Only this block uses it\.$/
-      : /^Story keeps these words\. Only this block uses them\.$/);
+    assert.match(ui.note(), link ? /^The field Story keeps this link\. Only this block uses it\.$/
+      : /^The field Story keeps these words\. Only this block shows them\.$/);
     const after = state(ui);
     assert.equal(ui.editor.undo(), true);
     assert.deepEqual(state(ui), before, 'one Undo takes back the field and the block');

@@ -27,6 +27,7 @@ export function createFieldChoice(doc, locked, after) {
   const node = doc.createElement('div');
   node.setAttribute('role', 'group');
   node.setAttribute('aria-label', 'Existing field content');
+  node.style.cssText = 'display:flex;flex-wrap:wrap;gap:calc(var(--ui-spacing)*2)';
   return {
     node,
     clear() { node.replaceChildren(); },
@@ -34,6 +35,7 @@ export function createFieldChoice(doc, locked, after) {
     ask(words, apply, answers = KEEP) {
       const prompt = doc.createElement('p');
       prompt.textContent = words;
+      prompt.style.cssText = 'flex:1 0 100%;margin:0';
       node.replaceChildren(prompt);
       for (const [label, value] of answers) {
         const option = createChromeButton(doc, label, () => {

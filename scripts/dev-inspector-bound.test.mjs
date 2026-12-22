@@ -11,7 +11,7 @@ const HEADING = `${INSPECTOR} input[name=heading]`;
 const SHOW = `${INSPECTOR} ui-button[aria-label="Show document field"]:not([hidden]) [data-slot=button]`;
 const BUTTON = (label) => `#field-binding ui-button[aria-label="${label}"] [data-slot=button]`;
 const CREATION = '#field-binding [data-slot=agility-field-creation]';
-const NOTE = 'Filled from Title. To change these words, press Show document field.';
+const NOTE = 'These words are kept in the field Title. Press Show document field to change them.';
 
 async function until(read, matches) {
   const end = Date.now() + 15000;

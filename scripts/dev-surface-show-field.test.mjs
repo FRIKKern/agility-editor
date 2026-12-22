@@ -140,6 +140,9 @@ test('Show focuses the fixing field and Back revisits the saved differences', ha
         const at = `${surface}-${width}-${theme}`;
         await t.test(at, async (lookCase) => {
           await view(width, theme, 900);
+          // The case before wrote words in the field: a reset takes the field's words out too.
+          await evaluate(`location.protocol === 'http:' && fetch('/api/reset', { method: 'POST', body: '{}',
+            headers: { 'content-type': 'application/json' } }).then(() => true)`);
           await look.seed(blocks);
           await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
           await choose(surface);

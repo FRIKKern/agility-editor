@@ -175,8 +175,8 @@ export function mountStandaloneProof(doc, showIssue) {
       ? 'Readers would see an empty page. Every block is left out.' : '';
     if (bundle.status === 'pass') {
       // "Parity" also names the Email and Terminal comparison, so a clean proof only reports a measured shift.
-      const web = cleanHeadline(saved.section.blocks, saved.fields, omitted, headingWarnings.length);
-      const gone = goneFields(saved.section.blocks, saved.fields);
+      const web = cleanHeadline(saved.section.blocks, saved.fields, omitted, headingWarnings.length, saved.values);
+      const gone = goneFields(saved.section.blocks, saved.fields, saved.values);
       showProof(surfacesHeadline(web, surfaces), layoutLine(omitted - videoOmitted - gone.length, gone),
         maxPx ? `Largest shift ${maxPx}px (limit 1px).` : '', videoNote, emptyNote);
       const rows = warningRows(saved.section.blocks, headingWarnings);

@@ -27,8 +27,8 @@ export function wordsNote({ title, link, others, source, fallback }) {
     return `${start} Readers don’t see this block until you do.`;
   }
   const what = link ? 'this link' : 'these words';
-  return others ? `${title} keeps ${what}. A change here also changes ${reach}.`
-    : `${title} keeps ${what}. Only this block uses ${link ? 'it' : 'them'}.`;
+  return others ? `The field ${title} keeps ${what}. A change here also changes ${reach}.`
+    : `The field ${title} keeps ${what}. Only this block ${link ? 'uses it' : 'shows them'}.`;
 }
 
 /** @param {import('./binding-mount.js').Editor} editor @param {HTMLElement} panel
@@ -41,6 +41,9 @@ export function mountFieldWords(editor, panel, flow, fields) {
   const box = inspectorField(doc, 'field-words', 'Words', { refresh }, { multiline: true });
   // The box narrows with the panel at large text, where a text box's own width would push the page sideways.
   box.field.style.gridTemplateColumns = 'minmax(0, 1fr)';
+  root.style.gridTemplateColumns = 'minmax(0, 1fr)';
+  root.style.justifyItems = 'start';
+  box.field.style.maxInlineSize = '100%';
   for (const part of [root, box.field, box.input.parentElement, box.input]) part.style.minInlineSize = '0';
   box.input.style.inlineSize = '100%';
   box.input.style.boxSizing = 'border-box';
@@ -141,6 +144,7 @@ export function mountFieldWords(editor, panel, flow, fields) {
       });
     }
     root.hidden = !now;
+    root.style.display = now ? 'grid' : 'none';
     if (!now) return refresh();
     box.field.toggleAttribute('hidden', Boolean(now.closed));
     save.host.hidden = Boolean(now.closed);
