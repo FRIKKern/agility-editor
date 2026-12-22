@@ -56,6 +56,23 @@ export async function openTyping(t, width, scheme) {
     fail: () => evaluate('window.fail = true'),
     /** What is typed in the open box. */
     box: () => evaluate(`(({ value, textContent }) => value ?? textContent)(document.activeElement)`),
+    /** Holds back every answer to the page for `ms`, as a slow server does. @param {number} ms */
+    async late(ms) {
+      await send('Network.enable');
+      await send('Network.emulateNetworkConditions', { offline: false, latency: ms, downloadThroughput: -1,
+        uploadThroughput: -1 });
+      return evaluate(`(async () => { const start = performance.now(); await (await fetch('/api/draft')).text();
+        return Math.round(performance.now() - start); })()`);
+    },
+    /** Types a key each `gap` ms, whatever the page is doing. @param {string} words @param {number} gap */
+    async race(words, gap) {
+      const start = performance.now(), sent = [];
+      for (const [i, key] of [...words].entries()) {
+        await pause(Math.max(0, start + i * gap - performance.now()));
+        sent.push(press(key === '\n' ? 'Enter' : key));
+      }
+      await Promise.all(sent);
+    },
     /** Opens + Block by keys and presses Enter on a block. Returns at once. @param {string} id */
     async add(id) {
       const button = `${CONTENT} [data-template-id=${id}] [data-slot=button]`;
@@ -74,11 +91,11 @@ export async function openTyping(t, width, scheme) {
     canvas: () => evaluate(`${q('bp-agility [data-slot=agility-canvas]')}.innerText`),
     asks: () => trusted('beforeunload'),
     /** Waits until nothing is on its way, then reads the new blocks from the server, which follow the old ones or the
-     * one that was selected. @param {number} before @param {number} added */
-    async settled(before, added) {
+     * one that was selected. @param {number} before @param {number} added @param {number} [ms] */
+    async settled(before, added, ms = 10000) {
       const old = new Set(['h1', 'p1', 'img', 'a1']);
       /** @type {any[]} */ let found = [];
-      const deadline = performance.now() + 10000;
+      const deadline = performance.now() + ms;
       let last = '';
       do {
         await idle();
