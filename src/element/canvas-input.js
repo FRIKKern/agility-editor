@@ -178,17 +178,18 @@ function sayCount(canvas, n) {
 
 /** Updates the blocks' selection state, then which block is the canvas's Tab stop and what each block says, and
  * says the count when more than one block is selected.
- * @param {HTMLElement} canvas @param {Parameters<typeof syncBlocks>[1]} state */
+ * @param {HTMLElement} canvas @param {Parameters<typeof syncBlocks>[1] & { section?: Section | null }} state */
 export function syncSelection(canvas, state) {
   syncBlocks(canvas, state);
   syncRoving(canvas);
   sayCount(canvas, state.selected.length);
-  syncKeyNote(canvas, state.selected);
+  syncKeyNote(canvas, state.selected, state.section);
 }
 
 /** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
  * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
 export function previewPlaces(canvas, section, frame, ids) {
+  syncKeyNote(canvas, ids, section);
   // A growing Compact article can translate subsequent blocks, including automatic trailing rows.
   const article = frame === 'compact' && canvas.dataset.articleFlow !== undefined;
   const cols = frameAt(section, frame).cols;
