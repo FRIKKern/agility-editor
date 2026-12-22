@@ -12,11 +12,12 @@ const wordsOf = (node) => node && !node.hasAttribute('hidden') ? node.textConten
 
 /**
  * @param {{ editor: Element, panel: Element, closed: () => boolean, open: () => void }} form
- * @returns {() => void} says it again, after the form was opened or closed
+ * @returns {{ draw: () => void, answer: (words: string) => void }} `draw` says it again, after the form was opened or
+ * closed; `answer` says why a button in the line does nothing
  */
 export function mountLineSaid({ editor, panel, closed, open }) {
   const doc = editor.ownerDocument, win = /** @type {Window & typeof globalThis} */ (doc.defaultView);
-  const [fault, photo] = [0, 1].map(() => {
+  const [fault, photo, why] = [0, 1, 2].map(() => {
     const made = doc.createElement('p');
     made.setAttribute('role', 'status');
     made.style.margin = '0';
@@ -33,6 +34,8 @@ export function mountLineSaid({ editor, panel, closed, open }) {
   // It stands until it is mended: moves and "Saved." may cover it for a while, and it comes back.
   putSaid(editor, [fault, go.host], 'stands', { fits: true });
   putSaid(editor, [photo], () => kind);
+  putSaid(editor, [why], 'answer', { fits: true });
+  editor.addEventListener('bp-agility:select', () => sayIn(why, ''));
 
   /** @param {HTMLElement} node @param {string} words @param {string} [short] */
   const say = (node, words, short = '') => { if (node.textContent !== words) sayIn(node, words, { short }); };
@@ -71,5 +74,5 @@ export function mountLineSaid({ editor, panel, closed, open }) {
     win.queueMicrotask(() => { queued = false; draw(); });
   }).observe(panel, { subtree: true, childList: true, characterData: true,
     attributeFilter: ['hidden', 'invalid', 'data-agility-unsaved'] });
-  return draw;
+  return { draw, answer: (words) => sayIn(why, words) };
 }

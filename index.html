@@ -110,6 +110,7 @@
       border-top: 1px solid var(--ui-input); background: var(--ui-background);
       & [data-slot=agility-block-actions] { position: static; padding-block: 0; margin: 0; }
       & [data-slot=agility-block-actions]::before { display: none; }
+      & [data-slot=agility-line-actions]::before { left: -100vw; }
       &:not([data-open]) {
         & :is([data-form], [data-block-type]:not([data-in-line])), &[data-line=phone] [data-block-type] {
           display: none;

@@ -12,6 +12,10 @@ const IN_LINE = ['level', 'alt', 'href', 'src'];
 const WIDE = '(width >= 700px)';
 const CHOOSE = 'ui-button[aria-label="Choose image…"]', PARTS = 'ui-field-label, ui-input, ui-textarea';
 const GAP = 8;
+/** At the foot of the form, side by side: the name with + Block, and the line's buttons. */
+const FOOT = { order: '1', position: 'sticky', bottom: '-0.5rem', zIndex: '1', alignItems: 'center',
+  paddingBlock: '0.5rem', marginBlockEnd: '-0.5rem', background: 'var(--ui-background)' };
+const STILL = Object.fromEntries(Object.keys(FOOT).map((key) => [key, key === 'alignItems' ? 'center' : '']));
 
 /** @type {WeakMap<Element, (on: boolean) => void>} */ const forms = new WeakMap();
 
@@ -68,17 +72,17 @@ export function mountPanelLine({ doc, editor, inspector }) {
   details.setDisabled(false);
   const line = doc.createElement('div');
   line.dataset.slot = 'agility-line-actions';
-  line.style.cssText = 'position:sticky;bottom:-0.5rem;z-index:1;align-items:center;padding-block:0.5rem;'
-    + 'margin-block-end:-0.5rem;background:var(--ui-background)';
   line.append(details.host);
   panel.append(line);
-  const shape = markForm(panel, [name, line, ...panel.querySelectorAll('[data-slot=agility-block-empty]')]);
+  const hint = find('[data-slot=agility-block-empty]');
+  const shape = markForm(panel, [name, line, ...hint ? [hint] : []]);
 
   /** Whether the author has it open. It stays so from block to block. */ let wanted = false;
   /** Whether it is open now: with no block chosen, or beside the page, there is nothing to open. */ let shown = false;
   const beside = () => win.getComputedStyle(/** @type {Element} */ (aside.parentElement)).display === 'grid';
 
-  /** Puts `node` where it belongs, once, and gives it the focus back if the move took it.
+  /** Layout and Delete block stand in the line, or on a phone and beside the page in the form: they move only as the
+   * window gets another width. The focus stays on them.
    * @param {HTMLElement | null} node @param {Element} home @param {Node | null} [before] */
   function put(node, home, before = null) {
     if (!node || (node.parentElement === home && node.nextSibling === before)) return;
@@ -98,13 +102,16 @@ export function mountPanelLine({ doc, editor, inspector }) {
     else aside?.setAttribute('data-line', wide ? 'wide' : 'phone');
     aside?.toggleAttribute('data-open', shown);
     shape(!column && !shown);
+    // Two lines of the hint are as high as a button, so a phone's line is no higher with nothing chosen.
+    if (hint) Object.assign(hint.style, column ? { fontSize: '', lineHeight: '' }
+      : { fontSize: '0.8125rem', lineHeight: '1.25' });
     // On a phone + Block stands by Details, at the end.
     if (name) Object.assign(name.style, wide || column ? { flex: 'none', justifyContent: 'flex-start' }
       : { flex: '1 1 0', justifyContent: 'space-between' });
-    // In the order they are seen, which Tab follows: the name and + Block before the line's fields, or under the form.
-    if (shown) put(name ?? null, line, details.host);
-    else put(name ?? null, /** @type {Element} */ (panel), /** @type {Element} */ (panel).firstElementChild === name
-      ? name?.nextSibling : /** @type {Element} */ (panel).firstChild);
+    // Nothing moves in the page as the form opens: focus, an open + Block menu and what a screen reader stands on stay.
+    // The name comes first, then the fields, then the buttons. Only the eye sees the name under the fields.
+    for (const node of [name, line]) Object.assign(node?.style ?? {}, shown ? FOOT : STILL);
+    Object.assign(line.style, { flex: '1 1 0', marginInlineStart: '-1rem', paddingInlineStart: '1rem' });
     const home = !column && wide ? line : /** @type {Element} */ (actions);
     const end = home === line ? null : actions?.querySelector(':scope > p') ?? null;
     put(remove, home, end);
@@ -134,8 +141,15 @@ export function mountPanelLine({ doc, editor, inspector }) {
     if (over > 0) win.scrollBy({ top: Math.max(0, Math.min(over, block.top - top - GAP)), behavior: 'instant' });
   }
 
-  const said = mountLineSaid({ editor, panel, closed: () => !shown && !beside(), open: () => open(true) });
+  const { draw: said, answer } = mountLineSaid({ editor, panel, closed: () => !shown && !beside(), open: () => open(true) });
   forms.set(aside, open);
+  // The page's only block can't be deleted. The reason stands under the button in the form, which may be closed.
+  const refused = () => {
+    const note = actions.querySelector('[id^=agility-delete-note-]:not([hidden])');
+    if (note && !shown && !beside()) answer(note.textContent ?? '');
+  };
+  remove?.addEventListener('click', refused);
+  remove?.addEventListener('keydown', ({ key }) => { if (key === 'Enter' || key === ' ') refused(); });
   // Layout's fields are in the form. Left open there, the press only shows them again.
   layout?.addEventListener('click', (event) => {
     if (shown || beside()) return;

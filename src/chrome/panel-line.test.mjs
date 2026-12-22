@@ -46,7 +46,7 @@ test('the line has the level, Details, Layout and, last, Delete block; the form 
   const line = ['Details', 'Layout', 'Delete block'];
   deepEqual(order(), ['+ Block', 'level', ...line]);
   press('Details');
-  deepEqual(order(), ['heading', 'level', 'anchor', 'Apply', '+ Block', ...line], 'the line comes after the form');
+  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', 'Apply', ...line], 'nothing has moved in the page');
   equal(one('ui-button[aria-label=Details] span').getAttribute('aria-expanded'), 'true');
   press('Details');
   deepEqual(order(), ['+ Block', 'level', ...line]);
@@ -56,7 +56,7 @@ test('on a phone the line has + Block and Details, and the form the rest', (t) =
   const { order, press, inspector } = page(t, false);
   equal(inspector.getAttribute('data-line'), 'phone'); // index.html hides the line's fields there
   press('Details');
-  deepEqual(order(), ['heading', 'level', 'anchor', 'Apply', 'Layout', 'Delete block', '+ Block', 'Details']);
+  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', 'Apply', 'Layout', 'Delete block', 'Details']);
 });
 
 test('beside the page there is no line, and nothing has moved', (t) => {
@@ -84,8 +84,10 @@ test('a form closed over a wrong field says so in the bar, and the button goes t
   ok(!said().includes('not saved'), 'mended, it is gone');
 });
 
-test('what puts the focus in a field opens the form first', (t) => {
-  const { inspector } = page(t);
+test('what puts the focus in a field opens the form first, and the focus on + Block stays', (t) => {
+  const { doc, one, inspector } = page(t);
+  one('ui-popover-trigger button').focus();
   openForm(inspector);
   equal(inspector.hasAttribute('data-open'), true);
+  equal(doc.activeElement?.textContent, '+ Block');
 });
