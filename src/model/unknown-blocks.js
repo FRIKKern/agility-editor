@@ -1,13 +1,14 @@
 // What readers are not shown of a block: each block of a type this editor doesn't know, wherever it stands, and each
 // source that is only an internal reference (content-fields.js). `hiddenParts` lists them, with their words, for the
-// author; `shownParts` puts what Web shows in place of each block it doesn't draw, inside one it does. Only places
-// that hold blocks or words are asked about: a row, a question or a tab belongs to its block, whatever its own `type`
+// author; `shownParts` puts what Web shows in place of each block it doesn't draw, inside one it does. Every field
+// is gone through, whatever it is called. A row, a question or a tab belongs to its block, whatever its own `type`
 // says. Read as own data, a bounded number of values, with built-ins taken at load.
 import { cleanWords, hasText } from './block-words.js';
 import { isReference, isSourced, isUnknown, isUnknownType } from './content-fields.js';
 import { isList } from './own-data.js';
 import { cut, cutLetters, firstItems, isInline, itemAt, listed, names, push, recordOf, sizeOf } from './plain-tools.js';
 
+/** @typedef {import('./plain-tools.js').Data} Data */
 /** @typedef {{ at: string, text: string }} Line */
 /** A block of a `type` nobody knows, or a source, at a place in the block (`at`, '' for the block itself).
  * @typedef {{ at: string, type?: string, lines: Line[] }} Hidden */
@@ -16,16 +17,17 @@ import { cut, cutLetters, firstItems, isInline, itemAt, listed, names, push, rec
 const call = Reflect.apply, keysOf = Object.keys, finite = Number.isFinite;
 const construct = Reflect.construct, SavedMap = Map;
 const { get: mapGet, set: mapSet, has: mapHas } = Map.prototype;
-const MAX_SHOWN = 2 ** 20, MAX_DEPTH = 64, MAX_VALUES = 100000, MAX_CHARS = 20000, MAX_PARTS = 200;
-/** The fields whose list holds rows, not blocks. */
+const MAX_SHOWN = 2 ** 20, MAX_DEPTH = 64, MAX_VALUES = 2 ** 20, MAX_CHARS = 20000, MAX_PARTS = 200;
+/** The fields whose list, or record, holds rows of the block's own, whatever their `type` says. */
 const ROWS = names(['items', 'rows', 'questions', 'options', 'steps', 'tabs', 'nodes', 'bars', 'series', 'params',
-  'notes', 'columns']);
-/** The other fields that hold blocks or words. */
-const HOLDS = names(['blocks', 'children', 'child', 'slots', 'title', 'heading', 'text', 'content', 'body', 'media',
-  'action', 'label', 'lead', 'caption', 'summary', 'footer', 'attribution', 'cite', 'value', 'cells', 'head', 'header',
-  'detail', 'prompt', 'question', 'intro', 'description', 'code', 'tex', 'source', 'sourceDefault']);
-/** Whether a field can hold a block or words, so a large field nobody reads costs nothing. @param {string} key */
-export const holdsParts = (key) => listed(HOLDS, key) || listed(ROWS, key);
+  'notes', 'columns', 'submit']);
+/** Whether the field holds rows. A table's columns are its header cells. @param {Data} d @param {string} key */
+const hasRows = (d, key) => listed(ROWS, key) && !(key === 'columns' && d.type === 'table');
+/** Whether a record in a row's place is one. A film is never a row: it has no words. @param {Data} d */
+const isRow = (d) => d.type !== 'video';
+/** The fields a block can't stand in: marks say how a run looks, and a binding which field fills the block.
+ * @param {string} key */
+export const isAside = (key) => key === 'marks' || key === 'binding';
 const IDS = names(['id', '_id', '_key']);
 const WORDS = names(['text', 'value', 'content', 'children', 'inline', 'runs']);
 
@@ -88,8 +90,8 @@ function visit(w, value, at, depth, row, cites) {
     const key = keys[i];
     if (sourced && (key === 'source' || key === 'sourceDefault') && isReference(d[key])) {
       push(w.parts, { at: under(at, key), lines: [{ at: under(at, key), text: cleanWords(d[key], false) }] });
-    } else if (listed(ROWS, key) || listed(HOLDS, key)) {
-      visit(w, d[key], under(at, key), depth + 1, listed(ROWS, key), sourced);
+    } else if (!isAside(key)) {
+      visit(w, d[key], under(at, key), depth + 1, hasRows(d, key), sourced);
     }
   }
 }
@@ -145,7 +147,7 @@ export function shownParts(block, shown) {
   function record(value, depth, row, line) {
     const d = recordOf(value);
     if (!d) return value;
-    if (depth && !row && typeof d.type === 'string' && !isInline(d.type)) {
+    if (depth && !(row && isRow(d)) && typeof d.type === 'string' && !isInline(d.type)) {
       if (line && isUnknown(d)) return undefined;
       const drawn = shown(value);
       if (drawn !== value) return drawn;
@@ -153,8 +155,7 @@ export function shownParts(block, shown) {
     const keys = call(keysOf, undefined, [d]);
     let same = true;
     for (let i = 0; i < keys.length; i++) {
-      const key = keys[i], rows = listed(ROWS, key);
-      const next = rows || listed(HOLDS, key) ? part(d[key], depth + 1, rows, false) : d[key];
+      const key = keys[i], next = isAside(key) ? d[key] : part(d[key], depth + 1, hasRows(d, key), false);
       if (next === d[key]) continue;
       d[key] = next;
       same = false;

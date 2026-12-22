@@ -1,7 +1,7 @@
 // Which words each block type has, in the order PortableDoc's own HTML shows them, for Web, where it does not draw
 // the type itself (plain-block.js). It gets a block's content fields alone (content-fields.js) and reads each,
 // word for word.
-import { isKnown, isOrdered, isUnknown, plainType } from './content-fields.js';
+import { contentIn, isKnown, isOrdered, isOther, plainType } from './content-fields.js';
 import { isList } from './own-data.js';
 import { newOut, readItems, Walk } from './plain-read.js';
 import { isInline, isWeb, joined, listed, matches, names, push, recordOf, rowsOf } from './plain-tools.js';
@@ -18,7 +18,7 @@ const PROSE = names(['paragraph', 'heading', 'ingress', 'eyebrow', 'pullquote', 
   'bulletList', 'bullet_list', 'bulleted-list', 'bulleted_list', 'bullet-list', 'numbered_list', 'ordered-list',
   'orderedList']);
 
-/** The first of the fields that holds something, as `text` and `content` are two names for one thing. @param {Data} d
+/** The first field that holds something, as `text` and `content` name one thing. @param {Data} d
  * @param {readonly string[]} keys */
 function first(d, keys) {
   for (let i = 0; i < keys.length; i++) if (d[keys[i]] != null && d[keys[i]] !== '') return d[keys[i]];
@@ -57,14 +57,15 @@ function card(d, w) {
   const slots = slotsOf(d), media = d.media ?? slots.media;
   w.many(d.heading ?? d.title ?? slots.title);
   w.many(d.text ?? d.body ?? d.content ?? slots.body);
-  if (media) isUnknown(media) ? w.block(media) : picture(recordOf(media) ?? { src: media }, w);
+  if (media) isOther(media) ? w.block(media) : picture(recordOf(media) ?? { src: media }, w);
   w.many(d.action ?? slots.action);
 }
 /** @type {Read} */
 const action = (d, w) => w.link(w.words(d.text ?? d.label ?? d.title ?? d.children), d.href);
 /** A picture, film or embed: its words, and that there was more to see. @type {Read} */
 function picture(d, w) {
-  const child = recordOf(d.child) ?? { __proto__: null }, content = recordOf(d.content) ?? { __proto__: null };
+  const child = contentIn(d.child, w.out) ?? { __proto__: null };
+  const content = contentIn(d.content, w.out) ?? { __proto__: null };
   if (d.src ?? child.src ?? content.src ?? d.target ?? d.poster) w.out.lossy = true;
   const alt = w.words(d.alt ?? child.alt ?? content.alt);
   if (alt) w.line(`Image: ${alt}`);
@@ -212,7 +213,7 @@ const READ = Object.freeze(Object.assign(Object.create(null), {
   byline(d, w) {
     /** @type {string[]} */ const parts = [];
     readItems(w.out, d.items, (item) => push(parts, w.words(item)));
-    // Its text is a string by definition, and as Web has always shown it.
+    // Its text is a string by definition.
     if (typeof d.text === 'string') w.line(d.text);
     w.say(joined(parts, ' · '));
   },
@@ -250,6 +251,7 @@ const BESIDE = names(['quote', 'blockquote', 'callout', 'note', 'custom']);
  * of its own keeps those; any other type is those words. @param {Data} d @param {unknown} words @returns {Data} */
 export function filled(d, words) {
   const { binding: _, content: __, ...rest } = d, text = typeof words === 'boolean' ? `${words}` : words;
+  if (rest.slots) rest.slots = { ...recordOf(d.slots), body: undefined };
   return isKnown(d.type) && !listed(BESIDE, d.type)
     ? { ...(d.id !== undefined && { id: d.id }), type: 'paragraph', text } : { ...rest, text };
 }

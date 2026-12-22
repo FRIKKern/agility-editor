@@ -81,6 +81,8 @@ export const isUnknownType = (type) => typeof type === 'string' && trimmed(type)
   && !isInline(type);
 /** The same of a value. @param {unknown} value */
 export const isUnknown = (value) => isUnknownType(recordOf(value)?.type);
+/** Whether a value is a block Web doesn't draw itself. @param {unknown} value */
+export const isOther = (value) => isOlder(recordOf(value)?.type) || isUnknown(value);
 /** What a reader gets in place of a block of such a type. */
 export const UNKNOWN = 'This part of the page can’t be shown here.';
 
@@ -100,7 +102,13 @@ function picked(cost, value, shape, depth, lists = 0) {
   }
   if (isList(value) && lists && shape.blocks) return value;
   const d = recordOf(value);
-  if (d && lists > 1 && isUnknown(d)) return { type: d.type };
+  // A cell can be a block, where a row can't. A film is neither: it has no words.
+  const cell = lists > 1 || (!!lists && !!shape.header && !shape.cells);
+  if (d && depth && (d.type === 'video' || (cell && isOther(d)))) {
+    const { block, left } = contentOf(d, cost.left);
+    cost.left = left;
+    return block;
+  }
   // A run in the place of a row of text, as in a table's cell, is a line of its own.
   if (d && shape.text && isInline(d.type)) return value;
   call(setAdd, cost.open, [value]);
@@ -112,6 +120,7 @@ function picked(cost, value, shape, depth, lists = 0) {
   if (d) {
     for (const name in shape) {
       const inner = shape[name];
+      if (name === 'slots' && isOther(d[name])) continue;
       if (d[name] !== undefined) out[name] = inner === true ? d[name] : picked(cost, d[name], inner, depth + 1);
     }
   }
@@ -135,9 +144,19 @@ function mainField(d) {
  * @returns {{ block: Data, name?: string, cut: boolean, left: number }} */
 export function contentOf(d, steps) {
   const older = OLDER_SHAPES[d.type], cost = { cut: false, left: steps, open: construct(SavedSet, []) };
-  const block = { type: d.type, ...picked(cost, d, older ?? OWN_SHAPES[d.type], 0) };
+  const block = { type: d.type, ...picked(cost, d, older ?? OWN_SHAPES[d.type] ?? {}, 0) };
   const key = older && d.type !== 'video' ? mainField(d) : undefined;
   return { block, cut: cost.cut, left: cost.left, ...(key && !older[key] && trimmed(d[key]) && { name: d[key] }) };
+}
+
+/** A record; its content alone when it is a block Web doesn't draw. @param {unknown} value
+ * @param {{ steps: number }} out what is left to spend */
+export function contentIn(value, out) {
+  const d = recordOf(value);
+  if (!d || !isOther(d)) return d;
+  const { block, left } = contentOf(d, out.steps);
+  out.steps = left;
+  return block;
 }
 
 const ORDERED = names(['numbered_list', 'ordered-list', 'orderedList']), TITLES = names(['h1', 'h2', 'h3']);

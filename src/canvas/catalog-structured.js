@@ -45,8 +45,9 @@ const SavedMap = Map, get = Map.prototype.get, set = Map.prototype.set, has = Ma
  * @param {Data} data @param {Ctx} c */
 function projected(data, c) {
   const seen = new SavedMap();
-  /** @param {unknown} value @param {string} slot @param {number} depth @returns {unknown} */
-  function visit(value, slot, depth) {
+  /** `row`: a table's row or one of the columns, read for what it holds and never for its own words.
+   * @param {unknown} value @param {string} slot @param {number} depth @param {boolean} [row] @returns {unknown} */
+  function visit(value, slot, depth, row = false) {
     if (!value || typeof value !== 'object') return value;
     // A block can sit behind slots, a wrapper and a list at each level. Bound malformed containers too.
     if (depth > 4 * MAX_DEPTH) return;
@@ -56,7 +57,10 @@ function projected(data, c) {
     const own = c.read(value);
     if (own.kind === 2) {
       const list = [];
-      for (let i = 0; i < own.items.length; i++) put(list, i, visit(own.items[i], slot, depth + 1));
+      for (let i = 0; i < own.items.length; i++) {
+        const item = own.items[i];
+        put(list, i, visit(item, slot, depth + 1, row && c.read(item).kind === 1));
+      }
       apply(set, seen, [value, list]);
       return list;
     }
@@ -66,19 +70,21 @@ function projected(data, c) {
     const block = create(null), keys = keysOf(own.data);
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
-      if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
+      const rows = key === 'rows' || (key === 'columns' && own.data.type !== 'table');
+      if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1, rows));
     }
     let output = block;
     // A run or a mark is part of a line, never a block to show in words.
     const mark = slot === 'marks' || (isInline(block.type) && !own.data.binding && block.type !== 'text'
       && block.type !== 'link');
-    if (depth && !mark && (block.type || own.data.binding)) {
+    if (depth && !mark && !(row && !own.data.binding) && (block.type || own.data.binding)) {
       if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
         : slot === 'action' ? 'action' : 'paragraph');
       if (own.data.binding) put(block, 'binding', own.data.binding);
       const shown = liveReaderBlock(block, undefined);
       if (!shown) return;
-      if (own.data.binding) {
+      // The stored block stays only when Web draws its type itself and no field fills it.
+      if (own.data.binding || shown.type !== block.type) {
         output = copy(c.read(shown).data);
         delete output.binding;
       }

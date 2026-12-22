@@ -160,9 +160,12 @@ test('a list with a huge length and little in it ends soon, wherever it stands',
   }
 });
 
-test('a large field nobody reads costs a block nothing', () => {
-  const block = { type: 'heading', heading: 'Words', payload: Array(100_000).fill(0) }, started = performance.now();
-  for (let i = 0; i < 2000; i++) webBlock(liveParts(/** @type {any} */ (block), { lead: 'Live' }));
-  const took = performance.now() - started;
-  assert.ok(took < 1500, `${Math.round(took)} ms`);
+test('a large field nobody reads costs one walk, and is not a reason to miss what stands after it', () => {
+  const odd = { type: 'x-odd', text: 'Hidden' }, payload = Array(100_000).fill(0);
+  const block = { type: 'paragraph', text: 'Words', payload, last: odd }, started = performance.now();
+  for (let i = 0; i < 20; i++) webBlock(liveParts(/** @type {any} */ (block), { lead: 'Live' }));
+  const took = (performance.now() - started) / 20;
+  console.log(`# a block with 100,000 unread values: ${took.toFixed(1)} ms to draw`);
+  assert.ok(took < 250, `${took} ms`);
+  assert.deepEqual(hiddenParts(block).parts.map(({ at }) => at), ['last']);
 });

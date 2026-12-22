@@ -132,7 +132,7 @@ export const emptyReaderBlock = (block) => emptyIn(block, scope());
 function liveIn(block, fields, reads, doc = {}) {
   const read = copy(block, reads), b = record(read);
   if (!read || (own(readerGap(b, doc, fields), reads).message && !figureOfWords(b))) return;
-  const shown = shownBlock(b, doc, fields, reads.lossy);
+  const shown = shownBlock(b, doc, fields, reads.lossy, reads);
   if (!emptyIn(shown, reads)) return shown;
 }
 
@@ -143,7 +143,7 @@ export const liveReaderBlock = (block, fields, doc = {}) => liveIn(block, fields
 /** A whole list's copy, else none. @param {unknown} value @param {Reads} reads @returns {any[]} */
 const blocksOf = (value, reads) => (list => apply(isArray, undefined, [list]) ? list : [])(copy(value, reads));
 
-/** The page's first words, cut short, for a tab title. @param {(Block | undefined)[]} shown */
+/** The page's first words, for a tab title. @param {(Block | undefined)[]} shown */
 export const firstWords = (shown) => {
   const reads = scope(), list = blocksOf(shown, reads);
   for (let i = 0; i < list.length && spend(reads, 1); i += 1) {

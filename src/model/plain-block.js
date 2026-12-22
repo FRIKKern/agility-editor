@@ -20,6 +20,8 @@ import { shownParts } from './unknown-blocks.js';
 /** @typedef {import('./plain-read.js').Data} Data */
 
 const keysOf = Object.keys, call = Reflect.apply;
+const { get: readingOf, set: keepReading } = WeakMap.prototype;
+const { get: mapGet, set: mapSet, has: mapHas } = Map.prototype;
 /** The types Web draws itself. */
 const WEB = names(['action', 'button', 'callout', 'card', 'cards', 'code', 'columns', 'custom', 'divider', 'embed',
   'expandable', 'eyebrow', 'field-bound', 'figure', 'form', 'gallery', 'heading', 'hero', 'image', 'link', 'list',
@@ -143,11 +145,23 @@ export function webBlock(block, short = false) {
     inside));
 }
 
+/** What each block became in one reading of a page (reader-words.js), whose copies are shared and never change.
+ * @type {WeakMap<object, Map<unknown, any>>} */
+const READINGS = new WeakMap();
 /** The block with its field's value in it, and the values of the blocks inside it, as Web draws it.
  * @template {import('./binding.js').BindingBlock} B @param {B} block @param {import('./binding.js').DocValues} [doc]
- * @param {import('./bound-display.js').FieldTitles} [fields] @param {boolean} [short] @returns {B} */
-export const shownBlock = (block, doc, fields, short) =>
-  webBlock(displayBlock(liveParts(block, doc ?? {}), doc, fields), short);
+ * @param {import('./bound-display.js').FieldTitles} [fields] @param {boolean} [short] @param {object} [reading]
+ * @returns {B} */
+export function shownBlock(block, doc, fields, short, reading) {
+  const done = reading && (call(readingOf, READINGS, [reading]) ?? new Map());
+  if (done && call(mapHas, done, [block])) return call(mapGet, done, [block]);
+  const shown = webBlock(displayBlock(liveParts(block, doc ?? {}), doc, fields), short);
+  if (done) {
+    call(mapSet, done, [block, shown]);
+    call(keepReading, READINGS, [reading, done]);
+  }
+  return shown;
+}
 
 /** The first line of a block Web doesn't draw itself, for its name; undefined for any other block, one
  * of a type nobody knows included: only its author asks for its name, and gets it from the usual fields.

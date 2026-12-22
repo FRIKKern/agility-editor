@@ -3,7 +3,7 @@
 // MAX_DEPTH levels and MAX_CHARS characters, one list item at a time, and stops there; `cut` says that something was
 // left out. Built-ins are taken at load, and lists are walked by index and written by definition.
 import { cleanWords, hasText } from './block-words.js';
-import { contentOf, isReference, isUnknown, UNKNOWN } from './content-fields.js';
+import { contentIn, contentOf, isOther, isReference, isUnknown, UNKNOWN } from './content-fields.js';
 import { isList } from './own-data.js';
 import { safeActionUrl } from './page-url.js';
 import { cut, cutLetters, isInline, isWeb, itemAt, joined, listed, listItems, matches, names, push, recordOf, rowsOf,
@@ -78,10 +78,10 @@ function addRuns(to, value, out, depth, href) {
   if (typeof value === 'string') return addRun(to, value, out, href);
   if (typeof value === 'number') return finite(value) ? addRun(to, `${value}`, out, href) : undefined;
   if (isList(value)) return readItems(out, value, (item) => addRuns(to, item, out, depth + 1, href));
-  const d = recordOf(value);
+  const d = contentIn(value, out), from = to.length;
   if (!d || isUnknown(d)) return;
   if (listed(BREAKS, d.type)) return push(to, { text: '\n' });
-  const binding = recordOf(d.binding);
+  const binding = recordOf(recordOf(value)?.binding);
   if (binding) return addRuns(to, binding.fallback, out, depth + 1, href);
   if (isList(d.blocks)) {
     return readItems(out, d.blocks, (item, i) => {
@@ -96,8 +96,8 @@ function addRuns(to, value, out, depth, href) {
     if (mark?.type === 'link') link = safeActionUrl(mark.href);
   }
   addRuns(to, d.text ?? d.value ?? d.content ?? d.children ?? d.inline ?? d.runs ?? d.label
-    ?? (d.type === 'link' ? d.title : undefined), out, depth + 1,
-    link || undefined);
+    ?? (d.type === 'link' ? d.title : undefined), out, depth + 1, link || undefined);
+  if (to.length === from && isOther(d)) out.lossy = true;
 }
 
 /** Adds one line, trimmed; a line with nothing to see is none. @param {Out} out @param {Run[]} line */
