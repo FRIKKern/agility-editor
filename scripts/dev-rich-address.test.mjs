@@ -13,7 +13,7 @@ const FIELD = `document.querySelector('bp-agility [role=dialog]')`, FULL = 'http
 const SEEN = `(() => { const field = ${FIELD}; if (!field) return null; const f = field.getBoundingClientRect();
   const marks = [...document.querySelectorAll('bp-agility > div > div')].filter((n) => n.style.backdropFilter)
     .map((n) => n.getBoundingClientRect());
-  const said = [...field.querySelectorAll('[role=status], [role=alert]')].filter((n) => n.checkVisibility());
+  const said = [...field.querySelectorAll('[role=status], [role=alert]')].filter((n) => !n.hidden);
   return { value: field.querySelector('input').value, said: said.map((n) => n.textContent).filter(Boolean),
     focused: document.activeElement === field.querySelector('input'), marked: marks.length,
     clear: marks.every((m) => f.top >= m.bottom || f.bottom <= m.top) && f.top >= 0 && f.bottom <= innerHeight }; })()`;
