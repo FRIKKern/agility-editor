@@ -204,6 +204,12 @@ const ON = {
     await tab.says(/changed somewhere else/);
     await tab.reload();
   } },
+  'a new field, in a save without an answer': { undo: 3, to: 'Two', async run(tab) {
+    const stored = tab.holdAnswer();
+    tab.bind();
+    assert.equal(await stored, 200);
+    await tab.reload();
+  } },
   'a Reset that never got there': { undo: 2, to: 'One', async run(tab) {
     const sent = tab.loseSave();
     tab.reset();
@@ -245,6 +251,16 @@ test('a first edit that is refused, and then a reload, says nothing: no steps we
   await tab.says(/changed somewhere else/);
   await tab.reload();
   await startsOver(tab, { heading });
+});
+
+test('an agent’s step is kept through a reload like the author’s own', async (t) => {
+  const tab = await openReloadTab(t, { agent: { name: 'agent', token: 'test-only' } });
+  tab.edit('One');
+  await tab.saved('2');
+  await tab.agentWrites('From an agent');
+  await tab.reload();
+  assert.deepEqual(tab.state(), { note: '', error: '', undo: 2, redo: 0 });
+  await goesOn(tab, 2, 'One');
 });
 
 test('a reload while a second save waits for the first one’s lost answer blames nobody', async (t) => {

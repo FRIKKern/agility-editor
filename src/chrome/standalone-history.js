@@ -1,6 +1,7 @@
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createHistoryPanel } from './history-panel.js';
 import { historyStore, STORED_STEPS } from './standalone-history-store.js';
+import { DraftConflict } from './standalone-save-state.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {{ prevRev: string, rev: string, actor: string, start: boolean,
@@ -34,7 +35,9 @@ export function mountStandaloneHistory(el, ledger) {
   const store = historyStore(doc.defaultView);
   /** @type {EventSource | undefined} */ let stream;
   /** @type {Draft | undefined} the page as the server last gave it, which the next save builds on */ let known;
-  /** @type {ReturnType<typeof steps> | undefined} the steps as they were when a save was sent */ let sent;
+  /** @typedef {import('./standalone-history-store.js').Sent & { epoch?: number }} Sent */
+  /** @type {Sent | undefined} the save on its way, with the steps as they were when it was sent */ let sent;
+  /** @type {Sent | undefined} the last save whose answer never came: the server may hold it */ let lost;
   const steps = () => ({ ...stack().snapshot(STORED_STEPS), fields: ledger.fields() });
   // Undo and Redo sit once, in the editor's bar over the canvas, naming the step each would take. The panel lists
   // the steps by name, with Restore revision; it repeats no Undo or Redo of its own.
@@ -47,12 +50,24 @@ export function mountStandaloneHistory(el, ledger) {
   panel.style.margin = '1rem min(1rem, 5vw)';
   doc.querySelector('.details')?.after(panel);
   return {
-    sync(/** @type {boolean} */ busy, section = el.section) {
-      // The shell turns busy right before it sends a save, with the edited page on the canvas (standalone-shell.js).
-      sent = busy ? steps() : undefined;
-      if (sent && known) store.sending(known, { section, fields: el.fields, values: el.values }, sent);
+    sync(/** @type {boolean} */ busy) {
       sync({ undoSteps: stack().steps('undo').slice(0, STORED_STEPS),
         redoSteps: stack().steps('redo').slice(0, STORED_STEPS), currentRev: el.rev, busy });
+    },
+    /** Right before a save goes to the server, or a Reset. @param {Draft['section'] | null} section none for a Reset */
+    sending(section) {
+      sent = { page: section ? { section, fields: el.fields, values: el.values } : undefined, steps: steps(),
+        doubt: Boolean(lost), epoch: stack().epoch };
+      store.sending(known, sent);
+    },
+    /** What was sent wasn't stored, or nobody knows. @param {unknown} error */
+    failed(error) {
+      if (!sent) return;
+      if (sent.epoch !== stack().epoch) this.drop(known); // Another page is open: nothing of the old one stays.
+      else if (!(error instanceof DraftConflict)) lost = sent;
+      else if (lost) store.sending(known, lost); // Refused for another version, and that may be our own.
+      else store.refused(known);
+      sent = undefined;
     },
     /** @returns {string | undefined} the note for the status line */
     load(/** @type {Draft} */ draft) {
@@ -67,7 +82,8 @@ export function mountStandaloneHistory(el, ledger) {
     save(/** @type {Draft} */ draft) {
       known = draft;
       // What was written after it was sent goes with the next save.
-      const failed = store.save(draft, sent ?? steps());
+      const failed = store.save(draft, sent?.steps ?? steps());
+      sent = lost = undefined;
       if (told === 'over') return;
       if (!failed) { if (told === 'shown') told = 'over'; return; }
       told = 'shown';
@@ -98,6 +114,10 @@ export function mountStandaloneHistory(el, ledger) {
     /** Which page is open: another number once it is replaced. */
     page: () => stack().epoch,
     receive: (/** @type {AgentEdit} */ edit) => stack().receive?.(edit),
-    drop: store.drop,
+    /** The page is replaced: its steps go with it. */
+    drop(/** @type {Draft} */ draft) {
+      sent = lost = undefined;
+      store.drop(draft);
+    },
   };
 }

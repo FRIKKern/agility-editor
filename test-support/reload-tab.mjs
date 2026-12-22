@@ -1,6 +1,6 @@
-// The standalone app in one browser tab that can be reloaded, over the real local server or a stand-in for Barkpark. A
-// test decides what happens to the next save or Reset: stored with its answer held back, never sent, refused, or cut off
-// on the way back. Nothing here waits for a moment to pass by luck.
+// The standalone app in one browser tab that can be reloaded, over the real local server or a stand-in for Barkpark.
+// A test decides what happens to the next save or Reset: stored with its answer held back, never sent, refused, or cut
+// off on the way back. Nothing here waits for a moment to pass by luck.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -42,9 +42,10 @@ function barkpark() {
   return { backend, request };
 }
 
-/** @param {import('node:test').TestContext} t @param {{ barkpark?: boolean }} [on] */
-export async function openReloadTab(t, { barkpark: onBarkpark = false } = {}) {
-  let server = await startDevServer(0);
+/** @param {import('node:test').TestContext} t
+ * @param {{ barkpark?: boolean, agent?: { name: string, token: string } }} [on] */
+export async function openReloadTab(t, { barkpark: onBarkpark = false, agent } = {}) {
+  let server = await startDevServer(0, undefined, undefined, agent);
   t.after(() => server.close());
   const remote = onBarkpark ? barkpark() : undefined;
   const talk = globalThis.fetch;
@@ -77,6 +78,7 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false } = {}) {
   /** @type {any} */ let editor;
   // The editor counts its own edits up at once, so its `rev` doesn't say what the server has answered. This does.
   let heard = '';
+  /** @type {(fields: any[]) => void} */ let setFields;
   const open = async (/** @type {string} */ type) => {
     came = type;
     document.body.replaceWith(template.cloneNode(true));
@@ -85,7 +87,10 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false } = {}) {
       editor.draftStore = barkparkDraft({ ...remote.backend.options, request: /** @type {any} */ ((
         /** @type {any} */ url, /** @type {any} */ init) => through(url, init, () => remote.request(url, init))) });
     }
-    await bootStandalone(editor, [{ id: 'heard', mount: () => (draft) => { heard = draft.rev; } }]);
+    await bootStandalone(editor, [{ id: 'heard', mount: (ctx) => {
+      ({ setFields } = ctx);
+      return (draft) => { heard = draft.rev; };
+    } }]);
     assert.equal(editor.readOnly, false, 'the page opened');
   };
   const reload = () => open('reload');
@@ -105,6 +110,20 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false } = {}) {
   };
   const yes = (/** @type {any} */ dialog, /** @type {string} */ value) => dialog.dispatchEvent(
     new CustomEvent('openchange', { detail: { value: false, returnValue: value } }));
+  // What the server tells of an agent's steps. Each page listens for itself.
+  /** @type {any} */ (window).EventSource = class {
+    closed = new AbortController();
+    /** @param {string} path */ constructor(path) {
+      t.after(() => this.close());
+      talk(new URL(path, server.url), { signal: this.closed.signal }).then(async ({ body }) => {
+        for await (const part of body.pipeThrough(new TextDecoderStream())) {
+          for (const [, data] of part.matchAll(/^data: (.*)$/gm)) this.onmessage({ data });
+        }
+      }).catch(() => {});
+    }
+    /** @type {(event: { data: string }) => void} */ onmessage = () => {};
+    close() { this.closed.abort(); }
+  };
   window.sessionStorage.clear();
   await open('navigate');
   return {
@@ -130,6 +149,12 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false } = {}) {
       const set = type === 'heading' ? { heading } : { text: heading };
       assert.ok(editor.apply({ op: 'patch-block', id, set }, `Heading ${heading}`), 'the edit applied');
     },
+    /** Fills the heading from a new field, as the panel does. */
+    bind() {
+      setFields([...editor.fields, { name: 'headliner', title: 'Headliner', type: 'string' }]);
+      const { id } = editor.section.blocks[0];
+      assert.ok(editor.apply({ op: 'set-block-binding', id, field: 'headliner' }, 'Filled from Headliner'));
+    },
     /** Waits until the page has heard that `rev` is saved. @param {string} rev */
     saved: (rev) => until(() => !editor.readOnly && heard === rev,
       () => `revision ${rev}: at ${heard}, ${text('draft-error')}`),
@@ -146,6 +171,15 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false } = {}) {
         headers: { authorization: 'Bearer test-only', 'content-type': 'application/json' },
         body: JSON.stringify({ mutations: [{ patch: { id: 'drafts.story', ifRevisionID: page.rev,
           set: { sections, fields, values } } }] }) });
+    },
+    /** An agent changes the first paragraph, and the page takes the step in. @param {string} words */
+    async agentWrites(words) {
+      const { rev, section } = await draft(), { id } = section.blocks.find((/** @type {any} */ { text }) => text);
+      const { status } = await talk(new URL('/v1/data/doc/verification/page/drafts.m1-page/ops', server.url), {
+        method: 'POST', headers: { authorization: `Bearer ${agent.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ op: { op: 'patch-block', id, patch: { text: words } }, ifRev: rev }) });
+      assert.equal(status, 200);
+      await until(() => heard === String(Number(rev) + 1), () => `the agent's step: at ${heard}`);
     },
     /** The server starts over at the same address with another page, at revision `rev`.
      * @param {number} rev @param {(page: any) => void} change */

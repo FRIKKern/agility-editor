@@ -67,7 +67,6 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   /** @type {SaveKind | false} */ let saving = false;
   /** @type {{ section: Section, page?: number } | null} the page after the last step taken during a save */
   let more = null;
-  /** @type {Section | null} */ let sending = null;
   let busy = true;
   /** @type {{ id: string, cb: OnBusy }[]} */
   const busySubscribers = [];
@@ -89,7 +88,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     el.toggleAttribute('draft-unsaved', saveState.hasError);
     conflict.sync(saveState.conflicted, locked);
     markSaving(el, saving && (saving === 'save' ? 'save' : 'load')); // save-lock.js
-    history?.sync(locked, sending ?? undefined);
+    history?.sync(locked);
     if (locked !== busy) {
       busy = locked;
       for (const { id, cb } of [...busySubscribers]) {
@@ -136,7 +135,6 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     const handle = doc.activeElement?.closest?.('[data-resize=e]');
     const page = history?.page(), replaced = () => history?.page() !== page;
     saving = kind;
-    sending = section;
     more = null;
     syncControls();
     const isSave = kind === 'save';
@@ -148,6 +146,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       const missing = isSave ? ledger.gone : unlisted(section, fields);
       const payload = section ? draftPayload(section, fields, saved.rev, missing, values) : undefined;
       if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
+      if (isSave || kind === 'reset') history?.sending(section);
       const next = kind === 'load' ? await load() : store
         ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
         : await sendDraft(section, payload ?? JSON.stringify({ rev: saved.rev }));
@@ -161,6 +160,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
       if (isSave) reset.edited(note);
     } catch (error) {
       if (isSave && runId) showProof(UNCHECKED);
+      history?.failed(error);
       if (replaced()) saveState.forget(); // The answer was to the page before.
       else saveState.failed(error, kind);
     } finally {
