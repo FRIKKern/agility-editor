@@ -75,6 +75,23 @@ test('Paper: Ask Barkpark finds out that the page is public, and the line at the
     ['Published. Readers see this page now.', 'Published page · Published']);
 });
 
+test('Paper: a Reopen that fails has found out that the page is public, and both lines say so', async (t) => {
+  const { server, get, said, check, press, status } = await open(t);
+  await check();
+  await press('Publish…');
+  server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
+    if (call.kind === 'rows') return run();
+    if (call.kind === 'publish') await run();
+    throw new TypeError('Failed to fetch');
+  };
+  await press('Publish now');
+  await press('Not now');
+  get('#reopen').click();
+  for (let i = 0; i < 100 && !/Could not reopen/.test(status.textContent); i += 1) await pause(5);
+  assert.match(status.textContent, /^Published page · Could not reopen the page\. Nothing was changed\./);
+  assert.equal(said.textContent, 'Published. Readers see this page now.');
+});
+
 test('Paper: Reopen brings a draft written in another tab, and the panel is about that draft', async (t) => {
   const { server, get, said, status } = await open(t, { draft: null });
   assert.match(said.textContent, /^Readers already see this page/);

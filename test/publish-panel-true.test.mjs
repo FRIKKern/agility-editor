@@ -4,18 +4,31 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { savedDraft } from '../test-support/barkpark-publish.mjs';
-import { theirDraft } from '../test-support/barkpark-rows.mjs';
+import { fullPage, publishedAgain, theirDraft } from '../test-support/barkpark-rows.mjs';
 import { ASK, STEP, mountPanel as mount, SEND, STOP } from '../test-support/publish-panel.mjs';
 
 const CHECK = 'Check the page first, then publish.', DONE = 'Published. Readers see this page now.';
-/** The next publish works, and its answer is lost. @param {any} server */
-function lose(server) {
+const NOTHING = 'Readers already see this page as it is here, so there is nothing to publish.';
+/** The next publish has no answer. @param {any} server @param {boolean} [worked] */
+function lose(server, worked = true) {
   server.hooks.answer = async (/** @type {any} */ call, /** @type {any} */ run) => {
     if (call.kind !== 'publish') return run();
     server.hooks.answer = null;
-    await run();
+    if (worked) await run();
     throw new TypeError('Failed to fetch');
   };
+}
+/** A publish without an answer, and then Not now. @param {any} panel @param {boolean} [worked] */
+async function unsure({ server, press }, worked) {
+  await press(STEP);
+  lose(server, worked);
+  await press(SEND);
+  await press('Not now');
+}
+/** Barkpark is away for these requests. @param {any} server @param {(call: any) => boolean} which */
+function away(server, which) {
+  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
+    which(call) ? new Response('', { status: 503 }) : run();
 }
 /** Holds the next read of the page until `go`. @param {any} server */
 function holdRead(server) {
@@ -29,8 +42,8 @@ function holdRead(server) {
   return go;
 }
 /** Presses the step, and lets go of what it waits for. @param {any} panel @param {() => void} go */
-async function pressDuring({ press }, go) {
-  const pressed = press(STEP);
+async function pressDuring({ press }, go, label = STEP) {
+  const pressed = press(label);
   await pause(5);
   go();
   await pressed;
@@ -103,18 +116,75 @@ test('Ask Barkpark when the publish never arrived: the app isn’t told that it 
   assert.deepEqual([buttons(), published()], [[SEND, STOP], 0]);
 });
 
-test('a Reopen that failed had already asked: Ask Barkpark still tells the author and the app', async (t) => {
-  const { server, app, status, buttons, press, published } = await mount(t);
-  await press(STEP);
-  lose(server);
-  await press(SEND);
-  await press('Not now');
-  server.hooks.answer = (/** @type {any} */ call, /** @type {any} */ run) =>
-    call.kind ? run() : new Response('', { status: 503 });
-  await assert.rejects(app.reopen());
+test('a reopen that brings somebody else’s page, or the old one, is no publish of the author’s', async (t) => {
+  const pages = /** @type {[string, any][]} */ ([['theirs', publishedAgain()], ['old', fullPage()]]);
+  for (const [name, published] of pages) {
+    for (const asked of [true, false]) {
+      const panel = await mount(t), { server, app, status, buttons } = panel;
+      await unsure(panel, false);
+      Object.assign(server.rows, { published, draft: null });
+      if (!asked) away(server, ({ kind }) => kind === 'rows');
+      /** @type {any} */ let go;
+      const held = new Promise((done) => { go = done; });
+      server.hooks.before = () => held;
+      const opening = app.reopen();
+      await pressDuring(panel, () => { server.hooks.before = null; go(); }, ASK);
+      await opening;
+      assert.deepEqual([status.textContent, buttons(), app.published, app.publishLanded, panel.published()],
+        [NOTHING, [], true, false, 0], `${name}, ${asked ? 'asked' : 'not asked'}`);
+      assert.equal(server.sent().length, 1);
+    }
+  }
+});
+
+test('a reopen that finds the author’s own publish tells it once, also while Ask Barkpark waits', async (t) => {
+  for (const pressed of [true, false]) {
+    const panel = await mount(t), { server, app, status, buttons, published } = panel;
+    await unsure(panel);
+    const go = holdRead(server), opening = app.reopen();
+    if (pressed) await pressDuring(panel, go, ASK); else go();
+    await opening;
+    assert.deepEqual([status.textContent, buttons(), app.publishLanded, published()], [DONE, [], true, 1]);
+    await app.reopen();
+    await pause(5);
+    assert.equal(published(), 1);
+  }
+});
+
+test('a Reopen that fails, or a save, finds out that the publish worked: told once, also after Undo', async (t) => {
+  for (const saves of [true, false]) {
+    const panel = await mount(t), { server, app, status, buttons, write, check, published } = panel;
+    await unsure(panel);
+    if (saves) await app.save();
+    else {
+      away(server, ({ kind }) => !kind);
+      await assert.rejects(app.reopen());
+      server.hooks.answer = null;
+    }
+    await pause(5);
+    assert.deepEqual([status.textContent, buttons(), app.published, published()], [DONE, [], true, 1]);
+    await write('More');
+    app.undo();
+    check();
+    await pause(5);
+    assert.deepEqual([status.textContent, buttons(), published()], [NOTHING, [], 1], 'never “saved as a draft”');
+    await write('More');
+    await app.save();
+    assert.deepEqual([app.published, server.rows.draft.sections[0].blocks[1].text, published()], [false, 'More', 1]);
+    assert.equal(server.sent().length, 1);
+  }
+});
+
+test('Ask Barkpark without an answer keeps its button, and the next press finds out', async (t) => {
+  const panel = await mount(t), { server, status, buttons, press, published } = panel;
+  await unsure(panel);
+  away(server, ({ kind }) => kind === 'rows');
+  await press(ASK);
+  assert.match(status.textContent, /^It isn’t clear whether this page was published\. .*When you press again/);
+  assert.deepEqual([buttons(), published()], [[ASK], 0]);
   server.hooks.answer = null;
   await press(ASK);
-  assert.deepEqual([status.textContent, buttons(), published()], [DONE, [], 1]);
+  assert.deepEqual([status.textContent, buttons(), published(), server.sent().length], [DONE, [], 1, 1]);
 });
 
 test('Publish… while an unchanged save is on its way waits for it, and then shows the step', async (t) => {
