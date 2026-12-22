@@ -137,7 +137,8 @@ for (const look of /** @type {Look[]} */ ([[1440, 'wide', 'light', 16], [390, 'c
     await press('Enter');
     await me.wait(`${CARET} !== null`);
     /** @type {{ how: string, top: number, sheet: boolean }[]} */ const seen = [];
-    /** The writing point, held clear of the strip. Whether the sheet lies over it is only noted: as on main. @param {string} how */
+    /** The writing point, held clear of the strip. Whether the sheet lies over it is noted, not held.
+     * @param {string} how */
     const read = async (how) => {
       await me.settle();
       const at = await evaluate(CARET), { over, end } = await me.see();
