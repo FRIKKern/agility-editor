@@ -96,6 +96,11 @@ export function keepOps(block, value) {
   return [{ op: 'paragraph-content', id, set: { content } }];
 }
 
+/** Whether the block, once it stops, can't hold a field's words as they are: more than one paragraph, or formatting
+ * past italic and links. @param {BindingBlock} block @param {unknown} value */
+export const losesFormat = (block, value) => PARAGRAPHS.has(block.type) && typeof value === 'object'
+  && valueWords(value).trim() !== '' && !paragraphRuns(value);
+
 /** What a new field does with this block, said before the author makes one. @param {BindingBlock} block */
 function moves(block) {
   const [type] = fillTypes(block), mode = MODES[type], own = type && ownValue(block, type) !== undefined;

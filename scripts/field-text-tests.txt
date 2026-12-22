@@ -1,3 +1,4 @@
+test/field-words-stop.test.mjs
 test/field-words.test.mjs
 scripts/dev-check-filled.test.mjs
 scripts/dev-field-words.test.mjs

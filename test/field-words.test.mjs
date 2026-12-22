@@ -2,16 +2,7 @@
 // the box to write them, a change reaches every block that shows the field, and each thing is one Undo.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { displayBlock, readerGap } from '../src/model/bound-display.js';
-import { EMPTY, FILLED, mountWords } from '../test-support/field-words.mjs';
-
-/** What a reader gets from the block: its words and a button's link. */
-const read = (/** @type {any} */ ui, id = 'b0') => {
-  const shown = /** @type {any} */ (displayBlock(ui.block(id), ui.editor.values, ui.editor.fields));
-  return { gap: readerGap(ui.block(id), ui.editor.values, ui.editor.fields).message, href: shown.href,
-    canvas: ui.canvas(id).textContent };
-};
-const state = (/** @type {any} */ { editor }) => structuredClone({ section: editor.section, values: editor.values });
+import { EMPTY, FILLED, mountWords, read, state } from '../test-support/field-words.mjs';
 
 for (const { type, words, block, next = 'New words, just written.' } of FILLED) {
   const link = type === 'action', label = link ? 'Link in Story' : 'Words in Story';

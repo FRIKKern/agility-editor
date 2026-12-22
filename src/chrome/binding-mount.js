@@ -3,7 +3,7 @@ import { fieldTitle } from '../model/bound-display.js';
 import { compatibleTypes, docFields, fieldIssue, MAX_DOC_FIELDS } from '../model/doc-fields.js';
 import { mountParagraphEditor } from './paragraph-editor.js';
 import { createBindingPanel } from './binding-panel.js';
-import { choiceWords } from './field-choice.js';
+import { choiceWords, loseWords, STOP_ANYWAY } from './field-choice.js';
 import { fieldFlow } from './field-flow.js';
 import { mountFieldWords } from './field-words.js';
 import { movesWords, selectedBlock, stoppedLabel, valueWords } from './filled-block.js';
@@ -86,7 +86,11 @@ export function mountBindingPanel(editor, parent, {
     },
     onUnbind: (id) => {
       const field = flow.target(id)?.binding?.field;
-      if (field) flow.stop(id, stoppedLabel(field, fields));
+      if (!field) return;
+      const stop = () => { flow.stop(id, stoppedLabel(field, fields)); };
+      const was = flow.loses(id);
+      if (was != null) return inspector.confirmField(loseWords(fieldTitle(field, fields), was), stop, STOP_ANYWAY);
+      stop();
       sync();
     },
     onCreateField: ({ name, title, type, bindBlockId }) => {

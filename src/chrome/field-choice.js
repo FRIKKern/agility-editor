@@ -12,6 +12,16 @@ export function choiceWords(title, theirs, own) {
     + `Overwrite it, and every block filled from “${title}” shows ${said(own)}.`;
 }
 
+/** Said before a block stops showing formatted words it can't hold by itself. @param {string} title
+ * @param {string} own the block's words from before it was filled */
+export const loseWords = (title, own) => `This block can’t keep the formatting of “${title}” by itself. `
+  + (own ? `It goes back to ${said(own)}. ` : 'It is left without words. ') + `“${title}” keeps its words.`;
+
+const KEEP = /** @type {[string, boolean | null][]} */ ([['Keep existing value', false],
+  ['Overwrite with this block', true], ['Cancel', null]]);
+export const STOP_ANYWAY = /** @type {[string, boolean | null][]} */ (
+  [['Stop filling anyway', true], ['Cancel', null]]);
+
 /** @param {Document} doc @param {() => boolean} locked @param {() => void} after focus once an answer is given */
 export function createFieldChoice(doc, locked, after) {
   const node = doc.createElement('div');
@@ -20,13 +30,12 @@ export function createFieldChoice(doc, locked, after) {
   return {
     node,
     clear() { node.replaceChildren(); },
-    /** @param {string} words @param {(overwrite: boolean) => void} apply */
-    ask(words, apply) {
+    /** @param {string} words @param {(answer: boolean) => void} apply */
+    ask(words, apply, answers = KEEP) {
       const prompt = doc.createElement('p');
       prompt.textContent = words;
       node.replaceChildren(prompt);
-      for (const [label, value] of /** @type {[string, boolean | null][]} */ ([['Keep existing value', false],
-        ['Overwrite with this block', true], ['Cancel', null]])) {
+      for (const [label, value] of answers) {
         const option = createChromeButton(doc, label, () => {
           node.replaceChildren();
           if (value !== null && !locked()) apply(value);
