@@ -8,6 +8,8 @@
 // deep or repeating input stops with a RangeError of the call's own. The text helpers use saved String and RegExp
 // members only, never a live replace, trim, join, repeat or test.
 
+import { isBreak } from './mail-text.js';
+
 export const apply = Reflect.apply, construct = Reflect.construct;
 const ownKeys = Reflect.ownKeys, describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProperty;
 const create = Object.create, hasOwn = Object.hasOwn, keysOf = Object.keys, isArray = Array.isArray;
@@ -205,3 +207,13 @@ export function titlesOf(list) {
   }
   return /** @type {{ name: string, title?: string }[]} */ (/** @type {unknown} */ (out));
 }
+
+/** Blocks that are a paragraph, and those one may stand in, when it is stored as runs (mail-runs.js). */
+export const PARAGRAPH = setOf(['paragraph', 'body', 'text', 'rich-text']);
+export const PROSE = setOf(['paragraph', 'body', 'text', 'rich-text', 'quote', 'cards', 'hero']);
+const WORDED = setOf(['text', 'code', 'link', 'action', 'button']);
+/** What to read of a paragraph's part with no words of its own, as the HTML reads it: a line break or its children,
+ * never its name or a setting. Undefined for any other part. @param {any} node */
+export const runPart = (node) => typeof node.type !== 'string' || holds(WORDED, node.type) || node.text !== undefined
+  || node.content !== undefined || isList(node.blocks) ? undefined
+  : isBreak(node.type) ? '\n' : node.children ?? '';

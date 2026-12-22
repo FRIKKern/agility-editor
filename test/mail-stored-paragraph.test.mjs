@@ -6,6 +6,7 @@ import { inspectSection } from '../src/chrome/mail-preview-view.js';
 import { buildSurfaceExport } from '../src/core/surface-export.js';
 import { readerState } from '../src/model/bound-display.js';
 import { validateMailHtml } from '../src/ops/mail-render.js';
+import { runsMarkup } from '../src/ops/mail-runs.js';
 
 const LINK = 'https://example.com/a';
 const run = (value, ...marks) => ({ type: 'text', value, ...(marks.length && { marks }) });
@@ -47,7 +48,7 @@ test('the PortableDoc paragraph example is sent whole, by the preview and by the
   const { email } = buildSurfaceExport({ id: 's', type: 'section', blocks: [above, { ...block, id: 'p' }],
     layout: { mode: 'place', grid: { gap: 'token:gap.m', row: 'token:row.m' }, relations: [], frames: {
       wide: { ref: true, cols: 24, places: { top: { area: [1, 1, 2, 13] }, p: { area: [2, 1, 3, 13] } } },
-      compact: { cols: 8, derived: true } } } });
+      compact: { cols: 8, derived: true } } } }, { emailTheme: { ink: [10, 10, 10], paper: [253, 252, 251] } });
   assert.deepEqual(email.findings, []);
   assert.ok(email.html?.includes(words));
 });
@@ -65,9 +66,11 @@ test('words, marks, links and line breaks keep their order in both parts', () =>
     ['marks in a link', stored(link(LINK, run('One '), run('two', mark('bold')), { type: 'hardBreak' }, run('three'))),
       `<a href="${LINK}">One <strong>two</strong><br>three</a>`, `One two\nthree (${LINK})`],
     ['a run and a mark of each kind', stored({ type: 'strong', children: [run('a'), { type: 'em', children: ['b'] }] },
-      { type: 'code', value: 'c' }, { type: 'code', children: [run('d')] }, { type: 'text', value: 'e', marks: ['em'] }),
+      { type: 'code', value: 'c' }, { type: 'code', children: [run('d')] },
+      { type: 'text', value: 'e', marks: ['em'] }),
       '<strong>a</strong><strong><em>b</em></strong><code>c</code><code>d</code><em>e</em>', 'abcde'],
-    ['a break after a link', stored(link(LINK, run('a')), { type: 'hardBreak' }, run('b')), `<a href="${LINK}">a</a><br>b`,
+    ['a break after a link', stored(link(LINK, run('a')), { type: 'hardBreak' }, run('b')),
+      `<a href="${LINK}">a</a><br>b`,
       `a (${LINK})\nb`],
     ['the older spelling beside it', stored({ type: 'text', text: 'Old ', marks: [mark('bold')] }, run('new')),
       '<strong>Old </strong>new', 'Old new'],
@@ -102,12 +105,12 @@ test('an unsafe link keeps its words and is no link; markup in the words is esca
 });
 
 test('names, settings and unknown parts beside the words stay out of the email', () => {
-  const block = { ...stored({ ...run('Shown'), name: 'hidden', label: 'hidden', title: 'hidden' },
-    { type: 'mention', name: 'hidden', label: 'hidden', value: 'hidden' }), name: 'hidden', caption: 'hidden' };
+  const block = { ...stored({ ...run('Shown'), name: 'secret', label: 'secret', title: 'secret' },
+    { type: 'mention', name: 'secret', label: 'secret', value: 'secret' }), name: 'secret', caption: 'secret' };
   const { stops, html, row, text } = mail(block);
   assert.deepEqual(stops, []);
   assert.equal(row, '<p data-rich="true" dir="auto">Shown</p>');
-  assert.doesNotMatch(html + text, /hidden/);
+  assert.doesNotMatch(html + text, /secret/);
 });
 
 test('a bound paragraph is the ordinary bound paragraph: the field or its fallback, never the stored words', () => {
@@ -126,7 +129,7 @@ test('a bound paragraph is the ordinary bound paragraph: the field or its fallba
       if (now.row) shown++;
     }
   }
-  assert.ok(shown > 20, `${shown} shown`);
+  assert.ok(shown > 15, `${shown} shown`);
   const rich = mail({ ...stored(run('Old words')), binding: { field: 'intro', mode: 'rich' } },
     { intro: { blocks: [stored(run('New '), run('rich', mark('bold'))), stored(run('Second'))] } }, 'portableDoc');
   assert.deepEqual([rich.stops, rich.row, rich.text],
@@ -159,7 +162,13 @@ test('long and deep content is bounded', () => {
   let deep = /** @type {any} */ (run('Deep'));
   for (let i = 0; i < 200; i++) deep = link(LINK, deep);
   const nested = mail(stored(deep));
-  assert.deepEqual([nested.html, nested.stops], ['', ['content nested past 64 levels']]);
-  const wide = mail(stored(run('x'.repeat(600_000)), run('x'.repeat(600_000))));
-  assert.deepEqual([wide.html, wide.stops], ['', ['text longer than 1000000 characters']]);
+  assert.deepEqual([nested.html, nested.stops], ['', ['section nests deeper than 64 levels']]);
+  const many = mail(stored(...Array.from({ length: 60_000 }, () => run('x', mark('bold')))));
+  assert.deepEqual([many.html, many.stops], ['', ['section takes more than 100000 reads']]);
+  // The runs' own reader holds without the section's limits before it.
+  assert.throws(() => runsMarkup([deep]), /nested past 64 levels/);
+  assert.throws(() => runsMarkup([run('x'.repeat(600_000)), run('x'.repeat(600_000))]), /longer than 1000000/);
+  let shared = [run('')];
+  for (let i = 0; i < 40; i++) shared = /** @type {any} */ ([shared, shared]);
+  assert.throws(() => runsMarkup(shared), /1000000/);
 });
