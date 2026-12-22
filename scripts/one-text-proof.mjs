@@ -12,14 +12,16 @@ import { author, SHIFT } from '../test-support/one-text-tab.mjs';
 
 /** @typedef {import('../test-support/one-text-judge.mjs').Unit} Unit */
 const cases = [...pasteCases(), ...KEY_CASES, ...JOURNEY_CASES];
-const swap = (/** @type {Unit} */ unit) => {
-  const [first, second, ...rest] = textOf(unit).split(' ');
-  return { text: [second, first, ...rest].join(' ') };
+/** The page with other words in the first paragraph that has two, after the one above.
+ * @param {Unit[]} want @param {(words: string[]) => string[]} change */
+const reword = (want, change) => {
+  const at = want.findIndex((unit, i) => i > 1 && textOf(unit).includes(' '));
+  return want.with(at, { text: change(textOf(want[at]).split(' ')).join(' ') });
 };
 /** Wrong results of a page: name, the change, and what must be counted. */
 const WRONG = /** @type {[string, (want: Unit[]) => Unit[], 'lost' | 'moved'][]} */ ([
-  ['a lost word', (want) => want.with(2, { text: textOf(want[2]).split(' ').slice(1).join(' ') }), 'lost'],
-  ['two words swapped', (want) => want.with(2, swap(want[2])), 'moved'],
+  ['a lost word', (want) => reword(want, (words) => words.slice(1)), 'lost'],
+  ['two words swapped', (want) => reword(want, ([a, b, ...rest]) => [b, a, ...rest]), 'moved'],
   ['a deleted neighbour', (want) => want.slice(0, -1), 'lost'],
 ]);
 
