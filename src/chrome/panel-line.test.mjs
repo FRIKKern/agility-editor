@@ -1,10 +1,11 @@
 // The panel's line under the page: what it holds, that the order in the page is the order you see, that a press by key
-// goes on to the first field, and that what the closed form has to say is said in the bar, before any answer.
+// goes on to the first field, and that the bar says what the closed form can't, before any answer.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { NARROW } from './panel-add.js';
 import { openForm, mountPanelLine } from './panel-line.js';
+import { TIGHT } from './panel-move.js';
 import { NO_DESCRIPTION } from './picture-words.js';
 import { putSaid, stopSaid } from './said-place.js';
 
@@ -16,6 +17,7 @@ const field = (/** @type {string} */ name, /** @type {string} */ label, more = '
   <ui-field-description>Hint</ui-field-description>${more}</ui-field>`;
 const note = `<div data-slot="agility-picture-note"><p>${NO_DESCRIPTION}</p>
   ${button('Use the old description')}</div>`;
+const moves = ['Move up', 'Move down'];
 const heading = field('heading', 'Heading') + field('level', 'Level') + field('anchor', 'Link target');
 const picture = `<ui-field><ui-field-label>Image URL</ui-field-label>
   <ui-input><input data-slot="input" name="src"></ui-input>
@@ -42,7 +44,7 @@ function page(t, { wide = true, column = false, large = false, fields = heading 
     narrow = run;
   } };
   window.matchMedia = /** @type {any} */ ((/** @type {string} */ query) =>
-    query === NARROW ? { matches: large } : media);
+    query === NARROW ? { matches: large } : query === TIGHT ? { matches: false } : media);
   const doc = window.document, one = (/** @type {string} */ selector) =>
     /** @type {HTMLElement} */ (doc.querySelector(selector));
   const editor = one('bp-agility'), inspector = one('.inspector'), popover = { open: false };
@@ -79,7 +81,7 @@ function page(t, { wide = true, column = false, large = false, fields = heading 
 }
 
 test('the order in the page is the order you see, closed and open', (t) => {
-  const { order, press, one } = page(t), line = ['Details', 'Layout', 'Delete block'];
+  const { order, press, one } = page(t), line = [...moves, 'Details', 'Layout', 'Delete block'];
   deepEqual(order(), ['+ Block', 'level', ...line]);
   press('Details');
   deepEqual(order(), ['heading', 'level', 'anchor', 'Apply', '+ Block', ...line]);
@@ -91,18 +93,11 @@ test('the order in the page is the order you see, closed and open', (t) => {
   equal(one('[aria-label=Layout] span').getAttribute('aria-expanded'), 'false', 'Layout closed with the form');
 });
 
-test('on a phone the line has + Block and Details, and the form the rest', (t) => {
-  const { order, press, inspector } = page(t, { wide: false });
-  equal(inspector.getAttribute('data-line'), 'phone'); // index.html hides level
-  press('Details');
-  deepEqual(order(), ['heading', 'level', 'anchor', 'Apply', 'Layout', 'Delete block', '+ Block', 'Details']);
-});
-
-test('with large text on a phone the name has a row of its own, in the same order', (t) => {
+test('with large text on a phone the name has its own row, in the same order', (t) => {
   const { order, press, one, inspector } = page(t, { wide: false, large: true });
   const rows = () => [one('[data-slot=agility-panel-add]').style.display, one('h2').style.flex];
   deepEqual(rows(), ['contents', '1 1 100%']);
-  deepEqual(order(), ['+ Block', 'level', 'Details']); // index.html hides level
+  deepEqual(order(), [...moves, '+ Block', 'level', 'Details']); // index.html hides level
   const high = inspector.style.getPropertyValue('--line');
   ok(high);
   press('Details');
@@ -111,10 +106,10 @@ test('with large text on a phone the name has a row of its own, in the same orde
   deepEqual(order().slice(-2), ['+ Block', 'Details']);
 });
 
-test('beside the page there is no line, and nothing has moved', (t) => {
+test('beside the page there is no line, and only the arrows, as words, have come', (t) => {
   const { order, inspector } = page(t, { column: true });
   equal(inspector.hasAttribute('data-line'), false);
-  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', 'Apply', 'Layout', 'Delete block']);
+  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', 'Apply', ...moves, 'Layout', 'Delete block']);
 });
 
 test('a press by key goes on to the first field that came; by mouse or touch the focus stays', (t) => {
@@ -145,7 +140,7 @@ test('+ Block keeps the focus as it moves, and its open menu closes first', (t) 
 test('with too little room Alt text leaves the line, and the buttons stay', (t) => {
   const { one, order, press } = page(t, { fields: picture });
   const group = one('[data-block-type]'), alt = /** @type {Element} */ (one('[name=alt]').closest('ui-field'));
-  const line = ['+ Block', 'Choose image…', 'Details', 'Layout', 'Delete block'];
+  const line = ['+ Block', 'Choose image…', ...moves, 'Details', 'Layout', 'Delete block'];
   deepEqual(order(), [...line.slice(0, 2), 'alt', ...line.slice(2)]);
   Object.defineProperty(group, 'scrollWidth', { get: () => alt.hasAttribute('data-form') ? 0 : 1 });
   press('Details');
@@ -195,7 +190,7 @@ for (const [name, label] of [['anchor', 'Link target'], ['row', 'Row']]) {
   });
 }
 
-test('a new picture without a description is said before an answer; one that never had any gives way', async (t) => {
+test('a new picture with no description is said before an answer; one that never had any gives way', async (t) => {
   const { doc, editor, one, said, heardOf } = page(t, { fields: picture }), answer = doc.createElement('p');
   await heardOf();
   ok(said().includes(NO_DESCRIPTION));

@@ -11,6 +11,7 @@ import { NARROW } from './panel-add.js';
 import { bringUp } from './panel-away.js';
 import { markForm } from './panel-line-fields.js';
 import { mountLineSaid } from './panel-line-said.js';
+import { mountMoves } from './panel-move.js';
 import { withShort } from './said-fit.js';
 import { ONLY_BLOCK } from '../ops/remove-block.js';
 
@@ -26,8 +27,8 @@ const NAME = '1.75rem', TALL = `calc(${NAME} + 0.5rem + var(--ui-spacing)*9)`;
 export const openForm = (inspector) => { if (inspector) forms.get(inspector)?.(); };
 
 /** @param {{ doc: Document, editor: Element, inspector?: Element | null, popover?: { open?: boolean },
- *   say?: (words: string) => void }} ctx `popover` is + Block's menu */
-export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) {
+ *   say?: (words: string) => void, keeps?: () => string }} ctx `popover` is + Block's menu */
+export function mountPanelLine({ doc, editor, inspector: aside, popover, say, keeps }) {
   const win = doc.defaultView, panel = aside?.querySelector('[data-slot=agility-block-inspector]');
   const find = (/** @type {string} */ slot) => /** @type {HTMLElement | null | undefined} */ (
     panel?.querySelector(`:scope > [data-slot=agility-${slot}]`));
@@ -63,6 +64,8 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
   line.append(details.host);
   panel.append(line);
   const shape = markForm(panel, [name, line, ...hint ? [hint] : []]);
+
+  const moves = mountMoves({ doc, editor, say, keeps }, name, line, actions, () => draw());
 
   /** @param {Element | null | undefined} part */
   function enter(part) {
@@ -103,7 +106,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     const two = !column && narrow.matches;
     /** @type {HTMLElement} */ (aside).style.setProperty('--line', two && !title?.hidden ? TALL : '');
     Object.assign(/** @type {HTMLElement} */ (panel).style, { flexWrap: two && !shown ? 'wrap' : '' });
-    Object.assign(line.style, { flexWrap: two ? 'wrap' : '', gap: two ? '0.5rem 1rem' : '' });
+    Object.assign(line.style, { flexWrap: two ? 'wrap' : '', gap: two ? '0.5rem' : '' });
     details.slot.style.marginInlineStart = two ? 'auto' : '';
     if (title) Object.assign(title.style, { flex: two ? '1 1 100%' : '', lineHeight: two ? NAME : '' });
     // On a phone + Block stands by Details, at the end.
@@ -114,11 +117,13 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     if ((name.parentElement === line) !== shown && popover && name.querySelector('[aria-expanded=true]')) {
       popover.open = false;
     }
-    put(name, shown ? line : panel, shown ? details.host : after);
+    // First in the line, and in the panel.
+    put(name, shown ? line : panel, !shown ? after : line.firstChild === name ? name.nextSibling : line.firstChild);
     // Layout and Delete block are in the line, or on a phone and beside the page in the form.
     const home = !column && wide ? line : actions, end = home === line ? null : actions.querySelector(':scope > p');
     put(remove, home, end);
     put(layout, home, remove ?? end);
+    moves(wide, column);
     const last = slotOf(remove);
     if (last) last.style.marginInlineStart = home === line ? '' : 'auto';
     // With all in place, the fields get the room there is.
