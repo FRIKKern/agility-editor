@@ -1,0 +1,14 @@
+/* The styles of the BarkUI parts the editor uses, for a host with a bundler (@agility/editor/parts.css), in the order
+   in which editorAssets() links them. They lie in this package. test/sdk-parts.test.mjs compares the two. */
+@import "../../node_modules/@ui-sdk/core/dist/web.css";
+@import "../../node_modules/@barkpark/barkui/tokens.css";
+@import "../../node_modules/@barkpark/barkui/css/base.css";
+@import "../../node_modules/@barkpark/barkui/parts/button/part.css";
+@import "../../node_modules/@barkpark/barkui/parts/segmented-control/part.css";
+@import "../../node_modules/@barkpark/barkui/parts/select/part.css";
+@import "../../node_modules/@barkpark/barkui/parts/toolbar/part.css";
+@import "../../node_modules/@barkpark/barkui/parts/text-field/part.css";
+@import "../../node_modules/@barkpark/barkui/parts/textarea/part.css";
+@import "../../node_modules/@barkpark/barkui/parts/popover/part.css";
+@import "../../node_modules/@barkpark/barkui/parts/checkbox/part.css";
+@import "../../node_modules/@barkpark/barkui/parts/dialog/part.css";
