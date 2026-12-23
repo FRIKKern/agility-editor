@@ -20,8 +20,9 @@ export const LOOKS = [[390, 'compact', 'light', 32], [390, 'compact', 'dark', 32
 export const lookName = (/** @type {(typeof LOOKS)[number]} */ [width, , scheme, font]) =>
   `${width}${font === 32 ? '-200' : ''}-${scheme}`;
 
-/** @param {import('node:test').TestContext} t @param {() => object} [start] the page the server opens with */
-export async function devLooks(t, start) {
+/** @param {import('node:test').TestContext} t @param {() => object} [start] the page the server opens with
+ * @param {boolean} [mouse] whether there is one: Chrome without a window says that there is only touch */
+export async function devLooks(t, start, mouse = false) {
   const port = await freePort();
   assert.ok(port > 18000 && port !== 8792 && port !== 8793);
   const server = await startDevServer(0, undefined, undefined, undefined, start);
@@ -32,7 +33,7 @@ export async function devLooks(t, start) {
       try { await stopOwnedChrome(port, pid); } finally { await server.close(); }
     }
   });
-  pid = await startTestChrome(t, port);
+  pid = await startTestChrome(t, port, { mouse });
   assert.ok(pid, 'the test owns Chrome');
   tab = await openTab(port);
   const { evaluate, send } = tab;

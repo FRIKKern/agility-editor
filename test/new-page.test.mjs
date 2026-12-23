@@ -127,6 +127,10 @@ test('the cursor stands before the word, and nothing is marked', async (t) => {
   await p.key('Escape');
   await click(p, node(p, 'h1'));
   deepEqual([p.at().value, p.at().selectionStart, p.at().selectionEnd, p.at().placeholder], ['', 0, 0, 'Title']);
+  const ink = () => p.at().style.getPropertyValue('-webkit-text-fill-color');
+  equal(ink(), 'var(--ui-muted-foreground)', 'the word is muted in the open text too');
+  await p.type('M');
+  equal(ink(), '', 'and what the author writes is not');
 });
 
 test('an emptied title shows its word again, in the box and after, and Undo brings the words back', async (t) => {
@@ -176,6 +180,19 @@ test('a letter on the block itself opens the text, and shortcuts and arrows donâ
   equal(at(p), 'h1', 'the browser puts the letter where focus is now');
   await p.type('H');
   deepEqual(drawn(p), ['H', '(Start writing)']);
+});
+
+test('a drag that ends on a sample word opens nothing, and a screen readerâ€™s own press opens it', async (t) => {
+  const p = await open(t), { MouseEvent } = p.document.defaultView;
+  await p.key('Escape');
+  const text = node(p, 'p1');
+  text.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
+  text.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 60, detail: 1 }));
+  await settled();
+  equal(at(p), 'div');
+  text.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 90, clientY: 90 }));
+  await settled();
+  equal(at(p), 'p1');
 });
 
 test('one click on the other sample word: the title is put in the page first, and the cursor stays', async (t) => {

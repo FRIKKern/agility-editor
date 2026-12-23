@@ -54,8 +54,8 @@ test('a check of a page with no blocks is never clean: nothing was measured, and
   const bundle = /** @type {any} */ ({ status: 'pass', laws: [], diffs });
   proof.showFocused(() => proof.showBundle(saved, { bundle }));
   const text = (/** @type {string} */ id) => doc.getElementById(id)?.textContent;
-  assert.equal(text('proof-state'), 'Nothing to check yet: use Start again on the canvas to bring back the starting '
-    + 'blocks.');
+  assert.equal(text('proof-state'), 'Nothing to check yet: use Start again on the canvas for a page to write '
+    + 'on.');
   assert.deepEqual(['summary', 'parity', 'warnings', 'empty'].map((key) => text(`proof-${key}`)), ['', '', '', '']);
   assert.equal(doc.getElementById('proof-empty')?.hidden, true, 'no "Every block is left out" of no blocks');
   assert.equal(doc.activeElement?.id, 'proof-status');

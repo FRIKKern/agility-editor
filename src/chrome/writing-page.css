@@ -1,0 +1,88 @@
+/* Agility's own page as a sheet to write on (writing-page.js). Three weights: one filled button, the next step; words
+   alone for the rest; one thin frame round what a switch is set to. BarkUI's parts and colours, and no colour value.
+   The dev server puts it in the page's head. An app that embeds the editor doesn't get it. */
+:root[data-sheet] {
+  & body {
+    --ui-background: light-dark(var(--agility-paper-light, var(--bark-base-background)), var(--bark-base-background));
+    background: var(--ui-background);
+  }
+  & .top { border-block-end: 0; }
+  & .top h1 { font-size: 0.9375rem; }
+
+  /* Words alone, as BarkUI's ghost. The edge stays, unseen: forced colours draw it, and nothing moves. */
+  & :is(.top, [data-slot=agility-bar], .inspector) :is([data-slot=button], [data-slot=popover-trigger]):not(
+      [data-variant=solid], [data-slot=popover-content] *, ui-dialog *) {
+    --bark-button-bg: transparent;
+    --bark-button-fg: var(--ui-foreground);
+    --bark-button-edge: transparent;
+    --bark-button-hover-edge: transparent;
+    --bark-corner-edge: transparent;
+    border-color: transparent;
+    &[data-slot=popover-trigger]:not(:hover, [data-open]) { background: transparent; }
+    &[data-disabled] { background: transparent; color: var(--ui-muted-foreground); }
+  }
+  & .top nav > a[href="/live"] {
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration-line: none;
+    &:hover { text-decoration-line: underline; }
+  }
+
+  /* A switch has one frame, round what is chosen. */
+  & :is(.top, [data-slot=agility-bar]) [data-slot=segmented-control]:not([data-slot=popover-content] *) {
+    border-color: transparent;
+    background: transparent;
+    & [data-slot=segmented-control-indicator] { background: transparent; }
+  }
+
+  & [data-slot=agility-bar] { --bar-line: transparent; transition: border-color 120ms ease-out; }
+  & [data-slot=agility-bar][data-under] { --bar-line: var(--ui-border); }
+
+  /* The sheet goes on to the bottom of the window. Over the title it has the air a reader gets (page-css.js). */
+  & bp-agility {
+    box-sizing: border-box;
+    min-block-size: calc(100dvh - var(--sheet-top, 0px));
+    & > [data-slot$=canvas][data-article] { margin-block-start: clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem); }
+  }
+  & .inspector { border-block-start-width: 1px; border-block-start-color: var(--ui-border); }
+  /* As high as its words, up to seven lines. It cut its last line in two. */
+  & .inspector textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
+
+  @media (forced-colors: active) {
+    & [data-slot=segmented-control-item] { border-color: Canvas; }
+    & [data-slot=segmented-control-item][data-checked] { border-color: Highlight; }
+  }
+}
+
+/* One row at the top. The editor's bar keeps its place, which counts as air, so nothing moves when it comes. It is away
+   while a text is open, and with a mouse also while no block is chosen; it comes near the pointer and with focus. What
+   the page has to say is always seen. */
+:root[data-sheet][data-top=one] bp-agility {
+  & > [data-slot$=canvas][data-article] {
+    margin-block-start: max(0px, clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--agility-bar-height, 0px));
+  }
+  & > [data-slot=agility-bar] > :not([data-slot=agility-said], [data-slot=agility-viewport-bar]),
+  & > [data-slot=agility-bar] > [data-slot=agility-viewport-bar] > * { transition: opacity 120ms ease-out; }
+}
+:root[data-sheet][data-top=one] bp-agility:has([data-slot=agility-text]) {
+  & > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open])) {
+    pointer-events: none;
+    & > :not([data-slot=agility-said], [data-slot=agility-viewport-bar]),
+    & > [data-slot=agility-viewport-bar] > * { opacity: 0; }
+    & > [data-slot=agility-said] { pointer-events: auto; }
+    &:not(:has([data-slot=agility-said-line] > :not([hidden]))) { --bar-ground: transparent; --bar-line: transparent; }
+  }
+}
+@media (hover: hover) {
+  :root[data-sheet][data-top=one] bp-agility:not(:has([data-slot=agility-block][aria-selected=true])) {
+    & > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open])) {
+      pointer-events: none;
+      & > :not([data-slot=agility-said], [data-slot=agility-viewport-bar]),
+      & > [data-slot=agility-viewport-bar] > * { opacity: 0; }
+      & > [data-slot=agility-said] { pointer-events: auto; }
+      &:not(:has([data-slot=agility-said-line] > :not([hidden]))) {
+        --bar-ground: transparent; --bar-line: transparent;
+      }
+    }
+  }
+}

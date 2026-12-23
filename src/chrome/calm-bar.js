@@ -12,7 +12,8 @@ export const TRIGGER = {
 };
 /** The header's and the bar's side padding: 12 px in a window under 600 px, else 16 px, so both start on one line. */
 export const EDGE = 'clamp(12px, (100vw - 599px)*1000, 16px)';
-const LINE = '1px solid var(--ui-border)';
+// Agility's own page colours the bar as its sheet, and draws the line only over text (writing-page.css).
+const GROUND = 'var(--bar-ground, var(--ui-background))', LINE = '1px solid var(--bar-line, var(--ui-border))';
 
 /** A switch or a toolbar as high as the buttons beside it: its frame counts in the height.
  * @param {HTMLElement | null | undefined} node */
@@ -36,7 +37,7 @@ export const UNSEEN = 'position:absolute;margin:0;inline-size:1px;overflow:hidde
 export function keepBarInView(editor, bar) {
   const doc = editor.ownerDocument, win = doc.defaultView, root = doc.documentElement;
   const pad = 'calc(var(--pad)*-1)';
-  Object.assign(bar.style, { zIndex: '2', background: 'var(--ui-background)', borderBottom: LINE,
+  Object.assign(bar.style, { zIndex: '2', background: GROUND, borderBottom: LINE,
     margin: pad, padding: `calc(var(--u)*1.5) ${EDGE}`, rowGap: 'calc(var(--u)/2)' });
   // Two lines of words beside the buttons are 4 px higher than they, and lie half over the bar's own edges.
   saidPlace(editor);
