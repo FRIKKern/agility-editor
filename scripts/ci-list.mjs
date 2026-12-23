@@ -53,6 +53,13 @@ export const JOBS = [
     place: 1,
   },
 ];
+// LAB, never merge: only what is near this change.
+JOBS.splice(0, JOBS.length,
+  { name: 'who owns the words', run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known', minutes: 15,
+    place: 4 },
+  { name: 'the cases can fail', run: 'node --test scripts/text-owner-proof.mjs', minutes: 15, place: 1 },
+  { name: 'the sentences fit', run: 'node --test scripts/dev-note-sentences.test.mjs; s=$?; '
+    + 'node --test test/no-letter-lost.test.mjs test/write-on-below.test.mjs || s=1; exit $s', minutes: 12, place: 2 });
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
 
