@@ -21,7 +21,9 @@ function pressOn(view) {
   on('pointerdown', ({ target }) => { down = Boolean(target?.closest?.('[data-slot=agility-canvas]')); });
   // A press whose end never came, as when a menu took it, is over when the mouse moves without a button, or at a key.
   on('pointermove', ({ pointerType, buttons }) => { if (pointerType === 'mouse' && !buttons) up(); });
-  for (const type of ['pointerup', 'pointercancel', 'keydown', 'blur']) on(type, up);
+  for (const type of ['pointerup', 'pointercancel', 'keydown']) on(type, up);
+  // The window's own. A press moves the focus, and what had it tells of a blur too.
+  on('blur', ({ target }) => { if (target === view) up(); });
   const pressed = () => down || Date.now() < until;
   presses.set(view, pressed);
   return pressed;

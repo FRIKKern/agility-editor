@@ -161,6 +161,30 @@ for (const width of [390, 1440]) {
     assert.notEqual(await shown(), before, 'the block is moved');
     assert.ok((await words()).includes(`Three One ${WAS}`));
 
+    // The paragraph itself is carried back, with its own form open.
+    await form('p2', 'Own ');
+    at = await spot('p2');
+    const low = await evaluate(`${node('p1')}.getBoundingClientRect().bottom + 8`), was = await shown();
+    await mouse('mousePressed', at);
+    for (let i = 1; i <= 8; i++) {
+      await mouse('mouseMoved', { x: at.x, y: at.y + (low - at.y) * i / 8 });
+      await evaluate(PAINT);
+    }
+    await mouse('mouseReleased', { x: at.x, y: low }, 0);
+    await until(async () => await shown() !== was, 'the paragraph in its new place');
+    await until(() => evaluate(`!document.querySelector('[data-held]')`), 'the landing');
+    const seen = await evaluate(`(() => { ${text}.scrollIntoView({ block: 'center' });
+      const r = ${text}.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return { x, y, there: ${text}.checkVisibility({ visibilityProperty: true })
+        && document.elementFromPoint(x, y) === ${text} }; })()`);
+    assert.equal(seen.there, true, 'the form is in sight');
+    await mouse('mousePressed', { x: seen.x, y: seen.y });
+    await mouse('mouseReleased', { x: seen.x, y: seen.y }, 0);
+    await type('!');
+    await press('Enter', MOD);
+    await until(async () => !await isOpen(), 'the words applied');
+    assert.ok((await words()).some((/** @type {string} */ each) => each.startsWith('Own ') && each.includes('!')));
+
     // Let go outside the page's window, and a finger.
     await form('p1', 'Four ');
     at = await spot('p2');
