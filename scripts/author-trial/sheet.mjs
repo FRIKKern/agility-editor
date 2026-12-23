@@ -200,7 +200,7 @@ const stories = {
       shift(control, at - 40 - ink(W.Terminal).r); return row; })()`);
     await me.wait(500); await shoot('quiet'); await me.log(`QUIET ${await facts()}`);
     // One picture: today above, the profile under it, each at its real size.
-    const kept = Number(process.env.FRAME ?? 0), high = 640, img = (kind) => `data:image/png;base64,${readFileSync(`${dir}/${kind}-${kept}.png`).toString('base64')}`;
+    const high = 640, img = (kind) => `data:image/png;base64,${[0, 1, 2, 3, 4].map((i) => readFileSync(`${dir}/${kind}-${i}.png`)).sort((a, b) => b.length - a.length)[0].toString('base64')}`; // the largest has the caret
     const { frameTree } = await send('Page.getFrameTree');
     const sheet = (list) => `<!doctype html><meta charset=utf-8><style>body{margin:0;background:#e9e7e2;font:15px "Liberation Sans",Arial;color:#3a3936}p{margin:0;padding:22px 16px 12px}div{height:${high}px;background-size:1440px 900px;background-repeat:no-repeat}</style>${list.map(([kind, words]) => `<p>${words}<div style="background-image:url(${img(kind)})"></div>`).join('')}`;
     await me.tab.send('Page.navigate', { url: 'about:blank' }); await me.wait(600);

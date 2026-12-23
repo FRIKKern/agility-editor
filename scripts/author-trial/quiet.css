@@ -1,5 +1,5 @@
 /* The quiet profile, as it could stand in BarkUI: smooth corners, plain weight, words as buttons. */
-:root[data-profile=quiet] {
+:root:root:root[data-profile=quiet] {
   --quiet-corner: 6px;
   & .top [data-slot=segmented-control-indicator] {
     clip-path: none !important; background-image: none !important; border-radius: var(--quiet-corner) !important;
