@@ -89,7 +89,7 @@ describe('<bp-agility> outbox select & post-dropLift focus regressions in Chrome
 
   test('1. Nested blur-Undo drops stale queued select([a]) after outer ops focuses C', async () => {
     await mount();
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.click('[data-block-id="b"]');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
@@ -120,7 +120,7 @@ describe('<bp-agility> outbox select & post-dropLift focus regressions in Chrome
 
   test('2. Tab after lift keeps C focused/selected when bp-agility:ops calls focusBlock(c)', async () => {
     await mount();
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
     await tab.key(' ');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.evaluate(`(() => {
@@ -166,7 +166,7 @@ describe('<bp-agility> outbox select & post-dropLift focus regressions in Chrome
 
   test('3. Clicking B while lifted keeps C focused/selected when bp-agility:ops calls focusBlock(c)', async () => {
     await mount();
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
     await tab.key(' ');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.evaluate(`(() => {

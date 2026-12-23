@@ -116,6 +116,7 @@ test('Check page unlocks Publish request for the saved revision only',
     await screenshot('03-ready-to-publish.png');
 
     await pressInView(tab, '[data-block-id=h1]');
+    await tab.closeText();
     await evaluate(`(() => {
       const fetchDraft = window.fetch;
       window.fetch = async (path, init) => {

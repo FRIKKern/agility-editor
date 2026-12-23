@@ -199,7 +199,11 @@ export function createPointer(canvas, host) {
     const { state, proposal } = active;
     cancel();
     if (!dragged) {
-      if (!state || 'members' in state) host.click?.(blockId);
+      if (!state || 'members' in state) {
+        // It is in sight, so the page stays where it is.
+        active.block.focus({ preventScroll: true });
+        host.click?.(blockId);
+      }
       return;
     }
     if (!state) return;

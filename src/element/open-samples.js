@@ -4,6 +4,7 @@ export { drawSamples } from '../canvas/sample-words.js';
 import { blockHandle } from '../canvas/block-handle.js';
 import { byTouch } from '../canvas/hands.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
+import { oneClick } from './one-click.js';
 import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
 
 /** What the text of block `id` is when it has no words. `sample`: it may be left so, and shows this word then. `name`:
@@ -28,9 +29,13 @@ const STILL = 5;
  * held back: the text that was open is put in the page first, which draws the canvas anew
  * @returns {(id: string) => boolean} puts the cursor in block `id` */
 export function openSamples(canvas, ctrl, open, release) {
-  /** @param {string | undefined} id */
-  const write = (id = '') => {
-    const node = ctrl.focusBlock(id) ? selectionFocusTarget(canvas, id, null) : null;
+  /** @param {string | undefined} id @param {boolean} [pressed] it is in sight, so the page doesn't scroll to it */
+  const write = (id = '', pressed = false) => {
+    if (pressed) {
+      ctrl.setSelection([id]);
+      selectionFocusTarget(canvas, id, null)?.focus({ preventScroll: true });
+    }
+    const node = pressed || ctrl.focusBlock(id) ? selectionFocusTarget(canvas, id, null) : null;
     return Boolean(node) && deepActiveElement(canvas) === node && open(/** @type {HTMLElement} */ (node));
   };
   blockHandle(canvas, {
@@ -38,6 +43,7 @@ export function openSamples(canvas, ctrl, open, release) {
     block: (id) => ctrl.rawSection?.blocks.find((block) => block.id === id),
     fields: () => /** @type {import('./bp-agility.js').BpAgility} */ (canvas.parentElement).fields,
   });
+  oneClick(canvas, ctrl, open, release);
   let x = 0, y = 0;
   canvas.addEventListener('pointerdown', (ev) => { x = ev.clientX; y = ev.clientY; });
   canvas.addEventListener('click', (ev) => {
@@ -52,7 +58,7 @@ export function openSamples(canvas, ctrl, open, release) {
     // Beside a text that is open in the same block: it may have been emptied just now.
     if (!node.dataset.sample && !node.querySelector('[data-slot="agility-text"]')) return;
     release();
-    if (selectionFocusTarget(canvas, id, null)?.dataset.sample) write(id);
+    if (selectionFocusTarget(canvas, id, null)?.dataset.sample) write(id, true);
   });
   /** @param {Event} ev @returns {HTMLElement | null} the block itself has focus, and waits for its first words */
   const waits = (ev) => {

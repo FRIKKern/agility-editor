@@ -57,6 +57,7 @@ test('a field made with "Add field and fill this block" is still the document\'s
   const select = async (id) => {
     await bring(`[data-block-id=${id}]`);
     await pressWhenStill(tab, `[data-block-id=${id}]`);
+    await tab.closeText();
     await until(() => evaluate(`document.querySelector('bp-agility').selected.join()`), (ids) => ids === id);
   };
 

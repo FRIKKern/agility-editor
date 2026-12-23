@@ -140,7 +140,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
 
     const editHeading = async (heading) => {
-      await click('[data-block-id=h1]');
+      await tab.chooseBlock('[data-block-id=h1]');
       const sheet = '[data-slot=agility-block-inspector]';
       await evaluate(`Object.assign(document.querySelector('${sheet} input[name=heading]'),
         { value: ${JSON.stringify(heading)} }).dispatchEvent(new Event('input'))`);

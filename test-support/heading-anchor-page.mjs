@@ -67,6 +67,7 @@ export async function openProduct(t, width, scheme, specs, href) {
   /** Selects a block on the canvas and waits for its Block content. @param {string} id */
   const select = async (id) => {
     await press(`bp-agility [data-block-id="${id}"]`);
+    await tab.closeText();
     await waitFor(`${editor}.selected?.[0] === '${id}'`, `${id} selected`);
   };
   /** Runs Check once and returns the Web proof's note on the other surfaces. */

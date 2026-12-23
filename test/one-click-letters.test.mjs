@@ -1,0 +1,299 @@
+// One click with the mouse opens a text, and the next letter is typed at once: no letter is lost in silence, whatever
+// goes on meanwhile. The same moments and work at random as test/every-letter.test.mjs, with one click as the way in;
+// then those of its own: where the caret goes, a refusal, a composed letter, Undo, and an app that is asked about each
+// step, says no, or takes the block away.
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { draw, LEFT, mouse, placeOf } from '../test-support/drawn-page.mjs';
+import { atRandom, everyLetter, MOMENTS, momentsWith } from '../test-support/every-letter.mjs';
+import { agility } from '../test-support/every-letter-page.mjs';
+import { asks, quiet, view, WAYS } from '../test-support/held-saves.mjs';
+
+const HAPPENS = ['a save is answered', 'every save is answered', 'the next saves fail', 'saves work again'];
+const later = (ms = 40) => new Promise((done) => { setTimeout(done, ms); });
+
+for (const [where, way] of Object.entries(WAYS)) {
+  test(`${where}: every letter is accounted for in the named moments, with one click`, async (t) => {
+    for (const [name, steps] of Object.entries(Object.assign({}, MOMENTS, ...HAPPENS.map(momentsWith)))) {
+      await t.test(name, async (t) => { ok(await everyLetter(agility(await way(t), { once: true }), steps)); });
+    }
+  });
+
+  test(`${where}: every letter is accounted for in work at random, with one click`, async (t) => {
+    for (let seed = 21; seed <= 32; seed++) {
+      await t.test(`seed ${seed}`, async (t) => {
+        const steps = atRandom(seed, 40, { texts: 3, happens: HAPPENS });
+        ok(await everyLetter(agility(await way(t), { once: true }), steps) >= 0);
+      });
+    }
+  });
+}
+
+/** A page that is drawn, with a mouse. @param {any} t @param {(t: any) => Promise<any>} way @param {object} [how] */
+async function open(t, way, how) {
+  const { getComputedStyle } = view, me = await way(t), { editor } = me;
+  t.after(() => { view.getComputedStyle = getComputedStyle; });
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  draw(view, canvas, how);
+  const hand = mouse(view, quiet), node = (/** @type {string} */ id) => canvas.querySelector(`[data-block-id="${id}"]`);
+  const words = (/** @type {string} */ id) => node(id).querySelector('textarea') ?? node(id).firstElementChild;
+  const said = () => [...view.document.querySelectorAll('[role=status], [role=alert]')]
+    .map((at) => at.textContent).join('\n');
+  return { ...me, canvas, hand, node, said, textOf: words,
+    at: (/** @type {string} */ id, n = 0) => placeOf(canvas, id, n),
+    click: (/** @type {string} */ id, n = 0, more = {}) => hand.click(words(id), placeOf(canvas, id, n), more),
+    /** The keys as they are pressed, wherever the focus is. */
+    async press(/** @type {string} */ letters) {
+      for (const letter of letters) { await me.key(letter); await me.type(letter); }
+    } };
+}
+
+for (const [where, way] of Object.entries(WAYS)) {
+  test(`${where}: the caret goes where the button went down, and the letter with it`, async (t) => {
+    const me = await open(t, way);
+    await me.click('p1', 7);
+    deepEqual(me.caret(), ['p1', 'Another paragraph', 7, 7]);
+    await me.press('!');
+    await me.click('h1', 2);
+    deepEqual(me.caret(), ['h1', 'Draft', 2, 2]);
+    await me.press('?');
+    await me.settle();
+    await me.key('Escape');
+    deepEqual(me.words(), ['Dr?aft', 'Another! paragraph']);
+    me.undo();
+    await quiet();
+    deepEqual(me.words(), ['Draft', 'Another! paragraph'], 'each text is one step');
+    me.undo();
+    await quiet();
+    deepEqual(me.words(), ['Draft', 'Another paragraph']);
+  });
+
+  test(`${where}: beside the words that are open the caret goes to that end, and nothing is lost`, async (t) => {
+    const me = await open(t, way);
+    await me.click('p1', 3);
+    await me.press('x');
+    await me.hand.click(me.node('p1'), { ...me.at('p1'), x: LEFT + 390 });
+    deepEqual(me.caret(), ['p1', 'Anoxther paragraph', 18, 18]);
+    await me.hand.click(me.node('p1'), { ...me.at('p1'), x: 20 });
+    deepEqual(me.caret(), ['p1', 'Anoxther paragraph', 0, 0]);
+  });
+
+  test(`${where}: Undo right after a click takes back the last step, and the next letter goes into a text`,
+    async (t) => {
+      const me = await open(t, way);
+      await me.click('p1', 7);
+      await me.press('!');
+      await me.click('h1', 5);
+      await me.key('z', { metaKey: true });
+      deepEqual(me.words(), ['Draft', 'Another paragraph']);
+      equal(me.box().localName, 'textarea');
+      await me.press('?');
+      await me.key('Escape');
+      equal(me.words().join(' ').match(/\?/g)?.length, 1);
+    });
+
+  test(`${where}: a press never scrolls the page, and a key still does`, async (t) => {
+    const me = await open(t, way), { editor, canvas, hand, node, at } = me, { prototype } = view.HTMLElement;
+    let scrolled = 0;
+    prototype.scrollIntoView = () => { scrolled++; };
+    t.after(() => { delete prototype.scrollIntoView; });
+    await me.click('p1', 7);
+    await me.press('!');
+    await me.click('h1', 2);
+    equal(me.box().localName, 'textarea');
+    await me.key('Escape');
+    const grip = async (/** @type {string} */ id, more = {}) => {
+      await hand.over(me.textOf(id), { ...at(id), x: at(id).x + Math.random() });
+      await hand.click(canvas.querySelector('[data-grip]'), { x: LEFT - 22, y: at(id).y }, more);
+    };
+    await grip('p1');
+    await grip('h1', { shiftKey: true });
+    deepEqual(editor.selected, ['h1', 'p1']);
+    await hand.click(node('p1').querySelector('p'), at('p1', 3));
+    equal(scrolled, 0);
+    editor.focusBlock('h1');
+    equal(scrolled, 1, 'chosen by key or by the panel it is brought into view');
+  });
+
+  test(`${where}: a refused text keeps its words and its reason, and the new one opens`, async (t) => {
+    const me = await open(t, way), { editor } = me;
+    await me.click('p1', 7);
+    await me.press('!');
+    // The editor refuses this one step, as when a rule of the page forbids it.
+    const held = editor.accept;
+    editor.accept = () => { throw new Error('No'); };
+    await me.click('h1', 5);
+    editor.accept = held;
+    const [box] = me.canvas.querySelectorAll('[data-block-id=p1] textarea');
+    equal(box?.value, 'Another! paragraph', 'still open');
+    match(box.title, /not saved/);
+    match(me.said(), /not saved/);
+    deepEqual(me.caret(), ['h1', 'Draft', 5, 5]);
+    await me.press('?');
+    await me.key('Escape');
+    await quiet();
+    deepEqual(me.words(), ['Draft?', 'Another! paragraph'], 'and it is sent again with the next step');
+  });
+
+  test(`${where}: a letter that is being composed is finished first`, async (t) => {
+    const me = await open(t, way);
+    await me.click('p1', 17);
+    const box = me.box(), compose = (/** @type {string} */ type) =>
+      box.dispatchEvent(new view.Event(type, { bubbles: true }));
+    compose('compositionstart');
+    await me.type('´');
+    // The browser ends it as the text loses the focus, and its last form comes after.
+    box.addEventListener('blur', () => {
+      queueMicrotask(() => {
+        box.value = box.value.replace('´', 'é');
+        compose('compositionend');
+        compose('input');
+      });
+    }, { once: true });
+    const press = me.hand.click(me.textOf('h1'), me.at('h1', 1));
+    await press;
+    await later();
+    deepEqual(me.caret(), ['h1', 'Draft', 1, 1]);
+    await me.press('x');
+    await me.key('Escape');
+    deepEqual(me.words(), ['Dxraft', 'Another paragraphé']);
+  });
+
+  test(`${where}: what doesn't open a text: a drag, another button, a key held, a finger, a pen`, async (t) => {
+    const me = await open(t, way), { hand, at, canvas } = me;
+    const shut = (/** @type {string} */ why) => {
+      equal(canvas.querySelectorAll('textarea').length, 0, why);
+      me.editor.select([]);
+    };
+    const from = at('p1', 3);
+    await hand.down(me.textOf('p1'), from);
+    hand.send(canvas, 'pointermove', { x: from.x + 4, y: from.y }, { buttons: 1 });
+    await hand.up(canvas, from);
+    shut('moved, and back again');
+    for (const more of [{ shiftKey: true }]) { await me.click('p1', 3, more); shut(JSON.stringify(more)); }
+    for (const kind of ['touch', 'pen']) {
+      await mouse(view, quiet, kind).click(me.textOf('p1'), from);
+      deepEqual(me.editor.selected, ['p1'], 'it is chosen, as before');
+      shut(kind);
+    }
+  });
+
+  test(`${where}: formatted words, a text filled from a field, and a page that can’t be edited`, async (t) => {
+    const me = await open(t, way), { editor } = me, page = editor.section;
+    const line = () => editor.querySelector('[data-slot=agility-key-note]').textContent;
+    page.blocks[0] = { id: 'h1', type: 'paragraph', content: [{ type: 'text', text: 'So ' },
+      { type: 'text', text: 'warm', marks: [{ type: 'em' }] }] };
+    page.blocks[1] = { id: 'p1', type: 'heading', heading: 'Old', binding: { field: 'title' } };
+    editor.section = page;
+    await quiet();
+    const closed = () => equal(me.canvas.querySelectorAll('textarea').length, 0);
+    await me.click('h1', 1);
+    closed();
+    deepEqual(editor.selected, ['h1']);
+    await me.click('p1', 1);
+    closed();
+    match(line(), /^Filled from/);
+    page.blocks[1] = { id: 'p1', type: 'heading', heading: 'Old' };
+    editor.section = page;
+    editor.readOnly = true;
+    await quiet();
+    await me.click('p1', 1);
+    closed();
+    equal(line(), 'This page can’t be edited now.');
+    editor.readOnly = false;
+  });
+}
+
+test('an app that is asked about each step: what is typed before it answers goes into the new text', async (t) => {
+  const me = await open(t, asks);
+  await me.click('p1', 7);
+  await me.press('!');
+  await me.click('h1', 2);
+  equal(me.waiting(), 1);
+  await me.press('a b');
+  await me.key('Backspace');
+  await me.answer();
+  await me.press('c');
+  await later();
+  deepEqual(me.caret(), ['h1', 'Dra caft', 5, 5]);
+  await me.press('!');
+  await me.key('Escape');
+  await me.settle();
+  deepEqual(me.words(), ['Dra c!aft', 'Another! paragraph']);
+});
+
+test('while the app decides, a letter that is composed is told to be written again, and pasted words are kept',
+  async (t) => {
+    for (const how of [{ key: 'Dead' }, { key: 'Process', keyCode: 229 }]) await t.test(how.key, async (t) => {
+      const me = await open(t, asks), again = /A letter was not written.*Write it again/;
+      await me.click('p1', 7);
+      await me.press('!');
+      await me.click('h1', 5);
+      await me.key(how.key, how);
+      match(me.said(), again, 'at once');
+      const paste = Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
+        { clipboardData: { getData: () => 'two words' } });
+      me.box().dispatchEvent(paste);
+      equal(paste.defaultPrevented, true);
+      await me.answer();
+      await later();
+      deepEqual(me.caret(), ['h1', 'Drafttwo words', 14, 14]);
+      match(me.said(), again, 'also when the text is open');
+    });
+  });
+
+test('the app says no: both texts keep their words, and it is said', async (t) => {
+  const me = await open(t, asks);
+  await me.click('p1', 7);
+  await me.press('!');
+  me.fail('no');
+  await me.click('h1', 5);
+  await me.press('xy');
+  await me.answer();
+  await later();
+  deepEqual(me.caret(), ['h1', 'Draftxy', 7, 7]);
+  equal(me.node('p1').querySelector('textarea').value, 'Another! paragraph');
+  match(me.said(), /not saved/);
+  me.fail('');
+  await me.key('Escape');
+  for (let i = 0; i < 4; i++) { await me.settle(); await later(); }
+  equal(me.words()[0], 'Draftxy');
+  equal((me.node('p1').querySelector('textarea')?.value ?? me.words()[1]), 'Another! paragraph');
+});
+
+test('the block is gone, or the page is another, when the app answers: the author is told which words', async (t) => {
+  for (const [what, change] of /** @type {[string, (me: any) => void][]} */ ([
+    ['the block', (me) => {
+      const page = me.editor.section;
+      page.blocks = page.blocks.filter((/** @type {any} */ { id }) => id !== 'h1');
+      for (const frame of Object.values(page.layout.frames)) delete frame.places?.h1;
+      me.editor.section = page;
+    }],
+    ['the page', (me) => { me.editor.section = me.editor.section; }],
+  ])) await t.test(what, async (t) => {
+    const me = await open(t, asks);
+    await me.click('p1', 7);
+    await me.press('!');
+    await me.click('h1', 5);
+    await me.press('xy');
+    change(me);
+    await me.answer();
+    await later();
+    match(me.said(), /Not written: “xy”/);
+    equal(me.canvas.querySelectorAll('textarea').length, 0);
+  });
+});
+
+test('on to a third text before the app has answered: each letter in the text it was typed for', async (t) => {
+  const me = await open(t, asks);
+  await me.click('p1', 7);
+  await me.press('!');
+  await me.click('h1', 5);
+  await me.press('1');
+  await me.click('p1', 0);
+  await me.press('2');
+  for (let i = 0; i < 6; i++) { await me.answer(); await later(); }
+  await me.key('Escape');
+  for (let i = 0; i < 3; i++) { await me.answer(); await later(); }
+  deepEqual(me.words(), ['Draft1', '2Another! paragraph']);
+});

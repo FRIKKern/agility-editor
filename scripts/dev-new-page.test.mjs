@@ -79,7 +79,7 @@ for (const look of LOOKS) {
     await shot('new-4-saved');
     if (phone) await wait(`${SAID} === 'Page not checked yet'`);
     // Esc is a key, so the author has keys, also on a phone.
-    equal(await evaluate(LINE), 'Choose a block to edit it here. Double-click its words to write in the page.');
+    equal(await evaluate(LINE), 'Choose a block to edit it here. Click its words to write in the page.');
 
     // The title is emptied. Its word is there again, in the box and after it.
     await evaluate(`${EDITOR}.focusBlock('h1')`);
