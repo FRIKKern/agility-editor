@@ -21,7 +21,9 @@ function paint(view, selector, cornerPaint) {
   const doc = view.document, root = doc.querySelector(selector);
   const css = (el) => view.getComputedStyle(el);
   const clear = 'rgba(0, 0, 0, 0)';
-  const visible = (el) => el.getClientRects().length && css(el).visibility === 'visible';
+  // The bar's tools are away until they are wanted (src/chrome/writing-page.css): then nothing of them is painted.
+  const visible = (el) => el.getClientRects().length && css(el).visibility === 'visible'
+    && el.checkVisibility({ opacityProperty: true });
   const background = (el) => {
     let bg;
     for (let p = el; p; p = p.parentElement) {
@@ -91,6 +93,7 @@ function paint(view, selector, cornerPaint) {
     boundary.push([el.textContent, edge, background(el)]);
   }
   let inline = false;
+  const name = (el) => el.ariaLabel || el.textContent.trim().slice(0, 25) || el.dataset.slot;
   const controls = '[data-slot=agility-form] dd, button, [role=button], input, textarea, select, '
     + '[data-slot=dialog-content], [data-slot=agility-mail-full-size], '
     + '[role=radiogroup], [role=toolbar], [data-slot=select-content], [data-slot=popover-content], '
@@ -102,7 +105,18 @@ function paint(view, selector, cornerPaint) {
     // their box has the line, and is measured too.
     if (el.matches('[role=toolbar]') && !parseFloat(style.borderTopWidth)) continue;
     if (el.dataset.slot === 'agility-block' && el.querySelector('textarea[data-slot=agility-text]')) continue;
-    const name = el.ariaLabel || el.textContent.trim().slice(0, 25) || el.dataset.slot;
+    // On Agility's own page most tools are words with no frame or fill: the words are what there is to see, and are
+    // measured as text above. A switch has none either: its frame stands round what is chosen, and is measured below.
+    if (doc.documentElement.dataset.sheet !== undefined && style.borderTopColor === clear
+      && (el.matches('[role=radiogroup]') || !style.backgroundColor.match(/^rgb\(/))
+      && el.matches('[role=radiogroup], [data-slot=button], [data-slot=popover-trigger]')) {
+      // Undo or Redo with the focus has its ring all the way round.
+      if (el === history) for (let side = 0; side < 4; side++) {
+        boundary.push([name(el), style.boxShadow.match(/rgb\([^)]+\)/)?.[0], background(el.parentElement)]);
+        historyEdges.push(boundary.at(-1));
+      }
+      continue;
+    }
     const outside = background(el.parentElement);
     if (el.dataset.slot === 'agility-block' && !el.matches(':hover, [aria-selected=true]')) {
       for (const side of ['Top', 'Bottom', 'Left', 'Right']) {
@@ -119,7 +133,7 @@ function paint(view, selector, cornerPaint) {
       for (const side of ['Top', 'Bottom', 'Left', 'Right']) {
         const border = parseFloat(style['border' + side + 'Width']) > 0 && style['border' + side + 'Color'];
         const fill = background(el);
-        boundary.push([name, border && border !== clear ? border : fill, outside]);
+        boundary.push([name(el), border && border !== clear ? border : fill, outside]);
         if (el === history) historyEdges.push(boundary.at(-1));
       }
     }
