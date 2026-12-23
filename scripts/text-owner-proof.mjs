@@ -19,7 +19,7 @@ const proofs = [
     .flatMap(([review, [point, what, names, broken, wrong]]) => names.map((/** @type {string} */ name) => ({
       title: `${review}, ${point}, ${what}: ${name}`, name, broken, wrong }))),
   ...BREAKS.map(([name, broken, wrong]) => ({ title: name, name, broken, wrong })),
-].filter(({ name }) => /form/.test(name)); // LAB
+];
 const all = casesOf({}), parts = Array.from({ length: 4 }, (_, at) => proofs.filter((_, i) => i % 4 === at));
 describe('each case refuses a page that is wrong', { concurrency: 4 }, () => {
   for (const [i, part] of parts.entries()) test(`part ${i + 1}`, { timeout: 840000 }, async (t) => {
