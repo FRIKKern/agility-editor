@@ -126,22 +126,33 @@ test('numbers in Layout that are not applied are not taken either', async (t) =>
 });
 
 test('the page follows the block, and the button stays under the hand', async (t) => {
-  const i = panelPage(t), win = /** @type {any} */ (i.doc.defaultView), { scrollBy } = win;
+  const i = panelPage(t), win = /** @type {any} */ (i.doc.defaultView), { scrollTo } = win;
   const proto = win.HTMLElement.prototype, into = proto.scrollIntoView;
-  t.after(() => { win.scrollBy = scrollBy; proto.scrollIntoView = into; });
+  let page = 0, brought = '';
+  /** How far the page can go before the button's row, which sticks to the window's edge, goes with it. */
+  let sticks = Infinity;
+  t.after(() => {
+    win.scrollTo = scrollTo;
+    proto.scrollIntoView = into;
+    delete win.scrollY;
+  });
+  Object.defineProperty(win, 'scrollY', { configurable: true, get: () => page });
+  win.scrollTo = (/** @type {{ top: number }} */ { top }) => { page = top; };
+  proto.scrollIntoView = function () { page += 260; brought = this.dataset.blockId; };
   const row = /** @type {any} */ (i.doc.querySelector('[data-slot=agility-moves]'));
-  let page = 0, sticks = true, brought = '';
-  row.getBoundingClientRect = () => ({ top: sticks ? 800 : 800 - page });
-  proto.scrollIntoView = function () { page += 60; brought = this.dataset.blockId; };
-  win.scrollBy = (/** @type {{ top: number }} */ { top }) => { page += top; };
+  row.getBoundingClientRect = () => ({ top: 800 - Math.max(0, page - sticks) });
   i.select('p1');
   i.press('Move down');
   await sleep(40);
-  deepEqual([brought, page], ['p1', 60]);
-  sticks = false;
-  i.press('Move down');
-  await sleep(40);
-  equal(page, 60, 'where the button would move, the page stays');
+  deepEqual([brought, page], ['p1', 260]);
+  // It sticks part of the way: 200 px more at the page's end, 60 px under the header, or not at all.
+  for (const more of [200, 60, 0]) {
+    const was = page, top = row.getBoundingClientRect().top;
+    sticks = was + more;
+    i.press(more === 60 ? 'Move up' : 'Move down');
+    await sleep(40);
+    deepEqual([page, row.getBoundingClientRect().top], [was, top], `${more} px: the page is where it was`);
+  }
 });
 
 test('a locked page takes no press', async (t) => {

@@ -28,14 +28,15 @@ export function mountMoves({ doc, editor: host, say, keeps }, name, line, form, 
   row.dataset.slot = 'agility-moves';
   row.setAttribute('role', 'group');
   row.setAttribute('aria-label', 'Move');
-  /** The page goes with the block, as it does for Alt and the arrow. The button stays under the hand. */
+  /** The page goes with the block, as it does for Alt and the arrow. Where the button would go with the page, as near
+   * the page's end, the page is put back: the button stays under the hand. */
   const follow = () => {
-    const at = row.getBoundingClientRect().top, [id] = editor.selected ?? [];
+    if (!win) return;
+    const at = row.getBoundingClientRect().top, [id] = editor.selected ?? [], { scrollX: left, scrollY: top } = win;
     const block = [...editor.querySelectorAll('[data-slot=agility-block]')]
       .find((node) => node.getAttribute('data-block-id') === id);
     block?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
-    const off = row.getBoundingClientRect().top - at;
-    if (off) win?.scrollBy({ top: off, behavior: 'instant' });
+    if (row.getBoundingClientRect().top !== at) win.scrollTo({ left, top, behavior: 'instant' });
   };
   const press = (/** @type {-1 | 1} */ step) => {
     const why = keeps?.();
