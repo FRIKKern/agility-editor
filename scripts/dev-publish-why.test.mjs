@@ -118,3 +118,43 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
         Boolean);
     }
   });
+
+for (const scrolls of [false, true]) test(`a press with a text open waits for its save, then hears what comes first${
+  scrolls ? ', where the author has scrolled to' : ''}`, {
+  timeout: 90000, skip: !findChrome(),
+}, async (t) => {
+  const { view, open, evaluate, send, click, key } = await lookTab(t, PAGE, undefined, { mouse: true });
+  await view(1440, 'light', 500);
+  await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, 'light');
+  await evaluate(`{ const real = fetch, go = new Promise((done) => { window.letSave = done; });
+    window.fetch = async (path, init) => {
+      const answer = await real(path, init);
+      if (init?.method === 'PUT') await go;
+      return answer; }; }`);
+  await evaluate(`${EDITOR}.focusBlock('body')`);
+  await key('Enter');
+  await until(() => evaluate("document.activeElement?.localName === 'textarea'"), Boolean);
+  await send('Input.insertText', { text: ' Then right.' });
+  await evaluate('scrollTo(0, 0)');
+  await click(PUBLISH);
+  const words = () => evaluate(`${query(WHY)}.textContent`);
+  await until(words, (text) => text === 'Wait for the save to finish.');
+  deepEqual(await evaluate(`[${EDITOR}.hasAttribute('readonly'), ${EDITOR}.getAttribute('draft-saving')]`),
+    [false, 'save'], 'the author can write on');
+  ok(await evaluate(is(PUBLISH)), 'focus stays meanwhile');
+  if (scrolls) {
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 700, y: 300, deltaX: 0, deltaY: 200 });
+    await until(() => evaluate('scrollY'), (y) => y > 100);
+    // The wheel's own movement has ended once ten frames stand still.
+    await evaluate(`new Promise((done) => { let y = -1, stands = 0; const look = () => {
+      stands = scrollY === y ? stands + 1 : 0; y = scrollY;
+      stands < 10 ? requestAnimationFrame(look) : done(true); }; look(); })`);
+  }
+  const y = await evaluate('scrollY');
+  await evaluate('letSave()');
+  await until(words, (text) => text === 'Run Check page first.');
+  ok(await evaluate(is(scrolls ? PUBLISH : CHECK)), 'only an author who waited is led to Check page');
+  if (scrolls) equal(await evaluate('scrollY'), y, 'the page stays');
+  const { section } = await evaluate("fetch('/api/draft').then((answer) => answer.json())");
+  ok(section.blocks.some(({ text }) => /Then right\.$/.test(text ?? '')), 'the words are stored');
+});
