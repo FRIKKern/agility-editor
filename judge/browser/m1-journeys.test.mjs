@@ -4,9 +4,10 @@ import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../../script
 import { openTab, startServer } from '../../src/element/chrome-harness.mjs';
 import { createM1Page } from '../../src/model/m1-page.js';
 import { saysWords, wordsOf } from './ax-said.mjs';
+import { chooseOnly } from './choose-only.mjs';
 
 const named = (role, name) => `[role="${role}"][aria-label=${JSON.stringify(name)}]`;
-// A block, and a handle named from it, is found by its words (ax-said.mjs): its name may add its type or cut them.
+// A block, and a handle named from it, is found by its words (ax-said.mjs).
 const said = (role, words) => ({ selector: `[role="${role}"][aria-label]`, words });
 const group = (words) => said('group', words);
 const HERO = group('Hero');
@@ -18,7 +19,7 @@ const FRAME = `ui-segmented-control[role="radiogroup"]:not([aria-label=""])[aria
 const ITEM = `${FRAME} ui-segmented-control-item[role="radio"][data-slot="segmented-control-item"]`;
 const EDIT = `ui-toolbar${named('toolbar', 'Edit')}`;
 const button = (name) => `ui-button[aria-label="${name}"] [role="button"][data-slot="button"]`;
-const UNDO = `${EDIT} ${button('Undo')}`;
+const UNDO = `${EDIT} ${button('Undo')}`, REDO = `${EDIT} ${button('Redo')}`;
 const PAGE = createM1Page();
 const DOC_ID = 'm1-page';
 const ACTOR = 'copy-agent';
@@ -178,6 +179,7 @@ journey('J01 clicks and moves Hero one column', async () => {
   await click(HERO);
   equal(saysWords(await read('[role="group"][aria-selected="true"]', (node) => node.ariaLabel), 'Hero'), true);
   await assertUnwritten();
+  await chooseOnly(tab);
   const origin = await press(HERO);
   await mouse('mouseMoved', origin, 1);
   await mouse('mouseReleased', origin, 1);
@@ -222,11 +224,11 @@ journey('J03 resizes Figure by two columns and undoes it', async () => {
   await assertDraft(resized, '1');
   await undoPage();
   await assertArea(FIGURE, start);
-  equal(await disabled(`${EDIT} ${button('Redo')}`), false);
-  await click(`${EDIT} ${button('Redo')}`);
+  equal(await disabled(REDO), false);
+  await click(REDO);
   await assertArea(FIGURE, finish);
   await assertDraft(resized, '3');
-  equal(await disabled(`${EDIT} ${button('Redo')}`), true);
+  equal(await disabled(REDO), true);
 });
 
 journey('J04 switches to Compact and back without writing', async () => {
