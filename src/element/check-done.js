@@ -3,9 +3,9 @@
 // they are: the bar's place for words (../chrome/said-place.js) says how it went, and until the result is seen, Check
 // page in the header is Show result.
 import { NOTHING_TO_CHECK } from '../chrome/bar.js';
+import { goneOn } from '../chrome/gone-on.js';
 import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
 
-const ACTS = ['pointerdown', 'wheel', 'touchmove', 'keydown'];
 const FAILED = 'Couldn’t check', CLEAN = 'Clean on Web, Email and Terminal';
 const isClean = (/** @type {string} */ part) => part.startsWith('Clean') && !part.endsWith('with gaps');
 
@@ -32,9 +32,8 @@ export function mountCheckDone(doc, editor) {
   const button = check?.querySelector('button');
   if (!check || !button || !result || !state) return;
   const { textContent: label, title } = button;
-  let acted = false, y = 0, told = '', placed = false;
-  const act = (/** @type {Event} */ event) => { acted ||= !(/** @type {KeyboardEvent} */ (event).repeat); };
-  for (const type of ACTS) win.addEventListener(type, act, { capture: true, passive: true });
+  const author = goneOn(win);
+  let told = '', placed = false;
   const words = doc.createElement('p');
   words.dataset.slot = 'agility-check-done';
   words.style.margin = '0';
@@ -61,7 +60,7 @@ export function mountCheckDone(doc, editor) {
   };
 
   check.addEventListener('action', (event) => {
-    if (!told) { acted = false; y = win.scrollY; return; }
+    if (!told) return author.start();
     event.stopImmediatePropagation();
     result.focus(/** @type {FocusOptions} */ ({ preventScroll: true, focusVisible: true }));
     const tall = result.getBoundingClientRect().height > win.innerHeight;
@@ -70,7 +69,7 @@ export function mountCheckDone(doc, editor) {
   });
   // Asked just before the result is written: may focus and the page go to it? Its detail: focus is on nothing else.
   result.addEventListener('bp-agility:result', (event) => {
-    if (!acted && win.scrollY === y && /** @type {CustomEvent} */ (event).detail) return;
+    if (author.still() && /** @type {CustomEvent} */ (event).detail) return;
     event.preventDefault();
     const { top, bottom } = state.getBoundingClientRect();
     // In the window it is read where it stands, and said by its own region. So it is where the bar can't say it.
