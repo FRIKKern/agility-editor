@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { trees } from './trees.mjs';
-const { now, empty } = await trees();
+const { now, empty, old } = await trees();
 let bad = 0;
 mkdirSync('trial-out', { recursive: true });
 const env = { ...process.env, CI: '1' };
@@ -13,11 +13,10 @@ const go = (name, cwd, files, more = []) => { const from = Date.now();
   writeFileSync(`trial-out/${name}.txt`, `${stdout}${stderr}
 ${name} took ${Date.now() - from} ms`); bad += status ?? 1; };
 const dev = (...names) => names.map((name) => `scripts/dev-${name}.test.mjs`);
+for (const [name, dir] of [['probe-old', old.dir], ['probe-new', empty.dir]]) {
+  cpSync('scripts/author-trial/probe.test.mjs', `${dir}/scripts/probe.test.mjs`); go(name, dir, ['scripts/probe.test.mjs']); }
 go('repo', now.dir, [resolve('scripts/author-trial/repo.mjs')]);
-go('unit', now.dir, ['src/chrome/writing-page.test.mjs', 'src/element/writing-page-order.test.mjs', 'src/element/edit-hint.test.mjs',
-  'src/chrome/inspector-sheet-hold.test.mjs', 'src/chrome/inspector-sheet-room.test.mjs', 'test/header-room.test.mjs', 'test/standalone-size.test.mjs']);
-go('empty', empty.dir, dev('new-page', 'writing-page', 'panel-away'), ['--test-concurrency=4']);
-go('browser', now.dir, dev('m3-a11y-starter', 'm3-a11y-lamp', 'm3-a11y-rsvp', 'm3-a11y-newsletter', 'writing-page',
-  'panel-away', 'keyboard-journey', 'publish-pair', 'tap-outside', 'edit-note-words'), ['--test-concurrency=4']);
+go('empty', empty.dir, dev('new-page', 'panel-away'), ['--test-concurrency=4']);
+go('browser', now.dir, ['scripts/m3-a11y-recordings.test.mjs', ...dev('m3-a11y-starter', 'writing-page', 'panel-away', 'publish-pair')], ['--test-concurrency=4']);
 for (const name of ['lab', 'large', 'forced']) if (existsSync(`out-${name}`)) cpSync(`out-${name}`, `trial-out/${name}`, { recursive: true });
 process.exit(bad ? 1 : 0);

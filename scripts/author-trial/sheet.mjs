@@ -147,7 +147,7 @@ try {
       const server = await (await own(dir, 'scripts/dev.mjs')).startDevServer(4187);
       await fill(server.url);
       const me = await author({ port, url: server.url, out, name: `${edition}-${width}-${scheme}-${name}`, width, files: {} });
-      const see = async (words) => { await me.see(words); await me.log(`FACTS ${await me.evaluate(FACTS)}`); };
+      const see = async (words) => { if (!/while writing|after the press/.test(words)) await me.wait(700); await me.see(words); await me.log(`FACTS ${await me.evaluate(FACTS)}`); };
       try {
         await me.tab.send('Emulation.setEmulatedMedia', { features: [
           { name: 'prefers-color-scheme', value: scheme }, ...process.env.FORCED ? [{ name: 'forced-colors', value: 'active' }] : []] });
