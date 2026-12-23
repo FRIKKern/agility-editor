@@ -24,11 +24,49 @@ function open(t, set) {
     away: () => aside.style.visibility === 'hidden' };
 }
 
+test('with nothing chosen it is away, and comes as a block is chosen', async (t) => {
+  const i = open(t);
+  equal(i.away(), true);
+  i.select('p1');
+  await sleep(5);
+  equal(i.away(), false);
+  i.select('p1', 'h1');
+  await sleep(5);
+  equal(i.away(), false, 'several are a choice too');
+  i.select();
+  await sleep(5);
+  equal(i.away(), true);
+});
+
+test('the choice goes with the focus in a field: good words are applied, and the focus is on the page', async (t) => {
+  const i = open(t);
+  i.select('h1');
+  i.type('level', '3');
+  i.select();
+  await sleep(5);
+  equal(i.block('h1').level, 3);
+  equal(i.away(), true);
+  equal(/** @type {HTMLElement} */ (i.doc.activeElement).dataset.slot, 'agility-canvas');
+});
+
+test('the choice goes with a wrong field: the panel stays, and the way back leads to the words', async (t) => {
+  const i = open(t);
+  i.select('h1');
+  i.type('level', '9');
+  i.select();
+  await sleep(5);
+  equal(i.away(), false);
+  match(await i.said(), /^Your edit to Level .*\| Go to Heading$/);
+  i.press('Go to Heading');
+  equal(i.box('level').value, '9');
+});
+
 test('it goes as a text is opened, comes back as it closes, and stands as it stood', async (t) => {
   for (const form of [false, true]) {
     const i = open(t);
     i.select('p1');
     if (form) i.press('Details');
+    await sleep(5);
     equal(i.away(), false);
     await i.begin('p1');
     ok(i.text());

@@ -3,6 +3,7 @@ import { mount } from '../chrome/palette-mount.js';
 import { mountPanelAdd } from '../chrome/panel-add.js';
 import { mountPanelAway } from '../chrome/panel-away.js';
 import { mountPanelLine } from '../chrome/panel-line.js';
+import { mountWriteHint } from '../chrome/write-hint.js';
 import { shortOf } from '../chrome/said-fit.js';
 import { keepsWords } from './keeps-words.js';
 import { sayKey } from './key-note.js';
@@ -16,5 +17,6 @@ export function mountBlockPalette(ctx) {
   mountPanelAdd(ctx, palette);
   mountPanelLine({ ...ctx, say, popover: palette.popover, keeps: keepsWords(ctx.editor, ctx.inspector) });
   mountPanelAway(ctx);
+  if (ctx.inspector) mountWriteHint(ctx.doc, ctx.editor);
   return palette;
 }
