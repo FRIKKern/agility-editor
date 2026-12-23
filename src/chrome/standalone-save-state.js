@@ -88,6 +88,7 @@ export function createSaveState(editor, retry, region) {
   region.style.whiteSpace = 'pre-line';
   /** Says it where Reset speaks.
    * @type {((text: string, how: import('./said-fit.js').Fewer) => void) | undefined} */ let answer;
+  /** Takes that back when the page changes. What Reset has said since stays. */ let unanswer = () => {};
   const placed = mountStatus();
 
   /** The page says how saving went, and what Reset did, in the bar's own place for words. */
@@ -103,7 +104,13 @@ export function createSaveState(editor, retry, region) {
         speaks: () => !!status.textContent || !!undo && !undo.hidden, empty() { status.textContent = ''; } });
       answer = (text, how) => {
         status.removeAttribute('data-stands');
+        status.setAttribute('data-could-not', '');
         sayIn(status, text, how);
+      };
+      unanswer = () => {
+        if (!status.hasAttribute('data-could-not')) return;
+        status.removeAttribute('data-could-not');
+        sayIn(status, '');
       };
     }
     // index.html gives them margins for the place they had, above the bar.
@@ -175,6 +182,7 @@ export function createSaveState(editor, retry, region) {
       sent = isSave || !conflicted;
       guard();
       answering = isSave && pressed;
+      if (isSave) unanswer();
       // An error stays in view while a save an edit started is on its way.
       if (!isSave || pressed || !saveError) show(isSave ? 'Saving…' : '', isSave, isSave ? notes : '');
       pressed = false;
@@ -217,7 +225,10 @@ export function createSaveState(editor, retry, region) {
       } else {
         const { text, how } = couldNot(kind, error.message);
         // It answers what the author did, and nothing is wrong with the page: what they do next is answered too.
-        if (answer && !saveError) answer(text, how); else show(`${text} ${saveError}`.trim());
+        if (answer && !saveError) {
+          show(''); // An older message would hide it.
+          answer(text, how);
+        } else show(`${text} ${saveError}`.trim());
       }
     },
     /** The page it was about is no longer open. */

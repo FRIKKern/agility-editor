@@ -24,7 +24,8 @@ export function saveTurns(save, stored) {
       if (same) after?.end(same); else if (error?.hear) after?.end(Promise.reject(error)); else if (after) run(after);
     };
     mine.end(answer);
-    answer.then(() => over(true), (error) => over(false, error));
+    // When its callers are told, not before: a call that comes in between is one of those that waited.
+    mine.ended.then(() => over(true), (error) => over(false, error));
   }
   return {
     /** Whether a save is on its way or waits. */ get pending() { return running !== null; },

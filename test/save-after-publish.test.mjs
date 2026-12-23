@@ -276,6 +276,24 @@ test('SDK: the next call after the message is sent, whoever makes it: no button 
   assert.deepEqual([steps(server), draft()], [MADE, 'My words']);
 });
 
+for (const later of [0, 1, 2]) {
+  test(`SDK: a save asked for ${later} steps after the editor tells that the page changed hears the same`, async (t) => {
+    const { server, app, write, draft } = await mounted(t);
+    let heard = false, early = false;
+    /** @type {Promise<any> | undefined} */ let asked;
+    app.editor.addEventListener('bp-agility:reopen', async () => {
+      for (let i = 0; i < later; i++) await null;
+      early = !heard;
+      asked = ends(app.save());
+    }, { once: true });
+    write('My words');
+    await assert.rejects(app.save().finally(() => { heard = true; }), { message: AGAIN });
+    assert.equal(await asked, AGAIN);
+    assert.equal(early, true, 'nobody had heard it yet');
+    assert.deepEqual([steps(server), draft()], [HEARD, undefined]);
+  });
+}
+
 test('SDK: an editor that is taken down after the message leaves nothing listening', async (t) => {
   /** @type {Set<string>} */ const live = new Set(), window = /** @type {any} */ (document.defaultView);
   /** @type {any[]} */ const known = [];
@@ -384,6 +402,25 @@ test('Paper: words written while the save was on its way start no save, and the 
     assert.equal(server.rows.draft.sections[0].blocks[1].text,
       how === 'Save' ? 'My words, written meanwhile' : 'My words, and more');
   }
+});
+
+test('Paper: words undone while the save was on its way leave nothing to save again', async (t) => {
+  const server = publisher();
+  const { status, state, write, editor } = await paper(t, /** @type {any} */ ({ options: server.options,
+    page: { sections: [] } }));
+  await theyPublish(server);
+  let go = () => {};
+  const gate = new Promise((done) => { go = () => done(undefined); });
+  server.hooks.before = (/** @type {any} */ call) => call.method === 'GET' ? gate : undefined;
+  write('My words');
+  await reading(server);
+  editor.undo();
+  go();
+  for (let i = 0; status.dataset.state === 'pending' && i < 500; i++) await pause(2);
+  assert.equal(status.textContent, 'Published page · No changes');
+  await pause(500);
+  assert.deepEqual([steps(server), server.rows.draft, status.textContent],
+    [HEARD, null, 'Published page · No changes']);
 });
 
 test('Paper: Undo after the message shows the published page without changes, and Redo saves the words', async (t) => {

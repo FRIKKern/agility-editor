@@ -154,6 +154,8 @@ try {
       else settle(message);
       return;
     }
+    // The page was published, and the author has undone it all meanwhile: nothing is left to save again.
+    if (hear && !paper.unsaved) return schedule();
     if (saving) show('error');
     else if (failed) {
       const why = failed.startsWith(problem) ? '' : ' ' + problem;

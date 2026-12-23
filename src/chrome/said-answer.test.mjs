@@ -80,6 +80,37 @@ for (const [kind, what] of [['reset', 'reset the page'], ['restore', 'undo the r
   });
 }
 
+test('a Reset that fails late is seen, also after a message of the editor’s own', async t => {
+  const { byId, state, seen } = open(t);
+  state.start(false);
+  state.showEditorError('Editor is readonly');
+  deepEqual(await seen(), [true, false]);
+  state.failed(new Error('The disk is full.'), 'reset');
+  deepEqual(await seen(), [false, true]);
+  equal(byId('reset-status').textContent, 'Could not reset the page. The page is unchanged. The disk is full.');
+});
+
+test('a failed Undo reset is about the page as it was: the next edit takes its words, not its button', async t => {
+  const { byId, state, reset } = open(t), undo = byId('undo-reset'), line = byId('reset-status');
+  undo.hidden = false;
+  state.start(false);
+  state.failed(new Error('The disk is full.'), 'restore');
+  ok(line.textContent.startsWith('Could not undo the reset.'));
+  state.start(true);
+  equal(line.textContent, '');
+  state.failed(new Error('No room.'), 'save');
+  equal(byId('draft-error').textContent, 'Draft not saved. Your edits are still here. No room.');
+  equal(line.textContent, '');
+  deepEqual([undo.hidden, undo.closest('[hidden]')], [false, null], 'the button is still offered');
+  // What Reset itself has said since stays until the edit is saved.
+  state.forget();
+  state.start(false);
+  state.failed(new Error('The disk is full.'), 'restore');
+  reset.note('Undo starts over.');
+  state.start(true);
+  equal(line.textContent, 'Undo starts over.');
+});
+
 test('could not reset the page, with an edit that isn’t saved: the error stands as before', async t => {
   const { doc, byId, editor, state, seen } = open(t), note = keyNote(doc, editor);
   state.start(true);

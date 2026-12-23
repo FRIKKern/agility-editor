@@ -43,6 +43,7 @@ export function mountReset(doc, hooks) {
    * @param {string} text @param {string} [short] for little room @param {boolean} [stands] */
   const say = (text, short = '', stands = false) => {
     status.toggleAttribute('data-stands', stands);
+    status.toggleAttribute('data-could-not', false); // standalone-save-state.js
     sayIn(status, short ? withShort(text, short) : text, { short: short || shortOf(text) });
   };
   undo.hidden = true;
