@@ -18,3 +18,10 @@ export function afterText(canvas, step) {
   void ended.then((well) => { if (well) step(); });
   return true;
 }
+
+/** A press on Undo or Redo leaves the caret in an open text, so the author writes on there after the step.
+ * @param {Event} ev */
+export function keepsCaret(ev) {
+  const { activeElement } = /** @type {Element} */ (ev.target).ownerDocument;
+  if (activeElement?.closest('[data-slot="agility-text"]')) ev.preventDefault();
+}

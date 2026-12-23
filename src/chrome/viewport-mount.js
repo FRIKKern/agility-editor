@@ -1,12 +1,13 @@
 // Mounts the viewport bar on a standalone <bp-agility>. A width picks the canvas frame and shows the canvas at that
-// many CSS pixels (1:1 with the live page); the guides toggle paints the column overlay; copy stress shows a read-only,
-// stressed copy of the section in place of the canvas. The caller loads the BarkUI parts the bar uses.
+// many CSS pixels (1:1 with the live page); guides paint the column overlay; copy stress shows a read-only, stressed
+// copy in place of the canvas. The caller loads the BarkUI parts.
+import { whenWritten } from '../canvas/composing.js';
 import { availableFrames, effectiveFrame, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
 import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
 import { keepBarInView } from './calm-bar.js';
-import { canvasFit, frameAt } from './canvas-fit.js';
+import { canvasFit, frameAt, widthFor } from './canvas-fit.js';
 import { saveStyles } from './save-styles.js';
 import { stripInteraction } from './strip-interaction.js';
 import { createViewportBar } from './viewport-bar.js';
@@ -51,10 +52,10 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   const activeFrame = () => effectiveFrame(editor.section, editor.frame);
   /** @param {number} available @param {string[]} frames */
   const fittingWidth = (available, frames) => {
-    if (!available) return undefined;
     const widths = VIEWPORT_WIDTHS.filter((width) => !frames.length || frames.includes(fit.frame(width)));
-    return widths.findLast((width) => width <= available) ?? widths[0];
+    return available ? widthFor(widths, available, fit.frame) : undefined;
   };
+  const fitting = () => fittingWidth(editor.clientWidth, availableFrames(editor.section));
   /** @type {ViewportState} */
   const state = {
     width: FRAME_WIDTHS.get(activeFrame()) ?? 1280,
@@ -80,24 +81,28 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   const canvasHidden = canvas.hidden;
   const canvasViewport = canvas.dataset.viewport;
   canvas.after(preview);
-  // A Wide frame wider than the window scrolls inside the editor; a Compact one fits it (canvas-fit.js).
+  // A Wide frame wider than the window scrolls inside the editor (canvas-fit.js).
   editor.style.overflowX = 'auto';
-  // The editor's own bar stays in view, in its gutter, while the canvas scrolls: sticky insets count from the
-  // padding edge.
+  // The editor's own bar stays in view, in its gutter: sticky insets count from the padding edge.
   if (editorBar) Object.assign(editorBar.style, { position: 'sticky', insetInlineStart: '0' });
-  // The canvas takes the editor's gutter too: a width as wide as the window fits it at 1:1 without scrolling, and only
-  // a wider one scrolls.
+  // The canvas takes the editor's gutter too: only a width wider than the window scrolls.
   const bleed = 'calc(var(--editor-unit, var(--ui-spacing, 0.25rem))*-3)';
 
-  // A width the author picks (here, in the editor's own bar, or by the host) holds through any resize. Until then a
-  // resize re-picks the width a fresh mount in that window would, so Wide and Compact follow the window.
+  // A width the author or the host picks holds through any resize. Until then a resize re-picks the width a fresh
+  // mount in that window would, so Wide and Compact follow it.
   let destroyed = false, pinned = false;
   /** @param {unknown} next */
-  const pick = (next) => setWidth(next) && (pinned = true);
+  const pick = (next) => {
+    const taken = setWidth(next);
+    if (taken && !pinned) { pinned = true; show(); }
+    return taken;
+  };
   const onWidth = (/** @type {number} */ next) => { if (!pick(next) && !destroyed) show(); };
   const follow = (/** @type {boolean} */ resized) => {
-    const next = resized && !pinned && fittingWidth(editor.clientWidth, availableFrames(editor.section));
-    if (!setWidth(next || state.width) && !destroyed) show();
+    const next = resized && !pinned && fitting();
+    const to = next || state.width;
+    if (fit.frame(to) !== activeFrame() && whenWritten(canvas, () => follow(resized))) return;
+    if (!setWidth(to) && !destroyed) show();
   };
   // A Compact width clears the choice of Wide; choosing Wide at one moves to the Wide frame's width.
   const { bar, button: view, sync, destroy: releaseBar } = createViewportBar(doc, {
@@ -107,17 +112,17 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     onStressChange: (next) => { setStress(next); },
   });
   const fit = canvasFit(editor, [canvas, preview], follow);
-  // The width line says when the canvas is drawn narrower than its width.
+  // The width line says when the canvas is drawn narrower. View names a width only if it was picked.
   function show() {
-    const frame = activeFrame(), usual = fittingWidth(editor.clientWidth, [frame]) ?? state.width;
-    sync({ ...state, narrowed: fit.narrowed, wide: fit.offered, frame, usual });
+    const frame = activeFrame(), usual = pinned ? fittingWidth(editor.clientWidth, [frame]) : undefined;
+    sync({ ...state, narrowed: fit.narrowed, wide: fit.offered, frame, usual: usual ?? state.width });
   }
   const undo = /** @type {HTMLElement | null} */ (
     parent && parent === editorBar ? editorBar.querySelector('[data-slot=toolbar]') : null);
   if (undo) undo.after(bar);
   else if (parent) parent.append(bar);
   else editor.before(bar);
-  // In the editor's own bar View joins that bar's row after Undo and Redo, where it has room to grow.
+  // In the editor's own bar View comes after Undo and Redo, where it has room to grow.
   if (parent && parent === editorBar) {
     bar.style.display = 'contents';
     Object.assign(editorBar.style, { alignItems: 'center', justifyContent: 'flex-start' });
@@ -150,18 +155,22 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
       node.style.setProperty('--agility-gutter', populated ? 'calc(var(--pad) - 1px)' : '');
       renderCanvasGuides(node, { cols: Number(node.dataset.cols), showGrid: state.showGuides && !node.hidden });
     }
-    // Only a canvas wider than the editor scrolls sideways in it. A box that scrolls would hold the bar in its own top.
+    // Only a canvas wider than the editor scrolls in it: a box that scrolls holds the bar.
     if (stay) editor.style.overflowX = !fit.cap(state.width) && state.width > editor.clientWidth ? 'auto' : 'clip';
     keep?.fit();
     show();
   }
 
-  // The editor clears the canvas on every render and may change its frame from its own bar: follow both.
+  // The editor clears the canvas on every render and may change its frame from its own bar: both count.
   const Observer = doc.defaultView?.MutationObserver ?? MutationObserver;
   const observer = new Observer((records) => {
     pinned ||= records.some(({ attributeName }) => attributeName === 'frame');
-    const frame = activeFrame();
-    if (fit.frame(state.width) !== frame) {
+    const frame = activeFrame(), usual = pinned ? undefined : fitting();
+    if (usual) {
+      // The page can have got or lost a column limit: as a fresh load shows it, once open text is written.
+      const off = usual !== state.width || fit.frame(usual) !== frame;
+      if (off && !whenWritten(canvas, () => follow(true)) && setWidth(usual)) return;
+    } else if (fit.frame(state.width) !== frame) {
       // Screen size is explicit, even when large text would make every preview width Compact.
       fit.wide = frame === 'wide' && fit.offered !== undefined;
       state.width = fittingWidth(editor.clientWidth, [frame]) ?? FRAME_WIDTHS.get(frame) ?? state.width;
@@ -172,9 +181,10 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   observer.observe(canvas, { childList: true });
   observer.observe(editor, { attributes: true, attributeFilter: ['frame'] });
 
-  /** @param {unknown} next one of VIEWPORT_WIDTHS; anything else is refused */
+  /** @param {unknown} next one of VIEWPORT_WIDTHS, or what fits when nobody has picked; anything else is refused */
   function setWidth(next) {
-    const frame = frameForWidth(next) && fit.frame(/** @type {number} */ (next));
+    const frame = (frameForWidth(next) || (next && !pinned && next === fitting()))
+      && fit.frame(/** @type {number} */ (next));
     if (destroyed || !frame) return false;
     const frames = availableFrames(editor.section);
     if (frames.length && !frames.includes(frame)) return false;
@@ -222,8 +232,8 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     restoreBarStyles();
   }
 
-  // The canvas bleeds into both gutters, so the whole editor's client width is available.
-  if (!pick(width) && !setWidth(fittingWidth(editor.clientWidth, availableFrames(editor.section)))) {
+  // The canvas bleeds into both gutters.
+  if (!pick(width) && !setWidth(fitting())) {
     paint();
     observer.takeRecords();
   }

@@ -6,6 +6,7 @@ import { failedAltCss, UNSHOWN } from './figure.js';
 import { DIVIDER_STYLE } from './grid.js';
 import { ARTICLE_WORDS, FIT_WORDS, PAPER } from './prose.js';
 import { readerType, TYPE_TOKENS } from './reader-type.js';
+import { columnLimit, narrowCss, rowAir } from './narrow-page.js';
 import { lineCss } from './text-line.js';
 
 export { SITE_BREAKPOINT };
@@ -24,14 +25,16 @@ ${scope} [data-article] a[data-slot=agility-action] {
 
 // A reader block already leaves one gap below it. Add one on each side of a quote on every reader page, article or
 // not; an article's stacked quotes share the extra gap. The editor supplies its own padding.
+// `+` finds the quote before it in the page's code, which stands above it only on a page in one column. With blocks
+// side by side the page's mark is "columns" (../model/article.js), and there every quote keeps all its air.
 /** @param {string} scope */
 export function quoteAirCss(scope) {
   const quote = '[data-slot=agility-block]:has(> blockquote)';
   return `${scope} ${quote} { padding-block: var(--agility-gap-m); }
-${scope} [data-article] ${quote} + ${quote} { padding-block-start: 0; }`;
+${scope} [data-article=""] ${quote} + ${quote} { padding-block-start: 0; }`;
 }
 
-export { lineCss };
+export { lineCss, narrowCss, rowAir };
 
 /** The page element every site rule is scoped to. */
 export const PAGE = '[data-agility-page]';
@@ -114,11 +117,37 @@ ${PAGE} [data-slot=agility-block] img[alt=""]::after { position: static; }
   ${PAGE} a[data-print]::after { content: ' (' attr(data-print) ')'; }
 }`;
 
+/** What a column limit (geometry/column-limit.js) adds to the two queries: Compact goes on up to it.
+ * The published sheet escapes a `<`, so the number comes first. @param {number} limit in rem, 0 for none */
+const upTo = (limit) => ({ less: limit ? ` or (${limit}rem > width)` : '',
+  more: limit ? ` and (width >= ${limit}rem)` : '', px: Math.max(SITE_BREAKPOINT.px, limit * 16) });
+
 /** A section's compact rules below the breakpoint, its wide rules at and above it.
- * @param {string} compact @param {string} wide */
-export const byText = (compact, wide) => [`${PAGE} { container-type: inline-size; container-name: agility-page; }`,
-  `@container agility-page (${SITE_BREAKPOINT.em}em > width) {\n${compact}\n}`,
-  `@container agility-page (width >= ${SITE_BREAKPOINT.em}em) {\n${wide}\n}`,
-  '@supports not (container-type: inline-size) {',
-  `@media not all and (min-width: ${SITE_BREAKPOINT.px}px) {\n${compact}\n}`,
-  `@media (min-width: ${SITE_BREAKPOINT.px}px) {\n${wide}\n}`, '}'].join('\n');
+ * @param {string} compact @param {string} wide @param {import('../model/types.js').Section} [section] */
+export const byText = (compact, wide, section = undefined) => {
+  const { less, more, px } = upTo(columnLimit(section));
+  return [`${PAGE} { container-type: inline-size; container-name: agility-page; }`,
+    `@container agility-page (${SITE_BREAKPOINT.em}em > width)${less} {\n${compact}\n}`,
+    `@container agility-page (width >= ${SITE_BREAKPOINT.em}em)${more} {\n${wide}\n}`,
+    '@supports not (container-type: inline-size) {',
+    `@media not all and (min-width: ${px}px) {\n${compact}\n}`,
+    `@media (min-width: ${px}px) {\n${wide}\n}`, '}'].join('\n');
+};
+
+/**
+ * The frames by the page's own text, for /live and the pages beside it (scripts/lib/dev-live-page.mjs, live-page.mjs):
+ * Wide from 48em of body, 768 px at 16 px text, as the canvas's frameAt. A container query's em is the body's text; a
+ * media query's never sees a page style. The queries name the body (page), so the section's word-fit container
+ * (prose.js) can't answer them for its blocks. A browser without container queries keeps the 768 px media rules, so
+ * its readers still get a layout.
+ * @param {string} compact @param {string} wide the two frames' rules @param {number} [limit]
+ */
+export const framesByText = (compact, wide, limit = 0) => {
+  const { less, more, px } = upTo(limit);
+  return ['body { container-type: inline-size; container-name: page; }',
+    `@container page (width < ${SITE_BREAKPOINT.em}em)${less} {\n${compact}\n}`,
+    `@container page (width >= ${SITE_BREAKPOINT.em}em)${more} {\n${wide}\n}`,
+    '@supports not (container-type: inline-size) {',
+    `@media not all and (min-width: ${px}px) {\n${compact}\n}`,
+    `@media (min-width: ${px}px) {\n${wide}\n}`, '}'].join('\n');
+};

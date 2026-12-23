@@ -2,6 +2,7 @@
 import { ARTICLE_OPEN, ARTICLE_STYLES, PHOTO, PULL } from './mail-article.js';
 import { ATTRIBUTE_REFERENCE } from './mail-entities.js';
 import { BUTTON_CLOSE, BUTTON_LINK, BUTTON_OPEN, CALLOUT_CELL, chip, QUOTE_CELL } from './mail-cells.js';
+import { FLAT_STYLE, orFlat } from './mail-column-top.js';
 import { LEAD_STYLE } from './mail-lead.js';
 import { AUTO_DIR, ESCAPED, ESCAPED_CHAR } from './mail-preheader.js';
 import { METRIC_CELL, TITLE } from './mail-metric.js';
@@ -27,7 +28,8 @@ function patterns(article) {
   const quote = article ? PULL : QUOTE_CELL, photo = article ? PHOTO : IMAGE_STYLE;
   const ROW = new RegExp(`<tr${ELEMENT_ATTRS}><td data-block-id="(${ESCAPED})"${ELEMENT_ATTRS}`
     + `(?:(${cards})|${quote.replace(/[.]/g, '\\.')})?>`, 'y');
-  const P_STYLE = [DESCRIPTION_STYLE, LEAD_STYLE].join('|') + (article ? '|' + ARTICLE_STYLES : '');
+  const P_STYLE = orFlat([DESCRIPTION_STYLE, LEAD_STYLE].join('|') + (article ? '|' + ARTICLE_STYLES : ''))
+    + `|${FLAT_STYLE}`;
   // One order of marks: bold, italic, code. Each part opens with a tag, so words are read one way only.
   const lines = `${ESCAPED}(?:<br>${ESCAPED})*`, code = `<code>${lines}</code>`;
   const italic = `<em>(?:${code}|${lines})</em>`, bold = `<strong>(?:${italic}|${code}|${lines})</strong>`;

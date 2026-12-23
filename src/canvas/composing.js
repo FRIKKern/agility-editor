@@ -1,5 +1,6 @@
 // A letter being composed (an input method, a dead key) belongs to the text it is typed in until it is finished.
-// Taking the text away in the middle would drop it, or keep half of it.
+// Taking the text away in the middle would drop it, or keep half of it. An open text box is the author's for as long as
+// they write in it: another layout for the page waits until it closes.
 
 export const COMPOSING = 'data-composing';
 /** @type {WeakMap<HTMLElement, number>} the page each canvas shows */ const shown = new WeakMap();
@@ -23,5 +24,26 @@ export function drawingWaits(canvas, epoch, again) {
     // After the last `input`, which some browsers send after this.
     box.addEventListener('compositionend', () => { waiting.delete(box); setTimeout(again); }, { once: true });
   }
+  return true;
+}
+
+/** @type {WeakMap<HTMLElement, () => void>} */ const later = new WeakMap();
+/** Whether the author writes on `canvas`: `run` then runs once no text box is open on it, the last one asked for only.
+ * @param {HTMLElement | null} canvas @param {() => void} run */
+export function whenWritten(canvas, run) {
+  const Observer = canvas?.ownerDocument?.defaultView?.MutationObserver;
+  const writing = () => !!canvas?.querySelector('[data-slot="agility-text"]');
+  if (!canvas || !Observer || !writing()) return false;
+  if (!later.has(canvas)) {
+    const observer = new Observer(() => {
+      if (writing()) return;
+      observer.disconnect();
+      const last = later.get(canvas);
+      later.delete(canvas);
+      last?.();
+    });
+    observer.observe(canvas, { childList: true, subtree: true });
+  }
+  later.set(canvas, run);
   return true;
 }

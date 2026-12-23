@@ -10,7 +10,7 @@ import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
 import { sayKey } from './key-note.js';
 
-export { afterText } from '../canvas/end-text.js';
+export { backToText } from './back-to-text.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -64,8 +64,9 @@ function waiting({ blocks, layout }, id) {
  * @param {(run: () => void) => boolean} wait */
 export function canvasWriter(canvas, ctrl, say, wait) {
   const doc = canvas.ownerDocument;
-  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode] */
-  function open(node, key = '', mode = 'edit', undoable = mode === 'quote') {
+  /** @param {HTMLElement} node @param {string} [key] @param {'edit'|'draft'|'start'|'quote'|'end'} [mode]
+   * @param {boolean} [undoable] @param {string} [added] what the palette just put in, said before how writing ends */
+  function open(node, key = '', mode = 'edit', undoable = mode === 'quote', added = '') {
     const continuation = mode === 'draft';
     const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
@@ -180,9 +181,10 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
-      current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
+      current, empty, resume, atStart: mode === 'start', reveal: undoable,
+      step: side => /** @type {any} */ (canvas).step(side),
       hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
-        mode === 'quote', !!inlineField),
+        added),
     });
   }
   return open;

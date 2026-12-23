@@ -11,6 +11,8 @@ const expected = [
   ['image', ['figure']],
   ['quote', ['quote']],
   ['action', ['action']],
+  ['two-columns', Array(2).fill(['figure', 'heading', 'paragraph']).flat()],
+  ['three-columns', Array(3).fill(['figure', 'heading', 'paragraph']).flat()],
   ['hero', ['heading', 'paragraph', 'action']],
   ['split-feature', ['heading', 'paragraph', 'figure']],
   ['callout-card', ['callout']],
@@ -42,10 +44,10 @@ function assertClear(frame) {
   }
 }
 
-test('lists five basics then six layouts with deeply read-only sizes and author hints, and adds no fields', () => {
+test('lists five basics then eight layouts with deeply read-only sizes and author hints, and adds no fields', () => {
   const catalog = listBlockTemplates();
   assert.deepEqual(catalog.map(({ id }) => id), expected.map(([id]) => id));
-  assert.deepEqual(catalog.map(({ group }) => group), [...Array(5).fill('basics'), ...Array(6).fill('layouts')]);
+  assert.deepEqual(catalog.map(({ group }) => group), [...Array(5).fill('basics'), ...Array(8).fill('layouts')]);
   assert.strictEqual(listBlockTemplates(), catalog);
   assert.ok(Object.isFrozen(catalog));
   for (const metadata of catalog) {
