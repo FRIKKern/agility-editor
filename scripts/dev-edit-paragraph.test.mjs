@@ -70,3 +70,27 @@ for (const width of [390, 1440]) {
     });
   }
 }
+
+test('the window gets narrow: the form comes into view, and Apply can be reached', { skip, timeout: 60000 },
+  async (t) => {
+    const { evaluate, send, shot, click } = await openEditor(t, 1440, 'light', undefined,
+      process.env.AGILITY_EVIDENCE_DIR);
+    const { type } = keyboard(send), text = q(`${FORM} textarea`), button = 'ui-button[aria-label="Edit paragraph"]';
+    await evaluate(`${EDITOR}.focusBlock('p1')`);
+    await until(() => evaluate(`${q(button)}?.getClientRects().length > 0`), 'the button');
+    await evaluate(`${q(`${button} [data-slot=button]`)}.click()`);
+    await until(() => evaluate(`document.activeElement === ${text}`), 'the form');
+    await type('Boats ');
+    await send('Emulation.setDeviceMetricsOverride', { width: 700, height: 900, deviceScaleFactor: 1, mobile: false });
+    const inside = (/** @type {string} */ node) => evaluate(`(() => { const r = ${node}.getBoundingClientRect();
+      const x = Math.max(r.left, 0) + 20, y = r.top + r.height / 2;
+      return x < Math.min(r.right, innerWidth) && ${node}.contains(document.elementFromPoint(x, y)); })()`);
+    await until(() => inside(text), 'the words in the window');
+    assert.equal(await evaluate(`${EDITOR}.frame`), 'wide', 'the layout waits');
+    await shot('narrow');
+    const apply = `${FORM} ui-button[aria-label="Apply paragraph"] [data-slot=button]`;
+    await evaluate(`${q(apply)}.scrollIntoView({ block: 'center', inline: 'center' })`);
+    await click(apply);
+    await until(() => evaluate(`!${q(FORM)} && ${EDITOR}.frame === 'compact'`), 'the words applied, then the layout');
+    assert.match(await evaluate(`JSON.stringify(${EDITOR}.section)`), /Boats /);
+  });

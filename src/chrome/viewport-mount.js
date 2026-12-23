@@ -2,7 +2,9 @@
 // many CSS pixels (1:1 with the live page); guides paint the column overlay; copy stress shows a read-only, stressed
 // copy in place of the canvas. The caller loads the BarkUI parts.
 import { whenWritten } from '../canvas/composing.js';
-import { availableFrames, effectiveFrame, endForm, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
+import {
+  availableFrames, deepActiveElement, effectiveFrame, endForm, hasCanvasFocus, renderCanvas,
+} from '../canvas/grid.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
 import { renderCanvasGuides } from '../canvas/guides.js';
 import { synthesizeCopyStressVariants } from '../core/copy-stress.js';
@@ -11,6 +13,7 @@ import { canvasFit, frameAt, widthFor } from './canvas-fit.js';
 import { saveStyles } from './save-styles.js';
 import { stripInteraction } from './strip-interaction.js';
 import { createViewportBar } from './viewport-bar.js';
+import { isStressMode } from './viewport-stress.js';
 
 export { stripInteraction };
 
@@ -22,12 +25,6 @@ export { stripInteraction };
 /** The bar's widths, in its order. */
 export const VIEWPORT_WIDTHS = Object.freeze([375, 430, 768, 1280, 1440]);
 export const FRAME_WIDTHS = new Map([['compact', 375], ['wide', 1280]]);
-const EMPTY = /** @type {Parameters<typeof synthesizeCopyStressVariants>[0]} */ (
-  /** @type {unknown} */ ({ type: 'section', id: 'viewport', blocks: [] }));
-const STRESS_MODES = /** @type {readonly StressMode[]} */ (
-  ['off', ...synthesizeCopyStressVariants(EMPTY).map(({ name }) => name)]);
-/** @param {unknown} value @returns {value is StressMode} */
-const isStressMode = (value) => STRESS_MODES.some((mode) => mode === value);
 
 /**
  * The frame a preview width selects at 16 px text, or null when the width is not one of the bar's.
@@ -81,7 +78,7 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   const canvasHidden = canvas.hidden;
   const canvasViewport = canvas.dataset.viewport;
   canvas.after(preview);
-  // A frame wider than the window scrolls inside the editor (canvas-fit.js).
+  // A wider frame scrolls inside the editor (canvas-fit.js).
   editor.style.overflowX = 'auto';
   // The editor's own bar stays in view, in its gutter: sticky insets count from the padding edge.
   if (editorBar) Object.assign(editorBar.style, { position: 'sticky', insetInlineStart: '0' });
@@ -101,7 +98,13 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   const follow = (/** @type {boolean} */ resized) => {
     const next = resized && !pinned && fitting();
     const to = next || state.width;
-    if (fit.frame(to) !== activeFrame() && whenWritten(canvas, () => follow(resized))) return;
+    if (fit.frame(to) !== activeFrame() && whenWritten(canvas, () => follow(resized))) {
+      // The canvas keeps its width meanwhile, and what is written in comes into view.
+      scroll();
+      const at = hasCanvasFocus(canvas) ? deepActiveElement(canvas) : null;
+      at?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      return;
+    }
     if (!setWidth(to) && !destroyed) show();
   };
   // A Compact width clears the choice of Wide; choosing Wide at one moves to the Wide frame's width.
@@ -143,7 +146,8 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
     }
     const section = stressed ? editor.section : null;
     const variant = section
-      ? synthesizeCopyStressVariants(/** @type {typeof EMPTY} */ (/** @type {unknown} */ (section)))
+      ? synthesizeCopyStressVariants(/** @type {Parameters<typeof synthesizeCopyStressVariants>[0]} */ (
+        /** @type {unknown} */ (section)))
         .find(({ name }) => name === state.stress)
       : undefined;
     preview.dir = variant?.direction ?? '';
@@ -156,10 +160,13 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
       node.style.setProperty('--agility-gutter', populated ? 'calc(var(--pad) - 1px)' : '');
       renderCanvasGuides(node, { cols: Number(node.dataset.cols), showGrid: state.showGuides && !node.hidden });
     }
-    // Only a canvas wider than the editor scrolls in it: a box that scrolls holds the bar.
+    scroll();
+    show();
+  }
+  /** Only a canvas wider than the editor scrolls in it: a box that scrolls holds the bar. */
+  function scroll() {
     if (stay) editor.style.overflowX = !fit.cap(state.width) && state.width > editor.clientWidth ? 'auto' : 'clip';
     keep?.fit();
-    show();
   }
 
   // The editor clears the canvas on every render and may change its frame from its own bar: both count.
