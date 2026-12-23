@@ -8,15 +8,19 @@ before() { sed -i 's/pastBelow(el, window);/Math.max(0, el.scrollHeight - el.cli
 after() { git checkout -q -- judge/browser/measure.mjs; }
 echo "=== LAB past-box, AFTER: must pass"
 node --test judge/browser/past-box.test.mjs || { s=1; echo "LAB WRONG: past-box after"; }
+echo "=== LAB reader page, AFTER: must be as it should"
+node scripts/lab-reader.mjs || { s=1; echo "LAB WRONG: reader page"; }
 before
+echo "=== LAB reader page, BEFORE: only the first two wrong"
+node scripts/lab-reader.mjs
 echo "=== LAB past-box, BEFORE: must fail"
 node --test judge/browser/past-box.test.mjs && { s=1; echo "LAB WRONG: past-box before passed"; }
 after
 node -e '
 const fs = require("fs"), f = "scripts/lib/dev-live-page.mjs", s = fs.readFileSync(f, "utf8"), at = "LIVE_CSS = `";
 if (s.split(at).length !== 2) throw new Error("no one place for the font");
-const face = "@font-face { font-family: \"Iowan Old Style\"; font-weight: 100 900; ascent-override: 96%; "
-  + "descent-override: 41%; line-gap-override: 0%; src: local(\"Liberation Serif\"), local(\"DejaVu Serif\"); }\n";
+const face = "@font-face { font-family: \"Iowan Old Style\"; font-weight: 100 900; size-adjust: 120%; ascent-override: 86.3%; "
+  + "descent-override: 27.4%; line-gap-override: 0%; src: local(\"Liberation Serif\"), local(\"LiberationSerif\"); }\n";
 fs.writeFileSync(f, s.replace(at, () => at + face));' || s=1
 echo "=== LAB article, AFTER: must pass"
 node scripts/lab-article-check.mjs . after.txt || { s=1; echo "LAB WRONG: article after"; }
