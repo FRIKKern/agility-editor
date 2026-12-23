@@ -107,6 +107,8 @@ export async function author(port, at, start = {}) {
     }
   };
   const block = (/** @type {string} */ id) => `document.querySelector('[data-block-id="${id}"] :is(h1, h2, p)')`;
+  /** Chooses a block as an author with a mouse does: a click, and Escape from the text it opens. */
+  const choose = async (/** @type {string} */ id) => { await pressOn(block(id), 1, 5); await tab.closeText(); };
   const button = (/** @type {string} */ label) => `document.querySelector('ui-button[aria-label="${label}"] '
     + '[data-slot=button]')`;
   /** Whether the keys go to words in the editor. */
@@ -130,7 +132,7 @@ export async function author(port, at, start = {}) {
     await sleep(60);
   };
   const openForm = async (/** @type {string} */ id) => {
-    await pressOn(block(id), 1, 5);
+    await choose(id);
     if (!await soon(() => evaluate(`${button('Edit paragraph')}?.getClientRects().length > 0
       && !${button('Edit paragraph')}.hasAttribute('data-disabled')`)))
       throw new Refused(`the form of ${id} does not open`);
@@ -153,14 +155,6 @@ export async function author(port, at, start = {}) {
       JSON.stringify(text)} && at.getClientRects().length > 0)`);
   /** Wide or Compact, as it is drawn. */
   const view = () => evaluate(`document.querySelector('[data-slot=agility-canvas]').dataset.frame`);
-  /** Resets the page, and says yes. It isn't over when this returns. */
-  const reset = async () => {
-    const yes = `document.querySelector('#reset-dialog ui-dialog-close[value=reset] button')`;
-    await evaluate(`document.querySelector('#reset button').click()`);
-    await until(() => evaluate(`${yes}?.getClientRects().length > 0`), 'the question');
-    await sleep(200);
-    await evaluate(`${yes}.click()`);
-  };
   const { told, there, listen, falseWords } = ear(tab, server, at, SAID[at]), steps = order(tab, server);
   /** Everything the page tells the author now, wherever it says it. */
   const hears = async () => [...new Set([await said(), ...await told()])].join('\n');
@@ -196,8 +190,9 @@ export async function author(port, at, start = {}) {
     }
     return { why, page, stored: kept };
   };
-  return { ...tab, ...steps, server, at, press, type, open, pressOn, block, button, writing, resize, seen, words,
+  return { ...tab, ...steps, server, at, press, type, open, pressOn, choose, block, button,
+    writing, resize, seen, words,
     stored, said, hears, opens, openForm, applyForm, field, holds, view, told, there, listen, falseWords, warns,
-    saysSaved, rest, reset, reload, honest, ends, close, ready };
+    saysSaved, rest, reload, honest, ends, close, ready };
 }
 /** @typedef {Awaited<ReturnType<typeof author>>} Author */

@@ -70,7 +70,7 @@ test('the toolbar stays put and reader previews show the authored blocks', { ski
     deepEqual(positions[1], positions[0]);
     await saveShot('08-stable-header.png', '.top');
 
-    await click('[data-block-id=h1]');
+    await tab.chooseBlock('[data-block-id=h1]');
     const visible = (selector) => evaluate(
       `document.querySelector(${JSON.stringify(`${binding} ${selector}`)}).getClientRects().length > 0`);
     equal(await visible('button[aria-label="Document field"]'), false);

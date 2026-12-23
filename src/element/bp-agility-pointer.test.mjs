@@ -96,9 +96,9 @@ describe('pointer arrangement in headless Chrome', { skip }, () => {
     assert.equal(rev, '0');
   };
 
-  test('J01 selects Hero on a click, moves one track in one operation, and Undo restores its area', async () => {
+  test('J01 selects Hero, moves one track in one operation, and Undo restores its area', async () => {
     await mount();
-    await tab.click(HERO);
+    await tab.chooseBlock(HERO);
     const selected = await snap();
     assert.deepEqual(selected.selected, ['hero']);
     assert.equal(selected.ghost, null);

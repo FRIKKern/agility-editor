@@ -158,6 +158,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       return [f, JSON.stringify((s.layout.frames[f].places ?? {}).h1?.area)]; })()`;
 
     await click('bp-agility [data-block-id=h1]');
+    await tab.closeText();
     const toggle = '.inspector [data-slot=agility-place-toggle] > span';
     await wait(`!document.querySelector(${JSON.stringify(toggle)}).parentElement.hidden`);
     assert.equal(await evaluate(`document.querySelector('${toggle}').getAttribute('aria-expanded')`), 'false');
@@ -194,7 +195,7 @@ test('Placement fields move and resize the heading with clicks and typing, and U
       await click(UNDO);
       await wait(`${area}[1] === ${JSON.stringify(back)}`);
     }
-    // Out of range, then empty: the field's words; Apply layout off.
+    // Out of range, then empty: the field's words, Apply off.
     for (const [name, words, says] of [['col', '99', 'Enter a whole column number from 1 to '],
       ['row', '', 'Enter a whole row number of 1 or more.']]) {
       await type(name, words);

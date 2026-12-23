@@ -1,6 +1,7 @@
 // At 390 x 844 the selected block and the field being edited stay in sight, between the window's top and the inspector
-// sheet. View opens as a menu over the canvas, at 390 and 1440: nothing under it moves, focus goes into it, and Escape
-// or a press outside shuts it.
+// sheet, when the block is chosen with a finger. Pressed with a mouse it stays where it is, and can be scrolled there.
+// View opens as a menu over the canvas, at 390 and 1440: nothing under it moves, focus goes into it, and Escape or a
+// press outside shuts it.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -107,11 +108,14 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   // The last block: the page scrolls it clear of the sheet, and the field being edited shows in the sheet.
   await evaluate(`${LAST}.scrollIntoView({ block: 'end' })`);
   await frame();
-  const { x, y } = await evaluate(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(
+  const middle = () => evaluate(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(
     ${LAST}.getBoundingClientRect())`);
-  await press(x, y);
-  await until(() => evaluate(`${LAST}.getAttribute('aria-selected') === 'true'
+  const chosen = () => until(() => evaluate(`${LAST}.getAttribute('aria-selected') === 'true'
     && getComputedStyle(document.querySelector('.inspector')).position === 'sticky'`), 'the sheet');
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [await middle()] });
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await chosen();
   await frame();
   const sheet = await evaluate(SIGHT);
   // A short article can fit entirely in less than half the viewport. In that case every row must be visible.
@@ -123,6 +127,24 @@ test('at 390 px the selected block and its field stay in sight with the sheet an
   assert.deepEqual([(await evaluate(SIGHT)).field, (await evaluate(SIGHT)).block], [true, true],
     'the field being edited and the block are both in sight');
   await shot('390-sheet-field.png');
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+
+  // A window as narrow on a computer: what is pressed with a mouse stays under it, and scrolls clear of the sheet.
+  await load(390, 844);
+  await evaluate(`${LAST}.scrollIntoView({ block: 'end' })`);
+  await frame();
+  const at = await middle();
+  await press(at.x, at.y);
+  await chosen();
+  await frame();
+  assert.deepEqual(await middle(), at, 'a press with the mouse leaves the page where it was');
+  await shot('390-mouse.png');
+  const under = await evaluate(`Math.ceil(${LAST}.getBoundingClientRect().bottom
+    - document.querySelector('.inspector').getBoundingClientRect().top)`);
+  t.diagnostic(`pressed with a mouse at 390 px: ${under} px of the last block are under the sheet`);
+  const wheel = { type: 'mouseWheel', x: 200, y: 300, deltaX: 0, deltaY: under };
+  if (under > 0) await send('Input.dispatchMouseEvent', wheel);
+  await until(() => evaluate(`${SIGHT}.block`), 'the block that was pressed to scroll clear of the sheet');
 
   // View is at the top of the editor: scroll up to it, as a person would, and open it with the keyboard.
   await evaluate(`document.querySelector(${JSON.stringify(VIEW)}).scrollIntoView({ block: 'nearest' })`);

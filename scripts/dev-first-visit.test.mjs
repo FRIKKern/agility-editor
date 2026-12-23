@@ -15,7 +15,7 @@ const TEXT = '[data-slot=agility-text]';
 const NOTE = 'document.querySelector("[data-slot=agility-key-note]")?.textContent ?? ""';
 const ABOUT = 'document.activeElement.getAttribute("aria-description")';
 const PROOF = 'Run Check page to test this page at 5 widths and in Email and Terminal. Its result shows here.';
-const EMPTY = 'Choose a block to edit it here. Double-click its words to write in the page.';
+const EMPTY = 'Choose a block to edit it here. Click its words to write in the page.';
 const ENDS = `Esc or ${process.platform === 'darwin' ? '⌘' : 'Ctrl+'}Enter saves. `
   + 'Enter splits or adds a paragraph. Shift+Enter adds a line.';
 // The controls outside the canvas the note meets, by name: none may be under it.

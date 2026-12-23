@@ -60,7 +60,7 @@ test('binding a block in the Fill from a field panel makes its words read-only i
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'nearest' })`);
     await pressWhenStill(tab, selector);
   };
-  await click('[data-block-id=h1]');
+  await tab.chooseBlock('[data-block-id=h1]');
   deepEqual(await until(heading, ({ value }) => value === 'Welcome'),
     { value: 'Welcome', readOnly: false, note: '', described: true, show: false });
 

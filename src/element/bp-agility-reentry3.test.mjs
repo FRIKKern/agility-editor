@@ -193,7 +193,7 @@ describe('<bp-agility> deep re-entrancy & ShadowRoot edge cases in Chrome', { sk
 
   test('3. Capturing keydown replacing section + focusing B ignores detached keydown', async () => {
     await mount(S1, false);
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
     await tab.evaluate(`(() => {
       const { el } = window.__r3;
       el.addEventListener('keydown', () => {
@@ -222,11 +222,11 @@ describe('<bp-agility> deep re-entrancy & ShadowRoot edge cases in Chrome', { sk
   test('4a/4b. Nested blur-Undo emits no stale select([b]); deferred Undo after B emits select([a])', async () => {
     // 4a: Move A, Move B, focus A, call Undo with blur calling Undo again -> no stale select([b]).
     await mount(S1, false);
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     await tab.click('[data-block-id="b"]');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
     const resA = await tab.evaluate(`(() => {
       const { el, events } = window.__r3;
       events.length = 0;
@@ -246,7 +246,7 @@ describe('<bp-agility> deep re-entrancy & ShadowRoot edge cases in Chrome', { sk
 
     // 4b: Move A, start deferred Undo, focus B while pending, accept Undo -> must emit select([a]).
     await mount(S1, false);
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
     const resB = await tab.evaluate(`(async () => {
       const { el, events } = window.__r3;

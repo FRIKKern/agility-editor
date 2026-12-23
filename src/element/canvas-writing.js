@@ -1,5 +1,5 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
-import { boundNote } from '../canvas/bound-note.js';
+import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
@@ -17,9 +17,6 @@ export { drawSamples, openSamples } from './open-samples.js';
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
-
-/** Why nothing opens, for a phone's line: the panel's form names the field. */
-export const FILLED_SHORT = 'Filled from a field. See Details.';
 
 /** Open a row at the paragraph's own column and width. Derived frames stay derived, and unplaced prose still
  * flows in reading order. In a free row we needn't disturb a neighbouring column or any block below it.
