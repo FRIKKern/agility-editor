@@ -2,8 +2,11 @@
 // (docs/TEXT-OWNER.md, rule 3): on Agility's own page and in an app.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { mountAgilityEditor } from '@agility/editor';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountViewport } from '../src/chrome/viewport-mount.js';
+import { initialPage } from '../test-support/field-flow-service.mjs';
+import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
 const doc = view.document, ONE = 'Draft', TWO = 'Another paragraph', MORE = `${TWO} and more`;
@@ -260,6 +263,27 @@ for (const [place, mount] of Object.entries(PLACES)) {
     await a.settle();
   });
 
+  cases('the paragraph is filled from a field, or not any more: the words go first', async ({ editor, ...a }) => {
+    for (const [name, value] of [['Field name', 'summary'], ['Field title', 'Summary']]) {
+      await a.type(doc.querySelector(`input[aria-label="${name}"]`), value);
+    }
+    doc.querySelector('ui-select[aria-label="Field type"]').value = 'portableDoc';
+    await a.type(a.box(), MORE);
+    await a.press('Add field and fill this block');
+    assert.deepEqual([a.open(), editor.section.blocks[1].binding?.field], [false, 'summary']);
+    assert.match(JSON.stringify(editor.values.summary), /and more/);
+    await a.press('Edit paragraph');
+    await a.type(a.box(), '');
+    await a.press('Stop filling this block');
+    assert.deepEqual([a.open(), editor.section.blocks[1].binding?.field], [true, 'summary'], 'it says why first');
+    assert.match(a.note(), /Enter paragraph text/);
+    await a.type(a.box(), 'Third');
+    await a.press('Stop filling this block');
+    assert.deepEqual([a.open(), editor.section.blocks[1].binding], [false, undefined]);
+    assert.match(JSON.stringify(editor.values.summary), /Third/);
+    await a.settle();
+  });
+
   cases('Edit paragraph pressed twice, and Enter on the block, go back to the one form', async ({ editor, ...a }) => {
     const box = a.box();
     await a.type(box, MORE);
@@ -286,6 +310,74 @@ for (const [place, mount] of Object.entries(PLACES)) {
     await a.key('Escape');
   });
 }
+
+/** The form is open on the last paragraph with new words in it, and the page is drawn, with a pointer. */
+async function pointed(/** @type {any} */ t, /** @type {any} */ mount, kind = 'mouse') {
+  const { getComputedStyle } = view, page = await opened(t, mount), canvas = page.editor.querySelector(
+    '[data-slot=agility-canvas]');
+  t.after(() => { view.getComputedStyle = getComputedStyle; });
+  draw(view, canvas);
+  await page.type(page.box(), MORE);
+  const words = () => canvas.querySelector('[data-block-id=h1]').firstElementChild;
+  return { ...page, canvas, hand: mouse(view, quiet, kind), at: placeOf(canvas, 'h1', 2), heading: words,
+    over: () => new Promise((done) => { setTimeout(done, 5); }) };
+}
+
+for (const [place, mount] of Object.entries(PLACES)) {
+  test(`a press on another text: the form waits for the click, and every letter after it is kept, ${place}`,
+    async (t) => {
+      const { editor, ...a } = await pointed(t, mount), pressed = a.heading();
+      await a.hand.down(pressed, a.at);
+      assert.deepEqual([pressed.isConnected, a.open(), editor.selected, a.words()], [true, true, ['h1'], [ONE, TWO]]);
+      a.hand.up(pressed, a.at); // the first letter doesn't wait
+      await quiet();
+      assert.deepEqual([a.open(), a.words(), a.caret()], [false, [ONE, MORE], ['h1', ONE, 2, 2]]);
+      for (const letter of 'oo') {
+        const box = doc.activeElement;
+        /** @type {any} */ (box).setRangeText(letter, a.caret()[2], a.caret()[3], 'end');
+        box.dispatchEvent(new view.Event('input', { bubbles: true }));
+      }
+      await a.key('Escape');
+      assert.deepEqual(a.words(), ['Drooaft', MORE]);
+      for (const want of [[ONE, MORE], [ONE, TWO]]) {
+        editor.undo();
+        await quiet();
+        assert.deepEqual(a.words(), want, 'one step each');
+      }
+      await a.settle();
+    });
+
+  for (const [how, kind, end] of /** @type {[string, string, string][]} */ ([
+    ['let go outside the canvas', 'mouse', 'pointerup'], ['a finger', 'touch', 'pointerup'],
+    ['a finger that scrolls', 'touch', 'pointercancel']])) {
+    test(`a press on another block, ${how}: the words go in when it is over, ${place}`, async (t) => {
+      const a = await pointed(t, mount, kind), pressed = a.heading();
+      await a.hand.down(pressed, a.at);
+      await a.over();
+      assert.deepEqual([pressed.isConnected, a.open()], [true, true]);
+      a.hand.send(how.includes('outside') ? doc.body : pressed, end, a.at);
+      await a.over();
+      assert.deepEqual([a.open(), a.words(), a.editor.selected], [false, [ONE, MORE], ['h1']]);
+      await a.settle();
+    });
+  }
+}
+
+test('an app that saves after each step hears when a save the form stopped can be tried again', async (t) => {
+  doc.body.replaceChildren(doc.createElement('main'));
+  const app = await mountAgilityEditor(doc.querySelector('main'), { section: initialPage().sections[0] });
+  t.after(app.destroy);
+  const at = tools(doc);
+  /** @type {string[]} */ const saves = [];
+  const save = () => { if (app.dirty) app.save().then(() => saves.push('saved'), () => saves.push('refused')); };
+  for (const type of ['ops', 'unsaved']) app.editor.addEventListener(`bp-agility:${type}`, save);
+  app.editor.select(['p1']);
+  await at.press('Edit paragraph');
+  await at.press('Lead paragraph');
+  assert.deepEqual([new Set(saves), at.open()], [new Set(['refused']), true]);
+  await at.press('Cancel paragraph');
+  assert.deepEqual([saves.at(-1), app.unsaved], ['saved', false]);
+});
 
 test('two editors: each keeps its own form', async (t) => {
   const host = doc.createElement('main');
