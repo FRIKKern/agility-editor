@@ -81,24 +81,15 @@ export function blockHandle(canvas, host) {
     });
     return button;
   };
-  /** The block that is carried turns pale. The handle stands where it stood, dark: it goes out of the block. */
-  const carried = () => {
-    paint(true);
-    if (!handle?.parentElement?.dataset.blockId || !canvas.querySelector('[data-slot="agility-ghost"]')) return;
-    const from = handle.getBoundingClientRect(), to = canvas.getBoundingClientRect();
-    handle.style.left = `${from.left - to.left - canvas.clientLeft}px`;
-    handle.style.top = `${from.top - to.top - canvas.clientTop}px`;
-    canvas.append(handle);
-  };
+  // It goes with the block in the hand (held-blocks.js), as dark as it was under the mouse.
   for (const type of ['pointerup', 'pointercancel']) {
     canvas.addEventListener(type, () => {
       if (held) paint(false);
-      if (held && handle?.parentElement === canvas) away();
       held = false;
     });
   }
   canvas.addEventListener('pointermove', (ev) => {
-    if (held && ev.buttons) { carried(); return; }
+    if (held && ev.buttons) { paint(true); return; }
     if (ev.pointerType !== 'mouse' || ev.buttons) return;
     // The browser sends a move also when the page scrolls under a mouse that stands still.
     const at = `${ev.clientX} ${ev.clientY}`, moved = at !== last;
