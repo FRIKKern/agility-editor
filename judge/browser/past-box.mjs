@@ -6,8 +6,9 @@
 //      stands over the top or the bottom meets nothing there,
 //   3. every other element is inside the block and what clips it, and no two parts of the block stand on each other,
 //   4. the fonts' boxes reach as far as scrollHeight does, so nothing else is behind it.
-// What it can't look into or measure (a shadow root, a ::after, capitals by style, a shadow, a list's mark where
-// something clips) stays past the box, as scrollHeight says. It never finds more than scrollHeight does.
+// What it knows it can't look into or measure (an open shadow root, a custom element, a ::after, capitals by style, a
+// shadow, a list's mark where something clips) stays past the box, as scrollHeight says. It doesn't see a closed root
+// on an ordinary element, nor a slanted letter's overhang at the side, and never finds more than scrollHeight does.
 
 /** px past the box, 0 when only a font's box is. Runs in the browser, sent there as text, so it uses nothing from here.
  * @param {Element} el @param {Window & typeof globalThis} view @returns {number} */
@@ -15,7 +16,7 @@ export function pastBelow(el, view) {
   const over = el.scrollHeight - el.clientHeight;
   if (over <= 0) return 0;
   // Half a pixel is rounding. A tail may hang 0.06 em under a block that clips nothing: Iowan's hang 0.024 em, and
-  // Chrome moves a line by up to a pixel. Lines closer than 1.15 em let accents and tails of two lines meet.
+  // Chrome moves a line by up to a pixel. Closer than 1.15 em, two lines count as doubt.
   const { document } = view, SLACK = 0.5, HANG = 0.06, APART = 1.15;
   const pen = document.createElement('canvas').getContext('2d');
   if (!pen) return over;
