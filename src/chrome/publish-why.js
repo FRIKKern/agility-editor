@@ -2,6 +2,7 @@
 // the words that describe the button already, and moves focus to the one next thing to do. It never does that thing,
 // and never publishes. The button keeps its name and stays disabled to a screen reader; its reason is its description.
 import { EMPTY_SLOT } from '../canvas/empty-page.js';
+import { WAITS } from './bar.js';
 import { putSaid, sayIn } from './said-place.js';
 
 const CHECK = ['#check [data-slot=button]'];
@@ -36,7 +37,7 @@ export function mountPublishWhy({ doc, editor, group }) {
   // In reach of Tab also while it waits, so that its reason is read there.
   slot.closest('ui-button')?.setAttribute('focusable-when-disabled', '');
   /** The reason that was answered. */ let told = '';
-  slot.addEventListener('click', () => {
+  const answer = () => {
     const why = note.textContent ?? '';
     if (!slot.hasAttribute('data-disabled') || !slot.title) return;
     told = slot.title;
@@ -47,11 +48,18 @@ export function mountPublishWhy({ doc, editor, group }) {
       next?.focus(/** @type {FocusOptions} */ ({ focusVisible: true }));
       if (next && doc.activeElement === next) return;
     }
-  });
-  // The bar writes its reason again at every change. Another one ends the answer to the one before.
+  };
+  slot.addEventListener('click', answer);
+  // The bar writes its reason again at every change. Another one ends the answer to the one before. After a wait, a
+  // press that closed a text and so began the save, the author who is still here gets the answer that now stands.
   const follow = () => {
     slot.style.cursor = slot.title ? 'pointer' : '';
-    if (slot.title !== told) quiet();
+    if (slot.title === told) return;
+    const waited = Object.values(WAITS).includes(told), here = () => doc.activeElement === slot;
+    told = '';
+    quiet();
+    // Not at once: what it leads to is let go with the same save.
+    if (waited && here()) setTimeout(() => { if (here()) answer(); });
   };
   new Observer(follow).observe(slot, { attributeFilter: ['title'] });
   follow();

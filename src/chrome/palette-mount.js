@@ -128,16 +128,17 @@ export function mount({ doc, editor, nav, say, onBusy }) {
   }
 
   const isOpen = () => Boolean(popover.open);
-  const open = () => { sync(); popover.open = true; };
+  const open = () => { added = false; sync(); popover.open = true; };
   const close = () => { popover.open = false; };
 
   /** @param {string} message */
   const refuse = (message) => { if (status) status.textContent = message; };
 
+  /** Whether the open list has added its block: one that is closing takes no second press. */ let added = false;
   /** The palette has just read the page, so the plan is for the page as it is. @param {Insertion} insertion */
   function onInsert(insertion) {
     const { section, selected } = editor;
-    if (!section) return;
+    if (!section || added) return;
     const from = opener();
     const [id] = insertion.blockIds;
     const quote = insertion.blockIds.length === 1 && insertion.state.section.blocks
@@ -148,6 +149,7 @@ export function mount({ doc, editor, nav, say, onBusy }) {
       ok = quote ? editor.apply(ops, insertion.label, id, from) : editor.apply(ops, insertion.label);
     } catch { ok = false; }
     if (!ok) return refuse('Could not add the block. The page is unchanged.');
+    added = true;
     // focus that moves out of the popover closes it and stays where it went; a plain close returns it to the trigger
     const writing = quote && editor.selected[0] === id;
     const shown = writing || editor.focusBlock(id);
@@ -158,7 +160,9 @@ export function mount({ doc, editor, nav, say, onBusy }) {
 
   // what can be added is read when it opens, however it was opened, and again as the page is locked or let go
   popover.addEventListener('openchange', (/** @type {Event} */ event) => {
-    if (/** @type {CustomEvent} */ (event).detail?.value) sync();
+    if (!(/** @type {CustomEvent} */ (event).detail?.value)) return;
+    added = false;
+    sync();
   });
   onBusy?.(() => { if (isOpen()) sync(); });
   nav.append(popover);

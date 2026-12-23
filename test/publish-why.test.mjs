@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { EMPTY_SLOT } from '../src/canvas/empty-page.js';
-import { publishBlock } from '../src/element/history-view.js';
+import { chromeState, publishBlock } from '../src/element/history-view.js';
 import { createProofState } from '../src/element/proof.js';
-import { checkRunning, createChromeBar, NOT_CHECKED, NOTHING_TO_CHECK } from '../src/chrome/bar.js';
+import { checkRunning, createChromeBar, NOT_CHECKED, NOTHING_TO_CHECK, WAITS } from '../src/chrome/bar.js';
 import { LEADS } from '../src/chrome/publish-why.js';
 import { putSaid, sayIn } from '../src/chrome/said-place.js';
 import { mountHeader, mountMore } from '../src/chrome/standalone-header.js';
@@ -32,8 +32,8 @@ function open() {
   const group = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=agility-publish]'));
   const button = /** @type {HTMLElement} */ (group.querySelector('[data-slot=button]'));
   const line = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=agility-publish-why]'));
-  const state = (/** @type {string} */ proofBlock, readOnly = false) =>
-    sync({ frame: 'wide', canUndo: false, undoTitle: '', readOnly, proofBlock });
+  const state = (/** @type {string} */ proofBlock, readOnly = false, waits = '') =>
+    sync({ frame: 'wide', canUndo: false, undoTitle: '', readOnly, proofBlock, waits });
   state(NOT_CHECKED);
   /** Something else that is said in the bar. @param {'answer' | 'error'} kind */
   const other = (kind) => {
@@ -92,6 +92,55 @@ test('a reason that passes by itself is said, and focus stays where it was', asy
   state('', true);
   await pressed(page, 'The editor is read-only.', NAME);
   assert.equal(doc.activeElement, button);
+});
+
+test('a press during a save is answered again when it lands, for an author who is still there, and once', async () => {
+  const { doc, button, line, state } = open(), check = /** @type {HTMLElement} */ (doc.querySelector('#check button'));
+  button.tabIndex = 0;
+  const press = () => {
+    button.focus();
+    state(NOT_CHECKED, false, WAITS.save);
+    button.click();
+    assert.deepEqual([line.textContent, doc.activeElement], ['Wait for the save to finish.', button]);
+  };
+  press();
+  state(NOT_CHECKED);
+  await turn();
+  await turn();
+  assert.deepEqual([line.textContent, at(doc)], ['Run Check page first.', 'check']);
+  // A later save is no matter of that press.
+  button.focus();
+  state(NOT_CHECKED, false, WAITS.save);
+  await turn();
+  state(NOT_CHECKED);
+  await turn();
+  await turn();
+  assert.deepEqual([line.textContent, doc.activeElement], ['', button]);
+  // Nor is an author who has gone on fetched back. A save that failed leads to its own way out.
+  press();
+  check.focus();
+  state('Retry save first');
+  await turn();
+  await turn();
+  assert.deepEqual([line.textContent, at(doc)], ['', 'check']);
+  press();
+  state('Retry save first');
+  await turn();
+  await turn();
+  assert.deepEqual([line.textContent, at(doc)], ['Retry save first.', 'retry-save']);
+});
+
+test('only a page its host holds is read-only: a save and a page on its way are waited for', () => {
+  const none = () => '', no = () => false;
+  const ctrl = /** @type {any} */ ({ undoTitle: none, moveUndo: none, moveRedo: none, activeFrame: () => 'wide',
+    rawSection: null, availableFrames: () => ['wide'], canUndo: no, isReadOnly: no, proofBlock: () => NOT_CHECKED });
+  const state = (/** @type {Record<string, string>} */ attributes) => chromeState(/** @type {any} */ ({
+    readOnly: Object.keys(attributes).length > 0, redoTitle: none, canRedo: no,
+    getAttribute: (/** @type {string} */ name) => attributes[name] ?? null }), ctrl);
+  assert.deepEqual([{}, { 'draft-saving': 'save' }, { 'draft-saving': 'load' }, { readonly: '' },
+    { readonly: '', 'draft-saving': 'save' }].map((attributes) => state(attributes).waits),
+  [undefined, WAITS.save, WAITS.load, undefined, undefined]);
+  assert.equal(state({ 'draft-saving': 'save' }).proofBlock, NOT_CHECKED);
 });
 
 test('the answer goes with its reason, and a page that can be published has none', async () => {

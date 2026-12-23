@@ -118,3 +118,32 @@ test('a waiting Publish request says why and leads to what comes first', { timeo
         Boolean);
     }
   });
+
+test('a press with a text open is told to wait for its save, and then what comes first', {
+  timeout: 90000, skip: !findChrome(),
+}, async (t) => {
+  const { view, open, evaluate, send, click, key } = await lookTab(t, PAGE, undefined, { mouse: true });
+  await view(1440, 'light', 900);
+  await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, 'light');
+  await evaluate(`{ const real = fetch, go = new Promise((done) => { window.letSave = done; });
+    window.fetch = async (path, init) => {
+      const answer = await real(path, init);
+      if (init?.method === 'PUT') await go;
+      return answer; }; }`);
+  await evaluate(`${EDITOR}.focusBlock('body')`);
+  await key('Enter');
+  await until(() => evaluate("document.activeElement?.localName === 'textarea'"), Boolean);
+  await send('Input.insertText', { text: ' Then right.' });
+  await evaluate('scrollTo(0, 0)');
+  await click(PUBLISH);
+  const words = () => evaluate(`${query(WHY)}.textContent`);
+  await until(words, (text) => text === 'Wait for the save to finish.');
+  deepEqual(await evaluate(`[${EDITOR}.hasAttribute('readonly'), ${EDITOR}.getAttribute('draft-saving')]`),
+    [false, 'save'], 'the author can write on');
+  ok(await evaluate(is(PUBLISH)), 'focus stays meanwhile');
+  await evaluate('letSave()');
+  await until(words, (text) => text === 'Run Check page first.');
+  ok(await evaluate(is(CHECK)), 'and is on Check page once the save has landed');
+  const { section } = await evaluate("fetch('/api/draft').then((answer) => answer.json())");
+  ok(section.blocks.some(({ text }) => /Then right\.$/.test(text ?? '')), 'the words are stored');
+});
