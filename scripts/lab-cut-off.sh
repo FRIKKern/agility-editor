@@ -23,10 +23,10 @@ const face = "@font-face { font-family: \"Iowan Old Style\"; font-weight: 100 90
   + "descent-override: 27.4%; line-gap-override: 0%; src: local(\"Liberation Serif\"), local(\"LiberationSerif\"); }\n";
 fs.writeFileSync(f, s.replace(at, () => at + face));' || s=1
 echo "=== LAB article, AFTER: must pass"
-node scripts/lab-article-check.mjs . after.txt || { s=1; echo "LAB WRONG: article after"; }
+node scripts/lab-article-check.mjs . after.txt scripts/lab-page.json || { s=1; echo "LAB WRONG: article after"; }
 before
 echo "=== LAB article, BEFORE: must fail"
-node scripts/lab-article-check.mjs . before.txt; [ $? = 1 ] || { s=1; echo "LAB WRONG: article before"; }
+node scripts/lab-article-check.mjs . before.txt scripts/lab-page.json; [ $? = 1 ] || { s=1; echo "LAB WRONG: article before"; }
 after
 echo "=== LAB ended $s"
 exit $s

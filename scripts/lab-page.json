@@ -1,0 +1,254 @@
+{
+ "section": {
+  "type": "section",
+  "id": "s1",
+  "blocks": [
+   {
+    "id": "r1",
+    "type": "heading",
+    "level": 1,
+    "heading": "A quiet day on the river"
+   },
+   {
+    "id": "r2",
+    "type": "paragraph",
+    "text": "Rent a boat for an hour or a day. We open when the ice is gone."
+   },
+   {
+    "id": "r3",
+    "type": "figure",
+    "src": "/media/start-shape.png",
+    "alt": "A calm river between green trees",
+    "caption": "The river by the landing, a little after seven."
+   },
+   {
+    "id": "r4",
+    "type": "paragraph",
+    "text": "The first boats go out at eight, when the fog still lies on the water. Bring a warm coat. The wind is colder than it looks from the bank."
+   },
+   {
+    "id": "r5",
+    "type": "paragraph",
+    "text": "You row upstream first, past the mill and the two islands, while your arms are fresh. After an hour there is a landing where you can tie up and eat."
+   },
+   {
+    "id": "r6",
+    "type": "heading",
+    "level": 2,
+    "heading": "Before you go"
+   },
+   {
+    "id": "r7",
+    "type": "paragraph",
+    "text": "Everyone on board wears a life jacket, also those who swim well. We have them in all sizes, and they are part of the price."
+   },
+   {
+    "id": "r8",
+    "type": "list",
+    "items": [
+     "Something warm to drink",
+     "A dry pair of socks",
+     "A map, for there is no signal past the mill"
+    ]
+   },
+   {
+    "id": "r9",
+    "type": "quote",
+    "text": "You hear the water before you see it.",
+    "attribution": "Ingrid, who rents out the boats"
+   },
+   {
+    "id": "r10",
+    "type": "paragraph",
+    "text": "Come back before the bridge closes at dusk."
+   }
+  ],
+  "layout": {
+   "mode": "place",
+   "grid": {
+    "row": "token:row.m",
+    "gap": "token:gap.m"
+   },
+   "frames": {
+    "wide": {
+     "cols": 24,
+     "ref": true,
+     "places": {
+      "r1": {
+       "area": [
+        1,
+        5,
+        2,
+        21
+       ]
+      },
+      "r2": {
+       "area": [
+        2,
+        5,
+        3,
+        21
+       ]
+      },
+      "r3": {
+       "area": [
+        3,
+        5,
+        4,
+        21
+       ]
+      },
+      "r4": {
+       "area": [
+        4,
+        5,
+        5,
+        21
+       ]
+      },
+      "r5": {
+       "area": [
+        5,
+        5,
+        6,
+        21
+       ]
+      },
+      "r6": {
+       "area": [
+        6,
+        5,
+        7,
+        21
+       ]
+      },
+      "r7": {
+       "area": [
+        7,
+        5,
+        8,
+        21
+       ]
+      },
+      "r8": {
+       "area": [
+        8,
+        5,
+        9,
+        21
+       ]
+      },
+      "r9": {
+       "area": [
+        9,
+        5,
+        10,
+        21
+       ]
+      },
+      "r10": {
+       "area": [
+        10,
+        5,
+        11,
+        21
+       ]
+      }
+     }
+    },
+    "compact": {
+     "cols": 8,
+     "pin": {
+      "by": "owner",
+      "reason": "Stack the blocks in reading order."
+     },
+     "places": {
+      "r1": {
+       "area": [
+        1,
+        1,
+        2,
+        9
+       ]
+      },
+      "r2": {
+       "area": [
+        2,
+        1,
+        3,
+        9
+       ]
+      },
+      "r3": {
+       "area": [
+        3,
+        1,
+        4,
+        9
+       ]
+      },
+      "r4": {
+       "area": [
+        4,
+        1,
+        5,
+        9
+       ]
+      },
+      "r5": {
+       "area": [
+        5,
+        1,
+        6,
+        9
+       ]
+      },
+      "r6": {
+       "area": [
+        6,
+        1,
+        7,
+        9
+       ]
+      },
+      "r7": {
+       "area": [
+        7,
+        1,
+        8,
+        9
+       ]
+      },
+      "r8": {
+       "area": [
+        8,
+        1,
+        9,
+        9
+       ]
+      },
+      "r9": {
+       "area": [
+        9,
+        1,
+        10,
+        9
+       ]
+      },
+      "r10": {
+       "area": [
+        10,
+        1,
+        11,
+        9
+       ]
+      }
+     }
+    }
+   },
+   "relations": [],
+   "article": true,
+   "compactOrder": "article"
+  }
+ }
+}
