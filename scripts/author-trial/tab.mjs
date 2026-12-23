@@ -36,6 +36,10 @@ export async function openTab(port, log) {
         body: Buffer.from(JSON.stringify({ error: 'Something went wrong.' })).toString('base64') });
       else send('Fetch.continueRequest', { requestId });
     },
+    'Page.screencastFrame': (e) => {
+      state.frame?.(e);
+      send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {});
+    },
     'Page.fileChooserOpened': (e) => {
       log(`FILE CHOOSER opened (${e.mode}); chosen: ${state.files ?? 'nothing'}`);
       if (state.files) send('DOM.setFileInputFiles', { files: state.files, backendNodeId: e.backendNodeId });
