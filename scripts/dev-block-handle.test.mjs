@@ -69,16 +69,26 @@ test('it stands 8 px outside what is seen, takes no letter’s place, chooses an
   await shot('handle-forced');
 });
 
-for (const theme of ['light', 'dark']) for (const width of [1440, 390]) {
+for (const theme of ['light', 'dark']) for (const width of [1440, 768, 390]) {
   test(`pictures: at ${width} px, ${theme}`, { ...OPTIONS, skip: OPTIONS.skip || !process.env.AGILITY_EVIDENCE_DIR },
     async (t) => {
-      const { click, aim, paint, shot, mouse } = await openPage(t, width, { theme });
-      const { at } = await aim('left', 0.5);
-      await mouse('mouseMoved', at);
-      await mouse('mouseMoved', { ...at, x: at.x + 2 });
-      await paint();
-      await shot(`${width}-${theme}-over`);
-      await click(at);
+      const { click, aim, paint, shot, mouse, evaluate } = await openPage(t, width, { theme });
+      for (const id of ['title', 'long', 'list', 'photo', 'left', 'right', 'quote']) {
+        await evaluate(`${node(id)}.scrollIntoView({ block: 'center', behavior: 'instant' }); true`);
+        await paint();
+        const middle = (/** @type {string} */ of) => evaluate(`(() => { const r = ${of}.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 14) }; })()`);
+        const at = await middle(`${node(id)}.firstElementChild`);
+        await mouse('mouseMoved', { ...at, x: at.x + 1 });
+        await mouse('mouseMoved', at);
+        await paint();
+        await shot(`${width}-${theme}-${id}`);
+        if (id !== 'long') continue;
+        await mouse('mouseMoved', await middle(`${node(id)}.querySelector('[data-grip]')`));
+        await paint();
+        await shot(`${width}-${theme}-${id}-on-handle`);
+      }
+      await click((await aim('left', 0.5)).at);
       await paint();
       await shot(`${width}-${theme}-caret`);
     });

@@ -78,8 +78,8 @@ export async function openPage(t, width = 1440, { font = 16, scale = 1, theme = 
     const dir = process.env.AGILITY_EVIDENCE_DIR;
     if (!dir) return;
     await mkdir(dir, { recursive: true });
-    const { data } = await send('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(dir, `one-click-${name}.png`), Buffer.from(data, 'base64'));
+    const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
+    await writeFile(join(dir, `one-click-${name}.jpg`), Buffer.from(data, 'base64'));
   };
   return { ...tab, paint, mouse, click, aim, state, shot };
 }
