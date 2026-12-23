@@ -31,12 +31,19 @@ export function mountWritingPage(doc, editor) {
   // The line under the bar, only while the page runs under it.
   const under = () => { bar.toggleAttribute('data-under', win.scrollY > 0 && bar.getBoundingClientRect().top <= 0); };
   win.addEventListener('scroll', under, { passive: true });
-  // The sheet goes to the bottom of the window, whatever the header takes.
+  // The sheet goes to the bottom of the window, whatever the header takes, and the bar's place is part of the air over
+  // the title. A new size is written in the next frame: written at once, it would change what is being measured.
+  /** @type {Record<string, number>} */ const sizes = {};
   const lay = () => {
-    root.style.setProperty('--sheet-top', `${header.offsetHeight}px`);
+    for (const [name, { offsetHeight: high }] of /** @type {const} */ ([['--sheet-top', header], ['--bar', bar]])) {
+      if (sizes[name] !== high) root.style.setProperty(name, `${sizes[name] = high}px`);
+    }
     under();
   };
-  if (win.ResizeObserver) new win.ResizeObserver(lay).observe(header);
+  if (win.ResizeObserver) {
+    const sized = new win.ResizeObserver(() => { win.requestAnimationFrame(lay); });
+    for (const node of [header, bar]) sized.observe(node);
+  }
   lay();
   // The bar is wanted when the mouse comes near where it stands. A finger can't come near: there it is seen.
   const mouse = win.matchMedia?.('(hover: hover)');

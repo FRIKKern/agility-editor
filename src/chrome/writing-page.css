@@ -83,7 +83,7 @@
     margin-block-start: calc(var(--kept, 0px)
       + max(0px, clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px)));
   }
-  &[data-mouse] bp-agility { --away: var(--agility-bar-height, 0px); }
+  &[data-mouse] bp-agility { --away: var(--bar, 0px); }
   & .inspector { border-color: var(--ui-border); }
   /* As high as its words, up to seven lines. It cut its last line in two. */
   & .inspector textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
