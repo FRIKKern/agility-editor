@@ -154,13 +154,15 @@ const stories = {
     // Two steps, and one of them taken back: then both Undo and Redo have something to do.
     for (const words of [' But that is a long way off.', ' Tonight there is only this.']) { await me.evaluate(`document.querySelector('bp-agility').focusBlock('r5')`); await me.key('Enter'); await me.key('End'); await me.type(words, 5); await me.key('Escape'); await me.wait(700); }
     await me.evaluate("document.querySelector('bp-agility').undo()"); await me.wait(700);
-    const shoot = async (kind, w, h, scale, scroll) => {
+    const shoot = async (kind, w, h, scale, { whole = false, clip = undefined } = {}) => {
       await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: scale, mobile: false }); await me.wait(500);
-      await me.evaluate(scroll ? `(() => { const f = document.querySelector('[data-block-id=r4]').getBoundingClientRect(), b = document.activeElement.getBoundingClientRect(); scrollTo(0, scrollY + b.top - ${scroll}); })()` : 'scrollTo(0, 0)'); await me.wait(900);
-      for (let i = 0; i < 6; i++) { await me.wait(170); const { data } = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${dir}/${kind}-${dark ? 'dark' : 'light'}-${i}.png`, Buffer.from(data, 'base64')); } };
+      // The window ends right under the picture's caption, and cuts no line in two.
+      if (whole) { h = Math.ceil(await me.evaluate("document.querySelector('[data-block-id=r4]').getBoundingClientRect().bottom")) + 14; await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: scale, mobile: false }); }
+      await me.evaluate('scrollTo(0, 0)'); await me.wait(900);
+      for (let i = 0; i < 6; i++) { await me.wait(170); const { data } = await send('Page.captureScreenshot', { format: 'png', ...clip ? { clip: { ...clip, scale: 1 } } : {} }); writeFileSync(`${dir}/${kind}-${dark ? 'dark' : 'light'}-${i}.png`, Buffer.from(data, 'base64')); } };
     const t = await me.box('We leave the oars'); await me.clickAt(t.left + 200, t.top + 14, { times: 2 }); await me.key('End'); await me.type(GOING.slice(BEGUN.length), 8); await me.mouse('mouseMoved', 1300, 860);
     await me.log(`FRONT ${await me.evaluate(`JSON.stringify([...document.querySelectorAll('[data-slot=agility-bar] ui-button')].map((b) => b.ariaLabel + ' ' + !b.hasAttribute('disabled')))`)}`);
-    await shoot('a-whole-sheet', 1440, 900, 2); await shoot('b-wide', 1600, 1000, 2); await shoot('c-close', 1200, 750, 2.4);
+    await shoot('a-whole-sheet', 1440, 900, 2); await shoot('b-wide', 1600, 1000, 2, { whole: true }); await shoot('c-close', 1440, 900, 3, { clip: { x: 0, y: 0, width: 1100, height: 690 } });
   },
   // A new page as the server gives it: as it opens, the title written, on to the text, and closed again.
   blank: async (me, hand, see, wide) => {
