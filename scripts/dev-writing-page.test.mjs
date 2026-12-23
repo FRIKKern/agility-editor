@@ -28,6 +28,12 @@ const SEEN = (/** @type {string} */ id) => `(() => {
 const still = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 500))))';
 const near = (/** @type {number[]} */ a, /** @type {number[]} */ b) => a.every((n, i) => Math.abs(n - b[i]) < 1);
 
+/** Which block is pressed, and how far the page is scrolled then: at its very top, a little down, so that only some of
+ * what goes can be scrolled, and further down. At 200 % text the tools fill the first window, and the title is whole
+ * from about 300 px. @type {Record<number, [string, number][]>} */
+const PRESSES = { 16: [['title', 0], ['title', 30], ['lead', 0], ['f', 700]],
+  32: [['title', 300], ['title', 420], ['lead', 420], ['f', 2400]] };
+
 for (const size of [16, 32]) {
   test(`at 390 px and ${size} px text the pressed word stands still while the tools go and come`, {
     skip: !findChrome(), timeout: 120000,
@@ -42,22 +48,19 @@ for (const size of [16, 32]) {
         }
       }
     };
-    // Whole at the top of the page, a little down, so that only some of it can be scrolled, and far down.
-    // At 200 % text the tools take the first window, and the title is reached a little down.
-    for (const [id, down] of /** @type {const} */ (size === 16 ? [['title', 0], ['title', 30], ['lead', 0], ['f', 700]]
-      : [['title', 60], ['title', 420], ['lead', 420], ['f', 2400]])) {
+    for (const [id, down] of PRESSES[size]) {
       const at = `${id} at ${down}`;
       await open('/', READY, 'light');
       await evaluate(`scrollTo(0, ${down}); ${still}`);
       const before = await evaluate(SEEN(id));
       ok(before.words[1] > 0 && before.words[1] < 660, `${at}: in the window ${JSON.stringify(before)}`);
       ok(before.tools.length > 3, `${at}: the tools are there ${before.tools}`);
-      if (id === 'title' && down < 61) await capture(`writing-press-before-${size}`, 'body');
+      if (id === PRESSES[size][0][0] && down === PRESSES[size][0][1]) await capture(`writing-press-before-${size}`, 'body');
       await tap([before.words[0] + 24, before.words[1] + 14], 2);
       await until(() => evaluate(SEEN(id)), (now) => now?.open);
       await evaluate(still);
       const writing = await evaluate(SEEN(id));
-      if (id === 'title' && down < 61) await capture(`writing-press-after-${size}`, 'body');
+      if (id === PRESSES[size][0][0] && down === PRESSES[size][0][1]) await capture(`writing-press-after-${size}`, 'body');
       t.diagnostic(`${at}: ${JSON.stringify([before.words, writing.words, before.scrolled, writing.scrolled])}`);
       ok(near(writing.words, before.words), `${at}: it stands still ${before.words} ${writing.words}`);
       deepEqual(writing.tools, ['Undo', 'Redo'], at);
