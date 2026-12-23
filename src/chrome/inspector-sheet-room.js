@@ -34,9 +34,8 @@ export function fitSheetToRoom(win, aside) {
     selection = false;
     queued = '';
     const now = parseFloat(sheet.style.maxHeight) || 0;
-    sheet.style.removeProperty('max-height');
     const style = win.getComputedStyle(aside);
-    if (style.position !== 'sticky' || style.bottom === 'auto') return;
+    if (style.position !== 'sticky' || style.bottom === 'auto') return void sheet.style.removeProperty('max-height');
     const editor = aside.previousElementSibling;
     // Replacing a long image form with the last block can leave the first field above the sheet.
     // Give its disabled Delete explanation room on selection, keeping the block and ring visible.
@@ -55,7 +54,11 @@ export function fitSheetToRoom(win, aside) {
     }
     const above = editor?.getBoundingClientRect().bottom ?? 0;
     const room = Math.floor(win.innerHeight - above - (parseFloat(style.marginTop) || 0));
-    const fits = room > (parseFloat(style.maxHeight) || Infinity) ? (grow ? room : Math.min(room, now)) : 0;
+    // All is measured by now. Between these two lines nothing may ask where a thing is: laid out at its cap for a
+    // moment, a grown sheet makes the page shorter, and near its end the browser scrolls it up, 434 px on a phone.
+    sheet.style.removeProperty('max-height');
+    const cap = parseFloat(style.maxHeight) || Infinity;
+    const fits = room > cap ? (grow ? room : Math.min(room, now)) : 0;
     if (fits) sheet.style.maxHeight = `${fits}px`;
     if (fits > now) wholeFromTop(win, sheet);
   };
