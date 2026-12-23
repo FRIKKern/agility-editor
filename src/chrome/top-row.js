@@ -21,7 +21,7 @@ const RESULT = 'Show result';
 export function keepRowInView({ doc, header, bar, steps, said, small }) {
   const win = doc.defaultView, root = doc.documentElement;
   if (!win) return;
-  let held = 0;
+  let held = 0; // with what hangs under the row
   // The bar under the row, once the page has scrolled: only while it is asked for, or says that it changes the page.
   const shown = () => !!bar && (bar.hasAttribute('data-wanted') || bar.contains(doc.activeElement)
     || !!bar.querySelector('[data-open], [data-on]'));
@@ -37,7 +37,8 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     const own = steps && said && from(said) >= from(steps) + steps.offsetHeight ? from(said, 2) : undefined;
     const out = outs.find((over) => (height - over) * 5 <= win.innerHeight) ?? own;
     header.style.top = out === undefined ? 'auto' : `${0 - out}px`;
-    held = out === undefined ? 0 : height - out;
+    const hangs = said && win.getComputedStyle(said).position === 'absolute' ? said.offsetHeight : 0;
+    held = out === undefined ? 0 : height - out + hangs;
     root.toggleAttribute('data-under', win.scrollY > 0);
     root.toggleAttribute('data-away', win.scrollY > 0 || small());
     again();
@@ -62,14 +63,15 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
 
 /**
  * The next step: Check page, and Publish request once this version has passed, then the one filled button in the row.
- * Where only one of them has room (`alone`, and [data-one] on the row), it is the next one that shows.
+ * Where only one of them has room (`alone`), it is the next one that shows.
  * @param {{ doc: Document, header: HTMLElement, check: HTMLElement | null, group: HTMLElement | null,
  *   alone: () => boolean }} ctx `group`: Publish request's place
+ * @returns {() => void} for when `alone` changes
  */
 export function showNextStep({ doc, header, check, group, alone }) {
   const button = check?.querySelector('button');
   const publish = /** @type {HTMLElement | null | undefined} */ (group?.querySelector('[data-slot=button]'));
-  if (!check || !button || !group || !publish) return;
+  if (!check || !button || !group || !publish) return () => {};
   // The next step is the heavier word. Each has the room it takes then, so nothing moves.
   for (const [place, slot] of [[check, button], [group, publish]]) {
     const room = doc.createElement('span');
@@ -77,9 +79,10 @@ export function showNextStep({ doc, header, check, group, alone }) {
     room.textContent = slot.textContent;
     room.style.cssText = 'grid-area:1/1;block-size:0;visibility:hidden;font:600 0.875rem/1 var(--ui-font-sans);'
       + 'padding-inline:var(--word)';
-    Object.assign(place.style, { display: 'inline-grid', justifyItems: 'end' });
+    place.style.justifyItems = 'end';
     place.append(room);
   }
+  publish.style.paddingInline = 'calc(var(--word) - 1px)'; // also filled
   let passed = false, since = -Infinity;
   const weigh = () => {
     const was = passed;
@@ -91,11 +94,13 @@ export function showNextStep({ doc, header, check, group, alone }) {
     Object.assign(publish.style, { fontWeight: passed ? '600' : '', marginInlineEnd: passed ? '' : 'var(--out)' });
     publish.dataset.variant = passed ? 'solid' : 'ghost';
     const next = passed && button.textContent !== RESULT ? 'publish' : 'check';
-    if (header.dataset.next === next) return;
     header.dataset.next = next;
     // Focus never goes with the button that gives way.
-    const [gone, to] = next === 'publish' ? [check, publish] : [group, button];
-    if (alone() && gone.contains(doc.activeElement)) to.focus({ preventScroll: true });
+    const [gone, to, stays] = next === 'publish' ? [check, publish, group] : [group, button, check];
+    const held = gone.contains(doc.activeElement);
+    stays.style.display = 'inline-grid';
+    gone.style.display = alone() ? 'none' : 'inline-grid';
+    if (alone() && held) to.focus({ preventScroll: true });
   };
   group.addEventListener('click', (event) => {
     if (!alone() || performance.now() - since >= REST) return;
@@ -109,4 +114,5 @@ export function showNextStep({ doc, header, check, group, alone }) {
     watch.observe(button, { childList: true, characterData: true, subtree: true });
   }
   weigh();
+  return weigh;
 }

@@ -6,6 +6,7 @@ import { EDGE, ROW_HEIGHT, rowHeight, TRIGGER, UNSEEN } from './calm-bar.js';
 import { drawFound } from './found-words.js';
 import { mountPublishWhy } from './publish-why.js';
 import { saidPlace } from './said-place.js';
+import { offerWhole } from './said-whole.js';
 import { keepRowInView, showNextStep } from './top-row.js';
 import { layTheSheet } from './writing-page.js';
 
@@ -21,9 +22,8 @@ const CORNER = `polygon(
 /** Where the header is two rows; where text is so large that one of the last two buttons has room; and where the
  * surfaces go into More so that a wider header still is one row. 600 and 1000 px at 16 px text. */
 const PHONE = '(width < 600px)', LARGE = '(width < 37.5em)', TIGHT = '(width < 62.5em)';
-/** The room a sentence needs in its short form, in rem, as on a phone; and the height of a line of its own, with the
- * gap over it (said-place.js). */
-const SENTENCE = 23, LINE = 'calc(clamp(1.25rem, (20rem - 100vw)*999, 2.5rem) + 4px)';
+/** The height of a phone's line for messages, with the gap over it (said-place.js). */
+const LINE = 'calc(clamp(1.25rem, (20rem - 100vw)*999, 2.5rem) + 4px)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
@@ -117,10 +117,10 @@ export function mountHeader({ doc, editor, nav }) {
   const name = find('h1', header);
   if (name) name.style.cssText = 'font-size:0.875rem;font-weight:600;margin-inline-end:var(--word, 0)';
   Object.assign(header.style, { position: 'sticky', zIndex: '3', alignItems: 'center', justifyContent: 'flex-start',
-    gap: '4px var(--apart, 1.25rem)' });
+    gap: '4px var(--apart, 1.25rem)', background: 'inherit', transition: 'border-color 120ms ease-out' });
   // The empty middle is after Redo, or in what the page says there.
   if (steps) Object.assign(steps.style, { gap: 'var(--gap, 0px)', marginInlineEnd: 'auto' });
-  if (said) said.style.order = '0';
+  if (said) Object.assign(said.style, { order: '0', background: 'inherit' });
   // Reset stands last in More, away from the rest.
   if (live) reset?.before(live);
   if (live) Object.assign(live.style, { display: 'block', inlineSize: 'fit-content' });
@@ -137,26 +137,12 @@ export function mountHeader({ doc, editor, nav }) {
     nav.insertBefore(node, next);
     if (at !== doc.activeElement && node.contains(at)) at?.focus({ preventScroll: true });
   };
-  /** Whether what the page says has a line of its own, kept free also when nothing is said: on a phone, and where the
-   * row's middle is too narrow for a sentence. */
-  const under = () => {
-    if (small()) return true;
-    const style = win?.getComputedStyle(header), px = (/** @type {string | undefined} */ size) => parseFloat(size) || 0;
-    const wide = header.clientWidth - px(style?.paddingLeft) * 2, gap = px(style?.columnGap);
-    const taken = [brand, add, steps, more, last, ...web() && surfaces?.closest('#more') ? [] : [surfaces]]
-      .reduce((sum, node) => sum + (node ? node.getBoundingClientRect().width + gap : 0), 0);
-    return header.clientWidth > 0 && wide - taken < SENTENCE * px(win?.getComputedStyle(doc.documentElement).fontSize);
-  };
-  // Beside Redo, or under the row, also when it needs more lines than there is room for (said-place.js). It stays where
-  // it is while the focus is in it.
+  // Beside Redo; on a phone on a line of its own under the row. Words that must be read whole, as an error, hang under
+  // the row when they need more room than there is (said-place.js), and move nothing. Tab follows, but the place stays
+  // where it is while the focus is in it.
   const placeSaid = () => {
     if (!said || (said.parentElement === nav && said.contains(doc.activeElement))) return;
-    const line = under(), own = line || said.style.flexBasis === '100%';
-    said.toggleAttribute('data-own', own);
-    // Its line is part of the air over the title (writing-page.css).
-    const { style } = doc.documentElement, high = line ? LINE : '0px';
-    if (style.getPropertyValue('--line') !== high) style.setProperty('--line', high);
-    if (own) put(said, null);
+    if (small() || said.style.flexBasis === '100%' || said.hasAttribute('data-hang')) put(said, null);
     else if (steps?.nextElementSibling !== said) put(said, steps ? steps.nextElementSibling : tabs ?? last);
   };
   const fit = () => {
@@ -179,18 +165,20 @@ export function mountHeader({ doc, editor, nav }) {
     if (surfaces) surfaces.style.margin = away ? '0 0 0.75rem' : '0 -3px';
     const to = away ? /** @type {HTMLElement | null} */ (more.querySelector('button')) : at;
     if (had) to?.focus({ preventScroll: true });
-    header.toggleAttribute('data-one', alone());
     if (check) check.style.marginInlineEnd = alone() ? 'var(--out)' : '';
+    said?.toggleAttribute('data-own', small());
+    // That line is part of the air over the title (writing-page.css).
+    doc.documentElement.style.setProperty('--line', small() ? LINE : '0px');
     placeSaid();
+    weigh();
   };
+  const weigh = showNextStep({ doc, header, check, group: publish, alone });
   fit();
   for (const width of [phone, large, tight]) width?.addEventListener?.('change', fit);
   if (win?.MutationObserver) {
     if (surfaces) new win.MutationObserver(fit).observe(surfaces, { attributeFilter: ['value'] });
-    if (said) new win.MutationObserver(placeSaid).observe(said, { attributeFilter: ['style'] });
+    if (said) new win.MutationObserver(placeSaid).observe(said, { attributeFilter: ['style', 'data-hang'] });
   }
-  const sized = win?.ResizeObserver && new win.ResizeObserver(placeSaid);
-  for (const node of [header, steps, last]) if (node) sized?.observe(node);
-  showNextStep({ doc, header, check, group: publish, alone });
+  if (said) offerWhole({ doc, said });
   keepRowInView({ doc, header, bar, steps, said, small });
 }

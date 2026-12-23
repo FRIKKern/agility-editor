@@ -91,7 +91,8 @@ function steps({ alone = false } = {}) {
   showNextStep({ doc, header, check, group, alone: () => alone });
   const passes = async (on = true) => { publish.toggleAttribute('data-disabled', !on); await soon(); };
   return { doc, header, button, publish, passes, published: () => published,
-    look: () => [button.dataset.variant, publish.dataset.variant, header.dataset.next] };
+    look: () => [button.dataset.variant, publish.dataset.variant, header.dataset.next],
+    seen: () => [check, group].map(({ style }) => style.display !== 'none') };
 }
 
 test('nothing is filled before this version has passed, and then Publish request alone', async () => {
@@ -113,6 +114,7 @@ test('where it takes Check page’s place, a second press on that place does not
     publish.click();
   }
   assert.deepEqual([one.published(), both.published()], [0, 1], 'beside Check page it is a press like any other');
+  assert.deepEqual([one.seen(), both.seen()], [[false, true], [true, true]]);
   assert.ok(one.doc.activeElement === one.publish, 'focus goes on to what took the place');
   now += REST;
   one.publish.click();

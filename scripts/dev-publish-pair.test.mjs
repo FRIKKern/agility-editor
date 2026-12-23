@@ -128,8 +128,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.ok(first.frame && first.frame.right > first.frame.left, `${at}: Screen size is visible`);
         assert.equal(first.page, 0, `${at}: no sideways scroll`);
         assert.equal(first.expanded, 'false', `${at}: the viewport tools start folded`);
-        // 390 and 768 px have a line for messages under the row.
-        const most = phone ? 170 : first.line ? 136 : 112;
+        const most = phone ? 170 : 112; // a phone has a line for messages
         assert.ok(first.bar.bottom <= most, `${at}: the bar ends at ${first.bar.bottom}`);
         await shot('first-load');
 

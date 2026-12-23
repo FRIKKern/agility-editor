@@ -10,20 +10,34 @@
     --ui-background: light-dark(var(--agility-paper-light, var(--bark-base-background)), var(--bark-base-background));
     background: var(--ui-background);
   }
-  /* The row at the window's top, with a line once the page runs under it. */
   & .top {
     border-block-end-color: transparent;
-    background: inherit;
-    transition: border-color 120ms ease-out;
     & nav::before { display: none; }
     & :is([data-slot=button], [data-slot=popover-trigger], [role=radio]) { font-weight: 400; }
   }
   &[data-under] .top { border-block-end-color: var(--ui-border); }
   /* What the page says is quieter than what is written, but for what went wrong. */
   & [data-slot=agility-said] {
+    position: relative;
     margin-inline-start: var(--word);
-    flex-basis: 8rem !important;
+    flex-basis: 0 !important;
     &[data-own] { flex-basis: 100% !important; margin-inline-start: 0; }
+    /* One line in the row, cut short (said-whole.js). What must be read whole hangs under it, and moves nothing. */
+    &:not([data-own]) {
+      min-height: 1.25rem !important;
+      &:not([style*="100%"], [data-hang]) [data-fits] > p {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap !important;
+      }
+      &:is([style*="100%"], [data-hang]) {
+        position: absolute;
+        inset: 100% 0 auto;
+        margin: 0;
+        padding: 0.25rem 1rem 0.5rem;
+        border-block-end: 1px solid var(--ui-border);
+      }
+    }
   }
   & [data-slot=agility-said-line] p:not(#draft-error:not([data-saving])) {
     color: var(--bark-inverse-muted-pressed, var(--ui-foreground));
@@ -52,12 +66,6 @@
     }
   }
 
-  & [data-slot=agility-publish] [data-slot=button] { padding-inline: calc(var(--word) - 1px); }
-  /* The next step alone (top-row.js). */
-  & .top[data-one][data-next=check] [data-slot=agility-publish], & .top[data-one][data-next=publish] #check {
-    display: none;
-  }
-
   /* A switch has a frame round what is chosen. */
   & :is(.top, [data-slot=agility-bar]) [data-slot=segmented-control]:not([data-slot=popover-content] *) {
     border-color: transparent;
@@ -81,8 +89,8 @@
     box-sizing: border-box;
     min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px);
   }
-  /* Over the title is the air a reader gets (page-css.js). A bar that is away, or a line for messages, is part of it.
-     An open Email or Terminal needs the room. */
+  /* The air a reader gets over the title (page-css.js). A bar that is away, or a phone's line for messages, is part of
+     it. An open Email or Terminal needs the room. */
   & bp-agility > [data-slot$=canvas] { margin-block-start: var(--kept, 0px); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
     margin-block-start: calc(var(--kept, 0px)
@@ -109,8 +117,8 @@
   }
 }
 
-/* Wide, Compact and View keep their place under the row, at the page's top. They are away while a text is open or no
-   block is chosen, where a mouse can ask for them; on a phone; and once the page has scrolled. */
+/* Wide, Compact and View are away while a text is open or no block is chosen, where a mouse can ask for them; on a
+   phone; and once the page has scrolled. */
 :root[data-sheet] [data-slot=agility-bar] {
   --bar-line: transparent;
   pointer-events: var(--press, auto);
@@ -135,7 +143,7 @@
   /* While writing: the text, and one row with Undo and Redo. */
   :root[data-sheet][data-writing] {
     & :is(.top > div, .top nav > :not([data-slot=toolbar], [data-slot=agility-said])) { display: none !important; }
-    /* What is said ends at the edge beside them; in large text on a row of its own. */
+    /* What is said ends at the edge beside them. */
     & [data-slot=agility-said] {
       @media (min-width: 22em) { flex-basis: 0 !important; & > * > * { justify-content: flex-end; } }
       /* With a button: one line, there or, too long, under them from the left edge. */

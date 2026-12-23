@@ -1,8 +1,8 @@
 // The row at the top of Agility's own page, in headless Chrome at 1440, 1280, 768 and 390 px, and at 200 % text: 20 px
 // between two words, 40 between two groups, and the page's edge at both ends. Nothing is filled before the check has
 // passed, then Publish request alone, and the check moves nothing but what it changes. Undo stands in one place,
-// whatever the page says and wherever it is scrolled to, and a block that is chosen or written in never comes in under the row.
-// What to do next is named, and why it can't be published. With AGILITY_EVIDENCE_DIR set it saves row-….png there.
+// whatever the page says and wherever it is scrolled to, and a block that is chosen or written in never comes in under
+// the row. Messages are cut short in it, with the whole of them for a press; what went wrong is said whole. With AGILITY_EVIDENCE_DIR set it saves row-….png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { devLooks, EDITOR, lookName } from '../test-support/dev-looks.mjs';
@@ -71,7 +71,19 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
         await evaluate(`import('/src/element/key-note.js').then(({ sayKey }) =>
           sayKey(document.querySelector('[data-slot=agility-canvas]'), ${JSON.stringify(said)}))`);
         await still();
-        deepEqual((await evaluate(ROW)).words.undo, words.undo, `“${said}”`);
+        const now = await evaluate(ROW), what = `“${said.slice(0, 20)}”`;
+        deepEqual(now.words.undo, words.undo, what);
+        // In the row they are cut short, and a press gives the whole of them.
+        if (phone) continue;
+        deepEqual([now.ends, now.title], [rest.ends, rest.title], `${what}: the row is as high, and the page still`);
+        if (said.length < 20) continue;
+        await click('[data-slot=agility-said-open]');
+        await still();
+        const whole = "document.querySelector('[data-slot=agility-said-whole]:popover-open')?.textContent";
+        equal(await evaluate(whole), said);
+        await shot('row-5-whole');
+        await page.key('Escape');
+        await still();
       }
       await evaluate('scrollTo(0, 500)');
       await stays('scrolled');
@@ -88,6 +100,25 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
         await shot(`row-3-${how.replace(' ', '-')}`);
       }
       await page.key('Escape');
+
+      // A save that fails is said whole, with its button, and moves nothing either.
+      await page.open(look, longArticle(3));
+      const before = await evaluate(ROW);
+      await evaluate(`(() => { const real = fetch; window.fetch = async (to, init) => init?.method === 'PUT'
+        ? Response.json({ error: 'The disk is full.' }, { status: 500 }) : real(to, init); })();
+        ${EDITOR}.apply({ op: 'patch-block', id: 'p1-1', set: { text: 'New.' } })`);
+      await wait(`!document.querySelector('#retry-save').hidden`);
+      await still();
+      await still();
+      await shot('row-6-not-saved');
+      const failed = await evaluate(ROW);
+      ok(/The disk is full\.[^]*Retry save/.test(failed.said), failed.said);
+      deepEqual(failed.words.undo, before.words.undo);
+      if (!phone) deepEqual([failed.ends, failed.title], [before.ends, before.title]);
+      ok(await evaluate(`['#draft-error', '#retry-save button'].every((at) => { const node = document.querySelector(at),
+        r = node.getBoundingClientRect(); return node.scrollWidth <= node.clientWidth && r.bottom <= innerHeight
+          && node.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })`),
+      'whole, and on top');
 
       await page.open(look, longArticle(3));
       await evaluate(PASS);

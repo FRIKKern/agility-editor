@@ -1,10 +1,10 @@
 // The one place where the page says something: how saving went, what the author just did, what else to know.
-// It is last in the bar: beside the buttons if there is room, else on a line under them.
+// It is last in the bar: beside the buttons, or on a line under them.
 // It has its height also when nothing is said, so nothing moves.
 // - The first in ORDER that has something to say is shown; of answers to what the author did, the newest.
-// - A part with focus in it is never covered.
+// - A part with focus is never covered.
 // - What stands until something is done about it is shown together, when nothing goes before it.
-// - What is covered is `hidden`, buttons and all, and comes back.
+// - What is covered is `hidden`, and comes back.
 // - One live region reads each message once, also one that is covered. The parts themselves are not live.
 import { followHands } from '../canvas/hands.js';
 import { fitWords, forTouch, shortOf, write } from './said-fit.js';
@@ -33,7 +33,7 @@ const HEIGHT = 'clamp(1.25rem,(20rem - 100vw)*999,2.5rem)';
 const HOLD = `flex:1 1 20rem;min-width:0;order:2;align-self:center;min-height:${HEIGHT}`;
 const LINE = 'display:grid;align-items:center;font-size:0.875rem;line-height:1.25rem;color:var(--ui-foreground);';
 const SHOWN = 'display:flex;flex-wrap:wrap;align-items:center;gap:0.25rem 0.75rem;min-width:0';
-/** How long to gather what is said at one time, and how long it stays for a screen reader to come upon, in ms. */
+/** How long to gather what is said at one time, and how long it stays for a screen reader, in ms. */
 const GATHER = 50, STAY = 2000;
 
 /** Where words go in `editor`, made the first time; null without a bar.
@@ -113,7 +113,7 @@ function later(place, run, ms) {
   place.timers.add(timer);
 }
 
-/** The editor is taken down, and all this stops. Put back, it starts again when something is said.
+/** The editor is taken down, and this stops. Put back, it starts when something is said.
  * @param {Element | null} editor */
 export function stopSaid(editor) {
   places.get(lines.get(editor?.querySelector(BAR)))?.stop?.();
@@ -219,6 +219,7 @@ export function putSaid(editor, nodes, kind, { fits = false, speaks, empty } = {
   const box = line.ownerDocument.createElement('div');
   box.append(...nodes);
   box.hidden = true;
+  box.toggleAttribute('data-fits', fits || kind === 'check'); // one line (writing-page.css)
   box.style.cssText = 'display:none';
   if (node.hasAttribute('role')) node.setAttribute('aria-live', 'off');
   places.get(line)?.parts.push({ box, nodes, fits, empty, at: 0, last: '', kind: typeof kind === 'function' ? kind
@@ -239,7 +240,7 @@ export function sayIn(node, text, fewer = {}) {
   settle(/** @type {HTMLElement} */ (line));
 }
 
-/** Another page has been put in: what was said of the one before goes. @param {Element | null} editor */
+/** Another page is put in: what was said of the one before goes. @param {Element | null} editor */
 export function emptySaid(editor) {
   const line = saidPlace(editor);
   if (!line) return;

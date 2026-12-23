@@ -49,7 +49,9 @@ export function write(node, text, words = text) {
 export function fitWords(node, full, fewer, free) {
   const touch = forTouch(node.ownerDocument, full, fewer), text = touch || full;
   const { shown = text, short = '' } = touch ? {} : fewer;
-  const fits = (/** @type {string} */ words) => { write(node, text, words); return node.offsetHeight <= free + 1; };
+  const fits = (/** @type {string} */ words) => { write(node, text, words);
+    // Too high, or, kept on one line (writing-page.css), too wide.
+    return node.offsetHeight <= free + 1 && !(node.scrollWidth > node.clientWidth); };
   for (const words of short ? [shown, short] : [shown]) {
     if (fits(words)) return;
     const names = [...words.matchAll(/“([^“”]*)”/g)].map(([, name]) => name.split(' ').length);
