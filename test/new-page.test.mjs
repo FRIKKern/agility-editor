@@ -475,7 +475,7 @@ test('the bar’s Undo: for the first letters, then for Reset, and never the wro
   const undo = () => { const b = p.bar('Undo'); return b.hasAttribute('data-disabled') ? 'off' : b.title; };
   equal(undo(), 'off');
   await p.type('Mine');
-  equal(undo(), 'Undo', 'the letters are no step yet, and can be undone');
+  equal(undo(), 'Undo: what you wrote', 'the letters are no step yet, and can be undone');
   // Reset with the text open: it closes, its words are a step, and what it lent goes back before Reset lends its own.
   p.s.hold = false; // a server that answers at once: Reset waits for a save
   await p.press(p.byId('reset'));

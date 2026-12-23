@@ -99,19 +99,30 @@ export function mountWritingPage(doc, editor) {
       written(); // a menu may have taken the release
     }, true);
     // The first letters on a page are no step yet, so the bar has nothing to undo. Undo puts them in the page and takes
-    // them back, as ⌘Z does, so it is lent that for as long as the text is open.
+    // them back, as ⌘Z does, so it is lent that for as long as the text they are in is open and has them.
     const undo = find('ui-button[aria-label=Undo] [data-slot=button]', bar);
-    let lent = false;
-    canvas.addEventListener('input', () => {
-      if (lent || !undo?.hasAttribute('data-disabled') || !find(TEXT, canvas)) return;
-      lent = true;
-      lendUndo(bar, { title: 'Undo: what you wrote', run: () => /** @type {any} */ (editor).undo() });
+    /** The words each text was opened with. @type {WeakMap<Element, string>} */ const words = new WeakMap();
+    /** @type {Element | null} */ let lent = null;
+    let back = () => {};
+    const lend = () => {
+      const text = /** @type {HTMLTextAreaElement | null} */ (find(TEXT, canvas));
+      const typed = !!text && words.get(text) !== text.value;
+      if (lent && !(typed && lent === text)) {
+        lent = null;
+        back();
+      }
+      if (!typed || lent || !undo?.hasAttribute('data-disabled')) return;
+      lent = text;
+      back = lendUndo(bar, { title: 'Undo what you wrote', run: () => /** @type {any} */ (editor).undo() });
+    };
+    canvas.addEventListener('focusin', ({ target }) => {
+      const text = /** @type {HTMLTextAreaElement} */ (target);
+      if (text.matches(TEXT) && !words.has(text)) words.set(text, text.value);
     });
+    canvas.addEventListener('input', lend);
     new Observer(() => {
       written();
-      if (!lent || find(TEXT, canvas)) return;
-      lent = false;
-      lendUndo(bar, null);
+      lend();
     }).observe(canvas, { childList: true, subtree: true });
     // Wider, what went is back over the open text, and the air for it goes.
     win.matchMedia?.(PHONE)?.addEventListener?.('change', () => {
