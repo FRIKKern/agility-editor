@@ -333,6 +333,20 @@ test('a second click in the same text, with blanks written before it: the letter
   }
 });
 
+test('a third click in the same text, after a blank: each letter where the click was', async (t) => {
+  const me = await open(t, asks);
+  await me.click('p1', 7);
+  await me.press('!');
+  for (const [at, letters] of /** @type {[number, string][]} */ ([[5, 'word '], [2, 'X'], [4, 'Y']])) {
+    await me.click('h1', at);
+    await me.press(letters);
+  }
+  for (let i = 0; i < 6; i++) { await me.answer(); await later(); }
+  await me.key('Escape');
+  for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+  deepEqual(me.words(), ['DrXafYtword', 'Another! paragraph']);
+});
+
 test('the same in a heading, where two blanks become one', async (t) => {
   const me = await open(t, asks), { editor } = me, page = editor.section;
   page.blocks[0] = { id: 'h1', type: 'heading', level: 1, heading: 'Draft' };

@@ -156,7 +156,9 @@ export function oneClick(canvas, ctrl, open, release) {
     box.setRangeText(letters, from, box.selectionEnd, 'end');
     // A click that waits in the same text was aimed at the words as they were.
     for (const later of waiting) {
-      if (later.id !== press.id || later.words !== value || later.at === undefined) continue;
+      if (later.id !== press.id) continue;
+      later.at = placeKept(later.words, later.at, value, textField(blockOf(press.id)) !== 'heading');
+      if (later.at === undefined) continue;
       if (later.at >= from) later.at += box.value.length - value.length;
       later.words = box.value;
     }
