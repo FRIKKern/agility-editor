@@ -136,8 +136,11 @@ export function agility(me) {
       await me.settle();
       if (!fails && me.unsaved()) {
         // The save that failed is not sent again by itself, but with the next change.
-        editor.apply({ op: 'patch-block', id: ids()[0], set: { tone: 'lead' } }, 'Changed');
+        const { id, tone } = editor.section.blocks.find((/** @type {any} */ { type }) => type === 'paragraph');
+        const set = { tone: tone === 'lead' ? 'body' : 'lead' };
+        assert.ok(editor.apply({ op: 'paragraph-content', id, tone: true, set }, 'Changed'), 'the change is taken');
         await me.settle();
+        assert.ok(!me.unsaved(), 'the next change is saved, and the words with it');
       }
       // Agility's own page says it in words. An app is told that it holds something unsaved, and says it itself.
       const told = editor.draftStore ? UNSAVED.test(said()) : me.unsaved();

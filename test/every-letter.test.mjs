@@ -15,10 +15,13 @@ const TODO = { 'the page is drawn again': 'an open text closes when the page is 
 /** @type {import('../test-support/every-letter.mjs').Step[]} */
 const FAILS = [['press', 0], ['type', 2], ['happens', 'the next saves fail'], ['press', 1], ['type', 1],
   ['happens', 'every save is answered'], ['happens', 'saves work again'], ['type', 2], ['Escape']];
+/** Nothing more is written: the words go with the next change to the page, whatever it is. */
+const FAILS_LAST = FAILS.slice(0, -2);
 
 for (const [where, way] of Object.entries(WAYS)) {
   test(`${where}: every letter is accounted for in the named moments`, async (t) => {
-    const all = Object.assign({ 'a save fails, and saves work again': FAILS }, MOMENTS, MARKED,
+    const all = Object.assign({ 'a save fails, and saves work again': FAILS,
+      'a save fails, and nothing more is written': FAILS_LAST }, MOMENTS, MARKED,
       ...HAPPENS.map(momentsWith));
     for (const [name, steps] of Object.entries(all)) {
       await t.test(name, async (t) => { assert.ok(await everyLetter(agility(await way(t)), steps)); });
