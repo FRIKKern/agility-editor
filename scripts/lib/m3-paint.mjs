@@ -21,7 +21,7 @@ function paint(view, selector, cornerPaint) {
   const doc = view.document, root = doc.querySelector(selector);
   const css = (el) => view.getComputedStyle(el);
   const clear = 'rgba(0, 0, 0, 0)';
-  // The bar's tools are away until they are wanted (src/chrome/writing-page.css): then nothing of them is painted.
+  // The bar's tools can be away (writing-page.css).
   const visible = (el) => el.getClientRects().length && css(el).visibility === 'visible'
     && el.checkVisibility({ opacityProperty: true });
   const background = (el) => {
@@ -42,6 +42,9 @@ function paint(view, selector, cornerPaint) {
     }
     return bg;
   };
+  // Off on Agility's own page, no save failed or refused (docs/decisions/0015).
+  const OFF = ':root[data-sheet]:not(:has(#draft-error:not(:empty, [data-saving]))) :is(.top, .inspector, '
+    + '[data-slot=agility-bar]) :is([data-slot=button], [data-slot=popover-trigger])[data-disabled]:not(ui-dialog *)';
   const text = [], boundary = [];
   const history = doc.activeElement?.matches('[role=toolbar] :is(button, [role=button])')
     && ['Undo', 'Redo'].includes(doc.activeElement.textContent.trim()) ? doc.activeElement : null;
@@ -66,7 +69,8 @@ function paint(view, selector, cornerPaint) {
         : el.matches('[data-slot=agility-mail-inbox-note]') ? 'inbox'
         : el.closest('pre[data-slot=agility-tui-frame]') ? 'terminal'
         : el.matches('[data-slot=agility-form] > p:last-child') ? 'note' : '';
-      text.push([words.slice(0, 60), css(el).color, background(el), !!el.closest('bp-agility [data-block-id]'), kind]);
+      text.push([words.slice(0, 60), css(el).color, background(el), !!el.closest('bp-agility [data-block-id]'), kind,
+        !!el.closest(OFF)]);
       if (history?.contains(el)) historyText.push(text.at(-1));
     }
   }
@@ -106,12 +110,11 @@ function paint(view, selector, cornerPaint) {
     if (el.matches('[role=toolbar]') && !parseFloat(style.borderTopWidth)) continue;
     if (el.dataset.slot === 'agility-block' && el.querySelector('textarea[data-slot=agility-text]')) continue;
     const outside = background(el.parentElement);
-    // On Agility's own page most tools are words with no frame or fill, measured as text above. A switch has its frame
-    // round what is chosen, measured below.
+    // On Agility's own page most tools are words with no frame or fill. A switch has its frame round what is chosen.
     if (doc.documentElement.dataset.sheet !== undefined && style.borderTopColor === clear
       && (el.matches('[role=radiogroup]') || background(el) === outside)
       && el.matches('[role=radiogroup], [data-slot=button], [data-slot=popover-trigger]')) {
-      // Undo or Redo with the focus has its ring all the way round.
+      // A focused Undo or Redo has its ring all the way round.
       if (el === history) for (let side = 0; side < 4; side++) {
         boundary.push([name(el), style.boxShadow.match(/rgb\([^)]+\)/)?.[0], outside]);
         historyEdges.push(boundary.at(-1));
@@ -160,9 +163,6 @@ export function ratio(ink, bg, label) {
   return contrastRatio(a, b);
 }
 
-// What is switched off is muted on Agility's own page, never heavier than what works. It is BarkUI's muted ink there.
-const OFF = 4.5;
-
 export async function readPaint(tab, selector) {
   // Let the page's own finite colour and disabled-state transitions complete before reading the settled state.
   await tab.evaluate(`document.body.offsetHeight;
@@ -174,8 +174,8 @@ export async function readPaint(tab, selector) {
   if (selector === 'body') {
     ok(text.some((r) => r[3]) && text.some((r) => !r[3] && r[0] === 'Check page'), 'canvas and chrome text');
   }
-  const minimum = (pairs, floor) => Math.min(...pairs.map(([name, fg, bg, , kind]) => {
-    const value = ratio(fg, bg, name);
+  const minimum = (pairs, law) => Math.min(...pairs.map(([name, fg, bg, , kind, off]) => {
+    const value = ratio(fg, bg, name), floor = off ? 4.5 : law;
     ok(value >= floor, `${kind || 'paint'}: ${name}: ${value} below ${floor}:1 (${fg} on ${bg})`);
     return value;
   }));
@@ -186,14 +186,14 @@ export async function readPaint(tab, selector) {
   for (const key of ['bound', 'value', 'note', 'validation', 'preheader', 'inbox', 'terminal',
     'description', 'notice', 'eyebrow', 'disabledText', 'option']) {
     const runs = text.filter((r) => r[4] === key);
-    if (runs.length) specific[key] = minimum(runs, key === 'disabledText' ? OFF : law.threshold.text);
+    if (runs.length) specific[key] = minimum(runs, law.threshold.text);
   }
   const inlineFocus = inline ? await ring(tab, 'inline Heading') : undefined;
   const historyPaint = historyText.length && historyEdges.length === 4 ? {
     text: minimum(historyText, law.threshold.text), boundary: minimum(historyEdges, law.threshold.nonText),
   } : undefined;
-  const works = text.filter((r) => r[4] !== 'disabledText');
-  return { ...specific, historyPaint, inlineFocus, samples: text.length, text: minimum(works, law.threshold.text),
+  return { ...specific, historyPaint, inlineFocus, samples: text.length,
+    text: minimum(text.filter((r) => !r[5]), law.threshold.text),
     boundary: Math.min(inlineFocus ?? Infinity, minimum(boundary, law.threshold.nonText)) };
 }
 

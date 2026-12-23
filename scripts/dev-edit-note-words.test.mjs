@@ -49,6 +49,13 @@ const UNDER = `(() => {
   return [words, controls, meets(f) ? [focus.localName] : [], shown];
 })()`;
 
+const COVERED = `(() => {
+  const words = document.createRange();
+  words.selectNodeContents(document.querySelector('bp-agility [data-slot=agility-canvas] h1'));
+  const bar = document.querySelector('[data-slot=agility-bar]').getBoundingClientRect();
+  return words.getBoundingClientRect().bottom <= bar.bottom + 1;
+})()`;
+
 test('the edit note covers none of the canvas\'s words, no control and not the box, at 390 and 320', {
   skip: !findChrome(), timeout: 300000,
 }, async (t) => {
@@ -98,6 +105,7 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
           const under = await evaluate(UNDER);
           // At 200 % text the heading over it has gone up under the bar, as it does when a page scrolls.
           const gone = font === 32 ? under[0].filter((/** @type {string} */ word) => word === 'Welcome') : [];
+          if (gone.length) assert.ok(await evaluate(COVERED), 'the bar covers the whole heading, not a part of it');
           assert.deepEqual(under, [gone, [], [], true], 'the note shows, over no words, no control and not the box');
           await saveEvidence(tab, `edit-note-${width}-${font}-${scheme}`);
           // Emptied, then refused for it (marked invalid), the box keeps the focus and stays clear of the note.

@@ -20,6 +20,13 @@ async function button(tab, row, name) {
   return node;
 }
 
+/** The message, and what is off beside it: with something wrong the author has to read both (docs/decisions/0015). */
+async function toRead(tab, row, when) {
+  const { notice: said, disabledText: off } = await painted(tab, row);
+  ok(off >= 7, `what is off after ${when} is to be read: ${off} below 7:1`);
+  return said;
+}
+
 async function saveAndRetry(tab, row) {
   const { evaluate } = tab;
   const { press } = keyboard(tab);
@@ -40,12 +47,12 @@ async function saveAndRetry(tab, row) {
   row.saving = busy.notice;
   row.locked = busy.disabledText;
   await plantInk(tab, notice, /Saving…: [0-9.]+ below 7:1/);
-  await plantInk(tab, "document.querySelector('#check button')", /Check page: [0-9.]+ below 7:1/,
+  await plantInk(tab, "document.querySelector('#check button')", /Check page: [0-9.]+ below 4\.5:1/,
     'var(--ui-background)');
   await evaluate('window.failSave()');
   await until(() => evaluate(`!${EDITOR}.readOnly && ${status}.startsWith('Draft not saved.')
     && !document.querySelector('#retry-save').hidden`), 'Retry save');
-  row.retry = (await painted(tab, row)).notice;
+  row.retry = await toRead(tab, row, 'a failed save');
   ok(row.retry, 'Retry notice');
   await plantInk(tab, notice, /Draft not saved.*below 7:1/);
   await evaluate(notice + '.focus()');
@@ -56,7 +63,7 @@ async function saveAndRetry(tab, row) {
     && document.activeElement.id === 'draft-error' && !${EDITOR}.readOnly`), 'stale save refused');
   operated(row, retry);
   match(await evaluate(status), /page changed somewhere else/);
-  row.refused = (await painted(tab, row)).notice;
+  row.refused = await toRead(tab, row, 'a conflict');
   ok(row.refused, 'Conflict notice');
   await plantInk(tab, notice, /page changed somewhere else.*below 7:1/);
 }

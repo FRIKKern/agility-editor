@@ -4,7 +4,7 @@
 // editor gets none of it.
 import { createChromeButton } from './button.js';
 import { syncValue, onCommittedValue } from './value-part.js';
-import { choice } from './view-menu.js';
+import { choice, PHONE } from './view-menu.js';
 
 const TEXT = '[data-slot=agility-text]', CANVAS = '[data-slot=agility-canvas]';
 
@@ -66,13 +66,20 @@ export function mountWritingPage(doc, editor) {
       const place = () => canvas.getBoundingClientRect().top, was = place();
       root.toggleAttribute('data-writing', on);
       root.style.removeProperty('--kept');
-      const kept = Math.max(0, was - place() - win.scrollY);
+      const kept = on ? Math.max(0, was - place() - win.scrollY) : 0;
       if (kept) root.style.setProperty('--kept', `${kept}px`);
       const moved = place() - was;
       if (moved) win.scrollBy({ top: moved, behavior: 'instant' });
     };
     new Observer(written).observe(canvas, { childList: true, subtree: true });
+    // Wider, what went is back over the open text, and the air for it goes.
+    win.matchMedia?.(PHONE)?.addEventListener?.('change', () => { root.style.removeProperty('--kept'); });
   }
+  // View's button says what is on in it, as "View: test text". Then the row stays: the page isn't shown as it is.
+  const view = find('[data-slot=agility-view]', bar), named = view && find('button', view);
+  const shows = () => { view?.toggleAttribute('data-on', /:/.test(named?.textContent ?? '')); };
+  if (named && Observer) new Observer(shows).observe(named, { childList: true, characterData: true, subtree: true });
+  shows();
   inMore(doc, bar, find('#more ui-popover-content'));
 }
 

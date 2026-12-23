@@ -33,16 +33,20 @@ export function editHintShort(multiline, paragraph, leads) {
 }
 
 const TOLD = 'agility.writing-help';
+/** The pages it has stood in, also where the browser keeps nothing. @type {WeakSet<Document>} */
+const told = new WeakSet();
 /** Whether to show how a text ends. On Agility's own page it stands there the first time a text is opened on this
  * machine, and never again: it is a manual on top of the page. An app that embeds the editor has it each time, and a
  * screen reader always gets it as the text's description. @param {Document} doc */
 function firstTime(doc) {
   if (doc.documentElement?.dataset?.sheet === undefined) return true;
+  if (told.has(doc)) return false;
+  told.add(doc);
   try {
     const store = doc.defaultView?.localStorage;
     if (store?.getItem(TOLD)) return false;
     store?.setItem(TOLD, '1');
-  } catch { /* A browser that keeps nothing shows it each time. */ }
+  } catch { /* A browser that keeps nothing shows it once in each page. */ }
   return true;
 }
 
@@ -62,14 +66,14 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
   const leave = followHands(doc, describe);
   stopWith(canvas, leave);
   if (firstTime(doc)) sayKey(canvas, text, how);
-  else if (added) sayKey(canvas, added);
+  else sayKey(canvas, added);
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);
     box.removeEventListener('blur', done);
     leave();
     const note = canvas.parentElement?.querySelector(`[data-slot="${NOTE}"]`);
-    if ([text, how.touch].includes(note?.textContent ?? '')) sayKey(canvas, '');
+    if ([text, how.touch, added].includes(note?.textContent ?? '')) sayKey(canvas, '');
   };
   canvas.addEventListener('focusin', done);
   box.addEventListener('blur', done);

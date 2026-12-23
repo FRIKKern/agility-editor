@@ -78,6 +78,52 @@ test('while a text is open the page says so, and how it was opened', async () =>
   assert.deepEqual([await open(false), await open(true)], [[true, 'press', false], [true, 'key', false]]);
 });
 
+test('the air a phone keeps over an open text goes when the window widens, and when the text closes', async () => {
+  const { window: win } = new JSDOM('<header class="top"></header><bp-agility><div data-slot="agility-bar"></div>'
+    + '<div data-slot="agility-canvas"></div></bp-agility>'), { document: doc } = win, root = doc.documentElement;
+  const canvas = /** @type {HTMLElement} */ (doc.querySelector('[data-slot=agility-canvas]'));
+  let width = 390, scrollY = 0;
+  const turned = /** @type {(() => void)[]} */ ([]);
+  Object.defineProperty(win, 'scrollY', { get: () => scrollY });
+  Object.assign(win, { scrollBy: ({ top }) => { scrollY = Math.max(0, scrollY + top); },
+    matchMedia: () => ({ matches: false, addEventListener: (_, run) => { turned.push(run); } }) });
+  const kept = () => parseFloat(root.style.getPropertyValue('--kept')) || 0;
+  // As in writing-page.css: on a phone the header, 110 px, is away while a text is open.
+  const top = () => (width < 600 && root.hasAttribute('data-writing') ? 0 : 110) + 48 + kept() - scrollY;
+  canvas.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: top() });
+  layTheSheet(doc);
+  mountWritingPage(doc, /** @type {HTMLElement} */ (doc.querySelector('bp-agility')));
+  const turn = (/** @type {number} */ to) => { width = to; for (const run of turned) run(); };
+  const open = async () => {
+    canvas.appendChild(doc.createElement('textarea')).dataset.slot = 'agility-text';
+    await soon();
+    return [top(), kept()];
+  };
+  const close = async () => { canvas.replaceChildren(); await soon(); return [top(), kept()]; };
+  assert.deepEqual([await open(), await close()], [[158, 110], [158, 0]], '390 px all the way');
+  await open();
+  turn(844);
+  assert.deepEqual([top(), kept()], [158, 0], 'turned with the text open');
+  assert.deepEqual(await close(), [158, 0]);
+  assert.deepEqual([await open(), await close()], [[158, 0], [158, 0]], 'the next text');
+  await open();
+  turn(390);
+  const back = top();
+  assert.deepEqual(await close(), [back, 0], 'turned to a phone with the text open');
+});
+
+test('the row stays while View shows something else than the page as it is', async () => {
+  const { doc, bar } = page(), view = doc.querySelector('[data-slot=agility-view]');
+  const button = /** @type {HTMLElement} */ (view.querySelector('button'));
+  assert.equal(view.hasAttribute('data-on'), false);
+  button.textContent = 'View: test text';
+  await soon();
+  assert.ok(bar.querySelector('[data-on]'));
+  button.textContent = 'View';
+  await soon();
+  assert.equal(view.hasAttribute('data-on'), false);
+});
+
 test('More has the page layout and View, and they do what the bar does', async () => {
   const { doc, bar } = page(), more = doc.querySelector('#more');
   const pressed = /** @type {string[]} */ ([]);

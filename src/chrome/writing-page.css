@@ -29,7 +29,9 @@
     &[data-disabled] {
       background: transparent;
       color: var(--ui-muted-foreground);
-      @media (forced-colors: active) { color: GrayText; }
+      /* docs/decisions/0015: after a failed or refused save, what is off is to be read. */
+      :root:has(#draft-error:not(:empty, [data-saving])) & { color: var(--ui-foreground); }
+      @media (forced-colors: active) { color: GrayText !important; }
     }
   }
   & .top nav > a[href="/live"] {
@@ -111,7 +113,7 @@
   }
 }
 :root[data-sheet][data-mouse] bp-agility:is([data-writing] *, :not(:has([data-slot=agility-block][aria-selected=true])))
-    > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open])) {
+    > [data-slot=agility-bar]:not([data-wanted], :focus-within, :has([data-open], [data-on])) {
   --wait: 0ms;
   pointer-events: none;
   & > [data-slot=segmented-control], & [data-slot=agility-view], & > [data-slot=toolbar] [data-disabled] { opacity: 0; }
