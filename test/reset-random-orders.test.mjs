@@ -52,13 +52,13 @@ async function run(t, seed) {
     const loses = /will be (lost|removed)/.test(asked);
     if (!loses) fail(`asked without saying what is lost: ${asked}`);
     const open = [...inBoxes()].filter((each) => !inPage().has(each));
-    if (open.length && !/form or field/.test(asked)) fail(`${open} in a box isn’t named: ${asked}`);
+    if (open.length && !/form or field|haven’t applied/.test(asked)) fail(`${open} in a box isn’t named: ${asked}`);
     if (roll() < 0.3) { did.push('  no'); await p.say(''); return false; }
     did.push('  yes');
     // Reset gives the page to Undo reset: only what stands in a box is lost by it, and the page that was kept before.
     for (const each of yes === 'reset' ? open : seen()) given.add(each);
     if (yes !== 'undo' && p.undoButton() && kept) {
-      if (!/from before (the last )?Reset will be lost/.test(asked)) fail(`the kept page isn’t named: ${asked}`);
+      if (!/page (from before Reset|before the last Reset)/.test(asked)) fail(`the kept page isn’t named: ${asked}`);
       for (const each of numbers(kept)) given.add(each);
     }
     await p.say(yes);

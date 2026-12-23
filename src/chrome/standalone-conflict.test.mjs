@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
-import { LOST, mountConflict, unsavedText } from './standalone-conflict.js';
+import { mountConflict, unsavedText } from './standalone-conflict.js';
 import { HOLDS_WHAT } from './standalone-save-state.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -114,9 +114,9 @@ test('Load asks first, says the edit is lost for good, and moves focus to the fi
   conflict.sync(true, false);
   const dialog = /** @type {HTMLElement & { open?: boolean }} */ (part('ui-dialog'));
   assert.equal(part('ui-dialog-title').textContent, 'Load the newer version?');
-  assert.match(LOST, /will be lost\. This can’t be undone\./);
   press('load-newer');
-  assert.equal(part('ui-dialog-description').textContent, LOST);
+  assert.equal(part('ui-dialog-description').textContent,
+    'Your unsaved edit will be lost. Copy my edit keeps its words.');
   assert.equal(dialog.open, true);
   assert.equal(loads(), 0, 'nothing loads before the confirm');
 
@@ -138,15 +138,14 @@ test('Load says that a picture on its way will be lost, and doesn’t call it wo
   Object.assign(el, { section: createM1Page(), [HOLDS_WHAT]: () => held });
   conflict.sync(true, false);
   const said = () => { press('load-newer'); return part('ui-dialog-description').textContent; };
-  assert.equal(said(), 'The picture that is still on its way will be lost. This can’t be undone.');
+  assert.equal(said(), 'The picture on its way will be lost. This can’t be undone.');
   held = { picture: true, words: true };
-  assert.equal(said(), 'The words in a form or field you haven’t applied, and the picture that is still on its way '
-    + 'will be lost. This can’t be undone.');
+  assert.equal(said(), 'Words you haven’t applied and the picture on its way will be lost. This can’t be undone.');
   el.section.blocks[0].heading = 'Mine';
-  assert.equal(said(), `${LOST} It can’t take what you haven’t applied in a form or field, or the picture that is `
-    + 'still on its way.');
+  const mine = 'Your unsaved edit will be lost. Copy my edit keeps its words, but not';
+  assert.equal(said(), `${mine} words you haven’t applied or the picture on its way.`);
   held.words = false;
-  assert.equal(said(), `${LOST} It can’t take the picture that is still on its way.`);
+  assert.equal(said(), `${mine} the picture on its way.`);
 });
 
 test('Load asks about words that are only in an open form or field, and says that they will be lost', async () => {
@@ -158,12 +157,12 @@ test('Load asks about words that are only in an open form or field, and says tha
   press('load-newer');
   const dialog = /** @type {HTMLElement & { open?: boolean }} */ (part('ui-dialog'));
   assert.equal(dialog.open, true);
-  assert.match(part('ui-dialog-description').textContent, /^The words in a form or field .* will be lost\./);
+  assert.match(part('ui-dialog-description').textContent, /^Words you haven’t applied will be lost\./);
   assert.equal(loads(), 0);
   el.section.blocks[0].heading = 'Mine';
   press('load-newer');
   assert.equal(part('ui-dialog-description').textContent,
-    `${LOST} It can’t take what you haven’t applied in a form or field.`);
+    'Your unsaved edit will be lost. Copy my edit keeps its words, but not words you haven’t applied.');
   dialog.open = open = false;
   el.section = createM1Page();
   press('load-newer');

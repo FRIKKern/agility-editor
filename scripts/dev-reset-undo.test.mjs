@@ -90,7 +90,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await wait(`document.activeElement?.closest('${CONTENT}')`);
         assert.equal(await dialogOpen(), true);
         assert.equal(await text('reset-detail'),
-          'Your 17 blocks will be removed. Undo reset brings them back until you reload the page.');
+          'Your 17 blocks will be removed. Undo reset brings them back until you reload.');
         const box = await evaluate(`(() => {
           const r = document.querySelector('${CONTENT}').getBoundingClientRect();
           return { left: r.left, right: r.right };

@@ -13,7 +13,6 @@ import { loadLoses, onNewWords, outside } from './lost-words.js';
 import { HOLDS_WHAT } from './standalone-save-state.js';
 import { unsavedWords } from './unsaved-words.js';
 
-export { LOST } from './lost-words.js';
 export { unsavedText } from './unsaved-words.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */

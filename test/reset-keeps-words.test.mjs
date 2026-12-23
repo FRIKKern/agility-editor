@@ -12,7 +12,7 @@ const RESET_UNCLEAR = 'It isn’t clear whether the page was reset. There was no
 const UNDO_UNCLEAR = 'It isn’t clear whether the reset was undone. There was no answer. Press Undo reset again.';
 const SINCE = 'The page from before Reset comes back. What you have written since will be lost';
 const FOR_GOOD = 'This can’t be undone.';
-const NOT_APPLIED = 'The words in a form or field you haven’t applied will be lost.';
+const NOT_APPLIED = 'words you haven’t applied';
 
 /** A page with one edit saved, and then reset. @param {any} t */
 async function afterReset(t) {
@@ -263,14 +263,13 @@ test('Reset’s question: how long Undo reset has the page, what it can’t brin
   const p = await afterReset(t);
   await p.write('p1', ' NEW');
   await p.s.settle();
-  const question = 'Your edits will be removed. Undo reset brings them back until you reload the page. '
-    + 'The page from before the last Reset will be lost.';
+  const question = 'Your edits will be removed. Undo reset brings them back until you reload, but not ';
   await p.reset(false);
-  equal(p.question(), question);
+  equal(p.question(), `${question}the page before the last Reset.`);
   await p.say('');
   await openForm(p, 'h1', ' FORM');
   await p.reset(false);
-  equal(p.question(), `${question} ${NOT_APPLIED} Apply them first to keep them.`);
+  equal(p.question(), `${question}${NOT_APPLIED} or the page before the last Reset.`);
   await p.say('');
   equal(p.document.querySelector('[aria-label="Edit paragraph"] textarea')?.value, 'Draft FORM');
 });
@@ -288,8 +287,8 @@ test('Redo of a Reset asks as Reset does when something is begun, and else goes 
   const p = await redoOffered(t);
   await openForm(p, 'p1', ' FORM');
   await p.pressBar('Redo');
-  equal(p.question(), 'Your edits will be removed. Undo reset brings them back until you reload the page. '
-    + `${NOT_APPLIED} Apply them first to keep them.`);
+  equal(p.question(), 'Your edits will be removed. Undo reset brings them back until you reload, but not '
+    + `${NOT_APPLIED}.`);
   equal(p.s.waiting(), 0, 'nothing is sent before the answer');
   await p.say('');
   equal(p.document.querySelector('[aria-label="Edit paragraph"] textarea')?.value, 'Another paragraph FORM');

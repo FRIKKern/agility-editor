@@ -128,7 +128,7 @@ export function createSaveState(editor, retry, region) {
         if (!editor.focusBlock(id)) editor.focus();
       }, true);
       button.setDisabled(false);
-      button.slot.tabIndex = 0; // BarkUI makes a new one a button only later.
+      button.slot.tabIndex = 0; // BarkUI makes a new one a button later.
       return [`${id} ${name}`, button];
     }));
     const now = [...offered.values()];

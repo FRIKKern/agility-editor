@@ -4,11 +4,22 @@
 // With AGILITY_EVIDENCE_DIR set each place is saved as a picture, wide and on a phone.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { loadLoses, resetLoses, undoLoses } from '../src/chrome/lost-words.js';
 import { devLooks, EDITOR, lookName } from '../test-support/dev-looks.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
 import { MORE, resetPage } from '../test-support/reset.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { keyboard } from './lib/keyboard-journey.mjs';
+
+/** Every question there is, by the button that says yes: what is begun, and whether an older page is kept. */
+const ALL = [false, true].flatMap((words) => [false, true].flatMap((picture) => [false, true].map((kept) =>
+  ({ held: { words, picture }, kept }))));
+const QUESTIONS = [...ALL.map(({ held, kept }) => ['reset', resetLoses('17 blocks', held, kept)]),
+  ...ALL.map(({ held }) => ['undo', undoLoses(held)]),
+  ...[true, false].flatMap((mine) => ALL.map(({ held, kept }) => ['load', loadLoses(mine, held, kept)]))]
+  .filter(([, text], i, all) => text && all.findIndex(([, other]) => other === text) === i);
+/** Both at once take more lines than a phone has for so large a text: there the dialog scrolls. */
+const SCROLLS = (/** @type {string} */ text) => /picture/.test(text) && /applied/.test(text);
 
 const OPTIONS = { skip: !findChrome(), timeout: 150000 };
 const HERE = '#undo-reset [data-slot=button]', THERE = '#undo-reset-more [data-slot=button]';
@@ -141,3 +152,39 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
     equal(await stored(), all);
   });
 }
+
+test('on a phone with 200 % text both answers of each question are in sight, without scrolling', OPTIONS, async (t) => {
+  const tab = await devLooks(t), { evaluate, wait, send, shot, still } = tab;
+  await tab.open([390, 'compact', 'light', 32], longArticle(1));
+  // Load's question stands with the conflict: somebody else's version has refused this save.
+  await evaluate(`(() => { const real = fetch; window.fetch = async (to, init) => init?.method === 'PUT'
+    ? Response.json({ error: 'changed' }, { status: 409 }) : real(to, init); })()`);
+  await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'p1-1', set: { text: 'Mine' } }, 'Edited')`);
+  await wait(`${EDITOR}.hasAttribute('draft-unsaved') && !${EDITOR}.readOnly`);
+  /** @type {string[]} */ const hidden = [];
+  for (const height of [844, 900]) {
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height, deviceScaleFactor: 1, mobile: false });
+    for (const [i, [value, text]] of QUESTIONS.entries()) {
+      const dialog = `document.querySelector('ui-dialog-close[value=${value}]').closest('ui-dialog')`;
+      await evaluate(`(() => { const dialog = ${dialog};
+        dialog.querySelector('[data-slot=dialog-description]').textContent = ${JSON.stringify(text)};
+        dialog.open = true; return true; })()`);
+      await wait(`${dialog}.querySelector('ui-dialog-content').hasAttribute('data-open')`);
+      await still();
+      const at = await evaluate(`(() => { const panel = ${dialog}.querySelector('ui-dialog-content');
+        const { bottom } = panel.getBoundingClientRect();
+        const ends = [...panel.querySelectorAll('[data-dialog-actions] button')]
+          .map((b) => b.getBoundingClientRect().bottom);
+        return { needs: panel.scrollHeight, has: panel.clientHeight, scrolled: panel.scrollTop,
+          below: Math.round(Math.max(...ends) - Math.min(bottom, innerHeight)) }; })()`);
+      console.log(`IN SIGHT ${height} ${value} ${JSON.stringify(at)} ${text}`);
+      ok(at.needs > 200, `${value} is drawn`);
+      if (height === 844 && [0, 8, 12].includes(i)) await shot(`in-sight-${value}-${i}`);
+      await evaluate(`${dialog}.open = false; true`);
+      await wait(`!${dialog}.querySelector('ui-dialog-content').hasAttribute('data-open')`);
+      if (SCROLLS(text) || (at.below <= 0 && at.scrolled === 0)) continue;
+      hidden.push(`${height} px, ${at.below} px below: ${text}`);
+    }
+  }
+  deepEqual(hidden, []);
+});
