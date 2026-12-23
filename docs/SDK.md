@@ -28,12 +28,12 @@ await app.reopen();
 app.destroy();
 ```
 
-Pass a section of your own, as [below](#a-whole-section), or omit the options for a starter. A `section` or `barkpark` that
-is there but empty, such as `{ section: undefined }`, is refused when no page is given. So is a field without a name, a title and a
-type of its own: `string`, `text`, `portableDoc`, `image`, `url`, `boolean` or `number`. Local saves last for the
-lifetime of the mount. Select a paragraph to edit links, change its lead style or fill it from a field. Layout edits
-affect the selected frame. Use `wide`, `compact` or a preset pixel width. The element emits `bp-agility:ops` after each
-committed edit.
+Pass a section of your own, as [below](#a-whole-section), or omit the options for a starter. A `section` or `barkpark`
+that is there but empty, such as `{ section: undefined }`, is refused when no page is given. So is a field without a
+name, a title and a type of its own: `string`, `text`, `portableDoc`, `image`, `url`, `boolean` or `number`. Local
+saves last for the lifetime of the mount. Select a paragraph to edit links, change its lead style or fill it from a
+field. Layout edits affect the selected frame. Use `wide`, `compact` or a preset pixel width. The element emits
+`bp-agility:ops` after each committed edit.
 
 A container holds one editor, and a second mount there is refused. Call `app.destroy()` on the first one before you
 mount the next. To be able to give up a mount before it is ready, as a framework may in development, pass a `signal`
@@ -182,10 +182,10 @@ If someone publishes the page while the author writes in its draft, the next sav
 The page is then read once, and its sections, fields and values are compared with what the author started from. The
 title isn't compared: a new one stays, also in the new draft. When all three are the same, the save rejects,
 `error.message` says so, `error.hear` is true and `app.published` turns true. Every save that was asked for by then
-rejects with it. The **next** one makes a new draft, as for [a page that has no draft](#a-page-that-has-no-draft).
-An app that saves by itself must stop after this message until the author writes or saves.
-When any of the three differs, or there is a new draft, the save rejects as a conflict, as above. All of this goes for a draft
-that somebody deleted too.
+rejects with it. The **next** one makes a new draft, as for [a page that has no draft](#a-page-that-has-no-draft). An
+app that saves by itself must stop after this message until the author writes or saves. When any of the three differs,
+or there is a new draft, the save rejects as a conflict, as above. All of this goes for a draft that somebody deleted
+too.
 
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
