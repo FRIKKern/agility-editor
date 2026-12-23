@@ -82,6 +82,8 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
   const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  // LAB: the pictures and the letters.
+  matrix.include = [{"name": "LAB caption", "run": "sh scripts/lab-caption.sh", "minutes": 8, "place": 3}, {"name": "LAB letters", "run": "node scripts/ci-tests.mjs files test/every-letter.test.mjs test/every-letter-kinds.test.mjs test/every-letter-finds.test.mjs test/write-on-below.test.mjs test/ways-out.test.mjs test/note-sentences.test.mjs src/element/canvas-text-edit.test.mjs src/element/continuous-writing.test.mjs scripts/dev-heading-enter.test.mjs scripts/dev-note-sentences.test.mjs", "minutes": 14, "place": 2}];
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
