@@ -21,7 +21,7 @@ export const UNCHECKED_HINT = 'Run Check page to test this page at 5 widths and 
   + 'Its result shows here.';
 /** The same place on a page with no blocks: there is nothing to test, so it says how to start, as the canvas does. */
 export const EMPTY_HINT = `${EMPTY_PAGE} There is nothing to check yet. `
-  + 'Use Start again on the canvas to bring back the starting blocks.';
+  + 'Use Start again on the canvas for a page to write on.';
 
 /**
  * What the Proof note warns of on the saved page, as it counts it: blocks with starter words or a starter link, and

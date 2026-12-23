@@ -1,15 +1,19 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { boundNote } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
+import { byTouch } from '../canvas/hands.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
 import { starterWords } from '../core/starter-words.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
+import { isBlankPage, mayBeEmpty, sampleOf, START, TITLE, titleOf } from '../model/new-page.js';
 import { showEditHint } from './edit-hint.js';
 
 export { afterText } from '../canvas/end-text.js';
+export { drawSamples } from '../canvas/sample-words.js';
+export { openSamples } from './open-samples.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -94,10 +98,13 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       && context.section.blocks.find(b => b.type === 'heading' && b.level === 1)?.id === id;
     const leads = title || (heading && writesOn(context.section, id));
     const label = field === 'caption' ? 'Image caption' : field === 'label' ? 'Action label'
-      : continuation ? 'New paragraph' : field === 'quote' ? 'Quote' : canvasLabel(block);
+      : continuation ? 'New paragraph' : field === 'quote' ? 'Quote'
+      : sampleOf(context.section, id) || canvasLabel(block);
+    // The title, or a text with nothing around it, may be left without words: it shows its sample word then.
+    const sample = continuation || (field !== 'heading' && field !== 'text') ? '' : mayBeEmpty(context.section, id);
     const paragraph = continuation || block.type === 'paragraph';
     // A legacy content placeholder can have words even when the text box opens blank.
-    const removable = !continuation && field === 'text' && context.section.blocks.length > 1
+    const removable = !continuation && !sample && field === 'text' && context.section.blocks.length > 1
       && block.content == null && block.slots == null && block.title == null
       && (block.text != null || !canvasLabel(block, ''));
     const empty = removable ? (articleColumn(context.section) ? 'commit' : 'backspace') : undefined;
@@ -112,7 +119,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     /** @param {string} value @param {boolean} [advance] @param {string} [tail] @returns {string | Promise<string>} */
     const commit = (value, advance = false, tail = '') => {
       const remove = !value && removable;
-      if (!value && !remove && field !== 'caption') return '';
+      if (!value && !remove && !sample && field !== 'caption') return '';
       const changed = value !== cleanText(words, multiline);
       if (!changed && !advance && !remove) return '';
       if (epoch !== ctrl.epoch) return 'the document was replaced';
@@ -173,8 +180,14 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', undo: undoable ? ctrl.undo : undefined,
-      hint: (box) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
-        added, !!inlineField),
+      sample, back: sample === START ? () => {
+        const to = titleOf(ctrl.rawSection)?.id ?? '';
+        if (ctrl.focusBlock(to)) resume(to);
+      } : undefined,
+      // On a page nobody has written on, one thing is said, and only of the title.
+      hint: (box) => sample && !words && isBlankPage(context.section)
+        ? sample === TITLE && !byTouch(doc) && showEditHint(canvas, box, multiline, false, 'new')
+        : showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false), added, !!inlineField),
     });
   }
   return open;

@@ -1,7 +1,7 @@
 // The dev server's site (M4, src/model/site.js): the editor's draft is its home page, between a shared header and
 // footer, beside a draft page and one redirect, so every part of the site type runs here. GET /api/site reads it and
 // PUT /api/site replaces it when it validates; /site/... serves its pages and redirects (src/core/site-route.js), and
-// /sitemap.xml its sitemap. The server's starting page comes from here too, with the site it sits in.
+// /sitemap.xml its sitemap. The tests' starting page comes from here too, with the site it sits in.
 import { routeSite } from '../../src/core/site-route.js';
 import { SITEMAP_PATH } from '../../src/model/site-paths.js';
 import { validateSite } from '../../src/model/site.js';

@@ -4,19 +4,21 @@
 // reload. If anything has been written since, it asks first. Pressed while an edit is being saved, it asks at once and
 // is done when the save has ended. The status line says what happened each time; a failed reset or undo is reported by
 // the save state and leaves the page as it was.
-// When the page has as many blocks as the starting page, or that count isn't known, the words name the author's edits
+// When the page has as many blocks as the one Reset gives, or that count isn't known, the words name the author's edits
 // rather than counting blocks: after only a move, "Your 4 blocks will be removed" would say nothing true.
 // Reset starts the Undo steps over, so until the next edit the bar's Undo and ⌘Z (Ctrl+Z) take Undo reset too. After
 // Undo reset, the bar's Redo and ⌘⇧Z reset the page again, until the next edit: the page Undo reset brought back is
 // kept for Undo reset once more, so redoing loses nothing. ⌘Z or ⌘⇧Z on a block keeps the author's place: the redraw
 // drops the block's focus, so it goes back to the block with the same id, or else to the first block.
 
+import { isBlankPage } from '../model/new-page.js';
 import { sameData } from '../ops/collection-fields.js';
 import { lendUndo } from './bar.js';
 import { keepFocusInView } from './focus-in-view.js';
 import { resetLoses, undoLoses } from './lost-words.js';
 import { shortOf, withShort } from './said-fit.js';
 import { sayIn } from './said-place.js';
+import { startWriting } from './start-writing.js';
 import { undoOffer } from './undo-offer.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
@@ -34,13 +36,15 @@ import { undoOffer } from './undo-offer.js';
 
 export const UNDO_WAITS = withShort('The reset is undone when the save has ended.', 'Undone when the save has ended.');
 /** @param {string} left what the page is back to @param {string} yours what Undo reset brings back */
-export const resetSaid = (left, yours) => withShort(`The page is back to its ${left}. Undo reset brings back ${yours} `
-  + 'until you reload. ⌘Z (or Ctrl+Z) works too.', `The page is back to its ${left}.`);
+export const resetSaid = (left, yours) => withShort(`The page is ${left}. Undo reset brings back ${yours} `
+  + 'until you reload. ⌘Z (or Ctrl+Z) works too.', `The page is ${left}.`);
 const content = (/** @type {Kept | null} */ page) => page
   && ({ section: page.section, fields: page.fields ?? [], values: page.values ?? {} });
 
 /** @param {number} n */
 const blocks = (n) => `${n} ${n === 1 ? 'block' : 'blocks'}`;
+
+export { startWriting };
 
 /** @param {Document} doc @param {ResetHooks} hooks */
 export function mountReset(doc, hooks) {
@@ -124,10 +128,12 @@ export function mountReset(doc, hooks) {
     left = content(hooks.current());
     offer.bar();
     lendUndo(bar(), { title: 'Undo reset', run: () => { void undoReset(); } });
-    if (redo) return say('Redid: reset the page.');
+    if (redo) { startWriting(editor(), true); return say('Redid: reset the page.'); }
     const was = before.section.blocks.length, to = draft.section.blocks.length;
-    say(was === to ? resetSaid('starting blocks', 'your edits')
-      : resetSaid(blocks(to), was ? `your ${blocks(was)}` : 'the empty page'));
+    const blank = isBlankPage(draft.section);
+    startWriting(editor(), true);
+    say(was === to ? resetSaid(blank ? 'blank again' : 'back to how it started', 'your edits')
+      : resetSaid(blank ? 'blank again' : `back to its ${blocks(to)}`, was ? `your ${blocks(was)}` : 'the empty page'));
   }
 
   button.addEventListener('click', () => {
@@ -137,8 +143,9 @@ export function mountReset(doc, hooks) {
     const page = hooks.current();
     if (hooks.isBusy() || !page) return;
     if (hooks.isStart()) {
-      say(`Nothing to reset: the page already has its ${blocks(page.section.blocks.length)}.`,
-        'Nothing to reset.');
+      say(isBlankPage(page.section) ? 'Nothing to reset: the page is blank already.'
+        : `Nothing to reset: the page already has its ${blocks(page.section.blocks.length)}.`, 'Nothing to reset.');
+      startWriting(editor(), true);
       return;
     }
     askReset();
@@ -185,6 +192,7 @@ export function mountReset(doc, hooks) {
     drop();
     refocus(at, draft);
     lendUndo(bar(), { title: 'Redo reset', run: redoReset }, 'redo');
+    startWriting(editor(), true);
     say(count === resetTo ? 'Reset undone: your edits are back.'
       : count ? `Reset undone: the page has its ${blocks(count)} again.` : 'Reset undone: the page is empty again.',
     'Reset undone.');

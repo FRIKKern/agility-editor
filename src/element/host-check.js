@@ -1,7 +1,7 @@
 // What a developer is told when the editor is put in an app the wrong way (docs/SDK.md). Every word in it is written
 // here: a value, an id or anything else from the page never comes out, whatever a check finds.
 import { fieldIssue } from '../model/doc-fields.js';
-import { createM1Page } from '../model/m1-page.js';
+import { createNewPage } from '../model/new-page.js';
 import { migrateSection } from '../model/migrate-section.js';
 
 const TOKEN = 'the name of a token, such as token:row.m or token:gap.m', FRAME = 'an object with cols and places';
@@ -60,7 +60,7 @@ export function checkGiven(container, options) {
 }
 
 /** The page an app gives by itself, or a starter. @param {{ section?: any, fields?: any, values?: any }} given */
-export const localPage = ({ section, fields, values }) => structuredClone({ section: section ?? createM1Page(),
+export const localPage = ({ section, fields, values }) => structuredClone({ section: section ?? createNewPage(),
   fields, values: values ?? {}, rev: '0' });
 
 /** @param {Element} container */

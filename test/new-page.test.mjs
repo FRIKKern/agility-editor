@@ -1,0 +1,242 @@
+// The empty page on Agility's own page, whole and without a browser: the cursor is ready in the title, the first letter
+// takes the place of the word, and every letter is accounted for whatever the server does. The test page lets go of
+// the cursor when the element that holds it is taken out of the page or moved, as a browser does.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { createNewPage } from '../src/model/new-page.js';
+import { ownPage, settled } from '../test-support/own-page.mjs';
+
+/** @typedef {Awaited<ReturnType<typeof ownPage>>} Page */
+const open = (/** @type {any} */ t) => ownPage(t, createNewPage());
+const all = (/** @type {any} */ section) => section.blocks.map((/** @type {any} */ b) => b.heading ?? b.text);
+const page = (/** @type {Page} */ p) => all(p.editor.section), stored = (/** @type {Page} */ p) => all(p.s.page.section);
+const node = (/** @type {Page} */ p, /** @type {string} */ id) =>
+  /** @type {any} */ (p.document.querySelector(`[data-block-id=${id}]`));
+/** What is drawn in each block: its words, or its sample word in brackets. */
+const drawn = (/** @type {Page} */ p) => [...p.document.querySelectorAll('[data-slot=agility-canvas] [data-block-id]')]
+  .map((/** @type {any} */ each) => {
+    const box = each.querySelector('textarea'), host = each.firstElementChild;
+    if (box) return box.value || `(${box.placeholder})`;
+    return host.textContent || `(${host.dataset.said})`;
+  });
+/** Where the cursor is. */
+const at = (/** @type {Page} */ p) => p.at().localName === 'textarea'
+  ? p.at().closest('[data-block-id]')?.dataset.blockId ?? 'panel' : p.at().localName;
+const click = async (/** @type {Page} */ p, /** @type {any} */ target) => {
+  target.dispatchEvent(new p.document.defaultView.MouseEvent('click', { bubbles: true }));
+  await settled();
+};
+
+test('a new page: two sample words, the cursor in the title, and one thing said', async (t) => {
+  const p = await open(t);
+  deepEqual(drawn(p), ['(Title)', '(Start writing)']);
+  equal(at(p), 'h1');
+  equal(p.line(), 'Enter goes on to the text.');
+  equal(p.at().getAttribute('aria-label'), 'Title text');
+  equal(node(p, 'p1').getAttribute('aria-label'), 'Start writing, empty');
+  equal(p.editor.textContent.includes('Start writing'), false, 'it is drawn, and is no text on the page');
+});
+
+test('a page nobody has touched is not saved, and leaving it asks nothing', async (t) => {
+  const p = await open(t), asked = p.s.asked.length;
+  await p.key('Enter');
+  equal(at(p), 'p1', 'an empty title goes on to the text too');
+  equal(p.line(), '', 'what was said goes at the first Enter');
+  await p.key('Backspace');
+  equal(at(p), 'h1', 'and back');
+  await p.key('Escape');
+  await click(p, node(p, 'p1'));
+  equal(at(p), 'p1');
+  p.at().blur();
+  await settled();
+  deepEqual([page(p), drawn(p)], [['', ''], ['(Title)', '(Start writing)']]);
+  deepEqual([p.s.asked.length, p.asks()], [asked, false]);
+});
+
+test('the first letter takes the place of the word, and Enter goes on to the text', async (t) => {
+  const p = await open(t);
+  await p.type('A day');
+  equal(drawn(p)[0], 'A day');
+  await p.key('Enter');
+  equal(at(p), 'p1');
+  await p.type('We left');
+  await p.key('Enter');
+  await p.type('at eight');
+  await p.key('Escape');
+  await p.s.settle();
+  const words = ['A day', 'We left', 'at eight'];
+  deepEqual([page(p), stored(p), p.asks()], [words, words, false]);
+});
+
+for (const how of /** @type {const} */ (['', 'no', 'before', 'late answer'])) {
+  test(`every letter is there while the first save is answered: ${how || 'as it should'}`, async (t) => {
+    const p = await open(t);
+    await p.type('Title one');
+    await p.key('Enter');
+    let written = '';
+    for (const word of ['first ', 'second ', 'third ', 'fourth']) {
+      await p.type(word);
+      written += word;
+      equal(at(p), 'p1', `the cursor is still there after ${word}`);
+      equal(p.at().value, written);
+      if (word === 'second ' && how !== 'late answer') await p.s.answer(/** @type {any} */ (how));
+    }
+    await p.key('Escape');
+    await p.s.settle();
+    if (p.asks()) { await p.press(p.byId('retry-save')); await p.s.settle(); }
+    deepEqual([page(p), stored(p), p.asks()], [['Title one', written], ['Title one', written], false]);
+  });
+}
+
+/** Puts words in as a browser does it in one go. */
+const put = async (/** @type {Page} */ p, /** @type {string} */ words, /** @type {string} */ inputType) => {
+  p.at().value = words;
+  p.at().dispatchEvent(new p.document.defaultView.InputEvent('input', { bubbles: true, data: words, inputType }));
+  await settled();
+};
+
+test('words that are pasted, spoken or composed take the place of the word too', async (t) => {
+  for (const how of ['insertFromPaste', 'insertDictationResult', 'insertReplacementText']) {
+    const p = await open(t);
+    await put(p, 'A day by\nthe sea', how);
+    equal(drawn(p)[0], 'A day by\nthe sea');
+    await p.key('Enter');
+    await put(p, 'First line\n\nSecond line', how);
+    await p.key('Escape');
+    await p.s.settle();
+    deepEqual(stored(p), ['A day by the sea', 'First line\n\nSecond line'], how);
+  }
+  const p = await open(t), { CompositionEvent } = p.document.defaultView, box = p.at();
+  box.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  await put(p, 'に', 'insertCompositionText');
+  await p.key('Enter', { isComposing: true });
+  equal(p.at() === box, true, 'that Enter chooses a letter');
+  await put(p, '日', 'insertCompositionText');
+  box.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+  await p.key('Enter');
+  equal(at(p), 'p1');
+  deepEqual(page(p), ['日', '']);
+});
+
+test('the cursor stands before the word, and nothing is marked', async (t) => {
+  const p = await open(t);
+  await p.key('Escape');
+  await click(p, node(p, 'h1'));
+  deepEqual([p.at().value, p.at().selectionStart, p.at().selectionEnd, p.at().placeholder], ['', 0, 0, 'Title']);
+});
+
+test('a title that is emptied shows its word again, in the box and after, and Undo brings the words back', async (t) => {
+  const p = await open(t);
+  await p.type('Mine');
+  await p.key('Escape');
+  await p.s.settle();
+  await p.key('Enter');
+  p.at().value = '';
+  p.at().dispatchEvent(new p.document.defaultView.Event('input', { bubbles: true }));
+  deepEqual(drawn(p), ['(Title)', '(Start writing)']);
+  await p.key('Escape');
+  await p.s.settle();
+  deepEqual([page(p), stored(p), drawn(p)], [['', ''], ['', ''], ['(Title)', '(Start writing)']]);
+  await p.pressBar('Undo');
+  await p.s.settle();
+  deepEqual(page(p), ['Mine', '']);
+});
+
+test('the only text that is emptied stays, and shows its word', async (t) => {
+  const p = await open(t);
+  await p.type('Mine');
+  await p.key('Enter');
+  await p.type('Text');
+  p.at().blur();
+  await settled();
+  await click(p, node(p, 'p1'));
+  equal(at(p) === 'p1', false, 'a click on words is no click on a sample word');
+  p.editor.focusBlock('p1');
+  await p.key('Enter');
+  p.at().value = '';
+  p.at().blur();
+  await p.s.settle();
+  deepEqual([page(p), drawn(p)], [['Mine', ''], ['Mine', '(Start writing)']]);
+});
+
+test('a letter on the block itself opens the text, and shortcuts and arrows don’t', async (t) => {
+  const p = await open(t);
+  await p.key('Escape');
+  equal(at(p), 'div');
+  for (const [name, props] of /** @type {[string, object][]} */ ([['ArrowDown', {}], ['ArrowUp', {}], ['Shift', {}],
+    ['k', { metaKey: true }], ['b', { ctrlKey: true }]])) {
+    await p.key(name, props);
+    equal(p.document.querySelector('[data-slot=agility-text]') === null, true, name);
+  }
+  await p.key('H');
+  equal(at(p), 'h1', 'the browser puts the letter where focus is now');
+  await p.type('H');
+  deepEqual(drawn(p), ['H', '(Start writing)']);
+});
+
+test('one click on the other sample word: the title is put in the page first, and the cursor stays', async (t) => {
+  const p = await open(t), { MouseEvent } = p.document.defaultView;
+  await p.type('Mine');
+  // As a mouse does it: the button goes down, focus moves, the button comes up, and then the click.
+  node(p, 'p1').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+  p.at().blur();
+  await settled();
+  node(p, 'p1').dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+  await click(p, node(p, 'p1'));
+  await new Promise((done) => { setTimeout(done, 5); });
+  equal(at(p), 'p1');
+  await p.type('Text');
+  await p.key('Escape');
+  await p.s.settle();
+  deepEqual([page(p), stored(p)], [['Mine', 'Text'], ['Mine', 'Text']]);
+});
+
+test('Reset gives an empty page with the cursor ready, Undo reset the words, and an empty page has nothing to reset',
+  async (t) => {
+    const p = await open(t);
+    await p.press(p.byId('reset'));
+    equal(p.byId('reset-status').textContent, 'Nothing to reset: the page is blank already.');
+    equal(at(p), 'h1');
+    await p.type('Mine');
+    await p.key('Enter');
+    await p.type('Text');
+    await p.key('Escape');
+    await p.s.settle();
+    await p.press(p.byId('reset'));
+    equal(p.document.querySelector('#reset-dialog [data-slot=dialog-title]')?.textContent,
+      'Start over with a blank page?');
+    equal(p.question(), 'Your edits will be removed. Undo reset brings them back until you reload.');
+    await p.say('reset');
+    await p.s.settle();
+    deepEqual([page(p), drawn(p), at(p)], [['', ''], ['(Title)', '(Start writing)'], 'h1']);
+    ok(p.byId('reset-status').textContent.startsWith('The page is blank again. Undo reset brings back your edits'));
+    await p.press(p.undoButton());
+    await p.s.settle();
+    deepEqual([page(p), stored(p)], [['Mine', 'Text'], ['Mine', 'Text']]);
+  });
+
+test('somebody else’s empty page is loaded: the cursor is ready there too', async (t) => {
+  const p = await open(t);
+  await p.type('Mine');
+  p.s.page = { ...p.s.page, section: createNewPage(), rev: '9' };
+  await p.key('Escape');
+  await p.s.settle();
+  await p.press(p.byId('load-newer'));
+  await p.say('load');
+  await p.s.settle();
+  deepEqual([page(p), at(p)], [['', ''], 'h1']);
+});
+
+test('a page with words opens as it did: no cursor, and no word of ours', async (t) => {
+  const p = await ownPage(t);
+  equal(at(p) === 'h1', false);
+  deepEqual(page(p), ['Draft', 'Another paragraph']);
+  equal(p.document.querySelector('[data-sample]') === null, true);
+});
+
+test('Publish request says to write a title first, for a page nobody has written on', async (t) => {
+  const p = await open(t);
+  equal(p.editor.isProofClean(), false);
+  const why = p.document.querySelector('[data-slot=agility-publish] small')?.textContent;
+  equal(why, 'Write a title first');
+});

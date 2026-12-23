@@ -1,6 +1,7 @@
 // Barkpark's answers to a review and to a publish, in the author's words: what happened, and what to do instead. Only
 // an answer's status, code and findings are read. Its own sentences never reach the page, and nor does the review code.
 import { findingsOf, toFix } from '../core/save-findings.js';
+import { TITLE_FIRST } from '../model/new-page.js';
 import { answerError, problem } from './barkpark-answer.js';
 import { DraftConflict } from './standalone-save-state.js';
 
@@ -19,6 +20,7 @@ export const SAY = Object.freeze({
   saveFirst: 'Save your changes first, then publish.',
   closeFirst: 'Apply or cancel the paragraph edit first, then publish.',
   checkFirst: 'Check the page first, then publish.',
+  titleFirst: `${TITLE_FIRST}, then publish.`,
   readOnly: 'This page can’t be edited now, so it can’t be published from here either.',
   reload: 'Reload the page to see what it holds now.',
   changed: 'This page changed elsewhere after you opened it. Reload the page to see the newer version, then publish.',
