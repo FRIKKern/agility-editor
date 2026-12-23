@@ -169,6 +169,48 @@ const stories = {
     await me.wait(400); await shoot('smooth');
     await me.log(`CORNERS ${scheme} ${changed} nothing moved: ${before === await places()} left: ${await me.evaluate(`[...document.querySelectorAll('.top *, [data-slot=agility-bar] *')].filter((el) => getComputedStyle(el).clipPath.startsWith('polygon')).length`)}`);
   },
+  // The top row while one writes: as it is, and in the quiet profile. Settings put in this browser only; no code changed.
+  frontprofile: async (me) => {
+    const { send } = me.tab, dir = `${out}/profile`; mkdirSync(dir, { recursive: true });
+    // Both get the same plain sans that stands nearest to a Mac's: this machine's own first choice is far wider.
+    await me.evaluate(`document.documentElement.style.setProperty('--ui-font-sans', '"Liberation Sans", Arial, sans-serif')`);
+    for (const words of [' But that is a long way off.', ' Tonight there is only this.']) { await me.evaluate(`document.querySelector('bp-agility').focusBlock('r5')`); await me.key('Enter'); await me.key('End'); await me.type(words, 5); await me.key('Escape'); await me.wait(700); }
+    await me.evaluate("document.querySelector('bp-agility').undo()"); await me.wait(700);
+    const t = await me.box('We leave the oars'); await me.clickAt(t.left + 200, t.top + 14, { times: 2 }); await me.key('End'); await me.type(GOING.slice(BEGUN.length), 8); await me.mouse('mouseMoved', 1300, 860);
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false }); await me.evaluate('scrollTo(0, 0)'); await me.wait(1200);
+    const HELP = `const ink = (el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return { l: b.left, r: b.right, y: (b.top + b.bottom) / 2 }; };
+      const bar = document.querySelector('[data-slot=agility-bar]'), top = document.querySelector('.top'), byText = (root, words) => [...root.querySelectorAll('button, a, h1, [role=radio]')].find((el) => el.textContent.trim() === words && el.checkVisibility());
+      const W = { Agility: top.querySelector('h1'), Block: byText(top, '+ Block'), Undo: byText(bar, 'Undo'), Redo: byText(bar, 'Redo'), Web: byText(top, 'Web'), Email: byText(top, 'Email'), Terminal: byText(top, 'Terminal'), Live: byText(top, 'Live page'), More: byText(top, 'More'), Check: byText(top, 'Check page'), Publish: byText(top, 'Publish request') };`;
+    const facts = () => me.evaluate(`(() => { ${HELP} const r = (n) => Math.round(n * 10) / 10; const seen = Object.entries(W).filter(([, el]) => el).map(([k, el]) => { const i = ink(el), s = getComputedStyle(el); return [k, r(i.l), r(i.r), r(i.y), s.fontWeight, s.fontSize, s.color, s.fontFamily.slice(0, 20)].join(' '); });
+      const g = document.querySelector('.top [data-slot=segmented-control-indicator]').getBoundingClientRect(); return JSON.stringify({ seen, frame: [g.left, g.top, g.width, g.height].map(r), title: r(document.querySelector('[data-block-id] h1').getBoundingClientRect().top), wide: document.documentElement.scrollWidth }); })()`);
+    // The caret blinks: keep the frame of six that has it (the largest difference in the text's own box is not needed; all are kept).
+    const shoot = async (kind) => { for (let i = 0; i < 5; i++) { await me.wait(170); const { data } = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${dir}/${kind}-${i}.png`, Buffer.from(data, 'base64')); } };
+    await shoot('today'); await me.log(`TODAY ${await facts()}`);
+    await me.evaluate(`(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(readFileSync(new URL('./quiet.css', import.meta.url), 'utf8'))}; document.head.append(s);
+      const bar = document.querySelector('[data-slot=agility-bar]'); bar.style.minBlockSize = bar.getBoundingClientRect().height + 'px'; document.documentElement.dataset.profile = 'quiet'; document.querySelector('#check [data-slot=button]').dataset.variant = 'ghost'; })()`);
+    await me.wait(900);
+    // Only for show: each word is moved to its place, measured from letter to letter.
+    await me.evaluate(`(() => { ${HELP}
+      const shift = (el, x, y = 0) => { el.style.translate = x + 'px ' + y + 'px'; }, control = W.Web.closest('[data-slot=segmented-control]');
+      const row = ink(W.Agility).y; let at = ink(W.Agility).r;
+      shift(W.Agility, 16 - ink(W.Agility).l); at = ink(W.Agility).r;
+      for (const [k, room] of [['Block', 40], ['Undo', 40], ['Redo', 20]]) { const i = ink(W[k]); shift(W[k], at + room - i.l, k === 'Block' ? 0 : ink(W.Block).y - i.y); at = ink(W[k]).r; }
+      shift(W.Check, innerWidth - 16 - ink(W.Check).r); at = ink(W.Check).l;
+      shift(W.More, at - 40 - ink(W.More).r); at = ink(W.More).l;
+      shift(control, at - 40 - ink(W.Terminal).r); return row; })()`);
+    await me.wait(500); await shoot('quiet'); await me.log(`QUIET ${await facts()}`);
+    // One picture: today above, the profile under it, each at its real size.
+    const kept = Number(process.env.FRAME ?? 0), high = 640, img = (kind) => `data:image/png;base64,${readFileSync(`${dir}/${kind}-${kept}.png`).toString('base64')}`;
+    const { frameTree } = await send('Page.getFrameTree');
+    const sheet = (list) => `<!doctype html><meta charset=utf-8><style>body{margin:0;background:#e9e7e2;font:15px "Liberation Sans",Arial;color:#3a3936}p{margin:0;padding:22px 16px 12px}div{height:${high}px;background-size:1440px 900px;background-repeat:no-repeat}</style>${list.map(([kind, words]) => `<p>${words}<div style="background-image:url(${img(kind)})"></div>`).join('')}`;
+    await me.tab.send('Page.navigate', { url: 'about:blank' }); await me.wait(600);
+    const tree = await send('Page.getFrameTree');
+    for (const [name, list] of [['one-picture', [['today', 'I dag'], ['quiet', 'Med Agilitys egen profil']]], ['one-picture-new-first', [['quiet', 'Med Agilitys egen profil'], ['today', 'I dag']]]]) {
+      await send('Page.setDocumentContent', { frameId: (tree ?? { frameTree }).frameTree.frame.id, html: sheet(list) }); await me.wait(900);
+      const all = await me.evaluate('document.documentElement.scrollHeight'); await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: all, deviceScaleFactor: 2, mobile: false }); await me.wait(500);
+      const { data } = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${dir}/${name}.png`, Buffer.from(data, 'base64'));
+    }
+  },
   front: async (me) => {
     const { send } = me.tab, dir = `${out}/front`; mkdirSync(dir, { recursive: true });
     const dark = await me.evaluate("matchMedia('(prefers-color-scheme: dark)').matches");
