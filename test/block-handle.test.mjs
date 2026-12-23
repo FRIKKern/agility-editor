@@ -124,13 +124,16 @@ for (const id of ['p1', 'h1']) {
     hand.send(canvas, 'pointermove', to, { buttons: 1 });
     await quiet();
     equal(canvas.querySelectorAll('[data-slot=agility-ghost]').length, 1, 'the drag is seen');
-    hand.send(canvas, 'pointermove', { ...to, x: to.x + 1 }, { buttons: 1 });
-    deepEqual([grip().parentElement === canvas, grip().style.color], [true, 'var(--ui-foreground)'],
-      'the handle doesn’t turn pale with the block');
+    const [picture] = editor.querySelectorAll('[data-held] [data-block-id]');
+    deepEqual([picture.dataset.blockId, picture.querySelectorAll('[data-grip], [data-resize]').length], [id, 0],
+      'the block is in the hand, without its handles');
+    if (id === 'p1') equal(picture.querySelector('textarea').value, 'Another paragraph!', 'and its new words');
     await hand.up(canvas, to);
+    // The block has landed, and the words are kept.
+    await new Promise((done) => { setTimeout(done, 60); });
     await kept(me, 'Another paragraph!');
     ok(areas() !== before, 'it moved');
-    ok(!grip(), 'no handle is left where the block stood');
+    ok(!grip() && !editor.querySelector('[data-held]'), 'nothing is left in the hand');
     deepEqual(words(), ['Draft', 'Another paragraph!']);
     deepEqual(me.stored(), editor.section);
     me.undo();

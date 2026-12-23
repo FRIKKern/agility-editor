@@ -1,8 +1,15 @@
-// The dashed boxes a drag or a resize shows.
+// What a drag or a resize shows of where it will land: a dashed box while an edge is pulled, a frame on the grid while
+// a block is carried, and in an article a line, between two others or at its new left side (landing-line.js).
+export { edgeScroll } from './edge-scroll.js';
+export { holdBlocks } from './held-blocks.js';
+export { landingLine } from './landing-line.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
-/** `offset`: from the box on the grid to the block as it is drawn.
- * @typedef {{ offset: Box, ghost: HTMLElement | null }} Preview */
+/** `home`: the box on the grid when it was taken. `offset`: from the box on the grid to the block as it is drawn.
+ * @typedef {{ node: HTMLElement, home: Box, offset: Box, ghost: HTMLElement | null }} Preview */
+
+/** The frame, in px. */
+const THICK = 3;
 
 const STILL = { x: 0, y: 0, width: 0, height: 0 };
 
@@ -14,12 +21,17 @@ function paint(ghost, box, offset) {
   ghost.style.height = `${box.height + offset.height}px`;
 }
 
+/** Whether the frame would stand where the block does: that says nothing.
+ * @param {Preview} preview @param {Box} box @param {Box} offset */
+const isHome = ({ home, offset: own }, box, offset) =>
+  Math.hypot(box.x + offset.x - home.x - own.x, box.y + offset.y - home.y - own.y) < 2;
+
 /** One box for each preview.
  * @param {HTMLElement} canvas @param {Preview[]} previews @param {Box[]} boxes on the grid
  * @param {Box[] | null | undefined} landing where the blocks will be drawn, when that is known
  * @param {Box | null} slot one place in an article for all of them, from the first box: one outline, however many
- * blocks are on their way there */
-export function showGhosts(canvas, previews, boxes, landing, slot) {
+ * blocks are on their way there @param {'dashed' | 'frame' | 'line'} look */
+export function showGhosts(canvas, previews, boxes, landing, slot, look) {
   previews.forEach((preview, i) => {
     if (slot && i) { preview.ghost?.remove(); preview.ghost = null; return; }
     if (!preview.ghost) {
@@ -29,6 +41,11 @@ export function showGhosts(canvas, previews, boxes, landing, slot) {
       preview.ghost = ghost;
       canvas.append(ghost);
     }
-    paint(preview.ghost, landing?.[i] ?? boxes[i], landing ? STILL : slot ?? preview.offset);
+    if (look !== 'dashed') {
+      preview.ghost.style.border = look === 'frame' ? `${THICK}px solid var(--ui-ring-border)` : '0';
+    }
+    const box = landing?.[i] ?? boxes[i], offset = landing ? STILL : slot ?? preview.offset;
+    paint(preview.ghost, box, offset);
+    if (look === 'frame') preview.ghost.style.visibility = isHome(preview, box, offset) ? 'hidden' : '';
   });
 }

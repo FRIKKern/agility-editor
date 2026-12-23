@@ -102,7 +102,10 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     reveal();
   });
   const rest = pressRest(editor);
-  const tapped = () => !how && aside.style.visibility === 'hidden' && rest.resting() && !editor.querySelector(TEXT);
+  /** Whether the press was a drag: no second tap comes, and the page moves before the block lands, not under it. */
+  let dragged = false;
+  const tapped = () => !dragged && !how && aside.style.visibility === 'hidden' && rest.resting()
+    && !editor.querySelector(TEXT);
   const release = () => {
     pressed = false;
     if (pending && !tapped()) reveal();
@@ -114,12 +117,15 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   };
   win.addEventListener('pointerdown', ({ pointerType, target }) => {
     pressed = true;
-    pending = false;
+    pending = dragged = false;
     const at = /** @type {Element} */ (target);
     how = pointerType !== 'mouse' || !at.closest?.(CANVAS) ? '' : at.closest('[data-grip]') ? 'uncover' : 'still';
   }, true);
   // A drop leaves the page as it was, whatever it was held by.
-  win.addEventListener('pointerup', () => { if (how && editor.querySelector(GHOST)) how = 'still'; }, true);
+  win.addEventListener('pointerup', () => {
+    dragged = Boolean(editor.querySelector(GHOST));
+    if (how && dragged) how = 'still';
+  }, true);
   // Once the author scrolls, the page is where they want it.
   win.addEventListener('wheel', () => { if (how) how = 'still'; }, { capture: true, passive: true });
   win.addEventListener('pointerup', release);
