@@ -26,9 +26,11 @@ export function mountWriteHint(doc, editor) {
     said = words;
     sayIn(note, words, found ? { short: UNCHECKED } : {});
   };
-  // The page, and what the bar says of the check, may come after this.
+  // The page is drawn after this, and so is what the bar says of the check.
   const watch = new win.MutationObserver(show), bar = editor.querySelector('[data-slot=agility-bar]');
   if (bar) watch.observe(bar, { subtree: true, childList: true, characterData: true });
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  if (canvas) watch.observe(canvas, { childList: true });
   editor.addEventListener('bp-agility:select', show);
   const leave = followHands(doc, show);
   editor.addEventListener('bp-agility:ops', () => {

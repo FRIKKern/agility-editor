@@ -40,12 +40,12 @@ test('a page with nothing written on it says how to begin itself: no hint, by mo
     use(i.doc, hand);
     equal(await i.said(), '', hand);
   }
-  // Another page comes in its place, as with Load, and then a blank one, as with Reset.
+  // Another page comes in its place, as when the editor opens, and then a blank one. Nobody has chosen anything.
   i.editor.section = full;
-  i.select('p1');
+  await sleep(5);
   equal(await i.said(), BEGIN);
   i.editor.section = createNewPage();
-  i.select('h1');
+  await sleep(5);
   equal(await i.said(), '');
 });
 
