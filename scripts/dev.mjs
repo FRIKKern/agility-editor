@@ -76,6 +76,20 @@ function listen(server, port) {
   });
 }
 
+/** Closes the server, and never waits for ever: a connection that asks for nothing, or is not answered, would keep it
+ * waiting, and node:test puts no limit on a test's `after`, so the test would hang without its name.
+ * @param {import('node:http').Server} server @param {number} waitMs @returns {Promise<void>} */
+function closeServer(server, waitMs) {
+  return new Promise((done, reject) => {
+    const limit = setTimeout(() => server.getConnections((_, count) => {
+      reject(new Error(`the dev server still had ${count} connection(s) open ${waitMs / 1000} s after it was told to `
+        + 'close: whoever opened them must close them first'));
+      server.closeAllConnections();
+    }), waitMs);
+    server.close((error) => { clearTimeout(limit); if (error) reject(error); else done(); });
+  });
+}
+
 /** To enable Core locally, set AGILITY_AGENT_NAME and AGILITY_AGENT_TOKEN before running npm run dev.
  * Use the printed origin as projectUrl, dataset "verification", and the same token. Read page drafts.m1-page
  * with perspective "raw", then pass its _rev to applyDocOp with a patch-block op.
@@ -160,7 +174,8 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
     }
   });
   const origin = `http://127.0.0.1:${await listen(server, port)}`;
-  return { url: `${origin}/`, close: () => new Promise((done) => { page.close(); server.close(done); }) };
+  const close = ({ waitMs = 10_000 } = {}) => { page.close(); return closeServer(server, waitMs); };
+  return { url: `${origin}/`, close };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
