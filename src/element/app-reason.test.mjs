@@ -75,3 +75,19 @@ test('in little room names are shortened, and never the app’s own words, also 
   ok(drawn.includes(own), drawn);
   match(drawn, /^“[^”]*…” not saved: /);
 });
+
+test('a short reason that also stands in the name doesn’t keep the name from being shortened', async t => {
+  const page = mount(t), { el } = page, section = createM1Page();
+  const height = Object.getOwnPropertyDescriptor(window.HTMLElement.prototype, 'offsetHeight');
+  Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', { configurable: true, get() {
+    return this.closest('[hidden]') ? 0 : 20 * Math.ceil((this.dataset.said ?? this.textContent).length / 60); } });
+  t.after(() => Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', height));
+  delete section.blocks[0].label;
+  section.blocks[0].heading = 'Closed on Sundays and all through the holidays';
+  el.section = section;
+  el.accept = async () => { throw new Error('Closed'); };
+  page.open('h1', 'Hello');
+  page.key('Escape');
+  await pause(60);
+  match(page.find('agility-not-taken').dataset.said, /^“Closed on[^”]*…” not saved: Closed\. Esc tries again\.$/);
+});

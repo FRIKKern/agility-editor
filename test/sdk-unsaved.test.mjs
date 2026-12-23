@@ -115,10 +115,12 @@ test('unsaved counts a text that lost its place, which holds up no save and no r
   type(open('p1'), 'Words of mine');
   key(get('[data-slot=agility-text]'), 'Escape');
   await settled();
+  told.length = 0;
+  app.editor.addEventListener('bp-agility:reopen', () => told.push(app.unsaved), { once: true });
   await app.reopen({ discard: true });
   await settled();
-  assert.deepEqual([app.dirty, app.typing, app.unsaved], [false, false, true]);
-  assert.equal(told.at(-1), true);
+  assert.deepEqual([app.dirty, app.typing, app.toSave, app.unsaved], [false, false, false, true]);
+  assert.ok(told.length > 0 && told.every(Boolean), 'an app is never told that it can let go');
   await app.save();
   await app.reopen();
   assert.equal(app.unsaved, true, 'they are still there to fetch');

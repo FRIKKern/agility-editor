@@ -41,7 +41,7 @@ export function open(t) {
       el.accept = onlyDeletes;
       page.open(id, words);
       await settled();
-      page.key('Escape');
+      page.key(id === 'a1' ? 'Enter' : 'Escape');
       await settled();
       ok(page.box(id), `${id} waits`);
     },

@@ -66,6 +66,30 @@ test('words that aren’t saved stop the review and the publish', async (t) => {
   assert.deepEqual([server.sent(), server.rows.published], [[], fullPage()]);
 });
 
+test('a text that lost its place on the page holds up no save and no publish, and is still there after', async (t) => {
+  const { server, app, write, check } = await mount(t), { editor } = app;
+  editor.focusBlock('p1');
+  editor.querySelector('[data-block-id=p1]').dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  const box = editor.querySelector('[data-slot=agility-text]');
+  box.value = 'Words of mine';
+  box.dispatchEvent(new window.Event('input', { bubbles: true }));
+  // The host puts the same page in again while the text is open.
+  const { rev } = editor;
+  editor.section = editor.section;
+  editor.rev = rev;
+  await pause(30);
+  assert.deepEqual([app.typing, app.unsaved], [false, true]);
+  write('The page’s words');
+  await app.save();
+  check();
+  assert.equal(app.publishBlock, '');
+  await app.publish(await app.reviewPublish());
+  assert.equal(words(server.rows.published), 'The page’s words');
+  assert.equal(app.unsaved, true, 'it is still there to fetch');
+  assert.match(editor.querySelector('[data-slot=agility-recovered-note]').textContent, /Words of mine$/);
+});
+
 test('a version that hasn’t passed Check page isn’t published, as Publish request says today', async (t) => {
   const { server, app, write, check } = await mount(t);
   assert.equal((await refusal(app.reviewPublish())).reason, 'unchecked');

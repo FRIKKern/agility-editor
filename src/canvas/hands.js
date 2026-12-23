@@ -62,7 +62,7 @@ export function stillOpen(why, value, edit) {
   const own = why.startsWith(`${REFUSED}: `) ? why.slice(REFUSED.length + 2) : '', said = own ? `: ${ended(own)}` : '.';
   const few = `${/“.*”/.exec(edit.name)?.[0] ?? edit.name} not saved${said} `;
   const [[keys, short], [touch, tap]] = [toRetry(false, value, edit), toRetry(true, value, edit)];
-  return [kept + keys, { short: few + short, keys: true, touch: kept + touch, tap: few + tap, own }];
+  return [kept + keys, { short: few + short, keys: true, touch: kept + touch, tap: few + tap, own: own && `: ${own}` }];
 }
 /** What follows the name of a text that can't be empty: with keys, and by touch. Either puts the old words back. */
 export const EMPTY = ['Esc', 'tap outside'].map((way) => ` cannot be empty: type words, or ${way} to cancel.`);
