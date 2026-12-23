@@ -100,7 +100,7 @@ export function createController(host) {
     };
     try {
       plan = history.copy(rawOps);
-      if (arrange && plan.every((op) => op.op === 'place')) plan = closeGestureRows(base, plan);
+      if (arrange) plan = closeGestureRows(base, plan, arrange);
       ops = tagOps(history.prepare(base, plan), base.id, rev);
     } catch (err) {
       rollback?.();
@@ -212,7 +212,7 @@ export function createController(host) {
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
-        fields: host.getFields?.(), flow: history.canReorder() };
+        fields: host.getFields?.(), values: host.getValues?.(), flow: history.canReorder() };
     },
     get selected() { return [...selected]; },
     get rev() { return rev; },
@@ -221,7 +221,7 @@ export function createController(host) {
       if (next === rev) return;
       if (request.core()) request.clear(true);
       rev = next; proof.clear();
-      // A save's answer brings only a new number: a move by key that is still shown goes on.
+      // A save's answer is only a new number: a move by key goes on.
       if (request.core() && run.clear()) host.onRender(); else host.onSyncChrome();
     },
     get accept() { return request.accept; },

@@ -90,7 +90,7 @@ test('a move off the top row lands where its words say, and a move with nowhere 
       const was = await rev();
       await key('ArrowDown', 'ArrowDown', ALT);
       const said = await note();
-      assert.match(said, /^Row 2, column \d+\. Overlaps Paragraph/);
+      assert.match(said, /^Row 2, column \d+\. Lies under Paragraph/);
       const shown = await evaluate(DRAWN);
       await shot(`alt-down-${width}-${theme}`);
       await saved(was);
@@ -112,7 +112,7 @@ test('a move off the top row lands where its words say, and a move with nowhere 
       for (const k of [' ', 'ArrowDown', 'ArrowDown']) await key(k, k === ' ' ? 'Space' : k);
       await key(' ', 'Space');
       const said = await note();
-      assert.match(said, /^Dropped Heading “.+”\. Row 3, column \d+\. Overlaps Paragraph: one hides part/);
+      assert.match(said, /^Dropped Heading “.+”\. Row 3, column \d+\. Lies under Paragraph\. Undo takes it back/);
       await saved(was);
       const after = await draft(frame);
       assert.deepEqual(after.h1.slice(0, 2), named(said), 'the drop lands where its words say');

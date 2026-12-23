@@ -9,7 +9,7 @@ import * as readers from './landed-said.js';
 const { landedSaid, landingSaid, overlapSaid } = /** @type {never} */ (readers);
 
 const ROWS = 'Row 1, column 1. The 2 empty rows above it close.';
-const OVER = 'Overlaps Paragraph: one hides part of the other.';
+const OVER = 'Lies under Paragraph. Undo takes it back.';
 
 /** @typedef {{ area: number[] }} Place */
 /** @typedef {{ type: string, id: string, blocks: object[], layout: { mode: string, frames: { wide: { cols: number,
