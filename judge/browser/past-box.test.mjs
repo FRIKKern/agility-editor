@@ -37,8 +37,6 @@ const WHOLE = [
 ];
 /** Something is out of sight or outside its box, or it can't be told. Said to be cut before and after. */
 const CUT = [
-  // Pulled up to the block before, so the accents stand in it.
-  ['over-a-neighbour', 'line-height: 1; margin-top: -200px', 'BIỂN Å'],
   // The next block starts right under it, so the tails stand in that one.
   ['tail-in-a-neighbour', 'line-height: 1.16; margin-bottom: 0', 'A long day'],
   ['accents-hidden', 'line-height: 1; overflow: hidden', 'BIỂN'],
@@ -72,6 +70,8 @@ const CUT = [
   ['picture', 'height: 3rem', '<svg width="40" height="190"></svg>'],
   ['drawn-after', 'position: relative', 'A quiet day'],
   ['one-word', 'width: 7rem', 'Riverbankside'],
+  // Pulled up to the block before, so the accents stand in it. Last, since it must not come under one that is whole.
+  ['over-a-neighbour', 'line-height: 1; margin-top: -200px', 'BIỂN Å'],
 ];
 const TALL = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='190'/%3E";
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Tall font</title><style>
