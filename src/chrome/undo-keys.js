@@ -1,0 +1,21 @@
+// The keys for Undo and Redo, outside a text and in one that nothing has been written in yet.
+import { isTextInput } from '../canvas/canvas-focus.js';
+
+/** The canvas gets the key first, and passes on one it has no step for. An embedded editor listens on its host, the
+ * standalone page on the document too.
+ * @param {Document | HTMLElement} target
+ * @param {() => void} undo @param {() => void} [redo]
+ */
+export function mountUndoKeys(target, undo, redo) {
+  target.addEventListener('keydown', (/** @type {KeyboardEvent} */ ev) => {
+    if (ev.defaultPrevented || ev.isComposing || ev.altKey || !(ev.metaKey || ev.ctrlKey)) return;
+    const key = ev.key.toLowerCase();
+    if (key !== 'z' && !(key === 'y' && ev.ctrlKey && !ev.shiftKey)) return;
+    const run = key === 'y' || ev.shiftKey ? redo : undo;
+    // In a text nothing has been written in yet, Undo is the page's.
+    const { dataset } = /** @type {HTMLElement} */ (ev.target);
+    if (!run || (isTextInput(ev) && dataset?.untouched === undefined)) return;
+    ev.preventDefault();
+    if (!ev.repeat) run();
+  });
+}

@@ -5,9 +5,11 @@ import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
 import { endsBy } from './end-text.js';
 import { toCancel, toRetry } from './hands.js';
+import { drawSample, sampleBox } from './sample-words.js';
 import { coverWords, textHost } from './text-host.js';
 
 export { applyBoundNote } from './bound-note.js';
+export { flushText } from './end-text.js';
 export { textField, textHost } from './text-host.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -15,7 +17,7 @@ export { textField, textHost } from './text-host.js';
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
  *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, reveal?: boolean,
- *   step: (side: 'undo' | 'redo') => boolean,
+ *   sample?: string, back?: () => void, step: (side: 'undo' | 'redo') => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
  *   commit: (value: string, advance?: boolean, tail?: string) => string | Promise<string>,
@@ -23,7 +25,8 @@ export { textField, textHost } from './text-host.js';
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
  * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
- * that must wait (a press in progress) and returns false when it may run now.
+ * that must wait (a press in progress) and returns false when it may run now. `sample`: the text may stay empty,
+ * and shows this word; `back` goes to the text before it.
  */
 
 // Above the selected block's resize handles, whose 24 px press areas reach into the block (grid.js).
@@ -40,15 +43,10 @@ export function cleanText(/** @type {string} */ value, /** @type {boolean} */ mu
   return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
 }
 
-/** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
-export function flushText(/** @type {HTMLElement} */ canvas) {
-  for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) box.dispatchEvent(new Event('blur'));
-}
-
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
- * words selected. An empty article paragraph can be removed. Escape in a text that was emptied puts back the words
- * it had.
+ * words selected. An empty article paragraph can be removed. Escape in a text that was emptied puts back its
+ * words, unless it may be empty.
  * A refused commit reopens on the same block after a repaint, without taking focus back from another control.
  * @param {HTMLElement} node the block on the canvas @param {TextEdit} edit
  * @param {string} [draft] untrimmed words from a refused save @returns {HTMLTextAreaElement | null}
@@ -65,13 +63,14 @@ export function editText(node, edit, draft) {
   if (edit.continuation) box.dataset.draft = ''; // no block of its own yet (element/back-to-text.js)
   box.dir = 'auto';
   box.value = draft ?? words;
-  if (!words && host.localName !== 'figure') box.placeholder = shown;
+  if (!edit.sample && !words && host.localName !== 'figure') box.placeholder = shown;
   box.rows = multiline ? 2 : 1;
   box.spellcheck = true;
   box.setAttribute('aria-label', edit.field ? label : `${label} text`);
   const shortcuts = multiline ? 'Meta+Enter Control+Enter Escape' : 'Enter Escape';
   box.setAttribute('aria-keyshortcuts', (edit.paragraph ? 'Enter Shift+Enter ' : '') + shortcuts);
   box.style.cssText = BOX;
+  if (edit.sample) sampleBox(box, edit.sample, host);
   // Prose errors appear below the words. A button keeps its size and uses the canvas alert.
   const error = doc.createElement('span');
   error.dataset.slot = 'field-error';
@@ -88,6 +87,7 @@ export function editText(node, edit, draft) {
     if (restore) restore();
     else if (edit.continuation) host.remove();
     else host.textContent = shown;
+    if (edit.sample && !shown) drawSample(host, edit.sample);
     if (back && node.isConnected) node.focus({ preventScroll: true });
   };
   const cancelDraft = () => { close(true); edit.resume?.(); };
@@ -102,7 +102,7 @@ export function editText(node, edit, draft) {
     // Nor is a visit: only a paragraph the author has emptied goes when it is left.
     const remove = !value && edit.empty && (advance
       || (!refocus && box.isConnected && edit.empty === 'commit' && !!cleanText(words, multiline)));
-    let why = value || edit.field === 'caption' || remove ? commit(value, advance, tail) : '';
+    let why = value || edit.field === 'caption' || edit.sample || remove ? commit(value, advance, tail) : '';
     if (typeof why !== 'string') {
       asked = box.readOnly = true;
       why = await why;
@@ -141,10 +141,11 @@ export function editText(node, edit, draft) {
       finish(true);
       return;
     }
-    if (ev.key === 'Backspace' && (edit.continuation || edit.empty) && !ev.repeat && !ev.altKey
+    if (ev.key === 'Backspace' && (edit.continuation || edit.empty || edit.back) && !ev.repeat && !ev.altKey
       && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !box.selectionStart && !box.selectionEnd && !box.value.trim()) {
       ev.preventDefault();
       if (edit.continuation) cancelDraft();
+      else if (edit.back) { finish(false); edit.back(); }
       else finish(true, true);
       return;
     }
@@ -161,7 +162,9 @@ export function editText(node, edit, draft) {
       }
     }
     ev.preventDefault();
-    if (edit.field === 'caption' || cleanText(value, multiline)) {
+    // An empty first text has nothing to split or to go on from. An empty title goes on to it.
+    if (edit.sample && multiline && advance && !value.trim()) return;
+    if (edit.field === 'caption' || edit.sample || cleanText(value, multiline)) {
       finish(true, advance && (multiline || !!edit.title), split);
       return;
     }
@@ -207,8 +210,8 @@ export function editText(node, edit, draft) {
     const now = cleanText(box.value, multiline);
     if (!open || now === cleanText(words, multiline)) return true;
     if (box.value === refused) return false; // It says why. Undo doesn't send it again.
-    // Only a caption can be stored without words. Any other text gets back those it had.
-    if (!now && edit.field !== 'caption') {
+    // Only a caption and a title can be stored without words. Any other text gets back those it had.
+    if (!now && !edit.sample && edit.field !== 'caption') {
       close(true);
       return null;
     }

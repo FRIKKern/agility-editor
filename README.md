@@ -32,13 +32,13 @@ npm ci
 npm run dev
 ```
 
-Open the address printed in the terminal. Select the image, press **Alt + →** to move it one column, then **Shift + →** to widen it. In an article, **Shift + ↓** selects the next block too, and **Alt + ↓** moves the selected blocks together past the block below. Choose **Check page** and open **Live page** to see the saved draft without the grid.
+Open the address printed in the terminal. Write a title, press **Enter** and write a text. Choose **+ Block** to add an image under it. Select the image, press **Alt + →** to move it one column, then **Shift + →** to widen it. In an article, **Shift + ↓** selects the next block too, and **Alt + ↓** moves the selected blocks together past the block below. Choose **Check page** and open **Live page** to see the saved draft without the grid.
 
 ## Where we are
 
 | What works | What the evidence covers |
 | --- | --- |
-| [Web canvas](https://github.com/FRIKKern/agility-editor/blob/main/src/element/bp-agility.js) | The starter page has a heading, paragraph, image and button. The [live comparison](https://github.com/FRIKKern/agility-editor/blob/main/scripts/dev-m1-parity.test.mjs) allows up to 1 px of drift at widths of 320, 480, 768, 1280 and 1440 px. |
+| [Web canvas](https://github.com/FRIKKern/agility-editor/blob/main/src/element/bp-agility.js) | A new page is a title and a text. The page the tests measure has a heading, paragraph, image and button. The [live comparison](https://github.com/FRIKKern/agility-editor/blob/main/scripts/dev-m1-parity.test.mjs) allows up to 1 px of drift at widths of 320, 480, 768, 1280 and 1440 px. |
 | [Email](https://github.com/FRIKKern/agility-editor/blob/main/src/ops/mail-render.js) and [Terminal](https://github.com/FRIKKern/agility-editor/blob/main/src/ops/tui-transform.js) | Preview the same blocks as email HTML or terminal cells. [Markdown, print, Word and EPUB](https://github.com/FRIKKern/agility-editor/blob/main/docs/decisions/0008-universal-block-and-graceful-surface-translation.md) are planned. |
 | [Editing gestures](https://github.com/FRIKKern/agility-editor/blob/main/docs/roadmap.json) | CI replays [25 interactions](https://github.com/FRIKKern/agility-editor/blob/main/scripts/m2-traces.mjs). An independent verifier [signed off](https://github.com/FRIKKern/agility-editor/blob/main/docs/journeys-m2-4-evidence.md) all five [walkthroughs](https://github.com/FRIKKern/agility-editor/blob/main/docs/JOURNEYS.md). The owner [approved the behaviour](https://github.com/FRIKKern/agility-editor/blob/main/docs/m2-3-signoff-evidence.md) of multi-select, group moves and typing undo. Visual design remains unapproved. |
 
