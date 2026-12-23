@@ -82,6 +82,8 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
   const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  // LAB: only what was red, and a probe.
+  matrix.include = [{"name": "LAB words", "run": "AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known", "minutes": 15, "place": 1}, {"name": "LAB keys", "run": "node scripts/ci-tests.mjs files scripts/dev-keyboard-move-past.test.mjs scripts/dev-keyboard-move-words.test.mjs scripts/dev-keyboard-move-top.test.mjs scripts/dev-note-standing.test.mjs scripts/dev-reset-undo.test.mjs scripts/dev-reset-block-focus.test.mjs scripts/dev-inspector-apply.test.mjs scripts/dev-standalone-journeys.test.mjs scripts/dev-delete-block.test.mjs", "minutes": 14, "place": 2}, {"name": "LAB panel", "run": "node scripts/ci-tests.mjs files scripts/dev-panel-add-focus.test.mjs scripts/dev-panel-add.test.mjs scripts/dev-add-during-save.test.mjs scripts/dev-canvas-text-phone.test.mjs scripts/dev-binding-name.test.mjs scripts/dev-said-in-use.test.mjs", "minutes": 14, "place": 3}, {"name": "LAB rest", "run": "node --test --test-concurrency=1 --test-reporter=tap scripts/lab-probe.test.mjs; node scripts/ci-tests.mjs files src/element/bp-agility.test.mjs test/note-sentences.test.mjs scripts/dev-note-sentences.test.mjs scripts/dev-one-click.test.mjs scripts/dev-picture-drop-edges.test.mjs", "minutes": 14, "place": 4}];
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
