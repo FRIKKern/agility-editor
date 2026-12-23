@@ -155,13 +155,14 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     let draft;
     try {
       const missing = isSave ? ledger.gone : unlisted(section, fields);
-      const body = (/** @type {string} */ rev) => section ? draftPayload(section, fields, rev, missing, values)
-        : JSON.stringify({ rev });
-      if (section && draftTooLarge(body(saved.rev))) throw new Error(tooLargeWords(section, saved.section));
+      const body = (/** @type {string} */ base) => section ? draftPayload(section, fields, base, missing, values)
+        : JSON.stringify({ rev: base });
+      const { rev } = saved, payload = body(rev);
+      if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
       const next = kind === 'load' ? await load() : store
         ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
-        : await sender.send(kind, { section, fields: /** @type {DocField[]} */ (fields), values }, saved, body,
-          (found) => { saved = found; });
+        : await sender.send(kind, { section, fields: /** @type {DocField[]} */ (fields), values }, saved,
+          (base) => base === rev ? payload : body(base), (found) => { saved = found; });
       if (replaced()) throw new Error('Another page');
       sender.answered();
       if (!isSave) history?.drop(saved);
