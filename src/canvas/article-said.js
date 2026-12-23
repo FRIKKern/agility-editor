@@ -14,21 +14,31 @@ export function partName(section, ids, fields) {
 }
 
 /** Where `ids` stand: "Block 2 of 6.", "Blocks 2 to 4 of 6." or "Blocks 2, 4 and 5 of 6."
- * @param {Section} section @param {string[]} ids */
-export function partPlace(section, ids) {
-  const at = section.blocks.flatMap(({ id }, i) => ids.includes(id) ? [i + 1] : []);
-  const first = at[0], last = at[at.length - 1], of = `of ${section.blocks.length}.`;
+ * `frame`: as they are drawn there, when that isn't the order they are read in.
+ * @param {Section} section @param {string[]} ids @param {string} [frame] */
+export function partPlace(section, ids, frame = '') {
+  const order = frame ? drawnOrder(section, frame).split('\0') : section.blocks.map(({ id }) => id);
+  const at = order.flatMap((id, i) => ids.includes(id) ? [i + 1] : []);
+  const first = at[0], last = at[at.length - 1], of = `of ${order.length}.`;
   if (at.length < 2) return `Block ${first} ${of}`;
   if (at.length > 2 && last - first === at.length - 1) return `Blocks ${first} to ${last} ${of}`;
   return `Blocks ${at.slice(0, -1).join(', ')} and ${last} ${of}`;
 }
 
+/** After a block's name, when it left the ones it stood beside. @param {number} step */
+const outOfRow = (step) => ` out of the row, to a line of its own ${step < 0 ? 'above' : 'below'} it`;
+
 /** What a move shows: "Moved to block 2 of 6." or "Moved 3 blocks, now 2, 3 and 5 of 6." That the other page follows is
  * read out only. That it doesn't is shown, since the author wouldn't expect it. `short` is for a phone.
- * @param {Section} section @param {string[]} ids @param {string} [other] what otherPage says */
-export function movedShown(section, ids, other = '') {
-  const at = partPlace(section, ids).replace(/^Blocks /, '').replace(/^B/, 'b');
+ * @param {Section} section @param {string[]} ids @param {string} [other] what otherPage says
+ * @param {string} [frame] as in partPlace @param {number} [left] it stands above (-1) or below (1) its old row */
+export function movedShown(section, ids, other = '', frame = '', left = 0) {
+  const at = partPlace(section, ids, frame).replace(/^Blocks /, '').replace(/^B/, 'b');
   const [, page] = /The (\w+) page stays/.exec(other) ?? [];
+  if (left) {
+    const end = page ? `, not on the ${page} page.` : '.';
+    return { shown: `Moved${outOfRow(left)}${end}`, short: `Moved out of the row${end}` };
+  }
   const few = `Moved to ${at.replace('block ', '')}`;
   if (page) {
     const not = `, not on the ${page} page.`;
@@ -45,10 +55,22 @@ export function otherPage(before, after, frame) {
   return ` The ${name} page ${drawnOrder(before, other) === drawnOrder(after, other) ? 'stays as it was' : 'follows'}.`;
 }
 
-/** Why the blocks stay when a key would take one of them past the first or last place.
- * @param {Section} section @param {string[]} ids @param {number} step @param {FieldTitles} [fields] */
-export function partStuck(section, ids, step, fields) {
-  const { blocks } = section, edge = blocks[step < 0 ? 0 : blocks.length - 1];
+/** What a move did, read out in full, and what is shown of it. A key and the mouse say the same.
+ * @param {Section} before @param {Section} now @param {string} frame @param {string[]} ids @param {string} label
+ * @param {{ grid?: boolean, left?: number }} [how] `grid`: blocks are counted as they are drawn; `left` as above
+ * @returns {{ text: string, how: { shown: string, short: string } }} */
+export function movedSaid(before, now, frame, ids, label, { grid = false, left = 0 } = {}) {
+  const other = otherPage(before, now, frame), at = grid ? frame : '';
+  return { text: `${label}${left ? `${outOfRow(left)}.` : `. ${partPlace(now, ids, at)}`}${other}`,
+    how: movedShown(now, ids, other, at, left) };
+}
+
+/** Why the blocks stay when a key would take one of them past the first or last place, as they are drawn in `frame`.
+ * @param {Section} section @param {string[]} ids @param {number} step @param {string} frame
+ * @param {FieldTitles} [fields] */
+export function partStuck(section, ids, step, frame, fields) {
+  const order = drawnOrder(section, frame).split('\0'), first = order[step < 0 ? 0 : order.length - 1];
+  const edge = section.blocks.find(({ id }) => id === first);
   const why = `${stepName(edge, undefined, fields)} is already the ${step < 0 ? 'first' : 'last'} block`;
   return ids.length > 1 ? `${why}, so the selected blocks stay where they are.` : `${why}.`;
 }

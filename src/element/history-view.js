@@ -67,13 +67,13 @@ export function stepSaid(side, title) {
   return `${side === 'redo' ? 'Redid' : 'Undid'}: ${said}${/[.!?]$/.test(said) ? '' : '.'}`;
 }
 
-/** After an Undo or Redo went through: brings the block with focus whole into view (on a phone it can be far above
- * the window, or under the header or sheet), then says what was done in the canvas's polite note. A press from
- * outside the canvas (the bar's Undo or Redo) keeps the page still, so it doesn't scroll the button away.
- * @param {HTMLElement | null} canvas @param {Controller} ctrl @param {'undo' | 'redo'} side
+/** After a step went through that was an Undo or Redo: brings the block with focus whole into view (on a phone it can
+ * be far above the window, or under the header or sheet), then says what was done in the canvas's polite note. A press
+ * from outside the canvas (the bar's Undo or Redo) keeps the page still, so it doesn't scroll the button away.
+ * @param {HTMLElement | null} canvas @param {Controller} ctrl @param {{ history?: 'undo' | 'redo' }} step
  * @param {() => void} reveal */
-export function afterStep(canvas, ctrl, side, reveal) {
-  if (!canvas) return;
+export function afterStep(canvas, ctrl, { history: side }, reveal) {
+  if (!canvas || !side) return;
   if (hasCanvasFocus(canvas)) reveal();
   sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()));
 }
