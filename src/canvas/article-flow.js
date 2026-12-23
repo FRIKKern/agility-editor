@@ -66,17 +66,22 @@ export function stepArticle(section, ids, step, frame = 'wide') {
 }
 
 /** Use painted rectangles. A one-row quote can be taller than several rows of body text.
- * Clamp the hit to the first or last slot outside the column, picking the closest edge in a gap.
- * @param {HTMLElement} canvas @param {number} y */
-function articleSlot(canvas, y) {
+ * Clamp the hit to the first or last slot outside the column, picking the closest edge in a gap. Over the upper half
+ * of a block the carried one goes in before it, over the lower half after it: always at the edge nearest the hand.
+ * @param {HTMLElement} canvas @param {number} y @param {HTMLElement} own the block that is carried */
+function articleSlot(canvas, y, own) {
   const blocks = canvasBlocks(canvas);
-  let distance = Infinity, index = -1;
+  const from = blocks.indexOf(own);
+  let distance = Infinity, index = -1, middle = 0;
   for (let i = 0; i < blocks.length; i++) {
     const { top, height } = blocks[i].getBoundingClientRect();
     const gap = Math.max(0, top - y, y - top - height);
-    if (gap < distance) { distance = gap; index = i; }
+    if (gap < distance) { distance = gap; index = i; middle = top + height / 2; }
     if (gap === 0) break;
   }
+  // Counted as the block that is passed: the one above the gap on the way down, the one below it on the way up.
+  if (index < from && y > middle) index++;
+  if (index > from && y < middle) index--;
   return { index, node: blocks[index] };
 }
 
@@ -87,6 +92,6 @@ export function articleTarget(canvas, press, event, point) {
   const dx = point.x - press.origin.x, dy = point.y - press.origin.y;
   const axis = dragAxis(dx, dy, event.shiftKey);
   if (axis === 'rows') return;
-  const slot = articleSlot(canvas, event.clientY);
+  const slot = articleSlot(canvas, event.clientY, press.block);
   if (axis === 'cols' || Math.abs(dy) >= Math.abs(dx) || slot.node !== press.block) return slot;
 }

@@ -126,7 +126,10 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await mouse('mouseMoved', { x: from.x, y: to.y }, 1);
     await until(() => evaluate("document.querySelectorAll('[data-slot=agility-ghost]').length"), n => n === 1);
     await mark('dragging', { lines: [0] });
-    equal(await evaluate(`getComputedStyle(${node('b5')}).opacity`), '0.4');
+    // It isn't pale in its place any more: it is in the hand, and its outline is where it was.
+    deepEqual(await evaluate(`(() => { const block = ${node('b5')};
+      return [getComputedStyle(block).outlineStyle, getComputedStyle(block.firstElementChild).visibility,
+        document.querySelectorAll('[data-held] [data-block-id=b5]').length]; })()`), ['dashed', 'hidden', 1]);
     const held = await evaluate(place);
     await mouse('mouseReleased', { x: from.x, y: to.y });
     await until(() => evaluate(`${editor}.readOnly === false && ${editor}.rev !== '${rev}'`), Boolean);

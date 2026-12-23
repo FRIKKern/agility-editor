@@ -231,9 +231,9 @@ function dragging(ids, accept) {
 
 test('dragging a chosen part puts all of it after the block it is dropped on, with one outline', () => {
   for (const [ids, id, from, to, order] of /** @type {const} */ ([
-    [['h1', 'p1'], 'h1', 40, 260, 'img,h1,p1,a1'],
+    [['h1', 'p1'], 'h1', 40, 280, 'img,h1,p1,a1'],
     [['h1', 'p1'], 'p1', 130, 400, 'img,a1,h1,p1'],
-    [['img', 'a1'], 'a1', 400, 130, 'h1,img,a1,p1'],
+    [['img', 'a1'], 'a1', 400, 120, 'h1,img,a1,p1'],
     [['h1', 'img'], 'img', 260, 400, 'p1,a1,h1,img'],
     [['h1', 'img'], 'h1', 40, 130, 'p1,h1,img,a1'],
   ])) {
@@ -251,6 +251,18 @@ test('dragging a chosen part puts all of it after the block it is dropped on, wi
     assert.deepEqual(el.section, page);
     assert.ok(el.redo());
     assert.equal(el.section.blocks.map(b => b.id).join(), order);
+  }
+});
+
+// Before, a carried block always passed the one under the pointer. Barely over a tall picture it then landed far below
+// the window. Now it goes in at the edge nearest the hand.
+test('over the upper half of a block it goes in before it, over the lower half after it', () => {
+  // The picture is drawn from 166 to 366, and the button from there to 420.
+  for (const [to, order] of /** @type {const} */ ([[170, 'h1,p1,img,a1'], [264, 'h1,p1,img,a1'],
+    [268, 'h1,img,p1,a1'], [390, 'h1,img,p1,a1'], [396, 'h1,img,a1,p1'], [46, 'h1,p1,img,a1'], [44, 'p1,h1,img,a1']])) {
+    const { el, drag } = dragging(['p1']);
+    drag('p1', 130, to);
+    assert.equal(el.section.blocks.map(b => b.id).join(), order, `${to}`);
   }
 });
 
