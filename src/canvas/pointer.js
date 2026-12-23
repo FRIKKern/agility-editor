@@ -2,7 +2,7 @@ import { articleFlow, articleTarget } from './article-flow.js';
 import { startDrag, updateDrag } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
 import { pulled, rehearsal } from './drop-shown.js';
-import { edgeScroll, holdBlocks, landingLine, pullSize, showGhosts } from './ghosts.js';
+import { edgeScroll, holdBlocks, landingLine, pulledBy, pullSize, showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, selectionFocusTarget } from './grid.js';
 import { inWindow, MOTION, staysPut, storeDrop } from './let-go.js';
@@ -84,7 +84,7 @@ export function createPointer(canvas, host) {
     if (measurement) {
       const { grid } = measurement, point = measurement.point(ev);
       const derived = derivedPlaces(section, frame);
-      state = dir ? startResize(section, frame, id, dir, point, grid, { derived })
+      state = dir ? startResize(section, frame, id, pulledBy(section, frame, id, dir), point, grid, { derived })
         : startDrag(section, frame, ids, point, grid, { derived });
     }
     const previews = [];

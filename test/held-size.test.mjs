@@ -35,6 +35,22 @@ test('a text and a picture have the size of the hand, and it is stored when they
   }
 });
 
+test('a picture’s corner changes its width only, and the blocks can still pass each other', async (t) => {
+  const page = open(t, 5), { band, hand, node, editor, order } = page, { top, high } = band('b2');
+  const corner = { x: 600, y: top + high };
+  editor.select(['b2']);
+  await hand.down(node('b2').querySelector('[data-resize=se]'), corner);
+  await page.move(corner.x - 90, corner.y + 250);
+  await page.letGo(corner.x - 90, corner.y + 250);
+  equal(editor.section.layout.frames.wide.places.b2.area.join(), '3,5,4,18', 'as many rows as before');
+  editor.select(['b1']);
+  const from = band('b1').top + 40;
+  await page.take('b1', 300, from);
+  await page.move(300, from + 45);
+  await page.letGo(300, from + 45);
+  equal(order(), 'b0,b2,b1,b3,b4');
+});
+
 test('Escape, another button and a page that is drawn anew give the old size back, and store nothing', async (t) => {
   /** @type {Record<string, (page: ReturnType<typeof open>, me: ReturnType<typeof handle>) => unknown>} */
   const ways = {

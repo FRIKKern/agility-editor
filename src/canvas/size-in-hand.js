@@ -3,11 +3,19 @@
 // taken out of the grid. Here the rows are kept as high as they are drawn, so the block can be any size and nothing
 // else moves until it is let go. Its words break as they will, and a picture keeps its shape: its height comes from its
 // width. Only what is seen: nothing here is stored.
+import { articleFlow } from './article-order.js';
 import { seen, slide } from './held-blocks.js';
 import { isCalm, MOTION } from './motion.js';
 import { whenAnswered } from './when-answered.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
+
+/** What a pull at handle `dir` changes. In an article a picture's height comes from its width. More rows would show
+ * nothing, and run into those of the next block, and then no block could pass another.
+ * @param {import('../model/types.js').Section} section @param {string} frame @param {string} id
+ * @param {string | undefined} dir */
+export const pulledBy = (section, frame, id, dir) => dir && frame === 'wide' && articleFlow(section, frame, id)
+  && section.blocks.find((block) => block.id === id)?.type === 'figure' ? dir.replace('s', '') : dir;
 
 /** How far words are set in (--inset, ./prose.js), which goes by the width of the block's place on the grid.
  * @param {number} width */
@@ -57,7 +65,7 @@ function holdSize(canvas, node, dir) {
     canvas.style.gridTemplateRows = rows;
     Object.assign(node.style, { position: 'relative', boxSizing: 'border-box', justifySelf: 'start', alignSelf: 'start',
       left: `${x}px`, top: `${y}px`, width: `${width}px`, height: 'auto', minHeight: `${floor}px`,
-      opacity: '1', zIndex: '2147483646' });
+      opacity: '1', zIndex: '2147483646', outline: '1px dashed var(--ui-ring-border)' });
     if (article) node.style.setProperty('--inset', inset(width));
   }
 
@@ -70,8 +78,7 @@ function holdSize(canvas, node, dir) {
 
   return {
     /** @param {Box} box the size the hand asks for @param {Box} home the one it had, both on the grid
-     * @param {Box} offset from the box on the grid to the block as it is drawn
-     * @returns {number} how high it is: never lower than what is in it */
+     * @param {Box} offset from the box on the grid to the block as it is drawn */
     pull(box, home, offset) {
       last = { x: box.x - home.x, y: box.y - home.y, width: box.width + offset.width,
         height: box.height + offset.height };
@@ -84,9 +91,8 @@ function holdSize(canvas, node, dir) {
         least = high - node.getBoundingClientRect().height > 1 ? high : 0;
         last.width = width;
       }
-      const floor = dir.includes('s') ? last.height : least;
-      draw(floor);
-      return Math.max(floor, node.getBoundingClientRect().height);
+      // Never lower than what is in it.
+      draw(dir.includes('s') ? last.height : least);
     },
     /** It is let go. `store` stores the new size; without it the block gets its old one back.
      * @param {() => void} [store] @param {() => boolean} [waits] whether an app has it, and hasn't answered */
@@ -110,13 +116,15 @@ function holdSize(canvas, node, dir) {
   };
 }
 
-/** The block itself has the size of the hand, and the dashed box goes round it.
+/** The block itself has the size of the hand, with the dashed line round it. The box that is there while something is
+ * pulled (./ghosts.js) says what the hand asks for, and isn't seen.
  * @param {HTMLElement} canvas @param {import('./pointer.js').Press} press */
 export function pullSize(canvas, press) {
   const { state, previews: [{ node, home, offset, ghost }] } = press;
   if (!state || !('dir' in state) || !ghost) return;
   press.size ??= holdSize(canvas, node, state.dir);
-  ghost.style.height = `${press.size.pull(state.ghost, home, offset)}px`;
+  ghost.style.border = '0';
+  press.size.pull(state.ghost, home, offset);
 }
 
 /** @typedef {ReturnType<typeof holdSize>} Size */

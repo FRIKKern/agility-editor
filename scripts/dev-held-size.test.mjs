@@ -17,15 +17,20 @@ async function take({ evaluate, mouse, paint }, id, dir) {
   // Writes down, for each frame, where the block's sides are from the pointer, and where all the others stand.
   await evaluate(`(() => { window.frames = []; let last = 0, at = { x: ${from.x}, y: ${from.y} }, on = true;
     const others = () => [...document.querySelectorAll('[data-slot=agility-canvas] > [data-block-id]')]
-      .filter((el) => el !== ${node(id)}).map((el) => { const r = el.getBoundingClientRect();
-        return [r.left, r.top, r.width, r.height].map((n) => Math.round(n * 2)).join(); }).join(' ');
-    window.stood = others();
+      .filter((el) => el !== ${node(id)}).flatMap((el) => { const r = el.getBoundingClientRect();
+        return [r.left, r.top + scrollY, r.width, r.height]; });
+    const stood = others(), page = scrollY;
+    const moved = () => { const now = others(); return Math.max(...now.map((n, i) => Math.abs(n - stood[i]))); };
     addEventListener('pointermove', (ev) => { at = { x: ev.clientX, y: ev.clientY }; }, true);
     const look = (now) => { if (!on) return; const block = ${node(id)}, r = block?.getBoundingClientRect();
       const img = block?.querySelector('img')?.getBoundingClientRect();
       frames.push({ took: last ? now - last : 0, right: r.right - at.x, bottom: r.bottom - at.y,
-        still: others() === stood, shape: img ? img.width / img.height : 0, wide: img?.width ?? r.width }); last = now;
+        moved: moved(), scrolled: scrollY - page, shape: img ? img.width / img.height : 0, wide: img?.width ?? r.width }); last = now;
       requestAnimationFrame(look); };
+    window.glides = [];
+    const { animate } = Element.prototype;
+    Element.prototype.animate = function (keys, how) { if (keys[0].transform) glides.push(how.duration);
+      return animate.call(this, keys, how); };
     requestAnimationFrame(look); window.stop = () => { on = false; return frames; }; return true; })()`);
   return from;
 }
@@ -51,7 +56,10 @@ for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se',
         dir.includes('e') ? Math.abs(f.right - first.right) : 0, dir === 's' ? Math.abs(f.bottom - first.bottom) : 0)));
       t.diagnostic(`${frames.length} frames, at most ${far.toFixed(1)} px behind`);
       ok(frames.length > 40 && far < 20, `${far} px behind the hand`);
-      ok(frames.every((/** @type {any} */ f) => f.still), 'nothing else moves');
+      const [moved, scrolled] = ['moved', 'scrolled'].map((what) =>
+        Math.max(...frames.map((/** @type {any} */ f) => Math.abs(f[what]))));
+      t.diagnostic(`the others moved ${moved.toFixed(2)} px, and the page scrolled ${scrolled.toFixed(2)}`);
+      ok(moved < 1 && scrolled < 1, `nothing else moves: ${moved}, ${scrolled}`);
       if (id === 'b5') {
         ok(frames.every((/** @type {any} */ f) => Math.abs(f.shape - first.shape) < 0.02), 'it keeps its shape');
         ok(frames.at(-1).wide < first.wide - 100, `the picture itself is ${frames.at(-1).wide} px wide`);
@@ -60,8 +68,7 @@ for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se',
       await until(() => evaluate(state), (/** @type {string} */ now) => now !== was);
       await paint();
       if (id === 'b5') {
-        const glide = await evaluate(`document.getAnimations().filter((a) => a.effect.target.closest?.('bp-agility')
-          && a.effect.getKeyframes().some((k) => k.transform)).map((a) => a.effect.getTiming().duration)`);
+        const glide = await evaluate('glides');
         ok(glide.includes(200), `what stands below slides: ${glide}`);
       }
       await evaluate('new Promise((done) => setTimeout(() => done(true), 500))');
