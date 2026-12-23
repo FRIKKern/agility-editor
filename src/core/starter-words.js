@@ -108,15 +108,16 @@ function wordHits(visible, seen) {
 /** The words `block` still shows from its template, with the slot each stands in, and last its link when that is
  * still the template's (`href`). Never throws.
  * @param {unknown} block @param {import('../model/binding.js').DocValues} [doc]
- * @param {import('../model/bound-display.js').FieldTitles} [fields] @returns {{ slot: string, value: string }[]} */
+ * @param {import('../model/bound-display.js').FieldTitles} [fields]
+ * @returns {{ slot: string, index: number, value: string }[]} */
 export function starterHits(block, doc, fields) {
   try {
     const seen = memo(), data = readRecord(block, seen);
     if (!data) return [];
     const shown = shownOf(data, snapshot(doc, seen), snapshot(fields, seen), seen);
-    /** @type {{ slot: string, value: string }[]} */ const hits = wordHits(visibleSlots(shown, seen), seen);
+    const hits = wordHits(visibleSlots(shown, seen), seen);
     const links = starterIndices(shown, 'href', normal);
-    for (let i = 0; i < links.length; i++) append(hits, { slot: 'href', value: links[i].value });
+    for (let i = 0; i < links.length; i++) append(hits, { slot: 'href', index: i, value: links[i].value });
     return hits;
   } catch { return []; }
 }

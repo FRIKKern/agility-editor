@@ -62,6 +62,11 @@ test('Publish request waits for starter words, and a press goes to the first', {
         await until(() => evaluate(CLEAR(id)), ({ top, bottom, bar, low }) => top >= bar - 1
           && (bottom <= low + 1 || (bottom - top > low - bar && top < low)));
       };
+      // On a phone no message may move the page: the bar is as high with it as without.
+      const height = `${query('[data-slot=agility-bar]')}.offsetHeight`, before = await evaluate(height);
+      const still = async (/** @type {string} */ when) => {
+        if (phone) equal(await evaluate(height), before, `${at}: the bar keeps its height after ${when}`);
+      };
       /** Presses Publish request, up in the header: by touch, with the keyboard or with the mouse. */
       const ask = async () => {
         await evaluate('scrollTo(0, 0)');
@@ -78,6 +83,7 @@ test('Publish request waits for starter words, and a press goes to the first', {
       await ask();
       await until(() => evaluate(is('[data-block-id=next]')), Boolean);
       const said = await until(() => evaluate(SAID), ({ seen }) => seen);
+      await still('the first press');
       ok(said.inside, `${at}: the words are inside the window`);
       equal(said.text, '3 blocks still have starter words or the example address. The first says “Write a heading”. '
         + 'Write something else there, or delete the block.', at);
@@ -97,6 +103,7 @@ test('Publish request waits for starter words, and a press goes to the first', {
       await until(() => evaluate(is('[data-block-id=last]')), Boolean);
       equal((await until(() => evaluate(SAID), ({ seen }) => seen)).text, '2 blocks still have starter words or the '
         + 'example address. The first says “Write a paragraph”. Write something else there, or delete the block.', at);
+      await still('the second press');
       await clear('last');
       await shot('3-second');
       await press('Delete');
@@ -109,6 +116,7 @@ test('Publish request waits for starter words, and a press goes to the first', {
       await until(() => evaluate(is(link)), Boolean);
       ok((await until(() => evaluate(SAID), ({ seen }) => seen)).text.startsWith('Action “Plan your visit” still leads'
         + ' to the example address, https://example.com/.'), at);
+      await still('the press for the link');
       const [top, bottom] = await evaluate(`(({ top, bottom }) => [top, bottom])(
         ${query(link)}.getBoundingClientRect())`);
       ok(top >= 0 && bottom <= 844, `${at}: the field is in view (${top}–${bottom})`);

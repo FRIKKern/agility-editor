@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { COMPOSITIONS } from './block-template-catalog.js';
 import { starterBlocks, starterFix, starterStop } from './starter-blocks.js';
+import { starterStops } from '../../test-support/bar-sentences.mjs';
 
 const page = (/** @type {any[]} */ ...blocks) => ({ section: { type: 'section', id: 's',
   blocks: blocks.map((block, i) => ({ id: `b${i + 1}`, ...block })) } });
@@ -46,7 +47,7 @@ test('it says how many are left and names the first; one changed letter or a del
   deepEqual(starterStop(starterBlocks(page({ type: 'figure', caption: '' }, words, heading))), {
     what: '2 blocks still have starter words. The first says “Write a paragraph”. '
       + 'Write something else there, or delete the block.',
-    short: '2 blocks with starter words: “Write a paragraph”. Write something else there, or delete the block.',
+    short: '2 blocks have starter words.',
     note: 'Starter words in 2 blocks',
   });
   deepEqual(starterFix(page(words, heading))?.blocks,
@@ -61,8 +62,7 @@ test('a link to the template’s own address counts, and no other address does',
   deepEqual(starterStop(starterBlocks(page(link, end))), {
     what: 'Action “Plan your visit” still leads to the example address, https://example.com/. '
       + 'Give the link an address of its own, or delete the block.',
-    short: 'Action “Plan your visit” leads to the example address. '
-      + 'Give the link an address of its own, or delete the block.',
+    short: 'Action links to example.com.',
     note: 'Example address in 1 block',
   });
   equal(starterStop(starterBlocks(page({ ...link, label: 'Name this link' }, end)))?.what, '1 block still has starter '
@@ -123,4 +123,33 @@ test('in a block filled from a field the way out is the one that is open', () =>
   equal(next({ type: 'form', title: 'Trail day', intro: 'Add form instructions.' }, 'Open today'),
     'The block is filled from “Intro”. Stop filling it, then write something else there.', 'readers get the intro');
   equal(next({ type: 'list', items: ['Write the first point.'] }, 'Open today'), undefined);
+});
+
+test('in little room it says what is wrong in one line, with how many blocks', () => {
+  const said = starterStops(), shorts = new Set(said.map(({ short }) => short));
+  for (const short of shorts) ok(short.length <= 42, `${short.length}: ${short}`);
+  deepEqual([...shorts], ['1 block has starter words.', '2 blocks have starter words.',
+    '120 blocks have starter words.', 'Action links to example.com.', '2 blocks link to example.com.',
+    '121 blocks have starter words or link.', '2 blocks have starter words or link.',
+    '1 block has starter words and link.', '2 blocks have starter words and link.', '1 filled block has starter words.',
+    '1 block has starter words from a field.', 'Action gets example.com from a field.']);
+  ok(said.every(({ what }) => /starter words|example address/.test(what)));
+  equal(said[9].note, 'Starter words and link in 1 block');
+});
+
+test('words that the editor only shows: the advice is what the author can do', () => {
+  const next = (/** @type {any[]} */ ...blocks) => starterBlocks(page(...blocks))[0]?.next;
+  const end = { type: 'paragraph', text: 'See you there.' };
+  const rich = (/** @type {any[]} */ ...content) => ({ blocks: content.map((runs) => ({ type: 'paragraph',
+    content: runs })) });
+  const run = (/** @type {string} */ text) => ({ type: 'text', text });
+  const nested = { type: 'list', items: [{ text: 'Bring', children: [{ type: 'list',
+    items: ['Write the first point.'] }] }] };
+  const quote = { type: 'quote', content: [{ type: 'text', text: 'Add a quotation' }] };
+  for (const block of [nested, quote]) {
+    equal(next(block), 'Its words can’t be changed here. Add another block, then delete this one.');
+    equal(next(block, end), 'Its words can’t be changed here. Delete the block.');
+  }
+  // One rich paragraph has an editor of its own.
+  equal(next({ type: 'paragraph', content: rich([run('Write a paragraph.')]) }), 'Write something else there.');
 });
