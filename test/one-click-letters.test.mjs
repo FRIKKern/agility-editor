@@ -1,33 +1,13 @@
 // One click with the mouse opens a text, and the next letter is typed at once: no letter is lost in silence, whatever
-// goes on meanwhile. The same moments and work at random as test/every-letter.test.mjs, with one click as the way in;
-// then those of its own: where the caret goes, a refusal, a composed letter, Undo, and an app that is asked about each
-// step, says no, or takes the block away.
+// goes on meanwhile. The named moments and work at random are in every-letter.test.mjs and every-letter-app.test.mjs,
+// where one click is a way in too. Here is what is its own: where the caret goes, a refusal, a composed letter, Undo,
+// and an app that is asked about each step, says no, or takes the block away.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { draw, LEFT, mouse, placeOf } from '../test-support/drawn-page.mjs';
-import { atRandom, everyLetter, MOMENTS, momentsWith } from '../test-support/every-letter.mjs';
-import { agility } from '../test-support/every-letter-page.mjs';
 import { asks, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
-const HAPPENS = ['a save is answered', 'every save is answered', 'the next saves fail', 'saves work again'];
 const later = (ms = 40) => new Promise((done) => { setTimeout(done, ms); });
-
-for (const [where, way] of Object.entries(WAYS)) {
-  test(`${where}: every letter is accounted for in the named moments, with one click`, async (t) => {
-    for (const [name, steps] of Object.entries(Object.assign({}, MOMENTS, ...HAPPENS.map(momentsWith)))) {
-      await t.test(name, async (t) => { ok(await everyLetter(agility(await way(t), { once: true }), steps)); });
-    }
-  });
-
-  test(`${where}: every letter is accounted for in work at random, with one click`, async (t) => {
-    for (let seed = 21; seed <= 32; seed++) {
-      await t.test(`seed ${seed}`, async (t) => {
-        const steps = atRandom(seed, 40, { texts: 3, happens: HAPPENS });
-        ok(await everyLetter(agility(await way(t), { once: true }), steps) >= 0);
-      });
-    }
-  });
-}
 
 /** A page that is drawn, with a mouse. @param {any} t @param {(t: any) => Promise<any>} way @param {object} [how] */
 async function open(t, way, how) {
@@ -351,6 +331,20 @@ test('a second click in the same text, with blanks written before it: the letter
       equal(me.words()[Number(id === 'p1')], want);
     });
   }
+});
+
+test('a third click in the same text, after a blank: each letter where the click was', async (t) => {
+  const me = await open(t, asks);
+  await me.click('p1', 7);
+  await me.press('!');
+  for (const [at, letters] of /** @type {[number, string][]} */ ([[5, 'word '], [2, 'X'], [4, 'Y']])) {
+    await me.click('h1', at);
+    await me.press(letters);
+  }
+  for (let i = 0; i < 6; i++) { await me.answer(); await later(); }
+  await me.key('Escape');
+  for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+  deepEqual(me.words(), ['DrXafYtword', 'Another! paragraph']);
 });
 
 test('the same in a heading, where two blanks become one', async (t) => {

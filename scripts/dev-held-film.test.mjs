@@ -1,7 +1,8 @@
-// In Chrome with a mouse: a film, as pictures, of blocks that are carried and let go: a paragraph by its handle, and a
-// picture by its middle, slowly and fast. Only with AGILITY_EVIDENCE_DIR.
-import { ok } from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+// In Chrome with a mouse: a film, as pictures, of blocks that are carried and let go: a text by its handle, up, down,
+// to the side and home, and a tall picture by its middle past a text, both ways. Each must do what the film is to show.
+// Only with AGILITY_EVIDENCE_DIR. AGILITY_FILM_PHOTO is a JPEG to use for the picture; without it a lake is drawn.
+import { equal, ok } from 'node:assert/strict';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { node, openPage, OPTIONS } from '../test-support/held-page.mjs';
@@ -18,7 +19,7 @@ const lake = (/** @type {number} */ w, /** @type {number} */ h) => `<svg xmlns="
 for (const theme of ['light', 'dark']) test(`the film, ${theme}`, {
   ...OPTIONS, skip: OPTIONS.skip || !process.env.AGILITY_EVIDENCE_DIR,
 }, async (t) => {
-  const { evaluate, mouse, paint, send } = await openPage(t, 14, 1440, theme);
+  const { evaluate, mouse, paint, order, send } = await openPage(t, 14, 1440, theme);
   const dir = process.env.AGILITY_EVIDENCE_DIR ?? '';
   await mkdir(dir, { recursive: true });
   // The pointer isn't in Chrome's own pictures: a dot shows it.
@@ -32,11 +33,11 @@ for (const theme of ['light', 'dark']) test(`the film, ${theme}`, {
     const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 55 });
     await writeFile(join(dir, `film-${theme}-${String(shots++).padStart(3, '0')}.jpg`), Buffer.from(data, 'base64'));
   };
-  const image = `${node('b5')}.querySelector('img')`;
-  const { w, h } = await evaluate(`({ w: ${image}.naturalWidth, h: ${image}.naturalHeight })`);
-  const scene = `data:image/svg+xml,${encodeURIComponent(lake(w, h)).replaceAll("'", '%27')}`;
+  const photo = process.env.AGILITY_FILM_PHOTO;
+  const scene = photo ? `data:image/jpeg;base64,${(await readFile(photo)).toString('base64')}`
+    : `data:image/svg+xml,${encodeURIComponent(lake(1600, 900)).replaceAll("'", '%27')}`;
   ok(await evaluate(`new Promise((done) => { const img = new Image(); img.onload = () => done(true);
-    img.onerror = () => done(false); img.src = ${JSON.stringify(scene)}; })`), 'the drawn lake can be shown');
+    img.onerror = () => done(false); img.src = ${JSON.stringify(scene)}; })`), 'the picture can be shown');
   await evaluate(`(() => { const sheet = new CSSStyleSheet();
     sheet.replaceSync(${JSON.stringify(`[data-block-id] img { content: url("${scene}") }`)});
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; return true; })()`);
@@ -53,36 +54,41 @@ for (const theme of ['light', 'dark']) test(`the film, ${theme}`, {
     await paint();
     return picture ? middle : box(`${node(id)}.querySelector('[data-grip]')`);
   };
-  /** @param {string} id @param {number} down how far it is carried @param {number} steps fewer is faster */
-  const take = async (id, down, steps = 24) => {
-    const from = await hold(id), to = { x: from.x + Math.sin(3) * 60, y: from.y + down };
+  /** @param {string} id @param {number} across @param {number} down how far it is carried
+   * @param {'moved' | 'aside' | 'home'} what it must do @param {number} steps fewer is faster */
+  const take = async (id, across, down, what, steps = 20) => {
+    const places = `JSON.stringify(document.querySelector('bp-agility').section.layout.frames.wide.places)`;
+    const from = await hold(id), was = [await order(), await evaluate(places)];
+    // A hand sways on its way.
+    const at = (/** @type {number} */ part) => ({ x: from.x + across * part + Math.sin(part * Math.PI) * 40,
+      y: from.y + down * part });
+    ok(at(1).y > 0 && at(1).y < 900, `let go inside the window: ${at(1).y}`);
     await mouse('mouseMoved', from);
     await shot();
     await mouse('mousePressed', from, 1);
     for (let i = 1; i <= steps; i++) {
-      const part = i / steps, ease = part * part * (3 - 2 * part);
-      await mouse('mouseMoved', { x: from.x + Math.sin(part * 3) * 60, y: from.y + down * ease }, 1);
+      const part = i / steps;
+      await mouse('mouseMoved', at(part * part * (3 - 2 * part)), 1);
+      await paint();
       await shot();
     }
-    await mouse('mouseReleased', to);
-    // The landing is stopped, and drawn step by step.
+    await mouse('mouseReleased', at(1));
+    // All that moves or fades is stopped, and drawn step by step.
     await evaluate(`new Promise(requestAnimationFrame).then(() => {
-      window.fly = document.getAnimations().filter((a) => a.effect.getKeyframes().some((k) => k.transform));
-      fly.forEach((a) => a.pause()); return true; })`);
-    for (let ms = 0; ms <= 260; ms += 26) {
+      window.fly = document.getAnimations(); fly.forEach((a) => a.pause()); return true; })`);
+    for (let ms = 0; ms <= 380; ms += 38) {
       await evaluate(`fly.forEach((a) => { a.currentTime = ${ms}; }); true`);
       await shot();
     }
-    await evaluate('fly.forEach((a) => a.finish()); true');
+    await evaluate('fly.forEach((a) => { try { a.finish(); } catch { a.play(); } }); true');
+    const now = [await order(), await evaluate(places)];
+    equal(now[0] !== was[0] ? 'moved' : now[1] !== was[1] ? 'aside' : 'home', what, `${id} ${across} ${down}`);
   };
-  if (theme === 'dark') {
-    await take('b3', 170);
-    await take('b5', -330);
-    return;
-  }
-  // The text a little way and home again, and past the picture; the picture slowly up, and fast down.
-  await take('b3', 30);
-  await take('b3', 420);
-  await take('b5', -330);
-  await take('b5', 330, 8);
+  await take('b3', 0, 90, 'moved');
+  await take('b3', 130, 10, 'aside');
+  await take('b5', 0, -130, 'moved');
+  if (theme === 'dark') return;
+  await take('b5', 0, 170, 'moved', 10);
+  await take('b3', 0, -230, 'moved');
+  await take('b3', 0, 25, 'home');
 });

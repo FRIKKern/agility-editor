@@ -50,7 +50,7 @@ for (const ids of [['h1', 'p1'], ['h1', 'p1', 'img']]) {
     assert.equal(el.undo(), false);
   });
 
-  test(`${ids.length} blocks: a drag two columns right, and one Undo`, () => {
+  test(`${ids.length} blocks: a drag three columns right, and one Undo`, () => {
     const { el, doc, block, page, details } = open(ids);
     const canvas = /** @type {HTMLElement} */ (el.querySelector('[data-slot="agility-canvas"]'));
     const tops = [0, 90, 166, 366, 420];
@@ -69,10 +69,10 @@ for (const ids of [['h1', 'p1'], ['h1', 'p1', 'img']]) {
     const pointer = (type, target, x) => dispatchFrom(target, type,
       { isPrimary: true, button: 0, pointerId: 7, clientX: x, clientY: 40, shiftKey: false });
     pointer('pointerdown', block('h1'), 300);
-    pointer('pointermove', canvas, 360);
+    pointer('pointermove', canvas, 390);
     assert.equal(canvas.querySelectorAll('[data-slot="agility-ghost"]').length, ids.length);
-    pointer('pointerup', canvas, 360);
-    assert.deepEqual(el.section, sideways(page, ids, 2));
+    pointer('pointerup', canvas, 390);
+    assert.deepEqual(el.section, sideways(page, ids, 3));
     assert.equal(details('ops').length, 1);
     assert.ok(el.undo());
     assert.deepEqual(el.section, page);

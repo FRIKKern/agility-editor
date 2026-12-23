@@ -149,18 +149,21 @@ export function createPointer(canvas, host) {
   function draw(active) {
     take(active);
     aim(active);
-    const { state, previews } = active;
-    const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
+    const { state, previews, flow } = active, { colStart } = active.measurement.grid;
+    const all = 'members' in state ? state.members : [state], boxes = all.map(({ ghost }) => ghost);
     // A free drop closes the rows it leaves, and a row is as tall as what stands in it: the box is where it will land.
     if ('dir' in state) active.proposal = pulled(active.context, state);
-    else if (!active.flow) {
+    else if (!flow) {
       active.shown ??= rehearsal(canvas, active.frame.later);
       active.proposal = active.shown.propose(active.context, state);
     }
     const slot = active.slot ? active.measurement.offset(active.slot.node, boxes[0]) : null;
-    showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot, 'dir' in state ? 'dashed' : 'frame');
-    if (active.slot) landingLine(active);
-    else if (active.flow && staysPut(active)) previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
+    // To the side in an article: to the column it will stand in.
+    const sides = flow ? all.map(({ target }, i) => colStart[target[1] - 1] - previews[i].home.x) : [];
+    if (flow && !slot) boxes.forEach((box, i) => { boxes[i] = { ...box, x: previews[i].home.x + sides[i] }; });
+    showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot, 'dir' in state ? 'dashed'
+      : flow ? 'line' : 'frame');
+    if (flow) landingLine(active, staysPut(active), sides);
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
     active.drawn = true;
   }
@@ -175,6 +178,8 @@ export function createPointer(canvas, host) {
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
     if (!active?.dragged) return;
+    // Another button of the mouse, or none: it goes home.
+    if (ev.pointerType === 'mouse' && ev.buttons !== 1) { cancel(); return; }
     const { hold } = active;
     take(active);
     // Just taken: where it lands is found in the next frame.
@@ -187,11 +192,11 @@ export function createPointer(canvas, host) {
     const { dragged, blockId } = active;
     // A resize still follows the pointer.
     if (dragged && active.state && (!active.drawn || 'dir' in active.state)) draw(active);
-    // Let go outside the window it goes home, as after Escape.
+    // A block let go outside the window goes home, as after Escape. A size is kept.
     const { innerWidth = Infinity, innerHeight = Infinity } = canvas.ownerDocument.defaultView;
     const inside = ev.clientX >= 0 && ev.clientY >= 0 && ev.clientX <= innerWidth && ev.clientY <= innerHeight;
     const { state, hold } = active;
-    if (dragged && !inside) { cancel(); return; }
+    if (hold && !inside) { cancel(); return; }
     active.hold = undefined;
     cancel();
     if (!dragged) {
