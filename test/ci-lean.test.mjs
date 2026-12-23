@@ -79,6 +79,12 @@ const DOUBTS = {
   'a run over a day old': [(w) => { w.runs[0].updated_at = '2026-12-22T11:00:00Z'; }, /over a day old/],
   'a run without a date': [(w) => { w.runs[0].updated_at = ''; }, /over a day old/],
   'a job that was left out': [(w) => { w.jobs.splice(3, 1); }, new RegExp(`did not pass: ${JOBS[2].name}$`)],
+  'a draft\'s run': [(w) => {
+    w.jobs.splice(3, w.jobs.length - 3, { id: 3, name: 'run (x) / draft tests 1 of 1', conclusion: 'success' },
+      { id: 2, name: 'draft, not a full run', conclusion: 'success' });
+  }, /did not pass: .*, gate$/],
+  'a draft\'s run of the whole list': [(w) => { w.jobs[w.jobs.length - 1].name = 'draft, not a full run'; },
+    /did not pass: gate$/],
   'a job that was skipped': [(w) => { w.jobs[3].conclusion = 'skipped'; }, /did not pass/],
   'a gate that is not green': [(w) => { w.jobs[w.jobs.length - 1].conclusion = 'failure'; }, /did not pass: gate/],
   'jobs that were not all read': [(w) => { w.more = 1; }, /more jobs than were read/],
