@@ -27,10 +27,11 @@ const PANELS = [{ id: 'block-inspector', mount: (/** @type {any} */ ctx) => moun
     return binding.load;
   } }];
 
-function server() {
-  const start = initialPage().sections[0], waiting = /** @type {(() => void)[]} */ ([]);
+/** @param {any} start @param {object} more */
+function server(start, more) {
+  const waiting = /** @type {(() => void)[]} */ ([]);
   const s = { page: /** @type {any} */ ({ section: structuredClone(start), fields: [], values: {}, rev: '1',
-    start: true }), how: /** @type {How} */ (''), hold: false, asked: /** @type {string[]} */ ([]),
+    start: true, ...more }), how: /** @type {How} */ (''), hold: false, asked: /** @type {string[]} */ ([]),
   /** The page as this author last had it on the server, whoever has changed it since. */
   mine: /** @type {any} */ (null),
   waiting: () => waiting.length,
@@ -65,9 +66,10 @@ function server() {
   return Object.assign(s, { fetch: answer });
 }
 
-/** @param {any} t */
-export async function ownPage(t) {
-  const s = server();
+/** @param {any} t @param {any} [start] the page it opens with, and that Reset gives
+ * @param {object} [more] what else the server says of it */
+export async function ownPage(t, start = initialPage().sections[0], more = {}) {
+  const s = server(start, more);
   t.mock.method(globalThis, 'fetch', s.fetch);
   view.sessionStorage.clear();
   // The page listens to the document for good: what this one adds goes with it.

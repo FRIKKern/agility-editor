@@ -1,5 +1,5 @@
 // The key note describes the current text box and disappears when editing ends.
-import { followHands } from '../canvas/hands.js';
+import { byTouch, followHands } from '../canvas/hands.js';
 import { forTouch } from '../chrome/said-fit.js';
 import { sayKey, stopWith } from './key-note.js';
 
@@ -23,6 +23,8 @@ export function editHintText(multiline, platform, paragraph = false, title = fal
 
 /** By touch, without those keys: leaving the box saves it. */
 export const TAP_SAVES = 'Tap outside to save.';
+/** All that is said on a page nobody has written on. By touch nothing is. */
+export const NEW_PAGE = 'Enter goes on to the text.';
 
 /** The same where there is little room: what saves. @param {boolean} multiline @param {boolean} paragraph
  * @param {boolean} leads */
@@ -52,15 +54,20 @@ function firstTime(doc) {
 
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
  * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline
- * @param {boolean} [paragraph] @param {boolean | 'heading'} [title] */
+ * @param {boolean} [paragraph] @param {boolean | 'heading' | 'new'} [title] */
 export function showEditHint(canvas, box, multiline, paragraph = false, title = false, added = '') {
   const doc = canvas.ownerDocument, platform = doc.defaultView?.navigator?.platform ?? '';
   const first = added && `${added} `;
-  const text = first + editHintText(multiline, platform, paragraph, title);
+  const text = title === 'new' ? NEW_PAGE : first + editHintText(multiline, platform, paragraph, title);
   // One line on a phone, also after what was added: then only what saves.
-  const how = { short: first + editHintShort(multiline, paragraph, !!title && !added), keys: true,
-    touch: first + TAP_SAVES };
-  const describe = () => box.setAttribute('aria-description', forTouch(doc, text, how) || text);
+  const how = title === 'new' ? {} : { keys: true, touch: first + TAP_SAVES,
+    short: first + editHintShort(multiline, paragraph, !!title && !added) };
+  const describe = () => {
+    // From keys to touch, where Enter is no advice.
+    const quiet = title === 'new' && byTouch(doc);
+    box.setAttribute('aria-description', quiet ? '' : forTouch(doc, text, how) || text);
+    if (quiet) sayKey(canvas, '');
+  };
   describe();
   const leave = followHands(doc, describe);
   stopWith(canvas, leave);

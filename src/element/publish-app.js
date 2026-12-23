@@ -3,6 +3,8 @@
 // (standing in chrome/barkpark-publish.js).
 import { NO_DRAFTS, NOTHING, SAY, stopped } from '../chrome/barkpark-publish-answer.js';
 
+import { titleFirst } from '../model/new-page.js';
+
 export { saveTurns } from './save-turns.js';
 
 /** @typedef {import('../chrome/barkpark-draft.js').Draft} Draft */
@@ -29,6 +31,7 @@ export function publishApp({ store, editor, page, keep, unsaved, editing, reques
     if (page().draft === false || landed()) return { reason: 'nothing', what: NOTHING, whole: true };
     if (editing()) return { reason: 'unsaved', what: SAY.closeFirst };
     if (editor.readOnly) return { reason: 'unchecked', what: SAY.readOnly };
+    if (titleFirst(page().section)) return { reason: 'unchecked', what: SAY.titleFirst };
     // As the bar's Publish request: a clean check of this very version.
     return editor.isProofClean() ? null : { reason: 'unchecked', what: SAY.checkFirst };
   }
