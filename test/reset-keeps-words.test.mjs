@@ -3,6 +3,7 @@
 // (docs/TEXT-OWNER.md, rules 3, 4 and 5).
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
 import { LIMIT } from '../src/chrome/standalone-request.js';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
@@ -11,7 +12,7 @@ const RESET_UNCLEAR = 'It isn’t clear whether the page was reset. There was no
 const UNDO_UNCLEAR = 'It isn’t clear whether the reset was undone. There was no answer. Press Undo reset again.';
 const SINCE = 'The page from before Reset comes back. What you have written since will be lost';
 const FOR_GOOD = 'This can’t be undone.';
-const NOT_APPLIED = 'The words in a form or field you haven’t applied will be lost.';
+const NOT_APPLIED = 'words you haven’t applied';
 
 /** A page with one edit saved, and then reset. @param {any} t */
 async function afterReset(t) {
@@ -262,14 +263,13 @@ test('Reset’s question: how long Undo reset has the page, what it can’t brin
   const p = await afterReset(t);
   await p.write('p1', ' NEW');
   await p.s.settle();
-  const question = 'Your edits will be removed. Undo reset brings them back until you reload the page. '
-    + 'The page from before the last Reset will be lost.';
+  const question = 'Your edits will be removed. Undo reset brings them back until you reload, but not ';
   await p.reset(false);
-  equal(p.question(), question);
+  equal(p.question(), `${question}the page before the last Reset.`);
   await p.say('');
   await openForm(p, 'h1', ' FORM');
   await p.reset(false);
-  equal(p.question(), `${question} ${NOT_APPLIED} Apply them first to keep them.`);
+  equal(p.question(), `${question}${NOT_APPLIED} or the page before the last Reset.`);
   await p.say('');
   equal(p.document.querySelector('[aria-label="Edit paragraph"] textarea')?.value, 'Draft FORM');
 });
@@ -287,8 +287,8 @@ test('Redo of a Reset asks as Reset does when something is begun, and else goes 
   const p = await redoOffered(t);
   await openForm(p, 'p1', ' FORM');
   await p.pressBar('Redo');
-  equal(p.question(), 'Your edits will be removed. Undo reset brings them back until you reload the page. '
-    + `${NOT_APPLIED} Apply them first to keep them.`);
+  equal(p.question(), 'Your edits will be removed. Undo reset brings them back until you reload, but not '
+    + `${NOT_APPLIED}.`);
   equal(p.s.waiting(), 0, 'nothing is sent before the answer');
   await p.say('');
   equal(p.document.querySelector('[aria-label="Edit paragraph"] textarea')?.value, 'Another paragraph FORM');
@@ -530,6 +530,31 @@ for (const [name, says] of [['QuotaExceededError', 'the browser has no room left
     equal(p.line(), note, 'and it comes back');
   });
 }
+
+test('the note about storage is read once, however many saves follow, also as “Saving…” covers it', async (t) => {
+  const p = await ownPage(t), win = p.document.defaultView;
+  // As in a browser, where the line is measured and its words are written anew each time it is shown.
+  const { prototype } = win.HTMLElement, own = Object.getOwnPropertyDescriptor(prototype, 'offsetHeight');
+  Object.defineProperty(prototype, 'offsetHeight', { configurable: true, get: () => 20 });
+  t.after(() => { Object.defineProperty(prototype, 'offsetHeight', own); });
+  t.mock.method(Object.getPrototypeOf(win.sessionStorage), 'setItem',
+    () => { throw Object.assign(new Error('no'), { name: 'QuotaExceededError' }); });
+  /** @type {string[]} */ const read = [];
+  let written = 0;
+  new win.MutationObserver((records) => records.forEach(({ addedNodes }) =>
+    addedNodes.forEach(({ textContent }) => read.push(textContent)))).observe(
+    p.document.querySelector('[data-slot=agility-said-aloud]'), { childList: true });
+  new win.MutationObserver(() => { written += 1; }).observe(p.byId('reset-status'), { childList: true });
+  for (const words of [' one', ' two', ' three']) {
+    await p.write('h1', words);
+    await pause(80);
+    await p.s.settle();
+    await pause(80);
+  }
+  equal(p.line(), "Undo can't be kept after a reload: the browser has no room left for it.");
+  deepEqual(read.filter((words) => words.startsWith('Undo can')), [p.line()]);
+  ok(written > 1, `it is drawn again each time it is shown: ${written}`);
+});
 
 test('“Saved.” goes when a field, a form or a text gets new words', async (t) => {
   for (const where of ['field', 'form', 'text']) await t.test(where, async (t) => {

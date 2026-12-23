@@ -19,7 +19,7 @@ async function boot(t, start = false) {
   return { ...setup, text: (/** @type {string} */ id) => setup.elements.get(id).textContent };
 }
 
-const REMOVED = ' will be removed. Undo reset brings them back until you reload the page.';
+const REMOVED = ' will be removed. Undo reset brings them back until you reload.';
 const UNTIL = ' until you reload. ⌘Z (or Ctrl+Z) works too.';
 const requests = (/** @type {any} */ fetch) => fetch.mock.calls.map(({ arguments: [path, options] }) =>
   `${options?.method ?? 'GET'} ${path}`);

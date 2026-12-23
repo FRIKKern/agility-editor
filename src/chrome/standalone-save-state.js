@@ -22,7 +22,7 @@ export const AFTER_RESET = 'This page changed somewhere else after the reset, so
 /** A Reset, or a Redo of one, the server refused because the page changed after this tab last saw it. */
 export const NOT_RESET = 'This page changed somewhere else, so it wasn’t reset.';
 
-/** What is on its way. Nothing can be written while the page is replaced, so that is said too. */
+/** What is said while it is on its way. */
 export const ON_ITS_WAY = { save: 'Saving…', reset: 'Resetting…', restore: 'Undoing the reset…', load: 'Loading…' };
 /** Nobody answered, so it may be done or not. */
 export const NO_ANSWER = {
@@ -30,7 +30,7 @@ export const NO_ANSWER = {
     + 'them.',
   restore: 'It isn’t clear whether the reset was undone. There was no answer. Press Undo reset again.',
 };
-/** Something before it got no answer, and the page couldn't be read to find out. So this was never sent. */
+/** Never sent: the page couldn't be read to find out what became of the change before it. */
 export const NOT_SENT = {
   reset: 'The page wasn’t reset. There was no answer. Your edits are still here. Retry save keeps them.',
   restore: 'The reset wasn’t undone. There was no answer. Press Undo reset again.',
@@ -128,6 +128,7 @@ export function createSaveState(editor, retry, region) {
         if (!editor.focusBlock(id)) editor.focus();
       }, true);
       button.setDisabled(false);
+      button.slot.tabIndex = 0; // BarkUI makes a new one a button later.
       return [`${id} ${name}`, button];
     }));
     const now = [...offered.values()];

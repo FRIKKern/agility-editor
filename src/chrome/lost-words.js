@@ -5,39 +5,48 @@
  * standalone-save-state.js). @typedef {{ words?: boolean, picture?: boolean }} Held */
 
 const FOR_GOOD = 'This can’t be undone.';
-export const LOST = `Your unsaved edit will be lost. ${FOR_GOOD} Copy my edit keeps its words first.`;
-const WORDS = 'words in a form or field you haven’t applied', COMING = 'the picture that is still on its way';
 const say = (/** @type {(string | false)[]} */ ...lines) => lines.filter(Boolean).join(' ');
-/** What isn't in the page yet, so neither a copy nor the next page has it. @param {Held} held @returns {string[]} */
-export const outside = ({ words, picture }) => [...words ? [WORDS] : [], ...picture ? [COMING] : []];
-/** @param {Held} held */
-const heldLost = (held) => {
-  const what = outside(held).join(', and ');
-  return what && `The ${what.replace(/^the /, '')} will be lost.`;
+/** What isn't in the page yet, so a copy of its words doesn't have it. @param {Held} held @returns {string[]} */
+export const outside = ({ words, picture }) => [...words ? ['words in a form or field you haven’t applied'] : [],
+  ...picture ? ['the picture that is still on its way'] : []];
+
+// Both answers are in sight on a phone with 200 % text, so the questions say it in few words.
+const OLDER = 'the page from before Reset';
+/** The same in fewer words, and `page` too where there is one. @param {Held} held @param {string | false} page */
+const lost = ({ words, picture }, page) => [words && 'words you haven’t applied', picture && 'the picture on its way',
+  page].filter(Boolean);
+/** @param {(string | false | undefined)[]} all @param {'and' | 'or'} joined */
+const list = (all, joined) => all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} ${joined} ${all.at(-1)}`;
+
+const willBeLost = (/** @type {(string | false | undefined)[]} */ all) => {
+  const [first = '', ...rest] = list(all, 'and');
+  return first && `${first.toUpperCase()}${rest.join('')} will be lost.`;
 };
 
 /** Before Load. '' when nothing is lost. @param {boolean} mine whether the page holds what the server hasn't got
  * @param {Held} held @param {boolean} kept whether Undo reset has a page */
 export function loadLoses(mine, held, kept) {
-  const left = outside(held).map((each) => each === WORDS ? 'what you haven’t applied in a form or field' : each);
-  if (mine) return say(LOST, left.length > 0 && `It can’t take ${left.join(', or ')}.`,
-    kept && 'The page from before Reset will be lost too.');
-  const lost = say(heldLost(held), kept && 'The page from before Reset will be lost.');
-  return lost && `${lost} ${FOR_GOOD}`;
+  if (!mine) {
+    const all = willBeLost(lost(held, kept && OLDER));
+    return all && `${all} ${FOR_GOOD}`;
+  }
+  const not = list(lost(held, false), 'or');
+  return `Your unsaved edit${kept ? ` and ${OLDER}` : ''} will be lost. Copy my edit keeps its words${
+    not && `, but not ${not}`}.`;
 }
 
 /** Before Reset. @param {string} yours what Undo reset brings back, or '' for a page without blocks
  * @param {Held} held @param {boolean} kept whether Undo reset has a page already */
-export const resetLoses = (yours, held, kept) => say(
-  yours ? `Your ${yours} will be removed. Undo reset brings them back until you reload the page.`
-    : 'The page has no blocks, so none are removed. Undo reset empties it again.',
-  kept && 'The page from before the last Reset will be lost.', heldLost(held),
-  Boolean(held.words) && `Apply ${held.picture ? 'the words' : 'them'} first to keep them.`);
+export function resetLoses(yours, held, kept) {
+  const all = lost(held, kept && 'the page before the last Reset'), not = list(all, 'or');
+  if (!yours) return say('The page has no blocks, so none are removed. Undo reset empties it again.', willBeLost(all));
+  return `Your ${yours} will be removed. Undo reset brings them back until you reload${not && `, but not ${not}`}.`;
+}
 
 /** Before Undo reset, when something has been written since the Reset. @param {Held} held */
 export const undoLoses = ({ words, picture }) => say('The page from before Reset comes back.',
   `What you have written since will be lost${words ? ', also in an open form or field' : ''}.`,
-  Boolean(picture) && `So will ${COMING}.`, FOR_GOOD);
+  Boolean(picture) && 'So will the picture on its way.', FOR_GOOD);
 
 /** @type {WeakMap<object, Set<(typed: boolean) => void>>} */ const listeners = new WeakMap();
 /** Hears each time the author has begun something that isn't in the page. `typed`: with a key, just now.

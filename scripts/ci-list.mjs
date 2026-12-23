@@ -50,7 +50,7 @@ export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
 // LAB: these two, and none of the others.
 JOBS.splice(0, JOBS.length,
   { name: 'pictures of Reset', run: 'sh scripts/lab.sh pictures', minutes: 15, place: 3 },
-  { name: '800 random orders', run: 'sh scripts/lab.sh orders', minutes: 15, place: 4 });
+  { name: '400 random orders', run: 'sh scripts/lab.sh orders', minutes: 15, place: 4 });
 
 export function plan(changed) {
   const over = JOBS.filter((j) => !(j.minutes > 0 && j.minutes <= CAP));

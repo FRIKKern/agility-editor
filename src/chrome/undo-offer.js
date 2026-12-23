@@ -9,8 +9,8 @@ import { focusInView } from './focus-in-view.js';
 export function undoOffer(doc, { press, moved, answered }) {
   const byId = (/** @type {string} */ id) => doc.getElementById(id);
   const here = /** @type {HTMLElement} */ (byId('undo-reset')), reset = byId('reset');
-  const there = make(doc, 'ui-button', { id: 'undo-reset-more', 'focusable-when-disabled': '' },
-    plainButton(doc, 'Undo reset', { title: 'Bring back the page from before Reset' }));
+  const there = make(doc, 'ui-button', { id: 'undo-reset-more', 'focusable-when-disabled': '',
+    style: 'display: grid' }, plainButton(doc, 'Undo reset', { title: 'Bring back the page from before Reset' }));
   const row = make(doc, 'div', { style: 'margin-block-start: 0.5rem' }, there);
   const menu = () => /** @type {(HTMLElement & { open?: boolean }) | null} */ (reset?.closest?.('ui-popover') ?? null);
   const more = () => /** @type {HTMLElement | null | undefined} */ (

@@ -88,7 +88,7 @@ for (const [width, scheme, px] of RUNS) {
     await click(LOAD);
     await wait("document.querySelector('ui-dialog-content:not([hidden])')");
     assert.match(await evaluate("document.querySelector('ui-dialog-content:not([hidden])').textContent"),
-      /Load the newer version\?.*Your unsaved edit will be lost\. This can’t be undone\./s);
+      /Load the newer version\?.*Your unsaved edit will be lost\. Copy my edit keeps its words\./s);
     await shot('03-confirm');
     await click(CONFIRM);
     await wait(`/^Could not load the newer version/.test(document.getElementById('draft-error').textContent)`);
