@@ -79,7 +79,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
           moveShort(accepted, frame, ids, fields, page));
         return;
       }
-      const said = movedSaid(page, accepted, frame, ids, label, { grid, left, fields });
+      const said = movedSaid(page, accepted, frame, ids, label, { grid, left });
       say(said.text, said.how);
     });
   }
@@ -118,7 +118,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
         const { ids, frame } = read(), move = batch.chord === 'move';
         commit(section, batch.label, batch.ops, 'key', true, move ? { report(error) {
           const said = error ? null
-            : orderSaid(section, read().section, frame, ids, batch.label, host.getFields?.());
+            : orderSaid(section, read().section, frame, ids, batch.label);
           if (said) say(said.text, said.how);
         } } : undefined, () => host.onRender());
       }

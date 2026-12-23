@@ -1,6 +1,6 @@
 // The notice reports the drawn order. A separate order stays separate even while the two views agree.
 import { canvasRows, frameAt, wideFlow } from './frames.js';
-import { readCells, readsDown } from './read-down.js';
+import { heldTogether, readCells, readsDown } from './read-down.js';
 
 /** @import { Section, Area } from '../model/types.js' */
 /** @typedef {[string, Area]} Slot */
@@ -62,7 +62,7 @@ export function drawnOrder(section, name) {
  * @param {Section} section */
 export function compactOrder(section) {
   const cells = wideFlow(section) ? [] : readCells(section);
-  return cells && readsDown(cells) ? compactStack(section) : null;
+  return cells && readsDown(cells, () => heldTogether(section)) ? compactStack(section) : null;
 }
 
 /** The reference may move while a separate Compact composition stays in place.
@@ -129,9 +129,8 @@ export function stack(section, frame, slots, order) {
 }
 
 /** Only the explicit button, Follow the wide page, may restack a different Compact composition. The document stays put.
- * @param {Section} section @returns {OrderOp[]} */
-export function followArticle(section) {
-  const compact = compactOrder(section);
+ * @param {Section} section @param {ReturnType<typeof compactStack>} [compact] @returns {OrderOp[]} */
+export function followArticle(section, compact = compactOrder(section)) {
   if (!compact?.different) return [];
   const ops = stack(section, 'compact', compact.slots, section.blocks.map(b => b.id));
   if (section.layout.compactOrder === 'article') return ops;

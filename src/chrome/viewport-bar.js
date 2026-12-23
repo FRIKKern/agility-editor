@@ -117,9 +117,12 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     // In the editor's bar the switch says which layout it is, and View what is switched on in it, so an author never
     // takes the test text for their own words gone: "View: test text", "View: 768 px".
     status.style.cssText = bar.closest?.('[data-slot=agility-bar]') ? UNSEEN : SEEN;
-    const own = shown === 'compact' && editorBar && offerOf(editorBar);
-    say([stress !== 'off' && 'test text', width !== (state.usual ?? width) && `${width} px`, pressed && 'wide',
-      showGuides && 'grid', own && 'own order'].filter((words) => typeof words === 'string'));
+    const own = editorBar && offerOf(editorBar);
+    const on = [stress !== 'off' && 'test text', width !== (state.usual ?? width) && `${width} px`, pressed && 'wide',
+      showGuides && 'guides'].filter((words) => typeof words === 'string');
+    // On a phone in both layouts: a message about the phone page has no room for the button there.
+    const all = own ? [...on, 'own order'] : on;
+    say(shown === 'compact' ? all : on, all);
     if (status.textContent !== message) {
       status.textContent = message;
     }

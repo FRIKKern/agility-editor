@@ -81,14 +81,13 @@ test('a page that follows has no such place, and test text, a width and guides c
   assert.ok(app.editor.querySelector('[data-slot=agility-phone-order] ui-button')?.hasAttribute('disabled'));
 });
 
-test('where the phone page can’t follow just now, View says why, and has no button', async (t) => {
+test('where the page is also read in another order than it stands, one press in View puts both right', async (t) => {
   const section = page(), { places } = section.layout.frames.wide;
   [places.quote.area, places.button.area] = [places.button.area, places.quote.area];
-  const { app, field, view, there, words } = await open(t, section);
-  const button = /** @type {HTMLElement} */ (field.querySelector('ui-button'));
+  const { app, view, there, words, press, note } = await open(t, section);
   app.setViewport('compact');
-  assert.deepEqual([view.textContent, there(), button.hidden], ['View: own order', true, true]);
-  assert.match(words().join(), /^The phone page has its own order\. It can’t follow the wide page now: .+ it can\.$/);
-  app.setViewport('wide');
-  assert.deepEqual([there(), button.hidden], [true, true]);
+  assert.deepEqual([view.textContent, there(), words()], ['View: own order', true, ['The phone page has its own order. '
+    + 'Email also has Paragraph “quote” in another place than you see it on the wide page. This puts both right.']]);
+  press();
+  assert.deepEqual([there(), note()], [false, 'The phone page and Email follow the wide page again.']);
 });

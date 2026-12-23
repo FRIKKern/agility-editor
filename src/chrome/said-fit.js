@@ -46,7 +46,7 @@ export function write(node, text, words = text) {
  * long, `short` stands for it, and in either the names of blocks may lose whole words. What is still too long takes
  * the lines it needs: nothing else is ever cut.
  * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free */
-export function fitWords(node, full, fewer, free) {
+function fitAlone(node, full, fewer, free) {
   const touch = forTouch(node.ownerDocument, full, fewer), text = touch || full;
   const { shown = text, short = '' } = touch ? {} : fewer;
   const fits = (/** @type {string} */ words) => { write(node, text, words); return node.offsetHeight <= free + 1; };
@@ -56,4 +56,16 @@ export function fitWords(node, full, fewer, free) {
     for (let most = Math.max(0, ...names) - 1; most > 0; most--) if (fits(cut(words, most))) return;
   }
   write(node, text, cut(short || shown, 5));
+}
+
+/** The same with what may stand beside the words, marked `data-beside`: only where both have room on one line.
+ * @param {HTMLElement} node @param {string} full @param {Fewer} fewer @param {number} free */
+export function fitWords(node, full, fewer, free) {
+  const next = /** @type {HTMLElement | null} */ (node.nextElementSibling);
+  const beside = next?.hasAttribute('data-beside') ? next : null;
+  if (beside) beside.style.display = '';
+  fitAlone(node, full, fewer, free);
+  if (!beside || beside.offsetTop < node.offsetTop + node.offsetHeight) return;
+  beside.style.display = 'none';
+  fitAlone(node, full, fewer, free);
 }

@@ -41,6 +41,7 @@ function noteOf(canvas) {
     if (bar && !entry.way) {
       entry.way = followButton(note.ownerDocument, bar, true).host;
       entry.way.hidden = true;
+      entry.way.setAttribute('data-beside', '');
     }
     if (!putSaid(editor, entry.way ? [note, entry.way] : [note], 'answer', { fits: true, empty: () => empty(at) }))
       editor.append(note);

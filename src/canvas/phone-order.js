@@ -1,8 +1,10 @@
 // The phone page's own order, in words: how it differs from the order the page is read in, as it is now. Nobody is said
 // to have moved anything: an older page can have an order of its own for other reasons.
 import { stepName } from '../model/block-said.js';
-import { compactOrder, compactStack } from './article-order.js';
-import { readCells, readElsewhere, readsDown } from './read-down.js';
+import { runSteps } from '../ops/run-steps.js';
+import { compactOrder, compactStack, followArticle } from './article-order.js';
+import { heldTogether, putRight, readCells, readsDown } from './read-down.js';
+import { readAs } from './row-order.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 
@@ -24,41 +26,44 @@ function inPlace(order, other) {
   return kept;
 }
 
-/** Why a phone page with an order of its own can't follow the wide page now, and what the author can do; '' where it
- * can, or has no other order. @param {Section} section
- * @param {import('../model/bound-display.js').FieldTitles} [fields] */
-export function cannotFollow(section, fields) {
-  const phone = compactStack(section), elsewhere = phone?.different ? readElsewhere(section) : [];
-  if (!elsewhere.length) return '';
-  // The phone page may show the very order the wide page is drawn in.
-  const cells = new Map(readCells(section)?.map((cell) => [cell.id, cell]));
-  if (readsDown(phone.slots.map(([id]) => cells.get(id)))) return '';
-  const block = section.blocks.find(({ id }) => id === elsewhere[0]);
-  return elsewhere.length > 1
-    ? `It can’t follow the wide page now: ${elsewhere.length} blocks there are read in other places than they stand. `
-      + 'Move each of them on the wide page, even one step to the side, and it can.'
-    : `It can’t follow the wide page now: ${stepName(block, undefined, fields)} is read in another place than it `
-      + 'stands there. Move it on the wide page, even one step to the side, and it can.';
-}
-
-/** Null when the phone page shows the order the page is read in, or has none to go back to.
+/** How the phone page's own order differs, and the way back. Null when it shows the order the page is read in, or has
+ * none to go back to. Where the page is read in another order than it stands on the wide page, the way back puts that
+ * right too: Email and the live page follow it.
  * @param {Section} section @param {import('../model/bound-display.js').FieldTitles} [fields]
- * @returns {{ text: string, apart?: string, done?: string, short?: string } | null} `apart`: what the way back does
- * to blocks that share a row, or ''. `done`: said after it, and `short` where there is little room. Without `done`
- * there is no way back just now, and `text` says why */
+ * @returns {{ text: string, apart: string, done: string, short: string, reads: boolean, ops: () => any[] } | null}
+ * `apart`: what it does to blocks that share a row on the phone, or ''. `done`: said after it, and `short` where there
+ * is little room. `reads`: it changes the reading order */
 export function phoneOrder(section, fields) {
-  const phone = compactOrder(section);
-  if (!phone?.different) {
-    const why = cannotFollow(section, fields);
-    return why ? { text: `The phone page has its own order. ${why}` } : null;
-  }
+  const phone = compactStack(section), cells = phone?.different ? readCells(section) : null;
+  const name = (/** @type {string} */ id) =>
+    stepName(section.blocks.find((block) => block.id === id), undefined, fields);
+  if (!phone?.different || (!cells && !compactOrder(section))) return null;
   const order = section.blocks.map(({ id }) => id), there = phone.slots.map(([id]) => id);
+  const apart = phone.kind === 'stack' ? '' : APART, own = 'The phone page has its own order. ';
+  if (cells && !compactOrder(section)) {
+    const held = heldTogether(section), right = putRight(cells, held), wanted = right.map(({ id }) => id);
+    // The phone page may show just that order already.
+    if (wanted.join() === there.join()) return null;
+    if (right !== cells) {
+      const kept = inPlace(order, wanted), moved = order.filter((id) => !kept.has(id));
+      const other = moved.length > 1 ? `${many(moved.length)} in other places than you see them`
+        : `${name(moved[0])} in another place than you see it`;
+      const all = readsDown(right, () => held), both = 'The phone page and Email';
+      return { text: `${own}Email also has ${other} on the wide page. This puts both right.`, apart, reads: true,
+        done: all ? `${both} follow the wide page again.` : `${both} have the same order now.`,
+        short: all ? 'Phone and Email follow the wide page.' : 'Phone and Email have the same order.',
+        ops() {
+          const { moves } = readAs(section, order, wanted), next = runSteps(section, moves);
+          return [...moves, ...followArticle(next, compactStack(next))];
+        } };
+    }
+  }
   const kept = inPlace(there, order), moved = there.filter((id) => !kept.has(id)), [first] = moved;
-  const block = section.blocks.find(({ id }) => id === first);
   const how = moved.length > 1 ? `${many(moved.length)} stand in other places than on the wide page.`
-    : `${stepName(block, undefined, fields)} is block ${there.indexOf(first) + 1} there, and block ${
+    : `${name(first)} is block ${there.indexOf(first) + 1} there, and block ${
       order.indexOf(first) + 1} on the wide page.`;
-  return { text: `The phone page has its own order. ${how}`, apart: phone.kind === 'stack' ? '' : APART,
+  return { text: `${own}${how}`, apart, reads: false,
     done: `The phone page follows the wide page again. ${many(moved.length)} moved.`,
-    short: `The phone page follows. ${many(moved.length)} moved.` };
+    short: `The phone page follows. ${many(moved.length)} moved.`,
+    ops: () => followArticle(section, phone) };
 }

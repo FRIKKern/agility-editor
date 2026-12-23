@@ -4,8 +4,7 @@
 import { createChromeButton } from './button.js';
 
 export const FOLLOW = 'Follow the wide page';
-/** `follow` is missing where the phone page can't follow just now: then `text` says why.
- * @typedef {{ text: string, apart: string, disabled: boolean, follow?: (focus?: boolean) => void }} Offer */
+/** @typedef {{ text: string, apart: string, disabled: boolean, follow: (focus?: boolean) => void }} Offer */
 /** @type {WeakMap<Element, { now?: Offer, heard: Set<() => void> }>} */
 const offers = new WeakMap();
 const entry = (/** @type {Element} */ bar) => {
@@ -30,7 +29,7 @@ export function followButton(doc, bar, focus, pressed) {
   const { host, setDisabled } = createChromeButton(doc, FOLLOW, () => {
     const offer = offerOf(bar);
     pressed?.();
-    offer?.follow?.(focus);
+    offer?.follow(focus);
   }, true);
   const sync = () => { setDisabled(offerOf(bar)?.disabled ?? true); };
   sync();
@@ -46,7 +45,7 @@ export function offerField(doc, bar, changed, pressed) {
   field.dataset.slot = 'agility-phone-order';
   const [text, apart] = [0, 1].map(() => {
     const line = doc.createElement('p');
-    line.style.cssText = 'margin:0;font-size:0.875rem;line-height:1.4;overflow-wrap:anywhere';
+    line.style.cssText = 'margin:0;max-inline-size:22rem;font-size:0.875rem;line-height:1.4;overflow-wrap:anywhere';
     return line;
   });
   text.id = `agility-phone-order-${++fields}`;
@@ -56,12 +55,11 @@ export function offerField(doc, bar, changed, pressed) {
   const sync = () => {
     const now = offerOf(bar);
     field.style.cssText = now ? 'display:grid;gap:calc(var(--ui-spacing, 0.25rem)*2);justify-items:start;'
-      + 'box-sizing:border-box;inline-size:100%;max-inline-size:22rem;border-block-start:1px solid var(--ui-border);'
+      + 'box-sizing:border-box;inline-size:100%;border-block-start:1px solid var(--ui-input);'
       + 'padding-block-start:calc(var(--ui-spacing, 0.25rem)*4)' : 'display:none';
     text.textContent = now?.text ?? '';
     apart.textContent = now?.apart ?? '';
     apart.hidden = !now?.apart;
-    button.host.hidden = !now?.follow;
     changed();
   };
   entry(bar).heard.add(sync);

@@ -73,8 +73,8 @@ const all = { ...REST, width: 768, stress: /** @type {const} */ ('missing'), sho
 test('a wide window says all that is on, the test text first', () => {
   const { button, sync } = mount();
   for (const [state, name] of /** @type {[object, string][]} */ ([
-    [{}, 'View'], [{ width: 768 }, 'View: 768 px'], [{ showGuides: true }, 'View: grid'],
-    [{ wide: true, frame: 'wide' }, 'View: wide'], [all, 'View: test text, 768 px, grid'], [{}, 'View'],
+    [{}, 'View'], [{ width: 768 }, 'View: 768 px'], [{ showGuides: true }, 'View: guides'],
+    [{ wide: true, frame: 'wide' }, 'View: wide'], [all, 'View: test text, 768 px, guides'], [{}, 'View'],
   ])) {
     sync({ ...REST, ...state });
     assert.equal(button.textContent, name);
@@ -86,9 +86,9 @@ test('a phone says the first alone, and a screen reader hears them all', () => {
   const { button, sync, resize } = mount({ phone: true });
   sync(all);
   assert.deepEqual([button.textContent, button.getAttribute('aria-label')],
-    ['View: test text', 'View: test text, 768 px, grid']);
+    ['View: test text', 'View: test text, 768 px, guides']);
   resize(false);
-  assert.deepEqual([button.textContent, button.getAttribute('aria-label')], ['View: test text, 768 px, grid', null]);
+  assert.deepEqual([button.textContent, button.getAttribute('aria-label')], ['View: test text, 768 px, guides', null]);
 });
 
 test('a phone calls the grid by its name in the menu', () => {
@@ -130,4 +130,19 @@ test('without the popover part the menu stays shut, and the console says once wh
   t.mock.timers.tick(3000);
   assert.deepEqual(told, [MISSING]);
   assert.equal(bar.querySelector('ui-popover-content')?.hasAttribute('hidden'), true);
+});
+
+test('words that have no room whole are not cut: how many are on is said, and a screen reader hears them', () => {
+  const { button, sync } = mount();
+  let room = 1000;
+  Object.defineProperties(button, { clientWidth: { get: () => room },
+    scrollWidth: { get: () => (button.textContent ?? '').length * 10 } });
+  sync(all);
+  assert.equal(button.textContent, 'View: test text, 768 px, guides');
+  room = 100;
+  sync(all);
+  assert.deepEqual([button.textContent, button.getAttribute('aria-label')],
+    ['View (3)', 'View: test text, 768 px, guides']);
+  sync(REST);
+  assert.deepEqual([button.textContent, button.getAttribute('aria-label')], ['View', null]);
 });

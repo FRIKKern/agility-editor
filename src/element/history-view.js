@@ -1,6 +1,5 @@
 // What the bar shows of the history and the page's status: Undo and Redo with their titles, the frames, and what
 // holds Publish request back. After an Undo or Redo, the canvas says what it did and shows the block with focus.
-import { followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
 import { phoneOrder } from '../canvas/phone-order.js';
 import { WAITS } from '../chrome/bar.js';
@@ -26,14 +25,14 @@ export function publishBlock(host, ctrl) {
  * @param {Host} host @param {Controller} ctrl */
 function phoneOffer(host, ctrl) {
   const section = ctrl.rawSection, own = section && phoneOrder(section, host.fields);
-  if (!own) return;
+  // A host that takes no new reading order can't have it put right.
+  if (!own || (own.reads && !ctrl.history().canReorder())) return;
   return {
-    text: own.text, apart: own.apart ?? '', disabled: ctrl.isReadOnly() || ctrl.busy() || !!ctrl.lifted(),
-    // Without it the words say why.
-    follow: own.done === undefined ? undefined : (focus = false) => {
+    text: own.text, apart: own.apart, disabled: ctrl.isReadOnly() || ctrl.busy() || !!ctrl.lifted(),
+    follow(focus = false) {
       if (ctrl.rawSection !== section || ctrl.busy() || ctrl.isReadOnly()) return;
       const ids = ctrl.selected;
-      ctrl.apply(followArticle(section), 'Followed the wide page', {
+      ctrl.apply(own.ops(), 'Followed the wide page', {
         ...(focus && ids.length && { after: ids, focus: true }),
         report(/** @type {{ message: string } | undefined} */ error) {
           const canvas = /** @type {any} */ (host.querySelector?.('[data-slot="agility-canvas"]') ?? null);
