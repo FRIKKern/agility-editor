@@ -29,7 +29,10 @@ function mount(t, content) {
   const all = () => at.content;
   const high = () => Math.min(all(), parseFloat(aside.style.maxHeight) || CAP);
   const top = () => (at.top = Math.max(0, Math.min(at.top, all() - high())));
-  for (const [key, get] of Object.entries({ scrollHeight: all, clientHeight: high, offsetHeight: high })) {
+  // A browser gives these as whole numbers, also where what they measure isn't.
+  const whole = (/** @type {() => number} */ read) => () => Math.round(read());
+  for (const [key, get] of Object.entries({ scrollHeight: whole(all), clientHeight: whole(high),
+    offsetHeight: whole(high) })) {
     Object.defineProperty(aside, key, { get });
   }
   Object.defineProperty(aside, 'scrollTop', { get: top, set: (/** @type {number} */ to) => { at.top = to; top(); } });
@@ -93,7 +96,7 @@ test('it grows no further than what is below the place it is scrolled to', (t) =
   form.edit(1);
   form.wheel(200);
   form.page(100);
-  assert.deepEqual([form.at.top, form.high()], [200, 501], 'taller, it would have to come down');
+  assert.deepEqual([form.at.top, form.high()], [200, 500], 'taller, it would have to come down');
   form.wheel(0);
   form.edit(1);
   assert.deepEqual([form.at.top, form.high()], [0, 702], 'at its top it takes all it needs');
@@ -149,4 +152,29 @@ test('down for a drag it is not measured, and up again it has its height in the 
   assert.deepEqual(shown, [500], 'and before the block is brought clear of it');
   frame();
   assert.equal(high(), 500);
+});
+
+test('a form whose height is no whole number stands still on a sharp screen too', (t) => {
+  for (const part of [0, 0.25, 0.5, 0.75]) {
+    const form = mount(t, 900 + part);
+    form.wheel(500);
+    form.page(300);
+    for (let n = 0; n < 8; n++) form.settle();
+    assert.equal(form.at.top, 500, `${part}`);
+    assert.ok(form.high() > CAP + 60, `it took the room: ${form.high()}`);
+  }
+});
+
+test('after a drag that is given up it has its height before anything is drawn', async (t) => {
+  const { window, doc, editor, aside, at, settle, page } = mount(t, 900);
+  keepLow(/** @type {any} */ (window), editor, aside, () => {});
+  page(300);
+  const ghost = editor.appendChild(doc.createElement('div'));
+  ghost.dataset.slot = 'agility-ghost';
+  at.canvas = 500;
+  settle();
+  ghost.remove();
+  await null;
+  await null;
+  assert.equal(aside.style.maxHeight, '344px');
 });
