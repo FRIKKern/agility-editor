@@ -28,15 +28,17 @@ function phoneOffer(host, ctrl) {
   const section = ctrl.rawSection, own = section && phoneOrder(section, host.fields);
   if (!own) return;
   return {
-    text: own.text, apart: own.apart, disabled: ctrl.isReadOnly() || ctrl.busy() || !!ctrl.lifted(),
-    follow(focus = false) {
+    text: own.text, apart: own.apart ?? '', disabled: ctrl.isReadOnly() || ctrl.busy() || !!ctrl.lifted(),
+    // Without it the words say why.
+    follow: own.done === undefined ? undefined : (focus = false) => {
       if (ctrl.rawSection !== section || ctrl.busy() || ctrl.isReadOnly()) return;
       const ids = ctrl.selected;
       ctrl.apply(followArticle(section), 'Followed the wide page', {
         ...(focus && ids.length && { after: ids, focus: true }),
-        report(/** @type {object | undefined} */ error) {
-          const canvas = host.querySelector?.('[data-slot="agility-canvas"]');
-          if (!error) sayKey(/** @type {HTMLElement} */ (canvas ?? null), own.done, { short: own.short });
+        report(/** @type {{ message: string } | undefined} */ error) {
+          const canvas = /** @type {any} */ (host.querySelector?.('[data-slot="agility-canvas"]') ?? null);
+          if (error) sayKey(canvas, error.message, { follow: true });
+          else sayKey(canvas, own.done, { short: own.short });
         },
       });
     },

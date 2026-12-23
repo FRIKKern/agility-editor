@@ -80,3 +80,15 @@ test('a page that follows has no such place, and test text, a width and guides c
   assert.equal(there(), true, 'told also where nothing can be changed');
   assert.ok(app.editor.querySelector('[data-slot=agility-phone-order] ui-button')?.hasAttribute('disabled'));
 });
+
+test('where the phone page can’t follow just now, View says why, and has no button', async (t) => {
+  const section = page(), { places } = section.layout.frames.wide;
+  [places.quote.area, places.button.area] = [places.button.area, places.quote.area];
+  const { app, field, view, there, words } = await open(t, section);
+  const button = /** @type {HTMLElement} */ (field.querySelector('ui-button'));
+  app.setViewport('compact');
+  assert.deepEqual([view.textContent, there(), button.hidden], ['View: own order', true, true]);
+  assert.match(words().join(), /^The phone page has its own order\. It can’t follow the wide page now: .+ it can\.$/);
+  app.setViewport('wide');
+  assert.deepEqual([there(), button.hidden], [true, true]);
+});

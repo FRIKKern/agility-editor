@@ -84,6 +84,23 @@ for (const [width, font] of [[1440, 16], [390, 16], [390, 32]]) for (const schem
       await shot(`view-${name}`);
     }
 
+    // The wide page is read in another order than it stands: why, and no button.
+    const other = own(['quote']), { places } = other.layout.frames.wide;
+    [places.quote.area, places.button.area] = [places.button.area, places.quote.area];
+    await open(width, 900, font, false, other);
+    await evaluate(`${EDITOR}.frame = 'compact'`);
+    await settled();
+    equal(await text(VIEW), 'View: own order');
+    await click(VIEW);
+    await inside(FIELD);
+    match(await text(FIELD), /It can’t follow the wide page now: /);
+    equal(await evaluate(`document.querySelector('${PRESS}').getClientRects().length`), 0, 'no button');
+    await shot('view-why');
+    await open(width, 900, font, false, own(['quote']));
+    await evaluate(`${EDITOR}.frame = 'compact'`);
+    await settled();
+    await click(VIEW);
+
     // The press, on the phone page, and its Undo.
     const before = await evaluate(`${EDITOR}.section`);
     await shot('compact-before');

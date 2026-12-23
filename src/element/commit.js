@@ -6,7 +6,9 @@ import { growCompact } from '../canvas/article-order.js';
 import { isDataRecord } from '../model/intent.js';
 import { checkRemoteOp } from './core-ops.js';
 import { OpRefused } from '../ops/place.js';
+import { inOrder } from '../canvas/row-order.js';
 import { closeGestureRows as closeGridRows, onlyMoves } from '../ops/close-rows.js';
+import { runSteps } from '../ops/run-steps.js';
 
 /** 'planned': the ops are a drop's own (canvas/drop-shown.js), its rows closed already. @typedef {boolean | 'planned'}
  * Arrange */
@@ -17,6 +19,15 @@ export function closeGestureRows(base, ops, arrange = true) {
   if (arrange === 'planned' || !ops.every(({ op }) => op === 'place')) return ops;
   const closed = growCompact(base, ops) ?? closeGridRows(base, ops), moves = onlyMoves(base, closed);
   return moves.length ? moves : closed;
+}
+
+/** The same, as it is stored: a block that is moved by keys on the grid of a wide page with columns is read where it
+ * now stands. @param {import('../model/types.js').Section} base @param {any[]} ops @param {Arrange} arrange
+ * @param {string[] | false} moved what is chosen, where the host takes a new order */
+export function settled(base, ops, arrange, moved) {
+  const plan = closeGestureRows(base, ops, arrange);
+  if (!moved || arrange === 'planned' || !plan.length || !plan.every(({ op }) => op === 'place')) return plan;
+  return inOrder(base, runSteps(base, plan), plan[0].frame, moved, plan);
 }
 
 /** Advances a local revision string in standalone (unbound) mode when no external acceptor is attached. */

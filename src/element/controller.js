@@ -3,7 +3,7 @@ import { readStoredSection } from '../model/migrate-section.js';
 import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
+import { selectionAfter, settled, tagOps } from './commit.js';
 import { createSubmission } from './host-local.js';
 import { createKeyboardLift, createKeyRun } from './keyboard.js';
 import { createProofState, editorRev } from './proof.js';
@@ -100,7 +100,7 @@ export function createController(host) {
     };
     try {
       plan = history.copy(rawOps);
-      if (arrange) plan = closeGestureRows(base, plan, arrange);
+      if (arrange) plan = settled(base, plan, arrange, history.canReorder() && selected);
       ops = tagOps(history.prepare(base, plan), base.id, rev);
     } catch (err) {
       rollback?.();

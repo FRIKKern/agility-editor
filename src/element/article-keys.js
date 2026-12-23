@@ -5,7 +5,7 @@ import { movedSaid, partName } from '../canvas/article-said.js';
 import { rowFlow } from '../canvas/row-groups.js';
 import { altMove } from './alt-move.js';
 import { blockChooser } from './choose-blocks.js';
-import { dropWords } from './drop-words.js';
+import { dropWords, orderSaid } from './drop-words.js';
 import { keyChord } from './key-run.js';
 import { handleMoveKey } from './keyboard.js';
 import { liftRules } from './lift-rules.js';
@@ -79,7 +79,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
           moveShort(accepted, frame, ids, fields, page));
         return;
       }
-      const said = movedSaid(page, accepted, frame, ids, label, { grid, left });
+      const said = movedSaid(page, accepted, frame, ids, label, { grid, left, fields });
       say(said.text, said.how);
     });
   }
@@ -114,7 +114,14 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!batch.ops.length) { host.onSyncChrome(); return; }
       if (host.isReadOnly()) { host.onRender(); return; }
       if (batch.chord === 'move' && gesture.group) send(section, batch.label, batch.ops, gesture.group);
-      else commit(section, batch.label, batch.ops, 'key', true, undefined, () => host.onRender());
+      else {
+        const { ids, frame } = read(), move = batch.chord === 'move';
+        commit(section, batch.label, batch.ops, 'key', true, move ? { report(error) {
+          const said = error ? null
+            : orderSaid(section, read().section, frame, ids, batch.label, host.getFields?.());
+          if (said) say(said.text, said.how);
+        } } : undefined, () => host.onRender());
+      }
     },
     undoTitle: writes.undoTitle, redoTitle: writes.redoTitle, reject: writes.reject,
     beginHistory(/** @type {'undo' | 'redo'} */ side) { chooser.reset(); writes.begin(side); },

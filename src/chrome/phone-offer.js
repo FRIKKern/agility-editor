@@ -4,7 +4,8 @@
 import { createChromeButton } from './button.js';
 
 export const FOLLOW = 'Follow the wide page';
-/** @typedef {{ text: string, apart: string, disabled: boolean, follow: (focus?: boolean) => void }} Offer */
+/** `follow` is missing where the phone page can't follow just now: then `text` says why.
+ * @typedef {{ text: string, apart: string, disabled: boolean, follow?: (focus?: boolean) => void }} Offer */
 /** @type {WeakMap<Element, { now?: Offer, heard: Set<() => void> }>} */
 const offers = new WeakMap();
 const entry = (/** @type {Element} */ bar) => {
@@ -29,7 +30,7 @@ export function followButton(doc, bar, focus, pressed) {
   const { host, setDisabled } = createChromeButton(doc, FOLLOW, () => {
     const offer = offerOf(bar);
     pressed?.();
-    offer?.follow(focus);
+    offer?.follow?.(focus);
   }, true);
   const sync = () => { setDisabled(offerOf(bar)?.disabled ?? true); };
   sync();
@@ -60,6 +61,7 @@ export function offerField(doc, bar, changed, pressed) {
     text.textContent = now?.text ?? '';
     apart.textContent = now?.apart ?? '';
     apart.hidden = !now?.apart;
+    button.host.hidden = !now?.follow;
     changed();
   };
   entry(bar).heard.add(sync);

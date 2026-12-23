@@ -1,6 +1,7 @@
 // The words for one or more article blocks that are chosen, moved or can't move.
 import { stepName } from '../model/block-said.js';
 import { compactOrder, drawnOrder } from './article-order.js';
+import { cannotFollow } from './phone-order.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
@@ -35,8 +36,8 @@ const outOfRow = (step) => ` out of the row, to a line of its own ${step < 0 ? '
 export function movedShown(section, ids, other = '', frame = '', left = 0) {
   const at = partPlace(section, ids, frame).replace(/^Blocks /, '').replace(/^B/, 'b');
   const [, page] = /The (\w+) page stays/.exec(other) ?? [];
-  if (other === OWN) {
-    const own = 'Own order on the phone.';
+  if (other.startsWith(OWN)) {
+    const own = other === OWN ? 'Own order on the phone.' : 'Phone order: see View.';
     return left ? { shown: `Moved${outOfRow(left)}.${other}`, short: `Moved out of the row. ${own}` }
       : { shown: `${ids.length > 1 ? `Moved ${ids.length} blocks, now` : 'Moved to'} ${at}${other}`,
         short: `Moved to ${at.replace('block ', '')} ${own}` };
@@ -54,23 +55,27 @@ export function movedShown(section, ids, other = '', frame = '', left = 0) {
   return { shown: ids.length > 1 ? `Moved ${ids.length} blocks, now ${at}` : `Moved to ${at}`, short: few };
 }
 
-/** The phone page has an order of its own that differs. The way back is offered beside it. */
+/** The phone page has an order of its own that differs. The way back is offered beside it, or why there is none is
+ * told after it. */
 const OWN = ' The phone page keeps its own order.';
 
 /** Whether a move made in `frame` changed the order in the other layout too.
- * @param {Section} before @param {Section} after @param {string} frame */
-export function otherPage(before, after, frame) {
+ * @param {Section} before @param {Section} after @param {string} frame @param {FieldTitles} [fields] */
+export function otherPage(before, after, frame, fields) {
   const [other, name] = frame === 'compact' ? ['wide', 'wide'] : ['compact', 'phone'];
   if (drawnOrder(before, other) !== drawnOrder(after, other)) return ` The ${name} page follows.`;
+  const why = frame === 'compact' ? '' : cannotFollow(after, fields);
+  if (why) return `${OWN} ${why}`;
   return frame !== 'compact' && compactOrder(after)?.different ? OWN : ` The ${name} page stays as it was.`;
 }
 
 /** What a move did, read out in full, and what is shown of it. A key and the mouse say the same.
  * @param {Section} before @param {Section} now @param {string} frame @param {string[]} ids @param {string} label
- * @param {{ grid?: boolean, left?: number }} [how] `grid`: blocks are counted as they are drawn; `left` as above
+ * @param {{ grid?: boolean, left?: number, fields?: FieldTitles }} [how] `grid`: blocks are counted as they are drawn;
+ * `left` as above
  * @returns {{ text: string, how: { shown: string, short: string, follow?: boolean } }} */
-export function movedSaid(before, now, frame, ids, label, { grid = false, left = 0 } = {}) {
-  const other = otherPage(before, now, frame), places = now.layout.frames[frame]?.places;
+export function movedSaid(before, now, frame, ids, label, { grid = false, left = 0, fields } = {}) {
+  const other = otherPage(before, now, frame, fields), places = now.layout.frames[frame]?.places;
   // On a phone page where a block has no place of its own, the order they are drawn in is another than the read one.
   const lacks = frame === 'compact' && places && now.blocks.some(({ id }) => !Object.hasOwn(places, id));
   const at = grid || lacks ? frame : '';
