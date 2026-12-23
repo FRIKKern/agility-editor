@@ -148,6 +148,27 @@ const stories = {
       await me.wait(500); await see(`message ${words.length}`);
     }
   },
+  // The same article through Check page, with this machine's own fonts.
+  frontcheck: async (me, hand, see) => stories.passed(me, hand, see),
+  // The top row twice while one writes: with BarkUI's knit corners, and with round ones of the same size. Only in this browser.
+  frontcorners: async (me) => {
+    const { send } = me.tab, dir = `${out}/corners`; mkdirSync(dir, { recursive: true });
+    const scheme = await me.evaluate("matchMedia('(prefers-color-scheme: dark)').matches") ? 'dark' : 'light';
+    // Two steps, and one of them taken back: then both Undo and Redo have something to do.
+    for (const words of [' But that is a long way off.', ' Tonight there is only this.']) { await me.evaluate(`document.querySelector('bp-agility').focusBlock('r5')`); await me.key('Enter'); await me.key('End'); await me.type(words, 5); await me.key('Escape'); await me.wait(700); }
+    await me.evaluate("document.querySelector('bp-agility').undo()"); await me.wait(700);
+    const t = await me.box('We leave the oars'); await me.clickAt(t.left + 200, t.top + 14, { times: 2 }); await me.key('End'); await me.type(GOING.slice(BEGUN.length), 8); await me.mouse('mouseMoved', 1300, 860);
+    await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false }); await me.evaluate('scrollTo(0, 0)'); await me.wait(1200);
+    const places = () => me.evaluate(`JSON.stringify([...document.querySelectorAll('.top *, [data-slot=agility-bar] *')].map((el) => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10).join(' '); }))`);
+    const shoot = async (kind) => { const { data } = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 1440, height: 110, scale: 1 } }); writeFileSync(`${dir}/${kind}-${scheme}.png`, Buffer.from(data, 'base64')); };
+    await shoot('knit'); const before = await places();
+    const changed = await me.evaluate(`JSON.stringify([...document.querySelectorAll('.top *, [data-slot=agility-bar] *')].filter((el) => getComputedStyle(el).clipPath.startsWith('polygon')).map((el) => {
+      const seen = el.checkVisibility() && getComputedStyle(el).borderTopColor;
+      for (const [name, value] of [['clip-path', 'none'], ['background-image', 'none'], ['border-radius', '4px']]) el.style.setProperty(name, value, 'important');
+      return [el.dataset.slot, el.textContent.trim().slice(0, 20), seen, getComputedStyle(el).borderTopWidth].join(' | '); }))`);
+    await me.wait(400); await shoot('smooth');
+    await me.log(`CORNERS ${scheme} ${changed} nothing moved: ${before === await places()} left: ${await me.evaluate(`[...document.querySelectorAll('.top *, [data-slot=agility-bar] *')].filter((el) => getComputedStyle(el).clipPath.startsWith('polygon')).length`)}`);
+  },
   front: async (me) => {
     const { send } = me.tab, dir = `${out}/front`; mkdirSync(dir, { recursive: true });
     const dark = await me.evaluate("matchMedia('(prefers-color-scheme: dark)').matches");
@@ -192,7 +213,7 @@ try {
     for (const edition of editions.split(',')) for (const scheme of schemes.split(',')) for (const name of wanted) {
       const dir = edition === 'before' ? BEFORE : TREE;
       const server = await (await own(dir, 'scripts/dev.mjs')).startDevServer(4187, undefined, undefined, undefined, name === 'blank' ? (await own(dir, 'src/model/new-page.js')).createNewPage : undefined);
-      if (name === 'front') await fill(server.url, FRONT()); else if (!name.startsWith('blank')) await fill(server.url);
+      if (name.startsWith('front')) await fill(server.url, FRONT()); else if (!name.startsWith('blank')) await fill(server.url);
       const me = await author({ port, url: server.url, out, name: `${edition}-${width}-${scheme}-${name}`, width, files: {} });
       const see = async (words) => { if (!/while writing|after the press/.test(words)) await me.wait(700); await me.see(words); await me.log(`FACTS ${await me.evaluate(FACTS)}`); };
       try {
