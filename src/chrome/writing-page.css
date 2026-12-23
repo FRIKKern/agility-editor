@@ -28,7 +28,7 @@
     &[data-slot=popover-trigger]:not(:hover, [data-open]) { background: transparent; }
     &[data-disabled] {
       background: transparent;
-      color: color-mix(in oklab, var(--ui-foreground) 66%, var(--ui-background)); /* Muted, and still 7:1. */
+      color: var(--ui-muted-foreground);
       @media (forced-colors: active) { color: GrayText; }
     }
   }

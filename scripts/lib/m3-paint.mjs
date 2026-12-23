@@ -105,19 +105,19 @@ function paint(view, selector, cornerPaint) {
     // their box has the line, and is measured too.
     if (el.matches('[role=toolbar]') && !parseFloat(style.borderTopWidth)) continue;
     if (el.dataset.slot === 'agility-block' && el.querySelector('textarea[data-slot=agility-text]')) continue;
+    const outside = background(el.parentElement);
     // On Agility's own page most tools are words with no frame or fill: the words are what there is to see, and are
     // measured as text above. A switch has none either: its frame stands round what is chosen, and is measured below.
     if (doc.documentElement.dataset.sheet !== undefined && style.borderTopColor === clear
-      && (el.matches('[role=radiogroup]') || !style.backgroundColor.match(/^rgb\(/))
+      && (el.matches('[role=radiogroup]') || background(el) === outside)
       && el.matches('[role=radiogroup], [data-slot=button], [data-slot=popover-trigger]')) {
       // Undo or Redo with the focus has its ring all the way round.
       if (el === history) for (let side = 0; side < 4; side++) {
-        boundary.push([name(el), style.boxShadow.match(/rgb\([^)]+\)/)?.[0], background(el.parentElement)]);
+        boundary.push([name(el), style.boxShadow.match(/rgb\([^)]+\)/)?.[0], outside]);
         historyEdges.push(boundary.at(-1));
       }
       continue;
     }
-    const outside = background(el.parentElement);
     if (el.dataset.slot === 'agility-block' && !el.matches(':hover, [aria-selected=true]')) {
       for (const side of ['Top', 'Bottom', 'Left', 'Right']) {
         if (style['border' + side + 'Color'] !== clear) throw Error('resting block has a visible edge');
@@ -160,6 +160,9 @@ export function ratio(ink, bg, label) {
   return contrastRatio(a, b);
 }
 
+// What is switched off is muted on Agility's own page, never heavier than what works. It is BarkUI's muted ink there.
+const OFF = 4.5;
+
 export async function readPaint(tab, selector) {
   // Let the page's own finite colour and disabled-state transitions complete before reading the settled state.
   await tab.evaluate(`document.body.offsetHeight;
@@ -183,13 +186,14 @@ export async function readPaint(tab, selector) {
   for (const key of ['bound', 'value', 'note', 'validation', 'preheader', 'inbox', 'terminal',
     'description', 'notice', 'eyebrow', 'disabledText', 'option']) {
     const runs = text.filter((r) => r[4] === key);
-    if (runs.length) specific[key] = minimum(runs, law.threshold.text);
+    if (runs.length) specific[key] = minimum(runs, key === 'disabledText' ? OFF : law.threshold.text);
   }
   const inlineFocus = inline ? await ring(tab, 'inline Heading') : undefined;
   const historyPaint = historyText.length && historyEdges.length === 4 ? {
     text: minimum(historyText, law.threshold.text), boundary: minimum(historyEdges, law.threshold.nonText),
   } : undefined;
-  return { ...specific, historyPaint, inlineFocus, samples: text.length, text: minimum(text, law.threshold.text),
+  const works = text.filter((r) => r[4] !== 'disabledText');
+  return { ...specific, historyPaint, inlineFocus, samples: text.length, text: minimum(works, law.threshold.text),
     boundary: Math.min(inlineFocus ?? Infinity, minimum(boundary, law.threshold.nonText)) };
 }
 
