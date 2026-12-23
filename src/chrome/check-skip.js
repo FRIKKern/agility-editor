@@ -9,10 +9,11 @@ import { createChromeButton } from './button.js';
 
 export const CHECK_SKIP_LABEL = 'Go to Check page';
 const CHECK = '#check [data-slot=button]';
-// Unseen and outside the layout until focused: placed absolutely, it takes no room in the inspector's row.
+// Unseen and outside the layout until focused: placed absolutely, it takes no room in the inspector's row. While the
+// inspector itself is away (panel-away.js) this is still there, for Tab and for a screen reader.
 const HIDDEN = {
   display: 'block', position: 'absolute', flex: '', inlineSize: '1px', blockSize: '1px', overflow: 'hidden',
-  clipPath: 'inset(50%)', whiteSpace: 'nowrap',
+  clipPath: 'inset(50%)', whiteSpace: 'nowrap', visibility: 'visible',
 };
 // A row of its own, the whole width, so the panels wrap under it.
 const SHOWN = {
