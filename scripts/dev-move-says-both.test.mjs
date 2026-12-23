@@ -89,7 +89,9 @@ for (const [width, large] of /** @type {const} */ ([[1440, false], [390, false],
       ${node('warm')}.scrollIntoView({ block: 'center', behavior: 'instant' });
       await new Promise(requestAnimationFrame);
       const from = ${node('warm')}.getBoundingClientRect(), to = ${node('p1')}.getBoundingClientRect();
-      return { x: from.left + from.width / 3, y: from.top + from.height / 2, end: to.top + to.height / 2 };
+      const y = from.top + from.height / 2;
+      // Its upper edge just past the middle of the text above it. With large text it is taller than what stands there.
+      return { x: from.left + from.width / 3, y, end: y + to.top + to.height / 2 - from.top - 3 };
     })()`);
     const mouse = (type, y, buttons) => send('Input.dispatchMouseEvent',
       { type, x: at.x, y, button: 'left', buttons, clickCount: 1 });

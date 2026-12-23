@@ -29,9 +29,9 @@ function drag(/** @type {string} */ id, /** @type {number} */ cols, /** @type {n
   const from = edge ? block.querySelector('[data-resize="e"]') : block;
   const send = (type, target, x, y) => dispatchFrom(target, type, { isPrimary: true, button: 0, pointerId: 7,
     clientX: x, clientY: y, shiftKey: false });
-  send('pointerdown', from, 100, 40);
-  send('pointermove', canvas, 100 + cols * 40, 40 + rows * 40);
-  send('pointerup', canvas, 100 + cols * 40, 40 + rows * 40);
+  send('pointerdown', from, 500, 440);
+  send('pointermove', canvas, 500 + cols * 40, 440 + rows * 40);
+  send('pointerup', canvas, 500 + cols * 40, 440 + rows * 40);
   return el.querySelector('[data-slot="agility-key-note"]')?.textContent ?? '';
 }
 
