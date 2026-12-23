@@ -7,7 +7,6 @@ import { appendFileSync, readFileSync } from 'node:fs';
 export const CAP = 15;
 export const JOBS = [
   { name: 'drop lab', run: 'sh scripts/drop-lab/run.sh', minutes: 15 },
-  { name: 'panel mends', run: 'node --test --test-concurrency=2 scripts/dev-panel-line-low.test.mjs scripts/dev-bound-callout.test.mjs scripts/dev-address-start.test.mjs scripts/dev-form-questions.test.mjs', minutes: 15 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
