@@ -22,6 +22,10 @@ const hand = (i, at, types, x = 100, pointerType = 'mouse') => { for (const type
   Object.assign(new i.win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 800, detail: 1 }),
     { pointerType })); };
 const DOWN = ['pointerdown', 'mousedown'], UP = ['pointerup', 'mouseup', 'click'];
+/** The pointer is gone from the page: the mouse out of the window, or a finger that is lifted, each time.
+ * @param {ReturnType<typeof open>} i @param {string} pointerType */
+const leaves = (i, pointerType) => i.doc.documentElement.dispatchEvent(
+  Object.assign(new i.win.Event('pointerleave'), { pointerType }));
 
 // One click with the mouse in words opens them (src/element/one-click.js), so one press alone is on the picture.
 
@@ -53,6 +57,7 @@ for (const [pointerType, gap] of /** @type {const} */ ([['mouse', 700], ['touch'
     equal(i.away(), true, 'the first press is down');
     const lifts = scrolls(t, i, words);
     press(UP);
+    if (pointerType === 'touch') leaves(i, 'touch');
     if (pointerType === 'mouse') hand(i, words, ['pointermove'], 104); // a hand is never quite still
     await sleep(gap);
     deepEqual([i.away(), lifts()], [true, 0], 'a second press may still come');
@@ -128,6 +133,20 @@ test('it never comes up under the mouse: pressed where it stands, it waits until
   await sleep(5);
   equal(i.away(), true, 'the mouse is still there');
   move(i, 400, 770);
+  await sleep(5);
+  equal(i.away(), false);
+});
+
+test('and it comes as the mouse goes out of the window at its foot', async (t) => {
+  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=img]'));
+  i.mount();
+  low(i, words)(300, 900);
+  hand(i, words, DOWN);
+  i.select('img');
+  hand(i, words, UP);
+  await sleep(5);
+  equal(i.away(), true);
+  leaves(i, 'mouse');
   await sleep(5);
   equal(i.away(), false);
 });
