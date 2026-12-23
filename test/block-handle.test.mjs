@@ -120,7 +120,7 @@ for (const id of ['p1', 'h1']) {
       [id, 'var(--ui-foreground)'], 'the block is in the hand, with its handle dark');
     if (id === 'p1') equal(picture.querySelector('textarea').value, 'Another paragraph!', 'and its new words');
     await hand.up(canvas, to);
-    await new Promise((done) => { setTimeout(done, 5); });
+    await new Promise((done) => { setTimeout(done, 60); });
     await me.settle();
     ok(areas() !== before, 'it moved');
     ok(!grip() && !editor.querySelector('[data-held]'), 'nothing is left in the hand');

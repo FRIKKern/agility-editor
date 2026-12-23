@@ -4,6 +4,10 @@ import { stepName } from '../model/block-said.js';
 import { reorderArticle } from './article-flow.js';
 import { partName } from './article-said.js';
 
+/** Whether letting go now would change nothing on the grid. @param {import('./pointer.js').Press} active */
+export const staysPut = ({ context: { section }, state }) =>
+  !dropDragOps(section, /** @type {any} */ (state)).length;
+
 /** @param {import('./pointer.js').Press} active @param {import('./pointer.js').Commit} commit */
 export function storeDrop({ blockId, context: { section, fields, ids, frame }, state, proposal, slot }, commit) {
   if (!state) return;

@@ -18,6 +18,7 @@ const contentOf = (/** @type {Element} */ node) => /** @type {HTMLElement | null
 const idOf = (/** @type {HTMLElement} */ node) => node.dataset.blockId ?? '';
 const clamp = (/** @type {number} */ v, /** @type {number} */ low, /** @type {number} */ high) =>
   Math.max(Math.min(low, 0), Math.min(v, Math.max(high, 0)));
+const isWords = (/** @type {Element} */ content) => /^(p|h\d|ul|ol|blockquote)$/.test(content.localName);
 /** @param {HTMLElement} canvas */
 const blocksOf = (canvas) => /** @type {HTMLElement[]} */ ([...canvas.querySelectorAll('[data-slot="agility-block"]')]);
 /** @param {Element | null} node @returns {Edges | undefined} */
@@ -37,7 +38,8 @@ function slide(canvas, was, held) {
   });
   for (const { node, content, x, y, carried } of moves) {
     const how = { duration: carried ? MOTION.land : MOTION.makeRoom, easing: MOTION.ease };
-    content.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], how);
+    const paper = carried && isWords(content) ? { background: PAPER, boxShadow: `0 0 0 8px ${PAPER}` } : {};
+    content.animate([{ ...paper, transform: `translate(${x}px, ${y}px)` }, { ...paper, transform: 'none' }], how);
     if (carried) node.animate([{ zIndex: 2147483645 }, { zIndex: 2147483645 }], how);
   }
 }
@@ -61,7 +63,7 @@ function picture(layer, node) {
     height: `${box.height}px` });
   // Words are read against the page's own paper, and not against the words they are carried over.
   const words = contentOf(copy);
-  if (words && /^(p|h\d|ul|ol|blockquote)$/.test(words.localName)) {
+  if (words && isWords(words)) {
     Object.assign(words.style, { background: PAPER, boxShadow: `0 0 0 8px ${PAPER}` });
   }
   place.append(copy);
@@ -138,7 +140,9 @@ export function holdBlocks(canvas, nodes, copy) {
       }));
       store?.();
       const editor = canvas.parentElement, Observer = win?.MutationObserver, [first] = nodes;
-      if (!store || !first?.isConnected || !Observer || !waits?.()) { land(was); return; }
+      // In the next frame, before it is drawn: the page may scroll to what was dropped, and then all of it slides.
+      const soon = () => win?.requestAnimationFrame ? win.requestAnimationFrame(() => land(was)) : land(was);
+      if (!store || !first?.isConnected || !Observer || !waits?.()) { soon(); return; }
       // The page is drawn again when the app has answered, whatever it said. A no that draws nothing is an error only.
       const answered = () => { if (!first.isConnected || !waits()) land(was); };
       const observer = new Observer(answered), refused = () => setTimeout(answered);
