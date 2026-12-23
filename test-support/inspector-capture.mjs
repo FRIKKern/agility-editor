@@ -34,7 +34,8 @@ export function inspectorCapture({ send, evaluate }, panel, size, until) {
   };
 }
 
-// Compare the channels to BarkUI's own tokens while the pointer enters and leaves the button.
+// On Agility's own page a button in the panel is words alone (writing-page.css), and BarkUI's hover shows under the
+// pointer. The edge keeps its room, unseen.
 export async function checkAddItemStyle({ send, evaluate }, button, size, until) {
   const hoverAt = (x, y) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   const selector = FIND(button);
@@ -91,20 +92,18 @@ export async function checkAddItemStyle({ send, evaluate }, button, size, until)
     const button = ${selector};
     if (button.getAnimations().length) return null;
     const style = getComputedStyle(button);
-    const tokens = ['--ui-background', '--ui-muted-hover', '--ui-input'].map((key) => {
-      const probe = document.createElement('span');
-      probe.style.color = 'var(' + key + ')';
-      button.append(probe);
-      const value = getComputedStyle(probe).color;
-      probe.remove();
-      return value;
-    });
-    return [button.matches(':hover'), style.backgroundColor, style.borderTopColor, style.borderTopWidth, tokens];
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--ui-muted-hover)';
+    button.append(probe);
+    const hover = getComputedStyle(probe).color;
+    probe.remove();
+    return [button.matches(':hover'), style.backgroundColor, style.borderTopColor, style.borderTopWidth, hover];
   })()`);
   try {
     await hoverAt(0, 0);
-    const [, idle, border, width, [background, hover, edge]] = await until(read, (state) => state?.[0] === false);
-    deepEqual([idle, border, width], [background, edge, '1px']);
+    const [, idle, border, width, hover] = await until(read, (state) => state?.[0] === false);
+    const unseen = 'rgba(0, 0, 0, 0)';
+    deepEqual([idle, border, width], [unseen, unseen, '1px']);
     notEqual(hover, idle);
     const enter = async () => {
       const [x, y, covered] = await aim();
@@ -114,7 +113,7 @@ export async function checkAddItemStyle({ send, evaluate }, button, size, until)
     await until(enter, ({ covered, state }) => !covered && state?.[0] === true && state[1] === hover,
       'Add item uses the hover token');
     await hoverAt(0, 0);
-    await until(read, (state) => state?.[0] === false && state[1] === idle, 'Add item returns to its outline');
+    await until(read, (state) => state?.[0] === false && state[1] === idle, 'Add item is words alone again');
   } finally {
     await size(1280);
   }

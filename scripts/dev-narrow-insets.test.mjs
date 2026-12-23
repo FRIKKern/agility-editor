@@ -2,7 +2,8 @@
 // text: the Proof result got 190 of the 320 px, and a clean result stood 1176 px tall. The History panel and the
 // inspector sheet had the same insets. Their side insets now stop at 5vw, so at 320 and 390 px with 200 % text the
 // words get at least 85 % of each panel's width, before and after Check page; focus lands on the result with its
-// ring. At 100 % text (390, 768 and 1440 px) every inset is still 16 px. Light and dark.
+// ring. At 100 % text (390, 768 and 1440 px) every inset is still 16 px, but on a phone the header and the panel's
+// line begin 12 px in, on one edge (writing-page.css). Light and dark.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, devLooks } from '../test-support/dev-looks.mjs';
@@ -74,7 +75,8 @@ test('at 200 % text in a phone window the panels give their words the width', {
     const [width, , scheme] = at;
     await t.test(`${width}-${scheme}, then 768`, async () => {
       await open(at);
-      assert.deepEqual(await evaluate(INSETS), [width < 600 ? 12 : 16, 16, 0, 16, 16], `${width}: every inset`);
+      const edge = width < 600 ? 12 : 16;
+      assert.deepEqual(await evaluate(INSETS), [edge, 16, 0, 16, edge], `${width}: every inset`);
       if (width !== 1440) return;
       const metrics = { width: 768, height: 900, deviceScaleFactor: 1, mobile: false };
       await send('Emulation.setDeviceMetricsOverride', metrics);

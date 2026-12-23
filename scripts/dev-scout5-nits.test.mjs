@@ -44,8 +44,9 @@ for (const width of [390, 1280]) {
       const style = (selector) => evaluate(`(() => {
         const button = ${query(selector)};
         const style = getComputedStyle(button);
-        return [style.borderTopStyle, style.borderTopColor !== getComputedStyle(button.parentElement).backgroundColor,
-          button.matches(':focus-visible')];
+        // On Agility's own page a button is its words, without a frame (writing-page.css). What shows is the ring.
+        const ring = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+        return [style.borderTopStyle, ring || style.boxShadow !== 'none', button.matches(':focus-visible')];
       })()`);
       await send('Emulation.setFocusEmulationEnabled', { enabled: true });
       equal(await evaluate(`matchMedia('(prefers-color-scheme: ${scheme})').matches`), true);
@@ -63,7 +64,7 @@ for (const width of [390, 1280]) {
         await shot('08-test-page-text');
       });
 
-      await t.test('binding controls have borders and preserve keyboard focus', async () => {
+      await t.test('binding controls show and preserve keyboard focus', async () => {
         await select('h1');
         const name = `${CREATION} [aria-label="Field name"]`;
         const title = `${CREATION} [aria-label="Field title"]`;

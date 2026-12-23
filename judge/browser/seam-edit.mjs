@@ -1,4 +1,4 @@
-// SEAM-1 on the editor's own text box (src/canvas/text-edit.js), as a person reaches it: a click selects the hero,
+// SEAM-1 on the editor's own text box (src/canvas/text-edit.js), as a person reaches it by key: the hero is chosen,
 // Enter opens its words in a <textarea data-slot="agility-text"> inside the h1, a typed key changes them and Enter
 // commits. The blocks' boxes and the first glyph of the words are read before, while the box is open (before any
 // key, so the same words are measured) and after the commit. The open box's words live in the textarea's
@@ -6,6 +6,7 @@
 // tree, the first text under the hero's h1, measured by one Range over its first character.
 import assert from 'node:assert/strict';
 import { settle } from './canvas-walk.mjs';
+import { chooseOnly } from './choose-only.mjs';
 
 const BOX = '[data-slot="agility-text"]';
 const GLYPH = `function () {
@@ -82,6 +83,7 @@ export async function seamEdit({ send, evaluate, click }, hero, id, plant = fals
     return [...await evaluate('m1.boxes()'), ...mark ? [mark] : []];
   };
   await click(hero);
+  await chooseOnly({ evaluate, send });
   await settle(evaluate);
   const start = await look();
   assert.deepEqual([start.open, start.focus, start.words], [null, id, start.stored]);

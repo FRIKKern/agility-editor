@@ -8,6 +8,7 @@ import { createM1Page } from '../../src/model/m1-page.js';
 import { judge } from '../judge.mjs';
 import { openPage } from './cdp.mjs';
 import { FRAMES, rgbHex } from './measure.mjs';
+import { pastBelow } from './past-box.mjs';
 
 /** @typedef {import('../../src/model/types.js').Section} Section */
 /** @typedef {import('../../src/model/types.js').Block} Block */
@@ -101,9 +102,9 @@ export function renderM1StressPage(section, variant) {
 
 /** Serialized for CDP. Scroll metrics report overflow separately from the fractional layout box.
  * Under zoom every length is in window pixels (CSS pixels times zoom), so the frame's width stays the window's.
- * @param {Window} view @param {number} zoom
+ * @param {Window & typeof globalThis} view @param {number} zoom @param {typeof pastBelow} below
  */
-async function readLayout(view, zoom) {
+async function readLayout(view, zoom, below) {
   const { document, scrollX, scrollY } = view;
   await document.fonts.ready;
   const rect = (el) => {
@@ -124,7 +125,7 @@ async function readLayout(view, zoom) {
     return {
       block: { ...block, kind: level ? 'heading' : 'text', ...(level && { level }), text: el.textContent.trim() },
       box: { ...box, content_w: box.w + Math.max(0, el.scrollWidth - el.clientWidth) * zoom,
-        content_h: box.h + Math.max(0, el.scrollHeight - el.clientHeight) * zoom },
+        content_h: box.h + below(el, view) * zoom },
       color: { fg: color, bg, where: id, large: pt >= 18 || (pt >= 14 && Number(fontWeight) >= 700) },
     };
   });
@@ -157,7 +158,7 @@ async function measure(url, port, timeoutMs, zoom) {
       const { name, w, h } = frame;
       await resize(frame);
       const { rows, sections, scroll_w } = /** @type {Awaited<ReturnType<typeof readLayout>>} */ (
-        await page.evaluate(`(${readLayout.toString()})(window, ${zoom})`));
+        await page.evaluate(`(${readLayout})(window, ${zoom}, ${pastBelow})`));
       (frames[name] ??= {})[w] = { viewport: { w, h }, sections, scroll_w, boxes: rows.map(({ box }) => box) };
       if (!blocks.length) blocks = rows.map(({ block }) => block);
       for (const { color } of rows) {

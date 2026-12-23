@@ -201,11 +201,11 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     await press('Enter');
     const after = structuredClone(before.section);
     heading(after).heading = edited;
-    // Enter opens the paragraph. History puts the cursor back in the text whose words changed, right after the change:
-    // both headings end in "ome", so the change ends before it.
-    const words = after.blocks.find(b => b.id === 'p1').text, at = (text) => text.length - 'ome'.length;
+    // Enter goes on in a new paragraph below, which is no block before it has words. History puts the cursor back in
+    // the text whose words changed, right after the change: both headings end in "ome", so the change ends before it.
+    const at = (text) => text.length - 'ome'.length;
     await roundTrip(tab, 'C03', before, after, {
-      commit: { ids: ['p1'], caret: ['p1', words, 0, 0] },
+      commit: { ids: ['h1'], caret: ['h1', '', 0, 0] },
       undo: { ids: before.selected, caret: ['h1', original, at(original), at(original)] },
       redo: { ids: ['h1'], caret: ['h1', edited, at(edited), at(edited)] },
     }, (state, phase) => assert.equal(state.title, phase === 'undo' ? original : edited));
