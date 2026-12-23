@@ -38,8 +38,8 @@ function filler() { // no picture given: a drawn one
   layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, frames: {
     wide: { cols: 24, ref: true, places: Object.fromEntries(ids.map((id, i) => [id, at(i + 1)])) },
     compact: { cols: 8, pin: { by: 'owner', reason: 'Stack the blocks in reading order.' },
-      places: Object.fromEntries(ids.map((id, i) => [id, small(i + 1)])) } } },
-  relations: [], article: true, compactOrder: 'article' };
+      places: Object.fromEntries(ids.map((id, i) => [id, small(i + 1)])) } },
+  relations: [], article: true, compactOrder: 'article' } };
 }
 const section = opt.article ? JSON.parse(readFileSync(opt.article, 'utf8')).section : filler();
 const word = (id) => { const b = section.blocks.find((x) => x.id === id); return b.heading ?? b.text; };
@@ -208,7 +208,7 @@ const editors = {
       await tab.wait(`!!window.fe && !!document.getElementById('site-frame')?.contentDocument?.querySelector('.fe-block')`, 'Fluid');
       const p = (id, tag = 'p') => ({ id, type: 'text', html: `<${tag} style="white-space:pre-wrap;">${word(id)}</${tag}>` });
       const lay = (area, z) => ({ desktop: { area, z, justify: 'flex-start', align: 'flex-start' }, mobile: { area: [z * 4 - 3, 2, z * 4 + 1, 10], z, justify: 'flex-start', align: 'flex-start' } });
-      const model = (areas) => ({ version: 1, title: 'Lake', sections: [{ id: 'aaaaaaaaaaaaaaaaaaaaaaaa', theme: '', height: 'small', valign: 'top', contentWidth: 'wide', halign: 'center', gap: 11,
+      const model = (areas) => ({ version: 1, title: 'Lake', sections: [{ id: 'aaaaaaaaaaaaaaaaaaaaaaaa', theme: 'theme-white', height: 'small', valign: 'top', contentWidth: 'wide', halign: 'center', gap: 11,
         rows: { mobile: 30, desktop: Math.max(...areas.map((a) => a[2])) }, blocks: [p('r1', 'h1'), p('r2'), p('r3'),
           { id: 'r4', type: 'image', src: picture.src, alt: picture.alt, aspect: 1.7778, focal: [0.5, 0.5], mode: 'fill' }, p('r5')].map((b, i) => ({ ...b, layout: lay(areas[i], i + 1) })) }] });
       const load = (areas) => tab.ev(`fe.load(Object.assign(${JSON.stringify(model(areas))}, { header: fe.model.header }))`);
@@ -363,6 +363,8 @@ const save = () => writeFileSync(join(OUT, `runs${opt.tag ? `-${opt.tag}` : ''}.
 try {
   serve(AG, ['scripts/dev.mjs', '--port', String(AG_PORT)]); serve(FL, ['scripts/serve.mjs', String(FL_PORT)]);
   await up(`http://127.0.0.1:${AG_PORT}/api/draft`); await up(`http://127.0.0.1:${FL_PORT}/index.html`);
+  if (opt['check-page']) { const put = await fetch(`http://127.0.0.1:${AG_PORT}/api/draft`, { method: 'PUT', body: JSON.stringify({ section, fields: [] }) });
+    console.log(`Agility answers ${put.status} to the page ${put.ok ? '' : await put.text()}`); throw new Error('no browser asked for: only the page was checked'); }
   port = await freePort(); pid = await startChrome(port, { mouse: true });
   tab = await openTab(port);
   for (const [name, ed] of Object.entries(editors)) ed.name = name;
