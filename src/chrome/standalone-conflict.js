@@ -11,6 +11,7 @@ import { askDialog, make, plainButton } from './ask-dialog.js';
 import { focusInView } from './focus-in-view.js';
 import { loadLoses, onNewWords, outside } from './lost-words.js';
 import { HOLDS_WHAT } from './standalone-save-state.js';
+import { startWriting } from './start-writing.js';
 import { unsavedWords } from './unsaved-words.js';
 
 export { unsavedText } from './unsaved-words.js';
@@ -83,7 +84,7 @@ export function mountConflict(el, retry, hooks) {
     // A load that failed keeps the page; the save status says why, and Load stays where focus was.
     if (!draft) return void focusInView(loadButton);
     const first = draft.section.blocks[0];
-    if (!first || !el.focusBlock(first.id)) el.focus();
+    if (!startWriting(el, true) && (!first || !el.focusBlock(first.id))) el.focus();
   }
   copy.addEventListener('action', async () => {
     if (locked) return;

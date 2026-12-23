@@ -165,10 +165,11 @@ test('at 320 × 640 with 200 % text More\'s popover, and the ring in it, stay 16
     assert.ok(open.inside && open.ringed && open.ring[0] >= 0 && open.ring[1] <= open.width,
       `${scheme}: focus in the popover is ringed, its ring ${open.ring} inside the window`);
   }
-  // At 1440 with 100 % text it keeps UI SDK's 10 rem.
+  // At 1440 with 100 % text it is as wide as what is in it, over UI SDK's 10 rem and well under its 20.
   await load(tab, {});
   await tab.evaluate(`${q(MORE)}.focus()`);
   await press('Enter');
   for (let i = 0; i < 100 && !(await tab.evaluate(`!!${SHOWN}`)); i++) await pause(50);
-  assert.equal(await tab.evaluate(`${SHOWN}.getBoundingClientRect().width`), 160);
+  const wide = await tab.evaluate(`${SHOWN}.getBoundingClientRect().width`);
+  assert.ok(wide >= 160 && wide <= 224, `${wide}`);
 });

@@ -128,7 +128,9 @@ export function saveReadings(editor, news) {
   const entries = names.map(key => [key, editor[key]]);
   entries.push(['eyebrow', news?.eyebrow]);
   return entries.map(([key, value]) => {
-    ok(Number.isFinite(value) && value >= law.threshold.text && value <= 21, key + ' contrast missing or low');
+    // What is off while it saves may stand at 4.5:1 (docs/decisions/0015).
+    const least = key === 'locked' ? 4.5 : law.threshold.text;
+    ok(Number.isFinite(value) && value >= least && value <= 21, key + ' contrast missing or low');
     return key + ' ' + value.toFixed(2);
   }).join(', ');
 }

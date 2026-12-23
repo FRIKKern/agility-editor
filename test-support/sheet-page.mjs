@@ -18,7 +18,9 @@ export function mount(bar = '') {
     section: createM1Page(), selected: ['a1'], fields: [], readOnly: false, deleteBlock() {},
   });
   const at = { canvasBottom: 288, pinned: true };
-  editor.getBoundingClientRect = () => ({ top: 0, bottom: at.canvasBottom });
+  // Agility's own editor goes on below its canvas, to the window's end (writing-page.css).
+  editor.getBoundingClientRect = () => ({ top: 0, bottom: Math.max(844, at.canvasBottom) });
+  doc.querySelector('[data-slot=agility-canvas]').getBoundingClientRect = () => ({ top: 0, bottom: at.canvasBottom });
   const aside = /** @type {HTMLElement} */ (doc.querySelector('.inspector'));
   const sheet = { position: 'sticky', bottom: '0px', maxHeight: '321px', marginTop: '0px' };
   const style = window.getComputedStyle.bind(window);

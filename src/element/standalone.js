@@ -3,7 +3,7 @@ import { mountBindingPanel } from '../chrome/binding-mount.js';
 import { mountBlockInspector } from '../chrome/block-inspector-row.js';
 import { mountCheckSkip } from '../chrome/check-skip.js';
 import { fitPreviews, mountPreviewDock } from '../chrome/preview-dock.js';
-import { mountHeader, mountMore } from '../chrome/standalone-header.js';
+import { mountHeader, mountMore, mountWritingPage } from '../chrome/standalone-header.js';
 import { bootStandalone } from '../chrome/standalone-shell.js';
 import { mountSurfaceSwitch } from '../chrome/surface-switch.js';
 import { mountViewport } from '../chrome/viewport-mount.js';
@@ -57,5 +57,7 @@ if (editor instanceof BpAgility && editor.contract === '0.1') {
         mountViewport(editor, { parent: editor.querySelector('[data-slot=agility-bar]') ?? undefined, stay: true });
       },
     },
+    // Last: it puts the bar's row in order, and looks at what View says.
+    { id: 'writing-page', mount({ doc, editor }) { mountWritingPage(doc, editor); } },
   ], (id, onBack, fix) => showIssue(id, onBack, fix), () => checkImages());
 }

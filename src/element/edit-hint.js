@@ -1,5 +1,5 @@
 // The key note describes the current text box and disappears when editing ends.
-import { followHands } from '../canvas/hands.js';
+import { byTouch, followHands } from '../canvas/hands.js';
 import { forTouch } from '../chrome/said-fit.js';
 import { sayKey, stopWith } from './key-note.js';
 
@@ -23,6 +23,8 @@ export function editHintText(multiline, platform, paragraph = false, title = fal
 
 /** By touch, without those keys: leaving the box saves it. */
 export const TAP_SAVES = 'Tap outside to save.';
+/** All that is said on a page nobody has written on. By touch nothing is. */
+export const NEW_PAGE = 'Enter goes on to the text.';
 
 /** The same where there is little room: what saves. @param {boolean} multiline @param {boolean} paragraph
  * @param {boolean} leads */
@@ -32,28 +34,56 @@ export function editHintShort(multiline, paragraph, leads) {
     paragraph ? ' Enter adds a paragraph.' : multiline ? ' Enter adds a line.' : ''}`;
 }
 
+/** How a text ends, and how a new page goes on: each has its own place in the browser's storage. */
+const HELP = 'agility.writing-help', NEW_PAGE_HELP = 'agility.new-page-help';
+/** The canvases each has stood by, also where the browser keeps nothing. */
+const told = { [HELP]: new WeakSet(), [NEW_PAGE_HELP]: new WeakSet() };
+/** Whether to show it. On Agility's own page it stands there the first time on this machine, and never again: it is a
+ * manual on top of the page. An app that embeds the editor has it each time, and a screen reader always gets it as the
+ * text's description. @param {HTMLElement} canvas @param {keyof typeof told} name */
+function firstTime(canvas, name) {
+  const doc = canvas.ownerDocument;
+  if (doc.documentElement?.dataset?.sheet === undefined) return true;
+  if (told[name].has(canvas)) return false;
+  told[name].add(canvas);
+  try {
+    const store = doc.defaultView?.localStorage;
+    if (store?.getItem(name)) return false;
+    store?.setItem(name, '1');
+  } catch { /* A browser that keeps nothing shows it once in each page. */ }
+  return true;
+}
+
 /** Says how `box`, just opened on `canvas`, ends; takes the words back once focus leaves it.
  * @param {HTMLElement} canvas @param {HTMLTextAreaElement} box @param {boolean} multiline
- * @param {boolean} [paragraph] @param {boolean | 'heading'} [title] */
+ * @param {boolean} [paragraph] @param {boolean | 'heading' | 'new'} [title] */
 export function showEditHint(canvas, box, multiline, paragraph = false, title = false, added = '') {
   const doc = canvas.ownerDocument, platform = doc.defaultView?.navigator?.platform ?? '';
   const first = added && `${added} `;
-  const text = first + editHintText(multiline, platform, paragraph, title);
+  const text = title === 'new' ? NEW_PAGE : first + editHintText(multiline, platform, paragraph, title);
   // One line on a phone, also after what was added: then only what saves.
-  const how = { short: first + editHintShort(multiline, paragraph, !!title && !added), keys: true,
-    touch: first + TAP_SAVES };
-  const describe = () => box.setAttribute('aria-description', forTouch(doc, text, how) || text);
+  const how = title === 'new' ? {} : { keys: true, touch: first + TAP_SAVES,
+    short: first + editHintShort(multiline, paragraph, !!title && !added) };
+  const describe = () => {
+    // From keys to touch, where Enter is no advice.
+    const quiet = title === 'new' && byTouch(doc);
+    box.setAttribute('aria-description', quiet ? '' : forTouch(doc, text, how) || text);
+    if (quiet) sayKey(canvas, '');
+  };
   describe();
   const leave = followHands(doc, describe);
   stopWith(canvas, leave);
-  sayKey(canvas, text, how);
+  // By touch nothing is said of a new page, so its first time is still to come.
+  if (title === 'new' ? !byTouch(doc) && firstTime(canvas, NEW_PAGE_HELP) : firstTime(canvas, HELP)) {
+    sayKey(canvas, text, how);
+  } else sayKey(canvas, title === 'new' ? '' : added);
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);
     box.removeEventListener('blur', done);
     leave();
     const note = canvas.parentElement?.querySelector(`[data-slot="${NOTE}"]`);
-    if ([text, how.touch].includes(note?.textContent ?? '')) sayKey(canvas, '');
+    if ([text, how.touch, added].includes(note?.textContent ?? '')) sayKey(canvas, '');
   };
   canvas.addEventListener('focusin', done);
   box.addEventListener('blur', done);

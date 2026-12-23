@@ -20,7 +20,7 @@ async function boot(t, start = false) {
 }
 
 const REMOVED = ' will be removed. Undo reset brings them back until you reload.';
-const UNTIL = ' until you reload. ⌘Z (or Ctrl+Z) works too.';
+const UNTIL = ' back until you reload.';
 const requests = (/** @type {any} */ fetch) => fetch.mock.calls.map(({ arguments: [path, options] }) =>
   `${options?.method ?? 'GET'} ${path}`);
 
@@ -54,7 +54,7 @@ test('a confirmed reset says what happened, and Undo reset restores the page it 
   pressReset(elements);
   await setImmediate();
   assert.equal(editor.section.blocks.length, 4);
-  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings back your 8 blocks'
+  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings your 8 blocks'
     + UNTIL);
   assert.equal(elements.get('undo-reset').hidden, false);
 
@@ -228,7 +228,7 @@ test('after only a move, Reset names the edits it removes and brings back, never
     pressReset(elements);
     assert.equal(text('reset-detail'), 'Your edits' + REMOVED);
     await setImmediate();
-    assert.equal(text('reset-status'), 'The page is back to its starting blocks. Undo reset brings back your edits'
+    assert.equal(text('reset-status'), 'The page is back to how it started. Undo reset brings your edits'
     + UNTIL);
     elements.get('undo-reset').dispatchEvent(new Event('action'));
     await setImmediate();
@@ -241,6 +241,6 @@ test('when the count changed, Reset still counts the blocks it removes', async (
   pressReset(elements);
   assert.equal(text('reset-detail'), 'Your 3 blocks' + REMOVED);
   await setImmediate();
-  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings back your 3 blocks'
+  assert.equal(text('reset-status'), 'The page is back to its 4 blocks. Undo reset brings your 3 blocks'
     + UNTIL);
 });

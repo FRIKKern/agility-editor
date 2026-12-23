@@ -155,7 +155,9 @@ for (const scheme of ['light', 'dark']) {
         check([past.open, past.inTools], ['false', false], `${name}: Tab past the last tool folds them`);
         // Seen, which it is with the focus, Go to Check page is not under the tools either.
         await open();
-        await tab.evaluate("document.querySelector('#check-skip [data-slot=button]').focus()");
+        // As Tab does: with nothing chosen the panel comes up as the key goes down (panel-away.js).
+        await tab.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })),
+          document.querySelector('#check-skip [data-slot=button]').focus()`);
         const skip = await cover(`${name} Go to Check page`);
         check([await tab.evaluate("!!document.activeElement.closest('#check-skip')"), skip.focus], [true, false],
           `${name}: Go to Check page has the focus and is not covered`);

@@ -9,7 +9,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
 const PUBLISH = 'ui-button[aria-label="Publish request"] [data-slot=button]';
 const CHECK = '#check [data-slot=button]';
-const NOTHING = 'Nothing to check yet: use Start again on the canvas to bring back the starting blocks.';
+const NOTHING = 'Nothing to check yet: use Start again on the canvas for a page to write on.';
 const STARTER = 'Clean on Web · Email: 1 difference from Web · Terminal: 1';
 
 test('Check page unlocks Publish request for the saved revision only',
@@ -115,7 +115,7 @@ test('Check page unlocks Publish request for the saved revision only',
     assert.equal(await evaluate("location.pathname === '/' && editor.rev === '1'"), true);
     await screenshot('03-ready-to-publish.png');
 
-    await click('[data-block-id=h1]');
+    await pressInView(tab, '[data-block-id=h1]');
     await evaluate(`(() => {
       const fetchDraft = window.fetch;
       window.fetch = async (path, init) => {

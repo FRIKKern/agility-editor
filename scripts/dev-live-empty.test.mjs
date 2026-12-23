@@ -12,7 +12,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const COPY = 'This page has nothing to show yet.';
 const NOTICE = 'Readers would see an empty page. Every block is left out.';
 const TITLE = 'Field notes';
-const NOTHING = 'Nothing to check yet: use Start again on the canvas to bring back the starting blocks.';
+const NOTHING = 'Nothing to check yet: use Start again on the canvas for a page to write on.';
 
 async function until(read) {
   const deadline = Date.now() + 30000;

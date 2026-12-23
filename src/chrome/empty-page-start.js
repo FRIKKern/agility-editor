@@ -1,6 +1,6 @@
 // The standalone page with no blocks: the canvas and the inspector say what to do. + Block can't add to an empty
-// page (a new block needs one to follow: palette-mount.js), so the way on is Reset, which brings back the starting
-// blocks. "Start again" under the canvas words is that Reset, and the canvas's one tab stop while it is empty. It
+// page (a new block needs one to follow: palette-mount.js), so the way on is Reset, which gives a page to write on.
+// "Start again" under the canvas words is that Reset, and the canvas's one tab stop while it is empty. It
 // waits while Reset does, and says why under it as Reset does in More: a reset refused while a save conflict stands
 // holds both until Load (standalone-conflict.js), and a press then would do nothing.
 
@@ -9,12 +9,12 @@ import { SEVERAL_HINT } from './block-inspector-markup.js';
 import { createChromeButton } from './button.js';
 import { namePanel } from './panel-name.js';
 
-export const EMPTY_NEXT = 'Start again brings back the starting blocks.';
-export const EMPTY_INSPECTOR = `${EMPTY_PAGE} Use Start again on the canvas to bring back the starting blocks.`;
+export const EMPTY_NEXT = 'Start again gives you a page to write on.';
+export const EMPTY_INSPECTOR = `${EMPTY_PAGE} Use Start again on the canvas for a page to write on.`;
 
 /**
  * Adds Start again to each empty canvas the editor draws, and swaps the inspector's "Select a block" for the same
- * words while the page is empty. Once the starting blocks are back, focus that the redraw left on the whole canvas or
+ * words while the page is empty. Once there are blocks again, focus that the redraw left on the whole canvas or
  * on nothing goes to the first block, so the author carries on where they pressed.
  * @param {Document} doc @param {import('./panel-name.js').Named & { focusBlock: (id: string) => boolean }} editor
  * @param {HTMLElement} panel the inspector's
