@@ -1,8 +1,9 @@
 // Words in the panel's fields and a press on the canvas. The words go in the page when the author turns to another
 // block, and the page is then drawn again. Under a press that takes the pressed block away: the browser sends no
 // click, the text the author pressed doesn't open, and no drag begins. So they wait until the press is over, as an open
-// text does, and go in before the pressed text opens. Somebody else's step waits too, and goes in before them. Is it
-// for the very words the author wrote, theirs go first: the server refuses them then, and the author is told, as ever.
+// text or form does, and go in before the pressed text opens. Somebody else's step waits too, and goes in before them.
+// Is it for the very words the author wrote, theirs go first: the server refuses them then, and the author is told, as
+// ever.
 import { afterPress } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 

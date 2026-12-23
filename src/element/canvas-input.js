@@ -1,6 +1,6 @@
 import {
-  deepActiveElement, endForm, holdPress, intoForm, isTextInput, liveBlock, paintArea, putForm, resolvePlaces,
-  selectionFocusTarget,
+  deepActiveElement, endForm, fieldsWait, intoForm, isTextInput, liveBlock, paintArea, pastFields, pressOn, putForm,
+  resolvePlaces, selectionFocusTarget,
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
@@ -68,51 +68,8 @@ export function createCanvas(doc, ctrl) {
   canvas.setAttribute('aria-label', 'Canvas');
   canvas.setAttribute('aria-description', CANVAS_KEYS);
   const say = (/** @type {string} */ text) => announce(canvas, text);
-  // What waits until a press ends.
-  /** @type {Record<import('../canvas/open-form.js').Kind, Set<() => void>>} */
-  const held = { text: new Set(), step: new Set(), words: new Set() };
-  // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
-  let pressing = false, down = false, menu = false;
-  const take = (/** @type {(keyof typeof held)[]} */ ...kinds) => {
-    for (const kind of kinds) {
-      const runs = [...held[kind]];
-      held[kind].clear();
-      for (const run of runs) run();
-    }
-  };
-  const carries = () => Boolean(canvas.querySelector('[data-held], [data-slot="agility-ghost"]'));
-  const release = () => {
-    pressing = false;
-    for (const [at, type] of LOST) at()?.removeEventListener?.(type, lost, true);
-    take('text', 'step', 'words');
-  };
-  const end = () => {
-    down = false;
-    // A drop on the page as it was would be refused, and the step kept out: it ends the drag, after the words.
-    if (held.step.size && carries()) { pressing = false; take('text', 'step'); }
-    setTimeout(release);
-  };
-  // A press whose end never came is over when the mouse moves without a button, or the window is left. Where a menu can
-  // have taken it (right button, Ctrl and a click), also at a key: else that can be a letter.
-  const LOST = /** @type {[() => any, string][]} */ ([[() => doc, 'pointermove'], [() => doc, 'keydown'],
-    [() => doc.defaultView, 'blur']]);
-  const lost = (/** @type {any} */ { type, target, pointerType, buttons }) => {
-    if (!pressing) return;
-    if (type === 'pointermove' ? pointerType === 'mouse' && !buttons
-      : type === 'blur' ? target === doc.defaultView : menu) end();
-  };
-  canvas.addEventListener('pointerdown', ({ button, ctrlKey }) => {
-    pressing = down = true;
-    menu = button === 2 || ctrlKey;
-    for (const type of ['pointerup', 'pointercancel']) doc.addEventListener?.(type, end, { once: true, capture: true });
-    for (const [at, type] of LOST) at()?.addEventListener?.(type, lost, true);
-  });
-  canvas.addEventListener('pointerup', end);
-  canvas.addEventListener('pointercancel', end);
-  /** @type {import('../canvas/open-form.js').Wait} */
-  const wait = (run, kind = 'text') => pressing && Boolean(held[kind].add(run));
-  holdPress(canvas, wait);
-  const open = canvasWriter(canvas, ctrl, say, wait);
+  const press = pressOn(doc, canvas);
+  const open = canvasWriter(canvas, ctrl, say, press.wait);
   const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
     const node = liveBlock(canvas, at);
     if (!node || (key && ev.target !== node)) return false;
@@ -122,12 +79,12 @@ export function createCanvas(doc, ctrl) {
     if (moved) ctrl.finishKeyRun();
     return open(moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node, key);
   };
-  const write = openSamples(canvas, ctrl, open, release);
+  const write = openSamples(canvas, ctrl, open, press.release);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
-    if (!ev.defaultPrevented && plain && !typing && !down && !ctrl.lifted() && rove(canvas, ev)) return;
+    if (!ev.defaultPrevented && plain && !typing && !press.down && !ctrl.lifted() && rove(canvas, ev)) return;
     if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
       ev.preventDefault();
     }
@@ -160,7 +117,8 @@ export function createCanvas(doc, ctrl) {
   }
   return Object.assign(canvas, {
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
-    step: (/** @type {'undo' | 'redo'} */ side) => backToText(canvas, ctrl, open, side),
+    step: (/** @type {'undo' | 'redo'} */ side) => pastFields(canvas.parentElement, side,
+      () => backToText(canvas, ctrl, open, side)),
   });
 }
 
@@ -216,7 +174,8 @@ function rove(canvas, ev) {
 /** @param {KeyboardEvent} ev @param {Controller} ctrl @param {ReturnType<typeof createCanvas>} canvas */
 function handleCanvasKey(ev, ctrl, canvas) {
   if ((ev.metaKey || ev.ctrlKey) && !ev.altKey && ev.key.toLowerCase() === 'z') {
-    if (ev.repeat || canvas.step(ev.shiftKey ? 'redo' : 'undo')) ev.preventDefault();
+    if (ev.repeat || canvas.step(ev.shiftKey ? 'redo' : 'undo') || fieldsWait(canvas.parentElement))
+      ev.preventDefault();
     return;
   }
   const target = /** @type {Element} */ (ev.target);

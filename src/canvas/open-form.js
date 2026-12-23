@@ -27,6 +27,26 @@ export function endForm(editor) {
   return (canvas && forms.get(canvas)?.end()) ?? true;
 }
 
+/** Takes a step of Undo or Redo, unless words in the fields beside the editor are in its way. Then it says so.
+ * @typedef {(side: 'undo' | 'redo', step: () => boolean) => boolean} Past */
+/** @type {WeakMap<Element, Past[]>} */ const fields = new WeakMap();
+/** The editors where the last Undo or Redo waited. @type {WeakSet<Element>} */ const waiting = new WeakSet();
+/** @param {Element} editor @param {Past} past (../chrome/words-gone.js) */
+export const holdFields = (editor, past) => { fields.set(editor, [...fields.get(editor) ?? [], past]); };
+/** @param {Element | null} editor @param {'undo' | 'redo'} side @param {() => boolean} step */
+export function pastFields(editor, side, step) {
+  if (!editor) return step();
+  waiting.add(editor);
+  let take = () => { waiting.delete(editor); return step(); };
+  for (const past of fields.get(editor) ?? []) {
+    const next = take;
+    take = () => past(side, next);
+  }
+  return take();
+}
+/** Whether it waited: then its key is used, and nobody else tries. @param {Element | null} editor */
+export const fieldsWait = (editor) => !!editor && waiting.has(editor);
+
 /** After the canvas is drawn. @param {Element} canvas */
 export const putForm = (canvas) => forms.get(canvas)?.put();
 
@@ -41,11 +61,10 @@ export function letForm(canvas) {
 /** The author goes on in the form, if it is open in `node`. @param {Element} canvas @param {Element} node */
 export const intoForm = (canvas, node) => forms.get(canvas)?.into(node) ?? false;
 
-// What waits for the end of a press on the canvas. Each step draws the page again, and under a press that takes the
-// pressed block away: then the browser sends no click, and a drag never starts.
-
-/** What waits, in the order it goes in: the words of an open text or form, somebody else's step, words in the panel's
- * fields. @typedef {'text' | 'step' | 'words'} Kind */
+/** What waits for the end of a press on the canvas, in the order it goes in: the words of an open text or form,
+ * somebody else's step, words in the panel's fields. Each draws the page again, and under a press that takes the
+ * pressed block away: then the browser sends no click, and a drag never starts.
+ * @typedef {'text' | 'step' | 'words'} Kind */
 /** @typedef {(run: () => void, kind?: Kind) => boolean} Wait */
 /** @type {WeakMap<Element, Wait>} */ const presses = new WeakMap();
 /** @param {Element} canvas @param {Wait} wait takes what must wait for the end of a press on the canvas, and answers

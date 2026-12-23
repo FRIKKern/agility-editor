@@ -2,8 +2,9 @@
 import { hasForm } from './open-form.js';
 
 export { drawingWaits } from './composing.js';
-export { endForm, holdPress, intoForm, putForm } from './open-form.js';
+export { endForm, fieldsWait, intoForm, pastFields, putForm } from './open-form.js';
 export { keepRoom } from './picture-room.js';
+export { pressOn } from './press-on.js';
 
 /** Deepest activeElement in `node`'s root (walking open ShadowRoots), or null. */
 export function deepActiveElement(/** @type {Node} */ node) {
