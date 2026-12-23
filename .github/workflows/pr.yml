@@ -37,9 +37,15 @@ jobs:
     needs: plan
     strategy:
       fail-fast: false
-      # 2 jobs at a time: agility holds 4 hosted jobs at once across its runs (see scripts/ci-list.mjs).
-      max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    # Four jobs at a time over all runs, not two in each: every job in scripts/ci-list.mjs has a place from 1 to 4, and
+    # a place runs one job at a time, whichever run it is from. The others wait. `queue: max` lets up to 100 wait in
+    # each place; without it GitHub keeps one, and cancels it when the next comes. Only runs with these lines take
+    # part: a pull request into a branch with an older copy of this file runs beside the four.
+    concurrency:
+      group: agility-place-${{ matrix.place }}
+      cancel-in-progress: false
+      queue: max
     uses: ./.github/workflows/run.yml
     with:
       name: ${{ matrix.name }}

@@ -1,12 +1,13 @@
 // The one list of CI jobs. pr.yml and main.yml read their matrix from here, so adding a job never edits YAML.
-// Each job: name, the command it runs, its time limit in minutes (15 at most: a longer job must shard).
+// Each job: name, the command it runs, its time limit in minutes (15 at most: a longer job must shard), its place.
 //   node scripts/ci-list.mjs plan [<changed-files>]   writes matrix=<json> and judge=true|false to $GITHUB_OUTPUT
-//                                                     (or prints them); no file list means main: everything runs
+//                                                     (or prints them); no file list means main: everything is planned
 import { appendFileSync, readFileSync } from 'node:fs';
 
 export const CAP = 15;
+export const PLACES = [1, 2, 3, 4];
 export const JOBS = [
-  { name: 'drop lab', run: 'sh scripts/drop-lab/run.sh', minutes: 15 },
+  { name: 'drop lab', run: 'sh scripts/drop-lab/run.sh', minutes: 15, place: 2 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
@@ -14,6 +15,8 @@ export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
 export function plan(changed) {
   const over = JOBS.filter((j) => !(j.minutes > 0 && j.minutes <= CAP));
   if (over.length) throw new Error(`over the ${CAP}-minute cap, shard them: ${over.map((j) => j.name).join(', ')}`);
+  const lost = JOBS.filter((j) => !PLACES.includes(j.place));
+  if (lost.length) throw new Error(`in none of the ${PLACES.length} places: ${lost.map((j) => j.name).join(', ')}`);
   const names = JOBS.map((j) => j.name);
   if (new Set(names).size !== names.length) throw new Error('two jobs share a name');
   const judge = changed === null ? true : changed.some((p) => JUDGE_PATHS.some((re) => re.test(p)));
