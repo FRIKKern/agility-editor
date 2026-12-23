@@ -7,8 +7,18 @@ import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome } from './lib/chrome.mjs';
 
 // Short windows: the inspector's sheet is too short for a long list, so it scrolls while Apply and Delete stay put.
-// From 1660 px the inspector is a column; 1920×720 keeps that layout in the same checks.
-const SIZES = [[1280, 800], [1280, 720], [1440, 900], [390, 844], [1920, 720]];
+// From 1660 px the inspector is a column, with more lines of buttons at its foot; 1700×720 and 1920×720 keep that
+// layout in the same checks, for a long form too.
+/** @type {object} */
+const LIST = { type: 'list', items: Array.from({ length: 12 }, (_, i) => `Point ${i + 1}`) };
+/** @type {object} */
+const FORM = { type: 'form', title: 'Signup', intro: 'Join us', submit: 'Send',
+  questions: Array.from({ length: 6 }, (_, i) => ({ prompt: `Question number ${i + 1}` })) };
+const KINDS = [
+  { name: 'List', added: LIST, stops: ['Ordered', 'Item 12', 'Add item'],
+    sizes: [[1280, 800], [1280, 720], [1440, 900], [390, 844], [1700, 720], [1920, 720]] },
+  { name: 'Form', added: FORM, stops: ['Question 1', 'Question 6', 'Add question'], sizes: [[1700, 720], [1920, 720]] },
+];
 const PANEL = '.inspector [data-slot=agility-block-inspector]';
 const FIELDS = `${PANEL} > [data-block-type]:not([hidden])`;
 /** What stands at the foot: Apply's row in the column, the line under the page, which on a phone has less. */
@@ -28,8 +38,8 @@ async function until(read, what) {
   assert.fail(`Timed out waiting for ${what}.`);
 }
 
-// Serves the editor with a twelve-item list added, in a fresh Chrome that the test always closes.
-async function openEditor(t, width, height, scheme = 'light') {
+// Serves the editor with a long block added, in a fresh Chrome that the test always closes.
+async function openEditor(t, width, height, scheme = 'light', added = LIST) {
   const port = await freePort();
   assert.equal(await chromeUp(port), false);
   const server = await startDevServer(0);
@@ -40,8 +50,7 @@ async function openEditor(t, width, height, scheme = 'light') {
   });
   const draftUrl = new URL('/api/draft', server.url);
   const start = await (await fetch(draftUrl, { signal: AbortSignal.timeout(4000) })).json();
-  const items = Array.from({ length: 12 }, (_, i) => `Point ${i + 1}`);
-  start.section.blocks.push({ id: 'list', type: 'list', items });
+  start.section.blocks.push({ ...added, id: 'list' });
   const { compact, wide } = start.section.layout.frames;
   compact.places.list = { area: [14, 1, 18, 9] };
   wide.places.list = { area: [10, 2, 14, 12] };
@@ -98,11 +107,12 @@ function assertEdges(edges, where) {
   assert.equal(edges.fadeEnd > 0, edges.below, `${where}: the end fades exactly when fields are below`);
 }
 
-for (const [width, height] of SIZES) {
-  test(`at ${width}×${height}, a long List inspector scrolls its fields and keeps its foot whole`, {
+for (const { name, added, stops: named, width, height } of KINDS.flatMap((kind) =>
+  kind.sizes.map(([width, height]) => ({ ...kind, width, height })))) {
+  test(`at ${width}×${height}, a long ${name} inspector scrolls its fields and keeps its foot whole`, {
     timeout: 90000, skip: !findChrome(),
   }, async (t) => {
-    const tab = await openEditor(t, width, height);
+    const tab = await openEditor(t, width, height, 'light', added);
     await selectList(tab);
     const sheet = await tab.evaluate(`(() => {
       const aside = document.querySelector('.inspector');
@@ -118,7 +128,7 @@ for (const [width, height] of SIZES) {
       assert.deepEqual([seen.whole, seen.hit, seen.inFields], [true, true, false], `${seen.name}: ${seen.top}`);
     }
     const rest = await tab.evaluate(READ);
-    assert.equal(rest.scrolls, true, 'twelve items overflow the sheet, so this case scrolls');
+    assert.equal(rest.scrolls, true, 'its fields overflow the sheet, so this case scrolls');
     assertEdges(rest, 'at rest');
     await tab.evaluate(`(() => { const aside = document.querySelector('.inspector');
       aside.scrollTop = aside.scrollHeight / 2; })()`);
@@ -145,7 +155,7 @@ for (const [width, height] of SIZES) {
       assertEdges(edges, `at ${seen.name}`);
       await tab.key('Tab');
     }
-    assert.deepEqual(['Ordered', 'Item 12', 'Add item'].filter((name) => !stops.includes(name)), [],
+    assert.deepEqual(named.filter((name) => !stops.includes(name)), [],
       `Tab went through every field: ${stops.join(', ')}`);
     assert.deepEqual(stops.slice(-atFoot(width).length), atFoot(width));
   });
