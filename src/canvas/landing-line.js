@@ -21,11 +21,12 @@ function kept(line, { top, bottom }, level) {
 }
 
 /** Each box (./ghosts.js) stands where the line does, and only the line of it is seen. Nothing is seen while the drop
- * would leave the block where it is. @param {import('./pointer.js').Press} press @param {boolean} stays
+ * would leave the block where it is, as while the hand is outside the window.
+ * @param {import('./pointer.js').Press} press @param {boolean} stays
  * @param {number[]} sides how far to the side each block goes, in px */
 export function landingLine({ slot, blockId, previews, context, hold }, stays, sides) {
   const own = context.section.blocks.findIndex(({ id }) => id === blockId), before = !!slot && slot.index < own;
-  const home = slot ? previews.some(({ node }) => node === slot.node) : stays;
+  const home = stays || previews.some(({ node }) => node === slot?.node);
   previews.forEach(({ ghost, node }, i) => {
     const lines = /** @type {HTMLElement[]} */ ([ghost?.firstElementChild,
       hold?.above.querySelector(`[data-landing="${i}"]`)].filter(Boolean));

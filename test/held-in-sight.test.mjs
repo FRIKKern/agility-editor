@@ -103,6 +103,40 @@ for (const [look, { head, foot }] of Object.entries(LOOKS)) {
 }
 equal(view.innerHeight, HIGH);
 
+test('while the hand is outside the window no line is seen, since letting go there changes nothing', async (t) => {
+  for (const id of ['b1', 'b2']) {
+    const page = open(t, 5), { top } = page.band(id), was = [page.order(), page.places()];
+    page.editor.select([id]);
+    await page.take(id, 300, top + 40);
+    const seen = [];
+    for (const [x, y] of [[300, top + 100], [300, -4], [300, top + 100], [300, HIGH + 4], [-4, top + 45]]) {
+      await page.move(x, y);
+      seen.push(page.lines().length);
+    }
+    deepEqual(seen, [1, 0, 1, 0, 0], id);
+    await page.letGo(-4, top + 45);
+    deepEqual([page.order(), page.places()], was);
+    page.editor.remove();
+  }
+});
+
+test('pulled after the page has scrolled under a press, the block is in the hand and not where it was', async (t) => {
+  for (const id of ['b1', 'b2']) {
+    const page = open(t, 8), { top } = page.band(id), at = () => page.canvas.parentElement
+      .querySelector('[data-held] [data-block-id]').getBoundingClientRect().top;
+    page.editor.select([id]);
+    await page.take(id, 300, top + 40);
+    await page.scroll(100);
+    await page.move(300, top + 45);
+    equal(at(), top + 5, `${id}, as far from the hand as when it was pressed`);
+    await page.scroll(60);
+    await page.move(300, top + 50);
+    equal(at(), top + 10);
+    ok(page.lines().length, 'and it has come past the next one');
+    page.editor.remove();
+  }
+});
+
 test('a page that scrolls while a block is only pressed lifts nothing, and nothing is stored', async (t) => {
   const page = open(t, 5), { top } = page.band('b1'), was = [page.order(), page.places()];
   await page.take('b1', 300, top + 40);

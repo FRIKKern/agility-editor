@@ -31,7 +31,7 @@ const THRESHOLD = 4;
  * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State | null,
  *   flow: boolean, slot?: ReturnType<typeof articleTarget>,
  *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean,
- *   from: { x: number, y: number }, hold?: ReturnType<typeof holdBlocks>,
+ *   from: { x: number, y: number, page: number }, hold?: ReturnType<typeof holdBlocks>,
  *   at: PointerEvent, frame: ReturnType<typeof onceAFrame>, drawn?: boolean,
  *   shown?: ReturnType<typeof rehearsal>, proposal?: import('./drop-shown.js').Proposal }} Press
  * @param {HTMLElement} canvas
@@ -103,7 +103,8 @@ export function createPointer(canvas, host) {
     // Several blocks on a host that can't take a new order still never land on others: they only go sideways.
     const flow = (group || context.flow !== false) && !dir && !ev.altKey && articleFlow(section, frame, ids);
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
-      from: { x: ev.clientX, y: ev.clientY }, dragged: false, at: ev,
+      from: { x: ev.clientX, y: ev.clientY, page: canvas.ownerDocument.defaultView.scrollY ?? 0 },
+      dragged: false, at: ev,
       frame: onceAFrame(canvas.ownerDocument.defaultView, follow) };
     canvas.ownerDocument.defaultView.addEventListener?.('scroll', scrolled, true);
     canvas.ownerDocument.defaultView.addEventListener?.('blur', cancel);
@@ -135,10 +136,18 @@ export function createPointer(canvas, host) {
       : updateDrag(state, measurement.steps(state, point));
   }
 
+  /** Whether the hand is in the window. A block let go outside it goes home, as after Escape. @param {Press} active */
+  function inside({ at: { clientX: x, clientY: y } }) {
+    const { innerWidth = Infinity, innerHeight = Infinity } = canvas.ownerDocument.defaultView;
+    return x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight;
+  }
+
   /** Follows the hand. @param {Press} active */
   function take(active) {
     const { state, previews, at, from } = active;
     if (!state || 'dir' in state) return;
+    // What the page has scrolled since the press counts as carrying, for the picture in the hand too.
+    if (!active.hold) from.y -= (canvas.ownerDocument.defaultView.scrollY ?? 0) - from.page;
     active.hold ??= holdBlocks(canvas, previews.map(({ node }) => node), state.copy === true);
     active.hold.follow(at.clientX - from.x, at.clientY - from.y, at.shiftKey);
   }
@@ -161,7 +170,10 @@ export function createPointer(canvas, host) {
     if (flow && !slot) boxes.forEach((box, i) => { boxes[i] = { ...box, x: previews[i].home.x + sides[i] }; });
     showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot, 'dir' in state ? 'dashed'
       : flow ? 'line' : 'frame');
-    if (flow) landingLine(active, staysPut(active), sides);
+    if (flow) landingLine(active, !inside(active) || (!active.slot && staysPut(active)), sides);
+    else if (!('dir' in state) && !inside(active)) {
+      previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
+    }
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
     active.drawn = true;
   }
@@ -193,11 +205,9 @@ export function createPointer(canvas, host) {
     const { dragged, blockId } = active;
     // A resize still follows the pointer.
     if (dragged && active.state && (!active.drawn || 'dir' in active.state)) draw(active);
-    // A block let go outside the window goes home, as after Escape. A size is kept.
-    const { innerWidth = Infinity, innerHeight = Infinity } = canvas.ownerDocument.defaultView;
-    const inside = ev.clientX >= 0 && ev.clientY >= 0 && ev.clientX <= innerWidth && ev.clientY <= innerHeight;
     const { state, hold } = active;
-    if (dragged && state && !('dir' in state) && !inside) { cancel(); return; }
+    // The size of a block is kept wherever it is let go.
+    if (dragged && state && !('dir' in state) && !inside(active)) { cancel(); return; }
     active.hold = undefined;
     cancel();
     if (!dragged) {
