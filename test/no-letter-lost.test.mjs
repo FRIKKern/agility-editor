@@ -382,6 +382,26 @@ test('Layout numbers that are typed go in the page when another block is chosen,
   await me.settle();
 });
 
+test('Layout numbers wait until a press on the canvas is over, so that the pressed block stays under it', async (t) => {
+  const me = await page(t), canvas = me.editor.querySelector('[data-slot=agility-canvas]');
+  const press = (/** @type {string} */ type) => canvas.dispatchEvent(new view.Event(type, { bubbles: true }));
+  await me.choose('p1');
+  await me.press('Layout');
+  await me.write('colSpan', '10');
+  const pressed = me.editor.querySelector('[data-block-id=p2]');
+  press('pointerdown');
+  await me.choose('p2');
+  assert.equal(span(me.editor), 16);
+  assert.ok(pressed.isConnected, 'the canvas is not drawn again');
+  press('pointerup');
+  await new Promise((done) => { setTimeout(done, 5); });
+  await quiet();
+  assert.equal(span(me.editor), 10);
+  assert.deepEqual(me.editor.selected, ['p2']);
+  assert.equal(doc.querySelector('[data-slot=agility-place-said]').textContent, '');
+  await me.settle();
+});
+
 test('Layout numbers that can’t be applied are named, and Undo waits for them', async (t) => {
   const me = await page(t);
   await me.choose('p1');

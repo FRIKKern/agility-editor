@@ -1,6 +1,6 @@
 import { resolvePlaces } from '../canvas/grid.js';
 import { landingSaid } from '../canvas/landed-said.js';
-import { holdFields } from '../canvas/open-form.js';
+import { afterPress, holdFields } from '../canvas/open-form.js';
 import { blockName } from '../model/block-name.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
@@ -13,6 +13,7 @@ import { createPlaceInspector } from './place-inspector.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 /** @typedef {import('../ops/place.js').PinFrameOp} PinFrameOp */
+/** @typedef {import('../ops/place.js').PlaceOp} PlaceOp */
 
 let nextRegion = 0;
 
@@ -31,40 +32,44 @@ let nextRegion = 0;
  */
 export function mountPlaceFields(doc, editor, panel, readOnly, create = createPlaceInspector) {
   const told = fieldsSaid(editor);
-  const place = create(doc, {
-    area: true,
-    onOp(op) {
-      const section = editor.section;
-      if (!section || readOnly()) return;
-      if (op.op === 'pin-frame') return pinFrame(op);
-      if (op.op !== 'place') return;
-      const block = section.blocks.find(({ id }) => id === op.id);
-      const [r0, c0, r1, c1] = resolvePlaces(section, op.frame)[op.id]?.area ?? [];
-      const [n0, m0, n1, m1] = op.area ?? [];
-      const moved = n0 !== r0 || m0 !== c0, resized = n1 - n0 !== r1 - r0 || m1 - m0 !== c1 - c0;
-      const verb = resized ? (moved ? 'Moved and resized' : 'Resized') : 'Moved';
-      const ops = closeGestureRows(section, [op]);
-      say('');
-      applying = true;
-      try {
-        if (!editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`)) return;
-      } finally { applying = false; }
-      // The rows the block left empty closed, so it may not be where the fields asked: the fields show where it is,
-      // and the note says why, as a key move does. Row 2 on the top block lands on the block below: the note says so,
-      // briefly, as the sheet has little room at 200 % text on a phone.
-      sync();
-      place.discard();
-      try {
-        const landed = editor.section, open = applyOp(section, op).section;
-        say(landed ? landingSaid(landed, op.frame, op.id, open, section, true) : '');
-      } catch { say(''); }
-      // At 200 % text the sheet shows little more than Row: the words come in under it, once the canvas has drawn the
-      // closed rows and the sheet has settled to the page's new height.
-      const show = () => said.textContent && said.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
-      const win = doc.defaultView;
-      win?.requestAnimationFrame?.(() => win.requestAnimationFrame(show));
-    },
-  });
+  const place = create(doc, { area: true, onOp(op) {
+    if (!editor.section || readOnly()) return;
+    if (op.op === 'pin-frame') pinFrame(op);
+    else if (op.op === 'place') put(op);
+  } });
+  /** Puts a block in its new place, as one step. @param {PlaceOp} op @returns {boolean} whether it was taken */
+  function put(op) {
+    const section = editor.section;
+    if (!section || readOnly()) return false;
+    const block = section.blocks.find(({ id }) => id === op.id);
+    const [r0, c0, r1, c1] = resolvePlaces(section, op.frame)[op.id]?.area ?? [];
+    const [n0, m0, n1, m1] = op.area ?? [];
+    const moved = n0 !== r0 || m0 !== c0, resized = n1 - n0 !== r1 - r0 || m1 - m0 !== c1 - c0;
+    const verb = resized ? (moved ? 'Moved and resized' : 'Resized') : 'Moved';
+    const ops = closeGestureRows(section, [op]);
+    say('');
+    applying = true;
+    try {
+      if (!editor.apply(/** @type {any} */ (ops), `${verb} ${stepName(block, undefined, editor.fields)}`)) return false;
+    } finally { applying = false; }
+    // The author has gone on: the fields are another block's.
+    if (editor.selected.join() !== op.id) return true;
+    // The rows the block left empty closed, so it may not be where the fields asked: the fields show where it is,
+    // and the note says why, as a key move does. Row 2 on the top block lands on the block below: the note says so,
+    // briefly, as the sheet has little room at 200 % text on a phone.
+    sync();
+    place.discard();
+    try {
+      const landed = editor.section, open = applyOp(section, op).section;
+      say(landed ? landingSaid(landed, op.frame, op.id, open, section, true) : '');
+    } catch { say(''); }
+    // At 200 % text the sheet shows little more than Row: the words come in under it, once the canvas has drawn the
+    // closed rows and the sheet has settled to the page's new height.
+    const show = () => said.textContent && said.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    const win = doc.defaultView;
+    win?.requestAnimationFrame?.(() => win.requestAnimationFrame(show));
+    return true;
+  }
   // Said under the Row box, in its field, where focus stays after Enter: the sheet keeps a focused field whole.
   const said = doc.createElement('p');
   said.dataset.slot = 'agility-place-said';
@@ -116,12 +121,23 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     const left = place.pending();
     return left && { ...left, why: left.why || 'The editor refused the change.' };
   }
-  /** The author has turned to something else. */
+  /** The author has turned to something else. A block that is pressed stays under the press: the numbers go in when it
+   * is over, and only if nothing has moved their block since. */
   function leave() {
-    const typed = place.pending(), there = editor.section?.blocks.some(({ id }) => id === typed?.block.id);
-    const left = typed && there ? finish() : null;
-    if (left) told.gone(numbersNotice(blockName(left.block), left.numbers, left.why));
-    else if (typed && !there) told.gone(numbersGone(`“${blockName(typed.block)}” is deleted`, typed.numbers));
+    const typed = place.pending();
+    if (!typed) return;
+    const { block, numbers, why } = typed, name = blockName(block);
+    if (!editor.section?.blocks.some(({ id }) => id === block.id))
+      return told.gone(numbersGone(`“${name}” is deleted`, numbers));
+    const op = why ? null : place.plan(), refused = 'The editor refused the change.';
+    if (!op) return told.gone(numbersNotice(name, numbers, why || refused));
+    const area = () => String(editor.section && resolvePlaces(editor.section, op.frame)[op.id]?.area), was = area();
+    const go = () => {
+      if (area() !== was) told.gone(numbersGone(`The layout of “${name}” changed`, numbers));
+      else if (!put(op)) told.gone(numbersNotice(name, numbers, refused));
+    };
+    const canvas = editor.querySelector('[data-slot="agility-canvas"]');
+    if (!canvas || !afterPress(canvas, go)) go();
   }
   holdFields(editor, (side, step) => {
     const left = editor.readOnly ? null : finish();
