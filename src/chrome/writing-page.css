@@ -78,8 +78,10 @@
   }
   /* Over the title there is the air a reader gets (page-css.js). Where the bar is away it is part of that air. An open
      Email or Terminal stands over the page, and needs the room. */
+  & bp-agility > [data-slot$=canvas] { margin-block-start: var(--kept, 0px); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
-    margin-block-start: max(0px, clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px));
+    margin-block-start: calc(var(--kept, 0px)
+      + max(0px, clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px)));
   }
   &[data-mouse] bp-agility { --away: var(--agility-bar-height, 0px); }
   & .inspector { border-color: var(--ui-border); }

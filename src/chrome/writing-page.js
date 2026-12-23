@@ -49,15 +49,19 @@ export function mountWritingPage(doc, editor) {
   }, { passive: true });
   root.addEventListener('pointerleave', () => { bar.removeAttribute('data-wanted'); });
   if (canvas && Observer) {
-    // On a phone what is over the text goes while it is written. The text keeps its place, where the page can scroll.
+    // On a phone what is over the text goes while it is written. The word that was pressed stands still all the same:
+    // the page scrolls by what went, and what it can't scroll at its very top stays as air over the text (--kept).
     const written = () => {
       const text = find(TEXT, canvas), on = !!text;
       // A text opened by key keeps its frame, so that it is seen where the focus went. After a press the caret says it.
       if (text && !text.dataset.by) text.dataset.by = canvas.hasAttribute('data-keys') ? 'key' : 'press';
       if (on === root.hasAttribute('data-writing')) return;
-      const was = canvas.getBoundingClientRect().top;
+      const place = () => canvas.getBoundingClientRect().top, was = place();
       root.toggleAttribute('data-writing', on);
-      const moved = canvas.getBoundingClientRect().top - was;
+      root.style.removeProperty('--kept');
+      const kept = Math.max(0, was - place() - win.scrollY);
+      if (kept) root.style.setProperty('--kept', `${kept}px`);
+      const moved = place() - was;
       if (moved) win.scrollBy({ top: moved, behavior: 'instant' });
     };
     new Observer(written).observe(canvas, { childList: true, subtree: true });
