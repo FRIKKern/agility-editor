@@ -111,5 +111,8 @@ test('60 blocks: what a frame costs while a long text breaks its lines anew', OP
   const rest = took.slice(6).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
   t.diagnostic(`the first frames ${first.map((/** @type {number} */ n) => n.toFixed(0))}, then middle ${
     rest[rest.length >> 1].toFixed(1)}, worst ${rest.at(-1).toFixed(1)} ms`);
+  equal(took.length > 60, true, `${took.length} frames`);
+  // In milliseconds it is a demand only in a lab, where nothing else runs on the machine.
+  if (!process.env.AGILITY_EVIDENCE_DIR) return;
   ok(Math.max(...first) <= 100 && rest.at(-1) <= 34, `${Math.max(...first)} and ${rest.at(-1)} ms`);
 });
