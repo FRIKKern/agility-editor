@@ -1,15 +1,14 @@
 // What a drag or a resize shows of where it will land: a dashed box while an edge is pulled, a frame on the grid while
-// a block is carried, and in an article, where it goes between two others, a line there.
-import { liveBlock } from './canvas-focus.js';
-
+// a block is carried, and in an article, where it goes between two others, a line there (landing-line.js).
 export { edgeScroll } from './edge-scroll.js';
 export { holdBlocks } from './held-blocks.js';
+export { landingLine } from './landing-line.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** `home`: the box on the grid when it was taken. `offset`: from the box on the grid to the block as it is drawn.
  * @typedef {{ node: HTMLElement, home: Box, offset: Box, ghost: HTMLElement | null }} Preview */
 
-/** The line and the frame, in px. */
+/** The frame, in px. */
 const THICK = 3;
 
 const STILL = { x: 0, y: 0, width: 0, height: 0 };
@@ -47,24 +46,4 @@ export function showGhosts(canvas, previews, boxes, landing, slot, look) {
     paint(preview.ghost, box, offset);
     if (look === 'frame') preview.ghost.style.visibility = isHome(preview, box, offset) ? 'hidden' : '';
   });
-}
-
-/** In an article the box is the block whose place is taken. Seen of it is a line, as wide as its words, on the side
- * where the carried block goes in, and nothing over their own place.
- * @param {{ slot?: { index: number, node: HTMLElement }, blockId: string, previews: Preview[],
- *   context: { section: import('../model/types.js').Section } }} press */
-export function landingLine({ slot, blockId, previews, context }) {
-  const [{ ghost }] = previews, node = slot && liveBlock(slot.node.parentElement, slot.node);
-  if (!ghost || !node) return;
-  const own = context.section.blocks.findIndex(({ id }) => id === blockId), before = slot.index < own;
-  const line = /** @type {HTMLElement} */ (ghost.firstElementChild ?? ghost.ownerDocument.createElement('div'));
-  if (!line.parentElement) ghost.append(line);
-  ghost.style.border = '0';
-  const at = previews.some((each) => each.node === node) ? 'none' : `${slot.index} ${before}`;
-  if (line.dataset.at === at) return;
-  line.dataset.at = at;
-  const words = (node.firstElementChild ?? node).getBoundingClientRect(), box = node.getBoundingClientRect();
-  line.style.cssText = `position:absolute;height:${THICK}px;background:var(--ui-ring-border);border-radius:2px;`
-    + `left:${words.left - box.left}px;width:${words.width}px;${before ? 'top' : 'bottom'}:${-THICK / 2}px;`
-    + (at === 'none' ? 'display:none' : '');
 }

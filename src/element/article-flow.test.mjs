@@ -93,14 +93,24 @@ function setup(frame = 'wide', id = quote) {
 test('a 100px quote drag outlines paragraph two and takes that slot above the picture', () => {
   const { pointer, ghost, el, before, check, undo } = setup();
   pointer('pointerdown', 192);
-  pointer('pointermove', 292);
+  pointer('pointermove', 296);
   const { top, left, width, height } = ghost().style;
   assert.deepEqual([top, left, width, height], ['266px', '120px', '480px', '54px']);
   assert.deepEqual(el.section, before);
-  pointer('pointerup', 292);
+  pointer('pointerup', 296);
   assert.equal(ghost(), null);
   check(down);
   undo(down);
+});
+
+test('in an article a block that is carried less than 40 px sideways goes home', () => {
+  const { pointer, ghost, check, details } = setup();
+  pointer('pointerdown', 200);
+  pointer('pointermove', 202, 219);
+  assert.equal(ghost().style.visibility, 'hidden');
+  pointer('pointerup', 202, 219);
+  check(initial);
+  assert.deepEqual(details('ops'), []);
 });
 
 test('dragging a tall picture past multiple paragraphs shifts siblings in both frames', () => {
@@ -234,9 +244,9 @@ test('an unlocked sideways preview can still become a vertical slot before drop'
   pointer('pointerdown', 200);
   pointer('pointermove', 202, 270);
   assert.equal(ghost().style.left, '210px');
-  pointer('pointermove', 292, 270);
+  pointer('pointermove', 296, 270);
   assert.deepEqual([ghost().style.top, ghost().style.left], ['266px', '120px']);
-  pointer('pointerup', 292, 270);
+  pointer('pointerup', 296, 270);
   check(down);
   assert.deepEqual(el.section.layout.frames.wide.places[quote].area, [7, 5, 8, 21]);
 });
@@ -266,7 +276,7 @@ test('KEY-1 and UNDO-1: every held Alt move takes one undo, like a drag to the s
 test('lifting the pointer across a boundary drops on the last painted outline', () => {
   const { pointer, ghost, check, undo } = setup();
   pointer('pointerdown', 200);
-  pointer('pointermove', 280);
+  pointer('pointermove', 300);
   assert.equal(ghost().style.top, '266px');
   pointer('pointerup', 250);
   check(down);

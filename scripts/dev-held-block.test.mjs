@@ -21,8 +21,11 @@ for (const width of [1440, 390]) {
           '[data-slot=agility-bar], .inspector, .top')].map((el) => Number(getComputedStyle(el).zIndex) || 0)),
         press: getComputedStyle(layer).pointerEvents, one: layer.children.length,
         dashed: getComputedStyle(${node('b3')}).outlineStyle,
-        line: document.querySelector('[data-slot=agility-ghost] > div').getBoundingClientRect().height }; })()`);
-      deepEqual([over.z > over.least, over.press, over.one, over.dashed, over.line], [true, 'none', 1, 'dashed', 3]);
+        line: document.querySelector('[data-slot=agility-ghost] > div')?.getBoundingClientRect().height,
+        wide: document.querySelector('[data-slot=agility-ghost] > div')?.getBoundingClientRect().width
+          === ${node('b3')}.getBoundingClientRect().width }; })()`);
+      deepEqual([over.z > over.least, over.press, over.one, over.dashed, over.line, over.wide],
+        [true, 'none', 1, 'dashed', 3, true]);
       const frames = (await evaluate('stop()')).filter((/** @type {any} */ f) => f.held);
       ok(frames.length > 25, `${frames.length} frames`);
       const far = Math.max(...frames.map((/** @type {any} */ { held }) =>

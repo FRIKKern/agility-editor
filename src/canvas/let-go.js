@@ -4,6 +4,8 @@ import { stepName } from '../model/block-said.js';
 import { reorderArticle } from './article-flow.js';
 import { partName } from './article-said.js';
 
+export { MOTION } from './motion.js';
+
 /** Whether letting go now would change nothing on the grid. @param {import('./pointer.js').Press} active */
 export const staysPut = ({ context: { section }, state }) =>
   !dropDragOps(section, /** @type {any} */ (state)).length;

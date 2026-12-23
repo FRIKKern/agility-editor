@@ -5,7 +5,7 @@ import { pulled, rehearsal } from './drop-shown.js';
 import { edgeScroll, holdBlocks, landingLine, showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, selectionFocusTarget } from './grid.js';
-import { staysPut, storeDrop } from './let-go.js';
+import { MOTION, staysPut, storeDrop } from './let-go.js';
 import { onceAFrame } from './once-a-frame.js';
 import { derivedPlaces, widthKey } from './width-key.js';
 
@@ -131,6 +131,7 @@ export function createPointer(canvas, host) {
       active.slot = active.context.flow === false ? undefined : articleTarget(canvas, active, at, point);
       if (active.slot) return;
       point.y = origin.y;
+      if (Math.abs(point.x - origin.x) < MOTION.sideways) point.x = origin.x;
     }
     active.state = 'dir' in state ? updateResize(state, point)
       : updateDrag(state, measurement.steps(state, point));

@@ -66,8 +66,7 @@ test('it stands 8 px outside what is seen, takes no letter’s place, chooses an
   await mouse('mouseMoved', { x: from.x + 1, y: to }, 1);
   await paint();
   await shot('handle-drag');
-  deepEqual(await evaluate(`[...document.querySelectorAll('[data-held] [data-grip]')].map((el) => el.style.color)`),
-    ['var(--ui-foreground)'], 'the handle is in the hand with the block, and as dark');
+  equal(await evaluate(`document.querySelectorAll('[data-held] [data-grip]').length`), 0, 'the hand has it now');
   await mouse('mouseReleased', { x: from.x, y: to });
   const moved = await until(() => evaluate(`${editor}.readOnly === false && ${order}`), (now) => now && now !== was);
   ok(moved.indexOf('spaces') < moved.indexOf('long'), moved);

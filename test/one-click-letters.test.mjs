@@ -333,6 +333,95 @@ test('a second click in the same text before the app answers: the letters after 
   deepEqual(me.caret(), ['h1', 'Dabracdft', 7, 7]);
 });
 
+test('a second click in the same text, with blanks written before it: the letters go where it was', async (t) => {
+  for (const [id, first, typed, second, want] of /** @type {[string, number, string, number, string][]} */ ([
+    ['h1', 5, 'word ', 2, 'DrXaftword'], ['h1', 0, ' word', 2, 'wordDrXaft'], ['h1', 2, 'a  b', 4, 'Dra  bafXt'],
+    ['p1', 17, ' ab ', 7, 'AnotherX paragraph ab'], ['p1', 0, ' a  b', 7, 'a  bAnotherX paragraph']])) {
+    await t.test(`${JSON.stringify(typed)} in ${id}`, async (t) => {
+      const me = await open(t, asks);
+      await me.click(id === 'h1' ? 'p1' : 'h1', 1);
+      await me.press('!');
+      await me.click(id, first);
+      await me.press(typed);
+      await me.click(id, second);
+      await me.press('X');
+      for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+      await me.key('Escape');
+      for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+      equal(me.words()[Number(id === 'p1')], want);
+    });
+  }
+});
+
+test('the same in a heading, where two blanks become one', async (t) => {
+  const me = await open(t, asks), { editor } = me, page = editor.section;
+  page.blocks[0] = { id: 'h1', type: 'heading', level: 1, heading: 'Draft' };
+  editor.section = page;
+  await quiet();
+  await me.click('p1', 7);
+  await me.press('!');
+  await me.click('h1', 2);
+  await me.press('a  b');
+  await me.click('h1', 4);
+  await me.press('X');
+  for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+  await me.key('Escape');
+  for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+  equal(editor.section.blocks[0].heading, 'Dra bafXt');
+});
+
+test('a few quick changes of text in a slow app: a letter after the first answer isn’t lost', async (t) => {
+  for (const ms of [20, 200]) {
+    const me = await open(t, asks);
+    for (const [id, at, letter] of /** @type {[string, number, string][]} */ ([['p1', 7, '!'], ['h1', 5, 'a'],
+      ['p1', 0, 'b'], ['h1', 0, 'c']])) {
+      await me.click(id, at);
+      await me.press(letter);
+    }
+    await me.answer();
+    await later(ms);
+    await me.press('d');
+    for (let i = 0; i < 6; i++) { await me.answer(); await later(); }
+    await me.key('Escape');
+    for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+    deepEqual(me.words(), ['cdDrafta', 'bAnother! paragraph'], `${ms} ms after it`);
+  }
+});
+
+test('a paragraph the app puts in as it answers, under the mouse, gets none of the author’s letters', async (t) => {
+  const me = await open(t, asks), { document } = view, was = document.elementFromPoint;
+  me.editor.addEventListener('bp-agility:ops', () => me.editor.apply({ op: 'insert-after', afterId: 'h1',
+    block: { type: 'paragraph', id: 'app', text: 'From the app' } }, 'App'), { once: true });
+  await me.click('p1', 7);
+  await me.press('!');
+  await me.hand.click(me.node('p1'), { ...me.at('p1'), x: LEFT + 390 });
+  await me.press('xy');
+  document.elementFromPoint = (x, y) => me.node('app')?.firstElementChild ?? was.call(document, x, y);
+  for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+  document.elementFromPoint = was;
+  await me.key('Escape');
+  for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+  deepEqual(me.words(), ['Draft', 'From the app', 'Another! paragraphxy']);
+});
+
+test('words pasted on another block that was chosen meanwhile don’t go into the text that waits', async (t) => {
+  const me = await open(t, asks);
+  await me.click('p1', 7);
+  await me.press('!');
+  await me.click('h1', 5);
+  await me.press('xy');
+  me.editor.focusBlock('p1');
+  await quiet();
+  const paste = Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }),
+    { clipboardData: { files: [], types: ['text/plain'], getData: () => 'PASTED' } });
+  me.box().dispatchEvent(paste);
+  equal(paste.defaultPrevented, false);
+  for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+  await me.key('Escape');
+  for (let i = 0; i < 4; i++) { await me.answer(); await later(); }
+  deepEqual(me.words(), ['Draftxy', 'Another! paragraph']);
+});
+
 test('keys that are for a text, before the app has answered: the text still opens, and they are told of', async (t) => {
   for (const name of ['Backspace', 'Delete', 'Enter', 'ArrowLeft', 'Home']) await t.test(name, async (t) => {
     const me = await open(t, asks);

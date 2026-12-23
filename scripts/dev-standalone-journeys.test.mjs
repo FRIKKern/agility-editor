@@ -126,7 +126,7 @@ test('A01: a named draft patch reaches the canvas and keyboard Undo restores it'
   equal(await evaluate(`${query(undo)}.hasAttribute('data-disabled')`), false);
   equal(await evaluate(`${query(undo)}.title`), 'Undo: copy-agent');
   deepEqual(await rows(), ['copy-agent · Agent copy-agent · Current revision']);
-  await click(`${canvas} [role=group][aria-label="Heading: Hero"]`);
+  await tab.chooseBlock(`${canvas} [role=group][aria-label="Heading: Hero"]`);
   ok(await evaluate(`${query(canvas)}.contains(document.activeElement)`));
   await keyboard(tab).press('z', process.platform === 'darwin' ? 4 : 2);
   await heading('Welcome');

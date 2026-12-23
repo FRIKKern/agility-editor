@@ -15,10 +15,10 @@ const page = (/** @type {number} */ count) => Array.from({ length: count }, (_, 
   wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
 
 /** @param {any} t */
-export async function openPage(t, count = 14, width = 1440) {
+export async function openPage(t, count = 14, width = 1440, theme = 'light') {
   const tab = await lookTab(t, page(count), undefined, { mouse: true }), { send, evaluate } = tab;
-  await tab.view(width, 'light', 900);
-  await tab.open('/', `${editor}?.readOnly === false && !!${editor}.section`, 'light');
+  await tab.view(width, theme, 900);
+  await tab.open('/', `${editor}?.readOnly === false && !!${editor}.section`, theme);
   await evaluate(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
     .then(() => document.fonts.ready).then(() => true)`);
   const paint = () => evaluate('new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame))'

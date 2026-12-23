@@ -6,7 +6,7 @@ import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
-import { keepLow } from './inspector-low.js';
+import { GHOST, keepLow } from './inspector-low.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 import { locked } from './save-lock.js';
 
@@ -14,6 +14,10 @@ import { locked } from './save-lock.js';
 const CANVAS = '[data-slot=agility-canvas]';
 /** The room kept above a block brought in by its top, for its focus ring. */
 const RING = 16;
+/** Between the block's edge and the sheet, for its frame. */
+const EDGE = 4;
+/** Keys that write, or are held with one that does: they choose nothing. */
+const WRITES = /^(.|Shift|Alt|AltGraph|Control|Meta|CapsLock|Dead|Process|Unidentified)$/su;
 
 /**
  * Under 1660 px the inspector is a sheet pinned over the bottom of the canvas while a block is selected (index.html),
@@ -23,6 +27,10 @@ const RING = 16;
  * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
  * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
  * handler would move the block.
+ * What is pressed with a mouse is in sight, and a click writes where it lands or a second one follows, so after a press
+ * in words or a picture the page stays where it is, until the author does something else. The block's handle, and
+ * Escape from the text that was pressed, are about the block: then the page moves once, and only as much as brings the
+ * block out from under the sheet. The column covers nothing, so beside it nothing moves.
  * @param {Document} doc @param {ShellEditor} editor
  */
 function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
@@ -30,10 +38,11 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   if (!win) return;
   let pressed = false;
   let pending = false;
-  // What the author used last.
-  let mouse = false;
+  /** What the author did last: '' any of the ways that bring the block in whole. @type {'' | 'still' | 'uncover'} */
+  let how = '';
   const reveal = () => {
     pending = false;
+    if (how === 'still') return;
     const [id, other] = editor.selected;
     const style = win.getComputedStyle(aside);
     if (!id || other) return;
@@ -43,6 +52,16 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     const { top, bottom } = node.getBoundingClientRect();
     const sheet = style.position === 'sticky' && style.bottom !== 'auto';
     const end = sheet ? aside.getBoundingClientRect().top : win.innerHeight;
+    // The bar's line of words can stand at the top of the window (said-place.js).
+    const from = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
+    if (how === 'uncover') {
+      // Never so far that its first words go out at the top.
+      const over = Math.ceil(Math.min(bottom + EDGE - end, top - from - RING));
+      if (!sheet || bottom <= end || over <= 0) return;
+      how = 'still';
+      win.scrollBy({ top: over, behavior: 'instant' });
+      return;
+    }
     // A short canvas fits above the sheet as a whole. Aligning the last block alone
     // leaves the bottom gutter and the edge of its selection behind the sheet.
     if (sheet && bottom > end) {
@@ -52,11 +71,7 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
         return;
       }
     }
-    // The bar's line of words can stand at the top of the window (said-place.js).
-    const from = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
     if (top >= from && bottom <= end) return;
-    // By mouse it is in sight where it was pressed, and beside the panel nothing covers it: the page stays.
-    if (mouse && !sheet && bottom > from && top < end) return;
     // A block taller than the room (an image at phone width and 200 % text) shows its top, with room for its ring:
     // its name, words and picture start there. Aligned by its bottom, only an empty box and its handles showed.
     if (bottom - top + RING <= end - from) {
@@ -73,7 +88,16 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     node.scrollIntoView({ block: 'start', behavior: 'instant' });
     node.style.scrollMarginTop = margin;
   };
-  keepLow(win, editor, aside, reveal);
+  // Before the panel comes up again after a drag (below), which asks for the block too.
+  win.addEventListener('keydown', ({ key = '', metaKey, ctrlKey }) => {
+    // Undo and Redo go to the block they changed.
+    if (WRITES.test(key) && !((metaKey || ctrlKey) && /^[yz]$/i.test(key))) return;
+    how = how && key === 'Escape' ? 'uncover' : '';
+  }, true);
+  keepLow(win, editor, aside, () => {
+    if (how === 'still') how = 'uncover';
+    reveal();
+  });
   const release = () => {
     pressed = false;
     if (pending) reveal();
@@ -82,8 +106,16 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     if (pressed) pending = true;
     else reveal();
   };
-  win.addEventListener('pointerdown', ({ pointerType }) => { pressed = true; mouse = pointerType === 'mouse'; }, true);
-  win.addEventListener('keydown', () => { mouse = false; }, true);
+  win.addEventListener('pointerdown', ({ pointerType, target }) => {
+    pressed = true;
+    pending = false;
+    const at = /** @type {Element} */ (target);
+    how = pointerType !== 'mouse' || !at.closest?.(CANVAS) ? '' : at.closest('[data-grip]') ? 'uncover' : 'still';
+  }, true);
+  // A drop leaves the page as it was, whatever it was held by.
+  win.addEventListener('pointerup', () => { if (how && editor.querySelector(GHOST)) how = 'still'; }, true);
+  // Once the author scrolls, the page is where they want it.
+  win.addEventListener('wheel', () => { if (how) how = 'still'; }, { capture: true, passive: true });
   win.addEventListener('pointerup', release);
   win.addEventListener('pointercancel', release);
   win.addEventListener('blur', release);
