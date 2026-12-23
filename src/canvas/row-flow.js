@@ -6,7 +6,7 @@ import { ARTICLE_LEFT, ARTICLE_RIGHT } from '../model/article.js';
 import { hops } from './article-flow.js';
 import { compactStack, stack } from './article-order.js';
 import { frameAt } from './frames.js';
-import { columnsOf, holds, rowFlow, rowPlaces, sameColumn } from './row-groups.js';
+import { columnsOf, groupsIn, holds, rowFlow, rowPlaces, sameColumn } from './row-groups.js';
 
 /** @import { Area, Section } from '../model/types.js' */
 /** @import { FlowOp } from './article-flow.js' */
@@ -80,7 +80,8 @@ function opsTo(section, frame, was, next, reorder, exchanged) {
  * @param {Section} section @param {Section} next @param {string} frame @param {string[]} ids @param {any[]} ops
  * @returns {any[]} */
 export function withOrder(section, next, frame, ids, ops) {
-  const was = ops.length ? rowPlaces(section, frame, ids) : null, now = was && rowPlaces(next, frame, ids);
+  // The drop may take the last two blocks beside each other apart: only the page before it has to have columns.
+  const was = ops.length ? rowPlaces(section, frame, ids) : null, now = was && groupsIn(next, frame);
   if (!was || !now) return ops;
   const order = section.blocks.map(({ id }) => id), wanted = read(order, now);
   if (read(order, was).join() === wanted.join()) return ops;

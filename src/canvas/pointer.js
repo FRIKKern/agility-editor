@@ -1,4 +1,4 @@
-import { articleFlow, articleTarget, placedAsDrawn, reorderArticle, withDrawnPlaces } from './article-flow.js';
+import { articleFlow, articleTarget, dropInArticle, placedAsDrawn } from './article-flow.js';
 import { partName } from './article-said.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
@@ -106,10 +106,11 @@ export function createPointer(canvas, host) {
     const context = host.context(id);
     if (!context || !block) { waits = block && ev; return; }
     const dir = /** @type {HTMLElement | null} */ (source.closest(HANDLE))?.dataset.resize;
-    const { section, frame, ids } = context;
+    const { frame, ids } = context, section = placedAsDrawn(context.section, frame, ids);
     const group = ids.length > 1;
     if (dir && group) return;
-    const measurement = block.hasAttribute('data-arrangeable') ? measureGrid(canvas) : null;
+    const measurement = block.hasAttribute('data-arrangeable') || section !== context.section
+      ? measureGrid(canvas) : null;
     /** @type {State | null} */ let state = null;
     if (measurement) {
       const { grid } = measurement, point = measurement.point(ev);
@@ -132,8 +133,7 @@ export function createPointer(canvas, host) {
     try { canvas.setPointerCapture(ev.pointerId); } catch { return; }
     if (!canvas.hasPointerCapture(ev.pointerId)) return;
     // Several blocks on a host that takes no new order never land on others: they only go sideways.
-    const flow = (group || context.flow !== false) && !dir && !ev.altKey
-      && articleFlow(placedAsDrawn(section, frame, ids), frame, ids);
+    const flow = (group || context.flow !== false) && !dir && !ev.altKey && articleFlow(section, frame, ids);
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
       dragged: false, at: ev, frame: onceAFrame(canvas.ownerDocument.defaultView, follow) };
     canvas.ownerDocument.defaultView.addEventListener?.('scroll', scrolled, true);
@@ -214,8 +214,7 @@ export function createPointer(canvas, host) {
     }
     if (!state) return;
     if (active.slot) {
-      const { frame } = active.context, page = placedAsDrawn(section, frame, ids);
-      const ops = withDrawnPlaces(section, frame, ids, reorderArticle(page, ids, active.slot.index, frame, blockId));
+      const ops = dropInArticle(section, ids, active.slot.index, active.context.frame, blockId);
       if (ops.length) host.commit(ops, `Moved ${partName(section, ids, fields)}`);
       return;
     }

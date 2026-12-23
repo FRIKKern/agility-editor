@@ -56,12 +56,15 @@ export const closeGestureRows = (base, ops) => closeGesture(base, ops).ops;
 export function onlyMoves(base, ops) {
   const first = /** @type {any} */ (ops.find((op) => 'derived' in op));
   const plain = ['op', 'section', 'frame', 'id', 'area', 'derived', 'ifRev'];
+  /** @type {Map<string, unknown>} */ const at = new Map(); // Where the steps before it have left a block.
   const left = ops.filter((/** @type {any} */ op) => {
     const { frame, id, area } = op;
-    if (op.op !== 'place' || !area || !Object.keys(op).every((key) => plain.includes(key))) return true;
-    const was = (base.layout.frames[frame]?.places ?? first?.derived)?.[id]?.area;
-    return `${was}` !== `${area}`;
+    if (op.op !== 'place' || !area) return true;
+    const key = `${frame} ${id}`, was = at.get(key)
+      ?? (base.layout.frames[frame]?.places ?? first?.derived)?.[id]?.area;
+    at.set(key, area);
+    return `${was}` !== `${area}` || !Object.keys(op).every((each) => plain.includes(each));
   });
-  const at = first && !left.includes(first) ? left.findIndex(({ op }) => op === 'place') : -1;
-  return at < 0 ? left : left.map((op, i) => i === at ? { ...op, derived: first.derived } : op);
+  const next = first && !left.includes(first) ? left.findIndex(({ op }) => op === 'place') : -1;
+  return next < 0 ? left : left.map((op, i) => i === next ? { ...op, derived: first.derived } : op);
 }

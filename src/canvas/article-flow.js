@@ -1,9 +1,10 @@
 import { dragAxis } from '../core/gesture/drag-axis.js';
 import { articleFlow, articlePlaces } from './article-order.js';
+import { placedAsDrawn, withDrawnPlaces } from './phone-places.js';
 import { canvasBlocks } from './roving.js';
 
 export { articleFlow };
-export { placedAsDrawn, withDrawnPlaces } from './phone-places.js';
+export { placedAsDrawn, withDrawnPlaces };
 
 /** @import { Section } from '../model/types.js' */
 /** @typedef {import('./article-order.js').OrderOp | import('../ops/move-block.js').MoveBlockOp} FlowOp */
@@ -51,6 +52,12 @@ export function reorderArticle(section, chosen, to, frame = 'wide', id = [chosen
   next.splice(next.indexOf(target) + Number(to > from), 0, ...order.filter(item => ids.includes(item)));
   return orderOps(section, ids, next);
 }
+
+/** The same drop, also for a block that has no place of its own on the phone. @type {typeof reorderArticle} */
+export const dropInArticle = (section, chosen, to, frame = 'wide', id) => {
+  const ids = [chosen].flat();
+  return withDrawnPlaces(section, frame, ids, reorderArticle(placedAsDrawn(section, frame, ids), ids, to, frame, id));
+};
 
 /** Move the chosen blocks past one block, up (-1) or down (1). Blocks between them stay between them. When one
  * of them has nowhere to go, all of them stay, so the part never closes up at an edge.

@@ -64,6 +64,7 @@ export function rehearsal(canvas, changed) {
   /** @type {Map<string, HTMLElement>} */ const stages = new Map();
   /** @type {HTMLElement | null} */ let hidden = null;
   /** @type {Section | undefined} */ let bare;
+  /** With a place for each block that is carried. @type {Context | undefined} */ let whole;
   /** @type {Map<string, Section>} */ const copied = new Map();
   /** The places the drag has been at: a hand goes back and forth. @type {Map<string, Proposal>} */
   const known = new Map();
@@ -120,7 +121,7 @@ export function rehearsal(canvas, changed) {
     const { section, frame, fields } = context;
     // The words don't change in a drop, and copying them for each new place is most of the work.
     bare ??= /** @type {any} */ ({ ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
-    const steps = past ? withDrawnPlaces(section, frame, context.ids, past.ops) : dropDragOps(section, state);
+    const steps = past?.ops ?? dropDragOps(section, state);
     let plan;
     // Steps the editor refuses are stored as they are: that says why.
     try { plan = planned(steps, bare, copied); } catch { return { ops: steps, boxes: null, refused: true }; }
@@ -142,12 +143,16 @@ export function rehearsal(canvas, changed) {
     /** What letting go now would do, and where it would show. Worked out once for each place.
      * @param {Context} context @param {Drag} state @returns {Proposal} */
     propose(context, state) {
-      const { section, frame, ids, flow } = context, { pitch } = 'members' in state ? state.grid : state.m;
-      const past = state.copy ? null : dropRows(placedAsDrawn(section, frame, ids), ids, state.target,
-        state.ghost.y / pitch + 1, frame, flow !== false);
+      const { frame, ids, flow } = context, { pitch } = 'members' in state ? state.grid : state.m;
+      whole ??= { ...context, section: placedAsDrawn(context.section, frame, ids) };
+      const past = state.copy ? null
+        : dropRows(whole.section, ids, state.target, state.ghost.y / pitch + 1, frame, flow !== false);
       // Over a row the same place on the grid can mean above it or below.
       const at = `${state.target} ${past?.ops.map((op) => `${op.op} ${'area' in op ? `${op.id} ${op.area}` : ''}`)}`;
-      if (!known.has(at)) known.set(at, propose(context, state, past));
+      if (!known.has(at)) {
+        const plan = propose(whole, state, past);
+        known.set(at, { ...plan, ops: withDrawnPlaces(context.section, frame, ids, plan.ops) });
+      }
       return known.get(at);
     },
     end() { hidden?.remove(); },

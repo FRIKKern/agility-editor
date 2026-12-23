@@ -1,10 +1,11 @@
 // A move does what the page showed and said, on the wide page and the phone, and one that changes nothing is no step.
-// SEEDS=<count> runs more random days, SEED=<n> one alone.
+// moves-true-random.test.mjs has the same in random orders.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { columnsPage, overlaps } from '../../test-support/columns-page.mjs';
 import { drawnOrder } from '../canvas/article-order.js';
 import { resolvePlaces } from '../canvas/frames.js';
+import { onlyMoves } from '../ops/close-rows.js';
 import { open } from './rows-harness.mjs';
 
 const readsAs = (/** @type {any} */ page) => page.blocks.map((/** @type {any} */ { id }) => id).join(' ');
@@ -58,6 +59,37 @@ test('a phone page with an order of its own stays, and so does a reading order t
   equal(readsAs(free.el.section), readsAs(free.before));
 });
 
+/** The smallest page with columns: `a` and `b` beside each other. @param {boolean} [picture] whether `a` is one */
+function pair(picture = false) {
+  const page = columnsPage(2), { frames } = page.layout, text = (/** @type {string} */ id) =>
+    ({ id, type: 'paragraph', text: id });
+  page.blocks = [page.blocks[0], picture ? { ...page.blocks[1], id: 'a' } : text('a'), text('b'), text('quote'),
+    text('button')];
+  const at = { title: [1, 5, 3, 21], a: [3, 5, 4, 13], b: [3, 13, 4, 21], quote: [4, 5, 5, 21], button: [5, 5, 6, 21] };
+  frames.wide.places = Object.fromEntries(Object.entries(at).map(([id, area]) => [id, { area }]));
+  frames.compact.places = Object.fromEntries(page.blocks.map((/** @type {any} */ { id }, /** @type {number} */ i) =>
+    [id, { area: [i + 1, 1, i + 2, 9] }]));
+  return page;
+}
+
+test('a drop that takes the last pair apart does the same, and the next moves by key go on from there', () => {
+  for (const picture of [false, true]) for (const id of ['a', 'b']) for (const px of [100, 120, 160, 300]) {
+    const at = `${id} ${px} px${picture ? ', a picture' : ''}`, other = id === 'a' ? 'b' : 'a';
+    const { el, before, drag, alt, note } = open(pair(picture));
+    drag([id], 0, px);
+    const down = `title ${other} quote button ${id}`;
+    deepEqual([readsAs(el.section), drawn(el.section, 'compact'), drawn(el.section, 'wide')], [down, down, down], at);
+    match(note(), /The phone page follows\.$/, at);
+    alt(['title'], 'ArrowDown');
+    equal(readsAs(el.section), `${other} title quote button ${id}`, `${at}: ${note()}`);
+    alt([id], 'ArrowUp');
+    const last = `${other} title quote ${id} button`;
+    deepEqual([readsAs(el.section), drawn(el.section, 'compact')], [last, last], `${at}: ${note()}`);
+    for (let i = 0; i < 3; i += 1) el.undo();
+    deepEqual(el.section, before, at);
+  }
+});
+
 test('a drop that changes nothing is no step: Redo stays, one Undo takes back the move before, and it says why', () => {
   for (const free of [false, true]) for (const how of ['drag', 'lift', 'there and back', 'two']) {
     const page = columnsPage(2);
@@ -107,6 +139,15 @@ test('on the phone a block without a place of its own moves from where it is dra
       deepEqual([drawn(el.section, 'compact'), el.section.layout.frames.compact], [was, before.layout.frames.compact]);
       el.undo();
     }
+    // Dragged it does the same, and let go where it was, or further down, it is no step.
+    const hand = open(page, 'compact');
+    for (const px of [2, 200]) hand.drag(['button'], 0, n === 1 ? px + 200 : px);
+    deepEqual([hand.el.section, hand.stored.length], [before, 1]);
+    hand.drag(['button'], 0, n === 1 ? -30 : -40);
+    ok(drawn(hand.el.section, 'compact').endsWith('button quote'), `${n}: ${drawn(hand.el.section, 'compact')}`);
+    deepEqual(overlaps(hand.el.section, 'compact'), []);
+    hand.el.undo();
+    deepEqual(hand.el.section, before);
     // A lift that is put back gives it no place.
     const lift = open(page, 'compact');
     lift.el.select(['quote']);
@@ -158,86 +199,10 @@ test('in one column a block goes past a long text at its middle, and the box sta
   equal(readsAs(up.el.section), 'title c0p c0h quote c0t button');
 });
 
-/** Numbers from 0 to 1, the same for the same seed. @param {number} seed */
-const random = (seed) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
-/** @type {Record<string, (page: any) => void>} */
-const KINDS = {
-  plain() {}, derived({ layout }) { delete layout.frames.compact.places; delete layout.frames.compact.pin; },
-  none({ layout }) { delete layout.frames.compact; }, separate({ layout }) { layout.compactOrder = 'separate'; },
-  partial({ layout }) { for (const id of ['quote', 'button']) delete layout.frames.compact.places[id]; },
-  gaps({ layout }) { for (const id of ['quote', 'button']) {
-    const [a, b, c, d] = layout.frames.wide.places[id].area;
-    layout.frames.wide.places[id].area = [a + 2, b, c + 2, d];
-  } },
-  free({ layout }) { delete layout.article; },
-};
-
-test('in random orders a move is what it says, a step changes the page, and Undo and Redo are exact', () => {
-  const one = process.env.SEED, count = Number(process.env.SEEDS ?? 25), sum = { steps: 0, still: 0, follows: 0 };
-  for (let seed = one ? Number(one) : 1; seed <= (one ? Number(one) : count); seed += 1) for (const kind in KINDS) {
-    const next = random(seed), pick = (/** @type {any[]} */ list) => list[Math.floor(next() * list.length)];
-    const page = columnsPage(1 + Math.floor(next() * 4), pick(['columns', 'rows']));
-    KINDS[kind](page);
-    let frame = pick(['wide', 'wide', 'compact']);
-    const { el, stored, drag, alt, press, note } = open(page, frame);
-    const words = new Map(page.blocks.map((/** @type {any} */ b) => [b.id, b]));
-    /** @type {any[]} */ const did = [];
-    for (let i = 0; i < 6; i += 1) {
-      if (next() < 0.2) el.setAttribute('frame', frame = frame === 'wide' ? 'compact' : 'wide');
-      const before = el.section, was = stored.length, ids = before.blocks.map(({ id }) => id);
-      const from = Math.floor(next() * ids.length);
-      const chosen = next() < 0.7 ? [ids[from]]
-        : next() < 0.5 ? ids.slice(from, from + 2) : [...new Set([ids[from], pick(ids)])];
-      const how = pick(['alt', 'drag', 'drag', 'lift']);
-      if (how === 'alt') {
-        const key = pick(['ArrowUp', 'ArrowDown', 'ArrowLeft']);
-        did.push([frame, how, chosen, key]);
-        alt(chosen, key);
-      } else if (how === 'drag') {
-        const [x, y] = [pick([0, 0, 0, 80, -120]), (Math.floor(next() * 25) - 12) * 20];
-        did.push([frame, how, chosen, x, y]);
-        drag(chosen, x, y);
-      } else {
-        const keys = Array.from({ length: 1 + Math.floor(next() * 3) }, () => pick(['ArrowUp', 'ArrowDown']));
-        did.push([frame, how, chosen, ...keys]);
-        el.focusBlock(chosen[0]);
-        el.select(chosen);
-        for (const key of [' ', ...keys, ' ']) press(key);
-      }
-      const after = el.section, at = `SEED=${seed} ${kind}: ${JSON.stringify(did)}\n${note()}`;
-      const same = JSON.stringify(after.layout) === JSON.stringify(before.layout) && readsAs(after) === readsAs(before);
-      equal(stored.length - was, same ? 0 : 1, `a step is a change, and one: ${at}`);
-      deepEqual(new Map(after.blocks.map((b) => [b.id, b])), words, at);
-      if (same) { sum.still += 1; continue; }
-      sum.steps += 1;
-      const other = frame === 'wide' ? 'compact' : 'wide', name = frame === 'wide' ? 'phone' : 'wide';
-      const turned = drawnOrder(before, other) !== drawnOrder(after, other);
-      if (note().includes(`The ${name} page follows.`)) { sum.follows += 1; ok(turned, `it follows: ${at}`); }
-      if (note().includes(`The ${name} page stays`)) ok(!turned, `it stays: ${at}`);
-      const block = / Block (\d+) of/.exec(note())?.[1];
-      if (block && chosen.length === 1) {
-        equal(drawnOrder(after, frame).split('\0')[Number(block) - 1], chosen[0], `where it says: ${at}`);
-      }
-      if (kind !== 'free') {
-        const lay = new Set(overlaps(before, frame));
-        deepEqual(overlaps(after, frame).filter((pair) => !lay.has(pair)), [], `nothing new is covered: ${at}`);
-        // A phone page that shows the reading order, on a page that follows, goes on doing so.
-        if (kind !== 'partial' && how !== 'lift' && frame === 'wide' && before.layout.compactOrder === 'article'
-          && drawn(before, 'compact') === readsAs(before)) {
-          equal(drawn(after, 'compact'), readsAs(after), `the phone goes along: ${at}`);
-        }
-      }
-      ok(el.undo(), at);
-      deepEqual(el.section, before, `Undo: ${at}`);
-      ok(el.redo(), at);
-      deepEqual(el.section, after, `Redo: ${at}`);
-    }
-  }
-  // Else it proves nothing.
-  if (!one) ok(sum.steps > count * 8 && sum.still > count && sum.follows > count, JSON.stringify(sum));
+test('two steps for one block count from where the first left it', () => {
+  const page = columnsPage(2), step = (/** @type {number[]} */ area) =>
+    ({ op: 'place', section: 's', frame: 'wide', id: 'quote', area });
+  const [away, back] = [step([9, 5, 10, 21]), step([6, 5, 7, 21])];
+  deepEqual(onlyMoves(page, [away, back]), [away, back]);
+  deepEqual(onlyMoves(page, [back, away, away]), [away]);
 });

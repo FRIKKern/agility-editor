@@ -18,7 +18,7 @@ export const sameColumn = (/** @type {Area} */ a, /** @type {Area} */ b) => a[1]
 
 /** The places in the order from the top down, or null for a grid that is not made of whole rows.
  * @param {Section} section @param {string} frame @returns {Group[] | null} */
-function groupsIn(section, frame) {
+export function groupsIn(section, frame) {
   const drawn = frameAt(section, frame), saved = drawn?.places;
   if (!drawn || (saved && !section.blocks.every(({ id }) => Object.hasOwn(saved, id)))) return null;
   const { rows } = canvasRows(section, frame, drawn.cols);
