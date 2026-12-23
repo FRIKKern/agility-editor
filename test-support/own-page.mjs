@@ -1,0 +1,168 @@
+// Agility's own page, whole, without a browser: its panels, its bar, More, its questions, and its server (/api/draft,
+// /api/reset). Every answer waits until the test lets it come, and comes as the test says: as it should, refused, lost
+// before anything was stored, or lost after it was.
+import { readFileSync } from 'node:fs';
+import { setImmediate } from 'node:timers/promises';
+import { barUndo, mountUndoKeys } from '../src/chrome/bar.js';
+import { mountBindingPanel } from '../src/chrome/binding-mount.js';
+import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
+import { mountMore } from '../src/chrome/standalone-header.js';
+import { bootStandalone } from '../src/chrome/standalone-shell.js';
+import { initialPage } from './field-flow-service.mjs';
+import { view } from './held-saves.mjs';
+
+const { mountPage } = await import('../src/element/standalone-leave.js');
+const { document, Event, CustomEvent } = view;
+const body = new view.DOMParser().parseFromString(
+  readFileSync(new URL('../index.html', import.meta.url), 'utf8'), 'text/html').body;
+export const settled = async () => { for (let i = 0; i < 6; i++) await setImmediate(); };
+/** @typedef {'' | 'no' | 'before' | 'after' | 'cut' | 'proxy'} How as it should; refused with a reason; no answer, and
+ * nothing stored; stored, and no answer; stored, and half an answer; nothing stored, and an answer from something
+ * between the page and its server */
+
+const PANELS = [{ id: 'block-inspector', mount: (/** @type {any} */ ctx) => mountBlockInspector(ctx) },
+  { id: 'binding', mount({ editor: el, details, setFields, onBusy }) {
+    const binding = mountBindingPanel(el, details, { onFields: setFields });
+    onBusy((busy) => busy ? binding.sync() : binding.setFields(el.fields ?? []));
+    return binding.load;
+  } }];
+
+function server() {
+  const start = initialPage().sections[0], waiting = /** @type {(() => void)[]} */ ([]);
+  const s = { page: /** @type {any} */ ({ section: structuredClone(start), fields: [], values: {}, rev: '1',
+    start: true }), how: /** @type {How} */ (''), hold: false, asked: /** @type {string[]} */ ([]),
+  /** The page as this author last had it on the server, whoever has changed it since. */ mine: /** @type {any} */ (null),
+  waiting: () => waiting.length,
+  /** Lets one answer come. */ async answer(/** @type {How} */ how = '') {
+    s.how = how; waiting.shift()?.(); await settled(); s.how = '';
+  },
+  async settle() { await settled(); while (waiting.length) await s.answer(); },
+  /** Somebody else stores this in the first block. */ theirs(/** @type {string} */ words) {
+    const section = structuredClone(s.page.section);
+    section.blocks[0].text = words;
+    s.page = { ...s.page, section, start: false, rev: String(Number(s.page.rev) + 1) };
+  } };
+  const answer = async (/** @type {string} */ path, /** @type {any} */ init) => {
+    s.asked.push(`${init?.method ?? 'GET'} ${path}`);
+    if (s.hold) await new Promise((done) => { waiting.push(() => done(undefined)); });
+    const { how } = s, sent = init?.body ? JSON.parse(init.body) : undefined;
+    if (how === 'before') throw new TypeError('Failed to fetch');
+    if (how === 'proxy') return new Response('<h1>Bad gateway</h1>', { status: 502 });
+    if (how === 'no') return Response.json({ error: 'The disk is full.' }, { status: 500 });
+    if (init?.method) {
+      if (sent.rev !== s.page.rev) return Response.json({ error: 'changed' }, { status: 409 });
+      const rev = String(Number(s.page.rev) + 1);
+      s.page = path === '/api/reset' ? { section: structuredClone(start), fields: [], values: {}, rev, start: true }
+        : { section: sent.section, fields: sent.fields ?? [], values: sent.values ?? {}, rev };
+      s.mine = s.page;
+    }
+    if (how === 'after') throw new TypeError('Failed to fetch');
+    if (how === 'cut') return new Response('{"section":', { headers: { 'content-type': 'application/json' } });
+    s.mine = s.page;
+    return Response.json(s.page);
+  };
+  return Object.assign(s, { fetch: answer });
+}
+
+/** @param {any} t */
+export async function ownPage(t) {
+  const s = server();
+  t.mock.method(globalThis, 'fetch', s.fetch);
+  view.sessionStorage.clear();
+  // The page listens to the document for good: what this one adds goes with it.
+  /** @type {any[]} */ const heard = [];
+  for (const on of [view, document]) {
+    const add = on.addEventListener;
+    on.addEventListener = (/** @type {any[]} */ ...how) => { heard.push([on, ...how]); add.apply(on, how); };
+    t.after(() => { Reflect.deleteProperty(on, 'addEventListener'); });
+  }
+  t.after(async () => {
+    /** @type {any} */ (document.activeElement)?.blur?.();
+    await settled();
+    for (const [on, ...how] of heard) on.removeEventListener(...how);
+    document.body.replaceChildren();
+    await settled();
+  });
+  document.body.replaceWith(document.importNode(body, true));
+  const editor = /** @type {any} */ (document.querySelector('bp-agility'));
+  mountUndoKeys(document, () => barUndo(editor), () => barUndo(editor, 'redo'));
+  mountMore(document);
+  await bootStandalone(editor, /** @type {any} */ (PANELS));
+  mountPage(document, editor);
+  await settled();
+  s.hold = true;
+  const byId = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
+  const at = () => /** @type {any} */ (document.activeElement ?? document.body);
+  const key = async (/** @type {string} */ name, props = {}) => {
+    at().dispatchEvent(new view.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...props }));
+    await settled();
+  };
+  /** Letters as a browser types them: only where they are taken. */
+  const type = async (/** @type {string} */ words) => {
+    for (const letter of words) {
+      const box = at();
+      if (!/^(textarea|input)$/.test(box.localName) || box.readOnly || box.disabled) continue;
+      const how = { bubbles: true, cancelable: true, data: letter };
+      if (!box.dispatchEvent(new view.InputEvent('beforeinput', how))) continue;
+      box.setRangeText(letter, box.value.length, box.value.length, 'end');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await settled();
+    }
+  };
+  /** A press as with a mouse: what was written in ends first. @param {any} node a button of BarkUI's */
+  const press = async (node) => {
+    if (node.hasAttribute('disabled') || node.closest('[hidden]')) return false;
+    node.dispatchEvent(new view.MouseEvent('pointerdown', { bubbles: true }));
+    at()?.blur?.();
+    node.querySelector('button')?.focus();
+    await settled();
+    node.dispatchEvent(new view.MouseEvent('pointerup', { bubbles: true }));
+    if (node.hasAttribute('disabled') || node.closest('[hidden]')) return false;
+    node.dispatchEvent(new view.MouseEvent('click', { bubbles: true }));
+    node.dispatchEvent(new CustomEvent('action', { bubbles: true, detail: { waitUntil() {} } }));
+    await settled();
+    return true;
+  };
+  const dialogs = () => /** @type {any[]} */ ([...document.querySelectorAll('ui-dialog')]);
+  /** What an open question says, or ''. */
+  const question = () => dialogs().find(({ open }) => open)
+    ?.querySelector('[data-slot=dialog-description]')?.textContent ?? '';
+  /** Answers it: with the value of its button, or '' for Cancel. */
+  const say = async (/** @type {string} */ value) => {
+    const one = dialogs().find(({ open }) => open);
+    if (!one) throw new Error('nothing is asked');
+    one.open = false;
+    one.dispatchEvent(new CustomEvent('openchange', { detail: { value: false, returnValue: value } }));
+    await settled();
+  };
+  /** What stands in the bar's place for words, its buttons in brackets. */
+  const line = () => [...document.querySelector('[data-slot=agility-said-line]')?.children ?? []]
+    .filter((part) => !(/** @type {any} */ (part).hidden)).flatMap((part) => [...part.children])
+    .filter((node) => !(/** @type {any} */ (node).hidden) && node.localName !== 'ui-dialog')
+    .filter((node) => node.textContent?.trim())
+    .map((node) => node.localName === 'ui-button' ? `[${node.textContent?.trim()}]` : node.textContent).join(' ');
+  /** Undo reset, wherever it is offered. */
+  const undoButton = () => ['undo-reset', 'undo-reset-more'].map(byId)
+    .find((node) => node && !node.closest('[hidden]'));
+  return { s, editor, document, byId, at, key, type, press, question, say, line, undoButton,
+    /** Opens a block's text and writes at its end. */
+    async write(/** @type {string} */ id, /** @type {string} */ words, end = 'Escape') {
+      editor.focusBlock(id);
+      await settled();
+      await key('Enter');
+      await type(words);
+      if (end) await key(end);
+    },
+    words: () => /** @type {string[]} */ (editor.section.blocks.map((/** @type {any} */ b) => b.text)),
+    stored: () => /** @type {string[]} */ (s.page.section.blocks.map((/** @type {any} */ b) => b.text)),
+    /** Whether leaving the page asks. */
+    asks: () => !view.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+    /** The field in the panel with this name. */
+    field: (/** @type {string} */ name) => /** @type {any} */ ([...document.querySelectorAll(
+      `[data-slot=agility-block-inspector] [name=${name}]`)].find((node) => !node.closest('[hidden]'))),
+    async reset(yes = true) {
+      await press(byId('reset'));
+      if (yes && question()) await say('reset');
+    },
+  };
+}

@@ -111,9 +111,9 @@ test('Load asks first, says the edit is lost for good, and moves focus to the fi
   conflict.sync(true, false);
   const dialog = /** @type {HTMLElement & { open?: boolean }} */ (part('ui-dialog'));
   assert.equal(part('ui-dialog-title').textContent, 'Load the newer version?');
-  assert.equal(part('ui-dialog-description').textContent, LOST);
   assert.match(LOST, /will be lost\. This can’t be undone\./);
   press('load-newer');
+  assert.equal(part('ui-dialog-description').textContent, LOST);
   assert.equal(dialog.open, true);
   assert.equal(loads(), 0, 'nothing loads before the confirm');
 

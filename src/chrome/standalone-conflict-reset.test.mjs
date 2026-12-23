@@ -31,7 +31,7 @@ async function afterReset(t) {
   return { ...parts, made, section };
 }
 
-test('while a save conflict stands, Reset waits for Load with its reason, and Undo reset is gone', async (t) => {
+test('while a save conflict stands, Reset waits for Load with its reason, and Undo reset does too', async (t) => {
   const { editor, elements, fetch, made, initial } = await afterReset(t);
   assert.equal(made.get('reset-held').hidden, true);
   fetch.mock.mockImplementationOnce(REFUSED);
@@ -43,17 +43,21 @@ test('while a save conflict stands, Reset waits for Load with its reason, and Un
   assert.equal(editor.getAttribute('draft-unsaved'), 'conflict');
   assert.equal(elements.get('reset').attributes.get('disabled'), true);
   assert.equal(made.get('reset-held').hidden, false, 'Reset says why under it');
-  assert.equal(elements.get('undo-reset').hidden, true, 'its page would go over the newer version');
+  assert.equal(elements.get('undo-reset').hidden, true);
+  assert.equal(made.get('undo-reset-more').attributes.get('disabled'), true,
+    'its page would go over the newer version');
   assert.equal(elements.get('proof-summary').textContent, `${HELD}, then run Check page.`);
   assert.equal(elements.get('check').attributes.get('disabled'), true);
   const calls = fetch.mock.callCount();
   pressReset(elements);
-  elements.get('undo-reset').dispatchEvent(new Event('action'));
+  for (const button of [elements.get('undo-reset'), made.get('undo-reset-more')]) {
+    button.dispatchEvent(new Event('action'));
+  }
   await setImmediate();
   assert.equal(fetch.mock.callCount(), calls, 'nothing is sent');
 });
 
-test('an Undo reset refused for a newer version says so, and Load takes the newer page without asking',
+test('an Undo reset refused for a newer version says so, and Load asks only for the page from before Reset',
   async (t) => {
     const { doc, editor, elements, fetch, made, initial } = await afterReset(t);
     fetch.mock.mockImplementationOnce(REFUSED);
@@ -73,7 +77,8 @@ test('an Undo reset refused for a newer version says so, and Load takes the newe
     fetch.mock.mockImplementationOnce(async () => Response.json(newer));
     editor.focusBlock = () => true;
     made.get('load-newer').dispatchEvent(new Event('action'));
-    assert.notEqual(made.get('dialog').open, true, 'nothing is lost, so nothing is asked');
+    assert.equal(made.get('dialog').open, true, 'Undo reset still has that page, and Load would take it');
+    made.get('dialog').dispatchEvent(new CustomEvent('openchange', { detail: { value: false, returnValue: 'load' } }));
     await setImmediate();
     await setImmediate();
     assert.equal(editor.rev, '5');

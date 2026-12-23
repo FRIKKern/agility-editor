@@ -1,6 +1,9 @@
-import { DRAFT_SIZE_HELP } from '../model/draft-size.js';
 import { createChromeButton } from './button.js';
+import { onNewWords } from './lost-words.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
+import { DraftConflict } from './standalone-request.js';
+
+export { DraftConflict, draftSender, notChecked, requestStandalone, UNREACHABLE } from './standalone-request.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 
@@ -9,16 +12,18 @@ import { putSaid, sayIn, settleSaid } from './said-place.js';
  * (../element/standalone-leave.js). */
 export const HOLDS_CHANGES = Symbol('holds changes');
 
-export class DraftConflict extends Error { name = 'DraftConflict'; }
-
-/** As Check page says it: the editor's server, not a "save service" the author never chose. */
-export const UNREACHABLE = 'Couldn’t reach the editor’s server. Try again in a moment.';
-
 /** An Undo reset the server refused because the page changed after the reset. */
 export const AFTER_RESET = 'This page changed somewhere else after the reset, so the reset can’t be undone.';
 
 /** A Reset, or a Redo of one, the server refused because the page changed after this tab last saw it. */
 export const NOT_RESET = 'This page changed somewhere else, so it wasn’t reset.';
+
+/** Nobody answered, so it may be done or not. */
+export const NO_ANSWER = {
+  reset: 'It isn’t clear whether the page was reset. There was no answer. Your edits are still here. Retry save keeps '
+    + 'them.',
+  restore: 'It isn’t clear whether the reset was undone. There was no answer. Press Undo reset again.',
+};
 
 const WHAT = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' };
 /** What is said when that failed, and in little room: the reason where it fits, and always what didn't happen.
@@ -27,35 +32,6 @@ export function couldNot(kind, why) {
   const first = `Could not ${WHAT[kind]}.`;
   return { text: `${first} The page is unchanged. ${why}`, how: { shown: `${first} ${why}`, short: first } };
 }
-
-/** @param {string} path @param {RequestInit} [options] */
-export async function requestStandalone(path, options) {
-  // A write says JSON: the dev server refuses a browser write that does not (scripts/lib/draft.mjs writeRefusal).
-  const init = options?.method ? { ...options, headers: { 'content-type': 'application/json', ...options.headers } }
-    : options;
-  let response;
-  try { response = await fetch(path, init); }
-  catch (error) {
-    if (error instanceof TypeError) throw new Error(UNREACHABLE, { cause: error });
-    throw error;
-  }
-  if (response.status === 413) throw new Error(DRAFT_SIZE_HELP);
-  if (response.status === 409) {
-    throw new DraftConflict('This page changed somewhere else, so your last edit wasn’t saved.');
-  }
-  if (response.ok) return response.json();
-  const data = await response.json().catch(() => ({}));
-  throw new Error(data.error || 'The editor’s server refused the request.');
-}
-
-/** Why Check page has no result. @param {Error} error */
-export const notChecked = (error) => error.cause instanceof TypeError
-  ? 'Check page couldn’t reach the editor’s server, so this version wasn’t checked. Try again.'
-  : `This version wasn’t checked. ${error.message}`;
-
-/** Stores the page, or resets it when there is none. @param {object | null} section @param {string} body */
-export const sendDraft = (section, body) =>
-  requestStandalone(section ? '/api/draft' : '/api/reset', { method: section ? 'PUT' : 'POST', body });
 
 /**
  * @param {import('./standalone-shell.js').ShellEditor} editor
@@ -72,6 +48,10 @@ export function createSaveState(editor, retry, region) {
   let sent = false;
   /** Whether a save failed and none has succeeded since. */
   let unsaved = false;
+  /** Whether a Reset or an Undo reset got no answer, and nothing has been answered since. */
+  let unclear = false;
+  /** Whether Undo reset is the way on, and not Retry save. */
+  let undoAgain = false;
   /** What a saved page must have fixed before it can be published. */
   let notes = '';
   /** Whether the author pressed Retry save, as against a save an edit starts by itself. */
@@ -100,7 +80,9 @@ export function createSaveState(editor, retry, region) {
     const own = status ? [status, ...undo ? [undo] : []] : [];
     if (status) {
       // Undo reset is offered also when it was tried and refused, and the line has no words.
-      putSaid(editor, own, () => status.hasAttribute('data-stands') ? 'stands' : 'answer', { fits: true,
+      // What only stands to be known never hides that a save is on its way.
+      const stands = () => saving ? 'check' : 'stands';
+      putSaid(editor, own, () => status.hasAttribute('data-stands') ? stands() : 'answer', { fits: true,
         speaks: () => !!status.textContent || !!undo && !undo.hidden, empty() { status.textContent = ''; } });
       answer = (text, how) => {
         status.removeAttribute('data-stands');
@@ -173,6 +155,11 @@ export function createSaveState(editor, retry, region) {
     settleSaid(region);
   }
 
+  // "Saved." is about the whole page: it goes when something isn't in the page any more.
+  onNewWords(editor, () => {
+    if (/^Saved\.(\n|$)/.test(region.textContent)) show('', true, notes);
+  });
+
   return {
     get hasError() { return Boolean(saveError); },
     get conflicted() { return conflicted; },
@@ -200,15 +187,16 @@ export function createSaveState(editor, retry, region) {
       saving = false;
       saveError = '';
       conflicted = false;
-      sent = unsaved = false;
+      sent = unsaved = unclear = undoAgain = false;
       guard();
     },
-    /** @param {import('./barkpark-answer.js').DraftError} error
+    /** @param {import('./barkpark-answer.js').DraftError & import('./standalone-request.js').RequestError} error
      * @param {import('./standalone-shell.js').SaveKind} kind */
     failed(error, kind) {
-      saving = answering = false;
+      saving = answering = undoAgain = false;
       sent = false;
-      unsaved ||= kind === 'save';
+      const lost = error.noAnswer && (kind === 'reset' || kind === 'restore');
+      unsaved ||= kind === 'save' || lost;
       guard();
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
         // Nothing of the author's is unsaved: the page is the saved one. The way forward is Load, as after a save's.
@@ -222,19 +210,24 @@ export function createSaveState(editor, retry, region) {
         notes = '';
         offer(error.toFix?.blocks);
         show(saveError);
+      } else if (lost) {
+        unclear = true;
+        undoAgain = kind === 'restore';
+        saveError = NO_ANSWER[kind];
+        show(saveError);
       } else {
         const { text, how } = couldNot(kind, error.message);
         // It answers what the author did, and nothing is wrong with the page: what they do next is answered too.
         if (answer && !saveError) {
           show(''); // An older message would hide it.
           answer(text, how);
-        } else show(`${text} ${saveError}`.trim());
+        } else show(unclear ? saveError = text : `${text} ${saveError}`.trim());
       }
     },
     /** The page it was about is no longer open. */
     forget() {
       saveError = notes = '';
-      saving = answering = conflicted = sent = unsaved = false;
+      saving = answering = conflicted = sent = unsaved = unclear = undoAgain = false;
       offer();
       guard();
       show('');
@@ -243,7 +236,7 @@ export function createSaveState(editor, retry, region) {
       if (!saving) show(saveError ? `${saveError} ${message}` : message);
     },
     syncRetry(locked) {
-      const hide = !saveError || conflicted;
+      const hide = !saveError || conflicted || undoAgain;
       if (hide && doc.activeElement && retry.contains(doc.activeElement)) {
         if (conflicted) region.focus();
         else toPage();

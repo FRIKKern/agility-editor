@@ -93,7 +93,8 @@ export function madeParts(doc) {
       if (name === 'id') made.set(value, node);
       set(name, value);
     };
-    if (tag === 'ui-dialog') made.set('dialog', node);
+    // The conflict's is made first.
+    if (tag === 'ui-dialog' && !made.has('dialog')) made.set('dialog', node);
     return node;
   };
   return made;
