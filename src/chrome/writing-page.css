@@ -88,6 +88,7 @@
   }
   @media (forced-colors: active) {
     & :is([data-slot=segmented-control-item], [data-slot$=canvas]) { border-color: Canvas; }
+    & [data-slot=segmented-control-item][data-checked] { border-color: Highlight; }
     & [data-slot=agility-bar]:not([data-under]) { --bar-line: Canvas; }
   }
 }
