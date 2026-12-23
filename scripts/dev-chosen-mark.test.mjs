@@ -133,6 +133,9 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     const held = await evaluate(place);
     await mouse('mouseReleased', { x: from.x, y: to.y });
     await until(() => evaluate(`${editor}.readOnly === false && ${editor}.rev !== '${rev}'`), Boolean);
+    // The line and the handles come when the block has landed.
+    await paint();
+    await until(() => evaluate(`${node('b5')}.getAnimations({ subtree: true }).length`), n => n === 0);
     await mark('dropped', { lines: [1], handles: ['e', 's', 'se'] });
     equal((await evaluate(place)).scroll, held.scroll, 'the page stays');
     const low = `${query('.inspector')}.hasAttribute('data-low')`;

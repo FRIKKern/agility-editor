@@ -1,9 +1,10 @@
-// What a drag or a resize shows of where it will land: a dashed box round the block while its edge is pulled, a frame on the grid while
-// a block is carried, and in an article, where it goes between two others, a line there (landing-line.js).
+// What a drag or a resize shows of where it will land: a dashed box round the block while its edge is pulled, a frame
+// on the grid while a block is carried, and in an article a line, between two others or at its new left side
+// (landing-line.js).
 export { edgeScroll } from './edge-scroll.js';
 export { holdBlocks } from './held-blocks.js';
 export { landingLine } from './landing-line.js';
-export { holdSize } from './size-in-hand.js';
+export { pullSize } from './size-in-hand.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 /** `home`: the box on the grid when it was taken. `offset`: from the box on the grid to the block as it is drawn.
@@ -31,7 +32,7 @@ const isHome = ({ home, offset: own }, box, offset) =>
  * @param {HTMLElement} canvas @param {Preview[]} previews @param {Box[]} boxes on the grid
  * @param {Box[] | null | undefined} landing where the blocks will be drawn, when that is known
  * @param {Box | null} slot one place in an article for all of them, from the first box: one outline, however many
- * blocks are on their way there @param {'dashed' | 'frame'} look */
+ * blocks are on their way there @param {'dashed' | 'frame' | 'line'} look */
 export function showGhosts(canvas, previews, boxes, landing, slot, look) {
   previews.forEach((preview, i) => {
     if (slot && i) { preview.ghost?.remove(); preview.ghost = null; return; }
@@ -39,9 +40,11 @@ export function showGhosts(canvas, previews, boxes, landing, slot, look) {
       const ghost = canvas.ownerDocument.createElement('div');
       ghost.dataset.slot = 'agility-ghost';
       ghost.setAttribute('aria-hidden', 'true');
-      if (look === 'frame') ghost.style.border = `${THICK}px solid var(--ui-ring-border)`;
       preview.ghost = ghost;
       canvas.append(ghost);
+    }
+    if (look !== 'dashed') {
+      preview.ghost.style.border = look === 'frame' ? `${THICK}px solid var(--ui-ring-border)` : '0';
     }
     const box = landing?.[i] ?? boxes[i], offset = landing ? STILL : slot ?? preview.offset;
     paint(preview.ghost, box, offset);

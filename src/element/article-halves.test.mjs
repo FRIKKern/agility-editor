@@ -1,4 +1,4 @@
-// Where a carried block lands in an article: the middle of the block under the pointer decides.
+// Where a carried block lands in an article: its edge in front, and the middles of the others, decide.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { startPage } from '../../scripts/lib/start-page.mjs';
@@ -23,7 +23,7 @@ function open(chosen, app) {
   /** The block the line stood at when it was let go, and whether it was over it. */ let line = '';
   const drag = (/** @type {string} */ id, /** @type {number} */ from, /** @type {number} */ to) => {
     for (const [type, y] of /** @type {const} */ ([['pointerdown', from], ['pointermove', to], ['pointerup', to]])) {
-      if (type === 'pointerup') line = canvas.querySelector('[data-at]')?.getAttribute('data-at') ?? '';
+      if (type === 'pointerup') line = canvas.querySelector('[data-at]')?.getAttribute('data-at') ?? 'none';
       dispatchFrom(type === 'pointerdown' ? block(id) : canvas, type,
         { isPrimary: true, button: 0, pointerId: 7, clientX: 300, clientY: y, shiftKey: false });
     }
@@ -38,15 +38,24 @@ function open(chosen, app) {
   return { el, details, drag, shown, order: () => el.section.blocks.map((/** @type {any} */ b) => b.id).join() };
 }
 
-/** @type {readonly [string, number, number, string][]} what is carried, from where, to where, and the order then */
-const DROPS = [['p1', 130, 170, 'h1,p1,img,a1'], ['p1', 130, 264, 'h1,p1,img,a1'], ['p1', 130, 268, 'h1,img,p1,a1'],
-  ['p1', 130, 390, 'h1,img,p1,a1'], ['p1', 130, 396, 'h1,img,a1,p1'], ['p1', 130, 46, 'h1,p1,img,a1'],
-  ['p1', 130, 44, 'p1,h1,img,a1'], ['h1', 40, 264, 'p1,h1,img,a1'], ['h1', 40, 268, 'p1,img,h1,a1'],
-  ['h1', 40, 900, 'p1,img,a1,h1']];
+/** What is carried, from where, to where, and the order then. The title is drawn from 0 to 90, the text to 166, the
+ * picture to 366 and the button to 420. @type {readonly [string, number, number, string][]} */
+const DROPS = [
+  // Down, the lower edge must pass a middle: 128, 266 and 393.
+  ['p1', 130, 229, 'h1,p1,img,a1'], ['p1', 130, 231, 'h1,img,p1,a1'], ['p1', 130, 356, 'h1,img,p1,a1'],
+  ['p1', 130, 358, 'h1,img,a1,p1'], ['h1', 40, 77, 'h1,p1,img,a1'], ['h1', 40, 79, 'p1,h1,img,a1'],
+  ['h1', 40, 217, 'p1,img,h1,a1'], ['h1', 40, 900, 'p1,img,a1,h1'], ['img', 260, 286, 'h1,p1,img,a1'],
+  ['img', 260, 288, 'h1,p1,a1,img'],
+  // Up, the upper one: 266, 128 and 45.
+  ['p1', 130, 86, 'h1,p1,img,a1'], ['p1', 130, 84, 'p1,h1,img,a1'], ['img', 260, 223, 'h1,p1,img,a1'],
+  ['img', 260, 221, 'h1,img,p1,a1'], ['img', 260, 138, 'img,h1,p1,a1'], ['a1', 400, 299, 'h1,p1,a1,img'],
+  ['a1', 400, 78, 'a1,h1,p1,img'],
+  // Where in the block the hand is counts for nothing.
+  ['img', 170, 198, 'h1,p1,a1,img'], ['img', 360, 388, 'h1,p1,a1,img'], ['img', 360, 321, 'h1,img,p1,a1']];
 
 // Before, a carried block always passed the one under the pointer. Barely over a tall picture it then landed far below
-// the window. Now it goes in at the edge nearest the hand. The picture is drawn from 166 to 366, the button to 420.
-test('over the upper half of a block it goes in before it, over the lower half after it, in its own columns', () => {
+// the window, and a tall picture that was held in the middle went nowhere before the hand was out of it.
+test('it goes past a block when the edge in front has passed its middle, and keeps its columns', () => {
   const columns = (/** @type {any} */ section) => Object.fromEntries(Object.entries(section.layout.frames.wide.places)
     .map(([id, { area }]) => [id, [area[1], area[3]]]));
   for (const [id, from, to, order] of DROPS) {

@@ -2,10 +2,10 @@ import { articleFlow, articleTarget } from './article-flow.js';
 import { startDrag, updateDrag } from '../core/gesture/drag.js';
 import { startResize, updateResize } from '../core/gesture/resize.js';
 import { pulled, rehearsal } from './drop-shown.js';
-import { edgeScroll, holdBlocks, holdSize, landingLine, showGhosts } from './ghosts.js';
+import { edgeScroll, holdBlocks, landingLine, pullSize, showGhosts } from './ghosts.js';
 import { measureGrid } from './grid-measure.js';
 import { liveBlock, selectionFocusTarget } from './grid.js';
-import { MOTION, staysPut, storeDrop } from './let-go.js';
+import { inWindow, MOTION, staysPut, storeDrop } from './let-go.js';
 import { onceAFrame } from './once-a-frame.js';
 import { derivedPlaces, widthKey } from './width-key.js';
 
@@ -31,8 +31,8 @@ const THRESHOLD = 4;
  * @typedef {{ id: number, blockId: string, block: HTMLElement, context: Context, state: State | null,
  *   flow: boolean, slot?: ReturnType<typeof articleTarget>,
  *   measurement: Measurement | null, origin: { x: number, y: number }, previews: Preview[], dragged: boolean,
- *   from: { x: number, y: number }, hold?: ReturnType<typeof holdBlocks>,
- *   size?: ReturnType<typeof holdSize>,
+ *   from: { x: number, y: number, page: number }, hold?: ReturnType<typeof holdBlocks>,
+ *   size?: import('./size-in-hand.js').Size,
  *   at: PointerEvent, frame: ReturnType<typeof onceAFrame>, drawn?: boolean,
  *   shown?: ReturnType<typeof rehearsal>, proposal?: import('./drop-shown.js').Proposal }} Press
  * @param {HTMLElement} canvas
@@ -52,8 +52,7 @@ export function createPointer(canvas, host) {
     canvas.style.cursor = '';
     canvas.ownerDocument.defaultView.removeEventListener?.('blur', cancel);
     for (const { ghost } of previews) ghost?.remove();
-    hold?.letGo();
-    size?.letGo();
+    (hold ?? size)?.letGo();
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     return true;
   }
@@ -105,7 +104,8 @@ export function createPointer(canvas, host) {
     // Several blocks on a host that can't take a new order still never land on others: they only go sideways.
     const flow = (group || context.flow !== false) && !dir && !ev.altKey && articleFlow(section, frame, ids);
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
-      from: { x: ev.clientX, y: ev.clientY }, dragged: false, at: ev,
+      from: { x: ev.clientX, y: ev.clientY, page: canvas.ownerDocument.defaultView.scrollY ?? 0 },
+      dragged: false, at: ev,
       frame: onceAFrame(canvas.ownerDocument.defaultView, follow) };
     canvas.ownerDocument.defaultView.addEventListener?.('scroll', scrolled, true);
     canvas.ownerDocument.defaultView.addEventListener?.('blur', cancel);
@@ -117,12 +117,10 @@ export function createPointer(canvas, host) {
   function track(/** @type {PointerEvent} */ ev) {
     const active = current();
     if (!active || ev.pointerId !== active.id) return null;
-    const { state, measurement, origin } = active;
     active.at = ev;
-    if (!active.dragged) {
-      const point = state ? measurement.point(ev) : { x: ev.clientX, y: ev.clientY };
-      active.dragged = Math.hypot(point.x - origin.x, point.y - origin.y) >= THRESHOLD;
-    }
+    // It is the hand that lifts a block: a page that scrolls under a press does not.
+    const { x, y } = active.from;
+    active.dragged ||= Math.hypot(ev.clientX - x, ev.clientY - y) >= THRESHOLD;
     return active;
   }
 
@@ -143,32 +141,35 @@ export function createPointer(canvas, host) {
   function take(active) {
     const { state, previews, at, from } = active;
     if (!state || 'dir' in state) return;
+    // What the page has scrolled since the press counts as carrying, for the picture in the hand too.
+    if (!active.hold) from.y -= (canvas.ownerDocument.defaultView.scrollY ?? 0) - from.page;
     active.hold ??= holdBlocks(canvas, previews.map(({ node }) => node), state.copy === true);
     active.hold.follow(at.clientX - from.x, at.clientY - from.y, at.shiftKey);
   }
 
   /** Works out where the drop goes and draws it. @param {Press} active */
   function draw(active) {
-    take(active);
+    if (active.flow || active.drawn) take(active);
     aim(active);
-    const { state, previews } = active;
-    const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
+    const { state, previews, flow } = active, { colStart } = active.measurement.grid;
+    const all = 'members' in state ? state.members : [state], boxes = all.map(({ ghost }) => ghost);
     // A free drop closes the rows it leaves, and a row is as tall as what stands in it: the box is where it will land.
     if ('dir' in state) active.proposal = pulled(active.context, state);
-    else if (!active.flow) {
+    else if (!flow) {
       active.shown ??= rehearsal(canvas, active.frame.later);
       active.proposal = active.shown.propose(active.context, state);
     }
     const slot = active.slot ? active.measurement.offset(active.slot.node, boxes[0]) : null;
-    showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot, 'dir' in state ? 'dashed' : 'frame');
-    if ('dir' in state) {
-      // The block itself has the size of the hand.
-      const [{ node, home, offset, ghost }] = previews;
-      active.size ??= holdSize(canvas, node, state.dir);
-      ghost.style.height = `${active.size.pull(state.ghost, home, offset)}px`;
+    // To the side in an article: to the column it will stand in.
+    const sides = flow ? all.map(({ target }, i) => colStart[target[1] - 1] - previews[i].home.x) : [];
+    if (flow && !slot) boxes.forEach((box, i) => { boxes[i] = { ...box, x: previews[i].home.x + sides[i] }; });
+    showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot, 'dir' in state ? 'dashed'
+      : flow ? 'line' : 'frame');
+    if ('dir' in state) pullSize(canvas, active);
+    if (flow) landingLine(active, !inWindow(active) || (!active.slot && staysPut(active)), sides);
+    else if (!('dir' in state) && !inWindow(active)) {
+      previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
     }
-    if (active.slot) landingLine(active);
-    else if (active.flow && staysPut(active)) previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
     active.drawn = true;
   }
@@ -183,11 +184,16 @@ export function createPointer(canvas, host) {
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
     if (!active?.dragged) return;
-    const { hold } = active;
-    take(active);
-    // Just taken: where it lands is found in the next frame.
-    if (hold === active.hold) active.frame.now(); else active.frame.later();
-    if (active.state && !('dir' in active.state)) nearEdge();
+    // Another button of the mouse, or none: it goes home.
+    if (ev.pointerType === 'mouse' && ev.buttons !== 1) { cancel(); return; }
+    // Taking it up is work enough for one frame. In an article the block is in the hand at once, and where it lands is
+    // found in the next. Elsewhere the frame comes at once, and the block right after.
+    const { hold, flow, drawn } = active;
+    if (flow || drawn) take(active);
+    if (flow && hold !== active.hold) active.frame.later(); else active.frame.now();
+    if (!active.state || 'dir' in active.state) return;
+    if (!active.hold) active.frame.later();
+    nearEdge();
   });
   canvas.addEventListener('pointerup', (ev) => {
     const active = track(ev);
@@ -195,11 +201,9 @@ export function createPointer(canvas, host) {
     const { dragged, blockId } = active;
     // A resize still follows the pointer.
     if (dragged && active.state && (!active.drawn || 'dir' in active.state)) draw(active);
-    // Let go outside the window it goes home, as after Escape.
-    const { innerWidth = Infinity, innerHeight = Infinity } = canvas.ownerDocument.defaultView;
-    const inside = ev.clientX >= 0 && ev.clientY >= 0 && ev.clientX <= innerWidth && ev.clientY <= innerHeight;
     const { state } = active, held = active.hold ?? active.size;
-    if (dragged && !inside) { cancel(); return; }
+    // The size of a block is kept wherever it is let go.
+    if (dragged && state && !('dir' in state) && !inWindow(active)) { cancel(); return; }
     active.hold = active.size = undefined;
     cancel();
     if (!dragged) {

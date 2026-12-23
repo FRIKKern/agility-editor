@@ -6,6 +6,7 @@
 import { dragAxis } from '../core/gesture/drag-axis.js';
 import { isCalm, MOTION } from './motion.js';
 import { PAPER } from './prose.js';
+import { whenAnswered } from './when-answered.js';
 
 /** @typedef {{ left: number, top: number, right: number, bottom: number }} Edges */
 /** The room to the grid's right side, in px. */
@@ -57,9 +58,11 @@ export function slide(canvas, was, held) {
     const how = { duration: carried ? MOTION.land : MOTION.makeRoom, easing: MOTION.ease };
     const fly = [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }];
     content.animate(fly, how);
+    // A block's box is as opaque as the page, and stands where the block will be: it would hide words that glide by.
+    // The frame round the chosen one and its handles come when it has landed.
+    const clear = { backgroundColor: 'transparent', ...carried && { zIndex: 2147483645, borderColor: 'transparent' } };
+    node.animate([clear, clear], how);
     if (!carried) continue;
-    // The frame round the chosen block and its handles come when it has landed.
-    node.animate([1, 2].map(() => ({ zIndex: 2147483645, borderColor: 'transparent' })), how);
     for (const part of node.querySelectorAll('[data-resize]')) part.animate([{ opacity: 0 }, { opacity: 0 }], how);
     if (!isWords(content)) continue;
     const sheet = sheetFor(content, to, box, node);
@@ -76,24 +79,6 @@ export const seen = (canvas) => new Map(blocksOf(canvas).flatMap((node) => {
   const box = boxOf(contentOf(node));
   return box ? [[idOf(node), box]] : [];
 }));
-
-/** Runs `land` in the next frame, before it is drawn: the page may scroll to what was dropped, and then all of it
- * slides. While an app has the drop, and hasn't answered, it waits for that.
- * @param {HTMLElement} canvas @param {HTMLElement | undefined} first one that was let go
- * @param {(() => boolean) | undefined} waits @param {() => void} land @returns {(() => void) | undefined} stops that */
-export function whenAnswered(canvas, first, waits, land) {
-  const win = canvas.ownerDocument.defaultView, editor = canvas.parentElement, Observer = win?.MutationObserver;
-  if (!first?.isConnected || !Observer || !waits?.()) {
-    if (win?.requestAnimationFrame) win.requestAnimationFrame(land); else land();
-    return;
-  }
-  // The page is drawn again when the app has answered, whatever it said. A no that draws nothing is an error only.
-  const answered = () => { if (!first.isConnected || !waits()) land(); };
-  const observer = new Observer(answered), refused = () => setTimeout(answered);
-  observer.observe(canvas, { childList: true });
-  editor?.addEventListener('bp-agility:error', refused);
-  return () => { observer.disconnect(); editor?.removeEventListener('bp-agility:error', refused); };
-}
 
 /** A picture of `node` where it is seen, in `layer`. @param {HTMLElement} layer @param {HTMLElement} node */
 function picture(layer, node) {

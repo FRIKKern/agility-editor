@@ -8,10 +8,11 @@ import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { GHOST, keepLow } from './inspector-low.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
+import { pressRest } from './press-rest.js';
 import { locked } from './save-lock.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
-const CANVAS = '[data-slot=agility-canvas]';
+const CANVAS = '[data-slot=agility-canvas]', TEXT = '[data-slot=agility-text]';
 /** The room kept above a block brought in by its top, for its focus ring. */
 const RING = 16;
 /** Between the block's edge and the sheet, for its frame. */
@@ -31,6 +32,8 @@ const WRITES = /^(.|Shift|Alt|AltGraph|Control|Meta|CapsLock|Dead|Process|Uniden
  * in words or a picture the page stays where it is, until the author does something else. The block's handle, and
  * Escape from the text that was pressed, are about the block: then the page moves once, and only as much as brings the
  * block out from under the sheet. The column covers nothing, so beside it nothing moves.
+ * With nothing chosen the sheet is away, and words are seen and tapped where it comes up (panel-away.js). Until it is
+ * there the page stays still, so that a second tap finds the words where the first one did.
  * @param {Document} doc @param {ShellEditor} editor
  */
 function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
@@ -98,22 +101,31 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
     if (how === 'still') how = 'uncover';
     reveal();
   });
+  const rest = pressRest(editor);
+  /** Whether the press was a drag: no second tap comes, and the page moves before the block lands, not under it. */
+  let dragged = false;
+  const tapped = () => !dragged && !how && aside.style.visibility === 'hidden' && rest.resting()
+    && !editor.querySelector(TEXT);
   const release = () => {
     pressed = false;
-    if (pending) reveal();
+    if (pending && !tapped()) reveal();
   };
+  rest.over(() => { if (pending && !pressed) reveal(); });
   const queueReveal = () => {
-    if (pressed) pending = true;
+    if (pressed || tapped()) pending = true;
     else reveal();
   };
   win.addEventListener('pointerdown', ({ pointerType, target }) => {
     pressed = true;
-    pending = false;
+    pending = dragged = false;
     const at = /** @type {Element} */ (target);
     how = pointerType !== 'mouse' || !at.closest?.(CANVAS) ? '' : at.closest('[data-grip]') ? 'uncover' : 'still';
   }, true);
   // A drop leaves the page as it was, whatever it was held by.
-  win.addEventListener('pointerup', () => { if (how && editor.querySelector(GHOST)) how = 'still'; }, true);
+  win.addEventListener('pointerup', () => {
+    dragged = Boolean(editor.querySelector(GHOST));
+    if (how && dragged) how = 'still';
+  }, true);
   // Once the author scrolls, the page is where they want it.
   win.addEventListener('wheel', () => { if (how) how = 'still'; }, { capture: true, passive: true });
   win.addEventListener('pointerup', release);

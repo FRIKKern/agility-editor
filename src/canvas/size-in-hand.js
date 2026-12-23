@@ -3,8 +3,9 @@
 // taken out of the grid. Here the rows are kept as high as they are drawn, so the block can be any size and nothing
 // else moves until it is let go. Its words break as they will, and a picture keeps its shape: its height comes from its
 // width. Only what is seen: nothing here is stored.
-import { seen, slide, whenAnswered } from './held-blocks.js';
+import { seen, slide } from './held-blocks.js';
 import { isCalm, MOTION } from './motion.js';
+import { whenAnswered } from './when-answered.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
 
@@ -33,14 +34,15 @@ function settle(node, was) {
       { transformOrigin: '0 0', transform: 'none' }], how);
   }
   if (!moved) return;
-  // The frame round the chosen block and its handles come when it is still.
-  node.animate([1, 2].map(() => ({ zIndex: 2147483645, borderColor: 'transparent' })), how);
+  // The frame round the chosen block and its handles come when it is still. Its paper would hide words that glide by.
+  const clear = { backgroundColor: 'transparent', zIndex: 2147483645, borderColor: 'transparent' };
+  node.animate([clear, clear], how);
   for (const part of node.querySelectorAll('[data-resize]')) part.animate([{ opacity: 0 }, { opacity: 0 }], how);
 }
 
 /** Takes an edge or a corner of `node` in the hand. @param {HTMLElement} canvas @param {HTMLElement} node
  * @param {string} dir which one */
-export function holdSize(canvas, node, dir) {
+function holdSize(canvas, node, dir) {
   const win = canvas.ownerDocument.defaultView, id = node.dataset?.blockId ?? '';
   const old = { rows: canvas.style.gridTemplateRows ?? '', look: node.style.cssText ?? '' };
   const article = canvas.hasAttribute?.('data-article') && !node.style.getPropertyValue('--inset');
@@ -107,3 +109,14 @@ export function holdSize(canvas, node, dir) {
     },
   };
 }
+
+/** The block itself has the size of the hand, and the dashed box goes round it.
+ * @param {HTMLElement} canvas @param {import('./pointer.js').Press} press */
+export function pullSize(canvas, press) {
+  const { state, previews: [{ node, home, offset, ghost }] } = press;
+  if (!state || !('dir' in state) || !ghost) return;
+  press.size ??= holdSize(canvas, node, state.dir);
+  ghost.style.height = `${press.size.pull(state.ghost, home, offset)}px`;
+}
+
+/** @typedef {ReturnType<typeof holdSize>} Size */

@@ -8,15 +8,16 @@ export const editor = query('bp-agility');
 export const node = (/** @type {string} */ id) =>
   query(`[data-slot=agility-canvas] [data-block-id="${id}"]`);
 const words = 'The water comes from the harbour and is warmed by the old engine before it reaches the pool. ';
-const page = (/** @type {number} */ count) => Array.from({ length: count }, (_, i) => ({ id: `b${i}`,
+const page = (/** @type {number} */ count, /** @type {string[]} */ texts) =>
+  Array.from({ length: count }, (_, i) => ({ id: `b${i}`,
   ...i === 0 ? { type: 'heading', level: 1, heading: 'A year at the bathhouse' }
     : i % 9 === 5 ? { type: 'figure', src: '/media/start-shape.png', alt: 'A boat by the pier' }
-      : { type: 'paragraph', text: words.repeat(1 + i % 3) },
+      : { type: 'paragraph', text: texts[i] ?? words.repeat(1 + i % 3) },
   wide: [i + 1, 5, i + 2, 21], compact: [i + 1, 1, i + 2, 9] }));
 
-/** @param {any} t */
-export async function openPage(t, count = 14, width = 1440, theme = 'light') {
-  const tab = await lookTab(t, page(count), undefined, { mouse: true }), { send, evaluate } = tab;
+/** @param {any} t @param {string[]} [texts] the words of each block, where they are to be others */
+export async function openPage(t, count = 14, width = 1440, theme = 'light', texts = []) {
+  const tab = await lookTab(t, page(count, texts), undefined, { mouse: true }), { send, evaluate } = tab;
   await tab.view(width, theme, 900);
   await tab.open('/', `${editor}?.readOnly === false && !!${editor}.section`, theme);
   await evaluate(`Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
@@ -36,6 +37,15 @@ export async function openPage(t, count = 14, width = 1440, theme = 'light') {
     for (const type of Object.keys(cost)) { let from = 0;
       addEventListener(type, () => { from = performance.now(); }, true);
       addEventListener(type, () => { cost[type].push(Math.round(performance.now() - from)); }); }
+    // What a slow frame was spent on, in ms: which of the page's own functions, and its style and layout.
+    window.slow = [];
+    if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) { const end = e.startTime + e.duration, n = Math.round;
+        slow.push({ at: n(e.startTime), ms: n(e.duration),
+          layout: e.styleAndLayoutStart && n(end - e.styleAndLayoutStart),
+          did: e.scripts.map((s) => [n(s.duration), n(s.forcedStyleAndLayoutDuration), s.invoker,
+            s.sourceURL.split('/').pop(), s.sourceFunctionName].join(' ')) }); } })
+      .observe({ type: 'long-animation-frame' });
     addEventListener('pointermove', (ev) => { at = { x: ev.clientX, y: ev.clientY }; }, true);
     const look = (now) => { const held = document.querySelector('[data-held] [data-block-id]');
       const r = held?.firstElementChild.getBoundingClientRect();

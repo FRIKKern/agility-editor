@@ -89,6 +89,25 @@ test('what is pressed with a mouse stays where it is, until the author does some
   }
 });
 
+test('after a drag by finger the page moves at once, and not a moment later under the block that lands', () => {
+  const { window, editor, block, seen, at, select } = page();
+  /** @type {HTMLElement} */ (window.document.querySelector('.inspector')).style.visibility = 'hidden';
+  const send = (/** @type {string} */ type) => block.dispatchEvent(Object.assign(new window.Event(type,
+    { bubbles: true }), { pointerType: 'touch' }));
+  at(600, 800);
+  for (const drag of [false, true]) {
+    send('pointerdown');
+    select('h1');
+    const ghost = window.document.createElement('div');
+    ghost.dataset.slot = 'agility-ghost';
+    if (drag) editor.append(ghost);
+    const was = seen.lifts;
+    send('pointerup');
+    assert.equal(seen.lifts - was, Number(drag), drag ? 'a drag' : 'a tap can be the first of two');
+    ghost.remove();
+  }
+});
+
 /** What is about the block, and not about its words. @type {Record<string, (me: ReturnType<typeof page>) => void>} */
 const ABOUT = {
   'the handle': ({ press, grip }) => press('mouse', grip),
