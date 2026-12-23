@@ -79,8 +79,9 @@ export async function checkInlineBox({ evaluate, press, shot }, id, selector) {
     return { layout: [block, block.querySelector('${selector}'), ...block.parentElement.children].map(read),
       edit: box && box === document.activeElement ? read(box) : null };
   })()`);
+  const words = `document.querySelector('bp-agility [data-block-id="${id}"] ${selector}').textContent.trim()`;
   await evaluate('document.fonts.ready.then(() => true)');
-  const { layout } = await measure();
+  const { layout } = await measure(), old = await evaluate(words);
   await press('Enter');
   const opened = await measure();
   assert.deepEqual(opened.layout, layout);
@@ -91,7 +92,15 @@ export async function checkInlineBox({ evaluate, press, shot }, id, selector) {
   for (const ch of 'mist') await press(ch);
   assert.equal(await evaluate('document.activeElement.value'), 'mist');
   assert.deepEqual((await measure()).layout, layout);
+  // Escape keeps the words. Nothing moves; only a button gets as wide as its new words. One Undo brings the old ones
+  // back, and all is as it was.
   await press('Escape');
+  const kept = await measure();
+  assert.deepEqual([await evaluate(words), kept.edit], ['mist', null]);
+  assert.deepEqual(kept.layout, layout.with(1, layout[1].with(2, kept.layout[1][2])));
+  assert.equal(await evaluate('document.activeElement.dataset.blockId'), id);
+  await press('z', MOD);
+  await waiter(evaluate)(`${words} === ${JSON.stringify(old)}`);
   assert.deepEqual(await measure(), { layout, edit: null });
   assert.equal(await evaluate('document.activeElement.dataset.blockId'), id);
 }

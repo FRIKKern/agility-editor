@@ -7,7 +7,7 @@ import { keyboard, MOD, PAINT } from './lib/keyboard-journey.mjs';
 
 const PAIR = ['h1', 'p1'];
 const HEADING = 'bp-agility [data-block-id=h1]';
-const BOX = `${HEADING} textarea[data-slot=agility-text]`;
+const TEXT = 'textarea[data-slot=agility-text]', BOX = `${HEADING} ${TEXT}`;
 const evidence = process.env.AGILITY_EVIDENCE_DIR;
 
 /** @typedef {Awaited<ReturnType<typeof openEditor>>} Tab */
@@ -23,13 +23,14 @@ const READ = `(() => {
     return [b.dataset.blockId, { x: x - rect.x, y: y - rect.y, width, height }];
   }));
   const undo = editor.querySelector('ui-button[aria-label=Undo] [data-slot=button]');
-  const paragraph = canvas.querySelector('[data-block-id=p1] textarea[data-slot=agility-text]');
+  const written = document.activeElement.matches('${TEXT}') ? document.activeElement : null;
   return { section: editor.section, rev: editor.rev, selected: editor.selected, painted: marked('aria-selected'),
     grabbed: marked('aria-grabbed'), ghosts: canvas.querySelectorAll('[data-slot=agility-ghost]').length,
     undo: !undo.hasAttribute('data-disabled'), redo: editor.canRedo(),
-    title: document.querySelector('${HEADING} h1').textContent, editing: !!document.querySelector('${BOX}'),
-    paragraphCaret: paragraph && document.activeElement === paragraph
-      ? [paragraph.selectionStart, paragraph.selectionEnd] : null,
+    title: document.querySelector('${HEADING} h1').textContent,
+    open: [...canvas.querySelectorAll('${TEXT}')].map(box => box.closest('[data-block-id]').dataset.blockId),
+    caret: written && [written.closest('[data-block-id]').dataset.blockId, written.value,
+      written.selectionStart, written.selectionEnd],
     focus: document.activeElement.dataset.blockId, boxes, origin: { x: rect.x, y: rect.y },
     pitch: parseFloat(css.gridTemplateColumns) + parseFloat(css.columnGap) };
 })()`;
@@ -40,9 +41,10 @@ function selection(state, ids) {
 }
 
 /** Check one forward edit, one Undo, one Redo. Every transition saves exactly once. The empty side of
- * the stack rules out extra steps that would happen to yield the same section.
- * @param {Tab} tab */
-async function roundTrip(tab, name, before, after, afterSelection, verify) {
+ * the stack rules out extra steps that would happen to yield the same section. `ends` has the selection after each,
+ * and the caret in the one text that is open then: block, words, from, to. No caret, no open text.
+ * @param {Tab} tab @param {Record<string, { ids: string[], caret?: [string, string, number, number] }>} ends */
+async function roundTrip(tab, name, before, after, ends, verify) {
   const { press } = keyboard(tab.send);
   let rev = Number(before.rev);
   const check = async (phase, section) => {
@@ -58,10 +60,11 @@ async function roundTrip(tab, name, before, after, afterSelection, verify) {
     assert.deepEqual(draft.section, section, `${step} saved draft`);
     assert.deepEqual(state.section, section, `${step} editor`);
     assert.deepEqual([state.undo, state.redo], [!undone, undone], `${step} history`);
-    assert.equal(state.editing, false);
+    const { ids, caret = null } = ends[phase];
+    assert.deepEqual([state.open, state.caret], [caret ? [caret[0]] : [], caret], `${step} open text and caret`);
     assert.equal(state.ghosts, 0);
     assert.deepEqual(state.grabbed, []);
-    selection(state, undone ? before.selected : afterSelection);
+    selection(state, ids);
     verify(state, phase);
     await tab.shot(step);
   };
@@ -154,7 +157,8 @@ for (const method of ['pointer', 'keyboard']) {
       await shot('C02-keyboard-preview');
       await press('Enter');
     }
-    await roundTrip(tab, `C02-${method}`, before, after, PAIR,
+    const ends = { commit: { ids: PAIR }, undo: { ids: before.selected }, redo: { ids: PAIR } };
+    await roundTrip(tab, `C02-${method}`, before, after, ends,
       (state, phase) => checkBoxes(before, state, phase === 'undo' ? 0 : 2));
   });
 }
@@ -194,11 +198,13 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     await press('Enter');
     const after = structuredClone(before.section);
     heading(after).heading = edited;
-    await roundTrip(tab, 'C03', before, after, ['p1'], (state, phase) => {
-      assert.equal(state.title, phase === 'undo' ? original : edited);
-      // Enter opens the paragraph. History restores the selected block without reopening its editor.
-      if (phase === 'commit') assert.deepEqual(state.paragraphCaret, [0, 0], 'caret at the start of p1');
-      else assert.equal(state.focus, phase === 'undo' ? 'h1' : 'p1');
-    });
+    // Enter opens the paragraph. History puts the cursor back in the text whose words changed, right after the change:
+    // both headings end in "ome", so the change ends before it.
+    const words = after.blocks.find(b => b.id === 'p1').text, at = (text) => text.length - 'ome'.length;
+    await roundTrip(tab, 'C03', before, after, {
+      commit: { ids: ['p1'], caret: ['p1', words, 0, 0] },
+      undo: { ids: before.selected, caret: ['h1', original, at(original), at(original)] },
+      redo: { ids: ['h1'], caret: ['h1', edited, at(edited), at(edited)] },
+    }, (state, phase) => assert.equal(state.title, phase === 'undo' ? original : edited));
   });
 }
