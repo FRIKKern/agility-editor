@@ -145,7 +145,7 @@ export function createPointer(canvas, host) {
 
   /** Works out where the drop goes and draws it. @param {Press} active */
   function draw(active) {
-    take(active);
+    if (active.flow || active.drawn) take(active);
     aim(active);
     const { state, previews, flow } = active, { colStart } = active.measurement.grid;
     const all = 'members' in state ? state.members : [state], boxes = all.map(({ ghost }) => ghost);
@@ -178,11 +178,14 @@ export function createPointer(canvas, host) {
     if (!active?.dragged) return;
     // Another button of the mouse, or none: it goes home.
     if (ev.pointerType === 'mouse' && ev.buttons !== 1) { cancel(); return; }
-    const { hold } = active;
-    take(active);
-    // Just taken: where it lands is found in the next frame.
-    if (hold === active.hold) active.frame.now(); else active.frame.later();
-    if (active.state && !('dir' in active.state)) nearEdge();
+    // Taking it up is work enough for one frame. In an article the block is in the hand at once, and where it lands is
+    // found in the next. Elsewhere the frame comes at once, and the block right after.
+    const { hold, flow, drawn } = active;
+    if (flow || drawn) take(active);
+    if (flow && hold !== active.hold) active.frame.later(); else active.frame.now();
+    if (!active.state || 'dir' in active.state) return;
+    if (!active.hold) active.frame.later();
+    nearEdge();
   });
   canvas.addEventListener('pointerup', (ev) => {
     const active = track(ev);
@@ -194,7 +197,7 @@ export function createPointer(canvas, host) {
     const { innerWidth = Infinity, innerHeight = Infinity } = canvas.ownerDocument.defaultView;
     const inside = ev.clientX >= 0 && ev.clientY >= 0 && ev.clientX <= innerWidth && ev.clientY <= innerHeight;
     const { state, hold } = active;
-    if (hold && !inside) { cancel(); return; }
+    if (dragged && state && !('dir' in state) && !inside) { cancel(); return; }
     active.hold = undefined;
     cancel();
     if (!dragged) {

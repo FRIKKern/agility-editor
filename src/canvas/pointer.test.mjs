@@ -203,8 +203,6 @@ test('letting go stores what was last drawn, however far the pointer or the page
     const f = setup(true);
     f.start();
     f.send('pointermove', 80, 0);
-    // The block is in the hand at once, and where it lands is shown in the next frame.
-    f.frame();
     const shown = [...f.ghosts][0].style.left;
     after(f);
     assert.equal(shown, '213px');
@@ -226,12 +224,13 @@ test('a drag is worked out once a frame, at the newest pointer', () => {
   let reads = 0;
   const left = () => [...f.ghosts][0].style.left;
   f.send('pointermove', 40, 0);
-  f.frame();
   const { style } = [...f.ghosts][0];
   [...f.ghosts][0].style = new Proxy(style, { set(on, key, value) { if (key === 'left') reads++;
     return Reflect.set(on, key, value); } });
   for (const x of [80, 120, 160, 200]) f.send('pointermove', x, 0);
-  assert.deepEqual([reads, left()], [0, '173px'], 'that frame has its drawing, and they wait');
+  assert.deepEqual([reads, left()], [0, '173px'], 'the first move of a frame is drawn, the others wait');
+  f.frame();
+  assert.equal(reads, 0, 'the frame it was drawn for');
   f.frame();
   assert.deepEqual([reads, left()], [1, '333px'], 'then the newest, once');
   f.send('pointermove', 40, 0);

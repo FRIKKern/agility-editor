@@ -73,9 +73,10 @@ for (const theme of ['light', 'dark']) test(`the film, ${theme}`, {
       await shot();
     }
     await mouse('mouseReleased', at(1));
-    // All that moves or fades is stopped, and drawn step by step.
+    // All that moves or fades by the clock is stopped, and drawn step by step.
     await evaluate(`new Promise(requestAnimationFrame).then(() => {
-      window.fly = document.getAnimations(); fly.forEach((a) => a.pause()); return true; })`);
+      window.fly = document.getAnimations().filter((a) => a.timeline === document.timeline);
+      fly.forEach((a) => a.pause()); return true; })`);
     for (let ms = 0; ms <= 380; ms += 38) {
       await evaluate(`fly.forEach((a) => { a.currentTime = ${ms}; }); true`);
       await shot();

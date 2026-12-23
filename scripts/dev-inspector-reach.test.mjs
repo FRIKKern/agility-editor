@@ -165,8 +165,10 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
       const sheet = document.querySelector('.inspector');
       const canvas = document.querySelector('[data-slot=agility-canvas]').getBoundingClientRect();
       const ghost = document.querySelector('[data-slot=agility-ghost]')?.getBoundingClientRect();
+      const held = document.querySelector('[data-held] [data-block-id]')?.getBoundingClientRect();
       return { low: sheet.offsetHeight < 60, sheetTop: sheet.getBoundingClientRect().top,
-        canvas: [canvas.left, canvas.top], scroll: scrollY, ghostBottom: ghost?.bottom ?? null };
+        canvas: [canvas.left, canvas.top], scroll: scrollY, ghostBottom: ghost?.bottom ?? null,
+        heldBottom: held?.bottom ?? null };
     })()`);
     const before = await read();
     assert.equal(before.low, false);
@@ -182,7 +184,7 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
     await mouse('mouseMoved', end, 1);
     await until(async () => (await read()).ghostBottom !== null, 'the drop ghost');
     const during = await read();
-    assert.ok(during.ghostBottom > before.sheetTop, 'the ghost reaches the area previously covered by the sheet');
+    assert.ok(during.heldBottom > before.sheetTop, 'the block reaches the area previously covered by the sheet');
     assert.equal(during.low, true);
     assert.deepEqual(during.canvas, before.canvas, 'the canvas stays in place while the sheet steps aside');
     assert.equal(during.scroll, before.scroll);
