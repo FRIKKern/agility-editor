@@ -145,8 +145,8 @@ export class BpAgility extends ReflectedAttrs {
     return this.#ctrl.apply(ops, label);
   }
   deleteBlock(panel = false) { return this.#canvas?.deleteBlock(panel) ?? false; }
-  undo() { return this.#ctrl.undo(); }
-  redo() { return this.#ctrl.redo(); }
+  undo() { return this.#canvas?.step('undo') ?? this.#ctrl.undo(); }
+  redo() { return this.#canvas?.step('redo') ?? this.#ctrl.redo(); }
   canRedo() { return this.#ctrl.canRedo(); }
   redoTitle() { return this.#ctrl.redoTitle(); }
   focusBlock(/** @type {string} */ id) {

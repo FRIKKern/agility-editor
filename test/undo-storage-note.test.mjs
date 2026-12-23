@@ -2,10 +2,11 @@
 // survive a reload; the reload then says Undo starts over. Focus stays where the author left it.
 import { deepEqual, equal, notEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { findChrome } from '../scripts/lib/chrome.mjs';
 import { EDITOR, openEditor, until } from '../test-support/dev-editor-tab.mjs';
 
-const FULL = "Your edit is saved. Undo can't be kept after a reload: the browser has no room left for it.";
+const FULL = "Undo can't be kept after a reload: the browser has no room left for it.";
 const LOST = 'Undo starts over: the browser had no room to keep your steps through the reload.';
 const KEY = 'agility:standalone-history:v1:/api/draft';
 
@@ -19,10 +20,11 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       );
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       await evaluate(`(() => {
-        const status = document.getElementById('reset-status');
+        // What is read out, and not what is drawn: the line is drawn anew each time "Saving…" has covered it.
         window.said = [];
-        new MutationObserver(() => { if (status.textContent) said.push(status.textContent); })
-          .observe(status, { childList: true, characterData: true, subtree: true });
+        new MutationObserver((all) => { for (const { addedNodes } of all) for (const { textContent } of addedNodes)
+          if (textContent.startsWith('Undo')) said.push(textContent); })
+          .observe(document.querySelector('[data-slot=agility-said-aloud]'), { childList: true });
       })()`);
       const text = (id) => evaluate(`document.getElementById(${JSON.stringify(id)}).textContent`);
       const focused = () => evaluate('document.activeElement?.id || document.activeElement?.localName');
@@ -65,7 +67,9 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       equal(await focused(), before, 'focus stays where it was');
       const colour = (selector) => evaluate(`getComputedStyle(document.querySelector('${selector}')).color`);
       equal(await colour('#reset-status'), await colour('body'), 'plain text colour, not the error colour');
+      await until(() => evaluate('said.length > 0'), 'the note to be read');
       await edit();
+      await setTimeout(300); // words are gathered for a moment before they are read
       deepEqual(await evaluate('said'), [FULL], 'a second failed save does not announce it again');
       await shot('undo-full');
 

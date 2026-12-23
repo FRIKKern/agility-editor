@@ -6,10 +6,10 @@ import { openTab } from '../src/element/chrome-harness.mjs';
 import { pressWhenStill } from '../test-support/chrome-env.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { prove, startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, freePort, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { withoutStop } from '../src/model/short-label.js';
 
-const PORT = 23700 + (process.pid + 700) % 1500;
+const PORT = await freePort();
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
 const UNDO = 'ui-button[aria-label=Undo] [data-slot=button]';
 const NO_VALUE = '[Hero: no value yet]';

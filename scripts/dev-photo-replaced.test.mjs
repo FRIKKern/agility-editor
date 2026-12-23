@@ -1,5 +1,6 @@
 // In the real editor: a photo on its way when the page is replaced by Reset, Undo reset or Load the newer version is
-// dropped with one plain sentence, and one that is ready while the author writes on the canvas waits for them.
+// dropped with one plain sentence, and one that is ready while the author writes on the canvas waits for them. Each
+// asks first, and names the photo.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -12,6 +13,8 @@ import { findChrome } from './lib/chrome.mjs';
 const OPTIONS = { timeout: 180000, skip: !findChrome() };
 const DROPPED = '“market.jpg” was not added, since the page it was chosen for was replaced.';
 const BOX = 'bp-agility [data-slot=agility-text]';
+const QUESTION = 'ui-dialog-content:not([hidden]) [data-slot=dialog-description]';
+const YES = 'ui-dialog-close[value=undo] button';
 
 /** @param {import('node:test').TestContext} t */
 async function open(t) {
@@ -55,7 +58,7 @@ async function open(t) {
   return { ...tab, press, edit, start, dropped };
 }
 
-test('Reset and Undo reset take a photo on its way with them', OPTIONS, async (t) => {
+test('Reset and Undo reset ask before they take a photo on its way with them', OPTIONS, async (t) => {
   const { draft, press, edit, start, dropped, evaluate, shot } = await open(t);
   const first = (await draft()).section;
   await edit('Mine');
@@ -69,6 +72,10 @@ test('Reset and Undo reset take a photo on its way with them', OPTIONS, async (t
 
   await start();
   await press('#undo-reset [data-slot=button]');
+  await until(() => evaluate(`Boolean(${query(QUESTION)})`), 'the question');
+  equal(await evaluate(`${query(QUESTION)}.textContent`), 'The page from before Reset comes back. What you have '
+    + 'written since will be lost. So will the picture on its way. This can’t be undone.');
+  await press(YES);
   await until(async () => JSON.stringify((await draft()).section) === JSON.stringify(mine), 'the reset undone');
   await dropped(mine);
 });

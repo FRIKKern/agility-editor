@@ -179,6 +179,12 @@ test('the last delete makes room for the whole form and its refusal without cove
   window.dispatchEvent(new window.Event('scroll'));
   await frame();
   assert.equal(aside.scrollTop, 85, 'manual scrolling after the selection leaves the form alone');
+  // The same with a bar that stays at the window's top, so high that the block would end up under it.
+  doc.documentElement.style.scrollPaddingTop = '300px';
+  at.canvasBottom = 510;
+  editor.dispatchEvent(new window.CustomEvent('bp-agility:select', { bubbles: true }));
+  await frame();
+  assert.equal(at.canvasBottom, 510, 'the page stays where it is');
 });
 
 test('a short article fits above the phone sheet right through its bottom padding', t => {
