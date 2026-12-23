@@ -4,6 +4,7 @@
 // got, a question or an answer, or the focus: what waits there is seen, and the way to it is open (panel-line-said.js
 // says it in the bar too).
 
+import { CHOOSE_HINT } from './block-inspector-markup.js';
 import { pressRest } from './press-rest.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
@@ -42,7 +43,7 @@ const tells = (part) => [...part.querySelectorAll(TELLS)].some((node) => !node.c
 export const bringUp = (inspector) => parts.get(inspector)?.();
 
 /** What a screen reader finds in the panel's place while it is away. */
-export const PLACE = 'Choose a block to edit it here. It is away while you write.';
+export const PLACE = `${CHOOSE_HINT} It is away while you write.`;
 
 /** @param {{ doc: Document, editor: Element, inspector?: Element | null }} ctx */
 export function mountPanelAway({ doc, editor, inspector }) {
