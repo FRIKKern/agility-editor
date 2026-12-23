@@ -5,6 +5,7 @@
 // approve the drop, and until it does the picture stays where it was let go. Only what is seen: nothing here is stored.
 import { dragAxis } from '../core/gesture/drag-axis.js';
 import { isCalm, MOTION } from './motion.js';
+import { PAPER } from './prose.js';
 
 /** @typedef {{ left: number, top: number, right: number, bottom: number }} Edges */
 /** The room to the grid's right side, in px. */
@@ -52,10 +53,19 @@ function picture(layer, node) {
   });
   copy.removeAttribute('data-selected');
   copy.setAttribute('aria-selected', 'false');
-  Object.assign(copy.style, { position: 'absolute', boxSizing: 'border-box', margin: '0', gridArea: 'auto',
-    left: `${box.left - base.left}px`, top: `${box.top - base.top}px`, width: `${box.width}px`,
+  // A place as wide as the block's own: its measures in per cent go by that.
+  const place = node.ownerDocument.createElement('div');
+  Object.assign(place.style, { position: 'absolute', left: `${box.left - base.left}px`,
+    top: `${box.top - base.top}px`, width: `${box.width}px` });
+  Object.assign(copy.style, { boxSizing: 'border-box', margin: '0', gridArea: 'auto', background: 'none',
     height: `${box.height}px` });
-  layer.append(copy);
+  // Words are read against the page's own paper, and not against the words they are carried over.
+  const words = contentOf(copy);
+  if (words && /^(p|h\d|ul|ol|blockquote)$/.test(words.localName)) {
+    Object.assign(words.style, { background: PAPER, boxShadow: `0 0 0 8px ${PAPER}` });
+  }
+  place.append(copy);
+  layer.append(place);
   return copy;
 }
 
