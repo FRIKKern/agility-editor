@@ -104,6 +104,32 @@ const stories = {
     for (let i = 0; i < 14; i++) { await me.key('Tab'); if (await me.evaluate(`!!document.activeElement?.closest('[data-slot=agility-bar]')`)) break; }
     await me.wait(300); await see('by Tab'); await me.at('after Tab');
   },
+  // For each heading, in the canvas and on the live page: the font it is drawn with and the sizes the check compares.
+  measure: async (me, hand, see) => {
+    const found = {}, { send } = me.tab;
+    await send('DOM.enable'); await send('CSS.enable');
+    const read = async (where) => {
+      const list = JSON.parse(await me.evaluate(`JSON.stringify([...document.querySelectorAll('${where === 'live' ? '' : 'bp-agility [data-slot=agility-canvas] '}:is(h1, h2)')]
+        .filter((el) => el.checkVisibility()).map((el, i) => { el.dataset.measured = i; const s = getComputedStyle(el), r = el.getBoundingClientRect();
+          return { words: el.textContent.trim(), asked: s.fontFamily, fontSize: s.fontSize, fontWeight: s.fontWeight, lineHeight: s.lineHeight, overflow: s.overflow, paddingBlock: s.paddingBlock,
+            height: r.height, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, over: el.scrollHeight - el.clientHeight, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }; }))`));
+      const { root: node } = await send('DOM.getDocument');
+      for (const [i, one] of list.entries()) {
+        const { nodeId } = await send('DOM.querySelector', { nodeId: node.nodeId, selector: `[data-measured="${i}"]` });
+        one.drawnWith = (await send('CSS.getPlatformFontsForNode', { nodeId })).fonts;
+      }
+      found[where] = list;
+    };
+    await read('canvas');
+    await stories.passed(me, hand, see);
+    found.check = await me.evaluate(`document.querySelector('#proof-status').innerText`);
+    found.browser = await me.evaluate('navigator.userAgent');
+    await me.open('/live'); await me.wait(500); await read('live');
+    const at = await me.evaluate('innerWidth');
+    writeFileSync(`${out}/headings-${at}.json`, JSON.stringify(found, null, 1));
+    writeFileSync(`${out}/page.json`, await me.evaluate("fetch('/api/draft').then((r) => r.text())"));
+    await me.log(`MEASURED ${at} ${found.live.map(({ words, over }) => `${words}: ${over} px`).join(' | ')}`);
+  },
   passed: async (me, hand, see) => {
     await me.click('Check page', { role: 'button' });
     for (let i = 0; i < 50; i++) { await me.wait(1000); if (!/^(Not checked yet|Checking)/.test(await me.evaluate(`document.querySelector('#proof-state').textContent`))) break; }
