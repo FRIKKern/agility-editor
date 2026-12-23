@@ -65,6 +65,8 @@ export function mountPanelAdd({ doc, inspector }, { popover, triggers }) {
   const narrow = doc.defaultView?.matchMedia?.(NARROW), small = doc.defaultView?.matchMedia?.(SIGN);
   const fit = () => {
     button.textContent = small?.matches ? '+' : '+ Block';
+    // The sign alone is narrower than a finger needs. On two rows, with large text, it is wide enough by itself.
+    button.style.minInlineSize = small?.matches && !narrow?.matches ? 'calc(var(--ui-spacing) * 8)' : '';
     row.style.justifyContent = narrow?.matches ? 'space-between' : 'flex-start';
   };
   for (const size of [narrow, small]) size?.addEventListener?.('change', fit);
