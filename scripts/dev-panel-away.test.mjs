@@ -4,44 +4,8 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { DETAILS } from '../test-support/details.mjs';
-import { EDITOR, keyboard, openEditor, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
-import { findChrome } from './lib/chrome.mjs';
-
-const OPTIONS = { skip: !findChrome(), timeout: 120000 };
-const TEXT = '[data-slot=agility-text]', PANEL = "document.querySelector('.inspector')";
-const PAINT = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))';
-const block = (/** @type {string} */ id) => `document.querySelector('bp-agility [data-block-id="${id}"]')`;
-/** Whether the panel is seen, what is seen under it (Proof, Fill from a field, History), and where all else stands. */
-const LOOK = `(() => ({ seen: ${PANEL}.checkVisibility({ visibilityProperty: true }),
-  under: [...document.querySelectorAll('main .panel, [data-slot=agility-history-panel]')].filter((part) =>
-    part.checkVisibility({ visibilityProperty: true })).map((part) => part.querySelector('h2, h3')?.textContent),
-  still: [scrollY, document.documentElement.scrollHeight, ${block('p1')}.getBoundingClientRect().top,
-    ${block('a1')}.getBoundingClientRect().top, ${PANEL}.getBoundingClientRect().top].map(Math.round) }))()`;
-
-/** @param {import('node:test').TestContext} t @param {number} width */
-async function open(t, width) {
-  const tab = await openEditor(t, width, 'light', ({ blocks, layout: { frames } }) => {
-    blocks.push({ id: 'last', type: 'paragraph', text: 'The last words of the page.' });
-    for (const { places } of [frames.compact, frames.wide]) {
-      const rows = Math.max(...Object.values(places).map((/** @type {any} */ { area }) => area[2]));
-      const [, left, , right] = places.p1.area;
-      places.last = { area: [rows, left, rows + 1, right] };
-    }
-  }, process.env.AGILITY_EVIDENCE_DIR), { evaluate, send } = tab;
-  const at = (/** @type {string} */ id) => evaluate(`(() => {
-    const r = (${block(id)}.querySelector('p, h1, h2') ?? ${block(id)}).getBoundingClientRect();
-    return { x: r.left + Math.min(40, r.width / 2), y: r.top + 12 }; })()`);
-  return { ...tab, ...keyboard(tab),
-    look: async () => { await evaluate(PAINT); return evaluate(LOOK); },
-    /** Double-click in a block's words, with the mouse. @param {string} id */
-    async write(id) {
-      const { x, y } = await at(id);
-      for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) {
-        await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
-      }
-      await until(() => evaluate(`!!document.querySelector('${TEXT}')`), `the text of ${id}`);
-    } };
-}
+import { EDITOR, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
+import { block, open, OPTIONS, PAINT, PANEL, TEXT } from '../test-support/panel-away-tab.mjs';
 
 for (const width of [1440, 390]) {
   test(`at ${width} px it is away while the author writes, and nothing moves`, OPTIONS, async (t) => {
@@ -180,36 +144,5 @@ for (const width of [1440, 390]) {
     await press('Tab', SHIFT);
     const back = await at();
     ok(back.before && !back.inside, JSON.stringify(back));
-  });
-}
-
-for (const width of [1440, 390]) {
-  test(`at ${width} px it is away until a block is chosen, and the bar says how to begin`, OPTIONS, async (t) => {
-    const { evaluate, press, look, shot } = await open(t, width);
-    const bar = () => evaluate(`document.querySelector('[data-slot=agility-said-line]').innerText.trim()`);
-    const how = 'Double-click the text to write.';
-    await evaluate(`${EDITOR}.select([])`);
-    await until(async () => (await bar()).includes(how) || (await bar()).startsWith('Page not'), 'the hint');
-    const rest = await look();
-    equal(rest.seen, false);
-    ok(rest.under.includes('Proof'), rest.under.join(', '));
-    // Under 1000 px what the bar says of the check has its place there too, and is never covered.
-    if (width === 390) ok((await bar()).startsWith('Page not checked yet'), await bar());
-    await shot('rest');
-    await evaluate(`${EDITOR}.select(['p1'])`);
-    const chosen = await look();
-    equal(chosen.seen, true);
-    deepEqual(chosen.still, rest.still, 'nothing moves');
-    await shot('chosen');
-    await evaluate(`${EDITOR}.select([]), document.querySelector('[data-slot=agility-canvas]').focus()`);
-    equal((await look()).seen, false);
-    for (let tabs = 0; tabs < 12; tabs++) {
-      await press('Tab');
-      if (await evaluate("Boolean(document.activeElement.closest('.inspector'))")) break;
-    }
-    equal(await evaluate('document.activeElement.textContent.trim()'), 'Go to Check page');
-    equal((await look()).seen, true);
-    ok(await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Mine' } })`));
-    await until(async () => !(await bar()).includes(how), 'the hint is over');
   });
 }

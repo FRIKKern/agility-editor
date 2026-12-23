@@ -1,7 +1,7 @@
 // With no block chosen the panel is away (panel-away.js), so how to begin is said in the bar's place for words, until
 // the author has changed something. A screen reader has it from the canvas itself, so it isn't read out here. It never
 // covers what the bar says of the check, where that has no room beside Check page (found-words.js): "Page not checked
-// yet" is said with it, and alone where both don't fit. Anything else there, and this gives way.
+// yet" is said with it, and alone where both don't fit. It stands last in the place, so all else goes before it.
 import { byTouch, followHands } from '../canvas/hands.js';
 import { putSaid, sayIn } from './said-place.js';
 
@@ -13,7 +13,7 @@ export function mountWriteHint(doc, editor) {
   const note = doc.createElement('p'), win = doc.defaultView;
   note.toggleAttribute('data-quiet', true);
   note.style.margin = '0';
-  if (!win?.MutationObserver || !putSaid(editor, [note], 'stands', { fits: true })) return;
+  if (!win?.MutationObserver || !putSaid(editor, [note], 'check', { fits: true })) return;
   let said = '';
   const show = () => {
     const found = editor.querySelector(FOUND)?.textContent ?? '';

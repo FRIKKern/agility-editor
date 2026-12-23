@@ -5,11 +5,18 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { panelPage } from '../../test-support/panel-page.mjs';
 import { putSaid } from './said-place.js';
-import { BEGIN, mountWriteHint } from './write-hint.js';
+import { BEGIN, BEGIN_TOUCH, mountWriteHint } from './write-hint.js';
+
+/** The author's first press: with a mouse, or a finger. @param {Document} doc @param {string} pointerType */
+const use = (doc, pointerType) => doc.body.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true }),
+  { pointerType }));
 
 test('it stands until the first change, also while a block is chosen, and does not come back', async (t) => {
   const i = panelPage(t);
   mountWriteHint(i.doc, i.editor);
+  use(i.doc, 'touch');
+  equal(await i.said(), BEGIN_TOUCH);
+  use(i.doc, 'mouse');
   equal(await i.said(), BEGIN);
   equal(i.doc.querySelector('[data-slot=agility-said-aloud]')?.textContent, '');
   i.select('p1');
@@ -27,6 +34,7 @@ test('it stands until the first change, also while a block is chosen, and does n
 test('Page not checked yet is said with it, and what the check found alone', async (t) => {
   const i = panelPage(t), found = i.doc.createElement('p');
   mountWriteHint(i.doc, i.editor);
+  use(i.doc, 'mouse');
   found.dataset.slot = 'agility-found';
   putSaid(i.editor, [found], 'check');
   found.textContent = 'Page not checked yet';
@@ -35,4 +43,15 @@ test('Page not checked yet is said with it, and what the check found alone', asy
   found.textContent = '2 problems on Web';
   await sleep(5);
   equal(await i.said(), '2 problems on Web');
+});
+
+test('a line that stands, as Saved., goes before it', async (t) => {
+  const i = panelPage(t), saved = i.doc.createElement('p');
+  putSaid(i.editor, [saved], 'saving');
+  mountWriteHint(i.doc, i.editor);
+  use(i.doc, 'mouse');
+  saved.textContent = 'Saved.';
+  equal(await i.said(), 'Saved.');
+  saved.textContent = '';
+  equal(await i.said(), BEGIN);
 });
