@@ -65,28 +65,35 @@ export function stepArticle(section, ids, step, frame = 'wide') {
   return orderOps(section, ids, next);
 }
 
-/** Use painted rectangles. A one-row quote can be taller than several rows of body text.
- * Clamp the hit to the first or last slot outside the column, picking the closest edge in a gap.
- * @param {HTMLElement} canvas @param {number} y */
-function articleSlot(canvas, y) {
-  const blocks = canvasBlocks(canvas);
-  let distance = Infinity, index = -1;
-  for (let i = 0; i < blocks.length; i++) {
-    const { top, height } = blocks[i].getBoundingClientRect();
-    const gap = Math.max(0, top - y, y - top - height);
-    if (gap < distance) { distance = gap; index = i; }
-    if (gap === 0) break;
+/** Which block the carried ones go past, by the boxes that are drawn: a one-row quote can be taller than several rows
+ * of body text. The edge in front decides, as in Fluid's updateMove, and not the hand: on the way down the lower one,
+ * on the way up the upper one. Once it has passed the middle of a block, they go in on the other side of it. Up or down
+ * is counted on the page, from where they were taken, so nothing but how far they have come moves the place: not where
+ * in the block the hand is, and a page that scrolls under it counts as carrying.
+ * @param {HTMLElement} canvas @param {number} dy how far they are carried @param {HTMLElement} own the one the hand has
+ * @param {string[]} ids all that are carried */
+function articleSlot(canvas, dy, own, ids) {
+  const blocks = canvasBlocks(canvas), from = blocks.indexOf(own), way = dy < 0 ? -1 : 1;
+  const chosen = (/** @type {number} */ i) => ids.includes(blocks[i]?.dataset.blockId ?? '');
+  // The hand has the ones that stand together with it as one.
+  let front = from, index = from;
+  while (chosen(front + way)) front += way;
+  const { top, height } = blocks[front].getBoundingClientRect(), edge = dy + (way < 0 ? top : top + height);
+  for (let i = front + way; dy && blocks[i]; i += way) {
+    const box = blocks[i].getBoundingClientRect(), middle = box.top + box.height / 2;
+    if (way < 0 ? edge >= middle : edge <= middle) break;
+    if (!chosen(i)) index = i;
   }
   return { index, node: blocks[index] };
 }
 
 /** @param {HTMLElement} canvas
- * @param {{origin: {x: number, y: number}, block: HTMLElement}} press
+ * @param {{origin: {x: number, y: number}, block: HTMLElement, context: { ids: string[] }}} press
  * @param {PointerEvent} event @param {{x: number, y: number}} point */
 export function articleTarget(canvas, press, event, point) {
   const dx = point.x - press.origin.x, dy = point.y - press.origin.y;
   const axis = dragAxis(dx, dy, event.shiftKey);
   if (axis === 'rows') return;
-  const slot = articleSlot(canvas, event.clientY);
+  const slot = articleSlot(canvas, dy, press.block, press.context.ids);
   if (axis === 'cols' || Math.abs(dy) >= Math.abs(dx) || slot.node !== press.block) return slot;
 }
