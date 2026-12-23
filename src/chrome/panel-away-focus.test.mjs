@@ -122,7 +122,9 @@ test('Tab from the text finds what comes after it, Go to Check page first, and w
     ok(i.text(), 'the focus went nowhere');
     equal(stops(i).length, 0, 'and all of it is away again');
     i.key(i.text(), 'Tab');
-    /** @type {HTMLElement} */ (stops(i)[0]).focus();
+    const first = /** @type {HTMLElement} */ (stops(i)[0]);
+    first.tabIndex = 0; // as BarkUI makes it
+    first.focus();
     await sleep(20);
     equal(i.doc.activeElement?.textContent, 'Go to Check page');
     equal(i.text(), null);

@@ -112,8 +112,8 @@ export function mountPanelAway({ doc, editor, inspector }) {
   watch.observe(aside, { subtree: true, childList: true, characterData: true,
     attributeFilter: ['data-line', 'invalid', 'disabled', 'hidden', 'data-changed', 'data-agility-unsaved'] });
   // A check answers, or a question comes, while the author writes.
-  const details = doc.querySelector('.details');
-  if (details) watch.observe(details, { subtree: true, childList: true, characterData: true,
-    attributeFilter: ['hidden', 'invalid', 'disabled', 'data-picked'] });
+  for (const below of doc.querySelectorAll('.details, [data-slot=agility-history-panel]')) watch.observe(below,
+    { subtree: true, childList: true, characterData: true,
+      attributeFilter: ['hidden', 'invalid', 'disabled', 'data-picked'] });
   sync();
 }

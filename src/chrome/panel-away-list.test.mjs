@@ -143,7 +143,7 @@ test('every line that tells something keeps its part, as soon as it has words', 
 /** @param {ReturnType<typeof open>} i @param {string} label @param {string} value */
 function pick(i, label, value) {
   const select = /** @type {any} */ (i.parts.fill.querySelector(`ui-select[aria-label="${label}"]`));
-  ok(select.items.some((/** @type {{ value: string }} */ item) => item.value === value), 'it is offered');
+  ok(!value || select.items.some((/** @type {{ value: string }} */ item) => item.value === value), 'it is offered');
   select.value = value;
   select.dispatchEvent(new Event('valuechange', { bubbles: true }));
 }
@@ -163,12 +163,6 @@ const HOLDS = [
   ['a name that is taken', 'fill', (i) => write(i, 'Field name', 'words')],
   ['a title for a new field', 'fill', (i) => write(i, 'Field title', 'Intro two')],
   ['another type for a new field', 'fill', (i) => pick(i, 'Field type', 'text'), 'h1'],
-  ['a question about what the field holds', 'fill', (i) => {
-    i.editor.values = { words: 'It has words.' };
-    pick(i, 'Document field', 'words');
-    // It asks at once here: that the choice alone holds it too is the case above.
-    queueMicrotask(() => /** @type {HTMLElement} */ (i.button('Fill this block')).click());
-  }],
 ];
 for (const [what, which, make, id = 'p1'] of HOLDS) {
   test(`it stays: ${what}, before the text is opened and while it is open`, async (t) => {
@@ -186,6 +180,21 @@ for (const [what, which, make, id = 'p1'] of HOLDS) {
     equal(during.seen(), which);
   });
 }
+
+test('it stays: a question about what the field holds', async (t) => {
+  const i = open(t);
+  i.editor.values = { words: 'It has words.' };
+  i.select('p1');
+  pick(i, 'Document field', 'words');
+  await sleep(1);
+  i.press('Fill this block');
+  const asks = /** @type {Element} */ (i.parts.fill.querySelector('[aria-label="Existing field content"]'));
+  ok(asks.childElementCount);
+  pick(i, 'Document field', ''); // so that only the question is left
+  await i.begin();
+  ok(asks.childElementCount, 'it still asks');
+  equal(i.seen(), 'fill');
+});
 
 test('after an edit Proof is Not checked yet again, and away', async (t) => {
   const i = open(t);
