@@ -1,6 +1,6 @@
 // While the author writes, the panel, Proof and Fill from a field are away. A button that leads to a field there gets
 // there, and what is told as wrong is seen. Over the real editor (test-support/panel-page.mjs).
-import { equal, match, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { wholePage } from '../../test-support/whole-page.mjs';
@@ -103,6 +103,8 @@ test('a button that leaves the text open gets there too, and one that leads nowh
   equal(i.away('fill'), false);
 });
 
+/** The one stop that is always there. */
+const SKIP = ['Go to Check page'];
 /** The Tab stops after the text that can take the focus. @param {ReturnType<typeof open>} i */
 const stops = (i) => [...i.main.querySelectorAll('a[href], input, textarea, [tabindex], [data-slot$=button]')]
   .filter((node) => i.text().compareDocumentPosition(node) & 4 && node.getAttribute('tabindex') !== '-1'
@@ -114,13 +116,13 @@ test('Tab from the text finds what comes after it, Go to Check page first, and w
     const i = open(t);
     i.mount();
     await i.begin('p1');
-    equal(stops(i).length, 0);
+    deepEqual(stops(i).map(({ textContent }) => textContent), SKIP);
     i.key(i.text(), 'Tab');
     equal(stops(i)[0]?.textContent, 'Go to Check page');
     ok(stops(i).length > 5);
     await sleep(5);
     ok(i.text(), 'the focus went nowhere');
-    equal(stops(i).length, 0, 'and all of it is away again');
+    deepEqual(stops(i).map(({ textContent }) => textContent), SKIP, 'and all of it is away again');
     i.key(i.text(), 'Tab');
     const first = /** @type {HTMLElement} */ (stops(i)[0]);
     first.tabIndex = 0; // as BarkUI makes it
@@ -131,7 +133,8 @@ test('Tab from the text finds what comes after it, Go to Check page first, and w
     equal(i.away(), false);
     await i.begin('p1');
     i.text().dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
-    equal(stops(i).length, 0, 'Shift+Tab goes the other way');
+    await sleep(5);
+    deepEqual(stops(i).map(({ textContent }) => textContent), SKIP, 'Shift+Tab goes the other way');
   });
 
 test('a photo that fails while the author writes is seen, and so is what is wrong in Fill from a field', async (t) => {
@@ -179,4 +182,44 @@ test('a press whose end never came leaves nothing away, and a field that is gone
   /** @type {Element} */ (field).remove();
   await sleep(5);
   equal(i.away(), true);
+});
+
+test('with nothing chosen Tab from the page finds Go to Check page first, as before', async (t) => {
+  const i = open(t);
+  i.mount();
+  equal(i.away(), true);
+  const canvas = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-canvas]'));
+  canvas.focus();
+  canvas.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  equal(i.away(), false);
+  const first = /** @type {HTMLElement} */ (i.aside.querySelector('#check-skip [data-slot=button]'));
+  first.tabIndex = 0; // as BarkUI makes it
+  first.focus();
+  await sleep(5);
+  equal(i.away(), false, 'it stays while it has the focus');
+  first.blur();
+  await sleep(5);
+  equal(i.away(), true);
+});
+
+test('from the panel, with a text still open, Tab goes on to Proof, also as Option+Tab', async (t) => {
+  const i = open(t), text = i.doc.createElement('p');
+  i.mount();
+  i.select('p1');
+  text.dataset.slot = 'agility-text'; // as Edit paragraph, which stays open when the focus leaves it
+  i.editor.append(text);
+  const last = /** @type {HTMLElement} */ (i.button('Details'));
+  last.tabIndex = 0;
+  await sleep(5);
+  i.doc.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  last.focus();
+  await sleep(5);
+  equal(i.away(), false);
+  equal(i.away('proof'), true);
+  for (const altKey of [false, true]) {
+    last.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', altKey, bubbles: true }));
+    equal(i.away('proof'), false);
+    await sleep(5);
+    equal(i.away('proof'), true, 'it was not wanted');
+  }
 });
