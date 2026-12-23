@@ -131,6 +131,7 @@ test('Tab from the text finds what comes after it, Go to Check page first, and w
     equal(i.away(), false);
     await i.begin('p1');
     i.text().dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+    await sleep(5);
     equal(stops(i).length, 0, 'Shift+Tab goes the other way');
   });
 
@@ -177,6 +178,24 @@ test('a press whose end never came leaves nothing away, and a field that is gone
   await i.begin('p1');
   equal(i.away(), false, 'words are being composed there');
   /** @type {Element} */ (field).remove();
+  await sleep(5);
+  equal(i.away(), true);
+});
+
+test('with nothing chosen Tab from the page finds Go to Check page first, as before', async (t) => {
+  const i = open(t);
+  i.mount();
+  equal(i.away(), true);
+  const canvas = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-canvas]'));
+  canvas.focus();
+  canvas.dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  equal(i.away(), false);
+  const first = /** @type {HTMLElement} */ (i.aside.querySelector('#check-skip [data-slot=button]'));
+  first.tabIndex = 0; // as BarkUI makes it
+  first.focus();
+  await sleep(5);
+  equal(i.away(), false, 'it stays while it has the focus');
+  first.blur();
   await sleep(5);
   equal(i.away(), true);
 });
