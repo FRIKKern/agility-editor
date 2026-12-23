@@ -62,7 +62,15 @@ const stories = {
     await me.key('End'); await me.type(' Dogs are welcome', 15); await me.wait(300); await see('while writing');
   },
   scrolled: async (me, hand, see) => { await me.mouse('mouseMoved', 700, 500); await me.wheel(700, undefined, 500); await me.wait(300); await see('scrolled'); },
-  wanted: async (me, hand, see) => { await me.mouse('mouseMoved', 700, 60); await me.wait(400); await see('pointer at the top'); },
+  wanted: async (me, hand, see) => {
+    await me.mouse('mouseMoved', 700, 60); await me.wait(400); await see('pointer at the top');
+    await me.mouse('mouseMoved', 700, 600); await me.wait(400); await see('pointer away again');
+    await me.wheel(700, undefined, 500); await me.wait(300); await see('scrolled with the pointer away');
+    await me.mouse('mouseMoved', 700, 20); await me.wait(400); await see('scrolled with the pointer at the top');
+    await me.evaluate('scrollTo(0, 0)'); await me.mouse('mouseMoved', 700, 600); await me.wait(300);
+    for (let i = 0; i < 14; i++) { await me.key('Tab'); if (await me.evaluate(`!!document.activeElement?.closest('[data-slot=agility-bar]')`)) break; }
+    await me.wait(300); await see('by Tab'); await me.at('after Tab');
+  },
   passed: async (me, hand, see) => {
     await me.click('Check page', { role: 'button' });
     for (let i = 0; i < 50; i++) { await me.wait(1000); if (!/^(Not checked yet|Checking)/.test(await me.evaluate(`document.querySelector('#proof-state').textContent`))) break; }
@@ -82,7 +90,9 @@ try {
       const me = await author({ port, url: server.url, out, name: `${edition}-${width}-${scheme}-${name}`, width, files: {} });
       const see = async (words) => { await me.see(words); await me.log(`FACTS ${await me.evaluate(FACTS)}`); };
       try {
-        await me.tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+        await me.tab.send('Emulation.setEmulatedMedia', { features: [
+          { name: 'prefers-color-scheme', value: scheme }, ...process.env.FORCED ? [{ name: 'forced-colors', value: 'active' }] : []] });
+        if (process.env.LARGE) await me.tab.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
         await me.open(edition === 'b' ? '/?top=one' : '/'); await me.wait(500);
         if (name !== 'wanted' && desk) await me.mouse('mouseMoved', 1300, 600);
         await stories[name](me, hands(me), see, desk);
