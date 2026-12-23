@@ -106,7 +106,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     const two = !column && narrow.matches;
     /** @type {HTMLElement} */ (aside).style.setProperty('--line', two && !title?.hidden ? TALL : '');
     Object.assign(/** @type {HTMLElement} */ (panel).style, { flexWrap: two && !shown ? 'wrap' : '' });
-    Object.assign(line.style, { flexWrap: two ? 'wrap' : '', gap: two ? '0.5rem 1rem' : '' });
+    Object.assign(line.style, { flexWrap: two ? 'wrap' : '', gap: two ? '0.5rem' : '' });
     details.slot.style.marginInlineStart = two ? 'auto' : '';
     if (title) Object.assign(title.style, { flex: two ? '1 1 100%' : '', lineHeight: two ? NAME : '' });
     // On a phone + Block stands by Details, at the end.

@@ -13,7 +13,8 @@ const PANEL = '.inspector [data-slot=agility-block-inspector]';
 const FIELDS = `${PANEL} > [data-block-type]:not([hidden])`;
 /** What stands at the foot: Apply's row in the column, the line under the page, which on a phone has less. */
 const atFoot = (width) => (width >= 1660 ? ['Apply', 'Layout', 'Delete block'] : width >= 700
-  ? ['+ Block after this one', 'Details', 'Layout', 'Delete block'] : ['+ Block after this one', 'Details']);
+  ? ['+ Block after this one', 'Move up', 'Move down', 'Details', 'Layout', 'Delete block']
+  : ['Move up', 'Move down', '+ Block after this one', 'Details']);
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
 const query = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const PAINT = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))';
