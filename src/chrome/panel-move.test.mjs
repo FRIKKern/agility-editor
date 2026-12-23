@@ -2,6 +2,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { movePage } from '../../test-support/move-page.mjs';
 import { panelPage } from '../../test-support/panel-page.mjs';
 
 const order = (/** @type {any} */ i) => i.editor.section.blocks.map((/** @type {any} */ { id }) => id);
@@ -53,29 +54,39 @@ test('two presses are two steps and two Undo, and the focus stays on the button'
 /** @param {any} i @param {string} label */
 const dimmed = (i, label) => i.button(label).closest('ui-button').hasAttribute('disabled');
 
-test('press after press goes all the way, and the focus stays as the button dims', async (t) => {
-  const i = panelPage(t), last = order(i).length - 1;
-  i.select('h1');
-  deepEqual([dimmed(i, 'Move up'), dimmed(i, 'Move down')], [true, false], 'the first block');
-  const button = i.button('Move down');
-  button.tabIndex = 0;
-  button.focus();
-  let presses = 0;
-  while (!dimmed(i, 'Move down') && presses < 20) {
+for (const [name, article] of /** @type {const} */ ([['an article', true], ['a free page', false]])) {
+  test(`press after press goes all the way in ${name}, and the focus stays as the button dims`, async (t) => {
+    const i = panelPage(t);
+    if (article) i.editor.section = movePage();
+    const last = order(i).at(-1), first = article ? 'h1' : i.editor.section.blocks[0].id;
+    i.select(first);
+    deepEqual([dimmed(i, 'Move up'), dimmed(i, 'Move down')], [true, false], 'the first block');
+    const button = i.button('Move down');
+    button.tabIndex = 0;
+    button.focus();
+    let presses = 0;
+    for (; !dimmed(i, 'Move down') && presses < 60; presses++) {
+      const page = JSON.stringify(i.editor.section);
+      button.click();
+      await sleep(20);
+      equal(i.doc.activeElement === button, true, `press ${presses + 1}`);
+      ok(JSON.stringify(i.editor.section) !== page, `press ${presses + 1} moves it`);
+    }
+    ok(presses > 1 && presses < 60, `${presses} presses`);
+    if (article) {
+      deepEqual([presses, order(i).at(-1)], [4, first], 'one press for each block');
+      i.select(last);
+      equal(dimmed(i, 'Move down'), false, 'the one that was last can go down again');
+      i.select(first);
+    }
+    deepEqual([dimmed(i, 'Move up'), dimmed(i, 'Move down')], [false, true], 'as low as it goes');
+    equal(button.closest('ui-button')?.hasAttribute('focusable-when-disabled'), true, 'it can keep the focus');
+    const page = JSON.stringify(i.editor.section);
     button.click();
-    presses++;
     await sleep(20);
-    equal(i.doc.activeElement === button, true, `press ${presses}`);
-  }
-  ok(presses > 1 && presses < 20, `${presses} presses`);
-  equal(order(i)[last], 'h1');
-  deepEqual([dimmed(i, 'Move up'), dimmed(i, 'Move down')], [false, true], 'the last block');
-  equal(button.closest('ui-button')?.hasAttribute('focusable-when-disabled'), true, 'it can keep the focus');
-  const page = JSON.stringify(i.editor.section);
-  button.click();
-  await sleep(20);
-  equal(JSON.stringify(i.editor.section), page, 'one press more changes nothing');
-});
+    equal(JSON.stringify(i.editor.section), page, 'one press more changes nothing');
+  });
+}
 
 test('a locked page takes no press', async (t) => {
   const i = panelPage(t);

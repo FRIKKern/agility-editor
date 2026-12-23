@@ -5,12 +5,14 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { movePage } from '../test-support/move-page.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { skip: !findChrome(), timeout: 120000 };
 /** @param {import('node:test').TestContext} t @param {number} width */
 async function open(t, width) {
-  const tab = await openEditor(t, width, 'light', undefined, process.env.AGILITY_EVIDENCE_DIR);
+  const tab = await openEditor(t, width, 'light', (section) => { Object.assign(section, movePage()); },
+    process.env.AGILITY_EVIDENCE_DIR);
   return { ...tab, ...keyboard(tab) };
 }
 
