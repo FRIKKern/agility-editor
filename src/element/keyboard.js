@@ -9,7 +9,7 @@ import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows, collapseLiftOps } from './commit.js';
 import { MODIFIERS } from './key-run.js';
-import { landingSaid, moveSaid, moveShort, stuckSaid, unmoved } from './move-said.js';
+import { landingSaid, moveSaid, moveShort, stuckSaid, stuckShort, unmoved } from './move-said.js';
 
 export { createKeyRun } from './key-run.js';
 
@@ -82,16 +82,17 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
    * @param {Section} section @param {string} frame @param {string[]} ids @param {Key} ev @param {PlaceOp[]} ops
    * @param {boolean} [lifted] */
   function tell(section, frame, ids, ev, ops, lifted = false) {
-    if (!ops.length) { say(stuckSaid(section, ids, ev, getFields?.())); return; }
+    const stuck = () => say(stuckSaid(section, ids, ev, getFields?.()), '', stuckShort(ids, ev));
+    if (!ops.length) { stuck(); return; }
     let open = section, next;
     try {
       for (const op of ops) open = applyOp(open, op).section;
       next = lifted ? open : landed(section, ops);
     } catch { return; }
     // Alt+Down on the bottom block: its row closes back under it, so it has not moved.
-    if (!lifted && unmoved(section, next, frame)) { say(stuckSaid(section, ids, ev, getFields?.())); return; }
+    if (!lifted && unmoved(section, next, frame)) { stuck(); return; }
     say(moveSaid(next, frame, ids, !!ev.shiftKey, getFields?.(), section, open, lifted), '',
-      moveShort(next, frame, ids, getFields?.(), section, lifted));
+      moveShort(next, frame, ids, getFields?.(), section, lifted, ev.shiftKey ? undefined : open));
   }
 
   return {
@@ -142,7 +143,7 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
         const after = ops.length && !over ? landed(base, ops) : null;
         landing = over?.text ?? (after ? landingSaid(after, target.frame, target.id, section, base) : '');
         landingHow = over?.how
-          ?? (after ? moveShort(after, target.frame, [target.id], getFields?.(), base) : undefined);
+          ?? (after ? moveShort(after, target.frame, [target.id], getFields?.(), base, false, section) : undefined);
       }
       catch { landing = ''; landingHow = undefined; }
       try {

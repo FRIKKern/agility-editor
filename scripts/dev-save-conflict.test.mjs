@@ -2,8 +2,8 @@
 // waits for Load, Copy my edit puts the unsaved words on the clipboard and keeps focus, a Load that can't reach the
 // server keeps the page and says why, Cancel loads nothing, and Load replaces the page and focuses its first block.
 // The refused save takes focus to its line with Load and Copy whole in the window, also at 390 with 200 % text, and
-// Proof and Reset wait for Load too. An Undo reset refused the same way says why and offers Load, which asks nothing,
-// and so does a Redo of Reset after another tab saved.
+// Proof and Reset wait for Load too. An Undo reset refused the same way says why and offers Load, which asks only for
+// the page from before Reset. A Redo of Reset after another tab saved offers Load too, and that asks nothing.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -88,7 +88,7 @@ for (const [width, scheme, px] of RUNS) {
     await click(LOAD);
     await wait("document.querySelector('ui-dialog-content:not([hidden])')");
     assert.match(await evaluate("document.querySelector('ui-dialog-content:not([hidden])').textContent"),
-      /Load the newer version\?.*Your unsaved edit will be lost\. This can’t be undone\./s);
+      /Load the newer version\?.*Your unsaved edit will be lost\. Press Copy my edit first to keep its words\./s);
     await shot('03-confirm');
     await click(CONFIRM);
     await wait(`/^Could not load the newer version/.test(document.getElementById('draft-error').textContent)`);
@@ -127,7 +127,7 @@ for (const [width, scheme, px] of RUNS) {
   });
 }
 
-test('an Undo reset refused for a newer version says why, and Load takes the newer page without asking', {
+test('an Undo reset refused for a newer version says why, and Load asks only for the page from before Reset', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
   const { evaluate, click, wait, shot, status, draft, enter, elsewhere } = await open(t, 390, 'dark', 32);
@@ -145,8 +145,11 @@ test('an Undo reset refused for a newer version says why, and Load takes the new
     document.getElementById('copy-edit').hidden, document.querySelector('${PUBLISH}').title]`), [true, true, HELD]);
   await evaluate(`document.querySelector('${LOAD}').focus()`);
   await enter();
+  await wait("document.querySelector('ui-dialog-content:not([hidden])')");
+  assert.match(await evaluate("document.querySelector('ui-dialog-content:not([hidden])').textContent"),
+    /The page from before Reset will be lost\. This can’t be undone\./);
+  await click(CONFIRM);
   await wait(`editor.section.blocks[0].heading === 'Saved in another tab' && !editor.readOnly`);
-  assert.equal(await evaluate("!!document.querySelector('ui-dialog-content:not([hidden])')"), false, 'nothing asked');
   await wait("document.activeElement?.closest('[data-block-id]')?.dataset.blockId === 'h1'");
   assert.equal((await draft()).section.blocks[0].heading, 'Saved in another tab');
   assert.equal(await status(), '');

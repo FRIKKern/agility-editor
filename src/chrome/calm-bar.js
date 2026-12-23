@@ -44,6 +44,12 @@ export function keepBarInView(editor, bar) {
   if (said) said.style.marginBlock = '-2px';
   const line = said?.firstElementChild;
   let fixed = false;
+  /** Whether the words stand beside a button, as in a low, wide window. The place reaches 2 px over its row. */
+  const beside = () => {
+    const top = said.getBoundingClientRect().top + 3;
+    return [...bar.querySelectorAll('button, [data-slot=button]')].some((node) => !said.contains(node)
+      && !node.closest('ui-popover-content') && node.getBoundingClientRect().bottom > top);
+  };
   const fit = () => {
     // Several messages that stand at one time, at large text on a phone: at most half the window is theirs. Past that
     // the place scrolls inside itself, with room for a button's ring. Tab and the arrow keys scroll it.
@@ -55,7 +61,7 @@ export function keepBarInView(editor, bar) {
     const high = bar.getBoundingClientRect().height;
     // How much of the bar is let out over the window's top: all above the line of messages, so that no edge of a
     // button is left there, or nothing. In the browser's own steps, so the line is never cut by a part of a pixel.
-    const out = high * 5 <= win.innerHeight || !said ? 0
+    const out = high * 5 <= win.innerHeight || !said || beside() ? 0
       : Math.max(0, Math.floor((said.getBoundingClientRect().top - bar.getBoundingClientRect().top) * 64) / 64);
     const stays = high > 0 && (out > 0 || high * 5 <= win.innerHeight);
     const box = editor.getBoundingClientRect(), scrolls = editor.style.overflowX === 'auto';

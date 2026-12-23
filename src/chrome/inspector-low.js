@@ -38,6 +38,12 @@ export function keepLow(win, editor, aside, reveal) {
     if (!still) reveal();
   };
   const watch = win.MutationObserver && new win.MutationObserver(() => { if (wrong()) set(false); });
+  // A drag that is given up, or that moves nothing, brings the form up again as its dashed box goes.
+  if (win.MutationObserver) new win.MutationObserver((changes) => {
+    const gone = changes.some(({ removedNodes }) => [...removedNodes].some((node) =>
+      /** @type {Element} */ (node).matches?.(GHOST)));
+    if (gone && !isDown(aside)) aside.dispatchEvent(new win.Event(UP));
+  }).observe(editor, { subtree: true, childList: true });
   // The dashed box is there until the canvas hears of the release, so only a drag has it.
   win.addEventListener('pointerup', () => {
     dragged = Boolean(editor.querySelector(GHOST));

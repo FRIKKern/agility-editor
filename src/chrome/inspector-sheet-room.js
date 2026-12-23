@@ -57,16 +57,19 @@ export function fitSheetToRoom(win, aside) {
         const needed = panel.getBoundingClientRect().height + px(style.paddingTop) + px(style.paddingBottom)
           + px(style.borderTopWidth) + px(style.marginTop);
         const short = Math.ceil(editor.getBoundingClientRect().bottom + needed - win.innerHeight);
-        const spare = Math.floor(block.getBoundingClientRect().top) - 8;
+        // The bar that stays at the window's top says how high it is (calm-bar.js).
+        const bar = px(win.getComputedStyle(aside.ownerDocument.documentElement).scrollPaddingTop);
+        const spare = Math.floor(block.getBoundingClientRect().top - bar) - 8;
         if (short > 0 && short <= spare) win.scrollBy({ top: short, behavior: 'instant' });
         sheet.scrollTop = 0;
       }
     }
     const above = editor?.getBoundingClientRect().bottom ?? 0;
     const room = Math.floor(win.innerHeight - above - (parseFloat(style.marginTop) || 0));
-    // Any higher than this, and what is in it must come down.
+    // Any higher than this, and what is in it must come down. Its content may be up to a pixel lower than the whole
+    // number a browser gives: half a pixel too high, it would creep towards its top, a little in every frame.
     const most = used && sheet.scrollTop
-      ? sheet.scrollHeight - sheet.scrollTop + sheet.offsetHeight - sheet.clientHeight : Infinity;
+      ? sheet.scrollHeight - 1 - sheet.scrollTop + sheet.offsetHeight - sheet.clientHeight : Infinity;
     // All is measured by now. Between these two lines nothing may ask where a thing is: laid out at its cap for a
     // moment, a grown sheet makes the page shorter, and near its end the browser scrolls it up, 434 px on a phone.
     sheet.style.removeProperty('max-height');

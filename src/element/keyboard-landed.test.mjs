@@ -120,3 +120,39 @@ test('Alt+Down on a block with another below it in other columns moves that bloc
     assert.deepEqual(places(), { ...BESIDE, h1: [2, 1, 3, 3] }, `${frame}: the drop moved only the heading`);
   }
 });
+
+test('a key that has nowhere to go says so in few words too, for a phone', () => {
+  /** @type {[string, any][]} */ const said = [];
+  const ctrl = createController({
+    getFrame: () => 'wide', isReadOnly: () => false, onRender() {}, onSyncChrome() {}, onSyncSelection() {},
+    onFocusSelected() {}, onEmit() {}, onSay: (text, how) => said.push([text, how?.short]), onPreview() {},
+  });
+  const page = createM1Page();
+  page.layout.frames.wide.places.h1.area = [1, 1, 2, 25];
+  ctrl.setSection(page);
+  ctrl.select(['h1']);
+  for (const [key, shiftKey] of /** @type {[string, boolean][]} */ ([['ArrowRight', true], ['ArrowUp', true],
+    ['ArrowUp', false], ['ArrowLeft', false]])) ctrl.handleKey({ key, shiftKey, altKey: true });
+  assert.deepEqual(said, [[`${H} is already as wide as it can go.`, 'Already as wide as it can go.'],
+    [`${H} is already 1 row tall.`, 'Already 1 row tall.'], [`${H} is already in row 1.`, 'Already in row 1.'],
+    [`${H} is already at the left edge.`, 'Already at the left edge.']]);
+});
+
+test('rows that close are left out where there is little room: by a key and by a drop with Space', () => {
+  for (const lift of [false, true]) {
+    /** @type {[string, any][]} */ const said = [];
+    const ctrl = createController({
+      getFrame: () => 'compact', isReadOnly: () => false, onRender() {}, onSyncChrome() {}, onSyncSelection() {},
+      onFocusSelected() {}, onEmit() {}, onSay: (text, how) => said.push([text, how?.short]), onPreview() {},
+    });
+    ctrl.setSection(createM1Page());
+    ctrl.select(['h1']);
+    if (lift) ctrl.handleKey({ key: ' ' });
+    for (let i = 0; i < 13; i++) ctrl.handleKey({ key: 'ArrowDown', altKey: !lift });
+    if (lift) ctrl.handleKey({ key: ' ' });
+    const [text, short] = said.at(-1) ?? [];
+    assert.match(text ?? '', /Row 12, column 1\. The 2 empty rows above it close\./);
+    // The key says the overlap it ended, the drop with Space has none to end.
+    assert.equal(short, lift ? 'Row 12, column 1.' : 'No longer overlaps Action.');
+  }
+});
