@@ -191,6 +191,8 @@ async function run(seed, state) {
         if (stands && !told && (public_ || said === 'conflict')) found['not told public'] += 1;
         // The author is told, and nothing more is saved from here, whatever comes.
         if (/^Barkpark changed the published page/.test(error.message)) over = true;
+        // The author has heard that the draft is gone, and the next save makes a new one.
+        if (/^This page was published while .* or its draft was removed/.test(error.message)) deleted = false;
         if (said === 'not saved' && !over && server.log.length === asked) found.stuck += 1;
         if (said === 'conflict' && !others && !reopened && !refused && arrived && !page.draft)
           found['own late save'] += 1;

@@ -1,15 +1,16 @@
 // A save the server refused because the page changed somewhere else gets a way forward, under the save status: Load
-// the newer version (after a confirm that says the unsaved edit is lost for good) and Copy my edit, which puts the
-// words not yet saved on the clipboard first. Overwriting the other version is not offered. Publish request waits
-// with its reason while the conflict stands, as do Check page's hint in Proof and Reset in More, whose reset would
-// drop the newer version too. When the line appears, focus moves to it and its buttons scroll whole into view. Load
-// moves focus to the page's first block, Copy keeps it. With no unsaved edit (a Reset, its Redo or Undo reset
+// the newer version (after a question that names what will be lost, and says to copy the edit first) and Copy my edit,
+// which puts the words not yet saved on the clipboard. Overwriting the other version is not offered. Publish request
+// waits with its reason while the conflict stands, as do Check page's hint in Proof and Reset in More, whose reset
+// would drop the newer version too. When the line appears, focus moves to it and its buttons scroll whole into view.
+// Load moves focus to the page's first block, Copy keeps it. With no unsaved edit (a Reset, its Redo or Undo reset
 // refused), Copy is hidden and Load asks nothing; an edit made after that is unsaved as a refused save's is, so Copy
 // shows and leaving the page warns. The buttons' words wrap at large text, and focus stays in view in the dialog.
 
-import { BUTTON_WRAP } from './button.js';
-import { focusInView, keepFocusInView } from './focus-in-view.js';
-import { HOLDS_CHANGES } from './standalone-save-state.js';
+import { askDialog, make, plainButton } from './ask-dialog.js';
+import { focusInView } from './focus-in-view.js';
+import { loadLoses, onNewWords, outside } from './lost-words.js';
+import { HOLDS_WHAT } from './standalone-save-state.js';
 import { unsavedWords } from './unsaved-words.js';
 
 export { unsavedText } from './unsaved-words.js';
@@ -17,60 +18,45 @@ export { unsavedText } from './unsaved-words.js';
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').Section} Section */
 /** @typedef {{ load: () => Promise<Draft | undefined>, saved: () => Draft | undefined,
- *   hold?: (why: string) => void }} ConflictHooks */
+ *   hold?: (why: string) => void, kept?: () => boolean, unclear?: () => boolean }} ConflictHooks
+ * `kept`: whether Undo reset has a page, which Load would take. `unclear`: nobody knows what the server has. */
 
 /** Publish request's and Reset's reason while the conflict stands (history-view.js words Publish request's). */
 export const HELD = 'Load the newer version first';
-export const LOST = 'Your unsaved edit will be lost. This can’t be undone. Copy my edit keeps its words first.';
-const OPEN = 'The words in a form or field you haven’t applied will be lost. This can’t be undone.';
-/** @param {Document} doc @param {string} tag @param {Record<string, string>} attrs @param {(Node | string)[]} kids */
-function make(doc, tag, attrs = {}, ...kids) {
-  const node = doc.createElement(tag);
-  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-  node.append(...kids);
-  return node;
-}
 
 /** @param {import('./standalone-shell.js').ShellEditor} el @param {HTMLElement} retry @param {ConflictHooks} hooks */
 export function mountConflict(el, retry, hooks) {
   const doc = el.ownerDocument;
   const win = doc.defaultView;
-  const button = (/** @type {string} */ label, /** @type {Record<string, string>} */ more = {}) => make(doc, 'button',
-    { type: 'button', 'data-slot': 'button', style: BUTTON_WRAP, ...more }, label);
-  const loadButton = button('Load the newer version');
+  const loadButton = plainButton(doc, 'Load the newer version');
   const load = make(doc, 'ui-button', { id: 'load-newer', 'focusable-when-disabled': '' }, loadButton);
-  const copy = make(doc, 'ui-button', { id: 'copy-edit', 'focusable-when-disabled': '' }, button('Copy my edit'));
+  const copy = make(doc, 'ui-button', { id: 'copy-edit', 'focusable-when-disabled': '' },
+    plainButton(doc, 'Copy my edit'));
   const note = make(doc, 'p', { role: 'status', style: 'margin: 0' });
   const wrap = make(doc, 'div', { 'data-slot': 'agility-conflict',
     style: 'display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;' },
   load, copy, note);
-  const close = (/** @type {string} */ label, value = '') => make(doc, 'ui-dialog-close', value ? { value } : {},
-    make(doc, 'ui-button', {}, button(label, value ? { 'data-variant': 'destructive' } : {})));
-  const lost = make(doc, 'ui-dialog-description', { 'data-slot': 'dialog-description' }, LOST);
-  const dialog = /** @type {HTMLElement & { open?: boolean }} */ (make(doc, 'ui-dialog', { 'data-slot': 'dialog' },
-    make(doc, 'ui-dialog-backdrop', { 'data-slot': 'dialog-backdrop', hidden: '' }),
-    make(doc, 'ui-dialog-content', { 'data-slot': 'dialog-content', 'final-focus': 'none', hidden: '' },
-      make(doc, 'ui-dialog-title', { 'data-slot': 'dialog-title' }, 'Load the newer version?'),
-      lost,
-      make(doc, 'div', { 'data-dialog-actions': '' }, close('Cancel'),
-        close('Load the newer version', 'load')))));
+  const LOAD = 'Load the newer version';
+  const { dialog, ask } = askDialog(doc, `${LOAD}?`, LOAD, 'load',
+    (yes) => { if (yes) void loadNewer(); else focusInView(loadButton); });
   wrap.hidden = true;
   retry.after(wrap, dialog);
-  keepFocusInView(dialog);
   const reset = doc.getElementById('reset');
   const resetButton = reset?.querySelector?.('button');
   const resetTitle = resetButton?.title ?? '';
   // Under Reset in More, as Publish request's reason is under it; the button's title says it to a screen reader.
-  const held = make(doc, 'small', { id: 'reset-held', 'aria-hidden': 'true', style: 'display: block' }, HELD);
-  held.hidden = true;
-  reset?.after(held);
-  /** Words in a form or a field, which are in the page once they are applied. */
-  const unapplied = () => Boolean(/** @type {any} */ (el)[HOLDS_CHANGES]?.());
+  const heldNote = make(doc, 'small', { id: 'reset-held', 'aria-hidden': 'true', style: 'display: block' }, HELD);
+  heldNote.hidden = true;
+  reset?.after(heldNote);
+  /** Words in a form or a field, which are in the page once they are applied, and a picture that is being read.
+   * @returns {import('./lost-words.js').Held} */
+  const held = () => /** @type {any} */ (el)[HOLDS_WHAT]?.() ?? {};
   let locked = false;
   let standing = false;
   const fieldChange = () => JSON.stringify([el.fields, el.values]) !==
     JSON.stringify([hooks.saved()?.fields, hooks.saved()?.values]);
-  const unsaved = () => fieldChange() || JSON.stringify(el.section) !== JSON.stringify(hooks.saved()?.section);
+  const unsaved = () => Boolean(hooks.unclear?.()) || fieldChange()
+    || JSON.stringify(el.section) !== JSON.stringify(hooks.saved()?.section);
   /** @param {BeforeUnloadEvent} event */
   const warn = (event) => { event.preventDefault(); event.returnValue = true; };
   // The page holds an edit the server hasn't got: Copy my edit offers its words, and leaving the page warns.
@@ -81,21 +67,16 @@ export function mountConflict(el, retry, hooks) {
   };
   // While the conflict stands the shell saves nothing (standalone-shell.js), so each edit is checked here.
   el.addEventListener('bp-agility:ops', track);
+  // The copy is of the words as they were: it says no more than that.
+  const stale = () => { if (note.textContent.startsWith('Copied.')) note.textContent = ''; };
+  el.addEventListener('bp-agility:ops', stale);
+  onNewWords(el, (typed) => { if (typed) stale(); });
 
   load.addEventListener('action', () => {
     if (locked) return;
     track();
-    const mine = unsaved(), open = unapplied();
-    if (!mine && !open) return void loadNewer();
-    lost.textContent = !mine ? OPEN
-      : open ? `${LOST} It can’t take what you haven’t applied in a form or field.` : LOST;
-    dialog.open = true;
-  });
-  dialog.addEventListener('openchange', async (event) => {
-    const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
-    if (value !== false) return;
-    if (returnValue !== 'load') return void focusInView(loadButton);
-    await loadNewer();
+    const lost = loadLoses(unsaved(), held(), Boolean(hooks.kept?.()));
+    if (lost) ask(lost); else void loadNewer();
   });
   async function loadNewer() {
     const draft = await hooks.load();
@@ -107,10 +88,11 @@ export function mountConflict(el, retry, hooks) {
   copy.addEventListener('action', async () => {
     if (locked) return;
     note.textContent = '';
-    const { text, picture } = unsavedWords(el, hooks.saved());
+    // Where nobody knows what the server has, all of the page is copied.
+    const stored = () => hooks.unclear?.() ? undefined : hooks.saved();
+    const { text, picture } = unsavedWords(el, stored());
     // An open text goes into the page as the button is pressed. A form or a field does so only when it is applied.
-    const left = [unapplied() && 'words in a form or field you haven’t applied',
-      picture && 'the picture from your computer'].filter(Boolean).join(', and ');
+    const left = [...outside(held()), ...picture ? ['the picture from your computer'] : []].join(', and ');
     const missing = left && ` Not in the copy: ${left}.`;
     if (!text) return void (note.textContent = `Nothing to copy: the page has no words.${missing}`);
     try {
@@ -134,7 +116,7 @@ export function mountConflict(el, retry, hooks) {
       load.toggleAttribute('disabled', busy);
       copy.toggleAttribute('disabled', busy);
       reset?.toggleAttribute('disabled', busy || on);
-      held.hidden = !on;
+      heldNote.hidden = !on;
       if (resetButton) resetButton.title = on ? HELD : resetTitle;
       hooks.hold?.(on ? `${HELD}, then run Check page.` : '');
       track();

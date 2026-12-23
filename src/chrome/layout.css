@@ -67,4 +67,5 @@ bp-agility:not([data-readonly]){
 }
 [data-slot=agility-current-binding]{margin:0}[data-slot=agility-surface-bar]{display:contents}
 [data-slot=agility-binding-actions]{display:flex;flex-wrap:wrap;gap:inherit}
+#reset-status:empty{display:none}
 [data-said]::before{content:attr(data-said)/""}

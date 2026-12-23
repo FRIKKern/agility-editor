@@ -4,7 +4,7 @@ import { partStuck } from '../canvas/article-said.js';
 import { wouldCover } from '../canvas/covered.js';
 import { stepRows } from '../canvas/row-flow.js';
 import { moveByKey } from './keyboard.js';
-import { stuckSaid } from './move-said.js';
+import { stuckSaid, stuckShort } from './move-said.js';
 
 /** Up and down go in the order of the page: past a whole row, or past the next block of one column. Sideways goes on
  * the grid.
@@ -23,5 +23,5 @@ export function altMove(page, frame, ids, key, fields) {
   if (ops.length) return { ops, step, grid: Boolean(row), left: row?.left };
   return step ? { ops, step, why: partStuck(page, ids, step, frame, fields),
     how: { short: `Already at the ${step < 0 ? 'top' : 'bottom'}.` } }
-    : { ops, step, why: stuckSaid(page, ids, { key }, fields) };
+    : { ops, step, why: stuckSaid(page, ids, { key }, fields), how: stuckShort(ids, { key }) };
 }

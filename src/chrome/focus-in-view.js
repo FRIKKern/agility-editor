@@ -13,7 +13,16 @@ function bringIntoView(node) {
 export function keepFocusInView(dialog) {
   const panel = /** @type {HTMLElement | null | undefined} */ (
     /** @type {Partial<Element>} */ (dialog).querySelector?.('[data-slot=dialog-content]'));
-  if (panel) panel.style.scrollPaddingBlock = 'calc(var(--ui-spacing, 0.25rem) * 2)';
+  if (panel) {
+    // With 200 % text a phone's window holds little, and the question and both its answers are to be seen together.
+    // BarkUI's room over and under the dialog grows with the text: 64 px, then 128. Here it is 64, and then 24. And its
+    // title keeps room for a close button in the corner, also where there is none.
+    const room = 'max(24px, 128px - var(--ui-spacing, 0.25rem) * 16)';
+    Object.assign(panel.style, { scrollPaddingBlock: 'calc(var(--ui-spacing, 0.25rem) * 2)',
+      insetBlockStart: room, maxHeight: `calc(100dvh - 2 * ${room})` });
+    const title = /** @type {HTMLElement | null} */ (panel.querySelector('[data-slot=dialog-title]'));
+    if (title && !panel.querySelector('[data-dialog-corner]')) title.style.paddingInlineEnd = '0';
+  }
   dialog.addEventListener('focusin', (event) => {
     const target = /** @type {Element} */ (event.target);
     bringIntoView(target);

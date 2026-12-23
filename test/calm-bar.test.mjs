@@ -68,6 +68,22 @@ test('where the bar would take over a fifth of the window, only its line of mess
   assert.deepEqual(scrolled, [0]);
 });
 
+test('in a low, wide window the words stand beside the buttons, and the whole bar scrolls away, never a part', () => {
+  const { bar, said, fit } = mount({ high: 97, tall: 450, line: 28 });
+  const button = bar.insertBefore(bar.ownerDocument.createElement('button'), bar.children[0]);
+  Object.assign(button, { getBoundingClientRect: () => ({ top: 12, bottom: 84 }) });
+  fit();
+  assert.equal(bar.style.insetBlockStart, 'auto', 'it isn’t held 28 px over the top');
+  assert.deepEqual(said(), ['0px', '0px']);
+  // Under the buttons, the line of messages stays as before, also while View's menu lies open further down.
+  Object.assign(button, { getBoundingClientRect: () => ({ top: 6, bottom: 28 }) });
+  const menu = bar.insertBefore(bar.ownerDocument.createElement('ui-popover-content'), button);
+  const inside = menu.appendChild(bar.ownerDocument.createElement('button'));
+  Object.assign(inside, { getBoundingClientRect: () => ({ top: 90, bottom: 160 }) });
+  fit();
+  assert.equal(bar.style.insetBlockStart, '-28px');
+});
+
 test('a switch is as high as a button, its frame included', () => {
   const node = new JSDOM('').window.document.createElement('div');
   rowHeight(node);

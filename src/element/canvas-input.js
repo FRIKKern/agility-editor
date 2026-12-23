@@ -10,7 +10,7 @@ import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
 import { stepName } from '../model/block-said.js';
 import { frameAt } from '../model/place.js';
 import { backspaceHint } from './edit-hint.js';
-import { canvasWriter } from './canvas-writing.js';
+import { afterText, canvasWriter } from './canvas-writing.js';
 import { sayKey, syncKeyNote } from './key-note.js';
 import { isDeleteKey } from './keyboard.js';
 
@@ -143,6 +143,7 @@ export function createCanvas(doc, ctrl) {
   }
   return Object.assign(canvas, {
     insertQuote, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
+    step: (/** @type {'undo' | 'redo'} */ side) => afterText(canvas, () => ctrl[side]()),
   });
 }
 
