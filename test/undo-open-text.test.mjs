@@ -1,5 +1,6 @@
 // An app's undo() and redo(), and the bar's Undo with the caret still in the text, while a text is open on the canvas
-// (docs/TEXT-OWNER.md, "Undo and Redo"): its changed words are finished as one step first, so none are dropped.
+// (docs/TEXT-OWNER.md, "Undo and Redo"): its changed words are finished as one step first, so none are dropped, and the
+// caret comes back into a text.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { mountAgilityEditor } from '@agility/editor';
@@ -44,13 +45,32 @@ for (const how of ['undo() from the app', 'the bar']) {
     await p.type('three');
     if (how === 'the bar') p.press(); else equal(p.app.undo(), true);
     await quiet();
-    deepEqual([p.words(), p.box()], [[...START, 'two'], null]);
+    deepEqual([p.words(), p.box()?.value], [[...START, 'two'], 'two'], 'and the author writes on in the one before');
     p.app.redo();
     await quiet();
     deepEqual(p.words(), [...START, 'two', 'three']);
     equal(p.app.unsaved, true);
   });
 }
+
+test('a press on the bar’s Undo leaves the caret in an open text, and the author writes on after the step', async (t) => {
+  const p = await app(t), down = () => !/** @type {any} */ (p.editor.querySelector('[data-slot=agility-bar] '
+    + '[aria-label=Undo] [data-slot=button]')).dispatchEvent(new view.MouseEvent('mousedown',
+    { bubbles: true, cancelable: true }));
+  equal(down(), false, 'with no text open the button is pressed as any other');
+  await p.open('h1');
+  await p.type(' zero');
+  await p.key('Escape');
+  await p.open('p1');
+  await p.type(' one');
+  equal(down(), true);
+  p.press();
+  await quiet();
+  deepEqual([p.words(), p.at() === p.box()], [['Draft zero', 'Another paragraph'], true]);
+  await p.type(' two');
+  await p.key('Escape');
+  deepEqual(p.words(), ['Draft zero', 'Another paragraph two']);
+});
 
 test('changed words in a paragraph are one step: Undo takes them, Redo brings them', async (t) => {
   const p = await app(t);
@@ -78,7 +98,7 @@ test('redo() with changed words keeps them: they are the newest step, so there i
   deepEqual(p.words(), ['Draft', 'Another paragraph two']);
 });
 
-test('a text without new words is only closed, and the step before is undone', async (t) => {
+test('in a text without new words the step before is undone, and the caret goes where it was', async (t) => {
   const p = await app(t);
   await p.open('h1');
   await p.type(' one');
@@ -86,7 +106,7 @@ test('a text without new words is only closed, and the step before is undone', a
   await p.open('p1');
   p.app.undo();
   await quiet();
-  deepEqual([p.words(), p.box()], [START, null]);
+  deepEqual([p.words(), p.box()?.value, p.at() === p.box()], [START, 'Draft', true]);
 });
 
 test('a caption that is emptied is a change of its own: Undo brings it back, and nothing before it', async (t) => {
@@ -104,7 +124,7 @@ test('a caption that is emptied is a change of its own: Undo brings it back, and
   p.at().dispatchEvent(new view.Event('input', { bubbles: true }));
   equal(p.app.undo(), true);
   await quiet();
-  deepEqual([p.words()[1], caption(), p.box()], ['Another paragraph EVENING', 'By the quay', null]);
+  deepEqual([p.words()[1], caption(), p.box()?.value], ['Another paragraph EVENING', 'By the quay', 'By the quay']);
   p.app.redo();
   await quiet();
   deepEqual([p.words()[1], caption()], ['Another paragraph EVENING', '']);
@@ -120,7 +140,7 @@ test('a paragraph that is emptied can’t be stored so: Undo brings its words ba
   p.at().dispatchEvent(new view.Event('input', { bubbles: true }));
   equal(p.app.undo(), true);
   await quiet();
-  deepEqual([p.words(), p.box()], [['Draft one', 'Another paragraph'], null]);
+  deepEqual([p.words(), p.box()?.value], [['Draft one', 'Another paragraph'], 'Another paragraph']);
   equal(p.app.undo(), true);
   await quiet();
   deepEqual(p.words(), START);
@@ -182,4 +202,6 @@ test('a host that answers later: the words are taken first, and then undone', as
   answers.shift()?.();
   await quiet();
   deepEqual(el.section.blocks.map((/** @type {any} */ { text }) => text), START);
+  equal(p.at().value, 'Another paragraph', 'the caret is in the text again once both answers are here');
+  equal(p.at().selectionStart, 17);
 });

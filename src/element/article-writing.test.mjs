@@ -51,7 +51,7 @@ test('Enter from the title skips paragraphs above it', () => {
   assert.deepEqual(el.selected, ['p1']);
 });
 
-test('entering the body without editing the title does not give its box an unrelated Undo', () => {
+test('Cmd+Z in a body just entered takes back the last step on the page, and the caret stays in the body', () => {
   const page = startPage();
   const { el, doc } = mount({ frame: 'wide' }, page);
   assert.ok(el.apply({ op: 'patch-block', id: 'p1', set: { text: 'Earlier edit' } }));
@@ -60,12 +60,10 @@ test('entering the body without editing the title does not give its box an unrel
   key(doc.activeElement, 'Enter');
   const body = box(el, 'p1');
   caret(doc, body, 'Earlier edit');
-  assert.equal(key(body, 'z', { metaKey: true }).defaultPrevented, false);
-  assert.equal(el.section.blocks[1].text, 'Earlier edit');
-  assert.equal(doc.activeElement, body);
-  key(body, 'Escape');
-  assert.ok(el.undo());
+  assert.equal(key(body, 'z', { metaKey: true }).defaultPrevented, true);
   assert.deepEqual(el.section, page);
+  assert.equal(doc.activeElement, box(el, 'p1'));
+  assert.equal(box(el, 'p1').value, page.blocks[1].text);
 });
 
 test('Enter saves the title once and moves past intervening blocks to the first paragraph', () => {
@@ -79,7 +77,7 @@ test('Enter saves the title once and moves past intervening blocks to the first 
   assert.equal(details('ops').length, 1);
   assert.ok(key(doc.activeElement, 'z', { metaKey: true }).defaultPrevented);
   assert.deepEqual(el.section, page);
-  assert.equal(doc.activeElement, node(el, 'h1'));
+  assert.equal(doc.activeElement, box(el, 'h1'), 'back in the title');
   assert.equal(el.undo(), false);
 });
 
@@ -152,7 +150,8 @@ for (const frame of ['wide', 'compact']) {
     }
     assert.ok(key(doc.activeElement, 'z', { ctrlKey: true }).defaultPrevented);
     assert.deepEqual(el.section, page);
-    assert.equal(doc.activeElement, node(el, 'p1'));
+    assert.equal(doc.activeElement, box(el, 'p1'));
+    assert.equal(box(el, 'p1').selectionStart, 'The first sentence.'.length, 'where the two halves meet');
     assert.equal(el.undo(), false);
     assert.ok(el.redo());
     assert.deepEqual(el.section, after);
