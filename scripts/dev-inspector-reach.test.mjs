@@ -59,8 +59,8 @@ const selectBlock = async (tab, id) => {
   const at = `document.querySelector(${JSON.stringify(block(id))})`;
   await tab.evaluate(`${at}.scrollIntoView({ block: 'nearest' })`);
   await tab.click(block(id));
-  await until(() => tab.evaluate(`${at}.getAttribute('aria-selected') === 'true'`), `${id} to be selected`);
-  await tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 }); // the mouse goes on
+  await until(() => tab.evaluate(`${at}.ariaSelected === 'true'`), id);
+  await tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
 };
 
 for (const width of [375, 1280, 1920]) {
