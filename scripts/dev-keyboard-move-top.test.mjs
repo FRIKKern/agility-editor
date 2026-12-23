@@ -79,6 +79,7 @@ test('a move off the top row lands where its words say, and a move with nowhere 
     await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false && ${EDITOR}.frame === '${frame}'`);
     await evaluate('document.fonts.ready.then(() => true)');
     await pressWhenStill(tab, HEADING, { name: 'the heading' });
+    await tab.closeText();
     assert.equal(await note(), '', 'the status is there, empty, before it first speaks');
   };
 

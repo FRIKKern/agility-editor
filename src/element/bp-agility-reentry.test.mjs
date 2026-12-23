@@ -106,7 +106,7 @@ describe('<bp-agility> re-entrancy in headless Chrome', { skip }, () => {
       el.section = ${JSON.stringify(S1)};
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     })()`);
-    await tab.click('[data-block-id="h1"]');
+    await tab.chooseBlock('[data-block-id="h1"]');
   };
 
   /** Starts a deferred apply, installs `listener` on the element, settles it and returns the host-visible state. */

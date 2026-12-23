@@ -50,7 +50,7 @@ test('a heading held past three blocks says the overlap once as it begins and on
   });
   pid = await startTestChrome(t, port);
   tab = await openTab(port);
-  const { evaluate, send, key, click } = tab;
+  const { evaluate, send, key, chooseBlock } = tab;
   const wait = async (/** @type {string} */ condition) => {
     for (const deadline = Date.now() + 15000; !(await evaluate(condition).catch(() => false)); await pause(25)) {
       if (Date.now() < deadline) continue;
@@ -84,7 +84,7 @@ test('a heading held past three blocks says the overlap once as it begins and on
         await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false`);
         await wait(`${EDITOR}.frame === '${frame}'`);
         await evaluate('document.fonts.ready.then(() => true)');
-        await click(BLOCK('p1'));
+        await chooseBlock(BLOCK('p1'));
         await key('ArrowUp');
         assert.equal(await focused(), 'h1');
 

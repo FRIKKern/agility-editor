@@ -6,7 +6,7 @@ import { query, until } from '../test-support/look-tab.mjs';
 import { editor, node, openPage, options, panel, SHIFT } from '../test-support/mark-page.mjs';
 
 test('the frame and the keyboard’s line lie over blocks that stand high', options, async t => {
-  const { evaluate, press, key, shot, paint } = await openPage(t);
+  const { evaluate, choose, key, shot, paint } = await openPage(t);
   await evaluate(`(() => { const next = structuredClone(${editor}.section);
     for (const frame of Object.values(next.layout.frames)) for (const [i, id] of ['b1', 'b2', 'b3'].entries())
       frame.places[id].z = i + 2;
@@ -17,8 +17,8 @@ test('the frame and the keyboard’s line lie over blocks that stand high', opti
     const blocks = Math.max(...[...document.querySelectorAll('[data-slot=agility-block]')].map(high));
     return [...document.querySelectorAll('[data-slot=agility-chosen]')].map(el => [high(el) > blocks,
       getComputedStyle(el).pointerEvents, getComputedStyle(el).outlineStyle === 'solid' ? 2 : 1]); })()`);
-  await press(node('b1'));
-  await press(node('b2'), SHIFT);
+  await choose('b1');
+  await choose('b2', SHIFT);
   await shot('high-two');
   deepEqual(await over(), [[true, 'none', 1]], 'two by mouse');
   await key('Escape', 'Escape');
@@ -30,19 +30,19 @@ test('the frame and the keyboard’s line lie over blocks that stand high', opti
 });
 
 test('one block with a z of its own, 0 or 1 too, cannot hide the line of the chosen one', options, async t => {
-  const { evaluate, press } = await openPage(t);
+  const { evaluate, choose } = await openPage(t);
   for (const z of [0, 1]) {
     await evaluate(`(() => { const next = structuredClone(${editor}.section);
       for (const frame of Object.values(next.layout.frames)) frame.places.b3.z = ${z};
       ${editor}.section = next; return true; })()`);
-    await press(node('b2'));
+    await choose('b2');
     equal(await evaluate("document.querySelectorAll('[data-slot=agility-chosen]').length"), 1, `z ${z}`);
   }
 });
 
 test('Shift in the middle of a drag draws no line round what is held', options, async t => {
-  const { evaluate, press, mouse, paint, send } = await openPage(t);
-  await press(node('b4'));
+  const { evaluate, choose, mouse, paint, send } = await openPage(t);
+  await choose('b4');
   const from = await evaluate(`(() => { const r = ${node('b4')}.getBoundingClientRect();
     return { x: r.left + r.width / 3, y: r.top + r.height / 2 }; })()`);
   await mouse('mousePressed', from, 1);
@@ -57,8 +57,8 @@ test('Shift in the middle of a drag draws no line round what is held', options, 
 });
 
 test('a press between the panel’s fields leaves the panel where it is', options, async t => {
-  const { evaluate, press, position, details, key, paint } = await openPage(t);
-  await press(node('b3'));
+  const { evaluate, press, choose, position, details, key, paint } = await openPage(t);
+  await choose('b3');
   await details();
   equal(await position(), 'open');
   const field = '.inspector [data-slot=agility-block-inspector] input';
@@ -74,8 +74,8 @@ test('a press between the panel’s fields leaves the panel where it is', option
 });
 
 test('a press on the block just dropped brings the panel back, and the block clear of it', options, async t => {
-  const { evaluate, press, drag, position, details, shot, paint } = await openPage(t);
-  await press(node('b6'));
+  const { evaluate, choose, drag, position, details, shot, paint } = await openPage(t);
+  await choose('b6');
   await details();
   // The block stands right over the panel, and is dropped where the panel was.
   await evaluate(`scrollBy(0, ${node('b6')}.getBoundingClientRect().bottom - ${panel}.getBoundingClientRect().top + 8);
@@ -85,7 +85,7 @@ test('a press on the block just dropped brings the panel back, and the block cle
   await drag('b6', 800);
   equal(await position(), 'low', 'low after the drop');
   ok(await evaluate(`${node('b6')}.getBoundingClientRect().bottom`) > top, 'where the panel will be');
-  await press(node('b6'), 0, true);
+  await choose('b6', 0, true);
   await shot('panel-back');
   equal(await position(), 'open');
   ok(await evaluate(`${node('b6')}.getBoundingClientRect().bottom <= ${panel}.getBoundingClientRect().top + 1`),
@@ -93,8 +93,8 @@ test('a press on the block just dropped brings the panel back, and the block cle
 });
 
 test('the panel stays low through a Space lift', options, async t => {
-  const { evaluate, press, drag, position, details, key, paint } = await openPage(t);
-  await press(node('b4'));
+  const { evaluate, choose, drag, position, details, key, paint } = await openPage(t);
+  await choose('b4');
   await details();
   await drag('b4', 'b5');
   equal(await position(), 'low');
@@ -104,8 +104,8 @@ test('the panel stays low through a Space lift', options, async t => {
 });
 
 test('the panel comes back when something in it is wrong', options, async t => {
-  const { evaluate, press, drag, position, details, paint } = await openPage(t);
-  await press(node('b4'));
+  const { evaluate, choose, drag, position, details, paint } = await openPage(t);
+  await choose('b4');
   await details();
   await drag('b4', 'b5');
   equal(await position(), 'low');
@@ -116,10 +116,10 @@ test('the panel comes back when something in it is wrong', options, async t => {
 });
 
 test('beside the canvas, in a wide window, the panel does not change', options, async t => {
-  const { send, press, drag, evaluate, paint } = await openPage(t);
+  const { send, choose, drag, evaluate, paint } = await openPage(t);
   await send('Emulation.setDeviceMetricsOverride', { width: 1900, height: 900, deviceScaleFactor: 1, mobile: false });
   await paint();
-  await press(node('b4'));
+  await choose('b4');
   await drag('b4', 'b5');
   equal(await evaluate(`${panel}.hasAttribute('data-low')`), false);
 });

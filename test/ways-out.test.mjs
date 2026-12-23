@@ -2,26 +2,13 @@
 // in the page and stored after it, or the author has been asked.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { startPage } from '../scripts/lib/start-page.mjs';
-import { everyLetter, momentsOut } from '../test-support/every-letter.mjs';
+import { pageOfTexts, TEXTS } from '../test-support/every-kind-of-text.mjs';
+import { everyLetter } from '../test-support/every-letter.mjs';
+import { momentsOut } from '../test-support/every-letter-moments.mjs';
 import { agility, barButton, press } from '../test-support/every-letter-page.mjs';
 import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
 const { document } = view, NEW = ' kept words';
-/** Which block a text is in. @type {Record<string, string>} */
-const TEXTS = { title: 'h1', heading: 'h2', paragraph: 'p1', quote: 'q1', caption: 'img', 'button words': 'a1' };
-function page() {
-  const section = startPage(), { wide, compact } = /** @type {any} */ (section.layout.frames);
-  /** @type {any[]} */ const more = [{ type: 'heading', id: 'h2', level: 2, heading: 'A part' },
-    { type: 'quote', id: 'q1', text: 'Said' }, { type: 'divider', id: 'd1' }];
-  section.blocks.push(...more);
-  more.forEach(({ id }, i) => {
-    wide.places[id] = { area: [20 + i, 5, 21 + i, 21] };
-    if (compact.places) compact.places[id] = { area: [40 + i, 1, 41 + i, 9] };
-  });
-  return { section };
-}
-
 /** @typedef {Awaited<ReturnType<typeof own>>} Me */
 const block = (/** @type {Me} */ me, /** @type {string} */ id) => me.editor.querySelector(`[data-block-id="${id}"]`);
 const go = async (/** @type {any} */ at) => { at.focus(); await quiet(); };
@@ -55,7 +42,7 @@ const has = (/** @type {any} */ section, /** @type {string} */ id) =>
 for (const [text, id] of Object.entries(TEXTS)) for (const [way, out] of Object.entries(OUT)) {
   if (text === 'quote' && way === 'Enter') continue; // a new line in it, and no way out
   test(`${text}: the words are kept by ${way}`, async (t) => {
-    const me = await own(t, [], page());
+    const me = await own(t, [], pageOfTexts());
     await me.open(id);
     assert.equal(me.box().localName, 'textarea');
     me.box().setSelectionRange(1, 1);
@@ -71,7 +58,7 @@ for (const [text, id] of Object.entries(TEXTS)) for (const [way, out] of Object.
 
 for (const [text, id] of Object.entries(TEXTS)) {
   test(`${text}: another window leaves the text open, and the author is asked before the page goes`, async (t) => {
-    const me = await own(t, [], page());
+    const me = await own(t, [], pageOfTexts());
     await me.open(id);
     assert.equal(me.warns(), false, 'nothing is written yet');
     me.box().setSelectionRange(1, 1);

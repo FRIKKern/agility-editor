@@ -52,6 +52,7 @@ test('standalone deletion by key and button preserves the only block and Undo re
     const clickInView = async (selector) => {
       await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'nearest' })`);
       await click(selector);
+      if (selector.startsWith('bp-agility [data-block-id=')) await tab.closeText();
     };
     const undo = async () => {
       const shortcut = { key: 'z', code: 'KeyZ', modifiers: 2 }; // Ctrl+Z

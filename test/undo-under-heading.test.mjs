@@ -56,6 +56,27 @@ test('write, Undo, Redo, Undo, by key and from the bar', async (t) => {
   }
 });
 
+test('the first paragraph is split as it is written, and the step taken back: both halves go', async (t) => {
+  for (const how of ['key', 'bar']) {
+    const me = await own(t, [], page()), before = me.editor.section;
+    await me.open('h2');
+    await me.key('Enter');
+    await me.type('One. Two.');
+    me.box().setSelectionRange(4, 4);
+    await me.key('Enter');
+    assert.deepEqual(below(me), ['One.', 'Two.']);
+    if (how === 'key') await me.key('z', UNDO); else me.undo();
+    await quiet();
+    assert.deepEqual(me.editor.section, before);
+    me.redo();
+    await quiet();
+    assert.deepEqual(below(me), ['One.', 'Two.'], 'Redo has both');
+    me.undo();
+    await quiet();
+    await writeOn(me, ['More.']);
+  }
+});
+
 test('the paragraph is opened again, and taken back', async (t) => {
   const me = await own(t, [], page());
   await me.open('h2');

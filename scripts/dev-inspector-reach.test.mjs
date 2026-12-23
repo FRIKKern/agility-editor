@@ -6,14 +6,15 @@ import { startDevServer } from './dev.mjs';
 import { PAINT } from './lib/keyboard-journey.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
+import { takeBlock } from '../test-support/grip.mjs';
 import { pickWidth } from '../test-support/view-tools.mjs';
 
 const HEIGHT = 900;
-// Shorter than the header and canvas above Block content at any font, so only a click shows it.
+// Shorter than the header and canvas above Block content at any font, so a click shows it.
 const SHORT = 600;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
 
-// Serves the editor and opens it in a fresh Chrome at the given window width, ready to edit.
+// Opens the editor in a fresh Chrome at this window width, ready to edit.
 async function openEditor(t, width, height = HEIGHT) {
   const port = await freePort();
   assert.equal(await chromeUp(port), false);
@@ -27,7 +28,7 @@ async function openEditor(t, width, height = HEIGHT) {
   await resize(tab, width, height);
   await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   assert.equal((await tab.send('Page.navigate', { url: server.url })).errorText, undefined);
-  // The viewport bar is the last panel to mount: until it is there the page above the inspector is still growing.
+  // The viewport bar mounts last: until then the page above the inspector is still growing.
   await until(() => tab.evaluate(`document.readyState === 'complete'
     && document.querySelector('bp-agility')?.readOnly === false && !!customElements.get('ui-select')
     && !!document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]')`)
@@ -38,7 +39,7 @@ async function openEditor(t, width, height = HEIGHT) {
 const resize = (tab, width, height = HEIGHT) => tab.send('Emulation.setDeviceMetricsOverride',
   { width, height, deviceScaleFactor: 1, mobile: false });
 
-// Where the inspector and its Block content panel are drawn, and whether anything scrolls sideways.
+// Where the inspector and its panel are drawn, and whether anything scrolls sideways.
 const MEASURE = `(() => {
   const aside = document.querySelector('.inspector');
   const editor = document.querySelector('bp-agility');
@@ -57,7 +58,7 @@ const MEASURE = `(() => {
 
 const selectBlock = async (tab, id) => {
   await tab.evaluate(`document.querySelector(${JSON.stringify(block(id))}).scrollIntoView({ block: 'nearest' })`);
-  await tab.click(block(id));
+  await tab.chooseBlock(block(id));
   await until(() => tab.evaluate(`document.querySelector(${JSON.stringify(block(id))})
     .getAttribute('aria-selected') === 'true'`), `${id} to be selected`);
 };
@@ -75,7 +76,7 @@ for (const width of [375, 1280, 1920]) {
     const page = `JSON.stringify(document.querySelector('bp-agility').section)`;
     const section = await tab.evaluate(page);
     await selectBlock(tab, 'h1');
-    // The clicked block is lifted clear of the sheet it opened, after the click, so the click moves nothing.
+    // It is clear of the sheet it opened.
     await until(() => tab.evaluate(`document.querySelector(${JSON.stringify(block('h1'))}).getBoundingClientRect()
       .bottom <= document.querySelector('.inspector').getBoundingClientRect().top + 0.5 || ${width >= 1660}`),
     'the block to clear the sheet');
@@ -128,7 +129,8 @@ for (const [width, height] of [[1280, SHORT], [375, HEIGHT]]) {
     const button = '.inspector ui-button[aria-label=Apply] [data-slot=button]';
     const clear = `${link}.getBoundingClientRect().bottom <= document.querySelector('.inspector')
       .getBoundingClientRect().top`;
-    await selectBlock(tab, 'a1');
+    // By its handle: a press on the link moves nothing.
+    await takeBlock(tab, block('a1'));
     await until(() => tab.evaluate(clear), 'the selected link to clear the sheet');
     await tab.evaluate('scrollTo(0, 0)');
     await tab.click('.inspector [name=label]');

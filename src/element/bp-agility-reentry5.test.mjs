@@ -104,7 +104,7 @@ describe('<bp-agility> reentrant select ordering & deferred external-focus regre
 
   test('1. Lift A + ArrowRight + focus to B: select listener focusing C keeps parent order [b] then [c]', async () => {
     await mount();
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
     await tab.key(' ');
     await tab.key('ArrowRight');
     await tab.evaluate(`(() => {
@@ -140,7 +140,7 @@ describe('<bp-agility> reentrant select ordering & deferred external-focus regre
 
   test('2. Native click on B with two select listeners: second listener sees [b] then [c]', async () => {
     await mount();
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
     await tab.evaluate(`(() => {
       const { el, parentSelects } = window.__r5;
       parentSelects.length = 0;

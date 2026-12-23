@@ -109,7 +109,7 @@ test('the editor refuses an oversized paste, keeps failed saves undoable and gat
   const visible = (selector) => evaluate(`Boolean(${query(selector)}?.getClientRects().length)`);
   const press = async (selector) => {
     await evaluate(`${query(selector)}.scrollIntoView({ block: 'center' })`);
-    await click(selector);
+    await tab.chooseBlock(selector);
   };
   const disabled = (selector) => evaluate(`${query(selector)}.hasAttribute('data-disabled')`);
   const fill = (selector, value) => evaluate(`(() => {

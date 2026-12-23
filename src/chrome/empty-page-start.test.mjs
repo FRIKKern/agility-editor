@@ -52,7 +52,7 @@ test('an empty page offers Start again on the canvas, and the inspector says wha
   canvas.focus();
   await tick();
   assert.deepEqual(focused, ['h1'], 'focus goes to the first block, not the whole canvas');
-  assert.equal(note(), 'Choose a block to edit it here. Double-click its words to write in the page.');
+  assert.equal(note(), 'Choose a block to edit it here. Click its words to write in the page.');
   editor.section = { ...page, blocks: [] };
   draw();
   await tick();
@@ -64,7 +64,7 @@ test('an empty page offers Start again on the canvas, and the inspector says wha
   assert.deepEqual(focused, ['h1'], 'only a Start again moves focus');
 
   // How to write there: by mouse and by finger, and nothing of it on a page where one press opens "Title".
-  const BY_MOUSE = 'Choose a block to edit it here. Double-click its words to write in the page.';
+  const BY_MOUSE = 'Choose a block to edit it here. Click its words to write in the page.';
   const BY_TOUCH = 'Choose a block to edit it here. Tap its words twice to write in the page.';
   const use = (/** @type {string} */ pointerType) => doc.body.dispatchEvent(
     Object.assign(new window.Event('pointerdown', { bubbles: true }), { pointerType }));

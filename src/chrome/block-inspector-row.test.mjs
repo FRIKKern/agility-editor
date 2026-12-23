@@ -234,7 +234,7 @@ test('Delete block stays in Block content and explains when the selection is loc
   assert.deepEqual(calls, [['delete', true]]);
 });
 
-test('a block picked under the pinned sheet is lifted clear once the pointer lets go', () => {
+test('a block picked under the pinned sheet is lifted clear once no second press can follow', async () => {
   const { window, editor, inspector, select } = fixture();
   const block = editor.appendChild(window.document.createElement('div'));
   Object.assign(block.dataset, { slot: 'agility-block', blockId: 'h1' });
@@ -248,13 +248,16 @@ test('a block picked under the pinned sheet is lifted clear once the pointer let
     ? { position: 'sticky', bottom: pinned ? '0px' : 'auto' } : style(node);
   const pointer = (type, target = window) => target.dispatchEvent(new window.Event(type, { bubbles: true }));
 
-  // Pressed, the click may become a drag: nothing scrolls until the release has reached the editor and left it.
+  // Pressed, the click may become a drag or a double-click: nothing scrolls before the pointer is on its way.
   pointer('pointerdown', block);
   select('h1');
   let atEditor = -1;
   editor.addEventListener('pointerup', () => { atEditor = lifts.length; }, { once: true });
   pointer('pointerup', block);
-  assert.deepEqual([atEditor, lifts], [0, [{ block: 'nearest' }]]);
+  assert.deepEqual([atEditor, lifts], [0, []]);
+  pointer('pointermove', block);
+  await new Promise((done) => { setTimeout(done); });
+  assert.deepEqual(lifts, [{ block: 'nearest' }]);
   // A keyboard pick lifts at once; a block above the sheet, or in the window beside the column, never moves.
   select('h1');
   assert.equal(lifts.length, 2);
