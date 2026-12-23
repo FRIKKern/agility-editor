@@ -26,6 +26,7 @@ The places are in `ab6524df`, unless something else is said. The places are read
 | 21 | B | When a save's answer changes a field's name or title, the canvas is redrawn, and that can close an open box. | 2, 3 | `host-attrs.js:17`, `history-view.js:87-88` |
 | 23 | D | `readOnly` from a host is announced only when the author tries to finish the box, and for words in a panel field the leave warning goes once the author has left the field. Seen in Chrome. | host's row, 5 | `bp-agility.js:110-120`, `paragraph-editor.js:98-99`, `standalone-leave.js:9, 22` |
 | 24 | D | If the page can't be drawn after a step, the step is in the page, but nobody is told to save it. Seen in Chrome, on Agility's own page and in an app. | 7 | `controller.js:114-126` |
+| 27 | E | In the Paper app, a save’s answer is lost before the page is stored, and somebody else then publishes the page. Press Save, and undo everything while the page is being read. The message still says “Save again to go on in a new draft”, and leaving asks, although nothing is left to save. Nothing is lost: Save then only reads the page, and says “No changes”. Tried in `9be8bd82` with a stand-in for Barkpark; it has no case in the tests yet. | 5 | `examples/paper-consumer/app.js:158`, `sdk.js:155` |
 
 These are in open work, not in main: queued Undo or a move landing on newer words (#958 at `ef9238c7`), queued keys landing in the wrong block or page (#966), and queued field words that survive Load and Undo (#971). Rules 1, 4 and 6 forbid all three. **With rule 1 in place, none of them needs a queue.**
 

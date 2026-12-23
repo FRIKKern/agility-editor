@@ -24,7 +24,8 @@ export function saveTurns(save, stored) {
       if (same) after?.end(same); else if (error?.hear) after?.end(Promise.reject(error)); else if (after) run(after);
     };
     mine.end(answer);
-    // When its callers are told, not before: a call that comes in between is one of those that waited.
+    // When its callers are told. A call that comes before they hear is one of those that waited, but for the last step:
+    // three microtasks after `bp-agility:reopen`, exactly, it goes through just before the first of them hears.
     mine.ended.then(() => over(true), (error) => over(false, error));
   }
   return {

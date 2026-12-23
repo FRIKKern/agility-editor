@@ -70,8 +70,7 @@ If the author has written on and saved a new draft before anyone knew, it isn't 
 In your own panel, `app.publishLanded` says the same, for as long as that version is shown. Don't work it out from
 `app.published`: that may be somebody else's version. Read it again on `bp-agility:reopen` from `app.editor`. It comes
 when a reopen has ended, also one that failed, and when a save or a press finds out that the publish worked. It also
-comes when a save is refused because the page was published, or its draft removed, while the author wrote
-([SDK.md](SDK.md#saving-a-draft)).
+comes when a save rejects with `error.hear` ([SDK.md](SDK.md#saving-a-draft)).
 
 ## If your host passes requests on
 
