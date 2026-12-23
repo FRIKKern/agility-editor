@@ -19,7 +19,7 @@ export const notAnImage = (name) => withShort(`“${name}” is not an image the
   + FORMATS, `“${name}” is not an image.`);
 /** @param {string} name */
 export const unreadable = (name) => withShort(`“${name}” could not be opened as an image. Choose another file.`,
-  'Not added: it can’t be opened. Try another.');
+  `“${name}” could not be opened.`);
 /** @param {string} name */
 export const heicPhoto = (name) => withShort(`“${name}” is a HEIC photo, which web pages can’t show. `
   + 'Save it as JPEG and choose that file.', `“${name}” is a HEIC photo. Save it as JPEG.`);
@@ -30,15 +30,15 @@ const MOST_PIXELS = 65e6, LONGEST_SIDE = 32767;
 const KEPT_PIXELS = 16e6;
 /** @param {string} name @param {number} width @param {number} height */
 export const tooManyPixels = (name, width, height) => withShort(`“${name}” is ${width} × ${height} pixels, which is `
-  + 'too large to open here. Choose one of at most 65 megapixels.', 'Not added: too big. Use a smaller one.');
+  + 'too large to open here. Choose one of at most 65 megapixels.', `“${name}” has too many pixels.`);
 export const PAGE_FULL = withShort('There isn’t enough room left on this page for the picture, even made smaller: '
   + 'the page would be over 1 MB. Take another picture off the page, or paste a web address.',
-  'Not added: page full. Take out a picture.');
+  'Not added: the page has no room for it.');
 export const PAGE_TIGHT = 'The page is almost full, so this photo lost detail you may notice. '
   + 'For a sharper one, take another picture off the page and choose it again.';
 export const MOVING_TOO_LARGE = withShort('This moving picture is too big: with it, the page would be over 1 MB. '
   + 'Making it smaller here would stop it moving. Choose a smaller one, or paste a web address.',
-  'Not added: too big. Use a smaller one.');
+  'Not added: this moving picture is too big.');
 export const MOVING_HELD = withShort('This moving picture may hold data about where or how it was made that can’t be '
   + 'taken out here. Save it as a GIF and choose that file.', 'Not added: save it as a GIF first.');
 

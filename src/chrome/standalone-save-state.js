@@ -8,8 +8,6 @@ import { putSaid, settleSaid } from './said-place.js';
  * form, a field beside the canvas, a picture being read. The leave warning asks the same
  * (../element/standalone-leave.js). */
 export const HOLDS_CHANGES = Symbol('holds changes');
-/** And here which: `{ words, picture }`. Load the newer version and Copy my edit say it as it is. */
-export const HOLDS_WHAT = Symbol('holds what');
 
 export class DraftConflict extends Error { name = 'DraftConflict'; }
 

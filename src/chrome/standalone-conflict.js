@@ -9,7 +9,7 @@
 
 import { BUTTON_WRAP } from './button.js';
 import { focusInView, keepFocusInView } from './focus-in-view.js';
-import { HOLDS_WHAT } from './standalone-save-state.js';
+import { HOLDS_CHANGES } from './standalone-save-state.js';
 import { unsavedWords } from './unsaved-words.js';
 
 export { unsavedText } from './unsaved-words.js';
@@ -22,8 +22,7 @@ export { unsavedText } from './unsaved-words.js';
 /** Publish request's and Reset's reason while the conflict stands (history-view.js words Publish request's). */
 export const HELD = 'Load the newer version first';
 export const LOST = 'Your unsaved edit will be lost. This can’t be undone. Copy my edit keeps its words first.';
-/** What isn't in the page yet, so neither the copy nor the newer version has it. */
-const WORDS = 'words in a form or field you haven’t applied', COMING = 'the picture that is still on its way';
+const OPEN = 'The words in a form or field you haven’t applied will be lost. This can’t be undone.';
 /** @param {Document} doc @param {string} tag @param {Record<string, string>} attrs @param {(Node | string)[]} kids */
 function make(doc, tag, attrs = {}, ...kids) {
   const node = doc.createElement(tag);
@@ -65,12 +64,8 @@ export function mountConflict(el, retry, hooks) {
   const held = make(doc, 'small', { id: 'reset-held', 'aria-hidden': 'true', style: 'display: block' }, HELD);
   held.hidden = true;
   reset?.after(held);
-  /** Words in a form or a field, which are in the page once they are applied, and a picture that is being read.
-   * @returns {string[]} */
-  const outside = () => {
-    const { words, picture } = /** @type {any} */ (el)[HOLDS_WHAT]?.() ?? {};
-    return [...words ? [WORDS] : [], ...picture ? [COMING] : []];
-  };
+  /** Words in a form or a field, which are in the page once they are applied. */
+  const unapplied = () => Boolean(/** @type {any} */ (el)[HOLDS_CHANGES]?.());
   let locked = false;
   let standing = false;
   const fieldChange = () => JSON.stringify([el.fields, el.values]) !==
@@ -90,12 +85,10 @@ export function mountConflict(el, retry, hooks) {
   load.addEventListener('action', () => {
     if (locked) return;
     track();
-    const mine = unsaved(), left = outside(), what = left.join(', and ');
-    if (!mine && !what) return void loadNewer();
-    const start = left[0] === WORDS ? `The ${what}` : `The${what.slice(3)}`;
-    lost.textContent = !mine ? `${start} will be lost. This can’t be undone.`
-      : what ? `${LOST} It can’t take ${left.map((each) => each === WORDS
-        ? 'what you haven’t applied in a form or field' : each).join(', or ')}.` : LOST;
+    const mine = unsaved(), open = unapplied();
+    if (!mine && !open) return void loadNewer();
+    lost.textContent = !mine ? OPEN
+      : open ? `${LOST} It can’t take what you haven’t applied in a form or field.` : LOST;
     dialog.open = true;
   });
   dialog.addEventListener('openchange', async (event) => {
@@ -116,7 +109,8 @@ export function mountConflict(el, retry, hooks) {
     note.textContent = '';
     const { text, picture } = unsavedWords(el, hooks.saved());
     // An open text goes into the page as the button is pressed. A form or a field does so only when it is applied.
-    const left = [...outside(), ...picture ? ['the picture from your computer'] : []].join(', and ');
+    const left = [unapplied() && 'words in a form or field you haven’t applied',
+      picture && 'the picture from your computer'].filter(Boolean).join(', and ');
     const missing = left && ` Not in the copy: ${left}.`;
     if (!text) return void (note.textContent = `Nothing to copy: the page has no words.${missing}`);
     try {
