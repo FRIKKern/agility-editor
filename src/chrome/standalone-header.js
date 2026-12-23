@@ -137,8 +137,8 @@ export function mountHeader({ doc, editor, nav }) {
     nav.insertBefore(node, next);
     if (at !== doc.activeElement && node.contains(at)) at?.focus({ preventScroll: true });
   };
-  /** Whether what the page says has a line of its own under the row, kept free also when nothing is said: on a phone,
-   * and where the row's middle is too narrow for a sentence. What it says is as short there as on a phone. */
+  /** Whether what the page says has a line of its own, kept free also when nothing is said: on a phone, and where the
+   * row's middle is too narrow for a sentence. */
   const under = () => {
     if (small()) return true;
     const style = win?.getComputedStyle(header), px = (/** @type {string | undefined} */ size) => parseFloat(size) || 0;
@@ -147,14 +147,15 @@ export function mountHeader({ doc, editor, nav }) {
       .reduce((sum, node) => sum + (node ? node.getBoundingClientRect().width + gap : 0), 0);
     return header.clientWidth > 0 && wide - taken < SENTENCE * px(win?.getComputedStyle(doc.documentElement).fontSize);
   };
-  // Beside Redo, or under the row, also when it needs more lines than there are beside the buttons (said-place.js). It
-  // stays where it is while the focus is on something in it.
+  // Beside Redo, or under the row, also when it needs more lines than there is room for (said-place.js). It stays where
+  // it is while the focus is in it.
   const placeSaid = () => {
     if (!said || (said.parentElement === nav && said.contains(doc.activeElement))) return;
     const line = under(), own = line || said.style.flexBasis === '100%';
     said.toggleAttribute('data-own', own);
     // Its line is part of the air over the title (writing-page.css).
-    doc.documentElement.style.setProperty('--line', line ? LINE : '0px');
+    const { style } = doc.documentElement, high = line ? LINE : '0px';
+    if (style.getPropertyValue('--line') !== high) style.setProperty('--line', high);
     if (own) put(said, null);
     else if (steps?.nextElementSibling !== said) put(said, steps ? steps.nextElementSibling : tabs ?? last);
   };
