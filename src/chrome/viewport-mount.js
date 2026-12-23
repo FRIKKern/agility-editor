@@ -1,6 +1,6 @@
 // Mounts the viewport bar on a standalone <bp-agility>. A width picks the canvas frame and shows the canvas at that
-// many CSS pixels (1:1 with the live page); the guides toggle paints the column overlay; copy stress shows a read-only,
-// stressed copy of the section in place of the canvas. The caller loads the BarkUI parts the bar uses.
+// many CSS pixels (1:1 with the live page); guides paint the column overlay; copy stress shows a read-only, stressed
+// copy in place of the canvas. The caller loads the BarkUI parts.
 import { whenWritten } from '../canvas/composing.js';
 import { availableFrames, effectiveFrame, hasCanvasFocus, renderCanvas } from '../canvas/grid.js';
 import { CANVAS_WORDS } from '../canvas/prose.js';
@@ -92,7 +92,11 @@ export function mountViewport(editor, { width, parent, stay = false } = {}) {
   // mount in that window would, so Wide and Compact follow it.
   let destroyed = false, pinned = false;
   /** @param {unknown} next */
-  const pick = (next) => setWidth(next) && (pinned = true);
+  const pick = (next) => {
+    const taken = setWidth(next);
+    if (taken && !pinned) { pinned = true; show(); }
+    return taken;
+  };
   const onWidth = (/** @type {number} */ next) => { if (!pick(next) && !destroyed) show(); };
   const follow = (/** @type {boolean} */ resized) => {
     const next = resized && !pinned && fitting();
