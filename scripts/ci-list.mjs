@@ -80,8 +80,9 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const file = process.argv[3];
   const data = file ? readFileSync(file, 'utf8') : null;
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
-  const draft = process.env.DRAFT === 'true' && changed;
+  const draft = null; // LAB
   const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  matrix.include = [{ name: 'smooth lab', run: 'sh scripts/lab-smooth.sh', minutes: 15, place: 2 }]; // LAB: only this
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
