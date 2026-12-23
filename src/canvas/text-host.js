@@ -1,4 +1,6 @@
 // Only plain words can go through the canvas text box. Rich content waits for the paper editor (decision 0009).
+import { TAKEN } from './hands.js';
+import { replaceWords } from './open-texts.js';
 import { actionWords, isRichBody, isRichParagraph } from '../model/block-words.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -45,7 +47,7 @@ export function coverWords(host, box) {
     const run = doc.createElement('span');
     run.style.visibility = 'hidden';
     run.textContent = shown;
-    host.replaceChildren(run);
+    replaceWords(host, TAKEN, run);
   }
   if (action) {
     const win = doc.defaultView;

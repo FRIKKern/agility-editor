@@ -1,3 +1,5 @@
+import { IN_FORM } from '../canvas/hands.js';
+import { endTexts, replaceWords } from '../canvas/open-texts.js';
 import { buildProse } from '../canvas/prose.js';
 import { displayBlock } from '../model/bound-display.js';
 import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
@@ -67,7 +69,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (!original) return;
       const shown = { ...b, text: undefined, content: value() };
       const next = buildProse(doc, shown, '');
-      original.replaceChildren(...next.childNodes);
+      replaceWords(original, IN_FORM, ...next.childNodes);
     });
     const finish = () => {
       form.remove();
@@ -75,7 +77,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       peers.forEach((b, i) => {
         const shown = displayBlock(b, editor.values, fields);
         const next = buildProse(doc, shown, '');
-        originals[i]?.replaceChildren(...next.childNodes);
+        if (originals[i]) replaceWords(originals[i], IN_FORM, ...next.childNodes);
       });
     };
     editing = { id: block.id, form, finish };
@@ -117,6 +119,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     if (rich) form.append(button('Italic', () => mark('italic')), link.parentElement,
       button('Apply link', () => mark('link')));
     form.append(button('Apply paragraph', apply), button('Cancel paragraph', finish), note);
+    // A text that waits in this paragraph would go with the first letter written here.
+    if (endTexts(anchor, IN_FORM)) note.textContent = 'What you had written in the paragraph is in Recovered text.';
     anchor.after(form);
     input.focus();
     return true;
