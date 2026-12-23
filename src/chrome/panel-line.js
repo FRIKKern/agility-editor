@@ -11,6 +11,7 @@ import { NARROW } from './panel-add.js';
 import { bringUp } from './panel-away.js';
 import { markForm } from './panel-line-fields.js';
 import { mountLineSaid } from './panel-line-said.js';
+import { mountMoves } from './panel-move.js';
 import { withShort } from './said-fit.js';
 import { ONLY_BLOCK } from '../ops/remove-block.js';
 
@@ -64,6 +65,8 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
   panel.append(line);
   const shape = markForm(panel, [name, line, ...hint ? [hint] : []]);
 
+  const moves = mountMoves(doc, editor, name, line, actions, () => draw());
+
   /** @param {Element | null | undefined} part */
   function enter(part) {
     const boxes = /** @type {NodeListOf<HTMLInputElement> | undefined} */ (
@@ -114,11 +117,13 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     if ((name.parentElement === line) !== shown && popover && name.querySelector('[aria-expanded=true]')) {
       popover.open = false;
     }
-    put(name, shown ? line : panel, shown ? details.host : after);
+    // First in the line, and in the panel.
+    put(name, shown ? line : panel, !shown ? after : line.firstChild === name ? name.nextSibling : line.firstChild);
     // Layout and Delete block are in the line, or on a phone and beside the page in the form.
     const home = !column && wide ? line : actions, end = home === line ? null : actions.querySelector(':scope > p');
     put(remove, home, end);
     put(layout, home, remove ?? end);
+    moves(wide, column);
     const last = slotOf(remove);
     if (last) last.style.marginInlineStart = home === line ? '' : 'auto';
     // With all in place, the fields get the room there is.

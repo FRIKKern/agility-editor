@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { setImmediate } from 'node:timers/promises';
 import { NARROW } from '../src/chrome/panel-add.js';
+import { ROOMY } from '../src/chrome/panel-move.js';
 import { createM1Page } from '../src/model/m1-page.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -16,14 +17,15 @@ const { mountBlockInspector } = await import('../src/chrome/block-inspector-row.
 const { mountPanelLine } = await import('../src/chrome/panel-line.js');
 const { putSaid } = await import('../src/chrome/said-place.js');
 
-/** @param {import('node:test').TestContext} t @param {Record<string, object>} [set] what a block has, by its id */
-export function panelPage(t, set = {}) {
+/** @param {import('node:test').TestContext} t @param {Record<string, object>} [set] what a block has, by its id
+ * @param {boolean} [roomy] whether a wide window has room for Move up and Move down in the line */
+export function panelPage(t, set = {}, roomy = true) {
   let narrow = () => {};
   const wide = { matches: true, addEventListener: (/** @type {string} */ _, /** @type {() => void} */ run) => {
     narrow = run;
   } };
   window.matchMedia = /** @type {any} */ ((/** @type {string} */ query) =>
-    query === NARROW ? { matches: false } : wide);
+    query === NARROW || (query === ROOMY && !roomy) ? { matches: false } : wide);
   const page = createM1Page(), main = doc.createElement('main');
   // A picture with a web address, so that its field can be typed in.
   const own = /** @type {Record<string, object>} */ ({ img: { src: '/pier.png' }, ...set });

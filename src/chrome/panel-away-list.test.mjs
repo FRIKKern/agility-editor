@@ -13,7 +13,8 @@ const FIELD = 'while its words are wrong, or not on the page yet', LAYOUT = 'unt
 const CONTROLS = {
   panel: {
     'Go to Check page': GOES, 'Show document field': GOES, Details: GOES, Layout: GOES,
-    'Delete block': ACTS, 'Choose image…': 'while the photo is being read', 'Image file': 'as Choose image…',
+    'Delete block': ACTS, 'Move up': ACTS, 'Move down': ACTS,
+    'Choose image…': 'while the photo is being read', 'Image file': 'as Choose image…',
     'Use a web address': GOES, Cancel: ACTS, 'Use # as the link target': ACTS, 'Use #welcome as the link target': ACTS,
     Heading: FIELD, Level: FIELD, 'Link target': FIELD, Text: FIELD, 'Image URL': FIELD, 'Alt text': FIELD,
     Caption: FIELD, 'Link text': FIELD, 'Link URL': FIELD, 'Link to a heading': ACTS, Title: FIELD, Body: FIELD,
