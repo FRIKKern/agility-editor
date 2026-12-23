@@ -28,12 +28,15 @@ const files = (dir, mended) => Array.from({ length: 10 }, (_, i) => {
   text = text.slice(0, from) + (mended ? MENDED : TOLD) + text.slice(to);
   if (mended) text = text.replace('import { freePort, pressInView }', () => 'import { freePort, pressInView, pressWhenStill }');
   else text = text.replace('await until(focused, (id) => id === heading);', () => "await until(focused, (id) => id === heading).catch(async (error) => { console.log('MET', value, tap.at, await evaluate('JSON.stringify(met)')); throw error; });");
+  // Frames come late, as on a busy machine: a scroll is drawn a good while after it is asked for.
+  const calm = "    await send('Page.enable');\n"; if (!text.includes(calm)) throw new Error('no place to slow it');
+  text = text.replace(calm, () => calm + `    await send('Emulation.setCPUThrottlingRate', { rate: ${i < 5 ? 4 : 8} });\n`).replace('{ timeout: 60000,', '{ timeout: 150000,');
   writeFileSync(`${dir}/${at}`, text);
   return at;
 });
 for (const [name, dir, mended] of [['main-as-it-is', main.dir, false], ['pr-as-it-is', now.dir, false], ['pr-mended', now.dir, true]]) {
-  const from = Date.now(), { status, stdout, stderr } = spawnSync(process.execPath, ['--test', '--test-reporter=spec', '--test-concurrency=5', ...files(dir, mended)],
-    { cwd: dir, encoding: 'utf8', maxBuffer: 1e9, timeout: 300000, env: { ...process.env, CI: '1' } });
+  const from = Date.now(), { status, stdout, stderr } = spawnSync(process.execPath, ['--test', '--test-reporter=spec', '--test-concurrency=10', ...files(dir, mended)],
+    { cwd: dir, encoding: 'utf8', maxBuffer: 1e9, timeout: 190000, env: { ...process.env, CI: '1' } });
   writeFileSync(`trial-out/${name}.txt`, `${stdout}${stderr}\n${name} took ${Date.now() - from} ms`);
   bad += status ?? 1;
 }
