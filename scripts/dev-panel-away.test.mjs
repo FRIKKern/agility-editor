@@ -37,9 +37,12 @@ async function open(t, width) {
     return { x: r.left + Math.min(40, r.width / 2), y: r.top + 12 }; })()`);
   return { ...tab, ...keyboard(tab),
     look: async () => { await evaluate(PAINT); return evaluate(LOOK); },
-    /** Double-click in a block's words, with the mouse. @param {string} id */
+    /** Double-click in a block's words, with the mouse, where they can be seen. @param {string} id */
     async write(id) {
+      await evaluate(`(() => { const words = ${block(id)}, panel = ${PANEL}.getBoundingClientRect().top;
+        if (words.getBoundingClientRect().bottom > panel) words.scrollIntoView({ block: 'center' }); })()`);
       const { x, y } = await at(id);
+      equal(await evaluate(`${block(id)}.contains(document.elementFromPoint(${x}, ${y}))`), true, `${id} is seen`);
       for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) {
         await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
       }
