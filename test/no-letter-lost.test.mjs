@@ -61,7 +61,8 @@ test('Undo and Redo wait while words in the panel can’t be applied, and say wh
   await me.press('Undo');
   assert.equal(me.heading(), `${TITLE} two`, 'nothing is undone');
   assert.equal(me.field('anchor').value, 'opening hours');
-  assert.match(me.shown(), /^Undo waits\. Your edit to Link target on “Lamp notes two” isn’t applied\. Use /);
+  assert.match(me.shown(),
+    /^Undo waits\. Your edit to Link target on “Lamp notes two” isn’t applied\. Use .* Escape in the field/);
   await me.write('anchor', 'opening-hours');
   assert.doesNotMatch(me.shown(), /waits/, 'it is over when the author writes on');
   await me.press('Undo');
@@ -87,7 +88,7 @@ test('words kept for a block that Undo changes are gone, and the page says so', 
   assert.ok(me.warns(), 'leaving asks: the words are kept');
   await me.key('z', { metaKey: true });
   assert.equal(me.heading(), TITLE);
-  assert.equal(me.shown(), 'Undo changed the block, so words you hadn’t applied there are gone: opening hours');
+  assert.equal(me.shown(), 'Undo changed “Lamp notes two”, so words you hadn’t applied there are gone: opening hours');
   await me.choose('p2');
   await me.choose('h1');
   assert.equal(me.field('anchor').value, '', 'and they don’t come back');
@@ -125,7 +126,7 @@ test('an edit without words that Undo goes past is named too', async (t) => {
   await me.choose('p2');
   await me.key('z', { metaKey: true });
   assert.equal(me.heading(), TITLE);
-  assert.equal(me.shown(), 'Undo changed the block, so your edit that wasn’t applied there is gone.');
+  assert.equal(me.shown(), 'Undo changed “Lamp notes two”, so your edit that wasn’t applied there is gone.');
   await me.settle();
 });
 
@@ -160,11 +161,12 @@ test('words that aren’t applied go with a block that is deleted, and the page 
     }
     assert.equal(me.editor.section.blocks.length, 2);
     assert.equal(me.shown(),
-      'The block is deleted, so words you hadn’t applied there are gone: opening hours');
+      '“Lamp notes” is deleted, so words you hadn’t applied there are gone: opening hours');
     await me.press('Undo');
     assert.equal(me.heading(), TITLE);
-    assert.equal(me.field('anchor').value, '');
-    assert.doesNotMatch(me.shown(), /are gone/);
+    assert.equal(me.field('anchor').value, 'opening hours', 'the block comes back, and the words with it');
+    assert.doesNotMatch(me.shown(), /gone/);
+    assert.ok(me.warns());
     await me.settle();
     // Nothing is said of a block that had nothing left to apply.
     await me.choose('p1');
@@ -172,6 +174,123 @@ test('words that aren’t applied go with a block that is deleted, and the page 
     assert.match(me.shown(), /^Deleted /);
     await me.settle();
   }
+});
+
+/** What a screen reader is given while `run` runs. @param {any} me @param {() => Promise<unknown>} run */
+async function heard({ editor }, run) {
+  /** @type {string[]} */ const all = [], aloud = editor.querySelector('[data-slot=agility-said-aloud]');
+  const hears = new view.MutationObserver((changes) => { for (const { addedNodes } of changes)
+    for (const node of addedNodes) all.push(node.textContent ?? ''); });
+  hears.observe(aloud, { childList: true });
+  await run();
+  await new Promise((done) => { setTimeout(done, 80); });
+  hears.disconnect();
+  return all;
+}
+
+test('which words are gone stands through more Undos and a letter, until a block is chosen', async (t) => {
+  const me = await page(t);
+  await me.open('p2');
+  await me.type(' More.');
+  await me.key('Escape');
+  await me.choose('h1');
+  await me.write('heading', `${TITLE} two`);
+  await me.write('anchor', 'opening hours');
+  await me.leave();
+  await me.choose('p1');
+  const GONE = /words you hadn’t applied there are gone: opening hours$/;
+  await me.key('z', { metaKey: true });
+  assert.match(me.shown(), GONE);
+  const all = await heard(me, () => me.key('z', { metaKey: true }));
+  assert.equal(me.editor.section.blocks[2].text, 'A drawer holds string.');
+  assert.match(me.shown(), GONE, 'after the second Undo');
+  assert.ok(all.some((words) => GONE.test(words)), 'and it is read out again');
+  await me.key('z', { metaKey: true, shiftKey: true });
+  assert.match(me.shown(), GONE, 'after Redo');
+  await me.write('text', 'A drawer');
+  assert.match(me.shown(), GONE, 'after a letter in the panel');
+  await me.leave();
+  await me.choose('h1');
+  assert.doesNotMatch(me.shown(), /gone/);
+  await me.press('Undo');
+  assert.doesNotMatch(me.shown(), /gone/, 'and then it is over');
+  await me.settle();
+});
+
+test('words that went come back when Redo makes the block again what it was', async (t) => {
+  const me = await page(t);
+  await me.choose('h1');
+  await me.write('heading', `${TITLE} two`);
+  await me.write('anchor', 'opening hours');
+  await me.leave();
+  await me.choose('p2');
+  for (let i = 0; i < 2; i++) {
+    await me.key('z', { metaKey: true });
+    assert.equal(me.heading(), TITLE);
+    assert.equal(me.field('anchor').value, '');
+    assert.match(me.shown(), /are gone: opening hours$/);
+    await me.key('z', { metaKey: true, shiftKey: true });
+    assert.equal(me.heading(), `${TITLE} two`);
+    assert.equal(me.field('anchor').value, 'opening hours', 'at once');
+    assert.doesNotMatch(me.shown(), /gone/);
+    await me.choose('p2');
+  }
+  await me.settle();
+  assert.ok(me.warns(), 'leaving asks again');
+  await me.choose('h1');
+  assert.equal(me.field('anchor').value, 'opening hours');
+  // Escape gives the words up, and then nothing waits for them.
+  await me.press('Undo');
+  assert.match(me.shown(), /^Undo waits/);
+  me.field('anchor').focus();
+  await me.key('Escape');
+  assert.equal(me.field('anchor').value, '');
+  assert.doesNotMatch(me.shown(), /waits/);
+  await me.press('Undo');
+  assert.equal(me.heading(), TITLE);
+  await me.settle();
+});
+
+test('why Undo waits is read out once, also by key, and nothing waits on a locked page', async (t) => {
+  const me = await page(t);
+  await me.choose('h1');
+  await me.write('heading', `${TITLE} two`);
+  await me.write('anchor', 'opening hours');
+  await me.leave();
+  me.editor.querySelector('[data-block-id=h1]').focus();
+  const all = await heard(me, () => me.key('z', { metaKey: true }));
+  assert.equal(me.heading(), `${TITLE} two`);
+  assert.equal(all.filter((words) => /^Undo waits/.test(words)).length, 1, all.join(' | '));
+  await me.settle();
+  await me.write('anchor', 'opening hours now');
+  await me.leave();
+  me.editor.readOnly = true;
+  await quiet();
+  me.undo();
+  await quiet();
+  assert.doesNotMatch(me.shown(), /waits/);
+  assert.equal(me.heading(), `${TITLE} two`);
+  assert.equal(me.field('anchor').value, 'opening hours now');
+  me.editor.readOnly = false;
+  await quiet();
+});
+
+test('of many words the first are named, and the number of the rest', async (t) => {
+  const items = Array.from({ length: 30 }, (_, i) => `Item ${i}`);
+  const me = await page(t, (blocks) => { blocks[1] = { id: 'p1', type: 'list', ordered: true, start: 1, items }; });
+  await me.choose('p1');
+  await me.write('list-start', '4');
+  await me.leave();
+  await me.write('list-start', '');
+  for (const [i, input] of doc.querySelectorAll('[data-slot=agility-block-inspector] [name=list-item]').entries()) {
+    /** @type {HTMLInputElement} */ (input).value = `New ${i}`;
+    input.dispatchEvent(new view.Event('input', { bubbles: true }));
+  }
+  await me.leave();
+  await me.choose('p2');
+  await me.key('z', { metaKey: true });
+  assert.match(me.shown(), /are gone: New 0; New 1; New 2; and 27 more$/);
+  await me.settle();
 });
 
 test('words kept for a block that Undo doesn’t change stay', async (t) => {

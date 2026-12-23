@@ -118,7 +118,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   function leave(left = finish()) {
-    if (left) kept.keep(id, inspectorKind(current), left, active?.fields ?? [], collection);
+    if (left) kept.keep(current, left, active?.fields ?? [], collection);
   }
 
   const apply = createChromeButton(doc, 'Apply', () => submit(true));
@@ -153,7 +153,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
     if (switching || (cancel && composing.size)) return false;
     const kind = inspectorKind(block);
     const next = groups.find(({ type }) => type === kind);
-    const changed = cancel || id !== block?.id || inspectorKind(current) !== kind;
+    const changed = cancel || drafts.has(block?.id) || id !== block?.id || inspectorKind(current) !== kind;
     const saved = changed && !cancel && drafts.get(block?.id);
     const restore = saved && saved.kind === kind ? saved : undefined;
     if (changed) {
@@ -223,7 +223,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   return { panel, sync, submit, finish,
-    /** Lets go of what isn't in the page, in the fields or kept. @param {(id: string) => boolean} gone */
+    giveBack: kept.giveBack,
+    /** Puts aside what isn't in the page, in the fields or kept. @param {(id: string) => boolean} gone */
     letGo(gone) {
       const left = id ? unfinished() : null;
       if (left && gone(id)) leave(left);

@@ -12,8 +12,9 @@ import { goneNotice, waitsNotice } from '../src/chrome/inspector-notice.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../src/ops/remove-block.js';
 
 /** @param {import('../src/model/types.js').Section} page
- * @param {(text: string, keeps: RegExp, how?: import('../src/chrome/said-fit.js').Fewer) => void} add */
-export function panelSentences(page, add) {
+ * @param {(text: string, keeps: RegExp, how?: import('../src/chrome/said-fit.js').Fewer) => void} add
+ * @param {boolean} touch */
+export function panelSentences(page, add, touch) {
   for (const block of page.blocks) {
     const [words, short] = deletedSaid(block);
     add(words, /^Deleted .+\. Undo takes it back\.$/, { short });
@@ -27,14 +28,15 @@ export function panelSentences(page, add) {
     + '_ only. Select the block to return to it.', 'Your edit to Link target wasn’t applied.'), /wasn’t applied\./,
   { short: 'Your edit to Link target wasn’t applied.' });
   // Undo and words in the fields beside the canvas.
-  const left = { label: 'Link target', name: 'Warm water from the harbour',
-    reason: 'Use letters, numbers, - and _ only.' };
-  for (const side of /** @type {const} */ (['undo', 'redo'])) {
-    for (const [words, keeps] of /** @type {[string, RegExp][]} */ ([
-      [waitsNotice(side, left), /^.{4} waits[.:] .*isn’t applied\./], [goneNotice(side, ['the pier']), /: the pier$/],
-      [goneNotice(side, []), / edit .*is gone\.$/],
-      [goneNotice(undefined, ['the pier']), /^The block is deleted.*: the pier$/]])) add(words, keeps,
-      { short: shortOf(words) });
+  const name = 'Warm water from the harbour', reason = 'Use letters, numbers, - and _ only.';
+  const left = { label: 'Link target', name, reason, composing: false };
+  for (const [words, keeps] of /** @type {[string, RegExp][]} */ ([
+    ...(/** @type {const} */ (['undo', 'redo'])).flatMap((side) => [
+      [waitsNotice(side, left, touch), /^.{4} waits[.:] .*isn’t applied\./],
+      [waitsNotice(side, { ...left, composing: true }, touch), /^.{4} waits\. Finish the letter/],
+      [goneNotice(side, name, ['the pier']), /: the pier$/], [goneNotice(side, name, []), / edit .*is gone\.$/]]),
+    [goneNotice(undefined, name, ['the pier']), / is deleted.*: the pier$/]])) {
+    add(words, keeps, { short: shortOf(words) });
   }
   const file = 'Warm water from the pier.jpg', kept = { src: 'data:image/jpeg;base64,A', from: 9e6, to: 4e5 };
   for (const words of [unreadable(file), tooManyPixels(file, 12000, 9000), PAGE_FULL, MOVING_TOO_LARGE, MOVING_HELD,
