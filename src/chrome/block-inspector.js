@@ -220,9 +220,12 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   return { panel, sync, submit,
-    /** Puts back one field. Words still being composed stay. @param {Element} input */
+    /** Puts back one field, and then applies what it held back: later that would draw the block anew just as it gets
+     * the focus. Words still being composed stay. @param {Element} input */
     putBack(input) {
-      if (!composing.size) putBack(active?.fields ?? [], input);
-      return !composing.size;
+      if (composing.size) return false;
+      putBack(active?.fields ?? [], input, refresh);
+      submit();
+      return true;
     } };
 }

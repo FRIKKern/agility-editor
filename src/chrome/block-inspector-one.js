@@ -25,11 +25,15 @@ export function oneChange(drafts, input, block) {
   return { drafts: [draft], set: /** @type {Record<string, unknown>} */ (patchSet(block, key, value)) };
 }
 
-/** Puts back what is stored in the one field `input`. @param {readonly Draft[]} drafts @param {Element} input */
-export function putBack(drafts, input) {
+/** Puts back what is stored in the one field `input`.
+ * @param {readonly Draft[]} drafts @param {Element} input @param {() => void} refresh reads the fields again */
+export function putBack(drafts, input, refresh) {
   const draft = drafts.find((one) => one.input === input);
   if (!draft || !editable(draft)) return;
   draft.input.value = draft.baseline;
+  // An address box takes an input for typing, and would put https:// in front of an address stored without it. The
+  // notes under Alt text need to hear of it.
   const { defaultView: win } = input.ownerDocument;
-  if (win) input.dispatchEvent(new win.Event('input', { bubbles: true }));
+  if (draft.key === 'href' || !win) refresh();
+  else input.dispatchEvent(new win.Event('input', { bubbles: true }));
 }

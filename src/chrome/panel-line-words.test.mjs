@@ -30,7 +30,7 @@ for (const [what, id, typed, from, words] of CASES) {
     match(await i.said(), words);
     i.key(i.box(from), 'Escape');
     equal(i.box(from).value, stored, 'its own words are the stored ones again');
-    equal(i.doc.activeElement?.getAttribute('data-block-id'), id, 'and the focus is on the block');
+    equal(i.focused(), id, 'and the focus is on the block');
     for (const [field, value] of typed) {
       if (field !== from) equal(kept(i, id, field).includes(value), true, `${field} is not lost`);
     }
@@ -53,7 +53,7 @@ for (const [id, field, good, bad, [other, wrong]] of LINE) {
       i.press('Details');
       i.type(field, value);
       i.key(i.box(field), 'Escape');
-      deepEqual([i.box(field).value, i.box(other).value], [stored, wrong]);
+      deepEqual([i.box(field).value, i.box(other).value, i.focused()], [stored, wrong, id]);
       equal(JSON.stringify(i.editor.section), page, 'nothing has gone into the page');
     }
   });
@@ -77,6 +77,28 @@ for (const [id, field, good, bad, [other, wrong]] of LINE) {
     }
   });
 }
+
+test('Escape with nothing typed leaves an address that is stored without https:// as it is', (t) => {
+  for (const typed of ['', 'market.example/map']) {
+    const i = panelPage(t, { a1: { href: 'example.com/tickets' } });
+    i.select('a1');
+    if (typed) i.type('href', typed);
+    i.key(i.box('href'), 'Escape');
+    deepEqual([i.block('a1').href, i.box('href').value, i.steps.length], ['example.com/tickets',
+      'example.com/tickets', 0]);
+    equal(i.focused(), 'a1');
+  }
+});
+
+test('Escape in Alt text asks for a description again where the picture has none', async (t) => {
+  const i = panelPage(t, { img: { src: '/pier.png', alt: '' } });
+  i.select('img');
+  match(await i.said(), /^This picture has no description yet/);
+  i.type('alt', 'A pier');
+  equal(await i.said(), '');
+  i.key(i.box('alt'), 'Escape');
+  match(await i.said(), /^This picture has no description yet/);
+});
 
 test('with the form open one wrong field holds back the others, as before', (t) => {
   const i = panelPage(t);
@@ -110,12 +132,25 @@ test('words left with another block are told with a way back to them, and give w
   i.select('p1');
   match(await i.said(), /^Your edit to Link target on .+ \| Go to Heading$/);
   i.press('Delete block');
-  equal(await i.said(), 'Deleted. Undo takes it back.');
-  i.answer.textContent = '';
+  match(await i.said(), /^Deleted Paragraph .+ Undo takes it back\.$/);
+  i.select('a1');
   match(await i.said(), /^Your edit to Link target/, 'it is told until it is mended');
   equal(i.button('Go to Heading').parentElement?.getAttribute('aria-label')?.startsWith('Go to Heading “'), true);
   i.press('Go to Heading');
   deepEqual([i.editor.selected, i.open(), i.box('anchor').value], [['h1'], true, 'two words']);
+  equal(i.doc.activeElement?.getAttribute('name'), 'anchor');
+});
+
+test('the way back leads to the words also from two chosen blocks', async (t) => {
+  const i = panelPage(t);
+  i.select('h1');
+  i.press('Details');
+  i.type('anchor', 'two words');
+  i.press('Details');
+  i.select('p1', 'img');
+  match(await i.said(), /\| Go to Heading$/);
+  i.press('Go to Heading');
+  deepEqual([i.editor.selected, i.box('anchor').value], [['h1'], 'two words']);
   equal(i.doc.activeElement?.getAttribute('name'), 'anchor');
 });
 
