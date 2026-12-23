@@ -9,6 +9,8 @@ import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/ch
 const PANEL = '#field-binding';
 const SUMMARY = `${PANEL} [data-slot=agility-current-binding]`;
 const FIELD = `${PANEL} ui-select[aria-label="Document field"]`;
+/** What is seen of it: the select itself has no box to bring into view. */
+const TRIGGER = `${PANEL} [data-slot="select-trigger"][aria-label="Document field"]`;
 const BUTTON = (label) => `${PANEL} ui-button[aria-label="${label}"] [data-slot=button]`;
 const HEADLINE = { name: 'headline', title: 'Headline', type: 'string' };
 
@@ -83,8 +85,8 @@ test('a field made with "Add field and fill this block" is still the document\'s
 
   // Re-pick: the reloaded field binds the paragraph too, and both bindings point at a field the draft has.
   await select('p1');
-  await bring(FIELD);
-  await pressWhenStill(tab, `${PANEL} [data-slot="select-trigger"][aria-label="Document field"]`);
+  await bring(TRIGGER);
+  await pressWhenStill(tab, TRIGGER);
   await click(`${FIELD} ui-select-item[value="headline"]`);
   // The taller article can put the next row below the viewport after the select closes.
   await evaluate(`document.querySelector(${JSON.stringify(BUTTON('Fill this block'))})
