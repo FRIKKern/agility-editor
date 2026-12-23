@@ -27,8 +27,8 @@ const NAME = '1.75rem', TALL = `calc(${NAME} + 0.5rem + var(--ui-spacing)*9)`;
 export const openForm = (inspector) => { if (inspector) forms.get(inspector)?.(); };
 
 /** @param {{ doc: Document, editor: Element, inspector?: Element | null, popover?: { open?: boolean },
- *   say?: (words: string) => void }} ctx `popover` is + Block's menu */
-export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) {
+ *   say?: (words: string) => void, keeps?: () => string }} ctx `popover` is + Block's menu */
+export function mountPanelLine({ doc, editor, inspector: aside, popover, say, keeps }) {
   const win = doc.defaultView, panel = aside?.querySelector('[data-slot=agility-block-inspector]');
   const find = (/** @type {string} */ slot) => /** @type {HTMLElement | null | undefined} */ (
     panel?.querySelector(`:scope > [data-slot=agility-${slot}]`));
@@ -65,7 +65,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
   panel.append(line);
   const shape = markForm(panel, [name, line, ...hint ? [hint] : []]);
 
-  const moves = mountMoves(doc, editor, name, line, actions, () => draw());
+  const moves = mountMoves({ doc, editor, say, keeps }, name, line, actions, () => draw());
 
   /** @param {Element | null | undefined} part */
   function enter(part) {

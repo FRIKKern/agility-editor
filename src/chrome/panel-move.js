@@ -16,20 +16,36 @@ export const TIGHT = '(width < 12em)';
 /** @typedef {Element & { moveBlock?: (step: -1 | 1) => void, readOnly: boolean, frame?: string, selected?: string[],
  *   section?: import('../model/types.js').Section | null }} Editor */
 
-/** @param {Document} doc @param {Element} host the editor @param {HTMLElement} name the row with the block's name and
- * + Block @param {HTMLElement} line Details' row @param {HTMLElement} form Apply's row
- * @param {() => void} changed the window has other room now
+/** @param {{ doc: Document, editor: Element, say?: (words: string) => void, keeps?: () => string }} ctx `keeps`: why a
+ * step would take words that are written and not on the page yet, or ''
+ * @param {HTMLElement} name the row with the block's name and + Block @param {HTMLElement} line Details' row
+ * @param {HTMLElement} form Apply's row @param {() => void} changed the window has other room now
  * @returns {(wide: boolean, column: boolean) => void} puts them where they belong */
-export function mountMoves(doc, host, name, line, form, changed) {
-  const editor = /** @type {Editor} */ (host), room = doc.defaultView?.matchMedia(ROOMY);
-  const tight = doc.defaultView?.matchMedia(TIGHT);
+export function mountMoves({ doc, editor: host, say, keeps }, name, line, form, changed) {
+  const editor = /** @type {Editor} */ (host), win = doc.defaultView;
+  const room = win?.matchMedia(ROOMY), tight = win?.matchMedia(TIGHT);
   const row = doc.createElement('div');
   row.dataset.slot = 'agility-moves';
   row.setAttribute('role', 'group');
   row.setAttribute('aria-label', 'Move');
+  /** The page goes with the block, as it does for Alt and the arrow. The button stays under the hand. */
+  const follow = () => {
+    const at = row.getBoundingClientRect().top, [id] = editor.selected ?? [];
+    const block = [...editor.querySelectorAll('[data-slot=agility-block]')]
+      .find((node) => node.getAttribute('data-block-id') === id);
+    block?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    const off = row.getBoundingClientRect().top - at;
+    if (off) win?.scrollBy({ top: off, behavior: 'instant' });
+  };
+  const press = (/** @type {-1 | 1} */ step) => {
+    const why = keeps?.();
+    if (why) return void say?.(why);
+    editor.moveBlock?.(step);
+    win?.requestAnimationFrame?.(follow);
+  };
   const steps = /** @type {const} */ ([['Move up', -1, '↑'], ['Move down', 1, '↓']]);
   const buttons = steps.map(([label, step, sign]) => {
-    const button = createChromeButton(doc, label, () => editor.moveBlock?.(step));
+    const button = createChromeButton(doc, label, () => press(step));
     button.slot.setAttribute('aria-label', label);
     // The press that brings the block to the top dims the button, and the focus stays on it.
     button.host.setAttribute('focusable-when-disabled', '');
@@ -41,7 +57,7 @@ export function mountMoves(doc, host, name, line, form, changed) {
     row.hidden = editor.selected !== undefined && selected.length !== 1;
     for (const { setDisabled, step } of buttons) setDisabled(shut || atEdge(section, frame, selected, step));
   };
-  const Observer = doc.defaultView?.MutationObserver;
+  const Observer = win?.MutationObserver;
   if (Observer) new Observer(sync).observe(editor, { attributeFilter: ['readonly', 'draft-saving', 'frame'] });
   for (const type of ['select', 'ops']) editor.addEventListener(`bp-agility:${type}`, sync);
   for (const size of [room, tight]) size?.addEventListener?.('change', changed);

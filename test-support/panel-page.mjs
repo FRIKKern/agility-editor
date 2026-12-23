@@ -16,6 +16,8 @@ await import('../src/element/bp-agility.js');
 const { mountBlockInspector } = await import('../src/chrome/block-inspector-row.js');
 const { mountPanelLine } = await import('../src/chrome/panel-line.js');
 const { putSaid } = await import('../src/chrome/said-place.js');
+const { keepsWords } = await import('../src/element/keeps-words.js');
+const { sayKey } = await import('../src/element/key-note.js');
 
 /** @param {import('node:test').TestContext} t @param {Record<string, object>} [set] what a block has, by its id
  * @param {boolean} [roomy] whether a wide window has room for Move up and Move down in the line
@@ -42,7 +44,8 @@ export function panelPage(t, set = {}, roomy = true, tight = false) {
   name.dataset.slot = 'agility-panel-add';
   name.append(/** @type {Element} */ (panel.querySelector('h2')));
   panel.prepend(name);
-  mountPanelLine({ doc, editor, inspector: aside });
+  mountPanelLine({ doc, editor, inspector: aside, keeps: keepsWords(editor, aside),
+    say: (words) => sayKey(main.querySelector('[data-slot=agility-canvas]'), words) });
   const answer = doc.createElement('p');
   putSaid(editor, [answer], 'answer');
   t.after(() => main.remove());

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { movePage } from '../../test-support/move-page.mjs';
 import { panelPage } from '../../test-support/panel-page.mjs';
+import { wholePage } from '../../test-support/whole-page.mjs';
 
 const order = (/** @type {any} */ i) => i.editor.section.blocks.map((/** @type {any} */ { id }) => id);
 const parent = (/** @type {any} */ i) => i.doc.querySelector('[data-slot=agility-moves]').parentElement.dataset.slot;
@@ -87,6 +88,61 @@ for (const [name, article] of /** @type {const} */ ([['an article', true], ['a f
     equal(JSON.stringify(i.editor.section), page, 'one press more changes nothing');
   });
 }
+
+test('words in Edit paragraph that are not finished are never taken by a move', async (t) => {
+  const i = wholePage(t);
+  i.select('p1');
+  i.press('Edit paragraph');
+  await sleep(10);
+  const box = () => /** @type {HTMLTextAreaElement | null} */ (
+    i.doc.querySelector('[aria-label="Edit paragraph"][role=group] textarea'));
+  const page = JSON.stringify(i.editor.section), form = /** @type {HTMLTextAreaElement} */ (box());
+  form.value = 'My new words';
+  form.dispatchEvent(new (/** @type {any} */ (i.doc.defaultView)).Event('input', { bubbles: true }));
+  for (const label of ['Move down', 'Move up']) {
+    i.press(label);
+    await sleep(20);
+    equal(box()?.value, 'My new words', label);
+    equal(JSON.stringify(i.editor.section), page);
+    equal(await i.said(), 'Finish or cancel the edit that is open first.');
+  }
+  i.press('Cancel paragraph');
+  i.press('Move down');
+  await sleep(20);
+  ok(JSON.stringify(i.editor.section) !== page, 'then it moves');
+});
+
+test('numbers in Layout that are not applied are not taken either', async (t) => {
+  const i = panelPage(t);
+  i.select('p1');
+  i.press('Details');
+  i.press('Layout');
+  i.type('row', '7');
+  const page = JSON.stringify(i.editor.section);
+  i.press('Move down');
+  await sleep(20);
+  deepEqual([i.box('row').value, JSON.stringify(i.editor.section)], ['7', page]);
+  ok((await i.said()).includes('Finish or cancel the edit that is open first.'));
+});
+
+test('the page follows the block, and the button stays under the hand', async (t) => {
+  const i = panelPage(t), win = /** @type {any} */ (i.doc.defaultView), { scrollBy } = win;
+  const proto = win.HTMLElement.prototype, into = proto.scrollIntoView;
+  t.after(() => { win.scrollBy = scrollBy; proto.scrollIntoView = into; });
+  const row = /** @type {any} */ (i.doc.querySelector('[data-slot=agility-moves]'));
+  let page = 0, sticks = true, brought = '';
+  row.getBoundingClientRect = () => ({ top: sticks ? 800 : 800 - page });
+  proto.scrollIntoView = function () { page += 60; brought = this.dataset.blockId; };
+  win.scrollBy = (/** @type {{ top: number }} */ { top }) => { page += top; };
+  i.select('p1');
+  i.press('Move down');
+  await sleep(40);
+  deepEqual([brought, page], ['p1', 60]);
+  sticks = false;
+  i.press('Move down');
+  await sleep(40);
+  equal(page, 60, 'where the button would move, the page stays');
+});
 
 test('a locked page takes no press', async (t) => {
   const i = panelPage(t);
