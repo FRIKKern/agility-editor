@@ -402,6 +402,28 @@ test('Layout numbers wait until a press on the canvas is over, so that the press
   await me.settle();
 });
 
+test('words in a field go in when a press on the canvas is over, and before the pressed text opens', async (t) => {
+  for (const to of ['p2', 'h1']) {
+    const me = await page(t), canvas = me.editor.querySelector('[data-slot=agility-canvas]');
+    const press = (/** @type {string} */ type) => canvas.dispatchEvent(new view.Event(type, { bubbles: true }));
+    await me.choose('h1');
+    await me.write('heading', `${TITLE} two`);
+    const pressed = me.editor.querySelector(`[data-block-id=${to}]`);
+    press('pointerdown');
+    me.editor.focusBlock(to);
+    await me.leave();
+    assert.equal(me.heading(), TITLE);
+    assert.ok(pressed.isConnected, 'the canvas is not drawn again');
+    press('pointerup');
+    await new Promise((done) => { setTimeout(done, 5); });
+    await quiet();
+    assert.equal(me.heading(), `${TITLE} two`);
+    assert.equal(me.field(to === 'p2' ? 'text' : 'heading').value, to === 'p2' ? 'A drawer holds string.'
+      : `${TITLE} two`, 'the panel shows the pressed block');
+    await me.settle();
+  }
+});
+
 test('Layout numbers that can’t be applied are named, and Undo waits for them', async (t) => {
   const me = await page(t);
   await me.choose('p1');

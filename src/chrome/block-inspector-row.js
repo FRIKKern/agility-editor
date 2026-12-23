@@ -1,6 +1,6 @@
 import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
-import { wireInspectorKeyboard, wordsGone } from './block-inspector-keyboard.js';
+import { followChoice, wireInspectorKeyboard, wordsGone } from './block-inspector-keyboard.js';
 import { mountPlaceFields } from './block-inspector-place.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
@@ -188,16 +188,14 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   mountEmptyPage(doc, editor, panel);
 
   wordsGone(editor, panel, inspector);
-  const sync = (selectionChanged = false, cancel = false) => {
+  const sync = followChoice(editor, inspector.unfinished, (selectionChanged = false, cancel = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
     const state = { block, readOnly: locked(editor), onlyBlock: blocks.length === 1, fields: editor.fields,
       values: editor.values, cancel };
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
-  };
-
-  editor.addEventListener('bp-agility:select', () => sync(true));
+  });
   wireInspectorKeyboard(editor, panel, () => sync(false, true), inspector.putBack);
   const revealSaved = keepSelectedClear(doc, editor, /** @type {HTMLElement} */ (aside));
   if (doc.defaultView?.requestAnimationFrame) {

@@ -1,6 +1,7 @@
 import { starterWords } from '../core/starter-words.js';
 import { inClosedLine } from './block-inspector-one.js';
 
+export { followChoice } from './block-inspector-press.js';
 export { wordsGone } from './words-gone.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
