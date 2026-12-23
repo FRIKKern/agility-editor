@@ -8,6 +8,7 @@
 import { typeName } from '../model/block-type-name.js';
 import { createBlockPalette } from './block-palette.js';
 import { insertionOps } from './palette-insertion.js';
+import { withShort } from './said-fit.js';
 import { locked } from './save-lock.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -36,7 +37,7 @@ const PLACEMENT = { side: 'bottom', align: 'end', 'side-offset': '8', 'collision
 let mounts = 0;
 
 /** What an insert added, for the canvas's key note: "Added Heading.", "Added Hero: heading, paragraph, action.",
- * "Added Metric strip: 3 metrics." @param {Insertion} insertion */
+ * "Added Metric strip: 3 metrics." In little room only its name. @param {Insertion} insertion */
 export function addedSaid({ label, state, blockIds }) {
   const name = label.replace(/^Inserted /, '');
   if (blockIds.length < 2) return `Added ${name}.`;
@@ -45,7 +46,8 @@ export function addedSaid({ label, state, blockIds }) {
     const kind = typeName(state.section.blocks.find((block) => block.id === id)?.type).toLowerCase();
     kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
   }
-  return `Added ${name}: ${[...kinds].map(([kind, n]) => (n > 1 ? `${n} ${kind}s` : kind)).join(', ')}.`;
+  const parts = [...kinds].map(([kind, n]) => (n > 1 ? `${n} ${kind}s` : kind)).join(', ');
+  return withShort(`Added ${name}: ${parts}.`, `Added ${name}.`);
 }
 
 /**
