@@ -22,6 +22,7 @@ const status = document.querySelector('[role=status]'), goTo = document.querySel
 const save = document.querySelector('#save'), reopen = document.querySelector('#reopen');
 const main = document.querySelector('main');
 const NOT_SAVED = 'Not saved. Your words are still here. ';
+const CHANGED = 'This page changed elsewhere. Press Reopen to get the newer version.';
 try {
   const config = await (await fetch('/config')).json();
   // The local server replaces this marker only for the configured draft's query and mutation.
@@ -31,6 +32,11 @@ try {
   let timer, rev, said;
   // `failed` stands until a save succeeds. `toFix` belongs to a saved page that can't be published yet.
   let failed = '', toFix, unconfirmed = false, waitUntil = 0;
+  // Somebody else's version is in Barkpark. Nothing more is sent by itself, and nothing is called saved, until it is
+  // opened. `known`: Barkpark named that version, so Save can't do anything either.
+  let theirs = false, known = false;
+  // With somebody else's version there, the author may have undone it all: then no words are unsaved.
+  const notSaved = () => Boolean(failed) && (!theirs || paper.unsaved);
   // Said once, when the first save has made a draft. As short as the lines before it, so that nothing below it moves.
   let drafted = paper.published && 'Saved, not published';
   // Counts edits, so a save knows whether the author wrote on while it was on its way.
@@ -38,7 +44,7 @@ try {
 
   function report(state, message, standing = '') {
     status.dataset.state = state;
-    status.toggleAttribute('data-not-saved', Boolean(failed));
+    status.toggleAttribute('data-not-saved', notSaved());
     const text = scope() + ' · ' + message + (standing && '\n' + standing);
     if (status.textContent === text) return;
     // Lines that stand are read out once. A new count in them ("now 611") is shown without being read out again.
@@ -48,7 +54,8 @@ try {
     status.textContent = text;
   }
   function show(state, message) {
-    if (failed) return report(state, NOT_SAVED.trim(), failed);
+    if (notSaved()) return report(state, NOT_SAVED.trim(), failed);
+    if (theirs && state !== 'pending') return report('error', CHANGED);
     report(state, message, toFix && 'This must be fixed before the page can be published:\n' + toFix.text);
   }
   // The page is all saved only when no open box holds words either.
@@ -91,6 +98,7 @@ try {
     stopWaiting();
     if (save.disabled) return;
     allowReopen();
+    if (theirs) return show('error');
     // After a save that was never confirmed, only a new answer can tell what Barkpark holds.
     if (!paper.dirty && !unconfirmed) {
       if (failed) offer(toFix?.blocks);
@@ -113,6 +121,11 @@ try {
   }
   async function run(action, message, pressed = false) {
     const saving = action === paper.save;
+    if (saving && theirs && (known || !pressed)) {
+      show('error');
+      if (pressed) status.focus(); // The words are there already, so the press is answered by going to them.
+      return;
+    }
     if (saving && paper.editing) {
       const lead = failed ? NOT_SAVED : paper.unsaved ? 'Unsaved changes. ' : '';
       report('error', lead + 'Apply or cancel the paragraph edit first, then save.', failed);
@@ -121,7 +134,7 @@ try {
     const waiting = timer !== undefined;
     stopWaiting();
     save.disabled = reopen.disabled = true;
-    if (pressed && failed) report('pending', NOT_SAVED + 'Trying again…');
+    if (pressed && notSaved()) report('pending', NOT_SAVED + 'Trying again…');
     else show('pending', saving ? 'Saving…' : 'Opening…');
     const before = edits;
     let done = false, problem = '', hear = false;
@@ -131,7 +144,7 @@ try {
       if (saving || draft.rev !== rev) toFix = draft.toFix;
       rev = draft.rev;
       failed = '';
-      unconfirmed = false;
+      unconfirmed = theirs = false;
       waitUntil = 0;
       offer(toFix?.blocks);
       done = true;
@@ -140,8 +153,12 @@ try {
       if (saving) {
         const changed = error.name === 'DraftConflict';
         hear = Boolean(error.hear);
-        failed = problem + (changed ? ' Copy your words, then reload this page to get the newer version.' : '');
-        unconfirmed ||= Boolean(error.unconfirmed);
+        // A save that fails in another way says nothing new about the version there.
+        theirs = !hear && (theirs || changed);
+        known = changed && Boolean(error.rev);
+        failed = problem + (!changed ? '' : known ? ' Copy your words, then reload this page to get the newer version.'
+          : ' Press Save to try again, or copy your words and reload this page to get the newer version.');
+        unconfirmed = !hear && (unconfirmed || Boolean(error.unconfirmed));
         waitUntil = Date.now() + (error.retryAfter ?? 0) * 1000;
         offer(error.toFix?.blocks);
       }
@@ -157,11 +174,11 @@ try {
     // The page was published, and the author has undone it all meanwhile: nothing is left to save again.
     if (hear && !paper.unsaved) return schedule();
     if (saving) show('error');
-    else if (failed) {
+    else if (notSaved()) {
       const why = failed.startsWith(problem) ? '' : ' ' + problem;
       report('error', NOT_SAVED + 'Could not reopen the page.' + why, failed);
     }
-    else report('error', 'Could not reopen the page. Nothing was changed. ' + problem);
+    else report('error', 'Could not reopen the page. Nothing was changed. ' + problem, theirs ? CHANGED : '');
     // What was written meanwhile was in no request. Without a new edit, nothing is sent again. When the page was
     // published, the next save makes a new draft: that waits until the author has read so, and writes or saves.
     if (edits !== before && !hear) schedule();

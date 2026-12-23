@@ -139,10 +139,14 @@ in one revision-checked mutation. Apply paragraph edits before saving. A failed 
 intact.
 
 **When someone else saved first,** the save rejects with a `DraftConflict` that has their revision on `error.rev`, when
-Barkpark told it. So does every later save. The only way on is to open their version, and **discard can't be undone**,
-not by Undo either. Ask the author first. Then the editor hands over what it held in the same step as it opens theirs,
-with everything the author wrote until then, and you put it beside the page to read and copy from. `besideIt` is an
-element of your own next to the editor's container, not in it. Keep it on the page until `done()` is called:
+Barkpark told it. So does every later save, so an app that saves by itself must stop. Without `error.rev` the author may
+still press Save: Barkpark didn't name another version, and a save always names the one it starts from, so it writes
+over nobody. Say that the page changed elsewhere until their version is open, also when the author has undone
+everything: `app.unsaved` may then be false, and leaving is free, but the page isn't "Saved". The only way on is to open
+their version, and **discard can't be undone**, not by Undo either. Ask the author first. Then the editor hands over
+what it held in the same step as it opens theirs, with everything the author wrote until then, and you put it beside the
+page to read and copy from. `besideIt` is an element of your own next to the editor's container, not in it. Keep it on
+the page until `done()` is called:
 
 ```js
 async function openTheirs() { // The author has said yes.
@@ -180,14 +184,14 @@ What is typed in a panel but not added or applied, such as the title of a new fi
 when the page is opened again. `app.unsaved` doesn't count what stands beside the page, so your own navigation has to
 ask about it too.
 
-If someone publishes the page while the author writes in its draft, the next save finds no draft and stores nothing.
-The page is then read once, and its sections, fields and values are compared with what the author started from. The
-title isn't compared: a new one stays, also in the new draft. When all three are the same, the save rejects,
-`error.message` says so, `error.hear` is true and `app.published` turns true. Every save that was asked for by then
-rejects with it. The **next** one makes a new draft, as for [a page that has no draft](#a-page-that-has-no-draft). An
-app that saves by itself must stop after this message until the author writes or saves. When any of the three differs,
-or there is a new draft, the save rejects as a conflict, as above. All of this goes for a draft that somebody deleted
-too.
+If someone publishes the page while the author writes in its draft, the next save finds no draft and stores nothing. The
+page is then read once, and its sections, fields and values are compared with what the author started from. The title
+isn't compared: a new one stays, also in the new draft. When all three are the same, the save rejects, `error.message`
+says so, `error.hear` is true and `app.published` turns true. Every save that was asked for by then rejects with it. The
+**next** one makes a new draft, as for [a page that has no draft](#a-page-that-has-no-draft). An app that saves by
+itself must stop after this message until the author writes or saves. It also settles an earlier save without an answer:
+nothing of it is in Barkpark now, and `app.unsaved` counts it no longer. When any of the three differs, or there is a
+new draft, the save rejects as a conflict, as above. All of this goes for a draft that somebody deleted too.
 
 A save that resolves is saved. If the page breaks a field rule that Barkpark doesn't enforce for drafts, the resolved
 draft has `toFix`: `text` says which field, why and what to do, and `blocks` lists the `{ id, name }` to go to with
@@ -280,9 +284,10 @@ Paper accepts both `home` and `drafts.home` for `BARKPARK_PAGE_ID`. Its status l
 the first save has made a draft, and with **Barkpark draft** after that. The first save says **Saved, not published**:
 readers still see the published page.
 
-Paper autosaves 350 ms after a committed change. Apply or cancel the paragraph preview first.
-Save retries a failed write. After a refused or lost save, `#status` says so until a save succeeds, and leaving the
-page warns. When Barkpark limits saves, the next automatic one waits as long as it asked.
+Paper autosaves 350 ms after a committed change. Apply or cancel the paragraph preview first. Save retries a failed
+write. After a refused or lost save, `#status` says so until a save succeeds, and leaving the page warns. After somebody
+else's version it sends nothing more by itself, and it says so until **Reopen** or a reload has brought that version.
+When Barkpark limits saves, the next automatic one waits as long as it asked.
 At 1440 px the inspectors sit alongside the canvas. At 390 px they stack below it.
 For headless checks, set the width before opening the page, wait for `#status[data-state=ready]` and check
 `bp-agility[frame]` for `wide` or `compact`. After an edit, wait for `data-state` on `#status` to be `saved` or `error`.

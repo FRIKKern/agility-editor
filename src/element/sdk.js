@@ -176,6 +176,8 @@ export async function mountAgilityEditor(container, options = {}) {
       // The draft has given way to the published page it started from, so that is what the author's words stand on now.
       if (error.hear) {
         saved = { ...saved, draft: false, rev: error.rev };
+        // It holds nothing of an earlier save without an answer either, so nobody waits for that answer any more.
+        unconfirmed = false;
         turned = true;
       }
       throw error;

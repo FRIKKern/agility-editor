@@ -11,9 +11,6 @@
 { "row": 9, "why": "The refused save counts as unsaved until a load.",
   "fails": ["leaving asks with nothing to lose"], "cases": [
   "Undo after someone else’s version, page" ] },
-{ "row": 10, "why": "The app forgets the refusal when nothing differs any more.",
-  "fails": ["says that all is saved", "the word of it goes"], "cases": [
-  "Undo after someone else’s version, app" ] },
 { "row": 12, "why": "A text counts as changed once it is touched.",
   "fails": ["leaving asks with nothing to lose"], "cases": [
   "a text that is typed back to what it was, app",
@@ -25,9 +22,6 @@
   "fails": ["words are left out"], "cases": [
   "Copy my edit takes a form that is open, page",
   "Copy my edit takes a panel field that can’t be applied, page" ] },
-{ "row": 17, "why": "The app sends the page again after a 412.",
-  "fails": ["it is sent again"], "cases": [
-  "a new edit after someone else’s version sends nothing, app" ] },
 { "row": 23, "why": "Nothing tells the author that the page is locked and the words are safe, and leaving asks only while the field has the caret.",
   "fails": ["the author is not told of the lock", "the author is not told of the words", "leaving does not ask once the box is left"], "cases": [
   "a lock while words are in a panel field, page" ] },

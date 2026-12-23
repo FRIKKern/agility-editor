@@ -93,8 +93,6 @@ for (const [answer, why] of [
   ['production-too-large', 'The page is too big for Barkpark: 11.5 MB, and it can be at most 10 MB. '
     + 'Use smaller images or shorten the page.'],
   ['production-too-many', 'Barkpark is getting too many saves right now. Try again in a moment.'],
-  ['production-old-revision', 'This page changed elsewhere, so your last edit wasn’t saved. '
-    + 'Your edits are still here. Copy your words, then reload this page to get the newer version.'],
   [() => new Response('<h1>Error</h1>', { status: 500 }),
     'Barkpark had a problem, so the save isn’t confirmed. Try again in a moment.'],
 ]) {
