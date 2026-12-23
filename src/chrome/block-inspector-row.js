@@ -1,6 +1,6 @@
 import { blockEditLabel } from '../core/block-content.js';
 import { DRAFT_IMAGE_TOO_LARGE, DRAFT_SIZE_HELP, draftPayload, draftTooLarge } from '../model/draft-size.js';
-import { wireInspectorKeyboard } from './block-inspector-keyboard.js';
+import { wireInspectorKeyboard, wordsGone } from './block-inspector-keyboard.js';
 import { mountPlaceFields } from './block-inspector-place.js';
 import { createBlockInspector } from './block-inspector.js';
 import { focusBinding } from './difference-focus.js';
@@ -9,7 +9,6 @@ import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { GHOST, keepLow } from './inspector-low.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 import { locked } from './save-lock.js';
-import { wordsGone } from './words-gone.js';
 
 /** @typedef {import('./standalone-shell.js').ShellEditor} ShellEditor */
 const CANVAS = '[data-slot=agility-canvas]';
