@@ -130,6 +130,16 @@ const stories = {
     writeFileSync(`${out}/page.json`, await me.evaluate("fetch('/api/draft').then((r) => r.text())"));
     await me.log(`MEASURED ${at} ${found.live.map(({ words, over }) => `${words}: ${over} px`).join(' | ')}`);
   },
+  // A message with a button while one writes on a phone, short and long. Made up, in the page's own place for it.
+  message: async (me, hand, see) => {
+    const t = await me.box('Rent a boat'); await me.clickAt(t.left + 60, t.top + 16, { times: 2 }); await me.wait(600);
+    for (const words of ['Blank again.', 'The page is blank again, as new.']) {
+      await me.evaluate(`document.getElementById('made-up')?.remove(); Promise.all([import('/src/chrome/said-place.js'), import('/src/chrome/button.js')]).then(([{ putSaid }, { createChromeButton }]) => {
+        const line = document.createElement('p'), { host, setDisabled } = createChromeButton(document, 'Undo reset', () => {}); setDisabled(false);
+        line.style.margin = '0'; line.textContent = ${JSON.stringify(words)}; putSaid(document.querySelector('bp-agility'), [line, host], 'error'); line.parentElement.id = 'made-up'; return true; })`);
+      await me.wait(500); await see(`message ${words.length}`);
+    }
+  },
   passed: async (me, hand, see) => {
     await me.click('Check page', { role: 'button' });
     for (let i = 0; i < 50; i++) { await me.wait(1000); if (!/^(Not checked yet|Checking)/.test(await me.evaluate(`document.querySelector('#proof-state').textContent`))) break; }
