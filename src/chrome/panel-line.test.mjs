@@ -105,10 +105,10 @@ test('with large text on a phone the name has its own row, in the same order', (
   deepEqual(order().slice(-2), ['+ Block', 'Details']);
 });
 
-test('beside the page there is no line, and nothing has moved', (t) => {
+test('beside the page there is no line, and only the arrows, as words, have come', (t) => {
   const { order, inspector } = page(t, { column: true });
   equal(inspector.hasAttribute('data-line'), false);
-  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', 'Apply', 'Layout', 'Delete block']);
+  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', ...moves, 'Apply', 'Layout', 'Delete block']);
 });
 
 test('a press by key goes on to the first field that came; by mouse or touch the focus stays', (t) => {
@@ -139,7 +139,7 @@ test('+ Block keeps the focus as it moves, and its open menu closes first', (t) 
 test('with too little room Alt text leaves the line, and the buttons stay', (t) => {
   const { one, order, press } = page(t, { fields: picture });
   const group = one('[data-block-type]'), alt = /** @type {Element} */ (one('[name=alt]').closest('ui-field'));
-  const line = ['+ Block', 'Choose image…', 'Details', 'Layout', 'Delete block'];
+  const line = ['+ Block', 'Choose image…', ...moves, 'Details', 'Layout', 'Delete block'];
   deepEqual(order(), [...line.slice(0, 2), 'alt', ...line.slice(2)]);
   Object.defineProperty(group, 'scrollWidth', { get: () => alt.hasAttribute('data-form') ? 0 : 1 });
   press('Details');
