@@ -2,7 +2,7 @@
 import { deepEqual, equal, match, ok, rejects } from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
-import fs, { existsSync, mkdirSync, readFileSync, rmSync, utimesSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
 import { freePort, profileDir, startChrome, stopOwnedChrome } from './chrome.mjs';
@@ -15,7 +15,13 @@ const moduleUrl = new URL('./chrome.mjs', import.meta.url).href;
  * @param {import('node:test').TestContext} t @param {number} [from] where in the row it begins */
 async function drawer(t, from = Math.random()) {
   const child = childProcess.spawn(process.execPath, ['--input-type=module', '-e', `
-    import { freePort } from ${JSON.stringify(moduleUrl)};
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    // As on a machine that may start a browser: a marked one makes no folders.
+    const exists = fs.existsSync;
+    fs.existsSync = (p) => !${JSON.stringify(NO_BROWSER_MARKERS)}.includes(p) && exists(p);
+    syncBuiltinESMExports();
+    const { freePort } = await import(${JSON.stringify(moduleUrl)});
     let n = 0;
     Math.random = () => (${from} + n++ * 0.0137) % 1;
     process.on('message', async (what) => {
@@ -112,24 +118,37 @@ test('what a dead run left on a port is not in the way', { timeout: 20000 }, asy
   equal(existsSync(profileDir(port)), false);
 });
 
-test('nor is a folder that does not say who made it, once its maker has had a minute to', async (t) => {
-  const port = await freePort(), dir = profileDir(port);
+test('no Chrome starts in a folder of the process that started this one, when one has started there', async (t) => {
+  const { started } = fakeChrome(t, () => started()), port = await freePort(), dir = profileDir(port);
   await stopOwnedChrome(port, undefined);
   mkdirSync(dir);
+  writeFileSync(`${dir}/chrome-owner.json`, JSON.stringify({ owner: process.ppid }));
+  writeFileSync(`${dir}/chrome.lock`, '');
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const { started } = fakeChrome(t, () => started());
-  await rejects(startChrome(port, { waitMs: 0 }), /is taken by process \(not known\)/);
-  const old = new Date(Date.now() - 61_000);
-  utimesSync(dir, old, old);
-  await stopOwnedChrome(port, await startChrome(port, { waitMs: 0 }));
-  equal(existsSync(dir), false);
+  await rejects(startChrome(port, { waitMs: 0 }), /is taken by process \d+, .* the folder is left over/);
+});
+
+test('a machine marked for no browsers draws a port and makes no folder', async (t) => {
+  const before = process.env.FLEET_NO_BROWSER_MARKER;
+  fakeChrome(t);
+  t.after(() => {
+    if (before === undefined) delete process.env.FLEET_NO_BROWSER_MARKER;
+    else process.env.FLEET_NO_BROWSER_MARKER = before;
+  });
+  process.env.FLEET_NO_BROWSER_MARKER = process.execPath;
+  const port = await freePort();
+  ok(port > 18000);
+  await rejects(startChrome(port), { code: 'FLEET_NO_BROWSER' });
+  equal(existsSync(profileDir(port)), false);
 });
 
 test('a port drawn here can be started on by a process this one starts, and that one alone', async (t) => {
-  const port = await freePort(), other = await drawer(t), theirs = await other.draw();
+  const theirs = await (await drawer(t)).draw();
+  fakeChrome(t);
+  const port = await freePort();
   t.after(() => stopOwnedChrome(port, undefined));
   const asked = childProcess.execFileSync(process.execPath, ['--input-type=module', '-e', `
-    import { whose } from ${JSON.stringify(new URL('./chrome-process.mjs', import.meta.url).href)};
+    import { whose } from ${JSON.stringify(new URL('./chrome-folder.mjs', import.meta.url).href)};
     console.log(${JSON.stringify([port, theirs].map(profileDir))}.map(whose).join());
   `], { encoding: 'utf8' });
   equal(asked.trim(), 'ours,another');

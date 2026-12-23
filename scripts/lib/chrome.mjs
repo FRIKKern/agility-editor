@@ -9,11 +9,12 @@
 // --hide-scrollbars, bare: the checks' oracles are measured without scrollbars, so bars stay hidden.
 // To draw real bars, see #508.
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { setTimeout as pause } from 'node:timers/promises';
-import { closeOwnedChrome, letGo, ownChrome, reapStaleChrome, take, takeWhenFree, whose } from './chrome-process.mjs';
-import { assertBrowserAllowed } from './no-browser.mjs';
+import { letGo, removeOurs, take, whose } from './chrome-folder.mjs';
+import { closeOwnedChrome, ownChrome, reapStaleChrome, takeWhenFree } from './chrome-process.mjs';
+import { assertBrowserAllowed, noBrowserMarkers } from './no-browser.mjs';
 export { stopChrome } from './chrome-process.mjs';
 
 const INSTALLED = [
@@ -58,11 +59,13 @@ export function stopOwnedChrome(port, pid) {
 // judge uses (22000–29499).
 // It is taken in the same step as it is drawn, by making its profile folder: two test files that ran side by side drew
 // the same number between the try and Chrome's start (EEXIST on chrome.lock, 2026-12-22). One that is taken is drawn
-// again. It is let go by stopOwnedChrome, or when the process ends.
+// again. It is let go by stopOwnedChrome, or when the process ends. A machine marked no-browser starts no Chrome, so
+// there a number is drawn and no folder made.
 export async function freePort(tries = 50) {
+  const takes = !noBrowserMarkers().some((marker) => existsSync(marker));
   for (let i = 0; i < tries; i++) {
     const port = 18001 + Math.floor(Math.random() * 3999), dir = profileDir(port);
-    if (!take(dir)) continue;
+    if (takes && !take(dir)) continue;
     const server = createServer();
     const bound = await new Promise((done) => {
       server.once('error', () => done(false));
@@ -112,7 +115,8 @@ export async function startChrome(port, { waitMs = 60000, stopMs = 5000, signal 
 
 async function launch(chrome, port, { waitMs, stopMs, signal, mouse }) {
   const dir = profileDir(port);
-  if (whose(dir) !== 'ours') await takeWhenFree(dir, { waitMs, signal });
+  // A folder with a lock in it has had its start, also when it names the process that started this one.
+  if (whose(dir) !== 'ours' || existsSync(`${dir}/chrome.lock`)) await takeWhenFree(dir, { waitMs, signal });
   closeSync(openSync(`${dir}/chrome.lock`, 'wx', 0o600));
   let child, retry = false;
   try {
@@ -147,7 +151,7 @@ async function launch(chrome, port, { waitMs, stopMs, signal, mouse }) {
         const close = () => closeOwnedChrome(dir, child.pid, { stopMs });
         await close().catch(close);
       } else {
-        rmSync(dir, { recursive: true, force: true });
+        removeOurs(dir);
       }
     } catch (cleanup) {
       throw new AggregateError([error, cleanup], error.message, { cause: error });
