@@ -100,7 +100,7 @@ export async function mountAgilityEditor(container, options = {}) {
   let baseline = structuredClone(current());
   const editing = () => Boolean(editor.querySelector('[aria-label="Edit paragraph"][role=group]'));
   const dirty = () => !sameData(current(), baseline);
-  const open = openWords(root, () => tell());
+  const open = openWords(root, () => tell(), editor);
   // Whether a save may have reached Barkpark although no answer came back.
   let unconfirmed = false;
   // Whether a changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.

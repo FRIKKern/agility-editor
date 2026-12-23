@@ -6,7 +6,7 @@
 
 const FOR_GOOD = 'This can’t be undone.';
 const say = (/** @type {(string | false)[]} */ ...lines) => lines.filter(Boolean).join(' ');
-/** What isn't in the page yet, so a copy of its words doesn't have it. @param {Held} held @returns {string[]} */
+/** What isn't in the page yet and a copy doesn't have. @param {Held} held @returns {string[]} */
 export const outside = ({ words, picture }) => [...words ? ['words in a form or field you haven’t applied'] : [],
   ...picture ? ['the picture that is still on its way'] : []];
 
@@ -29,7 +29,7 @@ export function loadLoses(mine, held, kept) {
   const others = lost(held, kept, 'the page from before Reset', 'the page before Reset');
   if (!mine) return others.length ? `${willBeLost(others)} ${FOR_GOOD}` : '';
   return `${willBeLost(['your unsaved edit', ...others])} Press Copy my edit first to keep ${
-    others.length ? 'the edit’s' : 'its'} words.`;
+    !others.length ? 'its' : kept ? 'the edit’s' : 'the'} words.`;
 }
 
 /** Before Reset. @param {string} yours what Undo reset brings back, or '' for a page without blocks

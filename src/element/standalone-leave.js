@@ -19,7 +19,7 @@ export function mountPage(doc, editor) {
   mountTabNearest(doc);
   keepPlace(doc, editor);
   const win = doc.defaultView;
-  const open = openWords(editor, () => guard());
+  const open = openWords(editor, () => guard(), editor);
   /** The field the author is typing in, and what it held: words that can't be applied yet dim Apply without a line.
    * @type {HTMLInputElement | HTMLTextAreaElement | null} */ let field = null;
   let held = '';

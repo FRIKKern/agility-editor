@@ -5,7 +5,9 @@
 export const FORM = '[aria-label="Edit paragraph"][role=group]';
 /** `end` applies the form as one step, or closes one without changes, and says whether it could. If not, the form
  * stays, and the page has said why. `put` puts it back in its block after a drawing, and `into` puts the caret in it.
- * @typedef {{ end: () => boolean, put: () => void, into: (node: Element) => boolean, form: Element }} Form */
+ * `words`: what the page hasn't got of it.
+ * @typedef {{ end: () => boolean, put: () => void, into: (node: Element) => boolean, form: Element,
+ *   words: () => { id: string, words: unknown, address: string } }} Form */
 /** @type {WeakMap<Element, Form>} the form that is open on each canvas */ const forms = new WeakMap();
 
 /** @param {Element} canvas @param {Form | null} form null: it is closed */
@@ -19,6 +21,9 @@ export function hasForm(canvas, node) {
   const form = forms.get(canvas)?.form;
   return !!form && (!node || form.contains(node));
 }
+
+/** What stands in the form and isn't in the page, if one is open. @param {Element | null} canvas */
+export const formWords = (canvas) => canvas ? forms.get(canvas)?.words() : undefined;
 
 /** Whether the way is free: no form is open on `editor`'s canvas, or its words are in the page now.
  * @param {Element} editor the editor, or its canvas */

@@ -78,18 +78,18 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   function refresh() {
-    const { set, issues, marked } = readPatch();
-    const message = `Fix the marked field${marked === 1 ? '' : 's'} before applying.`;
-    const { from, notice } = kept.last();
+    const { set, issues, marked } = readPatch(), any = Object.keys(set).length > 0;
+    const { from, notice } = kept.last(any || issues > 0);
     summary.dataset.left = from; // the block the words were left with (panel-line-said.js)
-    const status = [marked && message, notice].filter(Boolean).join(' ');
+    const status = [marked && `Fix the marked field${marked === 1 ? '' : 's'} before applying.`, notice]
+      .filter(Boolean).join(' ');
     if (summary.textContent !== status) summary.textContent = status;
-    const ready = !locked && !composing.size && !issues && Object.keys(set).length > 0;
+    const ready = !locked && !composing.size && !issues && any;
     apply.setDisabled(!ready);
-    return { set, issues, ready };
+    return { set, issues, any, ready };
   }
 
-  /** @param {Element} [input] the field it is about, which the closed line takes on its own */
+  /** @param {Element} [input] the field, which the closed line takes on its own */
   function submit(explicit = false, { set, ready } = refresh(), input = undefined) {
     const own = active?.fields ?? [];
     const change = ready ? { drafts: own, set } : !locked && !composing.size && oneChange(own, input, current);
@@ -106,8 +106,8 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   /** What stands in the fields and isn't in the page, and why. */
-  function unfinished({ set, issues } = refresh()) {
-    if (!issues && !Object.keys(set).length && !composing.size) return null;
+  function unfinished({ any, issues } = refresh()) {
+    if (!issues && !any && !composing.size) return kept.stuck;
     return unapplied(active?.node ?? collection?.node, current, composing.size > 0, collection);
   }
 
@@ -138,19 +138,18 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   const watchInput = watchInspectorInput({ composing, refresh,
     submit: (input) => submit(false, refresh(), input), canBlur: () => !switching && !submitting });
   const options = { refresh, submit: () => !switching && submit(), onShowBinding, watchInput };
-  for (const { fields } of groups) {
-    for (const { input } of fields) {
-      input.addEventListener('input', refresh);
-      watchInput(input);
-    }
+  for (const { input } of groups.flatMap(({ fields }) => fields)) {
+    input.addEventListener('input', refresh);
+    watchInput(input);
   }
 
   /** @param {{ block: Block | null, readOnly?: boolean, onlyBlock?: boolean, cancel?: boolean,
-   fields?: import('../model/bound-display.js').FieldTitles, values?: object }} state
+   shut?: boolean, fields?: import('../model/bound-display.js').FieldTitles, values?: object }} state
    @param {ReadonlySet<string>} [available] */
-  function sync({ block, readOnly = false, onlyBlock = false, fields, values, cancel },
+  function sync({ block, readOnly = false, onlyBlock = false, fields, values, cancel, shut = false },
     available, selectionChanged = true) {
     if (switching || (cancel && composing.size)) return false;
+    kept.lock(shut, unfinished, collection);
     const kind = inspectorKind(block);
     const next = groups.find(({ type }) => type === kind);
     const changed = cancel || drafts.has(block?.id) || id !== block?.id || inspectorKind(current) !== kind;
@@ -169,16 +168,16 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
           collection.node.hidden = false;
           summary.before(collection.node);
         }
-        drafts.delete(block?.id);
+        kept.turn(block?.id, restore);
       } finally { switching = false; }
     }
     if (available) for (const key of drafts.keys()) if (!available.has(key)) drafts.delete(key);
     id = block?.id;
     current = block;
     active = next;
-    locked = readOnly || !(active || collection);
     empty.hidden = Boolean(active || collection);
-    apply.host.hidden = !(active || collection);
+    apply.host.hidden = !empty.hidden;
+    locked = readOnly || !empty.hidden;
     actions.hidden = apply.host.hidden && !(remove && block);
     collection?.sync(block, locked, fields);
     remove?.sync(block, { readOnly, onlyBlock });
@@ -209,7 +208,7 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
           const singleLine = draft.input.dataset.slot === 'input';
           draft.input.value = image?.value ?? (singleLine ? source.replace(/[\r\n]+/g, ' ') : source);
           draft.baseline = inputWords(draft.key, draft.input.value);
-          // The words come back with the reason they were kept for.
+          // And why they were kept.
           if (!viewOnly && restoreValue !== undefined) {
             draft.input.value = restoreValue;
             reveal(draft.input);
@@ -223,11 +222,10 @@ export function createBlockInspector(doc, { onPatch, onShowBinding, onDelete, im
   }
 
   return { panel, sync, submit, finish, unfinished,
-    giveBack: kept.giveBack,
-    /** Puts aside what isn't in the page, in the fields or kept. @param {(id: string) => boolean} gone */
+    giveBack: kept.giveBack, held: () => kept.held(current, active?.fields, collection),
+    /** Puts aside what the page hasn't got. @param {(id: string) => boolean} gone */
     letGo(gone) {
-      const left = id ? unfinished() : null;
-      if (left && gone(id)) leave(left);
+      if (id && gone(id)) leave(unfinished());
       return kept.letGo(gone);
     },
     /** Puts back one field, and then applies what it held back: later that would draw the block anew just as it gets

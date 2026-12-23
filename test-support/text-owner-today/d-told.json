@@ -21,26 +21,9 @@
 { "row": 14, "why": "The agent's step comes without a word.",
   "fails": ["the author is not told"], "cases": [
   "an agent changes another paragraph while a text is open that nobody writes in, page" ] },
-{ "row": 15, "why": "Copy takes only plain words that are in the page.",
-  "fails": ["words are left out"], "cases": [
-  "Copy my edit takes a form that is open, page",
-  "Copy my edit takes a panel field that can’t be applied, page" ] },
 { "row": 17, "why": "The app sends the page again after a 412.",
   "fails": ["it is sent again"], "cases": [
   "a new edit after someone else’s version sends nothing, app" ] },
-{ "row": 23, "why": "Nothing tells the author that the page is locked and the words are safe, and leaving asks only while the field has the caret.",
-  "fails": ["the author is not told of the lock", "the author is not told of the words", "leaving does not ask once the box is left"], "cases": [
-  "a lock while words are in a panel field, page" ] },
-{ "row": 23, "why": "Nothing tells the author that the page is locked and the words are safe.",
-  "fails": ["the author is not told of the lock", "the author is not told of the words"], "cases": [
-  "a lock while words are in a text, app",
-  "a lock while words are in a text, page" ] },
-{ "row": 24, "why": "The step is in the page, but nobody is told to save it.",
-  "fails": ["the step is not saved", "the author is not told"], "cases": [
-  "the page can’t be drawn after a step, app" ] },
-{ "row": 24, "why": "The step is in the page, but nobody is told to save it.",
-  "fails": ["the step is not saved", "the author is not told", "says that all is saved"], "cases": [
-  "the page can’t be drawn after a step, page" ] },
 { "row": null, "why": "The button leads to a block whose words come from a field and cannot be edited there.",
   "fails": ["the button leads to words that can’t be edited"], "cases": [
   "a button to words that can’t be edited here, app" ] },

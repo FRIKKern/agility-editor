@@ -143,6 +143,15 @@ export function unsavedText(page, saved, read = reader({})) {
   return one || blocks.map((block) => read.words(block)).filter(Boolean).join('\n\n');
 }
 
+/** What isn't in the page yet, each after the place it belongs to, or '' when nothing has words.
+ * @param {import('./held-words.js').HeldWords[]} held */
+export function heldText(held) {
+  const read = reader({});
+  const all = held.map(({ where, words }) => [where, read.words(typeof words === 'string' ? words
+    : { type: 'paragraph', content: words })]).filter(([, words]) => words);
+  return all.length ? ['Not on the page yet:', ...all.map((each) => each.join(':\n'))].join('\n\n') : '';
+}
+
 /** Each document field by its path, with those that only have a value. @param {Fields} page */
 function fieldsOf({ fields, values }) {
   /** @type {Map<string, { title: string, value: unknown }>} */ const all = new Map();

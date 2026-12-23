@@ -6,6 +6,7 @@
 // The canvas text box and the paragraph form don't do so yet, so what they hold is worked out here.
 
 import { flushText } from '../canvas/text-edit.js';
+import { followLock } from './lock-said.js';
 
 export const UNSAVED = 'data-agility-unsaved';
 const FORM = '[aria-label="Edit paragraph"][role=group]';
@@ -13,8 +14,9 @@ const BOX = '[data-slot=agility-text]';
 const EDITORS = `[${UNSAVED}], ${FORM}, ${BOX}`;
 
 /** Whether an open editor under `root` holds changes, worked out when asked. `onChange` is told when it turns.
- * @param {Element} root @param {() => void} onChange */
-export function openWords(root, onChange) {
+ * @param {Element} root @param {() => void} onChange
+ * @param {HTMLElement} [teller] the editor whose bar tells the author when the host locks the page over such changes */
+export function openWords(root, onChange, teller) {
   /** @type {WeakSet<Element>} */ const touched = new WeakSet();
   /** @type {Node | undefined} */ let before;
   let told = false, destroyed = false;
@@ -28,8 +30,14 @@ export function openWords(root, onChange) {
     const refused = editor.hasAttribute('title') && !editor.hasAttribute('aria-invalid');
     return touched.has(editor) || refused;
   }
-  const changed = () => !destroyed && [...root.querySelectorAll(EDITORS)].some(holds);
+  const holder = () => destroyed ? undefined : [...root.querySelectorAll(EDITORS)].find(holds);
+  const changed = () => Boolean(holder());
+  const lock = teller && followLock(teller, () => {
+    const at = holder();
+    return !at ? '' : at.matches(BOX) ? 'text' : 'form';
+  });
   function tell() {
+    lock?.look();
     if (destroyed || changed() === told) return;
     told = !told;
     onChange();
@@ -74,6 +82,7 @@ export function openWords(root, onChange) {
     destroy() {
       destroyed = true;
       observer.disconnect();
+      lock?.stop();
       root.removeEventListener('input', typed, true);
       root.removeEventListener('click', pressing, true);
       root.removeEventListener('click', pressed);

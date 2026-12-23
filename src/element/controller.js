@@ -62,7 +62,7 @@ export function createController(host) {
   function syncView(reqEpoch, refocus, force = false) {
     const gen = selGen;
     const focus = force || (refocus && (host.hasFocus?.() ?? true));
-    host.onRender();
+    host.onRender(true);
     if (reqEpoch !== epoch) return false;
     if (focus && selGen === gen && (force || host.canFocus?.() !== false)) host.onFocusSelected(refocus === 'key');
     return reqEpoch === epoch;

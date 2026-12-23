@@ -1,18 +1,20 @@
 // A save the server refused because the page changed somewhere else gets a way forward, under the save status: Load
 // the newer version (after a question that names what will be lost, and says to copy the edit first) and Copy my edit,
-// which puts the words not yet saved on the clipboard. Overwriting the other version is not offered. Publish request
-// waits with its reason while the conflict stands, as do Check page's hint in Proof and Reset in More, whose reset
-// would drop the newer version too. When the line appears, focus moves to it and its buttons scroll whole into view.
+// which puts the words not yet saved on the clipboard, also those that aren't in the page yet. Overwriting the other
+// version is not offered. Publish request waits with its reason while the conflict stands, as do Check page's hint in
+// Proof and Reset in More, whose reset would drop the newer version too. When the line appears, focus moves to it and
+// its buttons scroll whole into view.
 // Load moves focus to the page's first block, Copy keeps it. With no unsaved edit (a Reset, its Redo or Undo reset
 // refused), Copy is hidden and Load asks nothing; an edit made after that is unsaved as a refused save's is, so Copy
 // shows and leaving the page warns. The buttons' words wrap at large text, and focus stays in view in the dialog.
 
 import { askDialog, make, plainButton } from './ask-dialog.js';
 import { focusInView } from './focus-in-view.js';
+import { heldWords } from './held-words.js';
 import { loadLoses, onNewWords, outside } from './lost-words.js';
 import { HOLDS_WHAT } from './standalone-save-state.js';
 import { startWriting } from './start-writing.js';
-import { unsavedWords } from './unsaved-words.js';
+import { heldText, unsavedWords } from './unsaved-words.js';
 
 export { unsavedText } from './unsaved-words.js';
 
@@ -94,9 +96,13 @@ export function mountConflict(el, retry, hooks) {
     note.textContent = '';
     // Where nobody knows what the server has, all of the page is copied.
     const stored = () => hooks.unclear?.() ? undefined : hooks.saved();
-    const { text, picture } = unsavedWords(el, stored());
+    const { text: page, picture } = unsavedWords(el, stored());
     // An open text goes into the page as the button is pressed. A form or a field does so only when it is applied.
-    const left = [...outside(held()), ...picture ? ['the picture from your computer'] : []].join(', and ');
+    const { words, picture: coming } = held(), open = heldText(heldWords(el));
+    const text = [page, open].filter(Boolean).join('\n\n');
+    // Without words of its own, as when only the order of a list is changed, a field has nothing to copy.
+    const left = [...outside({ words: words && !open, picture: coming }),
+      ...picture ? ['the picture from your computer'] : []].join(', and ');
     const missing = left && ` Not in the copy: ${left}.`;
     if (!text) return void (note.textContent = `Nothing to copy: the page has no words.${missing}`);
     try {

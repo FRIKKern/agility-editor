@@ -21,6 +21,7 @@ export function fieldsSaid(editor) {
 /** @param {HTMLElement} editor */
 function make(editor) {
   /** @type {Map<unknown, string>} */ const gone = new Map();
+  /** @type {(() => import('./held-words.js').HeldWords[])[]} */ const holders = [];
   let waits = '', soon = false, stepping = false;
   /** @type {ReturnType<typeof wordsLine>} */ let line = null;
   /** After the page has said what was undone or deleted, which else would stand over it. */
@@ -57,6 +58,9 @@ function make(editor) {
     back(what) { if (gone.delete(what)) show(); },
     /** Undo or Redo waits. @param {'undo' | 'redo'} side @param {import('./inspector-notice.js').Unapplied} left */
     waits(side, left) { waits = waitsNotice(side, left, byTouch(editor.ownerDocument)); show(); },
+    /** What stands in the fields and isn't in the page, for Copy my edit. @param {typeof holders[number]} give */
+    holds(give) { holders.push(give); },
+    held: () => holders.flatMap((give) => give()),
     /** Why Undo waits is over when the author writes in a field in `part`, or gives up what stands there.
      * @param {Element} part */
     follow(part) {

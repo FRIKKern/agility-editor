@@ -4,7 +4,13 @@
 import { BLIND, CARET, DROPPED, FORM_DROPPED, line, SHELL, STATE, twice } from './text-owner-breaks.mjs';
 
 /** @typedef {[point: string, what: string, names: string[], broken: object, wrong?: RegExp]} Nine */
-const AS_IT_IS = {}, WATCH = 'const ledger = createFieldLedger();';
+/** The host's lock is told neither in the bar nor in the panel. */
+export const BAR_SILENT = ['lock-said.js', 'if (place === told) return;', 'return;'];
+export const PANEL_SILENT = ['block-inspector-kept.js', 'here = shut && (typed || stuck);', 'here = false;'];
+/** A page that can't be drawn stops the step. */
+export const UNDRAWN = ['bp-agility.js', 'if (this.#mounted) this.#render(step);',
+  'if (this.#mounted) this.#render();'];
+const WATCH = 'const ledger = createFieldLedger();';
 const inShell = (/** @type {string} */ code) => line(SHELL, WATCH, `${WATCH} ${code}`);
 const page = (/** @type {string[]} */ ...names) => names.map((name) => `${name}, page`);
 const FAILED = 'else saveState.failed(error, kind);';
@@ -37,11 +43,14 @@ export const NINE = [
     'Undo in the bar'].flatMap((what) => [`${what} with a text open`, `${what} with a panel field open`])),
     line(STATE, "region.style.whiteSpace = 'pre-line';", `region.style.cssText =
       'white-space:pre-line;position:fixed;inset:auto 0 0 auto;margin:0;pointer-events:none';`)],
-  ['4', 'only the line under Publish request says that the page is locked', [
-    ...twice('a lock while words are in a text'), 'a lock while words are in a panel field, page'], AS_IT_IS,
+  ['4', 'only the line under Publish request says that the page is locked', twice('a lock while words are in a text'),
+    { files: [BAR_SILENT] }, /not told of the lock.*not told of the words/],
+  ['4', 'only the line under Publish request says that the page is locked',
+    page('a lock while words are in a panel field'), { files: [PANEL_SILENT] },
     /not told of the lock.*not told of the words/],
   ['4', 'a lock ends the leave warning for a panel field', page('a lock while words are in a panel field'),
-    line('standalone-leave.js', 'open.changed || typing() ||', 'open.changed ||'), /leaving does not ask/],
+    { files: [PANEL_SILENT, ['standalone-leave.js', 'open.changed || typing() ||', 'open.changed ||']] },
+    /leaving does not ask/],
   ['5', 'a save that starts ends a move that is held', page(
     'a block lifted with Space is held while the next save starts',
     'a move sideways by key is held while the next save starts'), line(SHELL,
@@ -55,8 +64,8 @@ export const NINE = [
     line('sdk.js', 'busy = new Promise(done => { over = done; });',
       'busy = new Promise(done => { over = done; }); editor.readOnly = true; editor.readOnly = false;'),
     /cut short/],
-  ['6', 'the step that couldn’t be drawn is never sent', twice('the page can’t be drawn after a step'), AS_IT_IS,
-    /not saved.*not told/],
+  ['6', 'the step that couldn’t be drawn is never sent', twice('the page can’t be drawn after a step'),
+    { files: [UNDRAWN] }, /not saved.*not told/],
   ['7.1', 'a save after a lost answer writes over whatever is there', [...LOST('stored'), ...LOST('not stored')],
     BLIND, /written over/],
   ['7.1', 'the page is written again although it was stored',
@@ -119,8 +128,11 @@ export const NINE = [
   ['8.2', 'Copy takes only what is stored', page('Copy my edit takes a text that is open'), line(
     'standalone-conflict.js', 'unsavedWords(el, stored())', 'unsavedWords(stored(), stored())'),
     /left out/],
-  ['8.2', 'Copy leaves out fields', page('Copy my edit takes a panel field that can’t be applied'), AS_IT_IS,
-    /left out/],
+  ['8.2', 'Copy leaves out fields', page('Copy my edit takes a panel field that can’t be applied',
+    'Copy my edit takes a form that is open'),
+    line('standalone-conflict.js', 'heldText(heldWords(el))', "''"), /left out/],
+  ['8.2', 'Copy leaves out the form', page('Copy my edit takes a form that is open'),
+    line('held-words.js', 'words: form.words }', "words: '' }"), /left out/],
   ['8.3', 'the press closes the text without its words', [...twice('Canvas text shows longer words with a text open'),
     'a width is pressed with a text open, app', 'the email preview is pressed with a text open, page'], DROPPED,
     /letters are lost/],

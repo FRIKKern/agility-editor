@@ -142,7 +142,7 @@ test('Load says that a picture on its way will be lost, and doesn’t call it wo
   held = { picture: true, words: true };
   assert.equal(said(), 'Words you haven’t applied and the picture on its way will be lost. This can’t be undone.');
   el.section.blocks[0].heading = 'Mine';
-  const copy = 'will be lost. Press Copy my edit first to keep the edit’s words.';
+  const copy = 'will be lost. Press Copy my edit first to keep the words.';
   assert.equal(said(), `Your unsaved edit, words you haven’t applied and the picture on its way ${copy}`);
   held.words = false;
   assert.equal(said(), `Your unsaved edit and the picture on its way ${copy}`);
@@ -162,7 +162,7 @@ test('Load asks about words that are only in an open form or field, and says tha
   el.section.blocks[0].heading = 'Mine';
   press('load-newer');
   assert.equal(part('ui-dialog-description').textContent,
-    'Your unsaved edit and words you haven’t applied will be lost. Press Copy my edit first to keep the edit’s words.');
+    'Your unsaved edit and words you haven’t applied will be lost. Press Copy my edit first to keep the words.');
   dialog.open = open = false;
   el.section = createM1Page();
   press('load-newer');

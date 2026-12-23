@@ -41,8 +41,8 @@ export function createListInspector(doc, options) {
   /** @type {unknown[]} */ let stored = [];
   /** @type {ReturnType<typeof listOf>} */ let list = null;
   let source = '', shape = '', bound = '', locked = true;
-  let storedJson = '', pendingJson = '', edited = '';
-  /** @type {string[]} */ let written = [];
+  let storedJson = '', pendingJson = '';
+  /** @type {import('./block-inspector-kept.js').Written[]} */ let written = [];
 
   /** @param {ReturnType<typeof makeRow>} row */
   function words(row) {
@@ -132,7 +132,6 @@ export function createListInspector(doc, options) {
     let numberedItems = 0;
     /** @type {string[]} */ const left = [];
     /** @type {unknown[]} */ const values = [];
-    edited = '';
     written = [];
     for (const row of rows.all) {
       const { box, done, draft } = row;
@@ -147,8 +146,7 @@ export function createListInspector(doc, options) {
       const unworded = !locked && !empty && !text && text !== draft.text;
       issues += box.issue(unworded ? 'Enter item text or remove this item.' : '');
       if (text && (row.added || text !== draft.text)) {
-        edited ||= label;
-        written.push(text);
+        written.push({ label, words: text });
       }
       if (empty) left.push(label);
       else values.push(writeItem(draft, text, complete));
@@ -162,5 +160,5 @@ export function createListInspector(doc, options) {
     return { set, issues };
   }
 
-  return { node, sync, read, edited: () => edited, written: () => written };
+  return { node, sync, read, edited: () => written[0]?.label ?? '', written: () => written };
 }

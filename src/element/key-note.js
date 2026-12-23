@@ -54,6 +54,18 @@ export function sayDeleted(canvas, block) {
   sayKey(canvas, words, { short });
 }
 
+/** A step is in the page, but the page couldn't be drawn with it. That stops nothing: the step is sent, and
+ * can be undone. Said after what else is said of the step, until another page is drawn. It never says to reload: when
+ * the save fails too, that would lose the step. A page that isn't there yet fails as it is.
+ * @param {HTMLElement} canvas @param {object | null | undefined} section the one with the step
+ * @param {unknown} error */
+export function sayUndrawn(canvas, section, error) {
+  if (!section) throw error;
+  console.error('Agility couldn’t draw the page.', error);
+  queueMicrotask(() => sayKey(canvas, 'The page couldn’t be drawn. The change is kept, and Undo takes it back.',
+    { short: 'Not drawn, but kept. Undo takes it back.', section }));
+}
+
 /** Puts the note in place and empties it once the selected ids change, or the layout that a note was written for.
  * @param {HTMLElement} canvas @param {string[]} selected @param {object | null} [section] the one shown now */
 export function syncKeyNote(canvas, selected, section = null) {

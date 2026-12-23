@@ -3,6 +3,7 @@
 // must pass.
 import { line, SHELL, STATE, twice } from './text-owner-breaks.mjs';
 import { casesOf, titleOf } from './text-owner-cases.mjs';
+import { BAR_SILENT, PANEL_SILENT, UNDRAWN } from './text-owner-nine.mjs';
 import { NOTHING } from './text-owner-order.mjs';
 
 /** Every case that needs a save, a load or a picture to wait. */
@@ -19,8 +20,10 @@ const page = (/** @type {string[]} */ names) => names.map((name) => `${name}, pa
 const app = (/** @type {string[]} */ names) => names.map((name) => `${name}, app`);
 const LOCK = 'a lock while words are in ', PICTURE = ['another block is chosen while a picture is being read'];
 const AGENT = ['an agent changes another paragraph while a text is open that nobody writes in'];
+const FAILS_TOO = ['the page can’t be drawn after a step, and the save fails'];
 const ERROR = '`Draft not saved. Your edits are still here. ${error.message}`';
-const lock = (/** @type {string} */ words) => ({ files: [
+/** Told in these words, and not in the editor's own. */
+const lock = (/** @type {string} */ words) => ({ files: [BAR_SILENT, PANEL_SILENT,
   [SHELL, 'const ledger = createFieldLedger();', `const ledger = createFieldLedger();
     new MutationObserver(() => { if (el.hasAttribute('readonly')) byId('draft-error').textContent = '${words}'; })
       .observe(el, { attributes: true, attributeFilter: ['readonly'] });`],
@@ -28,17 +31,19 @@ const lock = (/** @type {string} */ words) => ({ files: [
     'if (doc.activeElement !== field && !field?.readOnly) done();'],
 ] });
 /** The step is kept and sent although it can't be drawn, and the editor says so itself, whoever holds it. */
-const TOLD = line('controller.js', 'if (!syncView(at, refocus || follow, follow && target?.focus)) return;',
+const TOLD = { files: [UNDRAWN, ['controller.js',
+  'if (!syncView(at, refocus || follow, follow && target?.focus)) return;',
   `let drawn = true;
       try { drawn = syncView(at, refocus || follow, follow && target?.focus); }
       catch { document.body.append(Object.assign(document.createElement('p'), { role: 'alert',
         textContent: 'Your words are kept, but this page could not be shown.' })); }
-      if (!drawn) return;`);
+      if (!drawn) return;`]] };
 
 /** @type {import('./text-owner-nine.mjs').Nine[]} */
 export const SIX = [
   ['1', 'nothing waits: every answer comes at once', WAITING, { eager: true }, new RegExp(NOTHING)],
-  ['2', 'the leave warning goes when the author leaves the locked field', page([`${LOCK}a panel field`]), {},
+  ['2', 'the leave warning goes when the author leaves the locked field', page([`${LOCK}a panel field`]),
+    { files: [PANEL_SILENT] },
     /leaving does not ask once the box is left/],
   ['3', 'the picture is dropped when another block is chosen', page(PICTURE),
     line('picture-jobs.js', "if (!now) return 'gone';", "if (!now || place.block()?.id !== start.id) return 'gone';"),
@@ -67,6 +72,10 @@ export const SIX = [
     /not told of the words/],
   ['4', 'right: the editor says itself that the page can’t be drawn', twice('the page can’t be drawn after a step'),
     TOLD],
+  ['4', 'the advice is to reload, and the step isn’t saved', app(FAILS_TOO),
+    line('key-note.js', 'and Undo takes it back.', 'so reload the page.'), /told to reload/],
+  ['4', 'that it isn’t saved stands behind another line', page(FAILS_TOO),
+    line('said-place.js', "['error', 'fault', 'answer', ", "['answer', 'error', 'fault', "), /not told first/],
   ['4', 'right: “Saving...” with three full stops', page(['writing on, answers three paragraphs late']),
     line(STATE, "save: 'Saving…'", "save: 'Saving...'")],
   ['“Saved”', '“Saved” without a full stop is said between two saves',

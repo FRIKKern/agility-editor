@@ -14,7 +14,7 @@ import { fitFrame } from './fit-frame.js';
 import {
   afterStep, chromeState, moveStep, revealBlock, publishBlock, settleFieldSteps,
 } from './history-view.js';
-import { replacePage, sayKey, stopLooking } from './key-note.js';
+import { replacePage, sayKey, sayUndrawn, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
@@ -40,7 +40,7 @@ export class BpAgility extends ReflectedAttrs {
       requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),
       hasFocus: () => hasCanvasFocus(this.#canvas),
       canFocus: () => this.#canFocus(),
-      onRender: () => { if (this.#mounted) this.#render(); },
+      onRender: (step) => { if (this.#mounted) this.#render(step); },
       onPreview: (section, frame, ids) => {
         this.#pointer?.cancel();
         previewPlaces(this.#canvas, section, frame, ids);
@@ -162,27 +162,22 @@ export class BpAgility extends ReflectedAttrs {
 
   #syncSelection() {
     this.#pointer?.check();
-    if (!this.#canvas) return;
-    syncSelection(this.#canvas, {
-      selected: this.#ctrl.selected,
-      section: this.#ctrl.rawSection,
-      lifted: this.#ctrl.lifted(),
-      frameName: this.#ctrl.activeFrame(),
-    });
+    const ctrl = this.#ctrl;
+    if (this.#canvas) syncSelection(this.#canvas, { selected: ctrl.selected, section: ctrl.rawSection,
+      lifted: ctrl.lifted(), frameName: ctrl.activeFrame() });
   }
 
-  #render() {
-    const canvas = this.#canvas;
-    if (!canvas || drawingWaits(canvas, this.#ctrl.epoch, () => this.#render())) return;
+  #render(step) {
+    const canvas = this.#canvas, ctrl = this.#ctrl;
+    if (!canvas || drawingWaits(canvas, ctrl.epoch, () => this.#render(true))) return;
     this.#pointer?.cancel();
     const gen = ++this.#renderGen;
     const active = deepActiveElement(canvas);
     if (active && canvas.contains(active)) this.#restoreFocus = active;
     this.#renderDepth += 1;
     try {
-      const painted = renderCanvas(canvas, this.#ctrl.rawSection, this.#ctrl.activeFrame(), {
-        selected: this.#ctrl.selected,
-        lifted: this.#ctrl.lifted(), fields: this.fields, values: this.values, fitContent: true,
+      const painted = renderCanvas(canvas, ctrl.rawSection, ctrl.activeFrame(), {
+        selected: ctrl.selected, lifted: ctrl.lifted(), fields: this.fields, values: this.values, fitContent: true,
       });
       if (!painted || gen !== this.#renderGen) return;
       keepRoom(canvas);
@@ -192,6 +187,9 @@ export class BpAgility extends ReflectedAttrs {
       const restore = this.#restoreFocus;
       this.#restoreFocus = null;
       if (restore && this.#canFocus()) this.#focusSelected(restore);
+    } catch (err) {
+      sayUndrawn(canvas, step && ctrl.rawSection, err);
+      this.#syncChrome();
     } finally {
       this.#renderDepth -= 1;
       if (this.#renderDepth === 0) this.#restoreFocus = null;
@@ -248,10 +246,7 @@ export class BpAgility extends ReflectedAttrs {
 
   #onPointerDown = (/** @type {PointerEvent} */ ev) => {
     if (this.#renderDepth || !ev.isPrimary) return;
-    if (!this.#inCanvas(ev.target)) {
-      ev.preventDefault();
-      return;
-    }
+    if (!this.#inCanvas(ev.target)) { ev.preventDefault(); return; }
     if (isTextInput(ev)) return;
     this.#ctrl.endKeys();
     const ctrl = this.#ctrl, target = this.#liveBlockId(ev.target);
@@ -265,7 +260,7 @@ export class BpAgility extends ReflectedAttrs {
         return;
       }
     }
-    if (!target || !ctrl.hasBlock(target)) { this.select([]); return; }
+    if (!target || !ctrl.hasBlock(target)) return this.select([]);
     const toggle = ev.button === 0 && ev.shiftKey && !/** @type {Element} */ (ev.target).closest('[data-resize]');
     const ids = ctrl.selected;
     if (!toggle && ids.length > 1 && this.#pointer?.start(ev, target)) {

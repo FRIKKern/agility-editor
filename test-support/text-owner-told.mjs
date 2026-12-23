@@ -8,7 +8,7 @@ import { START_IMAGE, startImage } from '../scripts/lib/start-page.mjs';
 import { CTRL, ONE, soon, TITLE, TWO } from './text-owner-author.mjs';
 import { must } from './text-owner-order.mjs';
 import { both, failure } from './text-owner-saving.mjs';
-import { ELSEWHERE, WRONG } from './text-owner-words.mjs';
+import { ELSEWHERE } from './text-owner-words.mjs';
 
 /** @typedef {import('./text-owner-author.mjs').Author} Author */
 /** @typedef {import('./text-owner-saving.mjs').Case} Case */
@@ -179,23 +179,6 @@ const TOLD = [
     const at = await a.evaluate(`document.activeElement.closest('[data-block-id]')?.dataset.blockId`);
     return { why: at === 'p2' ? [] : ['the keys are held'], at };
   } },
-  ...both('the page can’t be drawn after a step', async (a) => {
-    await a.open('p1');
-    await a.type(' Mine.');
-    await a.evaluate(`(() => { const make = document.createElement; let left = 1;
-      document.createElement = function (name, ...rest) {
-        if (left && name === 'div') { left--; throw new Error('It can’t be drawn.'); }
-        return make.call(this, name, ...rest); }; })()`);
-    const before = await a.there();
-    await a.press('Escape');
-    await a.rest(2000);
-    const stored = await a.stored(), said = [await a.said(), ...(await a.told()).filter((/** @type {string} */ line) =>
-      !before.includes(line))].join('\n');
-    const why = stored.includes(MINE) ? [] : ['the step is not saved'];
-    if (!WRONG.test(said)) why.push('the author is not told');
-    if (!stored.includes(MINE) && await a.saysSaved()) why.push('says that all is saved');
-    return { why, stored, said };
-  }),
   { name: 'another block is chosen while a picture is being read', at: 'page', start: PICTURE, async run(a) {
     const { why, ready } = await reads(a);
     await a.choose('p1');

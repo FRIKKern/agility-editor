@@ -18,7 +18,9 @@ test('Load: nothing is asked when nothing is lost, and the page Undo reset has i
   // When more is lost, "its words" could mean something other than the edit's.
   const copy = 'will be lost. Press Copy my edit first to keep the edit’s words.';
   equal(loadLoses(true, {}, true), `Your unsaved edit and the page from before Reset ${copy}`);
-  equal(loadLoses(true, { words: true }, false), `Your unsaved edit and ${WORDS} ${copy}`);
+  // Copy takes the words that aren't applied too, but never the page before Reset.
+  equal(loadLoses(true, { words: true }, false),
+    `Your unsaved edit and ${WORDS} will be lost. Press Copy my edit first to keep the words.`);
   equal(loadLoses(true, { words: true }, true), `Your unsaved edit, ${WORDS} and the page before Reset ${copy}`);
   equal(loadLoses(true, { words: true, picture: true }, true),
     `Your unsaved edit, ${WORDS}, ${COMING} and the page before Reset ${copy}`);

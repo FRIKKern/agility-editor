@@ -158,7 +158,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     };
     editing = { id: block.id, form, close, finish, focus: () => input.focus(), left: null };
     holdForm(canvas, { form, put, end: () => applying || leave(true),
-      into: node => node.contains(form) && (input.focus(), true) });
+      into: node => node.contains(form) && (input.focus(), true), words: () => ({ id: block.id,
+        words: changed() ? value() : '', address: link.value === used ? '' : link.value }) });
     const mark = (kind) => {
       if (kind === 'link') completeAddressBox(link);
       const { selectionStart: a, selectionEnd: b } = input;

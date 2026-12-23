@@ -8,7 +8,7 @@ import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.
  *   getContract?: () => string, getFields?: () => import('../model/bound-display.js').FieldTitles,
  *   getValues?: () => Record<string, unknown> | undefined,
  *   onPreview?: (section: import('../model/types.js').Section, frame: string, ids: string[]) => void,
- *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: () => void, onSyncChrome: () => void,
+ *   hasFocus?: () => boolean, canFocus?: () => boolean, onRender: (step?: boolean) => void, onSyncChrome: () => void,
  *   onSyncSelection: () => void, onFocusSelected: (reveal?: boolean) => void, onSay?: SayNote,
  *   onEmit: (name: string, detail: object) => void }} ControllerHost */
 

@@ -9,9 +9,10 @@ import { goneNotice } from './inspector-notice.js';
 /** @typedef {ReturnType<typeof import('./block-inspector.js').createBlockInspector>} Inspector */
 /** Before the panel follows the editor, so that it shows the words, or doesn't, with the block.
  * @param {import('./standalone-shell.js').ShellEditor} editor @param {Element} panel
- * @param {Pick<Inspector, 'finish' | 'letGo' | 'giveBack'>} fields */
-export function wordsGone(editor, panel, { finish, letGo, giveBack }) {
+ * @param {Pick<Inspector, 'finish' | 'letGo' | 'giveBack' | 'held'>} fields */
+export function wordsGone(editor, panel, { finish, letGo, giveBack, held }) {
   const said = fieldsSaid(editor);
+  said.holds(held);
   const page = () => new Map((editor.section?.blocks ?? []).map((block) => [block.id, JSON.stringify(block)]));
   /** Which page is open: another number once it is replaced. */
   const era = () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().epoch;
@@ -35,7 +36,7 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack }) {
       && now().get(kept.block.id) === JSON.stringify(kept.block)) : [];
     for (const kept of back) said.back(kept);
     for (const kept of lost.filter((each) => !back.includes(each))) {
-      said.gone(goneNotice(step?.side, kept.left.name, kept.written), kept);
+      said.gone(goneNotice(step?.side, kept.left.name, kept.written.map(({ words }) => words)), kept);
     }
     // The step tells of itself more than once. What it changed is seen to now.
     if (step) step.was = now();

@@ -173,6 +173,10 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
       && !keepsWords(/** @type {Element} */ (key.target))) place.discard();
   }, true);
   told.follow(region);
+  told.holds(() => {
+    const typed = place.pending();
+    return typed ? [{ where: `${stepName(typed.block)}, Layout`, words: typed.numbers }] : [];
+  });
   editor.addEventListener('bp-agility:select', () => sync(true));
   editor.addEventListener('bp-agility:ops', () => sync(true));
   const Observer = doc.defaultView?.MutationObserver;

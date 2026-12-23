@@ -193,7 +193,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
     const state = { block, readOnly: locked(editor), onlyBlock: blocks.length === 1, fields: editor.fields,
-      values: editor.values, cancel };
+      values: editor.values, cancel, shut: editor.hasAttribute('readonly') };
     return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
   });
   wireInspectorKeyboard(editor, panel, () => sync(false, true), inspector.putBack);

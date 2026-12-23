@@ -26,6 +26,12 @@ export const leftNotice = ({ label, name, reason }) => withShort(
   `Your edit to ${label} on “${name}” wasn’t applied. ${reason} Select the block to return to it.`,
   `Your edit to ${label} wasn’t applied.`);
 
+/** The host has locked the page, and the author has words that aren't in it.
+ * @param {'text' | 'form' | 'panel'} place where they are */
+export const lockedNotice = (place) => withShort(
+  `This page can’t be edited now. Your words are still in the ${place === 'panel' ? '' : 'open '}${place}. ${
+    'Copy them, or wait.'}`, `Page locked. Your words are still in the ${place}.`);
+
 /** Undo or Redo would write over it. @param {Side} side @param {Unapplied} edit
  * @param {boolean} touch whether the author works by touch, without an Escape */
 export const waitsNotice = (side, { label, name, reason, composing }, touch) => composing
