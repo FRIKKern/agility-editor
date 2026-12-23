@@ -103,6 +103,35 @@ test('held near the lower edge the page scrolls until the block can be put last,
   await until(order, (/** @type {string} */ now) => now !== was);
 });
 
+for (const width of [1440, 390]) for (const way of [1, -1]) {
+  test(`at ${width} px a picture carried ${way > 0 ? 'down' : 'up'} past what is out of sight has its line in sight`,
+    OPTIONS, async (t) => {
+      const { evaluate, mouse, paint, order } = await openPage(t, 14, width);
+      const near = node(way > 0 ? 'b6' : 'b4'), picture = node('b5'), rect = 'getBoundingClientRect()';
+      // Its edge in front is at the bars, so the text beside it is under them or outside the window.
+      const from = await evaluate(`(() => { const r = ${picture}.${rect};
+        scrollBy({ top: ${way > 0 ? 'r.bottom - innerHeight + 30' : 'r.top - 60'}, behavior: 'instant' });
+        const now = ${picture}.${rect}, top = Math.max(now.top, 130), bottom = Math.min(now.bottom, innerHeight - 130);
+        return { x: now.left + now.width / 2, y: (top + bottom) / 2 }; })()`);
+      const down = await evaluate(`(() => { const r = ${near}.${rect}, p = ${picture}.${rect};
+        return (r.top + r.bottom) / 2 - (${way} > 0 ? p.bottom : p.top) + ${3 * way}; })()`), was = await order();
+      await mouse('mouseMoved', from);
+      await mouse('mousePressed', from, 1);
+      for (const part of [0.3, 0.7, 1]) {
+        await mouse('mouseMoved', { x: from.x, y: from.y + down * part }, 1);
+        await paint();
+      }
+      const line = await evaluate(`(() => { const all = [...document.querySelectorAll('[data-landing]')];
+        const r = all[0]?.${rect}; return r && { n: all.length, top: r.top, bottom: r.bottom, high: innerHeight,
+          clear: [r.top, r.bottom].every((y) => document.elementFromPoint(r.left + r.width / 2, y)
+            ?.closest('[data-slot=agility-canvas]')) }; })()`);
+      ok(line && line.n === 1 && line.top >= 0 && line.bottom <= line.high && line.clear, JSON.stringify(line));
+      await mouse('mouseReleased', { x: from.x, y: from.y + down });
+      const now = await until(order, (/** @type {string} */ next) => next !== was);
+      equal(now.indexOf('b5') > now.indexOf(way > 0 ? 'b6' : 'b4'), way > 0, now);
+    });
+}
+
 test('60 blocks: what a frame costs while one is carried', OPTIONS, async (t) => {
   const me = await openPage(t, 60), { evaluate, mouse, spot, watch } = me;
   const from = await spot('b2');

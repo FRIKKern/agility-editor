@@ -63,6 +63,7 @@ class StubElement extends EventTarget {
   getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
   contains(node) { return Boolean(node && (node === this || this.childNodes.some((child) => child.contains(node)))); }
   matches(selector) {
+    if (selector.includes(', ')) return selector.split(', ').some((one) => this.matches(one));
     if (selector === ':read-write') return false;
     if (selector.includes(', ')) return selector.split(', ').some((one) => this.matches(one));
     if (/^[a-z]+$/.test(selector)) return this.localName === selector;

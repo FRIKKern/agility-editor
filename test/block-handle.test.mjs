@@ -19,6 +19,15 @@ async function open(t) {
   return { ...me, canvas, node, hand, grip, over, at, by: () => grip()?.parentElement.dataset.blockId };
 }
 
+/** The words of a text that was open go in the page by a timer, once the press is over. Waits until they are there, and
+ * saved; if they never come, the test says so where it looks at them. @param {any} me @param {string} want in p1 */
+async function kept(me, want) {
+  for (const end = Date.now() + 5000; me.words()[1] !== want && Date.now() < end;) {
+    await new Promise((done) => { setTimeout(done, 1); });
+  }
+  await me.settle();
+}
+
 test('it stands 8 px outside the first word, at its line, with a name and no Tab stop', async (t) => {
   const { grip, over, by } = await open(t);
   ok(!grip());
@@ -92,7 +101,7 @@ test('a click with a text open keeps its words, in one step, and chooses the blo
     await over(id, 6);
     await hand.click(grip(), at(id));
     deepEqual([editor.selected, box().localName], [[id], 'div']);
-    await me.settle();
+    await kept(me, 'Another paragraph!');
     deepEqual(words(), ['Draft', 'Another paragraph!']);
     me.undo();
     await quiet();
@@ -120,8 +129,9 @@ for (const id of ['p1', 'h1']) {
       'the block is in the hand, without its handles');
     if (id === 'p1') equal(picture.querySelector('textarea').value, 'Another paragraph!', 'and its new words');
     await hand.up(canvas, to);
+    // The block has landed, and the words are kept.
     await new Promise((done) => { setTimeout(done, 60); });
-    await me.settle();
+    await kept(me, 'Another paragraph!');
     ok(areas() !== before, 'it moved');
     ok(!grip() && !editor.querySelector('[data-held]'), 'nothing is left in the hand');
     deepEqual(words(), ['Draft', 'Another paragraph!']);

@@ -7,6 +7,6 @@ import { WAYS } from '../test-support/held-saves.mjs';
 lettersIn('an app');
 lettersIn('an app', { once: true });
 
-test('there are no other ways to write than these two files try', () => {
+test('there are no other ways to write than these files try', () => {
   assert.deepEqual(Object.keys(WAYS), ['Agility’s own page', 'an app']);
 });

@@ -22,6 +22,9 @@ export class ReflectedAttrs extends HTMLElement {
     this.#fields = list;
     if (titlesChanged(list, was)) this.refreshValues();
   }
+  /** Another name for the element's own `accept`. @type {import('./commit.js').CoreAcceptor | null} */
+  get acceptor() { return /** @type {any} */ (this).accept; }
+  set acceptor(fn) { /** @type {any} */ (this).accept = fn; }
   get docId() { return this.getAttribute('doc-id') ?? ''; }
   set docId(v) { v ? this.setAttribute('doc-id', v) : this.removeAttribute('doc-id'); }
   get skin() { return this.getAttribute('skin') || 'neutral'; }

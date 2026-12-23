@@ -23,8 +23,9 @@ export function article(count) {
 }
 
 /** @param {import('node:test').TestContext} t @param {number} count
- * @param {{ high?: number[], accept?: Function }} [how] `high`: of each block, in px */
-export function open(t, count, { high = [], accept } = {}) {
+ * @param {{ high?: number[], accept?: Function, head?: number, foot?: number }} [how] `high`: of each block, in px.
+ * `head` and `foot`: of the bars that stand over the page, along the upper and the lower edge of the window */
+export function open(t, count, { high = [], accept, head = 0, foot = 0 } = {}) {
   const { document } = view, main = document.createElement('main'), css = view.getComputedStyle;
   const { animate } = view.HTMLElement.prototype, { getBoundingClientRect } = view.Element.prototype;
   /** @type {{ id?: string, from: string }[]} */ const flights = [];
@@ -39,7 +40,8 @@ export function open(t, count, { high = [], accept } = {}) {
   editor.setAttribute('frame', 'wide');
   if (accept) Object.assign(editor, { accept }).setAttribute('contract', '0.2');
   document.body.replaceChildren(main);
-  main.append(editor);
+  const bars = ['header', 'aside'].map((name) => document.createElement(name));
+  main.append(bars[0], editor, bars[1]);
   Object.assign(editor, { rev: '1', section: article(count) });
   const canvas = editor.querySelector('[data-slot=agility-canvas]');
   const highOf = (/** @type {string} */ id) => high[Number(id.slice(1))] ?? 80;
@@ -62,6 +64,9 @@ export function open(t, count, { high = [], accept } = {}) {
   view.Element.prototype.getBoundingClientRect = /** @type {any} */ (function rect() {
     const layer = this.closest('[data-held]'), own = this.closest('[data-block-id]');
     if (!this.isConnected) return box(0, 0, 0, 0);
+    if (this === bars[0]) return box(0, 0, 24 * COLUMN, head);
+    if (this === bars[1]) return box(0, view.innerHeight - foot, 24 * COLUMN, foot);
+    if (this.dataset.above !== undefined) return box(0, -scrolled, 0, 0);
     if (this === canvas) return box(0, TOP - scrolled, 24 * COLUMN, bands().reduce((sum, each) => sum + each.high, 0));
     if (layer) {
       const at = own?.parentElement.style;
@@ -74,20 +79,37 @@ export function open(t, count, { high = [], accept } = {}) {
     const { top, high: tall } = band(own.dataset.blockId);
     return box((Number(own.dataset.area.split(',')[1]) - 1) * COLUMN, top, WIDE, tall);
   });
+  const { elementFromPoint } = document;
+  document.elementFromPoint = (/** @type {number} */ x, /** @type {number} */ y) => y < head ? bars[0]
+    : y >= view.innerHeight - foot ? bars[1] : canvas;
   t.after(() => {
     view.getComputedStyle = css;
+    document.elementFromPoint = elementFromPoint;
     Object.assign(view.HTMLElement.prototype, { animate });
     Object.assign(view.Element.prototype, { getBoundingClientRect });
     main.remove();
   });
   const hand = mouse(view, quiet), node = (/** @type {string} */ id) => canvas.querySelector(`[data-block-id="${id}"]`);
+  /** Each line in the window, and the place it stands for. */
+  const lines = () => [...editor.querySelectorAll('[data-landing]')].map(({ style, dataset, parentElement }) => {
+    const at = parentElement.style;
+    const px = (/** @type {string} */ value) => parseFloat(value) || 0, place = dataset.at.split(' ').slice(0, 2);
+    const own = { fixed: style.position === 'fixed', place, upright: style.width === '3px' };
+    if (style.position === 'fixed') return { ...own, top: px(style.top), bottom: px(style.top) + px(style.height) };
+    // In the layer over what is held, or in the box on the canvas.
+    if (style.height && style.top && style.width) {
+      return { ...own, top: px(style.top) - scrolled, bottom: px(style.top) + px(style.height) - scrolled };
+    }
+    const top = px(at.top) + TOP - scrolled, tall = px(at.height), y = style.bottom && !style.top ? top + tall : top;
+    return { ...own, top: own.upright ? top : y - 1.5, bottom: own.upright ? top + tall : y + 1.5 };
+  });
   /** What the author sees: a line, and where; one that stands, and where; a frame; more of them; or nothing. */
   const shown = () => {
     const ghost = canvas.querySelector('[data-slot=agility-ghost]'), out = [];
     const above = editor.querySelector('[data-above] > div'), line = ghost?.firstElementChild;
     if (above) {
       out.push(above.style.width === '3px' ? `side ${parseFloat(above.style.left) + 1.5}`
-        : `line ${parseFloat(above.style.top) + 1.5}`);
+        : `line ${parseFloat(above.style.top) + 1.5}${above.style.position === 'fixed' ? ' at the edge' : ''}`);
     }
     if (ghost && ghost.style.visibility !== 'hidden') {
       const top = parseFloat(ghost.style.top) + TOP - scrolled;
@@ -97,7 +119,7 @@ export function open(t, count, { high = [], accept } = {}) {
     }
     return out.join(' and ') || 'nothing';
   };
-  return { editor, canvas, hand, node, band, bands, shown, flights,
+  return { editor, canvas, hand, node, band, bands, shown, lines, flights,
     order: () => editor.section.blocks.map((/** @type {any} */ block) => block.id).join(),
     places: () => JSON.stringify(editor.section.layout.frames.wide.places),
     /** The page scrolls under a hand that is still. */

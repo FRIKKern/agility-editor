@@ -8,6 +8,6 @@ node --test --test-reporter=tap --test-concurrency=3 test/block-handle.test.mjs 
   scripts/dev-article-order.test.mjs scripts/dev-drop-where-shown.test.mjs scripts/dev-move-drag-rows.test.mjs \
   scripts/dev-move-a-part.test.mjs scripts/dev-move-says-both.test.mjs scripts/dev-picture-drop-edges.test.mjs \
   scripts/dev-beside-block-moves.test.mjs scripts/dev-top-block-moves.test.mjs scripts/dev-inspector-reach.test.mjs \
-  judge/browser/m1-feel.test.mjs judge/browser/m1-journeys.test.mjs test/held-turns.test.mjs || s=1
+  judge/browser/m1-feel.test.mjs judge/browser/m1-journeys.test.mjs test/held-turns.test.mjs test/held-in-sight.test.mjs || s=1
 for f in shots/film-*.jpg; do echo "SHOT $f"; base64 -w 4000 "$f"; done; echo SHOTEND
 exit $s

@@ -1,5 +1,6 @@
 // The letter tests of one way to write: the named moments, and work at random (every-letter.mjs has what is asked).
-// Agility's own page and an app have a test file each, since the two together take five minutes on GitHub.
+// Agility's own page has a test file for each way in: it takes three minutes on GitHub, and what comes after it in the
+// same file goes slower, as a page listens to the document for good. An app is light, and has both in one.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { everyLetter } from './every-letter.mjs';
