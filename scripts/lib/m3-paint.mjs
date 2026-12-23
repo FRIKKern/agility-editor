@@ -91,7 +91,7 @@ function paint(view, selector, cornerPaint) {
     const style = css(el);
     boundary.push(['resize ' + el.dataset.resize, style.backgroundColor, style.borderTopColor]);
   }
-  // The checkbox includes its label. The square is a pseudo-element.
+  // A checkbox includes its label. The square is a pseudo-element.
   for (const el of root.querySelectorAll('[role=checkbox]')) {
     if (!visible(el)) continue;
     const box = view.getComputedStyle(el, '::before');

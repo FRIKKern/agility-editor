@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { setImmediate as soon } from 'node:timers/promises';
+import { setImmediate as soon, setTimeout as pause } from 'node:timers/promises';
 import { layTheSheet, mountWritingPage } from './writing-page.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -101,13 +101,22 @@ test('the air a phone keeps over an open text goes when the window widens, and w
   layTheSheet(doc);
   mountWritingPage(doc, /** @type {HTMLElement} */ (doc.querySelector('bp-agility')));
   const turn = (/** @type {number} */ to) => { width = to; for (const run of turned) run(); };
-  const open = async () => {
+  const open = async (byHand = true) => {
+    if (byHand) canvas.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+    else canvas.dispatchEvent(new win.Event('keydown', { bubbles: true }));
     canvas.appendChild(doc.createElement('div')).dataset.slot = 'agility-text';
     await soon();
     return [top(), kept()];
   };
-  const close = async () => { canvas.replaceChildren(); await soon(); return [top(), kept()]; };
+  const close = async () => {
+    canvas.dispatchEvent(new win.Event('keydown', { bubbles: true }));
+    canvas.replaceChildren();
+    await soon();
+    return [top(), kept()];
+  };
   assert.deepEqual([await open(), await close()], [[158, 110], [158, 0]], '390 px all the way');
+  assert.deepEqual([await open(false), await close()], [[48, 0], [158, 0]], 'by key the text goes up, with no air');
+  assert.equal(scrollY, 0);
   await open();
   turn(844);
   assert.deepEqual([top(), kept()], [158, 0], 'turned with the text open');
@@ -117,6 +126,46 @@ test('the air a phone keeps over an open text goes when the window widens, and w
   turn(390);
   const back = top();
   assert.deepEqual(await close(), [back, 0], 'turned to a phone with the text open');
+});
+
+test('while a press is on nothing comes back, and the next text finds the page as it was', async () => {
+  const { win, doc, canvas } = page(), root = doc.documentElement;
+  const open = () => { canvas.appendChild(doc.createElement('div')).dataset.slot = 'agility-text'; };
+  const point = (/** @type {string} */ type) => canvas.dispatchEvent(new win.Event(type, { bubbles: true }));
+  const writing = async () => { await soon(); return root.hasAttribute('data-writing'); };
+  open();
+  assert.equal(await writing(), true);
+  point('pointerdown');
+  canvas.replaceChildren();
+  assert.equal(await writing(), true, 'the finger is down');
+  point('pointerup');
+  point('click');
+  open();
+  await pause(350);
+  assert.equal(await writing(), true, 'the next text is open');
+  point('pointerdown');
+  canvas.replaceChildren();
+  point('pointerup');
+  await pause(350);
+  assert.equal(await writing(), false, 'and a press beside the words closes it');
+});
+
+test('Enter goes on without a frame from a text without one, and a chosen block opened by Enter has one', async () => {
+  const { win, doc, canvas } = page();
+  const text = async (/** @type {Element | null} */ from) => {
+    from?.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    canvas.replaceChildren();
+    const next = canvas.appendChild(doc.createElement('div'));
+    next.dataset.slot = 'agility-text';
+    await soon();
+    return next;
+  };
+  const first = await text(null);
+  assert.equal(first.dataset.by, 'press');
+  canvas.setAttribute('data-keys', '');
+  const second = await text(first);
+  assert.equal(second.dataset.by, 'press');
+  assert.equal((await text(canvas)).dataset.by, 'key');
 });
 
 test('the row stays while View shows something else than the page as it is', async () => {

@@ -17,6 +17,8 @@ const LOOK = `(() => ({ seen: ${PANEL}.checkVisibility({ visibilityProperty: tru
     part.checkVisibility({ visibilityProperty: true })).map((part) => part.querySelector('h2, h3')?.textContent),
   still: [scrollY, document.documentElement.scrollHeight, ${block('p1')}.getBoundingClientRect().top,
     ${block('a1')}.getBoundingClientRect().top, ${PANEL}.getBoundingClientRect().top].map(Math.round) }))()`;
+/** On a phone the header is away meanwhile too, and the page scrolls by its height, so only the words stand still. */
+const kept = (/** @type {number} */ width, /** @type {number[]} */ still) => width < 600 ? still.slice(2, 4) : still;
 
 /** @param {import('node:test').TestContext} t @param {number} width */
 async function open(t, width) {
@@ -61,7 +63,8 @@ for (const width of [1440, 390]) {
         await press('Enter');
         await until(() => evaluate(`!!document.querySelector('${TEXT}')`), 'the text');
         const writing = await look();
-        deepEqual(writing, { seen: false, under: [], still: before.still }, where);
+        deepEqual([writing.seen, writing.under, kept(width, writing.still)], [false, [], kept(width, before.still)],
+          where);
         await send('Input.insertText', { text: ' More.' });
         if (!end) await shot(form ? 'writing-form' : 'writing');
         const typed = await look();
@@ -69,10 +72,10 @@ for (const width of [1440, 390]) {
         await press('Escape');
         await until(() => evaluate(`!document.querySelector('${TEXT}') && !${EDITOR}.readOnly`), 'the closed text');
         // History, under the panel, has a line more after the edit. Nothing above that moves.
-        const after = await look(), [y, , ...places] = typed.still;
+        const after = await look(), alike = (/** @type {number[]} */ still) => kept(width, still.toSpliced(1, 1, 0));
         equal(after.seen, true, `${where}, back`);
         deepEqual(after.under, before.under, `${where}, back`);
-        deepEqual([after.still[0], ...after.still.slice(2)], [y, ...places], `${where}, back`);
+        deepEqual(alike(after.still), alike(typed.still), `${where}, back`);
         equal(await evaluate(`${PANEL}.hasAttribute('data-open')`), form);
       }
     }
