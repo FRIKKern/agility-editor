@@ -1,27 +1,31 @@
 // No letter is lost in silence. Work as somebody who writes does it, in any editor: after everything that happens, each
-// letter that was typed is among the words, or the person has been told what became of it. The editor's own way of
-// keeping words doesn't matter, so more than one editor can be tried by this. It imports nothing.
+// letter that was typed is among the words, or the person has been told what became of it. How an editor keeps words
+// doesn't matter, so more than one can be tried by this. It imports nothing.
 //
 // It asks four things of a page, each of which can be slow:
 //   press(n)      a press in the words of text `n`, which opens it (0 is the first; there are at least two)
-//   take(what)    a letter where the caret is, as a browser writes it, or 'Enter', 'Backspace', 'Escape', 'Undo' or
-//                 'Redo'
-//   words()       every word there is now: a list of strings. An open text as it is now, not as it was stored
+//   take(what)    a letter where the caret is, as a browser writes it: first the key, then what is about to be written,
+//                 and the letter only if the page prevents neither. Or 'Enter', 'Backspace', 'Escape', 'Undo', 'Redo',
+//                 or 'Left', which moves the caret over one letter. The caret stands last in the text after a press,
+//                 and after an Undo of the paragraph below
+//   words()       every word there is now, a string for each text. An open text as it is now, not as it was stored
 //   told(letter)  whether the person has been told what became of this letter, or, right after it was typed and went
-//                 nowhere, that it did
+//                 nowhere, that it did. Never yes for a letter still there: then a true word later doesn't count
 // Two more, if the page has them:
 //   happens       what can come from outside, by name: { 'a save is answered': () => …, … }
 //   again()       the person goes away once all is saved, and opens the page again: every word there is then, or null
 //                 if they have been told that not all was saved. Without this, words that wait for ever in a text that
 //                 nobody finished look as if they were kept
 //
-// A page without a browser must lose the caret as a real one does: an element that is moved or taken out loses it
-// without an event, and document.hasFocus() stays true. Else this is green while words are lost.
+// A page without a browser must lose the caret as one does: an element that is moved or taken out loses it
+// without an event, and document.hasFocus() stays true. Else this is green while words are lost. A browser also takes
+// the caret from what is hidden, inert or disabled. Most such pages don't, so that has to be tried in a browser.
 
 /** @typedef {{ press: (n: number) => unknown, take: (what: string) => unknown,
  *   words: () => string[] | Promise<string[]>, told: (letter: string) => boolean | Promise<boolean>,
  *   happens?: Record<string, () => unknown>, again?: () => Promise<string[] | null> | string[] | null }} Page */
-/** What is done: ['press', 1], ['type', 3], ['Enter'], or ['happens', 'a save is answered'].
+/** What is done: ['press', 1], ['type', 3], ['Enter'], or ['happens', 'a save is answered']. ['full stop'] writes one,
+ * so that two texts can end alike. ['last'] and ['not last'] say where in its text the letter just typed stands.
  * @typedef {[string, (string | number)?]} Step */
 
 // Each letter is another, so that one can't stand for the next: the signs of one Chinese block, one after the other.
@@ -33,6 +37,9 @@ const names = (/** @type {string[]} */ letters) => letters.map((c) => `${c} (num
 export async function everyLetter(page, steps) {
   /** Where each letter is: among the words, taken back by an Undo, or gone with a word about it.
    * @type {Map<string, 'there' | 'back' | 'gone'>} */ const letters = new Map();
+  /** Letters that an Undo brought back. @type {Set<string>} */ const returned = new Set();
+  /** What the person had been told while the letter was still there: an old word is no word about its loss.
+   * @type {Set<string>} */ const old = new Set();
   /** @type {string[]} */ const done = [];
   /** What the latest Undo took back, while nothing else has been done. @type {string[]} */ let taken = [];
   const fail = (/** @type {string} */ what) => { throw new Error(`${what}. What was done: ${done.join(' › ')}`); };
@@ -42,22 +49,30 @@ export async function everyLetter(page, steps) {
   async function count(/** @type {string} */ step, may = 0) {
     const words = await all(), missing = [];
     for (const [letter, was] of letters) {
-      if (words.includes(letter)) letters.set(letter, 'there');
+      if (words.includes(letter)) {
+        if (was !== 'there' && step === 'Undo') returned.add(letter);
+        letters.set(letter, 'there');
+      }
       else if (was === 'there') missing.push(letter);
     }
     /** @type {string[]} */ const silent = [];
     for (const letter of missing) {
       letters.set(letter, step === 'Undo' ? 'back' : 'gone');
-      if (step !== 'Undo' && step !== 'Redo' && !await page.told(letter)) silent.push(letter);
+      // Redo takes away only what it took away before: a letter that an Undo had brought back.
+      if (step === 'Undo' || (step === 'Redo' && returned.has(letter))) continue;
+      if (old.has(letter) || !await page.told(letter)) silent.push(letter);
     }
     if (silent.length > may) fail(`${step}: gone, and nobody said so: ${names(silent).join(', ')}`);
+    for (const [letter, was] of letters) if (was === 'there' && await page.told(letter)) old.add(letter);
     return missing;
   }
 
   for (const [kind, what] of steps) {
+    const texts = kind === 'Backspace' ? (await page.words()).length : 0;
     done.push(kind === 'type' ? `${what} letters` : what === undefined ? kind : kind === 'press' ? `press ${what}`
       : `${what}`);
     if (kind === 'type') {
+      if (!(Number(what) > 0)) fail('How many letters?');
       for (let i = 0; i < Number(what); i++) {
         const letter = String.fromCharCode(FIRST + letters.size);
         await page.take(letter);
@@ -67,7 +82,17 @@ export async function everyLetter(page, steps) {
         await count('a letter');
       }
     } else if (kind === 'press') { await page.press(Number(what)); await count('press'); }
-    else if (kind === 'happens') { await page.happens?.[String(what)]?.(); await count(String(what)); }
+    else if (kind === 'happens') {
+      const happen = page.happens?.[String(what)];
+      if (!happen) return fail(`This page has no “${what}”`);
+      await happen();
+      await count(String(what));
+    } else if (kind === 'full stop') { await page.take('.'); await count(kind); }
+    else if (kind === 'last' || kind === 'not last') {
+      const letter = String.fromCharCode(FIRST + letters.size - 1);
+      const last = (await page.words()).some((text) => text.endsWith(letter));
+      if (last !== (kind === 'last')) fail(`${names([letter])} is ${last ? '' : 'not '}last in its text`);
+    }
     else { await page.take(kind); }
     if (kind === 'Undo') { taken = await count(kind); continue; }
     if (kind === 'Redo') {
@@ -75,7 +100,10 @@ export async function everyLetter(page, steps) {
       await count(kind);
       const still = lost.filter((letter) => letters.get(letter) !== 'there');
       if (still.length) fail(`Redo did not bring back what Undo took: ${names(still).join(', ')}`);
-    } else if (!['type', 'press', 'happens'].includes(kind)) await count(kind, Number(kind === 'Backspace'));
+    } else if (kind === 'Backspace') {
+      // It takes a letter, or else an empty text or a break.
+      await count(kind, Number((await page.words()).length === texts));
+    } else if (!['type', 'press', 'happens', 'last', 'not last'].includes(kind)) await count(kind);
     taken = [];
   }
   if (page.again) {
@@ -93,7 +121,7 @@ export async function everyLetter(page, steps) {
   return letters.size;
 }
 
-/** What a person does on an ordinary day, and on an odd one. @type {Record<string, Step[]>} */
+/** An ordinary day, and an odd one. @type {Record<string, Step[]>} */
 export const MOMENTS = {
   'write, and leave with Escape': [['press', 0], ['type', 3], ['Escape']],
   'write, and press in another text': [['press', 0], ['type', 3], ['press', 1], ['type', 2], ['press', 0], ['type', 1]],
@@ -104,6 +132,15 @@ export const MOMENTS = {
   'new paragraphs': [['press', 0], ['type', 2], ['Enter'], ['type', 2], ['Enter'], ['type', 2], ['Escape']],
   'Undo of a new paragraph, and write on': [['press', 0], ['type', 1], ['Enter'], ['type', 2], ['Undo'], ['type', 2]],
   'Enter, and Undo at once': [['press', 0], ['type', 2], ['Enter'], ['Undo'], ['type', 2], ['Escape']],
+  'Redo with new words in the text': [['press', 0], ['type', 3], ['Redo'], ['type', 1], ['Escape']],
+  'Redo twice': [['press', 0], ['type', 3], ['Undo'], ['Redo'], ['Redo'], ['type', 1], ['Escape']],
+  'Enter in the middle of a word': [['press', 0], ['type', 4], ['Left'], ['Left'], ['Enter'], ['type', 1], ['Undo'],
+    ['Redo'], ['Escape']],
+  'write in the middle of a word': [['press', 0], ['type', 4], ['Left'], ['Left'], ['type', 2], ['not last'],
+    ['press', 1]],
+  'Undo of a new paragraph that ends as the one above': [['press', 0], ['type', 2], ['full stop'], ['Enter'],
+    ['type', 2], ['full stop'], ['Undo'], ['type', 2], ['last'], ['Escape']],
+  'Backspace in a new, empty paragraph': [['press', 0], ['type', 3], ['Enter'], ['Backspace'], ['type', 1], ['Escape']],
   'Backspace to nothing, and write on': [['press', 0], ['Enter'], ['type', 2], ['Backspace'], ['Backspace'],
     ['Backspace'], ['type', 2], ['Escape']],
 };
@@ -111,6 +148,8 @@ export const MOMENTS = {
 /** Moments with something from outside in them: before the text is left, after it, and while a new one is open.
  * @param {string} what a name in `happens` @returns {Record<string, Step[]>} */
 export const momentsWith = (what) => ({
+  [`${what}, while another text is on its way`]: [['press', 1], ['type', 2], ['press', 0], ['type', 2],
+    ['happens', what], ['type', 2], ['Escape']],
   [`${what}, in the middle of a word`]: [['press', 0], ['type', 2], ['happens', what], ['type', 2], ['Escape']],
   [`${what}, right after a text is left`]: [['press', 0], ['type', 2], ['press', 1], ['happens', what], ['type', 2]],
   [`${what}, in a new paragraph`]: [['press', 0], ['type', 1], ['Enter'], ['happens', what], ['type', 2], ['Escape']],
@@ -139,6 +178,7 @@ export function atRandom(seed, length, { texts, happens = [] }) {
     else if (at < 12) steps.push(['Enter']);
     else if (at < 13) steps.push(['Backspace']);
     else if (at < 15) { steps.push(['Undo']); if (random(2)) steps.push(['Redo']); }
+    else if (at === 15 && random(2)) steps.push(random(3) ? ['Left'] : ['Redo']);
     else if (at < 16) { steps.push(['Escape']); writing = false; }
     else if (happens.length) steps.push(['happens', happens[random(happens.length)]]);
   }
