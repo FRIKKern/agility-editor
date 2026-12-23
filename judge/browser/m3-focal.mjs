@@ -7,6 +7,7 @@ import { createM1Page } from '../../src/model/m1-page.js';
 import { judge } from '../judge.mjs';
 import { openPage } from './cdp.mjs';
 import { FRAMES, imageCrop, rgbHex } from './measure.mjs';
+import { pastBelow } from './past-box.mjs';
 
 /** @typedef {import('../../src/model/types.js').Section} Section */
 /** @typedef {readonly [number, number]} Focal */
@@ -59,8 +60,9 @@ export function fixtureServer(pages = new Map()) {
   });
 }
 
-/** @param {Section} section @param {Frame} frame @param {Window} browser @param {typeof imageCrop} readCrop */
-async function inChrome(section, frame, browser, readCrop) {
+/** @param {Section} section @param {Frame} frame @param {Window & typeof globalThis} browser
+ * @param {typeof imageCrop} readCrop @param {typeof pastBelow} below */
+async function inChrome(section, frame, browser, readCrop, below) {
   const { document, scrollX, scrollY } = browser;
   /** @param {Element} el */
   function rect(el) {
@@ -105,7 +107,7 @@ async function inChrome(section, frame, browser, readCrop) {
     return {
       block: { ...block, text, ...(level ? { kind: 'heading', level } : { kind: 'text' }) },
       box: { ...box, content_w: box.w + Math.max(0, el.scrollWidth - el.clientWidth),
-        content_h: box.h + Math.max(0, el.scrollHeight - el.clientHeight) },
+        content_h: box.h + below(el, browser) },
       colour: { fg: color, bg: browser.getComputedStyle(el).backgroundColor, where: id,
         large: pt >= 18 || (pt >= 14 && Number(fontWeight) >= 700) },
     };
@@ -139,7 +141,7 @@ async function capture(section, url, port, timeoutMs) {
         { width: w, height: h, deviceScaleFactor: 1, mobile: false });
       const args = `${JSON.stringify(section)}, ${JSON.stringify(frame)}, window`;
       /** @type {Awaited<ReturnType<typeof inChrome>>} */
-      const m = await page.evaluate(`(${inChrome})(${args}, ${imageCrop})`);
+      const m = await page.evaluate(`(${inChrome})(${args}, ${imageCrop}, ${pastBelow})`);
       if (!rows.length) rows = m.rows;
       frames[frame][w] = { viewport: { w, h }, scroll_w: m.scroll_w,
         sections: { [section.id]: m.sectionBox }, boxes: m.rows.map(({ box }) => box) };
