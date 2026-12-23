@@ -167,7 +167,7 @@ try {
     const desk = width >= 600; pid = await chrome.startChrome(port, { mouse: desk });
     for (const edition of editions.split(',')) for (const scheme of schemes.split(',')) for (const name of wanted) {
       const dir = edition === 'before' ? BEFORE : TREE;
-      const server = await (await own(dir, 'scripts/dev.mjs')).startDevServer(4187);
+      const server = await (await own(dir, 'scripts/dev.mjs')).startDevServer(4187, undefined, undefined, undefined, name === 'blank' ? (await own(dir, 'src/model/new-page.js')).createNewPage : undefined);
       if (!name.startsWith('blank')) await fill(server.url);
       const me = await author({ port, url: server.url, out, name: `${edition}-${width}-${scheme}-${name}`, width, files: {} });
       const see = async (words) => { if (!/while writing|after the press/.test(words)) await me.wait(700); await me.see(words); await me.log(`FACTS ${await me.evaluate(FACTS)}`); };
