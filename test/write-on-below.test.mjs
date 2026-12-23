@@ -141,7 +141,8 @@ for (const [what, change] of Object.entries(NOWHERE)) for (const id of ['h1', 'i
     assert.match(note(me), /^“@” was not written/);
     await me.key(' ');
     assert.match(note(me), /^That space was not written/);
-    assert.equal(me.editor.querySelector('[aria-grabbed=true]'), null, 'and the block is not picked up');
+    const lifted = () => me.editor.querySelectorAll('[aria-grabbed=true]').length;
+    assert.equal(lifted(), 0, 'and the block is not picked up');
     await me.key('Dead');
     assert.match(note(me), /^That letter was not written/);
     await me.key('v', { metaKey: true });
@@ -156,6 +157,13 @@ for (const [what, change] of Object.entries(NOWHERE)) for (const id of ['h1', 'i
     const said = note(me);
     await me.key('Q');
     assert.equal(note(me), said, 'after Escape as before');
+    // Who works by keys saves with Enter, and picks the block up with Space.
+    await me.key('Enter');
+    await me.key('Enter');
+    await me.key(' ');
+    assert.equal(lifted(), 1, 'Space right after Enter picks it up');
+    assert.match(note(me), /^Lifted /);
+    await me.key('Escape');
   });
 }
 

@@ -14,6 +14,7 @@ export const noText = (canvas) => { closed.add(canvas); };
 
 /** @param {HTMLElement} canvas */
 export function sayLetters(canvas) {
+  /** Whether a letter has come since the text closed. */ let writes = false;
   /** @param {string} what */
   const tell = (what) => sayKey(canvas,
     `${what} was not written: no text is open. Choose a text and press Enter to write.`,
@@ -27,15 +28,18 @@ export function sayLetters(canvas) {
     // After Undo and the like there is still no text open, and what is pasted comes as an event of its own.
     if (MODIFIERS.has(key) || (command && /^[yz]$/i.test(key))) return;
     if (isTextInput(ev)) {
+      writes = false;
       if (!command && (key === 'Enter' || key === 'Backspace')) closed.add(canvas); else closed.delete(canvas);
       return;
     }
     if (command) return;
     // One that is composed has no name yet.
     const composed = key === 'Dead' || ev.keyCode === 229;
-    if (!composed && [...key].length !== 1) closed.delete(canvas);
+    // Space right after Enter picks the block up, as ever. Between letters it is one of them.
+    if (!composed && ([...key].length !== 1 || (key === ' ' && !writes))) closed.delete(canvas);
     if (!nowhere(ev)) return;
-    if (key === ' ') ev.preventDefault(); // it would pick the block up, and the next letter would drop it
+    if (key === ' ') ev.preventDefault();
+    writes = true;
     tell(composed ? 'That letter' : key === ' ' ? 'That space' : `“${key}”`);
   });
   canvas.addEventListener('paste', (ev) => {
