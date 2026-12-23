@@ -10,16 +10,20 @@ function setup(frames = false) {
     columnGap: '10px', rowGap: '10px' };
   let top = 80, left = 30, capture;
   const rect = () => ({ left, top });
-  const block = { isConnected: true, hasAttribute: () => true,
+  /** What an element has, for the picture of the block in the hand. @returns {any} */
+  const part = () => ({ dataset: {}, style: {}, children: [], setAttribute() {}, removeAttribute() {}, append() {},
+    after() {}, remove() { ghosts.delete(this); }, querySelectorAll: () => [], cloneNode: part,
+    getBoundingClientRect: rect, ownerDocument });
+  const ownerDocument = {
+    defaultView: { getComputedStyle: () => style,
+      addEventListener: (name, listener) => view.set(name, listener),
+      removeEventListener: (name) => view.delete(name),
+      ...(frames && { requestAnimationFrame: (run) => queue.push(run) }) },
+    createElement: part,
+  };
+  const block = { ...part(), isConnected: true, hasAttribute: () => true,
     getBoundingClientRect: () => ({ left: left + 136, top: top + 61, width: 110, height: 110 }) };
-  const canvas = /** @type {any} */ ({
-    ownerDocument: {
-      defaultView: { getComputedStyle: () => style,
-        addEventListener: (name, listener) => view.set(name, listener),
-        removeEventListener: (name) => view.delete(name),
-        ...(frames && { requestAnimationFrame: (run) => queue.push(run) }) },
-      createElement: () => ({ dataset: {}, style: {}, setAttribute() {}, remove() { ghosts.delete(this); } }),
-    },
+  const canvas = /** @type {any} */ ({ ...part(),
     dataset: { cols: '10' }, style: {}, getBoundingClientRect: rect,
     contains: (node) => node === block, append: (ghost) => ghosts.add(ghost),
     addEventListener: (name, listener) => handlers.set(name, listener),
@@ -155,6 +159,18 @@ test('cancel, lost capture and controller invalidation release the pointer witho
   assert.deepEqual(f.commits, []);
 });
 
+test('let go outside the window a size is kept, and a carried block goes home', () => {
+  const f = setup(), above = { clientY: -5 };
+  f.start('e');
+  f.send('pointermove', 80, 0);
+  f.send('pointerup', 80, 0, above);
+  assert.deepEqual(f.commits.map(({ op }) => op.area), [[2, 4, 5, 9]]);
+  f.start();
+  f.send('pointermove', 80, 0);
+  f.send('pointerup', 80, 0, above);
+  assert.equal(f.commits.length, 1);
+});
+
 test('Alt at press copies on drop, while late Alt leaves a plain drag', () => {
   const f = setup();
   f.start('', { altKey: true });
@@ -221,6 +237,9 @@ test('a drag is worked out once a frame, at the newest pointer', () => {
   assert.equal(reads, 1, 'that frame has its drawing');
   f.frame();
   assert.deepEqual([reads, left()], [2, '173px'], 'and the next one draws it');
+  f.frame();
+  f.send('pointermove', 80, 0);
+  assert.deepEqual([reads, left()], [3, '213px'], 'the first move after a frame without one is drawn at once');
   f.pointer.cancel();
   f.frame();
   assert.equal(f.ghosts.size, 0);

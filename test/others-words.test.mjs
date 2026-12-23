@@ -107,9 +107,10 @@ for (const [where, way] of Object.entries(WAYS)) {
 
 /** Another step from outside for test-support/every-letter.mjs. A text can be refused as it is left, and is open still,
  * so nobody goes away from the page here. The words of others move the author's, so where each stands isn't asked: the
- * tests above say where the caret and the words are. @param {any} me @returns {import('../test-support/every-letter.mjs').Page} */
-function meeting(me) {
-  const page = agility(me), { editor } = me;
+ * tests above say where the caret and the words are. @param {any} me @param {boolean} once with one click
+ * @returns {import('../test-support/every-letter.mjs').Page} */
+function meeting(me, once) {
+  const page = agility(me, { once }), { editor } = me;
   let n = 0;
   return { ...page, again: undefined, at: undefined, steps: [...page.steps ?? [], MEET], happens: { ...page.happens, [MEET]: async () => {
     const at = doc.activeElement?.closest('[data-block-id]')?.getAttribute('data-block-id');
@@ -119,17 +120,18 @@ function meeting(me) {
   } } };
 }
 const MEET = 'somebody else writes in the open text';
-for (const [where, way] of Object.entries(WAYS)) {
+for (const [where, way] of Object.entries(WAYS)) for (const once of [false, true]) {
+  const click = once ? ', with one click' : '';
   for (const [name, steps] of Object.entries(momentsWith(MEET))) {
-    test(`${where}: ${name}: every letter is accounted for`, async (t) => {
-      assert.ok(await everyLetter(meeting(await way(t)), steps));
+    test(`${where}: ${name}${click}: every letter is accounted for`, async (t) => {
+      assert.ok(await everyLetter(meeting(await way(t), once), steps));
     });
   }
-  test(`${where}: ${MEET}: every letter is accounted for in work at random`, async (t) => {
+  test(`${where}: ${MEET}${click}: every letter is accounted for in work at random`, async (t) => {
     const page = { texts: 3, marks: true, happens: [MEET, 'the page is drawn again', 'a save is answered'] };
     for (let seed = 1; seed <= 10; seed++) {
       await t.test(`seed ${seed}`, async (t) => {
-        assert.ok(await everyLetter(meeting(await way(t)), atRandom(seed, 40, page)) >= 0);
+        assert.ok(await everyLetter(meeting(await way(t), once), atRandom(seed, 40, page)) >= 0);
       });
     }
   });

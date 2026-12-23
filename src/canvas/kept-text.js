@@ -4,15 +4,18 @@
 // is being composed from an element that is taken out, also when it is put back at once.
 import { deepActiveElement } from './canvas-focus.js';
 import { keepRoom as keepPictures } from './picture-room.js';
+import { lineBelow } from './text-line.js';
 
 const TEXT = '[data-slot="agility-text"]', BLOCK = '[data-slot="agility-block"]';
 /** How an open text follows the page (element/others-words.js). `stays`: whether its block still takes its words.
  * `redrawn`: the page is drawn round it. `returned`: the author is in it again. `closed`: it is closed, and `draw`,
  * which draws the page, is needed then.
  * @typedef {{ stays: () => boolean, redrawn?: (box: HTMLTextAreaElement) => void, returned?: () => void,
- *   closed?: () => void, draw?: () => void, met?: boolean, refused?: string }} Follows `refused`: what the author
- *   finished, and wasn't taken. It is sent again as the page is drawn, unless they have gone on in the text. `met`:
- *   somebody else has changed it too, so it never is. */
+ *   closed?: () => void, draw?: () => void, below?: () => string, met?: boolean, refused?: string,
+ *   away?: boolean, waits?: boolean }} Follows
+ * `below`: the block a new paragraph stands below now. `refused`: what the author finished, and wasn't taken. It is
+ *   sent again as the page is drawn, unless they are in the text and it doesn't just wait (`waits`) for another step.
+ * `met`: somebody else has changed it too, so it never is. `away`: the page's own Undo or Redo is ending it. */
 /** `host`: the element whose words the text stands for (text-host.js). `may`: whether it still may stay. `top`: where
  * in the window the author saw it as the drawing began.
  * @typedef {{ host: HTMLElement, edit: import('./text-edit.js').TextEdit, may: () => boolean, top?: number }} Stay */
@@ -20,7 +23,9 @@ const TEXT = '[data-slot="agility-text"]', BLOCK = '[data-slot="agility-block"]'
 
 /** @param {HTMLTextAreaElement} box @param {HTMLElement} host @param {Stay['edit']} edit @param {() => boolean} open */
 export function staysOpen(box, host, edit, open) {
-  stays.set(box, { host, edit, may: () => open() && edit.stays() && (edit.met || box.value !== edit.refused) });
+  const here = () => !edit.waits && deepActiveElement(box) === box;
+  stays.set(box, { host, edit,
+    may: () => open() && edit.stays() && (edit.met || box.value !== edit.refused || here()) });
   let left = false;
   box.addEventListener('blur', () => { left = true; });
   box.addEventListener('focus', () => {
@@ -30,13 +35,14 @@ export function staysOpen(box, host, edit, open) {
   });
 }
 
-/** The page's own Undo and Redo end an open text: it closes as the page is drawn (end-text.js).
+/** The page's own Undo and Redo end an open text: it closes as their step is drawn (end-text.js), and not before, when
+ * an app takes its time to answer.
  * @param {Element} box @param {() => boolean} step @returns {boolean} whether the step was taken */
 export function drawnAway(box, step) {
-  const stay = stays.get(box);
-  stays.delete(box);
+  const edit = stays.get(box)?.edit;
+  if (edit) edit.away = true;
   const took = step();
-  if (!took && stay) stays.set(box, stay);
+  if (!took && edit) edit.away = false;
   return took;
 }
 
@@ -117,12 +123,14 @@ function renew(old, fresh, box, host) {
  * @returns {HTMLElement | null} the block, or null when it is gone */
 export function keepBlock(box, nodes) {
   const node = /** @type {HTMLElement | null} */ (box.closest(BLOCK)), stay = stays.get(box);
-  const at = nodes.findIndex(({ dataset }) => dataset.blockId === node?.dataset.blockId);
+  const id = stay?.edit.below?.() ?? node?.dataset.blockId;
+  const at = nodes.findIndex(({ dataset }) => dataset.blockId === id);
   // Finished as when it is left, before it goes.
   if (!node || !stay || at < 0) { box.dispatchEvent(new Event('blur')); return null; }
   const { host, edit } = stay, tag = node.firstElementChild?.localName;
   if (!('draft' in box.dataset) && tag !== nodes[at].firstElementChild?.localName) edit.closed = edit.draw;
   renew(node, nodes[at], box, host);
+  if ('draft' in box.dataset) lineBelow(node, host);
   nodes[at] = node;
   return node;
 }

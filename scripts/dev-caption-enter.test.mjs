@@ -9,7 +9,8 @@ import { findChrome } from './lib/chrome.mjs';
 const SENTENCE = 'Seen from the pier.';
 const RECTS = (/** @type {string} */ id, /** @type {string} */ words) => `(() => {
   const box = document.activeElement.getBoundingClientRect(), seen = document.elementFromPoint(box.x + 4, box.y + 4);
-  return { above: document.querySelector('[data-block-id=${id}] ${words}').getBoundingClientRect().bottom,
+  return { left: box.left,
+    above: document.querySelector('[data-block-id=${id}] ${words}').getBoundingClientRect().bottom,
     top: box.top, width: box.width, height: box.height, seen: seen === document.activeElement,
     wide: document.documentElement.scrollWidth <= innerWidth }; })()`;
 
@@ -26,7 +27,7 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
       await press('Enter');
       await until(() => evaluate(`document.activeElement.matches('textarea[data-draft]')`), 'a new paragraph');
       for (const letter of SENTENCE) await press(letter);
-      const { above, top, seen, wide, ...size } = await evaluate(RECTS(id, words));
+      const { left, above, top, seen, wide, ...size } = await evaluate(RECTS(id, words));
       ok(top >= above - 1 && size.width > 100 && size.height > 10, JSON.stringify({ above, top, ...size }));
       deepEqual({ seen, wide }, { seen: true, wide: true });
       await shot(`caption-enter-${id}`);
@@ -35,6 +36,9 @@ for (const [width, scheme] of /** @type {const} */ ([[1440, 'light'], [390, 'dar
       const { blocks } = (await draft()).section;
       equal(blocks[at][field], `${before[at][field]}!`);
       deepEqual([blocks[at + 1].type, blocks[at + 1].text], ['paragraph', SENTENCE]);
+      const stands = await evaluate(`document.querySelector('[data-block-id="${blocks[at + 1].id}"] p')
+        .getBoundingClientRect().left`);
+      ok(Math.abs(left - stands) <= 0.5, `written at ${left}, and it stands at ${stands}`);
     });
   }
 }

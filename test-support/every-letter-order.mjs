@@ -92,7 +92,7 @@ export function order() {
       const want = alike(before, after) ? after : undone ? undone.pop() ?? after : before;
       return alike(want, after) ? '' : 'the words are not where they were before Undo';
     }
-    if (/^(type|paste|full stop)/.test(kind)) {
+    if (/^(type|paste|full stop|space)/.test(kind)) {
       if (!alike(before, after)) undone = null;
       return '';
     }

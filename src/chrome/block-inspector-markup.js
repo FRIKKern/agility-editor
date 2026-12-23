@@ -21,7 +21,7 @@ export function inspectorKind(block) {
 /** What the inspector says with no block chosen, and with several. On a blank page the first is enough: one press on
  * "Title" opens it (../element/open-samples.js). */
 export const CHOOSE_HINT = 'Choose a block to edit it here.';
-export const EMPTY_HINT = `${CHOOSE_HINT} Double-click its words to write in the page.`;
+export const EMPTY_HINT = `${CHOOSE_HINT} Click its words to write in the page.`;
 export const TAP_HINT = `${CHOOSE_HINT} Tap its words twice to write in the page.`;
 export const SEVERAL_HINT = 'Choose one of them to edit its content.';
 

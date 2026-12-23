@@ -7,9 +7,10 @@ import {
 // Layout, before Delete block, opens the block's Row, Column and span fields.
 const LAYOUT = `${PANEL} ui-button[aria-label=Layout] [data-slot=button]`;
 const ADD = `${PANEL} [data-slot=agility-panel-add] button`;
+const MOVES = ['Move up', 'Move down'].map((name) => `${PANEL} ui-button[aria-label="${name}"] [data-slot=button]`);
 /** What comes after Apply, as it is drawn: a column has no line, and a phone's line has less in it. */
-const afterApply = (/** @type {number} */ width) => (width >= 1660 ? [LAYOUT, DELETE] : width >= 700
-  ? [ADD, DETAILS, LAYOUT, DELETE] : [LAYOUT, DELETE, ADD, DETAILS]);
+const afterApply = (/** @type {number} */ width) => (width >= 1660 ? [...MOVES, LAYOUT, DELETE] : width >= 700
+  ? [ADD, ...MOVES, DETAILS, LAYOUT, DELETE] : [LAYOUT, DELETE, ...MOVES, ADD, DETAILS]);
 
 /** Continue the keyboard edit through reorder, the inspector, undo, reset, check and publish.
  * @param {{ width: number, heading: string, evaluate: (code: string) => Promise<any>,

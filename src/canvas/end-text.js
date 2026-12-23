@@ -2,6 +2,7 @@
 // the page first, as one step. Undo then takes back that step, and Redo brings the words again. When they can't be put
 // in the page nothing is undone, and the text says why, as it does when it is left.
 
+import { deepActiveElement } from './canvas-focus.js';
 import { drawnAway } from './kept-text.js';
 export { applyBoundNote } from './bound-note.js';
 export { keepBlock, putBlocks } from './kept-text.js';
@@ -21,7 +22,9 @@ export function endsBy(box, end) {
 /** @param {Element} canvas @param {() => boolean} step
  * @returns {boolean} whether it was taken, or will be once the host has answered */
 export function afterText(canvas, step) {
-  const [box] = canvas.querySelectorAll('[data-slot="agility-text"]');
+  // The one the author is in. Another can be open still, with words that were refused.
+  const all = [...canvas.querySelectorAll('[data-slot="agility-text"]')], focus = deepActiveElement(canvas);
+  const box = all.find((each) => each === focus) ?? all[0];
   const end = box && ends.get(box), ended = end ? end() : true;
   if (ended === null) return true;
   if (typeof ended === 'boolean') return ended && (box ? drawnAway(box, step) : step());

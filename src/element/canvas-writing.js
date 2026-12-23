@@ -1,5 +1,5 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
-import { boundNote } from '../canvas/bound-note.js';
+import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, patchSet } from '../core/block-content.js';
@@ -9,7 +9,7 @@ import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
 import { sayKey } from './key-note.js';
 import { emptyText, inlineOf } from './open-samples.js';
-import { meetOthers, wordsIn } from './others-words.js';
+import { BUSY, meetOthers, wordsIn } from './others-words.js';
 
 export { backToText } from './back-to-text.js';
 export { drawSamples, openSamples } from './open-samples.js';
@@ -17,9 +17,6 @@ export { drawSamples, openSamples } from './open-samples.js';
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
-
-/** Why nothing opens, for a phone's line: the panel's form names the field. */
-export const FILLED_SHORT = 'Filled from a field. See Details.';
 
 /** Open a row at the paragraph's own column and width. Derived frames stay derived, and unplaced prose still
  * flows in reading order. In a free row we needn't disturb a neighbouring column or any block below it.
@@ -70,7 +67,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
    * @param {boolean} [undoable] @param {string} [added] what the palette just put in, said before how writing ends */
   function open(node, key = '', mode = 'edit', undoable = mode === 'quote', added = '') {
     const continuation = mode === 'draft';
-    const id = node.dataset.blockId ?? '', context = ctrl.pointerContext(id);
+    let id = node.dataset.blockId ?? '';
+    const context = ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
     if (!continuation && node.querySelector('[data-slot="agility-text"]')) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);
@@ -133,7 +131,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
           ? commit(value, advance, tail) : 'the previous save did not complete');
       }
       if (ctrl.isReadOnly()) return 'the editor is read-only';
-      if (ctrl.busy()) return 'a save is still in progress';
+      if (ctrl.busy()) return BUSY;
       if (remove) {
         const { blocks } = section, index = blocks.findIndex(b => b.id === id);
         if (blocks.length === 1) return 'the paragraph changed';
@@ -188,7 +186,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       // On a page nobody has written on, one thing is said, and only of the title.
       hint: (box) => quiet ? undefined : showEditHint(canvas, box, multiline, paragraph,
         blank ? 'new' : title || (leads ? 'heading' : false), added),
-    });
+    }, (to) => { id = to; });
     return !!editText(node, edit);
   }
   return open;

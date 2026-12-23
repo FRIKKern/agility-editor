@@ -17,6 +17,7 @@ const AFTER_ENTER = /** @type {import('../test-support/every-letter.mjs').Step[]
   [['Enter'], ['type', 1], ['Enter'], ['type', 1], ['Undo'], ['type', 1]],
   [['type', 1], ['Enter'], ['type', 2], ['Undo'], ['type', 1], ['Enter'], ['type', 1]],
   [['Enter'], ['type', 1], ['Enter'], ['Undo'], ['type', 1]],
+  [['type', 1], ['Enter'], ['type', 2], ['space'], ['type', 2], ['space'], ['type', 2]],
   [['type', 3], ['Enter'], ['Backspace'], ['type', 1], ['Escape']],
   [['type', 1], ['Enter'], ['paste', 2], ['Enter'], ['paste lines', 2], ['type', 1], ['press', 1], ['type', 1]],
 ]);
@@ -61,7 +62,8 @@ test('every kind of text on one page: every letter is accounted for in work at r
   for (let seed = 21; seed <= 32; seed++) {
     await t.test(`seed ${seed}`, async (t) => {
       const page = { texts: KINDS.length, happens: [...HAPPENS, DETAILS, ITSELF], out: [DETAILS], marks: true };
-      assert.ok(await everyLetter(agility(await own(t, [], pageOfTexts())), atRandom(seed, 40, page)) >= 0);
+      const me = losesNone(agility(await own(t, [], pageOfTexts())));
+      assert.ok(await everyLetter(me, atRandom(seed, 40, page)) >= 0);
     });
   }
 });

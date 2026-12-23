@@ -11,7 +11,7 @@ import {
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import {
-  afterStep, chromeState, keepRoom, keptText, publishBlock, revealBlock, settleFieldSteps,
+  afterStep, chromeState, keepRoom, keptText, moveStep, publishBlock, revealBlock, settleFieldSteps,
 } from './history-view.js';
 import { replacePage, sayKey, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
@@ -71,7 +71,7 @@ export class BpAgility extends ReflectedAttrs {
       this.#pointer = createPointer(this.#canvas, {
         context: this.#ctrl.pointerContext,
         commit: this.#ctrl.drag,
-        click: (id) => this.#ctrl.focusBlock(id),
+        click: (id, m) => this.#ctrl.focusBlock(id, !m),
       });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
       this.#canvas.addEventListener('focusin', this.#onFocusIn);
@@ -102,9 +102,9 @@ export class BpAgility extends ReflectedAttrs {
     super.disconnectedCallback();
   }
 
-  /** @param {string} name @param {string | null} oldVal @param {string | null} newVal */
-  attributeChangedCallback(name, oldVal, newVal) {
-    if (oldVal === newVal || (name === 'contract' && (oldVal ?? '0.1') === this.contract)) return;
+  /** @param {string} name @param {string | null} old @param {string | null} now */
+  attributeChangedCallback(name, old, now) {
+    if (old === now || (name === 'contract' && (old ?? '0.1') === this.contract)) return;
     let rerender = name === 'frame';
     if (['doc-id', 'dataset', 'contract'].includes(name)) rerender = this.#ctrl.rebind();
     else if (rerender || (name === 'readonly' && this.readOnly)) {
@@ -123,13 +123,11 @@ export class BpAgility extends ReflectedAttrs {
   set rev(v) { this.#ctrl.rev = v; }
   get accept() { return this.#ctrl.accept; }
   set accept(fn) { this.#ctrl.accept = fn; }
-  /** @type {import('./commit.js').CoreAcceptor | null} */
-  get acceptor() { return this.accept; }
-  set acceptor(fn) { this.accept = fn; }
   get fieldRevs() { return this.#ctrl.fieldRevs; }
   set fieldRevs(v) { this.#ctrl.fieldRevs = v; }
   get selected() { return this.#ctrl.selected; }
   select(/** @type {string[]} */ ids) { this.#ctrl.select(ids); }
+  moveBlock(/** @type {-1 | 1} */ step) { moveStep(this.#ctrl, step); }
 
   get section() { return this.#ctrl.section; }
   set section(value) { replacePage(this.#canvas, this.#ctrl, value); }

@@ -54,9 +54,19 @@ class StubElement extends EventTarget {
     if (siblings) siblings.splice(siblings.indexOf(this), 1);
     this.parentNode = null;
   }
+  get children() { return this.childNodes; }
+  /** Without what is in it, and without a size: enough for the picture of a block in the hand. */
+  cloneNode() {
+    return Object.assign(new StubElement(this.ownerDocument, this.localName), { dataset: { ...this.dataset } });
+  }
+  after(/** @type {StubElement} */ node) { this.parentNode?.append(node); }
+  getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
   contains(node) { return Boolean(node && (node === this || this.childNodes.some((child) => child.contains(node)))); }
   matches(selector) {
+    if (selector.includes(', ')) return selector.split(', ').some((one) => this.matches(one));
     if (selector === ':read-write') return false;
+    if (selector.includes(', ')) return selector.split(', ').some((one) => this.matches(one));
+    if (/^[a-z]+$/.test(selector)) return this.localName === selector;
     const match = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(selector);
     assert.ok(match, `Unsupported stub selector ${selector}`);
     return match[2] === undefined ? this.hasAttribute(match[1]) : this.getAttribute(match[1]) === match[2];

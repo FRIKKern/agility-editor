@@ -41,6 +41,20 @@ export function startOnLine(node, content) {
   if (list) set(content, content.getAttribute('role') === 'list' ? NO_MARKER : HANGING);
 }
 
+/** Puts a new paragraph, with no block yet, below the words of `node`. It starts where it will stand once it is one:
+ * a picture is wider than the text, so below it the line is moved in to the column, which stands in the middle.
+ * @param {HTMLElement} node @param {HTMLElement} content */
+export function putBelow(node, content) {
+  content.style.marginBlock = 'var(--agility-gap-m) 0';
+  lineBelow(node, content);
+  node.append(content);
+}
+/** @param {HTMLElement} node @param {HTMLElement} content */
+export function lineBelow(node, content) {
+  const wide = node.dataset.line === undefined && node.closest('[data-article]');
+  set(content, [['margin-inline-start', wide ? 'max(0px, 50% - var(--agility-column) / 2)' : '']]);
+}
+
 /** @param {string[][]} rules @param {string} [end] */
 const text = (rules, end = '') => rules.map(([key, value]) => `${key}: ${value}${end};`).join(' ');
 

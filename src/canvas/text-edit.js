@@ -8,6 +8,7 @@ import { toCancel, toRetry } from './hands.js';
 import { staysOpen } from './kept-text.js';
 import { drawSample, sampleBox } from './sample-words.js';
 import { coverWords, textHost } from './text-host.js';
+import { putBelow } from './text-line.js';
 
 export { flushText } from './end-text.js';
 export { textField, textHost } from './text-host.js';
@@ -224,10 +225,7 @@ export function editText(node, edit, draft) {
   });
   const restore = edit.field && coverWords(host, box);
   if (!restore) host.replaceChildren(box);
-  if (edit.continuation) {
-    host.style.marginBlock = 'var(--agility-gap-m) 0';
-    node.append(host);
-  }
+  if (edit.continuation) putBelow(node, host);
   if (draft === undefined || deepActiveElement(node) === node) {
     box.focus({ preventScroll: true });
     edit.hint(box);

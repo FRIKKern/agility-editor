@@ -6,10 +6,10 @@ import { until } from '../test-support/look-tab.mjs';
 import { editor, node, openPage, options, text } from '../test-support/mark-page.mjs';
 
 test('the width’s 24 px square is whole, and nobody else’s, while a low block grows in place', options, async t => {
-  const { evaluate, press, paint } = await openPage(t);
+  const { evaluate, choose, paint } = await openPage(t);
   const grow = height => evaluate(`Object.assign(${node('b3')}.style, { height: '${height}px', padding: 0 }); true`);
   await grow(47);
-  await press(node('b3'));
+  await choose('b3');
   const found = {};
   for (const height of [47, 48, 50, 60, 68]) {
     await grow(height);
@@ -44,9 +44,9 @@ for (const width of [1440, 390]) {
       await mouse('mouseReleased', { ...at, clickCount });
       await paint();
     };
-    // Chosen first: only then the handles are there.
     await press(1);
     equal(await evaluate(`${editor}.selected.join()`), 'thin');
+    equal(await evaluate("document.activeElement.localName"), 'textarea', 'a click writes');
     await evaluate('new Promise(done => setTimeout(() => done(true), 700))');
     await press(1);
     await press(2);
@@ -66,11 +66,11 @@ for (const width of [1440, 390]) {
 }
 
 test('the two lower handles stand on the lower line, or are not there on a block under 48 px', options, async t => {
-  const { evaluate, press, paint } = await openPage(t);
+  const { evaluate, choose, paint } = await openPage(t);
   const found = {};
   for (const height of [20, 47, 47.9, 48, 48.1, 49]) {
     await evaluate(`Object.assign(${node('b4')}.style, { height: '${height}px', padding: 0 }); true`);
-    await press(node('b4'));
+    await choose('b4');
     await paint();
     found[height] = await evaluate(`(() => { const block = ${node('b4')}, b = block.getBoundingClientRect();
       return [...block.querySelectorAll('[data-resize]')].filter(h => h.checkVisibility({ visibilityProperty: true,
@@ -84,12 +84,12 @@ test('the two lower handles stand on the lower line, or are not there on a block
 });
 
 test('a handle takes no press that is meant for the block below', options, async t => {
-  const { evaluate, press, away } = await openPage(t);
+  const { evaluate, choose, away } = await openPage(t);
   const at = (where, dy) => evaluate(`(() => { const r = ${node('b4')}.getBoundingClientRect();
     const hit = document.elementFromPoint(${where}, r.bottom + ${dy});
     return hit?.closest('[data-resize]') ? 'handle' : hit?.closest('[data-block-id]')?.dataset.blockId ?? 'none';
   })()`);
-  await press(node('b4'));
+  await choose('b4');
   await away();
   for (const where of ['r.left + r.width / 2', 'r.right - 8']) {
     equal(await at(where, -12), 'handle', 'inside the block');

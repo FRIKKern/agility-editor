@@ -57,6 +57,34 @@ test('a new page: two sample words, the cursor in the title, and one thing said'
   equal(p.editor.textContent.includes('Start writing'), false, 'it is drawn, and is no text on the page');
 });
 
+test('a press on a sample word with the mouse never scrolls the page', async (t) => {
+  const p = await open(t), { prototype } = p.document.defaultView.HTMLElement;
+  let scrolled = 0;
+  prototype.scrollIntoView = () => { scrolled++; };
+  t.after(() => { delete prototype.scrollIntoView; });
+  for (const id of ['p1', 'h1']) {
+    await hand(p, id);
+    deepEqual([at(p), scrolled], [id, 0]);
+  }
+  // A finger brings it into view, as it always did.
+  await hand(p, 'p1', 'touch');
+  deepEqual([at(p), scrolled], ['p1', 1]);
+});
+
+test('the handle of a text without words chooses it, and a double click there opens nothing', async (t) => {
+  const p = await open(t), { MouseEvent } = p.document.defaultView;
+  await p.key('Escape');
+  const grip = p.document.createElement('button');
+  grip.dataset.grip = '';
+  for (const type of ['click', 'dblclick']) {
+    node(p, 'p1').append(grip);
+    p.editor.focusBlock('p1');
+    grip.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 }));
+    await settled();
+    equal(at(p), 'div', type);
+  }
+});
+
 test('Enter is spoken of once in a browser, and to a screen reader each time', async (t) => {
   const described = (/** @type {Page} */ p) => p.at().getAttribute('aria-description');
   const first = await open(t), { MouseEvent, localStorage } = first.document.defaultView;

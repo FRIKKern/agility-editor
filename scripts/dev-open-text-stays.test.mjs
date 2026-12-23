@@ -19,8 +19,9 @@ const FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimati
 test('an open text keeps its caret, its own Undo, a composed letter and its place in the window', {
   skip: !findChrome(), timeout: 120000,
 }, async (t) => {
-  const { view, open, evaluate, send, key } = await lookTab(t, BLOCKS, undefined, { mouse: true });
+  const { view, open, evaluate, send, key, seed } = await lookTab(t, BLOCKS, undefined, { mouse: true });
   for (const width of [390, 1440]) {
+    await seed(BLOCKS); // each width has the page as it was
     await view(width, 'light', 844);
     await open('/', `${EDITOR}?.readOnly === false`, 'light');
     await evaluate(`${EDITOR}.focusBlock('p8')`);
@@ -35,7 +36,7 @@ test('an open text keeps its caret, its own Undo, a composed letter and its plac
     // Over it: one block more, one block less, and one with fewer words.
     for (const op of [{ op: 'insert-after', afterId: 'p2', block: { type: 'paragraph', id: 'new', text: LONG } },
       { op: 'remove-block', id: 'p1' }, { op: 'patch-block', id: 'p3', set: { text: 'Short.' } }]) {
-      ok(await apply(op), op.op);
+      ok(await apply(op), `${width} ${op.op}`);
       await evaluate(FRAMES);
       const now = await evaluate(STATE);
       ok(Math.abs(now.top - was.top) <= 1, `${width} ${op.op}: from ${was.top} to ${now.top}`);

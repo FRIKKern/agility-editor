@@ -8,6 +8,7 @@ export { settleFieldSteps } from './field-step.js';
 export { keepRoom, keptText } from '../canvas/kept-text.js';
 import { titleFirst } from '../model/new-page.js';
 import { sayKey } from './key-note.js';
+export { moveStep } from './alt-move.js';
 
 /** @typedef {ReturnType<typeof import('./controller.js').createController>} Controller */
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */

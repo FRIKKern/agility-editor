@@ -25,7 +25,7 @@ async function step(a, answer) {
 const theirs = (/** @type {Author} */ a) => a.server.elsewhere((section) => {
   section.blocks[2].text = 'From someone else.'; });
 const undo = async (/** @type {Author} */ a) => {
-  await a.pressOn(a.block('p2'), 1, 5);
+  await a.choose('p2');
   await a.press('z', CTRL);
   await a.rest();
 };
@@ -104,7 +104,7 @@ const TOLD = [
   } },
   ...both('Layout numbers that are not applied', async (a) => {
     const why = [];
-    await a.pressOn(a.block('p1'), 1, 5);
+    await a.choose('p1');
     await layout(a);
     for (const [value, name] of [['9', 'valid'], ['0', 'invalid']]) {
       await field(a, '[data-slot=agility-place-inspector] input[name=row]');
@@ -154,7 +154,7 @@ const TOLD = [
   { name: 'Copy my edit takes a panel field that can’t be applied', at: 'page', async run(a) {
     await theirs(a);
     await step(a);
-    await a.pressOn(a.block('h1'), 1, 5);
+    await a.choose('h1');
     await field(a, '[data-slot=agility-block-inspector] [name=anchor]');
     await a.type('opening hours');
     return { ...await copied(a, 'opening hours') };
@@ -172,7 +172,7 @@ const TOLD = [
   } },
   { name: 'the arrow keys go from block to block on a locked page', at: 'app', async run(a) {
     await step(a);
-    await a.pressOn(a.block('p1'), 1, 5);
+    await a.choose('p1');
     await a.evaluate(`document.querySelector('bp-agility').readOnly = true`);
     await a.press('Enter');
     await a.press('ArrowDown');
@@ -198,7 +198,7 @@ const TOLD = [
   }),
   { name: 'another block is chosen while a picture is being read', at: 'page', start: PICTURE, async run(a) {
     const { why, ready } = await reads(a);
-    await a.pressOn(a.block('p1'), 1, 5);
+    await a.choose('p1');
     const before = await a.there();
     await ready();
     const said = (await a.told()).filter((/** @type {string} */ line) => !before.includes(line));

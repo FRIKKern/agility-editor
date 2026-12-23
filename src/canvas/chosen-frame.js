@@ -17,15 +17,14 @@ const LINE = '1px solid var(--ui-ring-border)';
 const marks = new WeakMap();
 
 /** `data-keys` on the canvas says that a key came after the last press: the line round the chosen block is thicker
- * then, to show where the keyboard is. (Chrome's own :focus-visible holds after a press with the mouse too.) It is
- * empty until the pointer moves, and the faint line under the pointer is away so long: a key can bring another block
- * under it. @param {HTMLElement} canvas @returns {Mark} */
+ * then, to show where the keyboard is. (Chrome's own :focus-visible holds after a press with the mouse too.)
+ * @param {HTMLElement} canvas @returns {Mark} */
 function markOf(canvas) {
   const known = marks.get(canvas);
   if (known) return known;
   const doc = canvas.ownerDocument;
-  let last = '', listens = false;
-  canvas.setAttribute('data-keys', 'before');
+  let listens = false;
+  canvas.setAttribute('data-keys', '');
   const press = () => {
     if (!canvas.hasAttribute('data-keys')) return;
     canvas.removeAttribute('data-keys');
@@ -38,14 +37,8 @@ function markOf(canvas) {
     canvas.setAttribute('data-keys', '');
     if (pressed) draw(canvas);
   };
-  const move = (/** @type {PointerEvent} */ { clientX, clientY }) => {
-    // The browser sends a move also when the page scrolls under a pointer that stands still.
-    const at = `${clientX} ${clientY}`;
-    if (at !== last && canvas.getAttribute('data-keys') === '') canvas.setAttribute('data-keys', 'before');
-    last = at;
-  };
-  // Tab, a press or a move of the mouse can come from anywhere on the page.
-  /** @type {[string, any][]} */ const heard = [['pointerdown', press], ['keydown', key], ['pointermove', move]];
+  // Tab or a press can come from anywhere on the page.
+  /** @type {[string, any][]} */ const heard = [['pointerdown', press], ['keydown', key]];
   /** @type {Mark} */ const mark = {
     drawn: '',
     listen() {

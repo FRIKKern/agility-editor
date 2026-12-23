@@ -6,14 +6,15 @@ import { startDevServer } from './dev.mjs';
 import { PAINT } from './lib/keyboard-journey.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
+import { takeBlock } from '../test-support/grip.mjs';
 import { pickWidth } from '../test-support/view-tools.mjs';
 
 const HEIGHT = 900;
-// Shorter than the header and canvas above Block content at any font, so only a click shows it.
+// Shorter than the header and canvas above Block content at any font, so a click shows it.
 const SHORT = 600;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
 
-// Serves the editor and opens it in a fresh Chrome at the given window width, ready to edit.
+// Opens the editor in a fresh Chrome at this window width, ready to edit.
 async function openEditor(t, width, height = HEIGHT) {
   const port = await freePort();
   assert.equal(await chromeUp(port), false);
@@ -27,7 +28,7 @@ async function openEditor(t, width, height = HEIGHT) {
   await resize(tab, width, height);
   await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   assert.equal((await tab.send('Page.navigate', { url: server.url })).errorText, undefined);
-  // The viewport bar is the last panel to mount: until it is there the page above the inspector is still growing.
+  // The viewport bar mounts last: until then the page above the inspector is still growing.
   await until(() => tab.evaluate(`document.readyState === 'complete'
     && document.querySelector('bp-agility')?.readOnly === false && !!customElements.get('ui-select')
     && !!document.querySelector('[data-slot=agility-viewport-bar] [data-slot=select-trigger]')`)
@@ -38,7 +39,7 @@ async function openEditor(t, width, height = HEIGHT) {
 const resize = (tab, width, height = HEIGHT) => tab.send('Emulation.setDeviceMetricsOverride',
   { width, height, deviceScaleFactor: 1, mobile: false });
 
-// Where the inspector and its Block content panel are drawn, and whether anything scrolls sideways.
+// Where the inspector and its panel are drawn, and whether anything scrolls sideways.
 const MEASURE = `(() => {
   const aside = document.querySelector('.inspector');
   const editor = document.querySelector('bp-agility');
@@ -57,7 +58,7 @@ const MEASURE = `(() => {
 
 const selectBlock = async (tab, id) => {
   await tab.evaluate(`document.querySelector(${JSON.stringify(block(id))}).scrollIntoView({ block: 'nearest' })`);
-  await tab.click(block(id));
+  await tab.chooseBlock(block(id));
   await until(() => tab.evaluate(`document.querySelector(${JSON.stringify(block(id))})
     .getAttribute('aria-selected') === 'true'`), `${id} to be selected`);
 };
@@ -75,7 +76,7 @@ for (const width of [375, 1280, 1920]) {
     const page = `JSON.stringify(document.querySelector('bp-agility').section)`;
     const section = await tab.evaluate(page);
     await selectBlock(tab, 'h1');
-    // The clicked block is lifted clear of the sheet it opened, after the click, so the click moves nothing.
+    // It is clear of the sheet it opened.
     await until(() => tab.evaluate(`document.querySelector(${JSON.stringify(block('h1'))}).getBoundingClientRect()
       .bottom <= document.querySelector('.inspector').getBoundingClientRect().top + 0.5 || ${width >= 1660}`),
     'the block to clear the sheet');
@@ -128,7 +129,8 @@ for (const [width, height] of [[1280, SHORT], [375, HEIGHT]]) {
     const button = '.inspector ui-button[aria-label=Apply] [data-slot=button]';
     const clear = `${link}.getBoundingClientRect().bottom <= document.querySelector('.inspector')
       .getBoundingClientRect().top`;
-    await selectBlock(tab, 'a1');
+    // By its handle: a press on the link moves nothing.
+    await takeBlock(tab, block('a1'));
     await until(() => tab.evaluate(clear), 'the selected link to clear the sheet');
     await tab.evaluate('scrollTo(0, 0)');
     await tab.click('.inspector [name=label]');
@@ -162,9 +164,9 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
     const read = () => tab.evaluate(`(() => {
       const sheet = document.querySelector('.inspector');
       const canvas = document.querySelector('[data-slot=agility-canvas]').getBoundingClientRect();
-      const ghost = document.querySelector('[data-slot=agility-ghost]')?.getBoundingClientRect();
+      const held = document.querySelector('[data-held] [data-block-id]')?.getBoundingClientRect();
       return { low: sheet.offsetHeight < 60, sheetTop: sheet.getBoundingClientRect().top,
-        canvas: [canvas.left, canvas.top], scroll: scrollY, ghostBottom: ghost?.bottom ?? null };
+        canvas: [canvas.left, canvas.top], scroll: scrollY, heldBottom: held?.bottom ?? null };
     })()`);
     const before = await read();
     assert.equal(before.low, false);
@@ -178,14 +180,14 @@ for (const [width, next] of [[1280, 'Tab'], [1280, 'a press'], [1700, 'Tab'], [1
       { type, ...point, buttons, button: 'left', clickCount: 1 });
     await mouse('mousePressed', start, 1);
     await mouse('mouseMoved', end, 1);
-    await until(async () => (await read()).ghostBottom !== null, 'the drop ghost');
+    await until(async () => (await read()).heldBottom !== null, 'the block in the hand');
     const during = await read();
-    assert.ok(during.ghostBottom > before.sheetTop, 'the ghost reaches the area previously covered by the sheet');
+    assert.ok(during.heldBottom > before.sheetTop, 'the block reaches the area previously covered by the sheet');
     assert.equal(during.low, true);
     assert.deepEqual(during.canvas, before.canvas, 'the canvas stays in place while the sheet steps aside');
     assert.equal(during.scroll, before.scroll);
     await mouse('mouseReleased', end, 0);
-    await until(async () => (await read()).ghostBottom === null, 'the drop');
+    await until(async () => (await read()).heldBottom === null, 'the drop');
     assert.equal((await read()).low, true, 'the blocks just moved stay in view');
     if (next === 'Tab') {
       await tab.key('Tab');
