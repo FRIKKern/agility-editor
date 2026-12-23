@@ -3,41 +3,37 @@
 import { equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { panelPage } from '../../test-support/panel-page.mjs';
+import { wholePage } from '../../test-support/whole-page.mjs';
 import { focusBinding, focusDifference } from './difference-focus.js';
 import { mountPanelAway } from './panel-away.js';
 
 /** @param {import('node:test').TestContext} t @param {Record<string, object>} [set] */
 function open(t, set) {
-  const i = panelPage(t, set), { doc, editor } = i, win = /** @type {any} */ (doc.defaultView);
-  const aside = /** @type {HTMLElement} */ (doc.querySelector('.inspector'));
+  /** What Show does. */ const to = { go: (/** @type {string} */ id, /** @type {string} */ fix) => {
+    i.editor.focusBlock(id);
+    focusDifference(i.aside, { fix }, () => {});
+  } };
+  const i = wholePage(t, set, (id, _, fix = '') => to.go(id, fix)), { doc, editor, aside, parts } = i;
+  const win = /** @type {any} */ (doc.defaultView);
   // As in a browser: what isn't seen takes no focus.
   const proto = win.HTMLElement.prototype, focus = proto.focus;
   t.after(() => { proto.focus = focus; });
   proto.focus = function (/** @type {any} */ how) {
     if (win.getComputedStyle(this).visibility !== 'hidden') focus.call(this, how);
   };
-  const make = (/** @type {string} */ tag, /** @type {Record<string, string>} */ attrs,
-    /** @type {(Element | string)[]} */ ...kids) => {
-    const node = doc.createElement(tag);
-    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
-    node.append(...kids);
-    return node;
-  };
-  const show = make('button', { 'data-slot': 'button' }, 'Show');
-  const wrong = make('p', { role: 'alert' });
-  const field = make('input', { 'data-slot': 'input' });
-  /** Proof with an answer, and Fill from a field. */
-  /** @type {Element} */ (doc.querySelector('main')).append(make('div', { class: 'details' },
-    make('section', { class: 'panel' }, make('p', { id: 'proof-status', tabindex: '0' }, '1 issue'), show),
-    make('section', { class: 'panel', id: 'field-binding' }, field, wrong)));
   const fire = (/** @type {Element} */ at, /** @type {string} */ type) =>
     at.dispatchEvent(new win.Event(type, { bubbles: true, cancelable: true }));
-  return { ...i, win, aside, fire, show, wrong, field,
+  return { ...i, win, to, fire,
     mount: () => mountPanelAway({ doc, editor, inspector: aside }),
     text: () => /** @type {HTMLElement} */ (doc.querySelector('[data-slot=agility-text]')),
-    away: (/** @type {string} */ at = '.inspector') =>
-      /** @type {HTMLElement} */ (doc.querySelector(at)).style.visibility === 'hidden',
+    away: (/** @type {keyof typeof parts} */ which = 'panel') => parts[which].style.visibility === 'hidden',
+    /** Proof has found a picture without a description, and shows it with its own button. */
+    show() {
+      i.proof.showBundle(/** @type {any} */ ({ section: editor.section }), /** @type {any} */ ({
+        bundle: { status: 'fail', laws: [{ id: 'missing-alt', status: 'fail', measured: 1 }], diffs: [] },
+        findings: [{ law: 'missing-alt', blockId: 'img' }] }));
+      return /** @type {HTMLElement} */ (parts.proof.querySelector('#proof-issues [data-slot=button]'));
+    },
     async begin(/** @type {string} */ id) {
       editor.focusBlock(id);
       fire(/** @type {Element} */ (doc.querySelector(`[data-block-id=${id}]`)), 'dblclick');
@@ -74,39 +70,69 @@ test('Show in Proof, pressed while a text is open, gets to the field, in the pan
   async (t) => {
     const i = open(t);
     i.mount();
-    let to = () => { i.editor.focusBlock('img'); focusDifference(i.aside, { fix: 'alt' }, () => {}); };
-    i.show.addEventListener('click', () => to());
+    const show = i.show();
     await i.begin('p1');
-    equal(i.away('#field-binding'), true);
-    equal(i.away('.details .panel'), false, 'the answer is left');
-    await i.mouse(i.show);
+    equal(i.away('fill'), true);
+    equal(i.away('proof'), false, 'the answer is left');
+    await i.mouse(show);
     equal(i.doc.activeElement?.getAttribute('name'), 'alt');
     equal(i.away(), false);
-    to = () => focusBinding(i.doc);
+    i.to.go = () => focusBinding(i.doc);
     await i.begin('p1');
-    equal(i.away('#field-binding'), true);
-    await i.mouse(i.show);
-    equal(i.doc.activeElement?.id, 'field-binding');
-    equal(i.away('#field-binding'), false);
+    equal(i.away('fill'), true);
+    await i.mouse(show);
+    equal(i.parts.fill.contains(i.doc.activeElement), true);
+    equal(i.away('fill'), false);
   });
 
 test('a button that leaves the text open gets there too, and one that leads nowhere brings nothing back', async (t) => {
   const i = open(t);
   i.mount();
+  const show = i.show();
+  i.to.go = () => {};
   await i.begin('p1');
-  i.show.click();
+  show.click();
   ok(i.text());
   equal(i.away(), true);
-  equal(i.away('#field-binding'), true);
-  i.show.addEventListener('click', (event) => {
-    event.stopPropagation();
-    focusBinding(i.doc);
-  });
-  i.show.click();
-  equal(i.doc.activeElement?.id, 'field-binding');
+  equal(i.away('fill'), true);
+  show.addEventListener('click', (event) => event.stopPropagation());
+  i.to.go = () => focusBinding(i.doc);
+  show.click();
+  equal(i.parts.fill.contains(i.doc.activeElement), true);
   await sleep(5);
-  equal(i.away('#field-binding'), false);
+  equal(i.away('fill'), false);
 });
+
+/** The Tab stops after the text that can take the focus. @param {ReturnType<typeof open>} i */
+const stops = (i) => [...i.main.querySelectorAll('a[href], input, textarea, [tabindex], [data-slot$=button]')]
+  .filter((node) => i.text().compareDocumentPosition(node) & 4 && node.getAttribute('tabindex') !== '-1'
+    && !node.closest('[disabled]:not([focusable-when-disabled]), [hidden]')
+    && i.win.getComputedStyle(node).visibility !== 'hidden');
+
+test('Tab from the text finds what comes after it, Go to Check page first, and what is not wanted goes again',
+  async (t) => {
+    const i = open(t);
+    i.mount();
+    await i.begin('p1');
+    equal(stops(i).length, 0);
+    i.key(i.text(), 'Tab');
+    equal(stops(i)[0]?.textContent, 'Go to Check page');
+    ok(stops(i).length > 5);
+    await sleep(5);
+    ok(i.text(), 'the focus went nowhere');
+    equal(stops(i).length, 0, 'and all of it is away again');
+    i.key(i.text(), 'Tab');
+    const first = /** @type {HTMLElement} */ (stops(i)[0]);
+    first.tabIndex = 0; // as BarkUI makes it
+    first.focus();
+    await sleep(20);
+    equal(i.doc.activeElement?.textContent, 'Go to Check page');
+    equal(i.text(), null);
+    equal(i.away(), false);
+    await i.begin('p1');
+    i.text().dispatchEvent(new i.win.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+    equal(stops(i).length, 0, 'Shift+Tab goes the other way');
+  });
 
 test('a photo that fails while the author writes is seen, and so is what is wrong in Fill from a field', async (t) => {
   const i = open(t);
@@ -131,10 +157,10 @@ test('a photo that fails while the author writes is seen, and so is what is wron
   ok(i.text());
   match(i.aside.querySelector('[data-block-type=figure] p[role=alert]')?.textContent ?? '', /could not be opened/);
   equal(i.away(), false, 'and what went wrong stays in sight');
-  equal(i.away('#field-binding'), true);
-  i.wrong.textContent = 'It was not made.';
+  equal(i.away('fill'), true);
+  /** @type {Element} */ (i.parts.fill.querySelector('section > p[role=status]')).textContent = 'It was not made.';
   await sleep(5);
-  equal(i.away('#field-binding'), false);
+  equal(i.away('fill'), false);
 });
 
 test('a press whose end never came leaves nothing away, and a field that is gone holds nothing back', async (t) => {
@@ -145,11 +171,12 @@ test('a press whose end never came leaves nothing away, and a field that is gone
   i.key(i.text(), 'Escape');
   await sleep(20);
   equal(i.away(), false);
-  i.aside.append(i.field);
-  i.fire(i.field, 'compositionstart');
+  const field = i.box('text').cloneNode();
+  i.aside.append(field);
+  i.fire(/** @type {Element} */ (field), 'compositionstart');
   await i.begin('p1');
   equal(i.away(), false, 'words are being composed there');
-  i.field.remove();
+  /** @type {Element} */ (field).remove();
   await sleep(5);
   equal(i.away(), true);
 });
