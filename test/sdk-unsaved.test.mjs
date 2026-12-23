@@ -61,8 +61,7 @@ test('unsaved is false right after a box closes, and Reopen works straight away'
   type(open('p1'), 'Half a sentence');
   await assert.rejects(app.reopen(), /Save your changes/);
   await app.reopen({ discard: true });
-  assert.deepEqual([app.dirty, app.typing], [false, false]);
-  assert.equal(app.unsaved, true, 'the open text went to Recovered text, and is the author’s to throw away');
+  assert.equal(app.unsaved, false, 'the app has the words of the open text, so they are not in Recovered text too');
   await app.reopen();
 });
 
@@ -116,8 +115,10 @@ test('unsaved counts a text that lost its place, which holds up no save and no r
   key(get('[data-slot=agility-text]'), 'Escape');
   await settled();
   told.length = 0;
-  app.editor.addEventListener('bp-agility:reopen', () => told.push(app.unsaved), { once: true });
-  await app.reopen({ discard: true });
+  await assert.rejects(app.reopen({ discard: true }), /Finish or cancel the edit that is open first/);
+  assert.equal(get('[data-slot=agility-text]').value, 'Words of mine', 'the text the app has refused stays');
+  assert.equal(get('[data-slot=agility-recovered]'), null);
+  app.editor.section = storyPage().sections[0];
   await settled();
   assert.deepEqual([app.dirty, app.typing, app.toSave, app.unsaved], [false, false, false, true]);
   assert.ok(told.length > 0 && told.every(Boolean), 'an app is never told that it can let go');

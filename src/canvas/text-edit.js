@@ -3,25 +3,17 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { COMPOSING, markComposing } from './composing.js';
+import { endsBy, endText } from './end-text.js';
 import { byTouch, CHANGED, EMPTY, emptyText, REFUSED, stillOpen, TAKEN } from './hands.js';
 import { otherText, replaceWords, textOpens } from './open-texts.js';
-import { SLOT, sayEmpty, textBox } from './text-box.js';
+import { cleanText, sayEmpty, textBox } from './text-box.js';
 import { coverWords, textHost } from './text-host.js';
 
-export { applyBoundNote } from './bound-note.js';
+export { applyBoundNote, boundNote } from './bound-note.js';
+export { cleanText, flushText } from './text-box.js';
 export { textField, textHost } from './text-host.js';
 
 /** @typedef {import('./text-box.js').TextEdit} TextEdit */
-
-/** The words a commit would set: one line for a heading, trimmed; '' when blank. */
-export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
-  return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
-}
-
-/** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
-export function flushText(/** @type {HTMLElement} */ canvas) {
-  for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) box.dispatchEvent(new Event('blur'));
-}
 
 /**
  * Mounts the text box in `node`'s content element and focuses it, the caret at the end or, on starter words, the
@@ -45,7 +37,8 @@ export function editText(node, edit, draft) {
     close(false);
     return own;
   });
-  let open = true, typed = draft !== undefined;
+  let open = true, typed = draft !== undefined, asked = false;
+  /** What was refused as it stands. @type {string | undefined} */ let refused = draft;
   const focused = () => deepActiveElement(box) === box;
   const close = (/** @type {boolean} */ refocus) => {
     const back = refocus && focused(); // focus can have left during a slow save
@@ -118,12 +111,13 @@ export function editText(node, edit, draft) {
     let why = lost ? own ? TAKEN : '' : value || edit.field === 'caption' || remove ? commit(value, advance, tail) : '';
     if (why && why === asItWas && !edit.gone() && putBack()) return; // the same still holds, and has been said
     if (typeof why !== 'string') {
-      box.readOnly = true;
+      asked = box.readOnly = true;
       delete edit.no;
       edit.refuse(''); // sent again: what was wrong before is not what holds it now
       if (box.title) box.title = `${edit.name} is being saved`; // it stays unsaved work (element/open-words.js)
       why = await why;
     }
+    refused = why ? raw : undefined;
     let gone = '';
     if (why) {
       gone = edit.gone() || (why === CHANGED || why === TAKEN ? why : taken() ? TAKEN : '');
@@ -219,6 +213,11 @@ export function editText(node, edit, draft) {
     if (open) box.hasAttribute(COMPOSING) ? setTimeout(leave) : queueMicrotask(leave);
   });
   markComposing(box);
+  endsBy(box, () => endText({
+    open, asIs: cleanText(box.value, multiline) === cleanText(words, multiline), refused: box.value === refused,
+    blank: !cleanText(box.value, multiline) && edit.field !== 'caption', composing: box.hasAttribute(COMPOSING),
+  }, { say, giveUp: () => close(true), finish: () => finish(true),
+    ended: () => ({ asked, well: refused === undefined }) }));
   const restore = edit.field && coverWords(host, box);
   if (!restore) replaceWords(host, TAKEN, box);
   if (edit.continuation) {

@@ -12,7 +12,7 @@ import {
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import { afterStep, chromeState, revealBlock, publishBlock, settleFieldSteps } from './history-view.js';
-import { endWaiting, replacePage, sayKey, stopLooking } from './key-note.js';
+import { rebind, replacePage, sayKey, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
@@ -105,7 +105,7 @@ export class BpAgility extends ReflectedAttrs {
   attributeChangedCallback(name, oldVal, newVal) {
     if (oldVal === newVal || (name === 'contract' && (oldVal ?? '0.1') === this.contract)) return;
     let rerender = name === 'frame';
-    if (['doc-id', 'dataset', 'contract'].includes(name)) rerender = (endWaiting(this.#canvas), this.#ctrl.rebind());
+    if (['doc-id', 'dataset', 'contract'].includes(name)) rerender = rebind(this.#canvas, this.#ctrl);
     else if (rerender || (name === 'readonly' && this.readOnly)) {
       if (rerender) this.#ctrl.finishKeyRun();
       else rerender = this.#ctrl.cancelKeyRun();
@@ -137,16 +137,16 @@ export class BpAgility extends ReflectedAttrs {
   get proofBundle() { return this.#ctrl.proof.proofBundle; }
   get proofProvider() { return this.#ctrl.proof.proofProvider; }
   set proofProvider(fn) { this.#ctrl.proof.proofProvider = fn; }
-  setProof(/** @type {import('./proof.js').ProofBundle | null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
+  setProof(/** @type {import('./proof.js').ProofBundle|null} */ bundle) { this.#ctrl.proof.setProof(bundle); }
   isProofClean() { return !publishBlock(this, this.#ctrl); }
   async proof() { return this.#ctrl.rawSection ? this.#ctrl.proof.run(proofScope(this)) : null; }
-  apply(/** @type {EditorOp | EditorOp[]} */ ops, label, quote = '', from) {
+  apply(/** @type {EditorOp|EditorOp[]} */ ops, label, quote = '', from) {
     if (quote && this.#canvas) return this.#canvas.insertQuote(ops, label, quote, from);
     return this.#ctrl.apply(ops, label);
   }
   deleteBlock(panel = false) { return this.#canvas?.deleteBlock(panel) ?? false; }
-  undo() { return this.#ctrl.undo(); }
-  redo() { return this.#ctrl.redo(); }
+  undo() { return this.#canvas?.step('undo') ?? this.#ctrl.undo(); }
+  redo() { return this.#canvas?.step('redo') ?? this.#ctrl.redo(); }
   canRedo() { return this.#ctrl.canRedo(); }
   redoTitle() { return this.#ctrl.redoTitle(); }
   focusBlock(/** @type {string} */ id) {
@@ -212,13 +212,13 @@ export class BpAgility extends ReflectedAttrs {
     if (liveId && !this.#ctrl.selected.includes(liveId)) this.#ctrl.setSelection([liveId]);
   }
 
-  /** @param {EventTarget | null} target @returns {string | null} */
+  /** @param {EventTarget|null} target @returns {string|null} */
   #liveBlockId(target) {
     const id = liveBlock(this.#canvas, target)?.dataset.blockId;
     return id && this.#ctrl.hasBlock(id) ? id : null;
   }
 
-  #inCanvas(/** @type {EventTarget | null} */ node) {
+  #inCanvas(/** @type {EventTarget|null} */ node) {
     return isNode(node) && node.isConnected && this.#canvas?.contains(node);
   }
 

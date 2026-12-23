@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { instantiateTemplate } from '../src/core/block-templates.js';
-import { openTab } from '../src/element/chrome-harness.mjs';
+import { openTab } from '../test-support/details.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { mailBodyIn, pointerClick } from '../test-support/mail-frame.mjs';
 import { prove, startDevServer } from './dev.mjs';

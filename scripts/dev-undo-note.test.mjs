@@ -122,7 +122,7 @@ test('a reload after an outside change notes it once, and Reset adds no error', 
     await ready('3');
     assert.equal(await text('draft-error'), '', 'Reset is not an error');
     const said = await evaluate('said');
-    const errors = said.filter((line) => line.startsWith('draft-error') && !line.endsWith('Saving…'));
+    const errors = said.filter((line) => line.startsWith('draft-error') && !/(Saving|Resetting)…$/.test(line));
     assert.deepEqual(errors, []);
     await shot('reset', '#reset-status');
     await server.close();

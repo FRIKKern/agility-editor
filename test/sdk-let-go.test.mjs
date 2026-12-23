@@ -22,7 +22,7 @@ async function mount(t) {
   const { editor } = app;
   /** What is stored is what the server has, at that very moment. */
   const isStored = () => JSON.stringify(server.rows.draft).includes(WORDS);
-  let gone = false;
+  let gone = false, given = false;
   /** An error in a listener is nobody's: it is kept, and looked at last. @type {string[]} */ const wrong = [];
   t.after(() => { app.destroy(); host.remove(); });
   const get = (/** @type {string} */ find) => /** @type {any} */ (editor.querySelector(find));
@@ -31,14 +31,21 @@ async function mount(t) {
   /** Nothing says that the app can let go while the words are stored nowhere. */
   const check = (/** @type {string} */ when) => {
     if (gone || app.unsaved) return;
-    if (!isStored()) wrong.push(when);
+    if (!isStored() && !given) wrong.push(when);
     gone = true;
     app.destroy();
   };
   const key = (/** @type {any} */ at, /** @type {string} */ name) => at.dispatchEvent(
     new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
   return {
-    app, editor, box, canvas, key, get, wrong,
+    app, editor, server, box, canvas, key, get, wrong,
+    /** The app throws the page away. What it then gets is its own to keep, and is in no other place as well. */
+    async reopen() {
+      const answer = await app.reopen({ discard: true }).catch((/** @type {Error} */ error) => error);
+      if (answer instanceof Error) return;
+      given = JSON.stringify(answer.discarded).includes(WORDS);
+      assert.ok(!given || !get('[data-slot=agility-recovered]'), 'not in Recovered text too');
+    },
     write(id = 'h1', words = WORDS) {
       assert.ok(editor.focusBlock(id));
       key(get(`[data-block-id=${id}]`), 'Enter');
@@ -59,7 +66,7 @@ async function mount(t) {
     press: (/** @type {string} */ type, more = {}) => canvas.dispatchEvent(
       Object.assign(new window.MouseEvent(type, { bubbles: true, cancelable: true, ...more }), { pointerType: 'mouse' })),
     /** Every word is where the author can find it, or stored. */
-    found: () => isStored() || [box()?.value, JSON.stringify(editor.section),
+    found: () => isStored() || given || [box()?.value, JSON.stringify(editor.section),
       get('[data-slot=agility-recovered-note]')?.textContent].some((words) => words?.includes(WORDS)),
   };
 }
@@ -104,21 +111,32 @@ async function refused(p) {
     assert.equal(p.app.unsaved, true);
     await p.watch(() => p.press('pointerup'));
   }],
-  ['reopened while a letter is being composed', async (p) => {
+  ...['while a letter is being composed', 'while the text waits', 'during a press'].map((when) =>
+    /** @type {[string, (p: any) => unknown]} */ ([`reopened ${when}: refused, or the app gets the words`, async (p) => {
+      if (when.endsWith('waits')) await refused(p); else p.write();
+      if (when.endsWith('composed')) p.box().dispatchEvent(new Event('compositionstart'));
+      p.listen();
+      await p.watch(() => {
+        if (when.endsWith('press')) p.press('pointerdown');
+        return p.reopen();
+      });
+      await p.watch(() => p.press('pointerup'));
+    }])),
+  ['the page is replaced while a letter is being composed', async (p) => {
     p.write();
     p.box().dispatchEvent(new Event('compositionstart'));
     p.listen();
-    await p.watch(() => p.app.reopen({ discard: true }));
+    await p.watch(() => { p.editor.section = p.server.rows.draft.sections[0]; });
   }],
-  ['reopened while the text waits', async (p) => {
+  ['the page is replaced while the text waits', async (p) => {
     await refused(p);
     p.listen();
-    await p.watch(() => p.app.reopen({ discard: true }));
+    await p.watch(() => { p.editor.section = p.server.rows.draft.sections[0]; });
   }],
-  ['reopened during a press', async (p) => {
+  ['the page is replaced during a press', async (p) => {
     p.write();
     p.listen();
-    await p.watch(() => { p.press('pointerdown'); return p.app.reopen({ discard: true }); });
+    await p.watch(() => { p.press('pointerdown'); p.editor.section = p.server.rows.draft.sections[0]; });
     await p.watch(() => p.press('pointerup'));
   }],
   ['the block is deleted', async (p) => {

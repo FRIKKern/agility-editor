@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { crc32 } from 'node:zlib';
-import { openTab } from '../src/element/chrome-harness.mjs';
+import { openTab } from '../test-support/details.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { freePort } from '../test-support/chrome-env.mjs';
 import { startDevServer } from './dev.mjs';

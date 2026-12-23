@@ -1,7 +1,7 @@
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { openTab } from '../src/element/chrome-harness.mjs';
+import { openTab } from '../test-support/details.mjs';
 import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { inspectorCapture, checkAddItemStyle } from '../test-support/inspector-capture.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';

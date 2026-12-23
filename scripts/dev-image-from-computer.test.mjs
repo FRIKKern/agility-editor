@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import { LOAD_ERROR, notAnImage, unreadable } from '../src/chrome/image-file.js';
-import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { openEditor } from '../test-support/details.mjs';
+import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { findChrome } from './lib/chrome.mjs';
 

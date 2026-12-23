@@ -89,8 +89,7 @@ test('shows the empty state before and after selecting a block', () => {
   const i = mount();
   assert.equal(i.panel.getAttribute('data-slot'), 'agility-block-inspector');
   assert.equal(i.panel.getAttribute('aria-label'), 'Block content');
-  assert.equal(i.empty.textContent, 'Select a block on the canvas to edit its content here. '
-    + 'Double-click or press Enter to edit headings, paragraphs, quotes, image captions and action labels in place.');
+  assert.equal(i.empty.textContent, 'Choose a block to edit it here. Double-click its words to write in the page.');
   assert.ok(!i.empty.hidden);
   assert.deepEqual(i.fields(), []);
   assert.ok(i.disabled());

@@ -6,6 +6,8 @@ import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
 import { sayKey } from './key-note.js';
 import { recover } from './recovered-text.js';
 
+export { sayKey };
+
 /** @typedef {import('../chrome/said-fit.js').Fewer} Fewer */
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, waits: Map<object, { text: string, how?: Fewer }> }>} */
 const notes = new WeakMap();

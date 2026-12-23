@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from './dev.mjs';
-import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
+import { chromeUp, findChrome, freePort, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
-const PORT = 25100 + process.pid % 1500;
+const PORT = await freePort();
 const TERMINAL = '[data-slot=agility-surface-bar] ui-segmented-control-item[value=tui]';
 const CONTROL = '#tui-preview ui-segmented-control';
 const NOTES = [1, 2, 3, 4].map((n) => `note-${n}`);

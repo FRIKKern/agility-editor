@@ -12,7 +12,10 @@ import { parse } from '../lib/yaml-subset.mjs';
 
 const TRIGGERS = new Set(['pull_request', 'push', 'workflow_call', 'workflow_dispatch']);
 const RUNNERS = new Set(['ubuntu-24.04']);
-const JOB_PERMS = { contents: ['read'], actions: ['read'], pages: ['write'], 'id-token': ['write'] };
+const JOB_PERMS = {
+  contents: ['read'], actions: ['read'], 'pull-requests': ['read'],
+  pages: ['write'], 'id-token': ['write'],
+};
 const SAFE_EXPR = /^\s*(inputs|matrix)\.[A-Za-z_][\w-]*\s*$/;
 
 function exprs(text, where, out) {

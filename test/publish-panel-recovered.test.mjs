@@ -19,7 +19,10 @@ async function mount(t) {
     box.dispatchEvent(new Event('input', { bubbles: true }));
   };
   write('Words of mine');
-  await app.reopen({ discard: true });
+  // The host puts the same page in again while the text is open.
+  const { rev } = editor;
+  editor.section = editor.section;
+  editor.rev = rev;
   await pause(20);
   check();
   await pause(5);

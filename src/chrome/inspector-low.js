@@ -1,7 +1,12 @@
-// While a block is dragged, the panel under the page is out of the way (index.html). It stays low after the drop, so
-// that the page doesn't jump under the blocks just moved, until the author does something else than move.
+// While a block is dragged, an open form under the page goes down to the panel's one line (index.html). It stays down
+// after the drop, so that the page doesn't jump under the blocks just moved, until the author does something else.
 
-const BLOCK = '[data-slot=agility-block]';
+const BLOCK = '[data-slot=agility-block]', GHOST = '[data-slot=agility-ghost]';
+/** Told on the panel as it comes up again, so that it has its height before anything is drawn or scrolled. */
+export const UP = 'agility:panel-up';
+/** Whether a drag has it down: what is measured then is not the form's own. @param {Element} aside */
+export const isDown = (aside) => aside.hasAttribute('data-low')
+  || Boolean(aside.ownerDocument.querySelector(`main ${GHOST}`));
 const QUIET = ['Alt', 'Shift', 'Control', 'Meta'];
 
 /** Whether a key belongs to a move: Alt with an arrow, Space on a block, and what follows while it is lifted.
@@ -22,25 +27,31 @@ export function keepLow(win, editor, aside, reveal) {
   const set = (/** @type {boolean} */ on, still = false) => {
     if (on === low) return;
     low = on;
-    Object.assign(aside.style, { position: on ? 'static' : '', maxHeight: '' });
+    aside.toggleAttribute('data-low', on);
     if (on) {
       watch?.observe(aside, { subtree: true, childList: true, characterData: true,
         attributeFilter: ['aria-invalid', 'hidden'] });
       return;
     }
     watch?.disconnect();
+    aside.dispatchEvent(new win.Event(UP));
     if (!still) reveal();
   };
   const watch = win.MutationObserver && new win.MutationObserver(() => { if (wrong()) set(false); });
+  // A drag that is given up, or that moves nothing, brings the form up again as its dashed box goes.
+  if (win.MutationObserver) new win.MutationObserver((changes) => {
+    const gone = changes.some(({ removedNodes }) => [...removedNodes].some((node) =>
+      /** @type {Element} */ (node).matches?.(GHOST)));
+    if (gone && !isDown(aside)) aside.dispatchEvent(new win.Event(UP));
+  }).observe(editor, { subtree: true, childList: true });
   // The dashed box is there until the canvas hears of the release, so only a drag has it.
   win.addEventListener('pointerup', () => {
-    dragged = Boolean(editor.querySelector('[data-slot=agility-ghost]'));
+    dragged = Boolean(editor.querySelector(GHOST));
   }, true);
   editor.addEventListener('bp-agility:ops', () => {
     if (!dragged || wrong()) return;
-    // Beside the canvas, in a wide window, it never lies over the page.
-    const { position, bottom } = win.getComputedStyle(aside);
-    if (position === 'sticky' && bottom !== 'auto') set(true);
+    // Closed, or beside the canvas in a wide window, it has nowhere to go.
+    if (aside.hasAttribute('data-open')) set(true);
   });
   // What was pressed is done first: another drag leaves the panel low, and nothing moves under the pointer.
   // A press in the page's head or the bar scrolls nothing: the button pressed stays under the pointer.

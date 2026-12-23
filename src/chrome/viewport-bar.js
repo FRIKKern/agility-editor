@@ -111,7 +111,7 @@ export function createViewportBar(doc, { onWidthChange, onToggleGuides, onStress
     // takes the test text for their own words gone: "View: test text", "View: 768 px".
     status.style.cssText = bar.closest?.('[data-slot=agility-bar]') ? UNSEEN : SEEN;
     say([stress !== 'off' && 'test text', width !== (state.usual ?? width) && `${width} px`, pressed && 'wide',
-      showGuides && 'grid'].filter((words) => typeof words === 'string'));
+      showGuides && 'guides'].filter((words) => typeof words === 'string'));
     if (status.textContent !== message) {
       status.textContent = message;
     }

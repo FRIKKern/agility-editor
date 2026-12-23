@@ -3,6 +3,7 @@
 // go with, and the panel's is there for one chosen block only.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { DETAILS, OPEN_DETAILS } from '../test-support/details.mjs';
 import { author, EDITOR, PALETTE, PANEL, TOP } from '../test-support/article-author.mjs';
 import { lookName } from '../test-support/dev-looks.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
@@ -95,6 +96,8 @@ for (const look of LOOKS) {
 test('words not yet applied in the panel are kept as a block is added from it', { skip, timeout: 60000 }, async (t) => {
   const me = await author(t, LOOKS[0]), { evaluate, press, wait } = me;
   await me.choose('p5-3');
+  await evaluate(OPEN_DETAILS);
+  await me.settle();
   await me.click('.inspector [data-block-type=paragraph] textarea');
   await evaluate('document.activeElement.select()');
   await me.type('new words');
@@ -107,11 +110,11 @@ test('words not yet applied in the panel are kept as a block is added from it', 
   equal((await me.after('p5-2')).text, 'new words');
 });
 
-/** Whether the panel's button shows, whether the panel has its Apply row, and what is chosen. */
+/** Whether the panel's button shows, whether the panel has a form to open, and what is chosen. */
 const SHOWN = `(() => { const at = (selector) => !!document.querySelector(selector)?.checkVisibility();
-  return { button: at('${PANEL}'), apply: at('.inspector [data-slot=agility-block-actions]'),
+  return { button: at('${PANEL}'), form: at('${DETAILS}'),
     chosen: ${EDITOR}.selected.length }; })()`;
-const NONE = { button: false, apply: false, chosen: 0 }, ONE = { button: true, apply: true, chosen: 1 };
+const NONE = { button: false, form: false, chosen: 0 }, ONE = { button: true, form: true, chosen: 1 };
 
 test('the panel’s button is there for one chosen block, not for none or several', {
   skip, timeout: 60000,
@@ -144,10 +147,10 @@ test('after Reset, Undo reset, Load and a deletion the panel’s button is there
     return evaluate(SHOWN);
   };
   /** The button never disagrees with the panel it stands in. */
-  const agrees = (/** @type {{ button: boolean, apply: boolean, chosen: number }} */ seen,
+  const agrees = (/** @type {{ button: boolean, form: boolean, chosen: number }} */ seen,
     /** @type {string} */ what) => {
     console.log(`AFTER ${what} ${JSON.stringify(seen)}`);
-    equal(seen.button, seen.apply, `${what}: the button goes with the panel's own row`);
+    equal(seen.button, seen.form, `${what}: the button goes with the panel's form`);
     equal(seen.button, seen.chosen === 1, `${what}: and with what is chosen`);
   };
   await evaluate("scrollTo({ top: 0, behavior: 'instant' })");

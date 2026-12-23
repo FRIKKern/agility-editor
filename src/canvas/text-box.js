@@ -4,7 +4,7 @@
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
  *   field?: 'caption' | 'label', title?: boolean, atStart?: boolean, undo?: () => boolean,
- *   label: string, name: string, words: string, starter?: boolean, say: (text: string) => void,
+ *   label: string, name: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement, again: boolean) => void,
  *   refuse: (text: string, how?: import('./hands.js').Refusal[1]) => string,
  *   gone: () => string, lose: (why: string, words: string) => void,
@@ -65,4 +65,14 @@ export function textBox(doc, edit, value, shown) {
   error.dir = 'ltr';
   error.style.cssText = ERROR;
   return { box, error };
+}
+
+/** The words a commit would set: one line for a heading, trimmed; '' when blank. */
+export function cleanText(/** @type {string} */ value, /** @type {boolean} */ multiline) {
+  return (multiline ? value : value.replace(/\s+/g, ' ')).trim();
+}
+
+/** Ends every open text box in `canvas` as a blur would, before a render removes it (focused or not). */
+export function flushText(/** @type {HTMLElement} */ canvas) {
+  for (const box of canvas.querySelectorAll(`[data-slot="${SLOT}"]`)) box.dispatchEvent(new Event('blur'));
 }

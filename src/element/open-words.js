@@ -6,6 +6,7 @@
 // The canvas text box and the paragraph form don't do so yet, so what they hold is worked out here.
 
 import { TEXTS, textsOn } from '../canvas/open-texts.js';
+import { flushText } from '../canvas/text-box.js';
 
 export { holdsRecovered, RECOVERED } from './recovered-text.js';
 
@@ -71,6 +72,16 @@ export function openWords(root, onChange) {
   return {
     get changed() { return changed(); },
     holds: changed,
+    /** The text box that is open and what stands in it now, with words of its own or not yet. */
+    get text() {
+      const box = /** @type {HTMLTextAreaElement | null} */ (root.querySelector(BOX));
+      return { box, value: box?.value };
+    },
+    /** Whether an editor other than the text box holds changes. Ending the box draws the canvas anew, and would take
+     * them away. */
+    get others() { return changed('rest'); },
+    /** Ends an open text box as when focus leaves it. What it held is in the document a moment later. */
+    endText() { flushText(/** @type {HTMLElement} */ (root)); },
     destroy() {
       destroyed = true;
       observer.disconnect();
@@ -79,5 +90,32 @@ export function openWords(root, onChange) {
       root.removeEventListener('click', pressing, true);
       root.removeEventListener('click', pressed);
     },
+  };
+}
+
+export const OPEN = 'Finish or cancel the edit that is open first.';
+/** Why the page can't be opened again just now, or '' when it can. Asked before it is fetched, and as it comes.
+ * @param {ReturnType<typeof openWords>} open @param {{ box: unknown, value: unknown }} text `open.text` at the start
+ * @param {{ discard: boolean, dirty: boolean, moved: boolean }} page `moved`: it isn't as it was at the start */
+export function keepsPage(open, text, { discard, dirty, moved }) {
+  if (!discard) return dirty || open.changed || moved ? 'Save your changes before reopening.' : '';
+  if (moved) return 'The page was changed while it was being opened. It is still here, so try again.';
+  // An author who has a text box open may be writing. It isn't closed under their fingers when the page comes.
+  const { box, value } = open.text;
+  if (box && (box !== text.box || value !== text.value))
+    return 'A text was opened or changed while the page was being opened. It is still here, so try again.';
+  return open.others ? OPEN : '';
+}
+
+/** Says once that `typing`, `toSave` or `unsaved` has turned: by an edit, words in an open editor, or an answer.
+ * @param {HTMLElement} editor @param {() => boolean[] | false} answers false once nobody is to hear
+ * @returns {() => void} called whenever one of them may have */
+export function tellTurns(editor, answers) {
+  let told = String([false, false, false]);
+  return () => {
+    const now = answers();
+    if (!now || String(now) === told) return;
+    told = String(now);
+    editor.dispatchEvent(new CustomEvent('bp-agility:unsaved', { bubbles: true }));
   };
 }

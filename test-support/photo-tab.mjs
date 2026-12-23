@@ -2,7 +2,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EDITOR, openEditor, until } from './dev-editor-tab.mjs';
+import { openEditor } from './details.mjs';
+import { EDITOR, until } from './dev-editor-tab.mjs';
 
 export const PANEL = '[data-slot=agility-block-inspector]';
 export const ALT = `${PANEL} [name=alt]`, CAPTION = `${PANEL} [name=caption]`;

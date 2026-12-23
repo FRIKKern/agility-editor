@@ -18,6 +18,23 @@ export async function soon(check, ms = 4000) {
   }
 }
 
+/** Until no save is on its way, by the server's own count, and nothing has changed for `least` ms: on the page, in
+ * what it says, or on the server. One that is about to save gets longer. A page on a busy machine can stand still
+ * while it is looked at, and its own clock with it. That is no calm, so the time from one look to the next counts for
+ * little then.
+ * @param {() => Promise<{ now: string, busy: boolean, soon: boolean }>} look */
+export async function atRest(look, least = 900) {
+  const MOST = 100, end = performance.now() + 60000;
+  let last = '', calm = 0, before = performance.now(), quiet = least;
+  while (calm < quiet) {
+    await sleep(50);
+    const { now, busy, soon: saves } = await look(), at = performance.now();
+    calm = now !== last || busy ? 0 : calm + Math.min(at - before, MOST);
+    [last, before, quiet] = [now, at, saves ? Math.max(least, 2500) : least];
+    if (at > end) throw new Error('the page never came to rest');
+  }
+}
+
 /** @param {{ evaluate: (code: string) => Promise<any> }} tab
  * @param {Awaited<ReturnType<typeof import('./text-owner-servers.mjs').ownPage>>} server */
 export function order({ evaluate }, server) {

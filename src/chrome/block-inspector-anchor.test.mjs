@@ -143,5 +143,5 @@ test('with no heading to link to, the list is disabled and says how to get one',
   select('a1');
   assert.deepEqual([picker.items, picker.hasAttribute('disabled'),
     picker.closest('ui-field').querySelector('ui-field-description').textContent],
-  [[], true, 'No heading has a link target yet. Give one a link target in its Block content to list it here.']);
+  [[], true, 'No heading has a link target yet. Choose a heading and give it one to list it here.']);
 });
