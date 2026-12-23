@@ -107,17 +107,20 @@ export function mountPanelAway({ doc, editor, inspector }) {
     win.clearTimeout(resting);
     resting = undefined;
   };
-  // A slower second press finds the panel there. It was meant for the words, so it is no press on Delete block.
+  // A slower second press finds the panel there. It was meant for the words, so it is no press on Delete block. That is
+  // over with the press itself: a click that comes without a pointer, as from a screen reader, always counts.
+  win.addEventListener('pointerup', () => { if (swallowed) win.setTimeout(() => { swallowed = false; }, 100); }, true);
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) {
     win.addEventListener(type, (event) => {
       const { target, clientX, clientY, timeStamp } = /** @type {MouseEvent} */ (event);
       if (type === 'pointerdown') swallowed = aside.contains(/** @type {Node} */ (target))
         && timeStamp - last.at < SECOND && Math.hypot(clientX - last.x, clientY - last.y) <= NEAR;
-      if (!swallowed) return;
+      if (!swallowed || !aside.contains(/** @type {Node} */ (target))) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     }, true);
   }
+  win.addEventListener('pointercancel', () => { swallowed = false; }, true);
   win.addEventListener('pointerdown', ({ target, clientX: x, clientY: y, timeStamp: at }) => {
     pressed = true;
     rested();
