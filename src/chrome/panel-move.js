@@ -36,7 +36,8 @@ export function mountMoves({ doc, editor: host, say, keeps }, name, line, form, 
     const block = [...editor.querySelectorAll('[data-slot=agility-block]')]
       .find((node) => node.getAttribute('data-block-id') === id);
     block?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
-    if (row.getBoundingClientRect().top !== at) win.scrollTo({ left, top, behavior: 'instant' });
+    // Less than a pixel is only how the browser rounds.
+    if (Math.abs(row.getBoundingClientRect().top - at) >= 1) win.scrollTo({ left, top, behavior: 'instant' });
   };
   const press = (/** @type {-1 | 1} */ step) => {
     const why = keeps?.();
@@ -74,7 +75,9 @@ export function mountMoves({ doc, editor: host, say, keeps }, name, line, form, 
       if (slot.textContent !== words) slot.textContent = words;
       slot.style.paddingInline = signs ? `calc(var(--ui-spacing) * ${phone ? 2 : 3})` : '';
     }
-    row.style.cssText = `display:flex;flex:none;gap:${signs ? '0' : '0.5rem'}`;
+    // In the form the text may be so large that the two words have no room side by side: then one goes under the other.
+    row.style.cssText = `display:flex;${inForm ? 'flex:0 1 auto;min-width:0;flex-wrap:wrap' : 'flex:none'};`
+      + `gap:${signs ? '0' : '0.5rem'}`;
     name.style.gap = phone ? '0.375rem' : '0.75rem';
     if (row.parentElement === home && row.nextSibling === before) return;
     const held = /** @type {HTMLElement | null} */ (row.contains(doc.activeElement) ? doc.activeElement : null);

@@ -5,8 +5,10 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { OPEN_DETAILS } from '../test-support/details.mjs';
 import { movePage } from '../test-support/move-page.mjs';
 import { findChrome } from './lib/chrome.mjs';
+import { reloadAt } from './lib/preview-dock-probes.mjs';
 
 const OPTIONS = { skip: !findChrome(), timeout: 120000 };
 /** @param {import('node:test').TestContext} t @param {number} width */
@@ -114,4 +116,25 @@ test('by key, press after press goes all the way, and the button keeps the focus
   await new Promise((done) => setTimeout(done, 200));
   equal(await evaluate(`JSON.stringify(${EDITOR}.section)`), page, 'one press more changes nothing');
   equal(await evaluate(`document.activeElement === ${down}`), true);
+});
+
+test('on a phone with 200 % text nothing in the panel is wider than it is', OPTIONS, async (t) => {
+  const tab = await open(t, 390), { evaluate, shot } = tab;
+  // Under 384 px they are words in the form, one under the other if need be. From there they are arrows in the line.
+  for (const width of [320, 360, 384, 390]) {
+    const words = width < 384 ? 'Move down' : '↓';
+    await reloadAt(tab, width, 844, 32);
+    for (const id of ['h1', 'img', 'a1', 'p1']) {
+      await evaluate(`${EDITOR}.select(['${id}'])`);
+      await evaluate(OPEN_DETAILS);
+      const [scroll, client, text, whole] = await evaluate(`(() => {
+        const aside = document.querySelector('.inspector'), { left, right } = aside.getBoundingClientRect();
+        return [aside.scrollWidth, aside.clientWidth, ${slot('Move down')}.textContent,
+          [${slot('Move up')}, ${slot('Move down')}].every((at) => { const r = at.getBoundingClientRect();
+            return r.left >= left && r.right <= right && at.scrollWidth <= at.clientWidth; })]; })()`);
+      t.diagnostic(`${width} px, 200 %, ${id}: ${scroll} in ${client}`);
+      deepEqual([scroll <= client, text, whole], [true, words, true], `${width} px, ${id}`);
+    }
+    await shot(`moves-large-${width}`);
+  }
 });

@@ -145,6 +145,11 @@ test('the page follows the block, and the button stays under the hand', async (t
   i.press('Move down');
   await sleep(40);
   deepEqual([brought, page], ['p1', 260]);
+  // Half a pixel is only how the browser rounds: the page still follows.
+  sticks = page + 259.5;
+  i.press('Move up');
+  await sleep(40);
+  equal(page, 520, 'half a pixel');
   // It sticks part of the way: 200 px more at the page's end, 60 px under the header, or not at all.
   for (const more of [200, 60, 0]) {
     const was = page, top = row.getBoundingClientRect().top;
@@ -215,6 +220,8 @@ test('with text so large that they have no room on a phone, they are words in th
   equal(row.previousElementSibling?.getAttribute('aria-label'), 'Apply', 'Tab from the last field comes to Apply');
   equal(/** @type {HTMLElement} */ (row.nextElementSibling).dataset.slot, 'agility-place-toggle');
   equal(i.button('Move up').textContent, 'Move up');
+  // One goes under the other where the two are wider than the form. In the line they stand side by side.
+  deepEqual([row.style.flexWrap, row.style.minWidth, row.style.flexShrink], ['wrap', '0', '1']);
 });
 
 test('on a phone the line has the name, the arrows, + Block and Details, and the form the rest', async (t) => {
