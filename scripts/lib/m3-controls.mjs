@@ -4,6 +4,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { axProperty } from '../../judge/browser/ax-said.mjs';
 import { settle } from '../../judge/browser/canvas-walk.mjs';
 import { keyboard, SHIFT, until } from '../../test-support/dev-editor-tab.mjs';
+import { SHOW_RESULT } from '../../test-support/show-result.mjs';
 import { children, current, exercise, painted, popup, visit } from './m3-actions.mjs';
 import { preview } from './m3-previews.mjs';
 import { ring } from './m3-focus.mjs';
@@ -102,8 +103,9 @@ export async function finishChrome(tab, row) {
   }
   await until(() => tab.evaluate(`(() => {
     const editor = document.querySelector('bp-agility');
-    return editor.proofBundle?.rev === editor.rev && document.activeElement.id === 'proof-status';
+    return editor.proofBundle?.rev === editor.rev;
   })()`), 'Check page produced a proof for the saved revision', 30000);
+  ok(await tab.evaluate(SHOW_RESULT), 'Show result goes to the result');
   await painted(tab, row);
   const proof = await current(tab);
   equal(proof.name.value, 'Proof');

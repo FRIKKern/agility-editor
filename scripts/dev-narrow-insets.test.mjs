@@ -1,12 +1,13 @@
 // Scout 20, owner's call 1. At 320 px and 200 % text the rem insets of .details and the Proof panel doubled with the
 // text: the Proof result got 190 of the 320 px, and a clean result stood 1176 px tall. The History panel and the
 // inspector sheet had the same insets. Their side insets now stop at 5vw, so at 320 and 390 px with 200 % text the
-// words get at least 85 % of each panel's width, before and after Check page; focus lands on the result with its
+// words get at least 85 % of each panel's width, before and after Check page; Show result lands on it with its
 // ring. At 100 % text (390, 768 and 1440 px) every inset is still 16 px, but on a phone the header and the panel's
 // line begin 12 px in, on one edge (writing-page.css). Light and dark.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, devLooks } from '../test-support/dev-looks.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 /** @type {[number, string, 'light' | 'dark', number][]} */
@@ -60,8 +61,8 @@ test('at 200 % text in a phone window the panels give their words the width', {
       // By keys, as a reader would: Space on Check page.
       await evaluate(`(${EDITOR}.select([]), document.querySelector('#check [data-slot=button]').focus(), true)`);
       await tab.key(' ');
-      await wait(`!/^(Not checked yet|Checking)/.test(${STATE}) && document.activeElement?.id === 'proof-status'`,
-        60000);
+      await wait(`!/^(Not checked yet|Checking)/.test(${STATE})`, 60000);
+      await evaluate(SHOW_RESULT);
       const result = await evaluate(`(() => { const el = document.getElementById('proof-status'), style =
         getComputedStyle(el); return { state: ${STATE}, height: Math.round(el.getBoundingClientRect().height),
         ring: el.matches(':focus-visible') && style.outlineStyle !== 'none' }; })()`);

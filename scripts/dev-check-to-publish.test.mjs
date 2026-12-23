@@ -1,6 +1,6 @@
 // The last step of the keyboard journey, at every width, light and dark: after a clean Check page, Publish request
-// is at most 2 key presses from the result that takes focus: the result carries one of its own, which presses the
-// bar's. The bar's stays beside Check page, so the header keeps its height and the canvas stays. A check that blocks
+// is at most 2 key presses from the result, where Show result goes: it carries one of its own, which presses the bar's.
+// The bar's stays beside Check page, so the header keeps its height and the canvas stays. A check that blocks
 // keeps focus on the result and hides the result's. On Web, Email and Terminal alike, the result's is one Tab from the
 // result and the bar's two from the top. At 1680, Tab from Layout, the block inspector's last control after Delete
 // block, onto Field name scrolls only as far as needed.
@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { PAINT, SEEN, is } from './lib/keyboard-journey.mjs';
 
 const CAPTURES = process.env.AGILITY_EVIDENCE_DIR;
@@ -64,7 +65,7 @@ for (const width of [390, 768, 1440, 1680]) {
         await tabTo(CHECK);
         await press('Enter');
         await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => state.test(text ?? ''));
-        ok(await evaluate(is('#proof-status')), 'the result takes focus');
+        ok(await evaluate(SHOW_RESULT), 'Show result goes to it');
       };
       await look.view(width, theme, 844);
       await look.open('/', `${EDITOR}?.readOnly === false`, theme);

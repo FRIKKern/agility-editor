@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { PAINT, is } from './lib/keyboard-journey.mjs';
 
 const CAPTURES = process.env.AGILITY_EVIDENCE_DIR;
@@ -68,7 +69,7 @@ for (const [width, height, text, theme] of /** @type {const} */ ([
     await evaluate(`${query(CHECK)}.focus()`);
     await press('Enter');
     await until(() => evaluate(`${query('#proof-state')}.textContent`), (state) => /^Clean/.test(state ?? ''));
-    ok(await evaluate(is('#proof-status')), 'the result takes focus');
+    ok(await evaluate(SHOW_RESULT), 'Show result goes to it');
     await press('Tab');
     ok(await evaluate(is(HERE)), 'one Tab on, the result\'s Publish request');
     await press('Enter');

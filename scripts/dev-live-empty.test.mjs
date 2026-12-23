@@ -6,6 +6,7 @@ import { setTimeout } from 'node:timers/promises';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
 import { NO_WORDS } from '../src/chrome/preview-region.js';
 import { createM1Page } from '../src/model/m1-page.js';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -108,9 +109,8 @@ test('an all-gaps draft has a reader fallback, a clean proof and an accessible C
       equal(await evaluate("document.querySelector('#proof-empty').textContent"), NOTICE);
       equal(await evaluate("document.querySelector('bp-agility').isProofClean()"), true, 'the draft can publish');
 
-      // Check page moved focus to the result, read by focus with the region quiet; Tab away and back reads it live.
-      deepEqual(await evaluate("[document.activeElement.id, document.activeElement.getAttribute('aria-live')]"),
-        ['proof-status', 'off']);
+      // Show result goes to the result; Tab away and back reads it live.
+      ok(await evaluate(SHOW_RESULT));
       for (const modifiers of [8, 0]) {
         const tabKey = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers };
         await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...tabKey });
@@ -166,7 +166,7 @@ test('an all-gaps draft has a reader fallback, a clean proof and an accessible C
     deepEqual(await evaluate(held), ['true', NOTHING], 'after it');
     equal(await evaluate("document.querySelector('bp-agility').isProofClean()"), false);
     equal(await evaluate("document.querySelector('#proof-empty').hidden"), true, 'no "every block" of no blocks');
-    equal(await evaluate('document.activeElement.id'), 'proof-status', 'focus lands on the line');
+    ok(await evaluate(SHOW_RESULT), 'the line can be gone to');
     equal(await evaluate('document.documentElement.scrollWidth === innerWidth'), true);
     for (const theme of ['light', 'dark']) {
       await scheme(theme);

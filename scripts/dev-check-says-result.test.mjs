@@ -1,6 +1,7 @@
 // Check page says what happened, in headless Chrome against the dev server at 1440×900 and 390×844, light and dark:
-// focus moves from Check page to the Proof result, which is in view with its ring and read once (the status region is
-// quiet while focus reads it), and the headline gives the counts the line under it gives. States: clean on every
+// the page and the focus stay, by key and by mouse, and the answer is said once: by the bar, or by the result's own
+// region where it stands in the window. Show result goes there, with its ring, in view. The headline gives the counts
+// the line under it gives. States: clean on every
 // surface, clean on Web with Email and Terminal differing (starter words included), a link to a missing link target
 // (a problem on Web, never "Clean on Web"), Email that can't be built (its image's address is refused: a problem on Web
 // too), Blocked, then Not checked yet after an edit. Set
@@ -12,6 +13,7 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { freePort, openTab } from '../src/element/chrome-harness.mjs';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -49,7 +51,7 @@ function counts(/** @type {string} */ text) {
   return found;
 }
 
-test('Check page moves focus to its result, and the headline counts what the line under it lists',
+test('Check page moves nothing, and the headline counts what the line under it lists',
   { timeout: 600000, skip: !findChrome() }, async (t) => {
     const port = await freePort();
     ok(port > 18000 || port < 8792, `port ${port}`);
@@ -85,6 +87,7 @@ test('Check page moves focus to its result, and the headline counts what the lin
         said.push([${q('#proof-status')}.innerText.trim(), false]);
         ${mouse ? `${q(CHECK)}.scrollIntoView({ block: 'center' })` : `${q(CHECK)}.focus()`};
       })`);
+      const from = await evaluate('[scrollY, document.activeElement.id]');
       if (mouse) await tab.click(CHECK);
       else await press('Enter');
       const state = await until(() => evaluate(`(() => {
@@ -95,6 +98,8 @@ test('Check page moves focus to its result, and the headline counts what the lin
         'the surface comparison ends');
       await setTimeout(500);
       await frames();
+      const at = await evaluate('[scrollY, document.activeElement.matches("#check *, body")]');
+      deepEqual(at, [from[0], true], 'neither the page nor the focus moved');
       return {
         state: await evaluate(`${q('#proof-state')}.textContent`),
         note: await evaluate(`${q('#proof-surfaces')}.innerText`),
@@ -102,8 +107,13 @@ test('Check page moves focus to its result, and the headline counts what the lin
       };
     };
 
-    /** Focus sits on the result, with a ring, inside the window, and the region spoke only "Checking". */
+    /** Show result: focus sits on the result, with a ring, inside the window. The region spoke only "Checking", unless
+     * it stood in the window: then it said the answer itself. */
     const resultHasFocus = async (/** @type {string} */ at) => {
+      const seen = await evaluate(`${q(CHECK)}.textContent === 'Check page'`);
+      const spoken = await evaluate('said.filter(([text, live], at) => at && live && text !== said[at - 1][0])');
+      ok(await evaluate(SHOW_RESULT), at);
+      await frames();
       const look = await evaluate(`(() => {
         const node = document.activeElement;
         const { left, right, top, bottom } = node.getBoundingClientRect();
@@ -118,8 +128,8 @@ test('Check page moves focus to its result, and the headline counts what the lin
         };
       })()`);
       deepEqual(look, { id: 'proof-status', visible: true, ring: true, inView: true }, at);
-      const spoken = await evaluate('said.filter(([text, live], at) => at && live && text !== said[at - 1][0])');
-      deepEqual(spoken.map(([text]) => text.split('\n')[0]), ['Checking'], `${at}: only "Checking" is spoken`);
+      equal(spoken[0][0].split('\n')[0], 'Checking', at);
+      equal(spoken.length > 1, seen, `${at}: the region says it only where it is seen`);
       const { nodes } = await send('Accessibility.getFullAXTree');
       const status = nodes.find(({ role, properties }) => role?.value === 'status'
         && properties?.some(({ name, value }) => name === 'focused' && value.value));

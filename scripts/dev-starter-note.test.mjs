@@ -11,6 +11,7 @@ import { setTimeout } from 'node:timers/promises';
 import { instantiateTemplate } from '../src/core/block-templates.js';
 import { openTab } from '../test-support/details.mjs';
 import { freePort, pressInView } from '../test-support/chrome-env.mjs';
+import { SHOW_RESULT } from '../test-support/show-result.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 
@@ -102,14 +103,14 @@ test('Check page names starter blocks one by one up to three, then in one senten
       return shown.note;
     }
 
-    // No starter blocks: no starter sentence. Check page runs from the keyboard and moves focus to its result, the
+    // No starter blocks: no starter sentence. Check page runs from the keyboard and Show result goes to it, the
     // proof's status, which holds the note.
     await seed([]);
     for (const [width, scheme] of LOOKS) {
       await open(width, scheme);
       const note = await check(width, scheme, { keyboard: true });
       ok(!/starter|example\.com/.test(note), `${width} ${scheme}: ${note}`);
-      ok(await evaluate(`document.activeElement.id === 'proof-status'`), `${width}: focus moves to the result`);
+      ok(await evaluate(SHOW_RESULT), `${width}: Show result goes there`);
       ok(await evaluate(`!!${q('#proof-surfaces')}.closest('[role=status]')`), 'the note is in a status region');
       await shoot(`note-none-${width}-${scheme}`, '#proof-surfaces');
     }

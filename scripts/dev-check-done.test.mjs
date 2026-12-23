@@ -1,7 +1,7 @@
-// Check page's answer in a long article, in headless Chrome at 390, 768 and 1440 px and at 200 % text. An author who
-// waits is taken to the result, as before. One who reads or writes meanwhile stays where they are: the bar says how it
-// went, once, also over an open text's hint and what the check found, and Check page in the header leads to the
-// result, in its place and with its size. With AGILITY_EVIDENCE_DIR set it saves check-done-<what>-….png there.
+// Check page's answer in a long article, in headless Chrome at 390, 768 and 1440 px and at 200 % text. The author stays
+// where they are, who waits as well as who reads or writes: the bar says how it went, once, also over an open text's
+// hint and what the check found, and Check page in the header leads to the result, in its place and with its size. With
+// AGILITY_EVIDENCE_DIR set it saves check-done-<what>-….png there.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { article, STATE, WORD } from '../test-support/check-done-page.mjs';
@@ -45,7 +45,7 @@ for (const width of [390, 768, 1440]) for (const text of [16, 32]) {
 
 for (const [width, theme, text] of /** @type {const} */ ([[1440, 'light', 16], [768, 'light', 16], [390, 'dark', 16],
   [390, 'light', 32]])) {
-  test(`at ${width} ${theme} ${text} px Check page takes only an author who waited to its result`, {
+  test(`at ${width} ${theme} ${text} px Check page takes nobody to its result by itself`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {
     const page = await article(t, width, theme, text, prove);
@@ -59,11 +59,11 @@ for (const [width, theme, text] of /** @type {const} */ ([[1440, 'light', 16], [
       deepEqual(await until(since, (said) => said?.length > 0), [['bar', note, true]]);
     };
 
-    await start();
-    const waited = await answered();
+    const pressed = await start(), waited = await answered();
     console.log(`DONE ${width} ${text} waited ${JSON.stringify(waited)}`);
-    deepEqual([waited.focus, waited.label, waited.note], ['proof-status', 'Check page', '']);
-    ok(waited.result >= 0 && waited.result < height, 'the result is in view');
+    deepEqual([waited.y, waited.focus, waited.words], [pressed.y, pressed.focus, pressed.words], 'nothing moves');
+    equal(waited.label, 'Show result');
+    await heard(waited.note);
 
     // Reading: the wheel, and nothing else. Focus is still on Check page.
     await start();

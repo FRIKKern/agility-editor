@@ -44,7 +44,7 @@ test('on a page with no blocks, Proof says there is nothing to check yet and how
   assert.equal(summary(), 'Draft changed since the last check. Run Check page again.', 'a stale note stays');
 });
 
-test('a check of a page with no blocks is never clean: nothing was measured, and focus lands on why', () => {
+test('a check of a page with no blocks is never clean: nothing was measured, and it says why', () => {
   const { window } = new JSDOM(html);
   const doc = window.document;
   window.HTMLElement.prototype.scrollIntoView = () => {};
@@ -52,11 +52,11 @@ test('a check of a page with no blocks is never clean: nothing was measured, and
   const diffs = [390, 768, 1024, 1280, 1440].map((width) => ({ frame: 'wide', width, changed_px: 0 }));
   const saved = /** @type {any} */ ({ section: { blocks: [] }, fields: [], rev: '1' });
   const bundle = /** @type {any} */ ({ status: 'pass', laws: [], diffs });
-  proof.showFocused(() => proof.showBundle(saved, { bundle }));
+  proof.showResult(() => proof.showBundle(saved, { bundle }));
   const text = (/** @type {string} */ id) => doc.getElementById(id)?.textContent;
   assert.equal(text('proof-state'), 'Nothing to check yet: use Start again on the canvas for a page to write '
     + 'on.');
   assert.deepEqual(['summary', 'parity', 'warnings', 'empty'].map((key) => text(`proof-${key}`)), ['', '', '', '']);
   assert.equal(doc.getElementById('proof-empty')?.hidden, true, 'no "Every block is left out" of no blocks');
-  assert.equal(doc.activeElement?.id, 'proof-status');
+  assert.equal(doc.activeElement, doc.body, 'and the focus stays');
 });
