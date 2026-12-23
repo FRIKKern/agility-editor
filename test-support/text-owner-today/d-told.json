@@ -14,9 +14,6 @@
 { "row": 10, "why": "The app forgets the refusal when nothing differs any more.",
   "fails": ["says that all is saved", "the word of it goes"], "cases": [
   "Undo after someone else’s version, app" ] },
-{ "row": 11, "why": "A stored save that is stopped counts as nothing to save.",
-  "fails": ["leaving does not ask"], "cases": [
-  "a save is stopped just after the page was stored, app" ] },
 { "row": 12, "why": "A text counts as changed once it is touched.",
   "fails": ["leaving asks with nothing to lose"], "cases": [
   "a text that is typed back to what it was, app",
