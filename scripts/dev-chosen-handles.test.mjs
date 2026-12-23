@@ -46,6 +46,7 @@ for (const width of [1440, 390]) {
     };
     await press(1);
     equal(await evaluate(`${editor}.selected.join()`), 'thin');
+    equal(await evaluate("document.activeElement.localName"), 'textarea', 'a click writes');
     await evaluate('new Promise(done => setTimeout(() => done(true), 700))');
     await press(1);
     await press(2);

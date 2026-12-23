@@ -50,7 +50,7 @@ test('the M1 draft is editable through the standalone page, all four blocks, pin
   };
   const select = async (id) => {
     await evaluate(`document.querySelector('bp-agility [data-block-id=${id}]').scrollIntoView({ block: 'center' })`);
-    await click(`bp-agility [data-block-id=${id}]`);
+    await tab.chooseBlock(`bp-agility [data-block-id=${id}]`);
     await until(() => evaluate(`${EDITOR}.selected.join() === '${id}'`), `${id} selected`);
   };
   const field = (name) => `document.querySelector('${PANEL} [name=${name}]')`;

@@ -176,7 +176,7 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
 
   test('doc-id + dataset without acceptor refuses instead of fabricating server rev', async () => {
     await mount({ 'doc-id': 'page-home', dataset: 'production', frame: 'wide' }, S1);
-    await tab.click('[data-block-id="h1"]');
+    await tab.chooseBlock('[data-block-id="h1"]');
     await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
 
     const beforeAcceptor = await tab.evaluate(`(() => {
@@ -213,7 +213,7 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
 
   test('re-entrant section swap in focusin during async accept emits no s1/s2-rev ops batch', async () => {
     await mount();
-    await tab.click('[data-block-id="h1"]');
+    await tab.chooseBlock('[data-block-id="h1"]');
     const res = await tab.evaluate(`(async () => {
       const { el, events } = window.__edge;
       let finish;
@@ -236,7 +236,7 @@ describe('<bp-agility> edge regressions in headless Chrome', { skip }, () => {
   test('re-entrant section swap in bp-agility:select during async undo/redo emits no stale ops', async () => {
     for (const mode of ['undo', 'redo']) {
       await mount({ frame: 'wide' }, { ...S1, _rev: '0' });
-      await tab.click('[data-block-id="h1"]');
+      await tab.chooseBlock('[data-block-id="h1"]');
       await tab.key('ArrowRight', 'ArrowRight', ALT_BIT);
       if (mode === 'redo') await tab.evaluate(`window.__edge.el.undo()`);
       await tab.click('[data-block-id="img"]');

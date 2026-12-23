@@ -4,6 +4,7 @@ export { drawSamples } from '../canvas/sample-words.js';
 import { blockHandle } from '../canvas/block-handle.js';
 import { byTouch } from '../canvas/hands.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
+import { oneClick } from './one-click.js';
 import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
 
 /** What the text of block `id` is when it has no words. `sample`: it may be left so, and shows this word then. `name`:
@@ -38,6 +39,7 @@ export function openSamples(canvas, ctrl, open, release) {
     block: (id) => ctrl.rawSection?.blocks.find((block) => block.id === id),
     fields: () => /** @type {import('./bp-agility.js').BpAgility} */ (canvas.parentElement).fields,
   });
+  oneClick(canvas, ctrl, open, release);
   let x = 0, y = 0;
   canvas.addEventListener('pointerdown', (ev) => { x = ev.clientX; y = ev.clientY; });
   canvas.addEventListener('click', (ev) => {

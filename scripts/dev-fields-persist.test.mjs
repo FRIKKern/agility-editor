@@ -50,7 +50,7 @@ test('a field made with "Add field and fill this block" is still the document\'s
       value: select.value, summary: document.querySelector(${JSON.stringify(SUMMARY)}).innerText };
   })()`);
   const select = async (id) => {
-    await click(`[data-block-id=${id}]`);
+    await tab.chooseBlock(`[data-block-id=${id}]`);
     await until(() => evaluate(`document.querySelector('bp-agility').selected.join()`), (ids) => ids === id);
   };
 

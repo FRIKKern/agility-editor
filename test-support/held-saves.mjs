@@ -167,4 +167,31 @@ async function app(t) {
     async renew() { await mounted.reopen({ discard: true }); await quiet(); },
   };
 }
+
+/** An app that is asked about each step (`accept`), and answers when the test lets it. Until then the editor takes no
+ * other step. @param {import('node:test').TestContext} t */
+export async function asks(t) {
+  clear(t);
+  const hold = gate(), page = initialPage().sections[0];
+  let failure = '', rev = 1;
+  const main = document.createElement('main');
+  document.body.replaceChildren(main);
+  const mount = (/** @type {any} */ section) => {
+    const editor = /** @type {any} */ (document.createElement('bp-agility'));
+    editor.accept = async () => {
+      await hold.held();
+      if (failure) throw new Error('No room');
+      return { rev: String(++rev) };
+    };
+    main.replaceChildren(editor);
+    Object.assign(editor, { rev: '1', section });
+    return editor;
+  };
+  const editor = mount(page);
+  return {
+    ...writer(editor), ...hold, undo: () => editor.undo(), redo: () => editor.redo(),
+    fail(/** @type {string} */ how) { failure = how; }, unsaved: () => false,
+    reopened: async () => wordsOf(editor.section),
+  };
+}
 export const WAYS = { 'Agility’s own page': own, 'an app': app };

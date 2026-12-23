@@ -5,8 +5,7 @@ import { LOAD_ERROR, MOVING_HELD, MOVING_TOO_LARGE, PAGE_FULL, tooManyPixels, un
   from '../src/chrome/image-file.js';
 import * as jobs from '../src/chrome/picture-said.js';
 import { shortOf, withShort } from '../src/chrome/said-fit.js';
-import { boundNote } from '../src/canvas/bound-note.js';
-import { FILLED_SHORT } from '../src/element/canvas-writing.js';
+import { boundNote, FILLED_SHORT } from '../src/canvas/bound-note.js';
 import { deletedSaid } from '../src/element/key-note.js';
 import '../src/chrome/panel-line.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../src/ops/remove-block.js';

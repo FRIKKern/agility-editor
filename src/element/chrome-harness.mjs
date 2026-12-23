@@ -181,6 +181,13 @@ export async function openTab(/** @type {number} */ port, { timeoutMs = 30000 } 
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...opts });
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...opts });
   };
+  /** Escape, if a text is open on the canvas: its block is chosen then. */
+  const closeText = async () => {
+    if (await evaluate(`Boolean(document.querySelector('[data-slot=agility-text]'))`)) await key('Escape');
+  };
+  /** Chooses a block. A click in words opens them for writing, so a test that wants to know what a click does uses
+   * `click`. @param {string} selector */
+  const chooseBlock = async (selector) => { await click(selector); await closeText(); };
   // modifiers is CDP's bit mask: 1 Alt, 2 Ctrl, 4 Meta, 8 Shift.
   const key = async (/** @type {string} */ k, code = k, modifiers = 0) => {
     const text = k === ' ' && !modifiers ? ' ' : undefined;
@@ -193,5 +200,5 @@ export async function openTab(/** @type {number} */ port, { timeoutMs = 30000 } 
   const close = async () => { ws.close(); await fetch(`${base}/json/close/${target.id}`).catch(() => {}); };
   await send('Page.enable');
   await ciFont(send);
-  return { send, evaluate, click, key, close };
+  return { send, evaluate, click, chooseBlock, closeText, key, close };
 }

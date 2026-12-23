@@ -1,0 +1,154 @@
+// One click with the mouse in a heading, a paragraph or a quote opens it, with the caret where the button went down.
+// The place is noted then, by block and letter, since what follows moves things: the text that was open is finished,
+// the page is drawn again, and then the new text opens, all before the next key. An app that has to approve each step
+// (`accept`) takes longer. What is typed in the meantime is kept, and goes into the text when it opens; if it can't,
+// the author is told which words. Fingers and pens choose the block, as everything that isn't plain words does.
+import { letterAt } from '../canvas/caret-at.js';
+import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
+import { textField, textHost } from '../canvas/text-host.js';
+import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
+import { sayKey } from './key-note.js';
+
+/** `at`: the letter in `words`, as they were drawn. `inside`: the block had its text open, so the place is found when
+ * that is finished. `slow`: a letter was being composed in the open text, which ends in a turn of its own.
+ * @typedef {{ id: string, x: number, y: number, epoch: number, at?: number, words?: string, inside: boolean,
+ *   slow: boolean, letters: string }} Press */
+
+/** A press that moves this far, in px, is a drag, as in ../canvas/pointer.js. */
+const STILL = 4;
+/** How often an app that hasn't answered is asked again, in ms. */
+const AGAIN = 30;
+const TEXT = '[data-slot="agility-text"]';
+
+/** Whether a click can write in `block`. An old paragraph with its words in `content` opens without them, so a single
+ * click doesn't. @param {import('../model/types.js').Block | undefined} block */
+function takesWords(block) {
+  const field = textField(block);
+  return field === 'heading' || field === 'quote'
+    || (field === 'text' && !(block?.text == null && block?.content != null));
+}
+
+/** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
+ * @param {(node: HTMLElement) => boolean} open opens a block's text @param {() => void} release ends what the press
+ * held back: the text that was open is put in the page */
+export function oneClick(canvas, ctrl, open, release) {
+  const doc = canvas.ownerDocument;
+  /** @type {Press | null} */ let pressed = null;
+  /** Clicks whose text isn't open yet. Only the last can be without letters. @type {Press[]} */ let waiting = [];
+  const blockOf = (/** @type {string | undefined} */ id) => ctrl.rawSection?.blocks.find((block) => block.id === id);
+  const nodeOf = (/** @type {string} */ id) => selectionFocusTarget(canvas, id, null);
+
+  /** @param {Press} press @param {HTMLElement} node */
+  function aim(press, node) {
+    const host = textHost(node);
+    press.at = host ? letterAt(host, press.x, press.y) : undefined;
+    press.words = host?.textContent ?? undefined;
+  }
+
+  canvas.addEventListener('pointerdown', (ev) => {
+    pressed = null;
+    waiting = waiting.filter(({ letters }) => letters);
+    if (ev.pointerType !== 'mouse' || ev.isPrimary === false || ev.button) return;
+    if (ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const at = /** @type {Element} */ (ev.target), node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
+    if (!node || at.closest('[data-resize], [data-grip]') || node.dataset.sample) return;
+    // Beside the words is the words' too, but who said a quote isn't.
+    if (at.closest('footer')) return;
+    // A text that waits for the app's answer takes no words, and is drawn again with it.
+    const box = /** @type {HTMLTextAreaElement | null} */ (at.closest(TEXT));
+    if (isTextInput(ev) && !(box?.readOnly && ctrl.busy())) return;
+    pressed = { id, x: ev.clientX, y: ev.clientY, epoch: ctrl.epoch, inside: !!node.querySelector(TEXT),
+      slow: !!canvas.querySelector('[data-composing]'), letters: '' };
+    if (!pressed.inside && takesWords(blockOf(id))) aim(pressed, node);
+  }, true);
+  const far = (/** @type {PointerEvent | MouseEvent} */ ev) =>
+    !!pressed && Math.hypot(ev.clientX - pressed.x, ev.clientY - pressed.y) >= STILL;
+  canvas.addEventListener('pointermove', (ev) => { if (far(ev)) pressed = null; });
+  canvas.addEventListener('pointercancel', () => { pressed = null; });
+
+  canvas.addEventListener('click', (ev) => {
+    const press = far(ev) ? null : pressed, block = blockOf(press?.id);
+    pressed = null;
+    if (!press || !block || press.epoch !== ctrl.epoch) return;
+    const { fields } = /** @type {import('./bp-agility.js').BpAgility} */ (canvas.parentElement);
+    const filled = /^(heading|paragraph|quote)$/.test(block.type) && boundNote(block, fields);
+    if (!filled && !takesWords(block)) return;
+    if (filled || ctrl.isReadOnly()) {
+      sayKey(canvas, filled || 'This page can’t be edited now.', filled ? { short: FILLED_SHORT } : {});
+      return;
+    }
+    if (press.inside && ctrl.busy()) ctrl.focusBlock(press.id);
+    // The app may have chosen another block as this one was pressed.
+    if (ctrl.selected.length !== 1 || ctrl.selected[0] !== press.id) return;
+    release();
+    waiting.push(press);
+    // A text that was refused before is sent again when the page is drawn, in a turn of its own.
+    if (press.slow) setTimeout(next); else queueMicrotask(() => queueMicrotask(() => queueMicrotask(next)));
+  });
+
+  /** Opens the text of the first click that waits, once the app has answered. */
+  function next() {
+    if (!canvas.isConnected) waiting = [];
+    if (!waiting.length) return;
+    if (ctrl.busy()) { setTimeout(next, AGAIN); return; }
+    write(/** @type {Press} */ (waiting.shift()));
+    // The author has gone on to another text meanwhile. This one is finished as any other that is left.
+    if (waiting.length) { ctrl.focusBlock(waiting[0].id); setTimeout(next); }
+  }
+
+  /** @param {Press} press */
+  function write(press) {
+    const { letters } = press;
+    if (press.inside && press.epoch === ctrl.epoch) {
+      // What was a new paragraph has a block of its own now, and that is what is under the mouse.
+      const under = liveBlock(canvas, doc.elementFromPoint?.(press.x, press.y) ?? null) ?? nodeOf(press.id);
+      if (under && takesWords(blockOf(under.dataset.blockId))) {
+        press.id = under.dataset.blockId ?? '';
+        if (!under.querySelector(TEXT)) aim(press, under);
+      }
+    }
+    const there = press.epoch === ctrl.epoch && ctrl.hasBlock(press.id);
+    // Refused, a text is still open with its words, and the author is back in it.
+    const kept = there ? /** @type {HTMLTextAreaElement | null} */ (nodeOf(press.id)?.querySelector(TEXT)) : null;
+    if (kept) kept.focus({ preventScroll: true });
+    else if (there && canFocusCanvas(canvas) && ctrl.focusBlock(press.id)) {
+      const node = nodeOf(press.id);
+      if (node && deepActiveElement(canvas) === node) open(node);
+    }
+    const box = /** @type {HTMLTextAreaElement | null} */ (deepActiveElement(canvas));
+    if (!box?.matches(TEXT) || !nodeOf(press.id)?.contains(box)) {
+      if (letters) sayKey(canvas, `Not written: “${letters}”. ${there ? 'This text can’t be edited now.'
+        : 'The text it was for is gone.'}`);
+      return;
+    }
+    // A template's words are marked, for the next letter to replace.
+    if (!kept && press.at !== undefined && box.value === press.words && box.selectionStart === box.selectionEnd) {
+      box.setSelectionRange(press.at, press.at);
+    }
+    if (!letters) return;
+    box.setRangeText(letters, box.selectionStart, box.selectionEnd, 'end');
+    const { InputEvent } = /** @type {Window & typeof globalThis} */ (doc.defaultView);
+    box.dispatchEvent(new InputEvent('input', { bubbles: true, data: letters, inputType: 'insertText' }));
+  }
+
+  canvas.addEventListener('keydown', (ev) => {
+    const press = waiting.at(-1);
+    if (!press || isTextInput(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
+    if (/^(Shift|Alt|AltGraph|Control|CapsLock|Dead|Process|Unidentified)$/.test(ev.key)) return;
+    const letter = [...ev.key].length === 1;
+    // Another key is for the block: the author doesn't want the text after all.
+    if (!letter && !press.letters) { waiting.pop(); return; }
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (letter) press.letters += ev.key;
+    else if (ev.key === 'Backspace') press.letters = [...press.letters].slice(0, -1).join('');
+  }, true);
+
+  // Where a click writes, the mouse says so.
+  canvas.addEventListener('pointerover', (ev) => {
+    const node = ev.pointerType === 'mouse' ? liveBlock(canvas, ev.target) : null, host = node && textHost(node);
+    if (!node || !host?.contains(/** @type {Node} */ (ev.target))) return;
+    const block = blockOf(node.dataset.blockId);
+    host.style.cursor = takesWords(block) && block?.binding == null && !ctrl.isReadOnly() ? 'text' : '';
+  });
+}

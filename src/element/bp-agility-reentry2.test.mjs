@@ -109,7 +109,7 @@ describe('<bp-agility> focus/render/rebinding re-entrancy in Chrome', { skip }, 
       el.section = ${JSON.stringify(S1)};
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     })()`);
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
   };
 
   test('1. A blur -> focus B -> B blur assigns s2 does not leave an empty canvas', async () => {
@@ -223,7 +223,7 @@ describe('<bp-agility> focus/render/rebinding re-entrancy in Chrome', { skip }, 
         el.focusBlock('b');
       }, { capture: true, once: true });
     })()`);
-    await tab.click('[data-block-id="a"]');
+    await tab.chooseBlock('[data-block-id="a"]');
     const res = await tab.evaluate(STATE);
     assert.equal(res.sectionId, 's2');
     assert.deepEqual(res.selected, ['b']);

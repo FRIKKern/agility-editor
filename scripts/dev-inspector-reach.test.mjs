@@ -9,7 +9,7 @@ import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
 import { pickWidth } from '../test-support/view-tools.mjs';
 
 const HEIGHT = 900;
-// Shorter than the header and canvas above Block content at any font, so only a click shows it.
+// Shorter than the header and canvas above Block content at any font, so a click shows it.
 const SHORT = 600;
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
 
@@ -57,7 +57,7 @@ const MEASURE = `(() => {
 
 const selectBlock = async (tab, id) => {
   await tab.evaluate(`document.querySelector(${JSON.stringify(block(id))}).scrollIntoView({ block: 'nearest' })`);
-  await tab.click(block(id));
+  await tab.chooseBlock(block(id));
   await until(() => tab.evaluate(`document.querySelector(${JSON.stringify(block(id))})
     .getAttribute('aria-selected') === 'true'`), `${id} to be selected`);
 };

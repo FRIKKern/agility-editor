@@ -125,7 +125,7 @@ for (const method of ['pointer', 'keyboard']) {
     const tab = await openEditor(t, 1280, method === 'pointer' ? 'light' : 'dark', undefined, evidence);
     const { evaluate, shot } = tab;
     const initial = await start(tab, 'wide');
-    await tab.click(HEADING);
+    await tab.chooseBlock(HEADING);
     await evaluate(PAINT);
     const one = await evaluate(READ);
     selection(one, ['h1']);
@@ -173,7 +173,7 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     const { evaluate, shot } = tab;
     const { press, type } = keyboard(tab.send);
     const initial = await start(tab, 'compact');
-    await tab.click(HEADING);
+    await tab.chooseBlock(HEADING);
     const before = await evaluate(READ);
     selection(before, ['h1']);
     assert.equal(before.focus, 'h1');
@@ -218,7 +218,7 @@ test('M2.3 C03 the title left empty: stored, its word shown, and no publish befo
   const tab = await openEditor(t, 390, 'light', undefined, evidence), { evaluate } = tab;
   const { press, type } = keyboard(tab.send);
   await start(tab, 'compact');
-  await tab.click(HEADING);
+  await tab.chooseBlock(HEADING);
   const before = await evaluate(READ), original = before.title;
   await press('Enter');
   await press('a', MOD);
