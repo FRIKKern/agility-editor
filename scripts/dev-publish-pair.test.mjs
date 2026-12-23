@@ -128,7 +128,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.ok(Math.abs(first.edges[0] - first.edges[1]) < 1, `${at}: one left edge ${first.edges}`);
         assert.equal(first.reset, null, `${at}: Reset is not drawn until More opens`);
         assert.equal(first.editsInBar, true, `${at}: Undo, Redo and View share the editor's bar`);
-        const air = Math.min(80, Math.max(32, width / 20)); // As over a reader's title.
+        const air = Math.min(80, Math.max(32, width / 20)); // A reader has it.
         assert.ok(Math.abs(first.canvas.top - first.bar.bottom - air) <= 12,
           `${at}: air ${JSON.stringify([first.bar, first.canvas])}`);
         assert.ok(Math.abs(first.redo.top - first.undo.top) < 1 && first.redo.left >= first.undo.right - 1,
