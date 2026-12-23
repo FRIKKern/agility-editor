@@ -8,7 +8,6 @@
 // (panel-line-said.js). From 1660 px the panel is a column beside the page, with no line (index.html).
 import { createChromeButton } from './button.js';
 import { NARROW } from './panel-add.js';
-import { scrollClear } from './panel-line-clear.js';
 import { markForm } from './panel-line-fields.js';
 import { mountLineSaid } from './panel-line-said.js';
 import { withShort } from './said-fit.js';
@@ -16,6 +15,7 @@ import { ONLY_BLOCK } from '../ops/remove-block.js';
 
 /** 700 px, and more as the text gets larger. */
 const WIDE = '(width >= 43.75em)';
+const GAP = 8;
 withShort(ONLY_BLOCK, 'Add another block before deleting it.');
 /** The name's row where it stands alone, and the line's height with it. With nothing chosen there is no name. */
 const NAME = '1.75rem', TALL = `calc(${NAME} + 0.5rem + var(--ui-spacing)*9)`;
@@ -23,13 +23,6 @@ const NAME = '1.75rem', TALL = `calc(${NAME} + 0.5rem + var(--ui-spacing)*9)`;
 
 /** Opens the form, before something puts the focus in a field of it. @param {Element | null | undefined} inspector */
 export const openForm = (inspector) => { if (inspector) forms.get(inspector)?.(); };
-
-/** Puts the focus in a field of the panel. The form opens first where the closed line hasn't the field.
- * @param {HTMLElement} field */
-export function enterField(field) {
-  if (!field.getClientRects?.().length) openForm(field.closest?.('.inspector'));
-  field.focus();
-}
 
 /** @param {{ doc: Document, editor: Element, inspector?: Element | null, popover?: { open?: boolean },
  *   say?: (words: string) => void }} ctx `popover` is + Block's menu */
@@ -141,8 +134,17 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     draw();
   };
 
-  /** A pointer that is down may begin a drag: then the page stays, and the panel goes down (block-inspector-row.js). */
-  const reveal = () => { if (!pressed) scrollClear(doc, editor, aside); };
+  /** The form that opened may lie over the block it is about: the page scrolls the block clear of it. The block just
+   * chosen isn't marked yet. A pointer that is down may begin a drag: then it waits (block-inspector-row.js). */
+  const reveal = () => {
+    const [id] = /** @type {{ selected?: string[] }} */ (/** @type {unknown} */ (editor)).selected ?? [];
+    const block = [...editor.querySelectorAll('[data-slot=agility-block]')]
+      .find((node) => node.getAttribute('data-block-id') === id)?.getBoundingClientRect();
+    if (!block || pressed) return;
+    const top = parseFloat(win.getComputedStyle(doc.documentElement).scrollPaddingTop) || 0;
+    const over = block.bottom + GAP - aside.getBoundingClientRect().top;
+    if (over > 0) win.scrollBy({ top: Math.max(0, Math.min(over, block.top - top - GAP)), behavior: 'instant' });
+  };
 
   const said = mountLineSaid({ editor, panel, closed: () => !shown && !beside(), open: () => open(true) });
   forms.set(aside, () => open(true));
@@ -174,11 +176,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
   // Another block, or one that is filled from a field now: the line has other fields.
   for (const type of ['select', 'ops']) editor.addEventListener(`bp-agility:${type}`, draw);
   for (const size of [media, narrow]) size.addEventListener?.('change', draw);
-  // Whether a block is chosen, and whether there is a name to show: a page put in anew sends no choice.
-  const watch = new win.MutationObserver(draw);
-  for (const node of [actions, ...title ? [title] : []]) {
-    watch.observe(node, { attributes: true, attributeFilter: ['hidden'] });
-  }
+  new win.MutationObserver(draw).observe(actions, { attributes: true, attributeFilter: ['hidden'] });
   // Another width, a longer name, larger text, or a block of another kind: the line has other room.
   const sized = win.ResizeObserver && new win.ResizeObserver(draw);
   for (const node of [page, name, ...panel.querySelectorAll(':scope > [data-in-line]')]) sized?.observe(node);

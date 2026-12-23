@@ -25,8 +25,7 @@ export function createFormInspector(doc, options) {
   const { node, stack } = inspectorGroup(doc, 'form');
   const items = doc.createElement('div');
   // The form's own boxes stand in columns, and so do the questions, over the whole width.
-  items.style.cssText = `${COLUMNS};grid-column:1/-1;align-items:start;`
-    + 'gap:var(--agility-gap-m, calc(var(--ui-spacing)*4))';
+  items.style.cssText = `${COLUMNS};grid-column:1/-1;gap:var(--agility-gap-m, calc(var(--ui-spacing)*4))`;
   const add = createChromeButton(doc, 'Add question', () => rows.addAfter(rows.length - 1));
   Object.assign(add.slot.dataset, { variant: 'outline', size: 'sm' });
   add.slot.style.cssText = 'grid-column:1/-1;justify-self:start';

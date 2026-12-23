@@ -10,8 +10,6 @@ import { boundNote } from '../src/canvas/text-edit.js';
 import { FILLED_SHORT } from '../src/element/canvas-writing.js';
 import { deletedSaid } from '../src/element/key-note.js';
 import '../src/chrome/panel-line.js';
-import { allComing, goneWords, hereWords, lookWords, readyWords, REFUSED, refusedWords }
-  from '../src/element/picture-new-words.js';
 import { BOUND_BLOCK, ONLY_BLOCK } from '../src/ops/remove-block.js';
 
 /** @param {import('../src/model/types.js').Section} page
@@ -34,11 +32,7 @@ export function panelSentences(page, add) {
   for (const words of [unreadable(file), tooManyPixels(file, 12000, 9000), PAGE_FULL, MOVING_TOO_LARGE, MOVING_HELD,
     jobs.TOO_SLOW, jobs.REFUSED, jobs.CHANGED, jobs.STOPPED, jobs.FAILED, jobs.SAME, jobs.READY, LOAD_ERROR,
     jobs.comingWords(file), jobs.landedWords(kept), jobs.landedWords({ ...kept, worse: true }),
-    jobs.landedWords({ src: 'data:image/webp;base64,A' }), REFUSED, goneWords(file), hereWords(file),
-    lookWords(file, { ...kept, worse: true }), refusedWords(file, 'The page is closed for changes.'),
-    refusedWords(file, 'This page is being published by someone else, and is closed until that is done.'),
-    allComing([file, file]), readyWords(1), readyWords(2)]) {
-    add(words, /[Aa]dded|opened|pixels|room|already|eady|load|show it|too big|GIF|on the page/,
-      { short: shortOf(words) });
+    jobs.landedWords({ src: 'data:image/webp;base64,A' })]) {
+    add(words, /[Aa]dded|opened|pixels|room|already|eady|load|show it|too big|GIF/, { short: shortOf(words) });
   }
 }
