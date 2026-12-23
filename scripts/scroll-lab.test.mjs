@@ -1,22 +1,162 @@
-// LAB: what a wheel does on the short page and on a longer one.
+// Publish request that waits, in the browser: with the mouse and the keyboard, a press says why in the bar and moves
+// focus to the one next thing, at 1440 and 390 px, with normal text and text twice as large. Nothing in the header
+// moves, the page doesn't scroll sideways, and nothing is published.
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout as pause } from 'node:timers/promises';
-import { lookTab, query } from '../test-support/look-tab.mjs';
+import { keyboard } from '../test-support/dev-editor-tab.mjs';
+import { lookTab, query, until } from '../test-support/look-tab.mjs';
+import { findChrome } from './lib/chrome.mjs';
+import { is } from './lib/keyboard-journey.mjs';
 
-const line = (id, i) => ({ id, type: 'paragraph', text: `Stop ${i} is by the water.`, wide: [1 + 2 * i, 1, 3 + 2 * i, 12],
-  compact: [1 + 3 * i, 1, 4 + 3 * i, 9] });
-for (const [count, height] of [[3, 500], [3, 300], [15, 500]]) test(`${count} blocks, ${height} px`, { timeout: 90000 }, async (t) => {
-  const { view, open, evaluate, send } = await lookTab(t, Array.from({ length: count }, (_, i) => line(`b${i}`, i)),
-    undefined, { mouse: true });
-  await view(1440, 'light', height);
-  await open('/', `${query('bp-agility')}?.readOnly === false`, 'light');
-  const look = () => evaluate(`(() => { const at = document.elementFromPoint(700, 300) ?? document.elementFromPoint(700, 200);
-    return { scrollY, page: document.documentElement.scrollHeight, window: innerHeight,
-      under: at?.closest('[data-slot]')?.dataset.slot ?? at?.localName,
-      scrolled: [...document.querySelectorAll('*')].filter((n) => n.scrollTop > 0).map((n) => n.className || n.localName) };
-  })()`);
-  const before = await look();
-  await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 700, y: height * 0.6, deltaX: 0, deltaY: 200 });
-  await pause(1500);
-  console.log(`WHEEL ${count} blocks ${height} px: ${JSON.stringify(before)} -> ${JSON.stringify(await look())}`);
+const EVIDENCE = process.env.AGILITY_EVIDENCE_DIR;
+const EDITOR = query('bp-agility');
+const CHECK = '#check [data-slot=button]';
+const PUBLISH = '[data-slot=agility-publish] [data-slot=button]';
+const SHOW = '#proof-issues [data-slot=button]';
+const RETRY = '#retry-save [data-slot=button]';
+const WHY = '[data-slot=agility-publish-why]';
+const PAGE = [
+  { id: 'main', type: 'heading', heading: 'Trail guide', level: 1, wide: [1, 1, 3, 12], compact: [1, 1, 3, 9] },
+  { id: 'notes', type: 'heading', heading: 'Trail notes', level: 3, wide: [3, 1, 5, 12], compact: [3, 1, 5, 9] },
+  { id: 'body', type: 'paragraph', text: 'Start at the gate and keep left at the fork.', wide: [5, 1, 7, 12],
+    compact: [5, 1, 8, 9] },
+];
+/** More below it than a window of 500 px holds, so there is somewhere to scroll. */
+const LONG = [...PAGE, ...Array.from({ length: 12 }, (_, i) => ({ id: `more${i}`, type: 'paragraph',
+  text: `Stop ${i + 1} is by the water.`, wide: [7 + 2 * i, 1, 9 + 2 * i, 12],
+  compact: [8 + 3 * i, 1, 11 + 3 * i, 9] }))];
+/** The heading that skips a level blocks the page. */
+function prove(/** @type {string} */ _origin, /** @type {any} */ { rev }) {
+  return { bundle: { rev, status: 'fail', laws: [{ id: 'skipped-heading-level', status: 'fail', measured: 1 }],
+    diffs: [320, 375, 768, 1280, 1440].map((width) => ({ width, changed_px: 0 })) },
+  findings: [{ law: 'skipped-heading-level', blockId: 'notes', level: 3, previous: 1 }] };
+}
+const PLACES = `['.top', '#check [data-slot=button]', '[data-slot=agility-publish] [data-slot=button]',
+  'ui-button[aria-label=Undo] [data-slot=button]', '[data-slot=agility-canvas]'].map((part) => {
+  const { left, top, width } = document.querySelector(part).getBoundingClientRect();
+  return [left, top + scrollY, width].map(Math.round);
+})`;
+const SAID = `(() => { const node = ${query(WHY)}, bar = ${query('[data-slot=agility-bar]')};
+  return { text: node.textContent, seen: node.checkVisibility() && node.getBoundingClientRect().height > 0,
+    inside: node.getBoundingClientRect().right <= innerWidth && bar.contains(node),
+    page: document.documentElement.scrollWidth <= innerWidth }; })()`;
+
+test('a waiting Publish request says why and leads to what comes first', { timeout: 240000, skip: !findChrome() },
+  async (t) => {
+    const look = await lookTab(t, PAGE, undefined, { prove });
+    const { view, open, evaluate, send, click } = look, { press } = keyboard(look);
+    const paint = () => evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    for (const [width, large, theme] of /** @type {[number, boolean, string][]} */ ([[1440, false, 'light'],
+      [1440, true, 'light'], [390, false, 'light'], [390, true, 'light'], [390, false, 'dark']])) {
+      const at = `${width}-${large ? 200 : 100}-${theme}`;
+      const shot = async (/** @type {string} */ name) => {
+        await paint();
+        if (!EVIDENCE) return;
+        await mkdir(EVIDENCE, { recursive: true });
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(EVIDENCE, `why-${at}-${name}.png`), Buffer.from(data, 'base64'));
+      };
+      await send('Page.setFontSizes', { fontSizes: large ? { standard: 32, fixed: 26 } : { standard: 16, fixed: 13 } });
+      await view(width, theme, 844);
+      await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, theme);
+      await evaluate('document.fonts.ready.then(() => true)');
+      await paint();
+      const before = await evaluate(PLACES);
+      await shot('1-before');
+
+      // With the keyboard: one Tab on from Check page, and Enter goes back to it.
+      await evaluate(`${query(CHECK)}.focus()`);
+      await press('Tab');
+      ok(await evaluate(is(PUBLISH)), `${at}: Tab reaches it while it waits`);
+      deepEqual(await evaluate(`(({ ariaDisabled, title }) => [ariaDisabled, title])(${query(PUBLISH)})`),
+        ['true', 'Run Check page first'], at);
+      await shot('2-focus');
+      await press('Enter');
+      ok(await evaluate(is(CHECK)), `${at}: focus is on Check page`);
+      const said = await until(() => evaluate(SAID), ({ seen }) => seen);
+      deepEqual(said, { text: 'Run Check page first.', seen: true, inside: true, page: true }, at);
+      deepEqual(await evaluate(PLACES), before, `${at}: nothing moves`);
+      await shot('3-check-first');
+
+      await press('Enter');
+      await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => text === 'Blocked');
+      equal(await evaluate(`${query(WHY)}.textContent`), '', `${at}: that answer is over`);
+      await evaluate('scrollTo(0, 0)');
+      await click(PUBLISH);
+      ok(await evaluate(is(SHOW)), `${at}: focus is on the first thing to mend`);
+      const next = await until(() => evaluate(SAID), ({ seen }) => seen);
+      deepEqual(next, { text: 'Fix the issue in Proof first.', seen: true, inside: true, page: true }, at);
+      const [top, bottom, high] = await evaluate(`(({ top, bottom }) => [top, bottom, innerHeight])(
+        ${query(SHOW)}.getBoundingClientRect())`);
+      ok(top >= 0 && bottom <= high, `${at}: it is whole in the window (${top}–${bottom} of ${high})`);
+      equal(await evaluate(`${query('#proof-next')}.hidden`), true, `${at}: nothing is published`);
+      await shot('4-blocked');
+      await evaluate('scrollTo(0, 0)');
+      await paint();
+      deepEqual(await evaluate(PLACES), before, `${at}: nothing moves`);
+
+      // A save that failed says so in the bar, and stays there. Space on Publish request leads to its button.
+      await evaluate(`(() => {
+        const real = window.fetch;
+        window.fetch = async (path, init) => {
+          if (path !== '/api/draft' || init?.method !== 'PUT') return real(path, init);
+          window.fetch = real;
+          return Response.json({ error: 'Save failed' }, { status: 500 });
+        };
+        ${EDITOR}.apply({ op: 'patch-block', id: 'body', set: { text: 'Start at the gate, ${at}.' } });
+      })()`);
+      await until(() => evaluate(`${EDITOR}.hasAttribute('draft-unsaved') && !${query(RETRY)}.closest('[hidden]')`),
+        Boolean);
+      await evaluate(`${query(PUBLISH)}.focus()`);
+      await press(' ');
+      ok(await evaluate(is(RETRY)), `${at}: focus is on Retry save`);
+      const error = await evaluate(`${query('#draft-error')}.textContent`);
+      ok(error.startsWith('Draft not saved.'), `${at}: ${error}`);
+      deepEqual(await evaluate(`[${query('#draft-error')}.checkVisibility(), ${query(WHY)}.textContent]`), [true, ''],
+        `${at}: the error keeps its place`);
+      await shot('5-not-saved');
+      await press('Enter');
+      await until(() => evaluate(`!${EDITOR}.hasAttribute('draft-unsaved') && !${EDITOR}.hasAttribute('draft-saving')`),
+        Boolean);
+    }
+  });
+
+for (const y of [300, 0]) test(`LAB ${y} ` + `a press with a text open waits for its save, then hears what comes first${
+  ''}`, {
+  timeout: 90000, skip: !findChrome(),
+}, async (t) => {
+  const { view, open, evaluate, send, click, key } = await lookTab(t, PAGE, undefined,
+    { mouse: true });
+  await view(1440, 'light', 500);
+  await open('/', `${EDITOR}?.readOnly === false && !${query('#check')}.hasAttribute('disabled')`, 'light');
+  await evaluate(`{ const real = fetch, go = new Promise((done) => { window.letSave = done; });
+    window.fetch = async (path, init) => {
+      const answer = await real(path, init);
+      if (init?.method === 'PUT') await go;
+      return answer; }; }`);
+  await evaluate(`${EDITOR}.focusBlock('body')`);
+  await key('Enter');
+  await until(() => evaluate("document.activeElement?.localName === 'textarea'"), Boolean);
+  await send('Input.insertText', { text: ' Then right.' });
+  await evaluate('scrollTo(0, 0)');
+  await click(PUBLISH);
+  const words = () => evaluate(`${query(WHY)}.textContent`);
+  await until(words, (text) => text === 'Wait for the save to finish.');
+  deepEqual(await evaluate(`[${EDITOR}.hasAttribute('readonly'), ${EDITOR}.getAttribute('draft-saving')]`),
+    [false, 'save'], 'the author can write on');
+  ok(await evaluate(is(PUBLISH)), 'focus stays meanwhile');
+  const look = () => evaluate(`(() => { const at = document.elementFromPoint(700, ${y} || 200), up = [];
+    for (let n = at; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1)
+      up.push([n.dataset.slot || n.className || n.localName, getComputedStyle(n).overflowY,
+        getComputedStyle(n).overscrollBehaviorY, n.scrollTop, n.scrollHeight, n.clientHeight].join(' '));
+    const c = document.querySelector('[data-slot=agility-canvas]').getBoundingClientRect();
+    return { scrollY, page: document.documentElement.scrollHeight, under: at.outerHTML.slice(0, 90), up,
+      canvas: [c.top, c.bottom] }; })()`);
+  console.log(`LOOK ${y} before ${JSON.stringify(await look())}`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 700, y: y || 200, deltaX: 0, deltaY: 200 });
+  await new Promise((done) => { setTimeout(done, 1500); });
+  console.log(`LOOK ${y} after ${JSON.stringify(await look())}`);
+  await evaluate('letSave()');
 });

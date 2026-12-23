@@ -148,8 +148,9 @@ for (const scrolls of [false, true]) test(`a press with a text open waits for it
     [false, 'save'], 'the author can write on');
   ok(await evaluate(is(PUBLISH)), 'focus stays meanwhile');
   if (scrolls) {
-    deepEqual(await evaluate('[scrollY, document.documentElement.scrollHeight >= innerHeight + 200]'), [0, true],
-      'at the top, with room below');
+    deepEqual(await evaluate(`[scrollY, document.documentElement.scrollHeight >= innerHeight + 200,
+      !!document.elementFromPoint(700, 300).closest('[data-slot=agility-canvas]')]`), [0, true, true],
+    'at the top, with room below, and the wheel over the page and not over a panel');
     await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 700, y: 300, deltaX: 0, deltaY: 200 });
     await until(() => evaluate('scrollY'), (y) => y > 100);
     // The wheel's own movement has ended once ten frames stand still.
