@@ -90,7 +90,8 @@ export function sentences(page, touch) {
   add(FILLED_SHORT, /^Filled from a field/);
   add('A letter was not written, because the page waited for an answer. Write it again.', /not written.*again/);
   add('The page waits for an answer. Letters are kept, but that key did nothing.', /key did nothing/);
-  for (const why of ['This text can’t be edited now.', 'The text it was for is gone.', 'The text was no longer open.']) {
+  for (const why of ['This text can’t be edited now.', 'The text it was for is gone.',
+    'The text was no longer open.']) {
     add(`Not written: “Warm water from the harbour”. ${why}`, /^Not written: “/);
   }
   if (!touch) add(NEW_PAGE, /^Enter goes on to the text\.$/); // by touch nothing is said
