@@ -248,17 +248,18 @@ test('a page opened anew lets go of the steps of every page, and of nothing else
     ownKeys: () => [...kept.keys()],
     getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
   });
-  const store = historyStore(/** @type {any} */ ({ sessionStorage,
+  const open = () => historyStore(/** @type {any} */ ({ sessionStorage,
     performance: { getEntriesByType: () => [{ type }] } }));
   const a = draft('page-a', '10'), history = { undo: steps(1), redo: [], fields: [] };
-  const save = () => { store.save(a, history); store.save(draft('page-b', '10'), history); };
+  const save = () => { const store = open(); store.save(a, history); store.save(draft('page-b', '10'), history); };
   for (type of ['reload', 'back_forward']) {
     save();
-    assert.deepEqual(store.load(a).history, history, type);
+    assert.deepEqual(open().load(a).history, history, type);
   }
   for (type of ['navigate', 'prerender']) {
     save();
+    const store = open();
+    assert.deepEqual([...kept.keys()], ['theme'], `${type}: before the page is read`);
     assert.deepEqual(store.load(a), {}, type);
-    assert.deepEqual([...kept.keys()], ['theme'], type);
   }
 });

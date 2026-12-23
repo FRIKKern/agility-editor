@@ -209,6 +209,15 @@ for (const [what, { on, run, undo, to }] of Object.entries(ON)) test(`goes on: $
   await goesOn(tab, undo, to);
 });
 
+test('Opened anew, Undo starts over also when the page couldn’t be read at first', async (t) => {
+  const tab = await edited(t);
+  tab.failRead();
+  await tab.visit();
+  assert.equal(tab.kept(), EMPTY, 'before the page is there');
+  await tab.reload();
+  await startsOver(tab, { heading: 'Two' });
+});
+
 test('a first edit that is refused, and then a reload, says nothing: no steps were kept', async (t) => {
   const tab = await openReloadTab(t);
   const heading = 'Theirs';

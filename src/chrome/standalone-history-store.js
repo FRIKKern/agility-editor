@@ -137,11 +137,12 @@ export function historyStore(win) {
     // No steps were kept, or this tab reset the page itself, or it can't be told whose version this is.
     return !kept || sent?.doubt || (next && sent.start && draft.start) ? null : undefined;
   }
+  // Before the page is read: that may fail, and the reload after it is no visit.
+  if (isVisit()) clear();
   return {
     /** @param {Draft} draft @returns {{ history?: History, changed?: boolean, lost?: boolean }} */
     load(draft) {
       try {
-        if (isVisit()) clear();
         const kept = keptFor(draft);
         if (kept === null) { drop(draft); return {}; }
         if (!kept) { drop(draft); return { changed: true }; }

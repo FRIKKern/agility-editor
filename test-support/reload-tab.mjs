@@ -83,6 +83,7 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false, agent } =
   /** @type {(fields: any[]) => void} */ let setFields;
   const open = async (/** @type {string} */ type) => {
     came = type;
+    const shut = unread;
     document.body.replaceWith(template.cloneNode(true));
     editor = document.querySelector('bp-agility');
     if (remote) {
@@ -93,7 +94,7 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false, agent } =
       ({ setFields } = ctx);
       return (draft) => { heard = draft.rev; };
     } }]);
-    assert.equal(editor.readOnly, false, 'the page opened');
+    assert.equal(editor.readOnly, shut, 'it opened if it was read');
   };
   const reload = () => open('reload');
   const text = (/** @type {string} */ id) => document.getElementById(id).textContent;
@@ -133,7 +134,7 @@ export async function openReloadTab(t, { barkpark: onBarkpark = false, agent } =
     /** The revision the server last told the page of. */
     get heard() { return heard; },
     reload, draft,
-    /** The page is opened anew in this tab, from a link or the address. */
+    /** From a link or the address. */
     visit: () => open('navigate'),
     /** The author went to another page and pressed Back. */
     back: () => open('back_forward'),
