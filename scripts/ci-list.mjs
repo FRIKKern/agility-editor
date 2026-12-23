@@ -5,7 +5,6 @@
 // A draft (DRAFT=true) gets `checks` and the tests near its change, under names of their own; where those can't be
 // told, it gets the whole list (scripts/ci-near.mjs).
 import { appendFileSync, readFileSync } from 'node:fs';
-import { nearParts } from './ci-near.mjs';
 
 export const CAP = 15;
 export const PLACES = [1, 2, 3, 4];
@@ -81,7 +80,7 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const data = file ? readFileSync(file, 'utf8') : null;
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
-  const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  const { judge } = plan(changed), matrix = { include: [{ name: 'lab, top row pictures', run: 'LAB_BASE=0197ea995166f76fdd6fcebfb80f1670cf3dde06 LAB_A=347c2c8885759abb81c7816b829ca22dab5633c4 sh scripts/lab-row.sh', minutes: 15, place: 3 }, ...JOBS.map((j) => ({ ...j, run: j.run.replace('node scripts/ci-tests.mjs', 'AGILITY_EVIDENCE_DIR= node scripts/ci-tests.mjs') }))] }; // LAB
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
