@@ -48,6 +48,21 @@ test('it waits from the press itself, until what was lifted has landed', async (
   }
 });
 
+test('a press moves the focus, and the blur of what had it does not end the press: the window’s does', async (t) => {
+  for (const window of [false, true]) {
+    const me = open(t), over = me.ask();
+    me.on.pointerdown({ target: me.page });
+    me.on.blur({ target: window ? me.view : me.beside });
+    me.wait(1000);
+    assert.equal(me.idle(), Number(window));
+    if (!window) me.on.pointerup({});
+    me.wait(400);
+    assert.equal(me.idle(), 1);
+    await over;
+    t.mock.timers.reset();
+  }
+});
+
 test('a press beside the page, or one whose end never came, holds nothing back', (t) => {
   const me = open(t);
   me.ask();
