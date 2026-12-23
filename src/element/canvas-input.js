@@ -69,7 +69,7 @@ export function createCanvas(doc, ctrl) {
   /** @type {Record<import('../canvas/open-form.js').Kind, Set<() => void>>} */
   const held = { text: new Set(), step: new Set() };
   // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
-  let pressing = false, down = false;
+  let pressing = false, down = false, menu = false;
   const take = (/** @type {(keyof typeof held)[]} */ ...kinds) => {
     for (const kind of kinds) {
       const runs = [...held[kind]];
@@ -89,17 +89,19 @@ export function createCanvas(doc, ctrl) {
     if (held.step.size && carries()) take('text', 'step');
     setTimeout(release);
   };
-  // A press whose end never came, as when a menu took it, is over when the mouse moves without a button, at a key, or
-  // when the window is left. Keys belong to a block that is carried.
+  // A press whose end never came is over when the mouse moves without a button, or when the window is left. Where a
+  // menu can have taken it, by the right button or Ctrl and a click, also at a key. Else a key can be the author's next
+  // letter.
   const LOST = /** @type {[() => any, string][]} */ ([[() => doc, 'pointermove'], [() => doc, 'keydown'],
     [() => doc.defaultView, 'blur']]);
   const lost = (/** @type {any} */ { type, target, pointerType, buttons }) => {
     if (!pressing) return;
     if (type === 'pointermove' ? pointerType === 'mouse' && !buttons
-      : type === 'blur' ? target === doc.defaultView : !carries()) end();
+      : type === 'blur' ? target === doc.defaultView : menu) end();
   };
-  canvas.addEventListener('pointerdown', () => {
+  canvas.addEventListener('pointerdown', ({ button, ctrlKey }) => {
     pressing = down = true;
+    menu = button === 2 || ctrlKey;
     for (const type of ['pointerup', 'pointercancel']) doc.addEventListener?.(type, end, { once: true, capture: true });
     for (const [at, type] of LOST) at()?.addEventListener?.(type, lost, true);
   });

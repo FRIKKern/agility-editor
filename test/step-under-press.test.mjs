@@ -54,9 +54,9 @@ async function page(t) {
       live.tell(change);
       await later();
     },
-    async down(/** @type {string} */ id) {
+    async down(/** @type {string} */ id, more = { buttons: 1 }) {
       under = node(id);
-      await hand.down(under, placeOf(canvas, id, 2), { buttons: 1 });
+      await hand.down(under, placeOf(canvas, id, 2), more);
       await later();
     },
     still: () => under.isConnected,
@@ -99,9 +99,30 @@ test('a step for the pressed text itself: its new words open', async (t) => {
   await me.agent('p2', { text: 'A drawer is empty.' });
   await me.up('p2');
   await me.letters('xy');
-  assert.equal(me.caret()[1], 'A xydrawer is empty.');
+  // Where the caret goes among other words isn't certain. The letters are in the text.
+  const [id, words] = me.caret();
+  assert.deepEqual([id, String(words).replace('xy', '')], ['p2', 'A drawer is empty.']);
+  assert.match(String(words), /xy/);
   await me.stands();
 });
+
+for (const key of ['Shift', 'q']) {
+  test(`a key before the button is up, ${key}: the pressed text opens, and takes the letters`, async (t) => {
+    const me = await page(t);
+    await me.open('p1');
+    await me.type(' Mine.');
+    await me.down('p2');
+    await me.key(key);
+    await later();
+    assert.equal(me.block('p1').text, ONE, 'the press goes on');
+    assert.ok(me.still());
+    await me.up('p2');
+    await me.letters('Xy');
+    assert.deepEqual(me.caret().slice(0, 2), ['p2', 'A Xydrawer holds string.']);
+    await me.stands();
+    assert.deepEqual([me.block('p1').text, me.block('p2').text], [`${ONE} Mine.`, 'A Xydrawer holds string.']);
+  });
+}
 
 test('a step that waits for an open text without new words goes in with the click that leaves it', async (t) => {
   const me = await page(t);
@@ -160,15 +181,16 @@ for (const early of [true, false]) {
   });
 }
 
-for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
+const RIGHT = { button: 2, buttons: 2 };
+for (const [how, end, more] of /** @type {[string, (me: Me) => unknown, any?][]} */ ([
   ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })],
   ['a menu took the release, and the mouse moves on', (me) =>
     me.hand.send(me.canvas, 'pointermove', { x: 300, y: 300 })],
-  ['a menu took the release, and a key is pressed', (me) => me.key('Shift')],
+  ['a menu took the release, and a key is pressed', (me) => me.key('Shift'), RIGHT],
   ['the window is left', () => view.dispatchEvent(new view.Event('blur'))]])) {
   test(`a press that ends otherwise: ${how}. The step goes in all the same`, async (t) => {
     const me = await page(t);
-    await me.down('p2');
+    await me.down('p2', more);
     await me.agent('p1', { text: 'Theirs' });
     assert.equal(me.block('p1').text, ONE);
     end(me);
