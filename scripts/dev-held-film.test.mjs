@@ -43,16 +43,15 @@ for (const theme of ['light', 'dark']) test(`the film, ${theme}`, {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; return true; })()`);
   /** The middle of a picture, or the handle beside a text, once the mouse is over it. @param {string} id */
   const hold = async (id) => {
-    const picture = id === 'b5', box = (/** @type {string} */ what) => evaluate(`(() => {
+    const box = (/** @type {string} */ what) => evaluate(`(() => {
       const r = ${what}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-    await evaluate(picture ? `${node(id)}.scrollIntoView({ block: 'center', behavior: 'instant' }); true`
-      : 'scrollTo({ top: 0, behavior: "instant" }); true');
+    await evaluate(`${node(id)}.scrollIntoView({ block: 'center', behavior: 'instant' }); true`);
     await paint();
     const middle = await box(`${node(id)}.firstElementChild`);
     await mouse('mouseMoved', { ...middle, x: middle.x + 1 });
     await mouse('mouseMoved', middle);
     await paint();
-    return picture ? middle : box(`${node(id)}.querySelector('[data-grip]')`);
+    return id === 'b5' ? middle : box(`${node(id)}.querySelector('[data-grip]')`);
   };
   /** @param {string} id @param {number} across @param {number} down how far it is carried
    * @param {'moved' | 'aside' | 'home'} what it must do @param {number} steps fewer is faster */
@@ -86,10 +85,12 @@ for (const theme of ['light', 'dark']) test(`the film, ${theme}`, {
     equal(now[0] !== was[0] ? 'moved' : now[1] !== was[1] ? 'aside' : 'home', what, `${id} ${across} ${down}`);
   };
   await take('b3', 0, 90, 'moved');
-  await take('b3', 130, 10, 'aside');
   await take('b5', 0, -130, 'moved');
-  if (theme === 'dark') return;
-  await take('b5', 0, 170, 'moved', 10);
-  await take('b3', 0, -230, 'moved');
-  await take('b3', 0, 25, 'home');
+  if (theme === 'light') {
+    await take('b5', 0, 100, 'moved', 10);
+    await take('b3', 0, -230, 'moved');
+    await take('b3', 0, 25, 'home');
+  }
+  // Last: once a block stands aside, the others can't go past each other by the mouse.
+  await take('b3', 130, 10, 'aside');
 });
