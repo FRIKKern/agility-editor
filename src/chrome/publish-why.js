@@ -3,6 +3,7 @@
 // and never publishes. The button keeps its name and stays disabled to a screen reader; its reason is its description.
 import { EMPTY_SLOT } from '../canvas/empty-page.js';
 import { WAITS } from './bar.js';
+import { goneOn } from './gone-on.js';
 import { putSaid, sayIn } from './said-place.js';
 
 const CHECK = ['#check [data-slot=button]'];
@@ -36,22 +37,28 @@ export function mountPublishWhy({ doc, editor, group }) {
   new Observer(covered).observe(box, { attributeFilter: ['hidden'] });
   // In reach of Tab also while it waits, so that its reason is read there.
   slot.closest('ui-button')?.setAttribute('focusable-when-disabled', '');
+  const author = goneOn(/** @type {Window} */ (doc.defaultView));
   /** The reason that was answered. */ let told = '';
-  const answer = () => {
+  /** @param {boolean} leads whether focus goes to what comes first */
+  const answer = (leads) => {
     const why = note.textContent ?? '';
     if (!slot.hasAttribute('data-disabled') || !slot.title) return;
     told = slot.title;
     sayIn(line, why.endsWith('.') ? why : `${why}.`);
     covered();
-    for (const part of LEADS[why] ?? []) {
+    if (leads) for (const part of LEADS[why] ?? []) {
       const next = /** @type {HTMLElement | null} */ (doc.querySelector(part));
       next?.focus(/** @type {FocusOptions} */ ({ focusVisible: true }));
       if (next && doc.activeElement === next) return;
     }
   };
-  slot.addEventListener('click', answer);
-  // The bar writes its reason again at every change. Another one ends the answer to the one before. After a wait, a
-  // press that closed a text and so began the save, the author who is still here gets the answer that now stands.
+  slot.addEventListener('click', () => {
+    author.start();
+    answer(true);
+  });
+  // The bar writes its reason again at every change. Another one ends the answer to the one before. After a wait, as
+  // when the press closed a text and so began the save, the author gets the answer that now stands, unless focus has
+  // gone to something else. One who has scrolled on is only told: neither focus nor the page moves.
   const follow = () => {
     slot.style.cursor = slot.title ? 'pointer' : '';
     if (slot.title === told) return;
@@ -59,7 +66,7 @@ export function mountPublishWhy({ doc, editor, group }) {
     told = '';
     quiet();
     // Not at once: what it leads to is let go with the same save.
-    if (waited && here()) setTimeout(() => { if (here()) answer(); });
+    if (waited && here()) setTimeout(() => { if (here()) answer(author.still()); });
   };
   new Observer(follow).observe(slot, { attributeFilter: ['title'] });
   follow();

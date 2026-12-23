@@ -39,9 +39,13 @@ function orderNotice(ctrl) {
   };
 }
 
-/** What the page itself waits for. A page its host holds read-only is just that. @param {Host} host */
-const waitsFor = (host) => host.getAttribute('readonly') === null
-  ? /** @type {Record<string, string>} */ (WAITS)[host.getAttribute('draft-saving') ?? ''] : undefined;
+/** What the page itself waits for. A page that is there and that its host holds read-only is just that.
+ * @param {Host} host */
+function waitsFor(host) {
+  const kind = host.getAttribute('draft-saving');
+  if (kind === 'load') return WAITS.load;
+  return kind === 'save' && host.getAttribute('readonly') === null ? WAITS.save : undefined;
+}
 
 /** The bar's state. @param {Host} host @param {Controller} ctrl */
 export function chromeState(host, ctrl) {

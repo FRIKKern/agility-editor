@@ -41,7 +41,7 @@ function open() {
     putSaid(editor, [node], kind);
     return node;
   };
-  return { doc, group, button, line, state, other, published: () => published };
+  return { doc, window, group, button, line, state, other, published: () => published };
 }
 const at = (/** @type {Document} */ doc) => {
   const node = doc.activeElement;
@@ -95,7 +95,8 @@ test('a reason that passes by itself is said, and focus stays where it was', asy
 });
 
 test('a press during a save is answered again when it lands, for an author who is still there, and once', async () => {
-  const { doc, button, line, state } = open(), check = /** @type {HTMLElement} */ (doc.querySelector('#check button'));
+  const { doc, window, button, line, state } = open();
+  const check = /** @type {HTMLElement} */ (doc.querySelector('#check button'));
   button.tabIndex = 0;
   const press = () => {
     button.focus();
@@ -116,6 +117,15 @@ test('a press during a save is answered again when it lands, for an author who i
   await turn();
   await turn();
   assert.deepEqual([line.textContent, doc.activeElement], ['', button]);
+  // An author who has scrolled on is told, and neither focus nor the page moves.
+  for (const type of ['wheel', 'touchmove', 'keydown']) {
+    press();
+    window.dispatchEvent(new window.Event(type));
+    state(NOT_CHECKED);
+    await turn();
+    await turn();
+    assert.deepEqual([line.textContent, doc.activeElement], ['Run Check page first.', button], type);
+  }
   // Nor is an author who has gone on fetched back. A save that failed leads to its own way out.
   press();
   check.focus();
@@ -138,8 +148,9 @@ test('only a page its host holds is read-only: a save and a page on its way are 
     readOnly: Object.keys(attributes).length > 0, redoTitle: none, canRedo: no,
     getAttribute: (/** @type {string} */ name) => attributes[name] ?? null }), ctrl);
   assert.deepEqual([{}, { 'draft-saving': 'save' }, { 'draft-saving': 'load' }, { readonly: '' },
-    { readonly: '', 'draft-saving': 'save' }].map((attributes) => state(attributes).waits),
-  [undefined, WAITS.save, WAITS.load, undefined, undefined]);
+    { readonly: '', 'draft-saving': 'save' }, { readonly: '', 'draft-saving': 'load' }]
+    .map((attributes) => state(attributes).waits),
+  [undefined, WAITS.save, WAITS.load, undefined, undefined, WAITS.load]);
   assert.equal(state({ 'draft-saving': 'save' }).proofBlock, NOT_CHECKED);
 });
 
