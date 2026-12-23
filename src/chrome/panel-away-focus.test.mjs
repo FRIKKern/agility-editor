@@ -221,3 +221,62 @@ test('from the panel, with a text still open, Tab goes on to Proof, also as Opti
     equal(i.away('proof'), true, 'it was not wanted');
   }
 });
+
+/** A press as a mouse or a finger gives it, at one place in the window. @param {ReturnType<typeof open>} i
+ * @param {Element} at @param {string[]} types @param {number} [x] */
+const hand = (i, at, types, x = 100) => { for (const type of types) at.dispatchEvent(
+  new i.win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: 800 })); };
+const DOWN = ['pointerdown', 'mousedown'], UP = ['pointerup', 'mouseup', 'click'];
+
+test('the second press of a double-click never meets the panel that the first one brings', async (t) => {
+  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+  i.mount();
+  hand(i, words, DOWN);
+  i.select('p1');
+  hand(i, words, UP);
+  await sleep(150);
+  equal(i.away(), true, 'a second press may still come');
+  hand(i, words, DOWN);
+  await sleep(350);
+  equal(i.away(), true, 'and it is down');
+  hand(i, words, UP);
+  i.fire(words, 'dblclick');
+  await sleep(350);
+  ok(i.text());
+  equal(i.away(), true, 'the text is open');
+});
+
+test('a slower second press, where the panel has come up, is no press on it. Elsewhere, or later, it is', async (t) => {
+  const i = open(t), words = /** @type {Element} */ (i.doc.querySelector('[data-block-id=p1]'));
+  i.mount();
+  const first = async () => {
+    i.select();
+    await sleep(5);
+    equal(i.away(), true);
+    hand(i, words, DOWN);
+    i.select('p1');
+    hand(i, words, UP);
+    await sleep(340);
+    equal(i.away(), false);
+  };
+  await first();
+  hand(i, i.button('Delete block'), [...DOWN, ...UP]);
+  ok(i.block('p1'), 'nothing is deleted');
+  hand(i, i.button('Details'), [...DOWN, ...UP], 300);
+  equal(i.open(), true, 'a press at another place counts');
+  i.press('Details');
+  await first();
+  await sleep(500);
+  hand(i, i.button('Details'), [...DOWN, ...UP]);
+  equal(i.open(), true, 'and so does a later one');
+});
+
+test('chosen by key it comes at once, also right after a press', async (t) => {
+  const i = open(t), words = /** @type {HTMLElement} */ (i.doc.querySelector('[data-block-id=p1]'));
+  i.mount();
+  hand(i, words, [...DOWN, ...UP]);
+  i.key(words, 'ArrowDown');
+  i.select('p1');
+  await sleep(5);
+  equal(i.away(), false);
+});

@@ -49,6 +49,21 @@ test('a page with nothing written on it says how to begin itself: no hint, by mo
   equal(await i.said(), '');
 });
 
+test('while a text is open the author has begun: no hint, and it is back when nothing was changed', async (t) => {
+  const i = panelPage(t);
+  mountWriteHint(i.doc, i.editor);
+  use(i.doc, 'mouse');
+  equal(await i.said(), BEGIN);
+  i.editor.focusBlock('p1');
+  i.doc.querySelector('[data-block-id=p1]')?.dispatchEvent(new CustomEvent('dblclick', { bubbles: true }));
+  await sleep(5);
+  const text = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-text]'));
+  equal((await i.said()).includes(BEGIN), false);
+  i.key(text, 'Escape');
+  await sleep(5);
+  equal(await i.said(), BEGIN);
+});
+
 test('written and emptied again: no hint then either', async (t) => {
   const i = panelPage(t);
   i.editor.section = createNewPage();
