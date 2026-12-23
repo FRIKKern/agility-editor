@@ -43,6 +43,12 @@ for (const size of [16, 32]) {
     const { view, open, evaluate, send, capture } = await lookTab(t, BLOCKS, process.env.AGILITY_EVIDENCE_DIR);
     await send('Page.setFontSizes', { fontSizes: { standard: size, fixed: size === 32 ? 26 : 13 } });
     await view(390, 'light', 844);
+    // A picture scrolls the page to what it is of, and the press after it is where the word stood before.
+    const picture = async (/** @type {string} */ name) => {
+      const back = await evaluate('scrollY');
+      await capture(name, 'body');
+      await evaluate(`scrollTo(0, ${back}); ${still}`);
+    };
     const tap = async (/** @type {number[]} */ [x, y], times = 1) => {
       for (let clickCount = 1; clickCount <= times; clickCount++) {
         for (const type of ['mousePressed', 'mouseReleased']) {
@@ -57,12 +63,12 @@ for (const size of [16, 32]) {
       const before = await evaluate(SEEN(id));
       ok(before.words[1] > 0 && before.words[1] < 660, `${at}: in the window ${JSON.stringify(before)}`);
       ok(before.tools.length > 3, `${at}: the tools are there ${before.tools}`);
-      if (first) await capture(`writing-press-before-${size}`, 'body');
+      if (first) await picture(`writing-press-before-${size}`);
       await tap([before.words[0] + 24, before.words[1] + 14], 2);
       await until(() => evaluate(SEEN(id)), (now) => now?.open);
       await evaluate(still);
       const writing = await evaluate(SEEN(id));
-      if (first) await capture(`writing-press-after-${size}`, 'body');
+      if (first) await picture(`writing-press-after-${size}`);
       t.diagnostic(`${at}: ${JSON.stringify([before.words, writing.words, before.scrolled, writing.scrolled])}`);
       ok(near(writing.words, before.words), `${at}: it stands still ${before.words} ${writing.words}`);
       deepEqual(writing.tools, ['Undo', 'Redo'], at);
