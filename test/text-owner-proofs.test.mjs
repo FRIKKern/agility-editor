@@ -3,15 +3,16 @@
 // is there.
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { BREAKS } from '../test-support/text-owner-breaks.mjs';
 import { casesOf, titleOf } from '../test-support/text-owner-cases.mjs';
 import { FIELDS } from '../test-support/text-owner-fields.mjs';
 import { NINE } from '../test-support/text-owner-nine.mjs';
 import { SIX } from '../test-support/text-owner-six.mjs';
 
-const root = new URL('../', import.meta.url);
+const root = fileURLToPath(new URL('../', import.meta.url));
 const files = globSync('{src,examples}/**/*.js', { cwd: root, exclude: (name) => name === 'node_modules' });
 const proofs = [...[...BREAKS, ...FIELDS].map(([name, broken]) => ({ names: [name], broken })),
   ...[...NINE, ...SIX].map(([, , names, broken]) => ({ names, broken }))];
@@ -21,7 +22,7 @@ test('each proof changes a line that is in the code', () => {
     /** @type {{ files?: [string, string, string][] }} */ (broken).files ?? []);
   assert.ok(lines.length > 60, `${lines.length} lines`);
   const wrong = lines.filter(([file, find]) => files.filter((path) => basename(path) === file)
-    .map((path) => readFileSync(new URL(path, root), 'utf8').split(find).length - 1).join() !== '1');
+    .map((path) => readFileSync(join(root, path), 'utf8').split(find).length - 1).join() !== '1');
   assert.deepEqual(wrong.map(([file, find]) => `${file}: ${find}`), []);
 });
 

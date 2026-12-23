@@ -131,7 +131,8 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
       return told.gone(numbersGone(`“${name}” is deleted`, numbers));
     const op = why ? null : place.plan(), refused = 'The editor refused the change.';
     if (!op) return told.gone(numbersNotice(name, numbers, why || refused));
-    const page = told.page(), area = () => String(editor.section && resolvePlaces(editor.section, op.frame)[op.id]?.area), was = area();
+    const area = () => String(editor.section && resolvePlaces(editor.section, op.frame)[op.id]?.area);
+    const page = told.page(), was = area();
     const go = () => {
       if (told.page() !== page) return;
       if (area() !== was) told.gone(numbersGone(`The layout of “${name}” changed`, numbers));
