@@ -114,8 +114,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
         await wait("!editor.readOnly && editor.rev === '3'");
         assert.equal(await evaluate('editor.section.blocks.length'), 4);
         assert.equal(await text('reset-status'),
-          'The page is back to its 4 blocks. Undo reset brings back your 17 blocks until you reload. '
-            + '⌘Z (or Ctrl+Z) works too.');
+          'The page is back to its 4 blocks. Undo reset brings your 17 blocks back until you reload.');
         assert.equal(await evaluate("document.getElementById('reset-status').getAttribute('role')"), 'status');
         assert.equal(await focusIn('#more'), true, 'focus is back on More after the reset');
         await evaluate('scrollTo(0, 0)');
