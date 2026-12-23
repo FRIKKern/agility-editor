@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { NARROW } from './panel-add.js';
 import { openForm, mountPanelLine } from './panel-line.js';
+import { TIGHT } from './panel-move.js';
 import { NO_DESCRIPTION } from './picture-words.js';
 import { putSaid, stopSaid } from './said-place.js';
 
@@ -43,7 +44,7 @@ function page(t, { wide = true, column = false, large = false, fields = heading 
     narrow = run;
   } };
   window.matchMedia = /** @type {any} */ ((/** @type {string} */ query) =>
-    query === NARROW ? { matches: large } : media);
+    query === NARROW ? { matches: large } : query === TIGHT ? { matches: false } : media);
   const doc = window.document, one = (/** @type {string} */ selector) =>
     /** @type {HTMLElement} */ (doc.querySelector(selector));
   const editor = one('bp-agility'), inspector = one('.inspector'), popover = { open: false };
