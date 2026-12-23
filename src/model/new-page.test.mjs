@@ -1,7 +1,6 @@
 // The empty page: what it holds, where a sample word is drawn, which texts may be left empty, and what stops a publish.
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { renderPageShape } from '../canvas/page-render.js';
 import { createM1Page } from './m1-page.js';
 import { createNewPage, isBlankPage, mayBeEmpty, sampleOf, titleFirst } from './new-page.js';
 import { validateSection } from './place.js';
@@ -22,11 +21,6 @@ test('a new page is valid, holds no words at all, and is made anew each time', (
   equal(isBlankPage(page), true);
   /** @type {any} */ (page).blocks[0].heading = 'Mine';
   equal(isBlankPage(createNewPage()), true);
-});
-
-test('no reader gets the sample words', () => {
-  const html = JSON.stringify(renderPageShape(/** @type {any} */ ({ sections: [createNewPage()] })));
-  equal(/Title|Start writing/.test(html), false, html);
 });
 
 test('a sample word stands only for the title and the text right below it, and only while they have no words', () => {

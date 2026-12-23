@@ -1,5 +1,6 @@
 // One click or tap on "Title" or "Start writing" opens the text: there is nothing there to lose. So does the first
 // letter when the block itself has focus, and the letter goes into the text.
+export { drawSamples } from '../canvas/sample-words.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 
 /** A press that has moved further than this, in px, was a drag. */

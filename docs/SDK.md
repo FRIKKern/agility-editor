@@ -28,8 +28,10 @@ await app.reopen();
 app.destroy();
 ```
 
-Pass a section of your own, as [below](#a-whole-section), or omit the options for a starter. A `section` or `barkpark`
-that is there but empty, such as `{ section: undefined }`, is refused when no page is given. So is a field without a
+Pass a section of your own, as [below](#a-whole-section), or omit the options for an empty page: a title and
+a text without words. The editor draws "Title" and "Start writing" there. They are never in `app.editor.section`, and
+focus stays with your app: the author's first click puts the cursor there. A `section` or `barkpark` that is there but
+empty, such as `{ section: undefined }`, is refused when no page is given. So is a field without a
 name, a title and a type of its own: `string`, `text`, `portableDoc`, `image`, `url`, `boolean` or `number`. Local
 saves last for the lifetime of the mount. Select a paragraph to edit links, change its lead style or fill it from a
 field. Layout edits affect the selected frame. Use `wide`, `compact` or a preset pixel width. The element emits

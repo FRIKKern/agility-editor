@@ -1,7 +1,6 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { boundNote } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
-import { byTouch } from '../canvas/hands.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
@@ -12,8 +11,7 @@ import { isBlankPage, mayBeEmpty, sampleOf, START, TITLE, titleOf } from '../mod
 import { showEditHint } from './edit-hint.js';
 
 export { afterText } from '../canvas/end-text.js';
-export { drawSamples } from '../canvas/sample-words.js';
-export { openSamples } from './open-samples.js';
+export { drawSamples, openSamples } from './open-samples.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -186,7 +184,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       } : undefined,
       // On a page nobody has written on, one thing is said, and only of the title.
       hint: (box) => sample && !words && isBlankPage(context.section)
-        ? sample === TITLE && !byTouch(doc) && showEditHint(canvas, box, multiline, false, 'new')
+        ? sample === TITLE && showEditHint(canvas, box, multiline, false, 'new')
         : showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false), added, !!inlineField),
     });
   }

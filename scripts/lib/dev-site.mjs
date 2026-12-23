@@ -8,6 +8,7 @@ import { validateSite } from '../../src/model/site.js';
 import { readDraftJson, staleRev } from './draft.mjs';
 import { renderSitePage } from './site-live.mjs';
 
+export { createNewPage } from '../../src/model/new-page.js';
 export { START_IMAGE, startImage, startPage } from './start-page.mjs';
 
 export const SITE_API = '/api/site';

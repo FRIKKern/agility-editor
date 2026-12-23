@@ -15,8 +15,7 @@ import {
 import {
   FRAMES, largeTextFindings, LiveMeasurementError, measureCanvases, measureLarge, measureLive, withLargeText,
 } from './lib/proof-canvas.mjs';
-import { createNewPage } from '../src/model/new-page.js';
-import { devSite, START_IMAGE, startImage, startPage } from './lib/dev-site.mjs';
+import { createNewPage, devSite, START_IMAGE, startImage, startPage } from './lib/dev-site.mjs';
 
 export { stopOwnedChrome };
 

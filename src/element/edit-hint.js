@@ -1,5 +1,5 @@
 // The key note describes the current text box and disappears when editing ends.
-import { followHands } from '../canvas/hands.js';
+import { byTouch, followHands } from '../canvas/hands.js';
 import { forTouch } from '../chrome/said-fit.js';
 import { sayKey, stopWith } from './key-note.js';
 
@@ -40,6 +40,7 @@ export function editHintShort(multiline, paragraph, leads) {
 export function showEditHint(canvas, box, multiline, paragraph = false, title = false, added = '',
   cancel = false) {
   const doc = canvas.ownerDocument, platform = doc.defaultView?.navigator?.platform ?? '';
+  if (title === 'new' && byTouch(doc)) return;
   const first = added && `${added} `;
   const text = title === 'new' ? NEW_PAGE : cancel ? 'Enter saves. Esc cancels.'
     : first + editHintText(multiline, platform, paragraph, title);

@@ -45,8 +45,10 @@ export function barSentences(page, add) {
   }
   // What Reset says beside Undo reset, and after it. A Reset without an answer has a button, and stands as an error.
   const said = [resetSaid('back to its 12 blocks', 'your 17 blocks'), resetSaid('blank again', 'your edits'),
-    resetSaid('4 blocks', 'the empty page')];
-  for (const words of said) add(words, /^The page is back to its (starting|\d+) blocks\./, { short: shortOf(words) });
+    resetSaid('blank again', 'the empty page')];
+  for (const words of said) {
+    add(words, /^The page is (blank again|back to its \d+ blocks)\./, { short: shortOf(words) });
+  }
   for (const words of [UNDO_WAITS, HISTORY_CLEARED, HISTORY_LOST, ...Object.values(HISTORY_NOT_KEPT)]) {
     add(words, /^(The reset is undone|Undone) when the save has ended|^Undo (starts over|can't be kept)/,
       { short: shortOf(words) });

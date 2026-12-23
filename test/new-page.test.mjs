@@ -3,13 +3,17 @@
 // the cursor when the element that holds it is taken out of the page or moved, as a browser does.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { renderPageShape } from '../src/canvas/page-render.js';
+import { inspectSection } from '../src/chrome/mail-preview-view.js';
+import { project } from '../src/chrome/tui-project.js';
 import { createNewPage } from '../src/model/new-page.js';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
 /** @typedef {Awaited<ReturnType<typeof ownPage>>} Page */
 const open = (/** @type {any} */ t) => ownPage(t, createNewPage());
 const all = (/** @type {any} */ section) => section.blocks.map((/** @type {any} */ b) => b.heading ?? b.text);
-const page = (/** @type {Page} */ p) => all(p.editor.section), stored = (/** @type {Page} */ p) => all(p.s.page.section);
+const page = (/** @type {Page} */ p) => all(p.editor.section);
+const stored = (/** @type {Page} */ p) => all(p.s.page.section);
 const node = (/** @type {Page} */ p, /** @type {string} */ id) =>
   /** @type {any} */ (p.document.querySelector(`[data-block-id=${id}]`));
 /** What is drawn in each block: its words, or its sample word in brackets. */
@@ -125,7 +129,7 @@ test('the cursor stands before the word, and nothing is marked', async (t) => {
   deepEqual([p.at().value, p.at().selectionStart, p.at().selectionEnd, p.at().placeholder], ['', 0, 0, 'Title']);
 });
 
-test('a title that is emptied shows its word again, in the box and after, and Undo brings the words back', async (t) => {
+test('an emptied title shows its word again, in the box and after, and Undo brings the words back', async (t) => {
   const p = await open(t);
   await p.type('Mine');
   await p.key('Escape');
@@ -225,6 +229,22 @@ test('somebody else’s empty page is loaded: the cursor is ready there too', as
   await p.say('load');
   await p.s.settle();
   deepEqual([page(p), at(p)], [['', ''], 'h1']);
+});
+
+test('readers, email and Terminal get neither word, and nothing where the text is empty', () => {
+  for (const title of ['', 'Mine']) {
+    const section = /** @type {any} */ (createNewPage());
+    section.blocks[0].heading = title;
+    const shape = /** @type {any} */ ({ id: 'a', rev: '1', draft: false, updatedAt: null, sections: [section],
+      fields: [], readingOrder: ['h1', 'p1'] });
+    const live = renderPageShape(shape), mail = inspectSection(section, {}, section.blocks);
+    const terminal = project(section, {}, []);
+    equal(live.status, 200);
+    equal(live.html.includes('data-block="p1"'), false);
+    for (const [name, out] of Object.entries({ live: live.html, mail: mail.html, terminal: JSON.stringify(terminal) })) {
+      equal(/>Title<|"Title"|Start writing/.test(String(out)), false, name);
+    }
+  }
 });
 
 test('a page with words opens as it did: no cursor, and no word of ours', async (t) => {
