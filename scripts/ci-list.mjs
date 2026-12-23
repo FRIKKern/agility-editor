@@ -83,7 +83,7 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const draft = process.env.DRAFT === 'true' && changed;
   const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
   // LAB, never merge: one job.
-  matrix.include = [{ name: 'LAB smooth', run: 'sh scripts/lab-smooth.sh', minutes: 12, place: 1 }];
+  matrix.include = [{ name: 'LAB smooth', run: 'sh scripts/lab-smooth.sh', minutes: 12, place: 3 }];
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);

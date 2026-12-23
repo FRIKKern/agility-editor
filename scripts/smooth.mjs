@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { crc32, deflateSync } from 'node:zlib';
 
 const args = process.argv.slice(2), opt = { rounds: '3', dpr: '2' };
 for (let i = 0; i < args.length; i++) {
@@ -29,11 +30,15 @@ const WORDS = ['A quiet day by the water', 'By nine the wind has gone, and the w
   'We leave the oars in the boat and let it drift. Nobody says anything for a while, and that is how we want it to be.',
   'In the morning there will be coffee on the jetty, and a towel that never quite dries. But that is a long way off.'];
 function filler() { // no picture given: a drawn one
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1125"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#5d7291"/><stop offset=".6" stop-color="#f8d7a4"/><stop offset="1" stop-color="#273a49"/></linearGradient></defs><rect width="2000" height="1125" fill="url(#g)"/><path d="M0 640L500 380 900 600 1400 330 2000 640z" fill="#465467"/></svg>`;
+  const w = 1000, h = 563, raw = Buffer.alloc((w * 3 + 1) * h); // Agility takes no SVG in a page
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const hill = y > 230 + 60 * Math.sin(x / 90) && y < 330, t = y / h; [90 + 150 * t, 110 + 90 * t, 145 + 20 * t].forEach((c, i) => { raw[y * (w * 3 + 1) + 1 + x * 3 + i] = hill ? c * 0.45 : c; }); }
+  const chunk = (type, data) => { const t = Buffer.from(type), b = Buffer.alloc(12 + data.length); b.writeUInt32BE(data.length); t.copy(b, 4); data.copy(b, 8); b.writeUInt32BE(crc32(Buffer.concat([t, data])) >>> 0, 8 + data.length); return b; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head.set([8, 2, 0, 0, 0], 8);
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
   const at = (r) => ({ area: [r, 5, r + 1, 21] }), small = (r) => ({ area: [r, 1, r + 1, 9] }), ids = ['r1', 'r2', 'r3', 'r4', 'r5'];
   return { type: 'section', id: 's1', blocks: [{ id: 'r1', type: 'heading', level: 1, heading: WORDS[0] },
     { id: 'r2', type: 'paragraph', text: WORDS[1] }, { id: 'r3', type: 'paragraph', text: WORDS[2] },
-    { id: 'r4', type: 'figure', src: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`, alt: 'Hills behind a lake' },
+    { id: 'r4', type: 'figure', src: `data:image/png;base64,${png.toString('base64')}`, alt: 'Hills behind a lake' },
     { id: 'r5', type: 'paragraph', text: WORDS[3] }],
   layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' }, frames: {
     wide: { cols: 24, ref: true, places: Object.fromEntries(ids.map((id, i) => [id, at(i + 1)])) },
@@ -80,8 +85,9 @@ async function openTab(port) {
 
 // ---------- the hand ----------
 // Every event is sent on its own time, counted from the press, and none waits for the one before.
-const mouse = (type, x, y, extra = {}) => tab.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !extra.buttons ? 'none' : 'left',
-  clickCount: type === 'mouseMoved' ? 0 : 1, ...extra }).catch((e) => { throw e; });
+let hold = { x: 0, y: 0 }; // where the hand is
+const mouse = (type, x, y, extra = {}) => { hold = { x, y }; return tab.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !extra.buttons ? 'none' : 'left',
+  clickCount: type === 'mouseMoved' ? 0 : 1, ...extra }); };
 const jerk = (t) => t * t * t * (10 - 15 * t + 6 * t * t); // how fast a hand goes: slow, quick, slow
 /** A hand from a to b: an arc, not a line, with a little unsteadiness that is the same each time. */
 function hand(a, b, ms) {
@@ -130,7 +136,7 @@ const RECORDER = `(${function install() {
   window.__smooth = { off, at, find,
     /** @param {Record<string, string>} things name to selector */
     start(things, cursor) {
-      const rec = { frames: [], inputs: [], looks: [], came: [], went: [], cost: 0, things: Object.keys(things) }, was = new WeakMap(), boxes = new WeakMap(), lastLook = {};
+      const rec = { frames: [], inputs: [], looks: [], came: [], went: [], cost: 0, moving: {}, things: Object.keys(things) }, was = new WeakMap(), boxes = new WeakMap(), lastLook = {};
       let pointer = null, dirty = new Set(), live = true, o = off();
       const abs = (w, t) => w.performance.timeOrigin + t, outs = [];
       for (const d of docs) {
@@ -168,8 +174,9 @@ const RECORDER = `(${function install() {
               const v = el.isConnected && seen(el), before = was.get(el) ?? false; if (v === before) continue; was.set(el, v);
               if (v) { if (paints(el)) { const r = at(el, o); boxes.set(el, r); tell(rec.came, t, el, r); } } else tell(rec.went, t, el, boxes.get(el) ?? null); } } }
         const d = inner && inner.activeElement && inner.activeElement !== inner.body ? inner : document, a = d.activeElement;
-        const run = docs.reduce((n, x) => n + x.getAnimations().filter((an) => an.playState === 'running').length, 0);
-        rec.frames.push({ f: head.f, p: head.p, t, b: got, s: [scrollY, inner ? Math.round(inner.defaultView.scrollY * 10) / 10 : 0], e: a?.isContentEditable || a?.localName === 'textarea' ? a.textContent.length : null, n: run });
+        const run = docs.flatMap((x) => x.getAnimations().filter((an) => an.playState === 'running' && an.timeline === x.timeline));
+        rec.frames.push({ f: head.f, p: head.p, t, b: got, s: [scrollY, inner ? Math.round(inner.defaultView.scrollY * 10) / 10 : 0], e: a?.localName === 'textarea' ? a.value.length : a?.isContentEditable ? a.textContent.length : null, n: run.length });
+        for (const an of run) { const key = `${an.effect?.target ? name(an.effect.target) : '?'} ${an.transitionProperty ?? an.animationName ?? ''}`; rec.moving[key] ??= [t, t]; rec.moving[key][1] = t; }
         rec.cost += performance.now() - c0 + head.c; };
       const tick = (f) => { if (!live) return; const c0 = performance.now(); requestAnimationFrame(tick); head = { f: performance.timeOrigin + f, p: pointer, c: 0 }; post.port2.postMessage(0); head.c = performance.now() - c0; };
       requestAnimationFrame(tick);
@@ -186,23 +193,24 @@ const editors = {
   Agility: {
     block: (id) => `bp-agility [data-block-id="${id}"]`, ghost: '[data-slot=agility-ghost]', corner: (id) => `bp-agility [data-block-id="${id}"] [data-resize=se]`,
     async open() {
-      await tab.send('Page.navigate', { url: 'about:blank' });
+      await tab.wait(`document.querySelector('bp-agility')?.readOnly !== true && !document.querySelector('bp-agility[saving], bp-agility[draft-unsaved]')`, 'the last save', 5000).catch(() => {});
+      await leave();
       const put = await fetch(`http://127.0.0.1:${AG_PORT}/api/draft`, { method: 'PUT', body: JSON.stringify({ section, fields: [] }) });
       if (put.status !== 200) throw new Error(`Agility took no page: ${put.status} ${await put.text()}`);
       await tab.send('Page.navigate', { url: `http://127.0.0.1:${AG_PORT}/` });
-      await tab.wait(`document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false && [...document.querySelectorAll('bp-agility img')].some((i) => i.naturalWidth)`, 'Agility');
+      await tab.wait(`document.readyState === 'complete' && document.querySelector('bp-agility')?.readOnly === false && [...document.querySelectorAll('bp-agility img')].some((i) => i.naturalWidth)`, 'Agility').catch(async (e) => { throw new Error(`${e.message}: ${await tab.ev(`JSON.stringify({ at: location.href, state: document.readyState, readOnly: document.querySelector('bp-agility')?.readOnly, pictures: [...document.querySelectorAll('bp-agility img')].map((i) => i.naturalWidth), says: document.body.innerText.slice(0, 500) })`).catch((x) => x.message)}`); });
       await tab.ev('try { sessionStorage.clear() } catch {}');
     },
     scroll: (dy) => tab.ev(`scrollBy({ top: ${dy}, behavior: 'instant' }), true`),
     add: '[data-slot=agility-block-popover] ui-popover-trigger button',
-    tile: () => tab.ev(`(() => { const all = [...document.querySelectorAll('[data-slot=agility-block-palette] button')].filter((b) => b.getBoundingClientRect().width);
+    tile: () => tab.ev(`(() => { const all = [...document.querySelectorAll('[data-slot=agility-block-palette] li [data-slot=button]')].filter((b) => b.getBoundingClientRect().width);
       const b = all.find((x) => /^(paragraph|text)$/i.test(x.textContent.trim())) ?? all[0]; if (!b) return null; const [x, y, w, h] = __smooth.at(b); return { x: x + w / 2, y: y + h / 2, says: b.textContent.trim() }; })()`),
     blocks: 'bp-agility [data-block-id]',
   },
   Fluid: {
     block: (id) => `.fe-block[data-block-id="${id}"]`, ghost: '.fe-transform-indicator', corner: () => '.fe-handle[data-dir="se"]',
     async open() {
-      await tab.send('Page.navigate', { url: 'about:blank' });
+      await leave();
       await tab.send('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${FL_PORT}`, storageTypes: 'all' }); // no draft kept from the last run
       await tab.send('Page.navigate', { url: `http://127.0.0.1:${FL_PORT}/index.html` });
       await tab.wait(`!!window.fe && !!document.getElementById('site-frame')?.contentDocument?.querySelector('.fe-block')`, 'Fluid');
@@ -233,6 +241,11 @@ const editors = {
 };
 const PICTURE_TOP = 330; // where the picture's top stands in the window when a movement begins
 
+/** Off the page, and gone from it: a page with changes asks first, and a navigation sent meanwhile would be lost. */
+async function leave() {
+  await tab.send('Page.navigate', { url: 'about:blank' });
+  await tab.wait(`location.href === 'about:blank' && document.readyState === 'complete'`, 'an empty page');
+}
 /** A place with nothing on it, left of the text. */
 const nothing = (ed) => tab.ev(`(() => { const box = __smooth.at(__smooth.find(${JSON.stringify(ed.block('r3'))}));
   for (let y = 300; y < 860; y += 40) for (const x of [box[0] - 60, box[0] - 110, 60, 30, 1400]) { let el = document.elementFromPoint(x, y); if (!el) continue;
@@ -259,6 +272,7 @@ const MOVES = {
     return { from: a, steps: [...click(0, a), ...hand(a, b, 500).map((p, i) => [700 + i * STEP, () => mouse('mouseMoved', p.x, p.y)]), ...click(1500, b)], after: 900 };
   },
   add: async (ed) => {
+    await ed.scroll(-3000); await sleep(300); // where + Block is
     const over = await need(ed.block('r3'), 0.5, 0.5); await mouse('mouseMoved', over.x, over.y); await sleep(400);
     const a = await need(ed.add); let tile;
     return { from: a, steps: [...click(0, a), [900, async () => { tile = await ed.tile(); seen[`tile ${ed.name}`] = tile?.says; }], [1150, () => tile && mouse('mouseMoved', tile.x, tile.y)],
@@ -333,6 +347,7 @@ async function film(name, move) {
   const frames = [];
   tab.on.set('Page.screencastFrame', ({ data, metadata, sessionId }) => { tab.send('Page.screencastFrameAck', { sessionId }).catch(() => {}); frames.push([metadata.timestamp * 1000, data]); });
   await tab.send('Page.startScreencast', { format: 'jpeg', quality: 82, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
+  await mouse('mouseMoved', hold.x + 0.5, hold.y); // so the drawn hand stands where the hand is
   await sleep(350);
   const t0 = now(); await onTheClock(steps); await sleep(after);
   await tab.send('Page.stopScreencast');
@@ -369,7 +384,9 @@ try {
   tab = await openTab(port);
   for (const [name, ed] of Object.entries(editors)) ed.name = name;
   await tab.send('Page.enable'); await tab.send('Runtime.enable');
+  await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: 'try { sessionStorage.clear(); localStorage.clear(); } catch {}' }); // nothing kept from the last run
   await tab.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await tab.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
   console.log(`Chrome ${(await tab.send('Browser.getVersion')).product}, ${W} × ${H} at ${DPR}x, load ${loadavg().map((n) => n.toFixed(1)).join(' ')}`);
   const attempt = async (what, go) => { try { await go(); } catch (e) { failed++; console.log(`FAILED ${what}: ${e.message}`); if (opt.shots) await shot(`failed-${what.replace(/\W+/g, '-')}`).catch(() => {}); } };
