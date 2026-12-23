@@ -14,7 +14,7 @@ import { findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 const CAPTURES = process.env.AGILITY_EVIDENCE_DIR, EDITOR = "document.querySelector('bp-agility')";
 const VIEW = '[data-slot=agility-view] button', FIELD = '[data-slot=agility-phone-order]';
 const PRESS = `${FIELD} [data-slot=button]`;
-const WAY = '[data-slot=agility-said-line] ui-button[aria-label="Follow the wide page"]';
+const WAY = '[data-slot=agility-said-line] ui-button[aria-label="Follow the wide page"] [data-slot=button]';
 
 /** Two columns. On the phone the blocks named stand first, in their order. @param {string[]} first */
 function own(first) {
@@ -123,7 +123,7 @@ for (const [width, font] of [[1440, 16], [390, 16], [390, 32]]) for (const schem
     await evaluate(`${EDITOR}.frame = 'wide'`);
     await settled();
     // On a phone also in Wide, where the message has no room for the button. At large text Wide is a choice there.
-    equal(await text(VIEW), width === 1440 ? 'View' : font > 16 ? 'View: wide' : 'View: own order');
+    equal(await text(VIEW), width === 1440 ? 'View' : font > 16 ? 'View (2)' : 'View: own order');
     await evaluate(`${EDITOR}.focusBlock('quote')`);
     const at = await box('[data-slot=agility-bar] [data-slot=toolbar]');
     for (const type of ['rawKeyDown', 'keyUp']) {
@@ -137,10 +137,12 @@ for (const [width, font] of [[1440, 16], [390, 16], [390, 32]]) for (const schem
     if (beside) await inside(WAY);
     const now = await box('[data-slot=agility-bar] [data-slot=toolbar]');
     ok(Math.abs(now.x - at.x) <= 1, 'the buttons stay where they are');
-    t.diagnostic(`the bar: ${(await box('[data-slot=agility-bar]')).h} px high with the words and the button`);
+    const { h: high } = await box('[data-slot=agility-bar]');
+    t.diagnostic(`the bar: ${high} px high with the words`);
+    if (font === 16) ok(high < 70, 'the words take no more room than one line');
     await shot('after-wide-move');
     if (!beside) return;
-    await click(`${WAY} [data-slot=button]`);
+    await click(WAY);
     match(await note(), /^The phone page follows the wide page again\. \d blocks? moved\.$/);
     ok(await evaluate(`getComputedStyle(document.querySelector('${FIELD}')).display === 'none'`));
     await shot('after-follow');
