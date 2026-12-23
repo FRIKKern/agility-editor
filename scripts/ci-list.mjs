@@ -12,8 +12,7 @@ export const PLACES = [1, 2, 3, 4];
 const TEST_PLACES = [1, 2, 3, 1, 2, 3, 1, 2, 3, 4];
 const CHECKS = 'checks';
 export const JOBS = [
-  { name: 'drop lab', run: 'sh scripts/drop-lab/run.sh', minutes: 15, place: 3 },
-  { name: 'drop lab owner', run: 'node scripts/text-owner.mjs --known', minutes: 15, place: 4 },
+  { name: 'drop lab trigger', run: 'sh scripts/drop-lab/trigger.sh', minutes: 6, place: 1 },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
