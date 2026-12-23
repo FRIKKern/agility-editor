@@ -1,5 +1,5 @@
 import {
-  deepActiveElement, endForm, fieldsWait, holdPress, intoForm, isTextInput, liveBlock, paintArea, pastFields, putForm,
+  deepActiveElement, endForm, fieldsWait, intoForm, isTextInput, liveBlock, paintArea, pastFields, pressOn, putForm,
   resolvePlaces, selectionFocusTarget,
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
@@ -68,26 +68,8 @@ export function createCanvas(doc, ctrl) {
   canvas.setAttribute('aria-label', 'Canvas');
   canvas.setAttribute('aria-description', CANVAS_KEYS);
   const say = (/** @type {string} */ text) => announce(canvas, text);
-  // A press on the canvas holds back a blur commit, and an open form's, until the press and its drag have ended.
-  /** @type {Set<() => void>} */ const held = new Set();
-  // `down` is only while the pointer is down, so an arrow right after a click already moves focus.
-  let pressing = false, down = false;
-  const release = () => {
-    pressing = false;
-    const runs = [...held];
-    held.clear();
-    for (const run of runs) run();
-  };
-  const end = () => { down = false; setTimeout(release); };
-  canvas.addEventListener('pointerdown', () => {
-    pressing = down = true;
-    for (const type of ['pointerup', 'pointercancel']) doc.addEventListener?.(type, end, { once: true, capture: true });
-  });
-  canvas.addEventListener('pointerup', end);
-  canvas.addEventListener('pointercancel', end);
-  const wait = (/** @type {() => void} */ run) => pressing && Boolean(held.add(run));
-  holdPress(canvas, wait);
-  const open = canvasWriter(canvas, ctrl, say, wait);
+  const press = pressOn(doc, canvas);
+  const open = canvasWriter(canvas, ctrl, say, press.wait);
   const start = (/** @type {Event} */ ev, key = '', at = ev.target) => {
     const node = liveBlock(canvas, at);
     if (!node || (key && ev.target !== node)) return false;
@@ -97,12 +79,12 @@ export function createCanvas(doc, ctrl) {
     if (moved) ctrl.finishKeyRun();
     return open(moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node, key);
   };
-  const write = openSamples(canvas, ctrl, open, release);
+  const write = openSamples(canvas, ctrl, open, press.release);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
   canvas.addEventListener('keydown', (ev) => {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
-    if (!ev.defaultPrevented && plain && !typing && !down && !ctrl.lifted() && rove(canvas, ev)) return;
+    if (!ev.defaultPrevented && plain && !typing && !press.down && !ctrl.lifted() && rove(canvas, ev)) return;
     if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
       ev.preventDefault();
     }

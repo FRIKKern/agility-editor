@@ -91,10 +91,12 @@ test('a block with another below it in other columns moves down by a key or a dr
       const mouse = (/** @type {string} */ type, /** @type {number} */ to, /** @type {number} */ buttons) =>
         send('Input.dispatchMouseEvent', { type, x, y: to, buttons, button: 'left', clickCount: 1 });
       const was = await evaluate(`${EDITOR}.rev`);
-      await mouse('mousePressed', y, 1);
-      await mouse('mouseMoved', y + pitch / 2, 1);
-      await mouse('mouseMoved', y + pitch, 1);
-      await mouse('mouseReleased', y + pitch, 0);
+      // Held so high that it is let go inside the window: outside it goes home.
+      const from = Math.min(y, await evaluate('innerHeight') - pitch - 70);
+      await mouse('mousePressed', from, 1);
+      await mouse('mouseMoved', from + pitch / 2, 1);
+      await mouse('mouseMoved', from + pitch, 1);
+      await mouse('mouseReleased', from + pitch, 0);
       await saved(was);
       await landed(at[1]);
       assert.equal(await sideways(), true, 'no sideways page');

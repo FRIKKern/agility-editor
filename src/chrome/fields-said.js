@@ -3,6 +3,7 @@
 // Undo waits goes as the author writes on, or gives the words up.
 import { byTouch } from '../canvas/hands.js';
 import { holdFields } from '../canvas/open-form.js';
+import { STANDALONE_HISTORY } from '../history/stack.js';
 import { wordsLine } from './form-said.js';
 import { waitsNotice } from './inspector-notice.js';
 import { shortOf } from './said-fit.js';
@@ -51,6 +52,8 @@ function make(editor) {
     waits = '';
   });
   return {
+    /** Which page is open: a new number only when it is replaced. What belonged to the old one never touches it. */
+    page: () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().page,
     /** Words that aren't in the page or a field any more. @param {string} words @param {unknown} [what] they were in */
     gone(words, what = {}) { gone.set(what, words); show(); },
     /** They came back. @param {unknown} what */

@@ -56,7 +56,14 @@ for (const n of [2, 3, 4]) for (const width of [1440, 390]) {
     pid = await startTestChrome(t, port);
     tab = await openTab(port);
     const { evaluate, send } = tab, { open, box, block, carry, wait, draft } = dropper(tab, server.url);
-    const settled = () => wait(`${EDITOR}.readOnly === false && !document.querySelector('${GHOST}')`);
+    const saved = `${EDITOR}.readOnly === false && !document.querySelector('${GHOST}')`;
+    /** Saved, and every block has come to rest: from the frame after a drop they glide past each other to their places
+     * (src/canvas/held-blocks.js), and are drawn on each other on the way. */
+    const settled = async () => {
+      await wait(saved);
+      await evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
+      await wait(`${saved} && !document.getAnimations().some(({ effect }) => effect?.target?.closest?.('${CANVAS}'))`);
+    };
     const shot = async (/** @type {string} */ name) => {
       if (!CAPTURES) return;
       await mkdir(CAPTURES, { recursive: true });

@@ -122,7 +122,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     return left && { ...left, why: left.why || 'The editor refused the change.' };
   }
   /** The author has turned to something else. A block that is pressed stays under the press: the numbers go in when it
-   * is over, and only if nothing has moved their block since. */
+   * is over, and only if nothing has moved their block since. They never touch a page that took the old one's place. */
   function leave() {
     const typed = place.pending();
     if (!typed) return;
@@ -131,13 +131,14 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
       return told.gone(numbersGone(`“${name}” is deleted`, numbers));
     const op = why ? null : place.plan(), refused = 'The editor refused the change.';
     if (!op) return told.gone(numbersNotice(name, numbers, why || refused));
-    const area = () => String(editor.section && resolvePlaces(editor.section, op.frame)[op.id]?.area), was = area();
+    const page = told.page(), area = () => String(editor.section && resolvePlaces(editor.section, op.frame)[op.id]?.area), was = area();
     const go = () => {
+      if (told.page() !== page) return;
       if (area() !== was) told.gone(numbersGone(`The layout of “${name}” changed`, numbers));
       else if (!put(op)) told.gone(numbersNotice(name, numbers, refused));
     };
     const canvas = editor.querySelector('[data-slot="agility-canvas"]');
-    if (!canvas || !afterPress(canvas, go)) go();
+    if (!canvas || !afterPress(canvas, go, 'words')) go();
   }
   holdFields(editor, (side, step) => {
     const left = readOnly() ? null : finish();

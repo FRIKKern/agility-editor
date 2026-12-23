@@ -14,7 +14,7 @@ import { KEY_WAITS, notWritten, WRITE_AGAIN } from './one-click-said.js';
  * that is finished; `draft`: it was a new paragraph's, without a block yet. `there`: the blocks on the page then.
  * `slow`: a letter was being composed in the open text, which ends in a turn of its own. `gone`: a letter was composed
  * while the text waited, and can't be kept: only a text can compose one.
- * @typedef {{ id: string, x: number, y: number, epoch: number, at?: number, words?: string, inside: boolean,
+ * @typedef {{ id: string, x: number, y: number, page: number, at?: number, words?: string, inside: boolean,
  *   draft: boolean, there: Set<string>, slow: boolean, letters: string, gone?: boolean }} Press */
 
 /** A press that moves this far, in px, is a drag, as in ../canvas/pointer.js. */
@@ -44,6 +44,8 @@ export function oneClick(canvas, ctrl, open, release) {
   /** Clicks whose text isn't open yet. Only the last can be without letters. @type {Press[]} */ let waiting = [];
   const blockOf = (/** @type {string | undefined} */ id) => ctrl.rawSection?.blocks.find((block) => block.id === id);
   const nodeOf = (/** @type {string} */ id) => selectionFocusTarget(canvas, id, null);
+  /** A new number only when the page is replaced. */
+  const pageOf = () => ctrl.history().page;
 
   /** Chooses block `id` where it stands. What was pressed is in sight already, so the page doesn't scroll.
    * @param {string} id */
@@ -72,7 +74,7 @@ export function oneClick(canvas, ctrl, open, release) {
     // A text that waits for the app's answer takes no words, and is drawn again with it.
     const box = /** @type {HTMLTextAreaElement | null} */ (at.closest(TEXT));
     if (isTextInput(ev) && !(box?.readOnly && ctrl.busy())) return;
-    pressed = { id, x: ev.clientX, y: ev.clientY, epoch: ctrl.epoch, inside: !!node.querySelector(TEXT),
+    pressed = { id, x: ev.clientX, y: ev.clientY, page: pageOf(), inside: !!node.querySelector(TEXT),
       draft: !!node.querySelector(`${TEXT}[data-draft]`),
       there: new Set(ctrl.rawSection?.blocks.map((block) => block.id)),
       slow: !!canvas.querySelector('[data-composing]'), letters: '' };
@@ -86,7 +88,7 @@ export function oneClick(canvas, ctrl, open, release) {
   canvas.addEventListener('click', (ev) => {
     const press = far(ev) ? null : pressed, block = blockOf(press?.id);
     pressed = null;
-    if (!press || !block || press.epoch !== ctrl.epoch) return;
+    if (!press || !block || press.page !== pageOf()) return;
     const { fields } = /** @type {import('./bp-agility.js').BpAgility} */ (canvas.parentElement);
     const filled = /^(heading|paragraph|quote)$/.test(block.type) && boundNote(block, fields);
     if (!filled && !takesWords(block)) return;
@@ -116,7 +118,7 @@ export function oneClick(canvas, ctrl, open, release) {
   /** @param {Press} press */
   function write(press) {
     const { letters } = press;
-    if (press.inside && press.epoch === ctrl.epoch) {
+    if (press.inside && press.page === pageOf()) {
       // What was a new paragraph has a block of its own now, and that is what is under the mouse. Any other block there
       // came up when an emptied text went, or by the app, or the page has scrolled: it isn't the one that was pressed.
       const under = liveBlock(canvas, doc.elementFromPoint?.(press.x, press.y) ?? null);
@@ -130,7 +132,7 @@ export function oneClick(canvas, ctrl, open, release) {
         return;
       }
     }
-    const there = press.epoch === ctrl.epoch && ctrl.hasBlock(press.id);
+    const there = press.page === pageOf() && ctrl.hasBlock(press.id);
     // Refused, a text is still open with its words, and the author is back in it.
     const kept = there ? /** @type {HTMLTextAreaElement | null} */ (nodeOf(press.id)?.querySelector(TEXT)) : null;
     if (kept) kept.focus({ preventScroll: true });

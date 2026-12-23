@@ -284,6 +284,13 @@ test('why Undo waits is read out once, also by key, and nothing waits on a locke
   const all = await heard(me, () => me.key('z', { metaKey: true }));
   assert.equal(me.heading(), `${TITLE} two`);
   assert.equal(all.filter((words) => /^Undo waits/.test(words)).length, 1, all.join(' | '));
+  // In a browser each listener's words are read out on their own, so nobody else may try the same key.
+  const { undo } = me.editor;
+  let tried = 0;
+  me.editor.undo = () => { tried++; return undo.call(me.editor); };
+  await me.key('z', { metaKey: true });
+  delete me.editor.undo;
+  assert.equal(tried, 0);
   await me.settle();
   await me.write('anchor', 'opening hours now');
   await me.leave();
@@ -445,6 +452,40 @@ test('words in a field go in when a press on the canvas is over, and before the 
       : `${TITLE} two`, 'the panel shows the pressed block');
     await me.settle();
   }
+});
+
+test('Layout numbers under a press never go into a page that takes the old one’s place', async (t) => {
+  const me = await page(t), canvas = me.editor.querySelector('[data-slot=agility-canvas]');
+  const press = (/** @type {string} */ type) => canvas.dispatchEvent(new view.Event(type, { bubbles: true }));
+  await me.choose('p1');
+  await me.press('Layout');
+  await me.write('colSpan', '10');
+  press('pointerdown');
+  await me.choose('p2');
+  me.editor.section = section();
+  press('pointerup');
+  await new Promise((done) => { setTimeout(done, 5); });
+  await quiet();
+  assert.equal(span(me.editor), 16);
+  await me.settle();
+  assert.equal(span(me.editor), 16);
+});
+
+test('in an app Layout numbers never go into a page that is opened again', async (t) => {
+  const me = await WAYS['an app'](t), { editor } = me;
+  const [first] = editor.section.blocks.map((/** @type {any} */ block) => block.id);
+  const box = () => /** @type {any} */ (doc.querySelector('[data-slot=agility-place-inspector] [name=colSpan]'));
+  editor.focusBlock(first);
+  await quiet();
+  const was = box().value, before = JSON.stringify(editor.section.layout);
+  box().value = String(Number(was) - 1);
+  box().dispatchEvent(new view.Event('input', { bubbles: true }));
+  await me.renew();
+  editor.focusBlock(first);
+  await quiet();
+  assert.equal(JSON.stringify(editor.section.layout), before);
+  assert.equal(box().value, was);
+  assert.equal(me.waiting(), 0, 'and nothing is saved');
 });
 
 test('Layout numbers that can’t be applied are named, and Undo waits for them', async (t) => {

@@ -88,8 +88,8 @@ for (const [name, { id, write, stored, want, named }] of Object.entries(FIELDS))
   test(`${name}, and then a press`, options, async (t) => {
     const port = await freePort();
     assert.ok(await startTestChrome(t, port), 'the test owns Chrome');
-    /** @type {Record<string, unknown>} */ const found = {};
-    /** @type {Record<string, unknown>} */ const right = {};
+    /** @type {Record<string, object>} */ const found = {};
+    /** @type {Record<string, object>} */ const right = {};
     for (const how of ['heading', 'drag']) {
       const a = await author(port, 'page', { blocks: blocks() });
       try {

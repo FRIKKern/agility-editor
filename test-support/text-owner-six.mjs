@@ -44,7 +44,7 @@ export const SIX = [
     line('picture-jobs.js', "if (!now) return 'gone';", "if (!now || place.block()?.id !== start.id) return 'gone';"),
     /dropped without a word/],
   ['3', 'the agent’s step comes while the text is open', page(AGENT),
-    line('standalone-history.js', 'if (!text) return step();', 'if (text || !text) return step();'),
+    line('standalone-history.js', 'if (!text) {', 'if (text) return step();\n      if (!text) {'),
     /page meanwhile/],
   ['3', 'the page goes on saying “Saving…” after a save that failed', page(FAILS),
     line(STATE, 'offer(error.toFix?.blocks);\n        show(saveError);', 'offer(error.toFix?.blocks);'),
