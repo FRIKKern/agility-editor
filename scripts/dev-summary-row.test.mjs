@@ -68,7 +68,7 @@ test('Check page never moves the canvas: the summary keeps its row as its counts
         assert.equal(before.summary, 'Not checked yet', at);
         // The way to begin is said with it, until the page is changed or checked.
         const said = await evaluate(`${q('[data-slot=agility-said-line]')}.innerText`);
-        assert.match(said, /^Page not checked yet/, at);
+        assert.match(said, width < 1000 ? /to write\.$/ : /^Page not checked yet/, at);
         assert.equal(await evaluate(`${STATUS}.textContent`), 'Showing the Web page.', at);
 
         await click('#check [data-slot=button]');

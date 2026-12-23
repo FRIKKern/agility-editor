@@ -2,7 +2,7 @@
 // between two words, 40 between two groups, and the page's edge at both ends. Nothing is filled before the check has
 // passed, then Publish request alone, and the check moves nothing but what it changes. Undo stands in one place,
 // whatever the page says and wherever it is scrolled to, and a block that is chosen or written in never comes in under
-// the row. Messages are cut short in it, with the whole of them for a press; what went wrong is said whole. With
+// the row. What has no room in it hangs whole under it (dev-top-row-under.test.mjs has more of that). With
 // AGILITY_EVIDENCE_DIR set it saves row-<what>-<look>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
@@ -56,8 +56,8 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
       const edge = phone ? 12 : 16, last = words.publish ?? words.check;
       const edges = [words.name[0], width - last[1], ...phone ? [words.undo[0], width - words.more[1]] : []];
       ok(edges.every((side) => Math.abs(side - edge) < 2), `the words end at the page's edge ${edges}`);
-      deepEqual([rest.filled, one, words.web === null], [[], phone, tight]);
-      ok(rest.said.startsWith('Page not checked yet'), rest.said);
+      deepEqual([rest.filled, one, words.web === null], [[], tight, tight]);
+      ok(rest.said.startsWith(tight ? 'Tap the text' : 'Page not checked yet'), rest.said);
       if (phone) ok(rest.title <= 320, `the title begins ${rest.title} px down`);
 
       // Whatever the page says, and wherever it is.
@@ -74,17 +74,10 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
         await still();
         const now = await evaluate(ROW), what = `“${said.slice(0, 20)}”`;
         deepEqual(now.words.undo, words.undo, what);
-        // In the row they are cut short, and a press gives the whole of them.
-        if (phone) continue;
+        if (said) equal(now.said, said, 'whole');
+        if (said.length > 20) await shot('row-5-long');
+        if (phone && said.length > 20) continue; // three lines take more than the air over the title
         deepEqual([now.ends, now.title], [rest.ends, rest.title], `${what}: the row is as high, and the page still`);
-        if (said.length < 20) continue;
-        await click('[data-slot=agility-said-open]');
-        await still();
-        const whole = "document.querySelector('[data-slot=agility-said-whole]:popover-open')?.textContent";
-        equal(await evaluate(whole), said);
-        await shot('row-5-whole');
-        await page.key('Escape');
-        await still();
       }
       await evaluate('scrollTo(0, 500)');
       await stays('scrolled');
@@ -125,12 +118,14 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
       await evaluate(PASS);
       await click('#check [data-slot=button]');
       await wait(`!document.querySelector('${PLACES.publish}').hasAttribute('data-disabled')`);
+      await click('#check [data-slot=button]'); // Show result: until then it is the next step
       await evaluate(`scrollTo({ top: 0, behavior: 'instant' })`);
       await still();
       const passed = await evaluate(ROW);
       await shot('row-4-passed');
-      deepEqual([passed.filled, passed.words.check === null], [['Publish request'], phone]);
-      for (const name of ['name', 'add', 'undo', 'redo', 'web', 'email', 'tui', 'more']) {
+      deepEqual([passed.filled, passed.words.check === null], [['Publish request'], tight]);
+      // Where it stands alone it is wider than Check page, and More goes a little to the left for it.
+      for (const name of ['name', 'add', 'undo', 'redo', 'web', 'email', 'tui', ...tight && !phone ? [] : ['more']]) {
         deepEqual(passed.words[name], words[name], `${name} stands still`);
       }
       const box = await evaluate(`document.querySelector('${PLACES.publish}').getBoundingClientRect().right`);

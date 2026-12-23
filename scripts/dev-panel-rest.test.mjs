@@ -18,7 +18,7 @@ for (const width of [1440, 390]) {
     equal(rest.seen, false);
     ok(rest.under.includes('Proof'), rest.under.join(', '));
     // What the page says of the check has its place there too, and is never covered.
-    ok((await bar()).startsWith('Page not checked yet'), await bar());
+    ok((await bar()).includes('to write.'), await bar());
     await shot('rest');
     await evaluate(`${EDITOR}.select(['p1'])`);
     const chosen = await look();

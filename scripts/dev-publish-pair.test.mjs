@@ -1,5 +1,5 @@
 // The standalone header keeps publishing in one place, in headless Chrome against the dev server at 390, 768, 1280
-// and 1920: Check page then Publish request, side by side, or on a phone the next step alone; Publish request waits,
+// and 1920: Check page then Publish request, side by side, or under 1000 px the next step alone; Publish request waits,
 // with its reason, until a clean check; Reset waits in More, never beside Check page; Undo and Redo sit in the same
 // row, and Screen size in the bar under it, with the viewport tools behind View, which opens them in a row. Tab walks
 // the controls in the order they are drawn. dev-top-row.test.mjs has the row's look. With AGILITY_EVIDENCE_DIR set it
@@ -35,7 +35,6 @@ const LAYOUT = `(() => {
   const undo = ${q('ui-button[aria-label=Undo] [data-slot=button]')};
   return {
     header: box(document.querySelector('.top')),
-    line: document.querySelector('.top > nav > [data-slot=agility-said][data-own]') ? 24 : 0,
     check: box(${q(CHECK)}), publish: box(publish), reset: box(${q('#reset [data-slot=button]')}),
     more: box(${q(MORE)}), canvas: box(${q('[data-slot=agility-canvas]')}), bar: box(bar),
     undo: box(${q('ui-button[aria-label=Undo] [data-slot=button]')}),
@@ -111,16 +110,16 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         const first = await evaluate(LAYOUT);
         assert.equal(first.pairInNav, true, `${at}: Publish request follows Check page in the page nav`);
         const phone = width < 600, tight = width < 1000;
-        assert.equal(first.publish === null, phone, `${at}: a phone shows the next step alone`);
+        assert.equal(first.publish === null, tight, `${at}: in little room the next step stands alone`);
         assert.deepEqual([first.publishDisabled, first.reason], ['true', 'Run Check page first'],
           `${at}: Publish request waits for a check and says why`);
-        assert.equal(first.found, 'Page not checked yet', at);
+        assert.equal(first.found, tight ? '' : 'Page not checked yet', at);
         assert.ok(first.heights.length >= 8 && first.heights.every((high) => Math.abs(high - 36) < 1),
           `${at}: one height ${first.heights}`);
         assert.equal(first.reset, null, `${at}: Reset is not drawn until More opens`);
         assert.equal(first.editsInRow, true, `${at}: Undo and Redo stand in the row, View in the bar under it`);
-        // A reader has it. A line for messages is part of it, and on a phone the bar lies over it.
-        const air = Math.min(80, Math.max(32, width / 20)) - first.line, over = phone ? first.header : first.bar;
+        // A reader has it. On a phone the bar lies over it.
+        const air = Math.min(80, Math.max(32, width / 20)), over = phone ? first.header : first.bar;
         assert.ok(Math.abs(first.canvas.top - over.bottom - air) <= 12,
           `${at}: air ${JSON.stringify([first.header, first.bar, first.canvas])}`);
         assert.ok(Math.abs(first.redo.top - first.undo.top) < 1 && first.redo.left >= first.undo.right - 1,
@@ -128,7 +127,7 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         assert.ok(first.frame && first.frame.right > first.frame.left, `${at}: Screen size is visible`);
         assert.equal(first.page, 0, `${at}: no sideways scroll`);
         assert.equal(first.expanded, 'false', `${at}: the viewport tools start folded`);
-        const most = phone ? 170 : 112; // a phone has a line for messages
+        const most = phone ? 148 : 112;
         assert.ok(first.bar.bottom <= most, `${at}: the bar ends at ${first.bar.bottom}`);
         await shot('first-load');
 
@@ -151,7 +150,8 @@ test('Check page and Publish request are one pair, and the editor controls fit t
           `${at}: the widths keep one row ${JSON.stringify(open.widths)}`);
         assert.equal(open.page, 0, `${at}: the open tools fit the window`);
         await shot('view-open');
-        assert.equal(open.canvas.top, first.canvas.top, `${at}: opening View moves nothing`);
+        assert.equal(open.canvas.top, first.canvas.top + (phone ? open.bar.height : 0),
+          `${at}: opening View moves nothing, but that the bar has room of its own on a phone`);
         await click(VIEW);
         await until(`${q(VIEW)}.getAttribute('aria-expanded') === 'false'`, `${at} View folds`);
 
@@ -161,7 +161,6 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         await evaluate('scrollTo(0, 0)');
         const checked = await evaluate(LAYOUT);
         assert.equal(checked.canvas.top, first.canvas.top, `${at}: enabling Publish request moves nothing`);
-        assert.equal(checked.check === null, phone, `${at}: on a phone it stands where Check page was`);
         await shot('after-check');
 
         // Tab walks the header and the bar in the order they are drawn.
@@ -174,10 +173,10 @@ test('Check page and Publish request are one pair, and the editor controls fit t
         }
         const names = stops.filter(({ block }) => !block).map(({ name }) => name);
         t.diagnostic(`${at}: ${names.join(' → ')}`);
-        // Show result, unless the result stood in the window. On a phone the next step stands alone.
+        // Show result, unless the result stood in the window. In little room the next step stands alone.
         const check = await evaluate(`${q(CHECK)}.textContent`);
         assert.match(check, /^(Check page|Show result)$/, at);
-        const next = !phone ? [check, 'Publish request'] : [check === 'Show result' ? check : 'Publish request'];
+        const next = !tight ? [check, 'Publish request'] : [check === 'Show result' ? check : 'Publish request'];
         const order = ['+ Block', ...tight ? [] : ['Web'], 'More', ...next, phone ? 'Compact' : 'Wide', 'View'];
         assert.deepEqual(names.slice(0, order.length), order, `${at}: ${names.join(' → ')}`);
         const under = `${q('#proof-status')}.nextElementSibling?.dataset.slot`;
