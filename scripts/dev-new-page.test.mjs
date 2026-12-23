@@ -209,7 +209,8 @@ test('in forced colours the words are there', OPTIONS, async (t) => {
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
   await shot('new-9-forced-colours');
   equal((await evaluate(drawn('p1'))).word, 'Start writing');
-  const [title, start] = await evaluate(`[getComputedStyle(document.activeElement, '::placeholder').webkitTextFillColor,
-    getComputedStyle(${node('p1')}.firstElementChild, '::before').webkitTextFillColor]`);
-  equal(start, title, 'neither looks written');
+  const [title, start, ink] = await evaluate(`[[document.activeElement, '::placeholder'],
+    [${node('p1')}.firstElementChild, '::before'], [document.body]].map((of) => getComputedStyle(...of).color)`);
+  ok(start !== ink, `it looks written: ${ink}`);
+  equal(start, title);
 });
