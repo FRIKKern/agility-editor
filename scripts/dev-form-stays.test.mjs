@@ -10,7 +10,8 @@ import { findChrome } from './lib/chrome.mjs';
 const EDITOR = query('bp-agility'), SHEET = query('.inspector');
 const named = (/** @type {string} */ name) => `.inspector ui-button[aria-label="${name}"] [data-slot=button]`;
 const PAGE = [
-  { id: 'title', type: 'heading', level: 1, heading: 'Rent a boat', wide: [1, 5, 3, 21], compact: [1, 1, 3, 9] },
+  { id: 'title', type: 'heading', level: 1, heading: 'Rent a boat for the day. '.repeat(4),
+    wide: [1, 5, 3, 21], compact: [1, 1, 3, 9] },
   { id: 'ask', type: 'form', kind: 'questionnaire', title: 'Ask us', intro: 'We answer the same day.', submit: 'Send',
     questions: ['Your name', 'Your email', 'Your boat', 'The day', 'Your question'].map((prompt, i) => ({
       id: `ask-${i}`, type: 'text', prompt })), wide: [3, 5, 9, 21], compact: [3, 1, 9, 9] },
@@ -50,19 +51,22 @@ for (const width of [1440, 390]) {
       await evaluate(`(async () => { ${FRAMES} ${FRAMES} })()`);
     };
     const form = () => evaluate(`(() => { const s = ${SHEET}; return { top: Math.round(s.scrollTop),
-      high: Math.round(s.getBoundingClientRect().height), all: s.scrollHeight }; })()`);
+      high: Math.round(s.getBoundingClientRect().height), all: s.scrollHeight,
+      canvas: Math.round(${EDITOR}.getBoundingClientRect().bottom) }; })()`);
 
     await fresh();
     await evaluate(`${query('.inspector input[aria-label="Question 1"]')}.focus()`);
     await wheel(true, 60);
     const scrolled = await form();
     ok(scrolled.top > 0, `the author scrolled the form: ${JSON.stringify(scrolled)}`);
-    await wheel(false, 200);
+    // Until there is more room under the canvas than the form is high.
+    await wheel(false, scrolled.canvas - 350);
     const before = await form();
+    ok(900 - before.canvas > before.high + 60, `there is room for more of it: ${JSON.stringify(before)}`);
     deepEqual([before.top, before.high], [scrolled.top, scrolled.high], 'the page went on, and the form did not');
-    // A title of two lines or more makes the canvas higher, and so the form is measured again. Nothing in it changes.
+    // A shorter title makes the canvas lower, and so the form is measured again. Nothing in the form changes.
     const grew = await evaluate(watch(['Move down question 1', 'Remove question 2'],
-      `${EDITOR}.apply({ op: 'patch-block', id: 'title', set: { heading: 'Rent a boat for the day. '.repeat(4) } })`));
+      `${EDITOR}.apply({ op: 'patch-block', id: 'title', set: { heading: 'Rent a boat' } })`));
     const after = await form();
     t.diagnostic(JSON.stringify({ scrolled, before, grew, after }));
     ok(after.high > before.high + 20, `it took the room there was: ${before.high} to ${after.high} px`);
