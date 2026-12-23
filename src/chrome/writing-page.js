@@ -49,10 +49,6 @@ export function mountWritingPage(doc, editor) {
   }
   lay();
   // The bar is wanted when the mouse comes near where it stands. A finger can't come near: there it is seen.
-  const mouse = win.matchMedia?.('(hover: hover)');
-  const hands = () => { root.toggleAttribute('data-mouse', !!mouse?.matches); };
-  mouse?.addEventListener?.('change', hands);
-  hands();
   doc.addEventListener('pointermove', (event) => {
     const { top, bottom } = bar.getBoundingClientRect(), y = event.clientY;
     bar.toggleAttribute('data-wanted', event.pointerType === 'mouse' && y >= Math.min(0, top) && y <= bottom + 16);
@@ -84,9 +80,10 @@ export function mountWritingPage(doc, editor) {
     };
     // The click comes after the finger is up, and a double-click's second press soon after. They find the page as it
     // was.
-    const over = () => {
+    // Pressed anywhere else, the tools are back with the click.
+    const over = (/** @type {Event} */ { type }) => {
       win.clearTimeout(timer);
-      timer = win.setTimeout(() => { held = false; written(); }, 300);
+      timer = win.setTimeout(() => { held = false; written(); }, type === 'click' && !hand ? 0 : 300);
     };
     doc.addEventListener('pointerdown', ({ target }) => {
       hand = canvas.contains(/** @type {Node} */ (target));

@@ -148,6 +148,14 @@ test('while a press is on nothing comes back, and the next text finds the page a
   point('pointerup');
   await pause(350);
   assert.equal(await writing(), false, 'and a press beside the words closes it');
+  open();
+  await soon();
+  for (const type of ['pointerdown', 'pointerup', 'click']) {
+    if (type === 'click') canvas.replaceChildren();
+    doc.body.dispatchEvent(new win.Event(type, { bubbles: true }));
+  }
+  await pause(20);
+  assert.equal(await writing(), false, 'pressed outside the page, the tools are back with the click');
 });
 
 test('Enter goes on without a frame from a text without one, and a chosen block opened by Enter has one', async () => {

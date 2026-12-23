@@ -3,7 +3,7 @@
 Status: accepted, 2026-12-23. A narrow exception to A11Y-1 (`feel/laws.json`), which stands for everything else.
 
 **Decision.** On Agility's own page, a button that is switched off may have text at 4.5:1 or more, where A11Y-1 asks
-7:1. It has BarkUI's muted ink: 5.4:1 in light, and 6.95:1 in dark, just under. This holds for the buttons in the
+7:1. It has BarkUI's muted ink: 5.4:1 in light, and 7.0:1 in dark. This holds for the buttons in the
 header, the bar and the panel, and for nothing else: a filled button, a menu, a dialog, every message, the line of help
 and "Page not checked yet" keep 7:1.
 

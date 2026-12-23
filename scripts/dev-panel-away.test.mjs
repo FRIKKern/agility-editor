@@ -17,8 +17,10 @@ const LOOK = `(() => ({ seen: ${PANEL}.checkVisibility({ visibilityProperty: tru
     part.checkVisibility({ visibilityProperty: true })).map((part) => part.querySelector('h2, h3')?.textContent),
   still: [scrollY, document.documentElement.scrollHeight, ${block('p1')}.getBoundingClientRect().top,
     ${block('a1')}.getBoundingClientRect().top, ${PANEL}.getBoundingClientRect().top].map(Math.round) }))()`;
-/** On a phone the header is away meanwhile too, and the page scrolls by its height, so only the words stand still. */
-const kept = (/** @type {number} */ width, /** @type {number[]} */ still) => width < 600 ? still.slice(2, 4) : still;
+/** On a phone the header is away meanwhile too. At the page's top the words go up into its room, when nobody pressed
+ * them, and else the page scrolls by its height. So there the blocks stand still to each other. */
+const kept = (/** @type {number} */ width, /** @type {number[]} */ still) =>
+  width < 600 ? [still[3] - still[2]] : still;
 
 /** @param {import('node:test').TestContext} t @param {number} width */
 async function open(t, width) {
@@ -76,6 +78,7 @@ for (const width of [1440, 390]) {
         equal(after.seen, true, `${where}, back`);
         deepEqual(after.under, before.under, `${where}, back`);
         deepEqual(alike(after.still), alike(typed.still), `${where}, back`);
+        equal(after.still[2], before.still[2], `${where}, and the words are where they were`);
         equal(await evaluate(`${PANEL}.hasAttribute('data-open')`), form);
       }
     }

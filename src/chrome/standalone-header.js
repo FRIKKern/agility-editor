@@ -6,6 +6,8 @@ import { drawFound } from './found-words.js';
 import { mountPublishWhy } from './publish-why.js';
 import { layTheSheet } from './writing-page.js';
 
+export { mountWritingPage } from './writing-page.js';
+
 // The page's nav gives its popover triggers a button's stepped clip; index.html applies it and the ring.
 const CORNER = `polygon(
   0 var(--c), var(--s) var(--c), var(--s) var(--s), var(--c) var(--s), var(--c) 0,
