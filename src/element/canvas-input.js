@@ -2,7 +2,7 @@ import {
   deepActiveElement, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
-import { canvasRows } from '../canvas/frames.js';
+import { moveSpace } from '../canvas/moved-space.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
 import { blockDeleteLock } from '../core/block-content.js';
 import { VISUALLY_HIDDEN } from '../chrome/visually-hidden.js';
@@ -186,14 +186,14 @@ export function syncSelection(canvas, state) {
   frameChosen(canvas);
 }
 
-/** Paints a keyboard preview in place so the focused block or resize handle stays mounted.
+/** Paints a keyboard preview in place, so the focused block stays mounted.
  * @param {HTMLElement} canvas @param {Section} section @param {string} frame @param {string[]} ids */
 export function previewPlaces(canvas, section, frame, ids) {
   syncKeyNote(canvas, ids, section);
   // A growing Compact article can translate subsequent blocks, including automatic trailing rows.
   const article = frame === 'compact' && canvas.dataset.articleFlow !== undefined;
   const cols = frameAt(section, frame).cols;
-  const rows = article ? canvasRows(section, frame, cols).rows : null;
+  const all = moveSpace(canvas, section, frame, cols), rows = article ? all : null;
   const places = article ? null : resolvePlaces(section, frame);
   const nodes = article ? canvasBlocks(canvas) : ids.map(id => selectionFocusTarget(canvas, id, null));
   for (const [i, node] of nodes.entries()) {

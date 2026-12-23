@@ -102,16 +102,19 @@ export function sentences(page, touch) {
     'Save failed. The move has not been undone.', 'Save failed. Cancelled waiting moves.',
     'Finish saving the moves before using Redo.', 'Cannot use Undo while the editor is locked.',
     'Undo 12 after saving.', 'There is no saved move left to undo.', 'Paragraph split.',
-    'Added Quote.', backspaceHint('MacIntel'),
+    'Added Quote.', 'Added Two columns.', 'Added Three columns.', backspaceHint('MacIntel'),
     backspaceHint('Win32')]) add(text, new RegExp('^' + text.replace(/[.+]/g, '\\$&') + '$'));
-  add('Could not add Quote. The page is too large to save. Take out a picture and try again.',
-    /^Could not add Quote\. .*again\.$/, {}, true);
+  for (const what of ['Quote', 'Two columns', 'Three columns']) {
+    add(`Could not add ${what}. The page is too large to save. Take out a picture and try again.`,
+      /^Could not add .*\. .*again\.$/, {}, true);
+  }
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
+  const added = ['', 'Added Quote. ', 'Added Two columns. ', 'Added Three columns. '];
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
-    [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of ['', 'Added Quote. ']) {
+    [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of added) {
     add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
-      { short: (quote + editHintShort(multiline, paragraph, !!title, touch)).trim(), keys: true });
+      { short: (quote + editHintShort(multiline, paragraph, !!title && !quote, touch)).trim(), keys: true });
   }
   add('Enter saves. Esc cancels.', touch ? /^Tap outside to save\.$/ : /^Enter saves\. Esc cancels\.$/,
     { short: touch ? editHintShort(false, false, false, touch) : '', keys: true });

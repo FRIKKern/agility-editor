@@ -39,8 +39,9 @@ export function showEditHint(canvas, box, multiline, paragraph = false, title = 
     : (added && `${added} `) + editHintText(multiline, platform, paragraph, title);
   box.setAttribute('aria-description', text);
   const touch = byTouch(canvas.ownerDocument);
+  // One line on a phone, also after what was added: then only what saves.
   const short = cancel && !touch ? '' : [added,
-    editHintShort(multiline, paragraph, !!title, touch)].filter(Boolean).join(' ');
+    editHintShort(multiline, paragraph, !!title && !added, touch)].filter(Boolean).join(' ');
   sayKey(canvas, text, { short, keys: true });
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
