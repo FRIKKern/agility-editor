@@ -95,10 +95,14 @@ export function mountWritingPage(doc, editor) {
     doc.addEventListener('keydown', ({ target }) => {
       hand = held = false;
       from = /** @type {HTMLElement | null} */ (/** @type {Element} */ (target).closest?.(TEXT))?.dataset.by;
+      written(); // a menu may have taken the release
     }, true);
     new Observer(written).observe(canvas, { childList: true, subtree: true });
     // Wider, what went is back over the open text, and the air for it goes.
-    win.matchMedia?.(PHONE)?.addEventListener?.('change', () => { root.style.removeProperty('--kept'); });
+    win.matchMedia?.(PHONE)?.addEventListener?.('change', () => {
+      root.style.removeProperty('--kept');
+      went = 0;
+    });
   }
   // View's button says what is on in it, as "View: test text". Then the row stays: the page isn't shown as it is.
   const view = find('[data-slot=agility-view]', bar), named = view && find('button', view);

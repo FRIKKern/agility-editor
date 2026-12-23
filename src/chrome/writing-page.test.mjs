@@ -126,6 +126,12 @@ test('the air a phone keeps over an open text goes when the window widens, and w
   turn(390);
   const back = top();
   assert.deepEqual(await close(), [back, 0], 'turned to a phone with the text open');
+  scrollY = 0;
+  await open(false);
+  turn(844);
+  scrollY = 40;
+  const seen = top();
+  assert.deepEqual(await close(), [seen, 0], 'opened by key, turned and scrolled: the words stand still');
 });
 
 test('while a press is on nothing comes back, and the next text finds the page as it was', async () => {
@@ -156,6 +162,13 @@ test('while a press is on nothing comes back, and the next text finds the page a
   }
   await pause(20);
   assert.equal(await writing(), false, 'pressed outside the page, the tools are back with the click');
+  open();
+  await soon();
+  point('pointerdown');
+  canvas.replaceChildren();
+  assert.equal(await writing(), true);
+  doc.body.dispatchEvent(new win.Event('keydown', { bubbles: true }));
+  assert.equal(await writing(), false, 'a release that never came is over with the next key');
 });
 
 test('Enter goes on without a frame from a text without one, and a chosen block opened by Enter has one', async () => {
