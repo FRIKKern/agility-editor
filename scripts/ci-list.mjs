@@ -54,7 +54,9 @@ export const JOBS = [
   },
 ];
 // LAB, never merge: only what is near this change.
-JOBS.splice(0, JOBS.length, ...[
+JOBS.splice(0, JOBS.length, { name: 'pictures', minutes: 5, place: 3,
+  run: 'AGILITY_EVIDENCE_DIR=evidence node --test scripts/dev-edit-paragraph.test.mjs; s=$?; '
+    + 'for f in evidence/*.png; do echo "PIC $f"; base64 -w 0 $f; echo; done; exit $s' }, ...[
  {
   "name": "who owns the words",
   "run": "AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known",
