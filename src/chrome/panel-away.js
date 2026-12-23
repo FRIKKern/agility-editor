@@ -131,7 +131,8 @@ export function mountPanelAway({ doc, editor, inspector }) {
     leaving = false;
     win.queueMicrotask(sync);
   };
-  for (const type of ['pointerup', 'pointercancel', 'blur']) win.addEventListener(type, () => {
+  for (const type of ['pointerup', 'pointercancel', 'blur']) win.addEventListener(type, ({ target }) => {
+    if (type === 'blur' && target !== win) return; // something on the page lost the focus, as it does in a press
     pressed = false;
     rested();
     if (type === 'blur' || last.at === -Infinity) win.setTimeout(sync); // after the click
