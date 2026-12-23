@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { mountAgilityEditor } from '@agility/editor';
+import { fitWords } from '../src/chrome/said-fit.js';
 import { columnsPage } from '../test-support/columns-page.mjs';
 
 const { window } = new JSDOM('<main></main>', { url: 'https://example.org' });
@@ -90,4 +91,20 @@ test('where the page is also read in another order than it stands, one press in 
     + 'Email also has Paragraph “quote” in another place than you see it on the wide page. This puts both right.']]);
   press();
   assert.deepEqual([there(), note()], [false, 'The phone page and Email follow the wide page again.']);
+});
+
+test('the button stands beside the words only where both have room on one line', () => {
+  const line = document.createElement('div');
+  line.innerHTML = '<p></p><ui-button data-beside><span data-slot="button">Follow the wide page</span></ui-button>';
+  const [words, beside] = /** @type {HTMLElement[]} */ ([...line.children]), drawn = beside.children[0];
+  let below = false;
+  // As in a browser: the button's own element has no box, and all of its numbers are 0.
+  Object.assign(words, { getBoundingClientRect: () => ({ top: 8, bottom: 28 }) });
+  Object.assign(drawn, { getBoundingClientRect: () => ({ top: below ? 32 : 0, bottom: below ? 68 : 36 }) });
+  for (const now of [false, true, false]) {
+    below = now;
+    fitWords(words, 'Moved to block 9 of 9.', {}, 20);
+    assert.equal(beside.style.display, now ? 'none' : '');
+    assert.equal(words.textContent, 'Moved to block 9 of 9.');
+  }
 });

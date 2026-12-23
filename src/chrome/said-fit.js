@@ -65,7 +65,9 @@ export function fitWords(node, full, fewer, free) {
   const beside = next?.hasAttribute('data-beside') ? next : null;
   if (beside) beside.style.display = '';
   fitAlone(node, full, fewer, free);
-  if (!beside || beside.offsetTop < node.offsetTop + node.offsetHeight) return;
+  // A BarkUI button has no box of its own: what is drawn is the part inside it.
+  const drawn = beside?.firstElementChild ?? beside;
+  if (!beside || !drawn || drawn.getBoundingClientRect().top < node.getBoundingClientRect().bottom) return;
   beside.style.display = 'none';
   fitAlone(node, full, fewer, free);
 }
