@@ -3,6 +3,7 @@
 // since it asks for something or warns, and has no shorter form.
 import { movedShown, otherPage, partPlace, partStuck, stillSaid } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
+import { phoneOrder } from '../src/canvas/phone-order.js';
 import { kindIssue } from '../src/chrome/image-file.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
@@ -16,8 +17,8 @@ const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
 
 /** How many places in each file speak in the note. Another one means another sentence here. */
-export const PLACES = { 'article-keys.js': 10, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 7,
-  'move-writes.js': 7, 'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 1,
+export const PLACES = { 'article-keys.js': 11, 'lift-rules.js': 5, 'choose-blocks.js': 2, 'keyboard.js': 7,
+  'move-writes.js': 7, 'canvas-writing.js': 3, 'canvas-input.js': 3, 'edit-hint.js': 2, 'history-view.js': 3,
   'controller.js': 1, 'picture-drop.js': 12, 'palette-say.js': 1, 'bp-agility.js': 1 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
@@ -36,6 +37,20 @@ export function sentences(page, touch) {
     add(`${label}. ${partPlace(page, part)}${page2}`, new RegExp(`^Moved .*\\d of ${ids.length}${end}`),
       movedShown(page, part, page2));
   }
+  // The phone page has an order of its own: said without what is beside it, which goes where there is no room.
+  const own = ' The phone page keeps its own order.';
+  for (const part of parts) {
+    add(`Moved ${HEADING}. ${partPlace(page, part)}${own}`, /^Moved .*(own order\.|Own order on the phone\.)$/,
+      movedShown(page, part, own));
+  }
+  add(`Moved ${HEADING} out of the row, to a line of its own below it.${own}`,
+    /^Moved .*out of the row.*(own order\.|Own order on the phone\.)$/, movedShown(page, [ids[1]], own, 'wide', 1));
+  // After Follow the wide page.
+  const swap = structuredClone(page), { places } = /** @type {any} */ (swap.layout.frames.compact);
+  [places[ids[0]].area, places[ids[last]].area] = [places[ids[last]].area, places[ids[0]].area];
+  const once = phoneOrder(swap), { wide } = /** @type {any} */ (swap.layout.frames);
+  [wide.places[ids[0]].area, wide.places[ids[1]].area] = [wide.places[ids[1]].area, wide.places[ids[0]].area];
+  for (const did of [once, phoneOrder(swap)]) if (did) add(did.done, /follow/, { short: did.short });
   // Out of a row of columns, to a line of its own.
   for (const left of [-1, 1]) for (const other of ['phone page follows', 'wide page stays as it was']) {
     const page2 = ` The ${other}.`, end = left < 0 ? 'above it' : 'below it';
