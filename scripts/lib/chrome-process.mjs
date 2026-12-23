@@ -1,11 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import {
   has, holderOf, letGo, living, lockToClear, nameless, notTaken, owned, read, registry, removeProfile, send, setAside,
-  take, validPid, whose,
+  sleepSync, take, validPid, whose,
 } from './chrome-folder.mjs';
 
 const staleAfter = 30 * 60_000;
@@ -59,9 +58,6 @@ export async function stopChrome(pid, { stopMs = 5000 } = {}) {
   if (!groupMembers(pid).length) return;
   throw new Error(`Chrome process group ${pid} did not exit`);
 }
-
-// An exit or signal handler can't await, so it sleeps in place between checks.
-const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // SIGKILL only queues the group's deaths. A browser not yet gone can still write its profile behind rmSync, and the
 // profile then outlives teardown (#933's SIGHUP run). So wait for the group, then remove until the profile is gone.
@@ -134,7 +130,7 @@ export async function closeOwnedChrome(dir, pid, options = {}) {
   entry.stopping ??= (async () => {
     if (pid) await stopChrome(pid, options);
     if (whose(dir) === 'ours') entry.aside ??= setAside(dir);
-    if (entry.aside) await rm(entry.aside, { recursive: true, force: true, maxRetries: 3 });
+    if (entry.aside) removeProfile(entry.aside);
     if (owned.get(dir) === entry) owned.delete(dir);
     if (!owned.size) {
       process.removeListener('exit', cleanupOnExit);
@@ -181,8 +177,10 @@ function reap(dir, age) {
     } finally {
       if (!aside && readlinkSync(lock) === String(process.pid)) rmSync(lock, { force: true });
     }
-    // The place is free now. What can't be removed is cleared by a later start, as any folder with this prefix is.
-    try { if (aside) removeProfile(aside); } catch { /* Busy. */ }
+    // The place is free now. What can't be removed is said, and a later start tries again, as with any leftover.
+    try { if (aside) removeProfile(aside); } catch (error) {
+      console.error(`${aside} was moved out of the way but could not be removed: ${error.message}`);
+    }
     return true;
   } catch (error) {
     // A stale dir that will not go away (busy, not empty) is skipped, never a reason to refuse every start.

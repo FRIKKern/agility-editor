@@ -7,8 +7,21 @@ import { join } from 'node:path';
 // The folders where this process has a Chrome.
 export const owned = new Map();
 export const registry = (dir) => join(dir, 'chrome-owner.json');
-export const removeProfile = (dir) => rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
 export const validPid = (pid) => Number.isSafeInteger(pid) && pid > 1;
+
+// An exit or signal handler can't await, so it sleeps in place between checks.
+export const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Removes a folder that was moved aside. A process that was making its clearing lock when the folder moved makes it in
+ * the moved one, and when the removal has read the folder by then it ends with ENOTEMPTY. No lock is begun there after
+ * the move, so another try or two takes it. @param {string} dir */
+export function removeProfile(dir, tries = 10) {
+  try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (error) {
+    if (error.code !== 'ENOTEMPTY' || tries <= 1) throw error;
+    sleepSync(10);
+    removeProfile(dir, tries - 1);
+  }
+}
 
 /** @param {number} pid @param {NodeJS.Signals | 0} signal */
 export function send(pid, signal, afterTerm = false) {
@@ -87,7 +100,8 @@ export function whose(dir) {
   return holder === process.ppid || (holder === process.pid && has(dir)) ? 'ours' : 'another';
 }
 
-// No folder is made without a name. One whose name is gone or cut short is some broken run's, and gets this long.
+// No folder is made without a name. One whose name is gone or cut short is some broken run's, and gets this long. An
+// empty one doesn't: `take` renames straight over it, however young it is.
 export const nameless = 60_000;
 
 export const living = (pid) => validPid(pid) && send(pid, 0);

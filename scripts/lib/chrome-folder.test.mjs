@@ -1,14 +1,15 @@
 // What a dead run left of a port's folder is cleared away, and never one that a living process has. In a folder of this
 // test's own, without a browser.
-import { deepEqual, doesNotReject, match, ok, rejects } from 'node:assert/strict';
+import { deepEqual, doesNotReject, equal, match, ok, rejects } from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync,
+import fs, { existsSync, mkdirSync, mkdtempSync, readdirSync, rmdirSync, rmSync, symlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { letGo } from './chrome-folder.mjs';
-import { takeWhenFree } from './chrome-process.mjs';
+import { closeOwnedChrome, ownChrome, takeWhenFree } from './chrome-process.mjs';
 
 const processUrl = new URL('./chrome-process.mjs', import.meta.url).href;
 const dead = () => childProcess.spawnSync(process.execPath, ['-e', '']).pid;
@@ -82,6 +83,56 @@ test('a folder that may be in use stays, and is named as a possible leftover', a
   }
 });
 
+/** The first removal of a folder moved aside goes as `how` says. @param {import('node:test').TestContext} t
+ * @param {(aside: string) => void} how */
+function firstRemoval(t, how) {
+  let hits = 0;
+  const rm = fs.rmSync, mock = t.mock.method(fs, 'rmSync', (path, options) => {
+    if (!/\.gone-/.test(path) || hits++) return rm(path, options);
+    how(path);
+  });
+  syncBuiltinESMExports();
+  const end = () => { mock.mock.restore(); syncBuiltinESMExports(); };
+  t.after(end);
+  return { hits: () => hits, end };
+}
+
+test('a lock that lands in a folder moved aside while it is removed is removed with it', async (t) => {
+  const { own, dir } = place(t);
+  /** @type {Record<string, () => unknown>} */
+  const ways = {
+    'a leftover is cleared': () => { leave(dir, { owner: dead() }); return takeWhenFree(dir, { waitMs: 0 }); },
+    'a port is let go': () => letGo(dir),
+    'a Chrome is stopped': async () => {
+      await takeWhenFree(dir, { waitMs: 0 });
+      ownChrome(dir, /** @type {any} */ ({ pid: undefined }));
+      await closeOwnedChrome(dir, undefined);
+    },
+  };
+  for (const [what, way] of Object.entries(ways)) {
+    const removal = firstRemoval(t, (aside) => {
+      for (const name of readdirSync(aside)) rmSync(`${aside}/${name}`);
+      symlinkSync('12', `${aside}/.reaping-chrome`);
+      rmdirSync(aside); // ENOTEMPTY, from the system itself.
+    });
+    await doesNotReject(async () => way(), what);
+    ok(removal.hits() > 1, `${what}: tried again`);
+    removal.end();
+    deepEqual(readdirSync(own).filter((name) => name !== 'port'), [], what);
+  }
+});
+
+test('a folder moved aside that can not be removed is named, and its place is taken all the same', async (t) => {
+  const { dir } = place(t), said = t.mock.method(console, 'error', () => {});
+  leave(dir, { owner: dead() });
+  const removal = firstRemoval(t, () => { throw Object.assign(new Error('EACCES: no'), { code: 'EACCES' }); });
+  await takeWhenFree(dir, { waitMs: 0 });
+  equal(removal.hits(), 1, 'not tried again');
+  equal(said.mock.callCount(), 1);
+  match(String(said.mock.calls[0].arguments[0]), /port\.gone-\w+ was moved out of the way .*: EACCES: no/);
+  letGo(dir);
+});
+
 // Each process tries the same leftover at once. One that gets it looks for 25 ms whether it is still its own.
 test('of several processes that clear the same leftover one gets it, and keeps it', { timeout: 120000 }, async (t) => {
   const { own, dir } = place(t), kinds = Object.entries(LEFT), ROUNDS = 200;
@@ -124,7 +175,8 @@ test('of several processes that clear the same leftover one gets it, and keeps i
     const right = answers.includes('kept') && answers.every((a) => ['kept', 'not free'].includes(a));
     if (!right || readdirSync(own).length) {
       wrong.push(`${what}: ${answers.join(', ')}; there now: ${readdirSync(own)}`);
-      rmSync(dir, { recursive: true, force: true });
+      // So that one bad round is one, and not every one after it.
+      for (const name of readdirSync(own)) rmSync(`${own}/${name}`, { recursive: true, force: true });
     }
   }
   deepEqual(wrong, [], `${wrong.length} of ${ROUNDS} rounds`);
