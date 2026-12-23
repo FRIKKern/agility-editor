@@ -216,8 +216,11 @@ test('the caller can abort a pending mutation without detaching the field or res
 
 test('mounted workspaces isolate panel ids, keyboard history and pending paragraph edits', async t => {
   const section = initialPage().sections[0];
-  const first = await mountAgilityEditor(host, { section });
-  const second = await mountAgilityEditor(host, { section });
+  const places = [document.createElement('div'), document.createElement('div')];
+  host.append(...places);
+  t.after(() => places.forEach(place => place.remove()));
+  const first = await mountAgilityEditor(places[0], { section });
+  const second = await mountAgilityEditor(places[1], { section });
   t.after(first.destroy);
   t.after(second.destroy);
   const names = [...host.querySelectorAll('section[aria-labelledby]')].map(el => el.getAttribute('aria-labelledby'));
