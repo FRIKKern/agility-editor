@@ -152,8 +152,9 @@ test('the page follows the block, and the button stays under the hand', async (t
   equal(page, 520, 'half a pixel');
   // It sticks part of the way: 200 px more at the page's end, 60 px under the header, or not at all.
   for (const more of [200, 60, 0]) {
-    const was = page, top = row.getBoundingClientRect().top;
+    const was = page;
     sticks = was + more;
+    const { top } = row.getBoundingClientRect();
     i.press(more === 60 ? 'Move up' : 'Move down');
     await sleep(40);
     deepEqual([page, row.getBoundingClientRect().top], [was, top], `${more} px: the page is where it was`);
