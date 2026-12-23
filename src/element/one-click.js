@@ -10,16 +10,20 @@ import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { sayKey } from './key-note.js';
 
 /** `at`: the letter in `words`, as they were drawn. `inside`: the block had its text open, so the place is found when
- * that is finished. `slow`: a letter was being composed in the open text, which ends in a turn of its own.
- * `gone`: a letter was composed while the text waited, and can't be kept: only a text can compose one.
+ * that is finished; `draft`: it was a new paragraph's, without a block yet. `there`: the blocks on the page then.
+ * `slow`: a letter was being composed in the open text, which ends in a turn of its own. `gone`: a letter was composed
+ * while the text waited, and can't be kept: only a text can compose one.
  * @typedef {{ id: string, x: number, y: number, epoch: number, at?: number, words?: string, inside: boolean,
- *   slow: boolean, letters: string, gone?: boolean }} Press */
+ *   draft: boolean, there: Set<string>, slow: boolean, letters: string, gone?: boolean }} Press */
 
 /** A press that moves this far, in px, is a drag, as in ../canvas/pointer.js. */
 const STILL = 4;
 /** How often an app that hasn't answered is asked again, in ms. */
 const AGAIN = 30;
 const TEXT = '[data-slot="agility-text"]';
+/** While an app decides there is no text yet for these to work in. */
+const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
+const KEY_WAITS = 'The page waits for an answer. Letters are kept, but that key did nothing.';
 const WRITE_AGAIN = 'A letter was not written, because the page waited for an answer. Write it again.';
 
 /** Whether a click can write in `block`. An old paragraph with its words in `content` opens without them, so a single
@@ -67,6 +71,8 @@ export function oneClick(canvas, ctrl, open, release) {
     const box = /** @type {HTMLTextAreaElement | null} */ (at.closest(TEXT));
     if (isTextInput(ev) && !(box?.readOnly && ctrl.busy())) return;
     pressed = { id, x: ev.clientX, y: ev.clientY, epoch: ctrl.epoch, inside: !!node.querySelector(TEXT),
+      draft: !!node.querySelector(`${TEXT}[data-draft]`),
+      there: new Set(ctrl.rawSection?.blocks.map((block) => block.id)),
       slow: !!canvas.querySelector('[data-composing]'), letters: '' };
     if (!pressed.inside && takesWords(blockOf(id))) aim(pressed, node);
   }, true);
@@ -109,11 +115,17 @@ export function oneClick(canvas, ctrl, open, release) {
   function write(press) {
     const { letters } = press;
     if (press.inside && press.epoch === ctrl.epoch) {
-      // What was a new paragraph has a block of its own now, and that is what is under the mouse.
-      const under = liveBlock(canvas, doc.elementFromPoint?.(press.x, press.y) ?? null) ?? nodeOf(press.id);
-      if (under && takesWords(blockOf(under.dataset.blockId))) {
-        press.id = under.dataset.blockId ?? '';
+      // What was a new paragraph has a block of its own now, and that is what is under the mouse. Any other block there
+      // came up when an emptied text went, or the page has scrolled: it isn't the one that was pressed.
+      const under = liveBlock(canvas, doc.elementFromPoint?.(press.x, press.y) ?? null);
+      const id = under?.dataset.blockId ?? '', mine = id === press.id || (id && !press.there.has(id));
+      if (under && mine && takesWords(blockOf(id))) {
+        press.id = id;
         if (!under.querySelector(TEXT)) aim(press, under);
+      } else if (press.draft && ctrl.hasBlock(press.id)) {
+        // An empty new paragraph is gone. The block above it is chosen, and takes none of its letters.
+        if (letters) sayKey(canvas, `Not written: “${letters}”. The text it was for is gone.`);
+        return;
       }
     }
     const there = press.epoch === ctrl.epoch && ctrl.hasBlock(press.id);
@@ -127,8 +139,8 @@ export function oneClick(canvas, ctrl, open, release) {
     }
     const box = /** @type {HTMLTextAreaElement | null} */ (deepActiveElement(canvas));
     if (!box?.matches(TEXT) || !nodeOf(press.id)?.contains(box)) {
-      if (letters) sayKey(canvas, `Not written: “${letters}”. ${there ? 'This text can’t be edited now.'
-        : 'The text it was for is gone.'}`);
+      if (letters) sayKey(canvas, `Not written: “${letters}”. ${!there ? 'The text it was for is gone.'
+        : ctrl.isReadOnly() ? 'This text can’t be edited now.' : 'The text was no longer open.'}`);
       return;
     }
     // A template's words are marked, for the next letter to replace.
@@ -138,7 +150,14 @@ export function oneClick(canvas, ctrl, open, release) {
     // Said again: how the text ends was said as it opened.
     if (press.gone) sayKey(canvas, WRITE_AGAIN);
     if (!letters) return;
-    box.setRangeText(letters, box.selectionStart, box.selectionEnd, 'end');
+    const { value, selectionStart: from } = box;
+    box.setRangeText(letters, from, box.selectionEnd, 'end');
+    // A click that waits in the same text was aimed at the words as they were.
+    for (const later of waiting) {
+      if (later.id !== press.id || later.words !== value || later.at === undefined) continue;
+      if (later.at >= from) later.at += box.value.length - value.length;
+      later.words = box.value;
+    }
     const { InputEvent } = /** @type {Window & typeof globalThis} */ (doc.defaultView);
     box.dispatchEvent(new InputEvent('input', { bubbles: true, data: letters, inputType: 'insertText' }));
   }
@@ -146,19 +165,22 @@ export function oneClick(canvas, ctrl, open, release) {
   canvas.addEventListener('keydown', (ev) => {
     const press = waiting.at(-1);
     if (!press || isTextInput(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
-    if (/^(Shift|Alt|AltGraph|Control|CapsLock|Unidentified)$/.test(ev.key)) return;
+    // The author has chosen another block meanwhile: its keys are its own.
+    if (liveBlock(canvas, ev.target)?.dataset.blockId !== press.id) return;
     if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
       press.gone = true;
       sayKey(canvas, WRITE_AGAIN);
       return;
     }
-    const letter = [...ev.key].length === 1;
-    // Another key is for the block: the author doesn't want the text after all.
-    if (!letter && !press.letters) { waiting.pop(); return; }
+    const letter = [...ev.key].length === 1, out = ev.key === 'Escape' || ev.key === 'Tab';
+    // The author doesn't want the text after all.
+    if (out && !press.letters) { waiting.pop(); return; }
+    if (!letter && !out && !IN_A_TEXT.test(ev.key)) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (letter) press.letters += ev.key;
-    else if (ev.key === 'Backspace') press.letters = [...press.letters].slice(0, -1).join('');
+    else if (ev.key === 'Backspace' && press.letters) press.letters = [...press.letters].slice(0, -1).join('');
+    else sayKey(canvas, KEY_WAITS);
   }, true);
 
   canvas.addEventListener('paste', (ev) => {

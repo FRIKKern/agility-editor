@@ -67,7 +67,8 @@ function widthKey(ev, { section, frame, fields }, block, commit) {
  *   at: PointerEvent, frame: ReturnType<typeof onceAFrame>, drawn?: boolean,
  *   shown?: ReturnType<typeof rehearsal>, proposal?: import('./drop-shown.js').Proposal }} Press
  * @param {HTMLElement} canvas
- * @param {{ context: (id: string) => Context | null, commit: Commit, click?: (id: string) => void }} host
+ * @param {{ context: (id: string) => Context | null, commit: Commit,
+ *   click?: (id: string, mouse: boolean) => void }} host
  */
 export function createPointer(canvas, host) {
   /** @type {Press | null} */ let press = null;
@@ -200,9 +201,8 @@ export function createPointer(canvas, host) {
     cancel();
     if (!dragged) {
       if (!state || 'members' in state) {
-        // It is in sight, so the page stays where it is.
-        active.block.focus({ preventScroll: true });
-        host.click?.(blockId);
+        // By mouse the page stays where it is: what was pressed is in sight.
+        host.click?.(blockId, ev.pointerType === 'mouse');
       }
       return;
     }
