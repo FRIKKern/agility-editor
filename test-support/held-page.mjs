@@ -31,6 +31,11 @@ export async function openPage(t, count = 14, width = 1440) {
     return { x: r.left + Math.min(60, r.width / 3), y: r.top + Math.min(r.height / 2, 14) }; })()`);
   /** Writes down, for each frame, the pointer, where the picture is and how long the frame took. */
   const watch = () => evaluate(`(() => { window.frames = []; let last = 0, at = null, on = true;
+    // What the page itself does with each event, in ms: from the first listener to the last.
+    window.cost = { pointerdown: [], pointermove: [] };
+    for (const type of Object.keys(cost)) { let from = 0;
+      addEventListener(type, () => { from = performance.now(); }, true);
+      addEventListener(type, () => { cost[type].push(Math.round(performance.now() - from)); }); }
     addEventListener('pointermove', (ev) => { at = { x: ev.clientX, y: ev.clientY }; }, true);
     const look = (now) => { const held = document.querySelector('[data-held] [data-block-id]');
       const r = held?.firstElementChild.getBoundingClientRect();
