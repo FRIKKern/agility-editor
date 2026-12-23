@@ -49,8 +49,9 @@ function drag({ el, doc, block, canvas }) {
   const pointer = (type, target, x) => dispatchFrom(target, type,
     { isPrimary: true, button: 0, pointerId: 7, clientX: x, clientY: 40, shiftKey: false });
   pointer('pointerdown', block('h1'), 200);
-  pointer('pointermove', canvas, 170);
-  pointer('pointerup', canvas, 170);
+  // One column, and more than the 40 px a hand can slip sideways in an article.
+  pointer('pointermove', canvas, 158);
+  pointer('pointerup', canvas, 158);
 }
 
 /** @param {ReturnType<typeof open>} page @param {string} at */

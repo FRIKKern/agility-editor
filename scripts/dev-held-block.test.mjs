@@ -117,5 +117,6 @@ test('60 blocks: what a frame costs while one is carried', OPTIONS, async (t) =>
   t.diagnostic(`frames ${took.length}, middle ${took[took.length >> 1].toFixed(1)} ms, over 20 ms: ${slow}`);
   t.diagnostic(`the page's own work: ${JSON.stringify(await evaluate(`Object.fromEntries(Object.entries(cost)
     .map(([type, all]) => [type, all.slice(0, 6)]))`))}`);
+  t.diagnostic(`first frame at ${frames[0].now} ms, slow ones: ${JSON.stringify(await evaluate('slow'))}`);
   ok(took.at(-1) <= 34, `the worst frame took ${took.at(-1)} ms`);
 });

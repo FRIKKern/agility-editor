@@ -38,10 +38,11 @@ export function showGhosts(canvas, previews, boxes, landing, slot, look) {
       const ghost = canvas.ownerDocument.createElement('div');
       ghost.dataset.slot = 'agility-ghost';
       ghost.setAttribute('aria-hidden', 'true');
-      if (look === 'frame') ghost.style.border = `${THICK}px solid var(--ui-ring-border)`;
       preview.ghost = ghost;
       canvas.append(ghost);
     }
+    // In an article the line is seen in its place (landing-line.js), until the hand turns sideways.
+    if (look === 'frame') preview.ghost.style.border = slot ? '0' : `${THICK}px solid var(--ui-ring-border)`;
     const box = landing?.[i] ?? boxes[i], offset = landing ? STILL : slot ?? preview.offset;
     paint(preview.ghost, box, offset);
     if (look === 'frame') preview.ghost.style.visibility = isHome(preview, box, offset) ? 'hidden' : '';

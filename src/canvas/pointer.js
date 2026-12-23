@@ -159,8 +159,10 @@ export function createPointer(canvas, host) {
     }
     const slot = active.slot ? active.measurement.offset(active.slot.node, boxes[0]) : null;
     showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot, 'dir' in state ? 'dashed' : 'frame');
-    if (active.slot) landingLine(active);
-    else if (active.flow && staysPut(active)) previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
+    landingLine(active);
+    if (!active.slot && active.flow && staysPut(active)) {
+      previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
+    }
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
     active.drawn = true;
   }
@@ -175,6 +177,8 @@ export function createPointer(canvas, host) {
   canvas.addEventListener('pointermove', (ev) => {
     const active = track(ev);
     if (!active?.dragged) return;
+    // Another button of the mouse, or none: it goes home.
+    if (ev.pointerType === 'mouse' && ev.buttons !== 1) { cancel(); return; }
     const { hold } = active;
     take(active);
     // Just taken: where it lands is found in the next frame.
@@ -187,11 +191,11 @@ export function createPointer(canvas, host) {
     const { dragged, blockId } = active;
     // A resize still follows the pointer.
     if (dragged && active.state && (!active.drawn || 'dir' in active.state)) draw(active);
-    // Let go outside the window it goes home, as after Escape.
+    // A block let go outside the window goes home, as after Escape. A size is kept.
     const { innerWidth = Infinity, innerHeight = Infinity } = canvas.ownerDocument.defaultView;
     const inside = ev.clientX >= 0 && ev.clientY >= 0 && ev.clientX <= innerWidth && ev.clientY <= innerHeight;
     const { state, hold } = active;
-    if (dragged && !inside) { cancel(); return; }
+    if (hold && !inside) { cancel(); return; }
     active.hold = undefined;
     cancel();
     if (!dragged) {

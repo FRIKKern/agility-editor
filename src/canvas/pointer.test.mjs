@@ -10,15 +10,19 @@ function setup(frames = false) {
     columnGap: '10px', rowGap: '10px' };
   let top = 80, left = 30, capture;
   const rect = () => ({ left, top });
-  const block = { isConnected: true, hasAttribute: () => true,
+  /** What an element has, for the picture of the block in the hand. @returns {any} */
+  const part = () => ({ dataset: {}, style: {}, children: [], setAttribute() {}, removeAttribute() {}, append() {},
+    after() {}, remove() { ghosts.delete(this); }, querySelectorAll: () => [], cloneNode: part,
+    getBoundingClientRect: rect });
+  const block = { ...part(), isConnected: true, hasAttribute: () => true,
     getBoundingClientRect: () => ({ left: left + 136, top: top + 61, width: 110, height: 110 }) };
-  const canvas = /** @type {any} */ ({
+  const canvas = /** @type {any} */ ({ ...part(),
     ownerDocument: {
       defaultView: { getComputedStyle: () => style,
         addEventListener: (name, listener) => view.set(name, listener),
         removeEventListener: (name) => view.delete(name),
         ...(frames && { requestAnimationFrame: (run) => queue.push(run) }) },
-      createElement: () => ({ dataset: {}, style: {}, setAttribute() {}, remove() { ghosts.delete(this); } }),
+      createElement: part,
     },
     dataset: { cols: '10' }, style: {}, getBoundingClientRect: rect,
     contains: (node) => node === block, append: (ghost) => ghosts.add(ghost),
@@ -153,6 +157,18 @@ test('cancel, lost capture and controller invalidation release the pointer witho
   f.start('e');
   assert.equal(f.capture(), undefined);
   assert.deepEqual(f.commits, []);
+});
+
+test('let go outside the window a size is kept, and a carried block goes home', () => {
+  const f = setup(), above = { clientY: -5 };
+  f.start('e');
+  f.send('pointermove', 80, 0);
+  f.send('pointerup', 80, 0, above);
+  assert.deepEqual(f.commits.map(({ op }) => op.area), [[2, 4, 5, 9]]);
+  f.start();
+  f.send('pointermove', 80, 0);
+  f.send('pointerup', 80, 0, above);
+  assert.equal(f.commits.length, 1);
 });
 
 test('Alt at press copies on drop, while late Alt leaves a plain drag', () => {

@@ -9,11 +9,13 @@ const THICK = 3, EDGE = 2;
  * the carried block goes in, and nothing over its own place. @param {import('./pointer.js').Press} press */
 export function landingLine({ slot, blockId, previews, context, hold }) {
   const [{ ghost }] = previews;
-  if (!ghost || !slot) return;
+  const over = hold?.pictures ?? false;
+  const known = /** @type {HTMLElement | null | undefined} */ (over ? hold?.above.firstElementChild
+    : ghost?.firstElementChild);
+  // Not between two others any more, as when the hand turns sideways: the drop doesn't go there.
+  if (!ghost || !slot) { known?.remove(); return; }
   const own = context.section.blocks.findIndex(({ id }) => id === blockId), before = slot.index < own;
-  const over = hold?.pictures ?? false, doc = ghost.ownerDocument, editor = ghost.parentElement?.parentElement;
-  ghost.style.border = '0';
-  const known = /** @type {HTMLElement | null} */ (over ? hold?.above.firstElementChild : ghost.firstElementChild);
+  const doc = ghost.ownerDocument, editor = ghost.parentElement?.parentElement;
   const line = known ?? doc.createElement('div');
   if (!known) (over ? hold?.above : ghost)?.append(line);
   const home = previews.some(({ node }) => node === slot.node), at = home ? 'none' : `${slot.index} ${before}`;

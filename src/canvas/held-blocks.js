@@ -182,11 +182,17 @@ export function holdBlocks(canvas, nodes, copy) {
       const soon = () => win?.requestAnimationFrame ? win.requestAnimationFrame(() => land(was)) : land(was);
       if (!store || !first?.isConnected || !Observer || !waits?.()) { soon(); return; }
       // The page is drawn again when the app has answered, whatever it said. A no that draws nothing is an error only.
-      const answered = () => { if (!first.isConnected || !waits()) land(was); };
+      // Both can tell of one answer, and it lands once.
+      let over = false;
+      const answered = () => { if (!over && (!first.isConnected || !waits())) land(was); };
       const observer = new Observer(answered), refused = () => setTimeout(answered);
       observer.observe(canvas, { childList: true });
       editor?.addEventListener('bp-agility:error', refused);
-      stopWaiting = () => { observer.disconnect(); editor?.removeEventListener('bp-agility:error', refused); };
+      stopWaiting = () => {
+        over = true;
+        observer.disconnect();
+        editor?.removeEventListener('bp-agility:error', refused);
+      };
     },
     release,
   };

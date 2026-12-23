@@ -1,0 +1,109 @@
+// An article without a browser, where each block has a height of its own and what is in the hand follows it, so a test
+// can compare what the author is shown with what is stored (test/held-turns.test.mjs).
+import { setTimeout as sleep } from 'node:timers/promises';
+import { mouse } from './drawn-page.mjs';
+import { quiet, view } from './held-saves.mjs';
+
+export { quiet, sleep, view };
+const TOP = 100, WIDE = 480, COLUMN = 30, FRAME = 36;
+const box = (/** @type {number} */ left, /** @type {number} */ top, /** @type {number} */ width,
+  /** @type {number} */ height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+
+/** A title, and then two texts and a picture by turns. @param {number} count */
+export function article(count) {
+  const blocks = Array.from({ length: count }, (_, i) => ({ id: `b${i}`, ...i === 0
+    ? { type: 'heading', level: 1, heading: 'Title' } : i % 3 === 2
+      ? { type: 'figure', src: 'https://a.example/a.png', alt: 'A' } : { type: 'paragraph', text: `Words of ${i}` } }));
+  const places = (/** @type {number} */ from, /** @type {number} */ to) => Object.fromEntries(blocks.map(({ id }, i) =>
+    [id, { area: [i + 1, from, i + 2, to] }]));
+  return { type: 'section', id: 's1', blocks, layout: { mode: 'place', article: true, compactOrder: 'article',
+    relations: [], grid: { row: 'token:row.m', gap: 'token:gap.m' }, frames: {
+      wide: { cols: 24, ref: true, places: places(5, 21) },
+      compact: { cols: 8, pin: { by: 'owner', reason: 'x' }, places: places(1, 9) } } } };
+}
+
+/** @param {import('node:test').TestContext} t @param {number} count
+ * @param {{ high?: number[], accept?: Function }} [how] `high`: of each block, in px */
+export function open(t, count, { high = [], accept } = {}) {
+  const { document } = view, main = document.createElement('main'), css = view.getComputedStyle;
+  const { animate } = view.HTMLElement.prototype, { getBoundingClientRect } = view.Element.prototype;
+  /** @type {{ id?: string, from: string }[]} */ const flights = [];
+  view.HTMLElement.prototype.animate = /** @type {any} */ (function fly(/** @type {any[]} */ keys) {
+    if (keys[0].transform) flights.push({ id: this.closest('[data-block-id]')?.dataset.blockId, from: keys[0].transform });
+    const flight = { onfinish: () => {} };
+    setTimeout(() => flight.onfinish());
+    return flight;
+  });
+  const editor = /** @type {any} */ (document.createElement('bp-agility'));
+  editor.setAttribute('frame', 'wide');
+  if (accept) Object.assign(editor, { accept }).setAttribute('contract', '0.2');
+  document.body.replaceChildren(main);
+  main.append(editor);
+  Object.assign(editor, { rev: '1', section: article(count) });
+  const canvas = editor.querySelector('[data-slot=agility-canvas]');
+  const highOf = (/** @type {string} */ id) => high[Number(id.slice(1))] ?? 80;
+  const bands = () => {
+    let top = TOP;
+    return [...canvas.children].filter((node) => node.dataset.blockId).map(({ dataset: { blockId: id } }) => {
+      top += highOf(id);
+      return { id, top: top - highOf(id), high: highOf(id) };
+    });
+  };
+  const band = (/** @type {string} */ id) => /** @type {{ top: number, high: number }} */ (bands()
+    .find((each) => each.id === id));
+  /** @type {number | undefined} */ let held;
+  Object.assign(canvas, { setPointerCapture: (/** @type {number} */ n) => { held = n; },
+    hasPointerCapture: (/** @type {number} */ n) => held === n, releasePointerCapture: () => { held = undefined; } });
+  view.getComputedStyle = /** @type {any} */ ((/** @type {Element} */ at, /** @type {any} */ part) => at !== canvas
+    ? css.call(view, at, part) : { gridTemplateColumns: `${COLUMN}px `.repeat(24),
+      gridTemplateRows: bands().map((each) => `${each.high}px`).join(' ') || '80px' });
+  view.Element.prototype.getBoundingClientRect = /** @type {any} */ (function rect() {
+    const layer = this.closest('[data-held]'), own = this.closest('[data-block-id]');
+    if (!this.isConnected) return box(0, 0, 0, 0);
+    if (this === canvas) return box(0, TOP, 24 * COLUMN, bands().reduce((sum, each) => sum + each.high, 0));
+    if (layer) {
+      const [dx, dy] = (/translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(layer.style.transform) ?? [0, 0, 0]).slice(1)
+        .map(Number);
+      return own ? box(parseFloat(own.parentElement.style.left) + dx, parseFloat(own.parentElement.style.top) + dy, WIDE,
+        highOf(own.dataset.blockId)) : box(dx, dy, 24 * COLUMN, 0);
+    }
+    if (!own || !canvas.contains(own)) return box(0, 0, 0, 0);
+    const { top, high: tall } = band(own.dataset.blockId);
+    return box((Number(own.dataset.area.split(',')[1]) - 1) * COLUMN, top, WIDE, tall);
+  });
+  t.after(() => {
+    view.getComputedStyle = css;
+    Object.assign(view.HTMLElement.prototype, { animate });
+    Object.assign(view.Element.prototype, { getBoundingClientRect });
+    main.remove();
+  });
+  const hand = mouse(view, quiet), node = (/** @type {string} */ id) => canvas.querySelector(`[data-block-id="${id}"]`);
+  /** What the author sees: a line, and where; a frame; both; or nothing. */
+  const shown = () => {
+    const ghost = canvas.querySelector('[data-slot=agility-ghost]'), out = [];
+    const above = editor.querySelector('[data-above] > div'), line = ghost?.firstElementChild;
+    if (above && above.style.display !== 'none') out.push(`line ${parseFloat(above.style.top) + 1.5}`);
+    if (ghost && ghost.style.visibility !== 'hidden') {
+      const top = parseFloat(ghost.style.top) + TOP;
+      if (line && line.style.display !== 'none') {
+        out.push(`line ${line.style.top ? top : top + parseFloat(ghost.style.height)}`);
+      }
+      if (!/^0/.test(ghost.style.border)) out.push(`frame ${ghost.style.left}`);
+    }
+    return out.join(' and ') || 'nothing';
+  };
+  return { editor, canvas, hand, node, band, bands, shown, flights,
+    order: () => editor.section.blocks.map((/** @type {any} */ block) => block.id).join(),
+    places: () => JSON.stringify(editor.section.layout.frames.wide.places),
+    held: () => Boolean(editor.querySelector('[data-held]')),
+    take: async (/** @type {string} */ id, /** @type {number} */ x, /** @type {number} */ y) =>
+      hand.down(node(id).firstElementChild, { x, y }),
+    async move(/** @type {number} */ x, /** @type {number} */ y, more = {}) {
+      hand.send(canvas, 'pointermove', { x, y }, { buttons: 1, ...more });
+      await sleep(FRAME);
+    },
+    async letGo(/** @type {number} */ x, /** @type {number} */ y) {
+      await hand.up(canvas, { x, y });
+      await sleep(FRAME);
+    } };
+}

@@ -36,6 +36,14 @@ export async function openPage(t, count = 14, width = 1440, theme = 'light') {
     for (const type of Object.keys(cost)) { let from = 0;
       addEventListener(type, () => { from = performance.now(); }, true);
       addEventListener(type, () => { cost[type].push(Math.round(performance.now() - from)); }); }
+    // What a slow frame was spent on, in ms: which of the page's own functions, and its style and layout.
+    window.slow = [];
+    if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) { const end = e.startTime + e.duration, n = Math.round;
+        slow.push({ at: n(e.startTime), ms: n(e.duration), layout: e.styleAndLayoutStart && n(end - e.styleAndLayoutStart),
+          did: e.scripts.map((s) => [n(s.duration), n(s.forcedStyleAndLayoutDuration), s.invoker,
+            s.sourceURL.split('/').pop(), s.sourceFunctionName].join(' ')) }); } })
+      .observe({ type: 'long-animation-frame' });
     addEventListener('pointermove', (ev) => { at = { x: ev.clientX, y: ev.clientY }; }, true);
     const look = (now) => { const held = document.querySelector('[data-held] [data-block-id]');
       const r = held?.firstElementChild.getBoundingClientRect();
