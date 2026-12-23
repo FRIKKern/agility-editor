@@ -276,7 +276,7 @@ export function createController(host) {
       return commit(section, stepLabel(label), list, !!target, arrange, target);
     },
     applyText(op, label, follow = null) {
-      return this.apply(op, label, follow) ? request.textResult(!!follow) : 'the editor refused the edit';
+      return this.apply(op, label, follow) ? request.textResult(!!follow) : request.refused;
     },
     undo: () => input.history('undo'),
     redo: () => input.history('redo'),

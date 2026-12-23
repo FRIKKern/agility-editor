@@ -12,7 +12,7 @@ function bringIntoView(node) {
  * @param {EventTarget & { ownerDocument: Document }} dialog */
 export function keepFocusInView(dialog) {
   const panel = /** @type {HTMLElement | null | undefined} */ (
-    /** @type {Partial<Element>} */ (dialog).querySelector?.('[data-slot=dialog-content]'));
+    /** @type {Partial<Element>} */ (dialog).querySelector?.('[data-slot="dialog-content"]'));
   if (panel) panel.style.scrollPaddingBlock = 'calc(var(--ui-spacing, 0.25rem) * 2)';
   dialog.addEventListener('focusin', (event) => {
     const target = /** @type {Element} */ (event.target);

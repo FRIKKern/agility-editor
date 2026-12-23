@@ -23,10 +23,12 @@ export function mountPage(doc, editor) {
    * @type {HTMLInputElement | HTMLTextAreaElement | null} */ let field = null;
   let held = '';
   const typing = () => Boolean(field?.isConnected && field.value !== held);
-  const unsaved = () => open.changed || typing() || Boolean(doc.querySelector(APPLY))
+  const rest = () => typing() || Boolean(doc.querySelector(APPLY))
     || Boolean(doc.querySelector(NOT_APPLIED)?.textContent) || Boolean(doc.querySelector(READING));
+  const unsaved = () => open.changed || rest();
   // "Saved." isn't said while it is so.
-  Object.assign(editor, { [HOLDS_CHANGES]: unsaved });
+  Object.assign(editor, { [HOLDS_CHANGES]: (/** @type {'text' | 'rest' | undefined} */ which) =>
+    open.holds(which) || (which !== 'text' && rest()) });
   /** @param {BeforeUnloadEvent} event */
   function warn(event) {
     if (!unsaved()) return;

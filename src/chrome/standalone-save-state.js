@@ -6,7 +6,8 @@ import { putSaid, settleSaid } from './said-place.js';
 
 /** The editor answers here whether something on its page holds changes that aren't in the page yet: an open text or
  * form, a field beside the canvas, a picture being read. The leave warning asks the same
- * (../element/standalone-leave.js). */
+ * (../element/standalone-leave.js). Asked for 'text' it answers for the open text on the canvas alone, and for 'rest'
+ * for all but that. */
 export const HOLDS_CHANGES = Symbol('holds changes');
 
 export class DraftConflict extends Error { name = 'DraftConflict'; }

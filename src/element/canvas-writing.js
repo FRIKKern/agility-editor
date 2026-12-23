@@ -1,6 +1,7 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { boundNote } from '../canvas/bound-note.js';
+import { CHANGED, DELETED, REPLACED } from '../canvas/hands.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
 import { blockEditLabel, fieldSource, patchSet } from '../core/block-content.js';
 import { mint, reservedNames } from '../core/block-template-ids.js';
@@ -9,7 +10,7 @@ import { stepName } from '../model/block-said.js';
 import { figureCaption } from '../model/block-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
-import { notTaken } from './not-taken.js';
+import { lose, notTaken } from './not-taken.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -110,15 +111,15 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       const previous = current(target);
       if (previous && deepActiveElement(canvas) === previous) open(previous, '', 'end', undo);
     };
+    const gone = () => epoch !== ctrl.epoch ? REPLACED : ctrl.hasBlock(id) ? '' : DELETED;
     /** @param {string} value @param {boolean} [advance] @param {string} [tail] @returns {string | Promise<string>} */
     const commit = (value, advance = false, tail = '') => {
       const remove = !value && removable;
       if (!value && !remove && field !== 'caption') return '';
       const changed = value !== cleanText(words, multiline);
       if (!changed && !advance && !remove) return '';
-      if (epoch !== ctrl.epoch) return 'the document was replaced';
-      const section = ctrl.rawSection;
-      if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
+      const why = gone(), section = ctrl.rawSection;
+      if (why || !section) return why;
       if (ctrl.isReadOnly() && ctrl.writing) {
         return ctrl.writing.then(ok => ok && section === ctrl.rawSection
           ? commit(value, advance, tail) : 'the previous save did not complete');
@@ -127,7 +128,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (ctrl.busy()) return 'a save is still in progress';
       if (remove) {
         const { blocks } = section, index = blocks.findIndex(b => b.id === id);
-        if (section !== context.section || blocks.length === 1) return 'the paragraph changed';
+        if (section !== context.section || blocks.length === 1) return CHANGED;
         const previous = blocks[index - 1], selected = ctrl.selected;
         const follow = selected.length === 1 && selected[0] === id;
         const after = follow ? [(previous ?? blocks[index + 1]).id] : selected.filter(other => other !== id);
@@ -173,7 +174,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     const starter = mode !== 'end' && starterWords(block).has(words.trim());
     return !!editText(node, {
       field: inlineField, multiline, paragraph, title: leads, continuation, label, name, words, starter, say, commit,
-      wait, refuse: notTaken(canvas), current, empty, resume, atStart: mode === 'start',
+      wait, refuse: notTaken(canvas), gone, lose: (why, text) => lose(canvas, name, why, text),
+      current, empty, resume, atStart: mode === 'start',
       undo: undoable ? ctrl.undo : undefined,
       hint: (box, again) => showEditHint(canvas, box, multiline, paragraph, title || (leads ? 'heading' : false),
         mode === 'quote', !!inlineField, again),

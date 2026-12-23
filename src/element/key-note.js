@@ -3,6 +3,7 @@
 // It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
 // canvas.
 import { stopMark } from '../canvas/chosen-frame.js';
+import { followRecovered } from './recovered-text.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
 
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, ids: string, section?: object | null, frame?: string }>} */
@@ -48,6 +49,7 @@ export function syncKeyNote(canvas, selected, section = null) {
   const moved = entry.section && (section !== entry.section || canvas.dataset.frame !== entry.frame);
   if (entry.note.textContent && (ids !== entry.ids || moved)) sayIn(entry.note, '');
   entry.ids = ids;
+  followRecovered(canvas);
 }
 
 /** Puts another section in. What was said of the page before goes, also where nothing is selected in either.
@@ -70,4 +72,5 @@ export function stopLooking(canvas) {
   if (canvas) following.get(canvas)?.();
   if (canvas) stopMark(canvas);
   if (canvas) stopSaid(canvas.parentElement);
+  followRecovered(canvas);
 }

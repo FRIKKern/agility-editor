@@ -3,13 +3,14 @@
 // since it asks for something or warns, and has no shorter form.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
-import { dropped, emptyText, stillOpen } from '../src/canvas/hands.js';
+import { CHANGED, emptyText, refusedWith, stillOpen } from '../src/canvas/hands.js';
 import { kindIssue } from '../src/chrome/image-file.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid } from '../src/element/move-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
+import { SOME } from '../src/element/recovered-text.js';
 import { barSentences } from './bar-sentences.mjs';
 
 const NAME = '“Warm water from the harbour and the old engine that…”';
@@ -118,16 +119,23 @@ export function sentences(page, touch) {
     { keys: true, touch: TAP_SAVES });
   // A text that wasn't taken says why, and what to do. In little room it says what to do, and the rest is read out. It
   // has a part of its own in the same place (not-taken.js).
-  const kept = /^(Heading .* not saved: .*\. The words stay in the box\. .* to retry|Not saved\. .*(again|outside))\.$/;
+  const kept = new RegExp('^(Heading .* not saved: .*\\. The words stay in the box\\. .* to retry'
+    + '|“.*” not saved(: .*)?\\. .*(again|outside))\\.$');
   for (const why of ['the previous save did not complete', 'the editor is read-only']) {
     for (const [value, edit] of /** @type {const} */ ([['Words', {}], ['Words', { field: 'label' }],
       ['', { empty: 'backspace' }]])) {
-      const [text, how] = stillOpen(`${HEADING} not saved: ${why}`, value, edit);
+      const [text, how] = stillOpen(why, value, { name: HEADING, ...edit });
       add(text, kept, how);
     }
-    const [text, how] = dropped(`${HEADING} not saved: ${why}`, 'The lamp stands here. '.repeat(9));
-    add(text, /^(Heading .* not saved: .* Dropped: The lamp|Not saved\. Your words were dropped\.$)/, how);
   }
+  // What the app itself says is all there, on the lines it needs.
+  const [own, ownHow] = stillOpen(refusedWith('Closed until noon. Call the harbour office, or come by.'), 'Words',
+    { name: HEADING });
+  add(own, /not saved: .*Closed until noon\. Call the harbour office, or come by\. /, ownHow, true);
+  // Its words are behind the button beside it, which is the one thing here that has a row of its own on a phone.
+  add(SOME, /^Some text wasn’t saved\.$/);
+  add(`Paragraph ${NAME} not deleted: ${CHANGED}.`, /ot deleted: the paragraph changed\.$/,
+    { short: `Not deleted: ${CHANGED}.` });
   const [text, how] = emptyText('Action label');
   add(text, /^(Action label c|C)annot be empty.* (cancel|cancels)\.$/, how);
   // What a picture dropped or pasted gets for an answer. Two of the words only stand beside the pointer.

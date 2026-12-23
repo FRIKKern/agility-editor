@@ -26,7 +26,9 @@ export function openWords(root, onChange) {
     const refused = editor.hasAttribute('title') && !editor.hasAttribute('aria-invalid');
     return touched.has(editor) || refused;
   }
-  const changed = () => !destroyed && [...root.querySelectorAll(EDITORS)].some(holds);
+  /** `which`: only the open text on the canvas, or only what isn't that. @param {'text' | 'rest'} [which] */
+  const changed = (which) => !destroyed && [...root.querySelectorAll(EDITORS)].some((editor) =>
+    (!which || editor.matches(BOX) === (which === 'text')) && holds(editor));
   function tell() {
     if (destroyed || changed() === told) return;
     told = !told;
@@ -59,6 +61,7 @@ export function openWords(root, onChange) {
   root.addEventListener('click', pressed);
   return {
     get changed() { return changed(); },
+    holds: changed,
     destroy() {
       destroyed = true;
       observer.disconnect();

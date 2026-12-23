@@ -9,6 +9,7 @@
 import { followHands } from '../canvas/hands.js';
 import { later, readOut } from './said-aloud.js';
 import { fitWords, forTouch, shortOf, write } from './said-fit.js';
+import { layRow } from './said-row.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
 /** What went wrong, as a save that failed; what is wrong in a closed form; the answer to what the author just did
@@ -147,7 +148,7 @@ function settle(line, refit = false) {
   const hold = /** @type {HTMLElement} */ (line.parentElement), bar = /** @type {HTMLElement} */ (hold.parentElement);
   const stands = now.some((part) => kinds.get(part) === 'stands');
   // What stands keeps the room it was seen in while something else speaks, so the page stays still.
-  if (place.stood) place.tall = hold.offsetHeight;
+  if (place.stood) place.tall = line.offsetHeight;
   if (!stands) place.tall = 0;
   place.stood = top === 'stands';
   const kept = !place.stood && place.tall > 0;
@@ -160,6 +161,7 @@ function settle(line, refit = false) {
     }
     if (part.fits && (turned || refit || fresh.has(part))) fit(part, hold);
   }
+  layRow(hold);
   if (kept && first?.fits) return;
   // What is never shortened, or stands together, can need more room than the buttons beside it: a row of its own.
   hold.style.flexBasis = '20rem';

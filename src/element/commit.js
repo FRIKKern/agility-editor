@@ -2,6 +2,7 @@
 // ops fenced with ifRev and emits { ops, rev } only after acceptance (never fabricating a server rev when bound
 // to a doc-id or dataset without an acceptor).
 
+import { fromApp } from '../core/app-reason.js';
 import { growCompact } from '../canvas/article-order.js';
 import { isDataRecord } from '../model/intent.js';
 import { checkRemoteOp } from './core-ops.js';
@@ -148,14 +149,17 @@ export function acceptBatch(accept, ops, ifRev, { requireAccept = false, ifField
       throw new OpRefused('no-acceptor', ifFieldRev ? 'Server acceptance handler required for contract 0.2'
         : 'Server acceptance handler required for doc-id/dataset edits');
     const fence = ifFieldRev ? { ifRev, ifFieldRev: copyFieldRevs(ifFieldRev) } : ifRev;
-    if (accept) res = accept(structuredClone(ops), fence);
+    if (accept) {
+      const sent = structuredClone(ops);
+      try { res = accept(sent, fence); } catch (err) { throw fromApp(err); }
+    }
   } catch (err) { return refuse(err); }
   if (!accept) {
     onAccepted(nextRev(ifRev));
     return { pending: false, ok: true };
   }
   if (ifFieldRev) {
-    Promise.resolve(res).then((val) => coreResult(val), (err) => coreResult(err, true))
+    Promise.resolve(res).then((val) => coreResult(val), (err) => coreResult(fromApp(err), true))
       .then(({ rev, field_revs }) => onAccepted(rev, field_revs), onRejected);
     return { pending: true, ok: true };
   }
@@ -166,7 +170,7 @@ export function acceptBatch(accept, ops, ifRev, { requireAccept = false, ifField
     return { pending: false, ok: true };
   };
   if (!res || typeof res.then !== 'function') return finish(res);
-  res.then(finish, onRejected);
+  res.then(finish, (err) => onRejected(fromApp(err)));
   return { pending: true, ok: true };
 }
 

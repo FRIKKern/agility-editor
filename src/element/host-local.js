@@ -1,3 +1,5 @@
+import { REFUSED, REPLACED, refusedWith } from '../canvas/hands.js';
+import { appReason, withReason } from '../core/app-reason.js';
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
@@ -29,6 +31,8 @@ export function createSubmission(host, epoch, emit, settled) {
   const settle = createOutbox(emit, epoch);
   const core = () => host.getContract?.() === '0.2';
   let fields = copyFieldRevs({});
+  // Why the batch that was just sent got a no at once, for whoever sent it.
+  let refused = REFUSED;
   return {
     get accept() { return accept; },
     set accept(fn) { accept = typeof fn === 'function' ? fn : null; },
@@ -42,8 +46,9 @@ export function createSubmission(host, epoch, emit, settled) {
     },
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
+    get refused() { return refused; },
     core, settle,
-    error: (err, code) => errorDetail(err, code, core()),
+    error: (err, code) => withReason(err, errorDetail(err, code, core())),
     seed(value) {
       let next;
       try { next = copyFieldRevs(core() ? value ?? {} : {}); }
@@ -70,7 +75,7 @@ export function createSubmission(host, epoch, emit, settled) {
       const req = pending;
       pending = null;
       fields = {};
-      req?.text?.('the document was replaced');
+      req?.text?.(REPLACED);
       if (abort && req) {
         req.abort?.();
         settled(true);
@@ -96,7 +101,9 @@ export function createSubmission(host, epoch, emit, settled) {
         req.text?.('');
         onAccepted(post, next);
       }), (err) => run((post) => {
-        req.text?.('the editor refused the edit');
+        refused = refusedWith(appReason(err));
+        queueMicrotask(() => { refused = REFUSED; });
+        req.text?.(refused);
         onRejected(post, err);
       }, true));
       if (live()) host.onSyncChrome();

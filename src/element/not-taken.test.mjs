@@ -1,71 +1,13 @@
 // A text on the canvas that isn't taken says why where the author looks, and not only to a screen reader: in the bar's
 // place for words. It is said once and stands until the text is saved, given up or, where it was empty, written in.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
+import { document, mount, refusals, until, window } from '../../test-support/refused-page.mjs';
 import { putSaid } from '../chrome/said-place.js';
 import { createM1Page } from '../model/m1-page.js';
 import { sayKey } from './key-note.js';
 import { notTaken } from './not-taken.js';
-
-const { JSDOM } = createRequire(import.meta.url)('jsdom');
-const { window } = new JSDOM('<main tabindex="0"></main>', { pretendToBeVisual: true });
-const { document, HTMLElement, customElements, Event, CustomEvent, KeyboardEvent } = window;
-Object.assign(globalThis, { HTMLElement, customElements, Event, CustomEvent, CSS: { escape: id => id } });
-// Words are fitted only where they have a height, and what is covered has none.
-Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { get() { return this.closest('[hidden]') ? 0 : 20; } });
-await import('./bp-agility.js');
-
-/** Waits until `ready` holds. @param {() => unknown} ready @param {string} what */
-async function until(ready, what) {
-  for (let end = Date.now() + 5000; !ready(); await pause(5)) ok(Date.now() < end, what);
-}
-const refusals = (/** @type {string[]} */ heard) => heard.filter(words => /not saved/.test(words));
-
-/** @param {import('node:test').TestContext} t */
-function mount(t) {
-  const el = /** @type {any} */ (document.createElement('bp-agility'));
-  document.body.append(el);
-  t.after(() => el.remove());
-  el.section = createM1Page();
-  const find = slot => el.querySelector(`[data-slot=${slot}]`);
-  /** What the part for `slot` shows; '' where it is covered or silent. */
-  const seen = slot => find(slot)?.parentElement.hidden ? '' : find(slot)?.textContent ?? '';
-  /** @type {string[]} */ const heard = [];
-  const key = name => document.activeElement.dispatchEvent(
-    new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
-  const box = id => el.querySelector(`[data-block-id="${id}"] [data-slot=agility-text]`);
-  return {
-    el, find, seen, heard, key, box, why: () => seen('agility-not-taken'), note: () => seen('agility-key-note'),
-    /** Each test begins with keys: what was used last is remembered for the page. */
-    pick(id) {
-      el.focusBlock(id);
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
-    },
-    open(id, words) {
-      this.pick(id);
-      key('Enter');
-      this.type(id, words);
-    },
-    type(id, words) {
-      box(id).value = words;
-      box(id).dispatchEvent(new Event('input', { bubbles: true }));
-    },
-    /** Until all that was said before has been read: what is said last is read last. */
-    async heardAll() {
-      sayKey(find('agility-canvas'), 'The last words.');
-      await until(() => heard.includes('The last words.'), 'the last words are read');
-      return heard.filter(words => words !== 'The last words.');
-    },
-    listen() {
-      const watch = new window.MutationObserver(records => records.forEach(({ addedNodes }) =>
-        addedNodes.forEach(node => heard.push(node.textContent))));
-      watch.observe(find('agility-said-aloud'), { childList: true });
-      t.after(() => watch.disconnect());
-    },
-  };
-}
 
 const REFUSED = 'Heading “Hero” not saved: the editor refused the edit. The words stay in the box. ';
 
@@ -79,18 +21,18 @@ test('a slow answer that says no is shown until the words are saved, and read on
   key('Enter');
   await pause();
   equal(why(), '', 'nothing is wrong while the answer is on its way');
-  refuse(new Error('No'));
+  refuse(new Error(''));
   await until(() => refusals(heard).length, 'the reason is read');
-  equal(why(), REFUSED + 'Press Esc to retry.');
+  equal(why(), REFUSED + 'Press Esc in the text to retry.');
   equal(note(), '', 'the reason goes before how the text ends');
   equal(box('h1').value, 'Hello');
   equal(page.find('agility-status')?.textContent ?? '', '', 'no second alert');
-  deepEqual(heard.slice(1), [REFUSED + 'Press Esc to retry.'], 'without how the text ends once more');
+  deepEqual(heard.slice(1), [REFUSED + 'Press Esc in the text to retry.'], 'without how the text ends once more');
   // Writing on, choosing another block and what is said of that mend nothing.
   page.type('h1', 'Hello again');
   el.select(['p1']);
   sayKey(page.find('agility-canvas'), 'Row 5, column 1.');
-  equal(why(), REFUSED + 'Press Esc to retry.');
+  equal(why(), REFUSED + 'Press Esc in the text to retry.');
   equal(note(), '');
   el.accept = async () => ({ rev: 'next' });
   box('h1').focus();
@@ -119,10 +61,10 @@ test('sent again, the old reason goes while the answer is awaited, and a new no 
     await until(() => box('h1').readOnly && !saving.parentElement.hidden, 'Saving… is seen');
     equal(why(), '');
     equal(box('h1').title, 'Heading “Hero” is being saved');
-    refuse(new Error('No'));
+    refuse(new Error(''));
     await until(() => refusals(heard).length === times, 'it is said again');
     equal(box('h1').title, 'Heading “Hero” not saved: the editor refused the edit');
-    equal(why(), REFUSED + 'Press Esc to retry.');
+    equal(why(), REFUSED + 'Press Esc in the text to retry.');
     saving.textContent = '';
   }
 });
@@ -139,7 +81,7 @@ test('covered by an error, the words are still for the hand in use, where the bo
   equal(pointed(), 'Action label cannot be empty: type words, or Esc to cancel.');
   for (const [type, props, way] of [['pointerdown', { pointerType: 'touch' }, 'tap outside'],
     ['keydown', { key: 'Tab' }, 'Esc'], ['pointerdown', { pointerType: 'touch' }, 'tap outside']]) {
-    window.dispatchEvent(Object.assign(new Event(type), props));
+    window.dispatchEvent(Object.assign(new window.Event(type), props));
     equal(pointed(), `Action label cannot be empty: type words, or ${way} to cancel.`);
   }
   error.textContent = '';
@@ -154,9 +96,9 @@ test('the words follow what the author uses, a finger or keys', async t => {
   el.readOnly = true;
   key('Escape');
   await pause();
-  match(why(), /^Heading “Hero” not saved: the editor is read-only\..* Press Esc to retry\.$/);
-  window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
-  match(why(), /^Heading “Hero” not saved: .* read-only\..* Tap in the text, then outside it, to retry\.$/);
+  match(why(), /^Heading “Hero” not saved: the editor is read-only\..* Press Esc in the text to retry\.$/);
+  window.dispatchEvent(Object.assign(new window.Event('pointerdown'), { pointerType: 'touch' }));
+  match(why(), /^Heading “Hero” not saved: .*\..* Tap in the text, then outside it, to retry\.$/);
   el.readOnly = false;
 });
 
@@ -179,10 +121,10 @@ test('in little room what to do stands there, and the whole reason is still read
   el.readOnly = true;
   key('Escape');
   await until(() => refusals(heard).length, 'the reason is read');
-  match(refusals(heard)[0], /^Heading “Hero” not saved: the editor is read-only\. .* Press Esc to retry\.$/);
-  equal(drawn(), 'Not saved. Esc tries again.');
-  window.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch' }));
-  equal(drawn(), 'Not saved. Tap in it, then outside.');
+  match(refusals(heard)[0], /^Heading “Hero” not saved: the editor is read-only\. .* Press Esc in the text to re/);
+  equal(drawn(), '“Hero” not saved. Esc tries again.');
+  window.dispatchEvent(Object.assign(new window.Event('pointerdown'), { pointerType: 'touch' }));
+  equal(drawn(), '“Hero” not saved. Tap in it, then outside.');
   match(why(), /^Heading “Hero” not saved: the editor is read-only\./);
   el.readOnly = false;
 });
@@ -232,21 +174,4 @@ test('of two texts that wait the newest speaks, and the one before comes back wi
   one('');
   equal(why(), '');
   deepEqual(await page.heardAll(), ['One.', 'Two.', 'One again.', 'Two again.']);
-});
-
-test('another page takes the reason with it, and words that were lost are shown until something is chosen', async t => {
-  const page = mount(t), { el, why, note, key } = page;
-  page.open('h1', 'Hello');
-  el.readOnly = true;
-  key('Escape');
-  await pause();
-  match(why(), /not saved/);
-  el.readOnly = false;
-  el.section = createM1Page();
-  equal(why(), '');
-  await pause();
-  equal(note(), 'Heading “Hero” not saved: the document was replaced. Dropped: Hello');
-  equal(why(), '');
-  el.focusBlock('p1');
-  equal(note(), '');
 });

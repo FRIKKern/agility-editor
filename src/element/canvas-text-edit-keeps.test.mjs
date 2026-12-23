@@ -31,8 +31,8 @@ test('mid-edit: a selection keeps the box, a frame change commits, a new section
   await flush();
   assert.deepEqual(replaced.details('ops'), []);
   assert.equal(field(replaced.el, 'h1', 'heading'), 'Welcome');
-  assert.equal(replaced.el.querySelector('[data-slot="agility-key-note"]').textContent,
-    'Heading “Hero” not saved: the document was replaced. Dropped: Hello');
+  assert.equal(replaced.el.querySelector('[data-slot="agility-recovered-note"]').textContent,
+    'Heading “Hero” not saved: the page was replaced. It is in Recovered text: Hello');
   assert.ok(!notTaken(replaced.el)?.textContent, 'no box is left to mend');
 });
 

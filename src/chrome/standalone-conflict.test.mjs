@@ -151,6 +151,38 @@ test('Load asks about words that are only in an open form or field, and says tha
   assert.deepEqual([dialog.open, loads()], [false, 1], 'nothing to lose, nothing to ask');
 });
 
+test('Load says what is kept: a text open on the page goes to Recovered text, and a form’s words are lost', async () => {
+  const { el, conflict, part, press, copied } = mount();
+  /** @type {string[]} */ let holds = [];
+  const box = part('main').appendChild(part('main').ownerDocument.createElement('textarea'));
+  Object.assign(el, { section: createM1Page(), [HOLDS_CHANGES]: which => which ? holds.includes(which) : !!holds.length,
+    querySelectorAll: () => [box] });
+  box.value = 'Half a sentence';
+  conflict.sync(true, false);
+  const kept = 'The text you have open isn’t lost: it will be in Recovered text.';
+  const form = 'The words in a form or field you haven’t applied will be lost. This can’t be undone.';
+  const says = () => {
+    press('load-newer');
+    return part('ui-dialog-description').textContent;
+  };
+  holds = ['text'];
+  assert.equal(says(), kept);
+  holds = ['text', 'rest'];
+  assert.equal(says(), `${form} ${kept}`);
+  el.section.blocks[0].heading = 'Mine';
+  assert.equal(says(), `${LOST} It can’t take what you haven’t applied in a form or field. ${kept}`);
+  holds = ['text'];
+  assert.equal(says(), `${LOST} ${kept}`);
+  conflict.sync(true, false);
+  press('copy-edit');
+  await setImmediate();
+  assert.equal(part('[data-slot=agility-conflict] [role=status]').textContent,
+    'Copied. Not in the copy: the text you have open.');
+  assert.ok(!copied[0].includes('Half'));
+  box.value = ' ';
+  assert.equal(says(), LOST, 'nothing is in it to keep');
+});
+
 test('a load that fails keeps focus on Load', async () => {
   const { el, conflict, press, answer, doc, part } = mount({ load: async () => undefined });
   conflict.sync(true, false);

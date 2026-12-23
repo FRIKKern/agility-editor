@@ -11,6 +11,7 @@
 
 import { lendUndo } from './bar.js';
 import { keepFocusInView } from './focus-in-view.js';
+import { fateOf } from './open-fate.js';
 import { shortOf, withShort } from './said-fit.js';
 import { sayIn } from './said-place.js';
 
@@ -122,8 +123,9 @@ export function mountReset(doc, hooks) {
     const count = page.section.blocks.length;
     const start = hooks.startBlocks?.();
     const yours = start === undefined || start === count ? 'edits' : blocks(count);
-    byId('reset-detail').textContent = count ? `Your ${yours} will be removed. Undo reset brings them back.`
-      : 'The page has no blocks, so none are removed. Undo reset empties it again.';
+    byId('reset-detail').textContent = [count ? `Your ${yours} will be removed. Undo reset brings them back.`
+      : 'The page has no blocks, so none are removed. Undo reset empties it again.', fateOf(editor())]
+      .filter(Boolean).join(' ');
     dialog.open = true;
   });
   dialog.addEventListener('openchange', (event) => {

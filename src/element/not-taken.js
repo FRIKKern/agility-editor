@@ -4,6 +4,7 @@
 // a second time.
 import { putSaid, saidPlace, sayIn } from '../chrome/said-place.js';
 import { sayKey } from './key-note.js';
+import { recover } from './recovered-text.js';
 
 /** @typedef {import('../chrome/said-fit.js').Fewer} Fewer */
 /** @type {WeakMap<HTMLElement, { note: HTMLElement, waits: Map<object, { text: string, how?: Fewer }> }>} */
@@ -30,16 +31,20 @@ function noteOf(canvas) {
   return entry;
 }
 
-/** What one open text on `canvas` says of itself, '' once there is nothing to mend. Where nothing says how to go on
- * with it (`keys`) its box is gone, and it is an answer, as others are. It returns the id of what holds the words.
+/** A text whose box is gone. Its words are the author's, and stay where they can be fetched. One without words was to
+ * be deleted, and nothing is lost. @param {HTMLElement} canvas @param {string} name @param {string} why
+ * @param {string} text */
+export function lose(canvas, name, why, text) {
+  if (text) recover(canvas, { name, why, text });
+  else sayKey(canvas, `${name} not deleted: ${why}.`, { short: `Not deleted: ${why}.` });
+}
+
+/** What one open text on `canvas` says of itself, '' once there is nothing to mend. It returns the id of what holds
+ * the words.
  * @param {HTMLElement} canvas @returns {(text: string, how?: Fewer) => string} */
 export function notTaken(canvas) {
   const own = {};
   return (text, how) => {
-    if (text && !how?.keys) {
-      sayKey(canvas, text, how);
-      return '';
-    }
     if (!text && !notes.get(canvas)?.waits.has(own)) return '';
     const { note, waits } = noteOf(canvas), was = [...waits.values()].at(-1);
     waits.delete(own);
