@@ -82,8 +82,12 @@ export async function lookTab(t, blocks, captures, { prove, mouse } = {}) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
   };
+  // Every visit is to a new page. The one before may stand at the same address and be just as ready, so a test could go
+  // on in it until it is gone. It is left first, and what it kept in the tab's own storage stays.
   const open = async (path, ready, theme) => {
     const url = new URL(path, server.url).href;
+    equal((await send('Page.navigate', { url: 'about:blank' })).errorText, undefined);
+    await until(() => evaluate('location.href'), (href) => href === 'about:blank');
     equal((await send('Page.navigate', { url })).errorText, undefined);
     await until(() => evaluate(`location.href === ${JSON.stringify(url)}
       && document.readyState === 'complete' && (${ready})`), Boolean);

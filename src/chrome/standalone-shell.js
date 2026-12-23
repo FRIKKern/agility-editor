@@ -202,9 +202,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     el.setProof(null);
     showProof('Checking', 'Checking Web at 5 widths…');
     const show = (/** @type {() => void} */ write) => {
-      const active = doc.activeElement;
-      if (!active || active === doc.body || byId('check').contains(active)) showFocused(write);
-      else write();
+      const at = doc.activeElement;
+      showFocused(write, !at || at === doc.body || byId('check').contains(at));
     };
     try {
       const images = checkImages().catch(() => {});
@@ -267,7 +266,8 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
   }
 
   try {
-    setDraft(await load());
+    markSaving(el, 'load');
+    setDraft(await load().finally(() => markSaving(el, '')));
     const note = history?.load(saved);
     el.readOnly = false; // The bar shows the kept steps then.
     if (note) reset.note(note);

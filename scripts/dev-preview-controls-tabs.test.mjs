@@ -85,7 +85,7 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
         })()`);
         t.diagnostic(`${at}: ${reached.map((name) => `${name} ${before.indexOf(name) + 1}`).join(', ')} Tabs; `
           + `first Show at ${first + 1} (${stops.slice(0, first + 1).join(' › ')})`);
-        // Live page, More and Check page stand between the switch and the preview.
+        // Live page, More, Check page and Publish request stand between the switch and the preview.
         found.push({ at, missing, few: tabs <= 6, seen, after, list: first > 0 });
       }
     }

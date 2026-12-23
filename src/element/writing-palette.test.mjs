@@ -2,71 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { startPage } from '../../scripts/lib/start-page.mjs';
-import { createMockDoc, MockElement, paletteHandles } from '../../test-support/palette-dom.mjs';
-import { standaloneFixture } from '../../test-support/standalone-shell.mjs';
-import { mount as mountPalette } from '../chrome/palette-mount.js';
-import { bootStandalone } from '../chrome/standalone-shell.js';
-import { box, flush, key, mount, status } from './text-edit-harness.mjs';
+import { pendingSave, writing } from '../../test-support/writing-palette.mjs';
+import { flush, key, mount, status } from './text-edit-harness.mjs';
 
 const draftBox = el => el.querySelector('[data-slot="agility-text"]');
 
-function pendingSave(fetch) {
-  /** @type {{ complete?: (response: Response) => void }} */
-  const saved = {};
-  const pending = new Promise(resolve => { saved.complete = resolve; });
-  fetch.mock.mockImplementationOnce(() => pending);
-  assert.ok(saved.complete);
-  return saved.complete;
-}
-
-async function writing(t, enter = false, section = null) {
-  const { editor, initial, fetch } = standaloneFixture(t);
-  if (section) initial.section = section;
-  const { el, doc, details } = mount({ frame: 'wide' }, initial.section);
-  for (const name of ['section', 'rev', 'readOnly', 'selected', 'frame']) {
-    Object.defineProperty(editor, name, { get: () => el[name], set: value => { el[name] = value; } });
-  }
-  for (const name of ['toggleAttribute', 'setAttribute', 'removeAttribute', 'getAttribute', 'hasAttribute']) {
-    editor[name] = el[name].bind(el);
-  }
-  Object.assign(editor, { apply: el.apply.bind(el), focusBlock: el.focusBlock.bind(el) });
-  el.addEventListener('bp-agility:ops', () => editor.dispatchEvent(new Event('bp-agility:ops')));
-  const chrome = createMockDoc(), nav = new MockElement('nav', chrome);
-  /** @type {{ palette?: ReturnType<typeof paletteHandles> }} */
-  const panels = {};
-  await bootStandalone(editor, [{ id: 'block-palette', mount(ctx) {
-    panels.palette = paletteHandles(mountPalette(/** @type {any} */ ({ ...ctx, doc: chrome, nav })));
-  } }]);
-  const { palette } = panels;
-  assert.ok(palette);
-  el.focusBlock('p1');
-  key(doc.activeElement, 'Enter');
-  const area = box(el, 'p1');
-  area.value = 'Edited before adding';
-  const complete = pendingSave(fetch);
-  area.setSelectionRange(area.value.length, area.value.length);
-  if (enter) key(area, 'Enter');
-  else area.blur();
-  await flush();
-  assert.equal(editor.readOnly, true);
-  assert.equal(el.section.blocks[1].text, area.value);
-  const typed = el.section;
-  const finish = async (success = true) => {
-    complete(success ? Response.json({ section: typed, rev: '2' }) : new Response('', { status: 500 }));
-    await setImmediate();
-    await setImmediate();
-  };
-  return { el, doc, details, palette, finish, typed, initial, fetch };
-}
-
-test('+ Block accepts a choice while the open paragraph saves, then saves the insertion once', async t => {
+test('+ Block adds the block at once while the open paragraph saves, and the next save takes it', async t => {
   const { el, doc, details, palette, finish, typed, initial, fetch } = await writing(t);
   palette.click();
   assert.doesNotMatch(palette.status.textContent, /Read-only/);
   palette.press('quote');
-  assert.deepEqual(el.section, typed);
+  assert.equal(el.section.blocks[2].type, 'quote', 'the save still runs');
+  assert.equal(fetch.mock.callCount(), 2, 'the page was loaded, and the words are being sent');
   await finish();
-  assert.equal(el.section.blocks[2].type, 'quote');
   const quote = draftBox(el);
   assert.ok(quote);
   assert.equal(doc.activeElement, quote);
@@ -101,11 +49,11 @@ test('ready-made columns open their first heading for typing, and Undo takes all
 });
 
 for (const kind of ['heading', 'action']) {
-  test('a queued ' + kind + ' fills the article column after the open paragraph saves', async t => {
+  test('a ' + kind + ' added while the open paragraph saves fills the article column', async t => {
     const { el, palette, finish, typed, fetch } = await writing(t, false, startPage());
     palette.click();
     palette.press(kind);
-    assert.deepEqual(el.section, typed);
+    assert.equal(el.section.blocks[2].type, kind);
     await finish();
     const writes = fetch.mock.calls.slice(1).map(call => JSON.parse(call.arguments[1].body));
     assert.equal(writes.length, 2);
@@ -129,18 +77,20 @@ test('+ Block stays usable if a paragraph finishes saving while the filter is op
   assert.equal(palette.status.textContent, '');
 });
 
-for (const cancelled of [false, true]) {
-  test('a waiting insertion is discarded when ' + (cancelled ? 'the palette closes' : 'the save fails'), async t => {
-    const { el, palette, finish, typed, details } = await writing(t);
-    palette.click();
-    palette.press('quote');
-    if (cancelled) palette.click();
-    await finish(cancelled);
-    assert.deepEqual(el.section, typed);
-    assert.equal(details('ops').length, 1);
-    if (!cancelled) assert.match(palette.status.textContent, /save/i);
-  });
-}
+test('a block added while a save runs stays when that save fails, and Retry has it', async t => {
+  const { el, palette, finish, details, elements, fetch } = await writing(t);
+  palette.click();
+  palette.press('paragraph');
+  const page = el.section;
+  assert.equal(page.blocks[2].type, 'paragraph');
+  await finish(false);
+  assert.deepEqual(el.section, page);
+  assert.equal(details('ops').length, 2);
+  assert.ok(el.hasAttribute('draft-unsaved'));
+  elements.get('retry-save').dispatchEvent(new Event('action'));
+  await setImmediate();
+  assert.deepEqual(JSON.parse(fetch.mock.calls.at(-1).arguments[1].body).section, page);
+});
 
 test('standalone Enter leaves a writable caret even before the first PUT completes', async t => {
   const { el, doc, typed, finish, details } = await writing(t, true);
@@ -173,15 +123,17 @@ test('Escape saves words typed into the next paragraph while the first PUT is pe
   assert.deepEqual(el.section, typed);
 });
 
-test('a queued + Block choice does not follow the selection to another block', async t => {
-  const { el, palette, finish, typed, details } = await writing(t);
+test('a block chosen while a save runs lands after the block chosen then', async t => {
+  const { el, palette, finish, details } = await writing(t);
   palette.click();
-  palette.press('quote');
+  palette.press('paragraph');
+  const page = el.section;
   el.select(['img']);
   await finish();
-  assert.deepEqual(el.section, typed);
-  assert.equal(details('ops').length, 1);
-  assert.match(palette.status.textContent, /page changed/i);
+  assert.deepEqual(page.blocks.map(({ type }) => type), ['heading', 'paragraph', 'paragraph', 'figure', 'action']);
+  assert.deepEqual(el.section, page);
+  assert.equal(details('ops').length, 2);
+  assert.equal(palette.status.textContent, '');
 });
 
 test('a failed first PUT keeps the second paragraph on the page without a second write', async t => {

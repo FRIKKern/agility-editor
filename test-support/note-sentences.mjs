@@ -4,12 +4,12 @@
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
-import { addedSaid } from '../src/chrome/palette-mount.js';
 import { shortOf } from '../src/chrome/said-fit.js';
-import { backspaceHint, editHintShort, editHintText } from '../src/element/edit-hint.js';
+import { backspaceHint, editHintShort, editHintText, TAP_SAVES } from '../src/element/edit-hint.js';
 import { stepSaid } from '../src/element/history-view.js';
 import { stuckSaid } from '../src/element/move-said.js';
 import { WORDS } from '../src/element/picture-drop.js';
+import { barSentences } from './bar-sentences.mjs';
 
 const NAME = '“Warm water from the harbour and the old engine that…”';
 const HEADING = 'Heading ' + NAME, QUOTE = 'Quote ' + NAME;
@@ -114,10 +114,10 @@ export function sentences(page, touch) {
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
     [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of added) {
     add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
-      { short: (quote + editHintShort(multiline, paragraph, !!title && !quote, touch)).trim(), keys: true });
+      { short: quote + editHintShort(multiline, paragraph, !!title && !quote), keys: true, touch: quote + TAP_SAVES });
   }
   add('Enter saves. Esc cancels.', touch ? /^Tap outside to save\.$/ : /^Enter saves\. Esc cancels\.$/,
-    { short: touch ? editHintShort(false, false, false, touch) : '', keys: true });
+    { keys: true, touch: TAP_SAVES });
   // What a picture dropped or pasted gets for an answer. Two of the words only stand beside the pointer.
   const { replace, after, ...answers } = WORDS;
   for (const words of Object.values(answers)) {
@@ -131,8 +131,7 @@ export function sentences(page, touch) {
   for (const side of /** @type {const} */ (['undo', 'redo'])) for (const label of [`Moved ${HEADING}`,
     `Moved ${HEADING} and 12 more blocks`, 'Moved selected blocks', `Edited Paragraph ${NAME}`, 'Reset the page', ''])
     add(stepSaid(side, 'Undo ' + label), /^(Undid|Redid|Undone|Redone)/);
-  for (const blockIds of [ids, ids.slice(0, 1)]) add(addedSaid(/** @type {any} */ (
-    { label: 'Inserted Hero', blockIds, state: { section: page } })), /^Added Hero[.:]/, {}, true);
+  barSentences(page, add);
   return out;
 }
 

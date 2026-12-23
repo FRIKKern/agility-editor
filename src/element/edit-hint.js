@@ -1,6 +1,7 @@
 // The key note describes the current text box and disappears when editing ends.
-import { byTouch } from '../chrome/said-fit.js';
-import { sayKey } from './key-note.js';
+import { followHands } from '../canvas/hands.js';
+import { forTouch } from '../chrome/said-fit.js';
+import { sayKey, stopWith } from './key-note.js';
 
 const NOTE = 'agility-key-note';
 const apple = (/** @type {string} */ platform) => /mac|iphone|ipad/i.test(platform);
@@ -20,10 +21,12 @@ export function editHintText(multiline, platform, paragraph = false, title = fal
   return `${mod}Enter saves your words. Esc saves too. Enter adds a line.`;
 }
 
-/** The same where there is little room: what saves. On a touch screen, without those keys, a tap outside does.
- * @param {boolean} multiline @param {boolean} paragraph @param {boolean} leads @param {boolean} touch */
-export function editHintShort(multiline, paragraph, leads, touch) {
-  if (touch) return 'Tap outside to save.';
+/** By touch, without those keys: leaving the box saves it. */
+export const TAP_SAVES = 'Tap outside to save.';
+
+/** The same where there is little room: what saves. @param {boolean} multiline @param {boolean} paragraph
+ * @param {boolean} leads */
+export function editHintShort(multiline, paragraph, leads) {
   if (leads) return 'Enter saves and goes on below.';
   return `${multiline ? 'Esc saves.' : 'Enter or Esc saves.'}${
     paragraph ? ' Enter adds a paragraph.' : multiline ? ' Enter adds a line.' : ''}`;
@@ -34,21 +37,24 @@ export function editHintShort(multiline, paragraph, leads, touch) {
  * @param {boolean} [paragraph] @param {boolean | 'heading'} [title] */
 export function showEditHint(canvas, box, multiline, paragraph = false, title = false, added = '',
   cancel = false) {
-  const platform = canvas.ownerDocument.defaultView?.navigator?.platform ?? '';
-  const text = cancel ? 'Enter saves. Esc cancels.'
-    : (added && `${added} `) + editHintText(multiline, platform, paragraph, title);
-  box.setAttribute('aria-description', text);
-  const touch = byTouch(canvas.ownerDocument);
+  const doc = canvas.ownerDocument, platform = doc.defaultView?.navigator?.platform ?? '';
+  const first = added && `${added} `;
+  const text = cancel ? 'Enter saves. Esc cancels.' : first + editHintText(multiline, platform, paragraph, title);
   // One line on a phone, also after what was added: then only what saves.
-  const short = cancel && !touch ? '' : [added,
-    editHintShort(multiline, paragraph, !!title && !added, touch)].filter(Boolean).join(' ');
-  sayKey(canvas, text, { short, keys: true });
+  const how = { short: cancel ? '' : first + editHintShort(multiline, paragraph, !!title && !added), keys: true,
+    touch: first + TAP_SAVES };
+  const describe = () => box.setAttribute('aria-description', forTouch(doc, text, how) || text);
+  describe();
+  const leave = followHands(doc, describe);
+  stopWith(canvas, leave);
+  sayKey(canvas, text, how);
   const done = (/** @type {Event} */ ev) => {
     if (ev.type === 'focusin' && ev.target === box) return;
     canvas.removeEventListener('focusin', done);
     box.removeEventListener('blur', done);
+    leave();
     const note = canvas.parentElement?.querySelector(`[data-slot="${NOTE}"]`);
-    if (note?.textContent === text) sayKey(canvas, '');
+    if ([text, how.touch].includes(note?.textContent ?? '')) sayKey(canvas, '');
   };
   canvas.addEventListener('focusin', done);
   box.addEventListener('blur', done);

@@ -136,25 +136,57 @@ const QUESTION_WORDS = create(null), SUBMIT_WORDS = freeze({ __proto__: null, la
 for (let i = 0; i < LABEL_KEYS.length; i++) QUESTION_WORDS[LABEL_KEYS[i]] = visible;
 QUESTION_WORDS.placeholder = optional;
 freeze(QUESTION_WORDS);
+const NEW_QUESTION = freeze({ __proto__: null, id: visible, type: (value) => value === 'text', prompt: visible,
+  placeholder: optional });
 const ITEM_KEYS = freeze({ __proto__: null, text: true, content: true, checked: true });
 
-function questions(value, block) {
-  const previous = list(own(block, 'questions')), next = list(value);
-  if (!previous || !next || previous.length !== next.length) return false;
-  for (let i = 0; i < next.length; i++) {
-    if (!record(previous[i]) || !record(next[i])) {
-      if (!same(previous[i], next[i])) return false;
-      continue;
-    }
-    const a = data(previous[i]).bag, b = data(next[i]).bag;
-    let dropped = false, named = false;
-    for (let j = 0; j < LABEL_KEYS.length; j++) {
-      dropped ||= hasOwn(a, LABEL_KEYS[j]) && !hasOwn(b, LABEL_KEYS[j]);
-      named ||= visible(b[LABEL_KEYS[j]]);
-    }
-    if ((dropped && !named) || !onlyTextChanges(a, b, QUESTION_WORDS)) return false;
+/** Whether nothing but a question's words differ. */
+function reworded(a, b) {
+  let dropped = false, named = false;
+  for (let j = 0; j < LABEL_KEYS.length; j++) {
+    dropped ||= hasOwn(a, LABEL_KEYS[j]) && !hasOwn(b, LABEL_KEYS[j]);
+    named ||= visible(b[LABEL_KEYS[j]]);
   }
-  return true;
+  return !(dropped && !named) && onlyTextChanges(a, b, QUESTION_WORDS);
+}
+
+/** Whether `asked`, one of `next`, is a new text question: its words, and an id that no other has. */
+function added(asked, old, next) {
+  const keys = ownKeys(asked);
+  let uses = 0;
+  for (let i = 0; i < keys.length; i++) {
+    if (!hasOwn(NEW_QUESTION, keys[i]) || !NEW_QUESTION[keys[i]](asked[keys[i]])) return false;
+  }
+  for (let i = 0; i < old.length; i++) if (old[i].id === asked.id) return false;
+  for (let i = 0; i < next.length; i++) if (next[i].id === asked.id) uses++;
+  return uses === 1 && hasOwn(asked, 'id') && hasOwn(asked, 'type') && hasOwn(asked, 'prompt');
+}
+
+/** The questions of a list, and what else it holds. */
+function split(all) {
+  const asked = [], others = [];
+  for (let i = 0; i < all.length; i++) {
+    if (record(all[i])) put(asked, asked.length, data(all[i]).bag);
+    else put(others, others.length, all[i]);
+  }
+  return { asked, others };
+}
+
+/** Questions may be reworded, moved, taken out and added, but one is left. What is no question stays as it is. */
+function questions(value, block) {
+  const stored = own(block, 'questions'), previous = stored === undefined ? [] : list(stored), next = list(value);
+  if (!previous || !next) return false;
+  const old = split(previous), now = split(next), candidates = [];
+  if (!same(old.others, now.others) || (!now.asked.length && (old.asked.length || stored === undefined))) return false;
+  for (let i = 0; i < now.asked.length; i++) {
+    const sources = [];
+    for (let j = 0; j < old.asked.length; j++) {
+      if (reworded(old.asked[j], now.asked[i])) put(sources, sources.length, j);
+    }
+    if (sources.length) put(candidates, candidates.length, sources);
+    else if (!added(now.asked[i], old.asked, now.asked)) return false;
+  }
+  return distinct(candidates);
 }
 
 function submit(value, block) {
@@ -207,6 +239,11 @@ function items(value, block) {
     }
     put(candidates, candidates.length, sources);
   }
+  return distinct(candidates);
+}
+
+/** Whether each can have a source of its own, from the ones it could come from. @param {number[][]} candidates */
+function distinct(candidates) {
   const claimed = create(null);
   function assign(index, seen) {
     const sources = candidates[index];

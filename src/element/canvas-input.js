@@ -1,5 +1,6 @@
 import {
-  deepActiveElement, liveBlock, paintArea, resolvePlaces, selectionFocusTarget, syncSelection as syncBlocks,
+  deepActiveElement, isTextInput, liveBlock, paintArea, resolvePlaces, selectionFocusTarget,
+  syncSelection as syncBlocks,
 } from '../canvas/grid.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
 import { moveSpace } from '../canvas/moved-space.js';
@@ -20,13 +21,7 @@ import { isDeleteKey } from './keyboard.js';
 /** @param {unknown} v @returns {v is Node} */
 export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
 
-/** @param {Event} ev */
-export function isTextInput(ev) {
-  return ev.composedPath().some((target) => {
-    const node = /** @type {HTMLElement} */ (target);
-    return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
-  });
-}
+export { isTextInput };
 
 const statuses = new WeakMap();
 let statusId = 0;
