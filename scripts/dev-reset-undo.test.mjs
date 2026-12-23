@@ -28,7 +28,7 @@ test('Reset asks before removing work, and Undo reset brings the page back', { s
     t.after(async () => { try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); } });
     pid = await startTestChrome(t, port);
     tab = await openTab(port);
-    const { evaluate, send, chooseBlock, key } = tab;
+    const { evaluate, send, click, chooseBlock, key } = tab;
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `
       window.waitFrames = async (condition, message) => {
