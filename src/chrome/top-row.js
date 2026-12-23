@@ -11,9 +11,10 @@ export const REST = 1000;
 const RESULT = 'Show result';
 
 /**
- * Keeps the row at the window's top. What stays takes at most a fifth of the window: on a phone the row with Undo and
- * what is under it, in a low window with large text the line of messages alone, or nothing. The page's scroll padding
- * is as high as what stays, so that no block comes in under it.
+ * Keeps the row at the window's top. What stays takes at most a fifth of the window: on a phone the row with Undo, in a
+ * low window with large text a message alone, or nothing. The page's scroll padding is as high as what stays, so that
+ * no block comes in under it. Only what was asked for, or needs more than the air over the title, takes room at the
+ * page's top; nothing moves a page that is scrolled.
  * @param {{ doc: Document, header: HTMLElement, bar: HTMLElement | null, steps: HTMLElement | null,
  *   said: HTMLElement | null, small: () => boolean }} ctx `steps`: Undo and Redo. `said`: the place for messages.
  *   `small`: whether it is a phone's rows
@@ -22,41 +23,76 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   const win = doc.defaultView, root = doc.documentElement;
   if (!win) return;
   let held = 0; // with what hangs under the row
+  let whole = false, pressed = false, seen = win.scrollY, hung = 0;
+  const canvas = /** @type {HTMLElement | null} */ (bar?.parentElement?.querySelector('[data-slot$=canvas]') ?? null);
+  /** Changes the room over the page. One that is scrolled stands still. @param {() => void} change */
+  const still = (change) => {
+    const place = () => canvas?.getBoundingClientRect().top ?? 0, was = place();
+    change();
+    const moved = place() - was;
+    if (moved && win.scrollY > 0) win.scrollBy({ top: moved, behavior: 'instant' });
+  };
   // The bar under the row, once the page has scrolled: only while it is asked for, or says that it changes the page.
   const shown = () => !!bar && (bar.hasAttribute('data-wanted') || bar.contains(doc.activeElement)
     || !!bar.querySelector('[data-open], [data-on]'));
-  const again = bar ? putAbove(bar, { high: () => held, shown, lies: small }) : () => {};
+  const refit = bar ? putAbove(bar, { high: () => held, shown, lies: () => small() && !root.hasAttribute('data-room') })
+    : () => {};
+  // On a phone the bar has room while it is in sight (writing-page.css). It never goes under a press.
+  const again = () => {
+    const on = shown();
+    if (on !== root.hasAttribute('data-room') && (on || !pressed)) still(() => root.toggleAttribute('data-room', on));
+    refit();
+  };
   const fit = () => {
     halfAtMost(said, win);
     const { top, height } = header.getBoundingClientRect();
     const pad = parseFloat(win.getComputedStyle(header).paddingTop) || 0;
-    const from = (/** @type {HTMLElement | null} */ node, over = pad) => !node?.getClientRects().length ? 0
-      : Math.max(0, Math.floor((node.getBoundingClientRect().top - top - over) * 64) / 64);
-    const outs = small() ? [from(steps)] : [0];
-    // Messages with a row of their own stay in sight, however many lines they take.
-    const own = steps && said && from(said) >= from(steps) + steps.offsetHeight ? from(said, 2) : undefined;
-    const out = outs.find((over) => (height - over) * 5 <= win.innerHeight) ?? own;
+    const over = small() && !whole && steps?.getClientRects().length
+      ? Math.max(0, Math.floor((steps.getBoundingClientRect().top - top - pad) * 64) / 64) : 0;
+    const hangs = said?.hasAttribute('data-hang') ? said.offsetHeight : 0;
+    const out = whole || (height - over) * 5 <= win.innerHeight ? over : hangs ? height : undefined;
     header.style.top = out === undefined ? 'auto' : `${0 - out}px`;
-    const hangs = said && win.getComputedStyle(said).position === 'absolute' ? said.offsetHeight : 0;
     held = out === undefined ? 0 : height - out + hangs;
+    // Over the title the bar's place is air too, but on a phone.
+    const high = Math.max(0, hangs - (small() ? 0 : bar?.offsetHeight ?? 0));
+    if (high !== hung) still(() => root.style.setProperty('--hang', `${hung = high}px`));
     root.toggleAttribute('data-under', win.scrollY > 0);
     root.toggleAttribute('data-away', win.scrollY > 0 || small());
     again();
   };
-  // A button that went out over the top comes back with the keyboard's focus: the page scrolls up to the whole row.
-  header.addEventListener('focusin', ({ target }) => {
-    if (/** @type {Element} */ (target).getBoundingClientRect().top < 0) {
-      win.scrollTo({ top: 0, behavior: 'instant' });
-    }
+  // The browser takes what gets the focus out from under the page's scroll padding, also what always stands there. So
+  // the page goes back to where it was. A button that is out over the top brings the whole row for as long as the focus
+  // is in it, or, where that has no room, the page's top.
+  const note = () => { seen = win.scrollY; };
+  for (const type of ['keydown', 'pointerdown']) doc.addEventListener(type, note, true);
+  for (const node of [header, bar]) node?.addEventListener('focusin', ({ target }) => {
+    if (win.scrollY !== seen) win.scrollTo({ top: seen, behavior: 'instant' });
+    const over = () => /** @type {Element} */ (target).getBoundingClientRect().top < 0;
+    if (!over()) return;
+    whole = node === header && header.offsetHeight * 2 <= win.innerHeight;
+    fit();
+    if (over()) win.scrollTo({ top: 0, behavior: 'instant' });
   });
-  for (const type of ['focusin', 'focusout']) bar?.addEventListener(type, again);
+  header.addEventListener('focusout', ({ relatedTarget }) => {
+    if (!whole || header.contains(/** @type {Node | null} */ (relatedTarget))) return;
+    whole = false;
+    fit();
+  });
+  for (const type of ['focusin', 'focusout']) bar?.addEventListener(type, (event) => {
+    if (!bar.contains(/** @type {FocusEvent} */ (event).relatedTarget)) win.queueMicrotask(again);
+  });
+  doc.addEventListener('pointerdown', () => { pressed = true; }, true);
+  for (const type of ['pointerup', 'pointercancel']) doc.addEventListener(type, () => {
+    win.setTimeout(() => { pressed = false; again(); }, 300); // the click comes after it
+  }, true);
   if (bar && win.MutationObserver) {
     new win.MutationObserver(again).observe(bar, { subtree: true,
       attributeFilter: ['data-wanted', 'data-open', 'data-on'] });
   }
+  if (said && win.MutationObserver) new win.MutationObserver(fit).observe(said, { attributeFilter: ['data-hang'] });
   const sized = win.ResizeObserver && new win.ResizeObserver(fit);
   for (const node of [header, said?.firstElementChild]) if (node) sized?.observe(node);
-  win.addEventListener('scroll', fit, { passive: true });
+  win.addEventListener('scroll', () => { note(); fit(); }, { passive: true });
   win.addEventListener('resize', fit);
   fit();
 }

@@ -42,7 +42,13 @@ export function mountWritingPage(doc, editor) {
   }, { passive: true });
   root.addEventListener('pointerleave', () => { want(false); });
   bar.addEventListener('openchange', (event) => {
-    if (/** @type {CustomEvent} */ (event).detail?.value === false) bar.removeAttribute('data-wanted');
+    if (/** @type {CustomEvent} */ (event).detail?.value !== false) return;
+    const asked = bar.hasAttribute('data-wanted') && root.hasAttribute('data-away');
+    bar.removeAttribute('data-wanted');
+    // Opened from More, it goes when View is shut, and the focus goes back there.
+    if (asked) win.setTimeout(() => {
+      if (bar.contains(doc.activeElement)) find('#more button')?.focus({ preventScroll: true });
+    });
   });
   if (canvas && Observer) {
     // On a phone what is over the text goes while it is written. The word that was pressed stands still all the same:

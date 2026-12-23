@@ -6,7 +6,7 @@ import { EDGE, ROW_HEIGHT, rowHeight, TRIGGER, UNSEEN } from './calm-bar.js';
 import { drawFound } from './found-words.js';
 import { mountPublishWhy } from './publish-why.js';
 import { saidPlace } from './said-place.js';
-import { offerWhole } from './said-whole.js';
+import { hangWhatIsLong } from './said-hang.js';
 import { keepRowInView, showNextStep } from './top-row.js';
 import { layTheSheet } from './writing-page.js';
 
@@ -19,11 +19,10 @@ const CORNER = `polygon(
   100% var(--fc), var(--fs) var(--fc), var(--fs) var(--fs), var(--fc) var(--fs), var(--fc) 100%,
   var(--c) 100%, var(--c) var(--fs), var(--s) var(--fs), var(--s) var(--fc), 0 var(--fc)
 )`;
-/** Where the header is two rows; where text is so large that one of the last two buttons has room; and where the
- * surfaces go into More so that a wider header still is one row. 600 and 1000 px at 16 px text. */
+/** Where the header is two rows; where text is so large that messages have no room in the row; and where one of the
+ * last two buttons shows, and the surfaces go into More, so that a wider header is one row. 600 and 1000 px at 16 px
+ * text. */
 const PHONE = '(width < 600px)', LARGE = '(width < 37.5em)', TIGHT = '(width < 62.5em)';
-/** The height of a phone's line for messages, with the gap over it (said-place.js). */
-const LINE = 'calc(clamp(1.25rem, (20rem - 100vw)*999, 2.5rem) + 4px)';
 const XHTML = 'http://www.w3.org/1999/xhtml';
 // Under its trigger, its start edge on the trigger's, kept 16 px inside the window.
 const PLACEMENT = { side: 'bottom', align: 'start', 'side-offset': '8', 'collision-padding': '16' };
@@ -61,7 +60,7 @@ export function mountMore(doc) {
  * Undo and Redo, then what the page has to say; to the right the surfaces, More, Check page and Publish request.
  * All to the left of the messages has one width, so Undo never moves. The surfaces are in More where there is little
  * room, but for a page that shows Email or Terminal. A phone has two rows: More at the end of the first, the next step
- * at the end of the second.
+ * at the end of the second; there an open Email or Terminal has the surfaces on a third.
  * @param {{ doc: Document, editor: Element, nav: Element | null }} ctx
  */
 export function mountHeader({ doc, editor, nav }) {
@@ -84,7 +83,8 @@ export function mountHeader({ doc, editor, nav }) {
     if (note) note.style.cssText = UNSEEN;
     mountPublishWhy({ doc, editor, group: publish });
   }
-  if (found) drawFound({ doc, editor, found });
+  const [phone, large, tight] = [PHONE, LARGE, TIGHT].map((width) => win?.matchMedia?.(width));
+  const redraw = found && drawFound({ doc, editor, found, narrow: () => Boolean(tight?.matches) });
   const said = /** @type {HTMLElement | null} */ (saidPlace(editor)?.parentElement ?? null);
   for (const node of /** @type {NodeListOf<HTMLElement>} */ (nav.querySelectorAll('ui-popover-trigger > button'))) {
     Object.assign(node.style, TRIGGER);
@@ -126,9 +126,11 @@ export function mountHeader({ doc, editor, nav }) {
   if (live) Object.assign(live.style, { display: 'block', inlineSize: 'fit-content' });
   if (reset) reset.style.cssText = 'display:grid;justify-content:start;margin-block-start:1.25rem';
 
-  const [phone, large, tight] = [PHONE, LARGE, TIGHT].map((width) => win?.matchMedia?.(width));
   const small = () => Boolean(phone?.matches), web = () => (surfaces?.getAttribute('value') ?? 'web') === 'web';
-  const alone = () => small() || Boolean(large?.matches || (tight?.matches && !web()));
+  const alone = () => small() || Boolean(tight?.matches), root = doc.documentElement;
+  /** Whether messages hang under the row. While a phone's text is open they stand beside Redo. */
+  const under = () => small() ? !root.hasAttribute('data-writing')
+    : Boolean(large?.matches || (tight?.matches && !web()));
   /** Before `next` in the row, or last, with the focus it had. Drawn and Tab go the same way.
    * @param {Element | null | undefined} node @param {Element | null} next */
   const put = (node, next) => {
@@ -137,12 +139,11 @@ export function mountHeader({ doc, editor, nav }) {
     nav.insertBefore(node, next);
     if (at !== doc.activeElement && node.contains(at)) at?.focus({ preventScroll: true });
   };
-  // Beside Redo; on a phone on a line of its own under the row. Words that must be read whole, as an error, hang under
-  // the row when they need more room than there is (said-place.js), and move nothing. Tab follows, but the place stays
+  // Beside Redo, or under the row (said-hang.js). Tab follows where a button comes with the words, but the place stays
   // where it is while the focus is in it.
   const placeSaid = () => {
     if (!said || (said.parentElement === nav && said.contains(doc.activeElement))) return;
-    if (small() || said.style.flexBasis === '100%' || said.hasAttribute('data-hang')) put(said, null);
+    if (small() || said.dataset.hang === 'offers') put(said, null);
     else if (steps?.nextElementSibling !== said) put(said, steps ? steps.nextElementSibling : tabs ?? last);
   };
   const fit = () => {
@@ -159,16 +160,18 @@ export function mountHeader({ doc, editor, nav }) {
     if (away && tabs && tabs.parentElement === nav) (live ?? reset)?.before(tabs);
     else if (!away && tabs) {
       if (had && more && more.contains(at)) more.open = false;
-      put(tabs, small() ? first : more ?? turn);
+      put(tabs, small() ? last.nextElementSibling : more ?? turn);
     }
+    if (tabs) tabs.style.flexBasis = small() && !away ? '100%' : '';
+    // Undo stands under the name.
+    if (steps) steps.style.marginInlineStart = small() ? 'var(--out)' : '';
     // Its words stand 40 px from the next group's, whatever its own edge takes.
     if (surfaces) surfaces.style.margin = away ? '0 0 0.75rem' : '0 -3px';
     const to = away ? /** @type {HTMLElement | null} */ (more.querySelector('button')) : at;
     if (had) to?.focus({ preventScroll: true });
     if (check) check.style.marginInlineEnd = alone() ? 'var(--out)' : '';
-    said?.toggleAttribute('data-own', small());
-    // That line is part of the air over the title (writing-page.css).
-    doc.documentElement.style.setProperty('--line', small() ? LINE : '0px');
+    said?.toggleAttribute('data-own', under());
+    redraw?.();
     placeSaid();
     weigh();
   };
@@ -177,8 +180,12 @@ export function mountHeader({ doc, editor, nav }) {
   for (const width of [phone, large, tight]) width?.addEventListener?.('change', fit);
   if (win?.MutationObserver) {
     if (surfaces) new win.MutationObserver(fit).observe(surfaces, { attributeFilter: ['value'] });
-    if (said) new win.MutationObserver(placeSaid).observe(said, { attributeFilter: ['style', 'data-hang'] });
+    if (said) new win.MutationObserver(placeSaid).observe(said, { attributeFilter: ['data-hang'] });
+    if (said) {
+      new win.MutationObserver(() => { said.toggleAttribute('data-own', under()); })
+        .observe(root, { attributeFilter: ['data-writing'] });
+    }
   }
-  if (said) offerWhole({ doc, said });
+  if (said) hangWhatIsLong({ doc, said });
   keepRowInView({ doc, header, bar, steps, said, small });
 }

@@ -15,31 +15,30 @@
     & nav::before { display: none; }
     & :is([data-slot=button], [data-slot=popover-trigger], [role=radio]) { font-weight: 400; }
   }
-  &[data-under] .top { border-block-end-color: var(--ui-border); }
-  /* What the page says is quieter than what is written, but for what went wrong. */
+  &[data-under] .top:not(:has([data-hang])) { border-block-end-color: var(--ui-border); }
+  /* In the row, or whole under it (said-hang.js). */
   & [data-slot=agility-said] {
     position: relative;
-    margin-inline-start: var(--word);
     flex-basis: 0 !important;
-    &[data-own] { flex-basis: 100% !important; margin-inline-start: 0; }
-    /* One line in the row, cut short (said-whole.js). What must be read whole hangs under it, and moves nothing. */
-    &:not([data-own]) {
-      min-height: 1.25rem !important;
-      &:not([style*="100%"], [data-hang]) [data-fits] > p {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap !important;
-      }
-      &:is([style*="100%"], [data-hang]) {
-        position: absolute;
-        inset: 100% 0 auto;
-        margin: 0;
-        padding: 0.25rem 1rem 0.5rem;
-        border-block-end: 1px solid var(--ui-border);
-      }
+    margin-inline-start: var(--word);
+    &:not([data-own], [data-hang]) [data-fits] > p { overflow: hidden; white-space: nowrap !important; }
+    &:is([data-own], [data-hang]) {
+      position: absolute;
+      inset: 100% 0 auto;
+      margin: 0;
+      padding-inline: clamp(12px, (100vw - 599px) * 1000, 16px);
+      pointer-events: none;
+    }
+    &[data-hang] {
+      padding-block-end: 0.5rem;
+      background: var(--ui-background) !important;
+      pointer-events: auto;
+      & > * > * { flex-wrap: nowrap !important; }
     }
   }
-  & [data-slot=agility-said-line] p:not(#draft-error:not([data-saving])) {
+  &[data-under] [data-hang] { border-block-end: 1px solid var(--ui-border); }
+  /* Quieter than a button, but for what went wrong and what stands. */
+  & [data-slot=agility-said-line] > :not([data-kind=error], [data-kind=fault], [data-kind=stands]) p {
     color: var(--bark-inverse-muted-pressed, var(--ui-foreground));
     font-size: 0.8125rem;
   }
@@ -89,15 +88,14 @@
     box-sizing: border-box;
     min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px);
   }
-  /* The air a reader gets over the title (page-css.js). A bar that is away, or a phone's line for messages, is part of
-     it. An open Email or Terminal needs the room. */
-  & bp-agility > [data-slot$=canvas] { margin-block-start: var(--kept, 0px); }
+  /* The air a reader gets over the title (page-css.js). A bar that is away is part of it, and so is what hangs under the
+     row. An open Email or Terminal needs the room. */
+  & bp-agility > [data-slot$=canvas] { margin-block-start: calc(var(--kept, 0px) + var(--hang, 0px)); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
     margin-block-start: calc(var(--kept, 0px)
-      + max(0px, clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px)));
+      + max(var(--hang, 0px), clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px)));
   }
-  & bp-agility { --away: var(--line, 0px); }
-  @media (hover: hover) and (width >= 600px) { & bp-agility { --away: calc(var(--bar, 0px) + var(--line, 0px)); } }
+  @media (hover: hover) and (width >= 600px) { & bp-agility { --away: var(--bar, 0px); } }
   & .inspector { border-color: var(--ui-border); }
   @media (width >= 1660px) {
     & .inspector:not([data-line]) { top: var(--sheet-top); max-height: calc(100dvh - var(--sheet-top)); }
@@ -127,7 +125,6 @@
     transition: opacity 120ms ease-out var(--wait, 300ms);
   }
   @media (forced-colors: active) { --bar-line: Canvas; }
-  @media (width < 600px) { margin-block-end: calc(-1 * (var(--bar, 0px) + var(--pad))) !important; }
 }
 @media (hover: hover) {
   :root[data-sheet] bp-agility:where([data-writing] *, :not(:has([data-slot=agility-block][aria-selected=true])))
@@ -145,11 +142,13 @@
     & :is(.top > div, .top nav > :not([data-slot=toolbar], [data-slot=agility-said])) { display: none !important; }
     /* What is said ends at the edge beside them. */
     & [data-slot=agility-said] {
-      @media (min-width: 22em) { flex-basis: 0 !important; & > * > * { justify-content: flex-end; } }
-      /* With a button: one line, there or, too long, under them from the left edge. */
-      &:has(> * > :not([hidden]) ui-button:not([hidden])) { flex: 0 1 max-content !important; }
+      &:not([data-hang]) > * > * { justify-content: flex-end; }
       & [data-slot=button] { margin-inline: var(--out); }
     }
     & [data-slot=agility-found] { display: none; }
+  }
+  /* Over the page, but for one that is in sight. */
+  :root[data-sheet]:not([data-room]) [data-slot=agility-bar] {
+    margin-block-end: calc(-1 * (var(--bar, 0px) + var(--pad))) !important;
   }
 }

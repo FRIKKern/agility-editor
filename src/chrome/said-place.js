@@ -1,11 +1,11 @@
 // The one place where the page says something: how saving went, what the author just did, what else to know.
 // It is last in the bar: beside the buttons, or on a line under them.
 // It has its height also when nothing is said, so nothing moves.
-// - The first in ORDER that has something to say is shown; of answers to what the author did, the newest.
+// - The first in ORDER that speaks is shown; of answers, the newest.
 // - A part with focus is never covered.
-// - What stands until something is done about it is shown together, when nothing goes before it.
+// - What stands is shown together, when nothing goes before it.
 // - What is covered is `hidden`, and comes back.
-// - One live region reads each message once, also one that is covered. The parts themselves are not live.
+// - One live region reads each message once, also one that is covered. The parts are not live.
 import { followHands } from '../canvas/hands.js';
 import { fitWords, forTouch, shortOf, write } from './said-fit.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
@@ -182,6 +182,7 @@ function settle(line, refit = false) {
   hold.style.minHeight = kept ? `max(${HEIGHT}, min(${place.tall}px, 50dvh))` : HEIGHT;
   for (const part of parts) {
     const hide = !shown.has(part), turned = part.box.hidden !== hide;
+    part.box.dataset.kind = kinds.get(part);
     if (turned) {
       part.box.hidden = hide;
       part.box.style.cssText = hide ? 'display:none' : SHOWN;
@@ -201,6 +202,7 @@ function settle(line, refit = false) {
 /** @param {Part} part @param {HTMLElement} hold */
 function fit(part, hold) {
   const { nodes: [node], fewer, given, last } = part;
+  hold.removeAttribute('data-hang'); // said-hang.js
   if (!last || !(node.offsetHeight > 0)) return;
   const free = parseFloat(hold.ownerDocument.defaultView?.getComputedStyle(hold).minHeight ?? '') || 0;
   fitWords(node, given ?? last, fewer ?? { short: shortOf(last) }, free);

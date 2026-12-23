@@ -29,8 +29,10 @@ function whole(node, text) {
   node.style.whiteSpace = '';
 }
 
-/** @param {{ doc: Document, editor: Element, found: HTMLElement }} ctx `found`: the summary */
-export function drawFound({ doc, editor, found }) {
+/** @param {{ doc: Document, editor: Element, found: HTMLElement, narrow?: () => boolean }} ctx `found`: the summary.
+ * `narrow`: whether there is little room, where Check page alone says that the page isn't checked
+ * @returns {() => void} for when `narrow` changes */
+export function drawFound({ doc, editor, found, narrow = () => false }) {
   const line = doc.createElement('p');
   line.dataset.slot = 'agility-found';
   line.setAttribute('aria-hidden', 'true');
@@ -39,7 +41,7 @@ export function drawFound({ doc, editor, found }) {
   const words = () => {
     const text = wordsOf(found), { section } = /** @type {any} */ (editor);
     if (text !== 'Not checked yet') return text;
-    return section && (!section.blocks.length || isBlankPage(section)) ? '' : 'Page not checked yet';
+    return narrow() || (section && (!section.blocks.length || isBlankPage(section))) ? '' : 'Page not checked yet';
   };
   let last = '';
   const draw = () => {
@@ -57,4 +59,5 @@ export function drawFound({ doc, editor, found }) {
   if (Sized) new Sized(() => whole(line, words())).observe(line);
   // The beginning is drawn once it stands in the page, where its width can be read.
   Promise.resolve().then(draw);
+  return draw;
 }
