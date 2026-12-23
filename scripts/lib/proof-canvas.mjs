@@ -5,7 +5,9 @@ import { FRAMES, measurePage } from '../../judge/browser/measure.mjs';
 import { EMPTY_PAGE } from '../../src/canvas/empty-page.js';
 import { EMPTY_READER_COPY, readerSectionTitle } from '../../src/model/reader-words.js';
 import { assetDocument, withAssetBase } from './barkui-serve.mjs';
-import { BREAKPOINT, LIVE_CSS, liveSurface } from './dev-live-page.mjs';
+import { narrowCss } from '../../src/canvas/narrow-page.js';
+import { wideFrom } from '../../src/geometry/column-limit.js';
+import { LIVE_CSS, liveSurface } from './dev-live-page.mjs';
 import { LARGE_FRAMES, LARGE_PX } from './large-text.mjs';
 
 export { FRAMES };
@@ -139,10 +141,11 @@ export async function measureCanvases(origin, port, draft, { frames, liveBlocks,
     && liveBlocks[0].text === readerCopy ? [{ ...liveBlocks[0], text: EMPTY_PAGE }] : liveBlocks;
   const live = JSON.stringify(expected);
   for (const [frame, markup] of Object.entries(canvases?.frames ?? {})) {
-    const sizes = frames.filter(({ w }) => (w < BREAKPOINT) === (frame === 'compact'));
+    const sizes = frames.filter(({ w }) => (w < wideFrom(draft.section)) === (frame === 'compact'));
     if (!sizes.length) continue;
     const path = join(dir, `${frame}.html`);
-    await writeFile(path, withAssetBase(assetDocument(liveSurface(markup), { css: LIVE_CSS, links }), origin));
+    await writeFile(path, withAssetBase(assetDocument(liveSurface(markup), {
+      css: LIVE_CSS + narrowCss(draft.section, frame, '[data-slot=agility-canvas]'), links }), origin));
     const measured = await measurePage(path, { port, frames: sizes }).catch(onError(sizes));
     if (!measured) continue;
     if (JSON.stringify(measured.blocks) !== live) {

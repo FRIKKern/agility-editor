@@ -124,7 +124,7 @@ test('side-by-side Web blocks stay columns in Email and in a wide Terminal, and 
   });
   for (const [index, id] of blockIds.entries()) {
     Object.assign(state.section.blocks.find((block) => block.id === id),
-      { title: String(index + 8), text: 'Seedlings planted' });
+      { title: String(index + 8), text: 'Seedlings' });
   }
   const cases = [
     { name: 'single column', section, stacked: undefined },

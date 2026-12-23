@@ -7,7 +7,7 @@ import { setTimeout } from 'node:timers/promises';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { startDevServer } from '../scripts/dev.mjs';
 import { chromeUp, findChrome, startChrome, stopOwnedChrome } from '../scripts/lib/chrome.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 
 const POPOVER = 'ui-popover[data-slot=agility-block-popover]:defined';
 const TRIGGER = `${POPOVER} ui-popover-trigger:defined button`;
@@ -197,7 +197,7 @@ test('scrolling the palette reaches Form group with the inspector sheet up', { s
 test('an insert closes the palette, focuses the new block and saves one undo step', { skip }, async () => {
   await load(1280);
   await openPalette();
-  await tab.click('[data-template-id=hero] [data-slot=button]');
+  await pressInView(tab, '[data-template-id=hero] [data-slot=button]'); // below the fold in the menu
   const s = await until(state, (v) => v && !v.open, 'the insert did not close it');
   equal(s.focus, 'hero-title-1', 'focus lands on the first new block');
   const draft = () => fetch(new URL('/api/draft', server.url)).then((r) => r.json());

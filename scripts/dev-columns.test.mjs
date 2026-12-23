@@ -123,8 +123,8 @@ test('a text and figure pair and a Metric strip stay side by side in Email and a
     deepEqual(metrics.map((id) => desktop[id][1]), metrics.map(() => desktop[metrics[0]][1]));
     ok(desktop[metrics[1]][0] > desktop[metrics[0]][0] && desktop[metrics[2]][0] > desktop[metrics[1]][0]);
     ok(desktop.a1[1] >= Math.max(desktop.p1[2], desktop.img[2]), 'the next block starts below the band');
-    // The band is centred: 8 px each side inside the preview's 32 px reading gutters.
-    deepEqual([desktop.p1[0] - desktop.h1[0], desktop.h1[3] - desktop.img[3]], [8, 8], 'the band is centred');
+    // The columns start at the text's own edge and end at its other one, inside the preview's 32 px reading gutters.
+    deepEqual([desktop.p1[0] - desktop.h1[0], desktop.h1[3] - desktop.img[3]], [0, 0], 'as wide as the text');
     await capture(`email-desktop-1280-${scheme}`, '#mail-preview');
 
     // Mobile (375): the same columns wrap into one stack, in reading order.

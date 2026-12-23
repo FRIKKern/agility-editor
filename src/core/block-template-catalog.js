@@ -29,14 +29,29 @@ const basic = (id, title, block, cols) =>
   composition(id, title, 'normal', [{ key: 'block', block, wide: [1, 1, 2, cols + 1] }], 'basics');
 
 // An Optional field (a caption, a callout title, an attribution) starts empty: words left in it would publish.
-// Picker order: the one-block basics, then the layouts. One row per block; content grows it. A block across several
-// rows leaves a spare row only it covers, which takes its extra height on /live and keeps the others together.
+/** Parts side by side, `span` tracks each: a place for a picture, a heading and a text in every column. The words are
+ * the basics' own, so Check page counts what the author hasn't filled in. In an article + Block fits the columns to
+ * the text (chrome/article-rows.js). @param {string} id @param {string} title @param {number} span
+ * @param {string[]} keys */
+const columns = (id, title, span, keys) => composition(id, title, 'normal', keys.flatMap((key, at) => {
+  const part = (/** @type {string} */ name, /** @type {Member['block']} */ block, /** @type {number} */ row) => (
+    /** @type {Member} */ ({ key: `${key}-${name}`, block, wide: [row, 1 + at * span, row + 1, 1 + (at + 1) * span] }));
+  return [part('picture', { type: 'figure', caption: '' }, 1),
+    part('heading', { type: 'heading', heading: 'Write a heading', level: 2 }, 2),
+    part('text', { type: 'paragraph', text: 'Write a paragraph.' }, 3)];
+}));
+
+// Picker order: the one-block basics, then two and three columns, then the layouts. One row per block;
+// content grows it. A block across several rows leaves a spare row only it covers, which takes its extra height on
+// /live and keeps the others together.
 export const COMPOSITIONS = [
   basic('heading', 'Heading', { type: 'heading', heading: 'Write a heading', level: 2 }, 20),
   basic('paragraph', 'Paragraph', { type: 'paragraph', text: 'Write a paragraph.' }, 16),
   basic('image', 'Image', { type: 'figure', caption: '' }, 11),
   basic('quote', 'Quote', { type: 'quote', text: 'Add a quotation', attribution: '' }, 16),
   basic('action', 'Action', { type: 'action', label: 'Name this link', href: 'https://example.com/' }, 8),
+  columns('two-columns', 'Two columns', 8, ['first', 'second']),
+  columns('three-columns', 'Three columns', 6, ['first', 'second', 'third']),
   // A Hero is the page's lead: its parts' tone draws them so (block-words.js). Its title is the level-1 heading when
   // it comes first; below another heading it is inserted at level 2 (block-templates.js), so the outline stays true.
   composition('hero', 'Hero', 'high', [

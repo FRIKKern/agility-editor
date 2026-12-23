@@ -47,9 +47,10 @@ function look(/** @type {any} */ section, /** @type {string} */ id) {
     preview.setOpen(true);
   }
   const card = canvas.querySelector(`[data-block-id="${id}"] > div`);
-  // The email is the frame's srcdoc, read inert. Only a cell the renderer styles is set apart: the callout's.
+  // The email is the frame's srcdoc, read inert. Only a cell the renderer styles is set apart: the callout's. An empty
+  // one is the space round blocks that stand side by side on Web, as this page's two rows do.
   const email = new DOMParser().parseFromString(mail.region.querySelector('iframe')?.srcdoc ?? '', 'text/html');
-  const cells = [...email.querySelectorAll('td[style]')];
+  const cells = [...email.querySelectorAll('td[style]')].filter((cell) => cell.textContent?.trim());
   // Panes draw no block id; the frame lists them in block order.
   const index = section.blocks.findIndex((/** @type {any} */ block) => block.id === id);
   const rows = ((tui.region.querySelector('pre')?.textContent ?? '').split(/[└┗]/u)[index] ?? '').split('\n')

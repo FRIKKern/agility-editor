@@ -12,7 +12,7 @@ function mount({ section = true } = {}) {
   if (section) palette.sync({ section: createM1Page(), frame: 'wide' });
   const [field, status, ...groups] = /** @type {any} */ (palette.panel).children;
   const input = field.children[1].children[0];
-  const slot = (/** @type {string} */ id) => groups.flatMap((group) => group.children[1].children)
+  const slot = (/** @type {string} */ id) => groups.flatMap((group) => group.children.at(-1).children)
     .find((item) => item.dataset.templateId === id).children.at(-1).children[0];
   return {
     doc, plans, status, input, slot,

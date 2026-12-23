@@ -150,7 +150,8 @@ test('an article splits its gap across neighbouring canvas blocks, including the
   wide.img.area = [4, 13, 7, 21];
   for (const frame of ['wide', 'compact']) {
     renderCanvas(grid, section, frame, { selected: [], lifted: null, fitContent: true });
-    equal(grid.style.getPropertyValue('--block-pad'), '', 'a wide split restores grid spacing on ' + frame);
+    equal(grid.style.getPropertyValue('--block-pad'), 'calc(var(--agility-gap) / 2 - 1px)',
+      'two blocks side by side keep the page’s gaps on ' + frame);
   }
 });
 

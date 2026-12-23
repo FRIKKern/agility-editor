@@ -46,7 +46,7 @@ test('invalid raster bytes keep their image description in every casing', () => 
     const page = createM1Page();
     page.blocks[2].src = `${protocol}image/png;base64,AAAA`;
     const { html, findings } = inspect(page);
-    assert.match(html, /<p style="font-style: italic;" dir="auto">Image: /);
+    assert.match(html, /<p style="font-style: italic; margin-top: 0;" dir="auto">Image: /);
     assert.doesNotMatch(html, /data:/i);
     assert.ok(findings.some(({ blockId, message }) => blockId === 'img' && message === DESCRIBED));
   }
@@ -108,7 +108,7 @@ test('the exported page sends a missing fragment link as text, like the preview'
   const { email } = buildSurfaceExport(page, exportOptions);
   assert.deepEqual(email.findings, []);
   for (const html of [inspect(page).html, email.html]) {
-    assert.match(html, /<p dir="auto">Return to the top<\/p>/);
+    assert.match(html, /<p(?: style="margin-top: 0;")? dir="auto">Return to the top<\/p>/);
     assert.doesNotMatch(html, /#nowhere/);
   }
 });

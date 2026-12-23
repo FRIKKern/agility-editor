@@ -79,14 +79,16 @@ export function sentences(page, touch) {
     'Save failed. The move has not been undone.', 'Save failed. Cancelled waiting moves.',
     'Finish saving the moves before using Redo.', 'Cannot use Undo while the editor is locked.',
     'Undo 12 after saving.', 'There is no saved move left to undo.', 'Paragraph split.',
-    'Added Quote.', backspaceHint('MacIntel'),
+    'Added Quote.', 'Added Two columns.', 'Added Three columns.', backspaceHint('MacIntel'),
     backspaceHint('Win32')]) add(text, new RegExp('^' + text.replace(/[.+]/g, '\\$&') + '$'));
   add('This block has no content editor here.', /no content editor here/);
   add('This paragraph cannot be edited here.', /cannot be edited here/);
+  // Columns open their first heading, which is one line: how a longer text ends is never said after them.
+  const few = ['', 'Added Quote. '], all = [...few, 'Added Two columns. ', 'Added Three columns. '];
   for (const [multiline, paragraph, title] of /** @type {const} */ ([[false, false, false], [true, false, false],
-    [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of ['', 'Added Quote. ']) {
+    [true, true, false], [false, false, true], [false, false, 'heading']])) for (const quote of multiline ? few : all) {
     add(quote + editHintText(multiline, 'Win32', paragraph, title), touch ? /Tap outside to save\.$/ : /save/,
-      { short: quote + editHintShort(multiline, paragraph, !!title), keys: true, touch: quote + TAP_SAVES });
+      { short: quote + editHintShort(multiline, paragraph, !!title && !quote), keys: true, touch: quote + TAP_SAVES });
   }
   add('Enter saves. Esc cancels.', touch ? /^Tap outside to save\.$/ : /^Enter saves\. Esc cancels\.$/,
     { keys: true, touch: TAP_SAVES });
