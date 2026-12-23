@@ -69,7 +69,7 @@ for (const width of [375, 1280, 1920]) {
   }, async (t) => {
     const tab = await openEditor(t, width, SHORT);
     const before = await tab.evaluate(MEASURE);
-    // Its line is at the window's foot from the start.
+    // Its line is at the window's foot.
     if (width < 1660) assert.ok(before.heading < SHORT, `Block content starts at ${before.heading}`);
     assert.equal(before.column, width >= 1660);
 
