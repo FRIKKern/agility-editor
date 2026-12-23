@@ -1,8 +1,8 @@
-// The one place where the page says something: how saving went, what the author just did, and what else there is to
-// know. It is the last thing in the bar: beside the buttons where there is room, else on a line of its own under them.
+// The one place where the page says something: how saving went, what the author just did, what else there is to know.
+// It is the last thing in the bar: beside the buttons if there is room, else on a line under them.
 // It has its height also when nothing is said, so nothing moves when it speaks.
 // - The first in ORDER that has something to say is shown; of answers to what the author did, the newest.
-// - What is in use is never covered: a part with focus in it stays.
+// - A part with focus in it is never covered.
 // - What stands until something is done about it is shown together, when nothing goes before it.
 // - What is covered is `hidden`, buttons and all, and comes back.
 // - One live region reads each message once, also one that is covered. The parts themselves are not live.
@@ -10,12 +10,12 @@ import { followHands } from '../canvas/hands.js';
 import { fitWords, forTouch, shortOf, write } from './said-fit.js';
 import { VISUALLY_HIDDEN } from './visually-hidden.js';
 
-/** What went wrong; the answer to what the author just did (moves, choices, Undo, Reset, Retry save); what stands, such
- * as what must be fixed or that Undo starts over; "Saving…"; whether the page is checked.
- * @typedef {'error' | 'answer' | 'stands' | 'saving' | 'check'} Kind */
+/** What went wrong, as a failed save; what is wrong in a closed form; the answer to what the author just did (moves,
+ * Undo, Reset); what stands, as what must be fixed or that Undo starts over; "Saving…"; whether the page is checked.
+ * @typedef {'error' | 'fault' | 'answer' | 'stands' | 'saving' | 'check'} Kind */
 /** @typedef {import('./said-fit.js').Fewer} Fewer */
 /** @type {Kind[]} */
-export const ORDER = ['error', 'answer', 'stands', 'saving', 'check'];
+export const ORDER = ['error', 'fault', 'answer', 'stands', 'saving', 'check'];
 
 /** The first of `nodes` has the words. `at`: when they came. `given`: what sayIn wrote, `last`: what stands there.
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,

@@ -1,5 +1,6 @@
 // What the author is told (docs/TEXT-OWNER.md, rule 5): leaving asks exactly when the server hasn't confirmed something
 // of the author's, "Saved" is said only when it is so, and Copy and Load forget nothing.
+import { field, layout } from './details.mjs';
 import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -104,9 +105,9 @@ const TOLD = [
   ...both('Layout numbers that are not applied', async (a) => {
     const why = [];
     await a.pressOn(a.block('p1'), 1, 5);
-    await a.pressOn(`document.querySelector('[data-slot=agility-place-toggle] [data-slot=button]')`);
+    await layout(a);
     for (const [value, name] of [['9', 'valid'], ['0', 'invalid']]) {
-      await a.field('[data-slot=agility-place-inspector] input[name=row]');
+      await field(a, '[data-slot=agility-place-inspector] input[name=row]');
       await a.press('a', CTRL);
       await a.type(value);
       if (!await a.warns()) why.push(`leaving does not ask, ${name}`);
@@ -154,7 +155,7 @@ const TOLD = [
     await theirs(a);
     await step(a);
     await a.pressOn(a.block('h1'), 1, 5);
-    await a.field('[data-slot=agility-block-inspector] [name=anchor]');
+    await field(a, '[data-slot=agility-block-inspector] [name=anchor]');
     await a.type('opening hours');
     return { ...await copied(a, 'opening hours') };
   } },

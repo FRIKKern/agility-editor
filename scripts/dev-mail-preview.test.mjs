@@ -1,11 +1,11 @@
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { openTab } from '../src/element/chrome-harness.mjs';
+import { openTab } from '../test-support/details.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
-import { freePort, pressWhenStill } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
 import { loadNewer, resetPage } from '../test-support/reset.mjs';
 
 const SURFACE = (value) => `[data-slot=agility-surface-bar] ui-segmented-control-item[value=${value}]`;
@@ -144,7 +144,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       const sheet = '[data-slot=agility-block-inspector]';
       await evaluate(`Object.assign(document.querySelector('${sheet} input[name=heading]'),
         { value: ${JSON.stringify(heading)} }).dispatchEvent(new Event('input'))`);
-      await pressWhenStill(tab, `${sheet} [aria-label=Apply] [data-slot=button]`);
+      await pressInView(tab, `${sheet} [aria-label=Apply] [data-slot=button]`);
     };
     // Hold the save: the preview keeps the saved page until the store takes the canvas's edit.
     await evaluate(`(() => {

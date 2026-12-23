@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pressWhenStill } from '../test-support/chrome-env.mjs';
-import { EDITOR, SHIFT, keyboard, openEditor } from '../test-support/dev-editor-tab.mjs';
+import { openEditor } from '../test-support/details.mjs';
+import { EDITOR, SHIFT, keyboard } from '../test-support/dev-editor-tab.mjs';
 import { PAINT, is } from './lib/keyboard-journey.mjs';
 import { SURFACE, reloadAt } from './lib/preview-dock-probes.mjs';
 

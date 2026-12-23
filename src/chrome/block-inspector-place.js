@@ -3,6 +3,7 @@ import { landingSaid } from '../canvas/landed-said.js';
 import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows } from '../ops/close-rows.js';
+import { keepsWords } from './block-inspector-keyboard.js';
 import { createChromeButton } from './button.js';
 import { createPlaceInspector } from './place-inspector.js';
 
@@ -60,8 +61,8 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   said.setAttribute('role', 'status');
   said.style.margin = '0.5rem 0 0';
   const say = (/** @type {string} */ words) => { if (said.textContent !== words) said.textContent = words; };
-  // A disclosure. Its button sits in the Apply row after Delete block (short, so the row stays one line in the 22rem
-  // column), so the sheet keeps its height, and its fields
+  // A disclosure. Its button sits in the Apply row, so the sheet keeps its height, before Delete block, which stands
+  // last and by itself, where a press meant for another button doesn't land. Its fields
   // end the panel: the row, pinned at the sheet's foot, never sits over them, and Row is the next stop after it.
   const region = doc.createElement('div');
   region.id = `agility-place-fields-${++nextRegion}`;
@@ -80,8 +81,12 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   toggle.slot.setAttribute('aria-controls', region.id);
   open(false);
   const row = panel.querySelector(':scope > [data-slot=agility-block-actions]');
-  const note = row?.querySelector(':scope > p');
-  if (note) note.before(toggle.host);
+  const remove = /** @type {HTMLElement | null | undefined} */ (row?.querySelector('[aria-label="Delete block"]'));
+  if (remove) remove.before(toggle.host);
+  // The hosts have no box of their own: the slots hold the room between the two, and Delete block at the row's end.
+  toggle.slot.style.marginInlineEnd = '1rem';
+  const end = /** @type {HTMLElement | null | undefined} */ (remove?.querySelector('[data-slot=button]'));
+  if (end) end.style.marginInlineStart = 'auto';
   else (row ?? panel).append(toggle.host);
   panel.append(region);
   /** The pressed button hides and the other takes its place, so focus goes there. @param {PinFrameOp} op */
@@ -109,7 +114,8 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   // Escape that discards the block's words discards the numbers typed here too, before the panel moves focus.
   panel.addEventListener('keydown', (event) => {
     const key = /** @type {KeyboardEvent} */ (event);
-    if (key.key === 'Escape' && !key.isComposing && key.keyCode !== 229) place.discard();
+    if (key.key === 'Escape' && !key.isComposing && key.keyCode !== 229
+      && !keepsWords(/** @type {Element} */ (key.target))) place.discard();
   }, true);
   editor.addEventListener('bp-agility:select', sync);
   editor.addEventListener('bp-agility:ops', sync);

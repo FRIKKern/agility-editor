@@ -2,7 +2,9 @@
 // and presses in Chrome, in the three boxes that take an address: a button, a picture and a link in a paragraph.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { openEditor } from '../test-support/details.mjs';
+import { pressInView } from '../test-support/chrome-env.mjs';
+import { until } from '../test-support/dev-editor-tab.mjs';
 import { mailBodyIn } from '../test-support/mail-frame.mjs';
 import { LINK_START_ERROR } from '../src/core/block-content.js';
 import { LINK_HINT } from '../src/chrome/block-inspector-markup.js';
@@ -138,7 +140,7 @@ test('what does not look like a web address is answered as before', { skip, time
 });
 
 test('a picture and a link in a paragraph follow the same rule', { skip, timeout: 60000 }, async (t) => {
-  const { evaluate, fill, press, hit, box, shot, heard } = await open(t, 1440, 'light');
+  const { evaluate, send, fill, press, hit, box, shot, heard } = await open(t, 1440, 'light');
   const shape = 'https://market.example/shape.png';
   await fill('img', SRC, 'market.example/shape.png');
   await press('Enter');
@@ -147,7 +149,9 @@ test('a picture and a link in a paragraph follow the same rule', { skip, timeout
   assert.equal(await evaluate(`${block('img')}.src`), shape);
 
   await evaluate(`${EDITOR}.focusBlock('p1')`);
-  await hit('ui-button[aria-label="Edit paragraph"] [data-slot=button]');
+  // The page is still being saved and the picture fetched: the button may move until then.
+  await pressInView({ evaluate, send }, 'ui-button[aria-label="Edit paragraph"] [data-slot=button]');
+  await until(() => evaluate(`!!${q(LINK)}`), 'the paragraph’s own editor');
   await fill('', LINK, TYPED);
   await evaluate(`${q(`${FORM} textarea`)}.setSelectionRange(0, 5)`);
   await hit(`${FORM} ui-button[aria-label="Apply link"] [data-slot=button]`);

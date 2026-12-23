@@ -142,7 +142,7 @@ async function validateHeading(tab, row, level) {
   const message = level ? 'Level must be 1 to 6.' : 'Heading cannot be empty.';
   equal(await tab.evaluate(error + '.innerText.trim()'), message);
   const state = await painted(tab, row);
-  deepEqual(await tab.evaluate(HINT), [true, true], message + ' visible above Apply');
+  deepEqual(await tab.evaluate(HINT), [true, true], message + ' visible above the foot');
   ok(state.validation, 'missing ' + message);
   row.focus = Math.min(row.focus, await ring(tab, message));
   if (level) row.levelError = state.validation;

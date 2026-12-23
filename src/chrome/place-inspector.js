@@ -110,6 +110,8 @@ export function createPlaceInspector(doc, { onOp, area = false }) {
       error.hidden = !issue;
       field.toggleAttribute('invalid', Boolean(issue));
       input.toggleAttribute('data-invalid', Boolean(issue));
+      // Said where the form is closed over it (panel-line-said.js).
+      field.toggleAttribute('data-changed', index < values.length && values[index] !== baseline[index]);
     });
     const changed = values.some((value, index) => value !== baseline[index]);
     if (!state?.readOnly && changed && !issues.slice(0, values.length).some(Boolean)) return values;

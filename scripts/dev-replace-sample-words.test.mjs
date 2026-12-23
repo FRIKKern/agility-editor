@@ -12,7 +12,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { deflateSync, crc32 } from 'node:zlib';
 import { instantiateTemplate } from '../src/core/block-templates.js';
-import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { openEditor } from '../test-support/details.mjs';
+import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const CAPTURES = process.env.AGILITY_REPLACE_WORDS_CAPTURES;

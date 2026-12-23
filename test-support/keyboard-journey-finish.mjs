@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
+import { DETAILS } from './details.mjs';
 import {
   APPLY, CHECK, DELETE, EDITOR, MOD, MORE, NOTE, PAINT, PANEL, PUBLISH, TOP, blockOf, is,
 } from '../scripts/lib/keyboard-journey.mjs';
 
-// Layout, after Delete block in the same row, opens the block's Row, Column and span fields.
+// Layout, before Delete block, opens the block's Row, Column and span fields.
 const LAYOUT = `${PANEL} ui-button[aria-label=Layout] [data-slot=button]`;
+const ADD = `${PANEL} [data-slot=agility-panel-add] button`;
+/** What comes after Apply, as it is drawn: a column has no line, and a phone's line has less in it. */
+const afterApply = (/** @type {number} */ width) => (width >= 1660 ? [LAYOUT, DELETE] : width >= 700
+  ? [ADD, DETAILS, LAYOUT, DELETE] : [LAYOUT, DELETE, ADD, DETAILS]);
 
 /** Continue the keyboard edit through reorder, the inspector, undo, reset, check and publish.
  * @param {{ width: number, heading: string, evaluate: (code: string) => Promise<any>,
@@ -61,24 +66,25 @@ export async function finishKeyboardEdit({ width, heading, evaluate, wait, settl
   await shot('4-apply-focus');
   await press('Enter');
   assert.equal(await count(), 9, 'an Enter on the dimmed Apply deletes nothing');
-  // Tab on from the sheet's last control, Layout after Delete block, lands below it, where the next panel is drawn,
+  // Tab goes on in the order drawn. From the sheet's last control it lands below it, where the next panel is drawn,
   // not higher up the window. From 1660 px the inspector is a column beside the details: the next stop shows where
   // the browser puts it.
-  await press('Tab');
-  assert.equal(await evaluate(is(DELETE)), true);
-  await press('Tab');
-  assert.equal(await evaluate(is(LAYOUT)), true, 'then Layout, the last in its row');
-  const deleteTop = await evaluate(TOP);
+  const rest = afterApply(width), last = rest.at(-1) ?? '';
+  for (const stop of rest) {
+    await press('Tab');
+    assert.equal(await evaluate(is(stop)), true, `then ${stop}`);
+  }
   await press('Tab');
   await evaluate(PAINT);
   assert.equal(await evaluate(`!document.activeElement.closest('.inspector')`), true, 'Tab leaves the inspector');
   const nextTop = await evaluate(TOP);
-  assert.ok(width > 1660 || nextTop > deleteTop, `the next stop is below Layout (${nextTop} > ${deleteTop})`);
-  await shot('4-tab-after-delete');
-  // Shift+Tab comes back to the sheet's last control, Layout, in view and on top.
+  const end = await evaluate(`document.querySelector(${JSON.stringify(last)}).getBoundingClientRect().bottom`);
+  assert.ok(width > 1660 || nextTop >= end, `the next stop is below the sheet's last (${nextTop} >= ${end})`);
+  await shot('4-tab-after-sheet');
+  // Shift+Tab comes back to the sheet's last control, in view and on top.
   await press('Tab', 8);
-  assert.equal(await evaluate(is(LAYOUT)), true, 'Shift+Tab comes back to Layout');
-  await shot('4-back-to-delete');
+  assert.equal(await evaluate(is(last)), true, `Shift+Tab comes back to ${last}`);
+  await shot('4-back-to-sheet');
   await tabTo(APPLY, 8);
   await press('Escape');
   await wait(is(`[data-block-id="${quote}"]`));
