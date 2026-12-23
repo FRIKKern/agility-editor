@@ -82,6 +82,8 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
   const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  // LAB: the three that were red, and what the last mend touches.
+  matrix.include = [{"name": "LAB one click", "run": "set +e; node scripts/ci-tests.mjs files scripts/dev-one-click.test.mjs scripts/dev-inspector-reach.test.mjs scripts/dev-block-handle.test.mjs scripts/dev-chosen-hold.test.mjs scripts/dev-chosen-mark.test.mjs src/element/bp-agility.test.mjs; s=$?; echo WITHOUT THE MEND, RED IS RIGHT; git fetch -q --depth 1 origin 845e17115d45f424ced0ec0d9e5ec6782ba16e7e && git checkout -q 845e17115d45f424ced0ec0d9e5ec6782ba16e7e -- src/chrome/block-inspector-row.js src/chrome/inspector-low.js && node --test --test-reporter=tap --test-name-pattern='partly outside|out from under' scripts/dev-one-click.test.mjs | sed 's/^/OLD /'; exit $s", "minutes": 14, "place": 4}];
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
