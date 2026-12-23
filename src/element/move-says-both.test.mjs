@@ -26,7 +26,7 @@ function open(frame, page = startPage(), attrs = {}) {
       dispatchFrom(el, 'keyup', { key: 'Alt', altKey: false });
     },
     /** Drags the heading, and all that is chosen with it, to the picture's place. */
-    drag(dx = 0, dy = 240) {
+    drag(dx = 0, dy = 200) {
       const tops = [0, 90, 166, 366, 420];
       doc.defaultView.getComputedStyle = () => ({
         gridTemplateColumns: '30px '.repeat(Number(canvas.dataset.cols)), gridTemplateRows: '30px '.repeat(14),
@@ -154,8 +154,8 @@ test('sideways, in the note after a key and after a drag, only this page moves',
   assert.doesNotMatch(keyed.note(), FOLLOWS);
   const dragged = open('wide');
   dragged.choose(['h1']);
-  dragged.drag(60, 0);
-  assert.equal(dragged.el.section.layout.frames.wide.places.h1.area[1], 7);
+  dragged.drag(90, 0);
+  assert.equal(dragged.el.section.layout.frames.wide.places.h1.area[1], 8);
   assert.doesNotMatch(dragged.note(), FOLLOWS);
 });
 

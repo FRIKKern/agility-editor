@@ -68,14 +68,16 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     return { x: x + width / 2, y: y + height / 2,
       track: parseFloat(style.gridTemplateColumns) + parseFloat(style.columnGap) };
   })()`);
+  // In an article less than 80 px to the side is a slip of the hand: as many columns as it takes to come past that.
+  const past = Math.floor(80 / position.track) + 1, aside = `1,${5 + past},4,${21 + past}`;
   const mouse = (type, tracks, buttons) => send('Input.dispatchMouseEvent', {
     type, x: position.x + position.track * tracks, y: position.y, buttons,
     button: type === 'mouseMoved' && !buttons ? 'none' : 'left', clickCount: 1,
   });
   await mouse('mouseMoved', 0, 0);
   await mouse('mousePressed', 0, 1);
-  await mouse('mouseMoved', 1, 1);
-  await mouse('mouseReleased', 1, 0);
+  await mouse('mouseMoved', past, 1);
+  await mouse('mouseReleased', past, 0);
   const text = (selector) => evaluate(`${query(selector)}.textContent`);
   const fill = (key, value) => evaluate(`Object.assign(${query(`[name=${key}]`)}, { value: ${JSON.stringify(value)} })
     .dispatchEvent(new Event('input'))`);
@@ -88,7 +90,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
     return value;
   };
 
-  const moved = await saved((value) => at(value) === '1,6,4,22');
+  const moved = await saved((value) => at(value) === aside);
   // The heading's words and Apply are in the panel's form, which the author opens. It stays open from block to block.
   await evaluate(OPEN_DETAILS);
   await fill('heading', '');
@@ -99,11 +101,11 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
   await fill('level', 2);
   await apply();
   const edited = await saved((value) => heading(value) === 'Edited welcome');
-  equal(at(edited), '1,6,4,22');
+  equal(at(edited), aside);
   match(await readHtml(), /<h2 data-block="h1" dir="auto" style="[^"]*--agility-type-h2\)\);">Edited welcome<\/h2>/);
   await click(UNDO);
   const undone = await saved((value) => heading(value) === 'Welcome');
-  equal(at(undone), '1,6,4,22');
+  equal(at(undone), aside);
   await click(UNDO);
   equal(heading(await saved((value) => at(value) === '1,5,4,21')), 'Welcome');
 
