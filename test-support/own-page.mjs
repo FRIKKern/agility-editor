@@ -161,6 +161,15 @@ export async function ownPage(t) {
     /** The field in the panel with this name. */
     field: (/** @type {string} */ name) => /** @type {any} */ ([...document.querySelectorAll(
       `[data-slot=agility-block-inspector] [name=${name}]`)].find((node) => !node.closest('[hidden]'))),
+    /** The bar's own button, with what it says it would do. @param {'Undo' | 'Redo'} side */
+    bar: (side) => /** @type {any} */ (document.querySelector(
+      `[data-slot=agility-bar] ui-button[aria-label=${side}] [data-slot=button]`)),
+    async pressBar(/** @type {'Undo' | 'Redo'} */ side) {
+      at()?.blur?.();
+      await settled();
+      this.bar(side).click();
+      await settled();
+    },
     async reset(yes = true) {
       await press(byId('reset'));
       if (yes && question()) await say('reset');

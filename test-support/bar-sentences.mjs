@@ -9,7 +9,7 @@ import { LEADS } from '../src/chrome/publish-why.js';
 import { shortOf } from '../src/chrome/said-fit.js';
 import { HISTORY_CLEARED, HISTORY_LOST, HISTORY_NOT_KEPT } from '../src/chrome/standalone-history.js';
 import { resetSaid, UNDO_WAITS } from '../src/chrome/standalone-reset.js';
-import { couldNot, UNREACHABLE } from '../src/chrome/standalone-save-state.js';
+import { couldNot, ON_ITS_WAY, UNREACHABLE } from '../src/chrome/standalone-save-state.js';
 import { COMPOSITIONS } from '../src/core/block-template-catalog.js';
 import { wordsFor } from '../src/element/check-done.js';
 
@@ -36,6 +36,7 @@ export function barSentences(page, add) {
     'Publish requests are unavailable']) {
     add(why.replace(/\.?$/, '.'), new RegExp('^' + why.replaceAll('.', '\\.')));
   }
+  for (const words of Object.values(ON_ITS_WAY)) add(words, /^(Saving|Resetting|Loading|Undoing the reset)…$/);
   // An error that stands, such as an edit that isn't saved, has its buttons and says all it knows: it isn't here.
   for (const kind of /** @type {const} */ (['reset', 'restore'])) for (const why of [UNREACHABLE, 'The disk is full.',
     'The editor’s server refused the request.']) {

@@ -9,7 +9,7 @@ import { picturePage, replacedWords } from './picture-page.js';
 import { putSaid, sayIn, saidPlace, stopSaid } from './said-place.js';
 import { HISTORY_NOT_KEPT } from './standalone-history.js';
 import { mountReset } from './standalone-reset.js';
-import { createSaveState } from './standalone-save-state.js';
+import { createSaveState, ON_ITS_WAY } from './standalone-save-state.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -47,11 +47,11 @@ function keyNote(doc, editor) {
 for (const toFix of [{ text: 'The second paragraph is too long.', blocks: [] }, undefined]) {
   test(`after Retry save, an Undo that is not kept is seen, ${toFix ? 'with what to fix' : 'alone'}`, async t => {
     const { window, byId, state, reset, seen } = open(t);
-    state.start(true);
+    state.start('save');
     state.failed(new Error('No room.'), 'save');
     deepEqual(await seen(), [true, false]);
     byId('retry-save').dispatchEvent(new window.Event('action'));
-    state.start(true);
+    state.start('save');
     equal(byId('draft-error').textContent, 'Saving…');
     deepEqual(await seen(), [true, false], 'the answer is on its way');
     state.succeeded(toFix);
@@ -66,12 +66,12 @@ for (const [kind, what] of [['reset', 'reset the page'], ['restore', 'undo the r
     const undo = byId('undo-reset'), words = `Could not ${what}. The page is unchanged. The disk is full.`;
     // Undo reset is offered from before, so it is there to be tried again.
     undo.hidden = false;
-    state.start(false);
+    state.start(/** @type {any} */ (kind));
     state.failed(new Error('The disk is full.'), /** @type {any} */ (kind));
     await pause(80);
     const shown = () => [...doc.querySelectorAll('[data-slot=agility-said-line] > :not([hidden]) > p')]
       .map(({ textContent }) => textContent).filter(Boolean);
-    deepEqual([shown(), heard], [[words], [words]]);
+    deepEqual([shown(), heard], [[words], [ON_ITS_WAY[kind], words]]);
     equal(undo.closest('[hidden]'), null, 'beside the button that tries again');
     sayIn(note, 'Lifted block 2 of 4.');
     deepEqual(shown(), ['Lifted block 2 of 4.']);
@@ -82,7 +82,7 @@ for (const [kind, what] of [['reset', 'reset the page'], ['restore', 'undo the r
 
 test('a Reset that fails late is seen, also after a message of the editor’s own', async t => {
   const { byId, state, seen } = open(t);
-  state.start(false);
+  state.start('reset');
   state.showEditorError('Editor is readonly');
   deepEqual(await seen(), [true, false]);
   state.failed(new Error('The disk is full.'), 'reset');
@@ -93,10 +93,10 @@ test('a Reset that fails late is seen, also after a message of the editor’s ow
 test('a failed Undo reset is about the page as it was: the next edit takes its words, not its button', async t => {
   const { byId, state, reset } = open(t), undo = byId('undo-reset'), line = byId('reset-status');
   undo.hidden = false;
-  state.start(false);
+  state.start('restore');
   state.failed(new Error('The disk is full.'), 'restore');
   ok(line.textContent.startsWith('Could not undo the reset.'));
-  state.start(true);
+  state.start('save');
   equal(line.textContent, '');
   state.failed(new Error('No room.'), 'save');
   equal(byId('draft-error').textContent, 'Draft not saved. Your edits are still here. No room.');
@@ -104,18 +104,18 @@ test('a failed Undo reset is about the page as it was: the next edit takes its w
   deepEqual([undo.hidden, undo.closest('[hidden]')], [false, null], 'the button is still offered');
   // What Reset itself has said since stays until the edit is saved.
   state.forget();
-  state.start(false);
+  state.start('restore');
   state.failed(new Error('The disk is full.'), 'restore');
   reset.note('Undo starts over.');
-  state.start(true);
+  state.start('save');
   equal(line.textContent, 'Undo starts over.');
 });
 
 test('could not reset the page, with an edit that isn’t saved: the error stands as before', async t => {
   const { doc, byId, editor, state, seen } = open(t), note = keyNote(doc, editor);
-  state.start(true);
+  state.start('save');
   state.failed(new Error('No room.'), 'save');
-  state.start(false);
+  state.start('reset');
   state.failed(new Error('The disk is full.'), 'reset');
   sayIn(note, 'Lifted block 2 of 4.');
   deepEqual(await seen(), [true, false]);
@@ -144,7 +144,7 @@ test('a “Go to …” button with focus: the same one keeps it, else the first
   const { doc, editor, state } = open(t), at = () => doc.activeElement?.textContent;
   let page = 0;
   Object.assign(editor, { selected: ['p1'], focusBlock: () => { page += 1; return true; } });
-  const save = toFix => { state.start(true); state.succeeded(toFix); };
+  const save = toFix => { state.start('save'); state.succeeded(toFix); };
   save(fix('Title', 'Second'));
   // BarkUI's part makes them take focus.
   for (const node of doc.querySelectorAll('[data-slot=agility-go-to-fix] [data-slot=button]')) node.tabIndex = 0;

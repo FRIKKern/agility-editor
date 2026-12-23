@@ -111,7 +111,7 @@ test('focus stays on a “Go to …” button that is still offered, and goes to
       const page = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'their-page',
         tabIndex: -1, selected: [], focusBlock: () => false }));
       const state = createSaveState(page, retry, region);
-      window.save = (...names) => { state.start(true); state.succeeded(names.length
+      window.save = (...names) => { state.start('save'); state.succeeded(names.length
         ? { text: 'Too long.', blocks: names.map((name) => ({ id: name, name })) } : undefined); };
       window.at = () => document.activeElement?.textContent || document.activeElement?.id;
       save('Title', 'Second');

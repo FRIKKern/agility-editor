@@ -3,7 +3,8 @@
 // in the page nothing is undone, and the text says why, as it does when it is left.
 
 /** Ends the text and says whether it could: at once, or when the host has answered. A text without new words needs
- * nothing: it closes as the canvas is drawn. @typedef {() => boolean | Promise<boolean>} End */
+ * nothing: it closes as the canvas is drawn. Null: all that was changed is taken back already, so nothing else is.
+ * @typedef {() => boolean | null | Promise<boolean>} End */
 /** @type {WeakMap<Element, End>} */ const ends = new WeakMap();
 export const endsBy = (/** @type {Element} */ box, /** @type {End} */ end) => { ends.set(box, end); };
 
@@ -11,7 +12,8 @@ export const endsBy = (/** @type {Element} */ box, /** @type {End} */ end) => { 
  * @returns {boolean} whether it was taken, or will be once the host has answered */
 export function afterText(canvas, step) {
   const [box] = canvas.querySelectorAll('[data-slot="agility-text"]');
-  const ended = box ? ends.get(box)?.() ?? true : true;
+  const end = box && ends.get(box), ended = end ? end() : true;
+  if (ended === null) return true;
   if (typeof ended === 'boolean') return ended && step();
   void ended.then((well) => { if (well) step(); });
   return true;

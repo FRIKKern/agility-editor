@@ -201,8 +201,13 @@ export function editText(node, edit, draft) {
   markComposing(box);
   endsBy(box, () => {
     const now = cleanText(box.value, multiline);
-    if (!open || !now || now === cleanText(words, multiline)) return true;
+    if (!open || now === cleanText(words, multiline)) return true;
     if (box.value === refused) return false; // It says why. Undo doesn't send it again.
+    // Only a caption can be stored without words. Any other text gets back those it had.
+    if (!now && edit.field !== 'caption') {
+      close(true);
+      return null;
+    }
     if (box.hasAttribute(COMPOSING)) return !say('Finish the letter you are writing first.');
     const ended = finish(true);
     return asked ? ended.then(() => refused === undefined) : refused === undefined;

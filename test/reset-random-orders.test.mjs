@@ -131,6 +131,16 @@ async function run(t, seed) {
       if (!p.question() || !await answer('reset')) return;
       sent = 'reset';
     },
+    /** The bar's Redo of a Reset asks only when something is begun, and then as Reset does. */
+    async redoReset() {
+      /** @type {any} */ (document.activeElement)?.blur?.();
+      await settled();
+      if (p.bar('Redo').title !== 'Redo: reset') return;
+      before = page(editor);
+      await p.pressBar('Redo');
+      if (p.question() && !await answer('reset')) return;
+      sent = 'reset';
+    },
     async undoReset() {
       const button = p.undoButton();
       if (!button || !await p.press(button)) return;
@@ -159,8 +169,8 @@ async function run(t, seed) {
       sent = kept = '';
     }
   }
-  const names = ['canvas', 'canvas', 'field', 'form', 'undo', 'redo', 'reset', 'reset', 'undoReset', 'undoReset', 'load',
-    'load', 'retry', 'theirs', 'one', 'one', 'one', 'all'];
+  const names = ['canvas', 'canvas', 'field', 'form', 'undo', 'redo', 'reset', 'reset', 'undoReset', 'undoReset',
+    'redoReset', 'redoReset', 'load', 'load', 'retry', 'theirs', 'one', 'one', 'one', 'all'];
   for (let i = 0; i < STEPS; i++) {
     const name = pick(names);
     did.push(name);

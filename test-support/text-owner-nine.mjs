@@ -84,7 +84,7 @@ export const NINE = [
     line(STATE, 'sent = isSave || !conflicted;', `sent = isSave || !conflicted;
       setTimeout(() => sent && show('Not saved.'), 500);`), /gives up/],
   ['7.3', 'the page never says that it saves', page('writing on, answers three paragraphs late'),
-    line(STATE, "show(isSave ? 'Saving…' : ''", "show(''"), /never says/],
+    line(STATE, "save: 'Saving…'", "save: ''"), /never says/],
   ['7.3', 'the app never says that it saves', ['writing on, answers three paragraphs late, app'],
     line('app.js', "saving ? 'Saving…'", "saving ? 'Wait'"), /never says/],
   // For a moment, as when the next save doesn't start at once.

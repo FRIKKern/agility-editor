@@ -3,6 +3,7 @@
 // (docs/TEXT-OWNER.md, rules 3, 4 and 5).
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { LIMIT } from '../src/chrome/standalone-request.js';
 import { ownPage, settled } from '../test-support/own-page.mjs';
 
 const RESET_UNCLEAR = 'It isn’t clear whether the page was reset. There was no answer. Your edits are still here. '
@@ -271,6 +272,158 @@ test('Reset’s question: how long Undo reset has the page, what it can’t brin
   equal(p.question(), `${question} ${NOT_APPLIED} Apply them first to keep them.`);
   await p.say('');
   equal(p.document.querySelector('[aria-label="Edit paragraph"] textarea')?.value, 'Draft FORM');
+});
+
+/** Reset, and undone again: the bar's Redo offers the reset once more. @param {any} t */
+async function redoOffered(t) {
+  const p = await afterReset(t);
+  await p.press(p.undoButton());
+  await p.s.settle();
+  equal(p.bar('Redo').title, 'Redo: reset');
+  return p;
+}
+
+test('Redo of a Reset asks as Reset does when something is begun, and else goes on at once', async (t) => {
+  const p = await redoOffered(t);
+  await openForm(p, 'p1', ' FORM');
+  await p.pressBar('Redo');
+  equal(p.question(), 'Your edits will be removed. Undo reset brings them back until you reload the page. '
+    + `${NOT_APPLIED} Apply them first to keep them.`);
+  equal(p.s.waiting(), 0, 'nothing is sent before the answer');
+  await p.say('');
+  equal(p.document.querySelector('[aria-label="Edit paragraph"] textarea')?.value, 'Another paragraph FORM');
+  await p.pressBar('Redo');
+  await p.say('reset');
+  await p.s.settle();
+  deepEqual([p.words()[0], p.byId('reset-status').textContent], ['Draft', 'Redid: reset the page.']);
+
+  await p.press(p.undoButton());
+  await p.s.settle();
+  await p.pressBar('Redo');
+  equal(p.question(), '', 'nothing is begun');
+  await p.s.settle();
+  equal(p.byId('reset-status').textContent, 'Redid: reset the page.');
+});
+
+test('Redo of a Reset asks for a field that can’t be applied too, also by key', async (t) => {
+  const p = await ownPage(t);
+  p.editor.apply({ op: 'insert-after', afterId: 'p1', block: { type: 'heading', id: 'h2', level: 2, heading: 'More' } },
+    'Added');
+  await p.s.settle();
+  await p.reset();
+  await p.s.settle();
+  await p.press(p.undoButton());
+  await p.s.settle();
+  p.editor.focusBlock('h2');
+  await settled();
+  p.field('anchor').focus();
+  await p.type('not a target!');
+  p.field('anchor').blur();
+  await settled();
+  p.document.body.dispatchEvent(new p.document.defaultView.KeyboardEvent('keydown',
+    { key: 'z', metaKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+  await settled();
+  ok(p.question().includes(NOT_APPLIED), p.question());
+  await p.say('');
+  equal(p.field('anchor').value, 'not a target!');
+});
+
+for (const how of /** @type {const} */ (['before', 'no'])) {
+  test(`Undo reset that was never sent, as the page couldn’t be read first (${how}), says that it wasn’t undone`,
+    async (t) => {
+      const p = await afterReset(t);
+      await p.write('p1', ' NEW');
+      await p.s.settle();
+      await p.reset();
+      await p.s.answer('after');
+      equal(p.line(), `${RESET_UNCLEAR} [Retry save]`);
+      await p.press(p.undoButton());
+      await p.say('undo');
+      await p.s.answer(how);
+      deepEqual(p.s.asked.slice(-1), ['GET /api/draft'], 'no undo was sent');
+      equal(p.byId('draft-error').textContent, 'The reset wasn’t undone. There was no answer. Press Undo reset again.');
+      equal(p.asks(), true);
+      await p.press(p.undoButton());
+      if (p.question()) await p.say('undo');
+      await p.s.settle();
+      deepEqual([p.words(), p.stored(), p.asks()],
+        [['Draft mine', 'Another paragraph'], ['Draft mine', 'Another paragraph'], false]);
+    });
+}
+
+test('it says what is on its way, and nothing of it afterwards', async (t) => {
+  const p = await ownPage(t);
+  await p.write('h1', ' mine');
+  await p.s.settle();
+  await p.reset();
+  equal(p.line(), 'Resetting…');
+  await p.s.settle();
+  await p.press(p.undoButton());
+  ok(p.line().startsWith('Undoing the reset…'), p.line());
+  await p.s.settle();
+  equal(p.byId('draft-error').textContent, '');
+  p.s.theirs('Theirs');
+  await p.write('p1', ' x');
+  await p.s.settle();
+  await p.press(p.byId('load-newer'));
+  await p.say('load');
+  equal(p.byId('draft-error').textContent, 'Loading…');
+  await p.s.settle();
+  deepEqual([p.words()[0], p.line()], ['Theirs', '']);
+});
+
+for (const what of /** @type {const} */ (['Reset', 'Undo reset', 'Load'])) {
+  test(`${what}: a server that never answers lets the page go after a while, and it isn’t clear`, async (t) => {
+    const p = what === 'Undo reset' ? await afterReset(t) : await ownPage(t);
+    if (what !== 'Undo reset') { await p.write('h1', ' mine'); await p.s.settle(); }
+    if (what === 'Load') { p.s.theirs('Theirs'); await p.write('p1', ' x'); await p.s.settle(); }
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    if (what === 'Reset') await p.reset();
+    else await p.press(what === 'Load' ? p.byId('load-newer') : p.undoButton());
+    if (what === 'Load') await p.say('load');
+    equal(p.editor.getAttribute('draft-saving'), 'load');
+    t.mock.timers.tick(LIMIT - 1);
+    await settled();
+    equal(p.editor.getAttribute('draft-saving'), 'load', 'it has its time');
+    t.mock.timers.tick(1);
+    await settled();
+    equal(p.editor.hasAttribute('draft-saving'), false);
+    equal(p.asks(), true);
+    const said = p.byId('draft-error').textContent;
+    if (what === 'Load') ok(said.startsWith('Could not load the newer version. The page is unchanged.'), said);
+    else equal(said, what === 'Reset' ? RESET_UNCLEAR : UNDO_UNCLEAR);
+    t.mock.timers.reset();
+    // The answer that comes in the end changes nothing.
+    const words = p.words();
+    await p.s.settle();
+    deepEqual([p.words(), p.byId('draft-error').textContent], [words, said]);
+  });
+}
+
+for (const how of /** @type {const} */ (['after', 'before'])) {
+  test(`Undo reset that waited for a save without an answer (${how}) is done, and nobody else is blamed`, async (t) => {
+    const p = await afterReset(t);
+    await p.write('p1', ' NEW');
+    await p.press(p.undoButton());
+    await p.say('undo');
+    await p.s.answer(how);
+    await p.s.settle();
+    deepEqual([p.words(), p.stored(), p.asks()],
+      [['Draft mine', 'Another paragraph'], ['Draft mine', 'Another paragraph'], false]);
+    ok(p.line().startsWith('Reset undone'), p.line());
+  });
+}
+
+test('somebody else’s version after a save without an answer is still theirs', async (t) => {
+  const p = await afterReset(t);
+  await p.write('p1', ' NEW');
+  await p.s.answer('before');
+  p.s.theirs('Theirs');
+  await p.press(p.undoButton());
+  await p.say('undo');
+  await p.s.settle();
+  deepEqual([p.stored()[0], p.editor.getAttribute('draft-unsaved')], ['Theirs', 'conflict']);
+  ok(p.undoButton(), 'and the page from before Reset is kept');
 });
 
 test('what Reset says says until when Undo reset has the page', async (t) => {

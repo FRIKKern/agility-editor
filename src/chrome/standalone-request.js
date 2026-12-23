@@ -5,8 +5,8 @@ import { sameData } from '../ops/collection-fields.js';
 
 /** @typedef {import('./standalone-shell.js').Draft} Draft */
 /** @typedef {import('./standalone-shell.js').SaveKind} SaveKind */
-/** `noAnswer`: it isn't known whether what was sent is stored.
- * @typedef {Error & { noAnswer?: boolean }} RequestError */
+/** `noAnswer`: it isn't known whether what was sent is stored. `notSent`: it was not sent, as nobody could say what
+ * became of what was sent before it. @typedef {Error & { noAnswer?: boolean, notSent?: boolean }} RequestError */
 
 export class DraftConflict extends Error { name = 'DraftConflict'; }
 
@@ -15,6 +15,16 @@ export const UNREACHABLE = 'Couldn’t reach the editor’s server. Try again in
 const CHANGED = 'This page changed somewhere else, so your last edit wasn’t saved.';
 /** @param {string} words @param {unknown} [cause] @returns {RequestError} */
 const noAnswer = (words, cause) => Object.assign(new Error(words, { cause }), { noAnswer: true });
+
+/** How long a Reset, an Undo reset or a Load may take, in ms: nothing can be written meanwhile. A save has no limit. */
+export const LIMIT = 30000;
+/** The answer, or none when it takes too long. One that comes later is not heard. @template T
+ * @param {Promise<T>} answer @returns {Promise<T>} */
+export function inTime(answer) {
+  /** @type {ReturnType<typeof setTimeout>} */ let timer;
+  const late = new Promise((_, fail) => { timer = setTimeout(() => fail(noAnswer(UNREACHABLE)), LIMIT); });
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
 
 /** @param {string} path @param {RequestInit} [options] */
 export async function requestStandalone(path, options) {
@@ -52,39 +62,47 @@ const held = ({ section, fields, values }) =>
 
 /** Sends the author's changes, one at a time. */
 export function draftSender() {
-  /** The last Reset or Undo reset without an answer, and the version it was for. It stands until a change has been
-   * answered, as it can still arrive. @type {{ kind: SaveKind, base: string, page: object } | null} */
-  let unanswered = null;
-  /** The page as the server has it, if that change was stored. Anybody else's is a conflict.
-   * @returns {Promise<Draft | null>} */
+  /** What was sent for the version `base` and got no answer. Any of it may be stored, or still arrive, until a change
+   * has been answered. @type {{ kind: SaveKind, page: object }[]} */
+  let tries = [];
+  let base = '';
+  const unclear = () => tries.some(({ kind }) => kind !== 'save');
+  /** The page as the server has it, if one of them was stored. Anybody else's is a conflict.
+   * @returns {Promise<{ now: Draft, kind: SaveKind } | null>} */
   async function look() {
-    const { kind, base, page } = unanswered, now = await requestStandalone('/api/draft');
+    const now = await inTime(requestStandalone('/api/draft'));
     if (now.rev === base) return null;
     // The server counts its versions, so the very next one with just this in it is what was sent.
-    const ours = kind === 'reset' ? now.start : sameData(held(now), page);
-    if (ours && now.rev === String(Number(base) + 1)) return now;
+    const ours = now.rev === String(Number(base) + 1)
+      && tries.find(({ kind, page }) => kind === 'reset' ? now.start : sameData(held(now), page));
+    if (ours) return { now, kind: ours.kind };
     throw new DraftConflict(CHANGED);
   }
   return {
-    /** Whether nobody knows what the server has. */
-    get unclear() { return unanswered !== null; },
-    answered() { unanswered = null; },
+    /** Whether nobody knows if the server has the author's page, or the one a Reset or an Undo reset gives. */
+    get unclear() { return unclear(); },
+    answered() { tries = []; },
     /** @param {SaveKind} kind @param {Pick<Draft, 'fields' | 'values'> & { section: Draft['section'] | null }} page
      * @param {Draft} saved what it is built on @param {(rev: string) => string} body
      * @param {(base: Draft) => void} onto told when it is built on what the server turned out to have
      * @returns {Promise<Draft>} */
     async send(kind, page, saved, body, onto) {
-      // Nothing else waits: a save is sent in the same step as it is asked for.
-      const found = unanswered && await look().catch((error) => {
+      // An ordinary save waits for nothing: it is sent in the same step as it is asked for. One that follows a save
+      // without an answer doesn't look either (row 13 in docs/FAULTS.md).
+      const found = (kind === 'save' ? unclear() : tries.length > 0) ? await look().catch((error) => {
         // The page couldn't be read, whatever the reason: what was sent before is as unclear as it was.
-        throw error instanceof DraftConflict ? error : Object.assign(error, { noAnswer: true });
-      });
-      if (found && unanswered?.kind === kind) return found;
-      if (found) onto(found);
-      const { rev } = found ?? saved;
-      try { return await sendDraft(page.section, body(rev)); } catch (error) {
-        if (error.noAnswer && kind !== 'save') {
-          unanswered = { kind, base: rev, page: held(/** @type {Draft} */ (page)) };
+        const again = tries.some((each) => each.kind === kind);
+        throw error instanceof DraftConflict ? error : Object.assign(error, { noAnswer: again, notSent: !again });
+      }) : null;
+      const mine = () => held(/** @type {Draft} */ (page));
+      if (found && (kind === 'reset' ? found.kind === kind : sameData(held(found.now), mine()))) return found.now;
+      if (found) onto(found.now);
+      const { rev } = found?.now ?? saved, sent = sendDraft(page.section, body(rev));
+      try { return await (kind === 'save' ? sent : inTime(sent)); } catch (error) {
+        if (error.noAnswer) {
+          if (rev !== base) tries = [];
+          base = rev;
+          if (!tries.some((each) => each.kind === kind && sameData(each.page, mine()))) tries.push({ kind, page: mine() });
         }
         throw error;
       }

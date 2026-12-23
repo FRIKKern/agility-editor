@@ -89,6 +89,43 @@ test('a text without new words is only closed, and the step before is undone', a
   deepEqual([p.words(), p.box()], [START, null]);
 });
 
+test('a caption that is emptied is a change of its own: Undo brings it back, and nothing before it', async (t) => {
+  const p = await app(t), section = p.editor.section;
+  section.blocks.push({ type: 'figure', id: 'img', src: '/a.png', alt: 'A', caption: 'By the quay' });
+  p.editor.section = section;
+  await quiet();
+  const caption = () => p.editor.section.blocks.at(-1).caption ?? '';
+  await p.open('p1');
+  await p.type(' EVENING');
+  await p.key('Escape');
+  await p.open('img');
+  equal(p.at().value, 'By the quay');
+  p.at().value = '';
+  p.at().dispatchEvent(new view.Event('input', { bubbles: true }));
+  equal(p.app.undo(), true);
+  await quiet();
+  deepEqual([p.words()[1], caption(), p.box()], ['Another paragraph EVENING', 'By the quay', null]);
+  p.app.redo();
+  await quiet();
+  deepEqual([p.words()[1], caption()], ['Another paragraph EVENING', '']);
+});
+
+test('a paragraph that is emptied can’t be stored so: Undo brings its words back, and nothing before it', async (t) => {
+  const p = await app(t);
+  await p.open('h1');
+  await p.type(' one');
+  await p.key('Escape');
+  await p.open('p1');
+  p.at().value = '';
+  p.at().dispatchEvent(new view.Event('input', { bubbles: true }));
+  equal(p.app.undo(), true);
+  await quiet();
+  deepEqual([p.words(), p.box()], [['Draft one', 'Another paragraph'], null]);
+  equal(p.app.undo(), true);
+  await quiet();
+  deepEqual(p.words(), START);
+});
+
 test('words that can’t be put in the page stay in their text with the reason, and nothing is undone', async (t) => {
   const p = await app(t);
   await p.open('h1');

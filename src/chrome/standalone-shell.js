@@ -10,7 +10,7 @@ import { mountPanels } from './standalone-panels.js';
 import { mountStandaloneProof, UNCHECKED } from './standalone-proof.js';
 import { mountReset } from './standalone-reset.js';
 import {
-  createSaveState, draftSender, HOLDS_WHAT, notChecked, requestStandalone,
+  createSaveState, draftSender, HOLDS_WHAT, inTime, notChecked, requestStandalone,
 } from './standalone-save-state.js';
 
 /** @typedef {import('../model/types.js').Section} Section */
@@ -149,7 +149,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
     more = null;
     syncControls();
     const isSave = kind === 'save';
-    saveState.start(isSave);
+    saveState.start(kind);
     invalidateProof();
     /** @type {Draft | undefined} */
     let draft;
@@ -159,7 +159,7 @@ export async function bootStandalone(el, panels = [], showIssue = (id) => { el.f
         : JSON.stringify({ rev: base });
       const { rev } = saved, payload = body(rev);
       if (section && draftTooLarge(payload)) throw new Error(tooLargeWords(section, saved.section));
-      const next = kind === 'load' ? await load() : store
+      const next = kind === 'load' ? await inTime(load()) : store
         ? await store.save({ ...saved, section, fields: /** @type {DocField[]} */ (fields), values })
         : await sender.send(kind, { section, fields: /** @type {DocField[]} */ (fields), values }, saved,
           (base) => base === rev ? payload : body(base), (found) => { saved = found; });

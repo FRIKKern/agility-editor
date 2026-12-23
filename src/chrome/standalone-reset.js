@@ -54,6 +54,7 @@ export function mountReset(doc, hooks) {
   /** The page as it was when the author said yes to losing it, or pressed with nothing to lose.
    * @type {ReturnType<typeof now> | null} */ let agreed = null;
   let waiting = false;
+  /** Whether the Reset that is asked about came from the bar's Redo. */ let redoing = false;
   /** Answers what the author did, each time they do it, or says something that `stands` until the next edit.
    * @param {string} text @param {string} [short] for little room @param {boolean} [stands] */
   const say = (text, short = '', stands = false) => {
@@ -134,22 +135,31 @@ export function mountReset(doc, hooks) {
     const menu = /** @type {(HTMLElement & { open?: boolean }) | null} */ (button.closest?.('ui-popover') ?? null);
     if (menu) menu.open = false;
     if (hooks.isBusy()) return;
-    const page = hooks.current();
-    if (!page) return;
+    if (!hooks.current()) return;
     if (hooks.isStart()) {
+      const page = hooks.current();
       say(`Nothing to reset: the page already has its ${blocks(page.section.blocks.length)}.`,
         'Nothing to reset.');
       return;
     }
-    const count = page.section.blocks.length;
-    const start = hooks.startBlocks?.();
+    askReset();
+  });
+  function askReset(redo = false) {
+    redoing = redo;
+    const count = hooks.current().section.blocks.length, start = hooks.startBlocks?.();
     const yours = start === undefined || start === count ? 'edits' : blocks(count);
     byId('reset-detail').textContent = resetLoses(count ? yours : '', holds(), Boolean(kept));
     dialog.open = true;
-  });
+  }
+  /** The bar's Redo, after an Undo reset: the page is just the one Undo reset gave, so it asks only for what isn't in
+   * the page. */
+  function redoReset() {
+    if (begun() && !hooks.isBusy()) askReset(true);
+    else void reset(true);
+  }
   dialog.addEventListener('openchange', (event) => {
     const { value, returnValue } = /** @type {CustomEvent} */ (event).detail ?? {};
-    if (value === false && returnValue === 'reset') void reset();
+    if (value === false && returnValue === 'reset') void reset(redoing);
   });
   /** Whether Undo reset would take anything the author has written since the reset. */
   const written = () => begun() || !sameData(content(hooks.current()), left);
@@ -175,7 +185,7 @@ export function mountReset(doc, hooks) {
     }
     drop();
     refocus(at, draft);
-    lendUndo(bar(), { title: 'Redo reset', run: () => reset(true) }, 'redo');
+    lendUndo(bar(), { title: 'Redo reset', run: redoReset }, 'redo');
     say(count === resetTo ? 'Reset undone: your edits are back.'
       : count ? `Reset undone: the page has its ${blocks(count)} again.` : 'Reset undone: the page is empty again.',
     'Reset undone.');

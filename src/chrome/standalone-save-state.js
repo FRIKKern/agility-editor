@@ -3,7 +3,7 @@ import { onNewWords } from './lost-words.js';
 import { putSaid, sayIn, settleSaid } from './said-place.js';
 import { DraftConflict } from './standalone-request.js';
 
-export { DraftConflict, draftSender, notChecked, requestStandalone, UNREACHABLE } from './standalone-request.js';
+export { DraftConflict, draftSender, inTime, notChecked, requestStandalone, UNREACHABLE } from './standalone-request.js';
 
 /** @typedef {import('../core/save-findings.js').ToFix} ToFix */
 
@@ -20,11 +20,18 @@ export const AFTER_RESET = 'This page changed somewhere else after the reset, so
 /** A Reset, or a Redo of one, the server refused because the page changed after this tab last saw it. */
 export const NOT_RESET = 'This page changed somewhere else, so it wasn’t reset.';
 
+/** What is on its way. Nothing can be written while the page is replaced, so that is said too. */
+export const ON_ITS_WAY = { save: 'Saving…', reset: 'Resetting…', restore: 'Undoing the reset…', load: 'Loading…' };
 /** Nobody answered, so it may be done or not. */
 export const NO_ANSWER = {
   reset: 'It isn’t clear whether the page was reset. There was no answer. Your edits are still here. Retry save keeps '
     + 'them.',
   restore: 'It isn’t clear whether the reset was undone. There was no answer. Press Undo reset again.',
+};
+/** Something before it got no answer, and the page couldn't be read to find out. So this was never sent. */
+export const NOT_SENT = {
+  reset: 'The page wasn’t reset. There was no answer. Your edits are still here. Retry save keeps them.',
+  restore: 'The reset wasn’t undone. There was no answer. Press Undo reset again.',
 };
 
 const WHAT = { reset: 'reset the page', restore: 'undo the reset', load: 'load the newer version' };
@@ -165,15 +172,17 @@ export function createSaveState(editor, retry, region) {
   return {
     get hasError() { return Boolean(saveError); },
     get conflicted() { return conflicted; },
-    start(isSave) {
+    /** @param {import('./standalone-shell.js').SaveKind} kind */
+    start(kind) {
+      const isSave = kind === 'save';
       saving = isSave;
       // While a conflict stands only the newer version is loaded (standalone-shell.js): that sends nothing.
       sent = isSave || !conflicted;
       guard();
-      answering = isSave && pressed;
+      answering = !isSave || pressed;
       if (isSave) unanswer();
       // An error stays in view while a save an edit started is on its way.
-      if (!isSave || pressed || !saveError) show(isSave ? 'Saving…' : '', isSave, isSave ? notes : '');
+      if (!isSave || pressed || !saveError) show(ON_ITS_WAY[kind], true, isSave ? notes : '');
       pressed = false;
     },
     /** @param {ToFix} [toFix] */
@@ -186,6 +195,7 @@ export function createSaveState(editor, retry, region) {
       const all = editor[HOLDS_CHANGES]?.() ? '' : 'Saved.';
       if (notes) show(all, true, notes);
       else if (saving) show(saveError ? all : '', Boolean(saveError));
+      else show('');
       saving = false;
       saveError = '';
       conflicted = false;
@@ -197,7 +207,7 @@ export function createSaveState(editor, retry, region) {
     failed(error, kind) {
       saving = answering = undoAgain = false;
       sent = false;
-      const lost = error.noAnswer && (kind === 'reset' || kind === 'restore');
+      const lost = (error.noAnswer || error.notSent) && (kind === 'reset' || kind === 'restore');
       unsaved ||= kind === 'save' || lost;
       guard();
       if ((kind === 'restore' || kind === 'reset') && error instanceof DraftConflict) {
@@ -214,8 +224,8 @@ export function createSaveState(editor, retry, region) {
         show(saveError);
       } else if (lost) {
         unclear = true;
-        undoAgain = kind === 'restore';
-        saveError = NO_ANSWER[kind];
+        undoAgain = kind === 'restore' && !error.notSent;
+        saveError = (error.notSent ? NOT_SENT : NO_ANSWER)[kind];
         show(saveError);
       } else {
         const { text, how } = couldNot(kind, error.message);
