@@ -115,7 +115,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   panel.addEventListener('keydown', (event) => {
     const key = /** @type {KeyboardEvent} */ (event);
     if (key.key === 'Escape' && !key.isComposing && key.keyCode !== 229
-      && !keepsWords(panel, /** @type {Element} */ (key.target))) place.discard();
+      && !keepsWords(/** @type {Element} */ (key.target))) place.discard();
   }, true);
   editor.addEventListener('bp-agility:select', sync);
   editor.addEventListener('bp-agility:ops', sync);

@@ -85,7 +85,9 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say }) 
     // Read before anything is hidden, as the browser takes the focus from what is.
     const at = doc.activeElement, held = panel.contains(at) && !at?.closest('[hidden]')
       && at?.closest(`[data-form], [data-block-type]${wide ? ':not([data-in-line])' : ''}`);
-    if (chosen && !column && held) wanted = true;
+    // So it does for Layout and Delete block, which a phone's line hasn't.
+    const leaves = !wide && line.contains(at) && !details.host.contains(at);
+    if (chosen && !column && (held || leaves)) wanted = true;
     shown = wanted && chosen && !column;
     if (column) aside.removeAttribute('data-line');
     else aside.setAttribute('data-line', wide ? 'wide' : 'phone');
