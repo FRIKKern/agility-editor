@@ -7,7 +7,8 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { findChrome } from './lib/chrome.mjs';
-import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { openEditor } from '../test-support/details.mjs';
+import { EDITOR, keyboard, until } from '../test-support/dev-editor-tab.mjs';
 
 const EVIDENCE = process.env.AGILITY_SCOUT7_EVIDENCE;
 const HEADING = '[data-slot=agility-block-inspector] [name=heading]';

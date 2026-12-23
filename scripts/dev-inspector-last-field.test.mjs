@@ -1,14 +1,14 @@
 // The inspector sheet after the page's last block refuses deletion, at 390, 768 and 1440 (all under 1660 px, so a
-// sheet), light and dark. The refusal's note makes the pinned Apply row tall, and the page is short, so the sheet sits
-// in the page under the canvas: every field shows whole, above the pinned row and in the window, without scrolling.
+// sheet), light and dark. The refusal's note makes the form tall, and the page is short, so the sheet sits in the page
+// under the canvas: every field shows whole, above the pinned line and in the window, without scrolling.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { findChrome } from './lib/chrome.mjs';
 import { EDITOR, PAINT } from './lib/keyboard-journey.mjs';
-import { openEditor } from '../test-support/dev-editor-tab.mjs';
+import { FOOT, openEditor } from '../test-support/details.mjs';
 
-const DELETE = '.inspector [data-slot=agility-block-actions] ui-button[aria-label="Delete block"] [data-slot=button]';
+const DELETE = '.inspector ui-button[aria-label="Delete block"] [data-slot=button]';
 
 for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
@@ -31,13 +31,14 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       await shot('last-field');
       const sheet = await evaluate(`(() => {
         const aside = document.querySelector('.inspector');
-        const row = aside.querySelector('[data-slot=agility-block-actions]').getBoundingClientRect();
+        const row = document.querySelector('${FOOT}').getBoundingClientRect();
         const box = aside.getBoundingClientRect();
         const fields = [...aside.querySelectorAll('[data-block-type]:not([hidden]) [data-slot=field]')]
           .filter((field) => field.getClientRects().length).map((field) => {
             const r = field.getBoundingClientRect();
             const hit = document.elementFromPoint(r.left + 4, r.bottom - 4);
-            return [field.querySelector('[data-slot=field-label]').textContent, r.top >= box.top && r.bottom <= row.top
+            return [field.querySelector('[data-slot=field-label]').textContent, r.top >= box.top
+              && r.bottom <= row.top
               && r.bottom <= innerHeight && !!hit && field.contains(hit)];
           });
         return { blocks: ${EDITOR}.section.blocks.length, note: !!aside.querySelector('[id^=agility-delete-note-]')

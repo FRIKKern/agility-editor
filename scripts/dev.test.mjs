@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { FRAMES } from '../judge/browser/measure.mjs';
 import { openTab } from '../src/element/chrome-harness.mjs';
-import { freePort } from '../test-support/chrome-env.mjs';
+import { freePort, pressInView } from '../test-support/chrome-env.mjs';
+import { OPEN_DETAILS } from '../test-support/details.mjs';
 import { devTestServer } from '../test-support/dev-test-server.mjs';
 import { prove } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
@@ -78,7 +79,7 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
   const text = (selector) => evaluate(`${query(selector)}.textContent`);
   const fill = (key, value) => evaluate(`Object.assign(${query(`[name=${key}]`)}, { value: ${JSON.stringify(value)} })
     .dispatchEvent(new Event('input'))`);
-  const apply = () => click('[aria-label=Apply] [data-slot=button]');
+  const apply = () => pressInView(tab, '[aria-label=Apply] [data-slot=button]', 'nearest');
   const at = ({ section }) => section.layout.frames.wide.places.h1.area.join(',');
   const heading = ({ section }) => section.blocks[0].heading;
   const saved = async (matches) => {
@@ -88,6 +89,8 @@ test('Chrome undo and live proof', { timeout: 150000, skip: !findChrome() }, asy
   };
 
   const moved = await saved((value) => at(value) === '1,6,4,22');
+  // The heading's words and Apply are in the panel's form, which the author opens. It stays open from block to block.
+  await evaluate(OPEN_DETAILS);
   await fill('heading', '');
   await apply();
   equal(await text('[data-slot=agility-block-errors]'), 'Fix the marked field before applying.');

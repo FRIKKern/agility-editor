@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { EDITOR, keyboard, openEditor, until } from '../../test-support/dev-editor-tab.mjs';
+import { openEditor } from '../../test-support/details.mjs';
+import { EDITOR, keyboard, until } from '../../test-support/dev-editor-tab.mjs';
 import { PAINT, is } from './keyboard-journey.mjs';
 import { reloadAt } from './preview-dock-probes.mjs';
 

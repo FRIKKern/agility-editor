@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pressWhenStill } from '../test-support/chrome-env.mjs';
+import { keepFormOpen } from '../test-support/details.mjs';
 import { devLooks, lookName } from '../test-support/dev-looks.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { keyboard } from './lib/keyboard-journey.mjs';
@@ -43,8 +44,9 @@ for (const look of PHONES) {
     const tab = await devLooks(t);
     const { evaluate, wait, still, open, shot } = tab;
     const { press } = keyboard(tab.send);
+    // The form open, so that Delete block is up, as a person editing can have it.
+    await keepFormOpen(tab);
     await open(look);
-    // A block selected, so the inspector sheet and its Delete block are up, as a person editing has them.
     await evaluate(`${q(BLOCK)}.scrollIntoView({ block: 'center' })`);
     await pressWhenStill(tab, BLOCK, { name: 'the first block' });
     await wait(`!!${q(DELETE)}?.checkVisibility()`);

@@ -5,6 +5,7 @@
 // under it. The row now stays while the heading sits on the paragraph: Row shows 2, and the status says the overlap.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { OPEN_DETAILS } from '../test-support/details.mjs';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { EDITOR, LOOKS, devLooks, lookName } from '../test-support/dev-looks.mjs';
 import { findChrome } from './lib/chrome.mjs';
@@ -37,9 +38,10 @@ test('Row 2 on the top block: Row shows where it lands, and the editor says what
       await open(at);
       await evaluate(`(${EDITOR}.select(['h1']), ${EDITOR}.focusBlock('h1'))`);
       // By keys: at 390 px and 200 % text the button sits below the sheet's scrolled part, where a press can't reach.
+      await evaluate(OPEN_DETAILS); // on a phone Layout is in the form
       await evaluate(`(${q(TOGGLE)}.focus(), true)`);
       await press('Enter');
-      await wait(`!${q(OPEN)}.hidden`);
+      await wait(`!${q(OPEN)}.hidden && document.activeElement === ${q(ROW)}`);
       assert.equal(await evaluate(`${q(ROW)}.value`), '1');
       await evaluate(`(${q(ROW)}.focus(), ${q(ROW)}.select(), true)`);
       await press('2');

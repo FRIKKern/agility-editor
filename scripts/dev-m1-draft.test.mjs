@@ -9,7 +9,8 @@
 import { deepEqual, equal, match, notEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../src/model/m1-page.js';
-import { ALT, EDITOR, SHIFT, openEditor, until } from '../test-support/dev-editor-tab.mjs';
+import { openEditor } from '../test-support/details.mjs';
+import { ALT, EDITOR, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
 
 const PANEL = '[data-slot=agility-block-inspector]';
 const APPLY = `${PANEL} ui-button[aria-label=Apply] [data-slot=button]`;

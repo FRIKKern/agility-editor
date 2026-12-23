@@ -148,7 +148,7 @@ for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
   }
 }
 
-test('at 1680, Tab from Layout scrolls Field name only as far as needed', { timeout: 60000 }, async (t) => {
+test('at 1680, Tab from Delete block scrolls Field name only as far as needed', { timeout: 60000 }, async (t) => {
   // A page as long as the journey's, so the details start below the window.
   const more = Array.from({ length: 12 }, (_, i) => ({
     ...BODY, id: `more${i}`, wide: [7 + 2 * i, 1, 9 + 2 * i, 12], compact: [8 + 3 * i, 1, 11 + 3 * i, 9],
@@ -161,10 +161,10 @@ test('at 1680, Tab from Layout scrolls Field name only as far as needed', { time
   equal(await evaluate(`getComputedStyle(${query('main')}).display`), 'grid', 'the inspector is a column');
   await evaluate(`${EDITOR}.focusBlock('body')`);
   await press('Enter');
-  for (let i = 0; i < 20 && !(await evaluate(is(DELETE))); i++) await press('Tab');
-  ok(await evaluate(is(DELETE)), 'Tab reached Delete block');
+  for (let i = 0; i < 20 && !(await evaluate(is(LAYOUT))); i++) await press('Tab');
+  ok(await evaluate(is(LAYOUT)), 'Tab reached Layout');
   await press('Tab');
-  ok(await evaluate(is(LAYOUT)), 'and then Layout, the last in its row');
+  ok(await evaluate(is(DELETE)), 'and then Delete block, the last in its row');
   const from = await evaluate('scrollY');
   ok(await evaluate(`${query('.details')}.getBoundingClientRect().top > innerHeight`), 'the details start below');
   await press('Tab');
