@@ -21,6 +21,8 @@ const STILL = 4;
 /** How often an app that hasn't answered is asked again, in ms. */
 const AGAIN = 30;
 const TEXT = '[data-slot="agility-text"]';
+/** The panel's form for formatted words stands in the block, right after them (../chrome/paragraph-editor.js). */
+const FORM = '[aria-label="Edit paragraph"][role=group]';
 /** While an app decides there is no text yet for these to work in. */
 const IN_A_TEXT = /^(Backspace|Delete|Enter|Home|End|Arrow\w+)$/;
 const KEY_WAITS = 'The page waits for an answer. Letters are kept, but that key did nothing.';
@@ -65,8 +67,9 @@ export function oneClick(canvas, ctrl, open, release) {
     if (ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const at = /** @type {Element} */ (ev.target), node = liveBlock(canvas, at), id = node?.dataset.blockId ?? '';
     if (!node || at.closest('[data-resize], [data-grip]') || node.dataset.sample) return;
-    // Beside the words is the words' too, but who said a quote isn't.
-    if (at.closest('footer')) return;
+    // Beside the words is the words' too, but who said a quote isn't, nor a button. While the form is open the words
+    // are written there, and a text of the block's own would take the form away.
+    if (at.closest('footer, button, ui-button') || node.querySelector(FORM)) return;
     // A text that waits for the app's answer takes no words, and is drawn again with it.
     const box = /** @type {HTMLTextAreaElement | null} */ (at.closest(TEXT));
     if (isTextInput(ev) && !(box?.readOnly && ctrl.busy())) return;
