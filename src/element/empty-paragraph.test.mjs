@@ -109,7 +109,8 @@ for (const action of ['Backspace', 'Enter', 'blur']) {
     assert.ok(el.undo());
     assert.deepEqual(el.section, split);
     assert.deepEqual(el.selected, [tail.id]);
-    assert.equal(document.activeElement, action === 'blur' ? outside : block(tail.id));
+    assert.equal(document.activeElement, action === 'blur' ? outside : box());
+    if (action !== 'blur') assert.ok(block(tail.id).contains(box()), 'the caret is in the text that came back');
     assert.ok(el.undo());
     assert.deepEqual(el.section, original);
     assert.equal(el.undo(), false);
@@ -119,7 +120,8 @@ for (const action of ['Backspace', 'Enter', 'blur']) {
     await flush();
     assert.deepEqual(el.section, after);
     assert.deepEqual(el.selected, ['p1']);
-    assert.equal(document.activeElement, action === 'blur' ? outside : block('p1'));
+    assert.equal(document.activeElement, action === 'blur' ? outside : box());
+    if (action !== 'blur') assert.ok(block('p1').contains(box()));
   });
 }
 

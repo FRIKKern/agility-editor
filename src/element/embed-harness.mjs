@@ -48,6 +48,8 @@ class StubElement extends EventTarget {
     }
   }
   remove() {
+    // As in a browser: what is taken out can't have the caret, and nobody is told.
+    if (this.contains(this.ownerDocument.activeElement)) this.ownerDocument.activeElement = null;
     const siblings = this.parentNode?.childNodes;
     if (siblings) siblings.splice(siblings.indexOf(this), 1);
     this.parentNode = null;

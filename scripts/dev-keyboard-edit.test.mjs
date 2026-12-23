@@ -232,5 +232,5 @@ test('Enter continues the title, splits the paragraph, then one shortcut restore
     await press('z', process.platform === 'darwin' ? 4 : 2);
     await ready();
     assert.deepEqual((await draft()).section, section);
-    assert.equal(await evaluate(active('[data-block-id=p1]')), true);
+    assert.deepEqual(await caret(), ['p1', text, at, at], 'the caret is where the two halves meet');
   });
