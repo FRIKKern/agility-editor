@@ -23,6 +23,8 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   const win = doc.defaultView, root = doc.documentElement;
   if (!win) return;
   let held = 0; // with what hangs under the row
+  /** How much hangs under the row, in px. */
+  const hanging = () => (said?.hasAttribute('data-hang') ? said.offsetHeight : 0);
   let whole = false, pressed = false, seen = win.scrollY, hung = 0, rows = 0;
   const canvas = /** @type {HTMLElement | null} */ (bar?.parentElement?.querySelector('[data-slot$=canvas]') ?? null);
   /** Changes the room over the page. One that is scrolled stands still. @param {() => void} change */
@@ -41,6 +43,9 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
   const again = () => {
     const had = root.hasAttribute('data-room'), on = shown() && (had || win.scrollY <= 0);
     if (on !== had && (on || !pressed)) still(() => root.toggleAttribute('data-room', on));
+    // It stands under what hangs. At the page's top its own sticky does that, unless the canvas is wide.
+    const wide = bar?.parentElement?.style.overflowX === 'auto' && win.scrollY <= 0 && shown();
+    root.style.setProperty('--over', wide ? `${hanging()}px` : '0px');
     refit();
   };
   const fit = () => {
@@ -49,7 +54,7 @@ export function keepRowInView({ doc, header, bar, steps, said, small }) {
     const pad = parseFloat(win.getComputedStyle(header).paddingTop) || 0;
     const over = small() && !whole && steps?.getClientRects().length
       ? Math.max(0, Math.floor((steps.getBoundingClientRect().top - top - pad) * 64) / 64) : 0;
-    const hangs = said?.hasAttribute('data-hang') ? said.offsetHeight : 0;
+    const hangs = hanging();
     const out = whole || (height - over) * 5 <= win.innerHeight ? over : hangs ? height : undefined;
     header.style.top = out === undefined ? 'auto' : `${0 - out}px`;
     held = out === undefined ? 0 : height - out + hangs;

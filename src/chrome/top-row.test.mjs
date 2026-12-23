@@ -72,7 +72,7 @@ test('a phone keeps the row with Undo and the messages, and lets the first one g
 
 test('in a low window the row goes with the page, and a message alone stays', async () => {
   const { says, bar, said } = row({ high: 90, line: 90, tall: 400 });
-  assert.deepEqual(says(), ['auto', '48px']);
+  assert.deepEqual(says(), ['auto', '0px']);
   assert.equal(bar.style.insetBlockStart, '0px');
   said.setAttribute('data-hang', '');
   await soon();

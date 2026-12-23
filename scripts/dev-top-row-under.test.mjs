@@ -96,7 +96,9 @@ for (const look of NARROW) {
     await evaluate(REST);
     const shut = await evaluate(FACTS);
     await shot('under-6-view-shut');
-    deepEqual([phone && !!shut.bar, shut.title, shut.undo], [false, rest.title, rest.undo]);
+    const why = await evaluate(`[...document.querySelectorAll('[data-slot=agility-bar] *')]
+      .filter((node) => node.matches('[data-open], [data-on]')).map((node) => node.cloneNode().outerHTML).join()`);
+    deepEqual([phone && !!shut.bar, shut.title, shut.undo], [false, rest.title, rest.undo], `${shut.at} ${why}`);
   });
 }
 

@@ -6,9 +6,9 @@
   --word: clamp(4px, (100vw - 330px) / 6, 10px);
   --apart: clamp(4px, (100vw - 330px) / 3, 20px);
   --out: calc(-1 * var(--word));
-  /* Large text: the row stays one, and a phone's two. */
+  /* Large text. */
   @media (600px <= width < 37.5em) { --word: 5px; --apart: 10px; }
-  @media (width < 22em) { --word: 4px; --apart: 8px; }
+  @media (width < 22em) { --word: 4px; --apart: 8px; --least: 2.5rem; }
   & :is(body, bp-agility) {
     --ui-background: light-dark(var(--agility-paper-light, var(--bark-base-background)), var(--bark-base-background));
     background: var(--ui-background);
@@ -36,11 +36,11 @@
       padding-block-end: 0.5rem;
       background: var(--ui-background) !important;
       pointer-events: auto;
-      & > * > * { flex-wrap: nowrap !important; }
+      & > * > * { flex-wrap: nowrap !important; & > ui-button { flex: none; } }
     }
   }
   &[data-under] [data-hang] { border-block-end: 1px solid var(--ui-border); }
-  /* Quieter than a button, but for what went wrong and what stands. */
+  /* Quiet, but for what went wrong and what stands. */
   & [data-slot=agility-said-line] > :not([data-kind=error], [data-kind=fault], [data-kind=stands]) p {
     color: var(--bark-inverse-muted-pressed, var(--ui-foreground));
     font-size: 0.8125rem;
@@ -91,12 +91,12 @@
     box-sizing: border-box;
     min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px);
   }
-  /* The air a reader gets over the title (page-css.js). A bar that is away is part of it, and so is what hangs under the
-     row. An open Email or Terminal needs the room. */
+  /* The air a reader gets over the title (page-css.js). A bar that is away and what hangs under the row are in it. An
+     open Email or Terminal needs the room. */
   & bp-agility > [data-slot$=canvas] { margin-block-start: calc(var(--kept, 0px) + var(--hang, 0px)); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
     margin-block-start: calc(var(--kept, 0px)
-      + max(var(--hang, 0px), clamp(2rem, 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px)));
+      + max(var(--hang, 0px), clamp(var(--least, 2rem), 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px)));
   }
   @media (hover: hover) and (width >= 600px) { & bp-agility { --away: var(--bar, 0px); } }
   & .inspector { border-color: var(--ui-border); }
@@ -123,6 +123,7 @@
 :root[data-sheet] [data-slot=agility-bar] {
   --bar-line: transparent;
   pointer-events: var(--press, auto);
+  translate: 0 var(--over, 0px);
   & > [data-slot=segmented-control], & [data-slot=agility-view] {
     opacity: var(--seen, 1);
     transition: opacity 120ms ease-out var(--wait, 300ms);
@@ -150,7 +151,6 @@
     }
     & [data-slot=agility-found] { display: none; }
   }
-  /* Over the page, but for one that is in sight. */
   :root[data-sheet]:not([data-room]) [data-slot=agility-bar] {
     margin-block-end: calc(-1 * (var(--bar, 0px) + var(--pad))) !important;
   }

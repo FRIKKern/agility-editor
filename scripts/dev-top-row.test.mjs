@@ -123,6 +123,7 @@ for (const look of /** @type {import('../test-support/dev-looks.mjs').LOOKS} */ 
       await wait(`!document.querySelector('${PLACES.publish}').hasAttribute('data-disabled')`);
       await click('#check [data-slot=button]'); // Show result: until then it is the next step
       await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 700 });
+      await evaluate('new Promise((done) => setTimeout(done, 300))');
       await evaluate(`scrollTo({ top: 0, behavior: 'instant' })`);
       await still();
       const passed = await evaluate(ROW);
