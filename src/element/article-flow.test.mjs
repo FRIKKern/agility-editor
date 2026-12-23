@@ -103,12 +103,12 @@ test('a 100px quote drag outlines paragraph two and takes that slot above the pi
   undo(down);
 });
 
-test('in an article a block that is carried less than 40 px sideways goes home', () => {
+test('in an article a block that is carried less than 80 px sideways goes home', () => {
   const { pointer, ghost, check, details } = setup();
   pointer('pointerdown', 200);
-  pointer('pointermove', 202, 219);
+  pointer('pointermove', 202, 259);
   assert.equal(ghost().style.visibility, 'hidden');
-  pointer('pointerup', 202, 219);
+  pointer('pointerup', 202, 259);
   check(initial);
   assert.deepEqual(details('ops'), []);
 });
@@ -116,8 +116,8 @@ test('in an article a block that is carried less than 40 px sideways goes home',
 test('dragging a tall picture past multiple paragraphs shifts siblings in both frames', () => {
   const { pointer, check, undo } = setup('wide', 'img');
   pointer('pointerdown', 530);
-  pointer('pointermove', 109);
-  pointer('pointerup', 109);
+  pointer('pointermove', 300);
+  pointer('pointerup', 300);
   const moved = ['h1', 'img', 'p1', quote, second, 'a1'];
   check(moved);
   undo(moved);
@@ -157,11 +157,13 @@ test('drag cancellation, a return to the source slot and Alt at either boundary 
 });
 
 test('every source and destination in both frames keeps all row spans and the same live reading order', () => {
-  const centres = [45, 128, 216, 293, 525, 755];
+  const centres = [45, 128, 216, 293, 525, 755], tops = [0, 90, 166, 266, 320, 730, 780];
   for (const frame of ['wide', 'compact']) {
     for (const [from, id] of initial.entries()) {
-      for (const [to, y] of centres.entries()) {
+      for (const [to, middle] of centres.entries()) {
         if (from === to) continue;
+        // Until its edge in front is just past the middle of the last block it goes past.
+        const y = centres[from] + (to > from ? middle - tops[from + 1] + 1 : middle - tops[from] - 1);
         const { pointer, check, el, before } = setup(frame, id);
         const order = [...initial];
         order.splice(from, 1);

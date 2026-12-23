@@ -29,7 +29,8 @@ export function open(t, count, { high = [], accept } = {}) {
   const { animate } = view.HTMLElement.prototype, { getBoundingClientRect } = view.Element.prototype;
   /** @type {{ id?: string, from: string }[]} */ const flights = [];
   view.HTMLElement.prototype.animate = /** @type {any} */ (function fly(/** @type {any[]} */ keys) {
-    if (keys[0].transform) flights.push({ id: this.closest('[data-block-id]')?.dataset.blockId, from: keys[0].transform });
+    const id = this.closest('[data-block-id]')?.dataset.blockId;
+    if (keys[0].transform) flights.push({ id, what: this.localName, from: keys[0].transform });
     const flight = { onfinish: () => {} };
     setTimeout(() => flight.onfinish());
     return flight;
@@ -42,8 +43,9 @@ export function open(t, count, { high = [], accept } = {}) {
   Object.assign(editor, { rev: '1', section: article(count) });
   const canvas = editor.querySelector('[data-slot=agility-canvas]');
   const highOf = (/** @type {string} */ id) => high[Number(id.slice(1))] ?? 80;
+  let scrolled = 0;
   const bands = () => {
-    let top = TOP;
+    let top = TOP - scrolled;
     return [...canvas.children].filter((node) => node.dataset.blockId).map(({ dataset: { blockId: id } }) => {
       top += highOf(id);
       return { id, top: top - highOf(id), high: highOf(id) };
@@ -60,12 +62,13 @@ export function open(t, count, { high = [], accept } = {}) {
   view.Element.prototype.getBoundingClientRect = /** @type {any} */ (function rect() {
     const layer = this.closest('[data-held]'), own = this.closest('[data-block-id]');
     if (!this.isConnected) return box(0, 0, 0, 0);
-    if (this === canvas) return box(0, TOP, 24 * COLUMN, bands().reduce((sum, each) => sum + each.high, 0));
+    if (this === canvas) return box(0, TOP - scrolled, 24 * COLUMN, bands().reduce((sum, each) => sum + each.high, 0));
     if (layer) {
+      const at = own?.parentElement.style;
       const [dx, dy] = (/translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(layer.style.transform) ?? [0, 0, 0]).slice(1)
         .map(Number);
-      return own ? box(parseFloat(own.parentElement.style.left) + dx, parseFloat(own.parentElement.style.top) + dy, WIDE,
-        highOf(own.dataset.blockId)) : box(dx, dy, 24 * COLUMN, 0);
+      return own ? box(parseFloat(at.left) + dx, parseFloat(at.top) + dy, WIDE, highOf(own.dataset.blockId))
+        : box(dx, dy, 24 * COLUMN, 0);
     }
     if (!own || !canvas.contains(own)) return box(0, 0, 0, 0);
     const { top, high: tall } = band(own.dataset.blockId);
@@ -78,16 +81,18 @@ export function open(t, count, { high = [], accept } = {}) {
     main.remove();
   });
   const hand = mouse(view, quiet), node = (/** @type {string} */ id) => canvas.querySelector(`[data-block-id="${id}"]`);
-  /** What the author sees: a line, and where; a frame; both; or nothing. */
+  /** What the author sees: a line, and where; one that stands, and where; a frame; more of them; or nothing. */
   const shown = () => {
     const ghost = canvas.querySelector('[data-slot=agility-ghost]'), out = [];
     const above = editor.querySelector('[data-above] > div'), line = ghost?.firstElementChild;
-    if (above && above.style.display !== 'none') out.push(`line ${parseFloat(above.style.top) + 1.5}`);
+    if (above) {
+      out.push(above.style.width === '3px' ? `side ${parseFloat(above.style.left) + 1.5}`
+        : `line ${parseFloat(above.style.top) + 1.5}`);
+    }
     if (ghost && ghost.style.visibility !== 'hidden') {
-      const top = parseFloat(ghost.style.top) + TOP;
-      if (line && line.style.display !== 'none') {
-        out.push(`line ${line.style.top ? top : top + parseFloat(ghost.style.height)}`);
-      }
+      const top = parseFloat(ghost.style.top) + TOP - scrolled;
+      if (line?.style.width === '3px') out.push(`side ${parseFloat(ghost.style.left)}`);
+      else if (line) out.push(`line ${line.style.top ? top : top + parseFloat(ghost.style.height)}`);
       if (!/^0/.test(ghost.style.border)) out.push(`frame ${ghost.style.left}`);
     }
     return out.join(' and ') || 'nothing';
@@ -95,6 +100,12 @@ export function open(t, count, { high = [], accept } = {}) {
   return { editor, canvas, hand, node, band, bands, shown, flights,
     order: () => editor.section.blocks.map((/** @type {any} */ block) => block.id).join(),
     places: () => JSON.stringify(editor.section.layout.frames.wide.places),
+    /** The page scrolls under a hand that is still. */
+    async scroll(/** @type {number} */ by) {
+      scrolled += by;
+      view.dispatchEvent(new view.Event('scroll'));
+      await sleep(FRAME);
+    },
     held: () => Boolean(editor.querySelector('[data-held]')),
     take: async (/** @type {string} */ id, /** @type {number} */ x, /** @type {number} */ y) =>
       hand.down(node(id).firstElementChild, { x, y }),

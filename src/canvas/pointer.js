@@ -149,20 +149,21 @@ export function createPointer(canvas, host) {
   function draw(active) {
     take(active);
     aim(active);
-    const { state, previews } = active;
-    const boxes = 'members' in state ? state.members.map(({ ghost }) => ghost) : [state.ghost];
+    const { state, previews, flow } = active, { colStart } = active.measurement.grid;
+    const all = 'members' in state ? state.members : [state], boxes = all.map(({ ghost }) => ghost);
     // A free drop closes the rows it leaves, and a row is as tall as what stands in it: the box is where it will land.
     if ('dir' in state) active.proposal = pulled(active.context, state);
-    else if (!active.flow) {
+    else if (!flow) {
       active.shown ??= rehearsal(canvas, active.frame.later);
       active.proposal = active.shown.propose(active.context, state);
     }
     const slot = active.slot ? active.measurement.offset(active.slot.node, boxes[0]) : null;
-    showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot, 'dir' in state ? 'dashed' : 'frame');
-    landingLine(active);
-    if (!active.slot && active.flow && staysPut(active)) {
-      previews.forEach(({ ghost }) => { ghost.style.visibility = 'hidden'; });
-    }
+    // To the side in an article: to the column it will stand in.
+    const sides = flow ? all.map(({ target }, i) => colStart[target[1] - 1] - previews[i].home.x) : [];
+    if (flow && !slot) boxes.forEach((box, i) => { boxes[i] = { ...box, x: previews[i].home.x + sides[i] }; });
+    showGhosts(canvas, previews, boxes, active.proposal?.boxes, slot, 'dir' in state ? 'dashed'
+      : flow ? 'line' : 'frame');
+    if (flow) landingLine(active, staysPut(active), sides);
     canvas.style.cursor = active.proposal?.why ? 'not-allowed' : '';
     active.drawn = true;
   }

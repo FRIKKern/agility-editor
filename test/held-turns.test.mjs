@@ -11,15 +11,17 @@ for (const [what, id] of [['a text', 'b1'], ['a picture', 'b2']]) {
     page.editor.select([id]);
     await page.take(id, x, y);
     const seen = [];
-    for (const [dx, dy] of [[30, 200], [80, 200], [80, 40], [80, 200], [80, 40]]) {
+    for (const [dx, dy] of [[30, 200], [100, 200], [100, 30], [100, 200], [100, 30], [79, 30]]) {
       await page.move(x + dx, y + dy);
       seen.push(page.shown());
     }
     match(seen[0], /^line \d+$/);
-    deepEqual(seen, [seen[0], seen[0], 'frame 200px', seen[0], 'frame 200px']);
-    await page.letGo(x + 80, y + 40);
+    // Its left side stood at 120, and a column is 30 px wide.
+    deepEqual(seen, [seen[0], seen[0], 'side 210', seen[0], 'side 210', 'nothing'], 'and never a frame');
+    await page.move(x + 100, y + 30);
+    await page.letGo(x + 100, y + 30);
     equal(page.order(), was[0]);
-    equal(page.editor.section.layout.frames.wide.places[id].area[1], 8, 'as far to the side as the frame showed');
+    equal(page.editor.section.layout.frames.wide.places[id].area[1], 8, 'as far to the side as the line showed');
     page.editor.undo();
     await page.take(id, x, y);
     await page.move(x + 30, y + 200);
@@ -36,7 +38,7 @@ test('a hand that turns as it will: what is shown is what is stored', async (t) 
     seed = (seed * 1103515245 + 12345) % 2147483648;
     return Math.floor(seed / 65536) % n;
   };
-  const kinds = { line: 0, frame: 0, nothing: 0 };
+  const kinds = { line: 0, side: 0, nothing: 0 };
   for (let round = 0; round < 60; round++) {
     const count = 3 + chance(5), high = Array.from({ length: count }, () => [30, 60, 90, 200, 500][chance(5)]);
     const page = open(t, count, { high }), ids = high.map((_, i) => `b${i}`);
@@ -48,7 +50,7 @@ test('a hand that turns as it will: what is shown is what is stored', async (t) 
     await page.take(id, x, y);
     let at = [x, y];
     for (let turn = 2 + chance(3); turn; turn--) {
-      at = [x + (chance(2) ? 0 : chance(200) - 100), chance(3) ? 101 + chance(foot - 102)
+      at = [x + (chance(2) ? 0 : chance(400) - 200), chance(3) ? 101 + chance(foot - 102)
         : Math.min(foot, Math.max(1, y + chance(60) - 30))];
       await page.move(at[0], at[1]);
     }
@@ -63,10 +65,71 @@ test('a hand that turns as it will: what is shown is what is stored', async (t) 
     } else {
       equal(page.order(), was, said);
       equal(page.places() === places, kind === 'nothing', said);
+      // The first of them is where the line stood.
+      if (kind === 'side') {
+        equal(30 * (page.editor.section.layout.frames.wide.places[id].area[1] - 1), Number(line), said);
+      }
     }
     page.editor.remove();
   }
   ok(Object.values(kinds).every((n) => n > 4), `each was tried: ${JSON.stringify(kinds)}`);
+});
+
+/** Carries a block and lets it go: the line then, and the order. @param {ReturnType<typeof open>} page
+ * @param {string} id @param {number} into where it is held, in px from its top @param {number} dy how far */
+async function carry(page, id, into, dy) {
+  const { top } = page.band(id), was = page.order();
+  await page.take(id, 300, top + into);
+  await page.move(300, top + into + dy);
+  const shown = page.shown();
+  await page.letGo(300, top + into + dy);
+  const order = page.order();
+  if (order !== was) page.editor.undo();
+  equal(page.order(), was);
+  return [shown, order];
+}
+
+test('a tall block passes the ones beside it by its edge in front, wherever the hand holds it', async (t) => {
+  // The window is 768 px high.
+  for (const tall of [390, 1200]) {
+    const page = open(t, 5, { high: [80, 80, tall, 80, 80] }), end = 260 + tall, home = 'b0,b1,b2,b3,b4';
+    page.editor.select(['b2']);
+    for (const into of [10, 195, 380]) {
+      for (const [dy, line, order] of /** @type {const} */ ([[39, 'nothing', home], [41, `line ${end + 80}`,
+        'b0,b1,b3,b2,b4'], [121, `line ${end + 160}`, 'b0,b1,b3,b4,b2'], [-39, 'nothing', home],
+        [-41, 'line 180', 'b0,b2,b1,b3,b4'], [-121, 'line 100', 'b2,b0,b1,b3,b4']])) {
+        deepEqual(await carry(page, 'b2', into, dy), [line, order], `${tall} px, held at ${into}, carried ${dy}`);
+      }
+    }
+    page.editor.remove();
+  }
+});
+
+test('several that stand together go by the edges of all of them, and one apart comes along', async (t) => {
+  const page = open(t, 6);
+  page.editor.select(['b1', 'b2']);
+  for (const id of ['b1', 'b2']) {
+    deepEqual((await carry(page, id, 40, 39))[1], 'b0,b1,b2,b3,b4,b5');
+    deepEqual((await carry(page, id, 40, 41))[1], 'b0,b3,b1,b2,b4,b5');
+    deepEqual((await carry(page, id, 40, -41))[1], 'b1,b2,b0,b3,b4,b5');
+  }
+  page.editor.select(['b1', 'b3']);
+  deepEqual((await carry(page, 'b1', 40, 41))[1], 'b0,b2,b1,b3,b4,b5');
+  deepEqual((await carry(page, 'b3', 40, 41))[1], 'b0,b2,b4,b1,b3,b5');
+});
+
+test('a page that scrolls under a still hand carries the block, and never flickers', async (t) => {
+  const page = open(t, 5), { top } = page.band('b1'), seen = [];
+  page.editor.select(['b1']);
+  await page.take('b1', 300, top + 40);
+  await page.move(300, top + 60);
+  for (const by of [19, 2, -2, 2]) {
+    await page.scroll(by);
+    seen.push(page.shown().split(' ')[0]);
+  }
+  deepEqual(seen, ['nothing', 'line', 'nothing', 'line']);
+  await page.letGo(300, top + 60);
+  equal(page.order(), 'b0,b2,b1,b3,b4');
 });
 
 test('after a no from an app the block flies home once, from the hand', async (t) => {
@@ -82,7 +145,9 @@ test('after a no from an app the block flies home once, from the hand', async (t
   no();
   await sleep(100);
   deepEqual([page.order(), page.held()], [was, false]);
-  deepEqual(page.flights.filter(({ id }) => id === 'b1'), [{ id: 'b1', from: 'translate(10px, 240px)' }]);
+  // The words, and the sheet they lie on.
+  deepEqual(page.flights.filter(({ id }) => id === 'b1'), ['p', 'div'].map((what) =>
+    ({ id: 'b1', what, from: 'translate(10px, 240px)' })));
 });
 
 test('another button of the mouse, or none, sends the block home, and nothing is stored', async (t) => {

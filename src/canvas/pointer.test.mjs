@@ -13,17 +13,17 @@ function setup(frames = false) {
   /** What an element has, for the picture of the block in the hand. @returns {any} */
   const part = () => ({ dataset: {}, style: {}, children: [], setAttribute() {}, removeAttribute() {}, append() {},
     after() {}, remove() { ghosts.delete(this); }, querySelectorAll: () => [], cloneNode: part,
-    getBoundingClientRect: rect });
+    getBoundingClientRect: rect, ownerDocument });
+  const ownerDocument = {
+    defaultView: { getComputedStyle: () => style,
+      addEventListener: (name, listener) => view.set(name, listener),
+      removeEventListener: (name) => view.delete(name),
+      ...(frames && { requestAnimationFrame: (run) => queue.push(run) }) },
+    createElement: part,
+  };
   const block = { ...part(), isConnected: true, hasAttribute: () => true,
     getBoundingClientRect: () => ({ left: left + 136, top: top + 61, width: 110, height: 110 }) };
   const canvas = /** @type {any} */ ({ ...part(),
-    ownerDocument: {
-      defaultView: { getComputedStyle: () => style,
-        addEventListener: (name, listener) => view.set(name, listener),
-        removeEventListener: (name) => view.delete(name),
-        ...(frames && { requestAnimationFrame: (run) => queue.push(run) }) },
-      createElement: part,
-    },
     dataset: { cols: '10' }, style: {}, getBoundingClientRect: rect,
     contains: (node) => node === block, append: (ghost) => ghosts.add(ghost),
     addEventListener: (name, listener) => handlers.set(name, listener),
@@ -203,6 +203,8 @@ test('letting go stores what was last drawn, however far the pointer or the page
     const f = setup(true);
     f.start();
     f.send('pointermove', 80, 0);
+    // The block is in the hand at once, and where it lands is shown in the next frame.
+    f.frame();
     const shown = [...f.ghosts][0].style.left;
     after(f);
     assert.equal(shown, '213px');
@@ -224,19 +226,21 @@ test('a drag is worked out once a frame, at the newest pointer', () => {
   let reads = 0;
   const left = () => [...f.ghosts][0].style.left;
   f.send('pointermove', 40, 0);
+  f.frame();
   const { style } = [...f.ghosts][0];
   [...f.ghosts][0].style = new Proxy(style, { set(on, key, value) { if (key === 'left') reads++;
     return Reflect.set(on, key, value); } });
   for (const x of [80, 120, 160, 200]) f.send('pointermove', x, 0);
-  assert.deepEqual([reads, left()], [0, '173px'], 'the first move of a frame is drawn, the others wait');
-  f.frame();
-  assert.equal(reads, 0, 'the frame it was drawn for');
+  assert.deepEqual([reads, left()], [0, '173px'], 'that frame has its drawing, and they wait');
   f.frame();
   assert.deepEqual([reads, left()], [1, '333px'], 'then the newest, once');
   f.send('pointermove', 40, 0);
   assert.equal(reads, 1, 'that frame has its drawing');
   f.frame();
   assert.deepEqual([reads, left()], [2, '173px'], 'and the next one draws it');
+  f.frame();
+  f.send('pointermove', 80, 0);
+  assert.deepEqual([reads, left()], [3, '213px'], 'the first move after a frame without one is drawn at once');
   f.pointer.cancel();
   f.frame();
   assert.equal(f.ghosts.size, 0);

@@ -49,9 +49,9 @@ function drag({ el, doc, block, canvas }) {
   const pointer = (type, target, x) => dispatchFrom(target, type,
     { isPrimary: true, button: 0, pointerId: 7, clientX: x, clientY: 40, shiftKey: false });
   pointer('pointerdown', block('h1'), 200);
-  // One column, and more than the 40 px a hand can slip sideways in an article.
-  pointer('pointermove', canvas, 158);
-  pointer('pointerup', canvas, 158);
+  // Three columns, and more than the 80 px a hand can slip sideways in an article.
+  pointer('pointermove', canvas, 118);
+  pointer('pointerup', canvas, 118);
 }
 
 /** @param {ReturnType<typeof open>} page @param {string} at */
@@ -127,7 +127,7 @@ test('a drag sideways out of the column takes the note away', () => {
   const page = open();
   page.choose();
   drag(page);
-  assert.deepEqual(page.el.section.layout.frames.wide.places.h1.area, [1, 4, 4, 12]);
+  assert.deepEqual(page.el.section.layout.frames.wide.places.h1.area, [1, 2, 4, 10]);
   assert.deepEqual(page.el.selected, ['h1', 'p1']);
   assert.equal(page.note(), '');
 });
