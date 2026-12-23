@@ -1,5 +1,5 @@
-// What a drag or a resize shows of where it will land: a box, not seen, while an edge is pulled (size-in-hand.js), a frame
-// on the grid while a block is carried, and in an article a line, between two others or at its new left side
+// What a drag or a resize shows of where it will land: a box, not seen, while an edge is pulled (size-in-hand.js), a
+// frame on the grid while a block is carried, and in an article a line, between two others or at its new left side
 // (landing-line.js).
 export { edgeScroll } from './edge-scroll.js';
 export { holdBlocks } from './held-blocks.js';
