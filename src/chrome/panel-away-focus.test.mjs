@@ -240,9 +240,16 @@ test('the second press of a double-click never meets the panel that the first on
   i.select('p1');
   await sleep(20);
   equal(i.away(), true, 'the first press is down');
+  let scrolled = 0;
+  const { scrollBy } = i.win;
+  t.after(() => { i.win.scrollBy = scrollBy; });
+  i.win.scrollBy = words.scrollIntoView = () => { scrolled++; };
+  i.aside.getBoundingClientRect = () => /** @type {any} */ ({ top: -50 }); // the block is under it
+  i.aside.style.position = 'sticky';
   hand(i, words, UP);
   await sleep(150);
   equal(i.away(), true, 'a second press may still come');
+  equal(scrolled, 0, 'and it finds the words where they were');
   hand(i, words, DOWN);
   await sleep(350);
   equal(i.away(), true, 'and it is down');

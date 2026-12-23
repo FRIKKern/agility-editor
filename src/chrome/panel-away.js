@@ -42,11 +42,14 @@ export const bringUp = (inspector) => parts.get(inspector)?.();
  * just where it would stand. And how long, and how near in px, a press on the panel is still that second one. */
 const REST = 300, SECOND = 800, NEAR = 24;
 
+/** Told on the panel as it comes up. */
+export const CAME = 'agility:panel-came';
+
 /** @param {{ doc: Document, editor: Element, inspector?: Element | null }} ctx */
 export function mountPanelAway({ doc, editor, inspector }) {
   const win = doc.defaultView, aside = /** @type {HTMLElement | null | undefined} */ (inspector);
   if (!win?.MutationObserver || !aside) return;
-  let pressed = false, leaving = false, swallowed = false;
+  let pressed = false, leaving = false, swallowed = false, here = false;
   /** The last press on the page. */ let last = { x: 0, y: 0, at: -Infinity };
   /** Runs while the second press of a double-click may still come. @type {number | undefined} */ let resting;
   const canvas = () => /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
@@ -77,6 +80,9 @@ export function mountPanelAway({ doc, editor, inspector }) {
     // The focus was on what has gone with the block: it goes to the page, and not to nothing.
     if (away && !leaving && aside.contains(doc.activeElement)) canvas()?.focus({ preventScroll: true });
     show(aside, away);
+    const was = here;
+    here = !away && aside.style.visibility !== 'hidden';
+    if (here && !was) aside.dispatchEvent(new win.Event(CAME));
     for (const [at, own] of Object.entries(UNDER)) {
       const part = /** @type {HTMLElement | null} */ (doc.querySelector(at));
       if (part) show(part, writing && !holds(part, own));

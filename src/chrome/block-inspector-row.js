@@ -7,6 +7,7 @@ import { focusBinding } from './difference-focus.js';
 import { mountEmptyPage } from './empty-page-start.js';
 import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { keepLow } from './inspector-low.js';
+import { CAME } from './panel-away.js';
 import { fitSheetToRoom } from './inspector-sheet-room.js';
 import { locked } from './save-lock.js';
 
@@ -22,7 +23,8 @@ const RING = 16;
  * added at the end, or one reached by the arrows) is brought into it: the editor focuses blocks without scrolling.
  * A pressed pointer may be starting a drag, so the lift waits for the release, and runs as it
  * bubbles out of the window: the editor reads the release as a drop where the pointer is, so a scroll before its own
- * handler would move the block.
+ * handler would move the block. While the panel is still away (panel-away.js) the page stands still too: a second press
+ * finds the words where the first one did.
  * @param {Document} doc @param {ShellEditor} editor
  */
 function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
@@ -72,8 +74,9 @@ function keepSelectedClear(doc, editor, /** @type {HTMLElement} */ aside) {
   keepLow(win, editor, aside, reveal);
   const release = () => {
     pressed = false;
-    if (pending) reveal();
+    if (pending && aside.style.visibility !== 'hidden') reveal();
   };
+  aside.addEventListener(CAME, () => { if (pending && !pressed) reveal(); });
   const queueReveal = () => {
     if (pressed) pending = true;
     else reveal();
