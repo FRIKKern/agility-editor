@@ -53,12 +53,13 @@ export const JOBS = [
     place: 1,
   },
 ];
-// LAB, never merge: one job.
-JOBS.splice(0, JOBS.length, { name: 'words in both', minutes: 12, place: 3,
-  run: 's=0; node --test --test-reporter=tap test/words-in-both.test.mjs || s=1; '
-    + 'node --test --test-reporter=tap test/edit-paragraph-keeps.test.mjs || s=1; '
-    + 'node --test --test-reporter=tap scripts/dev-edit-paragraph.test.mjs || s=1; '
-    + 'npx --no-install tsc -p jsconfig.json || s=1; node scripts/check.mjs || true; exit $s' });
+// LAB, never merge: one job. Last, without the mend, the first file must be red.
+JOBS.splice(0, JOBS.length, { name: 'carried with its form', minutes: 12, place: 3,
+  run: 's=0; for f in test/edit-paragraph-held.test.mjs test/edit-paragraph-keeps.test.mjs '
+    + 'scripts/dev-edit-paragraph.test.mjs; do node --test --test-reporter=tap $f || s=1; done; '
+    + 'npx --no-install tsc -p jsconfig.json || s=1; node scripts/check.mjs || true; echo "WITHOUT THE MEND"; '
+    + 'sed -i "/form.style.visibility = /d" src/chrome/paragraph-editor.js; '
+    + 'node --test --test-reporter=tap test/edit-paragraph-held.test.mjs && s=1; exit $s' });
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
 
