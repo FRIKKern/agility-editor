@@ -4,7 +4,7 @@ import { cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const SHAS = { now: '5eb7ab1a118d56a1665bd5508a5b9db1e6f230ec', panel: '57330e94f69a19fab04d06d76db3cba02625fddd' };
+const SHAS = { now: '2333c827da06ecfe3da7aa46ac1586ddc170dbfc' };
 export async function trees() {
   const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
   const git = (...args) => execFileSync('git', ['-c', 'credential.helper=', ...args], { env, stdio: 'inherit' });
