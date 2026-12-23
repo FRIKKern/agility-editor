@@ -5,7 +5,9 @@
 // holds both until Load (standalone-conflict.js), and a press then would do nothing.
 
 import { EMPTY_PAGE, EMPTY_SLOT } from '../canvas/empty-page.js';
-import { SEVERAL_HINT } from './block-inspector-markup.js';
+import { byTouch, followHands } from '../canvas/hands.js';
+import { isBlankPage } from '../model/new-page.js';
+import { CHOOSE_HINT, EMPTY_HINT, SEVERAL_HINT, TAP_HINT } from './block-inspector-markup.js';
 import { createChromeButton } from './button.js';
 import { namePanel } from './panel-name.js';
 
@@ -13,10 +15,12 @@ export const EMPTY_NEXT = 'Start again gives you a page to write on.';
 export const EMPTY_INSPECTOR = `${EMPTY_PAGE} Use Start again on the canvas for a page to write on.`;
 
 /**
- * Adds Start again to each empty canvas the editor draws, and swaps the inspector's "Select a block" for the same
- * words while the page is empty. Once there are blocks again, focus that the redraw left on the whole canvas or
- * on nothing goes to the first block, so the author carries on where they pressed.
- * @param {Document} doc @param {import('./panel-name.js').Named & { focusBlock: (id: string) => boolean }} editor
+ * Adds Start again to each empty canvas the editor draws, and swaps the inspector's "Choose a block" for the same
+ * words while the page is empty. On a page with blocks it says how to write there, for a mouse or a finger.
+ * Once there are blocks again, focus that the redraw left on the whole canvas or on nothing goes to the first block, so
+ * the author carries on where they pressed.
+ * @param {Document} doc @param {import('./panel-name.js').Named & { focusBlock: (id: string) => boolean,
+ *   section?: import('../model/types.js').Section | null }} editor
  * @param {HTMLElement} panel the inspector's
  */
 export function mountEmptyPage(doc, editor, panel) {
@@ -24,7 +28,6 @@ export function mountEmptyPage(doc, editor, panel) {
   const note = panel.querySelector('[data-slot=agility-block-empty]');
   const win = doc.defaultView;
   if (!canvas || !note || !win?.MutationObserver) return;
-  const select = note.textContent;
   const reset = doc.getElementById('reset');
   let started = false;
   /** @type {ReturnType<typeof createChromeButton> | null} */ let start = null;
@@ -44,9 +47,14 @@ export function mountEmptyPage(doc, editor, panel) {
     if (!said && start?.slot.hasAttribute('aria-describedby')) start.slot.removeAttribute('aria-describedby');
   };
   const words = (box = canvas.querySelector(`[data-slot=${EMPTY_SLOT}]`)) => {
-    note.textContent = box ? EMPTY_INSPECTOR : editor.selected?.length > 1 ? SEVERAL_HINT : select;
+    // The line can get another height with other words, so it waits while a text is open: the page stands still then.
+    if (canvas.querySelector('[data-slot=agility-text]')) return;
+    const said = box ? EMPTY_INSPECTOR : editor.selected?.length > 1 ? SEVERAL_HINT
+      : isBlankPage(editor.section) ? CHOOSE_HINT : byTouch(doc) ? TAP_HINT : EMPTY_HINT;
+    if (note.textContent !== said) note.textContent = said;
   };
   editor.addEventListener('bp-agility:select', () => words());
+  const leave = followHands(doc, () => { if (panel.isConnected) words(); else leave(); });
   const name = namePanel(editor, panel);
   const fill = () => {
     const box = canvas.querySelector(`[data-slot=${EMPTY_SLOT}]`);
@@ -77,6 +85,8 @@ export function mountEmptyPage(doc, editor, panel) {
     });
   };
   new win.MutationObserver(fill).observe(canvas, { childList: true });
+  // A text closes without a new drawing when nothing in it was changed.
+  new win.MutationObserver(() => words()).observe(canvas, { childList: true, subtree: true });
   // Reset and its reason (added beside it by standalone-conflict.js) share a parent in More.
   const more = reset?.parentElement;
   const watch = { subtree: true, childList: true, attributeFilter: ['disabled', 'hidden'] };

@@ -25,10 +25,13 @@ export function barButton(editor) {
   return button;
 }
 
+/** How the page says that not all is saved. */
+const UNSAVED = /not saved|isn’t confirmed|unsaved/i;
+
 /** @param {any} me one of the pages in held-saves.mjs @returns {import('./every-letter.mjs').Page} */
 export function agility(me) {
   const { editor } = me, doc = view.document;
-  let failed = false;
+  let fails = false;
   const said = () => [...doc.querySelectorAll('[role=status], [role=alert]')].map((at) => at.textContent).join('\n');
   const ids = () => editor.section.blocks.map((/** @type {any} */ { id }) => id);
   const button = () => barButton(editor);
@@ -50,8 +53,20 @@ export function agility(me) {
       await quiet();
     },
     async take(what) {
-      if (what.length === 1) return me.type(what);
-      const box = me.box(), { selectionStart: from, selectionEnd: to } = box;
+      const box = me.box(), { selectionStart: from, selectionEnd: to } = box, writes = box.localName === 'textarea';
+      if (what.length === 1) {
+        /** @param {string} type @param {any} Kind @param {object} props */
+        const goes = (type, Kind, props) =>
+          box.dispatchEvent(new Kind(type, { bubbles: true, cancelable: true, ...props }));
+        if (goes('keydown', view.KeyboardEvent, { key: what }) && writes && !box.readOnly && !box.disabled
+          && goes('beforeinput', view.InputEvent, { data: what, inputType: 'insertText' })) await me.type(what);
+        return quiet();
+      }
+      if (what === 'Left') {
+        await me.key('ArrowLeft');
+        if (writes && box === me.box()) box.setSelectionRange(Math.max(0, from - 1), Math.max(0, from - 1));
+        return undefined;
+      }
       if (what === 'Undo' || what === 'Redo') {
         let taken = false;
         const see = (/** @type {Event} */ ev) => { taken = ev.defaultPrevented; };
@@ -63,7 +78,7 @@ export function agility(me) {
       }
       await me.key(what);
       // The browser takes a letter away itself, in a text that is still open.
-      if (what === 'Backspace' && box === me.box() && box.localName === 'textarea' && (from || to)) {
+      if (what === 'Backspace' && box === me.box() && writes && (from || to)) {
         box.setRangeText('', from === to ? from - 1 : from, to, 'end');
         box.dispatchEvent(new view.Event('input', { bubbles: true }));
         await quiet();
@@ -72,14 +87,21 @@ export function agility(me) {
     told: (letter) => said().includes(letter),
     async again() {
       await me.settle();
-      // The page has said that a save failed. What it says then has its own tests.
-      return failed ? null : me.reopened();
+      if (!fails && me.unsaved()) {
+        // The save that failed is not sent again by itself, but with the next change.
+        editor.apply({ op: 'patch-block', id: ids()[0], set: { tone: 'lead' } }, 'Changed');
+        await me.settle();
+      }
+      // Agility's own page says it in words. An app is told that it holds something unsaved, and says it itself.
+      const told = editor.draftStore ? UNSAVED.test(said()) : me.unsaved();
+      if (fails && me.unsaved()) return told ? null : [];
+      return me.reopened();
     },
     happens: {
       'a save is answered': () => me.answer(),
       'every save is answered': () => me.settle(),
-      'the next saves fail': () => { failed = true; me.fail('lost'); },
-      'saves work again': () => me.fail(''),
+      'the next saves fail': () => { fails = true; me.fail('lost'); },
+      'saves work again': () => { fails = false; me.fail(''); },
       Tab: async () => {
         await me.key('Tab');
         button().focus();

@@ -26,7 +26,7 @@ export function panelPage(t, set = {}, roomy = true, tight = false) {
     narrow = run;
   } };
   window.matchMedia = /** @type {any} */ ((/** @type {string} */ query) =>
-    query === NARROW || (query === ROOMY && !roomy) || (query === TIGHT && !tight) ? { matches: false } : wide);
+    query === TIGHT ? { matches: tight } : query === NARROW || (query === ROOMY && !roomy) ? { matches: false } : wide);
   const page = createM1Page(), main = doc.createElement('main');
   // A picture with a web address, so that its field can be typed in.
   const own = /** @type {Record<string, object>} */ ({ img: { src: '/pier.png' }, ...set });

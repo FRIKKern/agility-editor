@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { renderCanvas } from '../canvas/grid.js';
 import { createM1Page } from '../model/m1-page.js';
+import { createNewPage } from '../model/new-page.js';
 import { mountBlockInspector } from './block-inspector-row.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -61,4 +62,37 @@ test('an empty page offers Start again on the canvas, and the inspector says wha
   canvas.focus();
   await tick();
   assert.deepEqual(focused, ['h1'], 'only a Start again moves focus');
+
+  // How to write there: by mouse and by finger, and nothing of it on a page where one press opens "Title".
+  const BY_MOUSE = 'Choose a block to edit it here. Double-click its words to write in the page.';
+  const BY_TOUCH = 'Choose a block to edit it here. Tap its words twice to write in the page.';
+  const use = (/** @type {string} */ pointerType) => doc.body.dispatchEvent(
+    Object.assign(new window.Event('pointerdown', { bubbles: true }), { pointerType }));
+  assert.equal(note(), BY_MOUSE);
+  use('touch');
+  assert.equal(note(), BY_TOUCH);
+  const blank = createNewPage(), written = structuredClone(blank);
+  written.blocks[1].text = 'Rent a boat.';
+  editor.section = blank;
+  draw();
+  await tick();
+  assert.equal(note(), 'Choose a block to edit it here.', 'a blank page, by touch');
+  use('mouse');
+  assert.equal(note(), 'Choose a block to edit it here.', 'and by mouse');
+  // The first words are in the page while the next text is open: the line waits, so that it can't move the page.
+  const text = doc.createElement('div');
+  text.dataset.slot = 'agility-text';
+  editor.section = written;
+  draw();
+  canvas.querySelector('[data-block-id=h1]')?.append(text);
+  await tick();
+  use('touch');
+  assert.equal(note(), 'Choose a block to edit it here.', 'a text is open');
+  text.remove();
+  await tick();
+  assert.equal(note(), BY_TOUCH, 'closed');
+  editor.section = blank;
+  draw();
+  await tick();
+  assert.equal(note(), 'Choose a block to edit it here.', 'emptied again');
 });
