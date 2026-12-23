@@ -12,7 +12,8 @@ import { frameAt } from '../model/place.js';
 /** @typedef {{ id: string, label: string, page: Section, ops: any[] }} Step */
 
 /** The place right below block `after` in its own column, one row high, and the places of what then has to go down.
- * In the other columns nothing moves: a picture is high, and a row opened across them all would pull them apart.
+ * No row is opened across the other columns. They share the rows, though: where one goes on below the picture's row,
+ * what stands there comes further down if the picture is the higher one.
  * @param {Record<string, { area: readonly number[] }>} places @param {string} after
  * @returns {{ area: Area, moved: [string, Area][] }} */
 function inColumn(places, after) {

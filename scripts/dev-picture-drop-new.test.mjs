@@ -37,20 +37,21 @@ async function open(t, width) {
 }
 
 for (const width of [1440, 390]) {
-  test(`below a paragraph just written after a heading, where the line showed, at ${width}`, OPTIONS, async (t) => {
+  test(`below a paragraph just written after another, where the line showed, at ${width}`, OPTIONS, async (t) => {
     const tab = await open(t, width), { evaluate, send, land, photos, ids, pictures, settled } = tab;
     const { press } = keyboard(tab);
-    await evaluate(`${EDITOR}.focusBlock('h1')`);
+    await evaluate(`${EDITOR}.focusBlock('p1')`);
     await press('Enter');
     await press('End');
     await press('Enter');
     await until(() => evaluate("Boolean(document.querySelector('[data-slot=agility-text]'))"), 'the new paragraph');
     await send('Input.insertText', { text: 'Written just now.' });
-    await land(block('h1'), 'a.jpg', photos[0]);
+    await land(block('p1'), 'a.jpg', photos[0]);
     await until(async () => (await pictures()).length === 1, 'the photo', 30000);
     await settled();
-    const all = await evaluate(`${EDITOR}.section.blocks.slice(0, 3).map(({ type, text }) => text ?? type)`);
-    deepEqual(all, ['heading', 'Written just now.', 'figure'], `${await ids()}`);
+    const all = await evaluate(`${EDITOR}.section.blocks.slice(0, 4).map(({ id, type, text }) => id === 'p1' ? id
+      : text ?? type)`);
+    deepEqual(all, ['heading', 'p1', 'Written just now.', 'figure'], `${await ids()}`);
   });
 }
 

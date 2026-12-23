@@ -7,7 +7,7 @@ import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
 import { devLooks } from '../test-support/dev-looks.mjs';
 import { drawPhotos } from '../test-support/photo-files.mjs';
 import { ALT, openPhotoTab, query } from '../test-support/photo-tab.mjs';
-import { resetPage } from '../test-support/reset.mjs';
+import { CONFIRM_RESET, resetPage } from '../test-support/reset.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const skip = !findChrome();
@@ -40,6 +40,11 @@ test('at 390 with 200 % text the line is low again after Reset from two blocks',
     await resetPage(evaluate, async (at) => {
       await evaluate(`${query(at)}.scrollIntoView({ block: 'nearest' })`);
       await click(at);
+      if (at !== '#reset button') return;
+      // With text this large the dialog scrolls, and Reset is further down in it.
+      await wait(`document.querySelector('#reset-dialog [data-slot=dialog-content]').hasAttribute('data-open')`);
+      await still();
+      await evaluate(`${query(CONFIRM_RESET)}.scrollIntoView({ block: 'nearest' })`);
     });
     await wait(`!${EDITOR}.readOnly && !${EDITOR}.selected.length`);
     equal(await high(), none);

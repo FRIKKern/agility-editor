@@ -8,7 +8,8 @@ import { PAGE_FULL } from '../chrome/image-file.js';
 import { putSaid } from '../chrome/said-place.js';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
-import { COMING, goneWords } from './picture-new.js';
+import { COMING } from './picture-new.js';
+import { goneWords } from './picture-new-words.js';
 
 const soon = { timeout: 5000 };
 
@@ -76,11 +77,13 @@ test('the picture follows the block it was dropped at, and goes nowhere when tha
 
 test('another page in its place takes nothing, and says so with what the reset says', soon, async (t) => {
   const i = open(t), before = i.page(), done = i.drop('p1');
+  void i.drop('p1', 'b.jpg');
   i.replace();
   await sleep(250);
   equal(i.files[0].given.aborted, true, 'reading stops');
   i.files[0].done({});
   await done;
+  equal(i.bar(), '', 'no word of the other one either');
   await sleep(5);
   deepEqual([i.page(), i.said], [before, []]);
   match(i.doc.getElementById('reset-status')?.textContent ?? '', /“a\.jpg” was not added, since the page/);
@@ -186,6 +189,48 @@ test('a block that comes back with Undo while the file is read gets its picture'
   i.files[0].done({ src: SRC });
   await done;
   equal(i.ids()[2], i.shown[0]);
+});
+
+test('a second one lands under its block, wherever the author has moved the first', soon, async (t) => {
+  for (const how of ['place', 'order']) {
+    const i = open(t), one = i.drop('p1', '1.jpg'), two = i.drop('p1', '2.jpg');
+    i.files[0].done({ src: SRC + '1' });
+    await one;
+    const first = i.shown[0], { frames } = i.el.section.layout;
+    if (how === 'order') i.el.apply({ op: 'move-block', id: first, to: 4 });
+    else i.el.apply({ op: 'place', frame: 'wide', id: first, area: [40, frames.wide.places[first].area[1], 44, 13] });
+    i.files[1].done({ src: SRC + '2' });
+    await two;
+    const { blocks, layout } = i.el.section, at = blocks.findIndex((/** @type {any} */ { id }) => id === 'p1');
+    equal(blocks[at + 1].src, SRC + '2', how);
+    const { places } = layout.frames.wide;
+    ok(places[blocks[at + 1].id].area[0] - places.p1.area[2] <= 1, how);
+  }
+});
+
+test('three below one block lie as they were dropped', soon, async (t) => {
+  const i = open(t), all = ['1', '2', '3'].map((n) => i.drop('p1', `${n}.jpg`));
+  for (const [n, done] of all.entries()) {
+    i.files[n].done({ src: SRC + (n + 1) });
+    await done;
+  }
+  equal(landed(i), '123');
+});
+
+test('“ready” is said once all of them are, and what was said of a picture before is gone', soon, async (t) => {
+  const i = open(t), text = i.doc.createElement('div');
+  text.dataset.slot = 'agility-text';
+  i.editor.append(text);
+  const one = i.drop('p1', '1.jpg'), two = i.drop('p1', '2.jpg');
+  deepEqual(i.told, ['', ''], 'each new one takes the last answer away');
+  i.files[1].done({ src: SRC + '2' });
+  await sleep(250);
+  match(i.bar(), /^Getting 2 pictures/);
+  i.files[0].done({ src: SRC + '1' });
+  await sleep(250);
+  match(i.bar(), /^The pictures are ready\. They go in/);
+  text.remove();
+  await Promise.all([one, two]);
 });
 
 test('one whose block is gone holds back no other', soon, async (t) => {

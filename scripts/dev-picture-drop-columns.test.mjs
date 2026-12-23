@@ -1,5 +1,5 @@
 // On a page with things side by side a dropped photo lands where the line showed: as wide, and right under it. In an
-// article's column the other columns stay where they were.
+// article's column nothing moves in the other columns, but for what stands below the photo's own row: rows are shared.
 import { deepEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
@@ -14,16 +14,16 @@ const NEW = `${EDITOR}.section.blocks.find(({ src }) => /^data:image.jpeg/.test(
 /** From the canvas's top, as the page itself may scroll. @param {string} selector */
 const place = (selector) => `(() => { const { left, right, top, bottom } = ${query(selector)}.getBoundingClientRect();
   const from = ${query('[data-slot=agility-canvas]')}.getBoundingClientRect().top;
-  return { left, right, top: top - from, bottom: bottom - from }; })()`;
+  return { left, right, top: top - from }; })()`;
 
 /** @param {any} section @returns {string} where the photo is dropped */
 function columns(section) {
   const { wide, compact } = section.layout.frames, spans = [[5, 9], [11, 15], [17, 21]];
   section.layout.article = true;
   section.blocks = spans.flatMap((_, i) => [{ id: `h${i}`, type: 'heading', level: 2, heading: `Column ${i + 1}` },
-    { id: `t${i}`, type: 'paragraph', text: WORDS }]);
+    { id: `t${i}`, type: 'paragraph', text: WORDS }, { id: `u${i}`, type: 'paragraph', text: WORDS }]);
   wide.places = Object.fromEntries(spans.flatMap(([a, b], i) => [[`h${i}`, { area: [1, a, 2, b] }],
-    [`t${i}`, { area: [2, a, 3, b] }]]));
+    [`t${i}`, { area: [2, a, 3, b] }], [`u${i}`, { area: [3, a, 4, b] }]]));
   compact.places = Object.fromEntries(section.blocks.map(({ id }, i) => [id, { area: [i + 1, 1, i + 2, 9] }]));
   return 'h2';
 }
@@ -33,7 +33,8 @@ function layout(section) {
   const made = instantiateTemplate('split-feature', /** @type {any} */ (
     { section, doc: {}, schema: { type: 'page', fields: [] } }));
   Object.assign(section, made.state.section);
-  return made.blockIds.at(-1) ?? '';
+  const words = section.blocks.filter((/** @type {any} */ { type }) => type !== 'figure');
+  return words.findLast((/** @type {any} */ { id }) => made.blockIds.includes(id)).id;
 }
 
 for (const [name, edit, still] of /** @type {[string, (section: any) => string, string[]][]} */ ([
@@ -48,6 +49,7 @@ for (const [name, edit, still] of /** @type {[string, (section: any) => string, 
     const where = () => Promise.all(still.map((id) => evaluate(place(block(id)))));
     deepEqual(await over([['a.jpg', photo]], block(last), 0.5, 0.5), ['after', 'New picture here']);
     const line = await evaluate(place(MARK)), before = await where();
+    const under = () => evaluate(still.length ? `${place(block('u0'))}.top` : '0'), was = await under();
     await drop();
     await until(() => evaluate(`Boolean(${NEW})`), 'the photo', 30000);
     await settled();
@@ -55,6 +57,7 @@ for (const [name, edit, still] of /** @type {[string, (section: any) => string, 
     t.diagnostic(JSON.stringify({ line, landed }));
     ok(Math.abs(landed.left - line.left) <= 1 && Math.abs(landed.right - line.right) <= 1, 'as wide as the line');
     ok(landed.top >= line.top - 1 && landed.top - line.top <= 40, 'right under it');
-    deepEqual(await where(), before, 'and what stands beside it has not moved');
+    deepEqual(await where(), before, 'and what stands above it or beside it has not moved');
+    if (still.length) ok(await under() > was, 'below its row the other columns come down: the photo is the higher one');
   });
 }

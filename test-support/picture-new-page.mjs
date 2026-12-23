@@ -27,14 +27,16 @@ export function open(t, section = undefined, attrs = {}, fast = 1) {
   editor.apply = el.apply.bind(el);
   for (const type of ['bp-agility:ops', 'bp-agility:error']) el.addEventListener(type, (event) =>
     editor.dispatchEvent(Object.assign(new window.Event(type), { detail: /** @type {any} */ (event).detail })));
-  /** @type {any[]} */ const files = [], said = [], shown = [];
-  const add = newPictures(doc, editor, (words) => said.push(words), (id) => shown.push(id), /** @type {any} */ (
+  /** `told`: how often what was said before was taken away. */
+  /** @type {any[]} */ const files = [], said = [], shown = [], told = [];
+  const add = newPictures(doc, editor, (words) => (words ? said : told).push(words),
+    (id) => shown.push(id), /** @type {any} */ (
     (_win, file, fits, given, wanted) => new Promise((done) => {
       files.push({ name: file.name, fits, given, wanted, done });
     })));
   t.after(() => { stopSaid(editor); window.close(); });
   return {
-    el, doc, window, editor, files, said, shown,
+    el, doc, window, editor, files, said, shown, told,
     drop: (/** @type {string} */ after, name = 'a.jpg') => add(after, new window.File(['x'], name)),
     ids: () => el.section.blocks.map((/** @type {any} */ { id }) => id),
     page: () => JSON.stringify(el.section),

@@ -4,7 +4,7 @@ import { deepEqual, equal, match } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { host, landed, open, SRC } from '../../test-support/picture-new-page.mjs';
-import { refusedWords } from './picture-new.js';
+import { refusedWords } from './picture-new-words.js';
 
 const soon = { timeout: 5000 };
 
@@ -70,6 +70,19 @@ test('every way a step can end is an end: read-only, cleared by the host, and re
   await no;
   deepEqual([k.page(), asked, k.said], [before, 1, [refusedWords('a.jpg', 'Closed.')]]);
 });
+
+test('a host that says yes and puts in the page it stored has the picture: nobody is told it was not added', soon,
+  async (t) => {
+    const i = open(t), at = host(i), done = i.drop('p1');
+    i.files[0].done({ src: SRC });
+    await sleep(20);
+    at.yes?.({ rev: '9' });
+    await sleep(0);
+    i.replace();
+    await done;
+    await sleep(5);
+    deepEqual([i.shown.length, i.doc.getElementById('reset-status')?.textContent], [1, '']);
+  });
 
 test('a host that takes long over one picture keeps the next one waiting, and doesn’t refuse it', soon, async (t) => {
   const i = open(t, undefined, {}, 40), at = host(i), one = i.drop('h1', '1.jpg'), two = i.drop('p1', '2.jpg');
